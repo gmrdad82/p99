@@ -69,9 +69,9 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `deleteCard` deletes a card for good | the card's Delete | `p99 delete <KEY>` | `key` `comments` `files` |
 | `pushToken` registers this device for push | the app's start on a phone | window-only, see below; `p99 devices` lists and removes them | `devices` |
 | `signOut` signs out of the shared sign-in | Settings › Account | `p99 signout` | `email` `signed_out` `push` |
-| `report` reports a card or comment | the card's and a comment's Report | `p99 report <KEY> --comment <ID> --reason <REASON>` | `report` |
-| `reports` the reports to an Owner | Settings › Reports | `p99 reports` | `reports` |
-| `dismissReport` dismisses a report | Settings › Reports | `p99 reports dismiss <ID>` | `report` |
+| `report` flags a card or a comment for the Owners | the card's and a comment's `Report…` | `p99 report <KEY> --comment <ID> --reason <REASON>` | `report` |
+| `reports` what was flagged, for an Owner | Settings › Spaces › the space › `Reports` | `p99 reports` | `reports` |
+| `dismissReport` dismisses a flag | Settings › Spaces › the space › `Reports` | `p99 reports dismiss <ID>` | `report` |
 | `deleteComment` deletes one comment | a comment's Delete | `p99 delete <KEY> --comment <ID>` | `key` `comment` `files` |
 | `block` blocks a person | a person's Block | `p99 block <USERNAME>` | `username` `spaces` `at` |
 | `unblock` unblocks a person | Settings › Blocked people | `p99 unblock <USERNAME>` | `username` `spaces` `at` |
@@ -141,7 +141,7 @@ These work in QML on what a call above already gave.
 | delete a card | the card's Delete | `p99 delete <KEY>` | `key` `comments` `files` |
 | rename a lane | the lane head | `p99 labels rename <FROM> <TO>` | `name` |
 | People: invite, resend, new link, role, revoke, delete | People | `p99 invite`, `p99 invites resend <ID>`, `p99 relink <ID>`, `p99 invites set <ID> --role <ROLE>`, `p99 revoke <ID>`, `p99 invites delete <ID>` | `code` |
-| Reports and Blocked people | Profile and settings | `p99 reports`, `p99 reports dismiss <ID>`, `p99 blocked`, `p99 block <USERNAME>`, `p99 unblock <USERNAME>` | `reports`, `blocked` |
+| flagged cards and blocked people | Profile and settings | `p99 reports`, `p99 reports dismiss <ID>`, `p99 blocked`, `p99 block <USERNAME>`, `p99 unblock <USERNAME>` | `reports`, `blocked` |
 | name, username, picture | Profile | `p99 profile --name <NAME> --username <USERNAME> --picture <file> --no-picture` | the profile |
 | Smart or Manual order of spaces and projects | Order | `p99 profile --sort-spaces <smart> --sort-projects <manual> --space-order <slugs>`, `p99 projects order <NAMES>` | `space_order` |
 | Email me | Profile | `p99 email me <on>` | `space` `email_me` |
@@ -172,7 +172,7 @@ These cannot exist in a terminal. The row names the command that reaches the sam
 - `p99 board --assignee none` means the unassigned cards, as the filter sheet's No one.
 - `p99 board --kind` and `--assignee` leave `done` out of `--json`, since its counts are the whole board's.
 - `p99 board --all` is the web's Last 35 days.
-- `forgotten` is reported in every sort mode, though the app folds forgotten places only in Smart order. An archived project is never forgotten.
+- `forgotten` is given in every sort mode, though the app folds forgotten places only in Smart order. An archived project is never forgotten.
 - `p99 edit` takes several keys only with `--due` or `--kind`, which the board's picked cards change together; title, details and project change one card.
 - `p99 mark`, `p99 assign`, `p99 edit --due` and `p99 edit --kind` check every key before writing any, and stop at the first refusal.
 - `p99 show --order` sets both the comments and the events. Without it, `--json` keeps the Worker's oldest-first order and the text keeps comments newest first.
