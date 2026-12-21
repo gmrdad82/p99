@@ -1,5 +1,6 @@
 const HOSTS = { production: "https://api.push.apple.com", sandbox: "https://api.sandbox.push.apple.com" };
 export const TOPIC = "com.pitomd.p99";
+export const CATEGORY = "p99.";
 export const SECRETS = ["APNS_KEY", "APNS_KEY_ID", "APNS_TEAM_ID"];
 const TOKEN = /^[0-9a-f]{64,200}$/;
 const JWT_MS = 50 * 60 * 1000;
@@ -54,10 +55,16 @@ export function forgetProviderToken() {
 
 export function payloadOf(message) {
   return {
-    aps: { alert: { title: message.title, body: message.body }, "thread-id": message.collapse },
+    aps: {
+      alert: { title: message.title, subtitle: message.subtitle, body: message.body },
+      "thread-id": message.collapse,
+      category: `${CATEGORY}${message.kind}`,
+      "interruption-level": message.urgent ? "time-sensitive" : "active",
+    },
     link: message.link,
     space: message.space,
     key: message.key,
+    kind: message.kind,
   };
 }
 

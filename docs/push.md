@@ -1,6 +1,47 @@
 # Push notifications
 
-The P99 app on iPhone, iPad and Android phones and tablets can show a banner when something happens to the person: someone mentions them, assigns them a card, replies to or reacts to their comment, or does something to a card that is theirs (one they filed, are assigned, commented on or moved). A new card reaches them only when it is for them or mentions them. Their own actions, and their agent's, never do. The banner is silent: no sound and no badge. Its title is who did what, by first name ("Grace mentioned you"), and its text the card's key and title ("BUG-12 · Checkout button does nothing"), so a short banner cuts neither; a tap opens the card. Several changes to one card collapse into one banner.
+The P99 app on iPhone, iPad and Android phones and tablets can show a banner when something happens to the person: someone mentions them, assigns them a card, replies to or reacts to their comment, or does something to a card that is theirs (one they filed, are assigned, commented on or moved). A new card reaches them only when it is for them or mentions them. Their own actions, and their agent's, never do, and nor do the actions of someone they blocked. The banner is silent: no sound and no badge. A tap opens the card. Several changes to one card collapse into one banner.
+
+## What a banner says
+
+Every banner has three parts, built once for every platform (`pushContent` in `worker/src/notify.js`):
+
+- **Title:** the card, `KEY · card title`, shortened at a word to 80 characters: `BUG-214 · Checkout button does nothing on the second tap`.
+- **Context:** where it lives, `Space · Project`: `Harbor Studio · Checkout` (the space's name, else its handle; a card with no project shows the space alone). Android shows it in the banner's header, iPhone as the subtitle.
+- **Body:** who did what, by first name, then the gist:
+
+| Kind | Body |
+| --- | --- |
+| mention | `Grace mentioned you: @ada can you check the totals on a phone?` (the comment's first lines) |
+| mention in a new card | `Grace mentioned you in a new card: …` (the card's first lines) |
+| reply | `Ada replied to you: Agreed, I moved it to the darker ramp.` (the lines it quotes are left out) |
+| assigned | `Grace assigned it to you`; a new card for them: `Ada filed it for you: …` (the card's first lines) |
+| reaction | `Ada reacted 🎉 to your comment: Fixed in the build from this morning.` |
+| comment | `Grace commented: Done for api and web; the mail relay is next.` |
+| lane change | `Ada moved it from In progress to Validating`; closing: `… to Done as fixed` |
+| mark | `Ada marked it ✓ check: Works on the tablet and both phones.` (the note), `✗ cross: …`, `Ada cleared the mark` |
+| reassigned | `Grace assigned it to Ada`, `… unassigned it` |
+| edits | `renamed it`, `changed the details`, `made it an improvement`, `attached a file` |
+| due | `Grace set it due tomorrow` (today, tomorrow, yesterday, else `Fri 25 Dec`), `cleared the due day` |
+| flag to Owners | `Ada flagged a comment as spam`, `flagged the card as abuse or harassment` |
+
+The gist is plain text: markdown is taken out (links keep their words, a picture shows as `[its alt text]`), mentions stay as `@name`, and it keeps at most four lines and 280 characters. A move or a mark set with a note carries the note. Nothing an internal comment holds ever reaches a banner: internal comments notify no one, and the Worker reads a comment's words only when the comment is not internal. A whole message stays well under the 4 KB that FCM and APNs allow.
+
+When one request does several things to a card, each person gets the one that matters most to them: a flag, then a mention, a reply, an assignment, a reaction, then for the card's other people a mark, a move, a reassignment, a due day, a comment, an edit, a file.
+
+### Android
+
+The banner is P99 blue (`#114AFF`), with P99's mark as its status-bar icon, the actor's initials on their own colour as its picture (the colour of their marble on the web board), and the body in full when it is pulled open, with an **Open** action. Banners group per space under a summary that lists the latest cards; a card's newer banner replaces its older one. They come in four channels, each tunable in Android's settings for P99: **Mentions and replies**, **Assigned to you**, **Card updates** (comments, moves, marks, reactions, edits and flags; it keeps the id of the old "Cards" channel, so a choice made there stays) and **Due**.
+
+### iPhone and iPad
+
+The banner shows the title, the context as its subtitle and the body (iOS shows about four lines, all of it when pressed). Each card is its own thread. Mentions, replies and assignments are sent as time-sensitive, everything else as active; iOS treats time-sensitive as active until the app carries Apple's Time Sensitive Notifications capability. Each kind has its category (`p99.mention`, `p99.reply`, `p99.assigned`, `p99.reaction`, `p99.update`, `p99.due`, `p99.report`) with an **Open** action.
+
+### Left out
+
+- The actor's photo: a P99 picture is served only to a signed-in session (`/_p99/api/avatars/…`), so the phone could fetch it only with the person's key, from a background service on Android or a notification service extension on iPhone. Both show the initials instead (Android) or the app icon (iPhone). An iPhone service extension would also need its own bundle id and provisioning profile.
+- Mark as read: it needs the person's key in a background action while the app is closed.
+- The badge: the Worker does not count each person's waiting cards when it sends.
 
 The space's Worker sends each banner straight to Apple's push service for an iPhone or iPad, and to Firebase Cloud Messaging for an Android device. Nothing else sits in between, and nothing reaches the space that the person's code does not already reach: a card in a project their code doesn't reach never notifies them.
 
@@ -52,7 +93,7 @@ Then:
 
 6. Run `p99 deploy --space main`. It reads `project_id`, `client_email` and `private_key` from the key and hands the Worker the secrets `FCM_KEY`, `FCM_PROJECT_ID` and `FCM_CLIENT_EMAIL`, and says so; a file that is not a service account's key is refused. One key serves every space of the same Firebase project.
 
-To test on a phone: install the APK built with `P99_GOOGLE_SERVICES` (`adb install -r …`), sign in, and allow notifications when Android asks. `p99 devices` then lists the phone as `android`. Have someone else in the space mention you in a comment on a card, with the app closed and again with it open: a silent banner shows each time, and tapping it opens the card. `p99 devices remove <id>` stops it.
+To test on a phone: install the APK built with `P99_GOOGLE_SERVICES` (`adb install -r …`), sign in, and allow notifications when Android asks. `p99 devices` then lists the phone as `android`. Have someone else in the space mention you in a comment on a card, with the app closed and again with it open: a silent banner shows each time, with the card, the space and project and the comment, and tapping it opens the card. `p99 devices remove <id>` stops it.
 
 ## Devices
 
@@ -70,7 +111,7 @@ The list shows only the last six characters of a device's token. A device Apple 
 
 - `PUT /devices` registers or refreshes the calling person's device: `{"platform":"ios","token":"<hex>","environment":"sandbox|production","bundle":"com.pitomd.p99","name":"…","replaces":"<old token>"}`, or for Android `{"platform":"android","token":"<Firebase registration token>","environment":"production","bundle":"com.pitomd.p99","name":"…"}`. The Android app hands core the environment `fcm`, which core registers as `android` in `production` (Firebase has no sandbox).
 - `GET /devices` lists them; `DELETE /devices/<id>` removes one; `POST /devices/forget {"token"}` removes the calling device at sign-out.
-- A banner is `{"aps":{"alert":{"title","body"},"thread-id"},"link":"p99://card/<space>/<KEY>","space","key"}`, sent with the topic `com.pitomd.p99`, push type `alert` and the collapse id `<space>/<KEY>`.
-- On Android it is one FCM message, `{"message":{"token","notification":{"title","body"},"data":{"link","space","key"},"android":{"priority":"HIGH","ttl":"86400s","notification":{"channel_id":"cards","tag":"<space>/<KEY>","click_action":"com.pitomd.p99.OPEN_CARD"}}}}`, posted to `https://fcm.googleapis.com/v1/projects/<project_id>/messages:send` with an OAuth access token the Worker mints from the service account's key (an RS256 JWT for the scope `https://www.googleapis.com/auth/firebase.messaging`, kept until five minutes before it ends). The app's channel "Cards" is silent and shows no badge; the tag makes a newer banner of a card replace the older one; a tap opens the card. While the app is open it shows the banner itself, as on iPhone.
+- A banner is `{"aps":{"alert":{"title","subtitle","body"},"thread-id","category":"p99.<kind>","interruption-level":"time-sensitive|active"},"link":"p99://card/<space>/<KEY>","space","key","kind"}`, sent with the topic `com.pitomd.p99`, push type `alert` and the collapse id `<space>/<KEY>`. The kinds are `mention`, `reply`, `assigned`, `reaction`, `update`, `due` and `report`.
+- On Android it is one high-priority FCM data message, `{"message":{"token","data":{"title","subtitle","body","kind","channel","tag":"<space>/<KEY>","group":"<space>","space_name","who","initials","face":"#rrggbb","link","space","key"},"android":{"priority":"HIGH","ttl":"86400s"}}}`, posted to `https://fcm.googleapis.com/v1/projects/<project_id>/messages:send` with an OAuth access token the Worker mints from the service account's key (an RS256 JWT for the scope `https://www.googleapis.com/auth/firebase.messaging`, kept until five minutes before it ends). It has no `notification` part, so Android hands it to the app's messaging service even when the app was closed, and the service builds the banner (`P99Push.show` in `ui/android/src/com/pitomd/p99/P99Push.java`): the channel `mentions`, `assigned`, `cards` or `due` (silent, no badge), the tag that makes a newer banner of a card replace the older one, the group and summary per space, the initials picture and the Open action. A message from an older Worker, with a `notification` part, still shows, in Card updates.
 
 Each transport is one module (`worker/src/apns.js` for Apple, `worker/src/fcm.js` for Firebase); the rules of who hears what (`worker/src/notify.js`) and the device registry (`worker/src/devices.js`) are the same for every platform.

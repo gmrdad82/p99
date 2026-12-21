@@ -11,6 +11,7 @@
 #endif
 
 static Push* thePush = nullptr;
+static NSString* const P99OpenAction = @"p99.open";
 
 static void tellOpened(NSDictionary* info)
 {
@@ -36,7 +37,7 @@ static void tellOpened(NSDictionary* info)
     didReceiveNotificationResponse:(UNNotificationResponse*)response
              withCompletionHandler:(void (^)(void))completionHandler
 {
-    if ([response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier])
+    if ([response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier] || [response.actionIdentifier isEqualToString:P99OpenAction])
         tellOpened(response.notification.request.content.userInfo);
     completionHandler();
 }
@@ -69,12 +70,23 @@ static void tellOpened(NSDictionary* info)
 
 static P99NoticeDelegate* theDelegate = nil;
 
+static NSSet<UNNotificationCategory*>* p99Categories()
+{
+    UNNotificationAction* open = [UNNotificationAction actionWithIdentifier:P99OpenAction title:@"Open" options:UNNotificationActionOptionForeground];
+    NSArray<NSString*>* kinds = @[ @"p99.mention", @"p99.reply", @"p99.assigned", @"p99.reaction", @"p99.update", @"p99.due", @"p99.report" ];
+    NSMutableSet<UNNotificationCategory*>* out = [NSMutableSet set];
+    for (NSString* kind in kinds)
+        [out addObject:[UNNotificationCategory categoryWithIdentifier:kind actions:@[ open ] intentIdentifiers:@[] options:UNNotificationCategoryOptionNone]];
+    return out;
+}
+
 Push::Push(QObject* parent)
     : QObject(parent)
 {
     thePush = this;
     theDelegate = [[P99NoticeDelegate alloc] init];
     UNUserNotificationCenter.currentNotificationCenter.delegate = theDelegate;
+    [UNUserNotificationCenter.currentNotificationCenter setNotificationCategories:p99Categories()];
 }
 
 Push::~Push()
