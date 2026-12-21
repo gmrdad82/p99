@@ -24,7 +24,7 @@ function token() {
 const jwt = token();
 const dry = process.env.ASC_DRY === "1";
 
-async function call(method, path, data) {
+async function call(method, path, data, soft = false) {
   if (dry && method !== "GET") {
     console.log(`dry: ${method} ${path}`);
     return { data: { id: "dry", attributes: {} } };
@@ -38,6 +38,7 @@ async function call(method, path, data) {
   const json = await response.json().catch(() => ({}));
   if (!response.ok) {
     const why = (json.errors || []).map((e) => `${e.code}: ${e.detail || e.title}`).join("; ");
+    if (soft) return { refused: `${response.status} ${why}` };
     fail(`${method} ${path} -> ${response.status} ${why}`);
   }
   return json;
@@ -61,16 +62,25 @@ async function bundle(identifier, name) {
 
 async function enable(bundleId, caps, wanted) {
   const added = [];
-  for (const capabilityType of wanted) {
+  const refused = [];
+  for (const want of wanted) {
+    const optional = want.startsWith("?");
+    const capabilityType = optional ? want.slice(1) : want;
     if (caps.includes(capabilityType)) continue;
-    await call("POST", "/v1/bundleIdCapabilities", {
-      type: "bundleIdCapabilities",
-      attributes: { capabilityType },
-      relationships: { bundleId: one({ type: "bundleIds", id: bundleId }) },
-    });
-    added.push(capabilityType);
+    const made = await call(
+      "POST",
+      "/v1/bundleIdCapabilities",
+      {
+        type: "bundleIdCapabilities",
+        attributes: { capabilityType },
+        relationships: { bundleId: one({ type: "bundleIds", id: bundleId }) },
+      },
+      optional,
+    );
+    if (made.refused) refused.push(capabilityType);
+    else added.push(capabilityType);
   }
-  return added;
+  return { added, refused };
 }
 
 function holds(profile, keys) {
@@ -103,9 +113,11 @@ const commands = {
     if (!identifier || !name) fail("bundle <identifier> <name> [capability...]");
     const caps = wanted.length === 0 ? ["PUSH_NOTIFICATIONS"] : wanted.filter((c) => c !== "NONE");
     const b = await bundle(identifier, name);
-    const added = await enable(b.id, b.caps, caps);
-    const said = caps.length === 0 ? "no capability" : `${caps.join(", ")}: ${added.length ? `enabled ${added.join(", ")}` : "already on"}`;
+    const { added, refused } = await enable(b.id, b.caps, caps);
+    const named = caps.map((c) => c.replace(/^\?/, ""));
+    const said = named.length === 0 ? "no capability" : `${named.join(", ")}: ${added.length ? `enabled ${added.join(", ")}` : "nothing to enable"}`;
     console.log(`bundle id ${identifier} ${b.created ? "registered" : "already registered"} (${b.platform}), ${said}`);
+    for (const c of refused) console.log(`asc: the API cannot turn on ${c} for ${identifier}; the build checks the profile for it`);
   },
   async certificate([csr, out]) {
     if (!csr || !out) fail("certificate <request.csr> <out.cer>");

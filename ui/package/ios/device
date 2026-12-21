@@ -7,6 +7,10 @@ repo="$(cd "$ui/.." && pwd)"
 
 fail() { printf 'package ios: %s\n' "$1" >&2; exit 1; }
 say() { printf 'package ios: %s\n' "$1"; }
+optional() {
+  [ "$(/usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null)" = true ] && return 0
+  say "$3 is off for $4, so this build goes without it ($5): in the Apple developer portal, Certificates, Identifiers & Profiles > Identifiers > $4 > Capabilities, tick $3, save, then build again"
+}
 
 dry=0
 [ "${1:-}" = "--dry-run" ] && dry=1
@@ -61,7 +65,7 @@ if security find-certificate -c "Apple Development:" -p "$keychain" >"$cert" 2>/
     cp "$P99_PROFILE_FILE" "$provision"
     say "profile from $P99_PROFILE_FILE"
   else
-    asc bundle "$identifier" P99 PUSH_NOTIFICATIONS USERNOTIFICATIONS_TIMESENSITIVE USERNOTIFICATIONS_COMMUNICATION
+    asc bundle "$identifier" P99 PUSH_NOTIFICATIONS ?USERNOTIFICATIONS_TIMESENSITIVE ?USERNOTIFICATIONS_COMMUNICATION
     asc profile "$identifier" "$cert" "$profile_name" "$provision"
   fi
   notice_provision="$out/notifications.mobileprovision"
@@ -70,7 +74,7 @@ if security find-certificate -c "Apple Development:" -p "$keychain" >"$cert" 2>/
     cp "$P99_NOTICE_PROFILE_FILE" "$notice_provision"
     say "notification extension profile from $P99_NOTICE_PROFILE_FILE"
   else
-    asc bundle "$notice_id" "P99 Notifications" USERNOTIFICATIONS_COMMUNICATION
+    asc bundle "$notice_id" "P99 Notifications" ?USERNOTIFICATIONS_COMMUNICATION
     asc profile "$notice_id" "$cert" "$notice_profile_name" "$notice_provision"
   fi
 else
@@ -115,6 +119,8 @@ if [ -n "$provision" ] && [ "$dry" = 0 ]; then
   /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$plist" >"$entitlements"
   /usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$entitlements" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c 'Add :keychain-access-groups array' -c "Add :keychain-access-groups:0 string $team.$identifier" "$entitlements"
+  optional "$entitlements" com.apple.developer.usernotifications.time-sensitive "Time Sensitive Notifications" "$identifier" "mentions, replies and assignments arrive as active"
+  optional "$entitlements" com.apple.developer.usernotifications.communication "Communication Notifications" "$identifier" "a picture shows as the banner's thumbnail, not in place of the app icon"
   cp "$provision" "$app/embedded.mobileprovision"
   if [ -d "$app/Frameworks" ]; then
     find "$app/Frameworks" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --sign "Apple Development" --keychain "$keychain" --timestamp=none {} \;
@@ -124,6 +130,7 @@ if [ -n "$provision" ] && [ "$dry" = 0 ]; then
   [ "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$notice_plist")" = "$team.$notice_id" ] || fail "the extension's profile is not for $notice_id"
   /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$notice_plist" >"$notice_entitlements"
   /usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$notice_entitlements" 2>/dev/null || true
+  optional "$notice_entitlements" com.apple.developer.usernotifications.communication "Communication Notifications" "$notice_id" "a picture shows as the banner's thumbnail, not in place of the app icon"
   cp "$notice_provision" "$notice/embedded.mobileprovision"
   codesign --force --sign "Apple Development" --keychain "$keychain" --entitlements "$notice_entitlements" --timestamp=none "$notice"
   codesign --force --sign "Apple Development" --keychain "$keychain" --entitlements "$entitlements" --timestamp=none "$app"

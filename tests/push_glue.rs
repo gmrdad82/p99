@@ -78,10 +78,22 @@ fn the_ios_notification_extension_is_built_embedded_and_named_the_same_everywher
             signs_extension < signs_app,
             "{script} signs the app before the extension inside it"
         );
-        assert!(text.contains("asc bundle \"$identifier\" P99 PUSH_NOTIFICATIONS USERNOTIFICATIONS_TIMESENSITIVE USERNOTIFICATIONS_COMMUNICATION"));
+        assert!(text.contains("asc bundle \"$identifier\" P99 PUSH_NOTIFICATIONS ?USERNOTIFICATIONS_TIMESENSITIVE ?USERNOTIFICATIONS_COMMUNICATION"));
         assert!(text.contains(
-            "asc bundle \"$notice_id\" \"P99 Notifications\" USERNOTIFICATIONS_COMMUNICATION"
+            "asc bundle \"$notice_id\" \"P99 Notifications\" ?USERNOTIFICATIONS_COMMUNICATION"
         ));
+    }
+    for script in ["ui/package/ios/device", "ui/package/ios/store"] {
+        let text = read(script);
+        assert!(
+            !text.contains("Time Sensitive Notifications entitlement'"),
+            "{script} fails for an optional capability"
+        );
+        assert!(text.contains(&format!("optional \"$entitlements\" {TIME_SENSITIVE} ")));
+        assert!(text.contains(&format!("optional \"$entitlements\" {COMMUNICATION} ")));
+        assert!(text.contains(&format!(
+            "optional \"$notice_entitlements\" {COMMUNICATION} "
+        )));
     }
     let store = read("ui/package/ios/store");
     assert!(store.contains("asc store-profile \"$identifier\" \"$cert\" \"$profile_name\" \"$provision\" \"$time_sensitive\" \"$communication\""));

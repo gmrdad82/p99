@@ -14,7 +14,7 @@ set_target_properties(p99notifications PROPERTIES
     XCODE_ATTRIBUTE_SKIP_INSTALL YES)
 target_compile_options(p99notifications PRIVATE -fobjc-arc -fapplication-extension)
 target_link_options(p99notifications PRIVATE -fapplication-extension -e _NSExtensionMain)
-target_link_libraries(p99notifications PRIVATE "-framework Foundation" "-framework UIKit" "-framework UserNotifications" "-framework Intents")
+target_link_libraries(p99notifications PRIVATE "-framework Foundation" "-framework CoreGraphics" "-framework UIKit" "-framework UserNotifications" "-framework Intents")
 add_dependencies(p99app p99notifications)
 set_target_properties(p99app PROPERTIES
     XCODE_EMBED_APP_EXTENSIONS p99notifications
