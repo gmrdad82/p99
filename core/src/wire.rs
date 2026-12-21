@@ -1066,6 +1066,12 @@ pub struct ProjectRow {
     pub open: u64,
     #[serde(default, deserialize_with = "lenient")]
     pub closed: u64,
+    #[serde(default, deserialize_with = "lenient")]
+    pub tint: u64,
+    #[serde(default, deserialize_with = "lenient")]
+    pub active: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub archived: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

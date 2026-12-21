@@ -94,3 +94,36 @@ fn us_projects_003_an_editor_creates_a_project_and_a_viewer_hears_why_not() {
         .refused(VIEWER_REFUSED);
     assert!(!viewer.config().contains("Mobile"), "{}", viewer.config());
 }
+
+#[test]
+fn us_projects_004_an_archived_project_is_marked_in_the_listing_and_the_json() {
+    let stub = crate::stub::Stub::new(|req: &crate::stub::Req| {
+        if req.is("GET", "/_p99/v1/space") {
+            return crate::stub::Reply::ok(json!({
+                "space": {"slug": "main", "name": "Acme Co"},
+                "projects": [
+                    {"name": "Shop", "tint": 2, "open": 3, "closed": 1, "active": "2026-12-20T10:00:00Z"},
+                    {"name": "Old", "tint": 5, "open": 0, "closed": 4, "active": null, "archived": true},
+                ],
+            }));
+        }
+        fake::any(req)
+    });
+    let text = crate::home::config(&stub.base);
+    let h = Home::with_config("us-projects-archived", stub, &text);
+
+    let out = h.p99(&["projects"]);
+    out.ok();
+    let lines: Vec<&str> = out.stdout.lines().collect();
+    assert!(lines[1].starts_with("Shop") && !lines[1].contains("archived"));
+    assert!(lines[2].starts_with("Old") && lines[2].ends_with("  archived"));
+
+    let json = h.p99(&["projects", "--json"]);
+    json.ok();
+    let projects = &json.json()["projects"];
+    assert_eq!(projects[0]["archived"], false);
+    assert_eq!(projects[0]["tint"], 2);
+    assert_eq!(projects[0]["active"], "2026-12-20T10:00:00Z");
+    assert_eq!(projects[1]["archived"], true);
+    assert_eq!(projects[1]["name"], "Old");
+}

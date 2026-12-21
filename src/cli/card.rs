@@ -1093,10 +1093,15 @@ pub fn project_lines(view: &SpaceView) -> Vec<String> {
         .max(7);
     let mut lines = vec![format!("{:<names$}  OPEN  CLOSED", "PROJECT")];
     for project in &view.projects {
-        lines.push(format!(
+        let line = format!(
             "{:<names$}  {:>4}  {:>6}",
             project.name, project.open, project.closed
-        ));
+        );
+        lines.push(if project.archived {
+            format!("{line}  archived")
+        } else {
+            line
+        });
     }
     lines
 }
