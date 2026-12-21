@@ -70,6 +70,7 @@ Rectangle {
     Connections {
         target: Backend
         function onCodeSent(email) { door.busy = false; door.go("code") }
+        function onDesktopFirst() { if (!door.visible) return; door.busy = false; door.go("desktop") }
         function onNeedsTotp() { door.busy = false; door.totp = true; door.error = ""; totpBoxes.clear(); totpBoxes.take() }
         function onJoined(space) { door.busy = false; door.go("start"); door.target = ""; Nav.relinkSpace = ""; Nav.view = "board" }
         function onFailed(message) {
@@ -115,7 +116,7 @@ Rectangle {
             AppIcon { size: 64; height: box.tight ? 0 : 64; opacity: box.tight ? 0 : 1; visible: height > 0; clip: true; anchors.horizontalCenter: parent.horizontalCenter; Behavior on height { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } } }
             Words {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: door.step === "code" ? "Check your mail" : door.step === "spaces" ? "Your spaces" : door.step === "join" ? (Nav.relinkSpace.length ? "Link " + door.targetName + " again" : door.target.length ? "Join " + door.targetName : "Join a space") : "Open P99"
+                text: door.step === "desktop" ? "Start on your computer" : door.step === "code" ? "Check your mail" : door.step === "spaces" ? "Your spaces" : door.step === "join" ? (Nav.relinkSpace.length ? "Link " + door.targetName + " again" : door.target.length ? "Join " + door.targetName : "Join a space") : "Open P99"
                 size: Theme.title
                 strong: true
             }
@@ -124,12 +125,37 @@ Rectangle {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 tone: "soft"
-                text: door.step === "code" ? "We mailed a six-digit code to " + door.email + "."
+                text: door.step === "desktop" ? Backend.desktopFirstSaid
+                    : door.step === "code" ? "We mailed a six-digit code to " + door.email + "."
                     : door.step === "spaces" ? "Join the spaces you work in. A space you join stays on this device."
                     : door.step === "join" && Nav.relinkSpace.length ? "Paste a new P99 code for this space. Its cards and your changes stay on this device."
                     : door.step === "join" && door.target.length ? "Paste the P99 code from your invite to this space."
                     : door.step === "join" ? "Enter your space's address and the P99 code from your invite, or paste the invite link. No sign-in needed."
-                    : "Sign in with your e-mail, or join a space by its address with the P99 code from your invite."
+                    : Backend.desktop ? "Sign in with your e-mail, or join a space by its address with the P99 code from your invite."
+                    : "Sign in with the e-mail you use for P99 on your computer, or with your space's address and P99 code."
+                Tag { name: "door:said" }
+            }
+
+            Repeater {
+                model: door.step === "desktop" ? Backend.desktopDownloads : []
+                Rectangle {
+                    required property var modelData
+                    width: box.width
+                    height: 56
+                    radius: Theme.radius
+                    color: Theme.panel
+                    border.width: 1
+                    border.color: Theme.hairline
+                    Column {
+                        x: Theme.gapLarge
+                        width: parent.width - 2 * Theme.gapLarge
+                        anchors.verticalCenter: parent.verticalCenter
+                        Words { text: modelData.system; strong: true }
+                        Words { width: parent.width; text: modelData.url.replace(/^https:\/\//, ""); size: Theme.small; tone: "accent"; elide: Text.ElideMiddle }
+                    }
+                    TapHandler { onTapped: Qt.openUrlExternally(modelData.url) }
+                    Tag { name: "door:desktop:" + modelData.system.toLowerCase() }
+                }
             }
 
             Item { width: 1; height: 4 }
@@ -153,7 +179,7 @@ Rectangle {
                 Tag { name: "door:send" }
             }
             Btn {
-                visible: door.step === "start" && !Backend.demo
+                visible: (door.step === "start" || door.step === "desktop") && !Backend.demo
                 width: parent.width
                 look: "plain"
                 text: "Try P99 with sample data"
@@ -212,7 +238,7 @@ Rectangle {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 tone: "faint"
-                text: Backend.desktop ? "No space yet. Join one by its address and the code from an invite, or create one on your Cloudflare account." : "No space yet. Join one by its address and the code from an invite, or create one in the P99 desktop app."
+                text: Backend.desktop ? "No space yet. Join one by its address and the code from an invite, or create one on your Cloudflare account." : Backend.desktopFirstSaid
                 Tag { name: "door:nospace" }
             }
             Btn {
@@ -290,6 +316,7 @@ Rectangle {
                     text: "Back"
                     tone: "accent"
                     TapHandler { onTapped: { door.go(door.target.length ? "spaces" : "start"); door.target = ""; Nav.relinkSpace = "" } }
+                    Tag { name: "door:back" }
                 }
                 Words {
                     visible: Backend.spaces.count > 0

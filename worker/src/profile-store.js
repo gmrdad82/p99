@@ -129,6 +129,7 @@ async function dropOrphans(env) {
   for (const row of results) {
     await env.DB.prepare("DELETE FROM profiles WHERE email = ?1 AND email NOT IN (SELECT email FROM seats)").bind(row.email).run();
     await env.DB.prepare("DELETE FROM prefs WHERE email = ?1 AND email NOT IN (SELECT email FROM seats)").bind(row.email).run();
+    await env.DB.prepare("DELETE FROM set_up WHERE email = ?1 AND email NOT IN (SELECT email FROM seats)").bind(row.email).run();
     if (row.avatar) await env.BUCKET.delete(row.avatar);
   }
 }
@@ -332,6 +333,15 @@ async function seats(env, space, request) {
   return json(200, { spaces: results.filter((_, i) => answers[i] === true).map((r) => r.slug) });
 }
 
+async function setUp(env, space, request, now) {
+  const given = await storeBody(request, MAX_JSON_BYTES);
+  const email = emailOf(given.email);
+  await proven(env, space, email);
+  if (given.mark === true) await env.DB.prepare("INSERT INTO set_up (email, at) VALUES (?1, ?2) ON CONFLICT (email) DO NOTHING").bind(email, now).run();
+  const row = await env.DB.prepare("SELECT 1 AS held FROM set_up WHERE email = ?1").bind(email).first();
+  return json(200, { set_up: Boolean(row) });
+}
+
 async function leave(env, space, request) {
   const email = emailOf((await storeBody(request, MAX_JSON_BYTES)).email);
   const gone = await env.DB.prepare("DELETE FROM seats WHERE space = ?1 AND email = ?2").bind(space.slug, email).run();
@@ -401,6 +411,7 @@ const ROUTES = {
   "POST /backups/restore": restore,
   "POST /ticket": ticket,
   "POST /seats": seats,
+  "POST /setup": setUp,
   "POST /redeem": redeem,
   "POST /leave": leave,
   "POST /read": read,

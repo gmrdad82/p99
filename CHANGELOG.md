@@ -4,22 +4,28 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## Linux 1.7
 
+- A first setup happens on the computer: the app and `p99` now tell a space and the shared sign-in that they are the desktop (`X-P99-Client`), and a first join or sign-in from here marks the e-mail as set up so the phone, the tablet and the web can sign in to it afterwards ([docs/companions.md](docs/companions.md)).
 - Delete my profile, Report and Block are removed: P99 is a closed app; accounts are made on the desktop and closed by the space's owner. `p99 profile delete`, `p99 report`, `p99 reports`, `p99 block`, `p99 unblock`, `p99 blocked` and `p99 delete --comment` are gone, with the Owner's Delete comment.
 
 ## macOS 1.7
 
+- A first setup happens on the computer: the app and `p99` now tell a space and the shared sign-in that they are the desktop (`X-P99-Client`), and a first join or sign-in from here marks the e-mail as set up so the phone, the tablet and the web can sign in to it afterwards ([docs/companions.md](docs/companions.md)).
 - Delete my profile, Report and Block are removed: P99 is a closed app; accounts are made on the desktop and closed by the space's owner. `p99 profile delete`, `p99 report`, `p99 reports`, `p99 block`, `p99 unblock`, `p99 blocked` and `p99 delete --comment` are gone, with the Owner's Delete comment.
 
 ## Web 1.8
 
+- Accounts start on the computer. A phone, a tablet or a browser can no longer redeem a first code, sign in for the first time by mail or by authenticator, or join as a newcomer: the space and the shared sign-in answer 403 `desktop_first` with "Set up P99 on your computer first, then sign in here.", and the shared sign-in keeps the mailed code for the computer. A person already set up signs in and joins more spaces from anywhere. Migration 0052 adds `set_up` and counts everyone who held a live code; the profile store keeps its own `set_up` with `POST /id/store/setup` ([docs/companions.md](docs/companions.md)).
+- An invite link opened in a browser shows that sentence and the macOS and Linux downloads above the sign-in form, and lets someone already signed in through; the invitation mail starts with "Open this on your computer."
 - Delete my profile, Report and Block are removed: P99 is a closed app; accounts are made on the desktop and closed by the space's owner. The Worker's routes for flags, blocks and deleting a comment (`/v1/cards/<KEY>/report`, `/v1/reports`, `/v1/blocks`, `DELETE /v1/cards/<KEY>/comments/<id>`) and the shared sign-in's `DELETE /id/api/profile` answer 404 like any unknown route; the tables of migration 0051 stay, unused.
 
 ## Android 1.8
 
+- A newcomer's code or first mailed sign-in on a phone or tablet ends on one calm screen: "Set up P99 on your computer first, then sign in here.", the macOS and Linux downloads and "Try P99 with sample data". With no space yet the first screen says the same, and nothing on it offers to make an account.
 - Delete my profile, Report and Block are removed: P99 is a closed app; accounts are made on the desktop and closed by the space's owner. The Owner's Delete comment goes with them.
 
 ## iOS 1.7
 
+- A newcomer's code or first mailed sign-in on a phone or tablet ends on one calm screen: "Set up P99 on your computer first, then sign in here.", the macOS and Linux downloads and "Try P99 with sample data". With no space yet the first screen says the same, and nothing on it offers to make an account.
 - Delete my profile, Report and Block are removed: P99 is a closed app; accounts are made on the desktop and closed by the space's owner. The Owner's Delete comment goes with them.
 
 ## Linux 1.6

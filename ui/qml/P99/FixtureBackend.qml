@@ -10,6 +10,8 @@ QtObject {
     readonly property bool sampling: kept !== null
     readonly property string noInvite: "Sample data sends no invites. Sign in to invite people to your own space."
     readonly property string noSignIn: "Leave the sample data first, then sign in or join your own space."
+    readonly property string desktopFirst: "Set up P99 on your computer first, then sign in here."
+    property bool companion: false
     readonly property string noSpace: "Sample data has no Cloudflare account. Leave it to create your own space."
     property bool offline: false
     property bool resting: false
@@ -670,11 +672,15 @@ QtObject {
         case "signIn":
             if (!/^\d{6}$/.test(a.code || "") || a.code === "000000")
                 fail("Refused", "That code is not the one we mailed. Codes are six digits.")
+            if (companion && /newcomer/i.test(a.email || ""))
+                fail("DesktopFirst", desktopFirst)
             state.signedIn = a.email
             return state.spaces.map(s => ({ slug: s.slug, name: s.name, address: "https://99." + s.slug + ".example/", joined: joined(s.slug) }))
         case "joinDoor":
             if (String(a.code || "").trim().length < 6)
                 fail("Invalid", "Paste the P99 code from your invite to that space.")
+            if (companion && /newcomer/i.test(a.code))
+                fail("DesktopFirst", desktopFirst)
             if (/pause/i.test(a.code))
                 fail("Paused", pause)
             if (!joined(a.slug))
@@ -687,6 +693,8 @@ QtObject {
                 fail("Invalid", "A P99 code is the long code from your invite.")
             if (/totp/i.test(code) && !a.totp)
                 fail("NeedsTotp", "This code also asks for the six digits from your authenticator.")
+            if (companion && /newcomer/i.test(code))
+                fail("DesktopFirst", desktopFirst)
             if (/pause/i.test(code))
                 fail("Paused", pause)
             const link = /^(https?:\/\/[^\/#?\s]+)[^#]*#p99=/i.exec(code)

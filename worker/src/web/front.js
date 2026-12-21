@@ -1,5 +1,5 @@
 import look, { APP_DOWNLOAD, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
-import { PICTURE_BYTES, busy, digits, faceMenu, glints, figures, secret, wipe, flight, gear, h, lookRadios, liveTell, overOf, pages, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, gear, h, lookRadios, liveTell, overOf, pages, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { ask, forgetAll, idOf, many, shelved, shelveSpaces, splitId } from "/id/web/many.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 tips(document);
@@ -53,7 +53,7 @@ const WORDS = {
   joining: "Opening…",
   code_refused: "That code doesn't open {name}: it's wrong, old or revoked. Ask whoever invited you for a new link.",
   totp_refused: "That authenticator code didn't work. Enter the one your app shows now.",
-  signin_link: "Your link opens its space once you're signed in. Enter your e-mail and P99 mails you a 6‑digit code.",
+  signin_link: "Already set up on your computer? Enter your e-mail and P99 mails you a 6‑digit code.",
   link_elsewhere: "None of the spaces for {email} matches that link. Sign out and sign in with the e-mail it was sent to.",
   away_space: "That address names a space you can't reach, so here is the board without it.",
   away_project: "That address names a project you can't reach, so here is the board without it.",
@@ -513,6 +513,7 @@ function signIn(email) {
   const send = h("button", { class: "app-primary", type: "submit", text: say("mail_me") });
   const form = h("form", { class: "app-card app-signin front-signin", id: "signin", novalidate: true },
     h("h1", { class: "app-brand" }, lockup("app-logo"), h("span", { text: say("sign_in") })),
+    S.link ? desktopFirst() : null,
     h("p", { class: "app-note", text: say(S.link ? "signin_link" : "signin_note") }),
     h("label", { class: "app-field" }, h("span", { text: say("email") }), field),
     error,
@@ -570,6 +571,7 @@ function codeStep(email) {
       loadPrefs();
       door("GET", "/id/api/profile").then((r) => (r && r.profile && r.profile.chosen === false ? nameStep(r.profile) : route()), () => route());
     }, (err) => {
+      if (isDesktopFirst(err)) return firstOnDesktop(email);
       error.textContent = err && err.status === 401 ? say("code_wrong") : problem(err);
       error.hidden = false;
       send.disabled = false;
@@ -580,6 +582,15 @@ function codeStep(email) {
     });
   };
   mount("signin", form, field);
+}
+
+function firstOnDesktop(email) {
+  const back = h("button", { type: "button", class: "front-link", text: say("other_email"), onclick: () => signIn(email) });
+  const form = h("div", { class: "app-card app-signin front-signin front-first", id: "signin" },
+    h("h1", { class: "app-brand" }, lockup("app-logo"), h("span", { text: say("sign_in") })),
+    desktopFirst(),
+    back);
+  mount("signin", form, back);
 }
 
 function nameStep(p) {
@@ -682,6 +693,13 @@ function joinScreen(s, given) {
     hidden.hide();
     M.join(s, typed, second.hidden ? "" : totp.value).then(() => { hidden.forget(); boxes.clear(); return M.me(s).catch(() => null); }).then(() => route(), (err) => {
       send.disabled = false;
+      if (isDesktopFirst(err)) {
+        send.textContent = say("join_send", { name: s.name });
+        if (!form.querySelector(".app-desktop-first")) error.before(desktopFirst());
+        error.hidden = true;
+        hidden.forget();
+        return;
+      }
       send.textContent = say("join_send", { name: s.name });
       if (err && err.status === 401 && /authenticator/i.test(err.message || "") && second.hidden) {
         second.hidden = false;

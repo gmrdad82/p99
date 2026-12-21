@@ -33,6 +33,7 @@ export const BACKUP_TABLES = [
   { name: "mail_optouts", size: "length(email) + 100", cut: true, item: true },
   { name: "email_on", size: "length(email) + 100", cut: true },
   { name: "blocks", size: "length(email) + length(blocked) + 60", cut: true },
+  { name: "set_up", size: "length(email) + 60", cut: true },
   { name: "people", size: "length(email) + length(username) + coalesce(length(avatar), 0) + coalesce(length(prefs), 0) + 100", cut: true },
   { name: "settings", size: "length(value) + 100", cut: true, only: "key <> 'restore'" },
   { name: "deletions", size: "length(r2_key) + 100", cut: true },
@@ -42,6 +43,7 @@ export const STORE_TABLES = [
   { name: "profiles", size: "length(email) + length(name) + length(username) + coalesce(length(avatar), 0) + 100", rowid: true },
   { name: "seats", size: "length(space) + length(email) + 50" },
   { name: "prefs", size: "length(email) + length(value) + 100" },
+  { name: "set_up", size: "length(email) + 60" },
 ];
 const BACKUP_PAGE_ROWS = 1000;
 const BACKUP_PAGE_BYTES = 128 * 1024;

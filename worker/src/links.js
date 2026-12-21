@@ -35,6 +35,8 @@ const BLUE = "#0b4dff";
 const GREEN = "#17a34a";
 const LINK = `color:${BLUE};font-weight:600`;
 const SIGN_IN = "Type this code to sign in to the P99 app or the P99 website.";
+const SIGN_IN_FIRST = "Type this code in the P99 app on your computer.";
+export const ON_COMPUTER = "Open this on your computer. P99 is set up in its desktop app, on Linux or macOS; after that you can sign in on your phone, your tablet or the web.";
 const ADD_KEY = "Add it once to an authenticator: scan the QR code with your phone, or paste the key into 1Password. After your code, P99 asks for the 6-digit number it shows.";
 const NO_FORWARD = "Don't forward this mail.";
 
@@ -54,9 +56,9 @@ function leadOf({ first, kind, space, key, carried }) {
   return { text: say(first, space), html: say(escapeHtml(first), `<b>${escapeHtml(space)}</b>`) };
 }
 
-function codeSection(n, secret, own) {
+function codeSection(n, secret, own, first) {
   const words = `${n} · YOUR P99 CODE`;
-  const line = own ? `In the P99 app, choose Join a space and type this code with the space's address, ${bare(own)}.` : SIGN_IN;
+  const line = own ? `In the P99 app${first ? " on your computer" : ""}, choose Join a space and type this code with the space's address, ${bare(own)}.` : first ? SIGN_IN_FIRST : SIGN_IN;
   return {
     text: [words, secret, line].join("\n"),
     html: [
@@ -103,14 +105,16 @@ export function composeLinkMail({ name, kind = "invite", space, secret = null, k
   const first = name.trim().split(/\s+/)[0] || name;
   const lead = leadOf({ first, kind, space, key, carried });
   const sections = [];
-  if (secret) sections.push(codeSection(sections.length + 1, secret, own));
+  const newcomer = kind === "invite";
+  if (secret) sections.push(codeSection(sections.length + 1, secret, own, newcomer));
   if (key) sections.push(keySection(sections.length + 1, key));
   const get = getSection(page, app);
   const subject = kind === "added" ? `Your P99 authenticator key for ${space}` : kind === "relink" ? `Your new P99 code for ${space}` : `Your P99 access for ${space}`;
-  const text = [lead.text, ...sections.map((s) => s.text), get.text, `${NO_FORWARD}\n— P99`].filter(Boolean).join("\n\n") + "\n";
+  const text = [newcomer ? ON_COMPUTER : null, lead.text, ...sections.map((s) => s.text), get.text, `${NO_FORWARD}\n— P99`].filter(Boolean).join("\n\n") + "\n";
   const html = [
     `<div style="background:#f4f4f6;padding:24px 12px">`,
     `<div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:10px;padding:24px 28px;${FONT};font-size:15px;line-height:1.55;color:#15171a">`,
+    newcomer ? p("margin:0 0 14px;font-weight:700", escapeHtml(ON_COMPUTER)) : "",
     p("margin:0 0 18px", lead.html),
     ...sections.map((s) => s.html),
     get.html,

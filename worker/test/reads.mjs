@@ -27,6 +27,8 @@ const PEOPLE = [
 const SESSION = "s".repeat(43);
 const EDITOR_SESSION = "e".repeat(43);
 const codeOf = (i) => `abcdefgh000${i}`;
+const NEWCOMERS = [[7, "radia.newcomer@example.com", "Radia Perlman"], [8, "frances.newcomer@example.com", "Frances Allen"]];
+const DESKTOP_FIRST = "Set up P99 on your computer first, then sign in here.";
 
 const STEP_MS = 5000;
 const PUSH_KEY = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" }).replace(/\n/g, "");
@@ -151,7 +153,9 @@ export function seed() {
   PEOPLE.forEach(([email, username, name], i) => {
     db.prepare("INSERT INTO people (email, username, created_at, name) VALUES (?, ?, ?, ?)").run(email, username, day(i), name);
     code.run(hmac(codeOf(i)), name, email, day(i), i < 3 ? '{"space":true}' : `{"projects":[${(i % 3) + 1}]}`, i === 0 ? "owner" : "editor");
+    db.prepare("INSERT INTO set_up (email, at) VALUES (?, ?)").run(email, day(i));
   });
+  for (const [n, email, name] of NEWCOMERS) code.run(hmac(codeOf(n)), name, email, now, '{"space":true}', "viewer");
   db.prepare("INSERT INTO app_sessions (token_hash, code_id, created_at, expires_at) VALUES (?, 1, ?, ?)").run(hmac(`session:${SESSION}`), now, new Date(Date.now() + 864e5 * 20).toISOString());
   db.prepare("INSERT INTO app_sessions (token_hash, code_id, created_at, expires_at) VALUES (?, 2, ?, ?)").run(hmac(`session:${EDITOR_SESSION}`), now, new Date(Date.now() + 864e5 * 20).toISOString());
   const item = db.prepare(
@@ -440,6 +444,33 @@ export async function compat(port) {
   await expect("an invite from the browser takes no mail switch or authenticator", () => web("POST", "/_p99/api/codes", { body: { name: "Ada Two", email: "ada2@example.com", role: "viewer", grant: { space: true }, mail: false } }), (r) => r.status === 400);
   const made = await expect("a personal code made by today's code still signs in", () => web("POST", "/_p99/app/session", { token: "", headers: { cookie: "" }, body: { code: codeOf(1).toUpperCase() } }), (r) => r.status === 200);
   const cookie = made?.json?.token ?? null;
+  const join = (n, headers) =>
+    new Promise((resolve, reject) => {
+      const bytes = Buffer.from(JSON.stringify({ code: codeOf(n) }));
+      const sent = { host: `${APP_HOST}:${port}`, "x-p99-app": "1", "x-p99-version": "5.0.0", "content-type": "application/json", "content-length": bytes.length, ...headers };
+      const req = request({ host: "127.0.0.1", port, path: "/_p99/app/session", method: "POST", headers: sent }, (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => {
+          const text = Buffer.concat(chunks).toString("utf8");
+          let json = null;
+          try {
+            json = JSON.parse(text);
+          } catch {}
+          resolve({ status: res.statusCode, json, text });
+        });
+      });
+      req.on("error", reject);
+      req.end(bytes);
+    });
+  const refused = (r) => r.status === 403 && r.json?.error === "desktop_first" && r.json?.message === DESKTOP_FIRST;
+  await expect("a newcomer's first join from the Android app is refused with the desktop sentence", () => join(7, { "x-p99-client": "android" }), refused);
+  await expect("a newcomer's first join from the iPhone app is refused the same way", () => join(7, { "x-p99-client": "ios" }), refused);
+  await expect("a newcomer's first join from a browser is refused, whatever client it claims", () => join(7, { "x-p99-client": "desktop", "sec-fetch-mode": "cors", origin: `http://${APP_HOST}:${port}` }), refused);
+  await expect("a newcomer's first join from the desktop app or the CLI opens a session", () => join(8, { "x-p99-client": "desktop" }), (r) => r.status === 200 && r.json?.email === NEWCOMERS[1][1]);
+  await expect("a client that names no kind, as before 1.7, counts as a desktop", () => join(7, {}), (r) => r.status === 200);
+  await expect("once set up on the desktop, the person joins from the phone", () => join(8, { "x-p99-client": "android" }), (r) => r.status === 200);
+  await expect("a person who was a member before the rule joins from the phone", () => join(2, { "x-p99-client": "ios" }), (r) => r.status === 200);
   await expect("the session it gives opens the board", () => web("GET", "/_p99/api/board?done=5", { token: cookie ?? "missing" }), (r) => r.status === 200 && Array.isArray(r.json?.cards));
   await expect("a CLI key signs every agent command as before", () => signed("GET", "/_p99/v1/cards?limit=1"), (r) => r.status === 200 && Array.isArray(r.json?.cards));
   for (const method of ["GET", "PUT", "DELETE", "PATCH"]) {

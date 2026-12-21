@@ -27,6 +27,14 @@ With a shared profile store ([One profile for every space](guides/deploy.md#one-
 - **Both, together.** The space picked opens a session only when the ticket's e-mail and the browser's own cookie are the same person's, whose code there is live and has an authenticator. A ticket without that cookie answers 401, so holding another space's keys, which is enough to invite any e-mail there and read its authenticator key, signs nobody in anywhere else.
 - **Forgetting.** Signing out on a space deletes its token on the server and clears the cookie. Revoking or relinking the code, or setting up its authenticator again, forgets it too.
 
+## Companions and the computer
+
+Accounts and first setup happen on a computer: the desktop app and `p99`. The phone and tablet app and every browser are companions, which sign in only to an e-mail already set up ([companions.md](companions.md)). This is a product rule, not a security boundary.
+
+- **How a request is told apart.** A request carrying `Sec-Fetch-Mode` or `Origin` comes from a browser. Pages and scripts can't remove those headers, so the web board is always a companion, whatever else it claims. The app and `p99` send `X-P99-Client`: `desktop` on Linux and macOS, and `android` or `ios` on a phone or tablet, fixed when the app is built. Any other value counts as a companion.
+- **Its limit.** Anyone who writes their own HTTP client can send `X-P99-Client: desktop`, or no header at all, which counts as the computer so that apps from before 1.7 keep working. Doing that gains nothing a computer couldn't do with the same code: the code, the authenticator and the mailed code are checked exactly as before. The rule decides where a first setup happens. It doesn't decide who may get in.
+- **What it guards.** A companion that is refused learns nothing more than whoever holds the code already knew. The shared sign-in says "set up on your computer" only after the mailed code is right, and a space says it only after the personal code is right. A wrong code gets the same answer as before. The refusal doesn't use up the mailed code.
+
 ## Cross-site requests
 
 - Every request to the page's API carries the header `X-P99-App: 1`, which another site can't send without a CORS preflight the Worker never grants, and every state change must come with an `Origin` equal to the page's own. With a `SameSite=Strict` cookie that is enough, so there are no CSRF tokens.

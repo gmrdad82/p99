@@ -1025,6 +1025,15 @@ FocusScope {
                     code.insert(0, "4821")
                     return
                 }
+            } else if (screen === "door-desktop") {
+                if (stage === 0) {
+                    doorView.go("join")
+                } else {
+                    Nav.pick("door:address").text = "p99.example.com"
+                    Nav.pick("door:joincode").insert(0, "P99-NEWCOMER-CODE")
+                    doorView.joinNow()
+                    return
+                }
             } else if (screen === "door-address") {
                 if (stage === 0) {
                     doorView.go("join")

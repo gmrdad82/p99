@@ -256,6 +256,7 @@ QtObject {
     signal attachmentReady(int id, string url, string contentType, string name)
     signal codeSent(string email)
     signal needsTotp()
+    signal desktopFirst()
     signal codeTaken()
     signal noticeClicked(string space, string key, string token)
     signal invited(string email, bool mailed)
@@ -271,6 +272,13 @@ QtObject {
     property bool demo: false
     property string demoSaid: "This is sample data. Nothing is saved. Sign in to use your own space."
     readonly property string demoNoSpace: "Sample data has no Cloudflare account. Leave it to create your own space."
+    readonly property string desktopFirstSaid: "Set up P99 on your computer first, then sign in here."
+    readonly property var desktopDownloads: [
+        { system: "macOS", url: "https://releases.pitomd.com/dl/p99-app/mac" },
+        { system: "Linux", url: "https://releases.pitomd.com/p99/install.sh" }
+    ]
+
+    onDesktopChanged: if (impl && impl.companion !== undefined) impl.companion = !desktop
 
     function start(chosen) {
         if (impl) {
@@ -279,6 +287,8 @@ QtObject {
         }
         impl = chosen
         mode = chosen.kind
+        if (impl.companion !== undefined)
+            impl.companion = !desktop
         demo = false
         impl.answered.connect(answer)
         impl.happened.connect(heard)
@@ -552,7 +562,9 @@ QtObject {
     }
 
     function fail(err) {
-        if (err && err.kind === "Paused")
+        if (err && err.kind === "DesktopFirst")
+            desktopFirst()
+        else if (err && err.kind === "Paused")
             paused(err.message)
         else
             failed(err ? err.message : "")

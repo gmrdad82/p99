@@ -1297,3 +1297,16 @@ export function dropdown(sel, opts = {}) {
   requestAnimationFrame(() => dropStyle(box.getRootNode()));
   return box;
 }
+export const DESKTOP_FIRST = "Set up P99 on your computer first, then sign in here.";
+export const DESKTOP_GET = [
+  { system: "macOS", url: "https://releases.pitomd.com/dl/p99-app/mac" },
+  { system: "Linux", url: "https://releases.pitomd.com/p99/install.sh" },
+];
+export function isDesktopFirst(e) {
+  return !!e && e.status === 403 && (e.code === "desktop_first" || (!!e.body && e.body.code === "desktop_first"));
+}
+export function desktopFirst() {
+  return h("div", { class: "app-desktop-first", role: "status" },
+    h("p", { class: "app-desktop-say", text: DESKTOP_FIRST }),
+    h("ul", { class: "app-desktop-get" }, ...DESKTOP_GET.map((d) => h("li", null, h("span", { text: d.system }), h("a", { href: d.url, target: "_blank", rel: "noopener", text: d.url.replace(/^https:\/\//, "") })))));
+}

@@ -1262,6 +1262,43 @@ mod tests {
     }
 
     #[test]
+    fn a_companion_refusal_is_its_own_kind_and_every_call_says_which_client_asks() {
+        let space = Stub::new(|req| {
+            if req.header("x-p99-client") == Some(crate::platform::CLIENT) {
+                Reply::json(
+                    403,
+                    json!({"error": "desktop_first", "message": crate::door::DESKTOP_FIRST, "said": crate::door::DESKTOP_FIRST}),
+                )
+            } else {
+                Reply::problem(400, "no client named")
+            }
+        });
+        let h = two(
+            "https://p99.example.com",
+            "https://p99.lab.example.com",
+            None,
+            false,
+        );
+        let err = h
+            .core
+            .join_at(&space.base, "newcomercode1", None)
+            .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::DesktopFirst);
+        assert_eq!(err.message, crate::door::DESKTOP_FIRST);
+        assert_eq!(crate::platform::CLIENT, "desktop");
+        let kit =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../worker/src/kit.js"))
+                .unwrap();
+        assert!(
+            kit.contains(&format!(
+                "export const DESKTOP_FIRST = \"{}\";",
+                crate::door::DESKTOP_FIRST
+            )),
+            "the Worker and the app say the same sentence"
+        );
+    }
+
+    #[test]
     fn join_at_joins_a_space_by_its_own_address_and_never_asks_the_shared_sign_in() {
         let door = Stub::new(|_| Reply::problem(500, "the shared sign-in must not be asked"));
         let space = harbor();

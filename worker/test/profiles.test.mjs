@@ -7,7 +7,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { OWN, handle } from "../src/profile-store.js";
-import { forgetPull, freshen, leave, memberCheck, pushAvatar } from "../src/profiles.js";
+import { companionMay, forgetPull, freshen, keepSetUp, leave, memberCheck, pushAvatar } from "../src/profiles.js";
+import { DESKTOP_FIRST, DESKTOP_FIRST_CODE, companionOf } from "../src/kit.js";
+import { migrated } from "./backup-kit.mjs";
 import { peopleOf, peopleRoutes, signedPeopleRoutes } from "../src/people.js";
 import { d1 } from "./backup-kit.mjs";
 import { STORE_PEPPER, signKeys, signedCheck } from "./store-keys.mjs";
@@ -34,7 +36,7 @@ useKit({
   forgetCodes: () => {},
   fail,
   json: (status, body) => ({ status, body }),
-  managersOf: () => [],
+  managersOf: (env) => String(env.MANAGERS || "").split(",").filter(Boolean),
   isUniqueViolation,
   readJson: async (c) => c.body,
   requireEmptyBody: () => {},
@@ -370,4 +372,127 @@ test("a change announced for someone who isn't a member pulls nothing", async ()
   const said = await memberCheck(signedCheck(KEYS, "https://acme.example.com/_p99/profiles/member", { email: "grace@example.com", changed: true, space: "acme" }), acme.env);
   assert.deepEqual(await said.json(), { member: false });
   assert.deepEqual(published, []);
+});
+
+const asking = (headers) => ({ method: "POST", url: "https://acme.example.com/_p99/app/session", headers: new Headers(headers) });
+const ANDROID = { "x-p99-client": "android" };
+const IOS = { "x-p99-client": "ios" };
+const BROWSER = { "sec-fetch-mode": "cors", origin: "https://acme.example.com" };
+const DESKTOP = { "x-p99-client": "desktop" };
+
+async function refusal(run) {
+  try {
+    await run();
+    return null;
+  } catch (error) {
+    return error;
+  }
+}
+
+const setUpIn = (db, email) => db.prepare("SELECT count(*) AS n FROM set_up WHERE email = ?").get(email).n;
+
+test("the client kind: the phone apps and any browser are companions, the desktop app, p99 and an older client are not", () => {
+  assert.equal(companionOf(asking(ANDROID)), "android");
+  assert.equal(companionOf(asking(IOS)), "ios");
+  assert.equal(companionOf(asking(BROWSER)), "web");
+  assert.equal(companionOf(asking({ "x-p99-client": "desktop", "sec-fetch-mode": "cors" })), "web", "a browser can't pass as the desktop");
+  assert.equal(companionOf(asking({ "x-p99-client": "desktop", origin: "https://acme.example.com" })), "web");
+  assert.equal(companionOf(asking({ "x-p99-client": "watch" })), "companion", "an unknown kind is a companion");
+  assert.equal(companionOf(asking(DESKTOP)), null);
+  assert.equal(companionOf(asking({})), null, "a client before 1.7 names no kind and counts as a desktop");
+});
+
+test("a companion's first join is refused with the desktop sentence; a desktop join sets the person up in every linked space", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  const abbey = w.space("abbey");
+  acme.member("Ada Lovelace", ADA.email);
+  abbey.member("Ada Lovelace", ADA.email);
+  await acme.pull();
+  await abbey.pull();
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM profiles").get().n, 1, "an invite gives the store a profile, but not a setup");
+  for (const headers of [ANDROID, IOS, BROWSER]) {
+    const said = await refusal(() => companionMay(asking(headers), acme.env, ADA.email, NOW));
+    assert.deepEqual([said?.status, said?.code, said?.message], [403, DESKTOP_FIRST_CODE, DESKTOP_FIRST], JSON.stringify(headers));
+  }
+  assert.equal(await refusal(() => companionMay(asking(DESKTOP), acme.env, ADA.email, NOW)), null, "the desktop app and p99 join as before");
+  assert.equal(await refusal(() => companionMay(asking({}), acme.env, ADA.email, NOW)), null);
+  await keepSetUp(acme.env, ADA.email, NOW);
+  assert.equal(setUpIn(acme.db, ADA.email), 1);
+  assert.equal(setUpIn(w.db, ADA.email), 1, "the store hears of it");
+  assert.equal(await refusal(() => companionMay(asking(ANDROID), acme.env, ADA.email, NOW)), null, "an existing person signs in from the phone");
+  assert.equal(setUpIn(abbey.db, ADA.email), 0);
+  assert.equal(await refusal(() => companionMay(asking(IOS), abbey.env, ADA.email, NOW)), null, "and joins another space from the phone, as the store knows her");
+  assert.equal(setUpIn(abbey.db, ADA.email), 1, "which that space keeps");
+});
+
+test("a space's Owner from p99 setup counts as set up on the computer, and the store hears of it", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  acme.member("Ada Lovelace", ADA.email);
+  await acme.pull();
+  const owned = { ...acme.env, MANAGERS: ADA.email };
+  assert.equal(await refusal(() => companionMay(asking(IOS), owned, ADA.email, NOW)), null);
+  assert.equal(setUpIn(acme.db, ADA.email), 1);
+  assert.equal(setUpIn(w.db, ADA.email), 1, "so the phone's mailed sign-in opens too");
+});
+
+test("a companion's join waits for a store that doesn't answer, and a space with no store goes by its own record", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  acme.member("Ada Lovelace", ADA.email);
+  w.store.up = false;
+  const said = await refusal(() => companionMay(asking(ANDROID), acme.env, ADA.email, NOW));
+  assert.equal(said?.status, 503, "a store that is down is not taken for a newcomer");
+  const alone = { ...acme.env, PROFILES_KEY: undefined };
+  assert.equal((await refusal(() => companionMay(asking(ANDROID), alone, ADA.email, NOW)))?.code, DESKTOP_FIRST_CODE);
+  await keepSetUp(alone, ADA.email, NOW);
+  assert.equal(await refusal(() => companionMay(asking(ANDROID), alone, ADA.email, NOW)), null);
+});
+
+test("the store answers /setup only for the asking space's own member, and marks only when asked", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  acme.member("Ada Lovelace", ADA.email);
+  const read = async (body) => {
+    const r = await w.raw("acme", "key-acme", "/setup", body);
+    return [r.status, await r.json()];
+  };
+  assert.deepEqual(await read({ email: ADA.email }), [200, { set_up: false }]);
+  assert.deepEqual(await read({ email: ADA.email, mark: true }), [200, { set_up: true }]);
+  assert.deepEqual(await read({ email: ADA.email }), [200, { set_up: true }]);
+  assert.equal((await read({ email: "grace@example.com", mark: true }))[0], 404, "a space can't ask about, or set up, someone it doesn't hold");
+  assert.equal((await w.raw("acme", "key-abbey", "/setup", { email: ADA.email })).status, 401);
+});
+
+test("the store's schema counts the profiles it holds when it first runs as set up, once, and a forgotten profile loses its setup", async () => {
+  const db = new DatabaseSync(":memory:");
+  const schema = readFileSync(join(root, "profiles.sql"), "utf8");
+  db.exec(schema);
+  db.exec("INSERT INTO profiles (email, name, username, updated_at) VALUES ('ada@example.com', 'Ada', 'ada', 'x')");
+  db.exec(schema);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM set_up").get().n, 0, "a later deploy grandfathers no one");
+  db.exec("DROP TABLE set_up; DELETE FROM settings WHERE key = 'set_up_since'");
+  db.exec(schema);
+  assert.deepEqual(db.prepare("SELECT email FROM set_up").all().map((r) => r.email), ["ada@example.com"], "the first deploy with the rule keeps everyone who was there");
+  db.exec(schema);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM set_up").get().n, 1);
+  const w = world();
+  const acme = w.space("acme");
+  acme.member("Ada Lovelace", ADA.email);
+  await acme.pull();
+  await keepSetUp(acme.env, ADA.email, NOW);
+  acme.revoke(ADA.email);
+  await acme.pull();
+  assert.equal(setUpIn(w.db, ADA.email), 0, "with no seat left the store forgets the setup with the profile");
+});
+
+test("0052 counts every e-mail with a live code as set up, once, and no revoked one", () => {
+  const db = migrated(root, "0052");
+  const code = db.prepare("INSERT INTO codes (hash, hint, name, email, created_at, created_by, revoked_at) VALUES (?, 'x', 'x', ?, ?, 'test', ?)");
+  code.run("a", "Ada@Example.com", "2026-01-02", null);
+  code.run("b", "ada@example.com", "2026-01-01", null);
+  code.run("c", "grace@example.com", "2026-01-01", "2026-02-01");
+  db.exec(readFileSync(join(root, "migrations", "0052_set_up.sql"), "utf8"));
+  assert.deepEqual(db.prepare("SELECT email, at FROM set_up").all().map((r) => ({ ...r })), [{ email: "ada@example.com", at: "2026-01-01" }]);
 });

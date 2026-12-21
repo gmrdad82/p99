@@ -1,4 +1,4 @@
-import { K, json } from "./kit.js";
+import { K, companionOf, desktopFirst, json } from "./kit.js";
 import { base64, fromBase64Url, memberMessage } from "./bytes.js";
 import { realNow } from "./clock.js";
 import { peopleOf } from "./people.js";
@@ -320,4 +320,37 @@ export async function hopEmail(env, ticket, at) {
   } catch {
     return null;
   }
+}
+
+export async function setUpHere(env, email) {
+  return Boolean(await env.DB.prepare("SELECT 1 AS held FROM set_up WHERE email = ?1").bind(email).first());
+}
+
+export async function setUpInStore(env, email, mark = false) {
+  if (!profilesOn(env)) return false;
+  try {
+    const response = await ask(env, "POST", "/setup", { body: mark ? { email, mark } : { email } });
+    if (!response.ok) return null;
+    const { set_up } = await response.json();
+    return typeof set_up === "boolean" ? set_up : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function keepSetUp(env, email, now, ctx = null, tell = true) {
+  await env.DB.prepare("INSERT INTO set_up (email, at) VALUES (?1, ?2) ON CONFLICT (email) DO NOTHING").bind(email, now).run();
+  if (!tell || !profilesOn(env)) return;
+  const job = setUpInStore(env, email, true);
+  if (ctx && ctx.waitUntil) ctx.waitUntil(job);
+  else await job;
+}
+
+export async function companionMay(request, env, email, now) {
+  if (!companionOf(request) || (await setUpHere(env, email))) return;
+  if (K.managersOf(env).includes(email)) return keepSetUp(env, email, now);
+  const known = await setUpInStore(env, email);
+  if (known === true) return keepSetUp(env, email, now, null, false);
+  if (known === null && profilesOn(env)) K.fail(503, DOWN);
+  desktopFirst();
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardLink, composeLinkMail, doorOf, inviteLink, otpauthLink } from "../src/links.js";
+import { ON_COMPUTER, boardLink, composeLinkMail, doorOf, inviteLink, otpauthLink } from "../src/links.js";
 import { boardLinks } from "../src/kit.js";
 import { APP_DOWNLOAD } from "../src/look.js";
 
@@ -43,10 +43,12 @@ test("a space on no shared sign-in invites to its own page and the app, with the
 
 test("a space on no shared sign-in mails the code with its own address to type in the app's Join a space", () => {
   const mail = composeLinkMail({ name: "Grace Hopper", space: "Abbey", secret: SECRET, page: "https://p99.abbey.example.com/", own: "https://p99.abbey.example.com" });
-  assert.match(mail.text, /In the P99 app, choose Join a space and type this code with the space's address, p99\.abbey\.example\.com\./);
+  assert.match(mail.text, /In the P99 app on your computer, choose Join a space and type this code with the space's address, p99\.abbey\.example\.com\./);
   assert.ok(!/pitomd/.test(mail.text + mail.html));
   const linked = composeLinkMail({ name: "Grace Hopper", space: "Abbey", secret: SECRET, page: "https://p99.example.com/abbey" });
-  assert.match(linked.text, /Type this code to sign in to the P99 app or the P99 website\./);
+  assert.match(linked.text, /Type this code in the P99 app on your computer\./);
+  const again = composeLinkMail({ name: "Grace Hopper", kind: "relink", space: "Abbey", secret: SECRET, page: "https://p99.example.com/abbey" });
+  assert.match(again.text, /Type this code to sign in to the P99 app or the P99 website\./);
 });
 
 test("a linked space's invite points to the space on the shared board and in the app, never the space's own Worker host", () => {
@@ -78,4 +80,16 @@ test("until a public download exists the mail offers no app download: it opens t
   assert.ok(web.text.includes("Open the space on the web: https://p99.pitomd.com/example\n") && !web.text.includes("P99 app:"), web.text);
   assert.ok(app.text.includes("Open the space in the P99 app: p99://board?space=example\n") && !app.text.includes("on the web"), app.text);
   assert.ok(!none.text.includes("Open the space"), none.text);
+});
+
+test("an invitation says up front to open it on the computer; a new code or key for someone already in says nothing of it", () => {
+  const mail = composeLinkMail({ name: "Grace Hopper", space: "Example", secret: SECRET, page: "https://p99.pitomd.com/example", app: "p99://board?space=example" });
+  assert.ok(mail.text.startsWith("Open this on your computer. "), mail.text);
+  assert.ok(ON_COMPUTER.startsWith("Open this on your computer."));
+  const html = mail.html.indexOf("Open this on your computer.");
+  assert.ok(html > 0 && html < mail.html.indexOf("invited to"), "the HTML says it before anything else");
+  for (const kind of ["relink", "added"]) {
+    const other = composeLinkMail({ name: "Grace Hopper", kind, space: "Example", secret: kind === "relink" ? SECRET : null, key: "ABCD", page: null, app: null });
+    assert.equal((other.text + other.html).includes("on your computer"), false, kind);
+  }
 });

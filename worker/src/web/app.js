@@ -1,5 +1,5 @@
 import look, { syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
-import { PICTURE_BYTES, busy, digits, dropdown, dropStyle, faceMenu, glints, flight, gear, glyph, h, sortable, liveDot, liveTell, pages, projectTint, seg, square, tintOf, withArchive, tracked } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, dropdown, dropStyle, faceMenu, glints, flight, gear, glyph, h, sortable, liveDot, liveTell, pages, projectTint, seg, square, tintOf, withArchive, tracked } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { saver as autosave } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
@@ -356,7 +356,7 @@ function forgetAll() {
   S.space = null;
 }
 
-function signIn(note) {
+function signIn(note, invited = false) {
   leave();
   let form = document.getElementById("signin");
   if (!form) {
@@ -381,6 +381,8 @@ function signIn(note) {
     error.textContent = note;
     error.hidden = false;
   }
+  const first = form.querySelector(".app-desktop-first");
+  if (invited && !first) form.querySelector(".app-note").before(desktopFirst());
   (email.value ? totp : email).focus({ preventScroll: true });
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -395,6 +397,14 @@ function signIn(note) {
         route();
       })
       .catch((err) => {
+        if (isDesktopFirst(err)) {
+          if (!form.querySelector(".app-desktop-first")) form.querySelector(".app-note").before(desktopFirst());
+          send.disabled = false;
+          send.textContent = say("sign_in");
+          if (boxes.clear) boxes.clear();
+          else totp.value = "";
+          return;
+        }
         error.textContent = problem(err);
         error.hidden = false;
         send.disabled = false;
@@ -963,12 +973,13 @@ addEventListener("keydown", (e) => {
   toBoard(e);
 });
 addEventListener("pageshow", (e) => { if (e.persisted) settle(); });
-if (/^#p99=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+const invited = /^#p99=/.test(location.hash);
+if (invited) history.replaceState(null, "", location.pathname + location.search);
 const hop = /^#hop=([A-Za-z0-9_-]{43})?$/.exec(location.hash);
 if (hop) {
   history.replaceState(null, "", location.pathname + location.search);
   waiting("board");
   setTimeout(settle, HAND_HOLD_MS);
   (hop[1] ? call("POST", "/_p99/app/hop", { ticket: hop[1] }) : Promise.resolve()).then(route, route);
-} else if (root.dataset.screen === "signin") signIn();
+} else if (root.dataset.screen === "signin") signIn(null, invited);
 else route();

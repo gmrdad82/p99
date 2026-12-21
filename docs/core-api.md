@@ -355,7 +355,7 @@ pub struct DoorSpace {
 }
 ```
 
-These call the network on the calling thread (a few hundred milliseconds): the bridge runs them off the UI thread. They are the same code as `p99 signin` and `p99 join` and write the same config; joining starts the new space's sync and sends `BoardChanged`. A personal code that also needs an authenticator answers `CoreError { kind: NeedsTotp, .. }`.
+These call the network on the calling thread (a few hundred milliseconds): the bridge runs them off the UI thread. They are the same code as `p99 signin` and `p99 join` and write the same config; joining starts the new space's sync and sends `BoardChanged`. A personal code that also needs an authenticator answers `CoreError { kind: NeedsTotp, .. }`. On a phone or tablet, a newcomer's first sign-in or join answers `CoreError { kind: DesktopFirst, .. }` with "Set up P99 on your computer first, then sign in here." ([companions.md](companions.md)); every call says which client it is in `X-P99-Client`, from `platform::CLIENT`.
 
 `set_push_token` takes the device token the system hands the app (hex), with `sandbox` or `production` and a name such as "iPhone"; on Android it takes the registration token Firebase hands the app, with the environment `fcm`, and registers it as platform `android`, environment `production`; it keeps it in the data folder and registers it with every space in the config, answering one `PushRegistered { space, error }` each (a failure there is retried at the next call; the app calls it at every launch). A later join registers it with the new space, and `sign_out` removes it from every space and forgets it (`docs/push.md`).
 
@@ -418,6 +418,7 @@ pub enum ErrorKind {
     Offline,        // a call that needs the network could not reach it
     Paused,         // Cloudflare refused the space for its daily limit; the message is reach::PAUSE
     NeedsTotp,
+    DesktopFirst,   // a phone or tablet tried a first sign-in or join; the message is door::DESKTOP_FIRST
     Config,         // the config could not be read or written
     Store,          // the local copy could not be read or written
 }

@@ -2801,7 +2801,7 @@ Item {
         function test_no_space_says_how_to_get_one_data() {
             return [
                 { tag: "desktop", os: "desktop", words: "on your Cloudflare account", button: true },
-                { tag: "phone", os: "phone", words: "in the P99 desktop app", button: false }
+                { tag: "phone", os: "phone", words: "on your computer first, then sign in here", button: false }
             ]
         }
 

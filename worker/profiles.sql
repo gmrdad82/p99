@@ -91,3 +91,9 @@ CREATE TABLE IF NOT EXISTS backup_runs (
   marks_json TEXT,
   held_json TEXT
 );
+CREATE TABLE IF NOT EXISTS set_up (
+  email TEXT PRIMARY KEY,
+  at TEXT NOT NULL
+);
+INSERT OR IGNORE INTO set_up (email, at) SELECT email, updated_at FROM profiles WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key = 'set_up_since');
+INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('set_up_since', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));

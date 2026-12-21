@@ -415,3 +415,22 @@ export const K = {
 export function useKit(parts) {
   Object.assign(K, parts);
 }
+
+export const DESKTOP_FIRST = "Set up P99 on your computer first, then sign in here.";
+export const DESKTOP_FIRST_CODE = "desktop_first";
+export const DESKTOP_DOWNLOADS = Object.freeze([
+  Object.freeze({ system: "macOS", url: "https://releases.pitomd.com/dl/p99-app/mac" }),
+  Object.freeze({ system: "Linux", url: "https://releases.pitomd.com/p99/install.sh" }),
+]);
+const COMPANIONS = new Set(["android", "ios", "web"]);
+
+export function companionOf(request) {
+  if (request.headers.has("sec-fetch-mode") || request.headers.has("origin")) return "web";
+  const said = (request.headers.get("x-p99-client") || "").trim().toLowerCase();
+  if (said === "" || said === "desktop") return null;
+  return COMPANIONS.has(said) ? said : "companion";
+}
+
+export function desktopFirst() {
+  fail(403, DESKTOP_FIRST, DESKTOP_FIRST_CODE);
+}

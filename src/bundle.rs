@@ -180,6 +180,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("0049_waiting_pins.sql"),
     migration!("0050_waiting_seen.sql"),
     migration!("0051_reports_blocks.sql"),
+    migration!("0052_set_up.sql"),
 ];
 
 pub const GATED: &[&str] = &[

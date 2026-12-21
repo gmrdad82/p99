@@ -736,6 +736,7 @@ impl Client {
                 ("Authorization", format!("Bearer {token}")),
                 ("X-P99-App", "1".to_owned()),
                 ("X-P99-Version", WIRE.to_owned()),
+                ("X-P99-Client", crate::platform::CLIENT.to_owned()),
             ];
         }
         let actor_header = if actor {

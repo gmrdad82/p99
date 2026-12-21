@@ -3,13 +3,13 @@ import appScript from "./web/app.js";
 import appStyle from "./web/app.css";
 import firstStyle from "./web/app-first.css";
 import { base64, randomToken } from "./bytes.js";
-import { K, TOO_OLD, clientTooOld, doorUrl, ipOf, overLimit } from "./kit.js";
+import { K, TOO_OLD, clientTooOld, companionOf, doorUrl, ipOf, overLimit } from "./kit.js";
 import { JS_TYPE, SHARED_FILES, TOKENS, fileResponse, stampOf } from "./shell.js";
 import { combinedCode, grantOf, parked, reachOf, reachesProject } from "./grants.js";
 import { listedSpaces, spaceOf, switchFor } from "./spaces.js";
 import { rankOf, roleOf } from "./roles.js";
 import { CARD_PATH, claims } from "./mount.js";
-import { hopEmail, hopTicket, seatsOf } from "./profiles.js";
+import { companionMay, hopEmail, hopTicket, keepSetUp, seatsOf } from "./profiles.js";
 
 const COOKIE = "__Host-p99";
 const DEVICE_COOKIE = "__Host-p99-device";
@@ -134,7 +134,7 @@ async function route(request, env, ctx, url, style) {
   if (path === "/_p99/api/stream") return stream(request, env, url);
   if (path.startsWith("/_p99/api/")) return api(request, env, ctx, url, path.slice("/_p99/api".length));
   if (method === "POST" && path === "/_p99/app/signin") return signIn(request, env, url);
-  if (method === "POST" && path === "/_p99/app/session") return codeSession(request, env, url);
+  if (method === "POST" && path === "/_p99/app/session") return codeSession(request, env, url, ctx);
   if (method === "POST" && path === "/_p99/app/signout") return signOut(request, env, url);
   if (method === "GET" && path === "/_p99/app/spaces") return spaces(request, env, url);
   if (method === "POST" && path === "/_p99/app/ticket") return ticket(request, env, url);
@@ -333,6 +333,7 @@ async function signIn(request, env, url) {
       .run();
     K.fail(401, DENIED);
   }
+  await companionMay(request, env, email, new Date(nowMs).toISOString());
   const claim = DB.prepare("UPDATE codes SET totp_step = ?2, totp_fails = 0 WHERE id = ?1 AND totp_step < ?2 AND revoked_at IS NULL").bind(hit.row.id, hit.at);
   return session(request, env, hit.row.id, nowMs, claim, DENIED, randomToken());
 }
@@ -346,7 +347,7 @@ async function totpHit(env, rows, typed, nowMs) {
   return hit;
 }
 
-async function codeSession(request, env, url) {
+async function codeSession(request, env, url, ctx = null) {
   guard(request, url, env, true);
   const body = await K.readJson({ request, signed: false }, 4096);
   const pasted = typeof body.code === "string" ? body.code.trim() : "";
@@ -375,13 +376,17 @@ async function codeSession(request, env, url) {
     claim = DB.prepare("UPDATE codes SET totp_fails = totp_fails WHERE id = ?1 AND revoked_at IS NULL").bind(code.id);
   }
   const email = code.email.toLowerCase();
+  const now = new Date(nowMs).toISOString();
+  await companionMay(request, env, email, now);
   const { slug, name } = spaceOf(env);
-  return session(request, env, code.id, nowMs, claim, NO_CODE, null, {
+  const opened = await session(request, env, code.id, nowMs, claim, NO_CODE, null, {
     email,
     name: code.name,
     role: K.managersOf(env).includes(email) ? "owner" : roleOf(code),
     space: { slug, name, handle: handleOf(env) },
   });
+  if (!companionOf(request)) await keepSetUp(env, email, now, ctx);
+  return opened;
 }
 
 async function session(request, env, codeId, nowMs, claim, refusal, device = null, answer = null) {

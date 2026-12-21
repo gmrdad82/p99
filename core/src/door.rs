@@ -11,6 +11,7 @@ pub const ADDRESS_VAR: &str = "P99_DOOR";
 pub const UNLINKED: &str = "none";
 pub const NO_DOOR: &str = "this machine has no shared sign-in address ([door] address is none); join a space with a code its owner gives you";
 pub const NEEDS_TOTP: &str = "this code also needs the 6-digit code from your authenticator";
+pub const DESKTOP_FIRST: &str = "Set up P99 on your computer first, then sign in here.";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Space {
@@ -100,7 +101,8 @@ fn call(
         .method(method)
         .uri(url)
         .header("X-P99-App", "1")
-        .header("X-P99-Version", crate::client::WIRE);
+        .header("X-P99-Version", crate::client::WIRE)
+        .header("X-P99-Client", crate::platform::CLIENT);
     if let Some(token) = bearer {
         request = request.header("Authorization", format!("Bearer {token}"));
     }
@@ -150,6 +152,7 @@ pub fn ask(
         .uri(url)
         .header("X-P99-App", "1")
         .header("X-P99-Version", crate::client::WIRE)
+        .header("X-P99-Client", crate::platform::CLIENT)
         .header("Authorization", format!("Bearer {bearer}"));
     let sent = match body {
         Some((kind, bytes)) => AGENT.run(

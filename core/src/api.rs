@@ -45,6 +45,7 @@ pub enum ErrorKind {
     Offline,
     Paused,
     NeedsTotp,
+    DesktopFirst,
     Config,
     Store,
 }
@@ -101,6 +102,8 @@ fn from_space(why: String) -> CoreError {
 fn from_door(why: String) -> CoreError {
     if why == crate::door::NEEDS_TOTP {
         CoreError::new(ErrorKind::NeedsTotp, why)
+    } else if why == crate::door::DESKTOP_FIRST {
+        CoreError::new(ErrorKind::DesktopFirst, why)
     } else if let Some(paused) = paused(&why) {
         paused
     } else if crate::local::out_of_reach(&why) {
