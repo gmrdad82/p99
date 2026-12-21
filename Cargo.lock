@@ -1286,7 +1286,7 @@ dependencies = [
 
 [[package]]
 name = "p99"
-version = "5.0.5"
+version = "5.0.6"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -1309,7 +1309,7 @@ dependencies = [
 
 [[package]]
 name = "p99-core"
-version = "5.0.5"
+version = "5.0.6"
 dependencies = [
  "base64 0.22.1",
  "clap",
