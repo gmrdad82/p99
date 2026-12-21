@@ -56,6 +56,9 @@ QtObject {
     property string updateError: ""
     property bool updateChecking: false
     property bool commandOffer: false
+    property var command: null
+    readonly property string commandSaid: command && command.said ? command.said : ""
+    readonly property string commandAction: command && command.action ? command.action : ""
     property bool commandBusy: false
     property var commandAdd: null
 
@@ -1491,10 +1494,27 @@ QtObject {
             call("updateState", {}, s => applyUpdate(s), () => {})
     }
 
+    function applyCommand(s) {
+        command = s && s.said ? s : null
+        commandOffer = !!(s && s.offer)
+    }
+
     function loadCommandState() {
         commandOffer = false
         if (desktop)
-            call("commandState", {}, s => commandOffer = !!(s && s.offer), () => {})
+            call("commandState", {}, s => {
+                applyCommand(s)
+                if (s && s.refresh)
+                    refreshCommand()
+            }, () => {})
+    }
+
+    function refreshCommand() {
+        call("refreshCommand", {}, s => {
+            applyCommand(s)
+            if (s && s.refreshed && s.toast)
+                told(s.toast + ".")
+        }, () => {})
     }
 
     function installCommand() {
@@ -1504,6 +1524,8 @@ QtObject {
         call("installCommand", {}, r => {
             commandBusy = false
             commandAdd = r && r.add ? r.add : null
+            if (r && r.said)
+                command = r
             commandOffer = commandAdd !== null
             told("The p99 command is at " + ((r && r.path) || "~/.local/bin/p99") + ", and the P99 skill is installed.")
         }, err => {

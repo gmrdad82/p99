@@ -20,12 +20,33 @@ QtObject {
     property string newer: ""
     property bool restarted: false
     property bool commandOffer: false
+    property string commandMode: ""
+    property bool commandRefreshed: false
     property bool pathless: false
     property var held: []
     property var withheld: []
 
     signal answered(int id, bool ok, string json)
     signal happened(string json)
+
+    function commandState() {
+        const app = "5.0.5"
+        const base = { app: app, path: "/home/ada/.local/bin/p99", installed: true, version: app, older: false, newer: false, skill: "installed", other: null, fix_command: false, fix_skill: false, action: "", offer: false, refresh: false, toast: "", linked: true }
+        switch (commandMode) {
+        case "missing":
+            return Object.assign(base, { installed: false, version: null, skill: "missing", fix_command: true, fix_skill: true, action: "install", offer: commandOffer, linked: false, said: "p99 and its skill are not installed" })
+        case "older":
+            return Object.assign(base, { version: "4.0.99", older: true, skill: "outdated", fix_command: true, fix_skill: true, action: "update", refresh: true, linked: false, said: "p99 4.0.99 is older than this app", toast: "p99 4.0.99 and its skill were updated to " + app })
+        case "stale":
+            return Object.assign(base, { version: "4.0.99", older: true, fix_command: true, action: "update", offer: commandOffer, linked: false, said: "p99 4.0.99 is older than this app" })
+        case "skill":
+            return Object.assign(base, { skill: "missing", fix_skill: true, action: "update", said: "p99 " + app + " is installed, without its skill" })
+        case "hand":
+            return Object.assign(base, { installed: false, version: null, fix_command: true, action: "install", linked: false, other: { path: "/usr/local/bin/p99", version: "4.0.99" }, said: "p99 is not installed. Your PATH also has p99 4.0.99 at /usr/local/bin/p99, installed by hand, which is left as it is; this app installs its own at ~/.local/bin/p99" })
+        default:
+            return Object.assign(base, { said: "p99 " + app + " and its skill are installed" })
+        }
+    }
 
     function setup(options) {
         const o = options || {}
@@ -50,7 +71,9 @@ QtObject {
         if (o.viewer)
             state.people = state.people.map(p => p.username === "mira" ? Object.assign({}, p, { role: "viewer" }) : p)
         newer = o.newer || ""
-        commandOffer = !!o.command
+        commandMode = o.command === "1" || o.command === "path" ? "missing" : (o.command || "current")
+        commandOffer = commandMode === "missing" || commandMode === "stale"
+        commandRefreshed = false
         pathless = o.command === "path"
         restarted = false
         offline = !!o.offline
@@ -690,10 +713,19 @@ QtObject {
             return null
         }
         case "commandState":
-            return { offer: commandOffer, linked: false, path: "~/.local/bin/p99" }
+            return commandState()
+        case "refreshCommand": {
+            const before = commandState()
+            if (!before.refresh)
+                return before
+            commandMode = "current"
+            commandRefreshed = true
+            return Object.assign(commandState(), { refreshed: true, toast: before.toast })
+        }
         case "installCommand":
+            commandMode = "current"
             commandOffer = false
-            return { path: "~/.local/bin/p99", add: pathless ? { file: "~/.zshrc", line: "export PATH=\"$HOME/.local/bin:$PATH\"" } : null }
+            return Object.assign(commandState(), { add: pathless ? { file: "~/.zshrc", line: "export PATH=\"$HOME/.local/bin:$PATH\"" } : null })
         case "dismissCommand":
             commandOffer = false
             return null

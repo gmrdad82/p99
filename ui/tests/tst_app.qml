@@ -611,6 +611,93 @@ Item {
             verify(!Backend.commandOffer)
         }
 
+        function commandRow() {
+            Theme.touch = false
+            Nav.view = "me"
+            tryVerify(() => Nav.pick("settings:command") !== null && Nav.pick("settings:command").visible, 2000)
+            return Nav.pick("settings:command")
+        }
+
+        function test_settings_row_says_the_command_and_skill_are_installed() {
+            make([], 1440, 900)
+            commandRow()
+            compare(Nav.pick("settings:command-said").text, "p99 5.0.5 and its skill are installed")
+            verify(Nav.pick("settings:command-install") === null)
+            verify(!Backend.commandOffer)
+            Nav.view = "board"
+        }
+
+        function test_settings_row_installs_a_missing_command_from_the_keyboard() {
+            make(["install=1"], 1440, 900)
+            commandRow()
+            compare(Nav.pick("settings:command-said").text, "p99 and its skill are not installed")
+            const button = Nav.pick("settings:command-install")
+            verify(button.visible)
+            compare(button.text, "Install")
+            verify(button.focusPolicy & Qt.TabFocus)
+            button.forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            tryCompare(Backend, "commandSaid", "p99 5.0.5 and its skill are installed")
+            verify(!Backend.commandOffer)
+            verify(Nav.pick("settings:command-install") === null)
+            Nav.view = "board"
+        }
+
+        function test_an_older_command_is_refreshed_once_at_start_with_a_toast() {
+            const app = make(["install=older"], 1440, 900)
+            tryCompare(Backend.impl, "commandRefreshed", true)
+            tryVerify(() => findChild(app, "toast").text === "p99 4.0.99 and its skill were updated to 5.0.5.", 1000)
+            commandRow()
+            compare(Nav.pick("settings:command-said").text, "p99 5.0.5 and its skill are installed")
+            Backend.impl.commandRefreshed = false
+            Backend.loadCommandState()
+            wait(50)
+            verify(!Backend.impl.commandRefreshed)
+            verify(!Backend.commandOffer)
+            Nav.view = "board"
+        }
+
+        function test_an_older_command_not_refreshed_is_offered_for_update() {
+            make(["install=stale"], 2560, 1440)
+            tryCompare(Backend, "commandOffer", true)
+            tryVerify(() => Nav.pick("command-bar") && Nav.pick("command-bar").height > 0, 1000)
+            tryVerify(() => Nav.pick("command:install").text === "Update", 1000)
+            commandRow()
+            compare(Nav.pick("settings:command-said").text, "p99 4.0.99 is older than this app")
+            compare(Nav.pick("settings:command-install").text, "Update")
+            Nav.pick("settings:command-install").clicked()
+            tryCompare(Backend, "commandSaid", "p99 5.0.5 and its skill are installed")
+            verify(!Backend.commandOffer)
+            Nav.view = "board"
+        }
+
+        function test_settings_row_names_a_command_installed_elsewhere_by_hand() {
+            make(["install=hand"], 1440, 900)
+            commandRow()
+            verify(Nav.pick("settings:command-said").text.indexOf("/usr/local/bin/p99, installed by hand, which is left as it is") > 0)
+            compare(Nav.pick("settings:command-install").text, "Install")
+            Nav.view = "board"
+        }
+
+        function test_settings_row_offers_the_missing_skill() {
+            make(["install=skill"], 1440, 900)
+            commandRow()
+            compare(Nav.pick("settings:command-said").text, "p99 5.0.5 is installed, without its skill")
+            compare(Nav.pick("settings:command-install").text, "Update")
+            Nav.view = "board"
+        }
+
+        function test_settings_row_is_hidden_on_touch() {
+            make(["touch=1", "install=1"], 1032, 1376)
+            Nav.view = "me"
+            wait(100)
+            verify(Theme.touch)
+            tryVerify(() => Nav.pick("profile:name") !== null, 2000)
+            verify(Nav.pick("settings:command") === null)
+            Theme.touch = false
+            Nav.view = "board"
+        }
+
         function test_auto_update_setting_is_kept() {
             make([])
             Backend.setAutoUpdate(false)

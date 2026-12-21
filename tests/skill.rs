@@ -320,3 +320,61 @@ fn a_file_the_release_does_not_ship_makes_status_say_stale() {
             .starts_with("Claude skill: installed, does not match")
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn command_status_names_an_older_p99_at_its_path_and_install_replaces_only_that_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = fresh("command");
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_p99"))
+            .args(args)
+            .env_clear()
+            .env("HOME", &home)
+            .env("SHELL", "/bin/sh")
+            .env("PATH", home.join("hand"))
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    let older = |path: &Path| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "#!/bin/sh\necho 'p99 4.0.99'\n").unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    let empty = run(&["command", "status", "--json"]);
+    assert_eq!(empty["said"], "p99 and its skill are not installed");
+    assert_eq!(empty["action"], "install");
+    assert_eq!(empty["offer"], true);
+    assert_eq!(empty["refresh"], false);
+    let place = home.join(".local/bin/p99");
+    let hand = home.join("hand/p99");
+    older(&place);
+    older(&hand);
+    p99(&home, &["skill", "install"]);
+    let old = run(&["command", "status", "--json"]);
+    assert_eq!(old["version"], "4.0.99");
+    assert_eq!(old["older"], true);
+    assert_eq!(old["refresh"], true);
+    assert_eq!(old["skill"], "installed");
+    assert_eq!(old["other"]["path"], hand.to_str().unwrap());
+    assert_eq!(old["other"]["version"], "4.0.99");
+    let done = run(&["command", "install", "--json"]);
+    assert_eq!(done["linked"], true);
+    assert_eq!(done["older"], false);
+    assert_eq!(done["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(done["action"], "");
+    assert!(done["said"].as_str().unwrap().starts_with(&format!(
+        "p99 {} and its skill are installed. Your PATH also has p99 4.0.99",
+        env!("CARGO_PKG_VERSION")
+    )));
+    assert_eq!(
+        std::fs::read_to_string(&hand).unwrap(),
+        "#!/bin/sh\necho 'p99 4.0.99'\n"
+    );
+}

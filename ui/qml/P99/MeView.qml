@@ -715,6 +715,37 @@ Page {
     }
 
     Section {
+        objectName: "command"
+        title: "Command line"
+        visible: Backend.desktop && !Theme.touch && Backend.commandSaid.length > 0
+        Item {
+            width: parent.width
+            height: Math.max(64, commandWords.implicitHeight + Theme.gapMedium * 2)
+            Tag { name: "settings:command" }
+            Column {
+                id: commandWords
+                x: Theme.gapLarge
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - x - (commandButton.visible ? commandButton.width + Theme.gapLarge : 0) - Theme.gapLarge
+                Words { text: "Install p99 and its skill"; strong: true; width: parent.width }
+                Words { text: Backend.commandSaid; size: Theme.small; tone: "faint"; width: parent.width; wrapMode: Text.Wrap; Tag { name: "settings:command-said" } }
+            }
+            Btn {
+                id: commandButton
+                visible: Backend.commandAction.length > 0
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.gapLarge
+                anchors.verticalCenter: parent.verticalCenter
+                look: "plain"
+                text: Backend.commandBusy ? (Backend.commandAction === "update" ? "Updating…" : "Installing…") : Backend.commandAction === "update" ? "Update" : "Install"
+                enabled: !Backend.commandBusy
+                onClicked: Backend.installCommand()
+                Tag { name: "settings:command-install" }
+            }
+        }
+    }
+
+    Section {
         title: "About"
         Item {
             width: parent.width
