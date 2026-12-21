@@ -12,8 +12,8 @@ macos = 1.0
 web = 1.0
 android = 1.0
 ios = 1.0
-android-build = 1
-ios-build = 7
+android-build = 2
+ios-build = 13
 ```
 
 | Lane | What carries its version |
@@ -21,10 +21,10 @@ ios-build = 7
 | `linux` | the Linux app (About row), the `p99` its tarball ships (`p99 --version` says `p99 1.0 (linux)`), `p99 update`, the Linux list `p99-app/linux-x86_64/latest.json`, the tarball and its folder `opt/p99/<version>/` |
 | `macos` | the Mac app (About row, `CFBundleShortVersionString`), the `p99` inside `P99.app` (`p99 1.0 (macos)`), `p99 update`, the macOS list `p99-app/macos-arm64/latest.json`, the zip and the disk image |
 | `web` | the Worker and the web board: the `VERSION` binding `p99 deploy` uploads, `/health`'s `version`, `p99 bundle` |
-| `android` | versionName, the About row; versionCode is `X × 1000000 + Y × 1000 + android-build` |
+| `android` | versionName, the About row; versionCode is `1009000 + android-build`, a counter that only rises |
 | `ios` | `CFBundleShortVersionString`, the About row; the build number is at least `ios-build` |
 
-A lane version is `X.Y`, two numbers, and a fix is the next `Y`. `ui/package/version <lane>` prints it (for `android` with its versionCode, for `ios` with its lowest build number) and refuses anything else; the app's CMake build, every package step and `p99-core`'s build script (`p99_core::lane`) read it from there. A `p99` built outside a package (`cargo install`, CI) reports the Linux lane on Linux and the macOS lane on macOS, the lane it would ship in. `[workspace.package] version` in `Cargo.toml` (1.0.0, with `ui/bridge/Cargo.toml` and both lockfiles) is internal: Cargo needs it, nobody sees it, and it does not change with a release. `tests/versions.rs` holds these rules.
+A lane version is `X.Y.Z`, and only `Z` moves; `X` or `Y` move only on the owner's word. A two-part value reads as `X.Y.0`. `ui/package/version <lane>` prints it as three numbers (for `android` with its versionCode, for `ios` with its lowest build number) and refuses anything else; the app's CMake build, every package step and `p99-core`'s build script (`p99_core::lane`) read it from there. A `p99` built outside a package (`cargo install`, CI) reports the Linux lane on Linux and the macOS lane on macOS, the lane it would ship in. `[workspace.package] version` in `Cargo.toml` (1.0.0, with `ui/bridge/Cargo.toml` and both lockfiles) is internal: Cargo needs it, nobody sees it, and it does not change with a release. `tests/versions.rs` holds these rules.
 
 ### Across the reset
 
@@ -32,7 +32,7 @@ Before the lanes, one version (5.0.0 to 5.0.7) covered desktop, the web board, t
 
 An install of 5.0.7 or older only knows its own comparison: it reads a list's `version` (and `releases`), takes three numbers, and refuses the whole list when one is not. So each lane list carries two numbers for the two kinds of reader: `release` (with `lane`) for lane installs, and `version: "5.0.8+<release>"` for older ones, which they read as 5.0.8, newer than any 5.0.x, and install from the same files. Their update says "5.0.8+1.0" once; after the restart they run 1.0. No bridge release is built. A `p99` of 1.0 says `p99 1.0 (linux)`, which a 5.0.x app cannot read, so an older app never replaces a newer `p99`.
 
-Android and iOS have no update check. Every Google Play upload needs a higher versionCode than any before (5.0.x APKs carried 1 and the first 1.0 carried 1000000), so 1.0 now builds as 1000001, and each upload raises `android` or `android-build`. App Store Connect takes the next build number above every upload, never below `ios-build` (the last upload was build 6). If App Store Connect says the 1.0 train is closed, the iOS lane moves to 1.1.
+Android and iOS have no update check. Every Google Play upload needs a higher versionCode than any before (5.0.x APKs carried 1, the 1.x versions `X × 1000000 + Y × 1000 + build` up to the 1.8 draft's 1008001), so the code is now `1009000 + android-build`: Android 1.0.0 with `android-build = 2` is 1009002, and each upload raises `android-build`. App Store Connect takes the next build number above every upload, never below `ios-build` (the last upload was build 6). If App Store Connect says the 1.0 train is closed, the iOS lane moves to 1.1.
 
 ## Releasing one lane alone
 

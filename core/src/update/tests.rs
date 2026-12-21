@@ -296,7 +296,15 @@ fn every_lane_version_is_newer_than_every_version_before_the_reset() {
     assert!(!is_newer("5.0.7", "1.1"));
     assert!(!is_newer("1.0", "1.1"));
     assert!(!is_newer("1.0", "1.0"));
-    assert!(is_lane("1.0") && !is_lane("5.0.7") && !is_lane("1.0.0"));
+    assert!(is_lane("1.0") && !is_lane("5.0.7") && is_lane("1.0.0") && is_lane("1.7.1"));
+    assert!(is_newer("1.7.1", "1.7"));
+    assert!(is_newer("1.7.10", "1.7.9"));
+    assert!(is_newer("1.8.0", "1.7.99"));
+    assert!(!is_newer("1.7.0", "1.7"));
+    assert!(!is_newer("1.7", "1.7.0"));
+    assert!(!is_newer("1.0.0", "1.8"));
+    assert!(is_newer("1.0.0", "5.0.7"));
+    assert!(!is_newer("5.0.8+1.7.1", "1.7"));
 }
 
 fn with_running(source: &Source, running: &str) -> Source {

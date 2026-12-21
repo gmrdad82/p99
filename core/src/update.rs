@@ -284,8 +284,17 @@ pub fn version_parts(version: &str) -> Option<(Vec<u64>, Option<String>)> {
     matches!(numbers.len(), 2 | 3).then_some((numbers, pre))
 }
 
+fn before_lanes(numbers: &[u64]) -> bool {
+    numbers.len() == 3 && numbers[0] >= 2
+}
+
+fn lane_numbers(mut numbers: Vec<u64>) -> Vec<u64> {
+    numbers.resize(3, 0);
+    numbers
+}
+
 pub fn is_lane(version: &str) -> bool {
-    version_parts(version).is_some_and(|(numbers, _)| numbers.len() == 2)
+    version_parts(version).is_some_and(|(numbers, _)| !before_lanes(&numbers))
 }
 
 fn pre_order(a: &str, b: &str) -> std::cmp::Ordering {
@@ -315,10 +324,10 @@ pub fn is_newer(version: &str, than: &str) -> bool {
     let (Some((a, a_pre)), Some((b, b_pre))) = (version_parts(version), version_parts(than)) else {
         return false;
     };
-    if a.len() != b.len() {
-        return a.len() < b.len();
+    if before_lanes(&a) != before_lanes(&b) {
+        return before_lanes(&b);
     }
-    match a.cmp(&b) {
+    match lane_numbers(a).cmp(&lane_numbers(b)) {
         std::cmp::Ordering::Greater => true,
         std::cmp::Ordering::Less => false,
         std::cmp::Ordering::Equal => match (a_pre, b_pre) {

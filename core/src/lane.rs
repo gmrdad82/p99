@@ -52,11 +52,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_lane_is_two_numbers_and_this_build_reports_its_own() {
+    fn every_lane_is_three_numbers_and_this_build_reports_its_own() {
         for name in NAMES {
             let version = of(name).unwrap();
             let parts: Vec<u64> = version.split('.').map(|p| p.parse().unwrap()).collect();
-            assert_eq!(parts.len(), 2, "{name} {version}");
+            assert_eq!(parts.len(), 3, "{name} {version}");
             assert!(parts[0] >= 1);
         }
         assert_eq!(of(NAME), Some(VERSION));

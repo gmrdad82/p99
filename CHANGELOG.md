@@ -1,6 +1,26 @@
 # Changelog
 
-All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
+All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
+
+## Linux 1.7.1
+
+- Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
+
+## macOS 1.7.1
+
+- Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
+
+## Web 1.8.1
+
+- Versions are `X.Y.Z` and only `Z` moves.
+
+## Android 1.0.0
+
+- The Android lane restarts at 1.0.0 and counts `Z` from here; its versionCode is `1009000 + android-build`, so 1.0.0 is 1009002, above the 1.8 draft's 1008001.
+
+## iOS 1.0.0
+
+- The iOS lane restarts at 1.0.0 and counts `Z` from here; the build number keeps rising from 13.
 
 ## Linux 1.7
 
