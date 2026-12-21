@@ -87,7 +87,8 @@ export const BOUNDS = {
   "revoke a code (web Owner)": 20,
   "register a device (web)": 30,
   "list my devices (CLI)": 10,
-  "comment that tells a device (CLI)": 250,
+  "comment that tells a device (CLI)": 700,
+  "mark a push read (phone)": 250,
   "remove a device (CLI)": 10,
   "flag a card (web Owner)": 120,
   "flag a comment (CLI)": 120,
@@ -392,6 +393,14 @@ export async function measure(port) {
   if (!sent.some((p) => p.path === `/apns/sandbox/3/device/${"2".repeat(64)}` && JSON.parse(p.body).aps?.alert?.body === "Alan mentioned you: Over to you, @grace." && JSON.parse(p.body).aps?.alert?.title?.startsWith(real + " · "))) {
     throw new Error(`the comment did not reach Grace's device through the APNs stand-in: ${JSON.stringify(sent.map((p) => p.path))}`);
   }
+  const told = JSON.parse(sent.find((p) => p.path === `/apns/sandbox/3/device/${"2".repeat(64)}`).body);
+  if (typeof told.aps?.badge !== "number" || told.aps.badge < 1 || typeof told.read !== "string" || !String(told.read_url).endsWith("/_p99/push/read")) {
+    throw new Error(`Grace's push carries no badge or read action: ${JSON.stringify(told)}`);
+  }
+  const read = await note("mark a push read (phone)", () =>
+    fetch(told.read_url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: told.key, token: told.read, device: "2".repeat(64) }) }).then(answer),
+  );
+  if (read.json?.read !== true || read.json?.badge !== told.aps.badge - 1) throw new Error(`the read action did not mark the card: ${read.text.slice(0, 200)}`);
   await note("remove a device (CLI)", () => signed("DELETE", `/_p99/v1/devices/${mine.json?.device?.id}`));
   await note("flag a card (web Owner)", () => web("POST", `/_p99/api/cards/${real}/report`, { body: { comment: null, reason: "other", note: "Measured." } }));
   const doomed = await signed("POST", `/_p99/v1/cards/${real}/comments`, { body: { body: "Buy now.", client_uid: randomUUID() }, actor: { email: "alan@example.com", name: "Alan Turing" } });

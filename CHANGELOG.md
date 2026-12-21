@@ -2,6 +2,16 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Web 1.7
+
+- Every push carries the actor's picture as a signed link good for that one picture and a day (`/_p99/push/face/…`, checked by its signature alone, no D1 read), a Mark as read token good for that one card and person and a day (`POST /_p99/push/read`, checked against the device that sends it), and the person's waiting count as the badge, counted as `p99 cards --waiting` counts it. Reading a card from a banner tells the person's other devices to drop it. No key, session or e-mail address is ever in a push.
+
+## Android 1.7
+
+- Banners show the person's real profile picture, in a circle, kept on the phone until they change it; their initials only when they have none or it does not come. Mentions, replies and comments show as a conversation with the person and what they said.
+- Mark as read on every banner: the card leaves your waiting list without opening P99, and its banner goes on your other devices too.
+- The launcher shows how many cards wait for you, across your spaces; it follows what you read in the app and clears with the banners when nothing waits.
+
 ## Web 1.6
 
 - Push banners say more: the card (`KEY · title`) as the title, `Space · Project` as the context, and who did what with the gist as the body: the comment's first lines in plain text for a mention, reply or comment, the comment reacted to, the card's words when it is filed for you, `moved it from In progress to Validating`, `marked it ✓ check: <the note>`, `assigned it to Ada`, `set it due tomorrow`, `flagged a comment as spam`. Internal comments still notify no one and never reach a banner.

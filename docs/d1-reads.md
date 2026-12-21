@@ -92,6 +92,17 @@ Seen on any waiting card is one row per person and card in `seen`, cleared by tr
 | Seen a Validating card | 67 |
 
 
+## Push badges and Mark as read
+
+A write that tells someone's phone also counts that person's waiting cards for the badge: one query per person told (not per device), the same count `p99 cards --waiting` answers, run once for everyone in one batch. The picture link a push carries reads nothing (the person's row is already read for their name). Mark as read from a banner (`POST /_p99/push/read`) reads the device by its token (the unique index), the card's waiting reason and the person's codes, writes one `seen` row when the card waits, counts the person's waiting cards again for the badge and reads their other devices through `devices_email`. The picture route (`/_p99/push/face/…`) reads no D1 row at all. Measured on the same seed, with two people told:
+
+| Request | Rows read |
+| --- | ---: |
+| A comment that tells two devices, with both badges | 557 to 563 |
+| Mark as read from a banner | 184 |
+| A push picture | 0 |
+
+
 ## Flags and blocks
 
 A flag is one row in `reports`, found through `reports_state` (`state`, `id`) for the Owners' list and `reports_item` (`item_id`, `comment_id`) for a repeat; a block is one row per person and blocked person in `blocks`, read by the blocker's e-mail through its primary key, and by the actor's e-mail through `blocks_blocked` when a write tells people (push and mail skip whoever blocked the actor) or puts a mention or reply on someone's waiting list. The waiting list itself reads nothing new. Measured on the same seed, with 100 open flags:

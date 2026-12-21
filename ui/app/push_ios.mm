@@ -1,6 +1,8 @@
 #include "push.h"
 
 #include <QtCore/QDebug>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
 #include <QtCore/QMetaObject>
 
 #import <UIKit/UIKit.h>
@@ -12,6 +14,67 @@
 
 static Push* thePush = nullptr;
 static NSString* const P99OpenAction = @"p99.open";
+static NSString* const P99ReadAction = @"p99.read";
+static NSString* const P99TokenKey = @"p99.push.token";
+
+static void forgetThread(NSString* tag)
+{
+    if (![tag isKindOfClass:[NSString class]] || tag.length == 0)
+        return;
+    UNUserNotificationCenter* center = UNUserNotificationCenter.currentNotificationCenter;
+    [center getDeliveredNotificationsWithCompletionHandler:^(NSArray<UNNotification*>* shown) {
+        NSMutableArray<NSString*>* gone = [NSMutableArray array];
+        for (UNNotification* n in shown)
+            if ([n.request.content.threadIdentifier isEqualToString:tag])
+                [gone addObject:n.request.identifier];
+        if (gone.count > 0)
+            [center removeDeliveredNotificationsWithIdentifiers:gone];
+    }];
+}
+
+static void setBadge(NSInteger count)
+{
+    [UNUserNotificationCenter.currentNotificationCenter setBadgeCount:MAX(0, count) withCompletionHandler:^(NSError* error) {
+        if (error)
+            qWarning("push: the badge stays: %s", error.localizedDescription.UTF8String);
+    }];
+}
+
+static void markRead(NSDictionary* info, void (^done)(void))
+{
+    id url = info[@"read_url"], token = info[@"read"], key = info[@"key"];
+    NSString* device = [NSUserDefaults.standardUserDefaults stringForKey:P99TokenKey];
+    if (![url isKindOfClass:[NSString class]] || ![(NSString*)url hasPrefix:@"https://"] || ![token isKindOfClass:[NSString class]] || ![key isKindOfClass:[NSString class]] || device.length == 0) {
+        done();
+        return;
+    }
+    NSMutableURLRequest* ask = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:(NSString*)url] cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:20];
+    ask.HTTPMethod = @"POST";
+    [ask setValue:@"application/json" forHTTPHeaderField:@"content-type"];
+    ask.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{ @"key" : key, @"token" : token, @"device" : device } options:0 error:nil];
+    __block UIBackgroundTaskIdentifier held = [UIApplication.sharedApplication beginBackgroundTaskWithName:@"p99.read" expirationHandler:^{
+        [UIApplication.sharedApplication endBackgroundTask:held];
+        held = UIBackgroundTaskInvalid;
+    }];
+    NSURLSession* session = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
+    [[session dataTaskWithRequest:ask completionHandler:^(NSData* data, NSURLResponse* response, NSError* error) {
+        NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse*)response).statusCode : 0;
+        if (status == 200 && data) {
+            id answer = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            id badge = [answer isKindOfClass:[NSDictionary class]] ? answer[@"badge"] : nil;
+            if ([badge isKindOfClass:[NSNumber class]])
+                setBadge([(NSNumber*)badge integerValue]);
+        } else {
+            qWarning("push: Mark as read answered %ld", (long)status);
+        }
+        [session finishTasksAndInvalidate];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            done();
+            if (held != UIBackgroundTaskInvalid)
+                [UIApplication.sharedApplication endBackgroundTask:held];
+        });
+    }] resume];
+}
 
 static void tellOpened(NSDictionary* info)
 {
@@ -30,13 +93,18 @@ static void tellOpened(NSDictionary* info)
        willPresentNotification:(UNNotification*)notification
          withCompletionHandler:(void (^)(UNNotificationPresentationOptions))completionHandler
 {
-    completionHandler(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList);
+    completionHandler(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList | UNNotificationPresentationOptionBadge);
 }
 
 - (void)userNotificationCenter:(UNUserNotificationCenter*)center
     didReceiveNotificationResponse:(UNNotificationResponse*)response
              withCompletionHandler:(void (^)(void))completionHandler
 {
+    if ([response.actionIdentifier isEqualToString:P99ReadAction]) {
+        forgetThread(response.notification.request.content.threadIdentifier);
+        markRead(response.notification.request.content.userInfo, completionHandler);
+        return;
+    }
     if ([response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier] || [response.actionIdentifier isEqualToString:P99OpenAction])
         tellOpened(response.notification.request.content.userInfo);
     completionHandler();
@@ -56,10 +124,21 @@ static void tellOpened(NSDictionary* info)
     QString hex;
     for (NSUInteger i = 0; i < deviceToken.length; ++i)
         hex += QStringLiteral("%1").arg(bytes[i], 2, 16, QLatin1Char('0'));
+    [NSUserDefaults.standardUserDefaults setObject:hex.toNSString() forKey:P99TokenKey];
     const QString model = QString::fromNSString(UIDevice.currentDevice.model);
     const QString environment = QStringLiteral(P99_APS_ENVIRONMENT);
     if (thePush)
         QMetaObject::invokeMethod(thePush, [hex, environment, model] { if (thePush) emit thePush->tokenArrived(hex, environment, model); }, Qt::QueuedConnection);
+}
+
+- (void)application:(UIApplication*)application didReceiveRemoteNotification:(NSDictionary*)info fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler
+{
+    if (![info[@"type"] isEqual:@"read"]) {
+        completionHandler(UIBackgroundFetchResultNoData);
+        return;
+    }
+    forgetThread(info[@"tag"]);
+    completionHandler(UIBackgroundFetchResultNewData);
 }
 
 - (void)application:(UIApplication*)application didFailToRegisterForRemoteNotificationsWithError:(NSError*)error
@@ -72,11 +151,14 @@ static P99NoticeDelegate* theDelegate = nil;
 
 static NSSet<UNNotificationCategory*>* p99Categories()
 {
-    UNNotificationAction* open = [UNNotificationAction actionWithIdentifier:P99OpenAction title:@"Open" options:UNNotificationActionOptionForeground];
+    UNNotificationAction* open = [UNNotificationAction actionWithIdentifier:P99OpenAction title:@"Open" options:UNNotificationActionOptionForeground
+                                                                       icon:[UNNotificationActionIcon iconWithSystemImageName:@"arrow.up.forward.app"]];
+    UNNotificationAction* read = [UNNotificationAction actionWithIdentifier:P99ReadAction title:@"Mark as read" options:UNNotificationActionOptionNone
+                                                                       icon:[UNNotificationActionIcon iconWithSystemImageName:@"checkmark.circle"]];
     NSArray<NSString*>* kinds = @[ @"p99.mention", @"p99.reply", @"p99.assigned", @"p99.reaction", @"p99.update", @"p99.due", @"p99.report" ];
     NSMutableSet<UNNotificationCategory*>* out = [NSMutableSet set];
     for (NSString* kind in kinds)
-        [out addObject:[UNNotificationCategory categoryWithIdentifier:kind actions:@[ open ] intentIdentifiers:@[] options:UNNotificationCategoryOptionNone]];
+        [out addObject:[UNNotificationCategory categoryWithIdentifier:kind actions:@[ read, open ] intentIdentifiers:@[ @"INSendMessageIntent" ] options:UNNotificationCategoryOptionNone]];
     return out;
 }
 
@@ -98,7 +180,7 @@ Push::~Push()
 void Push::ask()
 {
     UNUserNotificationCenter* center = UNUserNotificationCenter.currentNotificationCenter;
-    [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert)
+    [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionBadge)
                           completionHandler:^(BOOL granted, NSError* error) {
                               if (error)
                                   qWarning("push: %s", error.localizedDescription.UTF8String);
@@ -108,4 +190,22 @@ void Push::ask()
                                   [UIApplication.sharedApplication registerForRemoteNotifications];
                               });
                           }];
+}
+
+void Push::badge(const QString& counts)
+{
+    const QJsonObject all = QJsonDocument::fromJson(counts.toUtf8()).object();
+    NSInteger total = 0;
+    for (auto it = all.begin(); it != all.end(); ++it)
+        total += qMax(0, it.value().toInt());
+    setBadge(total);
+}
+
+void Push::seen(const QString& space, const QString& key)
+{
+    if (key.isEmpty())
+        return;
+    if (!space.isEmpty())
+        forgetThread((space + QLatin1Char('/') + key).toNSString());
+    forgetThread(key.toNSString());
 }

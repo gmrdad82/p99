@@ -43,6 +43,8 @@ mod lockfile_hooks;
 mod muted_chromium;
 #[path = "no_ffmpeg.rs"]
 mod no_ffmpeg;
+#[path = "push_glue.rs"]
+mod push_glue;
 #[path = "secret_literals.rs"]
 mod secret_literals;
 #[path = "skill.rs"]

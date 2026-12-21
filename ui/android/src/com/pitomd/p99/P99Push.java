@@ -7,12 +7,17 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.Person;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
@@ -22,9 +27,17 @@ import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Bundle;
 import android.service.notification.StatusBarNotification;
+import android.util.Log;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.json.JSONObject;
 
 public final class P99Push {
     private P99Push() {}
@@ -43,6 +56,13 @@ public final class P99Push {
     private static final String CARD = "p99://card/";
     private static final int ASKED = 9901;
     private static final int COLOUR = 0xFF114AFF;
+    private static final String PREFS = "p99_push";
+    private static final String TOKEN = "token";
+    private static final String BADGE = "badge:";
+    private static final String FACES = "p99-faces";
+    private static final int FACE_MS = 4000;
+    private static final int FACE_BYTES = 512 * 1024;
+    private static final String PICTURE = "https://";
 
     private static native void tokenArrived(String token, String name);
     private static native void linkOpened(String link);
@@ -53,6 +73,7 @@ public final class P99Push {
     private static boolean watching;
     private static String heldToken;
     private static String heldLink;
+    private static String heardToken;
 
     public static synchronized void attach(Context context) {
         attached = true;
@@ -92,6 +113,7 @@ public final class P99Push {
     public static synchronized void heard(String token) {
         if (token == null || token.isEmpty())
             return;
+        heardToken = token;
         if (attached)
             tokenArrived(token, Build.MODEL);
         else
@@ -122,30 +144,263 @@ public final class P99Push {
         final String subtitle = data.get("subtitle");
         final String space = filled(data.get("group"), CHANNEL);
         final String group = "p99/" + space;
+        final String kind = filled(data.get("kind"), "update");
+        final String who = data.get("who");
+        final long when = System.currentTimeMillis();
+        final int badge = count(context, data.get("space"), data.get("badge"));
         final PendingIntent tap = opening(context, tag, link);
+        Bitmap face = picture(context, data.get("picture"), data.get("person"), data.get("picture_v"));
+        if (face == null)
+            face = face(context, data.get("initials"), data.get("face"));
         final Notification.Builder notice = new Notification.Builder(context, channel)
                 .setSmallIcon(R.drawable.p99_notice)
                 .setColor(COLOUR)
                 .setContentTitle(title)
                 .setContentText(body)
-                .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setContentIntent(tap)
                 .setAutoCancel(true)
                 .setShowWhen(true)
-                .setWhen(System.currentTimeMillis())
-                .setCategory(categoryOf(data.get("kind")))
+                .setWhen(when)
+                .setNumber(badge)
+                .setBadgeIconType(Notification.BADGE_ICON_SMALL)
+                .setCategory(categoryOf(kind))
                 .setGroup(group)
                 .addAction(new Notification.Action.Builder(Icon.createWithResource(context, R.drawable.p99_notice), "Open", tap).build());
+        final PendingIntent read = reading(context, tag, data);
+        if (read != null)
+            notice.addAction(new Notification.Action.Builder(Icon.createWithResource(context, R.drawable.p99_notice), "Mark as read", read)
+                    .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                    .build());
+        if (talks(kind, who, body)) {
+            final Person.Builder actor = new Person.Builder().setName(who).setKey(filled(data.get("person"), who));
+            if (face != null)
+                actor.setIcon(Icon.createWithBitmap(face));
+            final Notification.MessagingStyle style = new Notification.MessagingStyle(new Person.Builder().setName("You").build())
+                    .setConversationTitle(title)
+                    .setGroupConversation(true)
+                    .addMessage(said(who, body), when, actor.build());
+            notice.setStyle(style);
+        } else {
+            notice.setStyle(new Notification.BigTextStyle().bigText(body));
+        }
         if (subtitle != null && !subtitle.isEmpty())
             notice.setSubText(subtitle);
-        final Bitmap face = face(context, data.get("initials"), data.get("face"));
         if (face != null)
             notice.setLargeIcon(face);
         manager.notify(tag, 0, notice.build());
-        summarize(context, manager, group, channel, tag, title, filled(data.get("space_name"), space));
+        summarize(context, manager, group, channel, tag, title, filled(data.get("space_name"), space), badge);
     }
 
-    private static void summarize(Context context, NotificationManager manager, String group, String channel, String tag, String title, String spaceName) {
+    public static void clear(Context context, Map<String, String> data) {
+        final NotificationManager manager = context.getSystemService(NotificationManager.class);
+        final String tag = data.get("tag");
+        count(context, data.get("space"), data.get("badge"));
+        if (manager == null || tag == null)
+            return;
+        forget(context, manager, tag);
+    }
+
+    public static synchronized void badges(Context context, String counts) {
+        final SharedPreferences.Editor edit = prefs(context).edit();
+        for (String key : prefs(context).getAll().keySet())
+            if (key.startsWith(BADGE))
+                edit.remove(key);
+        int total = 0;
+        try {
+            final JSONObject all = new JSONObject(counts == null ? "{}" : counts);
+            for (java.util.Iterator<String> it = all.keys(); it.hasNext();) {
+                final String space = it.next();
+                final int n = Math.max(0, all.optInt(space, 0));
+                edit.putInt(BADGE + space, n);
+                total += n;
+            }
+        } catch (org.json.JSONException e) {
+            return;
+        }
+        edit.apply();
+        if (total == 0) {
+            final NotificationManager manager = context.getSystemService(NotificationManager.class);
+            if (manager != null)
+                for (StatusBarNotification shown : manager.getActiveNotifications())
+                    if (shown.getTag() != null && (shown.getTag().startsWith(SUMMARY) || shown.getNotification().getGroup() != null && shown.getNotification().getGroup().startsWith("p99/")))
+                        manager.cancel(shown.getTag(), shown.getId());
+        }
+    }
+
+    public static void seen(Context context, String space, String key) {
+        final NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null || key == null || key.isEmpty())
+            return;
+        if (space != null && !space.isEmpty())
+            forget(context, manager, space + "/" + key);
+        forget(context, manager, key);
+    }
+
+    static void forget(Context context, NotificationManager manager, String tag) {
+        String group = null;
+        for (StatusBarNotification shown : manager.getActiveNotifications())
+            if (tag.equals(shown.getTag()))
+                group = shown.getNotification().getGroup();
+        manager.cancel(tag, 0);
+        if (group == null)
+            return;
+        for (StatusBarNotification shown : manager.getActiveNotifications()) {
+            final Notification n = shown.getNotification();
+            if (group.equals(n.getGroup()) && (n.flags & Notification.FLAG_GROUP_SUMMARY) == 0 && !tag.equals(shown.getTag()))
+                return;
+        }
+        manager.cancel(SUMMARY + group, 0);
+    }
+
+    static synchronized int count(Context context, String space, String badge) {
+        final SharedPreferences store = prefs(context);
+        if (space != null && !space.isEmpty() && badge != null && badge.trim().matches("[0-9]{1,9}"))
+            store.edit().putInt(BADGE + space, Integer.parseInt(badge.trim())).commit();
+        int total = 0;
+        for (Map.Entry<String, ?> entry : store.getAll().entrySet())
+            if (entry.getKey().startsWith(BADGE) && entry.getValue() instanceof Integer)
+                total += (Integer) entry.getValue();
+        return total;
+    }
+
+    static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    static String deviceToken(Context context) {
+        final String held = heardToken;
+        return held != null ? held : prefs(context).getString(TOKEN, null);
+    }
+
+    static void keepToken(Context context, String token) {
+        if (token != null && !token.isEmpty())
+            prefs(context).edit().putString(TOKEN, token).apply();
+    }
+
+    private static boolean talks(String kind, String who, String body) {
+        if (who == null || who.isEmpty())
+            return false;
+        return "mention".equals(kind) || "reply".equals(kind) || body.startsWith(who + " commented");
+    }
+
+    static String said(String who, String body) {
+        if (who != null && !who.isEmpty() && body.startsWith(who + " "))
+            return body.substring(who.length() + 1);
+        return body;
+    }
+
+    private static PendingIntent reading(Context context, String tag, Map<String, String> data) {
+        final String token = data.get("read");
+        final String url = data.get("read_url");
+        final String key = data.get("key");
+        if (token == null || url == null || key == null || !url.startsWith(PICTURE))
+            return null;
+        final Intent intent = new Intent(context, P99Read.class)
+                .setAction(P99Read.ACTION + "/" + tag)
+                .putExtra(P99Read.TAG, tag)
+                .putExtra(P99Read.KEY, key)
+                .putExtra(P99Read.TOKEN, token)
+                .putExtra(P99Read.ADDRESS, url)
+                .putExtra(P99Read.SPACE, data.get("space"));
+        return PendingIntent.getBroadcast(context, tag.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    static Bitmap picture(Context context, String url, String person, String version) {
+        if (url == null || !url.startsWith(PICTURE) || person == null || version == null || !version.matches("[0-9a-f]{16}"))
+            return null;
+        final String who = person.replaceAll("[^A-Za-z0-9._-]", "_");
+        final File dir = new File(context.getCacheDir(), FACES);
+        final File kept = new File(dir, who + "-" + version + ".png");
+        if (kept.isFile()) {
+            final Bitmap held = BitmapFactory.decodeFile(kept.getPath());
+            if (held != null)
+                return held;
+        }
+        final byte[] bytes = fetch(url);
+        if (bytes == null)
+            return null;
+        final Bitmap round = round(context, decoded(context, bytes));
+        if (round == null)
+            return null;
+        if (dir.isDirectory() || dir.mkdirs()) {
+            final File[] old = dir.listFiles((d, name) -> name.startsWith(who + "-") && !name.equals(kept.getName()));
+            if (old != null)
+                for (File f : old)
+                    f.delete();
+            try (FileOutputStream out = new FileOutputStream(kept)) {
+                round.compress(Bitmap.CompressFormat.PNG, 100, out);
+            } catch (java.io.IOException e) {
+                kept.delete();
+            }
+        }
+        return round;
+    }
+
+    private static byte[] fetch(String url) {
+        HttpURLConnection http = null;
+        try {
+            http = (HttpURLConnection) new URL(url).openConnection();
+            http.setConnectTimeout(FACE_MS);
+            http.setReadTimeout(FACE_MS);
+            http.setInstanceFollowRedirects(false);
+            if (http.getResponseCode() != 200)
+                return null;
+            try (InputStream in = http.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                final byte[] chunk = new byte[16 * 1024];
+                int n;
+                while ((n = in.read(chunk)) > 0) {
+                    out.write(chunk, 0, n);
+                    if (out.size() > FACE_BYTES)
+                        return null;
+                }
+                return out.toByteArray();
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            Log.w("P99", "push: the picture did not come");
+            return null;
+        } finally {
+            if (http != null)
+                http.disconnect();
+        }
+    }
+
+    private static Bitmap decoded(Context context, byte[] bytes) {
+        final BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+            return null;
+        final int want = iconSize(context);
+        int sample = 1;
+        while (Math.min(bounds.outWidth, bounds.outHeight) / (sample * 2) >= want)
+            sample *= 2;
+        final BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = sample;
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+    }
+
+    static Bitmap round(Context context, Bitmap source) {
+        if (source == null)
+            return null;
+        final int size = iconSize(context);
+        final Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        final float side = Math.min(source.getWidth(), source.getHeight());
+        final Matrix fit = new Matrix();
+        fit.setScale(size / side, size / side);
+        fit.preTranslate(-(source.getWidth() - side) / 2f, -(source.getHeight() - side) / 2f);
+        final BitmapShader shader = new BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        shader.setLocalMatrix(fit);
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        paint.setShader(shader);
+        new Canvas(out).drawCircle(size / 2f, size / 2f, size / 2f, paint);
+        return out;
+    }
+
+    private static int iconSize(Context context) {
+        return Math.max(64, context.getResources().getDimensionPixelSize(android.R.dimen.notification_large_icon_width));
+    }
+
+    private static void summarize(Context context, NotificationManager manager, String group, String channel, String tag, String title, String spaceName, int badge) {
         final List<String> lines = new ArrayList<>();
         lines.add(title);
         int count = 1;
@@ -172,6 +427,7 @@ public final class P99Push {
                 .setGroup(group)
                 .setGroupSummary(true)
                 .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+                .setNumber(badge)
                 .setAutoCancel(true);
         if (app != null)
             summary.setContentIntent(PendingIntent.getActivity(context, (SUMMARY + group).hashCode(), app, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
@@ -220,7 +476,7 @@ public final class P99Push {
         } catch (IllegalArgumentException e) {
             fill = COLOUR;
         }
-        final int size = Math.max(64, context.getResources().getDimensionPixelSize(android.R.dimen.notification_large_icon_width));
+        final int size = iconSize(context);
         final Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         final Canvas canvas = new Canvas(bitmap);
         final float r = size / 2f;
@@ -255,7 +511,7 @@ public final class P99Push {
             channel.setDescription(c[2]);
             channel.setSound(null, null);
             channel.enableVibration(false);
-            channel.setShowBadge(false);
+            channel.setShowBadge(true);
             channel.enableLights(true);
             channel.setLightColor(COLOUR);
             made.add(channel);

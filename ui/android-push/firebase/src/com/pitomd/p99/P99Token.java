@@ -13,8 +13,10 @@ final class P99Token {
         final FirebaseMessaging messaging = FirebaseMessaging.getInstance();
         messaging.setAutoInitEnabled(true);
         messaging.getToken().addOnCompleteListener(task -> {
-            if (task.isSuccessful())
+            if (task.isSuccessful()) {
+                P99Push.keepToken(context, task.getResult());
                 P99Push.heard(task.getResult());
+            }
             else
                 Log.w("P99", "push: Firebase gave no registration token");
         });
