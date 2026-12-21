@@ -80,7 +80,7 @@ Rectangle {
                 text: "All projects"
                 count: String(Backend.allSpaces ? Backend.everyOpen : Backend.openCount())
                 selected: Nav.view === "board" && Backend.project === ""
-                onClicked: Backend.allSpaces ? Nav.go("board") : Nav.showProject("")
+                onClicked: Nav.showAll()
                 Tag { name: "rail:all" }
             }
 
@@ -89,14 +89,15 @@ Rectangle {
                 Column {
                     id: group
                     required property var model
-                    readonly property var list: Backend.projectsBySpace[group.model.slug] || []
+                    readonly property var list: Backend.frontBySpace[group.model.slug] || []
+                    visible: list.length > 0
                     width: upper.width
                     Row {
-                        x: 10
+                        x: 16
                         height: 28
-                        spacing: 6
+                        spacing: 12
                         SpaceBadge { space: group.model.slug; size: 14; anchors.verticalCenter: parent.verticalCenter }
-                        Words { text: group.model.name; caps: true; size: Theme.small - 1; strong: true; tone: "faint"; width: Math.min(implicitWidth, upper.width - 40); anchors.verticalCenter: parent.verticalCenter }
+                        Words { text: group.model.name; caps: true; size: Theme.small - 1; strong: true; tone: "faint"; width: Math.min(implicitWidth, upper.width - 50); anchors.verticalCenter: parent.verticalCenter }
                         Tag { name: "rail:space:" + group.model.slug }
                     }
                     Repeater {
@@ -107,7 +108,7 @@ Rectangle {
                             dot: Theme.projectInk(modelData.tint)
                             text: modelData.name
                             count: String(modelData.cards)
-                            onClicked: { Backend.selectSpace(group.model.slug); Nav.showProject(modelData.name) }
+                            onClicked: Nav.showProjectIn(group.model.slug, modelData.name)
                             Tag { name: "rail:" + group.model.slug + "/" + modelData.name }
                         }
                     }
@@ -138,57 +139,59 @@ Rectangle {
                 Tag { name: "rail:newproject" }
             }
 
-            Item { width: 1; height: Theme.gap; visible: Backend.forgotten.count > 0 }
+            Item { width: 1; height: Theme.gap; visible: Backend.forgottenNow.count > 0 }
 
             RailRow {
-                visible: Backend.forgotten.count > 0 && !Backend.allSpaces
+                visible: Backend.forgottenNow.count > 0
                 width: parent.width
                 glyph: "waiting"
                 text: "Forgotten"
-                count: String(Backend.forgotten.count)
+                count: String(Backend.forgottenNow.count)
                 selected: rail.showForgotten
                 onClicked: rail.showForgotten = !rail.showForgotten
                 Tag { name: "rail:forgotten" }
             }
 
             Repeater {
-                model: rail.showForgotten && !Backend.allSpaces ? Backend.forgotten : null
+                model: rail.showForgotten ? Backend.forgottenNow : null
                 RailRow {
                     required property var model
                     width: upper.width
                     dot: Theme.projectInk(model.tint)
                     text: model.name
                     muted: true
-                    selected: Nav.view === "board" && Backend.project === model.name
-                    onClicked: Nav.showProject(model.name)
-                    Tag { name: "rail:" + model.name }
+                    note: Backend.allSpaces ? model.spaceName : ""
+                    selected: !Backend.allSpaces && Nav.view === "board" && Backend.project === model.name
+                    onClicked: Backend.allSpaces ? Nav.showProjectIn(model.space, model.name) : Nav.showProject(model.name)
+                    Tag { name: "rail:" + (Backend.allSpaces ? model.space + "/" : "") + model.name }
                 }
             }
 
-            Item { width: 1; height: Theme.gap; visible: Backend.archived.count > 0 }
+            Item { width: 1; height: Theme.gap; visible: Backend.archivedNow.count > 0 }
 
             RailRow {
-                visible: Backend.archived.count > 0 && !Backend.allSpaces
+                visible: Backend.archivedNow.count > 0
                 width: parent.width
                 glyph: "archive"
                 text: "Archived"
-                count: String(Backend.archived.count)
+                count: String(Backend.archivedNow.count)
                 selected: rail.showArchived
                 onClicked: rail.showArchived = !rail.showArchived
                 Tag { name: "rail:archived" }
             }
 
             Repeater {
-                model: rail.showArchived && !Backend.allSpaces ? Backend.archived : null
+                model: rail.showArchived ? Backend.archivedNow : null
                 RailRow {
                     required property var model
                     width: upper.width
                     dot: Theme.projectInk(model.tint)
                     text: model.name
                     muted: true
-                    selected: Nav.view === "board" && Backend.project === model.name
-                    onClicked: Nav.showProject(model.name)
-                    Tag { name: "rail:" + model.name }
+                    note: Backend.allSpaces ? model.spaceName : ""
+                    selected: !Backend.allSpaces && Nav.view === "board" && Backend.project === model.name
+                    onClicked: Backend.allSpaces ? Nav.showProjectIn(model.space, model.name) : Nav.showProject(model.name)
+                    Tag { name: "rail:" + (Backend.allSpaces ? model.space + "/" : "") + model.name }
                 }
             }
         }

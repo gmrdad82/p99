@@ -5,22 +5,27 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 ## Linux 1.1
 
 - The card's edit button is a solid pencil with its tip and cap apart, and Copy link is two fat round chain links locked into each other, both easy to read at a glance.
+- In All spaces the project sheet, the rail and the icon rail are headed All spaces, count every space's open cards, list each space's projects under its name, and offer Forgotten and Archived across all spaces with each project's space; picking a project opens it in its space.
 
 ## macOS 1.1
 
 - The card's edit button is a solid pencil with its tip and cap apart, and Copy link is two fat round chain links locked into each other, both easy to read at a glance.
+- In All spaces the project sheet, the rail and the icon rail are headed All spaces, count every space's open cards, list each space's projects under its name, and offer Forgotten and Archived across all spaces with each project's space; picking a project opens it in its space.
 
 ## Web 1.2
 
 - The card's edit pencils are solid pencils with the tip and cap apart, and Copy link is two fat round chain links locked into each other, the same icons as the apps.
+- In All spaces the rail, icon rail and project picker list each space's projects under its name, and the Forgotten and Archived rows name their space.
 
 ## Android 1.2
 
 - The card's edit button is a solid pencil with its tip and cap apart, and Copy link is two fat round chain links locked into each other, both easy to read at a glance.
+- In All spaces the project sheet, the rail and the icon rail are headed All spaces, count every space's open cards, list each space's projects under its name, and offer Forgotten and Archived across all spaces with each project's space; picking a project opens it in its space.
 
 ## iOS 1.1
 
 - The card's edit button is a solid pencil with its tip and cap apart, and Copy link is two fat round chain links locked into each other, both easy to read at a glance.
+- In All spaces the project sheet, the rail and the icon rail are headed All spaces, count every space's open cards, list each space's projects under its name, and offer Forgotten and Archived across all spaces with each project's space; picking a project opens it in its space.
 
 ## Android 1.1
 

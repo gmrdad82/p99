@@ -6,6 +6,7 @@ Item {
     property string glyph: ""
     property string text: ""
     property string count: ""
+    property string note: ""
     property bool selected: false
     property bool urgent: false
     property bool muted: false
@@ -41,9 +42,21 @@ Item {
             size: Theme.controlText + 1
             strong: r.selected || r.urgent
             tone: r.selected ? "ink" : r.muted ? "faint" : "soft"
-            width: Math.min(implicitWidth, r.width - 90)
+            width: Math.min(implicitWidth, r.width - (r.note.length ? 60 + Math.min(noteWords.implicitWidth, r.width * 0.4) : 90))
             anchors.verticalCenter: parent.verticalCenter
         }
+    }
+
+    Words {
+        id: noteWords
+        visible: r.note.length > 0 && r.count.length === 0
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        width: Math.min(implicitWidth, r.width * 0.4)
+        text: r.note
+        size: Theme.small
+        tone: "faint"
     }
 
     Pill {

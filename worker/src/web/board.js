@@ -927,10 +927,18 @@ function projectRows(compact) {
   const rowOf = (p, quiet) => {
     const cur = s.now === p.name && B.view === "board";
     const tint = projectColour(p.tint, p.space);
-    if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "aria-current": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint } }, h("span", { class: "pi", text: initialsOfName(p.label) }));
-    return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "aria-current": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint } }, h("span", { class: "dot" }), h("span", { class: "el", text: p.label }), p.open ? h("span", { class: "pill", text: String(p.open) }) : null);
+    const label = s.grouped ? p.short : p.label;
+    if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "data-space": p.space, "aria-current": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint } }, h("span", { class: "pi", text: initialsOfName(label) }));
+    return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "data-space": p.space, "aria-current": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint } }, h("span", { class: "dot" }), h("span", { class: "el", text: label }), quiet && s.grouped ? h("span", { class: "rnote small faint el", text: p.group }) : null, p.open ? h("span", { class: "pill", text: String(p.open) }) : null);
   };
-  for (const p of s.list) rows.push(rowOf(p));
+  let group = null;
+  for (const p of s.list) {
+    if (s.grouped && p.space !== group) {
+      group = p.space;
+      rows.push(compact ? h("span", { class: "sgroup", "data-group": p.space, title: p.group }, spaceBadge(p.space, p.group, 18)) : h("div", { class: "rgroup", "data-group": p.space }, spaceBadge(p.space, p.group, 14), h("span", { class: "el", text: p.group })));
+    }
+    rows.push(rowOf(p));
+  }
   const fold = (key, list, label, tip, ic) => {
     if (!list.length) return;
     const shown = !!readFolds()[key] || list.some((p) => p.name === s.now);
@@ -948,7 +956,7 @@ function projectRows(compact) {
 
 function foldPicker(label, list, anchor) {
   const s = B.strip;
-  picker({ title: label, entries: list.map((p) => ({ value: p.name, label: p.label, note: p.open ? t("open_n", { n: p.open }) : "", current: s.now === p.name, tint: projectColour(p.tint, p.space) })), anchor: anchor instanceof Element ? anchor : null, pick: (e) => pickProject(e.value) });
+  picker({ title: label, entries: list.map((p) => ({ value: p.name, label: s.grouped ? p.short : p.label, note: [s.grouped ? p.group : "", p.open ? t("open_n", { n: p.open }) : ""].filter(Boolean).join(" · "), current: s.now === p.name, tint: projectColour(p.tint, p.space) })), anchor: anchor instanceof Element ? anchor : null, pick: (e) => pickProject(e.value) });
 }
 
 function pickProject(id) {
@@ -1917,7 +1925,7 @@ function startSort(e, row) {
       row.classList.add("sorting");
     }
     ev.preventDefault();
-    const rows = [...list.querySelectorAll(":scope > .rrow[data-project]:not(.quiet)")];
+    const rows = [...list.querySelectorAll(":scope > .rrow[data-project]:not(.quiet)")].filter((r) => r.dataset.space === row.dataset.space || !B.strip.grouped);
     for (const r of rows) {
       if (r === row) continue;
       const b = r.getBoundingClientRect();
@@ -1967,9 +1975,16 @@ export function projects(anchor) {
   const spaceLine = w && w.spaces.filter((x) => x.joined).length > 1 ? [{ value: "~space", label: t("spaces") + " · " + (w.pick ? (w.spaces.find((x) => x.handle === w.pick) || {}).name : t("all_spaces")), note: "", spot: w.pick || "" }] : [];
   if (s) {
     entries.push({ value: "", label: t("all_projects"), current: !s.now, note: String(openCount(inSpace)) });
-    for (const p of s.list) entries.push({ value: p.name, label: p.label, current: s.now === p.name, note: p.open ? String(p.open) : "", tint: projectColour(p.tint, p.space) });
-    for (const p of s.forgotten || []) entries.push({ value: p.name, label: p.label, current: s.now === p.name, note: p.open ? String(p.open) : "", tint: projectColour(p.tint, p.space), forgot: true });
-    (s.archived || []).forEach((p, i) => entries.push({ heading: i === 0 ? t("archived") : null, value: p.name, label: p.label, current: s.now === p.name, note: "", tint: projectColour(p.tint, p.space) }));
+    const label = (p) => s.grouped ? p.short : p.label;
+    const where = (p, n) => [s.grouped ? p.group : "", n].filter(Boolean).join(" · ");
+    let group = null;
+    for (const p of s.list) {
+      const head = s.grouped && p.space !== group ? p.group : null;
+      group = p.space;
+      entries.push({ heading: head, headSpace: head ? p.space : null, value: p.name, label: label(p), current: s.now === p.name, note: p.open ? String(p.open) : "", tint: projectColour(p.tint, p.space) });
+    }
+    for (const p of s.forgotten || []) entries.push({ value: p.name, label: label(p), current: s.now === p.name, note: where(p, p.open ? String(p.open) : ""), tint: projectColour(p.tint, p.space), forgot: true });
+    (s.archived || []).forEach((p, i) => entries.push({ heading: i === 0 ? t("archived") : null, value: p.name, label: label(p), current: s.now === p.name, note: where(p, ""), tint: projectColour(p.tint, p.space) }));
   }
   if (s && adds()) entries.push({ value: "~new", label: t("new_project"), icon: "plus", tone: "add" });
   entries.push(...spaceLine);
@@ -2043,7 +2058,7 @@ export function picker(o) {
   const togLi = h("li", { class: "foldli" }, tog);
   let nForgot = 0;
   o.entries.forEach((entry, i) => {
-    if (entry.heading) list.append(h("li", { class: "phead", role: "presentation", text: entry.heading }));
+    if (entry.heading) list.append(entry.headSpace ? h("li", { class: "phead pgroup", role: "presentation", "data-group": entry.headSpace }, spaceBadge(entry.headSpace, entry.heading, 16), h("span", { text: entry.heading })) : h("li", { class: "phead", role: "presentation", text: entry.heading }));
     if (entry.forgot && !togLi.isConnected) list.append(togLi);
     if (entry.forgot) nForgot++;
     const moves = !!(o.move && entry.movable);
@@ -2707,6 +2722,10 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .rrow.fold[aria-expanded=false] svg:last-child{transform:rotate(-90deg)}
 .rrow.sorting{background:var(--d-panel);box-shadow:0 4px 14px rgba(0,0,0,.18);position:relative;z-index:1}
 .rlist{display:flex;flex-direction:column;gap:2px}
+.rgroup{display:flex;align-items:center;gap:13px;margin:10px 0 2px;padding:0 8px 0 13px;min-height:24px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
+.rgroup .sbadge{font-size:7px;letter-spacing:0}
+.rrow .rnote{flex:none;max-width:45%}
+.sgroup{display:flex;justify-content:center;padding:6px 0 2px}
 .rlabel{margin:16px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
 .rfoot{margin-top:auto;display:flex;flex-direction:column;gap:12px;padding-top:12px}
 .rfoot hr,.irail hr{border:0;border-top:1px solid var(--d-hair);margin:0;width:100%}
@@ -2886,6 +2905,8 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .pbody{display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .pbody>.field{margin:10px 12px 4px;width:auto}
 .plist{list-style:none;margin:0;padding:6px;overflow-y:auto;min-height:0}
+.phead.pgroup{display:flex;align-items:center;gap:8px}
+.phead.pgroup .sbadge{font-size:8px;letter-spacing:0}
 .phead{padding:10px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
 .prow{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;padding:4px 10px 4px 12px;border:0;border-radius:6px!important;background:transparent;text-align:left;margin-bottom:2px}
 @media (pointer:coarse){.prow{min-height:44px}}

@@ -99,7 +99,7 @@ QtObject {
     property var spaceAt: ({})
     property var openBySpace: ({})
 
-    onSortsChanged: { arrangeSpaces(); loadProjects() }
+    onSortsChanged: { arrangeSpaces(); loadProjects(); regroup() }
 
     function arrange(rows, when, smart) {
         if (!smart)
@@ -141,20 +141,52 @@ QtObject {
 
     function loadSpaceActivity(slug) {
         call("projects", { space: slug }, list => {
+            const rows = (list || []).map(p => ({ space: slug, name: p.name, tint: p.tint === null || p.tint === undefined ? -1 : p.tint, cards: p.cards || 0, archived: !!p.archived }))
             const by = Object.assign({}, projectsBySpace)
-            by[slug] = (list || []).filter(p => !p.archived).map(p => ({ space: slug, name: p.name, tint: p.tint === null || p.tint === undefined ? -1 : p.tint, cards: p.cards || 0 }))
+            by[slug] = rows.filter(p => !p.archived).map(p => ({ space: slug, name: p.name, tint: p.tint, cards: p.cards }))
             projectsBySpace = by
+            const gone = Object.assign({}, archivedBySpace)
+            gone[slug] = rows.filter(p => p.archived).map(p => ({ space: slug, name: p.name, tint: p.tint, cards: p.cards }))
+            archivedBySpace = gone
             const open = Object.assign({}, openBySpace)
-            open[slug] = (list || []).filter(p => !p.archived).reduce((n, p) => n + (p.cards || 0), 0)
+            open[slug] = rows.filter(p => !p.archived).reduce((n, p) => n + p.cards, 0)
             openBySpace = open
             arrangeSpaces()
+            regroup()
         })
         call("projectActivity", { space: slug }, list => {
             const at = Object.assign({}, spaceAt)
             at[slug] = (list || []).filter(p => !p.archived).reduce((m, p) => p.active_at && p.active_at > m ? p.active_at : m, "")
             spaceAt = at
+            const when = {}
+            for (const p of list || [])
+                when[p.name] = p.active_at || ""
+            const whens = Object.assign({}, whenBySpace)
+            whens[slug] = when
+            whenBySpace = whens
             arrangeSpaces()
+            regroup()
         })
+    }
+
+    function regroup() {
+        const front = {}
+        const old = []
+        const gone = []
+        for (let i = 0; i < spaces.count; ++i) {
+            const s = spaces.get(i)
+            const open = projectsBySpace[s.slug] || []
+            const when = whenBySpace[s.slug]
+            const g = sorts.projects === "smart" && when ? arrange(open, r => when[r.name] || "", true) : { front: open, forgotten: [] }
+            front[s.slug] = g.front
+            for (const p of g.forgotten)
+                old.push({ key: s.slug + "/" + p.name, space: s.slug, spaceName: s.name, name: p.name, tint: p.tint, cards: p.cards })
+            for (const p of archivedBySpace[s.slug] || [])
+                gone.push({ key: s.slug + "/" + p.name, space: s.slug, spaceName: s.name, name: p.name, tint: p.tint, cards: p.cards })
+        }
+        frontBySpace = front
+        syncModel(forgottenAll, old)
+        syncModel(archivedAll, gone)
     }
     property ListModel archived: ListModel {}
     property ListModel lane0: ListModel {}
@@ -179,6 +211,13 @@ QtObject {
 
     property var peopleBySpace: ({})
     property var projectsBySpace: ({})
+    property var archivedBySpace: ({})
+    property var whenBySpace: ({})
+    property var frontBySpace: ({})
+    property ListModel forgottenAll: ListModel {}
+    property ListModel archivedAll: ListModel {}
+    readonly property var forgottenNow: allSpaces ? forgottenAll : forgotten
+    readonly property var archivedNow: allSpaces ? archivedAll : archived
     readonly property var allProjects: {
         const out = []
         for (let i = 0; i < spaces.count; ++i) {
@@ -308,12 +347,15 @@ QtObject {
     }
 
     function clearAll() {
-        for (const m of [spaces, projects, archived, waiting, results, people, thread, attachments, queue, doorSpaces].concat(lanes))
+        for (const m of [spaces, projects, archived, forgottenAll, archivedAll, waiting, results, people, thread, attachments, queue, doorSpaces].concat(lanes))
             m.clear()
         laneTotals = [0, 0, 0, 0, 0, 0]
         card = null
         profile = null
         sorts = { spaces: "manual", projects: "manual" }
+        archivedBySpace = {}
+        whenBySpace = {}
+        frontBySpace = {}
         openKey = ""
         openSpace = ""
         space = ""

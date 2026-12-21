@@ -22,17 +22,17 @@ function cards(space, at) {
   });
 }
 
-function answer(space, at, path) {
+function answer(space, at, path, extra) {
   const route = new URL(path, "https://stub").pathname.replace(/^\/_p99\/api/, "");
   if (route === "/me") return { ...ADA, role: "owner", manager: true, version: "draft" };
-  if (route === "/board") return { board: { lanes: LANES }, cards: cards(space, at), projects: PROJECTS, tints: [null, null], actives: [true, true], cursor: "c1" };
+  if (route === "/board") return { board: { lanes: LANES }, cards: cards(space, at), projects: PROJECTS, tints: [null, null], actives: [true, true], cursor: "c1", ...(extra || {}) };
   if (route === "/people") return { people: [{ ...ADA, role: "owner", avatar: null, projects: null }, { ...GRACE, role: "editor", avatar: null, projects: null }] };
   if (route === "/stream-ticket") return { ticket: "live-ticket" };
   if (route === "/space") return { space: { slug: space.handle, name: space.name }, projects: PROJECTS.map((name) => ({ name, open: 3, closed: 0 })) };
   return {};
 }
 
-export async function openSpaces(browser, { width, height, phone = false, look = "light", path = "/", scale = 1, colours = { northwind: 0, lab: 2, docs: 5 } }) {
+export async function openSpaces(browser, { width, height, phone = false, look = "light", path = "/", scale = 1, colours = { northwind: 0, lab: 2, docs: 5 }, boards = {}, prefs = {}, folds = false }) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: look, hasTouch: phone, isMobile: phone });
   await ctx.addInitScript(([look, handles]) => {
     const s = Element.prototype.attachShadow;
@@ -41,6 +41,7 @@ export async function openSpaces(browser, { width, height, phone = false, look =
     localStorage.setItem("p99:door", JSON.stringify({ token: "door-token", email: "ada@example.com" }));
     for (const h of handles) localStorage.setItem("p99:door:" + h, "space-token-" + h);
   }, [look, SPACES.map((s) => s.handle)]);
+  if (folds) await ctx.addInitScript(() => { localStorage.setItem("p99:forgotten", "open"); localStorage.setItem("p99:archived", "open"); });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -52,11 +53,11 @@ export async function openSpaces(browser, { width, height, phone = false, look =
     const at = SPACES.findIndex((s) => req.url().startsWith(s.url));
     if (at >= 0) {
       if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-      return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(req.method() === "GET" ? answer(SPACES[at], at, url.pathname + url.search) : { ok: true }) });
+      return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(req.method() === "GET" ? answer(SPACES[at], at, url.pathname + url.search, boards[SPACES[at].handle]) : { ok: true }) });
     }
     if (url.origin !== DOOR) return route.fulfill({ status: 404, body: "" });
     if (url.pathname === "/id/api/spaces") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ email: ADA.email, spaces: SPACES.map((s) => ({ handle: s.handle, name: s.name, url: s.url, slug: s.handle })) }) });
-    if (url.pathname === "/id/api/prefs") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ prefs: { space_colours: colours } }) });
+    if (url.pathname === "/id/api/prefs") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ prefs: { space_colours: colours, ...prefs } }) });
     if (url.pathname === "/id/api/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ profile: { ...ADA, chosen: true } }) });
     if (SPACES.some((s) => url.pathname === "/" + s.handle)) return serveFront(route, new URL("/", DOOR));
     return serveFront(route, url);

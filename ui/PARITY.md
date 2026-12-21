@@ -46,8 +46,9 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Feature | Where in the app | State |
 |---|---|---|
 | Projects with open counts | rail, icon rail, title picker, `p` | done |
-| Archived: parked by hand, in the Archived fold until unarchived | rail, project sheet, Settings › Projects (Owners archive and unarchive) | done |
-| Forgotten (Smart order only: no card, comment, move or mention in 14 days; active ones newest first, the fold by open cards, tie by name; any activity brings one back; Manual order has no fold) | rail, icon rail, project sheet | done |
+| Projects in All spaces: the rail, icon rail and project sheet are headed All spaces (Switch space stays), All projects counts every space's open cards and is the checked row, and each space's projects sit under its badge and name in the person's space order (a space with none listed shows no heading); picking one enters its space with that project; the web board's rail, icon rail and picker group them the same and keep All spaces with the project filter | rail, icon rail, project sheet; web rail, icon rail, picker | done |
+| Archived: parked by hand, in the Archived fold until unarchived; in All spaces the fold holds every space's archived projects, each row naming its space | rail, project sheet, Settings › Projects (Owners archive and unarchive) | done |
+| Forgotten (Smart order only: no card, comment, move or mention in 14 days; active ones newest first, the fold by open cards, tie by name; any activity brings one back; Manual order has no fold); in All spaces the fold holds every space's forgotten projects, each row naming its space | rail, icon rail, project sheet | done |
 | New project: Owners and Editors whose code reaches the whole space; never offered to a Viewer | rail and icon rail (New project), the project sheet on phones, `Shift P`; the web board's rail, icon rail and project picker | done |
 | Project order by hand | Settings › Projects, up and down | done |
 | Project tints | rail, tiles, drawer, rows | done |
