@@ -24,4 +24,32 @@ fn main() {
         format!("{commit}.{at}")
     });
     println!("cargo:rustc-env=P99_BUILD={stamp}");
+    lanes();
+}
+
+fn lanes() {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/package/versions");
+    println!("cargo:rerun-if-changed={}", file.display());
+    let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    for lane in ["linux", "macos", "web", "android", "ios"] {
+        let version = text
+            .lines()
+            .filter_map(|line| line.split_once('='))
+            .find(|(name, _)| name.trim() == lane)
+            .map(|(_, version)| version.trim().to_owned())
+            .unwrap_or_else(|| panic!("{} names no {lane}", file.display()));
+        let parts: Vec<&str> = version.split('.').collect();
+        assert!(
+            parts.len() == 2
+                && parts
+                    .iter()
+                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())),
+            "{} gives {lane} {version}, not X.Y",
+            file.display()
+        );
+        println!(
+            "cargo:rustc-env=P99_LANE_{}={version}",
+            lane.to_ascii_uppercase()
+        );
+    }
 }

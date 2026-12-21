@@ -13,7 +13,7 @@ keychain="${P99_SIGN_KEYCHAIN:-}"
 [ -n "${P99_KEYCHAIN_PASSWORD:-}" ] || fail 'P99_KEYCHAIN_PASSWORD holds the signing keychain password; hand it in from your password manager'
 dir="${P99_MAC_DIR:-p99-release}"
 [ -z "$(git -C "$repo" status --porcelain --untracked-files=no)" ] || fail 'commit first: a release is built from a clean tree'
-version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")
+version=$("$repo/ui/package/version" macos) || fail 'ui/package/versions names no macOS version'
 name="P99-$version-macos-arm64"
 
 ssh -o BatchMode=yes "$host" "mkdir -p '$dir'"

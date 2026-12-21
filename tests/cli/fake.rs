@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::stub::{Reply, Req, code, issue, minted, summary, thread};
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = p99_core::lane::WEB;
 
 pub fn any(req: &Req) -> Reply {
     let path = req.path.as_str();

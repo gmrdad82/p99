@@ -726,7 +726,7 @@ impl Client {
             return vec![
                 ("Authorization", format!("Bearer {token}")),
                 ("X-P99-App", "1".to_owned()),
-                ("X-P99-Version", VERSION.to_owned()),
+                ("X-P99-Version", WIRE.to_owned()),
             ];
         }
         let actor_header = if actor {
@@ -743,7 +743,7 @@ impl Client {
             body,
         );
         let mut headers = vec![
-            ("X-P99-Version", VERSION.to_owned()),
+            ("X-P99-Version", WIRE.to_owned()),
             ("X-P99-Key-Id", KEY_ID.to_owned()),
         ];
         if actor {
@@ -1056,7 +1056,7 @@ fn classify(status: u16, content_type: &str, location: &str, file: bool) -> Outc
     Outcome::Answer
 }
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const WIRE: &str = crate::lane::WIRE;
 
 pub fn ring() -> std::sync::Arc<rustls::crypto::CryptoProvider> {
     static RING: std::sync::LazyLock<std::sync::Arc<rustls::crypto::CryptoProvider>> =
@@ -1720,7 +1720,7 @@ mod tests {
         assert_eq!(log.lock().unwrap().len(), 1);
         let headers = client_on(&[&old]).headers(&old, 0, "GET", "/v1/labels", false, b"");
         assert!(
-            headers.contains(&("X-P99-Version", VERSION.to_owned())),
+            headers.contains(&("X-P99-Version", WIRE.to_owned())),
             "{headers:?}"
         );
     }

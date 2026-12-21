@@ -78,8 +78,14 @@ fields() {
       parse("", 0)
       space()
       if (pos <= length(doc)) fail()
-      version = text["version"]
-      if (kind[""] != "object" || kind["app"] != "string" || text["app"] != app || kind["version"] != "string" || version !~ /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/ || kind["platforms"] != "object") fail()
+      if ("release" in kind) {
+        version = text["release"]
+        if (kind["release"] != "string" || version !~ /^[0-9]+\.[0-9]+$/ || kind["lane"] != "string" || text["lane"] != "linux") fail()
+      } else {
+        version = text["version"]
+        if (kind["version"] != "string" || version !~ /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/) fail()
+      }
+      if (kind[""] != "object" || kind["app"] != "string" || text["app"] != app || kind["platforms"] != "object") fail()
       entry = "platforms/" platform
       if (!(entry in kind)) exit 3
       binary = entry

@@ -1,0 +1,7 @@
+linux = 1.0
+macos = 1.0
+web = 1.0
+android = 1.0
+ios = 1.0
+android-build = 1
+ios-build = 7

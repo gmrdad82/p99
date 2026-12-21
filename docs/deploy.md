@@ -26,7 +26,7 @@ A wrapper that puts values in the environment works the same way: `P99_TOKEN`, `
 
 ## The order
 
-1. Check the build: `p99 --version` is the version you mean to ship, and `p99 bundle` lists its files and migrations.
+1. Check the build: `p99 bundle` names the Web version you mean to ship and lists its files and migrations.
 2. Read the plan, read-only, for each space: `p99 migrate --plan --space <slug>`. It names the data-changing migrations (`GATED` in `src/bundle.rs`) this space has not run and ends with a hash. "Nothing to migrate" means `p99 deploy` needs no `--accept-plan`.
 3. Deploy the space that holds the profile store first, with `P99_PROFILES` and `P99_DOOR_HOST` set: it uploads the store and the shared board on that account and links itself to it.
 4. Then each linked space, one at a time, with the same `P99_PROFILES` and `P99_DOOR_HOST`, and `P99_PROFILES_TOKEN` when the space is on another account. Each gets a new key of its own for the store.

@@ -9,7 +9,7 @@ use crate::fake;
 use crate::home::{self, Home, Out};
 use crate::stub::{Reply, Req, Stub};
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = p99_core::lane::WEB;
 pub const TOKEN: &str = "cf-token-Us7Qm2Zr9Lx4Vb8";
 pub const KEY: &str = "p99-key-Us3Wq8Ts5Kd1Fy6";
 pub const RESEND: &str = "re_us_Fw6Yp2Jc9Ga7Mu3";

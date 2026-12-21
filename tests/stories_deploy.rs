@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = p99_core::lane::WEB;
 const TOKEN: &str = "cf-token-7Qm2Zr9Lx4Vb8Ke1";
 const KEY: &str = "p99-key-Hn3Wq8Ts5Kd1Fy6";
 const RESEND: &str = "re_Fw6Yp2Jc9Ga7Mu3";

@@ -56,7 +56,7 @@ pub enum Action {
 
 use crate::paths::home_or_err as home;
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = p99_core::VERSION;
 
 fn matched(dir: &Path) -> bool {
     let mut have: Vec<String> = fs::read_dir(dir)

@@ -40,7 +40,7 @@ On Linux:
 curl -fsSL https://releases.pitomd.com/p99/install.sh | sh
 ```
 
-It installs under `~/.local` with no root and checks every download against a signed release list ([docs/updates.md](docs/updates.md)). On macOS, download the disk image from <https://releases.pitomd.com/dl/p99-app/mac> and drag P99 to Applications. The Android APK of a release is at `https://releases.pitomd.com/p99-app/<version>/p99-app-v<version>-android-arm64-v8a.apk`. Other ways are in [docs/install.md](docs/install.md).
+It installs under `~/.local` with no root and checks every download against a signed release list ([docs/updates.md](docs/updates.md)). On macOS, download the disk image from <https://releases.pitomd.com/dl/p99-app/mac> and drag P99 to Applications. The Android APK of a release is at `https://releases.pitomd.com/p99-app/android/<version>/p99-app-v<version>-android-arm64-v8a.apk`. Other ways are in [docs/install.md](docs/install.md).
 
 To look first, with no account: the app's first screen has "Try P99 with sample data", and `p99 --demo board` does the same in a terminal ([docs/demo-mode.md](docs/demo-mode.md)).
 

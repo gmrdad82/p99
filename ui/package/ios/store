@@ -18,8 +18,8 @@ qt="${P99_QT_ROOT:-$(dirname "${P99_QT:?P99_QT names the macOS Qt kit; its folde
 keychain="${P99_SIGN_KEYCHAIN:?P99_SIGN_KEYCHAIN names the signing keychain}"
 out="${P99_PACKAGE_OUT:-$repo/tmp/package/ios-store}"
 keys="$HOME/p99-mobile/private_keys"
-read -r version _ < <("$ui/package/mobile-version" ios) || fail "ui/package/mobile-versions names no iOS version"
-[ -n "$version" ] || fail "ui/package/mobile-versions names no iOS version"
+read -r version floor < <("$ui/package/version" ios) || fail "ui/package/versions names no iOS version"
+[ -n "${floor:-}" ] || fail "ui/package/versions names no iOS version"
 for tool in cmake cargo node xcrun codesign security certtool plutil ditto; do command -v "$tool" >/dev/null || fail "no $tool on PATH"; done
 
 IFS= read -r password || true
@@ -70,6 +70,7 @@ mkdir -p "$installed"
 cp "$provision" "$installed/$uuid.mobileprovision"
 
 build_number="${P99_BUILD:-$(asc next-build "$identifier")}"
+[ "$build_number" -ge "$floor" ] || build_number=$floor
 say "P99 $version build $build_number"
 
 kit="$qt/ios" sdk=iphoneos build="$out/build"

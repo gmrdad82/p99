@@ -10,8 +10,8 @@ use sha2::{Digest, Sha256};
 use crate::home::{Home, Out};
 use crate::stub::Reply;
 
-const RUNNING: &str = env!("CARGO_PKG_VERSION");
-const NEWER: &str = "9.99.0";
+const RUNNING: &str = p99_core::VERSION;
+const NEWER: &str = "1.99";
 const SEED: [u8; 32] = [71; 32];
 const OTHER: [u8; 32] = [72; 32];
 const ISSUED: u64 = 4_102_444_800;
@@ -113,7 +113,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 const NEW_P99: &[u8] =
-    b"#!/bin/sh\necho \"$@\" >> \"$(dirname \"$0\")/skill-ran\"\necho \"p99 9.99.0\"\n";
+    b"#!/bin/sh\necho \"$@\" >> \"$(dirname \"$0\")/skill-ran\"\necho \"p99 1.99 (linux)\"\n";
 
 struct Release {
     home: Home,
@@ -146,8 +146,10 @@ fn release(name: &str, version: &str, fault: Fault) -> Release {
     });
     let base = home.stub.base.clone();
     let list = json!({
-        "version": version,
+        "version": format!("{}+{version}", p99_core::update::BEFORE_LANES),
         "app": "p99-app",
+        "lane": p99_core::update::lane_of(platform),
+        "release": version,
         "issued": ISSUED,
         "platforms": {platform: {"url": format!("{base}{tail}"), "sha256": sha, "size": archive.len()}},
     })
@@ -164,7 +166,7 @@ fn release(name: &str, version: &str, fault: Fault) -> Release {
     let served = if fault == Fault::Tampered {
         String::from_utf8(list)
             .unwrap()
-            .replace(version, "9.98.0")
+            .replace(version, "1.98")
             .into_bytes()
     } else {
         list

@@ -249,7 +249,18 @@ pub fn version_of(path: &Path) -> Option<String> {
         .spawn()
         .ok()?;
     let out = wait_out(child)?;
-    let version = out.lines().next()?.trim().strip_prefix("p99 ")?.trim();
+    let said = out.lines().next()?.trim().strip_prefix("p99 ")?.trim();
+    let version = match said.split_once(" (") {
+        Some((version, lane))
+            if lane
+                .strip_suffix(')')
+                .is_some_and(|lane| crate::lane::of(lane).is_some()) =>
+        {
+            version
+        }
+        Some(_) => return None,
+        None => said,
+    };
     crate::update::version_parts(version).map(|_| version.to_owned())
 }
 
@@ -518,6 +529,71 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&place).unwrap(), "not a program");
         dismiss(&mark, "5.0.6").unwrap();
         assert_eq!(looked(Skill::Installed).mark, Some(dismissed("5.0.6")));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn judged(app: &str, command: &str, skill: Skill) -> State {
+        let mut seen = seen(At::Other(Some(command.to_owned())), skill);
+        seen.app = app.to_owned();
+        judge(&seen)
+    }
+
+    #[test]
+    fn across_the_reset_a_5_0_x_command_and_its_skill_are_older_than_every_lane_app() {
+        for app in ["1.0", "1.1", "2.0"] {
+            let state = judged(app, "5.0.7", Skill::Outdated);
+            assert!(state.older && !state.newer, "{app}");
+            assert!(
+                state.refresh && state.fix_command && state.fix_skill,
+                "{app}"
+            );
+            assert_eq!(
+                state.toast,
+                format!("p99 5.0.7 and its skill were updated to {app}")
+            );
+        }
+        let state = judged("1.1", "1.0", Skill::Outdated);
+        assert!(state.older && state.refresh);
+        let state = judged("1.0", "1.1", Skill::Outdated);
+        assert!(state.newer && !state.older);
+        assert!(!state.refresh && !state.fix_command && !state.fix_skill && !state.offer);
+        assert_eq!(state.said, "p99 1.1 is newer than this app");
+    }
+
+    #[test]
+    fn a_lane_command_says_its_lane_and_a_5_0_x_app_leaves_it_alone() {
+        let root = root("lanes");
+        let path = root.join("p99");
+        fake(&path, "1.0 (linux)");
+        assert_eq!(version_of(&path).as_deref(), Some("1.0"));
+        fake(&path, "1.1 (macos)");
+        assert_eq!(version_of(&path).as_deref(), Some("1.1"));
+        fake(&path, "1.1 (nowhere)");
+        assert_eq!(version_of(&path), None);
+        for said in [
+            "p99 1.0 (linux)",
+            "p99 1.0",
+            "p99 1.1 (macos)",
+            "p99 2.0 (linux)",
+        ] {
+            assert_eq!(crate::update::field::version_of(said), None, "{said}");
+        }
+        assert_eq!(
+            crate::update::field::version_of("p99 5.0.7").as_deref(),
+            Some("5.0.7")
+        );
+        let app = root.join("P99.app/Contents/MacOS/p99");
+        fake(&app, "1.1 (macos)");
+        let place = root.join("home/.local/bin/p99");
+        fake(&place, "5.0.7");
+        install(&place, &app, "1.1").unwrap();
+        assert_eq!(std::fs::read_link(&place).unwrap(), app);
+        let newer = root.join("newer/p99");
+        fake(&newer, "1.2 (macos)");
+        std::fs::remove_file(&place).unwrap();
+        std::os::unix::fs::symlink(&newer, &place).unwrap();
+        install(&place, &app, "1.1").unwrap();
+        assert_eq!(std::fs::read_link(&place).unwrap(), newer);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

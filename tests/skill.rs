@@ -34,14 +34,14 @@ const HOOK_IN: &str = "Claude Code hook: installed in ~/.claude/settings.json\n"
 const HOOK_OUT: &str = "Claude Code hook: not in ~/.claude/settings.json\n";
 
 fn matched_text() -> String {
-    let v = env!("CARGO_PKG_VERSION");
+    let v = p99_core::VERSION;
     format!(
         "Claude skill: installed, matches p99 {v}\nAgents skill: installed, matches p99 {v}\n{HOOK_IN}"
     )
 }
 
 fn stale_text(hook: &str) -> String {
-    let v = env!("CARGO_PKG_VERSION");
+    let v = p99_core::VERSION;
     format!(
         "Claude skill: installed, does not match p99 {v}; p99 skill install refreshes it\nAgents skill: installed, does not match p99 {v}; p99 skill install refreshes it\n{hook}"
     )
@@ -367,11 +367,11 @@ fn command_status_names_an_older_p99_at_its_path_and_install_replaces_only_that_
     let done = run(&["command", "install", "--json"]);
     assert_eq!(done["linked"], true);
     assert_eq!(done["older"], false);
-    assert_eq!(done["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(done["version"], p99_core::VERSION);
     assert_eq!(done["action"], "");
     assert!(done["said"].as_str().unwrap().starts_with(&format!(
         "p99 {} and its skill are installed. Your PATH also has p99 4.0.99",
-        env!("CARGO_PKG_VERSION")
+        p99_core::VERSION
     )));
     assert_eq!(
         std::fs::read_to_string(&hand).unwrap(),
