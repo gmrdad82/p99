@@ -535,12 +535,11 @@ Item {
             const app = make(["update=5.1.0"], 1440, 900)
             tryCompare(Backend, "updateVersion", "5.1.0")
             Backend.impl.state.settings.auto_update = false
-            tryVerify(() => Nav.pick("update-dot:hit") !== null, 1000)
-            mouseClick(Nav.pick("update-dot:hit"))
-            tryVerify(() => Nav.pick("update-dot:words") !== null && Nav.pick("update-dot:words").text === "P99 5.1.0 is available.", 1000)
-            compare(Nav.pick("update-dot:act").text, "Update")
-            mouseClick(Nav.pick("update-dot:act"))
+            tryVerify(() => Nav.pick("rail:update") !== null && Nav.pick("rail:update").visible, 1000)
+            compare(Nav.pick("rail:update").text, "Update")
+            mouseClick(Nav.pick("rail:update"))
             tryCompare(Backend, "updateStaged", "5.1.0")
+            tryVerify(() => Nav.pick("update-dot:hit").visible, 1000)
             mouseClick(Nav.pick("update-dot:hit"))
             tryVerify(() => Nav.pick("update-dot:act") !== null && Nav.pick("update-dot:act").text === "Restart to update", 1000)
         }

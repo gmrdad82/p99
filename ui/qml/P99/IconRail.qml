@@ -121,6 +121,7 @@ Rectangle {
         width: parent.width
         spacing: 6
         Rectangle { width: 28; height: 1; color: Theme.hairline; anchors.horizontalCenter: parent.horizontalCenter }
+        UpdateDot { compact: true; anchors.horizontalCenter: parent.horizontalCenter }
         Item {
             width: 44
             height: 44
@@ -134,8 +135,7 @@ Rectangle {
                 color: Nav.view === "me" ? Theme.raised : "transparent"
             }
             Avatar { anchors.centerIn: parent; who: Backend.me.username; name: Backend.me.name; size: 24 }
-            UpdateDot { id: updateDot; x: 30; y: 8 }
-            TapHandler { onTapped: updateDot.shown ? updateDot.show() : Nav.go("me") }
+            TapHandler { onTapped: Nav.go("me") }
             Tag { name: "rail:me" }
         }
     }

@@ -2,6 +2,10 @@
 
 All notable changes to P99 are listed here, newest first.
 
+## v5.0.5
+
+- The update cue left the avatar: beside your name the sidebar shows an Update button when a newer P99 is out, and a calm pulsing dot once it is installed and waits for a restart.
+
 ## v5.0.4
 
 - When a newer P99 is out, the sidebar shows an Update button beside your name; on the narrow sidebar the avatar opens it.

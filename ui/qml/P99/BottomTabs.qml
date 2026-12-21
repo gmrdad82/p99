@@ -27,7 +27,6 @@ Rectangle {
                         height: 24
                         anchors.horizontalCenter: parent.horizontalCenter
                         Icon { anchors.centerIn: parent; name: tab.modelData.glyph; size: 24; colour: tab.on ? Theme.accent : Theme.faint }
-                        UpdateDot { visible: shown && tab.modelData.id === "me"; x: 18; y: -3 }
                         Rectangle {
                             visible: tab.modelData.id === "waiting" && Backend.waiting.count > 0
                             x: 14

@@ -211,22 +211,15 @@ Rectangle {
                     Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
                 }
                 Who { x: 4; anchors.verticalCenter: parent.verticalCenter; person: Backend.me.username; fallback: Backend.me.name; size: 22; textSize: Theme.controlText + 1; maxWidth: parent.width - 8 }
-                UpdateDot { id: updateDot; x: 20; y: parent.height / 2 - 12 }
                 HoverHandler { id: meHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: Nav.go("me") }
                 Tag { name: "rail:me" }
             }
-            Btn {
+            UpdateDot {
                 id: updatePill
-                visible: updateDot.shown
                 anchors.right: tools.left
                 anchors.rightMargin: Theme.gap
                 anchors.verticalCenter: parent.verticalCenter
-                look: "primary"
-                face: Theme.control
-                text: updateDot.restart ? "Restart" : "Update"
-                onClicked: updateDot.show()
-                Tag { name: "rail:update" }
             }
             Row {
                 id: tools
