@@ -229,7 +229,7 @@ const WORDS = {
   team_role_set: "{who} is now {role}.",
   team_failed: "That didn't go through: {why}",
   version: "Version",
-  sheet_title: "Keyboard keys",
+  sheet_title: "Keyboard shortcuts",
   fold_rail: "Fold the side panel",
   open_rail: "Open the side panel",
 };
@@ -2329,11 +2329,37 @@ export function people(handle) {
 
 export function pickerOrder(get) { if (B.pickOrder) B.pickOrder(...get()); }
 
+export const KEY_GROUPS = [
+  ["Board and moving around", ["step", "first", "last", "page", "lane", "lane_only", ["w", "waiting on you", "waiting"]]],
+  ["Cards", ["open", "new_card", "move", "mark_card", "due", "assign", "manage", "attach", "comment", "reply", "order", "copy", "leap", "replay"]],
+  ["Selection", [["ctrl click", "select cards in any lanes", "pick"]]],
+  ["Search and filters", ["search", "projects", "mark"]],
+  ["Spaces", [["s", "next space", "space"], ["shift S", "previous space", "space_back"], ["s  a", "All spaces", "space_all"], ["s  s", "every space", "space_pick"], ["s  1–9", "that space", "space_n"]]],
+  ["Window and settings", ["rail", "settings", "close"]],
+  ["This overlay", ["sheet"]],
+];
+
+function said(text) {
+  return String(text).split(/([✓✗○])/).filter(Boolean).map((x) => (x === "✓" ? markGlyph("check") : x === "✗" ? markGlyph("cross") : x === "○" ? markGlyph("none") : h("span", { text: x })));
+}
+
 function keysSheet() {
   const k = look.keys;
-  const rows = ["search", "new_card", "space", "projects", "rail", "step", "open", "move", "mark_card", "mark", "comment", "due", "copy", "close", "help"].filter((n) => k[n]).map((n) => h("div", { class: "srow" }, h("span", { text: k[n][1] }), h("span", { class: "keys" }, String(k[n][2] || k[n][0]).split(/\s{2,}|\s(?=\S)/).filter(Boolean).map((x) => h("kbd", { text: x })))));
-  rows.push(h("div", { class: "srow" }, h("span", { text: "waiting on you" }), h("span", { class: "keys" }, h("kbd", { text: "w" }))));
-  overlay(t("sheet_title"), h("div", { class: "list keysheet" }, rows));
+  const row = (id, keys, says) => h("div", { class: "srow", "data-key-id": id }, h("span", { class: "keys" }, String(keys).split(/\s{2,}|\s(?=\S)/).filter(Boolean).map((x) => h("kbd", { text: x }))), h("span", { class: "says" }, said(says)));
+  const groups = KEY_GROUPS.map(([name, ids]) => {
+    const rows = ids.map((id) => (Array.isArray(id) ? row(id[2], id[0], id[1]) : k[id] ? row(id, k[id][2] || k[id][0], k[id][1]) : null)).filter(Boolean);
+    return rows.length ? { n: rows.length + 2, el: h("section", { class: "keygroup", "data-group": name }, h("h4", { text: name }), rows) } : null;
+  }).filter(Boolean);
+  const cols = narrow() ? [[]] : [[], []];
+  const tall = cols.map(() => 0);
+  for (const g of groups) {
+    const c = tall.indexOf(Math.min(...tall));
+    cols[c].push(g.el);
+    tall[c] += g.n;
+  }
+  const box = overlay(t("sheet_title"), h("div", { class: "list keysheet" }, cols.map((c) => h("div", { class: "keycol" }, c))), null, { centre: true, keys: (e) => { if (e.key === "?") { e.preventDefault(); e.stopPropagation(); shutOver(); } } });
+  box.style.width = "min(760px, calc(100vw - 24px))";
+  box.style.maxWidth = "none";
 }
 
 function note(text, bad) {
@@ -3049,7 +3075,14 @@ select.team-role{--sh:28px;flex:none;height:28px;border:1px solid var(--d-hair);
 .btn.small.danger:hover{background:color-mix(in srgb,var(--d-bad) 12%,transparent)}
 .why{display:flex;flex-direction:column;gap:10px;padding:14px}
 .why .row{display:flex;justify-content:flex-end;gap:8px}
-.keysheet{border:0;border-radius:0;overflow-y:auto}
+.keysheet{border:0;border-radius:0;overflow-y:auto;display:flex;gap:28px;padding:8px 20px 16px;max-height:min(72vh,720px);align-items:flex-start}
+.keysheet .keycol{flex:1 1 0;min-width:0}
+.keysheet .keygroup{padding:0 0 14px}
+.keysheet h4{margin:6px 0 6px;font-size:11px;font-weight:600;line-height:1.2;text-transform:uppercase;letter-spacing:.06em;color:var(--d-faint)}
+.keysheet .srow{display:grid;grid-template-columns:128px 1fr;gap:12px;align-items:center;padding:3px 0;min-height:0;border:0}
+.keysheet .keys{display:flex;flex-wrap:wrap;gap:4px}
+.keysheet .says{color:var(--d-soft);display:block;line-height:1.5}
+.keysheet .says .mark{display:inline-grid;vertical-align:-3px;margin:0 2px}
 .nsearch{padding:12px 12px 4px}
 @media (prefers-reduced-motion:no-preference){.lane,.tile{will-change:auto}}
 

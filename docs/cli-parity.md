@@ -142,7 +142,7 @@ These work in QML on what a call above already gave.
 | notifications | Notifications | `p99 settings notifications <TO>` | `notifications` |
 | sign out | the side panel | `p99 signout` | `signed_out` |
 | live events and reconnecting | the top bar | `p99 sync service` keeps the copy current | - |
-| keyboard keys | Keyboard keys | window-only, see below | - |
+| keyboard keys | `?`, Settings › About › Keyboard shortcuts | `p99 keys` prints the same table | `groups[].group` `groups[].keys[]`: `id` `keys` `shown` `says` `screen` |
 | version | the side panel | `p99 update status` | `cli` |
 
 ## Window-only
@@ -155,7 +155,7 @@ These cannot exist in a terminal. The row names the command that reaches the sam
 - `restartToUpdate` and `restartApp`: they restart the window; `p99 update` installs, and the next `p99` is the new one.
 - `dismissCommand`: it hides the window's offer to install `p99`; in a terminal `p99` is already there.
 - Dragging a card, a space or a project: `p99 card move --before`, `p99 profile --space-order` and `p99 projects order` set the same places.
-- Keyboard keys, the tour, full screen and the folded rail: `p99 settings window` and `p99 settings rail` keep the two that are settings.
+- Pressing the keys, the tour, full screen and the folded rail: `p99 keys` lists every key from the table the window's keys run on (`core/keys.json`), and `p99 settings window` and `p99 settings rail` keep the two that are settings.
 - Live events and the reconnecting badge: `p99 sync service` keeps P99's copy current.
 
 ## Choices made

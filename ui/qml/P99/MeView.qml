@@ -750,6 +750,21 @@ Page {
         Item {
             width: parent.width
             height: 56
+            visible: !Theme.touch || Nav.keyboardSeen
+            TapHandler { onTapped: Nav.keysSheet = true }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            Tag { name: "settings:keys" }
+            Words { x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: "Keyboard shortcuts"; width: parent.width - x - 80 }
+            Rectangle {
+                anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter
+                width: 24; height: 24; radius: 6
+                color: Theme.raised; border.width: 1; border.color: Theme.hairline
+                Words { anchors.centerIn: parent; text: "?"; strong: true; size: Theme.small }
+            }
+        }
+        Item {
+            width: parent.width
+            height: 56
             TapHandler { onTapped: Nav.go("licences") }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             Tag { name: "settings:licences" }

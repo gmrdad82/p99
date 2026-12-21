@@ -146,3 +146,51 @@ fn card_links() {
         }
     }
 }
+
+#[test]
+fn p99_keys_prints_the_apps_key_table_and_every_listed_key_has_its_handler_in_the_app() {
+    let h = Home::new("keys", fake::any);
+    let text = h.p99(&["keys"]);
+    text.ok();
+    for line in [
+        "Board and moving around",
+        "This overlay",
+        "  ?  ",
+        "Shift X",
+        "Drop: to Done with ✗ and a reason",
+        "w then a",
+    ] {
+        assert!(text.stdout.contains(line), "{line}\n{}", text.stdout);
+    }
+    assert!(
+        !text.stdout.to_lowercase().contains("check"),
+        "{}",
+        text.stdout
+    );
+    let said = h.p99(&["keys", "--json"]).json();
+    let ids: Vec<&str> = said["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|g| g["keys"].as_array().unwrap())
+        .map(|k| k["id"].as_str().unwrap())
+        .collect();
+    let table = p99::keys::table();
+    assert_eq!(ids.len(), table.keys.len());
+    let app = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/qml/P99/App.qml"),
+    )
+    .unwrap();
+    for key in &table.keys {
+        let handled = format!("\"{}\": ", key.id);
+        match &key.by {
+            None => assert!(
+                app.contains(&handled),
+                "{} has no handler in App.qml",
+                key.id
+            ),
+            Some(file) => assert!(!app.contains(&handled), "{} is handled in {file}", key.id),
+        }
+    }
+    assert_eq!(said["groups"][0]["keys"][0]["shown"], "← → ↑ ↓  h j k l");
+}

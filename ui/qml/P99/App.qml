@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Window
 import P99
 import "FixtureData.js" as Fx
+import "KeyTable.js" as KeyTable
 
 FocusScope {
     id: win
@@ -363,6 +364,8 @@ FocusScope {
             Backend.search("coupon")
         if (screen === "new")
             Nav.composing = true
+        if (screen === "keys")
+            Nav.keysSheet = true
         if (screen === "done-year") {
             Backend.setDonePeriod("year")
             Nav.lane = 5
@@ -802,14 +805,113 @@ FocusScope {
             return false
         }
 
+        readonly property var table: KeyTable.load(Qt.resolvedUrl("."))
+
+        function boardMark() {
+            const at = cardLanes()
+            if (!at)
+                return
+            const r = Backend.lanes[at.lane].get(at.index)
+            Backend.setMarkOn(r.key, r.mark === "check" ? "" : "check", "")
+        }
+
+        function boardDrop() {
+            if (Backend.picked.length) {
+                Nav.bulk = true
+                Nav.sheet = "drop"
+            } else if (Nav.selected.length && Backend.laneOf(Nav.selected) !== "done") {
+                Nav.bulk = false
+                Nav.sheet = "drop"
+            }
+        }
+
+        readonly property var actions: ({
+            "keys": () => { Nav.keysSheet = !Nav.keysSheet },
+            "window.travel": (t, k) => win.travel(k === Qt.Key_Left ? -1 : 1),
+            "window.full": () => {
+                if (win.window && !win.mobile)
+                    win.window.visibility = win.window.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+            },
+            "window.close": () => closeTop(Nav.openKey.length > 0),
+            "window.rail": () => Nav.foldRail(),
+            "window.settings": () => Nav.go(Nav.view === "me" ? "board" : "me"),
+            "window.notifications": () => { Backend.setNotifications(!Backend.notifications); toast.show(Backend.notifications ? "Notifications on" : "Notifications off") },
+            "search": () => { if (Nav.cls === "narrow") Nav.go("search"); else { const f = Nav.pick("top:search"); if (f) f.forceActiveFocus() } },
+            "projects": () => { Nav.projectSheet = true },
+            "project.new": () => { if (Backend.canAddProject()) Nav.sheet = "project" },
+            "card.new": () => { if (Backend.canWrite()) Nav.composing = true },
+            "spaces.next": () => { spaceChord = true; chordTimer.restart() },
+            "spaces.previous": () => cycleSpace(-1),
+            "spaces.list": () => { Nav.spaceSheet = !Nav.spaceSheet },
+            "spaces.all": () => { Backend.setAllSpaces(!Backend.allSpaces); Nav.go("board") },
+            "spaces.number": t => {
+                const i = Number(t) - 1
+                if (i < Backend.spaces.count) { Backend.selectSpace(Backend.spaces.get(i).slug); Nav.go("board") }
+            },
+            "board.lane": t => laneJump(Number(t) - 1),
+            "board.step": (t, k) => step(k === Qt.Key_Left || t === "h" ? -1 : k === Qt.Key_Right || t === "l" ? 1 : 0, k === Qt.Key_Up || t === "k" ? -1 : k === Qt.Key_Down || t === "j" ? 1 : 0),
+            "board.first": () => { const at = cardLanes(); if (at) Nav.selected = Backend.lanes[at.lane].get(0).key },
+            "board.last": () => { const at = cardLanes(); if (at) Nav.selected = Backend.lanes[at.lane].get(Backend.lanes[at.lane].count - 1).key },
+            "board.page": (t, k) => page(k === Qt.Key_PageUp ? -1 : 1),
+            "board.one-lane": () => { const at = cardLanes(); if (at) Nav.lane = at.lane; Nav.oneLane = !Nav.oneLane },
+            "board.period": () => { Nav.sheet = "period" },
+            "board.open": () => { if (!Nav.selected.length) return false; Nav.open(Nav.selected) },
+            "board.move": () => { if (!Nav.selected.length) return false; Nav.sheet = "move" },
+            "board.mark": () => { if (!Nav.selected.length) return false; boardMark() },
+            "board.drop": () => boardDrop(),
+            "board.pick": () => { if (!Nav.selected.length) return false; Backend.togglePick(Nav.selected) },
+            "board.kinds": () => { const kinds = [""].concat(Theme.kinds.filter(x => Backend.figures.kinds[x])); Backend.setKind(kinds[(kinds.indexOf(Backend.kind) + 1) % kinds.length]) },
+            "board.marks": () => { const order = ["", "check", "cross", "none"]; Backend.setMark(order[(order.indexOf(Backend.mark) + 1) % 4]) },
+            "card.move": () => { Nav.sheet = "move" },
+            "card.due": () => { Nav.sheet = "due" },
+            "card.assign": () => { Nav.sheet = "assign" },
+            "card.attach": () => { Nav.sheet = "attach" },
+            "card.actions": () => { Nav.sheet = "manage" },
+            "card.drop": () => { if (Backend.card.lane === "done") return false; Nav.bulk = false; Nav.sheet = "drop" },
+            "card.order": () => Backend.setNewestFirst(!Backend.newestFirst),
+            "card.leap": () => { const d = Nav.pick("detail:leap"); if (d) d.leap() },
+            "card.scroll": (t, k) => { const d = Nav.pick("detail:leap"); if (d) d.scrollPage(k === Qt.Key_PageUp ? -1 : 1) },
+            "card.pick": () => {
+                const list = pickables()
+                if (list.length) { pickAt = (pickAt + 1) % list.length; Nav.picking = JSON.stringify(list[pickAt]) }
+            },
+            "card.follow": () => {
+                if (!Nav.picking.length)
+                    return false
+                const p = JSON.parse(Nav.picking)
+                if (p.kind === "file") Backend.openAttachment(p.id)
+                else Qt.openUrlExternally(p.url)
+            },
+            "card.comment": () => { const r = Nav.pick("detail:reply"); if (r) r.forceActiveFocus() },
+            "card.reply": () => {
+                for (let i = Backend.thread.count - 1; i >= 0; --i)
+                    if (Backend.thread.get(i).type === "comment") { Nav.replyTo = Backend.thread.get(i).id; break }
+                const r = Nav.pick("detail:reply")
+                if (r) r.forceActiveFocus()
+            },
+            "card.copy": () => toast.show(Backend.cardUrl(Backend.card.space, Backend.card.key)),
+            "card.mark": () => Backend.setMarkOn(Backend.card.key, Backend.card.mark === "check" ? "" : "check", ""),
+            "waiting.step": (t, k) => Nav.pick("waiting:page").act("waiting.step", t, k),
+            "waiting.open": (t, k) => Nav.pick("waiting:page").act("waiting.open", t, k),
+            "waiting.seen": (t, k) => Nav.pick("waiting:page").act("waiting.seen", t, k),
+            "waiting.pin": (t, k) => Nav.pick("waiting:page").act("waiting.pin", t, k),
+            "waiting.undo": (t, k) => Nav.pick("waiting:page").act("waiting.undo", t, k)
+        })
+
+        function run(row, e) {
+            e.accepted = actions[row.id](e.text, e.key) !== false
+        }
+
         function press(e) {
             const shift = e.modifiers & Qt.ShiftModifier
+            const alt = e.modifiers & Qt.AltModifier
             const ctrl = e.modifiers & (Qt.ControlModifier | Qt.MetaModifier)
             if (ctrl)
                 return
             const k = e.key
             const t = e.text
             const cardOpen = Nav.openKey.length > 0
+            Nav.keyboardSeen = true
             if (k === Qt.Key_Back) {
                 e.accepted = closeTop(cardOpen)
                 return
@@ -818,97 +920,27 @@ FocusScope {
             if (spaceChord && !Nav.composing && !Nav.sheet.length) {
                 spaceChord = false
                 chordTimer.stop()
-                if (t === "a") { Backend.setAllSpaces(!Backend.allSpaces); Nav.go("board"); return }
-                if (t === "w") { Nav.spaceSheet = !Nav.spaceSheet; return }
-                if (t >= "1" && t <= "9" && t.length === 1) {
-                    const i = Number(t) - 1
-                    if (i < Backend.spaces.count) { Backend.selectSpace(Backend.spaces.get(i).slug); Nav.go("board") }
-                    return
-                }
+                const chord = KeyTable.find(["chord"], t, k, shift, alt, false)
+                if (chord)
+                    return run(chord, e)
                 cycleSpace(1)
             }
-            if ((e.modifiers & Qt.AltModifier) && (k === Qt.Key_Left || k === Qt.Key_Right)) { win.travel(k === Qt.Key_Left ? -1 : 1); return }
-            if (k === Qt.Key_F11 && win.window && !win.mobile) {
-                win.window.visibility = win.window.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
-                return
-            }
-            if (k === Qt.Key_Escape) {
-                closeTop(cardOpen)
-                return
-            }
-            if (t === "?") { Nav.keysSheet = !Nav.keysSheet; return }
+            const always = KeyTable.find(["always"], t, k, shift, alt, false)
+            if (always)
+                return run(always, e)
             if (Nav.composing || Nav.sheet.length || Nav.keysSheet)
                 return e.accepted = false
-            if (t === "[") { e.accepted = Nav.foldRail(); return }
-            if (t === "/") { if (Nav.cls === "narrow") Nav.go("search"); else { const f = Nav.pick("top:search"); if (f) f.forceActiveFocus() } return }
-            if (t === ",") { Nav.go(Nav.view === "me" ? "board" : "me"); return }
-            if (t === "W" || (k === Qt.Key_W && shift)) { cycleSpace(-1); return }
-            if (t === "w") { spaceChord = true; chordTimer.restart(); return }
-            if (t === "p" && !shift) { Nav.projectSheet = true; return }
-            if ((t === "P" || (k === Qt.Key_P && shift)) && Nav.view === "board" && !cardOpen) { if (Backend.canAddProject()) Nav.sheet = "project"; return }
-            if (t === "N" || (k === Qt.Key_N && shift)) { if (Backend.canWrite()) Nav.composing = true; return }
-            if (t === "n") { Backend.setNotifications(!Backend.notifications); toast.show(Backend.notifications ? "Notifications on" : "Notifications off"); return }
-            if (t >= "1" && t <= "6" && t.length === 1) { laneJump(Number(t) - 1); return }
-            if (cardOpen) {
-                const c = Backend.card
-                if (!c)
-                    return
-                if (t === "m") Nav.sheet = "move"
-                else if (t === "d") Nav.sheet = "due"
-                else if (t === "A" || (k === Qt.Key_A && shift)) Nav.sheet = "assign"
-                else if (t === "a") Nav.sheet = "attach"
-                else if (t === "e") Nav.sheet = "manage"
-                else if (t === "o") Backend.setNewestFirst(!Backend.newestFirst)
-                else if (t === "t") { const d = Nav.pick("detail:leap"); if (d) d.leap() }
-                else if (k === Qt.Key_Space || k === Qt.Key_PageDown || k === Qt.Key_PageUp) { const d = Nav.pick("detail:leap"); if (d) d.scrollPage(k === Qt.Key_PageUp ? -1 : 1) }
-                else if (k === Qt.Key_Tab) {
-                    const list = pickables()
-                    if (list.length) { pickAt = (pickAt + 1) % list.length; Nav.picking = JSON.stringify(list[pickAt]) }
-                }
-                else if ((k === Qt.Key_Return || k === Qt.Key_Enter) && Nav.picking.length) {
-                    const p = JSON.parse(Nav.picking)
-                    if (p.kind === "file") Backend.openAttachment(p.id)
-                    else Qt.openUrlExternally(p.url)
-                }
-                else if (t === "c" || t === "r") {
-                    if (t === "r") {
-                        for (let i = Backend.thread.count - 1; i >= 0; --i)
-                            if (Backend.thread.get(i).type === "comment") { Nav.replyTo = Backend.thread.get(i).id; break }
-                    }
-                    const r = Nav.pick("detail:reply")
-                    if (r) r.forceActiveFocus()
-                }
-                else if (t === "y") { const b = Nav.pick("detail:copy"); toast.show(Backend.cardUrl(c.space, c.key)) }
-                else if (t === ".") Backend.setMarkOn(c.key, c.mark === "check" ? "" : "check", "")
-                else e.accepted = false
-                return
-            }
-            if (Nav.view === "waiting") {
-                const w = Nav.pick("waiting:page")
-                if (!w || !w.key(t, k, shift))
-                    e.accepted = false
-                return
-            }
-            if (Nav.view !== "board")
+            const here = cardOpen ? (Backend.card ? "card" : "") : Nav.view === "waiting" && Nav.pick("waiting:page") ? "waiting" : Nav.view === "board" ? "board" : ""
+            const row = KeyTable.find(["anywhere", here], t, k, shift, alt, false)
+            if (!row)
                 return e.accepted = false
-            if (t === "L" || (k === Qt.Key_L && shift)) { const at = cardLanes(); if (at) Nav.lane = at.lane; Nav.oneLane = !Nav.oneLane }
-            else if (k === Qt.Key_Left || t === "h") step(-1, 0)
-            else if (k === Qt.Key_Right || t === "l") step(1, 0)
-            else if (k === Qt.Key_Up || t === "k") step(0, -1)
-            else if (k === Qt.Key_Down || t === "j") step(0, 1)
-            else if (k === Qt.Key_Home || t === "g") { const at = cardLanes(); if (at) Nav.selected = Backend.lanes[at.lane].get(0).key }
-            else if (k === Qt.Key_End || t === "G") { const at = cardLanes(); if (at) Nav.selected = Backend.lanes[at.lane].get(Backend.lanes[at.lane].count - 1).key }
-            else if ((k === Qt.Key_Return || k === Qt.Key_Enter) && Nav.selected.length) Nav.open(Nav.selected)
-            else if (t === "m" && Nav.selected.length) Nav.sheet = "move"
-            else if (t === "x" && Nav.selected.length) Backend.togglePick(Nav.selected)
+            run(row, e)
+        }
 
-            else if (k === Qt.Key_PageDown) page(1)
-            else if (k === Qt.Key_PageUp) page(-1)
-            else if (t === "D" || (k === Qt.Key_D && shift)) Nav.sheet = "period"
-            else if (k === Qt.Key_Tab) { const kinds = [""].concat(Theme.kinds.filter(x => Backend.figures.kinds[x])); Backend.setKind(kinds[(kinds.indexOf(Backend.kind) + 1) % kinds.length]) }
-            else if (t === "." && Nav.selected.length) { const at = cardLanes(); if (at) { const r = Backend.lanes[at.lane].get(at.index); Backend.setMarkOn(r.key, r.mark === "check" ? "" : "check", "") } }
-            else if (t === "f") { const order = ["", "check", "cross", "none"]; Backend.setMark(order[(order.indexOf(Backend.mark) + 1) % 4]) }
-            else e.accepted = false
+        function screenScopes() {
+            const cardOpen = Nav.openKey.length > 0
+            const here = cardOpen ? "card" : Nav.view === "waiting" ? "waiting" : Nav.view === "board" ? "board" : ""
+            return ["always", "anywhere", "chord", here]
         }
 
         function cycleSpace(d) {

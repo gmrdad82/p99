@@ -111,7 +111,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 
 ## Keys
 
-All of the old window's keys, except `v`.
+All of the old window's keys, except `v`, run from one table, `core/keys.json`: `?` and Settings › About › Keyboard shortcuts show it grouped for the current screen, `p99 keys` prints it, and `ui/tests/tst_keys.qml` holds that every listed key is handled and every handled key is listed.
 
 ## Dropped by decision
 

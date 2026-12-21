@@ -8,6 +8,8 @@ foreach(file ${P99_DEMO})
     set_source_files_properties(${P99_DEMO_DIR}/${file} PROPERTIES QT_RESOURCE_ALIAS demo/${file})
     list(APPEND P99_FILES ${P99_DEMO_DIR}/${file})
 endforeach()
+set_source_files_properties(${PROJECT_SOURCE_DIR}/../core/keys.json PROPERTIES QT_RESOURCE_ALIAS keys.json)
+list(APPEND P99_FILES ${PROJECT_SOURCE_DIR}/../core/keys.json)
 
 if(ANDROID OR IOS)
     set(P99_PICKER ${PROJECT_SOURCE_DIR}/mobile/FilePicker.qml)

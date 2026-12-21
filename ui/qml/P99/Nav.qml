@@ -26,6 +26,7 @@ QtObject {
     property bool projectSheet: false
     property bool spaceSheet: false
     property bool keysSheet: false
+    property bool keyboardSeen: false
     property bool demoSheet: false
     property string sheet: ""
     property Item sheetFrom: null

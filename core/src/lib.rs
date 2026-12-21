@@ -22,6 +22,7 @@ pub mod forgotten;
 pub mod hub;
 pub mod inbox;
 pub mod keychain;
+pub mod keys;
 pub mod lane;
 pub mod local;
 pub mod mailbox;

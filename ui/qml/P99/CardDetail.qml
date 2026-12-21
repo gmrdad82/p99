@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import P99
+import "KeyTable.js" as KeyTable
 
 Rectangle {
     id: detail
@@ -679,7 +680,7 @@ Rectangle {
                 topPadding: 11
                 bottomPadding: 11
                 Keys.onPressed: e => {
-                    if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && (e.modifiers & Qt.ControlModifier)) {
+                    if (KeyTable.load(Qt.resolvedUrl(".")) && KeyTable.hit("card.send", e)) {
                         detail.send()
                         e.accepted = true
                     } else if (e.key === Qt.Key_Escape) {

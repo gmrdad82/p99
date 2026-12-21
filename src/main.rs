@@ -142,6 +142,10 @@ enum Command {
         about = "print P99's licence and the notices of the open-source work p99 carries, as the app's Settings › About › Licences"
     )]
     Licences,
+    #[command(
+        about = "print the desktop app's keyboard shortcuts, grouped as its ? overlay shows them"
+    )]
+    Keys,
     #[command(name = "docs-cli", hide = true)]
     DocsCli,
 }
@@ -178,9 +182,40 @@ fn main() -> ExitCode {
         Command::Reader(args) => reader::run(&args, &p99.global),
         Command::Work(command) => cli::run(command, &p99.global),
         Command::Licences => licences(p99.global.json),
+        Command::Keys => keys(p99.global.json),
         Command::DocsCli => docs::run(),
     };
     finish(result)
+}
+
+fn keys(json: bool) -> Result<(), String> {
+    if json {
+        let table = p99::keys::table();
+        let groups: Vec<serde_json::Value> = table
+            .groups
+            .iter()
+            .map(|group| {
+                let keys: Vec<serde_json::Value> = table
+                    .keys
+                    .iter()
+                    .filter(|k| &k.group == group)
+                    .map(|k| {
+                        serde_json::json!({
+                            "id": k.id,
+                            "keys": k.caps,
+                            "shown": k.keys(),
+                            "says": k.says,
+                            "screen": k.screen(),
+                        })
+                    })
+                    .collect();
+                serde_json::json!({ "group": group, "keys": keys })
+            })
+            .collect();
+        return cli::print_json(&serde_json::json!({ "groups": groups }));
+    }
+    p99::wire::out!("{}", p99::keys::lines());
+    Ok(())
 }
 
 const LICENCE: &str = include_str!("../LICENSE");
@@ -222,6 +257,7 @@ fn sample(command: Command, global: &cli::Global) -> Result<(), String> {
         }
         Command::Email(_) | Command::Reader(_) => Err(p99::demo::NO_CONNECTION.to_owned()),
         Command::Licences => licences(global.json),
+        Command::Keys => keys(global.json),
         _ => Err("this command does not use the sample data; run it without --demo".to_owned()),
     }
 }

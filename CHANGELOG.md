@@ -4,6 +4,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## Linux 1.7.1
 
+- `?` anywhere outside a text field opens Keyboard shortcuts: every key of the current screen, grouped, with marks as ✓, ✗ and ○; `?`, Esc or a click outside closes it, and Settings › About › Keyboard shortcuts opens it too. The keys run from one table (`core/keys.json`) that the overlay and `p99 keys [--json]` print. Shift X drops the card or the picked cards.
 - The bar over picked cards takes its colours from the theme, dark and light, like menus; its marks are the symbols ✓, ✗ and ○ with no words, and no screen, menu, prompt or filter names a mark by a word.
 - Drop… on the bar and in a card's actions asks the reason once and moves every picked card, from any lanes, to Done with ✗ and that reason. A mark alone still never moves a card.
 - The Done lane shows This week, This month or This year (This week by default; "Recent" is gone), and its count is the period's; the count never runs into the period picker.
@@ -13,6 +14,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## macOS 1.7.1
 
+- `?` anywhere outside a text field opens Keyboard shortcuts: every key of the current screen, grouped, with marks as ✓, ✗ and ○; `?`, Esc or a click outside closes it, and Settings › About › Keyboard shortcuts opens it too. The keys run from one table (`core/keys.json`) that the overlay and `p99 keys [--json]` print. Shift X drops the card or the picked cards.
 - The bar over picked cards takes its colours from the theme, dark and light, like menus; its marks are the symbols ✓, ✗ and ○ with no words, and no screen, menu, prompt or filter names a mark by a word.
 - Drop… on the bar and in a card's actions asks the reason once and moves every picked card, from any lanes, to Done with ✗ and that reason. A mark alone still never moves a card.
 - The Done lane shows This week, This month or This year (This week by default; "Recent" is gone), and its count is the period's; the count never runs into the period picker.
@@ -22,11 +24,13 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## Web 1.8.1
 
+- `?` opens Keyboard shortcuts in the desktop app's groups, listing every key the board handles, with ✓ and ✗ drawn as marks; `?` or Esc closes it.
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
 
 ## Android 1.0.0
 
+- With a hardware keyboard on a tablet, `?` opens Keyboard shortcuts, the same grouped list as on the desktop, and Settings › About shows its row.
 - The bar over picked cards takes its colours from the theme, dark and light, like menus; its marks are the symbols ✓, ✗ and ○ with no words, and no screen, menu, prompt or filter names a mark by a word.
 - Drop… on the bar and in a card's actions asks the reason once and moves every picked card, from any lanes, to Done with ✗ and that reason. A mark alone still never moves a card.
 - The Done lane shows This week, This month or This year (This week by default; "Recent" is gone), and its count is the period's; the count never runs into the period picker.
@@ -35,6 +39,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## iOS 1.0.0
 
+- With a hardware keyboard on a tablet, `?` opens Keyboard shortcuts, the same grouped list as on the desktop, and Settings › About shows its row.
 - The bar over picked cards takes its colours from the theme, dark and light, like menus; its marks are the symbols ✓, ✗ and ○ with no words, and no screen, menu, prompt or filter names a mark by a word.
 - Drop… on the bar and in a card's actions asks the reason once and moves every picked card, from any lanes, to Done with ✗ and that reason. A mark alone still never moves a card.
 - The Done lane shows This week, This month or This year (This week by default; "Recent" is gone), and its count is the period's; the count never runs into the period picker.
