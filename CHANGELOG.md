@@ -2,23 +2,24 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
-## Linux 1.3
+## Linux 1.4
 
 - All spaces shows a fan of your space chips instead of the lanes icon, in the order you sorted them, the first in front: up to 3 in the icon strip and the phone header, up to 5 in the side panel's switcher and the space sheet, with +N when there are more. It opens when you choose All spaces, spreads a little on hover and changes as soon as you reorder or recolour a space.
 
-## macOS 1.3
+## macOS 1.4
 
 - All spaces shows a fan of your space chips instead of the lanes icon, in the order you sorted them, the first in front: up to 3 in the icon strip and the phone header, up to 5 in the side panel's switcher and the space sheet, with +N when there are more. It opens when you choose All spaces, spreads a little on hover and changes as soon as you reorder or recolour a space.
 
-## Web 1.4
+## Web 1.5
 
-- All spaces shows a fan of your space chips instead of the grid icon, in the order you sorted them, the first in front: up to 3 in the icon strip and the phone header, up to 5 in the side panel's switcher and the space picker, with +N when there are more. It opens when you choose All spaces, spreads a little on hover and follows a reorder at once.
+- All spaces shows a fan of your space chips, round discs as in the app, instead of the grid icon, in the order you sorted them, the first in front: up to 3 in the icon strip and the phone header, up to 5 in the side panel's switcher and the space picker, with +N when there are more. It opens when you choose All spaces, spreads a little on hover and follows a reorder at once.
+- Every space chip on the web board is a round disc, as in the apps: the side panel's switcher, the icon strip, the space picker, the phone header, the space headings in All spaces, the cards' space marks and Settings. Project marks and people's pictures keep their shapes.
 
-## Android 1.4
+## Android 1.5
 
 - All spaces shows a fan of your space chips instead of the lanes icon, in the order you sorted them, the first in front: up to 3 in the header, the icon strip and the project sheet, up to 5 in the side panel's switcher and the space sheet, with +N when there are more. It opens when you choose All spaces and changes as soon as you reorder or recolour a space.
 
-## iOS 1.3
+## iOS 1.4
 
 - All spaces shows a fan of your space chips instead of the lanes icon, in the order you sorted them, the first in front: up to 3 in the header, the icon strip and the project sheet, up to 5 in the side panel's switcher and the space sheet, with +N when there are more. It opens when you choose All spaces and changes as soon as you reorder or recolour a space.
 

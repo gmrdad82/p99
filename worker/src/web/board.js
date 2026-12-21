@@ -2674,7 +2674,7 @@ svg.i{flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:ro
 .p99-board{--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px)}
 .kind{flex:none;display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;font-size:10px;font-weight:700;line-height:1;color:var(--d-k-text);background:var(--k)}
 .chip-p{flex:0 1 auto;display:inline-block;max-width:150px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:600;line-height:18px;background:color-mix(in srgb,var(--pi) 15%,var(--d-panel));color:color-mix(in srgb,var(--pi) 78%,var(--d-ink));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pi) 40%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sbadge{flex:none;display:inline-grid;place-items:center;width:var(--s,32px);height:var(--s,32px);border-radius:calc(var(--s,32px)*.28);background:var(--sa,var(--d-accent));color:#fff;font-weight:700;font-size:calc(var(--s,32px)*.4);letter-spacing:-.02em}
+.sbadge{flex:none;display:inline-grid;place-items:center;width:var(--s,32px);height:var(--s,32px);border-radius:50%;background:var(--sa,var(--d-accent));color:#fff;font-weight:700;font-size:calc(var(--s,32px)*.4);letter-spacing:-.02em}
 ${FAN_CSS(EASE)}.rail,.irail{--fan-ring:var(--d-rail)}
 .space:hover,.prow[data-cursor],.prow:hover{--fan-ring:var(--d-raised)}
 .pill{flex:none;display:inline-block;min-width:22px;text-align:center;padding:0 7px;border-radius:999px;font-size:12px;font-weight:600;line-height:22px;background:color-mix(in srgb,var(--d-soft) 13%,transparent);color:var(--d-soft);font-variant-numeric:tabular-nums}

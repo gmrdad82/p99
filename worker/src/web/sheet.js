@@ -346,9 +346,8 @@ export function spaceFan(spaces, o = {}) {
 }
 
 export const FAN_CSS = (ease) => `.sfan{--sp:1;position:relative;flex:none;display:inline-block;width:var(--w);height:var(--h)}
-.sfan i{position:absolute;left:0;top:calc((var(--h) - var(--c)) / 2);width:var(--c);height:var(--c);display:grid;place-items:center;box-sizing:border-box;border-radius:calc(var(--c) * .28);background:var(--sa);color:#fff;font-style:normal;font-weight:700;font-size:var(--cf);line-height:1;letter-spacing:-.02em;box-shadow:0 0 0 var(--rw) var(--fan-ring,var(--d-panel));transform:translate(calc(var(--i) * var(--step) * var(--sp)),calc((1 - cos(var(--a) * 8deg * var(--sp))) * var(--c) * 1.6)) rotate(calc(var(--a) * 8deg * var(--sp)));transition:transform .2s ${ease}}
+.sfan i{position:absolute;left:0;top:calc((var(--h) - var(--c)) / 2);width:var(--c);height:var(--c);display:grid;place-items:center;box-sizing:border-box;border-radius:50%;background:var(--sa);color:#fff;font-style:normal;font-weight:700;font-size:var(--cf);line-height:1;letter-spacing:-.02em;box-shadow:0 0 0 var(--rw) var(--fan-ring,var(--d-panel));transform:translate(calc(var(--i) * var(--step) * var(--sp)),calc((1 - cos(var(--a) * 8deg * var(--sp))) * var(--c) * 1.6)) rotate(calc(var(--a) * 8deg * var(--sp)));transition:transform .2s ${ease}}
 .sfan[data-shown="1"] i{box-shadow:none}
-.spot .sfan i{border-radius:50%}
 .sfan b{position:absolute;z-index:9;right:calc(var(--rw) * -1);bottom:calc(var(--rw) * -1);box-sizing:border-box;height:var(--nh);min-width:var(--nh);padding:0 calc(var(--nh) * .25);display:grid;place-items:center;border-radius:999px;background:var(--d-lifted);color:var(--d-ink);font-size:var(--nf);font-weight:700;line-height:1;box-shadow:0 0 0 var(--rw) var(--fan-ring,var(--d-panel));transform:translateX(calc((var(--n) - 1) * var(--step) * (var(--sp) - 1)));transition:transform .2s ${ease}}
 :hover>.sfan,.sfan:hover{--sp:1.3}
 .sfan.opening i,.sfan.opening b{animation:sfan-open .2s ${ease} both}
