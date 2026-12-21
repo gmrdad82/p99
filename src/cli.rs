@@ -1109,7 +1109,7 @@ fn whole_note(
     );
 }
 
-fn space_ref(config: &Config, slug: &str) -> Value {
+pub(crate) fn space_ref(config: &Config, slug: &str) -> Value {
     let name = config.accounts.get(slug).map_or(slug, |s| s.title(slug));
     json!({"slug": slug, "name": name})
 }

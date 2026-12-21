@@ -467,7 +467,7 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
         }) => super::show(&config, global, &super::ShowArgs { key: a.key }),
         Command::Invites(a) if a.action.is_none() => super::invites(&config, global, &a),
         Command::Cards(a) => cards(&demo, global, &space, &a),
-        Command::Board(_) => board(&demo, global, &space),
+        Command::Board(a) => board(&demo, global, &space, &a),
         Command::People(PeopleArgs { action: None }) => {
             let people = core.people(&space).map_err(err)?;
             if global.json {
@@ -965,22 +965,56 @@ fn cards(demo: &Demo, global: &Global, space: &str, args: &CardsArgs) -> Result<
     Ok(())
 }
 
-fn board(demo: &Demo, global: &Global, space: &str) -> Result<(), String> {
-    let board = demo
-        .core()
-        .board(&BoardQuery {
-            space: space.to_owned(),
-            done: Some(10),
-            ..BoardQuery::default()
-        })
-        .map_err(|e| e.message)?;
-    if global.json {
-        return print_json(&json!({"sample": true, "board": board}));
+fn board(
+    demo: &Demo,
+    global: &Global,
+    space: &str,
+    args: &crate::boards::BoardArgs,
+) -> Result<(), String> {
+    let slugs: Vec<String> = if args.all_spaces {
+        demo.core().spaces().into_iter().map(|s| s.slug).collect()
+    } else {
+        vec![space.to_owned()]
+    };
+    let mut boards = Vec::new();
+    for slug in &slugs {
+        let board = demo
+            .core()
+            .board(&BoardQuery {
+                space: slug.clone(),
+                projects: args.project.clone(),
+                kinds: args.kind.clone(),
+                marks: args
+                    .mark
+                    .iter()
+                    .map(|m| m.word().unwrap_or("none").to_owned())
+                    .collect(),
+                assignee: args.assignee.as_deref().map(|who| {
+                    match who.trim().trim_start_matches('@') {
+                        "none" => String::new(),
+                        who => who.to_owned(),
+                    }
+                }),
+                done: Some(10),
+            })
+            .map_err(|e| e.message)?;
+        boards.push(board);
     }
-    for lane in &board.lanes {
-        println!("{} ({})", lane.label, lane.total);
-        for card in &lane.cards {
-            println!("  {}", line(card));
+    if global.json {
+        if let [board] = boards.as_slice() {
+            return print_json(&json!({"sample": true, "board": board}));
+        }
+        return print_json(&json!({"sample": true, "boards": boards}));
+    }
+    for board in &boards {
+        if args.all_spaces {
+            println!("== {}", board.space);
+        }
+        for lane in &board.lanes {
+            println!("{} ({})", lane.label, lane.total);
+            for card in &lane.cards {
+                println!("  {}", line(card));
+            }
         }
     }
     Ok(())

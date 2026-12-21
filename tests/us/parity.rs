@@ -134,3 +134,64 @@ fn us_parity_003_mark_assign_and_due_take_several_cards_as_the_select_bar_does()
         .refused("nope is not a card key; try BUG-12 or 12");
     assert_eq!(h.stub.writes().len(), before, "a bad key stops every write");
 }
+
+#[test]
+fn us_parity_004_board_narrows_by_kind_and_person_as_the_filter_sheet_does() {
+    let mut given = crate::desk::Item::new(12, "The total does not update").in_lane("Planned");
+    given.assignee = Some("ada.lovelace".to_owned());
+    let desk = crate::desk::Desk::new(
+        "us-parity-004-board",
+        vec![
+            given,
+            crate::desk::Item::new(13, "The coupon is refused").in_lane("In progress"),
+        ],
+    );
+    let keys = |args: &[&str]| -> Vec<String> {
+        let out = desk.home.p99(args);
+        out.ok().json()["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["key"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        keys(&["board", "--json", "--assignee", "@ada.lovelace"]),
+        ["BUG-12"]
+    );
+    assert_eq!(keys(&["board", "--json", "--assignee", "none"]), ["BUG-13"]);
+    assert_eq!(keys(&["board", "--json", "--kind", "bug"]).len(), 2);
+    assert!(keys(&["board", "--json", "--kind", "task"]).is_empty());
+    let narrowed = desk
+        .home
+        .p99(&["board", "--json", "--assignee", "ada.lovelace"])
+        .json();
+    assert!(narrowed.get("done").is_none() || narrowed["done"].is_object());
+    desk.home
+        .p99(&["board", "--kind", "chore"])
+        .clap("invalid value 'chore' for '--kind <kind>'");
+    desk.home
+        .p99(&["board", "--all-spaces", "--project", "Shop"])
+        .clap("the argument '--all-spaces' cannot be used with '--project <name>'");
+}
+
+#[test]
+fn us_parity_005_the_sample_board_shows_every_space_and_its_filters() {
+    let h = Home::new("us-parity-005-demo", fake::any);
+    let every = h.p99(&["--demo", "--json", "board", "--all-spaces"]).json();
+    let spaces: Vec<&str> = every["boards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["space"].as_str().unwrap())
+        .collect();
+    assert_eq!(spaces, ["juniper", "studio", "lantern"]);
+    let bugs = h
+        .p99(&["--demo", "--json", "board", "--kind", "bug"])
+        .json();
+    for lane in bugs["board"]["lanes"].as_array().unwrap() {
+        for card in lane["cards"].as_array().unwrap() {
+            assert_eq!(card["kind"], "bug");
+        }
+    }
+}
