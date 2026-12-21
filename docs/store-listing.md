@@ -1,6 +1,6 @@
 # Store listing: App Store and Google Play
 
-The text for P99's listing on the App Store (iPhone and iPad) and Google Play (phone and tablets), for version 5.0.0. Everything here is a fact about what the app does today; nothing promises a feature that does not exist. The screenshots are made from the app's own demo data (`ui/bin/stills`, the `--demo` sample spaces), never from a real space.
+The text for P99's listing on the App Store (iPhone and iPad) and Google Play (phone and tablets), for the first store version of each app, Android 1.0 and iOS 1.0 (each phone app has its own version, `ui/package/mobile-versions`). Everything here is a fact about what the app does today; nothing promises a feature that does not exist. The screenshots are made from the app's own demo data (`ui/bin/stills`, the `--demo` sample spaces), never from a real space.
 
 Limits were read on 2026-12-21:
 
@@ -78,7 +78,7 @@ The App Store text names no other platform: App Review guideline 2.3.10 rejects 
 
 There is no Windows app; no text or image names Windows.
 
-## What's new in 5.0.0 (App Store 4000; Google Play release notes 500)
+## What's new in 1.0 (App Store 4000; Google Play release notes 500)
 
 ```text
 The first release of the P99 app in the store.

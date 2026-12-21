@@ -45,13 +45,8 @@ for abi in "${abis[@]}"; do
   grep -qx "$(triple_of "$abi")" <<<"$installed" || fail "the Rust target $(triple_of "$abi") is missing: rustup target add $(triple_of "$abi")"
 done
 
-version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' "$repo/Cargo.toml")
-ui_version=$(sed -n 's/^project(p99app VERSION \([0-9.]*\) .*/\1/p' "$ui/CMakeLists.txt")
-bridge_version=$(sed -n '1,/^\[lib\]/s/^version = "\(.*\)"$/\1/p' "$ui/bridge/Cargo.toml")
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Cargo.toml's [workspace.package] version '$version' is not X.Y.Z"
-[ "$ui_version" = "$version" ] && [ "$bridge_version" = "$version" ] \
-  || fail "the versions differ: Cargo.toml $version, ui/CMakeLists.txt $ui_version, ui/bridge/Cargo.toml $bridge_version"
-code=$(git -C "$repo" rev-list --count HEAD) || fail "the versionCode is the commit count, and this is not a git checkout"
+read -r version code < <("$ui/package/mobile-version" android) || fail "ui/package/mobile-versions names no Android version"
+[ -n "${code:-}" ] || fail "ui/package/mobile-versions names no Android version"
 [ -x "$JAVA_HOME/bin/java" ] || fail "no JDK at $JAVA_HOME (set JAVA_HOME)"
 [ -d "$ANDROID_SDK_ROOT/platforms" ] || fail "no Android SDK at $ANDROID_SDK_ROOT (set ANDROID_SDK_ROOT)"
 ndk="${ANDROID_NDK_ROOT:-$(ls -d "$ANDROID_SDK_ROOT"/ndk/*/ 2>/dev/null | sort -V | tail -1)}"
@@ -75,7 +70,7 @@ trap 'rm -rf "$scratch"' EXIT
 if [ -n "${P99_UPLOAD_KEYSTORE:-}" ]; then
   [ -n "${P99_UPLOAD_STORE_PASSWORD:-}" ] || fail "P99_UPLOAD_KEYSTORE is set but P99_UPLOAD_STORE_PASSWORD is not"
   [ -z "$(git -C "$repo" status --porcelain --untracked-files=no)" ] \
-    || fail "the tree has changes: an upload is built from a commit, so its versionCode $code names one tree"
+    || fail "the tree has changes: an upload is built from a commit, so Android $version (versionCode $code) names one tree"
   if [ -f "$P99_UPLOAD_KEYSTORE" ]; then
     keystore="$P99_UPLOAD_KEYSTORE"
   else
@@ -112,8 +107,7 @@ export CARGO_TARGET_DIR="$work/target"
 cmake -S "$ui" -B "$build" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE="$first/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$qt/gcc_64" \
   -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ndk" \
-  -DQT_ANDROID_ABIS="$abi_list" -DQT_ANDROID_DEPLOYMENT_TYPE=Release \
-  -DP99_ANDROID_VERSION_CODE="$code" >"$logs/bundle-configure.log" 2>&1 \
+  -DQT_ANDROID_ABIS="$abi_list" -DQT_ANDROID_DEPLOYMENT_TYPE=Release >"$logs/bundle-configure.log" 2>&1 \
   || { tail -30 "$logs/bundle-configure.log"; fail "configure failed; $logs/bundle-configure.log"; }
 cmake --build "$build" -j "$(nproc)" --target p99app_make_aab >"$logs/bundle-build.log" 2>&1 \
   || { grep -E 'error|FAILED' "$logs/bundle-build.log" | tail -30; fail "the bundle did not build; $logs/bundle-build.log"; }

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+platform="${1:-}"
+file="${2:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/mobile-versions}"
+fail() { printf 'mobile-version: %s\n' "$1" >&2; exit 1; }
+case "$platform" in
+  android|ios) ;;
+  *) printf 'usage: ui/package/mobile-version android|ios [file]\n' >&2; exit 2 ;;
+esac
+[ -f "$file" ] || fail "no $file"
+version=$(sed -n "s/^$platform *= *\([^ ]*\) *\$/\1/p" "$file")
+[[ "$version" =~ ^([0-9]+)\.([0-9]+)(\.([0-9]+))?$ ]] || fail "$file names no X.Y or X.Y.Z for $platform"
+major=$((10#${BASH_REMATCH[1]}))
+minor=$((10#${BASH_REMATCH[2]}))
+patch=$((10#${BASH_REMATCH[4]:-0}))
+[ "$major" -ge 1 ] && [ "$major" -le 2099 ] || fail "$platform $version: the major is 1 to 2099"
+[ "$minor" -le 999 ] && [ "$patch" -le 999 ] || fail "$platform $version: the minor and the patch are 0 to 999"
+printf '%s %d\n' "$version" $((major * 1000000 + minor * 1000 + patch))
