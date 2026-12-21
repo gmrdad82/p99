@@ -2411,7 +2411,7 @@ fn mark(config: &Config, global: &Global, args: &MarkArgs) -> Result<(), String>
     })
 }
 
-fn every_key(keys: &[String], space: &str) -> Result<(), String> {
+pub(crate) fn every_key(keys: &[String], space: &str) -> Result<(), String> {
     keys.iter()
         .try_for_each(|raw| write_key(raw, space).map(drop))
 }

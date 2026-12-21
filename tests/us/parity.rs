@@ -256,3 +256,28 @@ fn us_parity_007_licences_prints_the_licence_and_the_notices_as_settings_about_d
             .starts_with("MIT License")
     );
 }
+
+#[test]
+fn us_parity_008_merge_off_takes_a_card_out_of_its_duplicate_as_the_web_does() {
+    let h = Home::new("us-parity-008-unmerge", |req: &Req| {
+        if req.method == "PATCH" && req.path == "/_p99/v1/issues/14" {
+            assert_eq!(req.json(), json!({"duplicate_of": null}));
+            return Reply::ok(crate::stub::issue(14, "Coupon refused twice"));
+        }
+        if req.method == "PATCH" && req.path == "/_p99/v1/issues/15" {
+            return Reply::problem(400, "a duplicate needs duplicate_of");
+        }
+        fake::any(req)
+    });
+    let out = h.p99(&["merge", "--off", "BUG-14"]);
+    assert_eq!(out.ok().stdout, "BUG-14 is no longer a duplicate\n");
+    let json = h.p99(&["merge", "--off", "BUG-14", "--json"]).json();
+    assert_eq!(json["key"], "BUG-14");
+    h.p99(&["merge", "--off", "BUG-15"]).refused(
+        "BUG-15 is closed as a duplicate: move it back to a lane first, p99 card status BUG-15 new",
+    );
+    h.p99(&["merge", "--off", "--into", "BUG-1", "BUG-14"])
+        .clap("the argument '--off' cannot be used with '--into <KEY>'");
+    h.p99(&["merge", "BUG-14"])
+        .clap("the following required arguments were not provided");
+}

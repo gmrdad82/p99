@@ -429,6 +429,11 @@ impl Client {
         Ok(done)
     }
 
+    pub fn unmerge(&self, key: &str) -> Result<Issue, String> {
+        let body = json!({"duplicate_of": null});
+        self.json("PATCH", &self.item(key, "")?, Some(body))
+    }
+
     pub fn react(
         &self,
         key: &str,

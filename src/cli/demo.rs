@@ -768,7 +768,12 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
                 .iter()
                 .map(|k| demo.real(&space, k))
                 .collect::<Result<Vec<_>, _>>()?;
-            let into = demo.real(&space, &a.into)?;
+            let Some(into) = &a.into else {
+                return Err(
+                    "the sample data folds cards but takes none out; run it without --demo".into(),
+                );
+            };
+            let into = demo.real(&space, into)?;
             let merged = core.merge_cards(&space, &keys, &into).map_err(err)?;
             if global.json {
                 return print_json(&json!({"sample": true, "merge": merged}));

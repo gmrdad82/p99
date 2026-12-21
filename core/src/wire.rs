@@ -359,6 +359,15 @@ pub struct Merged {
     pub reporter: Value,
 }
 
+pub fn unmerge_refusal(key: &str, why: String) -> String {
+    if why.contains("a duplicate needs duplicate_of") {
+        return format!(
+            "{key} is closed as a duplicate: move it back to a lane first, p99 card status {key} new"
+        );
+    }
+    why
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Merge {
     pub into: String,
@@ -1573,6 +1582,18 @@ mod tests {
         written.sort();
         read.sort();
         (written, read)
+    }
+
+    #[test]
+    fn taking_a_closed_duplicate_out_says_to_reopen_it_first() {
+        assert_eq!(
+            unmerge_refusal("BUG-14", "a duplicate needs duplicate_of".into()),
+            "BUG-14 is closed as a duplicate: move it back to a lane first, p99 card status BUG-14 new"
+        );
+        assert_eq!(
+            unmerge_refusal("BUG-14", "no such card".into()),
+            "no such card"
+        );
     }
 
     #[test]

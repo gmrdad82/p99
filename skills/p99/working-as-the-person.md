@@ -62,6 +62,7 @@ p99 edit BUG-12 --due fri --agent                                          # "BU
 - Several cards at once, as the app's select bar does: `p99 mark BUG-12 BUG-13 check`, `p99 assign BUG-12 BUG-13 @ada.lovelace` (`--none` leaves them all unassigned), `p99 edit BUG-12 BUG-13 --due fri` or `--kind task`; every key is checked before anything is written, the text output says one line per card and `--json` answers a list of the cards, one per key, as `p99 card status` does with several. `--title`, `--text` and `--project` change one card at a time.
 - `p99 card attach <KEY> <file>...` attaches files to a card with no comment, as the app's paperclip does (Editors and Owners); `--json` answers `{"key","space","attachments"}`, and a file the space can't take yet waits in the outbox (`"waiting"`).
 - `p99 merge` and `p99 delete` only when the person names the cards.
+- `p99 merge --into <KEY> <KEYS>...` folds duplicates into one card; `p99 merge --off <KEYS>...` takes cards out again, as the web's Not a duplicate (`<KEY> is no longer a duplicate`; `--json` is the card, an array for several). A card closed as a duplicate is refused until it is back in a lane: `p99 card status <KEY> new` first.
 - After a write, run `p99 show <KEY> --json` and report what it now says.
 
 ## Reporting, deleting a comment and blocking
