@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import P99
 
 Item {
@@ -50,23 +51,36 @@ Item {
 
     Component {
         id: glyphPencil
-        Item {
-            anchors.fill: parent
-            Rectangle { x: 4 * icon.s; y: 16 * icon.s - height / 2; width: 15 * icon.s; height: 3.6 * icon.s; radius: 1 * icon.s; transformOrigin: Item.Left; rotation: -45; color: "transparent"; border.width: icon.line; border.color: icon.colour }
+        Shape {
+            width: 20
+            height: 20
+            scale: icon.s
+            transformOrigin: Item.TopLeft
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: icon.colour
+                strokeColor: "transparent"
+                strokeWidth: 0
+                PathSvg { path: "M3.39 17.3Q2.46 17.54 2.7 16.61L3.83 12.05Q3.96 11.54 4.34 11.91L8.09 15.66Q8.46 16.04 7.95 16.17ZM5.31 10.94Q4.94 10.57 5.31 10.19L9.43 6.08Q9.8 5.7 10.18 6.08L13.92 9.82Q14.3 10.2 13.92 10.57L9.81 14.69Q9.43 15.06 9.06 14.69ZM15.65 8.85Q15.27 9.22 14.9 8.85L11.15 5.1Q10.78 4.73 11.15 4.35L12.06 3.44A3.18 3.18 0 0 1 16.56 7.94Z" }
+            }
         }
     }
 
     Component {
         id: glyphLink
-        Item {
-            anchors.fill: parent
-            Item {
-                anchors.centerIn: parent
-                width: 19 * icon.s
-                height: 7.4 * icon.s
-                rotation: -45
-                Rectangle { x: 0; width: 11.4 * icon.s; height: parent.height; radius: height / 2; color: "transparent"; border.width: icon.line; border.color: icon.colour }
-                Rectangle { x: parent.width - width; width: 11.4 * icon.s; height: parent.height; radius: height / 2; color: "transparent"; border.width: icon.line; border.color: icon.colour }
+        Shape {
+            width: 20
+            height: 20
+            scale: icon.s
+            transformOrigin: Item.TopLeft
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: icon.colour
+                strokeWidth: 2.81
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                PathSvg { path: "M11.09 9.44A3.65 3.65 0 0 1 10.84 14.32L9.82 15.34A3.65 3.65 0 0 1 4.66 10.18L5.18 9.66M8.91 10.56A3.65 3.65 0 0 1 9.16 5.68L10.18 4.66A3.65 3.65 0 0 1 15.34 9.82L14.82 10.34" }
             }
         }
     }

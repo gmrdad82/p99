@@ -1,6 +1,6 @@
 import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
 import { initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
-import { dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { CLAUDE_SVG } from "/_p99/claude.js?v=__P99_VERSION__";
 
@@ -250,7 +250,7 @@ const ICON = {
   cross: '<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>',
   ring: '<circle cx="10" cy="10" r="6"/>',
   lanes: '<path d="M3 6h10M10 3l3 3-3 3M17 14H7M10 11l-3 3 3 3"/>',
-  link: '<rect x="1.5" y="7" width="10" height="6" rx="3" transform="rotate(-45 6.5 10)"/><rect x="8.5" y="7" width="10" height="6" rx="3" transform="rotate(-45 13.5 10)"/>',
+  link: CHAIN_SVG,
   hush: '<path d="M5 8a5 5 0 0 1 10 0v4l1.5 2h-13L5 12zM8.5 16.5a1.5 1.5 0 0 0 3 0M3 3l14 14"/>',
 };
 

@@ -4,7 +4,7 @@ import look, { dueShown, dueTinted, joinNames, typing, watchFields } from "/_p99
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { claudeMark } from "/_p99/claude.js?v=__P99_VERSION__";
-import { dropdown, dropStyle } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, PEN_SVG, dropdown, dropStyle } from "/_p99/sheet.js?v=__P99_VERSION__";
 
 const V = "__P99_VERSION__";
 const asset = (path) => new URL(path + "?v=" + V, import.meta.url).href;
@@ -1495,7 +1495,7 @@ function tidings(where, to) {
   scroller.addEventListener("scroll", seen, { passive: true });
   panel.append(pill);
 }
-const LINK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-45 12 12)" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="1.6" y="8.2" width="12.6" height="7.6" rx="3.8"/><rect x="9.8" y="8.2" width="12.6" height="7.6" rx="3.8"/></g></svg>';
+const LINK_ICON = `<svg viewBox="0 0 20 20" aria-hidden="true">${CHAIN_SVG}</svg>`;
 function copyLink(url) {
   const btn = h("button", { type: "button", class: "p99-copy", "aria-label": say("copy_link"), title: say("copy_link") });
   btn.innerHTML = LINK_ICON;
@@ -1624,7 +1624,7 @@ function thread(t) {
   card.append(...[].concat(can(i) ? [manageForm(i), linkBox(i, t), editForm(i)] : [], owner() ? [deleteBox(i)] : []));
   return card;
 }
-const PENCIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const PENCIL = `<svg viewBox="0 0 20 20" aria-hidden="true">${PEN_SVG}</svg>`;
 function pencil(cls, label, onclick) {
   const b = h("button", { type: "button", class: "p99-pencil " + cls, "aria-label": label, title: label, onclick });
   b.innerHTML = PENCIL;
