@@ -2,6 +2,14 @@
 
 All notable changes to P99 are listed here, newest first. A `vX.Y.Z` section is desktop (Linux, macOS), the web board, the Worker and `p99`; the Android and iOS apps have versions of their own (`ui/package/mobile-versions`), each in its own `Android X.Y` or `iOS X.Y` section.
 
+## Android 1.1
+
+- Editors create projects in the spaces where they are Editors, from New project on phones and tablets.
+
+## iOS 1.1
+
+- Editors create projects in the spaces where they are Editors, from New project on iPhone and iPad.
+
 ## Android 1.0
 
 - The Android app counts its own version from 1.0, in place of 5.0.x, and carries what P99 5.0.5 carries. It installs over the 5.0.x APK.
