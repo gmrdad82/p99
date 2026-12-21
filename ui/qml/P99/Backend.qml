@@ -46,6 +46,7 @@ QtObject {
     property string theme: "system"
     property bool notifications: true
     property bool autoUpdate: true
+    property bool railFolded: false
     property var settingsRaw: ({})
     property bool desktop: Qt.platform.os !== "android" && Qt.platform.os !== "ios"
     property string updateVersion: ""
@@ -564,6 +565,7 @@ QtObject {
         theme = ({ auto: "system", light: "light", dark: "dark", system: "system" })[s.theme || s.look || "system"] || "system"
         notifications = s.notifications !== false
         autoUpdate = s.auto_update !== false
+        railFolded = s.rail === "folded"
     }
 
     function applySpaces(list) {
@@ -1538,6 +1540,13 @@ QtObject {
     function setTheme(t) {
         theme = t
         saveSettings({ theme: t })
+    }
+
+    function setRailFolded(on) {
+        if (railFolded === on)
+            return
+        railFolded = on
+        saveSettings({ rail: on ? "folded" : "open" })
     }
 
     function setNotifications(on) {

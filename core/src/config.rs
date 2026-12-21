@@ -93,6 +93,26 @@ pub struct Window {
     pub look: Look,
     pub mode: WindowMode,
     pub oldest: bool,
+    pub rail: Rail,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Rail {
+    #[default]
+    Open,
+    Folded,
+}
+
+impl Rail {
+    pub const ALL: [Rail; 2] = [Rail::Open, Rail::Folded];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Rail::Open => "open",
+            Rail::Folded => "folded",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,6 +210,7 @@ impl Default for Window {
             look: Look::Auto,
             mode: WindowMode::Window,
             oldest: false,
+            rail: Rail::Open,
         }
     }
 }
@@ -656,8 +677,9 @@ const SECRET_KEYS: [&str; 9] = [
     "authenticator",
 ];
 
-const KNOWN_KEYS: [&str; 43] = [
+const KNOWN_KEYS: [&str; 44] = [
     "auto_update",
+    "rail",
     "colour",
     "door",
     "session",
@@ -1093,6 +1115,7 @@ mod tests {
                 look: Look::Dark,
                 mode: WindowMode::Borderless,
                 oldest: false,
+                rail: Rail::Folded,
             },
             ..Config::default()
         };

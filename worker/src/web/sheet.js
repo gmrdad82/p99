@@ -343,6 +343,11 @@ export function gear() {
 const GEAR_D = "M21.4 11.0L25.3 11.3L25.3 14.7L21.4 15.0L20.3 17.5L22.9 20.5L20.5 22.9L17.5 20.3L15.0 21.4L14.7 25.3L11.3 25.3L11.0 21.4L8.5 20.3L5.5 22.9L3.1 20.5L5.7 17.5L4.6 15.0L0.7 14.7L0.7 11.3L4.6 11.0L5.7 8.5L3.1 5.5L5.5 3.1L8.5 5.7L11.0 4.6L11.3 0.7L14.7 0.7L15.0 4.6L17.5 5.7L20.5 3.1L22.9 5.5L20.3 8.5ZM13 9a4 4 0 1 0 0 8a4 4 0 1 0 0-8Z";
 export const PEN_D = "M3.39 17.3Q2.46 17.54 2.7 16.61L3.83 12.05Q3.96 11.54 4.34 11.91L8.09 15.66Q8.46 16.04 7.95 16.17ZM5.31 10.94Q4.94 10.57 5.31 10.19L9.43 6.08Q9.8 5.7 10.18 6.08L13.92 9.82Q14.3 10.2 13.92 10.57L9.81 14.69Q9.43 15.06 9.06 14.69ZM15.65 8.85Q15.27 9.22 14.9 8.85L11.15 5.1Q10.78 4.73 11.15 4.35L12.06 3.44A3.18 3.18 0 0 1 16.56 7.94Z";
 export const CHAIN_D = "M11.09 9.44A3.65 3.65 0 0 1 10.84 14.32L9.82 15.34A3.65 3.65 0 0 1 4.66 10.18L5.18 9.66M8.91 10.56A3.65 3.65 0 0 1 9.16 5.68L10.18 4.66A3.65 3.65 0 0 1 15.34 9.82L14.82 10.34";
+export const RAIL_FOLD_D = "M5.2 3.4H14.8A3 3 0 0 1 17.8 6.4V13.6A3 3 0 0 1 14.8 16.6H5.2A3 3 0 0 1 2.2 13.6V6.4A3 3 0 0 1 5.2 3.4ZM7.4 3.4V16.6M13.8 7.6L11.4 10L13.8 12.4";
+export const RAIL_OPEN_D = "M5.2 3.4H14.8A3 3 0 0 1 17.8 6.4V13.6A3 3 0 0 1 14.8 16.6H5.2A3 3 0 0 1 2.2 13.6V6.4A3 3 0 0 1 5.2 3.4ZM7.4 3.4V16.6M11.4 7.6L13.8 10L11.4 12.4";
+const railSvg = (d) => `<path fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="${d}"/>`;
+export const RAIL_FOLD_SVG = railSvg(RAIL_FOLD_D);
+export const RAIL_OPEN_SVG = railSvg(RAIL_OPEN_D);
 export const PEN_SVG = `<path fill="currentColor" stroke="none" d="${PEN_D}"/>`;
 export const CHAIN_SVG = `<path fill="none" stroke="currentColor" stroke-width="2.81" stroke-linecap="round" stroke-linejoin="round" d="${CHAIN_D}"/>`;
 export const GLYPHS = {

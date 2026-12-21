@@ -214,9 +214,11 @@ fn writes_and_settings_answer_plainly_when_opened_offline() {
         theme: Theme::Dark,
         notifications: false,
         auto_update: true,
+        rail: p99_core::config::Rail::Folded,
     })
     .unwrap();
     let again = open(&home);
+    assert_eq!(again.settings().rail, p99_core::config::Rail::Folded);
     assert_eq!(again.settings().theme, Theme::Dark);
     assert!(!again.settings().notifications);
     assert!(again.settings().auto_update);

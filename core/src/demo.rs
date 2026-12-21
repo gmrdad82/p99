@@ -556,6 +556,7 @@ impl State {
                 theme: Theme::System,
                 notifications: false,
                 auto_update: false,
+                rail: crate::config::Rail::Open,
             },
         }
     }

@@ -43,16 +43,17 @@ The P99 app is the person's to look at, apart from `p99`; it reads the same conf
 
 ## Settings
 
-`p99 settings` shows Notifications (on by default) and the app's look: `light`, `dark` or `auto` (the default, which follows the desktop). Notifications are the system notices the open app sends about what concerns the signed-in person. Auto-update (off by default) is the switch `p99 update auto` sets, below. P99 has no sounds. Naming one (`notifications`, `auto-update` or `look`) shows that one.
+`p99 settings` shows Notifications (on by default) and the app's look: `light`, `dark` or `auto` (the default, which follows the desktop). Notifications are the system notices the open app sends about what concerns the signed-in person. Auto-update (off by default) is the switch `p99 update auto` sets, below. The rail is the app's side panel on a wide window, `open` (the default) or `folded` to its icon strip; the app remembers it on this machine and never syncs it. P99 has no sounds. Naming one (`notifications`, `auto-update`, `look` or `rail`) shows that one.
 
 ```bash
 p99 settings
 p99 settings notifications --json
 p99 settings auto-update --json
 p99 settings look --json
+p99 settings rail --json
 ```
 
-Text reads one line each, `notifications on`, `auto-update off`, `look auto`. `--json` answers an object with what was asked for: `notifications` and `auto_update`, each true or false, and `look`, `light`, `dark` or `auto`. `on` or `off` after a name sets it, and so does a look after `look`.
+Text reads one line each, `notifications on`, `auto-update off`, `look auto`, `rail open`. `--json` answers an object with what was asked for: `notifications` and `auto_update`, each true or false, `look`, `light`, `dark` or `auto`, and `rail`, `open` or `folded`. `on` or `off` after a name sets it, and so does a look after `look` and `open` or `folded` after `rail`.
 
 P99 has a version per lane: Linux, macOS, Web (the Worker and the web board), Android and iOS, each counting from 1.0, and every 1.x is newer than any 5.0.x from before the lanes. `p99 --version` says this `p99`'s version and lane, such as "p99 1.0 (linux)". `p99 update --check` says whether a newer P99 is out for this lane, in one line naming the newer version or saying the running one is the latest; `p99 update` downloads it from releases.pitomd.com, checks its signature and checksum, and installs the whole install at once: the app, `p99` and this skill. `--json` answers `status` (`latest`, `available` or `installed`), `running`, `version`, `issued`, `notes` (the release notes' address), `note` and `window` (always null: the app moves with `p99`). Under a package manager's folder it refuses and names that package manager. `p99 update auto` reads and sets auto-update (`--json`: `auto_update`), off by default: on, the app downloads and stages a newer P99 by itself and asks for a restart; off, it only says one is out. Run `p99 update` or turn auto-update on only when the person asks. `p99 update status` reads no network: it compares the open P99 window with the P99 installed on disk and says whether the window should restart to run what is installed (a newer version, or a later build of the same one); `--json` answers `cli`, `app`, `installed` and `restart`.
 

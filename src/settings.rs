@@ -1,7 +1,7 @@
 use serde_json::json;
 
 pub use crate::ASK;
-use crate::config::{self, Config, Look, Window, WindowMode};
+use crate::config::{self, Config, Look, Rail, Window, WindowMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Switch {
@@ -35,20 +35,22 @@ pub enum Name {
     #[value(name = "auto-update")]
     AutoUpdate,
     Look,
+    Rail,
 }
 
 impl Name {
-    const ALL: [Name; 4] = [
+    const ALL: [Name; 5] = [
         Name::Notifications,
         Name::Window,
         Name::AutoUpdate,
         Name::Look,
+        Name::Rail,
     ];
 
     fn switch(self) -> Option<Switch> {
         match self {
             Name::Notifications => Some(Switch::Notifications),
-            Name::Window | Name::AutoUpdate | Name::Look => None,
+            Name::Window | Name::AutoUpdate | Name::Look | Name::Rail => None,
         }
     }
 
@@ -57,6 +59,7 @@ impl Name {
             Name::Window => "window",
             Name::AutoUpdate => "auto-update",
             Name::Look => "look",
+            Name::Rail => "rail",
             _ => self.switch().map_or("", Switch::word),
         }
     }
@@ -72,13 +75,14 @@ impl Name {
         match self {
             Name::Look => config.window.look.word(),
             Name::Window => config.window.mode.word(),
+            Name::Rail => config.window.rail.word(),
             _ => on_off(self.of(config)),
         }
     }
 
     fn value(self, config: &Config) -> serde_json::Value {
         match self {
-            Name::Look | Name::Window => json!(self.shown(config)),
+            Name::Look | Name::Window | Name::Rail => json!(self.shown(config)),
             _ => json!(self.of(config)),
         }
     }
@@ -97,6 +101,13 @@ impl Name {
                 .find(|look| look.word() == to)
                 .ok_or("look is light, dark or auto")?;
             config.window.look = look;
+            return Ok(());
+        }
+        if self == Name::Rail {
+            config.window.rail = Rail::ALL
+                .into_iter()
+                .find(|rail| rail.word() == to)
+                .ok_or("rail is open or folded")?;
             return Ok(());
         }
         if self == Name::Window {
@@ -128,8 +139,8 @@ pub struct Args {
     #[arg(help = "the setting to read or change; all show without it")]
     pub name: Option<Name>,
     #[arg(
-        value_parser = ["on", "off", "light", "dark", "auto", "fullscreen", "borderless", "window"],
-        help = "on or off (look: light, dark or auto); without this p99 shows it"
+        value_parser = ["on", "off", "light", "dark", "auto", "fullscreen", "borderless", "window", "open", "folded"],
+        help = "on or off (look: light, dark or auto; rail: open or folded); without this p99 shows it"
     )]
     pub to: Option<String>,
 }

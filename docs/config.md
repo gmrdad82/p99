@@ -83,9 +83,10 @@ The P99 app keeps its settings under `[window]` in the same file:
 [window]
 notifications = true
 look = "auto"
+rail = "open"
 ```
 
-`notifications` is on by default and `look` is `light`, `dark` or `auto`, the default, which follows the desktop; a config where nothing was changed has no `[window]` lines. `p99 settings notifications on|off` and `p99 settings look light|dark|auto` set them, each with `--json`. P99 has no sounds.
+`notifications` is on by default, `look` is `light`, `dark` or `auto`, the default, which follows the desktop, and `rail` is `open`, the default, or `folded`: whether the side panel of a wide window is folded to its icon strip, remembered on this machine and never synced. A config where nothing was changed has no `[window]` lines. `p99 settings notifications on|off`, `p99 settings look light|dark|auto` and `p99 settings rail open|folded` set them, each with `--json`. P99 has no sounds.
 
 ## Windows
 

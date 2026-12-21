@@ -58,7 +58,7 @@ FocusScope {
             } catch (e) {
             }
         }
-        fixture.setup({ cards: Number(args.cards || 0), door: args.door === "1", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), colours: coloursOf(args.colours) })
+        fixture.setup({ cards: Number(args.cards || 0), door: args.door === "1", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), colours: coloursOf(args.colours) })
         return fixture
     }
 
@@ -318,6 +318,8 @@ FocusScope {
         }
         if (screen === "update-dot")
             dotPose.restart()
+        if (screen === "fold")
+            foldPose.restart()
         if (args.project)
             Nav.showProject(args.project)
         if (screen === "card" || screen === "mention" || screen.indexOf("card-") === 0)
@@ -502,12 +504,28 @@ FocusScope {
             anchors.bottomMargin: root.narrow ? 0 : Nav.safeBottom
             visible: Nav.view !== "door"
 
-            Rail { visible: root.wide; height: frame.height }
-            IconRail { visible: Nav.cls === "medium"; height: frame.height }
+            Item {
+                id: side
+                objectName: "side"
+                property bool eased: false
+                readonly property real goal: root.wide ? (Backend.railFolded ? Theme.iconRail : Theme.railWidth) : Nav.cls === "medium" ? Theme.iconRail : 0
+                readonly property real open: root.wide ? Math.max(0, Math.min(1, (width - Theme.iconRail) / (Theme.railWidth - Theme.iconRail))) : 0
+                width: goal
+                height: frame.height
+                visible: width > 0
+                clip: true
+                Behavior on width { enabled: side.eased; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+                Connections { target: Nav; function onRailFolding() { side.eased = true } }
+
+                Rectangle { anchors.fill: parent; color: Theme.rail; visible: root.wide && side.open > 0 && side.open < 1 }
+                Rail { visible: root.wide && side.open > 0; opacity: Math.max(0, Math.min(1, (side.open - 0.4) / 0.6)); height: side.height }
+                IconRail { visible: Nav.cls === "medium" || (root.wide && side.open < 1); folded: root.wide; opacity: root.wide ? Math.max(0, Math.min(1, (0.6 - side.open) / 0.6)) : 1; height: side.height }
+                Rectangle { x: side.width - 1; width: 1; height: side.height; color: Theme.hairline; visible: root.wide && side.open > 0 && side.open < 1 }
+            }
 
             Item {
                 id: main
-                x: root.wide ? Theme.railWidth : Nav.cls === "medium" ? Theme.iconRail : 0
+                x: side.width
                 width: frame.width - x
                 height: frame.height
 
@@ -791,6 +809,7 @@ FocusScope {
             if (t === "?") { Nav.keysSheet = !Nav.keysSheet; return }
             if (Nav.composing || Nav.sheet.length || Nav.keysSheet)
                 return e.accepted = false
+            if (t === "[") { e.accepted = Nav.foldRail(); return }
             if (t === "/") { if (Nav.cls === "narrow") Nav.go("search"); else { const f = Nav.pick("top:search"); if (f) f.forceActiveFocus() } return }
             if (t === ",") { Nav.go(Nav.view === "me" ? "board" : "me"); return }
             if (t === "W" || (k === Qt.Key_W && shift)) { cycleSpace(-1); return }
@@ -949,6 +968,12 @@ FocusScope {
                 Backend.setDue(Backend.card.key, "2026-12-14")
             }
         }
+    }
+
+    Timer {
+        id: foldPose
+        interval: Number(win.args.at || 500)
+        onTriggered: Nav.foldRail()
     }
 
     Timer {

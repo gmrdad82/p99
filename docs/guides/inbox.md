@@ -36,6 +36,8 @@ Every board follows changes as they happen, with no reload: the board on the P99
 
 Each card is its own rounded block: its left edge is coloured by its kind, its first row holds its key, project and due day, and its people sit on one row of equal avatars. On the board of all spaces, a card's outline is its space's colour; a space has one name and colour on every device, and Settings drags your spaces into the order every list uses.
 
+On a wide window (the desktop app, an iPad or Android tablet held wide, and the P99 page 1200 pixels wide or more) the sidebar folds to the icon rail and opens again: the sidebar-and-arrow button beside the space switcher folds it, the same button at the top of the icon rail opens it, and `[` does both. The board slides into the room it leaves. The icon rail offers everything the sidebar does, the space switcher, Waiting on you with its count, All projects, each project by its initials, New project, Forgotten, Archived and your settings, and hovering any of them names it. The app remembers the fold on that machine (`p99 settings rail`) and the P99 page in that browser; neither syncs it. Narrower windows and phones are as before.
+
 On the board of all spaces the project list (the sidebar, the icon rail and the project sheet or picker) lists each space's projects under that space's name, All projects counts the open cards of every space, and Forgotten and Archived gather those of every space, each naming its space. Picking a project in the app opens it in its own space; on the P99 page the board stays on all spaces, filtered to that project.
 
 By touch and mouse, in the app and on the P99 page:

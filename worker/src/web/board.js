@@ -1,6 +1,6 @@
 import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
 import { initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
-import { CHAIN_SVG, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, RAIL_FOLD_SVG, RAIL_OPEN_SVG, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { CLAUDE_SVG } from "/_p99/claude.js?v=__P99_VERSION__";
 
@@ -226,6 +226,8 @@ const WORDS = {
   team_failed: "That didn't go through: {why}",
   version: "Version",
   sheet_title: "Keyboard keys",
+  fold_rail: "Fold the side panel",
+  open_rail: "Open the side panel",
 };
 
 const ICON = {
@@ -251,6 +253,8 @@ const ICON = {
   ring: '<circle cx="10" cy="10" r="6"/>',
   lanes: '<path d="M3 6h10M10 3l3 3-3 3M17 14H7M10 11l-3 3 3 3"/>',
   link: CHAIN_SVG,
+  rail_fold: RAIL_FOLD_SVG,
+  rail_open: RAIL_OPEN_SVG,
   hush: '<path d="M5 8a5 5 0 0 1 10 0v4l1.5 2h-13L5 12zM8.5 16.5a1.5 1.5 0 0 0 3 0M3 3l14 14"/>',
 };
 
@@ -371,6 +375,29 @@ function readFolds() {
 }
 function setFold(k, open) {
   try { if (open) localStorage.setItem(foldKey(k), "open"); else localStorage.removeItem(foldKey(k)); } catch (x) {}
+}
+
+const RAIL_KEY = "p99:rail";
+function railFolded() {
+  try { return localStorage.getItem(RAIL_KEY) === "folded"; } catch (e) { return false; }
+}
+function foldRail(focus) {
+  if (cls() !== "wide") return false;
+  const on = !railFolded();
+  try { if (on) localStorage.setItem(RAIL_KEY, "folded"); else localStorage.removeItem(RAIL_KEY); } catch (e) {}
+  B.el.setAttribute("data-fold-ease", "");
+  markFold();
+  paint();
+  if (focus) requestAnimationFrame(() => { const b = B.root.querySelector(on ? ".irail .unfold-rail" : ".rail .fold-rail"); if (b) b.focus({ preventScroll: true }); });
+  return true;
+}
+function markFold() {
+  if (!B.el) return;
+  const on = railFolded();
+  B.el.toggleAttribute("data-fold", on);
+  const wide = cls() === "wide";
+  B.rail.inert = wide && on;
+  B.irail.inert = wide && !on;
 }
 
 function person(p) { return typeof p === "string" ? { username: p } : p || null; }
@@ -652,6 +679,7 @@ function build(root) {
   root.append(B.el);
   new ResizeObserver(sized).observe(B.el);
   sized();
+  markFold();
   B.el.addEventListener("pointerdown", (e) => { B.swallow = false; B.held = false; B.downAt = e.pointerType === "mouse" ? 0 : e.timeStamp; press(e); });
   B.el.addEventListener("click", tap);
   B.el.addEventListener("contextmenu", (e) => { if ((B.drag && B.drag.touch) || B.held) e.preventDefault(); });
@@ -785,6 +813,7 @@ function paintNow() {
   const kept = had && had.closest && (had.closest(".looks") ? ".looks [aria-checked=true]" : had.matches(".cog") ? ".cog" : "");
   const keptIn = kept ? (had.closest(".rail") ? ".rail " : ".page ") : "";
   B.el.dataset.view = B.view;
+  markFold();
   B.el.toggleAttribute("data-single", !!(B.strip && B.strip.now));
   paintRail();
   paintIrail();
@@ -986,7 +1015,7 @@ function paintRail() {
   const me = meNow();
   const rows = projectRows(false);
   put(B.rail, 
-    spaceButton(false),
+    h("div", { class: "rhead" }, spaceButton(false), h("button", { type: "button", class: "btn icon fold-rail", "data-go": "fold", title: t("fold_rail") + "  [", "aria-label": t("fold_rail"), "aria-keyshortcuts": "[", onclick: () => foldRail(true) }, icon("rail_fold", 18))),
     h("button", { type: "button", class: "rrow", "data-go": "waiting", "aria-current": String(B.view === "waiting"), onclick: () => go("waiting") }, icon("waiting"), h("span", { class: "el", text: t("waiting_on_you") }), h("span", { class: "pill filled", text: String(nw) })),
     s ? h("div", { class: "rlabel", text: t("projects") }) : null,
     s ? h("button", { type: "button", class: "rrow", "data-project": "", "aria-current": String(!s.now && B.view === "board"), onclick: () => pickProject("") }, icon("all"), h("span", { class: "el", text: t("all_projects") }), h("span", { class: "pill", text: String(all) })) : null,
@@ -1000,11 +1029,12 @@ function paintRail() {
 }
 
 function paintIrail() {
-  if (cls() !== "medium") return put(B.irail, );
+  if (cls() === "narrow") return put(B.irail, );
   const nw = waitingCards().length;
   const s = B.strip;
   const me = meNow();
   put(B.irail, 
+    cls() === "wide" ? h("button", { type: "button", class: "spot unfold-rail", "data-go": "unfold", title: t("open_rail") + "  [", "aria-label": t("open_rail"), "aria-keyshortcuts": "[", onclick: () => foldRail(true) }, icon("rail_open", 22)) : null,
     spaceButton(true),
     h("button", { type: "button", class: "spot", "data-go": "waiting", "aria-current": String(B.view === "waiting"), title: t("waiting_on_you"), "aria-label": t("waiting_on_you") + " " + nw, onclick: () => go("waiting") }, icon("waiting", 22), nw ? h("span", { class: "badge", text: String(nw) }) : null),
     h("hr"),
@@ -2249,7 +2279,7 @@ export function pickerOrder(get) { if (B.pickOrder) B.pickOrder(...get()); }
 
 function keysSheet() {
   const k = look.keys;
-  const rows = ["search", "new_card", "space", "projects", "step", "open", "move", "mark_card", "mark", "comment", "due", "copy", "close", "help"].filter((n) => k[n]).map((n) => h("div", { class: "srow" }, h("span", { text: k[n][1] }), h("span", { class: "keys" }, String(k[n][2] || k[n][0]).split(/\s{2,}|\s(?=\S)/).filter(Boolean).map((x) => h("kbd", { text: x })))));
+  const rows = ["search", "new_card", "space", "projects", "rail", "step", "open", "move", "mark_card", "mark", "comment", "due", "copy", "close", "help"].filter((n) => k[n]).map((n) => h("div", { class: "srow" }, h("span", { text: k[n][1] }), h("span", { class: "keys" }, String(k[n][2] || k[n][0]).split(/\s{2,}|\s(?=\S)/).filter(Boolean).map((x) => h("kbd", { text: x })))));
   rows.push(h("div", { class: "srow" }, h("span", { text: "waiting on you" }), h("span", { class: "keys" }, h("kbd", { text: "w" }))));
   overlay(t("sheet_title"), h("div", { class: "list keysheet" }, rows));
 }
@@ -2526,6 +2556,7 @@ function hotkeys(e) {
   }
   if (e.key === "S") return act(B.ctx.prev || B.ctx.spaces);
   if (e.key === "?") return act(keysSheet);
+  if (e.key === look.keys.rail[0] && cls() === "wide") return act(() => foldRail(false));
   if (e.key === "L" && B.view === "board" && !narrow()) {
     const c = focusedCard();
     const w = B.solo ? "" : (c && c.closest(".p99-col") && c.closest(".p99-col").dataset.word) || (lanes()[0] || {}).word || "";
@@ -2741,6 +2772,17 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .spot .badge{position:absolute;right:-8px;top:-7px;min-width:18px;height:18px;box-sizing:border-box;padding:0 4px;border-radius:9px;background:var(--d-accent);color:var(--d-on-accent);font-size:11px;font-weight:700;display:grid;place-items:center}
 .ilist{display:flex;flex-direction:column;gap:6px;align-items:center}
 .irail .grow{flex:1}
+.rhead{display:flex;align-items:center;gap:4px;margin-bottom:8px;flex:none}
+.rhead .space{flex:1;min-width:0;margin-bottom:0}
+.rhead .fold-rail{flex:none;width:var(--ctl);height:var(--ctl);min-width:var(--ctl);border-radius:50%;border:0;background:transparent;color:var(--d-faint)}
+.rhead .fold-rail:hover{color:var(--d-soft);background:color-mix(in srgb,var(--d-raised) 70%,transparent)}
+.rhead .fold-rail .i{width:18px!important;height:18px!important}
+.p99-board[data-cls=wide] .frame{overflow:hidden}
+.p99-board[data-cls=wide] .irail{display:flex;width:0;padding-left:0;padding-right:0;opacity:0;visibility:hidden;border-right-width:0;overflow:hidden}
+.p99-board[data-cls=wide][data-fold] .irail{width:64px;opacity:1;visibility:visible;border-right-width:1px}
+.p99-board[data-cls=wide][data-fold] .rail{margin-left:-240px;opacity:0;visibility:hidden}
+.p99-board[data-fold-ease] .rail{transition:margin-left .2s ${EASE},opacity .2s ${EASE},visibility .2s}
+.p99-board[data-fold-ease] .irail{transition:width .2s ${EASE},opacity .2s ${EASE},visibility .2s}
 .main{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
 .top{flex:none;display:flex;align-items:center;gap:12px;height:68px;padding:0 16px 0 20px;border-bottom:1px solid var(--d-hair)}
 .top .title{flex:0 1 auto;min-width:120px;max-width:280px}

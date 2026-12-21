@@ -36,7 +36,7 @@ Demo mode (sample data for anyone, reviewers included): "Try P99 with sample dat
 
 `ui/bin/build -DP99_FIXTURE_ONLY=ON` (on a fresh build folder, `P99_UI_BUILD=<dir>`) builds without Rust. `P99_OFFLINE=1` opens core without reaching the network. The bridge's own tests: `cargo test --manifest-path ui/bridge/Cargo.toml` with `QMAKE=qmake6`.
 
-Demo and still options: `w=`, `h=`, `theme=light|dark|system`, `screen=board|card|mention|waiting|search|me|door|new|spaces|due|assign|image`, `touch=1`, `safe=top,right,bottom,left`, `tour=1`, `cards=N`, `offline=1`, `spaces=N` (join only the first N sample spaces), `door=1`, `update=<version>` (with `staged=1`), `sample=1` (open the sample data as a reviewer does, with `screen=sample-sheet` and `move=<KEY>:<lane>`), `shot=<png>`. Without building: `qml -I ui/qml ui/qml/P99/Main.qml -- --demo`.
+Demo and still options: `w=`, `h=`, `theme=light|dark|system`, `rail=open|folded` (the remembered fold of a wide window's side panel), `screen=board|card|mention|waiting|search|me|door|new|spaces|due|assign|image|fold` (`fold` folds the panel `at=<ms>` after start, for a still mid-fold), `touch=1`, `safe=top,right,bottom,left`, `tour=1`, `cards=N`, `offline=1`, `spaces=N` (join only the first N sample spaces), `door=1`, `update=<version>` (with `staged=1`), `sample=1` (open the sample data as a reviewer does, with `screen=sample-sheet` and `move=<KEY>:<lane>`), `shot=<png>`. Without building: `qml -I ui/qml ui/qml/P99/Main.qml -- --demo`.
 
 Android (x86_64 emulator kit; arm64-v8a the same with its kit):
 
