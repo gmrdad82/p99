@@ -138,6 +138,10 @@ enum Command {
     Reader(reader::Args),
     #[command(flatten)]
     Work(cli::Command),
+    #[command(
+        about = "print P99's licence and the notices of the open-source work p99 carries, as the app's Settings › About › Licences"
+    )]
+    Licences,
     #[command(name = "docs-cli", hide = true)]
     DocsCli,
 }
@@ -173,9 +177,25 @@ fn main() -> ExitCode {
         Command::Secrets(args) => secrets::run(&args, &p99.global),
         Command::Reader(args) => reader::run(&args, &p99.global),
         Command::Work(command) => cli::run(command, &p99.global),
+        Command::Licences => licences(p99.global.json),
         Command::DocsCli => docs::run(),
     };
     finish(result)
+}
+
+const LICENCE: &str = include_str!("../LICENSE");
+const NOTICES: &str = include_str!("../NOTICE");
+
+fn licences(json: bool) -> Result<(), String> {
+    if json {
+        return cli::print_json(&serde_json::json!({
+            "licence": "MIT",
+            "text": LICENCE,
+            "notices": NOTICES,
+        }));
+    }
+    p99::wire::out!("{LICENCE}\n{}", NOTICES.trim_end());
+    Ok(())
 }
 
 fn finish(result: Result<(), String>) -> ExitCode {
@@ -201,6 +221,7 @@ fn sample(command: Command, global: &cli::Global) -> Result<(), String> {
             Err(p99::demo::NO_SPACE.to_owned())
         }
         Command::Email(_) | Command::Reader(_) => Err(p99::demo::NO_CONNECTION.to_owned()),
+        Command::Licences => licences(global.json),
         _ => Err("this command does not use the sample data; run it without --demo".to_owned()),
     }
 }

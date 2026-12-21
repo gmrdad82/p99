@@ -478,10 +478,33 @@ pub struct ListArgs {
     pub limit: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Order {
+    Newest,
+    Oldest,
+}
+
+pub fn put_in_order<C, E>(comments: &mut [C], events: &mut [E], order: Option<Order>, text: bool) {
+    let Some(order) = order else { return };
+    let newest = order == Order::Newest;
+    if newest != text {
+        comments.reverse();
+    }
+    if newest {
+        events.reverse();
+    }
+}
+
 #[derive(Debug, clap::Args)]
 pub struct ShowArgs {
     #[arg(help = "the card's key, such as BUG-12, or its number")]
     pub key: String,
+    #[arg(
+        long,
+        value_enum,
+        help = "the comments and events newest or oldest first, as the card's Newest first and Oldest first in the app; without it --json keeps the Worker's oldest first and the text shows comments newest first"
+    )]
+    pub order: Option<crate::cli::Order>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -2089,7 +2112,7 @@ fn print_thread(thread: &Thread, links: Option<&p99::card_link::Links>) {
 }
 
 fn show(config: &Config, global: &Global, args: &ShowArgs) -> Result<(), String> {
-    let (thread, as_of, space) = match demo(global) {
+    let (mut thread, as_of, space) = match demo(global) {
         Some(d) => (d.thread(&d.space(global)?, &args.key)?, None, None),
         None => {
             let (client, account) = client_for(config, global)?;
@@ -2098,6 +2121,12 @@ fn show(config: &Config, global: &Global, args: &ShowArgs) -> Result<(), String>
             (thread, as_of, Some(account))
         }
     };
+    put_in_order(
+        &mut thread.comments,
+        &mut thread.events,
+        args.order,
+        !global.json,
+    );
     let links = space
         .as_deref()
         .map(|space| p99::card_link::card(config, space, &thread.issue.key));

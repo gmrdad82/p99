@@ -464,7 +464,14 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
         Command::Show(a) => super::show(&config, global, &a),
         Command::Card(CardArgs {
             action: CardAction::Show(a),
-        }) => super::show(&config, global, &super::ShowArgs { key: a.key }),
+        }) => super::show(
+            &config,
+            global,
+            &super::ShowArgs {
+                key: a.key,
+                order: a.order,
+            },
+        ),
         Command::Invites(a) if a.action.is_none() => super::invites(&config, global, &a),
         Command::Cards(a) => cards(&demo, global, &space, &a),
         Command::Board(a) => board(&demo, global, &space, &a),

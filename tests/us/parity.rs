@@ -195,3 +195,64 @@ fn us_parity_005_the_sample_board_shows_every_space_and_its_filters() {
         }
     }
 }
+
+#[test]
+fn us_parity_006_show_reads_the_thread_newest_or_oldest_first_as_the_card_can() {
+    let h = Home::new("us-parity-006-newest", |req: &Req| {
+        if req.is("GET", "/_p99/v1/issues/12") {
+            let mut thread = crate::stub::thread(12, "The total does not update");
+            thread["comments"] = json!([
+                {"id": 1, "author": {"email": "ada@example.com", "name": "Ada Lovelace"}, "body": "First", "internal": false, "created_at": "2026-10-01T09:00:00.000Z"},
+                {"id": 2, "author": {"email": "grace@example.com", "name": "Grace Hopper"}, "body": "Second", "internal": false, "created_at": "2026-10-02T09:00:00.000Z"},
+            ]);
+            return Reply::ok(thread);
+        }
+        fake::any(req)
+    });
+    let ids = |args: &[&str]| -> Vec<i64> {
+        h.p99(args).ok().json()["comments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["id"].as_i64().unwrap())
+            .collect()
+    };
+    assert_eq!(ids(&["show", "BUG-12", "--json"]), [1, 2]);
+    assert_eq!(
+        ids(&["show", "BUG-12", "--json", "--order", "newest"]),
+        [2, 1]
+    );
+    assert_eq!(
+        ids(&["show", "BUG-12", "--json", "--order", "oldest"]),
+        [1, 2]
+    );
+    let at = |args: &[&str]| {
+        let ran = h.p99(args);
+        let out = &ran.ok().stdout;
+        out.find("Second").unwrap() < out.find("First").unwrap()
+    };
+    assert!(at(&["show", "BUG-12"]));
+    assert!(at(&["show", "BUG-12", "--order", "newest"]));
+    assert!(!at(&["show", "BUG-12", "--order", "oldest"]));
+    h.p99(&["show", "BUG-12", "--order", "sideways"])
+        .clap("invalid value 'sideways' for '--order <ORDER>'");
+}
+
+#[test]
+fn us_parity_007_licences_prints_the_licence_and_the_notices_as_settings_about_does() {
+    let h = Home::new("us-parity-007-licences", fake::any);
+    let text = h.p99(&["licences"]);
+    let out = &text.ok().stdout;
+    assert!(out.starts_with("MIT License\n"), "{}", &out[..40]);
+    assert!(out.contains("===== Rust crates in p99 and p99-core ====="));
+    let json = h.p99(&["licences", "--json"]).json();
+    assert_eq!(json["licence"], "MIT");
+    assert!(json["notices"].as_str().unwrap().starts_with("P99\n"));
+    assert!(h.stub.seen().is_empty());
+    assert!(
+        h.p99(&["--demo", "licences"])
+            .ok()
+            .stdout
+            .starts_with("MIT License")
+    );
+}

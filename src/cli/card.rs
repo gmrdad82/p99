@@ -119,6 +119,12 @@ pub struct CardAttachArgs {
 pub struct CardShowArgs {
     #[arg(help = "the card's key, such as FTR-41, or its number")]
     pub key: String,
+    #[arg(
+        long,
+        value_enum,
+        help = "the comments and events newest or oldest first, as the card's Newest first and Oldest first in the app; without it --json keeps the Worker's oldest first and the text shows comments newest first"
+    )]
+    pub order: Option<crate::cli::Order>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -356,15 +362,21 @@ fn show(config: &Config, global: &Global, args: &CardShowArgs) -> Result<(), Str
     let (client, account) = client_for(config, global)?;
     let key = key(&args.key, &account)?;
     let name = crate::cli::space_name(config, &account);
-    let (thread, as_of) = match ask::<CardThread>(&client, "GET", &format!("/v1/cards/{key}"), None)
-    {
-        Ok(thread) => (thread, None),
-        Err(why) if crate::local::out_of_reach(&why) => {
-            let (thread, at) = thread_of_copy(&account, &key, why)?;
-            (thread, Some(at))
-        }
-        Err(why) => return Err(why),
-    };
+    let (mut thread, as_of) =
+        match ask::<CardThread>(&client, "GET", &format!("/v1/cards/{key}"), None) {
+            Ok(thread) => (thread, None),
+            Err(why) if crate::local::out_of_reach(&why) => {
+                let (thread, at) = thread_of_copy(&account, &key, why)?;
+                (thread, Some(at))
+            }
+            Err(why) => return Err(why),
+        };
+    crate::cli::put_in_order(
+        &mut thread.comments,
+        &mut thread.events,
+        args.order,
+        !global.json,
+    );
     if let Some(at) = &as_of {
         eprintln!("{}", crate::cli::as_of_line(name, at));
     }
