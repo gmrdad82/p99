@@ -1992,6 +1992,75 @@ Item {
             Avatar { size: 48; name: "Ada Lovelace" }
         }
 
+        function shown(root, name, text) {
+            if (!root || !root.visible)
+                return null
+            if (root.objectName === name && (text === undefined || root.text === text))
+                return root
+            for (let i = 0; i < root.children.length; ++i) {
+                const got = shown(root.children[i], name, text)
+                if (got)
+                    return got
+            }
+            return null
+        }
+
+        function wordsOf(root, text) {
+            if (!root || !root.visible)
+                return null
+            if (root.text === text && root.font !== undefined)
+                return root
+            for (let i = 0; i < root.children.length; ++i) {
+                const got = wordsOf(root.children[i], text)
+                if (got)
+                    return got
+            }
+            return null
+        }
+
+        function test_a_space_mark_matches_its_projects_marks_in_the_panel_and_the_strip_data() {
+            return [{ tag: "panel open", folded: false }, { tag: "strip", folded: true }]
+        }
+
+        function test_a_space_mark_matches_its_projects_marks_in_the_panel_and_the_strip(d) {
+            const app = make(["rail=" + (d.folded ? "folded" : "open")], 2560, 1440)
+            Backend.setAllSpaces(true)
+            tryVerify(() => Backend.allSpaces, 2000)
+            let groups = 0
+            for (let i = 0; i < Backend.spaces.count; ++i) {
+                const space = Backend.spaces.get(i)
+                const rows = Backend.frontBySpace[space.slug] || []
+                if (!rows.length)
+                    continue
+                tryVerify(() => Nav.pick("rail:space:" + space.slug) !== null && Nav.pick("rail:" + space.slug + "/" + rows[0].name) !== null, 2000, space.slug)
+                waitForItemPolished(app)
+                const head = Nav.pick("rail:space:" + space.slug)
+                const row = Nav.pick("rail:" + space.slug + "/" + rows[0].name)
+                const square = shown(head, "space-chip")
+                const mark = shown(row, d.folded ? "circle" : "rail-dot")
+                verify(square && mark, space.slug)
+                const a = square.mapToItem(app, 0, 0)
+                const b = mark.mapToItem(app, 0, 0)
+                const where = space.slug + " square " + square.width + "×" + square.height + " at " + a.x + " · mark " + mark.width + "×" + mark.height + " at " + b.x
+                verify(Math.abs(square.width - mark.width) <= 0.5 && Math.abs(square.height - mark.height) <= 0.5, where)
+                verify(Math.abs(a.x + square.width / 2 - (b.x + mark.width / 2)) <= 0.5, where)
+                fuzzyCompare(square.radius, square.width * Theme.spaceCorner, 0.01, "a space mark keeps the corner token")
+                fuzzyCompare(mark.radius, mark.width / 2, 0.01, "a project mark is a disc")
+                const letters = shown(square, "letter")
+                if (d.folded) {
+                    verify(letters && letters.text.length > 0, "the strip's space chip shows its initials")
+                } else {
+                    verify(!letters, "the panel's space square has no initials")
+                    const title = wordsOf(head, space.name)
+                    const name = wordsOf(row, rows[0].name)
+                    verify(title && name, space.slug)
+                    verify(Math.abs(title.mapToItem(app, 0, 0).x - name.mapToItem(app, 0, 0).x) <= 0.5, "the heading starts where the project names start")
+                }
+                ++groups
+            }
+            verify(groups >= 2, "groups: " + groups)
+        }
+
         function test_an_avatar_shows_a_picture_converted_from_webp() {
             const face = createTemporaryObject(faceComponent, top, { url: Qt.resolvedUrl("faces/face.png").toString() })
             verify(face)

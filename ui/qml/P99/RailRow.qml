@@ -35,7 +35,7 @@ Item {
             height: 18
             anchors.verticalCenter: parent.verticalCenter
             Icon { visible: r.glyph.length > 0; name: r.glyph; size: 18; colour: r.selected ? Theme.ink : Theme.soft }
-            Rectangle { visible: r.glyph.length === 0; anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: r.dot }
+            Rectangle { objectName: "rail-dot"; visible: r.glyph.length === 0; anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: r.dot }
         }
         Words {
             text: r.text

@@ -459,8 +459,8 @@ function projectChip(c, long) {
   return h("span", { class: "chip-p", style: { "--pi": projectColour(c.project, c.space) }, title: c.project, text: long ? c.project : shortName(c.project) });
 }
 function shortName(n) { return [...String(n)].length > 16 ? [...String(n)].slice(0, 15).join("") + "…" : String(n); }
-function spaceBadge(handle, name, size = 18) {
-  return h("span", { class: "sbadge", style: { "--sa": spaceColour(handle), "--s": size + "px" }, title: name || handle }, chipLetters(initialsOfName(name || handle)));
+function spaceBadge(handle, name, size = 18, bare = false) {
+  return h("span", { class: "sbadge", style: { "--sa": spaceColour(handle), "--s": size + "px" }, title: name || handle }, bare ? null : chipLetters(initialsOfName(name || handle)));
 }
 function duePill(c) {
   if (!c.due) return null;
@@ -975,7 +975,7 @@ function projectRows(compact) {
   for (const p of s.list) {
     if (s.grouped && p.space !== group) {
       group = p.space;
-      rows.push(compact ? h("span", { class: "sgroup", "data-group": p.space, title: p.group }, spaceBadge(p.space, p.group, 18)) : h("div", { class: "rgroup", "data-group": p.space }, spaceBadge(p.space, p.group, 14), h("span", { class: "el", text: p.group })));
+      rows.push(compact ? h("span", { class: "sgroup", "data-group": p.space, title: p.group }, spaceBadge(p.space, p.group, 28)) : h("div", { class: "rgroup", "data-group": p.space }, spaceBadge(p.space, p.group, 10, true), h("span", { class: "el", text: p.group })));
     }
     rows.push(rowOf(p));
   }
@@ -2775,10 +2775,10 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .rrow.fold[aria-expanded=false] svg:last-child{transform:rotate(-90deg)}
 .rrow.sorting{background:var(--d-panel);box-shadow:0 4px 14px rgba(0,0,0,.18);position:relative;z-index:1}
 .rlist{display:flex;flex-direction:column;gap:2px}
-.rgroup{display:flex;align-items:center;gap:13px;margin:10px 0 2px;padding:0 8px 0 13px;min-height:24px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
-.rgroup .sbadge{font-size:7px;letter-spacing:0}
+.rgroup{display:flex;align-items:center;gap:15px;margin:10px 0 2px;padding:0 8px 0 15px;min-height:24px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
+
 .rrow .rnote{flex:none;max-width:45%}
-.sgroup{display:flex;justify-content:center;padding:6px 0 2px}
+.sgroup{display:flex;justify-content:center;margin:8px 0 0;padding:8px 0}.sgroup .sbadge{font-size:12px}
 .rlabel{margin:16px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
 .rfoot{margin-top:auto;display:flex;flex-direction:column;gap:12px;padding-top:12px}
 .rfoot hr,.irail hr{border:0;border-top:1px solid var(--d-hair);margin:0;width:100%}

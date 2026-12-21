@@ -129,10 +129,10 @@ Rectangle {
                     visible: list.length > 0
                     width: upper.width
                     Row {
-                        x: 16
+                        x: 18
                         height: 28
-                        spacing: 12
-                        SpaceBadge { space: group.model.slug; size: 14; anchors.verticalCenter: parent.verticalCenter }
+                        spacing: 14
+                        SpaceBadge { space: group.model.slug; size: 10; letters: false; anchors.verticalCenter: parent.verticalCenter }
                         Words { text: group.model.name; caps: true; size: Theme.small - 1; strong: true; tone: "faint"; width: Math.min(implicitWidth, upper.width - 50); anchors.verticalCenter: parent.verticalCenter }
                         Tag { name: "rail:space:" + group.model.slug }
                     }

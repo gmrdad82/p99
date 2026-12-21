@@ -117,14 +117,14 @@ Rectangle {
                     spacing: 6
                     Item {
                         width: 44
-                        height: 22
+                        height: 50
                         anchors.horizontalCenter: parent.horizontalCenter
                         readonly property string tip: group.model.name
                         ToolTip.visible: groupHover.hovered
                         ToolTip.text: tip
                         ToolTip.delay: 500
                         HoverHandler { id: groupHover }
-                        SpaceBadge { anchors.centerIn: parent; space: group.model.slug; size: 18 }
+                        SpaceBadge { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: (44 - size) / 2; space: group.model.slug; size: Theme.control; textSize: Theme.small }
                         Tag { name: "rail:space:" + group.model.slug }
                     }
                     Repeater {

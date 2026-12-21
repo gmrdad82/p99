@@ -8,7 +8,7 @@ before(async () => { browser = await launch(); });
 after(() => browser && browser.close());
 
 const LABELS = ["OS", "PM", "2P", "P9", "IN", "PF", "KI", "FE", "JA", "BU", "CR"];
-const SPACE_SIZES = [14, 16, 18, 24, 28, 30, 32, 36];
+const SPACE_SIZES = [16, 18, 24, 28, 30, 32, 36];
 const MEASURE_SLACK = 0.15;
 
 async function fold(page) {
@@ -28,14 +28,13 @@ const lay = (page) => inBoard(page, async (r, [labels, sizes]) => {
   const rows = [];
   const lead = r.querySelector(".sbadge");
   const spot = r.querySelector(".irail .spot .pi").closest(".spot");
-  const fixes = { rgroup: 14, pgroup: 16, strip: 28 };
+  const fixes = { pgroup: 16, strip: 28 };
   for (const size of sizes) {
     const row = document.createElement("div");
     row.style.cssText = "display:flex;gap:6px";
     for (const label of labels) {
       const chip = lead.cloneNode(false);
       chip.style.setProperty("--s", size + "px");
-      if (size === fixes.rgroup) chip.style.fontSize = "7px";
       if (size === fixes.pgroup) chip.style.fontSize = "8px";
       if (size === fixes.strip) chip.style.fontSize = "11px";
       chip.dataset.label = label;
@@ -148,6 +147,46 @@ test("a space chip is a rounded square with the one corner token and a project c
       assert.ok(Math.abs(s.r - s.w * 0.28) < 0.01, `space chip ${s.w}px has radius ${s.r}`);
     }
     for (const p of shapes.projects) assert.ok(p.w === p.h && Math.abs(p.r - p.w / 2) < 0.01, `project chip ${JSON.stringify(p)} is a disc`);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("in the open panel a space heading's square is its projects' dot, bare, on the dots' centre line, with the name where the project names start; in the strip a space chip is a project chip's box on the same axis", async () => {
+  const { ctx, page, errors } = await openSpaces(browser, { width: 1400, height: 900, count: 3 });
+  try {
+    const box = "(" + String((e) => { const b = e.getBoundingClientRect(); return { w: b.width, h: b.height, cx: b.left + b.width / 2, x: b.left }; }) + ")";
+    const panel = await inBoard(page, (r, box) => {
+      const at = (0, eval)(box);
+      return [...r.querySelectorAll(".rail .rgroup")].filter((g) => g.offsetWidth).map((g) => {
+        let row = g.nextElementSibling;
+        while (row && !row.matches(".rrow[data-project]")) row = row.nextElementSibling;
+        return { group: g.dataset.group, square: at(g.querySelector(".sbadge")), letters: g.querySelector(".sbadge").textContent, dot: at(row.querySelector(".dot")), heading: at(g.querySelector(".el")), name: at(row.querySelector(".el")) };
+      });
+    }, box);
+    assert.ok(panel.length >= 2, JSON.stringify(panel));
+    for (const p of panel) {
+      assert.equal(p.letters, "", `${p.group}: the panel's space square has no initials`);
+      assert.ok(Math.abs(p.square.w - p.dot.w) <= 0.5 && Math.abs(p.square.h - p.dot.h) <= 0.5, `${p.group}: square ${p.square.w}x${p.square.h}, dot ${p.dot.w}x${p.dot.h}`);
+      assert.ok(Math.abs(p.square.cx - p.dot.cx) <= 0.5, `${p.group}: centres ${p.square.cx} and ${p.dot.cx}`);
+      assert.ok(Math.abs(p.heading.x - p.name.x) <= 0.5, `${p.group}: heading at ${p.heading.x}, names at ${p.name.x}`);
+    }
+    await fold(page);
+    const strip = await inBoard(page, (r, box) => {
+      const at = (0, eval)(box);
+      return [...r.querySelectorAll(".irail .sgroup")].filter((g) => g.offsetWidth).map((g) => {
+        let row = g.nextElementSibling;
+        while (row && !row.querySelector(".pi")) row = row.nextElementSibling;
+        return { group: g.dataset.group, chip: at(g.querySelector(".sbadge")), letters: g.querySelector(".sbadge").textContent, project: at(row.querySelector(".pi")) };
+      });
+    }, box);
+    assert.ok(strip.length >= 2, JSON.stringify(strip));
+    for (const p of strip) {
+      assert.ok(p.letters.length > 0, `${p.group}: the strip's space chip shows its initials`);
+      assert.ok(Math.abs(p.chip.w - p.project.w) <= 0.5 && Math.abs(p.chip.h - p.project.h) <= 0.5, `${p.group}: chip ${p.chip.w}x${p.chip.h}, project ${p.project.w}x${p.project.h}`);
+      assert.ok(Math.abs(p.chip.cx - p.project.cx) <= 0.5, `${p.group}: centres ${p.chip.cx} and ${p.project.cx}`);
+    }
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
