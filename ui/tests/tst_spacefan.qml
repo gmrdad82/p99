@@ -112,7 +112,7 @@ Item {
             verify(findChild(chips(fan)[0], "letter").visible)
             verify(!findChild(chips(fan)[1], "letter").visible)
             m.setProperty(1, "tint", 9)
-            const badge = findChild(chips(fan)[1], "avatar")
+            const badge = findChild(chips(fan)[1], "space-chip")
             tryVerify(() => Qt.colorEqual(badge.color, Theme.spaceAccent(9)), 1000)
             m.append({ slug: "s5", name: "Pine Club", tint: 3 })
             compare(more(fan), "+3")

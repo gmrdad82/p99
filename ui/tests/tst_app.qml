@@ -956,6 +956,11 @@ Item {
                     if (kind === "avatar" && Math.abs(item.width - item.height) > 0.5)
                         bad.push(label)
                 }
+                if (kind === "space-chip" && item.width > 0) {
+                    seen.space = (seen.space || 0) + 1
+                    if (Math.abs(item.width - item.height) > 0.5 || Math.abs(item.radius - Theme.spaceRadius(item.width)) > 0.01)
+                        bad.push(where + " space chip " + item.width.toFixed(1) + "×" + item.height.toFixed(1) + " r" + item.radius.toFixed(2) + " in " + String(item.parent))
+                }
                 if (kind === "chevron" && item.parent && item.parent.width > 0) {
                     const box = item.parent
                     const inset = box.width - (item.x + item.width / 2)
@@ -985,7 +990,7 @@ Item {
         function test_every_control_is_a_pill_or_a_circle(d) {
             const app = make(d.args, d.w, d.h)
             const board = shapes(app, d.tag + " board")
-            verify(board.pill > 0 && board.circle > 0 && board.avatar > 0, JSON.stringify(board))
+            verify(board.pill > 0 && board.circle > 0 && board.avatar > 0 && board.space > 0, JSON.stringify(board))
             Nav.sheet = "filters"
             shapes(app, d.tag + " filters")
             Nav.sheet = ""
@@ -2136,7 +2141,7 @@ Item {
         }
 
         function spaceColour(slug) {
-            const badge = findChild(Nav.pick("space:" + slug), "avatar")
+            const badge = findChild(Nav.pick("space:" + slug), "space-chip")
             verify(badge, slug)
             return String(badge.color)
         }

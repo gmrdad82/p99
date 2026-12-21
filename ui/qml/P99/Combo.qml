@@ -9,6 +9,7 @@ ComboBox {
     property bool marks: false
     readonly property int markSize: 18
     property var dots: []
+    property bool squareDots: false
     readonly property string shownKind: kinds && currentIndex >= 0 && model && model[currentIndex] ? model[currentIndex].id || "" : ""
     readonly property string shownMark: marks && currentIndex >= 0 && model && model[currentIndex] ? model[currentIndex].id || "" : ""
     readonly property real inset: face / 2
@@ -51,7 +52,7 @@ ComboBox {
                 anchors.centerIn: parent
                 width: 10
                 height: 10
-                radius: 5
+                radius: box.squareDots ? Theme.spaceRadius(width) : width / 2
                 color: box.dotAt(box.currentIndex) || "transparent"
             }
         }
@@ -128,7 +129,7 @@ ComboBox {
                     anchors.centerIn: parent
                     width: 10
                     height: 10
-                    radius: 5
+                    radius: box.squareDots ? Theme.spaceRadius(width) : width / 2
                     color: box.dotAt(option.index) || "transparent"
                 }
             }

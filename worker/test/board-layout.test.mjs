@@ -271,7 +271,7 @@ test("the drawer's activity shows people by their picture and username, never a 
 });
 
 const list = (file, name) => JSON.parse(new RegExp(`export const ${name} = (\\[[^\\n]*\\]);`).exec(readFileSync(new URL(`../src/web/${file}`, import.meta.url), "utf8"))[1]);
-const SHAPES = { board: { pills: list("board.js", "PILLS"), rounds: list("board.js", "ROUNDS"), tall: list("board.js", "TALL"), free: [...list("board.js", "ROWS"), ...list("board.js", "PICTURES")], thumb: [".fab"] }, sheet: { pills: list("sheet.js", "SHEET_PILLS"), rounds: list("sheet.js", "SHEET_ROUNDS"), tall: list("sheet.js", "SHEET_TALL"), free: [".p99-disc"] } };
+const SHAPES = { board: { pills: list("board.js", "PILLS"), rounds: list("board.js", "ROUNDS"), squares: list("board.js", "SQUARES"), tall: list("board.js", "TALL"), free: [...list("board.js", "ROWS"), ...list("board.js", "PICTURES")], thumb: [".fab"] }, sheet: { pills: list("sheet.js", "SHEET_PILLS"), rounds: list("sheet.js", "SHEET_ROUNDS"), tall: list("sheet.js", "SHEET_TALL"), free: [".p99-disc"] } };
 
 function chevrons(root, sels) {
   const out = [];
@@ -329,11 +329,20 @@ function misshapen(root, pills, rounds, at, sizes = {}) {
   };
   for (const s of rounds) look(s, true);
   for (const s of pills) look(s, false);
+  for (const sel of sizes.squares || []) {
+    for (const e of root.querySelectorAll(at + sel)) {
+      if (!e.offsetWidth) continue;
+      const raw = getComputedStyle(e).borderTopLeftRadius;
+      const r = raw.endsWith("%") ? (parseFloat(raw) / 100) * e.offsetWidth : parseFloat(raw);
+      if (Math.abs(e.offsetWidth - e.offsetHeight) > 0.6 || Math.abs(r - e.offsetWidth * 0.28) > 0.6) bad.push(`not a space square: ${e.className} ${e.offsetWidth}x${e.offsetHeight} r=${raw}`);
+      seen.add(e);
+    }
+  }
   return { bad: [...new Set(bad)], count: seen.size };
 }
 
 for (const [w, hgt, phone] of [[1440, 900, false], [1032, 1376, false], [393, 852, true]]) {
-  test(`every control is a pill or a circle, never squished, on the board and in the drawer at ${w}x${hgt}`, async () => {
+  test(`every control is a pill or a circle and every space chip a rounded square, never squished, on the board and in the drawer at ${w}x${hgt}`, async () => {
     const { ctx, page, errors } = await open(w, hgt, phone);
     try {
       const board = await inBoard(page, (r, [src, S]) => (0, eval)(src)(r, S.pills, S.rounds, "", S), ["(" + String(misshapen) + ")", SHAPES.board]);

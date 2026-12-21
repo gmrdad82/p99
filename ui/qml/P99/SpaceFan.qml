@@ -11,8 +11,8 @@ Item {
     property bool lift: false
     property bool open: true
     property real chipShare: most > 3 ? 0.72 : 0.62
-    property real stepShare: 0.3
-    property real tilt: 8
+    property real stepShare: 0.34
+    property real tilt: 5
     readonly property int total: model ? model.count : 0
     readonly property int shown: Math.min(total, most)
     readonly property int more: Math.max(0, total - most)
@@ -51,7 +51,7 @@ Item {
                 anchors.centerIn: parent
                 width: parent.width + fan.ringWidth * 2
                 height: width
-                radius: width / 2
+                radius: Theme.spaceRadius(fan.chip) + fan.ringWidth
                 color: fan.ring
                 visible: fan.shown > 1
             }

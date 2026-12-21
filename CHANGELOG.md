@@ -2,6 +2,31 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.5
+
+- Space chips are rounded squares and project chips are discs, everywhere: the side panel, the icon strip, the space sheet, the phone header, the All spaces fan and headings, cards, Settings and the new card's space dots. People's pictures stay round.
+- A chip's two letters sit exactly in its middle at every size and screen scale, across and down, so `OS`, `pf` and `Ki` all line up; before, a project's letters in the icon strip sat high and off to one side.
+
+## macOS 1.5
+
+- Space chips are rounded squares and project chips are discs, everywhere: the side panel, the icon strip, the space sheet, the phone header, the All spaces fan and headings, cards, Settings and the new card's space dots. People's pictures stay round.
+- A chip's two letters sit exactly in its middle at every size and screen scale, across and down, so `OS`, `pf` and `Ki` all line up; before, a project's letters in the icon strip sat high and off to one side.
+
+## Web 1.6
+
+- Space chips are rounded squares, as in the apps, and project chips are discs: the side panel, the icon strip, the space picker, the phone header, the All spaces fan and headings, cards and Settings.
+- A chip's two letters sit exactly in its middle at every size and screen scale, across and down.
+
+## Android 1.6
+
+- Space chips are rounded squares and project chips are discs, everywhere: the side panel, the icon strip, the space sheet, the phone header, the All spaces fan and headings, cards, Settings and the new card's space dots. People's pictures stay round.
+- A chip's two letters sit exactly in its middle at every size and screen scale, across and down, so `OS`, `pf` and `Ki` all line up; before, a project's letters in the icon strip sat high and off to one side.
+
+## iOS 1.5
+
+- Space chips are rounded squares and project chips are discs, everywhere: the side panel, the icon strip, the space sheet, the phone header, the All spaces fan and headings, cards, Settings and the new card's space dots. People's pictures stay round.
+- A chip's two letters sit exactly in its middle at every size and screen scale, across and down, so `OS`, `pf` and `Ki` all line up; before, a project's letters in the icon strip sat high and off to one side.
+
 ## Linux 1.4
 
 - All spaces shows a fan of your space chips instead of the lanes icon, in the order you sorted them, the first in front: up to 3 in the icon strip and the phone header, up to 5 in the side panel's switcher and the space sheet, with +N when there are more. It opens when you choose All spaces, spreads a little on hover and changes as soon as you reorder or recolour a space.
