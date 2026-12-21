@@ -1,0 +1,47 @@
+# Invites and personal codes
+
+A personal code ties a person to their cards on a whole space or on some of its projects, with a role. It is a link; whoever holds it acts as that person. Only when the person asks, with the name and e-mail they gave: never invent one.
+
+```bash
+p99 invite --project Shop --name "Ada Lovelace" --email ada@example.com
+p99 invite --space --name "Grace Hopper" --email grace@example.com --role owner
+p99 invite --project Shop --name "Mary Jackson" --email mary@example.com --role viewer
+p99 invites --json
+p99 invites --role owner --project Shop
+p99 invites -q "grace editor" --json
+p99 invites set 4 --project Shop --project Blog
+p99 invites set 4 --role editor
+p99 relink grace@example.com
+p99 revoke 4
+```
+
+## Roles
+
+A code gives one role on the projects it grants:
+
+- **Owner**: everything, and manages people: invites, changes a person's role or projects, revokes.
+- **Editor** (the default): files, edits, moves, assigns, comments, closes and reopens cards.
+- **Viewer**: sees every card and its comments and comments too; files, moves and edits nothing.
+
+With no code a person gets nothing: the board page asks them to sign in. The Worker refuses whatever a role may not do, with a 403.
+
+## Granting
+
+- `--project <name>` repeats for several projects. `--space` with no slug, or `--space <slug>` with no `--project`, grants the whole space. With neither, `p99 invite` refuses: `say what the code grants: --space for the whole space, or --project <name> (repeat it)`.
+- `--role owner|editor|viewer` sets the role (`--owner` is the same as `--role owner`); `--totp` also asks for an authenticator code the first time each browser uses the link. Both only when asked; with no `--role` the person is an Editor.
+- `p99 invites set <ID> --project <name>` changes what a code grants to exactly those projects (`--space` for the whole space, `--park` for nothing without revoking); `--role <role>` changes the role, and with no `--project` or `--park` the grant stays. No one is mailed, and the change holds from the person's next click.
+- An Owner can also change a person's role and projects on the board page, under Profile, for the people whose codes reach only their own projects.
+
+## The link
+
+- The link is mailed. The mail's button opens the space on the shared board, `https://<door host>/<space handle>#p99=<code>`: the person signs in there with their e-mail and the 6-digit code P99 mails them, the code in the link opens the space (with their authenticator code the first time, when the code has one), and the board opens. After that the shared board opens their spaces with their e-mail alone; on another device they open the button once more.
+- Say "mailed" or "created" and nothing more. If the answer says mail is off for the space, nothing was mailed: tell the person, who turns it on with `p99 email set` or sends the link themselves. Do not rerun with `--no-mail`.
+- `--no-mail` prints the secret and the `board:` link for the shared board once; `--json` gives them as `secret` and `board`. Run it only when the person wants the link in their own terminal, and never copy it into your answer, a file, a card or a commit.
+- `p99 invites` lists ids, names, roles, grants and the last four characters of each code, never a link; `--json` gives each code's `role` (`owner`, `editor` or `viewer`). `--query` (`-q`) keeps the codes whose person, grant, role or state hold all the words given. It is safe to read and shows each code's id for the commands below.
+
+## Changing a code
+
+- `p99 relink <ID or e-mail>` gives a person a new code and stops the old one, mailing the new link (`--project <name>` picks the code that reaches that project when an e-mail holds several, `--new-totp` replaces the authenticator). `p99 revoke <ID>` stops a code.
+- `p99 invites totp <ID>` adds or replaces an authenticator; `p99 invites delete <ID>` removes a revoked code for good.
+- Each only on a named person or code.
+- Never put a code in an invite name, a note or a card.

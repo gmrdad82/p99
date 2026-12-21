@@ -1,0 +1,73 @@
+import { DOOR, serveFront } from "./front-stage.mjs";
+
+export const SPACES = [
+  { handle: "northwind", name: "Northwind", url: "https://99.example.com/_p99/", prefix: "TSK" },
+  { handle: "lab", name: "Ada Lab", url: "https://lab.example.com/_p99/", prefix: "LAB" },
+  { handle: "docs", name: "Docs Desk", url: "https://docs.example.com/_p99/", prefix: "DOC" },
+];
+const LANES = [["new", "New"], ["planned", "Planned"], ["in-progress", "In progress"], ["validating", "Validating"], ["releasing", "Releasing"], ["done", "Done", true]].map(([word, label, closes = false]) => ({ word, label, closes }));
+const ADA = { name: "Ada Lovelace", email: "ada@example.com", username: "ada.lovelace" };
+const GRACE = { name: "Grace Hopper", email: "grace@example.com", username: "grace.hopper" };
+const PROJECTS = ["Checkout", "Catalog"];
+const AT = "2026-12-01T09:00:00.000Z";
+
+function cards(space, at) {
+  return Array.from({ length: 6 }, (_, i) => {
+    const n = i + 1, lane = LANES[(i + at) % 3];
+    return {
+      key: `${space.prefix}-${n}`, kind: ["video", "bug", "task", "improvement", "question", "feature"][(n + at) % 6], project: PROJECTS[n % 2], mark: null, status: lane.word, label: lane.label, lane: n,
+      title: `${space.name} card ${n} on the sample shop`, assignee: [ADA, GRACE][n % 2].username, due: n === 2 ? "2026-12-24" : null,
+      order: String(n / 1000).padEnd(6, "0"), changed_at: AT, done_at: null, changed_by: { name: GRACE.name, username: GRACE.username, agent: false, via: null },
+    };
+  });
+}
+
+function answer(space, at, path) {
+  const route = new URL(path, "https://stub").pathname.replace(/^\/_p99\/api/, "");
+  if (route === "/me") return { ...ADA, role: "owner", manager: true, version: "draft" };
+  if (route === "/board") return { board: { lanes: LANES }, cards: cards(space, at), projects: PROJECTS, tints: [null, null], actives: [true, true], cursor: "c1" };
+  if (route === "/people") return { people: [{ ...ADA, role: "owner", avatar: null, projects: null }, { ...GRACE, role: "editor", avatar: null, projects: null }] };
+  if (route === "/stream-ticket") return { ticket: "live-ticket" };
+  if (route === "/space") return { space: { slug: space.handle, name: space.name }, projects: PROJECTS.map((name) => ({ name, open: 3, closed: 0 })) };
+  return {};
+}
+
+export async function openSpaces(browser, { width, height, phone = false, look = "light", path = "/", scale = 1, colours = { northwind: 0, lab: 2, docs: 5 } }) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: look, hasTouch: phone, isMobile: phone });
+  await ctx.addInitScript(([look, handles]) => {
+    const s = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (init) { return s.call(this, { ...init, mode: "open" }); };
+    localStorage.setItem("p99:look", look);
+    localStorage.setItem("p99:door", JSON.stringify({ token: "door-token", email: "ada@example.com" }));
+    for (const h of handles) localStorage.setItem("p99:door:" + h, "space-token-" + h);
+  }, [look, SPACES.map((s) => s.handle)]);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.routeWebSocket(/\/_p99\/api\/stream/, (ws) => ws.onMessage((m) => { if (m === "ping") ws.send("pong"); }));
+  await page.route("**/*", (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const cors = { "access-control-allow-origin": DOOR, "access-control-allow-headers": "authorization, content-type, x-p99-app, accept", "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE" };
+    const at = SPACES.findIndex((s) => req.url().startsWith(s.url));
+    if (at >= 0) {
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+      return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(req.method() === "GET" ? answer(SPACES[at], at, url.pathname + url.search) : { ok: true }) });
+    }
+    if (url.origin !== DOOR) return route.fulfill({ status: 404, body: "" });
+    if (url.pathname === "/id/api/spaces") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ email: ADA.email, spaces: SPACES.map((s) => ({ handle: s.handle, name: s.name, url: s.url, slug: s.handle })) }) });
+    if (url.pathname === "/id/api/prefs") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ prefs: { space_colours: colours } }) });
+    if (url.pathname === "/id/api/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ profile: { ...ADA, chosen: true } }) });
+    if (SPACES.some((s) => url.pathname === "/" + s.handle)) return serveFront(route, new URL("/", DOOR));
+    return serveFront(route, url);
+  });
+  await page.goto(DOOR + path);
+  await page.waitForFunction(() => {
+    const r = document.querySelector("p99-root.app-board")?.shadowRoot;
+    return document.getElementById("app").dataset.screen === "board" && r && r.querySelectorAll(".p99-board.is-open .tile").length >= 3;
+  }, null, { timeout: 30000 });
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  return { ctx, page, errors };
+}
+
+export const inBoard = (page, fn, arg) => page.evaluate(([src, arg]) => (0, eval)(src)(document.querySelector("p99-root.app-board").shadowRoot, arg), [String(fn), arg]);

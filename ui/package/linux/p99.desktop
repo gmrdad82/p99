@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=P99
+GenericName=Issue and feedback board
+Comment=Cards for your websites, on your own Cloudflare account
+Exec="@BIN@/p99-app" %u
+Icon=p99
+Terminal=false
+StartupWMClass=p99-app
+Categories=Development;ProjectManagement;
+MimeType=x-scheme-handler/p99;
+Keywords=p99;cards;board;issues;feedback;

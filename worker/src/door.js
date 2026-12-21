@@ -1,0 +1,124 @@
+import { STORE_PATH, handle, scheduled } from "./profile-store.js";
+import { CARD_PATH, toHttps } from "./mount.js";
+import { lookDark } from "./look.js";
+import { CSS_TYPE as CSS, JS_TYPE as JS, SHARED_FILES, TOKENS, fileResponse, stampOf } from "./shell.js";
+import { json } from "./kit.js";
+import frontSource from "./web/front.js";
+import manySource from "./web/many.js";
+import frontStyle from "./web/front.css";
+import appStyle from "./web/app.css";
+import firstStyle from "./web/app-first.css";
+import lookSource from "./web/look.json";
+
+const HANDLE = /^\/([a-z0-9][a-z0-9-]{0,62})(?:\/([A-Za-z]{1,10}-\d{1,15}))?\/?$/;
+const LOOK_KEY = "p99:look";
+const EARLY = `document.documentElement.dataset.look=(function(){try{var v=localStorage.getItem(${JSON.stringify(LOOK_KEY)});return v==="light"||v==="dark"?v:"auto"}catch(e){return"auto"}})();`;
+const dark = lookDark(lookSource) + `--p99-mark:url("/_p99/art/p99-dark.svg?v=__P99_VERSION__");`;
+const darkCss = `:root[data-look=dark],:root[data-look=dark] .front-host{${dark}color-scheme:dark}\n@media (prefers-color-scheme:dark){:root[data-look=auto],:root[data-look=auto] .front-host{${dark}color-scheme:dark}}\n`;
+
+const FILES = {
+  "front.js": { source: frontSource, type: JS },
+  "many.js": { source: manySource, type: JS },
+  "early.js": { source: EARLY, type: JS },
+  "first.css": { source: TOKENS + firstStyle + darkCss, type: CSS },
+  "front.css": { source: frontStyle, type: CSS },
+  "app.css": { source: appStyle, type: CSS },
+  ...SHARED_FILES,
+};
+
+const HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "x-frame-options": "DENY",
+  "cross-origin-opener-policy": "same-origin",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+};
+
+export function doorCsp(url) {
+  const plain = url.protocol === "http:";
+  const pictures = `'self' https: blob: data:${plain ? " http:" : ""}`;
+  const reach = `'self' https: wss:${plain ? " http: ws:" : ""}`;
+  return `default-src 'none'; script-src 'self'; style-src 'self'; img-src ${pictures}; media-src ${pictures}; font-src 'self'; connect-src ${reach}; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'`;
+}
+
+export function doorHost(env) {
+  return typeof env.DOOR_HOST === "string" && env.DOOR_HOST.trim() ? env.DOOR_HOST.trim().toLowerCase() : null;
+}
+
+function sealed(response, url) {
+  const out = new Response(response.body, response);
+  for (const [name, value] of Object.entries(HEADERS)) out.headers.set(name, value);
+  if (!out.headers.has("content-security-policy")) out.headers.set("content-security-policy", doorCsp(url));
+  return out;
+}
+
+function said(status, message) {
+  return json(status, { error: message });
+}
+
+function page(env, method) {
+  const v = stampOf(env);
+  const html = `<!doctype html>
+<html lang="en" data-look="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>P99</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/_p99/art/p99-32.png?v=${v}">
+<link rel="icon" type="image/png" sizes="64x64" href="/_p99/art/p99-64.png?v=${v}">
+<script src="/id/web/early.js?v=${v}"></script>
+<link rel="stylesheet" href="/id/web/first.css?v=${v}">
+<link rel="stylesheet" href="/_p99/app.css?v=${v}">
+<link rel="stylesheet" href="/id/web/front.css?v=${v}">
+<script type="module" src="/id/web/front.js?v=${v}"></script>
+<link rel="modulepreload" href="/_p99/board.js?v=${v}">
+<link rel="modulepreload" href="/_p99/avatar.js?v=${v}">
+<link rel="preload" href="/_p99/p99.css?v=${v}" as="fetch" crossorigin>
+<link rel="preload" href="/_p99/art/sans.woff2?v=${v}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/_p99/art/sans-medium.woff2?v=${v}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/_p99/art/sans-semi.woff2?v=${v}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/_p99/art/sans-bold.woff2?v=${v}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/_p99/art/verb.woff2?v=${v}" as="font" type="font/woff2" crossorigin>
+</head>
+<body>
+<main id="app" class="app front" data-screen="wait"><div class="app-wait" role="status" aria-busy="true" aria-label="Loading…"></div></main>
+</body>
+</html>
+`;
+  return new Response(method === "HEAD" ? null : html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+}
+
+function file(env, name, method, url) {
+  const known = FILES[name];
+  return known ? fileResponse(known, env, method, url) : said(404, "no such file");
+}
+
+export async function door(request, env, ctx, now) {
+  const url = new URL(request.url);
+  const upgraded = toHttps(env, request);
+  if (upgraded) return sealed(upgraded, url);
+  const path = url.pathname;
+  const method = request.method;
+  if (path.startsWith("/id/api/") || path.startsWith(`${STORE_PATH}/`)) return sealed(await handle(request, env, now, ctx), url);
+  if (method !== "GET" && method !== "HEAD") return sealed(said(404, "no such route"), url);
+  if (path.startsWith("/id/web/")) return sealed(file(env, path.slice("/id/web/".length), method, url), url);
+  if (path.startsWith("/_p99/")) return sealed(file(env, path.slice("/_p99/".length), method, url), url);
+  if (CARD_PATH.test(path)) {
+    return sealed(new Response(null, { status: 301, headers: { location: `/acme/${path.slice(1).toUpperCase()}`, "cache-control": "no-store" } }), url);
+  }
+  if (path === "/" || HANDLE.test(path)) return sealed(page(env, method), url);
+  return sealed(said(404, "no such page"), url);
+}
+
+export function serve(request, env, now = new Date().toISOString(), ctx = null) {
+  const host = doorHost(env);
+  if (host !== null && new URL(request.url).hostname === host) return door(request, env, ctx, now);
+  return handle(request, env, now, ctx);
+}
+
+export default {
+  fetch: (request, env, ctx) => serve(request, env, undefined, ctx),
+  scheduled,
+};

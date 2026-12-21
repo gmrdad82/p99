@@ -1,0 +1,114 @@
+---
+title: Updates
+description: How an installed P99 finds, checks, stages and applies a newer release from releases.pitomd.com, per platform, and what a release must upload and sign.
+---
+
+An install from releases.pitomd.com (Linux and macOS, not a store) updates itself. The code also handles a Windows installer, but no Windows package is built yet. The unit that updates is the whole install: the app, `p99` and the P99 skill move together, at one version. A build from source is not an install: it updates by building again, and `p99 update` says it can't tell where P99 is installed. An install under a package manager's folder (`/usr/`, `/nix/`, `/snap/`, `/app/`) is refused and left to that package manager.
+
+The code is `p99_core::update` (`core/src/update.rs`), on desktop only: iOS and Android builds leave it out.
+
+## The release list
+
+| What | Where |
+|---|---|
+| This platform's list, read first | `https://releases.pitomd.com/p99-app/<platform>/latest.json` |
+| The shared list, read when the first is missing or names no build for this platform | `https://releases.pitomd.com/p99-app/latest.json` |
+| Each list's signature | the list's address with `.minisig` added |
+| Release notes | the list's `notes` when it is an `https://` address, else `https://releases.pitomd.com/p99-app/<version>/NOTES.md` |
+
+`<platform>` is `linux-x86_64`, `macos-arm64` or `windows-x86_64`. A list is this JSON:
+
+```json
+{
+  "version": "5.1.0",
+  "app": "p99-app",
+  "issued": 1797724800,
+  "platforms": {
+    "linux-x86_64": { "url": "…/p99-app/5.1.0/p99-app-v5.1.0-linux-x86_64.tar.gz", "sha256": "…", "size": 1234 },
+    "macos-arm64": { "url": "…", "sha256": "…", "size": 1234,
+                     "app": { "url": "…/p99-app/5.1.0/macos-arm64/P99-macos-arm64.app.zip", "sha256": "…", "size": 1234 } },
+    "windows-x86_64": { "url": "…", "sha256": "…", "size": 1234,
+                        "bundle": { "url": "…/p99-app/5.1.0/windows-x86_64/P99-5.1.0-setup.exe", "sha256": "…", "size": 1234 } }
+  },
+  "releases": [ { "version": "5.0.3", "platforms": { … } } ]
+}
+```
+
+A list is taken only when:
+
+- its minisign signature verifies against the pinned release key (`RWSxPRbScw0dBOGxPzCka49XrifN189SC2XPvXt+g2/pX05ooc+2kIqg`, built into P99): a prehashed `ED` signature (Ed25519 over the list's BLAKE2b-512) whose key id is the pinned key's, and the global signature over the trusted comment; a legacy `Ed` signature is refused;
+- its `app` is `p99-app`;
+- every version in it is `X.Y.Z` (a `-pre` part sorts below the release, a `+build` part never makes one newer).
+
+The newest version across `version` and `releases` that has an entry for this platform is the latest. It is available when it is newer than the running version. Each file named has a 64-hex `sha256` and a `size` between 1 byte and 1 GiB. Lists are read over https only, at most 1 MiB, with 4 KiB for a signature.
+
+## What each platform downloads
+
+| Platform | The entry's file | What it holds |
+|---|---|---|
+| `linux-x86_64` | `url`: `p99-app-v<version>-linux-x86_64.tar.gz` | a ustar tarball of plain files laid out as `~/.local`: the launchers `bin/p99` and `bin/p99-app` (both required), the release itself in `opt/p99/<version>/` (`p99`, `p99-app`, the Qt libraries, plugins and QML modules, `install.sh`, `uninstall.sh`, the notices) and the icons under `share/icons/`. `ui/bin/package linux` makes it (`ui/package/README.md`) |
+| `macos-arm64` | `app`: `P99-macos-arm64.app.zip` | the notarized `P99.app` made with `ditto -c -k --keepParent`, with `p99` at `P99.app/Contents/MacOS/p99` beside `p99-app` |
+| `windows-x86_64` | `bundle`: `P99-<version>-setup.exe` | the per-user installer (`RequestExecutionLevel user`), which installs the app, `p99` and the skill and takes `/S` to run silently |
+
+Every download is read whole, its size and SHA-256 compared with the signed list's, before anything is unpacked.
+
+## Where an install is
+
+On Linux the install is the folder above `bin/`: `~/.local` for `~/.local/bin/p99`. A program in `~/.local/opt/p99/<version>/`, where the launchers `~/.local/bin/p99` and `p99-app` start it, belongs to the install at `~/.local` too; the background service and the app's restart after an update start the launcher, so they follow the update. A build folder such as `target/release/` is not an install.
+
+## Staging
+
+`download_and_stage` stages under the local copy's folder: `~/.local/share/p99/update/` on Linux and macOS (`$XDG_DATA_HOME/p99/update/` when set), `%LOCALAPPDATA%\p99\update\` on Windows. It works in `<version>.part/`, unpacks there, writes `ready.json` (version, platform, kind, path) and then renames the folder to `<version>/`, so a version is staged whole or not at all. A file lock (`update/lock`) keeps two processes from staging or applying at once. A version already staged is not downloaded again; staging a version removes the older staged ones.
+
+- Linux: the tarball is unpacked into `tree/`, laid out as it will sit in `~/.local`: `p99` and `p99-app` in `bin/`, other plain files in `share/p99/`, paths under `bin/`, `lib/`, `share/` and `opt/p99/<version>/` as they are. Anything else (an absolute path, `..`, a link) is refused.
+- macOS: the zip is unpacked into `P99.app/`, links kept when they stay inside the bundle; `__MACOSX/` and `._` entries are skipped. The archive must hold exactly one `.app`. Files downloaded by P99 never carry the quarantine attribute.
+- Windows: the installer is kept as it is.
+
+## Applying at the next start
+
+`apply_staged_at_start` runs when the app starts, before it opens `Core`. It first removes any staged version that is not newer than the running one, then applies the newest staged one:
+
+- Linux: each file of `tree/` is moved beside its place in `~/.local` as `<name>.p99-new` and renamed over the old one (one rename per file; libraries and shared files first, `bin/` last). Then every version folder in `~/.local/opt/p99/` but the new one and the running one is removed. Then the new `~/.local/bin/p99 skill install` refreshes the skill.
+- macOS: the staged `P99.app` is moved beside the installed bundle as `P99.app.p99-new` (copied when it sits on another volume), the old bundle renamed to `P99.app.p99-old`, the new one renamed into place, and the old one removed; when the second rename fails the old bundle is put back. `xattr -dr com.apple.quarantine` clears the attribute in case anything set it. Then `P99.app/Contents/MacOS/p99 skill install` refreshes the skill. The installed bundle is the one the running program sits in, else `/Applications/P99.app`, else `~/Applications/P99.app`.
+- Windows: the installer is started detached with `/S` and the call returns the version: the app then exits so the installer can replace it. A `launched` mark keeps a start within ten minutes from starting it twice; the next start of the new version removes the staged copy.
+
+It answers the version applied, or nothing when nothing was staged.
+
+## What the app and the sync process do
+
+1. At start, `apply_staged_at_start`; when it answers a version on Windows, exit.
+2. The sync process runs `auto_pass(source, auto_update)` at start and every six hours (`update::EVERY`):
+   - auto-update on (`p99 update auto on`, the `auto_update` key in the config): check, download and stage silently, then `UpdateStaged { version }`: the app shows "Restart to update", and the restart applies it;
+   - auto-update off (the default): only `UpdateAvailable { version }`; the person installs it with the app's update button or `p99 update`;
+   - a failure: `UpdateFailed { why }`;
+   - nothing newer: no event.
+3. A manual check (`check`) answers `Checked { current, latest, notes, available, issued }`.
+
+`p99 update --check` looks; `p99 update` stages and applies at once, and answers `p99 5.0.0 is the latest`, `p99 5.1.0 is out; p99 update installs it`, `updated p99 5.0.0 to 5.1.0; p99 deploy carries the new Worker`, or a refusal ending `p99 5.0.0 was kept`.
+
+## What a release uploads and signs
+
+For version `X.Y.Z`, under `p99-app/` in the releases bucket:
+
+- `p99-app/X.Y.Z/p99-app-vX.Y.Z-linux-x86_64.tar.gz`;
+- `p99-app/X.Y.Z/macos-arm64/P99-macos-arm64.app.zip` (signed with the Developer ID and notarized before zipping; the `.dmg` for first installs stays beside it);
+- `p99-app/X.Y.Z/windows-x86_64/P99-X.Y.Z-setup.exe`, once a Windows package exists;
+- `p99-app/X.Y.Z/NOTES.md`, the release notes;
+- the lists `p99-app/<platform>/latest.json` and `p99-app/latest.json`, each with its `.minisig`, written and signed by the release step (`ui/package/linux/sign` writes and signs the Linux list).
+
+The lists are signed with the release minisign key, kept in the releaser's secret store and read only for that step, whose public half is the pinned key above; the bucket upload uses a Cloudflare token kept the same way; the macOS build signs with the Developer ID in the Mac's keychain and notarizes with the notary profile there. releases.pitomd.com already serves these paths and needs no change.
+
+## Tests
+
+`core/src/update/tests.rs` and `tests/update.rs` serve signed lists and archives from a local stand-in on `127.0.0.1` with a test key; debug builds read `P99_UPDATE_TEST_FEED`, `P99_UPDATE_TEST_KEY` and `P99_UPDATE_TEST_EXE`, which release builds ignore. They cover a release that is or is not newer, a changed list, another key's signature, another app's list, a wrong checksum, an unreachable server, a packaged install, staging then applying on Linux, the macOS bundle swap, the Windows installer started once, and auto-update on and off.
+
+## A newer P99 installed under an open window
+
+Installing over a running app (unpacking a release and running `opt/p99/<version>/install.sh`, an update applied by `p99 update`, or a new `P99.app` dropped into Applications) leaves the open window on the old program. The app notices without the network:
+
+- Every build carries a stamp, `<commit>.<unix time>`, built in as `p99_core::BUILD` (`core/build.rs`; a package sets it once in `P99_BUILD` so the app and `p99` share it). The Linux package writes it to `opt/p99/<version>/build`, the macOS package to `P99.app/Contents/Resources/build`.
+- The app compares what it runs (`VERSION`, `BUILD`) with the install on disk: on Linux the version the launcher `bin/p99-app` starts and the `build` beside it, on macOS the bundle's `CFBundleShortVersionString` and its `build`. A newer version on disk counts, and so does the same version with a later stamp, so a rebuild of one version counts too. On Linux a running program whose file was replaced (`/proc/self/exe` ends in ` (deleted)`) counts when the install has no stamp to compare.
+- It checks when the window comes to the front and every three minutes, reading two small files.
+- A newer install lights the same dot as a release on the feed. Its popup says "A newer P99 is installed. Restart to use it." with Restart, which starts the installed launcher with `--after=<pid>` and the view that is open (space, project and card), and closes this window; the new window waits for the old one to end before it takes over. A release on the feed says "P99 <version> is available." with Update, which downloads and stages it, then "Restart to update".
+- Settings › About shows the running version and its build stamp.
+- `p99 update status` compares the open window (the app writes its pid, version and stamp to `app-running.json` in P99's data folder when it starts) with the install on disk; `--json` answers `cli`, `app` (`pid`, `version`, `build`, `replaced`, or null with no window open), `installed` (`version`, `build`) and `restart`.

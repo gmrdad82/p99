@@ -1,0 +1,96 @@
+[
+  {
+    "name": "plain text keeps every line, blank ones too",
+    "md": "The export button does nothing.\n\nSteps:\nopen /reports and press Export.\n",
+    "tree": [["text", ["The export button does nothing."], [], ["Steps:"], ["open /reports and press Export."], []]]
+  },
+  {
+    "name": "text that only looks like Markdown",
+    "md": "#123 and #tag stay\nsnake_case_name, 2*3*4 and 5 * 6 * 7\nsrc/**/*.rs and **/*.js\nC:\\Users\\ada\n> quoted\n---\n    indented\nWe moved in\n2025. That was the year\n<br> &amp; | one pipe",
+    "tree": [["text",["#123 and #tag stay"],["snake_case_name, 2*3*4 and 5 * 6 * 7"],["src/**/*.rs and **/*.js"],["C:\\Users\\ada"],["> quoted"],["---"],["    indented"],["We moved in"],["2025. That was the year"],[["html","<br>"]," &amp; | one pipe"]]]
+  },
+  {
+    "name": "a report comment: heading, bullets with bold file names, links in brackets",
+    "md": "### Reports: analysis and review\n\nBoth pages are ready:\n\n- **orders-snapshots-review.html**: the review (https://example.com/orders-snapshots-review.html)\n- **orders-plan.html**: the plan, see `export.rs` (https://example.com/a_(b)).\n\nNext: *check* the numbers.",
+    "tree": [
+      ["h", 3, ["Reports: analysis and review"]],
+      ["text", ["Both pages are ready:"]],
+      ["ul",
+        [["text", [["b", "orders-snapshots-review.html"], ": the review (", ["a", "https://example.com/orders-snapshots-review.html", "https://example.com/orders-snapshots-review.html"], ")"]]],
+        [["text", [["b", "orders-plan.html"], ": the plan, see ", ["code", "export.rs"], " (", ["a", "https://example.com/a_(b)", "https://example.com/a_(b)"], ")."]]]
+      ],
+      ["text", ["Next: ", ["i", "check"], " the numbers."]]
+    ]
+  },
+  {
+    "name": "headings",
+    "md": "# One #\n###### Six\n####### Seven\n## C#",
+    "tree": [["h", 1, ["One"]], ["h", 6, ["Six"]], ["text", ["####### Seven"]], ["h", 2, ["C#"]]]
+  },
+  {
+    "name": "bold and italic",
+    "md": "**bold** __also__ *it* _too_ ***both*** **a *b* c** **P99**'s ****four**** **open",
+    "tree": [["text", [["b", "bold"], " ", ["b", "also"], " ", ["i", "it"], " ", ["i", "too"], " ", ["b", ["i", "both"]], " ", ["b", "a ", ["i", "b"], " c"], " ", ["b", "P99"], "'s ****four**** **open"]]]
+  },
+  {
+    "name": "inline code reads nothing inside",
+    "md": "`**x** <b>` and `` a ` b `` and ` open",
+    "tree": [["text", [["code", "**x** <b>"], " and ", ["code", "a ` b"], " and ` open"]]]
+  },
+  {
+    "name": "escapes",
+    "md": "\\*not italic\\* \\[no](https://example.com/x) a\\b",
+    "tree": [["text", ["*not italic* [no](", ["a", "https://example.com/x", "https://example.com/x"], ") a\\b"]]]
+  },
+  {
+    "name": "code blocks",
+    "md": "Run:\n\n```sh\np99 list --json\n\n  <script>x</script>\n```\ndone\n~~~\nunclosed **x**",
+    "tree": [["text", ["Run:"]], ["code", "p99 list --json\n\n  <script>x</script>"], ["text", ["done"]], ["code", "unclosed **x**"]]
+  },
+  {
+    "name": "numbered and nested lists",
+    "md": "3. three\n4) four\n\n- a\n  - b\n    wrapped\n\n- c\n  ```\n  x\n  ```\nafter",
+    "tree": [
+      ["ol", 3, [["text", ["three"]]], [["text", ["four"]]]],
+      ["ul",
+        [["text", ["a"]], ["ul", [["text", ["b"], ["wrapped"]]]]],
+        [["text", ["c"]], ["code", "x"]]
+      ],
+      ["text", ["after"]]
+    ]
+  },
+  {
+    "name": "tables",
+    "md": "| Feed | Rows | State |\n|:-----|-----:|:---:|\n| `a` | 10 | **ok** |\n| b \\| c | 2 |\n\nend",
+    "tree": [
+      ["table", ["", "right", "center"],
+        [["Feed"], ["Rows"], ["State"]],
+        [[["code", "a"]], ["10"], [["b", "ok"]]],
+        [["b | c"], ["2"], []]
+      ],
+      ["text", ["end"]]
+    ]
+  },
+  {
+    "name": "links",
+    "md": "[the *docs*](https://example.com/docs \"Docs\") [mail Ada](mailto:ada@example.com) [](https://example.com/e)\nhttps://example.com/x, **https://example.com/y** and [https://example.com/z]\n<https://example.com/w>",
+    "tree": [["text",[["a","https://example.com/docs","the ",["i","docs"]]," ",["a","mailto:ada@example.com","mail Ada"]," ",["a","https://example.com/e","https://example.com/e"]],[["a","https://example.com/x","https://example.com/x"],", ",["b",["a","https://example.com/y","https://example.com/y"]]," and [",["a","https://example.com/z","https://example.com/z"],"]"],[["a","https://example.com/w","https://example.com/w"]]]]
+  },
+  {
+    "name": "an https picture is a picture, any other stays as typed",
+    "md": "![a chart](https://example.com/c.png) ![](https://example.com/d.png) ![x](data:image/png;base64,AAAA)",
+    "tree": [["text",[["img","https://example.com/c.png","a chart"]," ",["img","https://example.com/d.png",""]," ![x](data:image/png;base64,AAAA)"]]]
+  },
+  {
+    "name": "only http, https and mailto link",
+    "md": "[a](javascript:alert(1)) [b](JaVaScRiPt:alert(1)) [c](data:text/html,x) [d](vbscript:x) [e](//example.com) [f](/relative) [g]( javascript:alert(1) ) [h](https://example.com/\"onmouseover=\"x)",
+    "tree": [["text", ["[a](javascript:alert(1)) [b](JaVaScRiPt:alert(1)) [c](data:text/html,x) [d](vbscript:x) [e](//example.com) [f](/relative) [g]( javascript:alert(1) ) [h](", ["a", "https://example.com/", "https://example.com/"], "\"onmouseover=\"x)"]]]
+  },
+  {
+    "name": "raw HTML tags are kept whole for the allowlist",
+    "md": "<script>alert(1)</script>\n<img src=x onerror=alert(1)>\n# <b>title</b>\n- <iframe src=\"javascript:alert(1)\"></iframe>\n\n| <svg onload=alert(1)> |\n|---|\n| &lt;a&gt; |",
+    "tree": [["text",[["html","<script>"],"alert(1)",["html","</script>"]],[["html","<img src=x onerror=alert(1)>"]]],["h",1,[["html","<b>"],"title",["html","</b>"]]],["ul",[["text",[["html","<iframe src=\"javascript:alert(1)\">"],["html","</iframe>"]]]]],["table",[""],[[["html","<svg onload=alert(1)>"]]],[["&lt;a&gt;"]]]]
+  },
+  {"name": "app links in an app's own scheme open that app, labelled by their scheme", "md": "Cut from zine://item/launch-night, see <tape+x://splice/382> and [the take](tape+x://take/7?at=12).\n[](zine://item/b_c). Shelf: shelf.app://row/1", "tree": [["text", ["Cut from ", ["a", "zine://item/launch-night", "zine · item/launch-night"], ", see ", ["a", "tape+x://splice/382", "tape+x · splice/382"], " and ", ["a", "tape+x://take/7?at=12", "the take"], "."], [["a", "zine://item/b_c", "zine · item/b_c"], ". Shelf: ", ["a", "shelf.app://row/1", "shelf.app · row/1"]]]]},
+  {"name": "refused app links stay text", "md": "javascript://x%0Aalert(1) data://x vbscript://x file:///etc/passwd blob://x JavaScript://x\n[a](javascript://x) [b](file:///x) <blob://x>\nx://short ab_zine://no-scheme-mid-word zine://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nzine:// zine://`tick`", "tree": [["text", ["javascript://x%0Aalert(1) data://x vbscript://x file:///etc/passwd blob://x JavaScript://x"], ["[a](javascript://x) [b](file:///x) <blob://x>"], ["x://short ab_zine://no-scheme-mid-word zine://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], ["zine:// zine://", ["code", "tick"]]]]}
+]

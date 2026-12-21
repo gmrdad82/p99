@@ -1,0 +1,1 @@
+CREATE TRIGGER items_touched_by_place AFTER INSERT ON board_positions WHEN NOT EXISTS (SELECT 1 FROM settings WHERE key = 'restore') BEGIN UPDATE items SET updated_at = (SELECT max(updated_at) FROM items) WHERE id = NEW.item_id AND updated_at < (SELECT max(updated_at) FROM items); END;

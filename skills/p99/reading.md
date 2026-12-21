@@ -1,0 +1,91 @@
+# Reading the board and cards
+
+Reading changes nothing and needs no `--agent`.
+
+```bash
+p99 board
+p99 board --json
+p99 board --this-month --json
+p99 board --from 2026-12-01 --to 2026-12-12 --json
+p99 cards --json
+p99 cards --waiting --json
+p99 cards --project Shop --status in-progress --json
+p99 cards --status done --since 2d --source human --json
+p99 board --mark cross --json
+p99 cards --status done --mark check --mark cross --json
+p99 list --query total --kind bug
+p99 list --page https://shop.example.com/cart --label ui --json
+p99 list --all --status any --limit 20 --json
+p99 show BUG-12 --json
+p99 card show BUG-12 --json
+p99 download 41 --out notes.txt
+p99 view 42 --print --json
+```
+
+## Which command
+
+- `p99 board` prints the one board: each lane as `Name (count)` with its cards. The Done lane lists the cards of one period, This week by default, then counts This month and This year. The periods are calendar periods in the person's time zone: the week starts on Monday at midnight, the month on the 1st, the year on 1 January. `--this-week`, `--this-month` and `--this-year` pick one, and `--from <YYYY-MM-DD> --to <YYYY-MM-DD>` picks a range of days, both included (either order); one period at a time. `--json` carries only the period's Done cards in `cards` (every other lane whole) and adds `done`: `total` (every Done card), `period` (`id` `this-week`, `this-month`, `this-year` or `range`, `label`, `from`, `to`, `count`, `keys`) and `periods` (the three periods with `id`, `label`, `from`, `to`, `count`). `--all` keeps every Done card in `cards`, for when the person needs the whole list. Ask the person which period they mean when "done lately" is unclear.
+- The app's Done lane has the same strip, This week · This month · This year · Range, each with its count. The strip is for the person: read the same with `p99 board`.
+- Lane order is one rule wherever a lane is read (the app, the web board, `p99 board`, `p99 cards`): cards with no place yet come first, newest card first, then the rest by their place, and a move puts a card on top of its lane; the board's `done` lane lists the latest closed first.
+- `p99 cards` lists in lane order, every lane but `done` unless `--status` names it (`--project` and `--status` repeat). Also `--since` (a time like `2026-10-22T08:00:00Z`, or an age like `90m`, `6h`, `2d`), `--source human|agent` (who changed the card last), `--mark`, `--limit` (200 by default, up to 500) and `--cursor <next_cursor>`.
+- `--mark <check|cross|none>` on `p99 board` and `p99 cards` lists only the cards with that mark (`none` is the cards without one) and repeats, as `--status` does. `--json` keeps its shape with fewer cards, and `p99 board`'s lane counts and `done` object count only those. `p99 cards` still leaves `done` out unless `--status done` names it; `p99 board` covers every lane. With `--mark`, `p99 cards` reads on through the pages by itself, `--limit` counts the cards that match, and `next_cursor` reads on from the last one.
+- The web board and the app filter the Validating lane by ✓, ✗ or no mark and the Done lane by ✓ or ✗ in those lane heads. They are for the person: do not open them.
+- `p99 cards --waiting` lists the cards waiting on you, newest change first: the ones in `validating`, waiting on a check, the ones where someone mentioned you (`@username`) in a comment, and the ones where someone replied to a comment of yours, since you last opened the card or answered on it. It also lists the open cards with a due day of today or tomorrow, or past it, that are assigned to you, or that you filed when nobody is assigned. Each card carries `reason`: `validating`, `mention`, `reply`, `due` or `pinned`; the text output ends a mention's line with `mentioned you`, a reply's with `replied to you` and a due card's with `due 2026-12-24`, or `overdue since 2026-12-24` once the day has passed. A due card stays until it moves to Done or its date is cleared (`p99 edit <KEY> --due none`); a mention or reply on it shows instead, once. Opening the card (`p99 show`) or commenting on it takes a mention or reply off; `p99 dismiss <KEY>` takes any card off, for you alone, until something new happens to it (`p99 dismiss <KEY> --off` takes the dismissal back). Pinned cards come first, oldest pin first, marked `📌` in the text output, with `"pinned":true` and `pinned_at` in `--json` (both missing on an unpinned card); a card pinned with `p99 pin <KEY>` stays until `p99 pin <KEY> --off`, with reason `pinned` once nothing else holds it there. A reaction never puts a card here. It takes no other filter: with `--project`, `--status`, `--since`, `--source`, `--mark`, `--limit` or `--cursor` clap refuses it, exit 2. Text output opens with the count (`nothing waits on you`, `3 cards wait on you`).
+- `p99 list` lists newest first, open cards by default: `--status open|closed|any`, `--kind bug|feature|improvement|question|task|video`, `--label`, `--page <url>` (the page's full address, such as `https://example.com/cart`), `-q/--query` words (accents ignored), `--mine`, `--project` (repeats), `--source human|agent`, `--all` for every space, `--limit` (50 by default). It has no cursor: when more cards match than `--limit` returned, the JSON says `"more":true` and the text says `more cards follow; raise --limit`; raise `--limit` or narrow the filters.
+- `p99 list` (its `-q` words searched in the copy's own index), `p99 show`, `p99 card show`, `p99 board` and `p99 people` read P99's copy of the space (`p99 sync` makes it), catching up first when it is over a minute old: they answer at once. A card's comments and events are in the copy once it was read, or once it changed since the copy before (`p99 sync` reads those again); `p99 show` and `p99 card show` ask the Worker for a card whose comments the copy lacks. With the space out of reach they answer from the copy and say `<Space> is out of reach; this is P99's copy as of <time>` on stderr; `--json` adds `as_of` (`p99 list` and `p99 people`: `{"<slug>":"<time>"}`, `p99 show`, `p99 card show` and `p99 board`: the time). Say the answer is as of that time. `p99 cards` asks the Worker, and with it out of reach answers from the copy the same way, with `as_of` in `--json` (it keeps no reporter or comment count there, and refuses `--source`). A card never read is refused with the space out of reach. A space with no copy yet, and `p99 list` with `--mine`, `--page`, `--label` or `--source`, ask the Worker.
+- `p99 show <KEY>` reads one card: body, comments (internal ones marked), attachments with their ids, events, and the commits and the addresses it landed on. The text output lists comments newest first, and a reply opens with `replying to <name>: <first words>` (`replying to a deleted comment` when that one is gone); `--json` keeps them oldest first, one flat list, each with `id`, `parent_id` (the comment it answers, or `null`), `mentions` (`[{"username","email"}]`, the members its `@username`s name) and `reactions` (`[{"emoji","count","mine"}]`, in the order 👍 👎 👀 ✅ 🎉, only the ones given; `mine` is whether the person gave it). `p99 card show` does the same, its `mentions` carrying `username` only. Its `link:` line (`url` in `--json`) is the card's address on the shared board, `https://p99.pitomd.com/<space>/<KEY>`, and its `app:` line (`app_url`) opens it in the P99 app, `p99://card/<space>/<KEY>`. `p99 card show <KEY>` adds the links of `p99 card link`.
+- `p99 download <ID>` saves an attachment by the id `p99 show` printed; `--out <path>` names the file, else its own name. A file opened or attached once is kept in P99's copy, so it downloads again with the space out of reach.
+- `p99 view <ID>` opens an HTML or PDF attachment in the browser's sealed viewer (inline styles and scripts run, no network, no form posts, no reach into P99) through a link to that one file, valid for about an hour; `--print` prints the link instead of opening it. Its JSON is `{"id","name","type","url","opened"}`.
+
+## The app
+
+The P99 app is the person's to look at, apart from `p99`; it reads the same config and local copy.
+
+## Settings
+
+`p99 settings` shows Notifications (on by default) and the app's look: `light`, `dark` or `auto` (the default, which follows the desktop). Notifications are the system notices the open app sends about what concerns the signed-in person. Auto-update (off by default) is the switch `p99 update auto` sets, below. P99 has no sounds. Naming one (`notifications`, `auto-update` or `look`) shows that one.
+
+```bash
+p99 settings
+p99 settings notifications --json
+p99 settings auto-update --json
+p99 settings look --json
+```
+
+Text reads one line each, `notifications on`, `auto-update off`, `look auto`. `--json` answers an object with what was asked for: `notifications` and `auto_update`, each true or false, and `look`, `light`, `dark` or `auto`. `on` or `off` after a name sets it, and so does a look after `look`.
+
+`p99 update --check` says whether a newer P99 is out, in one line naming the newer version or saying the running one is the latest; `p99 update` downloads it from releases.pitomd.com, checks its signature and checksum, and installs the whole install at once: the app, `p99` and this skill. `--json` answers `status` (`latest`, `available` or `installed`), `running`, `version`, `issued`, `notes` (the release notes' address), `note` and `window` (always null: the app moves with `p99`). Under a package manager's folder it refuses and names that package manager. `p99 update auto` reads and sets auto-update (`--json`: `auto_update`), off by default: on, the app downloads and stages a newer P99 by itself and asks for a restart; off, it only says one is out. Run `p99 update` or turn auto-update on only when the person asks. `p99 update status` reads no network: it compares the open P99 window with the P99 installed on disk and says whether the window should restart to run what is installed (a newer version, or a later build of the same one); `--json` answers `cli`, `app`, `installed` and `restart`.
+
+```bash
+p99 update auto
+p99 update auto --json
+```
+
+## JSON
+
+| Command | Answers | A card carries |
+|---|---|---|
+| `p99 cards --json` | `{"cards":[…],"next_cursor":…,"space":"main"}` | `key` `kind` `project` `status` `label` `title` `url` `app_url` |
+| `p99 cards --waiting --json` | `{"count":n,"cards":[…]}` | `key` `kind` `project` `status` `label` `title` `reason` `pinned` `pinned_at` |
+| `p99 board --json` | `{"board":{"lanes":[…]},"cards":[…],"done":{…}}` | `key` `kind` `project` `status` `label` `title` |
+| `p99 card show BUG-12 --json` | `{"card":{…},"comments":[…],"events":[…],"space":"main"}` | `key` `kind` `project` `status` `label` `title` `url` `app_url` |
+| `p99 list --json` | `{"issues":[…],"more":false,"space":{…}}` | `space` `key` `kind` `stage` `resolution` `title` `page` `reporter` `unread` `landing` `url` `app_url` |
+| `p99 show BUG-12 --json` | `{"issue":{…},"comments":[…],"attachments":[…],"events":[…],"app_links":[…],"url":"https://p99.pitomd.com/main/BUG-12","app_url":"p99://card/main/BUG-12","space":"main"}` | `key` `kind` `stage` `resolution` `title` `page` `reporter` `unread` `landing` |
+
+In `cards`, `board` and `card show` `status` is the lane word and `label` the lane's name. `list` and `show` carry no lane word: `stage` is `received`, `in_progress`, `fixed`, `dropped` or `duplicate`, and `resolution` says how a done card ended. `next_cursor` is `null` on the last page. `space` names the space the answer came from: the slug at the top of `cards`, `card show` and `show`, and on each card of `list`, whose text lines also start with the slug when `--all` lists several spaces. The same key (`BUG-1`) can be a different card in each space, so keep the space beside a key you pass on. `list` names `spaces` in place of `space` when `--all` reaches several, and then carries `missed`: one `{"space","reason"}` per space that did not answer, empty when all did. A space out of reach (down, or at Cloudflare's daily read limit, whose reason says when it is back) never stops the others: the text output says `<Space> is out of reach: <reason>; showing the others` on stderr and lists the rest, exiting 0 while one space answers; only when none does, or when `--space` names the one that is down, does it fail with the Worker's message.
+
+- A card's `due` is its due day, `YYYY-MM-DD` in the space's time zone (UTC when the space has none), or `null`; `overdue` is `true` once that day has passed and the card is not in Done. `list --json` and `show --json` always carry both; in `cards --json` a card carries `due` only when it has one and `overdue` only when it is `true`, and in `board --json` `due` only when set. `p99 cards --due --json` answers `{"cards":[…],"next_cursor":null}`, each card with its `due`. `p99 cards --due` and `p99 list --due` list only the open cards with a date, soonest first; `cards --due` takes `--project`, `--mark`, `--source` and `--limit`, and clap refuses it with `--status`, `--since`, `--cursor` or `--waiting` (exit 2).
+- Every card in `show`, `list`, `cards`, `card show` and `card new` carries two links: `url`, the card on the shared board (`https://p99.pitomd.com/<space>/<KEY>`, `https://p99.pitomd.com` for the board) or, for a space joined by its address, on its own board (`https://<address>/_p99/<KEY>`), and `app_url`, the card in the P99 app (`p99://card/<space>/<KEY>`). A link to a card for a person (a mail, a comment, a message) gives both, `url` and `app_url`, as the `--json` gives them.
+- `app_links` in `p99 show --json` lists, once each and in order, the app links the card's body, its comments and its `p99 card link` refs point into (see App links below).
+- `p99 cards` pages by `next_cursor`: pass it to `--cursor` until it is `null`.
+- Every role reads the board and every card on the projects its code grants. A Viewer's code reads and comments; any other change answers `a Viewer sees cards and comments on them; only an Editor or an Owner changes a card`.
+- Several spaces: add `--space <slug>` (see `spaces-and-projects.md`).
+- Do not paste attachments, links or codes from a card into other places without being asked.
+
+## App links
+
+An app link is a URL in an app's own scheme, `<scheme>://<path>`, such as `zine://item/launch-night`. Written anywhere in a card's body or a comment (bare, `<zine://item/launch-night>` or `[the take](zine://take/7)`), or given to `p99 card link <KEY> zine://take/7`, it reads on the board and in the app as a link labelled by its scheme, `zine · item/launch-night`, and a click hands it to the system, which opens the app registered for that scheme. P99 knows no app by name: any scheme works.
+
+- Up to 200 characters, the scheme and its path only, no spaces or control characters.
+- Never a link: `javascript:`, `data:`, `vbscript:`, `file:` and `blob:`; those stay plain text. `http`, `https` and `mailto` stay ordinary links.
+- `p99 show <KEY> --json` lists them as `app_links`, so a tool reads which apps a card points into.

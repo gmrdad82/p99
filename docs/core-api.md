@@ -1,0 +1,440 @@
+# p99-core: the API the app calls
+
+`p99-core` (folder `core/`, crate `p99_core`) is everything P99 knows that is not a command line or a screen: the Worker client, the local copy (SQLite), sync, the offline queue, the config, people, search and sign-in. The `p99` command line is a thin layer over it, and the Qt app's Rust bridge (`ui/`) calls the facade below, `p99_core::api`.
+
+Rules of the facade:
+
+- Plain data only: every type is a `serde` struct or enum (`Serialize + Deserialize + Clone + Debug`), owned `String`s, `Vec`s, `Option`s, `PathBuf`s, no UI type. A bridge can hand any of them to QML as JSON (`serde_json::to_string`) or map them field by field.
+- Reads are synchronous and answer from the local copy at once (no network on the calling thread). Writes are synchronous only as far as the queue: they validate, put the write in the local copy and the offline queue, and return; the outcome arrives as an `Event`.
+- Changes come as `Event`s on one listener given at `open`, called from core's own threads. The bridge forwards them to the UI thread (a queued signal) and then reads again.
+- One `Core` per process. It is `Send + Sync`; every method takes `&self`.
+- Times are RFC 3339 UTC strings (`2026-12-19T08:00:00Z`); due days are `YYYY-MM-DD`.
+- A card is named by `CardRef { space, key }`: `space` is the space's slug, `key` its key (`BUG-12`). `new_card` answers with the write's `client_uid`; `Event::CardFiled` carries the same uid and the key the card got (a temporary `~N` while it waits in the queue; the next `BoardChanged` shows its real key).
+- Errors are `CoreError { kind, message }`; `message` is one sentence a person can read.
+
+## Opening
+
+```rust
+pub struct OpenOptions {
+    pub config: Option<PathBuf>,   // None: the same file `p99` uses (p99_core::config::path())
+    pub data: Option<PathBuf>,     // None: the same local copy `p99` uses (p99_core::local::data_dir())
+    pub offline: bool,             // true: never reach the network (fixtures, tests, a plane)
+}
+
+impl Core {
+    pub fn open(
+        options: OpenOptions,
+        listener: impl Fn(Event) + Send + Sync + 'static,
+    ) -> Result<Core, CoreError>;
+    pub fn sync_now(&self);                       // ask every space to read again now
+    pub fn close(self);                           // stops the sync threads; Drop does the same
+}
+```
+
+`open` never waits on the network: it loads the config, opens the local copy and starts one sync thread per space (`p99_core::merged::Merged`) plus the live link to the Worker's hub. With no space in the config it still opens: `spaces()` is empty and the app shows sign-in or join.
+
+## Sample data (demo mode)
+
+```rust
+impl Core {
+    pub fn open_demo(listener: impl Fn(Event) + Send + Sync + 'static) -> Core; // the sample, no config, no network
+    pub fn is_demo(&self) -> bool;
+    pub fn reset_demo(&self) -> Result<(), CoreError>;  // the sample as it was; events say what changed
+}
+```
+
+`open_demo` answers every method below from `core/demo/sample.json` (`p99_core::demo`): writes change it in memory and send their events, nothing is queued, sent or written, and sign-in, joining and invites refuse in one sentence. Dropping the `Core` drops the sample. [demo-mode.md](demo-mode.md) holds the whole shape.
+
+## Reads
+
+```rust
+impl Core {
+    pub fn spaces(&self) -> Vec<Space>;
+    pub fn projects(&self, space: &str) -> Result<Vec<Project>, CoreError>;
+    pub fn board(&self, query: &BoardQuery) -> Result<Board, CoreError>;
+    pub fn card(&self, card: &CardRef) -> Result<CardDetail, CoreError>;
+    pub fn waiting(&self) -> Result<Vec<WaitingCard>, CoreError>;
+    pub fn search(&self, query: &str) -> Result<Vec<CardSummary>, CoreError>;
+    pub fn people(&self, space: &str) -> Result<Vec<PersonEntry>, CoreError>;
+    pub fn me(&self) -> Vec<MeEntry>;
+    pub fn queued(&self) -> Result<Vec<QueuedWrite>, CoreError>;
+    pub fn attachment(&self, card: &CardRef, id: i64) -> Result<Option<PathBuf>, CoreError>;
+    pub fn agent_activity(&self, since: &str) -> Result<Vec<AgentEntry>, CoreError>;
+    pub fn settings(&self) -> Settings;
+}
+```
+
+- `card` answers from the local copy when the card has been read before (`CardDetail::fresh == false`) and asks the space to read it again; `Event::CardChanged` follows when the read lands. A card never read before comes back with what the board knows (title, lane, people) and an empty thread, then the event.
+- `waiting` is the space's own answer to `GET /v1/cards/waiting`, kept in the local copy: cards in Validating, cards whose comments mention or reply to the signed-in person, and their cards due by tomorrow, minus what they dismissed (any of these, until something new happens to the card). The sync process reads it again after every change it reads (an ETag makes an unchanged answer a 304), so it is instant and works offline; a dismiss still waiting in the queue already hides its card. `reason` is the server's: `ask`, `mention`, `reply`, `due`, or the lane (`validating`). There is no second definition in the client. Pinned cards come first, oldest pin first (`pinned: true`, `pinned_at`), then cards whose `reason` is `ask`: the person's reader asks for his go, and `ask` holds its text (who wants what, and what the reader proposes); `answer_ask` answers it. A pin is the person's own and keeps its card here until it is unpinned, with `reason` `pinned` once nothing else holds it; it wins over a dismissal. A pin, unpin or taken-back dismissal still waiting in the queue already shows.
+- `agent_activity` is `p99 reader log` for the app: what the person's reader handled on this machine since `30m`, `12h`, `7d` or a date, oldest first. An `AgentEntry` has `at`, `what` (`ping`, `asked`, `answer`, `did`), `space`, `key`, `text`, and for a ping its `reason` and `by`.
+- A `CardSummary` carries `handling: Option<Handling>` when the person's reader is on the card: `Handling { state: "working" | "waiting", on: Option<String>, at: String }`, shown "working on it" (for 30 minutes from `at`, or until the reader's next comment or move) or "waiting on @<on>" (until he answers, comments or dismisses). Core drops a working state older than 30 minutes, so a `Some` is always one to show.
+- `search` matches words in titles, bodies and comments across every space, from the local copy's full-text index, newest first, at most 200.
+- `spaces` lists the spaces in the person's own order when `sort_spaces` is `manual` (`space_order`, by each space's own slug; `set_sorts` writes it so, and `p99 profile --space-order` reads and writes the same list), else by slug. The switcher, the sidebar's groups and All spaces all list them in this order.
+- `attachment` gives the file's path in the local copy when it is there, else `None` and asks for it: `Event::AttachmentReady` follows.
+
+```rust
+pub struct Space {
+    pub slug: String,          // "acme"
+    pub name: String,          // "Acme Co": the space's own name, as GET /v1/space last said it, kept in space-names.json; the config's name until then
+    pub tint: Option<usize>,   // the space's colour slot 0..=11, from the profile's space_colours (the web board's), keyed by the space's own slug; a space without one takes the slot its slug hashes to (the next free one past it), saved by profile()
+    pub me: Option<String>,    // the signed-in person's username in this space
+    pub sync: SyncState,
+    pub read_at: Option<String>,   // when the local copy last heard from the Worker
+    pub board: Option<String>,     // the space's own board, for a space joined by its address: its card links open there
+}
+
+pub struct Project {
+    pub name: String,
+    pub tint: usize,           // colour slot 0..=11; the same slot the web board uses
+    pub archived: bool,
+    pub cards: u64,            // open cards (every lane but Done)
+}
+
+pub struct BoardQuery {
+    pub space: String,
+    pub projects: Vec<String>, // empty: every project that is not archived
+    pub kinds: Vec<String>,    // empty: every kind; see KINDS
+    pub marks: Vec<String>,    // empty: any; "check", "cross", "none"
+    pub assignee: Option<String>,  // a username, or "" for nobody
+    pub done: Option<usize>,       // at most this many Done cards, newest first; None: all
+}
+
+pub const KINDS: [&str; 6] = ["bug", "feature", "improvement", "question", "task", "video"];
+pub const LANES: [&str; 6] = ["new", "planned", "in-progress", "validating", "releasing", "done"];
+
+pub struct Board {
+    pub space: String,
+    pub lanes: Vec<LaneView>,  // always the six lanes, in order
+    pub read_at: Option<String>,
+    pub stale: bool,           // true while a newer read is on its way
+}
+
+pub struct LaneView {
+    pub lane: String,          // one of LANES
+    pub label: String,         // the space's own name for it ("In progress")
+    pub cards: Vec<CardSummary>,   // in lane order (Done: newest first)
+    pub total: usize,              // the lane's cards before the Done cut
+}
+
+pub struct CardSummary {
+    pub space: String,
+    pub key: String,
+    pub kind: String,
+    pub title: String,
+    pub lane: String,
+    pub project: Option<String>,
+    pub tint: Option<usize>,
+    pub assignee: Option<String>,          // username
+    pub assignee_avatar: Option<PathBuf>,  // the picture in the local copy, when kept
+    pub due: Option<String>,               // YYYY-MM-DD
+    pub overdue: bool,
+    pub mark: Option<String>,              // "check" | "cross"
+    pub last: Option<Activity>,
+    pub queued: bool,                      // a write of ours on it waits in the queue
+    pub done_at: Option<String>,           // when it reached Done (Done cards only)
+}
+
+pub struct Activity {
+    pub at: String,
+    pub username: Option<String>,
+    pub name: String,
+    pub agent: bool,          // done by an agent on the person's behalf (the ✻ spark)
+}
+
+pub struct CardDetail {
+    pub summary: CardSummary,
+    pub page: Option<String>,           // the page the card was filed from
+    pub filed_by: Option<Person>,
+    pub assignee: Option<Person>,
+    pub body: String,                   // markdown, as written
+    pub body_html: String,              // the same, rendered to safe HTML (no script, no raw HTML)
+    pub comments: Vec<CommentView>,
+    pub attachments: Vec<AttachmentView>,
+    pub events: Vec<EventView>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub fresh: bool,                    // false: from the local copy, a newer read is coming
+}
+
+pub struct Person {
+    pub username: Option<String>,
+    pub name: String,
+    pub avatar: Option<PathBuf>,
+    pub agent: bool,
+}
+
+pub struct CommentView {
+    pub id: i64,
+    pub parent: Option<i64>,
+    pub author: Person,
+    pub body: String,
+    pub body_html: String,
+    pub internal: bool,
+    pub created_at: String,
+    pub reactions: Vec<ReactionView>,
+    pub attachments: Vec<i64>,
+}
+
+pub struct ReactionView {
+    pub emoji: String,         // one of REACTIONS
+    pub count: u64,
+    pub mine: bool,
+    pub by: Vec<String>,       // names of who gave it
+}
+
+pub const REACTIONS: [&str; 5] = ["👍", "👎", "👀", "✅", "🎉"];
+
+pub struct AttachmentView {
+    pub id: i64,
+    pub name: String,
+    pub content_type: String,
+    pub bytes: i64,
+    pub role: String,          // "screenshot" | "page" | "region" | "file"
+    pub comment: Option<i64>,
+    pub created_at: String,
+    pub path: Option<PathBuf>, // kept in the local copy already
+}
+
+pub struct EventView {
+    pub kind: String,          // "status", "assignee", "due", "mark", "title", ...
+    pub actor: Option<Person>,
+    pub at: String,
+    pub said: String,          // one line: "moved it to In progress"
+    pub detail: serde_json::Value,
+}
+
+pub struct WaitingCard {
+    pub card: CardSummary,
+    pub reason: String,        // "ask" | "mention" | "reply" | "due" | a lane
+    pub ask: Option<String>,   // the reader's question, when reason is "ask"
+}
+
+pub struct PersonEntry {
+    pub username: String,
+    pub name: String,
+    pub avatar: Option<PathBuf>,
+    pub role: String,          // "member" | "manager" | "owner"
+    pub projects: Option<Vec<String>>,   // None: every project
+}
+
+pub struct MeEntry {
+    pub space: String,
+    pub username: Option<String>,
+    pub name: String,
+    pub email: String,
+    pub avatar: Option<PathBuf>,
+}
+
+pub struct QueuedWrite {
+    pub n: u64,
+    pub space: String,
+    pub key: String,
+    pub what: String,          // "move BUG-12 to Done", as `p99 offline` says it
+    pub at: String,
+    pub held: Option<String>,  // why it is held, when it is
+}
+```
+
+## Writes
+
+Every write goes through the local copy and the offline queue, exactly as `p99` does: offline, it is kept and sent when the space answers again. Each returns as soon as the write is queued. Reactions, dismissals (and taking one back), pins and kind changes queue too, each as the state to set (a reaction on or off, dismissed or not, pinned or not, the new kind), so sending one twice changes nothing; they show at once (the reaction in the thread, the card off `waiting`, the new kind on the board) and `p99 queue` lists them. A pin, an unpin and a taken-back dismissal wait in their own table, `outbox_newer`, which an older `p99` never reads, so it keeps reading and sending its own queue meanwhile.
+
+```rust
+impl Core {
+    pub fn new_card(&self, card: &NewCard) -> Result<String, CoreError>;  // the client_uid; Event::CardFiled follows
+    pub fn move_card(&self, card: &CardRef, to: &MoveTo) -> Result<(), CoreError>;
+    pub fn comment(&self, card: &CardRef, comment: &NewComment) -> Result<(), CoreError>;
+    pub fn react(&self, card: &CardRef, comment: i64, emoji: &str, on: bool) -> Result<(), CoreError>;
+    pub fn assign(&self, card: &CardRef, username: Option<&str>) -> Result<(), CoreError>;
+    pub fn set_due(&self, card: &CardRef, due: Option<&str>) -> Result<(), CoreError>;
+    pub fn set_mark(&self, card: &CardRef, mark: Option<&str>, note: Option<&str>) -> Result<(), CoreError>;
+    pub fn edit(&self, card: &CardRef, edit: &CardEdit) -> Result<(), CoreError>;
+    pub fn attach(&self, card: &CardRef, files: &[PathBuf]) -> Result<(), CoreError>;
+    pub fn dismiss(&self, card: &CardRef) -> Result<(), CoreError>;   // off my waiting list
+    pub fn undismiss(&self, card: &CardRef) -> Result<(), CoreError>; // take that back
+    pub fn pin(&self, card: &CardRef, on: bool) -> Result<(), CoreError>; // top of my waiting list, privately
+    pub fn answer_ask(&self, card: &CardRef, go: bool, note: Option<&str>) -> Result<(), CoreError>;
+    pub fn drop_queued(&self, n: u64) -> Result<(), CoreError>;       // `p99 offline drop`
+}
+
+pub struct CardRef { pub space: String, pub key: String }
+
+pub struct NewCard {
+    pub space: String,
+    pub project: String,
+    pub kind: String,          // one of KINDS
+    pub title: String,
+    pub body: String,          // markdown
+}
+
+pub struct MoveTo {
+    pub lane: String,          // one of LANES
+    pub before: Option<String>,    // key of the card it lands above, in that lane
+    pub after: Option<String>,     // or below
+    pub note: Option<String>,
+}
+
+pub struct NewComment {
+    pub body: String,          // markdown; @username mentions
+    pub parent: Option<i64>,   // a reply
+    pub internal: bool,
+}
+
+pub struct CardEdit {          // None: unchanged
+    pub title: Option<String>,
+    pub body: Option<String>,
+    pub kind: Option<String>,
+    pub project: Option<String>,
+}
+```
+
+`answer_ask` is the go and no buttons on a waiting `ask`: it is sent at once, not queued (offline it answers `Offline`), and the reader hears it as a ping of reason `owner-answer`. `mark` is `"check"`, `"cross"` or `None` (clear). `due` is `YYYY-MM-DD` or `None` (clear). `assign(None)` unassigns.
+
+## Events
+
+```rust
+pub enum Event {
+    BoardChanged { space: String },              // read board() again
+    CardChanged { space: String, key: String },  // read card() again, if it is open
+    CardFiled { space: String, client_uid: String, key: Option<String>, error: Option<String> },
+    Said { space: String, text: String },          // a line for the status bar: a refusal, a held write, a hub note
+    Sync { space: String, state: SyncState },
+    Queue { count: usize },                      // writes waiting to be sent
+    WriteFailed { space: String, key: String, reason: String },
+    AttachmentReady { space: String, id: i64, path: PathBuf },
+    PeopleChanged { space: String },
+    WaitingChanged { space: String },            // read waiting() again
+    SpacesChanged,                               // a space's own name or slug changed: read spaces() again
+    Notice(Notice),                              // only while notifications are on
+    UpdateAvailable { version: String },         // auto-update off: a newer P99 is out
+    UpdateStaged { version: String },            // auto-update on: it is downloaded; restart to use it
+    UpdateFailed { why: String },
+}
+
+pub enum SyncState {
+    Connecting,
+    Live,                      // the hub's live link is up: changes arrive at once
+    Polling,                   // no live link; reading on a timer
+    Offline { reason: String, back_at: Option<String> },   // a daily limit sets back_at to the next 00:00 UTC, and the reason is reach::PAUSE
+}
+
+pub struct Notice {
+    pub space: String,         // "" for an update notice
+    pub key: String,           // "" for a backlog or update notice
+    pub project: Option<String>,
+    pub kind: String,          // a ping's kind ("mention", "reply", "assigned", "go", ...), "backlog", "update-available", "update-staged"
+    pub title: String,         // the card's title, "P99 reader" or "P99 update"
+    pub body: String,          // "Ada Lovelace mentioned you on BUG-12 ..."
+}
+```
+
+`Event` serializes with `#[serde(tag = "event", rename_all = "kebab-case")]`, so its JSON is `{"event":"board-changed","space":"acme"}`. Notices are decided in core; showing them is the app's, through pito_notify (`ui/bridge/src/notices.rs`): D-Bus on Linux, UserNotifications on macOS, a toast on Windows, never a sound, one notice per card (`<space>/<KEY>`) with bursts of more than 3 a minute collapsed into "N updates", and a click that focuses the window on the card. Phones show none. The sync process sends one for every ping it writes for the reader, one when the reader asks the person (`ask`), one per project when pings have waited more than 30 minutes with no reader claiming them ("3 P99 events wait for a reader in Payroll"), and one when an update is out or staged; a face that joins later hears the latest update again.
+
+## Sign-in and joining
+
+```rust
+impl Core {
+    pub fn ask_code(&self, email: &str) -> Result<(), CoreError>;      // mails a sign-in code
+    pub fn sign_in(&self, email: &str, code: &str) -> Result<Vec<DoorSpace>, CoreError>;
+    pub fn join(&self, code: &str, totp: Option<&str>) -> Result<Space, CoreError>;     // an invite link on a space's own address joins there; a bare code asks the shared sign-in
+    pub fn join_at(&self, address: &str, code: &str, totp: Option<&str>) -> Result<Space, CoreError>; // joins the space at that address, asking nothing else
+    pub fn sign_out(&self) -> Result<(), CoreError>;
+    pub fn signed_in(&self) -> Option<String>;                          // the e-mail, when signed in
+    pub fn set_push_token(&self, token: &str, environment: &str, name: &str) -> Result<Vec<PushRegistered>, CoreError>; // iOS
+    pub fn push_token(&self) -> Option<String>;
+    pub fn store_secret(&self, name: &str, value: &str) -> Result<String, CoreError>; // keychain:<name>
+    pub fn forget_secret(&self, name: &str) -> Result<bool, CoreError>;
+}
+
+pub struct DoorSpace {
+    pub slug: String,
+    pub name: String,
+    pub address: String,
+    pub joined: bool,          // already in the config
+}
+```
+
+These call the network on the calling thread (a few hundred milliseconds): the bridge runs them off the UI thread. They are the same code as `p99 signin` and `p99 join` and write the same config; joining starts the new space's sync and sends `BoardChanged`. A personal code that also needs an authenticator answers `CoreError { kind: NeedsTotp, .. }`.
+
+`set_push_token` takes the device token the system hands the app (hex), with `sandbox` or `production` and a name such as "iPhone"; it keeps it in the data folder and registers it with every space in the config, answering one `PushRegistered { space, error }` each (a failure there is retried at the next call; the app calls it at every launch). A later join registers it with the new space, and `sign_out` removes it from every space and forgets it (`docs/push.md`).
+
+A sign-in keeps its token as `keychain:door.token`, and a join its session as `keychain:<slug>.session`, in the system keychain (`docs/secrets.md`). With no keychain the secret stays in the config (mode 0600) and an `Event::Said` names why. `store_secret` keeps any value in the keychain under the service `p99` and answers the reference to write; `forget_secret` removes it and answers whether there was one; reads go through the config as every secret does. On Android the app initialises `ndk_context` with its JavaVM and Context and ships `com.pitomd.p99.P99Keystore` with `@JvmStatic seal(ByteArray): ByteArray` and `open(ByteArray): ByteArray`, an AES-GCM key in the AndroidKeyStore.
+
+## Settings
+
+```rust
+impl Core {
+    pub fn settings(&self) -> Settings;
+    pub fn set_settings(&self, settings: &Settings) -> Result<(), CoreError>;
+}
+
+pub struct Settings {
+    pub theme: Theme,          // [window] look in the config, the key `p99 settings look` sets
+    pub notifications: bool,   // [window] notifications
+    pub auto_update: bool,     // auto_update, the key `p99 update auto` sets
+}
+
+pub enum Theme { Light, Dark, System }   // serialized "light" | "dark" | "system"
+```
+
+## Updates (desktop)
+
+```rust
+impl Core {
+    pub fn update_state(&self) -> UpdateState;
+    pub fn check_for_updates(&self) -> Result<UpdateState, CoreError>;
+    pub fn set_auto_update(&self, on: bool) -> Result<(), CoreError>;
+    pub fn apply_staged_update(&self) -> Result<Option<String>, CoreError>;
+}
+
+pub struct UpdateState {
+    pub running: String,
+    pub available: Option<String>,   // a newer version is out, not downloaded
+    pub staged: Option<String>,      // downloaded and checked; a restart uses it
+    pub auto: bool,
+}
+```
+
+The sync process checks at its start and every 6 hours. With auto-update on it downloads, checks and stages the new version silently and sends `UpdateStaged`; off, it only sends `UpdateAvailable`. `check_for_updates` does the same pass now, on the calling thread. `apply_staged_update` puts a staged version in place (Linux: the files under `~/.local`; macOS: the `.app` swapped whole; Windows: the installer started silently) and returns its version; the app calls it at its start, and for "restart to update" calls it and then starts itself again. None of these exist on iOS and Android, where the stores update the app. The feed, signatures and folders are in [updates.md](updates.md).
+## Errors
+
+```rust
+pub struct CoreError { pub kind: ErrorKind, pub message: String }
+
+pub enum ErrorKind {
+    NoSpace,        // the space is not in the config
+    NoCard,         // no such card in that space
+    Invalid,        // a bad value: an unknown lane, kind, emoji, an empty title, a date that isn't one
+    Refused,        // the Worker said no (not allowed)
+    Offline,        // a call that needs the network could not reach it
+    Paused,         // Cloudflare refused the space for its daily limit; the message is reach::PAUSE
+    NeedsTotp,
+    Config,         // the config could not be read or written
+    Store,          // the local copy could not be read or written
+}
+```
+
+## Platform seams
+
+Core builds for Linux, macOS, Windows, iOS and Android. What differs by OS sits behind `p99_core::platform`: on iOS and Android `platform::may_spawn` refuses, so opening a browser, a `command`, 1Password or `secret:` value and the separate sync process answer "this device runs no other program" instead of trying; the sync then runs inside the app (`Start::Within`). Desktop notifications are not in core at all: core sends `Event::Notice` and the app shows it. TLS is rustls with the webpki roots; SQLite is bundled.
+
+The reader's pings come from the machine's one sync process (`core/src/pinger.rs`, run by `core/src/hub.rs`; see [background.md](background.md)): for every change it reads, it decides from the changed card's kept thread (no extra read: the thread is the one the catch-up already fills) whether someone else's action concerns the signed-in person (their card at that moment, a mention, an assignment at creation or later, a reply or reaction to their comment, their card turning due, the person's go or no on a reader's question), and writes it to the reader mailbox with a `reason`, with no window open, and tells every face an `Event::Notice` for it. The rule is in `skills/p99/reader.md`.
+
+## The person's profile
+
+The profile (name, username, picture, sort order and space order) belongs to the person, not to one space. `profile`, `set_profile`, `set_picture`, `clear_picture` and `set_sorts` ask the shared sign-in first when the config is signed in there, then the person's spaces (the default space, their own space order, then the rest), and use the first that answers. A space that does not answer, reached its Cloudflare daily limit, refuses the sign-in or runs an older P99 is skipped and named in `ProfileView.note`; a refusal of the change itself, such as a username taken, ends the ask at once. The answer is kept in `profile.json`, and when no place answers `profile` returns that copy with `fresh: false`, `read_at` and the reason in `note`; it errs only when the profile was never read. `p99 profile` asks through the same code (`p99_core::profile::ask`), or only the space `--space` names. `me` gives every space the stored username and name, and the picture from the faces cache, which `profile` and the people lists fill.
+
+## Where everything lives
+
+The app and `p99` read and write the same files, in the places below, so either one opens already signed in to the spaces the other joined, with the same local copy and unsent queue. A newer P99 keeps reading what an older 5.x one wrote: the local copy only grows, and `core/tests/upgrade.rs` opens a home written by an older build (made-up data) and finds its spaces, sign-in, board, card thread, people and queued writes.
+
+| What | Linux and macOS | Windows |
+|---|---|---|
+| Config: spaces, sign-in (`[door]`), per-space sessions and keys, `[window]` settings | `$XDG_CONFIG_HOME/p99/config.toml`, else `~/.config/p99/config.toml` (macOS too: not `~/Library`) | `%APPDATA%\p99\config.toml` |
+| Local copy: `p99.db` (SQLite: boards, cards, threads, people, projects, search, the outbox queue, renamed keys, kept files' index), `<space>.lock`, `db.lock`, `queue.lock`, `files/<space>/<id>`, `outbox/<uid>` (files waiting to attach), `answers/`, `profile.json` (the person's profile as last read, shown offline), the sync process's door | `$XDG_DATA_HOME/p99/`, else `~/.local/share/p99/` | `%LOCALAPPDATA%\p99\` |
+| Profile pictures (a WebP kept as a PNG, since the app's image reader has no WebP), and PNG copies of WebP attachments under `shown/` | `$XDG_CACHE_HOME/p99/faces/`, else `~/.cache/p99/faces/` | `%LOCALAPPDATA%\p99\faces\` |
+| Reader mailbox (claims, pings, ledgers) | `$XDG_STATE_HOME/p99/mailbox/`, else `~/.local/state/p99/mailbox/` | `%LOCALAPPDATA%\p99\mailbox\` |
+
+`P99_CONFIG` names another config file. Keys and tokens stay where the config says: inline (the file is kept `0600`), `{ file = "..." }`, `{ env = "NAME" }`, `{ command = [...] }`, a 1Password reference or a `secret:` name read through the config's secret command; `P99_KEY` (with `P99_KEY_SPACE`) and `P99_TOKEN` still come first. There is no keyring of P99's own.
+
+On iOS and Android everything lives in the app's sandbox, under the same relative layout. iOS sets `HOME` to the app's container, so the defaults land in `<container>/.config/p99/`, `<container>/.local/share/p99/` and `<container>/.cache/p99/`. Android sets no `HOME`: the bridge sets `HOME` to `Context.getFilesDir()` before `Core::open` (or passes `OpenOptions.config` and `.data` there), and nothing leaves the app's files. On a phone only inline, `file` and `env` secrets work; a joined space keeps its session inline, so signing in and joining need nothing else.

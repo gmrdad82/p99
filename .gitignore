@@ -1,0 +1,8 @@
+tmp/
+target/
+dist/
+node_modules/
+.wrangler/
+/.claude/*
+!/.claude/skills/
+*.profraw

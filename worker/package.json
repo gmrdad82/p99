@@ -1,0 +1,18 @@
+{
+  "name": "p99-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "P99's Cloudflare Worker: items, comments, attachments, codes and build landings in one D1 database and one R2 bucket.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "test": "node --test test/*.test.mjs && node test/reads.mjs",
+    "coverage": "node test/coverage.mjs",
+    "test:unit": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "wrangler": "4.145.0"
+  }
+}

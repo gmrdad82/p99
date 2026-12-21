@@ -1,0 +1,147 @@
+---
+title: Set up a space
+description: Run p99 setup to put a P99 space on your own Cloudflare account, what it needs and creates, and how to update, back up and remove it.
+sidebar:
+  order: 1
+---
+
+A space is one P99 installation on one Cloudflare account: a Worker, a D1 database, an R2 bucket and a Durable Object. `p99 setup` makes it, step by step. Every step checks what exists before it creates anything, and the config is saved after each step, so it is safe to run again: it picks up where it stopped.
+
+## What you need
+
+- A Cloudflare account. The free plan is enough: a space reads D1 in proportion to what it returns ([d1-reads.md](../d1-reads.md)), and its Durable Object is SQLite-backed, which the Workers free plan includes.
+- `p99` on your machine ([install.md](../install.md)).
+- An API token for the account. Create it in the dashboard under **My Profile › API Tokens › Create Token › Custom token** (or **Manage Account › Account API Tokens** for a token the account owns), limited to that account, with these permissions:
+
+| Permission | Why P99 needs it |
+| --- | --- |
+| Account › Workers Scripts: Edit | upload the P99 Worker with its Durable Object, set its secrets and its cron schedule |
+| Account › D1: Edit | create the D1 database and apply its migrations |
+| Account › Workers R2 Storage: Edit | create the R2 bucket that keeps attachments and backups |
+| Zone › Workers Routes: Edit | only for a custom address: add the route `<host>/_p99/*` on its zone |
+| Zone › Zone: Read | only for a custom address: find the zone the hostname belongs to |
+
+Setup prints this list when it asks for the token and checks the token against Cloudflare before it creates anything; a missing permission is named, and setup waits for you to edit the token and paste it again. The two zone permissions are checked only on the zones of the hostnames you give, and P99 never calls the API on any other zone.
+
+## Run it
+
+```sh
+p99 setup
+```
+
+1. **You.** The space's slug (`main` for the first), your name as P99 shows it, and your e-mail, which becomes the space's first Owner. The CLI and the app act as you.
+2. **The Cloudflare token.** Pasted without echo, or where it comes from: a file, an environment variable or a command ([where the secrets go](#where-the-secrets-go)). When the token reaches several accounts, setup asks which one.
+3. **The D1 database** `p99`: cards, comments, events, people and codes.
+4. **The schema.** The migrations are applied in order and recorded in `d1_migrations`.
+5. **The R2 bucket** `p99`: attachments and the daily backups.
+6. **The key.** 32 random bytes the CLI and the app sign every request with, or a key you already keep (`--key-from`). The Worker holds the same key as its secret `KEY_P99`.
+7. **Mail (optional).** P99 sends no mail by default. Answer yes to give a Resend API key and a sender such as `P99 <p99@example.com>`, whose domain Resend has verified; P99 then mails invites, and mails people about the cards they follow when they turn Email me on. The key goes to the Worker as its secret `RESEND_API_KEY`. `p99 email` changes it later ([mail later](#mail-later)).
+8. **The Worker** `p99`, with its bindings (`DB`, `BUCKET`, `RATE`, `VERSION`, `BUNDLE`, `SPACE`, `SPACE_NAME`, `DOOR`, `HANDLE` and `HUB`, the P99Hub Durable Object that carries live updates), its secrets (`KEY_P99`, `MANAGERS`, and `CODE_PEPPER`, which keys the stored hashes of codes and sessions) and its cron schedule. Daily backups are on from here: one a day into the space's own R2, keeping the last 7. Setup picks a rate-limiting namespace no other Worker of the account uses.
+9. **Custom addresses (optional).** Hostnames on the account's zones where the space should answer, comma separated: each gets the route `<host>/_p99/*`, and a Custom Domain or Worker already on the hostname is named and left as it is. Leave it blank to use the Worker's workers.dev address: setup turns it on (and, when the account has no workers.dev name yet, names it `<slug>-p99`) and keeps the address in the config as the space's `url`.
+10. **Your sign-in.** You get a personal code for the whole space with an authenticator. Setup prints neither: it keeps them where it keeps the key and says where in one line. A run that finds an active code for your e-mail leaves it as it is.
+
+It ends with a summary: the account, the Worker and its version, the database, the bucket, backups, where the key is kept, mail, any custom address and the config file, then the next command, `p99 invite`.
+
+## Your first sign-in
+
+The app and `p99` on this machine read the same config, so the space is there at once: open the P99 app, or run `p99 board`. `p99 app` prints the address of the space's web board; sign in there with your e-mail and the 6-digit number from your authenticator. Your code and the `otpauth://` link of your authenticator are in the config (mode 0600) or in your keychain; add that link to an authenticator app.
+
+## Invite people
+
+```sh
+p99 invite --space --totp --name "Grace Hopper" --email grace@example.com
+p99 invite --project Checkout --totp --name "Ada Lovelace" --email ada@example.com --role viewer
+```
+
+`--space` grants the whole space and `--project` some of its projects; `--role` is `owner`, `editor` (the default) or `viewer`. `--totp` gives the code an authenticator, which signing in on the space's own web board needs. With mail on, the person gets their code by mail; otherwise `p99 invite` prints it once, for you to hand over. `p99 invites` lists the codes, and `p99 revoke` ends one ([invite.md](invite.md)).
+
+## How you and the people you invite get in
+
+Nothing here needs the shared sign-in or anything of the author's: the space runs on your Cloudflare account, and the app and `p99` talk to it directly.
+
+- You, the owner, reach the space through your config.
+- An invited person joins by the space's address. With mail on, the invite mail gives their P99 code and the space's address, to type into the P99 app's Join a space (Space address and P99 code). With mail off, `p99 invite` prints a link on the space's own address that carries both (`board: https://<your space>/#p99=<code>`): pasted into Join a space, or given to `p99 join --code <link>`, it joins. On the command line, `p99 join --url <address> --code <code>` takes them apart; `p99 app` prints the address. A code made with `--totp` also asks for the authenticator's 6 digits.
+- In the browser, the person signs in on the space's own web board with their e-mail and the 6 digits of their authenticator, so invite people who use the web board with `--totp`.
+- The person's name and picture come from the space, and card links in mail, `--json` (`url`) and the app's Copy link open on the space's own board.
+
+## The shared sign-in
+
+The app and `p99` also know a shared sign-in, by default `https://p99.pitomd.com`, run by the author of P99. It signs a person in by e-mail, lists the spaces linked to it that they belong to, and serves a shared board for those spaces. It knows only the spaces linked to its profile store, and linking a space to it takes a Cloudflare token of the account that runs it, so a space you set up yourself is not linked to it and never needs it. A space joined by its address is never asked about there: the app and `p99` talk only to that space. A person can use both at once: spaces from the shared sign-in and spaces joined by address sit side by side, in one space list, one order, one set of colours, All spaces and one Waiting list.
+
+To run your own shared sign-in, deploy a space with `P99_PROFILES=<profiles host>` and `P99_DOOR_HOST=<sign-in host>` (both hostnames on the account's zones): the deploy puts the profile store, a small Worker `p99-profiles` with its own D1 and R2, on your account and links the space to it ([deploy.md](deploy.md#one-profile-for-every-space)). Everyone who uses the space then sets `address = "https://<sign-in host>"` under `[door]` in their config, or `P99_DOOR`. `none` there turns the shared sign-in off; joining by address works either way. The app on iPhone, iPad and Android has no setting for this address and uses the default only for signing in by e-mail.
+
+When the shared sign-in can't be reached, signing in by e-mail fails with a message; joining by address and every space already joined keep working, since the app and `p99` talk to each space's Worker directly. What the shared sign-in stores is in [privacy.md](../privacy.md).
+
+## Where the secrets go
+
+For the Cloudflare token, the P99 key and the Resend key, setup asks where each comes from:
+
+1. **Paste it** (for the key, make a new one). It is kept in the system keychain or in `~/.config/p99/config.toml` with mode 0600 (`--store keychain` or `--store config`), and P99 refuses a config file anyone else can read. The Resend key goes to the Worker and nowhere else.
+2. **A file only you can read.**
+3. **An environment variable.**
+4. **A command that prints it**, such as `pass show p99/token`. P99 runs it with no shell and gives it 20 seconds.
+
+The config then holds the source, never the value:
+
+```toml
+[spaces.main]
+token = { command = ["pass", "show", "p99/token"] }
+key = { file = "~/.config/p99/key" }
+```
+
+[secrets.md](../secrets.md) and [config.md](../config.md) cover every form.
+
+## Without questions
+
+Every question has a flag, and `--yes` takes the default for the rest. Pass the token in the environment (`P99_TOKEN`) or on standard input (`--token-stdin`), never as a flag value, so it stays out of the shell history:
+
+```sh
+export P99_TOKEN=…
+p99 setup --yes --name "Ada Lovelace" --email ada@example.com \
+  --account-id 0123456789abcdef0123456789abcdef --no-mail
+```
+
+`--host <hostname>` adds a custom address and repeats. `--token`, `--resend-key` and `--key-from` also take a source: `env:NAME`, `file:PATH` or `command:WORDS`. `--json` prints the summary as one JSON document and the step lines on standard error.
+
+## Mail later
+
+```sh
+p99 email set --provider resend --key-ref env:RESEND_API_KEY --from "P99 <p99@example.com>"
+p99 email show
+p99 email off
+```
+
+`p99 email set` checks with Resend that the sender's domain is verified, puts the key in the Worker and the sender in the database; the key never touches a file. Each person has an Email me switch per space, off until they turn it on (`p99 email me on`, or Settings in the app and on the web board); with it on, P99 sends a digest of what happened on their cards.
+
+## Updates
+
+After `p99 update` installs a newer P99, carry its Worker to each space:
+
+```sh
+p99 migrate --plan --space main
+p99 deploy --space main
+```
+
+`p99 migrate --plan` changes nothing: it prints what this version's data-changing migrations would do to the space and ends with a hash. A deploy that carries such a migration needs that hash, `p99 deploy --accept-plan <hash>`. A deploy uploads the Worker, applies the migrations and checks that the space answers the new version ([deploy.md](deploy.md)).
+
+## Backups and export
+
+```sh
+p99 backups
+p99 restore --date 2026-12-20
+p99 export --to ./main-dump
+```
+
+The Worker keeps one backup a day in the space's R2, the last 7. `p99 backups` lists them, and `p99 restore --date` puts the space back as one of them holds it, after you type the space's slug back (`--yes` for scripts; there is no undo). `p99 export --to` dumps every D1 table as SQL and every R2 file into a folder of yours, read-only; run again, it fetches only what changed.
+
+## More than one space
+
+`p99 setup --slug <slug>` adds another space, on the same or another Cloudflare account, beside the first. Every command then takes `--space <slug>`.
+
+## Removing a space
+
+P99 has no command that deletes a space. Export it first if you want to keep it, then delete the Worker `p99`, the D1 database `p99` and the R2 bucket `p99` (empty it first) in the Cloudflare dashboard, and remove its `[spaces.<slug>]` table from the config. The next `p99 sync` drops its local copy.
+
+## Next
+
+- [Invite people](invite.md): personal codes, roles and authenticators.

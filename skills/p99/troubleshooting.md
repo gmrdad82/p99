@@ -1,0 +1,29 @@
+# Troubleshooting
+
+A refusal is one line on standard error, `p99: <why>`, with exit code 1; P99 says what it needs. Exit code 2 means the command line did not parse: read clap's usage line and `p99 <command> --help`.
+
+| You see | Do |
+|---------|----|
+| `several spaces; name one with --space` | add `--space <slug>`; `p99 spaces` lists them |
+| `no space is called nope` | the slug is wrong: `p99 spaces` |
+| `space <slug>: its name is N characters; keep it to 64` | `p99 setup` and `p99 deploy` refuse a space name over 64 characters: ask the person for a shorter `name` under `[spaces.<slug>]`, then run it again |
+| `this Worker has no cards yet; run p99 deploy` | the space's Worker is older than this `p99`: tell the person to run `p99 deploy`; do not deploy |
+| `only an Owner may do this` | the code is an Editor's or a Viewer's: people, projects, lanes and deleting a card need an Owner; do not work around it |
+| `a Viewer sees cards and comments on them; only an Editor or an Owner changes a card` | the code is a Viewer's: it reads and comments, nothing else; an Owner changes the role with `p99 invites set <ID> --role editor`; do not work around it |
+| `P99_KEY is set but empty; unset it or give the key` | unset it for that command, or pass the real key through the person's secret wrapper |
+| `<KEY> moved to <lane> meanwhile; run it again to move it from there` | another session moved it first: `p99 show <KEY> --json`, then decide again |
+| `say what the code grants: --space for the whole space, or --project <name> (repeat it)` | `p99 invite` needs `--project` or `--space` |
+| `deleting BUG-12 needs --yes when no one is at a terminal to type the key back` | stop: `p99 delete` is the person's call; never add `--yes` yourself |
+| `restoring main needs --yes when no one is at a terminal to type the space back` | stop: `p99 restore` is the person's call; never add `--yes` yourself |
+| `only an Owner of the whole space sees the backups` | the code is not an Owner's of the whole space: tell the person; do not work around it |
+| a password-manager prompt | the key is not in the call: stop and tell the person |
+| an empty list | wrong space, project or status: `p99 cards` hides `done` (`--status done`), `p99 list` shows only open cards (`--status any`), `p99 spaces` |
+| a write shows without the spark ✻ | add `--agent` or `export P99_AGENT=1` |
+| a command is unknown | the installed `p99` is older than this skill: `p99 --version`; tell the person to run `p99 update` |
+| `p99 skill status` says it does not match | `p99 skill install` writes the skill of the installed `p99` to both agent homes; the P99 app's installer does it too |
+| `queued, not sent yet: …` | the space did not answer, or answered 5xx, and the write waits: do not repeat it; `p99 sync` sends it, `p99 queue` shows it |
+| `nothing waits as 7; p99 queue lists what waits` | read the numbers with `p99 queue` |
+| a refusal that ends `to queue the move from; run p99 sync while the space answers` | the move was not queued: say so; it needs the space to answer |
+| a 5xx from the Worker | read its message: `This space reached its Cloudflare daily limit…` means Cloudflare refused the space because the account it runs on used up its daily limit (shared with anything else on that account); it comes back at Cloudflare's daily reset, or once the Cloudflare plan is upgraded, and nothing is lost; otherwise retry once (not a write that answered `queued, not sent yet`); if it stays, report it and do not deploy |
+
+- Never solve a problem by printing a key, a code or the config file.

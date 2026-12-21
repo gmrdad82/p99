@@ -1,0 +1,500 @@
+import { boardView } from "./boards.js";
+import { projectFilterSql, reachSql } from "./grants.js";
+import { K, handled, handlingOf } from "./kit.js";
+import { CARDS_BOARD_SQL, DEFAULT_CARDS_LIMIT, LANES, MAX_CARDS_LIMIT, WAITING_LANES, laneIndex, laneLabelsSql, laneMapSql, laneOfSql, laneWord, personOf, projectName } from "./cards.js";
+import { peopleOf, shownNameSql } from "./people.js";
+import { usernameColumnSql, usernameSql } from "./usernames.js";
+import { withAvatars } from "./avatars.js";
+import { lastChangeSql, markSql, marksOf, sourceOf, statusesOf } from "./lanes.js";
+import { mentionPeople, mentionsIn } from "./tallies.js";
+import { reactionsByComment, reactionsStatement } from "./reactions.js";
+import { DUE_ITEMS, addDays, dueFields, dueWaitingSql, spaceDay, unseenSql } from "./due.js";
+import { shared, viewer } from "./etag.js";
+
+const DONE_LANE = LANES.length - 1;
+const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/;
+const SINCE_RULE = "since must be a time like 2026-10-22T08:00:00Z";
+const MAX_SHOWN_KEY = 40;
+const EMAIL_FIELDS = { assignee: ["from", "to"], mail: ["to"] };
+const HANDLES = [
+  ["reporter_email", "reporter_username", "reporter_name"],
+  ["changed_email", "changed_username", "changed_name"],
+  ["by_email", "by_username", "by_name"],
+  ["author_email", "author_username", "author_name"],
+  ["mark_email", "mark_username", "mark_name"],
+];
+const MOST = LANES.length;
+const UNLANED = `(SELECT l.id FROM labels l WHERE l.id NOT IN (SELECT CAST(j.key AS INTEGER) FROM json_each(${laneMapSql(MOST)}) j))`;
+const NAMES_SQL = `SELECT j.value AS email, COALESCE(
+    (SELECT reporter_name FROM items WHERE reporter_email = j.value AND reporter_name <> '' ORDER BY id DESC LIMIT 1),
+    (SELECT author_name FROM comments WHERE item_id IN (SELECT value FROM json_each(?2)) AND author_email = j.value AND author_name <> '' ORDER BY id DESC LIMIT 1)) AS name
+  FROM json_each(?1) j`;
+
+function lanedSql(item) {
+  return laneOfSql(`${item}.label_id`, MOST);
+}
+
+export function laneSql(item) {
+  return `COALESCE(${lanedSql(item)}, CASE WHEN ${item}.open THEN 0 ELSE ${DONE_LANE} END)`;
+}
+
+export const PINNED = "pinned";
+
+const KEY_JOIN = `LEFT JOIN board_positions bp ON ${lanedSql("i")} IS NOT NULL AND bp.board_id = ${CARDS_BOARD_SQL} AND bp.item_id = i.id AND bp.label_id = i.label_id`;
+
+function lastSourceSql(item) {
+  return `COALESCE((SELECT actor_agent FROM events WHERE id = ${lastChangeSql(item)}), ${item}.reporter_agent)`;
+}
+
+const CHANGED_AT = "COALESCE(e.at, i.created_at)";
+const CHANGED_AGENT = "CASE WHEN e.id IS NULL THEN i.reporter_agent ELSE e.actor_agent END";
+
+function columnsSql(body) {
+  return `i.id, i.kind, (SELECT p.name FROM projects p WHERE p.id = i.project_id) AS project, i.title, ${body ? "i.body," : ""} i.open, i.mark, i.due, i.due_set, i.created_at, i.comment_count,
+      i.reporter_email, ${shownNameSql("i.reporter_email", "i.reporter_name")} AS reporter_name, i.reporter_agent, i.reporter_via, lb.name AS label_name,
+      ${CHANGED_AT} AS changed_at, e.id AS changed_event,
+      COALESCE(e.actor_email, i.reporter_email) AS changed_email,
+      ${CHANGED_AGENT} AS changed_agent,
+      CASE WHEN e.id IS NULL THEN i.reporter_via ELSE e.actor_via END AS changed_via,
+      ${shownNameSql("COALESCE(e.actor_email, i.reporter_email)", "CASE WHEN COALESCE(e.actor_email, i.reporter_email) = i.reporter_email THEN i.reporter_name END")} AS changed_name,
+      e.kind AS changed_kind, i.activity_at AS activity_at,
+      mk.actor_email AS mark_email, mk.actor_agent AS mark_agent, mk.actor_via AS mark_via, json_extract(mk.detail_json, '$.auto') AS mark_auto,
+      ${shownNameSql("mk.actor_email", "NULL")} AS mark_name`;
+}
+
+const HEAVY_JOINS = `JOIN labels lb ON lb.id = i.label_id LEFT JOIN events e ON e.id = ${lastChangeSql("i")}
+  LEFT JOIN events mk ON i.mark IS NOT NULL AND mk.id = (SELECT max(m.id) FROM events m WHERE m.item_id = i.id AND m.kind = 'mark')`;
+const HANDLE_COLUMNS = `${usernameSql("page.reporter_email")} AS reporter_username, ${usernameSql("page.changed_email")} AS changed_username`;
+const PAGE_ORDER = "ORDER BY lane, keyed, COALESCE(ord, ''), id DESC";
+const LANE_ORDER = "r.lane, r.keyed, COALESCE(r.ord, ''), r.id DESC";
+const NEWEST_ORDER = "ORDER BY changed_at DESC, changed_event DESC, id DESC";
+
+function poolSql(scope, wanted, q, mention = null, tomorrow = null) {
+  const asked = wanted.map((lane) => q.bind(lane)).join(", ");
+  const columns = `i.id, ${laneSql("i")} AS lane, bp.key AS ord`;
+  const pick = `SELECT ${columns}${mention === null ? "" : ", NULL AS why"} FROM items i ${KEY_JOIN}`;
+  const unseen = mention === null ? "" : ` AND ${unseenSql(q.bind(String(mention).toLowerCase()))}`;
+  const parts = [`${pick} WHERE i.label_id IN ${laneLabelsSql(asked, MOST)} AND ${scope("i")}${unseen}`];
+  if (wanted.includes(0)) parts.push(`${pick} WHERE +i.open = 1 AND i.label_id IN ${UNLANED} AND ${scope("i")}`);
+  if (wanted.includes(DONE_LANE)) parts.push(`${pick} WHERE +i.open = 0 AND i.label_id IN ${UNLANED} AND ${scope("i")}`);
+  if (mention !== null) {
+    parts.push(`SELECT ${columns}, m.reason AS why FROM mentions m CROSS JOIN items i ON i.id = m.item_id ${KEY_JOIN}
+      WHERE m.email = ${q.bind(mention)} AND m.dismissed_at IS NULL AND i.label_id NOT IN ${laneLabelsSql(asked, MOST)} AND ${scope("i")}${unseen}`);
+    parts.push(`SELECT ${columns}, '${PINNED}' AS why FROM pins p CROSS JOIN items i ON i.id = p.item_id ${KEY_JOIN}
+      WHERE p.email = ${q.bind(String(mention).toLowerCase())} AND ${scope("i")}`);
+    if (tomorrow !== null) parts.push(`SELECT ${columns}, 'due' AS why FROM ${DUE_ITEMS} ${KEY_JOIN}
+      WHERE ${dueWaitingSql(q.bind(mention), q.bind(tomorrow), true)} AND i.label_id NOT IN ${laneLabelsSql(asked, MOST)} AND ${scope("i")}${unseen}`);
+  }
+  return parts.join("\n      UNION ALL ");
+}
+
+function listSql(scope, wanted, outer, limit, q, newest = false, mention = null, tomorrow = null) {
+  const changed = newest || outer.some((part) => /\be\./.test(part));
+  const joined = changed || outer.length > 0;
+  const rank = "ROW_NUMBER() OVER (PARTITION BY lane ORDER BY ord IS NOT NULL, ord, id DESC)";
+  const why = mention === null ? "" : ", r.why";
+  return `WITH pool AS (
+      ${poolSql(scope, wanted, q, mention, tomorrow)}),
+    ranked AS (
+      SELECT id, lane, ord, ord IS NOT NULL AS keyed${mention === null ? `, ${rank}` : `, why, CASE WHEN why IS NULL THEN ${rank.replace("PARTITION BY lane", "PARTITION BY lane, why")} END`} AS place FROM pool),
+    picked AS MATERIALIZED (
+      SELECT r.lane, r.ord, r.keyed, r.place, r.id${why} FROM ranked r ${joined ? "CROSS JOIN items i ON i.id = r.id" : ""}
+      ${changed ? `LEFT JOIN events e ON e.id = ${lastChangeSql("i")}` : ""}
+      ${outer.length ? `WHERE ${outer.join(" AND ")}` : ""}
+      ORDER BY ${mention === null ? "" : `r.why IS '${PINNED}' DESC, `}${newest ? `${CHANGED_AT} DESC, e.id DESC, r.id DESC` : LANE_ORDER} LIMIT ${limit}),
+    page AS (
+      SELECT r.lane, r.ord, r.keyed, r.place${why}, ${columnsSql(false)}
+      FROM picked r CROSS JOIN items i ON i.id = r.id ${HEAVY_JOINS})
+    SELECT page.*, ${HANDLE_COLUMNS} FROM page ${newest ? NEWEST_ORDER : PAGE_ORDER}`;
+}
+
+export function dueListSql(scope, outer, limit) {
+  return `WITH picked AS MATERIALIZED (
+      SELECT i.id, ${laneSql("i")} AS lane, NULL AS ord, 0 AS keyed, NULL AS place FROM items i
+      ${outer.some((part) => /\be\./.test(part)) ? `LEFT JOIN events e ON e.id = ${lastChangeSql("i")}` : ""}
+      WHERE i.open = 1 AND i.due IS NOT NULL AND ${[scope("i"), ...outer].join(" AND ")}
+      ORDER BY i.due, i.id LIMIT ${limit}),
+    page AS (
+      SELECT r.lane, r.ord, r.keyed, r.place, ${columnsSql(false)}
+      FROM picked r CROSS JOIN items i ON i.id = r.id ${HEAVY_JOINS})
+    SELECT page.*, ${HANDLE_COLUMNS} FROM page ORDER BY due, id`;
+}
+
+const DUE_ALONE = "due lists the open cards with a date, soonest first; it takes project, mark, source and limit";
+
+function listFilters(c, params, q) {
+  const outer = [];
+  const projects = params.getAll("project").map(projectName);
+  if (projects.length > 0) outer.push(projectFilterSql(projects, (p) => q.bind(p)));
+  else outer.push("(i.project_id IS NULL OR i.project_id NOT IN (SELECT id FROM projects WHERE archived_at IS NOT NULL))");
+  const source = params.get("source");
+  if (source !== null) outer.push(`${CHANGED_AGENT} = ${q.bind(sourceOf(source))}`);
+  const marked = markSql(marksOf(params), q.bind);
+  if (marked) outer.push(marked);
+  return outer;
+}
+
+async function listDue(c, params, scope, q) {
+  if (["status", "since", "cursor"].some((name) => params.has(name))) K.fail(400, DUE_ALONE);
+  const outer = listFilters(c, params, q);
+  const limit = limitOf(params.get("limit"));
+  const { results } = await c.env.DB.prepare(dueListSql(scope, outer, q.bind(limit))).bind(...q.binds).all();
+  return K.json(200, { cards: await cardsOf(c, results), next_cursor: null });
+}
+
+function beforeSql(scope, where) {
+  return `(SELECT count(*) FROM items o
+          LEFT JOIN board_positions op ON op.board_id = ${CARDS_BOARD_SQL} AND op.item_id = o.id AND op.label_id = o.label_id
+          WHERE ${where} AND ${scope("o")}
+            AND (op.key IS NOT NULL, COALESCE(op.key, ''), -o.id) < (t.ord IS NOT NULL, COALESCE(t.ord, ''), -t.id))`;
+}
+
+function oneSql(scope, id, body) {
+  const lane = `o.label_id = CASE WHEN t.laned IS NOT NULL THEN t.label_id ELSE ${laneLabelsSql("0", MOST)} END`;
+  const unlaned = `+o.open = 1 AND o.label_id IN ${UNLANED}`;
+  return `WITH t AS (
+      SELECT i.id, i.label_id, ${lanedSql("i")} AS laned, ${laneSql("i")} AS lane, bp.key AS ord FROM items i ${KEY_JOIN}
+      WHERE i.id = ${id} AND ${scope("i")}),
+    page AS (
+      SELECT t.lane, t.ord, t.ord IS NOT NULL AS keyed,
+        CASE WHEN t.lane = ${DONE_LANE} THEN NULL ELSE 1 + ${beforeSql(scope, lane)}
+          + CASE WHEN t.lane = 0 THEN ${beforeSql(scope, unlaned)} ELSE 0 END END AS place,
+        ${columnsSql(body)}
+      FROM t JOIN items i ON i.id = t.id ${HEAVY_JOINS})
+    SELECT page.*, ${HANDLE_COLUMNS} FROM page`;
+}
+
+function linksSql() {
+  return `SELECT e.item_id, e.detail_json, e.at, e.actor_email AS by_email, e.actor_agent AS by_agent, e.actor_via AS by_via,
+      ${shownNameSql("e.actor_email")} AS by_name, ${usernameSql("e.actor_email")} AS by_username
+    FROM events e WHERE e.item_id IN (SELECT value FROM json_each(?1)) AND e.kind = 'link' ORDER BY e.id`;
+}
+
+function scopeOf(v, q) {
+  if (v.all) return () => "1";
+  const project = v.projects ? q.bind(JSON.stringify(v.projects)) : null;
+  return (item) => (project ? reachSql(item, project) : "1");
+}
+
+function shownKey(raw) {
+  let text;
+  try {
+    text = decodeURIComponent(String(raw));
+  } catch {
+    text = String(raw);
+  }
+  return [...K.clean(text).trim()].slice(0, MAX_SHOWN_KEY).join("");
+}
+
+function detailOf(json) {
+  try {
+    const value = JSON.parse(json);
+    return value !== null && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function addressesOf(value) {
+  return (Array.isArray(value) ? value : [value]).filter((v) => typeof v === "string" && v.length > 0);
+}
+
+export function emailsIn(kind, detail, out = new Set()) {
+  for (const field of EMAIL_FIELDS[kind] ?? []) for (const email of addressesOf(detail[field])) out.add(email.toLowerCase());
+  return out;
+}
+
+export function scrubEmails(kind, detail, handles) {
+  const fields = EMAIL_FIELDS[kind];
+  if (!fields) return detail;
+  const out = { ...detail };
+  const handle = (email) => ({ username: handles.get(email.toLowerCase()) ?? null });
+  for (const field of fields) {
+    const value = out[field];
+    if (Array.isArray(value)) out[field] = addressesOf(value).map(handle);
+    else if (typeof value === "string" && value.length > 0) out[field] = handle(value);
+    else if (value !== undefined && value !== null) out[field] = null;
+  }
+  return out;
+}
+
+async function settle(c, rows, ids = []) {
+  const nameless = new Set();
+  for (const row of rows) {
+    for (const [email, , name] of HANDLES) {
+      if (!row[email] || row[name]) continue;
+      if (c.actor && row[email] === c.actor.email && c.actor.name) row[name] = c.actor.name;
+      else nameless.add(row[email]);
+    }
+  }
+  if (nameless.size > 0) {
+    const { results } = await c.env.DB.prepare(NAMES_SQL).bind(JSON.stringify([...nameless]), JSON.stringify(ids)).all();
+    const names = new Map(results.map((r) => [r.email, r.name]));
+    for (const row of rows) for (const [email, , name] of HANDLES) if (row[email] && !row[name]) row[name] = names.get(row[email]) ?? null;
+  }
+  const wanted = [];
+  for (const row of rows) {
+    for (const [email, handle, name] of HANDLES) if (row[email] && row[handle] == null) wanted.push({ email: row[email], name: row[name] });
+  }
+  if (wanted.length === 0) return;
+  const handles = await peopleOf(c.env.DB, wanted, c.now);
+  for (const row of rows) {
+    for (const [email, handle] of HANDLES) if (row[email] && row[handle] == null) row[handle] = handles.get(String(row[email]).toLowerCase()) ?? null;
+  }
+}
+
+export function linkOf(row) {
+  const detail = detailOf(row.detail_json);
+  return {
+    ref: typeof detail.ref === "string" ? detail.ref : null,
+    note: typeof detail.note === "string" ? detail.note : null,
+    by: personOf(row.by_name, row.by_username, row.by_agent, row.by_via),
+    at: row.at,
+  };
+}
+
+export function cardOf(row, links = [], today = null) {
+  return {
+    key: K.keyOf(row.kind, row.id),
+    kind: row.kind,
+    project: row.project,
+    status: laneWord(row.lane),
+    label: row.label_name,
+    lane: row.lane === DONE_LANE ? null : row.place,
+    title: row.title,
+    mark: row.mark ?? null,
+    mark_by: row.mark && row.mark_email ? { ...personOf(row.mark_name, row.mark_username, row.mark_agent, row.mark_via), auto: Boolean(row.mark_auto) } : null,
+    reporter: personOf(row.reporter_name, row.reporter_username, row.reporter_agent, row.reporter_via),
+    created_at: row.created_at,
+    changed_at: row.changed_at,
+    changed_by: personOf(row.changed_name, row.changed_username, row.changed_agent, row.changed_via),
+    ...handled(handlingOf(row.changed_kind, row.changed_event ? row.changed_at : null, row.activity_at, row.changed_username)),
+    comments: row.comment_count,
+    links,
+    ...dueFields(row, today, row.lane !== DONE_LANE),
+    ...(row.why === undefined ? {} : { reason: row.why ?? laneWord(row.lane) }),
+  };
+}
+
+async function settledCards(c, rows) {
+  const today = spaceDay(c);
+  const ids = rows.map((row) => row.id);
+  const linked = ids.length === 0 ? [] : (await c.env.DB.prepare(linksSql()).bind(JSON.stringify(ids)).all()).results;
+  await settle(c, [...rows, ...linked], ids);
+  const byItem = new Map(ids.map((id) => [id, []]));
+  for (const row of linked) {
+    const link = linkOf(row);
+    if (link.ref !== null) byItem.get(row.item_id).push(link);
+  }
+  return rows.map((row) => cardOf(row, byItem.get(row.id), today));
+}
+
+async function cardRow(c, raw, body = false) {
+  const id = K.parseKey(raw);
+  if (id === null) K.fail(404, `no card ${shownKey(raw)}`);
+  const v = boardView(c);
+  const q = K.query();
+  const scope = scopeOf(v, q);
+  const { DB } = c.env;
+  const row = await DB.prepare(oneSql(scope, q.bind(id), body)).bind(...q.binds).first();
+  if (!row) K.fail(404, `no card ${shownKey(raw)}`);
+  return row;
+}
+
+function cardPeople(card) {
+  return [card.reporter, card.changed_by, ...(card.mark_by ? [card.mark_by] : []), ...card.links.map((link) => link.by)];
+}
+
+export async function loadCard(c, raw) {
+  const [card] = await settledCards(c, [await cardRow(c, raw)]);
+  await withAvatars(c.env.DB, cardPeople(card));
+  return card;
+}
+
+function encodeCursor(row) {
+  return btoa(JSON.stringify([row.lane, row.keyed, row.ord ?? "", -row.id])).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export function decodeCursor(text) {
+  let value;
+  try {
+    value = JSON.parse(atob(text.replace(/-/g, "+").replace(/_/g, "/")));
+  } catch {
+    K.fail(400, "cursor is not valid");
+  }
+  const ok =
+    Array.isArray(value) &&
+    value.length === 4 &&
+    Number.isInteger(value[0]) &&
+    (value[1] === 0 || value[1] === 1) &&
+    typeof value[2] === "string" &&
+    value[2].length <= 200 &&
+    Number.isSafeInteger(value[3]) &&
+    value[3] < 0;
+  if (!ok) K.fail(400, "cursor is not valid");
+  return value;
+}
+
+export function sinceOf(text) {
+  const m = RFC3339.exec(text);
+  if (!m) K.fail(400, SINCE_RULE);
+  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const real =
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day &&
+    hour <= 23 &&
+    minute <= 59 &&
+    second <= 59 &&
+    (m[8] === "Z" || (Number(m[9]) <= 23 && Number(m[10]) <= 59));
+  const at = Date.parse(text);
+  if (!real || !Number.isFinite(at)) K.fail(400, SINCE_RULE);
+  return new Date(at).toISOString();
+}
+
+export function limitOf(text) {
+  const limit = text === null ? DEFAULT_CARDS_LIMIT : Number(text);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_CARDS_LIMIT) K.fail(400, `limit must be 1 to ${MAX_CARDS_LIMIT}`);
+  return limit;
+}
+
+export async function listCards(c) {
+  K.requireEmptyBody(c);
+  const params = c.url.searchParams;
+  const v = boardView(c);
+  const q = K.query();
+  const scope = scopeOf(v, q);
+  if (params.get("due") === "1") return listDue(c, params, scope, q);
+  const outer = listFilters(c, params, q);
+  const statuses = statusesOf(params);
+  const wanted = statuses.length > 0 ? statuses : LANES.map((_, at) => at).filter((at) => at < DONE_LANE);
+  const since = params.get("since");
+  if (since !== null) outer.push(`${CHANGED_AT} >= ${q.bind(sinceOf(since))}`);
+  const cursor = params.get("cursor");
+  if (cursor) {
+    const [lane, keyed, ord, id] = decodeCursor(cursor);
+    outer.push(`(r.lane, r.keyed, COALESCE(r.ord, ''), -r.id) > (${q.bind(lane)}, ${q.bind(keyed)}, ${q.bind(ord)}, ${q.bind(id)})`);
+  }
+  const limit = limitOf(params.get("limit"));
+  return K.json(200, await shared(c, JSON.stringify(["cards", viewer(c)]), async () => {
+    const { results } = await c.env.DB.prepare(listSql(scope, wanted, outer, q.bind(limit + 1), q))
+      .bind(...q.binds)
+      .all();
+    const page = results.slice(0, limit);
+    return {
+      cards: await cardsOf(c, page),
+      next_cursor: results.length > limit ? encodeCursor(page[page.length - 1]) : null,
+    };
+  }));
+}
+
+export async function getCard(c, rawKey) {
+  K.requireEmptyBody(c);
+  const row = await cardRow(c, rawKey, true);
+  const { DB } = c.env;
+  const [linked, said, happened, reactedRows] = await DB.batch([
+    DB.prepare(linksSql()).bind(JSON.stringify([row.id])),
+    DB.prepare(
+      `SELECT id, author_email, ${shownNameSql("author_email", "author_name")} AS author_name, author_agent, author_via, ${usernameSql("author_email")} AS author_username, body, internal, created_at, parent_id
+       FROM comments WHERE item_id = ?1 ORDER BY id`,
+    ).bind(row.id),
+    DB.prepare(
+      `SELECT e.kind, e.detail_json, e.at, e.actor_email AS by_email, e.actor_agent AS by_agent, e.actor_via AS by_via,
+         ${shownNameSql("e.actor_email")} AS by_name, ${usernameSql("e.actor_email")} AS by_username
+       FROM events e WHERE e.item_id = ?1 ORDER BY e.id`,
+    ).bind(row.id),
+    reactionsStatement(DB, row.id, c.actor.email),
+  ]);
+  const [links, comments, events] = [linked.results, said.results, happened.results];
+  const reacted = reactionsByComment(reactedRows.results);
+  await settle(c, [row, ...links, ...comments, ...events], [row.id]);
+  const details = events.map((ev) => K.detailToday(ev.kind, detailOf(ev.detail_json)));
+  const mentioned = [...events.reduce((out, ev, at) => emailsIn(ev.kind, details[at], out), new Set())];
+  const handles = new Map();
+  if (mentioned.length > 0) {
+    const { results } = await DB.prepare(`SELECT email, ${usernameColumnSql()} AS username FROM people WHERE email IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(mentioned)).all();
+    for (const r of results) handles.set(r.email, r.username);
+  }
+  const people = await mentionPeople(c, comments.map((cm) => cm.body), [...c.dir.projects.values()].find((p) => p.name === row.project)?.id);
+  const answer = {
+    card: { ...cardOf(row, links.map(linkOf), spaceDay(c)), body: row.body },
+    comments: comments.map((cm) => ({
+      id: cm.id,
+      parent_id: cm.parent_id ?? null,
+      author: personOf(cm.author_name, cm.author_username, cm.author_agent, cm.author_via),
+      body: cm.body,
+      internal: Boolean(cm.internal),
+      created_at: cm.created_at,
+      mentions: mentionsIn(cm.body, people).map((m) => ({ username: m.username })),
+      reactions: reacted.get(cm.id) ?? [],
+    })),
+    events: events.map((ev, at) => ({
+      kind: ev.kind,
+      detail: scrubEmails(ev.kind, details[at], handles),
+      by: ev.by_email ? personOf(ev.by_name, ev.by_username, ev.by_agent, ev.by_via) : null,
+      at: ev.at,
+    })),
+  };
+  await withAvatars(DB, [...cardPeople(answer.card), ...answer.comments.map((cm) => cm.author), ...answer.events.map((ev) => ev.by)]);
+  return K.json(200, answer);
+}
+
+export function waitingListStatement(c) {
+  const q = K.query();
+  const scope = scopeOf(boardView(c), q);
+  const wanted = WAITING_LANES.map((word) => laneIndex(word));
+  const tomorrow = addDays(spaceDay(c), 1);
+  return c.env.DB.prepare(listSql(scope, wanted, [], q.bind(MAX_CARDS_LIMIT), q, true, c.actor.email, tomorrow)).bind(...q.binds);
+}
+
+export function waitingCountStatement(c, words = WAITING_LANES) {
+  const q = K.query();
+  const scope = scopeOf(boardView(c), q);
+  const lanes = laneLabelsSql(words.map((word) => q.bind(laneIndex(word))).join(", "), MOST);
+  const email = q.bind(c.actor.email);
+  const mine = q.bind(String(c.actor.email).toLowerCase());
+  const tomorrow = q.bind(addDays(spaceDay(c), 1));
+  const unseen = unseenSql(mine);
+  return c.env.DB.prepare(
+    `SELECT (SELECT count(*) FROM items i WHERE i.label_id IN ${lanes} AND ${scope("i")} AND ${unseen})
+      + (SELECT count(*) FROM mentions m CROSS JOIN items i ON i.id = m.item_id WHERE m.email = ${email} AND m.dismissed_at IS NULL AND i.label_id NOT IN ${lanes} AND ${scope("i")} AND ${unseen})
+      + (SELECT count(*) FROM ${DUE_ITEMS} WHERE ${dueWaitingSql(email, tomorrow, true)} AND i.label_id NOT IN ${lanes} AND ${scope("i")} AND ${unseen})
+      + (SELECT count(*) FROM pins p CROSS JOIN items i ON i.id = p.item_id WHERE p.email = ${mine} AND ${scope("i")}
+        AND (NOT ${unseen} OR (i.label_id NOT IN ${lanes}
+          AND NOT EXISTS (SELECT 1 FROM mentions m WHERE m.email = ${email} AND m.item_id = i.id AND m.dismissed_at IS NULL)
+          AND NOT COALESCE(${dueWaitingSql(email, tomorrow)}, 0)))) AS n`,
+  ).bind(...q.binds);
+}
+
+export function waitReasonStatement(c, row) {
+  const q = K.query();
+  const lanes = laneLabelsSql(WAITING_LANES.map((word) => q.bind(laneIndex(word))).join(", "), MOST);
+  const email = q.bind(String(c.actor.email).toLowerCase());
+  const id = q.bind(row.id);
+  const tomorrow = q.bind(addDays(spaceDay(c), 1));
+  return c.env.DB.prepare(
+    `SELECT COALESCE((SELECT m.reason FROM mentions m WHERE m.email = ${email} AND m.item_id = i.id AND m.dismissed_at IS NULL),
+        CASE WHEN i.label_id IN ${lanes} THEN 'validating' WHEN COALESCE(${dueWaitingSql(email, tomorrow)}, 0) THEN 'due' END) AS reason,
+      NOT ${unseenSql(email)} AS seen
+     FROM items i WHERE i.id = ${id}`,
+  ).bind(...q.binds);
+}
+
+export async function cardsOf(c, rows) {
+  const cards = await settledCards(c, rows);
+  await withAvatars(c.env.DB, cards.flatMap(cardPeople));
+  return cards;
+}
+
+export function cardFilters(c, params, q, where) {
+  const source = params.get("source");
+  if (source === null) return where;
+  where.push(`${lastSourceSql("i")} = ${q.bind(sourceOf(source))}`);
+  return where;
+}
+
+export const CARD_READS = [
+  ["GET", /^\/cards$/, listCards],
+  ["GET", /^\/cards\/([^/]+)$/, getCard],
+];

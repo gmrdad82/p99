@@ -1,0 +1,2951 @@
+import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
+import { initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
+import { dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
+import { CLAUDE_SVG } from "/_p99/claude.js?v=__P99_VERSION__";
+
+const SAID = look.words;
+const EASE = "cubic-bezier(.22,.61,.36,1)";
+const WIDE = 1200, MEDIUM = 700;
+const DONE_PAGE = 50;
+const LIVE_QUIET = 600;
+const HOLD_MS = 380;
+const LIFT_MS = 220;
+const PICK_MS = 700;
+const DWELL_MS = 450;
+const EDGE = 16;
+const SIDE = 36;
+const MOVE_KEYS = 25;
+const NEAR_MS = 12000;
+const GHOST = "johndoe";
+const KINDS = ["bug", "feature", "improvement", "question", "task", "video"];
+const KIND_NAME = { bug: "Bug", feature: "Feature", improvement: "Improvement", question: "Question", task: "Task", video: "Video" };
+const KIND_LETTER = { bug: "B", feature: "F", improvement: "I", question: "Q", task: "T", video: "V" };
+const KIND_TINT = Object.fromEntries(KINDS.map((k, i) => [k, "light-dark(" + look.kinds[i] + "," + look.kindsDark[i] + ")"]));
+const KIND_SAID = { bug: "bugs", feature: "features", improvement: "improvements", question: "questions", task: "tasks", video: "videos" };
+const KIND_HEARD = Object.fromEntries(Object.entries(KIND_SAID).flatMap(([k, w]) => [[w, k], [k, k]]).concat([["ideas", "feature"], ["idea", "feature"]]));
+const MARKS = ["all", "check", "cross", "none"];
+const SPANS = ["week", "month", "year", "all", "range"];
+const LANE_RGB = [[0.45, 0.47, 0.52], [0.29, 0.27, 0.84], [0.8, 0.5, 0.0], [0.55, 0.3, 0.88], [0.0, 0.55, 0.52], [0.12, 0.54, 0.36]];
+const rgbOf = (c, lift) => "rgb(" + c.map((x) => Math.round((x + (1 - x) * lift) * 255)).join(" ") + ")";
+function laneInk(i) { const c = LANE_RGB[Math.min(Math.max(i, 0), LANE_RGB.length - 1)]; return "light-dark(" + rgbOf(c, 0) + "," + rgbOf(c, 0.3) + ")"; }
+const LANE_SAID = Object.fromEntries(look.lanes.words.map((w, i) => [w, look.lanes.verbs[i].toLowerCase()]));
+const LANE_HEARD = Object.fromEntries(look.lanes.words.map((w, i) => [look.lanes.verbs[i].toLowerCase(), w]).concat(look.lanes.words.map((w) => [w, w])));
+const TOOLS = ["manage", "assign", "reply", "order", "attach", "replay"];
+const ASKED = "p99:notice-asked";
+const DUE_TOLD = "p99:due-told";
+const REACT_QUIET = 2500;
+const WORDS = {
+  board: "Board",
+  waiting: "Waiting",
+  waiting_on_you: "Waiting on you",
+  search: "Search",
+  search_cards: "Search cards",
+  me: "Me",
+  projects: "Projects",
+  all_projects: SAID.all_projects,
+  all_spaces: SAID.all_spaces,
+  archived: "Archived",
+  archived_tip: "Archived projects: off the board and out of search",
+  forgotten: "Forgotten",
+  forgotten_tip: "Projects with no activity in 14 days",
+  forgotten_spaces_tip: "Spaces with no activity in 14 days",
+  new_card: "New card",
+  no_one: "No one",
+  no_cards: "No cards",
+  open_n: "{n} open",
+  of_space: "{name} · {n} open",
+  space_n: "Space · {i} of {n}",
+  every_space: "Every space · {n}",
+  light: "Light",
+  dark: "Dark",
+  auto: "Auto",
+  system: "Match system",
+  appearance: "Appearance",
+  notices: "Notifications",
+  notices_on: "Turn on",
+  notices_are_on: "On",
+  notices_blocked: "Blocked in this browser",
+  not_now: "Not now",
+  notice_ask: "{what}. Get a notice when someone mentions you, replies to you, reacts to your comment or a card comes due while P99 is open?",
+  mention_ask: "{who} mentioned you on {key}. Get a notice when someone mentions you while P99 is open?",
+  mentioned: "{who} mentioned you on {key}",
+  replied: "{who} replied to you on {key}",
+  reacted: "{who} reacted {emoji} to your comment on {key}",
+  due_today: "{key} is due today",
+  due_tomorrow: "{key} is due tomorrow",
+  due_over: "{key} is overdue",
+  due_many: "{n} cards are due by tomorrow",
+  someone: "Someone",
+  people_in: "People in {name}",
+  people: "People",
+  spaces: "Spaces",
+  sign_out: "Sign out",
+  settings: "Profile and settings",
+  keys: "Keyboard keys",
+  get_app: "Get the P99 app",
+  open_app: "Open this in the P99 app",
+  join: "Join",
+  unreachable: "Out of reach",
+  waits_check: "waits on a check",
+  mentioned_you: "mentioned you",
+  due_word: "due {when}",
+  dismiss: "Dismiss",
+  dismiss_label: "Take {key} off your waiting list",
+  seen: "Seen",
+  seen_label: "Seen {key}: take it off your waiting list",
+  undo: "Undo",
+  pin: "Pin",
+  unpin: "Unpin",
+  pin_label: "Pin {key} at the top of your waiting list",
+  unpin_label: "Unpin {key} from your waiting list",
+  pinned_word: "pinned",
+  nothing_waits: "Nothing waits on you",
+  waits_n: "{n} cards wait on you",
+  waits_one: "1 card waits on you",
+  found_n: "{n} cards match “{q}”",
+  found_none: "No cards match “{q}”",
+  type_to_search: "Type to search every card, done ones too",
+  clear_search: "Clear search",
+  close_search: "Close the search",
+  move_to: "Move {key} to",
+  here: "here",
+  card_menu: "Actions for {key}",
+  working_on_it: "working on it",
+  waiting_on: "waiting on @{who}",
+  move_lane: "Move to another lane…",
+  check: "Check",
+  cross: "Cross…",
+  clear_mark: "Clear the mark",
+  copy_link: "Copy link",
+  copied: "Copied the link",
+  cross_why: "Why the cross",
+  cross_send: "Cross it",
+  cancel: "Cancel",
+  mark_failed: "Couldn't mark {key}; it's back as it was.",
+  move_failed: "Couldn't move {card}; it's back where it was.",
+  moved_to: "{card} moved to {lane}",
+  moved_all: "{n} cards moved to {lane}",
+  moved_some: "Moved {n} of {all}; the rest are back where they were.",
+  moved: "Someone moved this card at the same time. It now shows where it is.",
+  selected: "{n} selected",
+  picked_one: "Selected {card}.",
+  unpicked: "Took {card} out.",
+  clear_pick: "Clear",
+  move_picked: "Move to…",
+  load_failed: "Couldn't load the board.",
+  retry: "Retry",
+  loading: "Loading the board…",
+  live: "Live",
+  connecting: "Connecting…",
+  reconnecting: "Reconnecting…",
+  offline_live: "Offline",
+  live_tip: "Realtime events",
+  connecting_tip: "Connecting",
+  reconnecting_tip: "Connection lost. Trying again.",
+  offline_tip: "No connection. Retry tries now.",
+  retry_live: "Try to reach the space again",
+  drag_spaces: "Drag to set the order of your spaces.",
+  move_space: "{name}: drag, or Alt+↑ and Alt+↓, to move",
+  live_away: "{names} isn't reachable right now",
+  live_away_many: "{names} aren't reachable right now",
+  away_kept: "{name} is out of reach ({why}). Showing what was read {ago}.",
+  away_none: "{name} is out of reach ({why}).",
+  show_more: "Show more done cards",
+  span_week: "This week",
+  span_month: "This month",
+  span_year: "This year",
+  span_all: "Last 35 days",
+  span_range: "Range",
+  span_week_short: "Week",
+  span_month_short: "Month",
+  span_year_short: "Year",
+  span_all_short: "35 days",
+  span_range_short: "Range",
+  empty_period: "Nothing done {period}",
+  empty_range: "Nothing done in {period}",
+  from: "From",
+  to: "To",
+  mark_all: "All",
+  mark_check: "✓",
+  mark_cross: "✕",
+  mark_none: "○",
+  mark_tip_all: "Every card",
+  mark_tip_check: "Checked cards",
+  mark_tip_cross: "Crossed cards",
+  mark_tip_none: "Unmarked cards",
+  showing_who: "Cards of @{who}",
+  clear_who: "Show everyone's cards",
+  all_kinds: "All kinds",
+  mark_filter: "Mark",
+  mark_any: "Any mark",
+  mark_checked: "Checked",
+  mark_crossed: "Crossed",
+  mark_unmarked: "No mark",
+  all_short: "All",
+  lanes: "Lanes",
+  agent: "Claude acted for this person",
+  lift_help: "Hold a card to lift it, or use ⋯ to move it",
+  find_project: "Type to find",
+  filter_project: "Projects",
+  role_owner: "Owner",
+  role_editor: "Editor",
+  role_viewer: "Viewer",
+  team_of: "People · {name}",
+  team_pick: "Whose people?",
+  team_readonly: "Only an Owner changes who is in this space.",
+  team_pending: "Waiting to sign in",
+  team_members: "In the space",
+  team_invite: "Invite",
+  team_send: "Send invite",
+  team_name: "Name",
+  team_email: "E-mail",
+  team_role: "Role",
+  team_scope: "Reaches",
+  team_space: "The whole space",
+  team_needs: "Give a name, an e-mail and at least one project.",
+  team_resend: "Resend",
+  team_delete: "Delete",
+  team_relink: "New link",
+  team_revoke: "Revoke",
+  team_you: "you",
+  team_sure_delete: "Delete the invite for {who}?",
+  team_sure_revoke: "Revoke {who}? They lose access at once.",
+  team_sure_relink: "Mail {who} a new link? The old one stops working.",
+  team_invited: "Invite mailed to {email}.",
+  team_unsent: "Invite made, but no mail went out ({why}). Try Resend.",
+  team_resent: "Invite mailed again to {email}.",
+  team_relinked: "A new link is on its way to {email}.",
+  team_revoked: "{who} can no longer get in.",
+  team_deleted: "The invite for {who} is gone.",
+  team_role_set: "{who} is now {role}.",
+  team_failed: "That didn't go through: {why}",
+  version: "Version",
+  sheet_title: "Keyboard keys",
+};
+
+const ICON = {
+  plus: '<path d="M10 3.5v13M3.5 10h13"/>',
+  close: '<path d="M4.5 4.5l11 11M15.5 4.5l-11 11"/>',
+  back: '<path d="M12.5 4l-6 6 6 6"/>',
+  down: '<path d="M5 8l5 5 5-5"/>',
+  search: '<circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5l5 5"/>',
+  board: '<rect x="2.5" y="3" width="4" height="14" rx="1.5"/><rect x="8" y="3" width="4" height="10" rx="1.5"/><rect x="13.5" y="3" width="4" height="12" rx="1.5"/>',
+  waiting: '<circle cx="10" cy="10" r="8"/><path d="M10 5.5V10h4"/>',
+  me: '<circle cx="10" cy="6" r="3.5"/><path d="M3 18a7 6 0 0 1 14 0"/>',
+  all: '<rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1.8"/><rect x="11" y="2.5" width="6.5" height="6.5" rx="1.8"/><rect x="2.5" y="11" width="6.5" height="6.5" rx="1.8"/><rect x="11" y="11" width="6.5" height="6.5" rx="1.8"/>',
+  archive: '<rect x="2" y="3" width="16" height="4.5" rx="1.5"/><path d="M3.5 7.5V16a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V7.5M8 10.5h4"/>',
+  moon: '<path d="M16.5 12.5A7 7 0 0 1 7.5 3.5a7 7 0 1 0 9 9z"/>',
+  more: '<circle cx="4.5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15.5" cy="10" r="1.3"/>',
+  fold: '<path d="M4 7l6 6 6-6"/>',
+  people: '<circle cx="7.5" cy="6.5" r="3"/><path d="M2 17a5.5 5 0 0 1 11 0"/><path d="M13 3.8a3 3 0 0 1 0 5.4M15 12.3a5.5 5 0 0 1 3 4.7"/>',
+  eye: '<path d="M1.8 10S4.8 4.5 10 4.5 18.2 10 18.2 10 15.2 15.5 10 15.5 1.8 10 1.8 10z"/><circle cx="10" cy="10" r="2.6"/>',
+  pin: '<path d="M7.5 2.5h5M8.5 2.5v4.5L5.5 10.5h9L11.5 7V2.5M10 10.5V17.5"/>',
+  unpin: '<path d="M7.5 2.5h5M8.5 2.5v4.5L5.5 10.5h9L11.5 7V2.5M10 10.5V17.5M3 3l14 14"/>',
+  tick: '<path d="M4.5 10.5l3.5 3.5 7.5-8"/>',
+  cross: '<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>',
+  ring: '<circle cx="10" cy="10" r="6"/>',
+  lanes: '<path d="M3 6h10M10 3l3 3-3 3M17 14H7M10 11l-3 3 3 3"/>',
+  link: '<rect x="1.5" y="7" width="10" height="6" rx="3" transform="rotate(-45 6.5 10)"/><rect x="8.5" y="7" width="10" height="6" rx="3" transform="rotate(-45 13.5 10)"/>',
+  hush: '<path d="M5 8a5 5 0 0 1 10 0v4l1.5 2h-13L5 12zM8.5 16.5a1.5 1.5 0 0 0 3 0M3 3l14 14"/>',
+};
+
+const B = {
+  ctx: null, root: null, el: null, open: false, data: null, seq: 0, need: DONE_PAGE, ws: null, folk: new Map(), folkSig: "", pics: new Map(),
+  view: "board", kind: "", mark: "", who: "", q: "", lane: "", page: 0, marks: {}, span: "all", range: null, drawer: false, picked: new Set(),
+  cls: "wide", drag: null, over: null, reload: 0, frame: 0, heard: null, reacts: null, seen: {}, today: null, cursor: 0, scrolls: null,
+};
+
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const coarse = matchMedia("(pointer: coarse)");
+
+function t(key, args) {
+  const words = (B.ctx && B.ctx.me && B.ctx.me.strings) || {};
+  const v = key in words ? words[key] : WORDS[key];
+  if (typeof v !== "string") return key;
+  return v.replace(/\{([a-z]+)\}/g, (m, k) => (args && k in args ? String(args[k]) : m));
+}
+
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "text") e.textContent = v;
+    else if (k === "html") e.innerHTML = v;
+    else if (k === "style" && typeof v === "object") for (const [n, x] of Object.entries(v)) e.style.setProperty(n, x);
+    else if (k.startsWith("on") && typeof v === "function") e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false) e.append(k.nodeType ? k : String(k));
+  return e;
+}
+
+function icon(name, size = 20) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 20 20");
+  s.setAttribute("class", "i");
+  s.setAttribute("aria-hidden", "true");
+  s.style.width = s.style.height = size + "px";
+  s.innerHTML = ICON[name];
+  return s;
+}
+
+function spark() {
+  const e = h("span", { class: "spark", title: t("agent"), html: CLAUDE_SVG });
+  return e;
+}
+
+function idOf(c) { return c.space ? c.space + "/" + c.key : c.key; }
+function shownKey(id) { return String(id).split("/").pop(); }
+function norm(w) { return String(w || "").toLowerCase().replace(/[\s_]+/g, "-"); }
+function lanes() { return (B.data && B.data.board && B.data.board.lanes) || []; }
+function laneAt(c) {
+  const list = lanes();
+  const s = norm(c.status);
+  let at = list.findIndex((l) => norm(l.word) === s);
+  if (at < 0) at = list.findIndex((l) => norm(l.label) === norm(c.label));
+  return at;
+}
+function laneOfWord(w) {
+  const n = norm(w);
+  return lanes().find((l) => norm(l.word) === n || norm(l.label) === n) || null;
+}
+function closes(l) { return !!(l && (l.closes || norm(l.word) === "done")); }
+function markable(l) { return !!l && (norm(l.word) === "validating" || closes(l)); }
+function kindOf(c) { const k = String(c.kind || "").toLowerCase(); return k === "idea" ? "feature" : KINDS.includes(k) ? k : "task"; }
+function mine() { const me = B.ctx && B.ctx.me; return !!me && (me.role ? me.role !== "viewer" : true); }
+function cls() { return B.cls; }
+function narrow() { return B.cls === "narrow"; }
+function spacesNow() { return (B.ctx && typeof B.ctx.where === "function" && B.ctx.where()) || null; }
+function mixed() {
+  const w = spacesNow();
+  if (!w) return false;
+  return !w.pick && w.spaces.filter((s) => s.joined).length > 1;
+}
+
+function projectColour(name, space) {
+  if (!name) return "var(--d-soft)";
+  return (B.ctx && B.ctx.projectTint && B.ctx.projectTint(name, space)) || tintFor(name, look.projects);
+}
+function spaceColour(handle) {
+  if (B.ctx && typeof B.ctx.spaceTint === "function") { const c = B.ctx.spaceTint(handle); if (c) return c; }
+  return colourOf(handle || "");
+}
+function spaceEdge(handle) {
+  return "color-mix(in srgb," + spaceColour(handle) + " " + Math.round(look.sizes.space_edge * 100) + "%,var(--d-hair))";
+}
+function initialsOfName(name) {
+  const w = String(name || "").split(/[\s\-_.'’]+/).filter(Boolean);
+  if (!w.length) return "?";
+  return (w.length > 1 ? [...w[0]][0] + [...w[1]][0] : [...w[0]].slice(0, 2).join("")).toUpperCase();
+}
+
+function ago(iso) {
+  const at = Date.parse(iso || "");
+  if (!at) return "";
+  const s = Math.max(0, (clock() - at) / 1000);
+  if (s < 60) return "now";
+  if (s < 3600) return Math.floor(s / 60) + "m";
+  if (s < 86400) return Math.floor(s / 3600) + "h";
+  if (s < 86400 * 7) return Math.floor(s / 86400) + "d";
+  return new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+function clock() { return B.ctx && typeof B.ctx.now === "function" ? B.ctx.now() : Date.now(); }
+
+const FOLD_KEYS = { forgotten: "p99:forgotten", archived: "p99:archived", spaces: "p99:forgotten-spaces" };
+function foldKey(k) { return FOLD_KEYS[k] || "p99:fold:" + k; }
+function readFolds() {
+  return new Proxy({}, { get: (x, k) => { try { return localStorage.getItem(foldKey(String(k))) === "open"; } catch (e) { return false; } } });
+}
+function setFold(k, open) {
+  try { if (open) localStorage.setItem(foldKey(k), "open"); else localStorage.removeItem(foldKey(k)); } catch (x) {}
+}
+
+function person(p) { return typeof p === "string" ? { username: p } : p || null; }
+function folkKey(p) { return (p.space ? p.space + "/" : "") + p.username; }
+function known(p) {
+  const x = person(p);
+  if (!x || !x.username) return x || {};
+  return B.folk.get(folkKey(x)) || [...B.folk.values()].find((f) => f.username === x.username) || x;
+}
+function real(p) { return !!p && !!p.username && p.username !== GHOST; }
+
+function disc(p, size) {
+  const k = known(p);
+  const e = h("span", { class: "av", "aria-hidden": "true", style: { "--a": size + "px" } });
+  if (!real(k)) { e.classList.add("none"); return e; }
+  const path = k.avatar || "/avatars/" + encodeURIComponent(k.username);
+  const had = B.pics.get(path);
+  if (had) { e.style.backgroundImage = `url("${had}")`; e.dataset.pic = ""; return e; }
+  e.append(marbleNode(seedOf(k)), initialsNode(initialsOf(k)));
+  if (k.avatar !== null && typeof B.ctx.blob === "function") {
+    picture(k, (x) => B.ctx.blob(x, k)).then((u) => {
+      if (!u) return;
+      B.pics.set(path, u);
+      e.style.backgroundImage = `url("${u}")`;
+      e.dataset.pic = "";
+      e.replaceChildren();
+    }, () => {});
+  }
+  return e;
+}
+
+function who(p, size = 24, o = {}) {
+  const k = known(p);
+  const shown = real(k);
+  const name = shown ? k.username : t("no_one");
+  const full = shown && k.name && k.name !== k.username ? k.name : "";
+  const tip = full ? full + " · @" + k.username : shown ? "@" + k.username : name;
+  const e = h("span", { class: "who" + (o.quiet ? " quiet" : "") + (shown ? "" : " nobody"), style: { "--a": size + "px" }, title: o.bare ? tip : full ? tip : null, role: o.bare ? "img" : null, "aria-label": o.bare ? tip : null, "data-user": shown ? k.username : null },
+    disc(k, size), o.bare ? null : h("b", { text: name }), o.agent ? spark() : null);
+  return e;
+}
+
+function kindDot(c) {
+  const k = kindOf(c);
+  return h("span", { class: "kind k-" + k, style: { "--k": KIND_TINT[k] }, title: KIND_NAME[k], text: KIND_LETTER[k] });
+}
+function markDot(m) {
+  if (m !== "check" && m !== "cross") return null;
+  return h("span", { class: "mark " + m, title: m === "check" ? SAID.check : SAID.cross, text: m === "check" ? "✓" : "✕" });
+}
+function markGlyph(m) {
+  if (m === "none") return h("span", { class: "mark none", "aria-hidden": "true" });
+  return m ? markDot(m) : h("span", { class: "mark spacer-m", "aria-hidden": "true" });
+}
+const MARK_FILTER = [["", "mark_any"], ["check", "mark_checked"], ["cross", "mark_crossed"], ["none", "mark_unmarked"]];
+function projectChip(c, long) {
+  if (!c.project) return null;
+  return h("span", { class: "chip-p", style: { "--pi": projectColour(c.project, c.space) }, title: c.project, text: long ? c.project : shortName(c.project) });
+}
+function shortName(n) { return [...String(n)].length > 16 ? [...String(n)].slice(0, 15).join("") + "…" : String(n); }
+function spaceBadge(handle, name, size = 18) {
+  return h("span", { class: "sbadge", style: { "--sa": spaceColour(handle), "--s": size + "px" }, title: name || handle, text: initialsOfName(name || handle) });
+}
+function duePill(c) {
+  if (!c.due) return null;
+  const l = lanes()[laneAt(c)];
+  const d = dueShown(c.due, false, !closes(l), B.today, c.due_from || null);
+  if (!d) return null;
+  return h("span", { class: "pill p99-card-due" + (d.tone === "late" ? " bad" : d.tone === "soon" ? " warn" : ""), title: d.long, text: d.word === "today" || d.word === "tomorrow" || d.word === "overdue" ? d.word[0].toUpperCase() + d.word.slice(1) : d.word });
+}
+
+function waitsOf(c) {
+  if (c.seen && !c.pinned) return "";
+  if (c.ask != null) return "ask";
+  const l = lanes()[laneAt(c)];
+  if (closes(l)) return c.pinned ? "pinned" : "";
+  if (c.mention) return "mention";
+  if (c.dueSoon) return "due";
+  if (l && norm(l.word) === "validating") return "check";
+  return c.pinned ? "pinned" : "";
+}
+
+function inSpace(c) {
+  const w = spacesNow();
+  return !w || !w.pick || c.space === w.pick;
+}
+function kept(c) { return typeof B.ctx.keep !== "function" || !!B.ctx.keep(c); }
+
+function filtered(c) {
+  if (!kept(c)) return false;
+  if (B.kind && kindOf(c) !== B.kind) return false;
+  if (B.mark && (B.mark === "none" ? c.mark === "check" || c.mark === "cross" : c.mark !== B.mark)) return false;
+  if (B.who) {
+    const a = person(c.assignee);
+    if (!a || String(a.username).toLowerCase() !== B.who) return false;
+  }
+  return true;
+}
+
+function laneCards(i) {
+  const l = lanes()[i];
+  const f = B.marks[l && l.word] || "all";
+  let list = (B.data ? B.data.cards : []).filter((c) => laneAt(c) === i && filtered(c));
+  if (f !== "all") list = list.filter((c) => (f === "none" ? c.mark !== "check" && c.mark !== "cross" : c.mark === f));
+  if (closes(l)) {
+    list = list.filter(inSpan).sort((a, b) => doneAt(b) - doneAt(a));
+  }
+  return list;
+}
+
+function inSpan(c) {
+  if (B.span === "all") return true;
+  const day = dayOf(doneAt(c));
+  const today = dayOf(clock());
+  if (B.span === "range" && B.range) return day >= B.range[0] && day <= B.range[1];
+  if (B.span === "range") return true;
+  return day >= periodFrom(B.span, today);
+}
+
+function openCount(pred) {
+  let n = 0;
+  for (const c of B.data ? B.data.cards : []) {
+    const l = lanes()[laneAt(c)];
+    if (!closes(l) && pred(c)) n++;
+  }
+  return n;
+}
+
+function waitingCards() {
+  return (B.data ? B.data.cards : []).filter((c) => inSpace(c) && waitsOf(c) && !archivedCard(c));
+}
+function archivedCard(c) {
+  const s = B.ctx.strip && B.strip;
+  return !!(s && s.archived && s.archived.some((p) => p.name === (c.space + "/" + c.project) || p.name === c.project) && !(s.now && (s.now === c.space + "/" + c.project || s.now === c.project)));
+}
+
+function openedId() {
+  if (!B.drawer) return "";
+  const m = /^\/([a-z0-9][a-z0-9-]{0,62})\/([A-Za-z]{1,10}-\d{1,15})\/?$/.exec(location.pathname);
+  if (m) return m[1] + "/" + m[2].toUpperCase();
+  const k = /^\/(?:_p99\/?)?([A-Za-z]{1,10}-\d{1,15})\/?$/.exec(location.pathname);
+  return k ? k[1].toUpperCase() : B.opened || "";
+}
+
+export function open(ctx) {
+  if (B.el && B.root !== ctx.root) { hang(); B.el = null; B.open = false; B.data = null; }
+  B.ctx = ctx;
+  if (!B.el) build(ctx.root);
+  if (!B.open) show();
+  folks();
+  return load();
+}
+
+export function close() {
+  if (!B.open) return;
+  B.open = false;
+  endDrag(true);
+  shutOver();
+  hang();
+  if (B.el) B.el.classList.remove("is-open");
+  if (B.ctx && B.ctx.closed) B.ctx.closed();
+}
+
+const enc = (v) => encodeURIComponent(v).replace(/%2F/gi, "/").replace(/%3A/gi, ":").replace(/%40/g, "@").replace(/%2C/gi, ",").replace(/%20/g, "+");
+
+function viewParams() {
+  const out = [];
+  if (B.lane && LANE_SAID[B.lane]) out.push(["lane", LANE_SAID[B.lane]]);
+  if (B.view === "waiting") out.push(["pick", "waiting"]);
+  else if (B.who) out.push(["pick", "@" + B.who]);
+  else if (B.kind) out.push(["pick", KIND_SAID[B.kind]]);
+  if (B.mark && B.view === "board") out.push(["mark", B.mark]);
+  if (B.view === "me") out.push(["view", "me"]);
+  if (B.view === "search") out.push(["q", B.q || ""]);
+  return out;
+}
+
+export function search(project) {
+  const parts = (project ? [["project", project]] : []).concat(viewParams());
+  return parts.length ? "?" + parts.map(([k, v]) => k + "=" + enc(v)).join("&") : "";
+}
+
+export function setView(params) {
+  const get = (k) => (params && typeof params.get === "function" ? params.get(k) : null);
+  const lane = LANE_HEARD[String(get("lane") || "").toLowerCase()] || "";
+  const pick = String(get("pick") || "").trim();
+  const q = get("q");
+  const was = [B.view, B.kind, B.mark, B.who, B.q, B.lane].join("\u0000");
+  B.lane = lane || (narrow() ? B.lane : "");
+  B.kind = "";
+  B.mark = get("mark") === "check" || get("mark") === "cross" ? get("mark") : "";
+  B.who = "";
+  B.view = "board";
+  if (pick.toLowerCase() === "waiting" || pick.toLowerCase().startsWith("waiting:") || pick.toLowerCase() === "wait") B.view = "waiting";
+  else if (pick[0] === "@" && pick.length > 1) B.who = pick.slice(1).toLowerCase();
+  else if (KIND_HEARD[pick.toLowerCase()]) B.kind = KIND_HEARD[pick.toLowerCase()];
+  if (get("view") === "me") B.view = "me";
+  if (q !== null && q !== undefined) { B.view = "search"; B.q = q; } else if (B.view === "search") B.view = "board";
+  if (B.view !== "search") B.q = "";
+  if (B.find && B.find.value !== B.q && !B.root.activeElement) B.find.value = B.q;
+  if (was !== [B.view, B.kind, B.mark, B.who, B.q, B.lane].join("\u0000") && B.data && B.open) { paint(); if (B.view === "search") hunt(); }
+}
+
+function noteView(push) {
+  if (B.ctx && typeof B.ctx.viewed === "function") B.ctx.viewed(!!push, null);
+}
+
+export function scroll(at) {
+  if (!at || !B.lanesEl) return;
+  requestAnimationFrame(() => { B.lanesEl.scrollLeft = at.x || 0; });
+}
+
+export function drawer(on) {
+  B.drawer = !!on;
+  if (!on) B.opened = "";
+  if (B.el) B.el.toggleAttribute("data-drawer", B.drawer);
+  markOpen();
+}
+
+function markOpen() {
+  if (!B.el) return;
+  const id = openedId();
+  for (const e of B.root.querySelectorAll(".p99-card[aria-current=true]")) if (e.dataset.id !== id) e.setAttribute("aria-current", "false");
+  if (!id) return;
+  const e = B.root.querySelector(`.p99-card[data-id="${qs(id)}"]`);
+  if (!e) return;
+  e.setAttribute("aria-current", "true");
+  if (narrow()) return;
+  const list = e.closest(".p99-cards");
+  if (list) {
+    const r = e.getBoundingClientRect(), b = list.getBoundingClientRect();
+    if (r.top < b.top || r.bottom > b.bottom) e.scrollIntoView({ block: "nearest" });
+  }
+}
+
+export function repaint() { if (B.data && B.open) paint(); }
+export function reload() { if (B.open) return load(); }
+
+export function fuzzy(query, text) {
+  const q = String(query || "").toLowerCase().trim();
+  if (!q) return true;
+  const s = String(text || "").toLowerCase();
+  if (s.includes(q)) return true;
+  let at = 0;
+  for (const ch of q) {
+    at = s.indexOf(ch, at);
+    if (at < 0) return false;
+    at++;
+  }
+  return true;
+}
+
+function build(root) {
+  B.root = root;
+  watchFields(root);
+  tips(root);
+  const style = new CSSStyleSheet();
+  style.replaceSync(CSS);
+  root.adoptedStyleSheets = root.adoptedStyleSheets.concat([style]);
+  dropStyle(root);
+  B.find = h("input", { type: "search", name: "p99-find", class: "field search", placeholder: t("search_cards"), "aria-label": t("search_cards"), autocomplete: "off", spellcheck: "false", enterkeyhint: "search", oninput: typed, onkeydown: findKeys });
+  B.find2 = h("input", { type: "search", name: "p99-find-n", class: "field search", placeholder: t("search_cards"), "aria-label": t("search_cards"), autocomplete: "off", spellcheck: "false", enterkeyhint: "search", oninput: typed, onkeydown: findKeys });
+  B.live = h("span", { class: "p99-live", role: "status", "data-state": "off", "data-tip-side": "left", "data-tip": t("offline_tip") }, h("span", { class: "ldot", "aria-hidden": "true" }), h("span", { class: "lword", text: t("offline_live") }));
+  B.retry = h("button", { type: "button", class: "btn ghost live-retry", hidden: true, title: t("retry_live"), onclick: () => { hang(); listen(); } }, t("retry"));
+  B.liveBox = h("span", { class: "livebox" }, B.live, B.retry);
+  B.rail = h("aside", { class: "rail", "aria-label": t("projects") });
+  B.irail = h("nav", { class: "irail", "aria-label": t("projects") });
+  B.top = h("header", { class: "top" });
+  B.ntitle = h("header", { class: "ntitle" });
+  B.content = h("section", { class: "content" });
+  B.tabs = h("nav", { class: "tabs", "aria-label": t("board") });
+  B.fab = h("button", { type: "button", class: "fab p99-board-new", "aria-label": t("new_card"), title: t("new_card"), onclick: (e) => addCard(e.currentTarget) }, icon("plus", 26));
+  B.say = h("p", { class: "sr", role: "status", "aria-live": "polite" });
+  B.notes = h("div", { class: "notes", "aria-live": "polite" });
+  B.pickbar = h("div", { class: "pickbar", hidden: true });
+  B.main = h("main", { class: "main" }, B.top, B.ntitle, B.content, B.pickbar, B.tabs, B.fab);
+  B.frame = h("div", { class: "frame" }, B.rail, B.irail, B.main);
+  B.el = h("div", { class: "p99-board is-page", role: "region", "aria-label": t("board"), tabindex: "-1" }, B.frame, B.notes, B.say);
+  root.append(B.el);
+  new ResizeObserver(sized).observe(B.el);
+  sized();
+  B.el.addEventListener("pointerdown", (e) => { B.swallow = false; B.held = false; B.downAt = e.pointerType === "mouse" ? 0 : e.timeStamp; press(e); });
+  B.el.addEventListener("click", tap);
+  B.el.addEventListener("contextmenu", (e) => { if ((B.drag && B.drag.touch) || B.held) e.preventDefault(); });
+  B.el.addEventListener("keydown", tileKeys);
+  B.el.addEventListener("touchstart", edgeStart, { passive: true });
+  B.el.addEventListener("touchmove", edgeMove, { passive: false });
+  if (!build.wired) {
+    build.wired = true;
+    addEventListener("keydown", hotkeys);
+    addEventListener("touchstart", (e) => { B.touching = e.touches.length; }, { capture: true, passive: true });
+    for (const k of ["touchend", "touchcancel"]) addEventListener(k, (e) => { B.touching = e.touches.length; if (!B.touching) flush(); }, { capture: true, passive: true });
+    addEventListener("popstate", () => queueMicrotask(markOpen));
+    dark.addEventListener("change", () => repaint());
+    coarse.addEventListener("change", () => repaint());
+    document.addEventListener("visibilitychange", () => { B.touching = 0; flush(); if (!document.hidden && B.open && B.stale) refresh(); });
+    if (globalThis.visualViewport) visualViewport.addEventListener("resize", keyboardUp);
+  }
+}
+
+function keyboardUp() {
+  const vv = globalThis.visualViewport;
+  const up = Math.max(0, innerHeight - vv.height - vv.offsetTop);
+  document.documentElement.style.setProperty("--kb", Math.round(up) + "px");
+}
+
+function sized() {
+  const w = B.el.getBoundingClientRect().width || innerWidth;
+  const now = w >= WIDE ? "wide" : w >= MEDIUM ? "medium" : "narrow";
+  const roomy = w >= 1560;
+  if (now === B.cls && B.el.dataset.cls && roomy === B.roomy) return;
+  B.roomy = roomy;
+  B.cls = now;
+  B.el.dataset.cls = now;
+  if (B.data && B.open) paint();
+}
+
+function show() {
+  B.open = true;
+  B.el.hidden = false;
+  B.el.classList.add("is-open");
+  requestAnimationFrame(() => { if (B.open && !B.root.activeElement) B.el.focus({ preventScroll: true }); setTimeout(listen, 0); });
+}
+
+function query() { return typeof B.ctx.query === "function" ? B.ctx.query() : ""; }
+function path() {
+  const p = new URLSearchParams(query());
+  p.set("done", String(B.need || DONE_PAGE));
+  return "/board?" + p;
+}
+
+function load() {
+  const seq = ++B.seq;
+  if (!B.data) waitingScreen();
+  return B.ctx.call("GET", path()).then((d) => {
+    if (seq !== B.seq || !B.open) return;
+    if (!d || !d.board || !Array.isArray(d.board.lanes)) {
+      if (B.ctx.painted) B.ctx.painted();
+      if (!B.data) return blank(t("load_failed"), () => load());
+      return note(t("load_failed"), true);
+    }
+    if (d.down) {
+      if (B.ctx.painted) B.ctx.painted();
+      B.data = null;
+      return blank(d.down);
+    }
+    const shelf = new URLSearchParams(query()).getAll("project").length === 0 && Array.isArray(d.archived) ? new Set(d.archived) : null;
+    const cards = (Array.isArray(d.cards) ? d.cards : []).filter((c) => !(shelf && c.project && shelf.has(c.project)));
+    if (typeof d.today === "string") B.today = d.today;
+    marked(cards, d.mentioned, d.asks);
+    pinsOf(cards, d.pins);
+    seenOf(cards, d.seen);
+    dueSoon(cards, d);
+    const now = clock();
+    for (const s of (spacesNow() || { spaces: [] }).spaces) if (s.joined && !(d.away || []).some((a) => a.space === s.handle)) B.seen[s.handle] = now;
+    B.data = { board: d.board, cards: cards.sort(laneOrder), away: Array.isArray(d.away) ? d.away : [], done: d.done || null };
+    B.stale = false;
+    paint();
+    if (B.view === "search") hunt();
+    if (B.ctx.painted) B.ctx.painted();
+    if (B.ctx.shown) B.ctx.shown();
+  }).catch((e) => {
+    if (B.ctx.painted) B.ctx.painted();
+    if (e && e.status === 401) return close();
+    if (seq !== B.seq) return;
+    const over = overOf(e);
+    if (over) return B.data ? note(over, "warn") : blank(over, () => load(), "status");
+    if (!B.data) return blank((e && e.status && e.message) || t("load_failed"), () => load());
+    note((e && e.message) || t("load_failed"), true);
+  });
+}
+
+function waitingScreen() {
+  put(B.content, h("div", { class: "blank", role: "status", "aria-busy": "true" }, h("p", { text: t("loading") })));
+}
+
+function blank(text, retry, role = "alert") {
+  put(B.content, h("div", { class: "blank", role }, h("p", { text }), retry ? h("button", { type: "button", class: "btn", text: t("retry"), onclick: retry }) : null));
+}
+
+function paint() {
+  if (B.frame_q) return;
+  B.frame_q = requestAnimationFrame(() => { B.frame_q = 0; paintNow(); });
+}
+
+function keepScroll() {
+  const out = { lanes: B.lanesEl ? [B.lanesEl.scrollLeft, B.lanesEl.scrollTop] : null, lists: {}, page: null, tabs: null };
+  for (const l of B.content.querySelectorAll(".p99-cards")) out.lists[l.dataset.word] = l.scrollTop;
+  const pg = B.content.querySelector(".page");
+  if (pg) out.page = [pg.dataset.view, pg.scrollTop];
+  const tb = B.content.querySelector(".lanetabs");
+  if (tb) out.tabs = tb.scrollLeft;
+  return out;
+}
+
+function restoreScroll(k) {
+  if (B.lanesEl && k.lanes) { B.lanesEl.scrollLeft = k.lanes[0]; }
+  for (const l of B.content.querySelectorAll(".p99-cards")) if (l.dataset.word in k.lists) l.scrollTop = k.lists[l.dataset.word];
+  const pg = B.content.querySelector(".page");
+  if (pg && k.page && k.page[0] === pg.dataset.view) pg.scrollTop = k.page[1];
+  const tb = B.content.querySelector(".lanetabs");
+  if (tb && k.tabs != null) tb.scrollLeft = k.tabs;
+}
+
+function paintNow() {
+  if (!B.data || !B.el) return;
+  if ((B.drag && B.drag.up) || B.touching || B.sliding) { B.later = true; return; }
+  B.strip = typeof B.ctx.strip === "function" ? B.ctx.strip(B.data.cards) : null;
+  const k = keepScroll();
+  const had = deepFocus(B.root);
+  const held = had && had.closest && had.closest(".p99-card") === had ? had.dataset.id : had && B.content.contains(had) ? null : undefined;
+  const kept = had && had.closest && (had.closest(".looks") ? ".looks [aria-checked=true]" : had.matches(".cog") ? ".cog" : "");
+  const keptIn = kept ? (had.closest(".rail") ? ".rail " : ".page ") : "";
+  B.el.dataset.view = B.view;
+  B.el.toggleAttribute("data-single", !!(B.strip && B.strip.now));
+  paintRail();
+  paintIrail();
+  paintTop();
+  paintNtitle();
+  if (B.view === "waiting") put(B.content, waitingPage());
+  else if (B.view === "search") put(B.content, searchPage());
+  else if (B.view === "me") put(B.content, mePage());
+  else put(B.content, boardView());
+  paintTabs();
+  paintPickbar();
+  restoreScroll(k);
+  if (held) { const back = B.content.querySelector(`.p99-card[data-id="${qs(held)}"]`); if (back) back.focus({ preventScroll: true }); }
+  if (kept && !had.isConnected) { const back = B.root.querySelector(keptIn + kept); if (back) back.focus({ preventScroll: true }); }
+  afterPaint();
+  markOpen();
+}
+
+function afterPaint() {
+  const L = B.lanesEl;
+  if (!L || !L.isConnected) return;
+  const hint = () => L.classList.toggle("more", L.scrollLeft + L.clientWidth < L.scrollWidth - 2);
+  if (narrow()) {
+    const i = [...L.children].findIndex((c) => c.dataset.word === B.lane);
+    if (i >= 0 && L.clientWidth && Math.round(L.scrollLeft / L.clientWidth) !== i) L.scrollLeft = i * L.clientWidth;
+    if (B.noted == null) B.noted = B.lane;
+  }
+  L.addEventListener("scroll", () => {
+    hint();
+    pagedTabs();
+    if (!narrow()) return;
+    B.sliding = true;
+    if (!B.glide) B.glide = requestAnimationFrame(() => { B.glide = 0; glideTabs(); });
+    clearTimeout(B.settle);
+    B.settle = setTimeout(settleLane, 160);
+  }, { passive: true });
+  hint();
+  pagedTabs();
+  glideTabs();
+}
+
+function glideTabs() {
+  const L = B.lanesEl, tb = B.content.querySelector(".lanetabs");
+  if (!narrow() || !L || !tb || !L.clientWidth) return;
+  const tabs = [...tb.querySelectorAll("[data-lane]")];
+  if (!tabs.length) return;
+  const f = Math.max(0, Math.min(tabs.length - 1, L.scrollLeft / L.clientWidth));
+  const i = Math.floor(f), p = f - i, a = tabs[i], b = tabs[Math.min(tabs.length - 1, i + 1)];
+  const x = a.offsetLeft + (b.offsetLeft - a.offsetLeft) * p, w = a.offsetWidth + (b.offsetWidth - a.offsetWidth) * p;
+  let ink = tb.querySelector(".ink");
+  if (!ink) {
+    ink = h("span", { class: "ink", "aria-hidden": "true" });
+    tb.prepend(ink);
+    tb.setAttribute("data-ink", "");
+  }
+  ink.style.width = w + "px";
+  ink.style.transform = "translateX(" + x + "px)";
+  tb.scrollLeft = x + w / 2 - tb.clientWidth / 2;
+  const word = tabs[Math.round(f)].dataset.lane;
+  B.lane = word;
+  for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.dataset.lane === word));
+  for (const col of L.children) col.classList.toggle("cur", col.dataset.word === word);
+}
+
+function flush() {
+  if (!B.later || B.touching || B.sliding || (B.drag && B.drag.up)) return;
+  const L = B.lanesEl, w = L && L.clientWidth;
+  if (narrow() && w && L.isConnected && Math.abs(L.scrollLeft - Math.round(L.scrollLeft / w) * w) > 1 && performance.now() - (B.slid || performance.now()) < 3000) {
+    if (!B.slid) B.slid = performance.now();
+    clearTimeout(B.settle);
+    B.settle = setTimeout(settleLane, 160);
+    return;
+  }
+  B.slid = 0;
+  B.later = false;
+  paint();
+}
+
+function settleLane() {
+  B.sliding = false;
+  flush();
+  if (!narrow() || B.lane === B.noted) return;
+  B.noted = B.lane;
+  noteView(false);
+}
+
+function pagedTabs() {
+  if (cls() !== "medium" || !B.lanesEl) return;
+  const L = B.lanesEl.scrollLeft, R = L + B.lanesEl.clientWidth;
+  for (const tab of B.content.querySelectorAll(".lanetabs [data-lane]")) {
+    const col = B.lanesEl.querySelector(`.p99-col[data-word="${tab.dataset.lane}"]`);
+    if (!col) continue;
+    const mid = col.offsetLeft + col.offsetWidth / 2;
+    tab.setAttribute("aria-pressed", String(mid > L && mid < R));
+  }
+}
+
+function themeSeg(auto) {
+  const lk = B.ctx.look;
+  if (!lk) return null;
+  return lookRadios({ cls: "looks", now: lk.now(), set: (v) => { lk.set(v); paint(); }, words: { group: t("appearance"), light: t("light"), dark: t("dark"), auto } });
+}
+
+function cogButton() {
+  if (typeof B.ctx.settings !== "function") return null;
+  return h("button", { type: "button", class: "btn ghost icon round cog", "aria-label": t("settings"), title: t("settings"), "aria-haspopup": "dialog", onclick: () => B.ctx.settings() }, glyph("cog", 18));
+}
+
+function lookBar(auto) {
+  const looks = themeSeg(auto);
+  const cog = cogButton();
+  if (!looks && !cog) return null;
+  return h("div", { class: "lookbar" }, looks, looks && cog ? h("span", { class: "vsep", "aria-hidden": "true" }) : null, cog);
+}
+
+function meNow() {
+  const me = (B.ctx && B.ctx.me) || {};
+  const p = typeof B.ctx.profile === "function" ? B.ctx.profile() : null;
+  return Object.assign({}, me, p || {});
+}
+
+function spaceButton(big) {
+  const w = spacesNow();
+  const joined = w ? w.spaces.filter((s) => s.joined) : [];
+  const cur = w && w.pick ? w.spaces.find((s) => s.handle === w.pick) : null;
+  const name = cur ? cur.name : t("all_spaces");
+  const i = cur ? joined.findIndex((s) => s.handle === cur.handle) + 1 : 0;
+  const badge = cur ? spaceBadge(cur.handle, cur.name, big ? 36 : 32) : h("span", { class: "sbadge all", style: { "--s": (big ? 36 : 32) + "px" } }, icon("all", 16));
+  const go = (e) => (B.ctx.pick || B.ctx.spaces || (() => {}))(e && e.currentTarget);
+  if (big) return h("button", { type: "button", class: "spot space-spot app-space-pick", title: name, "aria-label": name, onclick: go }, badge);
+  return h("button", { type: "button", class: "space app-space-pick", "aria-haspopup": "listbox", "aria-expanded": "false", title: cur && cur.down ? cur.down : name, onclick: go }, badge,
+    h("span", { class: "grow" }, h("span", { class: "n el", text: name }), h("span", { class: "small faint el", text: cur ? t("space_n", { i, n: joined.length }) : t("every_space", { n: joined.length }) })),
+    h("span", { class: "faint" }, icon("down", 16)));
+}
+
+function projectRows(compact) {
+  const s = B.strip;
+  if (!s) return [];
+  const rows = [];
+  const rowOf = (p, quiet) => {
+    const cur = s.now === p.name && B.view === "board";
+    const tint = projectColour(p.tint, p.space);
+    if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "aria-current": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint } }, h("span", { class: "pi", text: initialsOfName(p.label) }));
+    return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "aria-current": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint } }, h("span", { class: "dot" }), h("span", { class: "el", text: p.label }), p.open ? h("span", { class: "pill", text: String(p.open) }) : null);
+  };
+  for (const p of s.list) rows.push(rowOf(p));
+  const fold = (key, list, label, tip, ic) => {
+    if (!list.length) return;
+    const shown = !!readFolds()[key] || list.some((p) => p.name === s.now);
+    if (compact) {
+      rows.push(h("button", { type: "button", class: "spot", "data-fold": key, title: label + " · " + list.length, "aria-expanded": String(shown), onclick: (e) => foldPicker(label, list, e.currentTarget) }, icon(ic, 22)));
+      return;
+    }
+    rows.push(h("button", { type: "button", class: "rrow fold", "data-fold": key, title: tip, "aria-expanded": String(shown), onclick: () => { setFold(key, !shown); paint(); } }, icon(ic, 18), h("span", { class: "el", text: label }), h("span", { class: "pill", text: String(list.length) }), icon("fold", 14)));
+    if (shown) for (const p of list) rows.push(rowOf(p, true));
+  };
+  fold("forgotten", s.forgotten || [], t("forgotten"), t("forgotten_tip"), "waiting");
+  fold("archived", s.archived || [], t("archived"), t("archived_tip"), "archive");
+  return rows;
+}
+
+function foldPicker(label, list, anchor) {
+  const s = B.strip;
+  picker({ title: label, entries: list.map((p) => ({ value: p.name, label: p.label, note: p.open ? t("open_n", { n: p.open }) : "", current: s.now === p.name, tint: projectColour(p.tint, p.space) })), anchor: anchor instanceof Element ? anchor : null, pick: (e) => pickProject(e.value) });
+}
+
+function pickProject(id) {
+  B.view = "board";
+  B.kind = B.kind || "";
+  if (B.strip && B.strip.pick) {
+    if (!id) { if (B.ctx.every && B.strip.now) B.ctx.every(); else paint(); }
+    else B.strip.pick(id);
+  }
+  noteView(true);
+  paint();
+}
+
+function go(view) {
+  if (view === "search" && B.view !== "search") { B.q = ""; B.find.value = B.find2.value = ""; }
+  B.view = view;
+  noteView(true);
+  paint();
+  if (view === "search") requestAnimationFrame(() => (narrow() ? B.find2 : B.find).focus({ preventScroll: true }));
+}
+
+function paintRail() {
+  if (cls() !== "wide") return put(B.rail, );
+  const all = openCount(inSpace);
+  const nw = waitingCards().length;
+  const s = B.strip;
+  const me = meNow();
+  const rows = projectRows(false);
+  put(B.rail, 
+    spaceButton(false),
+    h("button", { type: "button", class: "rrow", "data-go": "waiting", "aria-current": String(B.view === "waiting"), onclick: () => go("waiting") }, icon("waiting"), h("span", { class: "el", text: t("waiting_on_you") }), h("span", { class: "pill filled", text: String(nw) })),
+    s ? h("div", { class: "rlabel", text: t("projects") }) : null,
+    s ? h("button", { type: "button", class: "rrow", "data-project": "", "aria-current": String(!s.now && B.view === "board"), onclick: () => pickProject("") }, icon("all"), h("span", { class: "el", text: t("all_projects") }), h("span", { class: "pill", text: String(all) })) : null,
+    h("div", { class: "rlist" }, rows),
+    h("div", { class: "rfoot" },
+      h("hr"),
+      h("button", { type: "button", class: "me-row", "aria-current": String(B.view === "me"), onclick: () => go("me") }, who(me, 32), h("span", { class: "small faint", text: t("me") })),
+      lookBar(t("system"))));
+  sortableRows(B.rail.querySelector(".rlist"));
+}
+
+function paintIrail() {
+  if (cls() !== "medium") return put(B.irail, );
+  const nw = waitingCards().length;
+  const s = B.strip;
+  const me = meNow();
+  put(B.irail, 
+    spaceButton(true),
+    h("button", { type: "button", class: "spot", "data-go": "waiting", "aria-current": String(B.view === "waiting"), title: t("waiting_on_you"), "aria-label": t("waiting_on_you") + " " + nw, onclick: () => go("waiting") }, icon("waiting", 22), nw ? h("span", { class: "badge", text: String(nw) }) : null),
+    h("hr"),
+    s ? h("button", { type: "button", class: "spot", "data-project": "", "aria-current": String(!s.now && B.view === "board"), title: t("all_projects"), "aria-label": t("all_projects"), onclick: () => pickProject("") }, icon("all", 22)) : null,
+    h("div", { class: "ilist" }, projectRows(true)),
+    h("span", { class: "grow" }),
+    h("hr"),
+    h("button", { type: "button", class: "spot round", "data-go": "me", "aria-current": String(B.view === "me"), title: t("me"), "aria-label": t("me"), onclick: () => go("me") }, disc(me, 32)));
+}
+
+function titleNow() {
+  if (B.view === "waiting") return [t("waiting_on_you"), ""];
+  if (B.view === "me") return [t("me"), ""];
+  if (B.view === "search") return [t("search"), ""];
+  const s = B.strip;
+  const w = spacesNow();
+  const cur = w && w.pick ? w.spaces.find((x) => x.handle === w.pick) : null;
+  const p = s && s.now ? [...s.list, ...(s.forgotten || []), ...(s.archived || [])].find((x) => x.name === s.now) : null;
+  const n = p ? openCount((c) => kept(c)) : openCount(inSpace);
+  return [p ? p.label : t("all_projects"), t("of_space", { name: cur ? cur.name : t("all_spaces"), n })];
+}
+
+function kindsHere() {
+  const seen = new Set((B.data ? B.data.cards : []).filter(kept).map(kindOf));
+  return KINDS.filter((k) => seen.has(k) || k === B.kind);
+}
+
+function kindMenu(kinds, anchor) {
+  const entries = [{ value: "", label: t("all_kinds"), current: !B.kind }, ...kinds.map((k) => ({ value: k, label: KIND_NAME[k], mark: kindDot({ kind: k }), current: B.kind === k }))];
+  picker({ title: t("all_kinds"), centre: true, entries, cursor: Math.max(0, entries.findIndex((e) => e.current)), anchor, pick: (e) => setKind(e.value) });
+}
+
+function markMenu(anchor) {
+  const entries = MARK_FILTER.map(([m, word]) => ({ value: m, label: t(word), mark: markGlyph(m), current: B.mark === m }));
+  picker({ title: t("mark_filter"), centre: true, entries, cursor: Math.max(0, entries.findIndex((e) => e.current)), anchor, pick: (e) => setMarkFilter(e.value) });
+}
+
+function setMarkFilter(m) {
+  B.mark = m || "";
+  if (B.view !== "board") B.view = "board";
+  noteView(true);
+  paint();
+}
+
+function setKind(k) {
+  B.kind = k || "";
+  B.who = "";
+  if (B.view !== "board") B.view = "board";
+  noteView(true);
+  paint();
+}
+
+function paintTop() {
+  if (cls() === "narrow") return B.top.replaceChildren();
+  const [title, sub] = titleNow();
+  const kinds = kindsHere();
+  const chips = B.view === "board" && cls() === "wide" && B.roomy ? h("div", { class: "chips", role: "group", "aria-label": t("all_kinds") },
+    h("button", { type: "button", class: "chip", "data-kind": "", "aria-pressed": String(!B.kind), onclick: () => setKind("") }, t("all_short")),
+    kinds.map((k) => h("button", { type: "button", class: "chip", "data-kind": k, "aria-pressed": String(B.kind === k), onclick: () => setKind(k) }, kindDot({ kind: k }), KIND_NAME[k]))) : null;
+  const sel = B.view === "board" && (cls() === "medium" || (cls() === "wide" && !B.roomy)) ? h("button", { type: "button", class: "kinds", "data-kind": B.kind, "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": t("all_kinds") + (B.kind ? ": " + KIND_NAME[B.kind] : ""), onclick: (e) => kindMenu(kinds, e.currentTarget) },
+    B.kind ? kindDot({ kind: B.kind }) : null, h("span", { class: "el", text: B.kind ? KIND_NAME[B.kind] : t("all_kinds") }), icon("down", 14)) : null;
+  const markSel = B.view === "board" ? h("button", { type: "button", class: "markf", "data-mark": B.mark, "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": t("mark_filter") + ": " + t(MARK_FILTER.find(([m]) => m === B.mark)[1]), onclick: (e) => markMenu(e.currentTarget) },
+    B.mark ? markGlyph(B.mark) : null, h("span", { class: "el", text: t(MARK_FILTER.find(([m]) => m === B.mark)[1]) }), icon("down", 14)) : null;
+  const whoChip = B.who && B.view === "board" ? h("button", { type: "button", class: "chip on", title: t("clear_who"), onclick: () => { B.who = ""; noteView(true); paint(); } }, "@" + B.who, icon("close", 14)) : null;
+  const add = typeof B.ctx.add === "function" && mine() ? h("button", { type: "button", class: "btn primary p99-board-new", onclick: (e) => addCard(e.currentTarget) }, icon("plus", 18), h("span", { text: t("new_card") })) : null;
+  B.top.replaceChildren(...[
+    h("div", { class: "title" }, h("div", { class: "t el", text: title }), sub ? h("div", { class: "sub small faint el", text: sub }) : null),
+    h("label", { class: "searchwrap p99-find" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find),
+    chips, sel, markSel, whoChip,
+    h("span", { class: "spacer" }),
+    B.liveBox,
+    add].filter(Boolean));
+}
+
+function paintNtitle() {
+  if (!narrow()) return put(B.ntitle, );
+  const me = meNow();
+  B.ntitle.classList.toggle("ruled", B.view !== "board");
+  if (B.view !== "board") {
+    put(B.ntitle, h("h1", { text: B.view === "waiting" ? t("waiting_on_you") : B.view === "search" ? t("search") : t("me") }), h("span", { class: "spacer" }), B.liveBox);
+    return;
+  }
+  const w = spacesNow();
+  const cur = w && w.pick ? w.spaces.find((x) => x.handle === w.pick) : null;
+  const [title] = titleNow();
+  const s = B.strip;
+  const p = s && s.now ? [...s.list, ...(s.forgotten || []), ...(s.archived || [])].find((x) => x.name === s.now) : null;
+  put(B.ntitle, 
+    h("button", { type: "button", class: "spot sbtn p99-bar-space", "aria-haspopup": "dialog", "aria-label": cur ? cur.name : t("all_spaces"), title: cur ? cur.name : t("all_spaces"), onclick: () => (B.ctx.pick || B.ctx.spaces || (() => {}))() },
+      cur ? spaceBadge(cur.handle, cur.name, 30) : h("span", { class: "sbadge all", style: { "--s": "30px" } }, icon("all", 16))),
+    h("button", { type: "button", class: "pick", "aria-haspopup": "listbox", "aria-expanded": "false", onclick: (e) => projects(e.currentTarget) },
+      h("span", { class: "grow" }, h("span", { class: "small faint el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "t" }, p ? h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }) : null, h("span", { class: "el", text: title }), icon("down", 16)))),
+    B.liveBox,
+    h("button", { type: "button", class: "btn ghost icon round markf-n" + (B.mark ? " on" : ""), "data-mark": B.mark, "aria-haspopup": "dialog", "aria-label": t("mark_filter") + ": " + t(MARK_FILTER.find(([m]) => m === B.mark)[1]), onclick: () => markMenu(null) }, B.mark ? markGlyph(B.mark) : icon("tick", 18)),
+    h("button", { type: "button", class: "btn ghost icon round", "aria-label": t("me"), onclick: () => go("me") }, disc(me, 32)));
+}
+
+function paintTabs() {
+  if (!narrow()) return put(B.tabs, );
+  const nw = waitingCards().length;
+  put(B.tabs, ...[["board", t("board")], ["waiting", t("waiting")], ["search", t("search")], ["me", t("me")]].map(([id, n]) =>
+    h("button", { type: "button", "data-go": id, "aria-current": String(B.view === id), onclick: () => go(id) }, icon(id, 24), h("span", { text: n }), id === "waiting" && nw ? h("span", { class: "badge", text: String(nw) }) : null)));
+}
+
+function boardView() {
+  const list = lanes();
+  const n = list.map((l, i) => laneCards(i));
+  if (narrow() && !list.some((l) => l.word === B.lane)) {
+    const first = list.findIndex((l, i) => n[i].length && !closes(l));
+    B.lane = (list[first >= 0 ? first : 0] || {}).word || "";
+  }
+  const tabs = h("nav", { class: "lanetabs p99-lanes", "aria-label": t("lanes") }, list.map((l, i) =>
+    h("button", { type: "button", class: "chip", "data-lane": l.word, "data-word": l.word, "aria-pressed": String(narrow() ? B.lane === l.word : false), onclick: () => laneTab(l.word) }, l.label, h("small", { class: "p99-count", text: String(n[i].length) }))));
+  const away = (B.data.away || []).map((a) => {
+    const at = a.read || B.seen[a.space];
+    if (a.paused) return h("p", { class: "away", role: "status", text: a.name + ": " + a.why });
+    return h("p", { class: "away", role: "status", text: a.kept && at ? t("away_kept", { name: a.name, why: a.why, ago: ago(new Date(at).toISOString()) === "now" ? "just now" : ago(new Date(at).toISOString()) + " ago" }) : t("away_none", { name: a.name, why: a.why }) });
+  });
+  const solo = !narrow() && B.solo && list.some((l) => l.word === B.solo) ? B.solo : "";
+  B.lanesEl = h("div", { class: "lanes p99-cols" + (solo ? " solo" : "") }, list.map((l, i) => (solo && l.word !== solo ? null : column(l, i, n[i]))));
+  return h("div", { class: "board" }, away, tabs, B.lanesEl);
+}
+
+function laneTab(word) {
+  if (narrow()) {
+    const L = B.lanesEl, i = L ? [...L.children].findIndex((c) => c.dataset.word === word) : -1;
+    if (i >= 0 && L.clientWidth) return L.scrollTo({ left: i * L.clientWidth, behavior: "smooth" });
+    B.lane = word;
+    noteView(false);
+    paint();
+    return;
+  }
+  const col = B.lanesEl && B.lanesEl.querySelector(`.p99-col[data-word="${word}"]`);
+  if (col) B.lanesEl.scrollTo({ left: col.offsetLeft - 16, behavior: "smooth" });
+}
+
+function column(l, i, list) {
+  const f = B.marks[l.word] || "all";
+  const head = h("h2", { class: "p99-col-head" }, h("button", { type: "button", class: "lname el", title: l.label, onclick: () => { if (narrow()) return; B.solo = B.solo === l.word ? "" : l.word; paint(); } }, l.label), h("span", { class: "pill p99-count", text: String(list.length) }),
+    markable(l) ? h("span", { class: "marks", role: "group", "aria-label": l.label }, MARKS.map((m) => h("button", { type: "button", "data-f": m, "aria-pressed": String(f === m), title: t("mark_tip_" + m), onclick: () => { B.marks[l.word] = m; paint(); } }, t("mark_" + m)))) : null);
+  const cards = h("div", { class: "p99-cards cards", "data-word": l.word }, list.map(tile));
+  if (!list.length) cards.append(h("p", { class: "empty", text: closes(l) ? emptyDone() : t("no_cards") }));
+  const extra = [];
+  if (closes(l)) {
+    extra.push(h("div", { class: "spans" }, dropdown(h("select", { "aria-label": l.label, onchange: (e) => { B.span = e.target.value; if (B.span === "range" && !B.range) B.range = [dayOf(clock()) - 30, dayOf(clock())]; paint(); } }, SPANS.map((k) => h("option", { value: k, text: t("span_" + k + (narrow() ? "_short" : "")), selected: B.span === k })))),
+      B.span === "range" ? rangeBox() : null));
+    const d = B.data.done;
+    if (d && typeof d.count === "number" && d.count > (B.data.cards.filter((c) => closes(lanes()[laneAt(c)])).length)) {
+      cards.append(h("button", { type: "button", class: "btn ghost more", text: t("show_more"), onclick: () => { B.need += DONE_PAGE; load(); } }));
+    }
+  }
+  return h("section", { class: "lane p99-col" + (narrow() && B.lane === l.word ? " cur" : ""), "data-word": l.word, "data-label": l.label, "data-closes": closes(l) ? "" : null, "aria-label": l.label }, head, extra, cards);
+}
+
+function emptyDone() {
+  if (B.span === "range" && B.range) {
+    const f = (d) => new Date(d * 864e5).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    return t("empty_range", { period: f(B.range[0]) + " – " + f(B.range[1]) });
+  }
+  if (B.span === "all") return t("no_cards");
+  return t("empty_period", { period: t("span_" + B.span).toLowerCase() });
+}
+
+function rangeBox() {
+  const iso = (day) => new Date(day * 864e5).toISOString().slice(0, 10);
+  const back = (v) => Date.parse(v + "T00:00:00Z") / 864e5;
+  const [a, b] = B.range || [dayOf(clock()) - 30, dayOf(clock())];
+  const from = h("input", { type: "date", value: iso(a), "aria-label": t("from") });
+  const to = h("input", { type: "date", value: iso(b), "aria-label": t("to") });
+  const set = () => { if (from.value && to.value) { B.range = [back(from.value), back(to.value)].sort((x, y) => x - y); paint(); } };
+  from.addEventListener("change", set);
+  to.addEventListener("change", set);
+  return h("span", { class: "range" }, from, to);
+}
+
+const WORKING_MS = 30 * 60 * 1000;
+
+function handling(c) {
+  const s = c.handling;
+  if (!s) return "";
+  if (s.state === "waiting" && s.on) return t("waiting_on", { who: s.on });
+  if (s.state === "working" && clock() - Date.parse(s.at) < WORKING_MS) return t("working_on_it");
+  return "";
+}
+
+function tile(c) {
+  const id = idOf(c);
+  const l = lanes()[laneAt(c)];
+  const ch = c.changed_by;
+  const state = handling(c);
+  const act = ch && real(ch) ? h("div", { class: "act" }, who({ ...ch, space: c.space }, 24, { quiet: true, agent: !!ch.agent, bare: true }), state ? h("span", { class: "hchip", "data-handling": c.handling.state, text: state }) : null, h("span", { class: "faint el ago", text: ago(c.changed_at) })) : null;
+  const edged = mixed() && !!c.space;
+  const more = h("button", { type: "button", class: "more", "aria-label": t("card_menu", { key: c.key }), "aria-haspopup": "menu", "aria-expanded": "false", title: t("card_menu", { key: c.key }), onclick: (e) => { e.stopPropagation(); cardMenu(c, e.currentTarget); } }, icon("more", 18));
+  const e = h("article", {
+    class: "tile p99-card", tabindex: "0", role: "button", "data-id": id, "data-key": c.key, "data-word": l ? l.word : "", "data-label": l ? l.label : "", "data-project": c.project || null, "data-order": c.order != null ? String(c.order) : null,
+    "aria-current": "false", "data-picked": B.picked.has(id) ? "" : null, "data-kind": kindOf(c), "data-space": edged ? c.space : null, style: { "--k": KIND_TINT[kindOf(c)], "--se": edged ? spaceEdge(c.space) : null },
+  },
+  h("div", { class: "h" }, h("span", { class: "key p99-key", text: c.key }), projectChip(c), h("span", { class: "spacer" }), markDot(c.mark), duePill(c), more),
+  h("div", { class: "t p99-card-title", text: c.title }),
+  h("div", { class: "f" }, act, who(c.assignee ? { ...person(c.assignee), space: c.space } : null, 24, { quiet: !c.assignee, bare: true })));
+  e.p99Row = c;
+  if (c.away) e.dataset.away = "";
+  return e;
+}
+
+function rowLine(c, o = {}) {
+  const l = lanes()[laneAt(c)];
+  const e = h("div", { class: "line p99-card", role: "button", tabindex: "0", "data-id": idOf(c), "data-key": c.key, "data-project": c.project || null, style: { "--sa": c.space ? spaceColour(c.space) : "var(--d-accent)", "--pi": projectColour(c.project, c.space) } },
+    h("div", { class: "h" }, c.space && mixedAll() ? spaceBadge(c.space, c.spaceName, 18) : null, kindDot(c), h("span", { class: "faint strong", text: c.key }), projectChip(c, !narrow()), l ? h("span", { class: "faint el", text: "· " + l.label }) : null, h("span", { class: "ago", text: ago(c.changed_at) })),
+    h("div", { class: "t p99-card-title", text: c.title }),
+    o.ask != null ? h("div", { class: "askline", "data-ask": "" }, h("div", { class: "askby" }, who({ ...(c.changed_by && c.changed_by.agent ? c.changed_by : B.ctx.me || {}), space: c.space }, 20, { agent: true })), h("p", { class: "asktext", text: o.ask })) : null,
+    o.ask != null ? null : h("div", { class: "w" }, who(c.assignee ? { ...person(c.assignee), space: c.space } : null, 28, { quiet: !c.assignee }), o.why ? h("span", { class: "why " + (o.tone || ""), text: o.why }) : null, o.dismiss ? h("button", { type: "button", class: "btn ghost small dismiss", "aria-label": t("dismiss_label", { key: c.key }), text: t("dismiss"), onclick: (ev) => { ev.stopPropagation(); dismiss(c, e); } }) : null));
+  e.p99Row = c;
+  return e;
+}
+
+function mixedAll() {
+  const w = spacesNow();
+  return !!w && w.spaces.filter((s) => s.joined).length > 1;
+}
+
+function waitingPage() {
+  const list = waitingCards().sort((a, b) => !!b.pinned - !!a.pinned || (a.pinned && b.pinned ? String(a.pinnedAt).localeCompare(String(b.pinnedAt)) : 0) || (b.ask != null) - (a.ask != null) || String(b.changed_at || "").localeCompare(String(a.changed_at || "")));
+  const rows = list.map((c) => {
+    const why = waitsOf(c);
+    if (why === "ask") return waitRow(rowLine(c, { ask: c.ask }), c, why);
+    const d = why === "due" ? dueShown(c.due, false, true, B.today, c.due_from || null) : null;
+    return waitRow(rowLine(c, why === "mention" ? { why: t("mentioned_you"), tone: "accent", dismiss: !c.pinned } : why === "due" ? { why: t("due_word", { when: d ? d.word : c.due }), tone: "warn", dismiss: !c.pinned } : why === "pinned" ? { why: t("pinned_word") } : { why: t("waits_check"), dismiss: !c.pinned }), c, why);
+  });
+  const w = spacesNow();
+  const n = list.length;
+  return h("div", { class: "page", "data-view": "waiting" }, h("div", { class: "inner" },
+    h("div", { class: "note", text: n ? (n === 1 ? t("waits_one") : t("waits_n", { n })) + (w && !w.pick && mixedAll() ? " · " + t("all_spaces") : "") : t("nothing_waits") }),
+    n ? h("div", { class: "list" }, rows) : null));
+}
+
+function typed(e) {
+  const v = e.target.value;
+  if (e.target === B.find) B.find2.value = v; else B.find.value = v;
+  B.q = v;
+  if (v.trim() && B.view !== "search") { B.view = "search"; }
+  noteView(false);
+  clearTimeout(B.hunting);
+  B.hunting = setTimeout(hunt, 220);
+  paint();
+}
+
+function findKeys(e) {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    if (B.q) { e.target.value = ""; typed(e); }
+    else { e.target.blur(); if (B.view === "search") go("board"); }
+  } else if (e.key === "Enter") { e.preventDefault(); e.target.blur(); }
+}
+
+function hunt() {
+  const q = String(B.q || "").trim();
+  if (B.hunt) B.hunt.abort();
+  B.found = null;
+  if (q.length < 2 || typeof B.ctx.seek !== "function") return;
+  const stop = new AbortController();
+  B.hunt = stop;
+  const p = new URLSearchParams(query());
+  p.set("done", "200");
+  p.set("q", q);
+  Promise.resolve(B.ctx.seek("/board?" + p, stop.signal)).then((d) => {
+    if (B.hunt !== stop || !d || !Array.isArray(d.cards)) return;
+    B.found = { q, cards: d.cards };
+    paint();
+  }, () => {});
+}
+
+function matches(c, words) {
+  const hay = [c.key, c.title, c.project, c.spaceName, person(c.assignee) && person(c.assignee).username, known(c.assignee).name, c.label].join(" ").toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+function searchPage() {
+  const q = String(B.q || "").trim();
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const seen = new Set();
+  const out = [];
+  if (words.length) {
+    for (const c of B.data.cards) if (inSpace(c) && kept(c) && matches(c, words)) { seen.add(idOf(c)); out.push(c); }
+    if (B.found && B.found.q === q) for (const c of B.found.cards) if (!seen.has(idOf(c)) && inSpace(c)) { seen.add(idOf(c)); out.push(c); }
+  }
+  const field = narrow() ? h("div", { class: "nsearch" }, h("label", { class: "searchwrap" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find2)) : null;
+  return h("div", { class: "page", "data-view": "search" }, h("div", { class: "inner" }, field,
+    h("div", { class: "note", text: !words.length ? t("type_to_search") : out.length ? t("found_n", { n: out.length, q }) : t("found_none", { q }) }),
+    out.length ? h("div", { class: "list" }, out.slice(0, 300).map((c) => rowLine(c))) : null,
+    words.length ? h("button", { type: "button", class: "btn ghost", text: t("clear_search"), onclick: () => { B.find.value = B.find2.value = ""; B.q = ""; go("board"); } }) : null));
+}
+
+function mePage() {
+  const me = meNow();
+  const w = spacesNow();
+  const lk = B.ctx.look;
+  const N = globalThis.Notification;
+  const perm = N ? N.permission : "denied";
+  const section = (label, ...kids) => h("div", { class: "section" }, h("div", { class: "lbl", text: label }), ...kids);
+  const people = [...B.folk.values()].filter((p) => real(p) && (!w || !w.pick || p.space === w.pick));
+  const byName = new Map();
+  for (const p of people) if (!byName.has(p.username)) byName.set(p.username, p);
+  const counts = new Map();
+  for (const c of B.data.cards) { const a = person(c.assignee); if (a && !closes(lanes()[laneAt(c)]) && inSpace(c)) counts.set(a.username, (counts.get(a.username) || 0) + 1); }
+  const cur = w && w.pick ? w.spaces.find((s) => s.handle === w.pick) : null;
+  const app = typeof B.ctx.app === "function" ? B.ctx.app() : null;
+  return h("div", { class: "page", "data-view": "me" }, h("div", { class: "inner slim" },
+    h("div", { class: "profile" }, disc(me, 64), h("div", { class: "grow" }, h("div", { class: "uname", text: me.username || me.email || "" }), me.name ? h("div", { class: "faint", text: me.name }) : null),
+      cogButton()),
+    lk ? section(t("appearance"), h("div", { class: "list pad" }, themeSeg(t("system")))) : null,
+    N ? section(t("notices"), h("div", { class: "list" }, h("div", { class: "srow" }, h("span", { text: t("notices") }),
+      perm === "granted" ? h("span", { class: "faint", text: t("notices_are_on") }) : perm === "denied" ? h("span", { class: "faint", text: t("notices_blocked") }) : h("button", { type: "button", class: "btn", text: t("notices_on"), onclick: () => Promise.resolve(N.requestPermission()).then(() => paint(), () => {}) })))) : null,
+    byName.size ? section(t("people_in", { name: cur ? cur.name : t("all_spaces") }), h("div", { class: "list" }, [...byName.values()].sort((a, b) => a.username.localeCompare(b.username)).map((p) =>
+      h("button", { type: "button", class: "srow link", "data-user": p.username, onclick: () => { B.who = p.username.toLowerCase(); B.kind = ""; go("board"); } }, h("span", { class: "who-name" }, who(p, 32), p.name ? h("span", { class: "faint el", text: p.name }) : null), h("span", { class: "faint", text: counts.get(p.username) ? t("open_n", { n: counts.get(p.username) }) : p.role ? t("role_" + p.role) : "" }))))) : null,
+    w ? spacesSection(w, section) : null,
+    h("div", { class: "section actions" },
+      h("button", { type: "button", class: "btn", text: t("keys"), onclick: keysSheet }),
+      app ? h("a", { class: "btn", href: app.open, text: t("open_app") }) : null,
+      app && APP_DOWNLOAD ? h("a", { class: "btn", href: app.get, target: "_blank", rel: "noopener", text: t("get_app") }) : null,
+      typeof B.ctx.signOut === "function" ? h("button", { type: "button", class: "btn", text: t("sign_out"), onclick: () => B.ctx.signOut() }) : null),
+    B.ctx.version ? h("p", { class: "faint small ver", text: t("version") + " " + B.ctx.version }) : null));
+}
+
+function spacesSection(w, section) {
+  const order = typeof B.ctx.order === "function" && w.spaces.filter((s) => s.joined).length > 1 ? B.ctx.order : null;
+  const list = h("div", { class: "list" }, w.spaces.map((s) => {
+    const movable = order && s.joined;
+    return h("div", { class: "srow", "data-space": s.handle, "data-movable": movable ? "" : null, tabindex: movable ? "0" : null, "aria-label": movable ? t("move_space", { name: s.name }) : null },
+      h("span", { class: "who-name" }, movable ? h("span", { class: "p99-drag-grip", "aria-hidden": "true" }, glyph("grip", 18)) : null, spaceBadge(s.handle, s.name, 30), h("b", { class: "el", text: s.name }), s.down ? h("span", { class: "pill bad", title: s.down, text: t("unreachable") }) : null),
+      s.joined ? h("span", { class: "faint small", text: s.role ? t("role_" + s.role) : "" }) : h("a", { class: "btn", href: "/" + s.handle, text: t("join") }));
+  }));
+  if (order) sortable(list, { rows: ".srow[data-movable]", hold: HOLD_MS, done: () => order([...list.querySelectorAll(".srow[data-movable]")].map((r) => r.dataset.space)) });
+  return section(t("spaces"), list, order ? h("p", { class: "shelp small faint", text: t("drag_spaces") }) : null);
+}
+
+function paintPickbar() {
+  const n = B.picked.size;
+  B.pickbar.hidden = !n;
+  if (!n) return put(B.pickbar, );
+  put(B.pickbar, h("span", { class: "strong", text: t("selected", { n }) }),
+    h("button", { type: "button", class: "btn primary", text: t("move_picked"), onclick: () => lanePicker([...B.picked]) }),
+    h("button", { type: "button", class: "btn ghost", text: t("clear_pick"), onclick: () => { B.picked.clear(); paint(); } }));
+}
+
+function addCard(from) {
+  if (typeof B.ctx.add === "function") B.ctx.add(from);
+}
+
+function find(id) { return B.data ? B.data.cards.find((c) => idOf(c) === id) || null : null; }
+
+function enter(c, from) {
+  if (!c) return;
+  const id = idOf(c);
+  B.opened = typeof B.ctx.cardId === "function" ? B.ctx.cardId(c.key) && id : id;
+  if (typeof B.ctx.item === "function") B.ctx.item(id, from || null);
+}
+
+function tap(e) {
+  if (B.downAt && e.detail !== 0 && e.timeStamp - B.downAt >= PICK_MS) B.swallow = true;
+  B.downAt = 0;
+  if (B.swallow && e.detail !== 0) { B.swallow = false; e.preventDefault(); e.stopPropagation(); return; }
+  B.swallow = false;
+  const card = e.target.closest(".p99-card");
+  if (!card) {
+    if (B.picked.size && e.target.closest(".lanes") && !e.target.closest("button,a,input,select,label")) { B.picked.clear(); paint(); }
+    return;
+  }
+  if (e.target.closest("button,a,input,select")) return;
+  const id = card.dataset.id;
+  if (e.ctrlKey || e.metaKey || e.shiftKey || (B.picked.size && !e.target.closest(".line"))) {
+    if (!mine()) return;
+    pickCard(card);
+    return;
+  }
+  const c = card.p99Row || find(id);
+  if (c) enter(c, card);
+}
+
+function pickCard(card, on) {
+  const id = card.dataset.id;
+  const now = on == null ? !B.picked.has(id) : on;
+  if (now) B.picked.add(id); else B.picked.delete(id);
+  card.toggleAttribute("data-picked", now);
+  if (now && navigator.vibrate) navigator.vibrate(10);
+  if (B.say) B.say.textContent = t(now ? "picked_one" : "unpicked", { card: card.dataset.key || id });
+  paintPickbar();
+}
+
+function tileKeys(e) {
+  const card = e.target.closest && e.target.closest(".p99-card");
+  if (!card || e.target !== card) return;
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    const c = card.p99Row || find(card.dataset.id);
+    if (c) enter(c, card);
+  }
+}
+
+function press(e) {
+  if (e.button !== 0 || !mine()) return;
+  const card = e.target.closest(".tile.p99-card");
+  if (card && !e.target.closest("button,a,input,select")) {
+    return startDrag(e, card);
+  }
+  const row = e.target.closest(".rlist .rrow[data-project]");
+  if (row && B.strip && B.strip.move && !B.strip.auto) return startSort(e, row);
+}
+
+function startDrag(e, card) {
+  const touch = e.pointerType !== "mouse";
+  const d = { card, id: card.dataset.id, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, pointer: e.pointerId, touch, up: false, lift: 0, pick: 0, p0: e.pressure || 0 };
+  B.drag = d;
+  const move = (ev) => {
+    if (ev.pointerId !== d.pointer) return;
+    const far = Math.hypot(ev.clientX - d.x, ev.clientY - d.y);
+    if (d.pick && far > (touch ? 8 : 4)) { clearTimeout(d.pick); d.pick = 0; }
+    if (d.pick && touch && ev.pressure >= 0.8 && ev.pressure - d.p0 >= 0.3) { clearTimeout(d.pick); d.pick = 0; return held(d); }
+    if (!d.up) {
+      d.px = ev.clientX;
+      d.py = ev.clientY;
+      if (far <= (touch ? 10 : 5)) return;
+      if (touch) return cleanup();
+      lift(d, ev);
+    }
+    ev.preventDefault();
+    follow(d, ev);
+  };
+  const up = (ev) => {
+    if (ev.pointerId !== d.pointer) return;
+    if (d.up) {
+      ev.preventDefault();
+      if (d.moved || !d.touch) drop(d);
+      else endDrag(false);
+    } else if (B.drag === d && !B.picked.size && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && typeof B.ctx.ahead === "function") B.ctx.ahead(d.id, d.card);
+    cleanup();
+  };
+  const cleanup = () => {
+    clearTimeout(d.lift);
+    clearTimeout(d.pick);
+    d.lift = d.pick = 0;
+    removeEventListener("pointermove", move, true);
+    removeEventListener("pointerup", up, true);
+    removeEventListener("pointercancel", cancel, true);
+    if (B.drag === d && !d.up) B.drag = null;
+  };
+  const cancel = (ev) => { if (ev.pointerId !== d.pointer) return; if (d.up) endDrag(true); cleanup(); };
+  d.cleanup = cleanup;
+  addEventListener("pointermove", move, true);
+  addEventListener("pointerup", up, true);
+  addEventListener("pointercancel", cancel, true);
+  if (touch) d.lift = setTimeout(() => { d.lift = 0; if (B.drag === d) lift(d, { clientX: d.px, clientY: d.py }); }, LIFT_MS);
+  d.pick = setTimeout(() => { d.pick = 0; if (B.drag === d) held(d); }, PICK_MS);
+}
+
+function held(d) {
+  if (d.up) endDrag(false);
+  else d.cleanup();
+  B.held = true;
+  B.swallow = true;
+  if (!B.picked.has(d.id)) pickCard(d.card, true);
+}
+
+function lift(d, ev) {
+  if (d.up) return;
+  d.up = true;
+  clearTimeout(d.lift);
+  const r = d.card.getBoundingClientRect();
+  d.dx = d.x - r.left;
+  d.dy = d.y - r.top;
+  d.many = B.picked.has(d.id) && B.picked.size > 1 ? [...B.picked] : null;
+  d.carried = d.many ? d.many.map((id) => B.content.querySelector(`.p99-card[data-id="${qs(id)}"]`)).filter(Boolean) : [d.card];
+  const list = d.card.parentNode;
+  const sibs = [...list.querySelectorAll(":scope > .p99-card")].filter((k) => k === d.card || !d.carried.includes(k));
+  const at = sibs.indexOf(d.card);
+  d.home = { word: d.card.closest(".p99-col") ? d.card.closest(".p99-col").dataset.word : null, prev: at > 0 ? sibs[at - 1].dataset.id : null, next: sibs[at + 1] ? sibs[at + 1].dataset.id : null };
+  const ghost = d.card.cloneNode(true);
+  ghost.classList.add("ghost", "p99-ghost");
+  if (d.many) ghost.classList.add("stack");
+  ghost.removeAttribute("tabindex");
+  ghost.removeAttribute("data-picked");
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.style.width = r.width + "px";
+  if (d.many) ghost.append(h("span", { class: "count", text: String(d.many.length) }));
+  d.gw = r.width;
+  B.el.append(ghost);
+  d.ghost = ghost;
+  ghost.animate([{ scale: "1" }, { scale: "1.03" }], { duration: 160, easing: EASE, fill: "forwards" });
+  for (const k of d.carried) k.classList.add("lifted");
+  d.slot = h("div", { class: "slot", style: { height: r.height + "px" } });
+  B.el.setAttribute("data-dragging", "");
+  if (d.touch) {
+    try { d.card.releasePointerCapture(d.pointer); } catch (x) {}
+    if (navigator.vibrate) navigator.vibrate(8);
+  } else for (const sel of [document, B.root]) if (sel.getSelection) { const s = sel.getSelection(); if (s) s.removeAllRanges(); }
+  follow(d, ev.clientX != null ? ev : { clientX: d.x, clientY: d.y });
+  d.auto = requestAnimationFrame(function step() { autoScroll(d); d.auto = requestAnimationFrame(step); });
+}
+
+function targetAt(x, y) {
+  const at = B.root.elementFromPoint ? B.root.elementFromPoint(x, y) : document.elementFromPoint(x, y);
+  if (!at) return null;
+  const tab = at.closest(".lanetabs [data-lane]");
+  if (tab) return { tab, word: tab.dataset.lane };
+  const col = at.closest(".p99-col");
+  if (col) return { col, word: col.dataset.word };
+  return null;
+}
+
+function follow(d, ev) {
+  d.px = ev.clientX;
+  d.py = ev.clientY;
+  if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 10) d.moved = true;
+  const pad = d.gw * 0.015 + 3;
+  const gx = Math.max(pad, Math.min(ev.clientX - d.dx, innerWidth - d.gw - pad));
+  d.ghost.style.transform = `translate(${gx}px, ${ev.clientY - d.dy}px) rotate(1.5deg)`;
+  const hit = targetAt(ev.clientX, ev.clientY);
+  for (const e of B.root.querySelectorAll(".is-target")) if (!hit || (e !== hit.col && e !== hit.tab)) e.classList.remove("is-target");
+  d.word = hit ? hit.word : null;
+  for (const b of B.root.querySelectorAll(".lanetabs [data-lane]")) b.toggleAttribute("data-target", b.dataset.lane === d.word);
+  if (!hit) { d.slot.remove(); return; }
+  (hit.col || hit.tab).classList.add("is-target");
+  if (hit.tab) { d.slot.remove(); d.before = null; d.after = null; return; }
+  const list = hit.col.querySelector(".p99-cards");
+  if (d.many) { if (list.firstChild !== d.slot) list.prepend(d.slot); d.before = null; d.after = null; return; }
+  const kids = [...list.querySelectorAll(":scope > .p99-card:not(.lifted)")];
+  let next = null;
+  for (const k of kids) { const r = k.getBoundingClientRect(); if (ev.clientY < r.top + r.height / 2) { next = k; break; } }
+  const em = next || list.querySelector(":scope > .empty, :scope > .more");
+  if (d.slot.parentNode !== list || d.slot.nextSibling !== em) list.insertBefore(d.slot, em);
+  d.before = next ? next.dataset.id : null;
+  d.after = !next && kids.length ? kids[kids.length - 1].dataset.id : null;
+}
+
+function autoScroll(d) {
+  if (!d.up || d.px == null) return;
+  const L = B.lanesEl;
+  if (L && L.isConnected) {
+    const r = L.getBoundingClientRect();
+    if (narrow()) dwell(d, L, r);
+    else {
+      const zone = 56;
+      const v = d.px < r.left + zone ? -(r.left + zone - d.px) / zone : d.px > r.right - zone ? (d.px - r.right + zone) / zone : 0;
+      if (v) L.scrollLeft += Math.sign(v) * (3 + 22 * Math.min(1, v * v));
+    }
+  }
+  const hit = targetAt(d.px, d.py);
+  const list = hit && hit.col && hit.col.querySelector(".p99-cards");
+  if (list) {
+    const r = list.getBoundingClientRect(), zone = Math.min(64, r.height / 4);
+    const v = d.py < r.top + zone ? -(r.top + zone - d.py) / zone : d.py > r.bottom - zone ? (d.py - r.bottom + zone) / zone : 0;
+    if (v) list.scrollTop += Math.sign(v) * (2 + 20 * Math.min(1, v * v));
+  }
+  const at = (L ? L.scrollLeft : 0) + "," + (list ? list.scrollTop : 0) + "," + (list ? list.dataset.word : "");
+  if (at !== d.at) { d.at = at; follow(d, { clientX: d.px, clientY: d.py }); }
+}
+
+function dwell(d, L, r) {
+  const w = L.clientWidth;
+  const side = d.px < r.left + SIDE ? -1 : d.px > r.right - SIDE ? 1 : 0;
+  const to = Math.round(L.scrollLeft / (w || 1)) + side;
+  const board = L.parentNode;
+  if (!side || !w || to < 0 || to >= L.children.length) {
+    d.dwell = 0;
+    if (board) board.removeAttribute("data-edge");
+    return;
+  }
+  const now = performance.now();
+  if (!d.dwell) d.dwell = now;
+  if (board) board.setAttribute("data-edge", side < 0 ? "left" : "right");
+  if (now - d.dwell < DWELL_MS) return;
+  d.dwell = now + 400;
+  L.scrollTo({ left: to * w, behavior: "smooth" });
+}
+
+function endDrag(cancelled) {
+  const d = B.drag;
+  if (!d) return;
+  B.drag = null;
+  cancelAnimationFrame(d.auto);
+  if (d.cleanup) d.cleanup();
+  if (d.ghost) d.ghost.remove();
+  if (d.slot) d.slot.remove();
+  for (const k of d.carried || [d.card]) k.classList.remove("lifted");
+  for (const e of B.root.querySelectorAll(".is-target")) e.classList.remove("is-target");
+  for (const e of B.root.querySelectorAll("[data-target]")) e.removeAttribute("data-target");
+  for (const e of B.root.querySelectorAll("[data-edge]")) e.removeAttribute("data-edge");
+  B.el.removeAttribute("data-dragging");
+  if (d.up) B.swallow = true;
+  if (cancelled || B.later) { B.later = false; paint(); }
+}
+
+function drop(d) {
+  const { word, before, after, many, home } = d;
+  const g = d.ghost;
+  const at = d.slot && d.slot.isConnected ? d.slot.getBoundingClientRect() : null;
+  d.ghost = null;
+  endDrag(false);
+  if (g) land(g, at);
+  if (!word) return paint();
+  if (many) return moveMany(many, word);
+  if (home && word === home.word && (before ? before === home.next : after ? after === home.prev && !home.next : true)) return paint();
+  moveCard(d.id, word, before, after);
+}
+
+function land(g, at) {
+  const done = () => g.remove();
+  const from = g.style.transform;
+  const to = at ? `translate(${at.left}px, ${at.top}px) rotate(0deg)` : from;
+  const a = g.animate([{ transform: from, scale: "1.03", opacity: 1 }, { transform: to, scale: at ? "1" : "0.92", opacity: at ? 1 : 0 }], { duration: 170, easing: EASE, fill: "forwards" });
+  a.finished.then(done, done);
+}
+
+function keyBetween(lo, hi) {
+  if (lo != null) return String(lo) + "\u0001";
+  if (hi != null) return "\u0001";
+  return "a0";
+}
+
+function moveCard(id, word, before, after) {
+  const c = find(id);
+  const to = laneOfWord(word);
+  if (!c || !to) return paint();
+  const from = lanes()[laneAt(c)];
+  const was = { status: c.status, label: c.label, order: c.order, done_at: c.done_at };
+  const peers = B.data.cards.filter((x) => x !== c && laneAt(x) === lanes().indexOf(to)).sort(laneOrder);
+  if (from === to && !before && !after && peers.length) after = idOf(peers[peers.length - 1]);
+  if (from !== to && !before && !after) before = peers.length ? idOf(peers[0]) : null;
+  const bi = before ? peers.findIndex((x) => idOf(x) === before) : -1;
+  const ai = after ? peers.findIndex((x) => idOf(x) === after) : -1;
+  const near = bi >= 0 ? [peers[bi - 1], peers[bi]] : ai >= 0 ? [peers[ai], peers[ai + 1]] : [peers[peers.length - 1], null];
+  c.status = to.word;
+  c.label = to.label;
+  c.order = keyBetween(near[0] ? near[0].order : null, near[1] ? near[1].order : null);
+  if (closes(to) && !closes(from)) c.done_at = new Date(clock()).toISOString();
+  B.data.cards.sort(laneOrder);
+  paint();
+  const body = { key: id, from: from ? from.label : to.label, to: to.word };
+  if (before) body.before = before; else if (after) body.after = after;
+  B.ctx.call("POST", "/move", JSON.stringify(body)).then((r) => {
+    if (r && r.card && "order" in r.card) { c.order = r.card.order; B.data.cards.sort(laneOrder); paint(); }
+    if (from !== to) note(t("moved_to", { card: c.key, lane: to.label }));
+  }, (err) => {
+    if (err && err.status === 401) return close();
+    Object.assign(c, was);
+    B.data.cards.sort(laneOrder);
+    paint();
+    if (err && err.status === 409) { note(err.message || t("moved"), true); return refresh(); }
+    note(t("move_failed", { card: c.key }) + (err && err.status && err.message ? " " + err.message : ""), true);
+  });
+}
+
+function moveMany(ids, word) {
+  const to = laneOfWord(word);
+  if (!to) return paint();
+  const was = new Map();
+  ids.forEach((id, i) => {
+    const c = find(id);
+    if (!c) return;
+    was.set(id, { status: c.status, label: c.label, order: c.order, done_at: c.done_at });
+    if (closes(to) && !closes(lanes()[laneAt(c)])) c.done_at = new Date(clock()).toISOString();
+    c.status = to.word;
+    c.label = to.label;
+    c.order = "\u0001" + String(i).padStart(4, "0");
+  });
+  B.picked.clear();
+  B.data.cards.sort(laneOrder);
+  paint();
+  const back = (list) => { for (const id of list) { const c = find(id), w = was.get(id); if (c && w) Object.assign(c, w); } };
+  const parts = [];
+  for (let i = 0; i < ids.length; i += MOVE_KEYS) parts.unshift(ids.slice(i, i + MOVE_KEYS));
+  const got = [];
+  parts.reduce((p, keys) => p.then(() => B.ctx.call("POST", "/move", JSON.stringify({ keys, lane: to.word })).then((r) => { got.push(...((r && r.cards) || [])); })), Promise.resolve()).then(() => {
+    const ok = new Set();
+    for (const x of got) if (x && !x.error) { ok.add(x.key); const c = find(x.key); if (c && "order" in x) c.order = x.order; }
+    const bad = ids.filter((id) => !ok.has(id));
+    back(bad);
+    B.data.cards.sort(laneOrder);
+    paint();
+    note(bad.length ? t("moved_some", { n: ids.length - bad.length, all: ids.length }) : t("moved_all", { n: ids.length, lane: to.label }), !!bad.length);
+  }, (err) => {
+    if (err && err.status === 401) return close();
+    const ok = new Set(got.filter((x) => x && !x.error).map((x) => x.key));
+    back(ids.filter((id) => !ok.has(id)));
+    B.data.cards.sort(laneOrder);
+    paint();
+    if (err && err.status === 409) { note(err.message || t("moved"), true); return refresh(); }
+    note((err && err.message) || t("move_failed", { card: ids.length }), true);
+  });
+}
+
+function lanePicker(ids, anchor) {
+  const one = ids.length === 1 ? find(ids[0]) : null;
+  const here = one ? laneAt(one) : -1;
+  picker({
+    title: one ? t("move_to", { key: one.key }) : t("move_picked"),
+    cursor: Math.max(0, here),
+    entries: lanes().map((l, i) => ({ value: l.word, label: l.label, key: String(i + 1), current: i === here, tint: laneInk(i) })),
+    anchor: anchor && anchor.isConnected ? anchor : null,
+    pick: (entry) => {
+      if (one) { if (laneAt(one) !== lanes().findIndex((l) => l.word === entry.value)) moveCard(ids[0], entry.value, null, null); }
+      else moveMany(ids, entry.value);
+    },
+  });
+}
+
+function cardMenu(c, anchor) {
+  const l = lanes()[laneAt(c)];
+  const entries = [];
+  if (mine()) entries.push({ value: "move", label: t("move_lane"), icon: "lanes" });
+  if (mine() && markable(l)) {
+    if (c.mark !== "check") entries.push({ value: "check", label: t("check"), mark: markGlyph("check") });
+    if (c.mark !== "cross") entries.push({ value: "cross", label: t("cross"), mark: markGlyph("cross") });
+    if (c.mark === "check" || c.mark === "cross") entries.push({ value: "clear", label: t("clear_mark"), mark: markGlyph("none") });
+  }
+  if (c.mention) entries.push({ value: "dismiss", label: t("dismiss"), icon: "hush" });
+  entries.push({ value: c.pinned ? "unpin" : "pin", label: t(c.pinned ? "unpin" : "pin"), icon: c.pinned ? "unpin" : "pin" });
+  entries.push({ value: "copy", label: t("copy_link"), icon: "link" });
+  picker({ title: c.key + " · " + c.title, entries, cursor: 0, anchor: anchor && anchor.isConnected ? anchor : null, pick: (e) => {
+    if (e.value === "move") return lanePicker([idOf(c)], anchor);
+    if (e.value === "check") return setMark(c, "check", "");
+    if (e.value === "clear") return setMark(c, null, "");
+    if (e.value === "cross") return askWhy(c);
+    if (e.value === "dismiss") return dismiss(c, null);
+    if (e.value === "pin" || e.value === "unpin") return pinCard(c, e.value === "pin");
+    if (e.value === "copy") {
+      const url = typeof B.ctx.link === "function" ? B.ctx.link(c) : location.origin + "/" + (c.space ? c.space + "/" : "") + c.key;
+      Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(url)).then(() => note(t("copied")), () => {});
+    }
+  } });
+}
+
+function askWhy(c) {
+  const input = h("input", { type: "text", class: "field", name: "why", maxlength: "2000", autocomplete: "off", placeholder: t("cross_why"), "aria-label": t("cross_why") });
+  const form = h("form", { class: "why", novalidate: true }, input, h("div", { class: "row" }, h("button", { type: "button", class: "btn ghost", text: t("cancel"), onclick: () => shutOver() }), h("button", { type: "submit", class: "btn primary", text: t("cross_send") })));
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const said = input.value.trim();
+    if (!said) { input.setAttribute("aria-invalid", "true"); input.focus(); return; }
+    shutOver();
+    setMark(c, "cross", said);
+  });
+  overlay(t("cross_why") + " · " + c.key, form, input);
+}
+
+function setMark(c, mark, why) {
+  const id = idOf(c);
+  const was = c.mark === "check" || c.mark === "cross" ? c.mark : null;
+  c.mark = mark;
+  paint();
+  B.ctx.call("PATCH", "/issues/" + encodeURIComponent(id), JSON.stringify(why ? { mark, note: why } : { mark })).then(() => soon(), (err) => {
+    c.mark = was;
+    paint();
+    if (err && err.status === 401) return close();
+    note(err && err.message ? err.message : t("mark_failed", { key: c.key }), true);
+  });
+}
+
+function waitRow(e, c, why) {
+  e.classList.add("wrow");
+  if (c.pinned) {
+    e.dataset.pinned = "";
+    const mark = h("span", { class: "pinmark", title: t("pinned_word") }, icon("pin", 14));
+    e.querySelector(".h").prepend(mark);
+  }
+  const btn = h("button", { type: "button", class: "btn ghost small pinbtn", "aria-label": t(c.pinned ? "unpin_label" : "pin_label", { key: c.key }), text: t(c.pinned ? "unpin" : "pin"), onclick: (ev) => { ev.stopPropagation(); pinCard(c, !c.pinned); } });
+  const w = e.querySelector(".w") || e.appendChild(h("div", { class: "w" }));
+  if (!c.pinned && !w.querySelector(".dismiss")) w.append(h("button", { type: "button", class: "btn ghost small dismiss", "aria-label": t("dismiss_label", { key: c.key }), text: t("dismiss"), onclick: (ev) => { ev.stopPropagation(); seenCard(c, e); } }));
+  w.append(btn);
+  e.addEventListener("pointerdown", (ev) => swipeRow(ev, e, c, !c.pinned));
+  return e;
+}
+
+function swipeRow(ev, row, c, seeable) {
+  if (ev.pointerType === "mouse" || !ev.isPrimary || ev.clientX < 20 || ev.target.closest("button,a,input,select")) return;
+  const s = { x: ev.clientX, y: ev.clientY, id: ev.pointerId, dir: 0, dx: 0, block: null, kids: [] };
+  const width = row.getBoundingClientRect().width;
+  const full = Math.max(56, width / 5);
+  const lock = (dx) => {
+    s.dir = dx > 0 ? 1 : -1;
+    if (s.dir > 0 && !seeable) return false;
+    const seen = s.dir > 0;
+    s.block = h("div", { class: "swipeact " + (seen ? "seen" : "pin"), "aria-hidden": "true", style: { [seen ? "left" : "right"]: "0" } }, icon(seen ? "eye" : c.pinned ? "unpin" : "pin", 24));
+    s.kids = Array.from(row.children);
+    row.classList.add("swiping");
+    row.append(s.block);
+    return true;
+  };
+  const place = (dx, eased) => {
+    const ease = eased ? `transform .22s ${EASE}, width .22s ${EASE}` : "none";
+    for (const k of s.kids) { k.style.transition = ease; k.style.transform = dx ? `translateX(${dx}px)` : ""; }
+    s.block.style.transition = ease;
+    s.block.style.width = Math.max(Math.abs(dx), 0) + "px";
+  };
+  const move = (e) => {
+    if (e.pointerId !== s.id) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (!s.dir) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) >= Math.abs(dx) || !lock(dx)) return cleanup();
+    }
+    e.preventDefault();
+    s.dx = s.dir > 0 ? Math.max(0, dx) : Math.min(0, dx);
+    place(s.dx, false);
+  };
+  const up = (e) => {
+    if (e.pointerId !== s.id) return;
+    cleanup();
+    if (!s.dir) return;
+    B.swallow = true;
+    setTimeout(() => { B.swallow = false; }, 0);
+    if (Math.abs(s.dx) >= full) {
+      place(s.dir * width, true);
+      return setTimeout(() => (s.dir > 0 ? seenCard(c, row) : pinCard(c, !c.pinned, row)), 200);
+    }
+    place(0, true);
+    setTimeout(() => { if (s.block) s.block.remove(); row.classList.remove("swiping"); for (const k of s.kids) { k.style.transition = ""; k.style.transform = ""; } }, 240);
+  };
+  const cleanup = () => { removeEventListener("pointermove", move, true); removeEventListener("pointerup", up, true); removeEventListener("pointercancel", up, true); };
+  addEventListener("pointermove", move, true);
+  addEventListener("pointerup", up, true);
+  addEventListener("pointercancel", up, true);
+}
+
+function collapse(row) {
+  if (!row || !row.animate) return Promise.resolve();
+  const tall = row.getBoundingClientRect().height;
+  return row.animate([{ height: tall + "px", opacity: 1 }, { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px" }], { duration: 220, easing: EASE, fill: "forwards" }).finished.catch(() => null);
+}
+
+function undoNote(text, undo) {
+  if (!B.notes) return;
+  const n = h("p", { class: "toast undo", role: "status" }, h("span", { text }));
+  const gone = () => { n.classList.add("out"); setTimeout(() => n.remove(), 220); };
+  n.append(h("button", { type: "button", class: "btn ghost small", text: t("undo"), onclick: () => { gone(); undo(); } }));
+  B.notes.append(n);
+  while (B.notes.children.length > 3) B.notes.firstChild.remove();
+  setTimeout(gone, 5000);
+}
+
+function seenCard(c, row) {
+  const id = idOf(c);
+  const sent = B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/dismiss", "{}");
+  collapse(row).then(() => { c.seen = true; paint(); });
+  sent.then(() => undoNote(t("seen") + " · " + c.key, () => {
+    c.seen = false;
+    paint();
+    B.ctx.call("DELETE", "/cards/" + encodeURIComponent(id) + "/dismiss", null).then(() => soon(), (err) => failed(err, () => { c.seen = true; paint(); }));
+  }), (err) => failed(err, () => { c.seen = false; paint(); }));
+}
+
+function pinCard(c, on, row) {
+  const id = idOf(c);
+  const was = [c.pinned, c.pinnedAt];
+  c.pinned = on;
+  c.pinnedAt = on ? new Date().toISOString() : null;
+  const shown = () => paint();
+  if (row && !on && !waitsOf(c)) collapse(row).then(shown); else shown();
+  B.ctx.call(on ? "PUT" : "DELETE", "/cards/" + encodeURIComponent(id) + "/pin", null).then((d) => {
+    if (on && d && typeof d.pinned_at === "string") c.pinnedAt = d.pinned_at;
+  }, (err) => failed(err, () => { [c.pinned, c.pinnedAt] = was; paint(); }));
+}
+
+function failed(err, back) {
+  back();
+  if (err && err.status === 401) return close();
+  note(err && err.message ? err.message : t("load_failed"), true);
+}
+
+function dismiss(c, e) {
+  const id = idOf(c);
+  B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/dismiss", "{}").then(() => {
+    const done = () => { c.mention = false; c.seen = true; paint(); };
+    if (e && e.animate) e.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(40px)" }], { duration: 200, easing: EASE, fill: "forwards" }).finished.then(done, done);
+    else done();
+  }, (err) => {
+    if (err && err.status === 401) return close();
+    note(err && err.message ? err.message : t("load_failed"), true);
+  });
+}
+
+function startSort(e, row) {
+  const list = row.parentNode;
+  const d = { row, y: e.clientY, pointer: e.pointerId, up: false, touch: e.pointerType !== "mouse" };
+  const move = (ev) => {
+    if (ev.pointerId !== d.pointer) return;
+    if (!d.up) {
+      if (Math.abs(ev.clientY - d.y) < 6) return;
+      if (d.touch && !d.held) return cleanup();
+      d.up = true;
+      row.classList.add("sorting");
+    }
+    ev.preventDefault();
+    const rows = [...list.querySelectorAll(":scope > .rrow[data-project]:not(.quiet)")];
+    for (const r of rows) {
+      if (r === row) continue;
+      const b = r.getBoundingClientRect();
+      if (ev.clientY < b.top + b.height / 2 && r.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING) { list.insertBefore(row, r); break; }
+      if (ev.clientY > b.top + b.height / 2 && r.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING) { r.after(row); }
+    }
+  };
+  const up = (ev) => {
+    if (ev.pointerId !== d.pointer) return;
+    if (d.up) {
+      B.swallow = true;
+      setTimeout(() => { B.swallow = false; }, 0);
+      row.classList.remove("sorting");
+      const ids = [...list.querySelectorAll(":scope > .rrow[data-project]:not(.quiet)")].map((r) => r.dataset.project).filter(Boolean);
+      Promise.resolve(B.strip.move(ids)).then(() => paint(), () => paint());
+    }
+    cleanup();
+  };
+  const cleanup = () => { clearTimeout(d.hold); removeEventListener("pointermove", move, true); removeEventListener("pointerup", up, true); };
+  if (d.touch) d.hold = setTimeout(() => { d.held = true; }, HOLD_MS);
+  addEventListener("pointermove", move, true);
+  addEventListener("pointerup", up, true);
+}
+
+function sortableRows() {}
+
+function edgeStart(e) {
+  B.edge = null;
+  if (e.touches.length !== 1 || !narrow() || B.view !== "board") return;
+  const p = e.touches[0];
+  if (p.clientX < EDGE || p.clientX > innerWidth - EDGE) B.edge = { x: p.clientX, y: p.clientY, way: "" };
+}
+
+function edgeMove(e) {
+  if (B.drag && B.drag.up) { if (e.cancelable) e.preventDefault(); return; }
+  const g = B.edge;
+  if (!g || e.touches.length !== 1) return;
+  const p = e.touches[0], dx = Math.abs(p.clientX - g.x), dy = Math.abs(p.clientY - g.y);
+  if (!g.way) { if (dx + dy < 3) return; g.way = dx > dy ? "x" : "y"; }
+  if (g.way === "x" && e.cancelable) e.preventDefault();
+}
+
+export function projects(anchor) {
+  const s = B.strip || (typeof B.ctx.strip === "function" && B.data ? B.ctx.strip(B.data.cards) : null);
+  const w = spacesNow();
+  const entries = [];
+  const spaceLine = w && w.spaces.filter((x) => x.joined).length > 1 ? [{ value: "~space", label: t("spaces") + " · " + (w.pick ? (w.spaces.find((x) => x.handle === w.pick) || {}).name : t("all_spaces")), note: "", spot: w.pick || "" }] : [];
+  if (s) {
+    entries.push({ value: "", label: t("all_projects"), current: !s.now, note: String(openCount(inSpace)) });
+    for (const p of s.list) entries.push({ value: p.name, label: p.label, current: s.now === p.name, note: p.open ? String(p.open) : "", tint: projectColour(p.tint, p.space) });
+    for (const p of s.forgotten || []) entries.push({ value: p.name, label: p.label, current: s.now === p.name, note: p.open ? String(p.open) : "", tint: projectColour(p.tint, p.space), forgot: true });
+    (s.archived || []).forEach((p, i) => entries.push({ heading: i === 0 ? t("archived") : null, value: p.name, label: p.label, current: s.now === p.name, note: "", tint: projectColour(p.tint, p.space) }));
+  }
+  entries.push(...spaceLine);
+  if (!entries.length) return;
+  picker({ title: s ? s.title || t("filter_project") : t("spaces"), search: entries.length > 8, entries, anchor: anchor instanceof Element ? anchor : null, pick: (e) => {
+    if (e.value === "~space") return (B.ctx.pick || B.ctx.spaces || (() => {}))();
+    pickProject(e.value);
+  } });
+}
+
+let over = null;
+
+function shutOver() {
+  const o = over;
+  if (!o) return;
+  over = null;
+  removeEventListener("keydown", o.keys, true);
+  if (o.anchor) o.anchor.setAttribute("aria-expanded", "false");
+  o.back.classList.add("out");
+  setTimeout(() => o.back.remove(), 160);
+  if (o.from && o.from.isConnected) o.from.focus({ preventScroll: true });
+}
+
+function overlay(title, body, focus, o = {}) {
+  shutOver();
+  const at = o.anchor && o.anchor.isConnected && !narrow() ? o.anchor.getBoundingClientRect() : null;
+  const box = h("div", { class: "dialog p99-pickbox" + (at ? " drop" : o.centre ? " centre" : ""), role: "dialog", "aria-modal": "true", "aria-label": title, tabindex: "-1" },
+    h("div", { class: "dh" }, h("h3", { class: "el", text: title }), h("button", { type: "button", class: "btn ghost icon", "aria-label": WORDS.cancel, onclick: () => shutOver() }, icon("close"))), body);
+  const back = h("div", { class: "over" + (at ? " drop" : ""), onclick: (e) => { if (e.target === back) shutOver(); } }, box);
+  const keys = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shutOver(); return; }
+    if (o.keys) o.keys(e);
+  };
+  over = { back, keys, from: deepFocus(B.root) };
+  addEventListener("keydown", keys, true);
+  B.el.append(back);
+  if (at) placeDrop(box, at, o.anchor);
+  (focus || box).focus({ preventScroll: true });
+  return box;
+}
+
+function placeDrop(box, at, anchor) {
+  const frame = box.parentNode.getBoundingClientRect();
+  const w = Math.min(Math.max(at.width, 220), frame.width - 16);
+  box.style.width = w + "px";
+  const room = frame.bottom - at.bottom - 12;
+  const tall = box.offsetHeight;
+  const up = tall > room && at.top - frame.top > room;
+  box.style.left = Math.max(8, Math.min(at.left - frame.left, frame.width - w - 8)) + "px";
+  box.style.top = (up ? Math.max(8, at.top - frame.top - 4 - tall) : at.bottom - frame.top + 4) + "px";
+  box.style.maxHeight = Math.max(160, up ? at.top - frame.top - 12 : room) + "px";
+  box.dataset.from = up ? "below" : "above";
+  if (anchor) anchor.setAttribute("aria-expanded", "true");
+  over.anchor = anchor;
+}
+
+export function picker(o) {
+  if (!B.el) return;
+  let at = Math.max(0, o.cursor ?? o.entries.filter((e) => !e.heading || e.value !== undefined).findIndex((e) => e.current));
+  let typed = "";
+  let typedAt = 0;
+  const items = [];
+  const list = h("ul", { class: "plist", role: "listbox" });
+  const find = o.search ? h("input", { type: "search", class: "field", placeholder: t("find_project"), "aria-label": t("find_project"), autocomplete: "off", spellcheck: "false" }) : null;
+  const foldName = o.move ? "spaces" : "pick-" + (o.title || "");
+  const foldOpen = () => !!readFolds()[foldName];
+  let folded = !foldOpen();
+  const tog = h("button", { type: "button", class: "prow fold", "aria-expanded": String(!folded), title: t("forgotten_spaces_tip") }, icon("waiting", 18), h("span", { class: "grow", text: t("forgotten") }), h("small"), icon("fold", 14));
+  tog.addEventListener("click", () => { folded = !folded; setFold(foldName, !folded); tog.setAttribute("aria-expanded", String(!folded)); filter(); });
+  const togLi = h("li", { class: "foldli" }, tog);
+  let nForgot = 0;
+  o.entries.forEach((entry, i) => {
+    if (entry.heading) list.append(h("li", { class: "phead", role: "presentation", text: entry.heading }));
+    if (entry.forgot && !togLi.isConnected) list.append(togLi);
+    if (entry.forgot) nForgot++;
+    const moves = !!(o.move && entry.movable);
+    const counts = entry.counts ? h("span", { class: "counts" }, h("b", { class: "w", title: entry.counts[0] + " " + t("waiting"), text: String(entry.counts[0]) }), h("b", { class: "o", title: entry.counts[1] + " " + SAID.open, text: String(entry.counts[1]) })) : null;
+    const dot = entry.mark ? entry.mark : entry.icon ? icon(entry.icon, 18) : entry.tint ? h("span", { class: "dot", style: { "--pi": entry.tint } }) : entry.spot !== undefined ? (entry.spot ? spaceBadge(entry.spot, entry.label, 24) : h("span", { class: "sbadge all", style: { "--s": "24px" } }, icon("all", 14))) : null;
+    const b = h("button", { type: "button", class: "prow", role: "option", "aria-selected": String(!!entry.current), "data-value": entry.value, "data-forgot": entry.forgot ? "" : null },
+      dot, h("span", { class: "grow" }, h("span", { class: "el lab", text: entry.label }), entry.why || entry.note ? h("span", { class: "small faint el", title: entry.why || null, text: entry.note || "" }) : null),
+      entry.quiet ? h("span", { class: "pill", text: entry.quiet }) : null,
+      counts,
+      entry.key ? h("kbd", { text: entry.key }) : null,
+      entry.current ? icon("tick", 16) : null);
+    if (entry.current) b.lastChild.classList.add("tick");
+    if (entry.tone) b.dataset.tone = entry.tone;
+    b.p99Entry = entry;
+    b.addEventListener("click", () => choose(b));
+    b.addEventListener("pointermove", () => point(items.indexOf(b)));
+    items.push(b);
+    if (moves) b.setAttribute("aria-description", t("move_space", { name: entry.label }));
+    list.append(h("li", { "data-forgot": entry.forgot ? "" : null, "data-movable": moves ? "" : null }, moves ? h("span", { class: "p99-drag-grip", "aria-hidden": "true" }, glyph("grip", 18)) : null, b));
+  });
+  tog.querySelector("small").textContent = String(nForgot);
+  const visible = () => items.filter((b) => !b.parentNode.hidden);
+  const point = (n) => {
+    const v = visible();
+    if (!v.length) return;
+    const b = items[n] && !items[n].parentNode.hidden ? items[n] : v[0];
+    at = items.indexOf(b);
+    for (const x of items) x.toggleAttribute("data-cursor", x === b);
+    b.scrollIntoView({ block: "nearest" });
+  };
+  const choose = (b) => {
+    shutOver();
+    if (b) o.pick(b.p99Entry, items.indexOf(b));
+  };
+  const filter = () => {
+    const q = find ? find.value : "";
+    for (const b of items) b.parentNode.hidden = !fuzzy(q, b.p99Entry.label) || (!q && folded && b.p99Entry.forgot && !b.p99Entry.current);
+    togLi.hidden = !nForgot || !!q;
+    point(at);
+  };
+  if (find) find.addEventListener("input", () => { at = 0; filter(); });
+  const keys = (e) => {
+    if (e.altKey && o.move && (e.key === "ArrowDown" || e.key === "ArrowUp")) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const v = visible();
+      const i = v.indexOf(items[at]);
+      const next = v[(i + (e.key === "ArrowDown" ? 1 : -1) + v.length) % v.length];
+      point(items.indexOf(next));
+    } else if (e.key === "Enter") { e.preventDefault(); choose(items[at]); }
+    else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      const v = visible();
+      if (v.length) point(items.indexOf(v[e.key === "Home" ? 0 : v.length - 1]));
+    }
+    else if (!find && /^[1-9a]$/.test(e.key) && items.some((x) => x.p99Entry.key === e.key)) {
+      e.preventDefault();
+      choose(items.find((x) => x.p99Entry.key === e.key));
+    }
+    else if (!find && e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const now = Date.now();
+      typed = (now - typedAt > 700 ? "" : typed) + e.key.toLowerCase();
+      typedAt = now;
+      const v = visible();
+      const from = v.indexOf(items[at]);
+      const order = v.slice(from + 1).concat(v.slice(0, from + 1));
+      const b = order.find((x) => x.p99Entry.label.toLowerCase().replace(/^[^a-z0-9]+/, "").startsWith(typed));
+      if (b) { e.preventDefault(); point(items.indexOf(b)); b.focus({ preventScroll: true }); }
+    }
+  };
+  const movable = o.move ? list.querySelectorAll("li[data-movable]").length : 0;
+  const help = movable > 1 && o.help ? h("p", { class: "phelp small faint", text: o.help }) : null;
+  const foot = Array.isArray(o.foot) && o.foot.length ? h("p", { class: "pfoot small faint", text: o.foot.join(" · ") }) : null;
+  const acts = Array.isArray(o.actions) && o.actions.length ? h("div", { class: "pacts" }, o.actions.map((a) => h("button", { type: "button", class: "btn small", "data-act": a.id, onclick: () => { shutOver(); a.run(); } }, a.icon ? icon(a.icon, 16) : null, h("span", { text: a.label })))) : null;
+  const box = overlay(o.title || "", h("div", { class: "pbody" }, find, list, help, acts, foot), find || null, { keys, centre: !!o.centre, anchor: o.anchor });
+  filter();
+  if (!find) requestAnimationFrame(() => items[at] && items[at].focus({ preventScroll: true }));
+  if (o.move) sortable(list, { rows: "li[data-movable]", hold: HOLD_MS, done: () => {
+    items.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    o.move([...list.querySelectorAll("li[data-movable] .prow")].map((b) => b.p99Entry.value));
+  } });
+  B.pickOrder = null;
+  return box;
+}
+
+const ROLES = ["owner", "editor", "viewer"];
+
+function why(e) { return (e && (e.message || e.error)) || String(e || ""); }
+
+export function people(handle) {
+  if (!B.el || !B.ctx || typeof B.ctx.team !== "function") return;
+  const w = spacesNow();
+  const joined = w ? w.spaces.filter((x) => x.joined) : [];
+  const sp = joined.find((x) => x.handle === handle) || (joined.length === 1 ? joined[0] : null);
+  if (!sp) {
+    if (!joined.length) return;
+    picker({ title: t("team_pick"), centre: true, entries: joined.map((x) => ({ value: x.handle, label: x.name, spot: x.slug || x.handle })), pick: (entry) => people(entry.value) });
+    return;
+  }
+  const owner = sp.role === "owner";
+  const call = (method, path, data) => B.ctx.team(sp.handle, method, path, data);
+  const st = { codes: [], projects: [], space: false, people: [], sure: null, form: null };
+  const body = h("div", { class: "pbody team", "data-space": sp.handle, "data-owner": owner ? "" : null });
+  const box = overlay(t("team_of", { name: sp.name }), body, null);
+  box.classList.add("wide");
+  const load = () => (owner
+    ? call("GET", "/codes").then((d) => { st.codes = (d && d.codes) || []; st.projects = (d && d.projects) || []; st.space = !!(d && d.space); })
+    : call("GET", "/people").then((d) => { st.people = (d && d.people) || []; })
+  ).then(draw, (e) => put(body, h("p", { class: "team-note small faint", text: t("team_failed", { why: why(e) }) })));
+  const done = (said, bad) => { note(said, bad); st.sure = null; return load(); };
+  const act = (c, method, path, data, said) => call(method, path, data).then((d) => done(said(d || {}), false), (e) => { note(t("team_failed", { why: why(e) }), true); draw(); });
+  const ask = (c, verb) => { st.sure = { id: c.id, verb }; draw(); };
+  const face = (c) => disc({ username: c.username || null, name: c.name || "", avatar: c.avatar === undefined ? undefined : c.avatar }, 32);
+  const row = (c) => {
+    const who = c.username || c.name;
+    const sure = st.sure && st.sure.id === c.id ? st.sure.verb : null;
+    const role = c.self ? h("span", { class: "pill", text: t("role_" + c.role) }) : h("select", { class: "team-role", "aria-label": t("team_role") + " · " + who }, ROLES.map((r) => h("option", { value: r, text: t("role_" + r) })));
+    if (!c.self) {
+      dropdown(role);
+      role.value = c.role;
+      role.addEventListener("change", () => act(c, "PATCH", "/codes/" + c.id, { role: role.value }, () => t("team_role_set", { who, role: t("role_" + role.value) })));
+    }
+    const verbs = c.self ? [] : c.pending ? [c.resend ? "resend" : null, "delete"].filter(Boolean) : ["relink", "revoke"];
+    const button = (v) => h("button", { type: "button", class: "btn small" + (v === "revoke" || v === "delete" ? " danger" : ""), "data-verb": v, onclick: () => (v === "resend" ? act(c, "POST", "/codes/" + c.id + "/resend", null, (d) => (d.mail === "sent" ? t("team_resent", { email: c.email }) : t("team_unsent", { why: d.mail || "?" }))) : ask(c, v)) }, t("team_" + v));
+    const go = {
+      delete: () => act(c, "DELETE", "/codes/" + c.id, null, () => t("team_deleted", { who })),
+      revoke: () => act(c, "POST", "/codes/" + c.id + "/revoke", null, () => t("team_revoked", { who })),
+      relink: () => act(c, "POST", "/codes/" + c.id + "/relink", null, (d) => (d.mail === "sent" ? t("team_relinked", { email: c.email }) : t("team_unsent", { why: d.mail || "?" }))),
+    };
+    const confirm = sure ? h("div", { class: "team-sure", role: "alert" }, h("span", { class: "grow small", text: t("team_sure_" + sure, { who }) }),
+      h("button", { type: "button", class: "btn small danger", "data-sure": sure, onclick: go[sure] }, t("team_" + sure)),
+      h("button", { type: "button", class: "btn small ghost", onclick: () => { st.sure = null; draw(); } }, t("cancel"))) : null;
+    return h("li", { class: "team-row", "data-code": String(c.id), "data-pending": c.pending ? "" : null },
+      h("div", { class: "team-line" }, face(c), h("span", { class: "grow team-who" }, h("b", { class: "el", text: who }), c.self ? h("small", { class: "faint", text: " · " + t("team_you") }) : null), role.p99Drop || role),
+      verbs.length && !sure ? h("div", { class: "team-acts" }, verbs.map(button)) : null,
+      confirm);
+  };
+  const seen = (p) => h("li", { class: "team-row" }, h("div", { class: "team-line" }, disc(p, 32), h("span", { class: "grow team-who" }, h("b", { class: "el", text: p.username })), h("span", { class: "pill", text: t("role_" + (p.role || "viewer")) })));
+  const form = () => {
+    if (st.form) return st.form;
+    const f = { role: "editor", all: st.space, picked: new Set() };
+    const name = h("input", { class: "field", name: "team-name", autocomplete: "off", placeholder: t("team_name"), "aria-label": t("team_name") });
+    const email = h("input", { class: "field", type: "email", name: "team-email", autocomplete: "off", placeholder: t("team_email"), "aria-label": t("team_email") });
+    const roles = h("div", { class: "seg team-roles", role: "group", "aria-label": t("team_role") });
+    const scope = h("div", { class: "team-scope", role: "group", "aria-label": t("team_scope") });
+    const paint = () => {
+      put(roles, ROLES.map((r) => h("button", { type: "button", "data-role": r, "aria-pressed": String(f.role === r), onclick: () => { f.role = r; paint(); } }, t("role_" + r))));
+      put(scope, st.space ? h("button", { type: "button", class: "chip", "data-scope": "space", "aria-pressed": String(f.all), onclick: () => { f.all = !f.all; paint(); } }, t("team_space")) : null,
+        st.projects.map((n) => h("button", { type: "button", class: "chip", "data-scope": n, "aria-pressed": String(!f.all && f.picked.has(n)), onclick: () => { f.all = false; if (f.picked.has(n)) f.picked.delete(n); else f.picked.add(n); paint(); } }, n)));
+    };
+    paint();
+    const send = h("button", { type: "button", class: "btn primary team-send", onclick: () => {
+      const n = name.value.trim(), e = email.value.trim();
+      const grant = f.all ? { space: true } : { projects: [...f.picked] };
+      if (!n || !e || (!f.all && !f.picked.size)) { note(t("team_needs"), true); return; }
+      send.disabled = true;
+      call("POST", "/codes", { name: n, email: e, role: f.role, grant, client_uid: crypto.randomUUID() }).then((d) => {
+        st.form = null;
+        return done(d && d.mail === "sent" ? t("team_invited", { email: e }) : t("team_unsent", { why: (d && d.mail) || "?" }), !(d && d.mail === "sent"));
+      }, (err) => { send.disabled = false; note(t("team_failed", { why: why(err) }), true); });
+    } }, t("team_send"));
+    st.form = h("div", { class: "team-form" },
+      h("div", { class: "team-two" }, name, email),
+      h("p", { class: "lbl", text: t("team_role") }), roles,
+      h("p", { class: "lbl", text: t("team_scope") }), scope,
+      h("div", { class: "team-go" }, h("button", { type: "button", class: "btn ghost", onclick: () => { st.form = null; draw(); } }, t("cancel")), send));
+    requestAnimationFrame(() => name.focus({ preventScroll: true }));
+    return st.form;
+  };
+  const draw = () => {
+    if (!owner) {
+      put(body, h("p", { class: "team-note small faint", text: t("team_readonly") }), h("ul", { class: "plist team-list" }, st.people.map(seen)));
+      return;
+    }
+    const pending = st.codes.filter((c) => c.pending && !c.self);
+    const live = st.codes.filter((c) => !c.pending || c.self);
+    put(body,
+      st.form ? form() : h("div", { class: "team-top" }, h("button", { type: "button", class: "btn primary team-invite", onclick: () => { form(); draw(); } }, icon("plus", 16), h("span", { text: t("team_invite") }))),
+      pending.length ? [h("p", { class: "phead", text: t("team_pending") }), h("ul", { class: "plist team-list", "data-list": "pending" }, pending.map(row))] : null,
+      h("p", { class: "phead", text: t("team_members") }), h("ul", { class: "plist team-list", "data-list": "members" }, live.map(row)));
+  };
+  put(body, h("p", { class: "team-note small faint", text: "…" }));
+  load();
+  return box;
+}
+
+export function pickerOrder(get) { if (B.pickOrder) B.pickOrder(...get()); }
+
+function keysSheet() {
+  const k = look.keys;
+  const rows = ["search", "new_card", "space", "projects", "step", "open", "move", "mark_card", "mark", "comment", "due", "copy", "close", "help"].filter((n) => k[n]).map((n) => h("div", { class: "srow" }, h("span", { text: k[n][1] }), h("span", { class: "keys" }, String(k[n][2] || k[n][0]).split(/\s{2,}|\s(?=\S)/).filter(Boolean).map((x) => h("kbd", { text: x })))));
+  rows.push(h("div", { class: "srow" }, h("span", { text: "waiting on you" }), h("span", { class: "keys" }, h("kbd", { text: "w" }))));
+  overlay(t("sheet_title"), h("div", { class: "list keysheet" }, rows));
+}
+
+function note(text, bad) {
+  if (!B.notes) return;
+  const warn = bad === "warn";
+  const said = String(text);
+  const n = h("p", { class: "toast" + (warn ? " warn" : bad ? " bad" : ""), role: bad && !warn ? "alert" : "status", text: /[._/@0-9]/.test(said.split(" ")[0]) ? said : said.charAt(0).toUpperCase() + said.slice(1) });
+  B.notes.append(n);
+  while (B.notes.children.length > 3) B.notes.firstChild.remove();
+  setTimeout(() => { n.classList.add("out"); setTimeout(() => n.remove(), 220); }, bad ? 6000 : 3200);
+}
+export { note };
+
+function state(s, away) {
+  const names = (away || []).join(", ");
+  if (s === "live") B.wasLive = true;
+  const again = s !== "live" && s !== "off" && B.wasLive;
+  const word = t(s === "live" ? "live" : s === "off" ? "offline_live" : again ? "reconnecting" : "connecting");
+  const said = names ? word + " · " + t(away.length > 1 ? "live_away_many" : "live_away", { names }) : word;
+  const tip = t(s === "live" ? "live_tip" : s === "off" ? "offline_tip" : again ? "reconnecting_tip" : "connecting_tip") + (names ? " " + t(away.length > 1 ? "live_away_many" : "live_away", { names }) + "." : "");
+  if (B.live.dataset.state === s && B.live.getAttribute("data-tip") === tip) return;
+  B.live.dataset.state = s;
+  B.live.setAttribute("data-tip", tip);
+  B.live.lastChild.textContent = word;
+  B.retry.hidden = s !== "off";
+  if (B.ctx.live) B.ctx.live(s, said);
+}
+
+function listen() {
+  if (B.ws || !B.open || typeof B.ctx.listen !== "function") return;
+  B.ws = B.ctx.listen({ event, state, back: () => { folks(); soon(); }, version: () => soon() });
+}
+
+function hang() {
+  const ws = B.ws;
+  B.ws = null;
+  if (ws) ws.close();
+  clearTimeout(B.reload);
+  if (B.live) state("off");
+}
+
+function refresh() {
+  B.stale = false;
+  clearTimeout(B.reload);
+  return load();
+}
+
+function soon() {
+  B.stale = true;
+  clearTimeout(B.reload);
+  B.reload = setTimeout(() => { if (B.open && !(B.drag && B.drag.up)) refresh(); else soon(); }, LIVE_QUIET);
+}
+
+function event(ev) {
+  if (!ev || !B.data) return;
+  if (ev.type === "comment" || ev.type === "reaction" || ev.type === "due") heard(ev);
+  if (ev.host && B.ctx.host && ev.host !== B.ctx.host) return;
+  if (ev.type === "label") return relabel(ev.key, ev.to);
+  if (ev.type === "order") return reorder(ev.key, ev.order, ev.rebalanced);
+  if (ev.type === "delete") return gone(ev.key);
+  if (ev.type === "people") { clearTimeout(B.folkAt); B.folkAt = setTimeout(folks, LIVE_QUIET); return; }
+  soon();
+}
+
+function relabel(id, to) {
+  const c = find(id);
+  const l = laneOfWord(to);
+  if (!c || !l) return soon();
+  if (laneAt(c) === lanes().indexOf(l)) return;
+  c.status = l.word;
+  c.label = l.label;
+  if (closes(l)) c.done_at = new Date(clock()).toISOString();
+  B.data.cards.sort(laneOrder);
+  paint();
+  soon();
+}
+
+function reorder(id, order, again) {
+  const c = find(id);
+  if (!c || again) return soon();
+  c.order = order;
+  B.data.cards.sort(laneOrder);
+  paint();
+}
+
+function gone(id) {
+  B.data.cards = B.data.cards.filter((c) => idOf(c) !== id);
+  B.picked.delete(id);
+  paint();
+}
+
+function folks() {
+  const ctx = B.ctx;
+  if (!ctx || typeof ctx.call !== "function") return;
+  const got = (r) => {
+    const sig = JSON.stringify(r.people);
+    if (B.folkSig === sig) return false;
+    B.folkSig = sig;
+    B.folk = new Map(r.people.filter((p) => p && p.username).map((p) => [folkKey(p), p]));
+    return true;
+  };
+  const kept = typeof ctx.folks === "function" && ctx.folks();
+  if (kept && Array.isArray(kept.people)) got(kept);
+  Promise.resolve().then(() => ctx.call("GET", "/people")).then((r) => {
+    if (B.ctx !== ctx || !r || !Array.isArray(r.people)) return;
+    if (got(r) && B.data && B.open) paint();
+  }, () => {});
+}
+
+function dueSoon(list, d) {
+  if (!Array.isArray(d.due)) return;
+  const set = new Set(d.due);
+  for (const x of list) x.dueSoon = set.has(idOf(x));
+  toldDue(list.filter((x) => x.dueSoon));
+}
+
+function seenOf(list, seen) {
+  const set = new Set(Array.isArray(seen) ? seen : []);
+  for (const x of list) x.seen = set.has(idOf(x)) || set.has(x.key);
+}
+
+function pinsOf(list, pins) {
+  const at = pins && typeof pins === "object" ? pins : {};
+  for (const x of list) {
+    const v = at[idOf(x)] ?? at[x.key];
+    x.pinned = typeof v === "string";
+    x.pinnedAt = x.pinned ? v : null;
+  }
+}
+
+function marked(list, keys, asks) {
+  if (!Array.isArray(keys)) return;
+  const set = new Set(keys);
+  const asked = asks && typeof asks === "object" ? asks : {};
+  for (const x of list) {
+    x.mention = set.has(idOf(x));
+    const said = asked[idOf(x)] ?? asked[x.key];
+    x.ask = typeof said === "string" ? said : null;
+  }
+}
+
+function heard(ev) {
+  const me = B.ctx && B.ctx.me;
+  if (!me || !me.username || !ev || !ev.key) return;
+  const at = ev.key + "#" + ev.type + "#" + String(ev.comment ?? ev.due ?? "");
+  if (!B.heard) B.heard = new Set();
+  const once = () => !B.heard.has(at) && !!B.heard.add(at);
+  const by = (ev.by && (ev.by.username || ev.by.name)) || t("someone"), key = shownKey(ev.key);
+  const said = ev.said ? ev.said + (ev.said.length >= 120 ? "…" : "") : "";
+  const why = ev.type !== "comment" ? null : Array.isArray(ev.mentions) && ev.mentions.includes(me.username) ? "mention" : ev.reply_to === me.username && ev.from !== me.username ? "reply" : null;
+  if (why) {
+    if (!once()) return;
+    const x = find(ev.key);
+    if (x && !x.mention) { x.mention = true; paint(); }
+    return tell(t(why === "mention" ? "mentioned" : "replied", { who: by, key }), said, "p99-" + why + "-" + ev.key, ev, why === "mention" ? t("mention_ask", { who: by, key }) : undefined);
+  }
+  if (ev.type === "reaction" && ev.on && ev.author === me.username && ev.reactor !== me.username) return grouped(ev);
+  if (ev.type === "due" && ev.to === me.username && once()) return tell(t(ev.today ? "due_today" : "due_tomorrow", { key }), ev.title || "", "p99-due-" + ev.key, ev);
+}
+
+function grouped(ev) {
+  if (!B.reacts) B.reacts = new Map();
+  const g = B.reacts.get(ev.key) || { who: new Set(), emoji: new Set(), ev };
+  g.who.add((ev.by && (ev.by.username || ev.by.name)) || ev.reactor || t("someone"));
+  g.emoji.add(ev.emoji);
+  g.ev = ev;
+  clearTimeout(g.timer);
+  g.timer = setTimeout(() => {
+    B.reacts.delete(ev.key);
+    tell(t("reacted", { who: joinNames([...g.who]), emoji: [...g.emoji].join(" "), key: shownKey(ev.key) }), "", "p99-react-" + ev.key, g.ev);
+  }, REACT_QUIET);
+  B.reacts.set(ev.key, g);
+}
+
+function toldDue(list) {
+  const me = B.ctx && B.ctx.me;
+  if (!me || !me.username || !list.length || !B.today) return;
+  let told = {};
+  try { told = JSON.parse(localStorage.getItem(DUE_TOLD) || "{}") || {}; } catch (e) {}
+  const fresh = list.filter((x) => told[idOf(x)] !== B.today + "|" + x.due);
+  if (!fresh.length) return;
+  for (const x of fresh) told[idOf(x)] = B.today + "|" + x.due;
+  try { localStorage.setItem(DUE_TOLD, JSON.stringify(Object.fromEntries(Object.entries(told).filter(([, v]) => String(v).startsWith(B.today))))); } catch (e) { return; }
+  const one = fresh[0];
+  const title = fresh.length > 1 ? t("due_many", { n: fresh.length }) : t(one.due < B.today ? "due_over" : one.due === B.today ? "due_today" : "due_tomorrow", { key: shownKey(one.key) });
+  tell(title, fresh.length > 1 ? fresh.map((x) => shownKey(x.key)).join(", ") : one.title || "", "p99-due-" + (fresh.length > 1 ? "many" : idOf(one)), { key: idOf(one) });
+}
+
+function tell(title, body, tag, ev, ask) {
+  const N = globalThis.Notification;
+  if (!N) return;
+  const show = () => notice(title, body, tag, ev);
+  if (N.permission === "granted") return show();
+  if (N.permission !== "default") return;
+  try { if (localStorage.getItem(ASKED)) return; localStorage.setItem(ASKED, "1"); } catch (e) { return; }
+  const box = h("div", { class: "toast ask", role: "status" }, h("span", { text: ask || t("notice_ask", { what: title }) }),
+    h("button", { type: "button", class: "btn primary", text: t("notices_on"), onclick: () => { box.remove(); Promise.resolve(N.requestPermission()).then((p) => { if (p === "granted") show(); }, () => {}); } }),
+    h("button", { type: "button", class: "btn ghost", text: t("not_now"), onclick: () => box.remove() }));
+  B.notes.append(box);
+}
+
+function notice(title, body, tag, ev) {
+  const N = globalThis.Notification;
+  let n;
+  try { n = new N(title, { body, tag }); } catch (e) { return; }
+  n.onclick = () => {
+    try { globalThis.focus(); } catch (e) {}
+    try { n.close(); } catch (e) {}
+    openAt(ev.key, ev.comment);
+  };
+}
+
+function openAt(id, comment) {
+  if (!B.open) return;
+  const c = find(id);
+  if (c) enter(c);
+  else if (B.ctx.item) B.ctx.item(id, null);
+  if (B.ctx.comment) B.ctx.comment(id, comment);
+}
+
+function focusedCard() {
+  const at = deepFocus(B.root);
+  return at && at.closest && at.closest(".p99-card") ? at.closest(".p99-card") : null;
+}
+
+function stepFocus(dx, dy) {
+  const cards = [...B.content.querySelectorAll(".p99-card")].filter((e) => e.offsetParent !== null);
+  if (!cards.length) return false;
+  const cur = focusedCard();
+  if (!cur) { cards[0].focus(); return true; }
+  if (dy) {
+    const sibs = [...cur.parentNode.querySelectorAll(":scope > .p99-card")];
+    const n = sibs[sibs.indexOf(cur) + dy];
+    if (n) { n.focus(); n.scrollIntoView({ block: "nearest" }); }
+    return true;
+  }
+  const cols = [...B.content.querySelectorAll(".p99-col")].filter((c) => c.offsetParent !== null);
+  const col = cur.closest(".p99-col");
+  let i = cols.indexOf(col) + dx;
+  while (cols[i] && !cols[i].querySelector(".p99-card")) i += dx;
+  const into = cols[i];
+  if (!into) return true;
+  const r = cur.getBoundingClientRect();
+  const best = [...into.querySelectorAll(".p99-card")].sort((a, b) => Math.abs(a.getBoundingClientRect().top - r.top) - Math.abs(b.getBoundingClientRect().top - r.top))[0];
+  if (best) { best.focus(); best.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+  if (narrow() && into.dataset.word) laneTab(into.dataset.word);
+  return true;
+}
+
+let chord = null;
+function hotkeys(e) {
+  if (!B.open || !B.el || !B.el.isConnected || over || (B.drag && B.drag.up) || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (typing(e)) return;
+  const opened = B.drawer || (B.ctx.panelOpen && B.ctx.panelOpen());
+  const act = (fn) => { if (fn) { e.preventDefault(); fn(); } };
+  if (chord) {
+    if (/^(Shift|Control|Alt|Meta|CapsLock)$/.test(e.key)) return;
+    const c = chord;
+    chord = null;
+    clearTimeout(c.timer);
+    if (e.key === "a" && B.ctx.jump) return act(() => B.ctx.jump(0));
+    if (/^[1-9]$/.test(e.key) && B.ctx.jump) return act(() => B.ctx.jump(Number(e.key)));
+    if (e.key === "s") return act(B.ctx.pick || B.ctx.spaces);
+    c.go();
+  }
+  if (e.key === "s" && (B.ctx.next || B.ctx.pick || B.ctx.spaces)) {
+    e.preventDefault();
+    const c = { go: B.ctx.next || B.ctx.pick || B.ctx.spaces };
+    c.timer = setTimeout(() => { if (chord !== c) return; chord = null; c.go(); }, 400);
+    chord = c;
+    return;
+  }
+  if (e.key === "S") return act(B.ctx.prev || B.ctx.spaces);
+  if (e.key === "?") return act(keysSheet);
+  if (e.key === "L" && B.view === "board" && !narrow()) {
+    const c = focusedCard();
+    const w = B.solo ? "" : (c && c.closest(".p99-col") && c.closest(".p99-col").dataset.word) || (lanes()[0] || {}).word || "";
+    return act(() => { B.solo = w; paint(); });
+  }
+  if (e.key === "/") return act(() => { if (narrow()) go("search"); else B.find.focus(); });
+  if (e.key === "w" && !opened) return act(() => go(B.view === "waiting" ? "board" : "waiting"));
+  if (e.key === "p") return act(projects);
+  if (e.key === ",") return act(B.ctx.settings || (() => go("me")));
+  if (e.key === "m") {
+    const c = focusedCard();
+    const id = c ? c.dataset.id : opened ? openedId() : "";
+    return act(id && mine() && find(id) ? () => lanePicker(B.picked.has(id) ? [...B.picked] : [id]) : null);
+  }
+  if (e.key === ".") {
+    const c = focusedCard();
+    const x = c ? find(c.dataset.id) : opened ? find(openedId()) : null;
+    return act(x ? () => cardMenu(x) : null);
+  }
+  if (e.key === "y") return act(opened ? B.ctx.copy : null);
+  if (e.key === look.keys.leap[0]) return act(opened ? B.ctx.leap : null);
+  if (e.key === "d") return act(opened && B.ctx.due ? () => B.ctx.due(openedId()) : null);
+  const tool = opened && TOOLS.find((id) => look.keys[id] && look.keys[id][0] === e.key);
+  if (tool) return act(B.ctx.tool ? () => B.ctx.tool(tool) : null);
+  if (e.key === look.keys.comment[0]) {
+    if (opened) return act(B.ctx.comment ? () => B.ctx.comment(openedId()) : null);
+    const c = focusedCard();
+    return act(c && B.ctx.comment ? () => { enter(find(c.dataset.id), c); B.ctx.comment(c.dataset.id); } : null);
+  }
+  if (e.key === look.keys.new_card[0]) return act(typeof B.ctx.add === "function" ? () => addCard(null) : null);
+  if (opened) return e.key === "Escape" && B.ctx.shut && B.ctx.panelOpen && B.ctx.panelOpen() ? act(B.ctx.shut) : undefined;
+  if (e.key === "Escape") {
+    if (B.picked.size) return act(() => { B.picked.clear(); paint(); });
+    if (B.view !== "board") return act(() => go("board"));
+    if (B.solo) return act(() => { B.solo = ""; paint(); });
+    if (B.kind || B.who || B.mark) return act(() => { B.kind = ""; B.who = ""; B.mark = ""; noteView(true); paint(); });
+    if (B.strip && B.strip.now && B.ctx.every) return act(B.ctx.every);
+    return;
+  }
+  if (e.key === "f") {
+    const c = focusedCard();
+    const col = c ? c.closest(".p99-col") : null;
+    const l = col ? laneOfWord(col.dataset.word) : lanes().find((x) => norm(x.word) === "validating");
+    return act(l && markable(l) ? () => { B.marks[l.word] = MARKS[(MARKS.indexOf(B.marks[l.word] || "all") + 1) % MARKS.length]; paint(); } : null);
+  }
+  if (/^[1-6]$/.test(e.key) && B.view === "board" && narrow()) {
+    const l = lanes()[Number(e.key) - 1];
+    return act(l ? () => laneTab(l.word) : null);
+  }
+  if ((e.key === "Home" || e.key === "g" || e.key === "End" || e.key === "G") && B.view === "board") {
+    const all = [...B.content.querySelectorAll(".p99-card")].filter((x) => x.offsetParent !== null);
+    const cur = focusedCard();
+    const list = cur ? [...cur.parentNode.querySelectorAll(":scope > .p99-card")] : all;
+    const to = e.key === "Home" || e.key === "g" ? list[0] : list[list.length - 1];
+    return act(to ? () => { to.focus(); to.scrollIntoView({ block: "nearest" }); } : null);
+  }
+  if ((e.key === "PageDown" || e.key === "PageUp") && B.view === "board") {
+    const cur = focusedCard();
+    const box = cur ? cur.closest(".p99-cards") : null;
+    if (!box) return;
+    return act(() => {
+      box.scrollBy({ top: (e.key === "PageDown" ? 1 : -1) * box.clientHeight * 0.9 });
+      const r = box.getBoundingClientRect();
+      const kids = [...box.querySelectorAll(":scope > .p99-card")];
+      const next = e.key === "PageDown" ? kids.find((k) => k.getBoundingClientRect().top >= r.top + box.clientHeight * 0.9 - 4) || kids[kids.length - 1] : [...kids].reverse().find((k) => k.getBoundingClientRect().bottom <= r.bottom - box.clientHeight * 0.9 + 4) || kids[0];
+      if (next) next.focus({ preventScroll: true });
+    });
+  }
+  const steps = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], k: [0, -1], j: [0, 1], h: [-1, 0], l: [1, 0] };
+  if (steps[e.key] && B.view === "board") return act(() => stepFocus(...steps[e.key]));
+  if (e.key === "Enter") {
+    const c = focusedCard();
+    return act(c ? () => enter(find(c.dataset.id) || c.p99Row, c) : null);
+  }
+}
+
+export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".spans input", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".top .kinds", ".top .markf", ".p99-dd-btn", ".ntitle .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink", ".hchip"];
+export const TALL = [".btn.primary", ".field", ".search", "input"];
+export const ROWS = [".rrow", ".space", ".me-row", ".prow", ".ntitle .pick"];
+export const PICTURES = [".av", ".sbadge", ".spot .pi"];
+export const ROUNDS = [".btn.icon", ".btn.round", ".tile .more", ".line .more", ".mark", ".spot", ".spot .pi", ".sbadge", ".av", ".fab", ".kind", ".p99-live .ldot", ".rrow .dot", ".pdot", ".prow .dot"];
+
+const CSS = `
+:host{all:initial;color-scheme:inherit;display:block;position:relative;flex:1 1 auto;min-height:0;height:100%}
+*{box-sizing:border-box}
+:focus-visible{outline:none}
+:focus{outline:none}
+button:focus-visible,a:focus-visible,select:focus-visible,.line:focus-visible,.prow:focus-visible{background-image:linear-gradient(color-mix(in srgb,currentColor 12%,transparent) 0 0)}
+[hidden]{display:none!important}
+.p99-board{--tap:32px;--ctl:28px;container:p99 / inline-size;position:relative;height:100%;width:100%;font:400 14px/1.35 "P99 Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--d-ink);background:var(--d-ground);outline:none;-webkit-tap-highlight-color:transparent}
+
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.el{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.grow{flex:1;min-width:0;display:flex;flex-direction:column}
+.faint{color:var(--d-faint)}.soft{color:var(--d-soft)}.small{font-size:12px}.strong{font-weight:600}
+.spacer{flex:1}
+svg.i{flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.frame{position:absolute;inset:0;display:flex;padding:0 var(--sr) 0 var(--sl);padding-top:var(--st);padding-bottom:var(--sb)}
+.p99-board{--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px)}
+.kind{flex:none;display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;font-size:10px;font-weight:700;line-height:1;color:var(--d-k-text);background:var(--k)}
+.chip-p{flex:0 1 auto;display:inline-block;max-width:150px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:600;line-height:18px;background:color-mix(in srgb,var(--pi) 15%,var(--d-panel));color:color-mix(in srgb,var(--pi) 78%,var(--d-ink));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pi) 40%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbadge{flex:none;display:inline-grid;place-items:center;width:var(--s,32px);height:var(--s,32px);border-radius:calc(var(--s,32px)*.28);background:var(--sa,var(--d-accent));color:#fff;font-weight:700;font-size:calc(var(--s,32px)*.4);letter-spacing:-.02em}
+.sbadge.all{background:var(--d-raised);color:var(--d-soft)}
+.pill{flex:none;display:inline-block;min-width:22px;text-align:center;padding:0 7px;border-radius:999px;font-size:12px;font-weight:600;line-height:22px;background:color-mix(in srgb,var(--d-soft) 13%,transparent);color:var(--d-soft);font-variant-numeric:tabular-nums}
+.pill.warn{background:color-mix(in srgb,var(--d-warn) 16%,transparent);color:var(--d-warn)}
+.pill.bad{background:color-mix(in srgb,var(--d-bad) 15%,transparent);color:var(--d-bad)}
+.pill.filled{background:var(--d-accent);color:var(--d-on-accent)}
+.mark{flex:none;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:12px;font-weight:700}
+.mark.check{color:var(--d-good);background:color-mix(in srgb,var(--d-good) 16%,transparent)}
+.mark.cross{color:var(--d-bad);background:color-mix(in srgb,var(--d-bad) 16%,transparent)}
+.mark.none{box-shadow:inset 0 0 0 1.5px var(--d-faint)}
+.mark.spacer-m{visibility:hidden}
+.ntitle .markf-n.on{background:color-mix(in srgb,var(--d-accent) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--d-accent) 50%,transparent)}
+.ntitle .markf-n .i{color:var(--d-faint)}
+.who{display:inline-flex;align-items:center;gap:calc(var(--a,24px)*.3);min-width:0;max-width:100%}
+.who b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who.quiet b{color:var(--d-soft)}
+.who.nobody b{color:var(--d-faint);font-weight:400}
+.av{flex:none;position:relative;display:inline-block;width:var(--a,24px);height:var(--a,24px);border-radius:50%;overflow:hidden;background:var(--d-raised) center/cover no-repeat}
+.av>svg{position:absolute;inset:0;width:100%;height:100%}
+.av.none{background:none;border:1.5px solid var(--d-faint)}
+.spark{flex:none;display:inline-flex;width:13px;height:13px}
+.spark svg{width:100%;height:100%}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--ctl);height:var(--ctl);padding:0 12px;font-size:13px;border-radius:8px;border:1px solid var(--d-hair);background:var(--d-raised);font-weight:600;white-space:nowrap;text-decoration:none;transition:background-color .14s ${EASE}}
+.btn:hover{background:var(--d-lifted)}
+.btn.primary{height:var(--tap);min-height:var(--tap);padding:0 14px;background:var(--d-accent);color:var(--d-on-accent);border-color:transparent}
+.btn.primary:hover{background:color-mix(in srgb,var(--d-accent) 88%,var(--d-ink))}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--d-soft)}
+.btn.ghost:hover{background:var(--d-raised)}
+.btn.icon{width:var(--ctl);height:var(--ctl);min-width:var(--ctl);padding:0}.btn.icon .i{width:16px!important;height:16px!important}
+.btn.round{border-radius:50%}
+.btn.small{min-height:28px;height:28px;padding:0 10px;font-size:12px}
+.field{height:var(--tap);border-radius:8px;border:1px solid var(--d-hair);background:var(--d-panel);padding:0 12px;outline:none;min-width:0;width:100%}
+.field:focus{border-color:var(--d-accent);background:color-mix(in srgb,var(--d-accent) 5%,var(--d-panel))}
+.field[aria-invalid=true]{border-color:var(--d-bad)}
+.field.search{padding-left:34px}
+input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
+.searchwrap{position:relative;display:flex;min-width:0}
+.searchwrap .lead{position:absolute;left:10px;top:50%;transform:translateY(-50%);display:flex;pointer-events:none}
+.chip{position:relative;display:inline-flex;align-items:center;gap:5px;height:28px;min-width:28px;padding:0 11px;font-size:13px;line-height:1;border-radius:999px;border:1px solid var(--d-hair);background:transparent;color:var(--d-soft);white-space:nowrap;flex:none;transition:background-color .14s ${EASE},color .14s ${EASE}}
+.chip:hover{background:var(--d-raised)}
+.chip[aria-pressed=true],.chip.on{background:color-mix(in srgb,var(--d-accent) 13%,transparent);border-color:color-mix(in srgb,var(--d-accent) 50%,transparent);color:var(--d-accent);font-weight:600}
+.chip small{color:inherit;opacity:.85;font-size:12px;font-variant-numeric:tabular-nums}
+
+.seg{display:flex;box-sizing:border-box;padding:2px;border-radius:8px;background:var(--d-raised);height:var(--ctl);min-height:0}
+.seg button{flex:1;border:0;border-radius:6px;background:transparent;color:var(--d-soft);padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;min-height:0;height:24px;font-size:13px}
+.seg button[aria-pressed=true]{background:var(--d-panel);color:var(--d-ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.livebox{flex:none;display:inline-flex;align-items:center;gap:6px;margin:0 4px}
+.p99-live{flex:none;display:inline-flex;align-items:center;gap:7px;width:auto;height:auto;border-radius:0;background:none;color:var(--d-soft);font-size:12px;font-weight:600;white-space:nowrap;cursor:default;user-select:none;-webkit-user-select:none}
+.p99-live .ldot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--d-faint);transition:background-color .2s ${EASE},box-shadow .2s ${EASE}}
+.p99-live[data-state=live] .ldot{background:var(--d-good);box-shadow:0 0 0 3px color-mix(in srgb,var(--d-good) 22%,transparent)}
+.p99-live[data-state=connecting] .ldot,.p99-live[data-state=reconnecting] .ldot{background:var(--d-warn)}
+.btn.live-retry{height:24px;min-height:24px;padding:0 8px;font-size:12px;font-weight:600;color:var(--d-soft);position:relative}
+.btn.live-retry[hidden]{display:none}
+.lookbar{display:flex;align-items:center;gap:8px}
+.looks{display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--d-raised)}
+.looks button{display:grid;place-items:center;width:32px;height:28px;min-height:0;padding:0;border:0;border-radius:6px;background:transparent;color:var(--d-soft);transition:background-color .16s ${EASE},color .16s ${EASE}}
+.looks button:hover{color:var(--d-ink)}
+.looks button[aria-checked=true]{background:var(--d-panel);color:var(--d-ink);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.list.pad .looks{display:inline-flex}
+.vsep{flex:none;width:1px;height:20px;background:var(--d-hair)}
+.btn.cog{flex:none;color:var(--d-soft)}
+.btn.cog .i{width:18px!important;height:18px!important}
+.lookbar .btn.cog{margin-left:auto}
+@media (pointer:coarse){.looks button{width:44px;height:44px}.btn.cog{width:44px;height:44px;min-width:44px}}
+.p99-drag-grip{flex:none;display:grid;place-items:center;width:24px;align-self:stretch;color:var(--d-faint);cursor:grab;touch-action:none}
+.p99-drag-grip:hover{color:var(--d-soft)}
+.plist li[data-movable]{display:flex;align-items:stretch;gap:2px}
+.plist li[data-movable] .prow{flex:1;min-width:0}
+.plist li.sorting{position:relative;z-index:2}
+.plist li.sorting .p99-drag-grip{cursor:grabbing}
+.phelp{margin:0;padding:4px 16px 0}
+.shelp{margin:6px 4px 0}
+.srow[data-movable]{justify-content:space-between}
+.srow[data-movable] .who-name{min-width:0}
+.srow.sorting{position:relative;z-index:2;background:var(--d-panel);box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.srow[data-movable]:focus-visible{background:color-mix(in srgb,currentColor 8%,transparent)}
+.rail,.irail{flex:none;display:none;flex-direction:column;background:var(--d-rail);border-right:1px solid var(--d-hair);min-height:0}
+.rail{width:240px;padding:12px;gap:2px;overflow-y:auto;scrollbar-width:thin}
+.irail{width:64px;padding:12px 0;align-items:center;gap:6px;overflow-y:auto;scrollbar-width:none}
+.space{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 8px;border-radius:10px;border:0;background:transparent;text-align:left;margin-bottom:8px;width:100%}
+.space:hover{background:var(--d-raised)}
+.space .n{font-weight:600;font-size:16px}
+.rrow{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 8px 0 10px;border-radius:8px;border:0;background:transparent;color:var(--d-soft);text-align:left;width:100%;flex:none}
+@media (pointer:coarse){.rrow{min-height:44px}}
+.rrow:hover{background:color-mix(in srgb,var(--d-raised) 70%,transparent)}
+.rrow[aria-current=true]{background:var(--d-raised);color:var(--d-ink);font-weight:600}
+.rrow .dot{width:10px;height:10px;border-radius:3px;margin:0 5px;flex:none;background:var(--pi)}
+.rrow .el{flex:1}
+.rrow.quiet{color:var(--d-faint)}
+.rrow.fold svg:last-child{transition:transform .16s ${EASE}}
+.rrow.fold[aria-expanded=false] svg:last-child{transform:rotate(-90deg)}
+.rrow.sorting{background:var(--d-panel);box-shadow:0 4px 14px rgba(0,0,0,.18);position:relative;z-index:1}
+.rlist{display:flex;flex-direction:column;gap:2px}
+.rlabel{margin:16px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
+.rfoot{margin-top:auto;display:flex;flex-direction:column;gap:12px;padding-top:12px}
+.rfoot hr,.irail hr{border:0;border-top:1px solid var(--d-hair);margin:0;width:100%}
+.irail hr{width:28px}
+.me-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:0 8px;border-radius:10px;border:0;background:transparent;width:100%}
+.me-row:hover,.me-row[aria-current=true]{background:var(--d-raised)}
+.spot{position:relative;flex:none;width:var(--ctl);height:var(--ctl);border-radius:50%;margin:8px 0;border:0;background:transparent;color:var(--d-soft);display:grid;place-items:center}
+.spot:hover{background:color-mix(in srgb,var(--d-raised) 70%,transparent)}
+.spot[aria-current=true]{background:var(--d-raised);color:var(--d-ink)}
+.spot.round{border-radius:50%}
+.spot .sbadge{width:var(--ctl);height:var(--ctl);border-radius:50%;font-size:11px}.spot .pi{width:var(--ctl);height:var(--ctl);border-radius:50%;font-size:11px;display:grid;place-items:center;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--pi) 18%,transparent);color:color-mix(in srgb,var(--pi) 80%,var(--d-ink))}
+.spot[aria-current=true] .pi{background:color-mix(in srgb,var(--pi) 34%,transparent)}
+.spot .badge{position:absolute;right:-8px;top:-7px;min-width:18px;height:18px;box-sizing:border-box;padding:0 4px;border-radius:9px;background:var(--d-accent);color:var(--d-on-accent);font-size:11px;font-weight:700;display:grid;place-items:center}
+.ilist{display:flex;flex-direction:column;gap:6px;align-items:center}
+.irail .grow{flex:1}
+.main{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+.top{flex:none;display:flex;align-items:center;gap:12px;height:68px;padding:0 16px 0 20px;border-bottom:1px solid var(--d-hair)}
+.top .title{flex:0 1 auto;min-width:120px;max-width:280px}
+.top .title .t{font-size:20px;font-weight:600}
+.top .searchwrap{flex:0 1 300px;min-width:160px}
+.top .chips{display:flex;gap:4px;min-width:0;overflow:hidden}
+.top select,.top .kinds,.top .markf{--sh:var(--ctl);height:var(--ctl);font-size:13px;border-radius:9999px;border:1px solid var(--d-hair);background-color:var(--d-raised);padding:0 10px;font-weight:600}
+.top .kinds,.top .markf{flex:none;display:inline-flex;align-items:center;gap:8px;max-width:200px;min-width:0;color:var(--d-ink);padding:0 10px 0 14px}
+.top .markf .mark{margin-left:-5px}
+.ntitle{flex:none;display:none;align-items:center;gap:4px;min-height:calc(56px);padding:0 12px 0 6px;background:var(--d-panel)}
+.ntitle.ruled{border-bottom:1px solid var(--d-hair);padding-left:16px}
+.ntitle h1{font-size:20px;margin:0}
+.ntitle .pick{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 6px;border:0;background:transparent;border-radius:10px;text-align:left;min-width:0;flex:1}
+.ntitle .pick .t{font-size:18px;font-weight:600;display:flex;align-items:center;gap:6px;min-width:0}
+.pdot{flex:none;width:10px;height:10px;border-radius:3px;background:var(--pi)}
+.content{position:relative;flex:1;min-height:0}
+.board{position:absolute;inset:0;display:flex;flex-direction:column}
+.away{flex:none;margin:8px 16px 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--d-warn) 14%,var(--d-panel));color:var(--d-ink);font-size:13px}
+.lanetabs{position:relative;flex:none;display:none;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 16px;height:48px;align-items:center}
+.lanetabs::-webkit-scrollbar{display:none}
+.lanetabs .ink{display:none}
+.lanetabs .chip[data-target],.lanetabs .chip.is-target{background:color-mix(in srgb,var(--d-accent) 22%,transparent);border-color:var(--d-accent);color:var(--d-accent)}
+.lanes{flex:1;min-height:0;display:flex;gap:12px;padding:16px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:thin}
+.lanes.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
+.lane{flex:1 0 256px;min-width:256px;display:flex;flex-direction:column;background:var(--d-lane);border-radius:14px;min-height:0;scroll-snap-align:start;transition:background-color .14s ${EASE}}
+.lanes.solo .lane{flex:1 1 auto;max-width:none}
+.lane.is-target{background:color-mix(in srgb,var(--d-accent) 14%,var(--d-lane))}
+.lane h2{display:flex;align-items:center;gap:8px;margin:0;min-height:44px;padding:0 8px 0 12px;font-size:14px;font-weight:600;flex:none}
+.lane h2 .lname{border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;min-height:28px}
+.lane .marks{margin-left:auto;display:flex;gap:2px}
+.lane .marks button{border:0;background:transparent;color:var(--d-faint);min-width:26px;height:26px;border-radius:6px;font-size:12px;font-weight:600;padding:0 5px}
+
+.lane .marks button[aria-pressed=true]{background:var(--d-panel);color:var(--d-ink);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.spans{flex:none;display:flex;flex-wrap:wrap;gap:6px;padding:0 8px 8px}
+.p99-board,.over{--ddh:28px;--ddh-touch:28px}
+.spans .p99-dd-btn{font-size:12px;background:var(--d-panel)}
+.spans select,.spans input{--sh:28px;height:28px;border-radius:7px;border:1px solid var(--d-hair);background:var(--d-panel);padding:0 8px;font-size:12px;color:var(--d-ink)}
+
+.range{display:flex;gap:6px;flex-wrap:wrap}
+.cards{flex:1;min-height:0;overflow-y:auto;padding:0 8px 8px;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin;overscroll-behavior:auto contain}
+.empty{margin:4px 6px;color:var(--d-faint);font-size:13px}
+.cards .more{flex:none}
+.tile{position:relative;display:flex;flex-direction:column;gap:8px;padding:12px 10px 12px 12px;border-radius:10px;background:var(--d-panel);border:1px solid var(--d-hair);border-left-width:4px;cursor:pointer;text-align:left;flex:none;outline:none;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:box-shadow .14s ${EASE},border-color .14s ${EASE}}
+.tile[data-space]{border-color:var(--se)}
+.tile:hover{border-color:color-mix(in srgb,var(--d-soft) 40%,var(--d-hair))}
+.tile[data-space]:where(:hover){border-color:color-mix(in srgb,var(--d-soft) 25%,var(--se))}
+.tile:focus-visible{border-color:color-mix(in srgb,var(--d-accent) 60%,var(--d-hair));background:color-mix(in srgb,var(--d-accent) 6%,var(--d-panel))}
+.tile[aria-current=true]{border-color:var(--d-accent);background:color-mix(in srgb,var(--d-accent) 9%,var(--d-panel))}
+.tile[data-picked]{background:color-mix(in srgb,var(--d-accent) 10%,var(--d-panel));border-color:var(--d-accent)}
+.tile[data-kind]{border-left-color:var(--k)}
+.tile[data-away]{opacity:.75}
+.tile .h{display:flex;align-items:center;gap:7px;min-height:20px;min-width:0}
+.tile .key{flex:none;font-size:12px;font-weight:600;color:var(--d-faint);font-variant-numeric:tabular-nums}
+.tile .more,.line .more{-webkit-mask-image:none;mask-image:none;flex:none;border:0;background:transparent;color:var(--d-faint);width:26px;height:26px;margin:-4px -4px -4px 0;padding:0;display:grid;place-items:center}
+.tile .more:hover{background:var(--d-raised);color:var(--d-ink)}
+
+.tile .t{font-weight:500;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tile .act{display:flex;align-items:center;gap:6px;font-size:12px;min-width:0;flex:0 1 auto}
+.tile .f{display:flex;align-items:center;gap:8px;font-size:13px;min-width:0;min-height:var(--fa,24px)}
+.tile .f>.who{margin-left:auto}
+.tile .f .av{--a:var(--fa,24px)!important}
+.tile .h .pill{line-height:20px}
+.tile .h .chip-p{flex-shrink:1!important;min-width:28px}
+[data-single] .tile .chip-p{display:none}
+.tile.lifted{opacity:.35}
+.tile.ghost{position:fixed;left:0;top:0;z-index:30;pointer-events:none;box-shadow:0 14px 34px rgba(0,0,0,.28);opacity:.97;margin:0;transition:none}
+.tile.ghost .count{position:absolute;right:10px;top:-10px;min-width:24px;height:24px;border-radius:12px;background:var(--d-accent);color:var(--d-on-accent);font-weight:700;display:grid;place-items:center;font-size:12px}
+.slot{flex:none;border-radius:10px;border:2px dashed color-mix(in srgb,var(--d-accent) 55%,transparent);background:color-mix(in srgb,var(--d-accent) 6%,transparent)}
+.tile.ghost.stack{box-shadow:0 6px 0 -3px var(--d-panel),0 6px 0 -2px var(--d-hair),0 12px 0 -6px var(--d-panel),0 12px 0 -5px var(--d-hair),0 14px 34px rgba(0,0,0,.28)}
+[data-dragging] .lanes{scroll-snap-type:none}
+[data-dragging] .tile,[data-dragging] .lanes,[data-dragging] .cards{touch-action:none}
+.board::after{content:"";position:absolute;top:0;bottom:0;left:0;width:44px;z-index:3;pointer-events:none;opacity:0;background:linear-gradient(90deg,color-mix(in srgb,var(--d-accent) 32%,transparent),transparent);transition:opacity .2s ${EASE}}
+.board[data-edge]::after{opacity:1}
+.board[data-edge=right]::after{left:auto;right:0;transform:scaleX(-1)}
+[data-dragging]{cursor:grabbing}
+[data-dragging] .tile{cursor:grabbing}
+.page{position:absolute;inset:0;overflow-y:auto;padding:24px;scrollbar-width:thin}
+.page .inner{max-width:780px;margin:0 auto;display:flex;flex-direction:column}
+.page .inner.slim{max-width:640px}
+.page .note{min-height:36px;display:flex;align-items:center;color:var(--d-faint)}
+.list{background:var(--d-panel);border:1px solid var(--d-hair);border-radius:10px;overflow:hidden}
+.list.pad{padding:10px}
+.line{position:relative;display:flex;flex-direction:column;gap:7px;padding:14px 20px;border-bottom:1px solid var(--d-hair);cursor:pointer;outline:none}
+.line:focus-visible{background:color-mix(in srgb,var(--d-accent) 8%,transparent)}
+.line:hover{background:color-mix(in srgb,var(--d-raised) 45%,transparent)}
+.line:last-child{border-bottom:0}
+.line::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--pi)}
+.line .h{display:flex;align-items:center;gap:7px;font-size:12px;min-width:0}
+.line .h .ago{margin-left:auto;color:var(--d-faint);flex:none}
+.line .t{font-weight:600;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+.line .w{display:flex;align-items:center;gap:10px;min-width:0}
+.line .w .who{flex:0 1 auto;max-width:50%}
+.line .why{min-width:0;color:var(--d-soft)}
+.askline{display:flex;flex-direction:column;gap:6px;margin-top:2px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--d-accent) 7%,var(--d-panel));border:1px solid color-mix(in srgb,var(--d-accent) 22%,var(--d-hair))}
+.askby{display:flex;align-items:center;gap:6px;min-width:0}
+.asktext{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.hchip{flex:none;display:inline-flex;align-items:center;height:20px;padding:0 8px;font-size:12px;font-weight:600;white-space:nowrap;color:var(--d-accent);background:color-mix(in srgb,var(--d-accent) 12%,transparent)}
+.hchip[data-handling=waiting]{color:var(--d-warn);background:color-mix(in srgb,var(--d-warn) 14%,transparent)}
+.line .why.accent{color:var(--d-accent);font-weight:600}
+.line .why.warn{color:var(--d-warn);font-weight:600}
+.line .dismiss{margin-left:auto}
+.line .pinbtn{flex:none}
+.line .dismiss+.pinbtn{margin-left:0}
+.line .w>.pinbtn:first-child,.line .why+.pinbtn{margin-left:auto}
+.line .pinmark{display:inline-grid;place-items:center;color:var(--d-accent);flex:none}
+.wrow{touch-action:pan-y}
+.wrow.swiping{overflow:hidden}
+.swipeact{position:absolute;top:0;bottom:0;width:0;display:grid;place-items:center;overflow:hidden;color:#111;z-index:2;border-radius:0}
+.swipeact.seen{background:var(--d-seen)}
+.swipeact.pin{background:var(--d-accent)}
+.swipeact .i{stroke-width:2.2}
+.toast.undo .btn{height:var(--ctl);min-height:var(--ctl);color:inherit}
+@media (hover:none){.line .pinbtn{display:none}}
+.section{margin-top:24px}
+.section>.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint);min-height:28px;display:flex;align-items:center;padding:0 4px}
+.section.actions{display:flex;flex-wrap:wrap;gap:8px}
+.srow{display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:6px 16px;border:0;border-bottom:1px solid var(--d-hair);gap:12px;width:100%;background:transparent;text-align:left}
+.srow:last-child{border-bottom:0}
+.srow.link:hover{background:color-mix(in srgb,var(--d-raised) 45%,transparent)}
+.who-name{display:flex;align-items:center;gap:10px;min-width:0}
+.profile{display:flex;align-items:center;gap:16px;min-height:96px;padding:0 4px}
+.profile .uname{font-size:20px;font-weight:600}
+.ver{margin:24px 4px}
+.keys{display:flex;gap:4px}
+kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:5px;border:1px solid var(--d-hair);background:var(--d-raised);font:600 11px/1 ui-monospace,monospace;color:var(--d-soft)}
+.blank{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;color:var(--d-faint);text-align:center;padding:24px}
+.tabs{flex:none;display:none;height:calc(58px + var(--sb));padding-bottom:var(--sb);background:var(--d-panel);border-top:1px solid var(--d-hair)}
+.tabs button{flex:1;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--d-faint);position:relative;min-height:44px}
+.tabs button[aria-current=true]{color:var(--d-accent);font-weight:600}
+.tabs .badge{position:absolute;top:5px;left:calc(50% + 4px);min-width:20px;height:20px;padding:0 4px;border-radius:9px;background:var(--d-accent);color:var(--d-on-accent);font-size:11px;font-weight:700;display:grid;place-items:center;border:2px solid var(--d-panel)}
+.fab{display:none;position:absolute;right:16px;bottom:calc(58px + var(--sb) + 16px);width:48px;height:48px;border-radius:50%;border:0;background:var(--d-accent);color:var(--d-on-accent);place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:3}
+.pickbar{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;border-radius:12px;background:var(--d-panel);border:1px solid var(--d-hair);box-shadow:0 8px 28px rgba(0,0,0,.2)}
+.notes{position:absolute;left:50%;bottom:calc(24px + var(--sb));transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:min(560px,calc(100% - 32px))}
+.toast{pointer-events:auto;margin:0;padding:10px 14px;border-radius:10px;background:var(--d-toast);color:var(--d-on-toast);box-shadow:0 8px 28px rgba(0,0,0,.25);font-size:13px;line-height:1.35;display:flex;align-items:center;gap:10px;animation:toast-in .18s ${EASE};transition:opacity .2s ${EASE},transform .2s ${EASE}}
+.toast.out{opacity:0;transform:translateY(6px)}
+.toast.bad{background:var(--d-bad);color:#fff}
+.toast.warn{background:var(--d-warn);color:#111}
+.toast,.away,.blank p{white-space:pre-line}
+.toast.ask .btn{height:var(--ctl);min-height:var(--ctl)}
+@keyframes toast-in{from{opacity:0;transform:translateY(6px)}}
+.over{position:fixed;inset:0;z-index:50;background:var(--d-scrim);display:flex;align-items:flex-start;justify-content:center;padding:12vh 16px 16px;animation:fade .16s ${EASE};transition:opacity .16s ${EASE}}
+.over.out{opacity:0}
+.over.drop{background:transparent;display:block;padding:0;animation:none}
+.over.drop .dialog.drop{position:absolute;max-height:min(60vh,420px);border-radius:14px;box-shadow:0 12px 32px -8px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.08);animation:drop .14s cubic-bezier(.33,1,.68,1);transform-origin:top center}
+.over.drop .dialog.drop[data-from=below]{transform-origin:bottom center}
+.over.drop.out .dialog.drop{transform:translateY(-4px) scale(.98);transition:transform .14s cubic-bezier(.33,1,.68,1)}
+.over.drop .dialog.drop .dh{display:none}
+.over.drop .plist{padding:6px}
+@keyframes drop{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+.prow .tick{flex:none;color:var(--d-accent)}
+.prow[data-tone=bad]{color:var(--d-bad)}
+.top :is(.kinds,.markf) .i{flex:none;color:var(--d-faint);transition:transform .14s cubic-bezier(.33,1,.68,1)}
+.top :is(.kinds,.markf)[aria-expanded=true] .i{transform:rotate(180deg)}
+@keyframes fade{from{opacity:0}}
+.dialog{width:min(440px,100%);max-height:76vh;display:flex;flex-direction:column;background:var(--d-panel);border:1px solid var(--d-hair);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.3);outline:none;overflow:hidden}
+.dh{flex:none;display:flex;align-items:center;gap:8px;min-height:52px;padding:0 6px 0 16px;border-bottom:1px solid var(--d-hair)}
+.dh h3{margin:0;font-size:15px;font-weight:600;flex:1}
+.pbody{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.pbody>.field{margin:10px 12px 4px;width:auto}
+.plist{list-style:none;margin:0;padding:6px;overflow-y:auto;min-height:0}
+.phead{padding:10px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
+.prow{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;padding:4px 10px 4px 12px;border:0;border-radius:6px!important;background:transparent;text-align:left;margin-bottom:2px}
+@media (pointer:coarse){.prow{min-height:44px}}
+.prow[data-cursor],.prow:hover{background:var(--d-raised)}
+.prow[aria-selected=true] .lab{font-weight:600}
+.prow .i{flex:none;color:var(--d-soft)}
+.prow .dot{flex:none;width:12px;height:12px;border-radius:3px;background:var(--pi)}
+.prow{position:relative}
+.prow .counts{display:flex;gap:8px;font-size:12px;font-variant-numeric:tabular-nums}
+.prow .counts .w{color:var(--d-bad)}.prow .counts .o{color:var(--d-accent)}
+.prow.fold{color:var(--d-soft)}
+.prow.fold[aria-expanded=false] svg:last-child{transform:rotate(-90deg)}
+.prow[data-forgot] .lab{color:var(--d-soft)}
+li.sorting .prow{background:var(--d-raised);box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.pfoot{margin:0;padding:8px 16px 12px}
+.pacts{display:flex;flex-wrap:wrap;gap:8px;padding:8px 12px 0}
+.dialog.wide{width:min(560px,100%)}
+.team{overflow-y:auto;padding-bottom:12px}
+.team>*{flex-shrink:0}
+.team .plist{overflow:visible;min-height:auto}
+.team-top{display:flex;padding:12px}
+.team-list{overflow:visible}
+.team-row{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-bottom:1px solid var(--d-hair)}
+.team-row:last-child{border-bottom:0}
+.team-line{display:flex;align-items:center;gap:10px;min-width:0}
+.team-who{flex-direction:row;align-items:baseline;gap:4px}
+.team-acts{display:flex;flex-wrap:wrap;gap:6px;padding-left:42px}
+.team-sure{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px 8px 42px;background:color-mix(in srgb,var(--d-bad) 8%,transparent);border-radius:12px}
+.team-form{display:flex;flex-direction:column;gap:8px;padding:12px;margin:8px 12px;border:1px solid var(--d-hair);border-radius:14px;background:var(--d-ground)}
+.team-two{display:flex;gap:8px;flex-wrap:wrap}.team-two .field{flex:1 1 180px}
+.team-form .lbl{margin:4px 2px 0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
+.team-roles{align-self:flex-start}
+.team-scope{display:flex;flex-wrap:wrap;gap:6px}
+.team-go{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+.team-note{margin:12px 16px}
+select.team-role{--sh:28px;flex:none;height:28px;border:1px solid var(--d-hair);background:var(--d-raised);padding:0 12px;font-weight:600;font-size:13px}
+.btn.danger{color:var(--d-bad)}
+.btn.small.danger:hover{background:color-mix(in srgb,var(--d-bad) 12%,transparent)}
+.why{display:flex;flex-direction:column;gap:10px;padding:14px}
+.why .row{display:flex;justify-content:flex-end;gap:8px}
+.keysheet{border:0;border-radius:0;overflow-y:auto}
+.nsearch{padding:12px 12px 4px}
+@media (prefers-reduced-motion:no-preference){.lane,.tile{will-change:auto}}
+
+@container p99 (min-width:1200px){
+  .rail{display:flex}
+}
+@container p99 (min-width:700px) and (max-width:1199.98px){
+  .irail{display:flex}
+  .top{height:60px;padding:0 16px;border-bottom:0;gap:10px}
+  .top .title{max-width:200px}
+  .top .title .sub{display:none}
+  .top .searchwrap{flex:1;width:auto;min-width:140px}
+  .top .spacer{display:none}
+  .top .btn.primary span{display:none}
+  .top .btn.primary{width:var(--tap);min-width:var(--tap);padding:0;aspect-ratio:1}
+  .lanetabs{display:flex}
+  .lanes{padding:4px 16px 12px;gap:8px;scroll-snap-type:x mandatory}
+  .lane{flex:0 0 300px;min-width:300px}
+}
+@container p99 (max-width:699.98px){
+  .ntitle{display:flex;padding-top:0}
+  .top{display:none}
+  .lanetabs{display:flex;height:52px;background:var(--d-panel);border-bottom:1px solid var(--d-hair)}
+  .lanetabs .ink{display:block;position:absolute;left:0;top:50%;height:28px;margin-top:-14px;box-sizing:border-box;border-radius:999px;border:1px solid color-mix(in srgb,var(--d-accent) 50%,transparent);background:color-mix(in srgb,var(--d-accent) 13%,transparent);pointer-events:none;will-change:transform,width}
+  .lanetabs[data-ink] .chip[aria-pressed=true]{background:transparent;border-color:transparent}
+  .lanes{padding:0;gap:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
+  .lanes::-webkit-scrollbar{display:none}
+  .lanes.more{-webkit-mask-image:none;mask-image:none}
+  .lane{flex:0 0 100%;min-width:0;display:flex;background:transparent;border-radius:0;scroll-snap-align:start;scroll-snap-stop:always}
+  .lane h2{min-height:40px;padding:0 8px 0 16px;color:var(--d-faint);font-size:12px}
+  .lane h2>.lname,.lane h2>.p99-count{display:none}
+  .lane h2:not(:has(.marks)){display:none}
+  .cards{padding:8px 8px 96px;gap:8px}
+  .tile{padding:12px 12px 12px 13px}
+  .tile .t{font-size:16px;font-weight:600}
+  .tile .f{font-size:14px;--fa:28px}
+  .empty{margin:16px}
+  .tabs{display:flex}
+  .fab{display:grid}
+  [data-view=board] .fab{display:grid}
+  .p99-board:not([data-view=board]) .fab{display:none}
+  .page{padding:0 0 24px}
+  .page .note{padding:0 16px}
+  .list{border-radius:0;border-width:1px 0}
+  .line{padding:14px 16px 14px 20px}
+  .line .t{font-size:16px}
+  .section>.lbl{padding:0 16px}
+  .section.actions{padding:0 16px}
+  .shelp{margin:6px 16px 0}
+  .profile{padding:0 16px}
+  .pickbar{bottom:calc(58px + var(--sb) + 12px)}
+  .notes{bottom:calc(58px + var(--sb) + 16px)}
+  .over{align-items:flex-end;padding:0}
+  .dialog{width:100%;max-height:82vh;border-radius:16px 16px 0 0;padding-bottom:var(--sb);border-width:1px 0 0}
+  .spans{padding:8px 16px}
+}
+${shapeCss(PILLS, ROUNDS)}
+${selectCss(["select"], "", "var(--d-hair)")}
+`;
+
+function put(el, ...kids) {
+  el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false));
+}
+
+function qs(v) {
+  return String(v).replace(/["\\]/g, "\\$&");
+}

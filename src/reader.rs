@@ -1,0 +1,767 @@
+use std::io::{IsTerminal, Read};
+use std::time::Duration;
+
+use p99::inbox::{PID_VAR, config_dirs, context, found, live};
+use p99::mailbox::{Claim, Mailbox, Ping, alive, route};
+use serde_json::json;
+
+use crate::cli::Global;
+use crate::profiles::env;
+
+use p99::inbox::SESSION_VAR;
+
+#[derive(clap::Args)]
+pub struct Args {
+    #[command(subcommand)]
+    pub action: Action,
+}
+
+#[derive(clap::Subcommand)]
+pub enum Action {
+    #[command(
+        about = "make this Claude Code session the reader, once per session start: for everything, one space (--space, kept as one claim per project of the space, and a project added later joins it) or projects of a space (--project, repeated, which moves just those projects); P99's sync process (started by the claim when it is not running) posts each event in the scope to the session itself at once through Claude Code's cross-session messaging, waking it even when idle, and the hook hands over anything a post did not deliver at the next prompt or tool call; the claim ends when the session closes or with release"
+    )]
+    Claim {
+        #[arg(
+            long = "project",
+            value_name = "name",
+            help = "only the pings of this project; repeat for several, each its own scope"
+        )]
+        projects: Vec<String>,
+        #[arg(long, value_name = "id", help = SESSION_HELP)]
+        session: Option<String>,
+    },
+    #[command(
+        about = "list every claim, one per project of a claimed space, with its session, whether that session is alive (a closed session's claim is dropped and its pings held for whoever claims that scope next), its scope and waiting pings, and how many pings wait and are taken and not acknowledged"
+    )]
+    Status,
+    #[command(
+        about = "move the waiting pings routed to this session's claims to it and print them, each exactly once; a session with no claim gets nothing"
+    )]
+    Take {
+        #[arg(long, value_name = "id", help = SESSION_HELP)]
+        session: Option<String>,
+    },
+    #[command(
+        about = "block until a ping for this session's claims lands (narrowed with --space and --project), then print it, acknowledge it and exit; a one-off command, never a standing watcher: the sync process wakes a claimed session by itself"
+    )]
+    Wait {
+        #[arg(
+            long = "project",
+            value_name = "name",
+            help = "only a ping of this project; repeat for several"
+        )]
+        projects: Vec<String>,
+        #[arg(long, value_name = "id", help = SESSION_HELP)]
+        session: Option<String>,
+    },
+    #[command(about = "delete taken pings once handled, by id or all of this session's with --all")]
+    Ack {
+        #[arg(value_name = "ping", required_unless_present = "all")]
+        pings: Vec<String>,
+        #[arg(long, conflicts_with = "pings", help = "every ping this session took")]
+        all: bool,
+        #[arg(long, value_name = "id", help = SESSION_HELP)]
+        session: Option<String>,
+    },
+    #[command(
+        about = "drop this session's claims, or with --space and --project the claim of that scope, or every claim when no session is known; with no claim left, pings wait for the next claim"
+    )]
+    Release {
+        #[arg(
+            long = "project",
+            value_name = "name",
+            help = "the claim of this project; repeat for several"
+        )]
+        projects: Vec<String>,
+        #[arg(long, value_name = "id", help = SESSION_HELP)]
+        session: Option<String>,
+    },
+    #[command(
+        about = "write one test ping (kind test, no card) through the sync process's mailbox code, for --space and --project, so the sync process posts it to the claiming session (or its hook hands it over) and shows the pipe works; refused with no claim covering it"
+    )]
+    Test {
+        #[arg(long, value_name = "name", help = "the test ping's project")]
+        project: Option<String>,
+    },
+    #[command(
+        about = "Claude Code's hook (UserPromptSubmit and PostToolUse, which p99 skill install adds): reads the hook's JSON on stdin and, only in a session holding a claim, hands it the pings the sync process's post did not deliver as added context and acknowledges them; anywhere else it prints nothing"
+    )]
+    Hook,
+    #[command(
+        about = "an MCP server for Claude Code's channels, for a session started with that channel: pushes each ping to the claiming session as it lands"
+    )]
+    Channel,
+    #[command(
+        about = "put a question on the person's own Waiting list, at its top, with a notice: who wants what on this card and what the reader proposes; the card shows the reader waiting on him until he answers (p99 reader go or no, the app or the web), comments on the card, or dismisses it"
+    )]
+    Ask {
+        #[arg(value_name = "key", help = "the card's key, such as BUG-12")]
+        key: String,
+        #[arg(
+            value_name = "text",
+            help = "who wants what, and what the reader proposes"
+        )]
+        text: String,
+    },
+    #[command(
+        about = "the person's go on the question the reader filed on this card, with an optional note; it reaches the reader as a ping of reason owner-answer; an agent session can't run it"
+    )]
+    Go {
+        #[arg(value_name = "key", help = "the card's key, such as BUG-12")]
+        key: String,
+        #[arg(value_name = "note", help = "what the reader should know")]
+        note: Option<String>,
+    },
+    #[command(
+        about = "the person's no on the question the reader filed on this card, with an optional note; it reaches the reader as a ping of reason owner-answer; an agent session can't run it"
+    )]
+    No {
+        #[arg(value_name = "key", help = "the card's key, such as BUG-12")]
+        key: String,
+        #[arg(value_name = "note", help = "what the reader should know")]
+        note: Option<String>,
+    },
+    #[command(
+        about = "what the reader handled on this machine, oldest first: each ping it took, what it asked the person, his go or no, and what it then did on P99"
+    )]
+    Log {
+        #[arg(
+            long,
+            value_name = "when",
+            default_value = "1d",
+            help = "how far back: 30m, 12h, 7d or a date"
+        )]
+        since: String,
+    },
+}
+
+const SESSION_HELP: &str = "the session's id; CLAUDE_CODE_SESSION_ID when left out";
+
+fn session_of(given: &Option<String>) -> Option<String> {
+    given
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .or_else(|| env(SESSION_VAR))
+}
+
+fn pid() -> Option<u32> {
+    env(PID_VAR).and_then(|pid| pid.parse().ok())
+}
+
+fn refresh(mailbox: &Mailbox, session: &str) {
+    if env(SESSION_VAR).as_deref() != Some(session) || !mailbox.has_claim(session) {
+        return;
+    }
+    let (_, door) = found(session, env, &config_dirs());
+    if let Some(door) = door
+        && mailbox.door(session).as_ref() != Some(&door)
+    {
+        let _ = mailbox.set_door(session, &door);
+    }
+}
+
+fn projects_of(space: &str) -> Vec<String> {
+    let Ok(Some(copy)) = p99::local::Local::open().copy(space) else {
+        return Vec::new();
+    };
+    copy.board["projects"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| p.as_str().or_else(|| p["name"].as_str()))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn claim_text(claim: &Claim, waiting: Option<usize>) -> String {
+    let session = claim.session.as_deref().unwrap_or("nobody");
+    let pid = claim.pid.map(|p| format!(" (pid {p})")).unwrap_or_default();
+    let pid = if claim.gone {
+        format!("{pid}, gone")
+    } else {
+        pid
+    };
+    let waiting = waiting
+        .map(|n| format!(", {n} waiting"))
+        .unwrap_or_default();
+    format!(
+        "reader: {session}{pid}, {}, since {}{waiting}",
+        claim.scope(),
+        claim.at
+    )
+}
+
+fn scopes(space: Option<&str>, projects: &[String]) -> Vec<(Option<String>, Option<String>)> {
+    let space = space.map(str::to_owned);
+    if projects.is_empty() {
+        return vec![(space, None)];
+    }
+    projects
+        .iter()
+        .map(|project| (space.clone(), Some(project.clone())))
+        .collect()
+}
+
+fn narrowed(space: Option<&str>, projects: &[String], ping: &Ping) -> bool {
+    scopes(space, projects).into_iter().any(|(space, project)| {
+        Claim {
+            space,
+            project,
+            ..Claim::default()
+        }
+        .covers(ping)
+    })
+}
+
+fn print_pings(pings: &[Ping], json: bool) {
+    if json {
+        println!("{}", json!({ "pings": pings }));
+    } else {
+        for ping in pings {
+            println!("{}  {}", ping.id, ping.line);
+        }
+    }
+}
+
+pub(crate) fn deliver(
+    mailbox: &Mailbox,
+    session: &str,
+    emit: impl FnOnce(&[Ping]),
+) -> Result<bool, String> {
+    deliver_where(mailbox, session, |_| true, emit)
+}
+
+fn deliver_where(
+    mailbox: &Mailbox,
+    session: &str,
+    wanted: impl Fn(&Ping) -> bool,
+    emit: impl FnOnce(&[Ping]),
+) -> Result<bool, String> {
+    refresh(mailbox, session);
+    let taken = mailbox.take_where(session, pid(), wanted)?;
+    if taken.is_empty() {
+        return Ok(false);
+    }
+    let (pings, later) = p99::inbox::fit(taken);
+    let left: Vec<String> = later.iter().map(|ping| ping.id.clone()).collect();
+    mailbox.put_back(session, &left);
+    let ids: Vec<String> = pings.iter().map(|ping| ping.id.clone()).collect();
+    mailbox.ack(Some(session), &ids)?;
+    mailbox.delivered(&pings, p99::client::now());
+    emit(&pings);
+    Ok(true)
+}
+
+const RECHECK: Duration = Duration::from_secs(60);
+
+fn wait(
+    mailbox: &Mailbox,
+    session: &str,
+    space: Option<&str>,
+    projects: &[String],
+    json: bool,
+) -> Result<(), String> {
+    let watch = mailbox.watch();
+    loop {
+        if !mailbox.holds(session) {
+            return Err(format!(
+                "{session} holds no reader claim; run `p99 reader claim` in this session first"
+            ));
+        }
+        let wanted = |ping: &Ping| narrowed(space, projects, ping);
+        if deliver_where(mailbox, session, wanted, |pings| print_pings(pings, json))? {
+            return Ok(());
+        }
+        watch.wait(RECHECK);
+    }
+}
+
+#[derive(serde::Deserialize, Default)]
+struct HookInput {
+    session_id: Option<String>,
+    hook_event_name: Option<String>,
+}
+
+fn hook(mailbox: &Mailbox) -> Result<(), String> {
+    if !mailbox.claimed() {
+        return Ok(());
+    }
+    let mut input = String::new();
+    if !std::io::stdin().is_terminal() {
+        let _ = std::io::stdin().read_to_string(&mut input);
+    }
+    let given: HookInput = serde_json::from_str(&input).unwrap_or_default();
+    let event = given
+        .hook_event_name
+        .unwrap_or_else(|| "UserPromptSubmit".to_owned());
+    if !matches!(
+        event.as_str(),
+        "UserPromptSubmit" | "PostToolUse" | "SessionStart"
+    ) {
+        return Ok(());
+    }
+    let Some(session) = session_of(&given.session_id) else {
+        return Ok(());
+    };
+    deliver(mailbox, &session, |pings| {
+        println!(
+            "{}",
+            json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": context(pings) } })
+        );
+    })
+    .map(|_| ())
+}
+
+pub const SYNC_START: &str = "P99_SYNC_START";
+
+fn ask(mailbox: &Mailbox, global: &Global, key: &str, text: &str) -> Result<(), String> {
+    let config = crate::config::Config::load()?;
+    let acting = Global {
+        json: global.json,
+        account: global.account.clone(),
+        agent: Some(global.agent.clone().flatten()),
+        demo: global.demo,
+    };
+    let (client, space) = crate::cli::client_for(&config, &acting)?;
+    crate::cli::write_key(key, &space)?;
+    let done = p99::inbox::ask(&client, mailbox, key, text)?;
+    if global.json {
+        return crate::cli::print_json(&done);
+    }
+    println!(
+        "{} waits on you at the top of your Waiting list; p99 reader go or no answers it",
+        done["key"].as_str().unwrap_or(key)
+    );
+    Ok(())
+}
+
+pub const ANSWER_BY_AGENT: &str = "an agent session can't answer for the person: he answers with p99 reader go or no in his own terminal, or in the app or on the web";
+
+fn answer(
+    mailbox: &Mailbox,
+    global: &Global,
+    key: &str,
+    go: bool,
+    note: Option<&str>,
+) -> Result<(), String> {
+    if global.agent.is_some() || env(SESSION_VAR).is_some() || env("P99_AGENT").is_some() {
+        return Err(ANSWER_BY_AGENT.to_owned());
+    }
+    let config = crate::config::Config::load()?;
+    let (client, space) = crate::cli::client_for(&config, global)?;
+    crate::cli::write_key(key, &space)?;
+    let done = p99::inbox::answer(&client, mailbox, key, go, note)?;
+    if global.json {
+        return crate::cli::print_json(&done);
+    }
+    let word = if go { "go" } else { "no" };
+    println!(
+        "{word} on {}: the reader hears it as an owner-answer ping",
+        done["key"].as_str().unwrap_or(key)
+    );
+    Ok(())
+}
+
+fn log(mailbox: &Mailbox, global: &Global, since: &str) -> Result<(), String> {
+    let now = p99::client::now();
+    let from = p99::card::since(since, now)?;
+    let from = p99::card::rfc3339(&from).unwrap_or(now);
+    let entries = mailbox.log(from);
+    if global.json {
+        return crate::cli::print_json(&json!({ "log": entries }));
+    }
+    if entries.is_empty() {
+        println!("the reader handled nothing since {since}");
+    }
+    for entry in &entries {
+        let reason = entry
+            .reason
+            .as_deref()
+            .map(|r| format!(" ({r})"))
+            .unwrap_or_default();
+        println!(
+            "{}  {}{reason}  {} {}  {}",
+            entry.at, entry.what, entry.space, entry.key, entry.text
+        );
+    }
+    Ok(())
+}
+
+fn start_sync() -> String {
+    if std::env::var(SYNC_START).is_ok_and(|v| v == "off") {
+        return "off".to_owned();
+    }
+    let local = p99::local::Local::open();
+    if p99::hub::host_pid(local.dir()).is_some_and(alive) {
+        return "running".to_owned();
+    }
+    let started = crate::config::Config::load().and_then(|config| {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        p99::hub::Face::join(&local, &config, &p99::hub::Start::Spawn(exe)).map(drop)
+    });
+    match started {
+        Ok(()) => "started".to_owned(),
+        Err(why) => why,
+    }
+}
+
+pub fn run(args: &Args, global: &Global) -> Result<(), String> {
+    let mailbox = Mailbox::here();
+    match &args.action {
+        Action::Hook => return hook(&mailbox),
+        Action::Channel => return crate::channel::serve(&mailbox),
+        Action::Ask { key, text } => return ask(&mailbox, global, key, text),
+        Action::Go { key, note } => return answer(&mailbox, global, key, true, note.as_deref()),
+        Action::No { key, note } => return answer(&mailbox, global, key, false, note.as_deref()),
+        Action::Log { since } => return log(&mailbox, global, since),
+        Action::Claim { projects, session } => {
+            let session = session_of(session)
+                .ok_or_else(|| format!("p99 reader claim needs --session <id> or {SESSION_VAR}"))?;
+            let at = p99::card::iso(p99::client::now());
+            let (found_pid, door) = found(&session, env, &config_dirs());
+            let claim = |space: Option<String>, project: Option<String>, from_space: bool| Claim {
+                session: Some(session.clone()),
+                pid: found_pid,
+                space,
+                project,
+                at: at.clone(),
+                from_space,
+                gone: false,
+            };
+            let space = crate::cli::named(global);
+            let made = match space {
+                Some(space) if projects.is_empty() => {
+                    let mut made = vec![claim(Some(space.to_owned()), None, false)];
+                    made.extend(
+                        projects_of(space)
+                            .into_iter()
+                            .map(|project| claim(Some(space.to_owned()), Some(project), true)),
+                    );
+                    mailbox.claim_space(space, &made)?
+                }
+                _ => {
+                    let mut made = Vec::new();
+                    for (space, project) in scopes(space, projects) {
+                        let claim = claim(space, project, false);
+                        mailbox.set_claim(&claim)?;
+                        made.push(claim);
+                    }
+                    made
+                }
+            };
+            match &door {
+                Some(door) => mailbox.set_door(&session, door)?,
+                None => mailbox.drop_door(&session),
+            }
+            let inbox = door.is_some();
+            let sync = start_sync();
+            if global.json {
+                println!(
+                    "{}",
+                    json!({ "claims": made, "inbox": inbox, "sync": sync })
+                );
+            } else {
+                match sync.as_str() {
+                    "running" | "off" => {}
+                    "started" => {
+                        println!("sync: started P99's sync process; it stays while a reader claims")
+                    }
+                    why => eprintln!(
+                        "p99: the sync process did not start, so no pings come yet: {why}"
+                    ),
+                }
+                for claim in &made {
+                    println!("{}", claim_text(claim, None));
+                }
+                if inbox {
+                    println!("inbox: P99's sync process posts each event to this session at once");
+                } else {
+                    println!(
+                        "inbox: none found, so pings arrive through the hook at the next prompt or tool call"
+                    );
+                }
+            }
+        }
+        Action::Status => {
+            mailbox.vacate(live);
+            mailbox.give_back(alive);
+            mailbox.drop_old(p99::client::now());
+            let claims = mailbox.claims();
+            let pings = mailbox.waiting();
+            let counted: Vec<(&Claim, usize)> = claims
+                .iter()
+                .map(|claim| {
+                    let routed = pings
+                        .iter()
+                        .filter(|ping| route(&claims, ping) == Some(claim))
+                        .count();
+                    (claim, routed)
+                })
+                .collect();
+            let waiting = pings.len();
+            let taken = mailbox.taken_count();
+            let mut held: std::collections::BTreeMap<(String, Option<String>), (usize, String)> =
+                std::collections::BTreeMap::new();
+            for ping in mailbox.backlog() {
+                let entry = held
+                    .entry((ping.space.clone(), ping.project.clone()))
+                    .or_insert((0, ping.at.clone()));
+                entry.0 += 1;
+                if ping.at < entry.1 {
+                    entry.1 = ping.at.clone();
+                }
+            }
+            let backlog: Vec<serde_json::Value> = held
+                .iter()
+                .map(|((space, project), (n, oldest))| {
+                    json!({ "space": space, "project": project, "waiting": n, "oldest": oldest })
+                })
+                .collect();
+            if global.json {
+                let claims: Vec<serde_json::Value> = counted
+                    .iter()
+                    .map(|(claim, waiting)| {
+                        let mut shown = json!(claim);
+                        shown["waiting"] = json!(waiting);
+                        shown["alive"] = json!(!claim.gone);
+                        shown["inbox"] = json!(
+                            claim
+                                .session
+                                .as_deref()
+                                .is_some_and(|s| mailbox.door(s).is_some())
+                        );
+                        shown
+                    })
+                    .collect();
+                println!(
+                    "{}",
+                    json!({ "claims": claims, "waiting": waiting, "taken": taken, "backlog": backlog })
+                );
+            } else {
+                if counted.is_empty() {
+                    println!("reader: nobody");
+                }
+                for (claim, waiting) in &counted {
+                    println!("{}", claim_text(claim, Some(*waiting)));
+                }
+                println!("waiting: {waiting}");
+                println!("taken: {taken}");
+                for ((space, project), (n, oldest)) in &held {
+                    let scope = match project {
+                        Some(project) => format!("project {project} in space {space}"),
+                        None => format!("space {space}"),
+                    };
+                    println!("backlog: {n} for {scope}, no reader claims it, oldest {oldest}");
+                }
+            }
+        }
+        Action::Take { session } => {
+            let pings = match session_of(session) {
+                Some(session) => mailbox.take(&session, pid())?,
+                None => Vec::new(),
+            };
+            if !pings.is_empty() {
+                mailbox.delivered(&pings, p99::client::now());
+            }
+            print_pings(&pings, global.json);
+        }
+        Action::Wait { projects, session } => {
+            let session = session_of(session)
+                .ok_or_else(|| format!("p99 reader wait needs --session <id> or {SESSION_VAR}"))?;
+            return wait(
+                &mailbox,
+                &session,
+                crate::cli::named(global),
+                projects,
+                global.json,
+            );
+        }
+        Action::Ack {
+            pings,
+            all,
+            session,
+        } => {
+            let session = session_of(session);
+            mailbox.give_back(alive);
+            let acked = if *all {
+                let session = session.ok_or_else(|| {
+                    format!("p99 reader ack --all needs --session <id> or {SESSION_VAR}")
+                })?;
+                mailbox.ack_all(&session)?
+            } else {
+                mailbox.ack(session.as_deref(), pings)?
+            };
+            if global.json {
+                println!("{}", json!({ "acked": acked }));
+            } else {
+                println!("acked {acked}");
+            }
+        }
+        Action::Release { projects, session } => {
+            let space = crate::cli::named(global);
+            let dropped = if space.is_some() || !projects.is_empty() {
+                let wanted = scopes(space, projects);
+                mailbox.release(|claim| {
+                    !wanted.iter().any(|(space, project)| {
+                        claim.same_scope(space.as_deref(), project.as_deref())
+                    })
+                })?
+            } else {
+                match session_of(session) {
+                    Some(session) => mailbox
+                        .release(|claim| claim.session.as_deref() != Some(session.as_str()))?,
+                    None => mailbox.release(|_| false)?,
+                }
+            };
+            if global.json {
+                println!(
+                    "{}",
+                    json!({ "released": dropped.len(), "claims": dropped })
+                );
+            } else if dropped.is_empty() {
+                println!("released nothing");
+            } else {
+                for claim in &dropped {
+                    println!("released {}", claim_text(claim, None));
+                }
+            }
+        }
+        Action::Test { project } => {
+            let claims = mailbox.claims();
+            if claims.is_empty() {
+                return Err(
+                    "no session has claimed the reader; run `p99 reader claim` in the session that should hear pings, then test again"
+                        .to_owned(),
+                );
+            }
+            let ping = Ping {
+                space: crate::cli::named(global).unwrap_or_default().to_owned(),
+                project: project.clone(),
+                kind: "test".to_owned(),
+                line: "P99 reader test ping".to_owned(),
+                ..Ping::default()
+            };
+            let Some(to) = route(&claims, &ping).cloned() else {
+                return Err(format!(
+                    "no claim covers {}; name a claimed space with --space and its project with --project",
+                    Claim {
+                        space: (!ping.space.is_empty()).then(|| ping.space.clone()),
+                        project: ping.project.clone(),
+                        ..Claim::default()
+                    }
+                    .scope()
+                ));
+            };
+            let ids = mailbox.post(&[&ping], p99::client::now())?;
+            let id = ids.into_iter().next().unwrap_or_default();
+            if global.json {
+                let mut sent = json!(ping);
+                sent["id"] = json!(id);
+                println!("{}", json!({ "ping": sent, "to": to }));
+            } else {
+                println!("test ping {id} waits for {}", claim_text(&to, None));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use p99::mailbox::Ledger;
+    use p99::pings::{Me, thread};
+    use p99::wire::Thread;
+    use std::path::Path;
+
+    const START: i64 = 1_796_000_000;
+
+    fn marked(events: &[(&str, &str, &str, i64, Option<&str>)]) -> Thread {
+        let events: Vec<_> = events
+            .iter()
+            .map(|(email, name, username, seconds, to)| {
+                json!({
+                    "actor": email, "actor_name": name, "kind": "mark",
+                    "detail": {"from": null, "to": to}, "at": p99::card::iso(START + seconds),
+                    "by": {"name": name, "username": username},
+                })
+            })
+            .collect();
+        serde_json::from_value(json!({
+            "issue": {
+                "id": 1, "key": "TSK-7", "kind": "task", "title": "Ship the budget import",
+                "project": "Payroll", "created_at": p99::card::iso(START - 100),
+                "updated_at": p99::card::iso(START - 100),
+                "reporter": {"email": "ada@example.com", "name": "Ada Lovelace"},
+            },
+            "comments": [],
+            "events": events,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn mark_ping_reaches_the_hook_and_wait_exactly_once() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tmp")
+            .join(format!("p99-reader-mark-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mailbox = Mailbox::at(root.clone());
+        mailbox
+            .set_claim(&Claim {
+                session: Some("reader".to_owned()),
+                space: Some("initech".to_owned()),
+                ..Claim::default()
+            })
+            .unwrap();
+        let me = Me {
+            emails: vec!["ada@example.com".to_owned()],
+            usernames: vec!["ada.lovelace".to_owned()],
+        };
+        let mut ledger = Ledger::new(START);
+        ledger.settle(START);
+        let grace = ("grace@example.com", "Grace Hopper", "grace.hopper");
+        let mut hear = |events: &[(&str, &str, &str, i64, Option<&str>)], at: i64| {
+            let pings = thread("initech", &mut ledger, &marked(events), &me, START + at);
+            mailbox
+                .post(&pings.iter().collect::<Vec<_>>(), START + at)
+                .unwrap();
+        };
+        let check = (grace.0, grace.1, grace.2, 10, Some("check"));
+        hear(&[check], 20);
+        let mut heard = Vec::new();
+        assert!(deliver(&mailbox, "reader", |p| heard.extend_from_slice(p)).unwrap());
+        assert_eq!(
+            heard.iter().map(|p| p.line.as_str()).collect::<Vec<_>>(),
+            ["Grace Hopper set a check mark on TSK-7 (Ship the budget import)"]
+        );
+        assert!(
+            !deliver(&mailbox, "reader", |_| ()).unwrap(),
+            "the hook gets it once"
+        );
+
+        hear(&[check], 30);
+        let cross = (grace.0, grace.1, grace.2, 40, Some("cross"));
+        let own = ("ada@example.com", "Ada Lovelace", "ada.lovelace", 41, None);
+        hear(&[check, cross, own], 50);
+        assert_eq!(
+            mailbox.waiting_count(),
+            1,
+            "the second change once, the person's own none"
+        );
+        wait(&mailbox, "reader", Some("initech"), &[], true).unwrap();
+        assert_eq!(
+            mailbox.waiting_count(),
+            0,
+            "wait delivered and acknowledged it"
+        );
+        assert!(
+            mailbox.take("reader", None).unwrap().is_empty(),
+            "never again"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

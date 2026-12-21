@@ -1,0 +1,93 @@
+CREATE TABLE IF NOT EXISTS spaces (
+  slug TEXT PRIMARY KEY,
+  key_hash TEXT NOT NULL,
+  rank INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS profiles (
+  email TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  username TEXT NOT NULL UNIQUE,
+  avatar TEXT,
+  source_rank INTEGER,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS profiles_skeleton ON profiles (
+  replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(
+    username, '.', ''), '_', ''), '-', ''), '0', 'o'), '1', 'l'), 'i', 'l'), '3', 'e'), '4', 'a'), '5', 's'), '7', 't'), '8', 'b'), 'rn', 'm'), 'vv', 'w')
+);
+CREATE TABLE IF NOT EXISTS seats (
+  space TEXT NOT NULL,
+  email TEXT NOT NULL,
+  PRIMARY KEY (space, email)
+);
+CREATE INDEX IF NOT EXISTS seats_email ON seats (email);
+DROP TABLE IF EXISTS asks;
+CREATE TABLE IF NOT EXISTS member_checks (
+  slug TEXT PRIMARY KEY,
+  url TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hops (
+  hash TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  host TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS hops_expires ON hops (expires_at);
+CREATE INDEX IF NOT EXISTS hops_email ON hops (email);
+CREATE TABLE IF NOT EXISTS door_spaces (
+  handle TEXT PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS door_codes (
+  email TEXT PRIMARY KEY,
+  hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  tries INTEGER NOT NULL,
+  sent_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS door_codes_expires ON door_codes (expires_at);
+CREATE TABLE IF NOT EXISTS door_sessions (
+  token_hash TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS door_sessions_expires ON door_sessions (expires_at);
+CREATE INDEX IF NOT EXISTS door_sessions_email ON door_sessions (email);
+DROP TABLE IF EXISTS door_tries;
+CREATE TABLE IF NOT EXISTS door_limits (
+  key TEXT PRIMARY KEY,
+  slot INTEGER NOT NULL,
+  n INTEGER NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS door_limits_at ON door_limits (at);
+CREATE TABLE IF NOT EXISTS forgotten (
+  hash TEXT PRIMARY KEY,
+  at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS prefs (
+  email TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS backup_runs (
+  date TEXT PRIMARY KEY,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  table_index INTEGER NOT NULL DEFAULT 0,
+  after_rowid INTEGER NOT NULL DEFAULT 0,
+  page INTEGER NOT NULL DEFAULT 0,
+  rows_json TEXT NOT NULL DEFAULT '{}',
+  pages INTEGER NOT NULL DEFAULT 0,
+  marks_json TEXT,
+  held_json TEXT
+);

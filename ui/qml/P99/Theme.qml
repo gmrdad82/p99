@@ -1,0 +1,183 @@
+pragma Singleton
+import QtQuick
+
+QtObject {
+    id: theme
+
+    property string mode: "system"
+    property bool touch: Qt.platform.os === "ios" || Qt.platform.os === "android"
+    property string platform: Qt.platform.os
+    property int portal: 0
+    readonly property bool systemDark: portal === 1 || (portal === 0 && Qt.styleHints.colorScheme === Qt.ColorScheme.Dark)
+    readonly property bool dark: mode === "dark" || (mode === "system" && systemDark)
+    property real shade: dark ? 1 : 0
+    property bool turning: false
+
+    property FontLoader fontRegular: FontLoader { source: "fonts/sans.ttf" }
+    property FontLoader fontMedium: FontLoader { source: "fonts/sans-medium.ttf" }
+    property FontLoader fontSemi: FontLoader { source: "fonts/sans-semi.ttf" }
+    property FontLoader fontBold: FontLoader { source: "fonts/sans-bold.ttf" }
+    property FontLoader fontItalic: FontLoader { source: "fonts/sans-italic.ttf" }
+    property FontLoader fontCode: FontLoader { source: "fonts/mono.ttf" }
+
+    readonly property string sans: "P99 Sans"
+    readonly property string mono: "P99 Mono"
+
+    function mix(light, darkColour) {
+        const a = Qt.color(light)
+        const b = Qt.color(darkColour)
+        return Qt.rgba(a.r + (b.r - a.r) * shade, a.g + (b.g - a.g) * shade, a.b + (b.b - a.b) * shade, 1)
+    }
+
+    readonly property color ground: mix("#f6f6f4", "#131417")
+    readonly property color rail: mix("#efefec", "#0f1013")
+    readonly property color panel: mix("#ffffff", "#1a1c20")
+    readonly property color raised: mix("#ebebe7", "#23262c")
+    readonly property color lifted: mix("#e2e2dd", "#2b2f36")
+    readonly property color lane: mix("#ededea", "#17191d")
+    readonly property color hairline: mix("#dedfda", "#2c3038")
+    readonly property color ink: mix("#1b1c1f", "#edece8")
+    readonly property color soft: mix("#4f545c", "#b4b8c0")
+    readonly property color faint: mix("#6a6f78", "#8e939d")
+    readonly property color accent: mix("#4b44d6", "#8f8aff")
+    readonly property color accentInk: mix("#ffffff", "#14131f")
+    readonly property color good: mix("#1f8a5b", "#5cc99a")
+    readonly property color warn: mix("#a46b00", "#e6b04a")
+    readonly property color bad: mix("#c8323c", "#f0717a")
+    readonly property color claude: "#d97757"
+    readonly property color scrim: dark ? "#99000000" : "#59000000"
+    readonly property color shadow: dark ? "#66000000" : "#1f000000"
+
+    readonly property var kinds: ["bug", "feature", "improvement", "question", "task", "video"]
+    readonly property var kindNames: ({ bug: "Bug", feature: "Feature", improvement: "Improvement", question: "Question", task: "Task", video: "Video" })
+    readonly property var kindLetters: ({ bug: "B", feature: "F", improvement: "I", question: "Q", task: "T", video: "V" })
+    readonly property var kindRgb: [[0.86, 0.2, 0.24], [0.55, 0.3, 0.88], [0.0, 0.55, 0.52], [0.8, 0.5, 0.0], [0.2, 0.42, 0.9], [0.82, 0.18, 0.55]]
+    readonly property var projectRgb: [[0.426, 0.259, 0.016], [0.003, 0.327, 0.467], [0.641, 0.35, 0.801], [0.008, 0.37, 0.062], [0.552, 0.012, 0.314], [0.409, 0.13, 0.588], [0.513, 0.53, 0.043], [0.032, 0.581, 0.53], [0.762, 0.295, 0.633], [0.217, 0.597, 0.107], [0.041, 0.354, 0.296], [0.501, 0.052, 0.467], [0.648, 0.466, 0.064], [0.294, 0.325, 0.007], [0.014, 0.596, 0.39], [0.75, 0.395, 0.024], [0.549, 0.388, 0.868], [0.395, 0.566, 0.025], [0.027, 0.343, 0.38], [0.017, 0.363, 0.207], [0.351, 0.162, 0.632], [0.699, 0.324, 0.736], [0.459, 0.095, 0.532], [0.368, 0.294, 0.007], [0.531, 0.025, 0.391], [0.587, 0.498, 0.054], [0.204, 0.349, 0.01], [0.047, 0.601, 0.308], [0.698, 0.435, 0.025], [0.732, 0.309, 0.686], [0.597, 0.368, 0.838], [0.03, 0.588, 0.472]]
+    readonly property var spaceRgb: [[0.439, 0.212, 0.818], [0.88, 0.372, 0.038], [0.008, 0.62, 0.448], [0.698, 0.008, 0.42], [0.721, 0.42, 0.722], [0.007, 0.529, 0.943], [0.087, 0.419, 0.008], [0.891, 0.179, 0.91], [0.502, 0.242, 0.551], [0.888, 0.041, 0.222], [0.71, 0.011, 0.689], [0.994, 0.192, 0.517]]
+    readonly property var spaceRgbDark: [[0.593, 0.406, 0.999], [0.996, 0.417, 0.002], [0.317, 0.854, 0.655], [0.967, 0.049, 0.591], [0.997, 0.699, 0.994], [0.356, 0.66, 0.989], [0.232, 0.891, 0.057], [0.989, 0.427, 0.998], [0.775, 0.5, 0.827], [0.99, 0.153, 0.278], [0.891, 0.022, 0.864], [0.997, 0.416, 0.601]]
+
+    function rgb(v, toWhite) {
+        const w = toWhite || 0
+        return Qt.rgba(v[0] + (1 - v[0]) * w, v[1] + (1 - v[1]) * w, v[2] + (1 - v[2]) * w, 1)
+    }
+
+    function kind(id) {
+        const at = kinds.indexOf(id)
+        return at < 0 ? soft : rgb(kindRgb[at], dark ? 0.25 : 0)
+    }
+
+    readonly property var laneRgb: [[0.45, 0.47, 0.52], [0.29, 0.27, 0.84], [0.8, 0.5, 0.0], [0.55, 0.3, 0.88], [0.0, 0.55, 0.52], [0.12, 0.54, 0.36]]
+    function laneInk(index) {
+        if (index === undefined || index === null || index < 0)
+            return soft
+        return rgb(laneRgb[Math.min(index, laneRgb.length - 1)], dark ? 0.3 : 0)
+    }
+
+    function kindName(id) {
+        return kindNames[id] || id
+    }
+
+    function projectInk(tint) {
+        if (tint === undefined || tint === null || tint < 0)
+            return soft
+        return rgb(projectRgb[tint % projectRgb.length], dark ? 0.5 : 0)
+    }
+
+    function projectGround(tint) {
+        if (tint === undefined || tint === null || tint < 0)
+            return raised
+        const c = rgb(projectRgb[tint % projectRgb.length], 0)
+        const base = Qt.color(panel)
+        const k = dark ? 0.2 : 0.1
+        return Qt.rgba(base.r + (c.r - base.r) * k, base.g + (c.g - base.g) * k, base.b + (c.b - base.b) * k, 1)
+    }
+
+    function spaceAccent(tint) {
+        const n = tint === undefined || tint === null || tint < 0 ? 0 : tint
+        return rgb((dark ? spaceRgbDark : spaceRgb)[n % 12], 0)
+    }
+
+    readonly property real spaceEdgeShare: 0.4
+    function spaceEdge(tint) {
+        const c = spaceAccent(tint)
+        const e = Qt.color(hairline)
+        return Qt.rgba(e.r + (c.r - e.r) * spaceEdgeShare, e.g + (c.g - e.g) * spaceEdgeShare, e.b + (c.b - e.b) * spaceEdgeShare, 1)
+    }
+
+    readonly property int stripe: 4
+    property real pixelRatio: Qt.application.screens.length ? Qt.application.screens[0].devicePixelRatio : 1
+    function px(v) { return Math.max(1, Math.round(v * pixelRatio)) / pixelRatio }
+    readonly property int radiusSmall: 6
+    readonly property int radius: 10
+    readonly property int radiusLarge: 14
+    readonly property int radiusEditor: 12
+    function pill(height) { return height / 2 }
+
+    readonly property int gap: 8
+    readonly property int gapMedium: 12
+    readonly property int gapLarge: 16
+    readonly property int gapWide: 24
+
+    readonly property Flickable stockFlick: Flickable {}
+    readonly property real pointsPerInch: Qt.application.screens.length ? Qt.application.screens[0].pixelDensity * 25.4 : 160
+    readonly property var androidFling: {
+        const ppi = pointsPerInch
+        const velocity = 8000 * ppi / 160
+        const resistance = 0.015 * 9.80665 * 39.37 * ppi * 0.84
+        const rate = Math.log(0.78) / Math.log(0.9)
+        const distance = resistance * Math.exp(rate / (rate - 1) * Math.log(0.35 * velocity / resistance))
+        return { deceleration: velocity * velocity / (2 * distance), velocity: velocity }
+    }
+    readonly property var iosFling: {
+        const reach = -1 / Math.log(0.998) / 1000
+        const fast = 5000
+        return { deceleration: fast / (2 * reach), velocity: 100000 }
+    }
+    readonly property var fling: !touch ? null : platform === "ios" ? iosFling : platform === "android" ? androidFling : null
+    readonly property real flickDeceleration: fling ? fling.deceleration : stockFlick.flickDeceleration
+    readonly property real flickVelocity: fling ? fling.velocity : stockFlick.maximumFlickVelocity
+
+    readonly property int tap: touch ? 44 : 34
+    readonly property int control: 28
+    readonly property int controlText: 13
+    readonly property int controlLarge: 34
+    readonly property int fab: 48
+    readonly property int hit: 44
+    function reach(face) { return touch ? Math.max(hit, face) : face }
+    function shape(kind, face) { return face > controlLarge + 2 ? "circle-fab" : face > control + 2 ? kind + "-large" : kind }
+    readonly property int railWidth: 240
+    readonly property int iconRail: 64
+    readonly property int drawerWidth: 560
+    readonly property int laneMin: 256
+    readonly property int lanePage: 300
+
+    readonly property int small: 12
+    readonly property int chip: control
+    readonly property int chipPad: 11
+    readonly property int chipText: 13
+    readonly property int body: 14
+    readonly property int medium: 16
+    readonly property int large: 20
+    readonly property int title: 26
+
+    property bool still: false
+    readonly property int fast: still ? 0 : 140
+    readonly property int normal: still ? 0 : 200
+    readonly property int easing: Easing.OutCubic
+
+    function tone(name) {
+        switch (name) {
+        case "accent": return accent
+        case "good": return good
+        case "warn": return warn
+        case "bad": return bad
+        case "faint": return faint
+        case "soft": return soft
+        default: return ink
+        }
+    }
+
+    function tint(base, strength) {
+        return Qt.rgba(base.r, base.g, base.b, strength)
+    }
+}

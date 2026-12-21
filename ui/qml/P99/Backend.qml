@@ -1,0 +1,1942 @@
+pragma Singleton
+import QtQuick
+import "Markdown.js" as Md
+
+QtObject {
+    id: backend
+
+    property QtObject impl: null
+    property string mode: ""
+    property bool ready: false
+    property bool loading: false
+    property string signedIn: ""
+    onSignedInChanged: pickMe()
+    readonly property bool wantsPush: signedIn.length > 0 || spaces.count > 0
+
+    property string space: ""
+    property string project: ""
+    property string kind: ""
+    property string mark: ""
+    property string query: ""
+    property bool allSpaces: false
+    property bool newestFirst: false
+    property string donePeriod: ""
+    property string doneFrom: ""
+    property string doneTo: ""
+    property var cardData: null
+    property string assignee: ""
+    property var picked: []
+    readonly property var figures: {
+        boardRev
+        const out = { total: 0, done: 0, kinds: {} }
+        for (let l = 0; l < 6; ++l) {
+            const m = lanes[l]
+            const n = Math.max(m.count, laneTotals[l] || 0)
+            out.total += n
+            if (l === 5)
+                out.done += n
+            for (let i = 0; i < m.count; ++i) {
+                const k = m.get(i).kind
+                out.kinds[k] = (out.kinds[k] || 0) + 1
+            }
+        }
+        return out
+    }
+
+    property string theme: "system"
+    property bool notifications: true
+    property bool autoUpdate: true
+    property var settingsRaw: ({})
+    property bool desktop: Qt.platform.os !== "android" && Qt.platform.os !== "ios"
+    property string updateVersion: ""
+    property string updateStaged: ""
+    property bool installNewer: false
+    property string installedVersion: ""
+    property string runningBuild: ""
+    property string updateError: ""
+    property bool updateChecking: false
+    property bool commandOffer: false
+    property bool commandBusy: false
+    property var commandAdd: null
+
+    property bool syncing: false
+    property bool offline: false
+    property string reading: ""
+    property string offlineReason: ""
+    property bool resting: false
+    property int queued: 0
+    property var syncBySpace: ({})
+
+    property string today: ""
+    property real now: 0
+    property var me: ({ username: "", name: "", email: "", avatar: "" })
+    property var card: null
+    property string openSpace: ""
+    property string openKey: ""
+    property int boardRev: 0
+    property int peopleRev: 0
+    property int spacesRev: 0
+
+    readonly property var laneIds: ["new", "planned", "in-progress", "validating", "releasing", "done"]
+    property var laneLabels: ["New", "Planned", "In progress", "Validating", "Releasing", "Done"]
+    readonly property var reactions: ["👍", "👎", "👀", "✅", "🎉"]
+
+    property ListModel spaces: ListModel {}
+    property ListModel projects: ListModel {}
+    property ListModel forgotten: ListModel {}
+    property ListModel dueCards: ListModel {}
+    property var profile: null
+    onProfileChanged: pickMe()
+    property var pictureChooser: null
+    property var donePeriods: []
+    property string doneLabel: ""
+    readonly property int forgetDays: 14
+    property var quietSpaces: ({})
+    property var sorts: ({ spaces: "manual", projects: "manual" })
+    property var spaceAt: ({})
+    property var openBySpace: ({})
+
+    onSortsChanged: { arrangeSpaces(); loadProjects() }
+
+    function arrange(rows, when, smart) {
+        if (!smart)
+            return { front: rows, forgotten: [] }
+        const since = Date.parse(today.length ? today : new Date().toISOString().slice(0, 10)) - forgetDays * 86400000
+        const fresh = rows.filter(r => when(r).length > 0 && Date.parse(when(r)) >= since)
+            .sort((a, b) => when(a) === when(b) ? 0 : when(a) < when(b) ? 1 : -1)
+        const old = rows.filter(r => fresh.indexOf(r) < 0)
+            .sort((a, b) => (b.cards || 0) - (a.cards || 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+        return { front: fresh, forgotten: old }
+    }
+
+    function arrangeSpaces() {
+        if (sorts.spaces !== "smart") {
+            quietSpaces = {}
+            return
+        }
+        const rows = []
+        for (let i = 0; i < spaces.count; ++i) {
+            const slug = spaces.get(i).slug
+            if (spaceAt[slug] === undefined || openBySpace[slug] === undefined)
+                return
+            rows.push({ slug: slug, name: spaces.get(i).name, cards: openBySpace[slug] })
+        }
+        const g = arrange(rows, r => spaceAt[r.slug], true)
+        const q = {}
+        for (const r of g.forgotten)
+            q[r.slug] = true
+        quietSpaces = q
+        const order = g.front.concat(g.forgotten).map(r => r.slug)
+        for (let i = 0; i < order.length; ++i) {
+            let j = i
+            while (j < spaces.count && spaces.get(j).slug !== order[i])
+                ++j
+            if (j !== i && j < spaces.count)
+                spaces.move(j, i, 1)
+        }
+    }
+
+    function loadSpaceActivity(slug) {
+        call("projects", { space: slug }, list => {
+            const by = Object.assign({}, projectsBySpace)
+            by[slug] = (list || []).filter(p => !p.archived).map(p => ({ space: slug, name: p.name, tint: p.tint === null || p.tint === undefined ? -1 : p.tint, cards: p.cards || 0 }))
+            projectsBySpace = by
+            const open = Object.assign({}, openBySpace)
+            open[slug] = (list || []).filter(p => !p.archived).reduce((n, p) => n + (p.cards || 0), 0)
+            openBySpace = open
+            arrangeSpaces()
+        })
+        call("projectActivity", { space: slug }, list => {
+            const at = Object.assign({}, spaceAt)
+            at[slug] = (list || []).filter(p => !p.archived).reduce((m, p) => p.active_at && p.active_at > m ? p.active_at : m, "")
+            spaceAt = at
+            arrangeSpaces()
+        })
+    }
+    property ListModel archived: ListModel {}
+    property ListModel lane0: ListModel {}
+    property ListModel lane1: ListModel {}
+    property ListModel lane2: ListModel {}
+    property ListModel lane3: ListModel {}
+    property ListModel lane4: ListModel {}
+    property ListModel lane5: ListModel {}
+    readonly property var lanes: [lane0, lane1, lane2, lane3, lane4, lane5]
+    readonly property int donePage: 50
+    property int doneShown: donePage
+    property bool startAll: false
+    property string startLink: ""
+    property var laneTotals: [0, 0, 0, 0, 0, 0]
+    property ListModel waiting: ListModel {}
+    property ListModel results: ListModel {}
+    property ListModel people: ListModel {}
+    property ListModel thread: ListModel {}
+    property ListModel attachments: ListModel {}
+    property ListModel queue: ListModel {}
+    property ListModel doorSpaces: ListModel {}
+
+    property var peopleBySpace: ({})
+    property var projectsBySpace: ({})
+    readonly property var allProjects: {
+        const out = []
+        for (let i = 0; i < spaces.count; ++i) {
+            const s = spaces.get(i)
+            for (const p of projectsBySpace[s.slug] || [])
+                out.push({ space: s.slug, spaceName: s.name, name: p.name, tint: p.tint, cards: p.cards || 0 })
+        }
+        return out
+    }
+    readonly property int waitingSpaces: {
+        const seen = {}
+        for (let i = 0; i < waiting.count; ++i)
+            seen[waiting.get(i).space] = true
+        return Object.keys(seen).length
+    }
+    readonly property string waitingLine: waiting.count + (waiting.count === 1 ? " card" : " cards") + " across " + waitingSpaces + (waitingSpaces === 1 ? " space" : " spaces")
+    readonly property int everyOpen: {
+        let n = 0
+        for (const k in openBySpace)
+            n += openBySpace[k]
+        return n
+    }
+    property var meBySpace: ({})
+    property var pending: ({})
+    property var filing: ({})
+    property string broken: ""
+    property int seq: 0
+
+    signal notice(string space, string key, string kind, string title, string text)
+    signal offered(string text, string action, var run)
+    signal updateNews(string text)
+    signal failed(string message)
+    signal paused(string message)
+    signal told(string text)
+    signal attachmentReady(int id, string url, string contentType, string name)
+    signal codeSent(string email)
+    signal needsTotp()
+    signal codeTaken()
+    signal noticeClicked(string space, string key, string token)
+    signal invited(string email, bool mailed)
+    signal setupStep(string step, string status)
+    signal spaceCreated(string slug)
+    signal setupFailed(string kind, string message)
+    signal joined(string space)
+    signal cardCreated(string space, string key)
+    signal cardMoved(string key, string lane)
+    signal demoOpened()
+    signal demoLeft(string to)
+
+    property bool demo: false
+    property string demoSaid: "This is sample data. Nothing is saved. Sign in to use your own space."
+    readonly property string demoNoSpace: "Sample data has no Cloudflare account. Leave it to create your own space."
+
+    function start(chosen) {
+        if (impl) {
+            impl.answered.disconnect(answer)
+            impl.happened.disconnect(heard)
+        }
+        impl = chosen
+        mode = chosen.kind
+        demo = false
+        impl.answered.connect(answer)
+        impl.happened.connect(heard)
+        if (typeof impl.start === "function")
+            impl.start()
+        startAll = /^p99:\/\/board\?(.*&)?all=1(&|$)/.test(startLink.length ? startLink : impl.lastView || "")
+        clearAll()
+        loading = true
+        call("settings", {}, s => { applySettings(s); loadUpdateState(); loadInstallState(); loadCommandState() })
+        call("signedIn", {}, e => { signedIn = e || ""; if (signedIn.length) loadDoorSpaces() })
+        loadMe()
+        call("spaces", {}, list => {
+            applySpaces(list)
+            loading = false
+            ready = true
+            loadProfile()
+        })
+        call("queued", {}, q => applyQueue(q))
+    }
+
+    function reread(then) {
+        const keep = theme
+        clearAll()
+        loading = true
+        call("settings", {}, s => {
+            if (demo && s)
+                s = Object.assign({}, s, { theme: keep, look: undefined })
+            applySettings(s)
+            loadUpdateState()
+            loadCommandState()
+        })
+        call("signedIn", {}, e => { signedIn = e || ""; if (signedIn.length && !demo) loadDoorSpaces() })
+        loadMe()
+        call("spaces", {}, list => {
+            applySpaces(list)
+            loading = false
+            ready = true
+            loadProfile()
+            if (then)
+                then()
+        })
+        call("queued", {}, q => applyQueue(q))
+    }
+
+    function startDemo() {
+        if (demo)
+            return demoOpened()
+        call("demoStart", {}, r => {
+            if (r && r.said)
+                demoSaid = r.said
+            demo = true
+            reread(() => demoOpened())
+        })
+    }
+
+    function resetDemo() {
+        if (demo)
+            call("demoReset", {}, () => reread(() => demoOpened()))
+    }
+
+    function leaveDemo(to) {
+        if (demo)
+            call("demoLeave", {}, () => {
+                demo = false
+                reread(() => demoLeft(to || ""))
+            })
+    }
+
+    function clearAll() {
+        for (const m of [spaces, projects, archived, waiting, results, people, thread, attachments, queue, doorSpaces].concat(lanes))
+            m.clear()
+        laneTotals = [0, 0, 0, 0, 0, 0]
+        card = null
+        profile = null
+        sorts = { spaces: "manual", projects: "manual" }
+        openKey = ""
+        openSpace = ""
+        space = ""
+        project = ""
+        ready = false
+    }
+
+    function call(what, args, done, fail) {
+        if (!impl)
+            return 0
+        const id = ++seq
+        pending[id] = { done: done, fail: fail, what: what }
+        impl.call(id, what, JSON.stringify(args || {}))
+        return id
+    }
+
+    function answer(id, ok, json) {
+        const p = pending[id]
+        if (!p)
+            return
+        delete pending[id]
+        let value = null
+        try {
+            value = json.length ? JSON.parse(json) : null
+        } catch (e) {
+            value = json
+        }
+        if (ok) {
+            if (p.done)
+                p.done(value)
+        } else {
+            const err = value && value.message ? value : { kind: "Store", message: String(value) }
+            if (p.fail)
+                p.fail(err)
+            else
+                fail(err)
+        }
+    }
+
+    function heard(json) {
+        let e = null
+        try {
+            e = JSON.parse(json)
+        } catch (x) {
+            return
+        }
+        switch (e.event) {
+        case "board-changed":
+            if (e.space === space || allSpaces)
+                Qt.callLater(loadBoard)
+            if (openKey.length && e.space === openSpace)
+                Qt.callLater(loadCard)
+            Qt.callLater(loadProjects)
+            if (e.space)
+                loadSpaceActivity(e.space)
+            Qt.callLater(loadWaiting)
+            if (query.length)
+                Qt.callLater(runSearch)
+            break
+        case "card-changed":
+            if (e.space === openSpace && e.key === openKey)
+                Qt.callLater(loadCard)
+            break
+        case "card-renamed":
+            renamed(e.space, e.from, e.to)
+            break
+        case "sync":
+            setSync(e.space, e.state)
+            break
+        case "queue":
+            queued = e.count
+            call("queued", {}, q => applyQueue(q))
+            break
+        case "write-failed":
+            failed((e.key ? e.key + " was not saved. " : "") + e.reason)
+            Qt.callLater(loadBoard)
+            break
+        case "attachment-ready":
+            for (let i = 0; i < attachments.count; ++i) {
+                const a = attachments.get(i)
+                if (a.id === e.id) {
+                    attachments.setProperty(i, "url", fileUrl(e.path))
+                    attachmentReady(a.id, fileUrl(e.path), a.contentType, a.name)
+                }
+            }
+            break
+        case "said":
+            if (!e.space && !ready)
+                broken = e.text
+            else
+                told(e.text)
+            break
+        case "card-filed": {
+            const wait = filing[e.client_uid]
+            if (wait) {
+                delete filing[e.client_uid]
+                if (e.error)
+                    failed(e.error)
+                else if (e.key)
+                    wait(e.key)
+            }
+            Qt.callLater(loadBoard)
+            break
+        }
+        case "people-changed":
+            loadPeople(e.space)
+            loadMe()
+            break
+        case "spaces-changed":
+            call("spaces", {}, list => applySpaces(list))
+            break
+        case "notice":
+            if (notifications)
+                notice(e.space || "", e.key || "", e.kind || "", e.title || "", e.body || "")
+            break
+        case "setup-step":
+            setupStep(e.step || "", e.status || "")
+            break
+        case "open-card":
+            if (e.space && e.key)
+                noticeClicked(e.space, e.key, e.token || "")
+            break
+        case "update-available":
+            updateVersion = e.version || ""
+            updateError = ""
+            break
+        case "update-staged":
+            updateVersion = e.version || updateVersion
+            updateStaged = e.version || updateVersion
+            updateError = ""
+            updateNews("P99 " + updateStaged + " is ready. Restart to update.")
+            break
+        case "update-failed":
+            updateError = e.why || "The update did not download."
+            updateNews(updateError)
+            break
+        }
+    }
+
+    function syncName(s) {
+        if (!s)
+            return "connecting"
+        if (typeof s === "string")
+            return s.toLowerCase()
+        if (s.state)
+            return String(s.state).toLowerCase()
+        const k = Object.keys(s)[0] || "connecting"
+        return k.toLowerCase()
+    }
+
+    function setSync(slug, state) {
+        const by = Object.assign({}, syncBySpace)
+        by[slug] = state
+        syncBySpace = by
+        for (let i = 0; i < spaces.count; ++i)
+            if (spaces.get(i).slug === slug)
+                spaces.setProperty(i, "sync", syncName(state))
+        if (slug === space)
+            applySpaceSync()
+        applyReading()
+    }
+
+    function applyReading() {
+        const slugs = allSpaces ? Object.keys(syncBySpace) : [space]
+        for (const slug of slugs) {
+            const s = syncBySpace[slug]
+            if (syncName(s) === "reading") {
+                const info = spaceInfo(slug)
+                reading = "Reading " + (info ? info.name : slug) + "…" + (s.read > 0 ? " " + readSize(s.read) + " so far." : "")
+                return
+            }
+        }
+        reading = ""
+    }
+
+    function readSize(bytes) {
+        return bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + " KB" : (bytes / 1048576).toFixed(1) + " MB"
+    }
+
+    function applySpaceSync() {
+        const s = syncBySpace[space]
+        const name = syncName(s)
+        offline = name === "offline"
+        syncing = name === "connecting"
+        offlineReason = offline && s && s.reason ? s.reason : offline && s && s.offline ? (s.offline.reason || "") : offline && s && s.Offline ? (s.Offline.reason || "") : ""
+        resting = offline && restingIn(space)
+    }
+
+    function restingIn(slug) {
+        const s = syncBySpace[slug]
+        const inner = s && (s.offline || s.Offline || s)
+        return syncName(s) === "offline" && !!inner && typeof inner.back_at === "string" && inner.back_at.length > 0
+    }
+
+    function fail(err) {
+        if (err && err.kind === "Paused")
+            paused(err.message)
+        else
+            failed(err ? err.message : "")
+    }
+
+    function applySettings(s) {
+        if (!s)
+            return
+        settingsRaw = s
+        theme = ({ auto: "system", light: "light", dark: "dark", system: "system" })[s.theme || s.look || "system"] || "system"
+        notifications = s.notifications !== false
+        autoUpdate = s.auto_update !== false
+    }
+
+    function applySpaces(list) {
+        const rows = (list || []).map(s => ({ key: s.slug, slug: s.slug, name: s.name, tint: s.tint === null || s.tint === undefined ? -1 : s.tint, me: s.me || "", sync: syncName(s.sync), readAt: s.read_at || "", board: s.board || "" }))
+        syncModel(spaces, rows)
+        spacesRev++
+        const by = Object.assign({}, syncBySpace)
+        for (const s of list || [])
+            by[s.slug] = s.sync
+        syncBySpace = by
+        for (const s of rows) {
+            if (!peopleBySpace[s.slug])
+                loadPeople(s.slug)
+            loadSpaceActivity(s.slug)
+        }
+        if (!rows.some(s => s.slug === space)) {
+            const first = rows.length ? rows[0].slug : ""
+            if (startAll && !space.length && rows.length > 1) {
+                space = first
+                pickMe()
+                applySpaceSync()
+                setAllSpaces(true)
+            } else {
+                selectSpace(first)
+            }
+        }
+        startAll = false
+        loadWaiting()
+    }
+
+    function applyQueue(q) {
+        const rows = (q || []).map(w => ({ key: String(w.n), n: w.n, space: w.space, card: w.key, what: w.what, at: w.at, held: w.held || "" }))
+        syncModel(queue, rows)
+        queued = rows.length
+    }
+
+    function pickMe() {
+        const all = [meBySpace[space]].concat(Object.values(meBySpace)).filter(x => !!x)
+        const m = all.find(x => x.username || x.name) || all.find(x => x.email) || {}
+        const p = profile || {}
+        me = { username: m.username || p.username || "", name: m.name || p.name || "", email: m.email || p.email || signedIn || "", avatar: fileUrl(m.avatar) }
+    }
+
+    function fileUrl(p) {
+        if (!p)
+            return ""
+        const s = String(p)
+        if (s.indexOf(":") > 1 && s.indexOf("/") !== 0)
+            return s
+        return s.indexOf("/") === 0 ? "file://" + s : "file:///" + s.replace(/\\/g, "/")
+    }
+
+    function selectSpace(slug) {
+        if (space === slug && ready && !allSpaces)
+            return
+        allSpaces = false
+        doneShown = donePage
+        assignee = ""
+        picked = []
+        space = slug
+        project = ""
+        kind = ""
+        mark = ""
+        pickMe()
+        applySpaceSync()
+        applyReading()
+        for (const m of lanes)
+            m.clear()
+        laneTotals = [0, 0, 0, 0, 0, 0]
+        if (!slug.length)
+            return
+        loadProjects()
+        loadBoard()
+        loadPeople(slug)
+    }
+
+    function setAllSpaces(on) {
+        if (on && allSpaces && spaces.count > 1)
+            return
+        allSpaces = on && spaces.count > 1
+        doneShown = donePage
+        applyReading()
+        project = ""
+        picked = []
+        for (const m of lanes)
+            m.clear()
+        laneTotals = [0, 0, 0, 0, 0, 0]
+        loadBoard()
+    }
+
+    function setDonePeriod(p) {
+        donePeriod = p
+        doneFrom = ""
+        doneTo = ""
+        loadBoard()
+    }
+
+    function setDoneRange(from, to) {
+        donePeriod = "range"
+        doneFrom = from
+        doneTo = to
+        loadBoard()
+    }
+
+    function merge(key, other) {
+        write("merge", { card: ref(key), into: other }, () => { Qt.callLater(loadCard); Qt.callLater(loadBoard) })
+    }
+
+    function addLink(key, reference) {
+        write("addLink", { card: ref(key), reference: reference }, () => Qt.callLater(loadCard))
+    }
+
+    function loadMore() {
+        if (!openKey.length || !card)
+            return
+        const s = card.space, k = card.key
+        call("cardMore", { space: s, key: k }, m => {
+            if (!card || card.key !== k || card.space !== s)
+                return
+            const links = (m.links || []).map(l => ({ kind: "link", url: /^https?:/.test(l.reference) ? l.reference : "", title: l.note ? l.reference + " · " + l.note : l.reference }))
+                .concat((m.commits || []).map(c => ({ kind: "commit", url: "", title: c.sha.slice(0, 8) + " " + c.subject + (c.hosts && c.hosts.length ? " · on " + c.hosts.join(", ") : "") })))
+                .concat((m.landings || []).map(l => ({ kind: "landed", url: "", title: l.host + (l.version ? " " + l.version : "") + " · " + ago(l.at) })))
+                .concat((m.github || []).map(g => ({ kind: g.kind, url: g.url, title: g.repo + "#" + g.number })))
+                .concat((m.merged || []).map(x => ({ kind: "merged", url: "", title: x.key + " " + x.title, key: x.key })))
+            const note = m.mark && m.mark.note ? m.mark.note : card.markNote
+            card = Object.assign({}, card, { links: links, duplicateOf: m.duplicate_of || "", markNote: note || "" })
+        })
+    }
+
+    function joinDoor(slug, code, totp) {
+        call("joinDoor", { slug: slug, code: code, totp: totp || null }, s => {
+            for (let i = 0; i < doorSpaces.count; ++i)
+                if (doorSpaces.get(i).slug === slug)
+                    doorSpaces.setProperty(i, "joined", true)
+            joined(s.slug)
+            call("spaces", {}, list => {
+                applySpaces(list)
+                selectSpace(s.slug)
+            })
+        }, err => err.kind === "NeedsTotp" ? needsTotp() : fail(err))
+    }
+
+    function relink(slug, code, totp) {
+        call("relink", { space: slug, code: code, totp: totp || null }, s => {
+            joined(s.slug)
+            call("spaces", {}, list => {
+                applySpaces(list)
+                selectSpace(s.slug)
+                told("Linked to " + s.name + " again.")
+            })
+        }, err => err.kind === "NeedsTotp" ? needsTotp() : fail(err))
+    }
+
+    function loadProfile() {
+        call("profile", {}, p => { profile = p; sorts = { spaces: p.sort_spaces, projects: p.sort_projects }; loadMe(); recolour() }, () => {})
+    }
+
+    function recolour() {
+        call("spaces", {}, list => {
+            for (const s of list || [])
+                for (let i = 0; i < spaces.count; ++i)
+                    if (spaces.get(i).slug === s.slug)
+                        spaces.setProperty(i, "tint", s.tint === null || s.tint === undefined ? -1 : s.tint)
+            spacesRev++
+        })
+    }
+
+    function applyProfile(p) {
+        profile = p
+        sorts = { spaces: p.sort_spaces, projects: p.sort_projects }
+        call("me", {}, list => {
+            const by = {}
+            for (const m of list || [])
+                by[m.space] = m
+            meBySpace = by
+            pickMe()
+        })
+    }
+
+    function setProfile(name, username) {
+        call("setProfile", { name: name || null, username: username || null }, p => { applyProfile(p); told("Profile saved.") }, err => fail(err))
+    }
+
+    function setPicture(url) {
+        const files = localFiles([url])
+        if (!files.length)
+            return
+        call("setPicture", { file: files[0] }, p => applyProfile(p), err => fail(err))
+    }
+
+    function clearPicture() {
+        call("clearPicture", {}, p => applyProfile(p), err => fail(err))
+    }
+
+    function setSorts(prefs) {
+        call("setSorts", prefs, p => { profile = p; sorts = { spaces: p.sort_spaces, projects: p.sort_projects }; call("spaces", {}, list => applySpaces(list)) }, err => fail(err))
+    }
+
+    function moveProject(name, by) {
+        const names = []
+        for (let i = 0; i < projects.count; ++i)
+            names.push(projects.get(i).name)
+        for (let i = 0; i < forgotten.count; ++i)
+            names.push(forgotten.get(i).name)
+        const at = names.indexOf(name)
+        const to = at + by
+        if (at < 0 || to < 0 || to >= names.length)
+            return
+        names.splice(to, 0, names.splice(at, 1)[0])
+        write("setProjectOrder", { space: space, names: names }, () => Qt.callLater(loadProjects))
+    }
+
+    function moveSpace(slug, by) {
+        const order = []
+        for (let i = 0; i < spaces.count; ++i)
+            order.push(spaces.get(i).slug)
+        const at = order.indexOf(slug)
+        const to = at + by
+        if (at < 0 || to < 0 || to >= order.length)
+            return
+        order.splice(to, 0, order.splice(at, 1)[0])
+        setSorts({ sort_spaces: "manual", space_order: order })
+    }
+
+    function archiveProject(name, archived) {
+        call("archiveProject", { space: space, project: name, archived: archived }, () => { loadProjects(); loadBoard() }, err => fail(err))
+    }
+
+    function loadDue() {
+        call("dueList", {}, list => syncModel(dueCards, (list || []).map(c => Object.assign(row(c), { key: c.space + "/" + c.key, cardKey: c.key }))))
+    }
+
+    function deleteCard(key) {
+        const r = ref(key)
+        const at = findCard(key)
+        if (at)
+            lanes[at.lane].remove(at.index)
+        if (openKey === r.key && (!openSpace.length || openSpace === r.space))
+            closeCard()
+        boardRev++
+        write("deleteCard", { card: r }, () => Qt.callLater(loadBoard))
+    }
+
+    function setAssignee(username) {
+        assignee = username || ""
+        loadBoard()
+    }
+
+    function togglePick(key) {
+        const at = picked.indexOf(key)
+        picked = at >= 0 ? picked.filter(k => k !== key) : picked.concat([key])
+    }
+
+    function rowOf(key) {
+        const at = findCard(key)
+        return at ? lanes[at.lane].get(at.index) : null
+    }
+
+    function myRole(slug) {
+        peopleRev
+        const at = slug || space
+        const m = meBySpace[at]
+        const list = peopleBySpace[at] || []
+        const p = m ? list.find(x => x.username === m.username) : null
+        return p ? p.role : ""
+    }
+
+    function canWrite(slug) {
+        return myRole(slug) !== "viewer"
+    }
+
+    function selectProject(name) {
+        project = name
+        allSpaces = false
+        loadBoard()
+    }
+
+    function setKind(k) {
+        kind = k
+        loadBoard()
+    }
+
+    function setMark(m) {
+        mark = m
+        loadBoard()
+    }
+
+    function projectInfo(name, inSpace) {
+        const want = inSpace || space
+        if (want === space) {
+            for (let i = 0; i < projects.count; ++i)
+                if (projects.get(i).name === name)
+                    return projects.get(i)
+            for (let i = 0; i < archived.count; ++i)
+                if (archived.get(i).name === name)
+                    return archived.get(i)
+        }
+        return null
+    }
+
+    function isArchived(name) {
+        for (let i = 0; i < archived.count; ++i)
+            if (archived.get(i).name === name)
+                return true
+        return false
+    }
+
+    function openCount() {
+        let n = 0
+        for (let i = 0; i < projects.count; ++i)
+            n += projects.get(i).cards
+        return n
+    }
+
+    function spaceInfo(slug) {
+        for (let i = 0; i < spaces.count; ++i)
+            if (spaces.get(i).slug === slug)
+                return spaces.get(i)
+        return null
+    }
+
+    function loadProjects() {
+        if (!space.length)
+            return
+        const at = space
+        call("projects", { space: at }, list => {
+            if (at !== space)
+                return
+            const rows = (list || []).map(p => ({ key: p.name, name: p.name, tint: p.tint === null || p.tint === undefined ? -1 : p.tint, archived: !!p.archived, cards: p.cards || 0 }))
+            syncModel(archived, rows.filter(p => p.archived))
+            const open = rows.filter(p => !p.archived)
+            if (sorts.projects !== "smart") {
+                syncModel(projects, open)
+                forgotten.clear()
+                return
+            }
+            call("projectActivity", { space: at }, list => {
+                if (at !== space)
+                    return
+                const when = {}
+                for (const p of list || [])
+                    when[p.name] = p.active_at || ""
+                const g = arrange(open, r => when[r.name] || "", true)
+                syncModel(projects, g.front)
+                syncModel(forgotten, g.forgotten)
+            })
+        })
+    }
+
+    function doneQuery(q) {
+        const ids = { week: "this-week", month: "this-month", year: "this-year", "35d": "last-35-days", range: "range" }
+        return Object.assign({}, q, { period: ids[donePeriod] || "this-week", from: donePeriod === "range" ? doneFrom : null, to: donePeriod === "range" ? doneTo : null })
+    }
+
+    function withDone(q, cards) {
+        if (!donePeriod.length)
+            return cards(null)
+        call("done", doneQuery(q), view => {
+            donePeriods = view.periods || []
+            doneLabel = view.period ? view.period.label : ""
+            cards(view.cards || [])
+        }, () => cards(null))
+    }
+
+    function boardQuery() {
+        return { space: space, projects: project.length ? [project] : [], kinds: kind.length ? [kind] : [], marks: mark.length ? [mark] : [], assignee: assignee.length ? assignee : null, done: doneShown }
+    }
+
+    function showMoreDone() {
+        doneShown += donePage
+        loadBoard()
+    }
+
+    function keepTotals(found) {
+        const totals = found.map((lv, i) => lv ? Math.max(lv.total || 0, lv.cards.length) : 0)
+        if (JSON.stringify(totals) !== JSON.stringify(laneTotals))
+            laneTotals = totals
+    }
+
+    function loadEvery() {
+        const q = boardQuery()
+        const ask = Object.assign({}, q, donePeriod.length ? doneQuery(q) : {})
+        delete ask.space
+        const stamp = JSON.stringify(q) + donePeriod
+        call("boardAll", ask, b => {
+            if (!allSpaces || JSON.stringify(boardQuery()) + donePeriod !== stamp)
+                return
+            if (b.done) {
+                donePeriods = b.done.periods || []
+                doneLabel = b.done.period ? b.done.period.label : ""
+            }
+            const found = laneIds.map(id => (b.lanes || []).find(l => l.lane === id))
+            keepTotals(found)
+            for (let i = 0; i < 6; ++i) {
+                const lv = (b.lanes || []).find(l => l.lane === laneIds[i])
+                syncModel(lanes[i], lv ? lv.cards.map(c => Object.assign(row(c), { key: c.space + "/" + c.key, space: c.space })) : [])
+            }
+            boardRev++
+        })
+    }
+
+    function loadBoard() {
+        if (allSpaces)
+            return loadEvery()
+        if (!space.length)
+            return
+        const q = boardQuery()
+        call("board", q, got => withDone(q, cards => {
+            const b = got
+            if (cards) {
+                const lv = (b.lanes || []).find(l => l.lane === "done")
+                if (lv) {
+                    lv.cards = cards
+                    lv.total = cards.length
+                }
+            }
+            if (q.space !== space || JSON.stringify(q) !== JSON.stringify(boardQuery()))
+                return
+            const found = laneIds.map(id => (b.lanes || []).find(l => l.lane === id))
+            keepTotals(found)
+            const labels = laneLabels.slice()
+            for (let i = 0; i < 6; ++i) {
+                const lv = (b.lanes || []).find(l => l.lane === laneIds[i])
+                if (lv && lv.label)
+                    labels[i] = lv.label
+                syncModel(lanes[i], lv ? lv.cards.map(row) : [])
+            }
+            if (JSON.stringify(labels) !== JSON.stringify(laneLabels))
+                laneLabels = labels
+            boardRev++
+        }))
+    }
+
+    function loadWaiting() {
+        call("waiting", {}, list => syncModel(waiting, (list || []).map(w => Object.assign(row(w.card), { reason: w.reason, ask: w.ask || "", pinned: !!w.pinned, pinnedAt: w.pinned_at || "", key: w.card.space + "/" + w.card.key, cardKey: w.card.key }))))
+    }
+
+    function runSearch() {
+        if (!query.trim().length) {
+            results.clear()
+            return
+        }
+        const q = query
+        call("search", { query: q }, list => {
+            if (q === query)
+                syncModel(results, (list || []).map(c => Object.assign(row(c), { key: c.space + "/" + c.key, cardKey: c.key })))
+        })
+    }
+
+    function search(q) {
+        query = q
+        Qt.callLater(runSearch)
+    }
+
+    function loadPeople(slug) {
+        call("people", { space: slug }, list => {
+            const by = Object.assign({}, peopleBySpace)
+            by[slug] = (list || []).map(p => ({ username: p.username, name: p.name, avatar: fileUrl(p.avatar), role: p.role || "member", projects: p.projects || null }))
+            peopleBySpace = by
+            if (slug === space)
+                syncModel(people, by[slug].map(p => ({ key: p.username, username: p.username, name: p.name, avatar: p.avatar, role: p.role })))
+            peopleRev++
+        })
+    }
+
+    function person(username, inSpace) {
+        peopleRev
+        if (!username)
+            return null
+        const lists = [peopleBySpace[inSpace || space] || []].concat(Object.values(peopleBySpace))
+        for (const l of lists)
+            for (const p of l)
+                if (p.username === username)
+                    return p
+        return null
+    }
+
+    function avatarOf(username, inSpace) {
+        const p = person(username, inSpace)
+        return p ? p.avatar : ""
+    }
+
+    function peopleMatching(q, inSpace) {
+        peopleRev
+        const want = (q || "").toLowerCase()
+        const list = peopleBySpace[inSpace || space] || []
+        return list.filter(p => !want.length || p.name.toLowerCase().indexOf(want) >= 0 || p.username.toLowerCase().indexOf(want) >= 0
+            || p.name.toLowerCase().split(/\s+/).some(w => w.indexOf(want) === 0))
+    }
+
+    property var handlingBy: ({})
+    property var handlingSeen: ({})
+
+    function keepHandling() {
+        handlingBy = Object.assign({}, handlingSeen)
+    }
+
+    function handlingOf(slug, key) {
+        return handlingBy[slug + "/" + key] || null
+    }
+
+    function row(c) {
+        const last = c.last || null
+        const seenKey = (c.space || space) + "/" + c.key
+        const had = handlingSeen[seenKey]
+        if (c.handling)
+            handlingSeen[seenKey] = { mode: c.handling.state || "", on: c.handling.on || "" }
+        else
+            delete handlingSeen[seenKey]
+        if (JSON.stringify(had || null) !== JSON.stringify(handlingSeen[seenKey] || null))
+            Qt.callLater(keepHandling)
+        return {
+            key: c.key,
+            cardKey: c.key,
+            space: c.space || "",
+            kind: c.kind || "task",
+            title: c.title || "",
+            lane: c.lane || "new",
+            project: c.project || "",
+            tint: c.tint === null || c.tint === undefined ? -1 : c.tint,
+            assignee: c.assignee || "",
+            avatar: fileUrl(c.assignee_avatar),
+            due: c.due || "",
+            overdue: !!c.overdue,
+            mark: c.mark || "",
+            lastWho: last ? (last.username || "") : "",
+            lastName: last ? (last.name || "") : "",
+            lastAgent: last ? !!last.agent : false,
+            lastAt: last ? (last.at || "") : "",
+            lastWhat: last ? (last.what || "") : "",
+            queued: !!c.queued,
+            handling: c.handling ? c.handling.state || "" : "",
+            handlingOn: c.handling && c.handling.on ? c.handling.on : "",
+            reason: ""
+        }
+    }
+
+    function syncModel(model, items) {
+        if (model.count === 0) {
+            if (items.length)
+                model.append(items)
+            return
+        }
+        const want = {}
+        for (const it of items)
+            want[it.key] = true
+        const keys = []
+        for (let i = 0; i < model.count; ++i)
+            keys.push(model.get(i).key)
+        if (!keys.some(k => want[k])) {
+            model.clear()
+            if (items.length)
+                model.append(items)
+            return
+        }
+        let at = keys.length - 1
+        while (at >= 0) {
+            if (want[keys[at]]) {
+                --at
+                continue
+            }
+            let from = at
+            while (from > 0 && !want[keys[from - 1]])
+                --from
+            model.remove(from, at - from + 1)
+            keys.splice(from, at - from + 1)
+            at = from - 1
+        }
+        for (let i = 0; i < items.length; ++i) {
+            const it = items[i]
+            if (i === keys.length) {
+                model.append(items.slice(i))
+                return
+            }
+            if (keys[i] === it.key) {
+                setRow(model, i, it)
+                continue
+            }
+            const j = keys.indexOf(it.key, i + 1)
+            if (j >= 0) {
+                model.move(j, i, 1)
+                keys.splice(i, 0, keys.splice(j, 1)[0])
+                setRow(model, i, it)
+            } else {
+                model.insert(i, it)
+                keys.splice(i, 0, it.key)
+            }
+        }
+    }
+
+    function setRow(model, i, it) {
+        const old = model.get(i)
+        for (const k in it) {
+            if (old[k] !== it[k] && typeof it[k] !== "object") {
+                model.set(i, it)
+                return
+            }
+        }
+    }
+
+    function findCard(key) {
+        for (let l = 0; l < 6; ++l)
+            for (let i = 0; i < lanes[l].count; ++i)
+                if (lanes[l].get(i).key === key)
+                    return { lane: l, index: i }
+        if (allSpaces && key.indexOf("/") < 0) {
+            const there = (openKey === key && openSpace.length ? openSpace : space) + "/" + key
+            for (let l = 0; l < 6; ++l)
+                for (let i = 0; i < lanes[l].count; ++i)
+                    if (lanes[l].get(i).key === there)
+                        return { lane: l, index: i }
+        }
+        return null
+    }
+
+    function renamed(slug, from, to) {
+        if (slug === space) {
+            const at = findCard(from)
+            if (at)
+                lanes[at.lane].setProperty(at.index, "key", to)
+        }
+        if (openSpace === slug && openKey === from)
+            openKey = to
+    }
+
+    function openCard(slug, key) {
+        if (!key.length) {
+            closeCard()
+            return
+        }
+        openSpace = slug || space
+        openKey = key
+        card = null
+        thread.clear()
+        attachments.clear()
+        if (openSpace !== space && peopleBySpace[openSpace] === undefined)
+            loadPeople(openSpace)
+        loadCard()
+    }
+
+    function closeCard() {
+        openKey = ""
+        openSpace = ""
+        card = null
+        thread.clear()
+        attachments.clear()
+    }
+
+    function loadCard() {
+        if (!openKey.length)
+            return
+        const s = openSpace, k = openKey
+        call("card", { space: s, key: k }, d => {
+            if (s !== openSpace || k !== openKey)
+                return
+            applyCard(d)
+            loadMore()
+        }, err => {
+            fail(err)
+        })
+    }
+
+    function setNewestFirst(on) {
+        newestFirst = on
+        if (cardData)
+            applyCard(cardData)
+    }
+
+    function applyCard(d) {
+        cardData = d
+        const sum = d.summary || {}
+        const filer = d.filed_by || d.reporter || null
+        card = {
+            space: sum.space, key: sum.key, kind: sum.kind, title: sum.title, lane: sum.lane, project: sum.project || "",
+            tint: sum.tint === null || sum.tint === undefined ? -1 : sum.tint,
+            assignee: d.assignee ? (d.assignee.username || "") : (sum.assignee || ""),
+            assigneeName: d.assignee ? d.assignee.name : "",
+            due: sum.due || "", overdue: !!sum.overdue, mark: sum.mark || "", markNote: d.mark_note || "",
+            page: d.page || "",
+            reporter: filer ? (filer.username || "") : "", reporterName: filer ? filer.name : "",
+            reporterAgent: filer ? !!filer.agent : false,
+            body: d.body || "", blocks: Md.blocks(d.body || ""),
+            created: d.created_at || "", updated: d.updated_at || "", fresh: d.fresh !== false,
+            comments: (d.comments || []).length, queued: !!sum.queued,
+            links: d.links || [], duplicateOf: d.duplicate_of || ""
+        }
+        const rows = []
+        const comments = d.comments || []
+        const byParent = {}
+        for (const c of comments) {
+            const p = c.parent === null || c.parent === undefined ? 0 : c.parent
+            if (!byParent[p])
+                byParent[p] = []
+            byParent[p].push(c)
+        }
+        const top = (byParent[0] || []).map(c => ({ t: c.created_at, c: c })).concat((d.events || []).map((e, i) => ({ t: e.at, e: e, i: i })))
+        top.sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0) * (newestFirst ? -1 : 1))
+        const add = (c, depth) => {
+            rows.push(commentRow(c, depth))
+            for (const r of (byParent[c.id] || []).slice().sort((a, b) => a.created_at < b.created_at ? -1 : 1))
+                add(r, Math.min(depth + 1, 1))
+        }
+        for (const x of top) {
+            if (x.c)
+                add(x.c, 0)
+            else
+                rows.push(eventRow(x.e, x.i))
+        }
+        syncModel(thread, rows)
+        syncModel(attachments, (d.attachments || []).map(a => ({
+            key: String(a.id), id: a.id, name: a.name, contentType: a.content_type || "", bytes: a.bytes || 0, role: a.role || "file",
+            image: (a.content_type || "").indexOf("image/") === 0, url: fileUrl(a.path)
+        })))
+    }
+
+    function commentRow(c, depth) {
+        const a = c.author || {}
+        return {
+            key: "c" + c.id, type: "comment", id: c.id, parent: c.parent === null || c.parent === undefined ? 0 : c.parent, depth: depth,
+            who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent,
+            at: c.created_at || "", body: c.body || "", blocks: JSON.stringify(Md.blocks(c.body || "")), internal: !!c.internal,
+            reactions: JSON.stringify(c.reactions || []), said: ""
+        }
+    }
+
+    function eventRow(e, i) {
+        const a = e.actor || {}
+        return {
+            key: "e" + i + "-" + e.at, type: "event", id: 0, parent: 0, depth: 0,
+            who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent,
+            at: e.at || "", body: "", blocks: "[]", internal: false, reactions: "[]", said: e.said || ""
+        }
+    }
+
+    function ref(key) {
+        if (key.indexOf("/") > 0) {
+            const cut = key.indexOf("/")
+            return { space: key.slice(0, cut), key: key.slice(cut + 1) }
+        }
+        return { space: openKey === key && openSpace.length ? openSpace : space, key: key }
+    }
+
+    function write(what, args, done) {
+        call(what, args, done || (() => {}), err => {
+            fail(err)
+            Qt.callLater(loadBoard)
+            Qt.callLater(loadCard)
+        })
+    }
+
+    function move(key, laneId, index) {
+        const at = findCard(key)
+        const to = laneIds.indexOf(laneId)
+        let before = null, after = null
+        if (at && to >= 0) {
+            const item = lanes[at.lane].get(at.index)
+            const copy = {}
+            for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastAt", "lastWhat", "queued", "reason"])
+                copy[k] = item[k]
+            copy.lane = laneId
+            lanes[at.lane].remove(at.index)
+            const target = lanes[to]
+            const i = Math.max(0, Math.min(index === undefined || index < 0 ? 0 : index, target.count))
+            target.insert(i, copy)
+            before = i + 1 < target.count ? target.get(i + 1).key : null
+            after = i > 0 ? target.get(i - 1).key : null
+        }
+        if (card && card.key === key) {
+            const c = Object.assign({}, card)
+            c.lane = laneId
+            card = c
+        }
+        cardMoved(key, laneId)
+        write("move", { card: ref(key), to: { lane: laneId, before: before, after: before ? null : after, note: null } })
+    }
+
+    function laneOf(key) {
+        const at = findCard(key)
+        return at ? laneIds[at.lane] : card && card.key === key ? card.lane : ""
+    }
+
+    function newCard(fields, done) {
+        const where = fields.space || space
+        const landed = k => {
+            const r = { space: where, key: k }
+            if (fields.assignee)
+                write("assign", { card: { space: r.space, key: k }, username: fields.assignee })
+            if (fields.due)
+                write("due", { card: { space: r.space, key: k }, due: fields.due })
+            if (fields.files && fields.files.length)
+                write("attach", { card: { space: r.space, key: k }, files: localFiles(fields.files) })
+            cardCreated(r.space, k)
+            if (done)
+                done(r)
+        }
+        call("newCard", { space: where, project: fields.project, kind: fields.kind, title: fields.title, body: fields.body || "" }, r => {
+            if (r && r.key)
+                landed(r.key)
+            else if (r && r.uid) {
+                const by = Object.assign({}, filing)
+                by[r.uid] = landed
+                filing = by
+            }
+        }, err => fail(err))
+    }
+
+    function comment(key, body, parent, internal) {
+        write("comment", { card: ref(key), comment: { body: body, parent: parent > 0 ? parent : null, internal: !!internal } })
+    }
+
+    function react(key, commentId, emoji, on) {
+        for (let i = 0; i < thread.count; ++i) {
+            const r = thread.get(i)
+            if (r.type === "comment" && r.id === commentId) {
+                const list = JSON.parse(r.reactions)
+                let x = list.find(y => y.emoji === emoji)
+                if (!x && on) {
+                    x = { emoji: emoji, count: 0, mine: false, by: [] }
+                    list.push(x)
+                }
+                if (x && x.mine !== on) {
+                    x.mine = on
+                    x.count += on ? 1 : -1
+                }
+                thread.setProperty(i, "reactions", JSON.stringify(list.filter(y => y.count > 0)))
+            }
+        }
+        write("react", { card: ref(key), comment: commentId, emoji: emoji, on: on })
+    }
+
+    function patchCard(key, change) {
+        if (card && card.key === key)
+            card = Object.assign({}, card, change)
+        const at = findCard(key)
+        if (at)
+            for (const k in change)
+                if (k in lanes[at.lane].get(at.index))
+                    lanes[at.lane].setProperty(at.index, k, change[k])
+    }
+
+    function assign(key, username) {
+        patchCard(key, { assignee: username || "", avatar: avatarOf(username) })
+        write("assign", { card: ref(key), username: username || null })
+    }
+
+    function setDue(key, day) {
+        patchCard(key, { due: day || "" })
+        write("due", { card: ref(key), due: day || null })
+    }
+
+    function setMarkOn(key, value, note) {
+        patchCard(key, { mark: value || "", markNote: note || "" })
+        write("mark", { card: ref(key), mark: value || null, note: note || null })
+    }
+
+    function edit(key, change) {
+        const c = {}
+        if (change.title !== undefined)
+            c.title = change.title
+        if (change.body !== undefined) {
+            c.body = change.body
+            c.blocks = Md.blocks(change.body)
+        }
+        if (change.kind !== undefined)
+            c.kind = change.kind
+        if (change.project !== undefined)
+            c.project = change.project
+        patchCard(key, c)
+        write("edit", { card: ref(key), edit: { title: change.title === undefined ? null : change.title, body: change.body === undefined ? null : change.body, kind: change.kind === undefined ? null : change.kind, project: change.project === undefined ? null : change.project } })
+    }
+
+    function localFiles(urls) {
+        let list = Array.from(urls || [], u => String(u))
+        if (list.some(s => s.indexOf("content:") === 0) && typeof p99Files !== "undefined" && p99Files)
+            list = Array.from(p99Files.localCopies(list), s => String(s))
+        return list.map(s => s.indexOf("file://") === 0 ? decodeURIComponent(s.slice(7)) : s)
+    }
+
+    function attach(key, urls) {
+        write("attach", { card: ref(key), files: localFiles(urls) })
+    }
+
+    function openAttachment(id) {
+        for (let i = 0; i < attachments.count; ++i) {
+            const a = attachments.get(i)
+            if (a.id !== id)
+                continue
+            if (a.url.length) {
+                attachmentReady(a.id, a.url, a.contentType, a.name)
+                return
+            }
+            call("attachment", { card: { space: openSpace, key: openKey }, id: id }, path => {
+                if (path) {
+                    attachments.setProperty(i, "url", fileUrl(path))
+                    attachmentReady(a.id, fileUrl(path), a.contentType, a.name)
+                }
+            })
+        }
+    }
+
+    function dismiss(slug, key) {
+        for (let i = 0; i < waiting.count; ++i)
+            if (waiting.get(i).key === slug + "/" + key) {
+                waiting.remove(i)
+                break
+            }
+        write("dismiss", { card: { space: slug, key: key } })
+    }
+
+    function undismiss(slug, key) {
+        write("undismiss", { card: { space: slug, key: key } }, () => loadWaiting())
+    }
+
+    function pin(slug, key, on) {
+        for (let i = 0; i < waiting.count; ++i)
+            if (waiting.get(i).key === slug + "/" + key) {
+                waiting.setProperty(i, "pinned", on)
+                break
+            }
+        write("pin", { card: { space: slug, key: key }, on: on }, () => loadWaiting())
+    }
+
+    function dropQueued(n) {
+        write("dropQueued", { n: n })
+    }
+
+    function refresh() {
+        write("syncNow", {})
+    }
+
+    function saveSettings(change) {
+        const s = Object.assign({}, settingsRaw, { theme: theme, notifications: notifications }, change)
+        delete s.look
+        settingsRaw = s
+        write("setSettings", { settings: s })
+    }
+
+    function setTheme(t) {
+        theme = t
+        saveSettings({ theme: t })
+    }
+
+    function setNotifications(on) {
+        notifications = on
+        saveSettings({ notifications: on })
+    }
+
+    function setAutoUpdate(on) {
+        autoUpdate = on
+        call("setAutoUpdate", { on: on }, () => {}, err => fail(err))
+    }
+
+    function applyUpdate(s) {
+        if (!s)
+            return
+        updateStaged = s.staged || ""
+        updateVersion = s.staged || s.available || ""
+        autoUpdate = s.auto !== false
+    }
+
+    function loadUpdateState() {
+        if (desktop)
+            call("updateState", {}, s => applyUpdate(s), () => {})
+    }
+
+    function loadCommandState() {
+        commandOffer = false
+        if (desktop)
+            call("commandState", {}, s => commandOffer = !!(s && s.offer), () => {})
+    }
+
+    function installCommand() {
+        if (commandBusy)
+            return
+        commandBusy = true
+        call("installCommand", {}, r => {
+            commandBusy = false
+            commandAdd = r && r.add ? r.add : null
+            commandOffer = commandAdd !== null
+            told("The p99 command is at " + ((r && r.path) || "~/.local/bin/p99") + ", and the P99 skill is installed.")
+        }, err => {
+            commandBusy = false
+            fail(err)
+        })
+    }
+
+    function dismissCommand() {
+        commandOffer = false
+        if (commandAdd !== null) {
+            commandAdd = null
+            return
+        }
+        call("dismissCommand", {}, () => {}, () => {})
+    }
+
+    function checkUpdate() {
+        if (!desktop || updateChecking)
+            return
+        updateChecking = true
+        updateError = ""
+        call("checkUpdate", {}, r => {
+            updateChecking = false
+            applyUpdate(r)
+            if (r && r.staged)
+                updateNews("P99 " + r.staged + " is ready. Restart to update.")
+            else if (r && r.available)
+                updateNews("P99 " + r.available + " is available.")
+            else
+                updateNews("P99 is up to date.")
+        }, err => {
+            updateChecking = false
+            updateError = err.message
+            updateNews(err.message)
+        })
+    }
+
+    function restartToUpdate() {
+        call("restartToUpdate", { view: impl.lastView || "" }, () => { if (mode === "core") Qt.quit() }, err => fail(err))
+    }
+
+    function applyInstall(s) {
+        if (!s)
+            return
+        runningBuild = s.running && s.running.build ? s.running.build : ""
+        installedVersion = s.installed ? s.installed.version : ""
+        installNewer = !!s.restart
+    }
+
+    function loadInstallState() {
+        if (desktop)
+            call("installState", {}, s => applyInstall(s), () => {})
+    }
+
+    function updateNow() {
+        if (!desktop || updateChecking)
+            return
+        updateChecking = true
+        updateError = ""
+        call("updateNow", {}, r => {
+            updateChecking = false
+            applyUpdate(r)
+        }, err => {
+            updateChecking = false
+            updateError = err && err.message ? err.message : "The update did not download."
+        })
+    }
+
+    function restartApp() {
+        call("restartApp", { view: impl.lastView || "" }, () => { if (mode === "core") Qt.quit() }, err => fail(err))
+    }
+
+    property var agentLog: []
+    property string agentSince: "7d"
+
+    function loadAgentLog(since) {
+        if (since)
+            agentSince = since
+        call("agentActivity", { since: agentSince }, list => agentLog = (list || []).slice().reverse(), err => fail(err))
+    }
+
+    property var codes: []
+    property string codesSpace: ""
+    property bool codesLoading: false
+    property string codesError: ""
+
+    function isOwner(slug) {
+        const r = myRole(slug || space)
+        return r === "owner" || r === "manager"
+    }
+
+    function loadCodes(slug) {
+        codesSpace = slug
+        codesError = ""
+        if (!isOwner(slug)) {
+            codes = []
+            return
+        }
+        codesLoading = true
+        call("codes", { space: slug }, list => {
+            codesLoading = false
+            if (slug === codesSpace)
+                codes = (list || []).map(c => Object.assign({}, c, { avatar: fileUrl(c.avatar) }))
+        }, err => {
+            codesLoading = false
+            codesError = err.message
+        })
+    }
+
+    function inviteSomeone(slug, invite, done) {
+        call("invite", { space: slug, invite: invite }, r => {
+            invited(invite.email, !!r.mailed)
+            if (done)
+                done(r)
+            loadCodes(slug)
+            loadPeople(slug)
+        }, err => fail(err))
+    }
+
+    function relinkCode(slug, id, done) {
+        call("relinkCode", { space: slug, id: id }, r => {
+            if (r.mailed)
+                told("A new link was mailed to " + r.code.email + ".")
+            if (done)
+                done(r)
+            loadCodes(slug)
+        }, err => fail(err))
+    }
+
+    function setCodeRole(slug, id, role) {
+        call("setCodeRole", { space: slug, id: id, role: role }, () => { loadCodes(slug); loadPeople(slug) }, err => fail(err))
+    }
+
+    function revokeCode(slug, id) {
+        call("revokeCode", { space: slug, id: id }, c => { told(c.name + " can no longer open " + spaceName(slug) + "."); loadCodes(slug); loadPeople(slug) }, err => fail(err))
+    }
+
+    function deleteCode(slug, id) {
+        call("deleteCode", { space: slug, id: id }, () => loadCodes(slug), err => fail(err))
+    }
+
+    function spaceName(slug) {
+        const s = spaceInfo(slug)
+        return s ? s.name : slug
+    }
+
+    readonly property var setupPermissions: [
+        ["Account › Workers Scripts: Edit", "upload the P99 Worker, its secrets and its schedule"],
+        ["Account › D1: Edit", "create the database and apply its migrations"],
+        ["Account › Workers R2 Storage: Edit", "create the file store for attachments and backups"],
+        ["Zone › Workers Routes: Edit", "add the route <host>/_p99/* on each host's zone"],
+        ["Zone › Zone: Read", "find the zone each host belongs to"]
+    ]
+    property bool creating: false
+
+    function loadMe() {
+        call("me", {}, list => {
+            const by = {}
+            for (const m of list || [])
+                by[m.space] = m
+            meBySpace = by
+            pickMe()
+        })
+    }
+
+    function setupPerson(then) {
+        call("setupPerson", {}, then, () => then({}))
+    }
+
+    function createSpace(token, name, slug, person, email) {
+        creating = true
+        call("createSpace", { token: token, name: name, slug: slug, person: person, email: email }, s => {
+            creating = false
+            loadMe()
+            call("spaces", {}, list => {
+                applySpaces(list)
+                selectSpace(s.slug)
+                spaceCreated(s.slug)
+            })
+        }, err => {
+            creating = false
+            setupFailed(err.kind, err.message)
+        })
+    }
+
+    function askCode(email) {
+        call("askCode", { email: email }, () => codeSent(email), err => fail(err))
+    }
+
+    function loadDoorSpaces() {
+        call("doorSpaces", {}, list => syncModel(doorSpaces, (list || []).map(s => ({ key: s.slug, slug: s.slug, name: s.name, address: s.address, joined: !!s.joined }))), () => {})
+    }
+
+    function signIn(email, code) {
+        call("signIn", { email: email, code: code }, list => {
+            signedIn = email
+            syncModel(doorSpaces, (list || []).map(s => ({ key: s.slug, slug: s.slug, name: s.name, address: s.address, joined: !!s.joined })))
+            codeTaken()
+        }, err => fail(err))
+    }
+
+    function join(code, totp, address) {
+        call("join", { code: code, totp: totp || null, address: address || null }, s => {
+            joined(s.slug)
+            call("spaces", {}, list => {
+                applySpaces(list)
+                selectSpace(s.slug)
+            })
+        }, err => {
+            if (err.kind === "NeedsTotp")
+                needsTotp()
+            else
+                fail(err)
+        })
+    }
+
+
+    function pushToken(token, environment, name) {
+        call("pushToken", { token: token, environment: environment, name: name || "" }, () => {}, () => {})
+    }
+
+    function signOut() {
+        call("signOut", {}, () => {
+            signedIn = ""
+            call("spaces", {}, list => applySpaces(list))
+        })
+    }
+
+    function laneIndex(id) {
+        return laneIds.indexOf(id)
+    }
+
+    function laneLabel(id) {
+        const i = laneIds.indexOf(id)
+        return i < 0 ? id : laneLabels[i]
+    }
+
+    function parseDay(day) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day || "")
+        return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null
+    }
+
+    function dayDiff(day) {
+        const a = parseDay(day), b = parseDay(today)
+        return a && b ? Math.round((a - b) / 86400000) : 0
+    }
+
+    readonly property var monthNames: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    readonly property var dayNames: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+    function dueLabel(day, lane) {
+        if (!day)
+            return ""
+        const d = parseDay(day)
+        if (!d)
+            return day
+        if (lane === "done")
+            return monthNames[d.getUTCMonth()] + " " + d.getUTCDate()
+        const n = dayDiff(day)
+        if (n === 0)
+            return "Today"
+        if (n === 1)
+            return "Tomorrow"
+        if (n === -1)
+            return "Yesterday"
+        if (n > 1 && n < 7)
+            return dayNames[d.getUTCDay()]
+        return monthNames[d.getUTCMonth()] + " " + d.getUTCDate()
+    }
+
+    function dueLong(day) {
+        const d = parseDay(day)
+        return d ? dayNames[d.getUTCDay()] + " " + d.getUTCDate() + " " + monthNames[d.getUTCMonth()] + " " + d.getUTCFullYear() : ""
+    }
+
+    function dueTone(day, lane) {
+        if (!day || lane === "done")
+            return "soft"
+        const n = dayDiff(day)
+        return n < 0 ? "bad" : n <= 1 ? "warn" : "soft"
+    }
+
+    function ago(at) {
+        const t = Date.parse(at)
+        if (!at || isNaN(t))
+            return ""
+        const s = Math.max(0, (now - t) / 1000)
+        if (s < 60)
+            return "now"
+        if (s < 3600)
+            return Math.floor(s / 60) + "m"
+        if (s < 86400)
+            return Math.floor(s / 3600) + "h"
+        if (s < 86400 * 7)
+            return Math.floor(s / 86400) + "d"
+        const d = new Date(t)
+        return monthNames[d.getUTCMonth()] + " " + d.getUTCDate()
+    }
+
+    function shortDay(at) {
+        const t = Date.parse(at)
+        if (isNaN(t))
+            return ""
+        const d = new Date(t)
+        return monthNames[d.getUTCMonth()] + " " + d.getUTCDate()
+    }
+
+    function reasonWords(reason) {
+        switch (reason) {
+        case "ask": return "asks for your go"
+        case "mention": return "mentioned you"
+        case "reply": return "replied to you"
+        case "assigned": return "assigned it to you"
+        case "check":
+        case "validating": return "waits on your check"
+        case "due": return "yours, due soon"
+        default: return reason
+        }
+    }
+
+    function roleName(role) {
+        switch (role) {
+        case "owner": return "Owner"
+        case "manager": return "Manager"
+        case "member": return "Member"
+        case "editor": return "Editor"
+        case "viewer": return "Viewer"
+        default: return role
+        }
+    }
+
+    function shortProject(name) {
+        if (!name || name.length <= 12)
+            return name || ""
+        return name.split(" ")[0]
+    }
+
+    function initials(name) {
+        const words = (name || "").split(/\s+/).filter(w => w.length)
+        if (words.length > 1)
+            return (words[0][0] + words[1][0]).toUpperCase()
+        return (name || "").slice(0, 2)
+    }
+
+    function cardUrl(slug, key) {
+        const s = spaceInfo(slug)
+        if (s && s.board)
+            return s.board.replace(/\/+$/, "") + "/" + key
+        return "https://p99.pitomd.com/" + slug + "/" + key
+    }
+
+    function queryOf(s) {
+        const out = {}
+        const at = s.indexOf("?")
+        if (at < 0)
+            return out
+        for (const part of s.slice(at + 1).split("#")[0].split("&")) {
+            const eq = part.indexOf("=")
+            if (eq > 0)
+                out[decodeURIComponent(part.slice(0, eq))] = decodeURIComponent(part.slice(eq + 1).replace(/\+/g, " "))
+        }
+        return out
+    }
+
+    function parseLink(text) {
+        const s = String(text || "").trim()
+        const q = queryOf(s)
+        const out = (sp, key) => ({ space: sp || q.space || "", key: key ? key.toUpperCase() : "", project: q.project || "", lane: q.lane || "", search: q.search || q.q || "", kind: q.kind || "", mark: q.mark || "", all: q.all === "1", person: q.person || "" })
+        let m = /^p99:\/\/card\/([A-Za-z]{1,10}-\d{1,15})\/?(?:[?#].*)?$/.exec(s)
+        if (m)
+            return out("", m[1])
+        m = /^p99:\/\/card\/([^/?#]+)\/([A-Za-z]{1,10}-\d{1,15})\/?(?:[?#].*)?$/.exec(s)
+        if (m)
+            return out(m[1], m[2])
+        m = /^p99:\/\/board\/?(?:[?#].*)?$/.exec(s)
+        if (m)
+            return out("", "")
+        m = /^https?:\/\/[^/]+\/(?:_p99\/)?([a-z0-9][a-z0-9-]{0,62})\/([A-Za-z]{1,10}-\d{1,15})\/?(?:[?#].*)?$/.exec(s)
+        if (m)
+            return out(m[1], m[2])
+        m = /^https?:\/\/[^/]+\/([a-z0-9][a-z0-9-]{0,62})\/?(?:[?#].*)?$/.exec(s)
+        if (m)
+            return out(m[1], "")
+        return null
+    }
+
+    function spaceFor(handle) {
+        if (!handle)
+            return ""
+        if (spaceInfo(handle))
+            return handle
+        for (let i = 0; i < spaces.count; ++i) {
+            const s = spaces.get(i)
+            if (s.slug.toLowerCase() === handle.toLowerCase() || s.name.toLowerCase() === handle.toLowerCase())
+                return s.slug
+        }
+        return ""
+    }
+
+    function follow(text) {
+        const link = parseLink(text)
+        if (!link)
+            return false
+        const sp = spaceFor(link.space)
+        if (sp.length && sp !== space)
+            selectSpace(sp)
+        const projectName = link.project.indexOf("/") >= 0 ? link.project.split("/").slice(1).join("/") : link.project
+        if (projectName.length)
+            selectProject(projectName)
+        if (link.all && !link.key.length)
+            setAllSpaces(true)
+        if (link.person.length)
+            setAssignee(link.person)
+        if (link.kind.length)
+            setKind(link.kind)
+        if (link.mark === "check" || link.mark === "cross")
+            setMark(link.mark)
+        if (link.search.length)
+            search(link.search)
+        if (link.key.length)
+            openCard(sp.length ? sp : space, link.key)
+        return true
+    }
+
+    function viewLink() {
+        const parts = []
+        if (!openKey.length)
+            parts.push(allSpaces ? "all=1" : "space=" + encodeURIComponent(space))
+        if (assignee.length)
+            parts.push("person=" + encodeURIComponent(assignee))
+        if (project.length)
+            parts.push("project=" + encodeURIComponent(space + "/" + project))
+        if (kind.length)
+            parts.push("kind=" + encodeURIComponent(kind))
+        if (mark.length)
+            parts.push("mark=" + encodeURIComponent(mark))
+        if (query.trim().length)
+            parts.push("search=" + encodeURIComponent(query.trim()))
+        const head = openKey.length ? "p99://card/" + openSpace + "/" + openKey : "p99://board"
+        return parts.length ? head + "?" + parts.join("&") : head
+    }
+}

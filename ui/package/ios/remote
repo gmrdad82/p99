@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(cd "$here/../../.." && pwd)"
+
+fail() { printf 'package ios remote: %s\n' "$1" >&2; exit 1; }
+
+host="${P99_MAC:-}"
+keychain="${P99_SIGN_KEYCHAIN:-}"
+[ -n "$host" ] || fail 'P99_MAC names the Mac (an ssh host) the iPhone or iPad is plugged into'
+[ -n "$keychain" ] || fail 'P99_SIGN_KEYCHAIN names the signing keychain on the Mac'
+[ -n "${P99_KEYCHAIN_PASSWORD:-}" ] || fail 'P99_KEYCHAIN_PASSWORD holds the signing keychain password'
+[ -n "${ASC_KEY:-}" ] && [ -n "${ASC_KEY_ID:-}" ] && [ -n "${ASC_ISSUER:-}" ] || fail 'ASC_KEY, ASC_KEY_ID and ASC_ISSUER hold the App Store Connect API key'
+script=device
+case "${1:-}" in
+  ''|--dry-run) ;;
+  --store) script=store; shift ;;
+  *) fail 'usage: ui/package/ios/remote [--dry-run | --store [--no-upload]]' ;;
+esac
+[ "$script" = device ] || case "${1:-}" in ''|--no-upload) ;; *) fail 'usage: ui/package/ios/remote --store [--no-upload]' ;; esac
+dir="${P99_MAC_DIR:-p99-release}"
+pick="${P99_DEVICE:-}"
+case "$pick" in *"'"*) fail 'P99_DEVICE holds a quote: use the udid' ;; esac
+
+ssh -o BatchMode=yes "$host" "mkdir -p '$dir'"
+git -C "$repo" ls-files --others --ignored --exclude-standard --directory | sed "s|^|/|" |
+  rsync -a --delete --exclude /.git --exclude /tmp/ --exclude target/ --exclude node_modules/ --exclude-from=- "$repo/" "$host:$dir/"
+
+printf '%s\n%s\n%s\n%s\n' "$P99_KEYCHAIN_PASSWORD" "$(printf '%s' "$ASC_KEY" | base64 | tr -d '\n')" "$ASC_KEY_ID" "$ASC_ISSUER" |
+  ssh -o BatchMode=yes "$host" "[ -z '${P99_MAC_ENV:-}' ] || . '${P99_MAC_ENV:-}'; cd '$dir' && P99_SIGN_KEYCHAIN='$keychain' P99_DEVICE='$pick' P99_PROFILE_FILE='${P99_PROFILE_FILE:-}' P99_BUILD='${P99_BUILD:-}' ui/package/ios/$script ${1:-}"

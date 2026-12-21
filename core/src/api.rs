@@ -1,0 +1,2544 @@
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::card::{Lane, NewComment as WireComment, StatusChange};
+use crate::config::{Config, Look};
+use crate::faces::Faces;
+use crate::local::{Local, Queued, same_card};
+use crate::markdown::{Align, Block, Inline};
+use crate::merged::{Merged, News, Order, Pace};
+use crate::one_board::{BoardCard, OneBoard};
+use crate::stream::Link;
+use crate::wire::{Change, Thread};
+
+pub const KINDS: [&str; 6] = crate::wire::KINDS;
+pub const LANES: [&str; 6] = [
+    "new",
+    "planned",
+    "in-progress",
+    "validating",
+    "releasing",
+    "done",
+];
+pub const REACTIONS: [&str; 5] = ["👍", "👎", "👀", "✅", "🎉"];
+const SEARCH_MOST: usize = 200;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct OpenOptions {
+    pub config: Option<PathBuf>,
+    pub data: Option<PathBuf>,
+    pub offline: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ErrorKind {
+    NoSpace,
+    NoCard,
+    Invalid,
+    Refused,
+    Offline,
+    Paused,
+    NeedsTotp,
+    Config,
+    Store,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoreError {
+    pub kind: ErrorKind,
+    pub message: String,
+}
+
+impl CoreError {
+    fn new(kind: ErrorKind, message: impl Into<String>) -> CoreError {
+        CoreError {
+            kind,
+            message: crate::said::said(&message.into()),
+        }
+    }
+}
+
+impl std::fmt::Display for CoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for CoreError {}
+
+fn config_error(why: String) -> CoreError {
+    CoreError::new(ErrorKind::Config, why)
+}
+
+fn store_error(why: String) -> CoreError {
+    CoreError::new(ErrorKind::Store, why)
+}
+
+fn invalid(why: impl Into<String>) -> CoreError {
+    CoreError::new(ErrorKind::Invalid, why)
+}
+
+fn paused(why: &str) -> Option<CoreError> {
+    crate::reach::paused(why).map(|said| CoreError::new(ErrorKind::Paused, said))
+}
+
+fn from_space(why: String) -> CoreError {
+    if let Some(paused) = paused(&why) {
+        paused
+    } else if crate::local::out_of_reach(&why) {
+        CoreError::new(ErrorKind::Offline, why)
+    } else {
+        CoreError::new(ErrorKind::Refused, crate::card::refusal(why))
+    }
+}
+
+fn from_door(why: String) -> CoreError {
+    if why == crate::door::NEEDS_TOTP {
+        CoreError::new(ErrorKind::NeedsTotp, why)
+    } else if let Some(paused) = paused(&why) {
+        paused
+    } else if crate::local::out_of_reach(&why) {
+        CoreError::new(ErrorKind::Offline, why)
+    } else {
+        CoreError::new(ErrorKind::Refused, crate::card::refusal(why))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "kebab-case")]
+pub enum SyncState {
+    Connecting,
+    Live,
+    Polling,
+    Reading {
+        read: u64,
+    },
+    Offline {
+        reason: String,
+        back_at: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Space {
+    pub slug: String,
+    pub name: String,
+    pub tint: Option<usize>,
+    pub me: Option<String>,
+    pub sync: SyncState,
+    pub read_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Project {
+    pub name: String,
+    pub tint: usize,
+    pub archived: bool,
+    pub cards: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoardQuery {
+    pub space: String,
+    #[serde(default)]
+    pub projects: Vec<String>,
+    #[serde(default)]
+    pub kinds: Vec<String>,
+    #[serde(default)]
+    pub marks: Vec<String>,
+    #[serde(default)]
+    pub assignee: Option<String>,
+    #[serde(default)]
+    pub done: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Board {
+    pub space: String,
+    pub lanes: Vec<LaneView>,
+    pub read_at: Option<String>,
+    pub stale: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaneView {
+    pub lane: String,
+    pub label: String,
+    pub cards: Vec<CardSummary>,
+    #[serde(default)]
+    pub total: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Activity {
+    pub at: String,
+    pub username: Option<String>,
+    pub name: String,
+    pub agent: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardSummary {
+    pub space: String,
+    pub key: String,
+    pub kind: String,
+    pub title: String,
+    pub lane: String,
+    pub project: Option<String>,
+    pub tint: Option<usize>,
+    pub assignee: Option<String>,
+    pub assignee_avatar: Option<PathBuf>,
+    pub due: Option<String>,
+    pub overdue: bool,
+    pub mark: Option<String>,
+    pub last: Option<Activity>,
+    pub queued: bool,
+    pub handling: Option<crate::card::Handling>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    pub username: Option<String>,
+    pub name: String,
+    pub avatar: Option<PathBuf>,
+    pub agent: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReactionView {
+    pub emoji: String,
+    pub count: u64,
+    pub mine: bool,
+    pub by: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommentView {
+    pub id: i64,
+    pub parent: Option<i64>,
+    pub author: Person,
+    pub body: String,
+    pub body_html: String,
+    pub internal: bool,
+    pub created_at: String,
+    pub reactions: Vec<ReactionView>,
+    pub attachments: Vec<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentView {
+    pub id: i64,
+    pub name: String,
+    pub content_type: String,
+    pub bytes: i64,
+    pub role: String,
+    pub comment: Option<i64>,
+    pub created_at: String,
+    pub path: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EventView {
+    pub kind: String,
+    pub actor: Option<Person>,
+    pub at: String,
+    pub said: String,
+    pub detail: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CardDetail {
+    pub summary: CardSummary,
+    pub page: Option<String>,
+    pub filed_by: Option<Person>,
+    pub assignee: Option<Person>,
+    pub body: String,
+    pub body_html: String,
+    pub comments: Vec<CommentView>,
+    pub attachments: Vec<AttachmentView>,
+    pub events: Vec<EventView>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub fresh: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaitingCard {
+    pub card: CardSummary,
+    pub reason: String,
+    pub ask: Option<String>,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub pinned_at: Option<String>,
+}
+
+pub const PINNED: &str = crate::waits::PINNED;
+
+pub type AgentEntry = crate::mailbox::LogEntry;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonEntry {
+    pub username: String,
+    pub name: String,
+    pub avatar: Option<PathBuf>,
+    pub role: String,
+    pub projects: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MeEntry {
+    pub space: String,
+    pub username: Option<String>,
+    pub name: String,
+    pub email: String,
+    pub avatar: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueuedWrite {
+    pub n: u64,
+    pub space: String,
+    pub key: String,
+    pub what: String,
+    pub at: String,
+    pub held: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CardRef {
+    pub space: String,
+    pub key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewCard {
+    pub space: String,
+    pub project: String,
+    pub kind: String,
+    pub title: String,
+    #[serde(default)]
+    pub body: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MoveTo {
+    pub lane: String,
+    #[serde(default)]
+    pub before: Option<String>,
+    #[serde(default)]
+    pub after: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewComment {
+    pub body: String,
+    #[serde(default)]
+    pub parent: Option<i64>,
+    #[serde(default)]
+    pub internal: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardEdit {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub project: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoorSpace {
+    pub slug: String,
+    pub name: String,
+    pub address: String,
+    pub joined: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    Light,
+    Dark,
+    System,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Settings {
+    pub theme: Theme,
+    pub notifications: bool,
+    #[serde(default)]
+    pub auto_update: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Notice {
+    pub space: String,
+    pub key: String,
+    #[serde(default)]
+    pub project: Option<String>,
+    pub kind: String,
+    pub title: String,
+    pub body: String,
+}
+
+impl Notice {
+    pub fn of_ping(ping: &crate::mailbox::Ping, title: &str) -> Notice {
+        Notice {
+            space: ping.space.clone(),
+            key: ping.key.clone(),
+            project: ping.project.clone(),
+            kind: if ping.reason.is_empty() {
+                ping.kind.clone()
+            } else {
+                ping.reason.clone()
+            },
+            title: ping
+                .title
+                .clone()
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| title.to_owned()),
+            body: ping.line.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "kebab-case")]
+pub enum Event {
+    BoardChanged {
+        space: String,
+    },
+    CardChanged {
+        space: String,
+        key: String,
+    },
+    CardFiled {
+        space: String,
+        client_uid: String,
+        key: Option<String>,
+        error: Option<String>,
+    },
+    Sync {
+        space: String,
+        state: SyncState,
+    },
+    Queue {
+        count: usize,
+    },
+    WriteFailed {
+        space: String,
+        key: String,
+        reason: String,
+    },
+    Said {
+        space: String,
+        text: String,
+    },
+    AttachmentReady {
+        space: String,
+        id: i64,
+        path: PathBuf,
+    },
+    PeopleChanged {
+        space: String,
+    },
+    WaitingChanged {
+        space: String,
+    },
+    SpacesChanged,
+    Notice(Notice),
+    UpdateAvailable {
+        version: String,
+    },
+    UpdateStaged {
+        version: String,
+    },
+    UpdateFailed {
+        why: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "kebab-case")]
+pub enum Update {
+    Available { version: String },
+    Staged { version: String },
+    Failed { why: String },
+}
+
+impl Update {
+    pub fn event(&self) -> Event {
+        match self.clone() {
+            Update::Available { version } => Event::UpdateAvailable { version },
+            Update::Staged { version } => Event::UpdateStaged { version },
+            Update::Failed { why } => Event::UpdateFailed { why },
+        }
+    }
+
+    pub fn notice(&self) -> Option<Notice> {
+        let (kind, body) = match self {
+            Update::Available { version } => (
+                "update-available",
+                format!("P99 {version} is out; turn on auto-update or check for updates to get it"),
+            ),
+            Update::Staged { version } => (
+                "update-staged",
+                format!("P99 {version} is ready; restart P99 to use it"),
+            ),
+            Update::Failed { .. } => return None,
+        };
+        Some(Notice {
+            space: String::new(),
+            key: String::new(),
+            project: None,
+            kind: kind.to_owned(),
+            title: "P99 update".to_owned(),
+            body,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateState {
+    pub running: String,
+    pub available: Option<String>,
+    pub staged: Option<String>,
+    pub auto: bool,
+}
+
+type Listener = Arc<dyn Fn(Event) + Send + Sync>;
+
+#[derive(Default)]
+struct Heard {
+    update: Option<Update>,
+    sync: HashMap<String, SyncState>,
+    live: std::collections::HashSet<String>,
+    usernames: HashMap<String, String>,
+    avatars: HashMap<String, String>,
+    faces_asked: std::collections::HashSet<(String, String, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PushRegistered {
+    pub space: String,
+    pub error: Option<String>,
+}
+
+pub struct Core {
+    config_file: PathBuf,
+    config: RwLock<Config>,
+    local: Local,
+    offline: bool,
+    listener: Listener,
+    heard: Arc<Mutex<Heard>>,
+    merged: Mutex<Option<Merged>>,
+    started: AtomicBool,
+    notifications: Arc<AtomicBool>,
+    mailbox: crate::mailbox::Mailbox,
+    demo: Option<crate::demo::Demo>,
+}
+
+fn lane_of(word: &str) -> Result<Lane, CoreError> {
+    Lane::parse(word).ok_or_else(|| invalid(format!("{word} is not a lane: {}", LANES.join(", "))))
+}
+
+fn blank(text: &str) -> Option<String> {
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+fn escape(text: &str, out: &mut String) {
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+    }
+}
+
+fn inline_html(nodes: &[Inline], out: &mut String) {
+    for node in nodes {
+        match node {
+            Inline::Text(text) | Inline::Html(text) => escape(text, out),
+            Inline::Code(code) => {
+                out.push_str("<code>");
+                escape(code, out);
+                out.push_str("</code>");
+            }
+            Inline::Link(url, kids) if crate::markdown::safe(url) => {
+                out.push_str("<a href=\"");
+                escape(url, out);
+                out.push_str("\">");
+                inline_html(kids, out);
+                out.push_str("</a>");
+            }
+            Inline::Link(_, kids) => inline_html(kids, out),
+            Inline::Image(url, alt) if crate::markdown::safe(url) => {
+                out.push_str("<img src=\"");
+                escape(url, out);
+                out.push_str("\" alt=\"");
+                escape(alt, out);
+                out.push_str("\">");
+            }
+            Inline::Image(_, alt) => escape(alt, out),
+            Inline::Bold(kids) => {
+                out.push_str("<strong>");
+                inline_html(kids, out);
+                out.push_str("</strong>");
+            }
+            Inline::Italic(kids) => {
+                out.push_str("<em>");
+                inline_html(kids, out);
+                out.push_str("</em>");
+            }
+        }
+    }
+}
+
+fn cell(tag: &str, align: Option<&Align>, nodes: &[Inline], out: &mut String) {
+    let style = match align {
+        Some(Align::Center) => " style=\"text-align:center\"",
+        Some(Align::Right) => " style=\"text-align:right\"",
+        _ => "",
+    };
+    out.push_str(&format!("<{tag}{style}>"));
+    inline_html(nodes, out);
+    out.push_str(&format!("</{tag}>"));
+}
+
+fn blocks_html(blocks: &[Block], out: &mut String) {
+    for block in blocks {
+        match block {
+            Block::Text(lines) => {
+                out.push_str("<p>");
+                for (n, line) in lines.iter().enumerate() {
+                    if n > 0 {
+                        out.push_str("<br>");
+                    }
+                    inline_html(line, out);
+                }
+                out.push_str("</p>");
+            }
+            Block::Heading(level, nodes) => {
+                let level = (*level).clamp(1, 6);
+                out.push_str(&format!("<h{level}>"));
+                inline_html(nodes, out);
+                out.push_str(&format!("</h{level}>"));
+            }
+            Block::Code(code) => {
+                out.push_str("<pre><code>");
+                escape(code, out);
+                out.push_str("</code></pre>");
+            }
+            Block::Table { align, head, rows } => {
+                out.push_str("<table><thead><tr>");
+                for (n, nodes) in head.iter().enumerate() {
+                    cell("th", align.get(n), nodes, out);
+                }
+                out.push_str("</tr></thead><tbody>");
+                for row in rows {
+                    out.push_str("<tr>");
+                    for (n, nodes) in row.iter().enumerate() {
+                        cell("td", align.get(n), nodes, out);
+                    }
+                    out.push_str("</tr>");
+                }
+                out.push_str("</tbody></table>");
+            }
+            Block::List { start, items } => {
+                match start {
+                    Some(1) => out.push_str("<ol>"),
+                    Some(n) => out.push_str(&format!("<ol start=\"{n}\">")),
+                    None => out.push_str("<ul>"),
+                }
+                for item in items {
+                    out.push_str("<li>");
+                    blocks_html(item, out);
+                    out.push_str("</li>");
+                }
+                out.push_str(if start.is_some() { "</ol>" } else { "</ul>" });
+            }
+        }
+    }
+}
+
+pub fn html(markdown: &str) -> String {
+    let mut out = String::new();
+    blocks_html(&crate::markdown::parse(markdown), &mut out);
+    out
+}
+
+fn said_of(kind: &str, detail: &Value) -> String {
+    let text = |name: &str| detail.get(name).and_then(Value::as_str).unwrap_or("-");
+    match kind {
+        "project" => format!("moved it to the project {}", text("to")),
+        "label" | "status" => format!("moved it to {}", text("to")),
+        "mark" => match detail.get("to").and_then(Value::as_str) {
+            Some(mark) => format!("marked it {mark}"),
+            None => "cleared the mark".to_owned(),
+        },
+        "assignee" => match detail.get("to").and_then(Value::as_str) {
+            Some(who) => format!("assigned it to @{who}"),
+            None => "unassigned it".to_owned(),
+        },
+        "due" => match detail.get("to").and_then(Value::as_str) {
+            Some(day) => format!("set it due {day}"),
+            None => "cleared the due day".to_owned(),
+        },
+        "link" => {
+            let to = text("ref");
+            format!(
+                "linked {}",
+                crate::markdown::app_label(to).unwrap_or_else(|| to.to_owned())
+            )
+        }
+        "title" => "renamed it".to_owned(),
+        "body" => "edited the details".to_owned(),
+        "created" => "filed it".to_owned(),
+        "ask" => "asked the person".to_owned(),
+        "answer" => match detail.get("go").and_then(Value::as_bool) {
+            Some(true) => "said go".to_owned(),
+            _ => "said no".to_owned(),
+        },
+        "handling" => "is working on it".to_owned(),
+        other => other.replace('_', " "),
+    }
+}
+
+struct Folks {
+    space: String,
+    avatars: HashMap<String, String>,
+    board: HashMap<String, String>,
+    faces: Faces,
+}
+
+impl Folks {
+    fn avatar(&self, username: Option<&str>) -> Option<PathBuf> {
+        let username = username?;
+        [self.avatars.get(username), self.board.get(username)]
+            .into_iter()
+            .flatten()
+            .filter_map(|avatar| crate::profile::face_version(avatar))
+            .find_map(|version| self.faces.shown(&self.space, username, &version))
+            .map(|face| face.path)
+    }
+
+    fn person(&self, username: Option<String>, name: String, agent: bool) -> Person {
+        let username = username.filter(|u| !u.is_empty());
+        let name = blank(&name)
+            .or_else(|| username.clone())
+            .unwrap_or_default();
+        Person {
+            avatar: self.avatar(username.as_deref()),
+            username,
+            name,
+            agent,
+        }
+    }
+}
+
+fn people_of(board: &Value) -> Vec<Value> {
+    board["people"].as_array().cloned().unwrap_or_default()
+}
+
+fn board_of(copy_board: &Value) -> OneBoard {
+    serde_json::from_value(copy_board.clone()).unwrap_or_default()
+}
+
+fn board_card_of(card: &crate::card::Card) -> Option<BoardCard> {
+    let mut value = serde_json::to_value(card).ok()?;
+    let fields = value.as_object_mut()?;
+    for gone in [
+        "reporter",
+        "changed_by",
+        "links",
+        "mark_by",
+        "overdue",
+        "reason",
+        "comments",
+        "ask",
+        "pinned",
+        "pinned_at",
+    ] {
+        fields.remove(gone);
+    }
+    serde_json::from_value(value).ok()
+}
+
+fn tints_of(board: &OneBoard) -> HashMap<String, usize> {
+    board
+        .projects
+        .iter()
+        .zip(board.tints.iter())
+        .map(|(name, tint)| (name.clone(), *tint))
+        .collect()
+}
+
+impl Core {
+    pub fn open(
+        options: OpenOptions,
+        listener: impl Fn(Event) + Send + Sync + 'static,
+    ) -> Result<Core, CoreError> {
+        crate::client::ring();
+        let config_file = options.config.unwrap_or_else(crate::config::path);
+        let config = Config::load_from(&config_file).map_err(config_error)?;
+        let mailbox = match &options.data {
+            Some(dir) => crate::mailbox::Mailbox::at(dir.join("mailbox")),
+            None => crate::mailbox::Mailbox::here(),
+        };
+        let local = match options.data {
+            Some(dir) => Local::at(dir),
+            None => Local::open(),
+        };
+        let notifications = Arc::new(AtomicBool::new(config.window.notifications));
+        let core = Core {
+            mailbox,
+            notifications,
+            config_file,
+            config: RwLock::new(config),
+            local,
+            offline: options.offline,
+            listener: Arc::new(listener),
+            heard: Arc::new(Mutex::new(Heard::default())),
+            merged: Mutex::new(None),
+            started: AtomicBool::new(false),
+            demo: None,
+        };
+        core.keep_sessions();
+        core.start();
+        Ok(core)
+    }
+
+    fn config(&self) -> Config {
+        self.config
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    fn heard(&self) -> std::sync::MutexGuard<'_, Heard> {
+        self.heard
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn start(&self) {
+        let mut merged = self
+            .merged
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *merged = None;
+        if self.offline {
+            return;
+        }
+        let config = self.config();
+        let slugs: Vec<String> = crate::merged::named(&config)
+            .into_iter()
+            .map(|named| named.slug)
+            .collect();
+        if slugs.is_empty() {
+            return;
+        }
+        let kicked = Arc::clone(&self.listener);
+        let dir = self.local.dir().to_path_buf();
+        std::thread::spawn(move || {
+            if let crate::service::Kick::Failed(why) = crate::service::kick(&dir) {
+                kicked(Event::Said {
+                    space: String::new(),
+                    text: why,
+                });
+            }
+        });
+        let listener = Arc::clone(&self.listener);
+        let heard = Arc::clone(&self.heard);
+        let local = self.local.clone();
+        let notifications = Arc::clone(&self.notifications);
+        let pace = Pace {
+            whole: !self.started.swap(true, Ordering::SeqCst),
+            ..Pace::default()
+        };
+        let started = Merged::start(config, self.local.clone(), pace, move |news| {
+            for event in translate(&slugs, &local, &heard, news) {
+                if matches!(event, Event::Notice(_)) && !notifications.load(Ordering::SeqCst) {
+                    continue;
+                }
+                listener(event);
+            }
+        });
+        match started {
+            Ok(started) => {
+                for at in 0..started.spaces.len() {
+                    started.ask_me(at);
+                }
+                *merged = Some(started);
+            }
+            Err(why) => {
+                for slug in crate::merged::named(&self.config())
+                    .into_iter()
+                    .map(|n| n.slug)
+                {
+                    (self.listener)(Event::Sync {
+                        space: slug,
+                        state: SyncState::Offline {
+                            reason: why.clone(),
+                            back_at: None,
+                        },
+                    });
+                }
+            }
+        }
+    }
+
+    pub fn sync_now(&self) {
+        if self.demo.is_some() {
+            return;
+        }
+        if let Some(merged) = self
+            .merged
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+        {
+            merged.sync();
+        }
+    }
+
+    pub fn close(self) {}
+
+    pub fn open_demo(listener: impl Fn(Event) + Send + Sync + 'static) -> Core {
+        Core::sample(crate::demo::Demo::new(listener))
+    }
+
+    pub fn sample(demo: crate::demo::Demo) -> Core {
+        Core {
+            mailbox: crate::mailbox::Mailbox::at(PathBuf::new()),
+            notifications: Arc::new(AtomicBool::new(false)),
+            config_file: PathBuf::new(),
+            config: RwLock::new(Config::default()),
+            local: Local::at(PathBuf::new()),
+            offline: true,
+            listener: Arc::new(|_| {}),
+            heard: Arc::new(Mutex::new(Heard::default())),
+            merged: Mutex::new(None),
+            started: AtomicBool::new(true),
+            demo: Some(demo),
+        }
+    }
+
+    pub fn demo(&self) -> Option<&crate::demo::Demo> {
+        self.demo.as_ref()
+    }
+
+    pub fn is_demo(&self) -> bool {
+        self.demo.is_some()
+    }
+
+    pub fn reset_demo(&self) -> Result<(), CoreError> {
+        match &self.demo {
+            Some(demo) => {
+                demo.reset();
+                Ok(())
+            }
+            None => Err(CoreError::new(
+                ErrorKind::Invalid,
+                "only the sample data can be reset",
+            )),
+        }
+    }
+
+    fn known(&self, space: &str) -> Result<(), CoreError> {
+        if self.config().accounts.contains_key(space) {
+            Ok(())
+        } else {
+            Err(CoreError::new(
+                ErrorKind::NoSpace,
+                format!("{space} is not a space of yours"),
+            ))
+        }
+    }
+
+    fn folks(&self, space: &str, board: &Value) -> Folks {
+        let shown: HashMap<String, String> = people_of(board)
+            .iter()
+            .filter_map(|p| {
+                Some((
+                    p["username"].as_str()?.to_owned(),
+                    p["avatar"].as_str()?.to_owned(),
+                ))
+            })
+            .collect();
+        let mut avatars = shown.clone();
+        if let Some(person) = self.person() {
+            if let Some(avatar) = person.avatar.filter(|_| !person.username.is_empty()) {
+                avatars.insert(person.username, avatar);
+            }
+        } else if let Some(mine) = self.heard().avatars.get(space)
+            && let Some(username) = self.heard().usernames.get(space)
+        {
+            avatars
+                .entry(username.clone())
+                .or_insert_with(|| mine.clone());
+        }
+        let folks = Folks {
+            space: space.to_owned(),
+            avatars,
+            board: shown,
+            faces: Faces::here(),
+        };
+        for (username, avatar) in &folks.avatars {
+            if folks.avatar(Some(username)).is_none()
+                && let Some(version) = crate::profile::face_version(avatar)
+            {
+                self.ask_face(space, username, &version);
+            }
+        }
+        folks
+    }
+
+    pub(crate) fn space_slots(
+        &self,
+        config: &Config,
+        person: Option<crate::profile::Profile>,
+    ) -> BTreeMap<String, usize> {
+        crate::colours::of_config(
+            config,
+            &person.unwrap_or_default(),
+            &self.local.space_names(),
+        )
+    }
+
+    fn person(&self) -> Option<crate::profile::Profile> {
+        self.local
+            .kept_profile()
+            .map(|kept| crate::profile::Profile::read(&kept["profile"]))
+    }
+
+    fn ask_face(&self, space: &str, username: &str, version: &str) {
+        let asked = (space.to_owned(), username.to_owned(), version.to_owned());
+        if !self.heard().faces_asked.insert(asked) {
+            return;
+        }
+        let merged = self
+            .merged
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(merged) = merged.as_ref()
+            && let Some(at) = merged.spaces.iter().position(|s| s.slug == space)
+        {
+            merged.face(at, username, version);
+        }
+    }
+
+    fn held_waits(&self, space: &str) -> Vec<(String, crate::waits::Held)> {
+        crate::waits::held(&self.local.queue().unwrap_or_default(), space)
+    }
+
+    fn queued_keys(&self, space: &str) -> Vec<String> {
+        self.local
+            .queue()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|w| w.space == space && w.refused.is_none())
+            .map(|w| w.key)
+            .collect()
+    }
+
+    fn summary(
+        &self,
+        space: &str,
+        card: &BoardCard,
+        tints: &HashMap<String, usize>,
+        folks: &Folks,
+        queued: &[String],
+        today: Option<&str>,
+    ) -> CardSummary {
+        let due = card.due.clone().filter(|d| !d.is_empty());
+        let overdue = card.status != Lane::Done
+            && match (&due, today) {
+                (Some(due), Some(today)) => due.as_str() < today,
+                _ => false,
+            };
+        CardSummary {
+            space: space.to_owned(),
+            key: card.key.clone(),
+            kind: card.kind.clone(),
+            title: card.title.clone(),
+            lane: card.status.word().to_owned(),
+            project: card.project.clone(),
+            tint: card.project.as_ref().and_then(|p| tints.get(p).copied()),
+            assignee: card.assignee.clone(),
+            assignee_avatar: folks.avatar(card.assignee.as_deref()),
+            due,
+            overdue,
+            mark: card.mark.clone(),
+            last: Some(match &card.changed_by {
+                Some(by) => Activity {
+                    at: card.changed_at.clone(),
+                    username: by.username.clone(),
+                    name: by.name.clone().or(by.username.clone()).unwrap_or_default(),
+                    agent: by.agent,
+                },
+                None => Activity {
+                    at: card.changed_at.clone(),
+                    username: None,
+                    name: String::new(),
+                    agent: false,
+                },
+            }),
+            queued: queued.iter().any(|key| same_card(key, &card.key)),
+            handling: card
+                .handling
+                .as_ref()
+                .and_then(|h| h.shown(crate::client::now()))
+                .cloned(),
+            done_at: (card.status == Lane::Done)
+                .then(|| crate::one_board::Place::of(card).done.to_owned()),
+        }
+    }
+
+    fn today(board: &OneBoard) -> String {
+        board
+            .today
+            .clone()
+            .unwrap_or_else(|| crate::card::iso(crate::client::now())[..10].to_owned())
+    }
+
+    fn copy_of(&self, space: &str) -> Result<Option<crate::local::SpaceCopy>, CoreError> {
+        self.known(space)?;
+        self.local.copy(space).map_err(store_error)
+    }
+
+    pub fn spaces(&self) -> Vec<Space> {
+        if let Some(demo) = &self.demo {
+            return demo.spaces();
+        }
+        let config = self.config();
+        let heard = self.heard();
+        let person = self.person();
+        let names = self.local.space_names();
+        let slots = self.space_slots(&config, person.clone());
+        let order = person
+            .filter(|p| p.sort_spaces == crate::profile::Sort::Manual)
+            .map(|p| p.space_order)
+            .unwrap_or_default();
+        let place = |slug: &str| {
+            let server = crate::colours::server_slug(&names, slug);
+            order
+                .iter()
+                .position(|o| o == server)
+                .or_else(|| order.iter().position(|o| o == slug))
+                .unwrap_or(usize::MAX)
+        };
+        let mut listed: Vec<(&String, &crate::config::Account)> = config.accounts.iter().collect();
+        listed.sort_by_key(|(slug, _)| place(slug));
+        listed
+            .into_iter()
+            .map(|(slug, account)| Space {
+                slug: slug.clone(),
+                name: names
+                    .get(slug)
+                    .map(|(_, name)| name.clone())
+                    .unwrap_or_else(|| account.title(slug).to_owned()),
+                tint: slots
+                    .get(crate::colours::server_slug(&names, slug))
+                    .copied(),
+                me: heard.usernames.get(slug).cloned(),
+                sync: heard.sync.get(slug).cloned().unwrap_or(if self.offline {
+                    SyncState::Offline {
+                        reason: "opened offline".to_owned(),
+                        back_at: None,
+                    }
+                } else {
+                    SyncState::Connecting
+                }),
+                read_at: self
+                    .local
+                    .copy(slug)
+                    .ok()
+                    .flatten()
+                    .map(|copy| copy.read_at),
+                board: account.board.clone(),
+            })
+            .collect()
+    }
+
+    pub fn projects(&self, space: &str) -> Result<Vec<Project>, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.projects(space);
+        }
+        let Some(copy) = self.copy_of(space)? else {
+            return Ok(Vec::new());
+        };
+        let board = board_of(&copy.board);
+        let tints = tints_of(&board);
+        let mut open: BTreeMap<&str, u64> = BTreeMap::new();
+        for card in board.cards.iter().filter(|c| c.status != Lane::Done) {
+            if let Some(project) = &card.project {
+                *open.entry(project).or_default() += 1;
+            }
+        }
+        Ok(board
+            .projects
+            .iter()
+            .enumerate()
+            .map(|(n, name)| Project {
+                name: name.clone(),
+                tint: tints.get(name).copied().unwrap_or(n % 12),
+                archived: board.archived.contains(name),
+                cards: open.get(name.as_str()).copied().unwrap_or(0),
+            })
+            .collect())
+    }
+
+    pub fn board(&self, query: &BoardQuery) -> Result<Board, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.board(query);
+        }
+        for kind in &query.kinds {
+            if !KINDS.contains(&kind.as_str()) {
+                return Err(invalid(format!(
+                    "{kind} is not a kind: {}",
+                    KINDS.join(", ")
+                )));
+            }
+        }
+        let Some(copy) = self.copy_of(&query.space)? else {
+            return Ok(Board {
+                space: query.space.clone(),
+                lanes: Lane::EVERY
+                    .iter()
+                    .map(|lane| LaneView {
+                        lane: lane.word().to_owned(),
+                        label: lane.name().to_owned(),
+                        cards: Vec::new(),
+                        total: 0,
+                    })
+                    .collect(),
+                read_at: None,
+                stale: true,
+            });
+        };
+        let mut board = board_of(&copy.board);
+        crate::one_board::in_lane_order(&mut board.cards);
+        let tints = tints_of(&board);
+        let folks = self.folks(&query.space, &copy.board);
+        let queued = self.queued_keys(&query.space);
+        let today = Core::today(&board);
+        let keeps = |card: &BoardCard| {
+            let project_ok = match &card.project {
+                _ if query.projects.is_empty() => card
+                    .project
+                    .as_ref()
+                    .is_none_or(|p| !board.archived.contains(p)),
+                Some(project) => query.projects.contains(project),
+                None => false,
+            };
+            let kind_ok = query.kinds.is_empty() || query.kinds.contains(&card.kind);
+            let mark_ok = query.marks.is_empty()
+                || query
+                    .marks
+                    .iter()
+                    .any(|m| card.mark.as_deref().unwrap_or("none") == m);
+            let assignee_ok = match query.assignee.as_deref() {
+                None => true,
+                Some("") => card.assignee.is_none(),
+                Some(who) => card.assignee.as_deref() == Some(who),
+            };
+            project_ok && kind_ok && mark_ok && assignee_ok
+        };
+        let lanes = Lane::EVERY
+            .iter()
+            .map(|lane| {
+                let kept: Vec<&BoardCard> = board
+                    .cards
+                    .iter()
+                    .filter(|card| card.status == *lane && keeps(card))
+                    .collect();
+                let shown = match query.done {
+                    Some(most) if *lane == Lane::Done => most.min(kept.len()),
+                    _ => kept.len(),
+                };
+                LaneView {
+                    lane: lane.word().to_owned(),
+                    label: board
+                        .board
+                        .lanes
+                        .iter()
+                        .find(|info| info.word == *lane)
+                        .map_or_else(|| lane.name().to_owned(), |info| info.label.clone()),
+                    cards: kept[..shown]
+                        .iter()
+                        .map(|card| {
+                            self.summary(&query.space, card, &tints, &folks, &queued, Some(&today))
+                        })
+                        .collect(),
+                    total: kept.len(),
+                }
+            })
+            .collect();
+        let stale = self.offline
+            || self
+                .heard()
+                .sync
+                .get(&query.space)
+                .is_none_or(|state| !matches!(state, SyncState::Live));
+        Ok(Board {
+            space: query.space.clone(),
+            lanes,
+            read_at: Some(copy.read_at),
+            stale,
+        })
+    }
+
+    fn board_card(
+        &self,
+        card: &CardRef,
+    ) -> Result<(OneBoard, Value, Option<BoardCard>), CoreError> {
+        let Some(copy) = self.copy_of(&card.space)? else {
+            return Ok((OneBoard::default(), Value::Null, None));
+        };
+        let board = board_of(&copy.board);
+        let found = board
+            .cards
+            .iter()
+            .find(|c| same_card(&c.key, &card.key))
+            .cloned();
+        Ok((board, copy.board, found))
+    }
+
+    pub fn card(&self, card: &CardRef) -> Result<CardDetail, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.card(card);
+        }
+        let (board, raw, found) = self.board_card(card)?;
+        let thread = self.local.kept_thread(&card.space, &card.key);
+        if found.is_none() && thread.is_none() {
+            return Err(CoreError::new(
+                ErrorKind::NoCard,
+                format!("{} has no card {}", card.space, card.key),
+            ));
+        }
+        if let Some(merged) = self
+            .merged
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+            && let Some(at) = merged.spaces.iter().position(|s| s.slug == card.space)
+        {
+            merged.open_card(at, &card.key);
+        }
+        let tints = tints_of(&board);
+        let folks = self.folks(&card.space, &raw);
+        let queued = self.queued_keys(&card.space);
+        let today = Core::today(&board);
+        let summary = match &found {
+            Some(found) => self.summary(&card.space, found, &tints, &folks, &queued, Some(&today)),
+            None => {
+                let issue = &thread.as_ref().map(|t| &t.issue);
+                let issue = issue.expect("a thread when no board card");
+                CardSummary {
+                    space: card.space.clone(),
+                    key: issue.key.clone(),
+                    kind: issue.kind.clone(),
+                    title: issue.title.clone(),
+                    lane: issue.stage.clone(),
+                    project: issue.project.clone(),
+                    tint: issue.project.as_ref().and_then(|p| tints.get(p).copied()),
+                    assignee: issue.assignee.as_ref().map(|a| a.username.clone()),
+                    assignee_avatar: folks
+                        .avatar(issue.assignee.as_ref().map(|a| a.username.as_str())),
+                    due: issue.due.clone(),
+                    overdue: issue.overdue,
+                    mark: issue.mark.clone(),
+                    last: None,
+                    queued: queued.iter().any(|k| same_card(k, &issue.key)),
+                    handling: None,
+                    done_at: None,
+                }
+            }
+        };
+        Ok(match thread {
+            Some(thread) => {
+                let reporter = found.as_ref().and_then(|c| c.reporter.clone());
+                self.detail(card, summary, thread, &folks, reporter)
+            }
+            None => CardDetail {
+                assignee: summary
+                    .assignee
+                    .clone()
+                    .map(|who| folks.person(Some(who), String::new(), false)),
+                filed_by: None,
+                page: None,
+                body: String::new(),
+                body_html: String::new(),
+                comments: Vec::new(),
+                attachments: Vec::new(),
+                events: Vec::new(),
+                created_at: found
+                    .as_ref()
+                    .and_then(|c| c.created_at.clone())
+                    .unwrap_or_default(),
+                updated_at: found
+                    .as_ref()
+                    .map(|c| c.changed_at.clone())
+                    .unwrap_or_default(),
+                fresh: false,
+                summary,
+            },
+        })
+    }
+
+    fn detail(
+        &self,
+        card: &CardRef,
+        summary: CardSummary,
+        thread: Thread,
+        folks: &Folks,
+        reporter: Option<String>,
+    ) -> CardDetail {
+        let issue = thread.issue;
+        let reporter = reporter.filter(|r| !r.is_empty());
+        let filed_by = match &issue.reporter {
+            Value::Object(map) => Some(
+                folks.person(
+                    map.get("username")
+                        .and_then(Value::as_str)
+                        .filter(|u| !u.is_empty())
+                        .map(str::to_owned)
+                        .or(reporter),
+                    map.get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                    map.get("agent").and_then(Value::as_bool).unwrap_or(false),
+                ),
+            ),
+            Value::String(name) => Some(folks.person(reporter, name.clone(), false)),
+            _ => None,
+        };
+        let comments = thread
+            .comments
+            .into_iter()
+            .map(|c| CommentView {
+                id: c.id,
+                parent: c.parent_id,
+                author: folks.person(
+                    c.author.username.clone(),
+                    c.author.name.clone(),
+                    c.author.agent,
+                ),
+                body_html: html(&c.body),
+                body: c.body,
+                internal: c.internal,
+                created_at: c.created_at,
+                reactions: c
+                    .reactions
+                    .into_iter()
+                    .map(|r| ReactionView {
+                        emoji: r.emoji,
+                        count: r.count,
+                        mine: r.mine,
+                        by: r
+                            .by
+                            .into_iter()
+                            .filter_map(|g| g.name.filter(|n| !n.is_empty()).or(g.username))
+                            .collect(),
+                    })
+                    .collect(),
+                attachments: c.attachments,
+            })
+            .collect();
+        let attachments = thread
+            .attachments
+            .into_iter()
+            .map(|a| AttachmentView {
+                path: self.local.kept_file_path(&card.space, a.id).map(|path| {
+                    match a.content_type.starts_with("image/") {
+                        true => crate::picture::viewable(&path),
+                        false => path,
+                    }
+                }),
+                id: a.id,
+                name: a.name,
+                content_type: a.content_type,
+                bytes: a.bytes,
+                role: a.role,
+                comment: a.comment_id,
+                created_at: a.created_at,
+            })
+            .collect();
+        let events = thread
+            .events
+            .into_iter()
+            .map(|e| EventView {
+                said: said_of(&e.kind, &e.detail),
+                actor: (e.by.is_some() || e.actor_name.is_some()).then(|| {
+                    let by = e.by.as_ref();
+                    folks.person(
+                        by.and_then(|p| p.username.clone()),
+                        e.actor_name
+                            .clone()
+                            .or_else(|| by.and_then(|p| p.name.clone()))
+                            .unwrap_or_default(),
+                        e.agent,
+                    )
+                }),
+                kind: e.kind,
+                at: e.at,
+                detail: e.detail,
+            })
+            .collect();
+        CardDetail {
+            assignee: issue
+                .assignee
+                .as_ref()
+                .map(|a| folks.person(Some(a.username.clone()), String::new(), false)),
+            filed_by,
+            page: blank(&issue.page.url),
+            body_html: html(&issue.body),
+            body: issue.body,
+            comments,
+            attachments,
+            events,
+            created_at: issue.created_at,
+            updated_at: issue.updated_at,
+            fresh: false,
+            summary,
+        }
+    }
+
+    pub fn waiting(&self) -> Result<Vec<WaitingCard>, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.waiting();
+        }
+        let mut waiting = Vec::new();
+        for slug in self.config().accounts.keys() {
+            let Some(answer) = self.local.kept_waiting(slug) else {
+                continue;
+            };
+            let copy = self.local.copy(slug).map_err(store_error)?;
+            let board = copy
+                .as_ref()
+                .map(|c| board_of(&c.board))
+                .unwrap_or_default();
+            let tints = tints_of(&board);
+            let folks = match &copy {
+                Some(copy) => self.folks(slug, &copy.board),
+                None => self.folks(slug, &Value::Null),
+            };
+            let queued = self.queued_keys(slug);
+            let held = self.held_waits(slug);
+            let today = Core::today(&board);
+            for wait in crate::waits::waits(&answer.cards, &held) {
+                let kept = answer.cards.iter().find(|c| same_card(&c.key, &wait.key));
+                let found = board.cards.iter().find(|c| same_card(&c.key, &wait.key));
+                let Some(shown) = found.cloned().or_else(|| kept.and_then(board_card_of)) else {
+                    continue;
+                };
+                waiting.push(WaitingCard {
+                    card: self.summary(slug, &shown, &tints, &folks, &queued, Some(&today)),
+                    reason: wait.reason,
+                    ask: kept.and_then(|c| c.ask.clone()),
+                    pinned: wait.pinned,
+                    pinned_at: wait.pinned_at,
+                });
+            }
+        }
+        waiting.sort_by_cached_key(|w| {
+            crate::waits::first(w.pinned, w.pinned_at.as_deref(), &w.reason)
+        });
+        Ok(waiting)
+    }
+
+    pub fn answer_ask(
+        &self,
+        card: &CardRef,
+        go: bool,
+        note: Option<&str>,
+    ) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.answer_ask(card, go, note);
+        }
+        self.known(&card.space)?;
+        let client = crate::client::Client::for_account(&self.config(), &card.space, &None)
+            .map_err(from_space)?;
+        crate::inbox::answer(&client, &self.mailbox, &card.key, go, note).map_err(from_space)?;
+        Ok(())
+    }
+
+    pub fn agent_activity(&self, since: &str) -> Result<Vec<AgentEntry>, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.agent_activity(since);
+        }
+        let now = crate::client::now();
+        let from = crate::card::since(since, now).map_err(invalid)?;
+        let from = crate::card::rfc3339(&from).unwrap_or(now);
+        Ok(self.mailbox.log(from))
+    }
+
+    pub fn search(&self, query: &str) -> Result<Vec<CardSummary>, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.search(query);
+        }
+        if query.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut found = Vec::new();
+        for slug in self.config().accounts.keys() {
+            let Some(copy) = self.local.copy(slug).map_err(store_error)? else {
+                continue;
+            };
+            let numbers = self.local.search(slug, query).map_err(store_error)?;
+            let board = board_of(&copy.board);
+            let tints = tints_of(&board);
+            let folks = self.folks(slug, &copy.board);
+            let queued = self.queued_keys(slug);
+            let today = Core::today(&board);
+            for card in &board.cards {
+                if crate::wire::item_number(&card.key).is_some_and(|n| numbers.contains(&n)) {
+                    found.push(self.summary(slug, card, &tints, &folks, &queued, Some(&today)));
+                }
+            }
+        }
+        found.sort_by(|a, b| {
+            let at = |c: &CardSummary| c.last.as_ref().map(|l| l.at.clone()).unwrap_or_default();
+            at(b).cmp(&at(a))
+        });
+        found.truncate(SEARCH_MOST);
+        Ok(found)
+    }
+
+    pub fn people(&self, space: &str) -> Result<Vec<PersonEntry>, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.people(space);
+        }
+        let Some(copy) = self.copy_of(space)? else {
+            return Ok(Vec::new());
+        };
+        let folks = self.folks(space, &copy.board);
+        Ok(people_of(&copy.board)
+            .iter()
+            .filter_map(|p| {
+                let username = p["username"].as_str()?.to_owned();
+                let role = p["role"].as_str().map(str::to_owned).unwrap_or_else(|| {
+                    if p["manager"].as_bool() == Some(true) {
+                        "manager".to_owned()
+                    } else {
+                        "member".to_owned()
+                    }
+                });
+                Some(PersonEntry {
+                    avatar: folks.avatar(Some(&username)),
+                    name: p["name"].as_str().unwrap_or_default().to_owned(),
+                    projects: serde_json::from_value(p["projects"].clone()).ok(),
+                    role,
+                    username,
+                })
+            })
+            .collect())
+    }
+
+    pub fn me(&self) -> Vec<MeEntry> {
+        if let Some(demo) = &self.demo {
+            return demo.me();
+        }
+        let config = self.config();
+        let person = self.person();
+        let heard = self.heard();
+        let faces = Faces::here();
+        config
+            .accounts
+            .keys()
+            .map(|slug| {
+                let me = config.me_for(slug);
+                let stored = person.as_ref().filter(|p| !p.username.is_empty());
+                let (username, avatar) = match stored {
+                    Some(p) => (Some(p.username.clone()), p.avatar.clone()),
+                    None => (
+                        heard.usernames.get(slug).cloned(),
+                        heard.avatars.get(slug).cloned(),
+                    ),
+                };
+                let face = match (&username, avatar) {
+                    (Some(username), Some(avatar)) => crate::profile::face_version(&avatar)
+                        .and_then(|v| {
+                            faces
+                                .kept(slug, username, &v)
+                                .or_else(|| faces.kept_any(username, &v))
+                        })
+                        .map(|face| face.path),
+                    _ => None,
+                };
+                let name = stored
+                    .map(|p| p.name.clone())
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or(me.name);
+                MeEntry {
+                    space: slug.clone(),
+                    username,
+                    name,
+                    email: me.email,
+                    avatar: face,
+                }
+            })
+            .collect()
+    }
+
+    pub fn queued(&self) -> Result<Vec<QueuedWrite>, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.queued();
+        }
+        Ok(self
+            .local
+            .queue()
+            .map_err(store_error)?
+            .into_iter()
+            .map(|w: Queued| QueuedWrite {
+                n: w.n,
+                what: w.write.words(),
+                space: w.space,
+                key: w.key,
+                at: w.at,
+                held: w.refused,
+            })
+            .collect())
+    }
+
+    pub fn attachment(&self, card: &CardRef, id: i64) -> Result<Option<PathBuf>, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.attachment(card, id);
+        }
+        self.known(&card.space)?;
+        if let Some(path) = self.local.kept_file_path(&card.space, id) {
+            return Ok(Some(crate::picture::viewable(&path)));
+        }
+        self.with_space(&card.space, |merged, at| merged.open_file(at, id))?;
+        Ok(None)
+    }
+
+    fn with_space(
+        &self,
+        space: &str,
+        work: impl FnOnce(&Merged, usize) -> bool,
+    ) -> Result<(), CoreError> {
+        self.known(space)?;
+        let merged = self
+            .merged
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Some(merged) = merged.as_ref() else {
+            return Err(CoreError::new(
+                ErrorKind::Offline,
+                "P99 was opened offline, so nothing can be sent",
+            ));
+        };
+        let Some(at) = merged.spaces.iter().position(|s| s.slug == space) else {
+            return Err(CoreError::new(
+                ErrorKind::NoSpace,
+                format!("{space} is not a space of yours"),
+            ));
+        };
+        if work(merged, at) {
+            Ok(())
+        } else {
+            Err(CoreError::new(
+                ErrorKind::Store,
+                format!("{space}'s sync has stopped"),
+            ))
+        }
+    }
+
+    fn located(&self, card: &CardRef) -> Result<BoardCard, CoreError> {
+        let (_, _, found) = self.board_card(card)?;
+        let found = found.ok_or_else(|| {
+            CoreError::new(
+                ErrorKind::NoCard,
+                format!("{} has no card {}", card.space, card.key),
+            )
+        })?;
+        Ok(found)
+    }
+
+    fn change(&self, card: &CardRef, change: Change) -> Result<(), CoreError> {
+        let found = self.located(card)?;
+        self.with_space(&card.space, |merged, at| {
+            merged.change(at, &found.key, change)
+        })
+    }
+
+    pub fn new_card(&self, card: &NewCard) -> Result<String, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.new_card(card);
+        }
+        if !KINDS.contains(&card.kind.as_str()) {
+            return Err(invalid(format!(
+                "{} is not a kind: {}",
+                card.kind,
+                KINDS.join(", ")
+            )));
+        }
+        let title = blank(&card.title).ok_or_else(|| invalid("a card needs a title"))?;
+        let project = crate::card::project(&card.project).map_err(invalid)?;
+        let client_uid = crate::client::uid();
+        let wire = crate::card::NewCard {
+            client_uid: client_uid.clone(),
+            project,
+            title,
+            body: card.body.clone(),
+            kind: card.kind.clone(),
+            page: None,
+        };
+        self.with_space(&card.space, |merged, at| merged.new_card(at, wire))?;
+        Ok(client_uid)
+    }
+
+    pub fn move_card(&self, card: &CardRef, to: &MoveTo) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.move_card(card, to);
+        }
+        let lane = lane_of(&to.lane)?;
+        let found = self.located(card)?;
+        let (board, _, _) = self.board_card(card)?;
+        let label = board
+            .board
+            .lanes
+            .iter()
+            .find(|info| info.word == lane)
+            .map_or_else(|| lane.name().to_owned(), |info| info.label.clone());
+        if let Some(note) = to.note.as_deref().and_then(blank) {
+            let change = StatusChange {
+                status: lane,
+                note: Some(note),
+                client_uid: crate::client::uid(),
+                mark: None,
+            };
+            return self.with_space(&card.space, |merged, at| {
+                merged.status(at, &found.key, change)
+            });
+        }
+        let order = Order {
+            key: found.key.clone(),
+            from: found.label.clone(),
+            to: label,
+            before: to.before.clone(),
+            after: to.after.clone(),
+        };
+        self.with_space(&card.space, |merged, at| merged.move_card(at, order))
+    }
+
+    pub fn comment(&self, card: &CardRef, comment: &NewComment) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.comment(card, comment);
+        }
+        let body = blank(&comment.body).ok_or_else(|| invalid("a comment needs words"))?;
+        let found = self.located(card)?;
+        let wire = WireComment {
+            client_uid: crate::client::uid(),
+            body,
+            internal: comment.internal,
+            parent: comment.parent,
+        };
+        self.with_space(&card.space, |merged, at| {
+            merged.comment(at, &found.key, wire)
+        })
+    }
+
+    pub fn react(
+        &self,
+        card: &CardRef,
+        comment: i64,
+        emoji: &str,
+        on: bool,
+    ) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.react(card, comment, emoji, on);
+        }
+        let emoji = crate::wire::reaction_of(emoji)
+            .ok_or_else(|| invalid(format!("{emoji} is not one of {}", REACTIONS.join(" "))))?;
+        let found = self.located(card)?;
+        self.with_space(&card.space, |merged, at| {
+            merged.react(at, &found.key, comment, emoji, on)
+        })
+    }
+
+    pub fn assign(&self, card: &CardRef, username: Option<&str>) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.assign(card, username);
+        }
+        let who = username
+            .map(|u| u.trim().trim_start_matches('@').to_owned())
+            .filter(|u| !u.is_empty());
+        self.change(
+            card,
+            Change {
+                assignee: Some(who),
+                ..Change::default()
+            },
+        )
+    }
+
+    pub fn set_due(&self, card: &CardRef, due: Option<&str>) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.set_due(card, due);
+        }
+        let due = match due.and_then(blank) {
+            Some(day) => {
+                if crate::card::rfc3339(&format!("{day}T00:00:00Z")).is_none() || day.len() != 10 {
+                    return Err(invalid(format!("{day} is not a day like 2026-12-24")));
+                }
+                Some(day)
+            }
+            None => None,
+        };
+        self.change(
+            card,
+            Change {
+                due: Some(due),
+                ..Change::default()
+            },
+        )
+    }
+
+    pub fn set_mark(
+        &self,
+        card: &CardRef,
+        mark: Option<&str>,
+        note: Option<&str>,
+    ) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.set_mark(card, mark, note);
+        }
+        let mark = match mark.and_then(blank).as_deref() {
+            None | Some("none") => None,
+            Some(m @ ("check" | "cross")) => Some(m.to_owned()),
+            Some(other) => {
+                return Err(invalid(format!(
+                    "{other} is not a mark: check, cross or none"
+                )));
+            }
+        };
+        self.change(
+            card,
+            Change {
+                mark: Some(mark),
+                note: note.and_then(blank),
+                ..Change::default()
+            },
+        )
+    }
+
+    pub fn edit(&self, card: &CardRef, edit: &CardEdit) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.edit(card, edit);
+        }
+        if let Some(kind) = &edit.kind
+            && !KINDS.contains(&kind.as_str())
+        {
+            return Err(invalid(format!(
+                "{kind} is not a kind: {}",
+                KINDS.join(", ")
+            )));
+        }
+        if let Some(title) = &edit.title
+            && blank(title).is_none()
+        {
+            return Err(invalid("a card needs a title"));
+        }
+        let project = edit
+            .project
+            .as_deref()
+            .map(crate::card::project)
+            .transpose()
+            .map_err(invalid)?;
+        let text = Change {
+            title: edit.title.as_deref().and_then(blank),
+            body: edit.body.clone(),
+            ..Change::default()
+        };
+        if text.title.is_some() || text.body.is_some() {
+            self.change(card, text)?;
+        }
+        if edit.kind.is_some() {
+            self.change(
+                card,
+                Change {
+                    kind: edit.kind.clone(),
+                    ..Change::default()
+                },
+            )?;
+        }
+        if let Some(project) = project {
+            let found = self.located(card)?;
+            self.with_space(&card.space, |merged, at| {
+                merged.project(at, &found.key, &project)
+            })?;
+        }
+        Ok(())
+    }
+
+    pub fn attach(&self, card: &CardRef, files: &[PathBuf]) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.attach(card, files);
+        }
+        if files.is_empty() {
+            return Ok(());
+        }
+        for file in files {
+            if !file.is_file() {
+                return Err(invalid(format!("{} is not a file", file.display())));
+            }
+        }
+        let found = self.located(card)?;
+        self.with_space(&card.space, |merged, at| {
+            merged.attach(at, &found.key, files.to_vec())
+        })
+    }
+
+    pub fn dismiss(&self, card: &CardRef) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.dismiss(card);
+        }
+        let found = self.located(card)?;
+        self.with_space(&card.space, |merged, at| merged.dismiss(at, &found.key))
+    }
+
+    pub fn undismiss(&self, card: &CardRef) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.undismiss(card);
+        }
+        let found = self.located(card)?;
+        self.with_space(&card.space, |merged, at| merged.undismiss(at, &found.key))
+    }
+
+    pub fn pin(&self, card: &CardRef, on: bool) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.pin(card, on);
+        }
+        let found = self.located(card)?;
+        self.with_space(&card.space, |merged, at| merged.pin(at, &found.key, on))
+    }
+
+    pub fn drop_queued(&self, n: u64) -> Result<(), CoreError> {
+        if self.demo.is_some() {
+            return Ok(());
+        }
+        self.local.drop_write(n).map_err(invalid)?;
+        (self.listener)(Event::Queue {
+            count: self.local.queue().map(|q| q.len()).unwrap_or(0),
+        });
+        Ok(())
+    }
+
+    pub fn ask_code(&self, email: &str) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.refuse_sign_in();
+        }
+        let email = email.trim().to_lowercase();
+        if !email.contains('@') {
+            return Err(invalid(format!("{email} is not an e-mail")));
+        }
+        crate::door::ask_code_at(
+            &crate::door::id_of(&self.config()).map_err(from_door)?,
+            &email,
+        )
+        .map_err(from_door)
+    }
+
+    fn keep_config(&self, change: impl FnOnce(&mut Config)) -> Result<Config, CoreError> {
+        let mut config = Config::load_from(&self.config_file).map_err(config_error)?;
+        change(&mut config);
+        config.save_to(&self.config_file).map_err(config_error)?;
+        *self
+            .config
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = config.clone();
+        Ok(config)
+    }
+
+    pub(crate) fn tell_unkept(&self, what: &str, why: Option<String>) {
+        if let Some(why) = why {
+            (self.listener)(Event::Said {
+                space: String::new(),
+                text: format!(
+                    "{what} is kept in the config file (mode 0600), not the system keychain: {why}"
+                ),
+            });
+        }
+    }
+
+    pub fn store_secret(&self, name: &str, value: &str) -> Result<String, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.refuse_sign_in();
+        }
+        crate::keychain::store(name, value).map_err(invalid)
+    }
+
+    pub fn forget_secret(&self, name: &str) -> Result<bool, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.refuse_sign_in();
+        }
+        crate::keychain::forget(name).map_err(invalid)
+    }
+
+    pub fn sign_in(&self, email: &str, code: &str) -> Result<Vec<DoorSpace>, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.refuse_sign_in();
+        }
+        let email = email.trim().to_lowercase();
+        let door = crate::door::id_of(&self.config()).map_err(from_door)?;
+        let signed = crate::door::check_at(&door, &email, code.trim()).map_err(from_door)?;
+        let mut unkept = None;
+        let config = self.keep_config(|config| {
+            crate::door::keep_signed(config, &signed);
+            unkept = config
+                .keep_secret("door.token", &crate::keychain::Store::Keychain)
+                .err();
+        })?;
+        self.tell_unkept("your sign-in", unkept);
+        Ok(signed
+            .spaces
+            .iter()
+            .map(|s| DoorSpace {
+                slug: crate::door::joined_slug(&config, s).unwrap_or_else(|| s.handle.clone()),
+                name: s.name.clone(),
+                address: s.url.clone(),
+                joined: crate::door::joined_slug(&config, s).is_some(),
+            })
+            .collect())
+    }
+
+    pub fn join(&self, code: &str, totp: Option<&str>) -> Result<Space, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.refuse_sign_in();
+        }
+        let config = self.config();
+        let door = crate::door::address_of(Some(&config));
+        let found = match crate::door::direct(code, door.as_deref()) {
+            Some(space) => space,
+            None => crate::door::found(&crate::door::id_of(&config).map_err(from_door)?, code)
+                .map_err(from_door)?,
+        };
+        self.join_found(found, code, totp)
+    }
+
+    pub fn join_at(
+        &self,
+        address: &str,
+        code: &str,
+        totp: Option<&str>,
+    ) -> Result<Space, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.refuse_sign_in();
+        }
+        let found = crate::door::space_at(address).map_err(invalid)?;
+        self.join_found(found, code, totp)
+    }
+
+    fn join_found(
+        &self,
+        found: crate::door::Space,
+        code: &str,
+        totp: Option<&str>,
+    ) -> Result<Space, CoreError> {
+        let joined = crate::door::join(&found.url, code, totp).map_err(from_door)?;
+        let space = crate::door::named(found, &joined);
+        let mut slug = String::new();
+        let mut unkept = None;
+        self.keep_config(|config| {
+            slug = crate::door::keep_joined(config, &space, &joined);
+            unkept = config
+                .keep_secret(
+                    &format!("{slug}.session"),
+                    &crate::keychain::Store::Keychain,
+                )
+                .err();
+        })?;
+        self.tell_unkept(&format!("your session in {slug}"), unkept);
+        if let Some(held) = crate::push::held(self.local.dir())
+            && !self.offline
+        {
+            let _ = crate::push::register_one(&self.config(), &slug, &held, None);
+        }
+        self.start();
+        (self.listener)(Event::BoardChanged {
+            space: slug.clone(),
+        });
+        self.spaces()
+            .into_iter()
+            .find(|s| s.slug == slug)
+            .ok_or_else(|| CoreError::new(ErrorKind::Config, "the joined space was not kept"))
+    }
+
+    pub fn set_push_token(
+        &self,
+        token: &str,
+        environment: &str,
+        name: &str,
+    ) -> Result<Vec<PushRegistered>, CoreError> {
+        if self.demo.is_some() {
+            return Ok(Vec::new());
+        }
+        let held = crate::push::asked("ios", token, environment, name).map_err(invalid)?;
+        let dir = self.local.dir().to_path_buf();
+        let before = crate::push::held(&dir).map(|h| h.token);
+        crate::push::keep(&dir, &held).map_err(invalid)?;
+        if self.offline {
+            return Ok(Vec::new());
+        }
+        Ok(
+            crate::push::register_all(&self.config(), &held, before.as_deref())
+                .into_iter()
+                .map(|r| PushRegistered {
+                    space: r.space,
+                    error: r.error,
+                })
+                .collect(),
+        )
+    }
+
+    pub fn push_token(&self) -> Option<String> {
+        if self.demo.is_some() {
+            return None;
+        }
+        crate::push::held(self.local.dir()).map(|h| h.token)
+    }
+
+    pub fn sign_out(&self) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.refuse_sign_in();
+        }
+        let config = self.config();
+        if let Some(held) = crate::push::held(self.local.dir()) {
+            if !self.offline {
+                crate::push::forget_all(&config, &held.token);
+            }
+            crate::push::drop_held(self.local.dir());
+        }
+        if let (Some(token), Ok(door)) =
+            (crate::door::token_of(&config), crate::door::id_of(&config))
+        {
+            let _ = crate::door::sign_out_at(&door, &token);
+        }
+        self.keep_config(crate::door::forget)?;
+        Ok(())
+    }
+
+    pub fn signed_in(&self) -> Option<String> {
+        if let Some(demo) = &self.demo {
+            return demo.signed_in();
+        }
+        let config = self.config();
+        (!config.door.token.is_empty() && !config.door.email.is_empty())
+            .then(|| config.door.email.clone())
+    }
+
+    pub fn settings(&self) -> Settings {
+        if let Some(demo) = &self.demo {
+            return demo.settings();
+        }
+        let window = self.config().window;
+        Settings {
+            theme: match window.look {
+                Look::Light => Theme::Light,
+                Look::Dark => Theme::Dark,
+                Look::Auto => Theme::System,
+            },
+            notifications: window.notifications,
+            auto_update: self.config().auto_update,
+        }
+    }
+
+    pub fn set_auto_update(&self, on: bool) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.set_auto_update(on);
+        }
+        self.keep_config(|config| config.auto_update = on)?;
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    pub fn update_state(&self) -> UpdateState {
+        if let Some(demo) = &self.demo {
+            return demo.update_state();
+        }
+        let source = crate::update::shipped();
+        let staged = crate::update::staged(&source);
+        let available = match &self.heard().update {
+            Some(Update::Available { version }) => Some(version.clone()),
+            _ => None,
+        }
+        .filter(|v| staged.as_deref() != Some(v.as_str()));
+        UpdateState {
+            running: crate::VERSION.to_owned(),
+            available,
+            staged,
+            auto: self.config().auto_update,
+        }
+    }
+
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    pub fn check_for_updates(&self) -> Result<UpdateState, CoreError> {
+        if let Some(demo) = &self.demo {
+            return Ok(demo.update_state());
+        }
+        let source = crate::update::shipped();
+        let checked = crate::update::check(&source).map_err(from_space)?;
+        let update = match (checked.available, self.config().auto_update) {
+            (false, _) => None,
+            (true, false) => Some(Update::Available {
+                version: checked.latest,
+            }),
+            (true, true) => match crate::update::download_and_stage(&source) {
+                Ok(Some(version)) => Some(Update::Staged { version }),
+                Ok(None) => None,
+                Err(why) => Some(Update::Failed { why }),
+            },
+        };
+        if let Some(update) = update {
+            self.heard().update = Some(update.clone());
+            (self.listener)(update.event());
+            if let Update::Failed { why } = update {
+                return Err(from_space(why));
+            }
+        }
+        Ok(self.update_state())
+    }
+
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    pub fn update_now(&self) -> Result<UpdateState, CoreError> {
+        let source = crate::update::shipped();
+        let update = match crate::update::download_and_stage(&source) {
+            Ok(Some(version)) => Update::Staged { version },
+            Ok(None) => return Ok(self.update_state()),
+            Err(why) => Update::Failed { why },
+        };
+        self.heard().update = Some(update.clone());
+        (self.listener)(update.event());
+        if let Update::Failed { why } = update {
+            return Err(from_space(why));
+        }
+        Ok(self.update_state())
+    }
+
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    pub fn install_state(&self) -> crate::update::installed::Status {
+        crate::update::installed::status(&crate::update::shipped())
+    }
+
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    pub fn note_app_open(&self) {
+        if let Err(why) = crate::update::installed::note_open(&crate::update::shipped()) {
+            eprintln!("p99-app: {why}");
+        }
+    }
+
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    pub fn apply_staged_update(&self) -> Result<Option<String>, CoreError> {
+        if self.demo.is_some() {
+            return Ok(None);
+        }
+        crate::update::apply_staged_at_start(&crate::update::shipped()).map_err(invalid)
+    }
+
+    pub fn set_settings(&self, settings: &Settings) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.set_settings(settings);
+        }
+        self.keep_config(|config| {
+            config.window.look = match settings.theme {
+                Theme::Light => Look::Light,
+                Theme::Dark => Look::Dark,
+                Theme::System => Look::Auto,
+            };
+            config.window.notifications = settings.notifications;
+            config.auto_update = settings.auto_update;
+        })?;
+        self.notifications
+            .store(settings.notifications, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+fn state_of(link: Link) -> SyncState {
+    match link {
+        Link::Connecting => SyncState::Connecting,
+        Link::Live => SyncState::Live,
+        Link::Off => SyncState::Polling,
+    }
+}
+
+fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) -> Vec<Event> {
+    let slug = |at: usize| slugs.get(at).cloned().unwrap_or_default();
+    let mut heard = heard
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    match news {
+        News::Link(at, link) => {
+            let state = state_of(link);
+            if link == Link::Live {
+                heard.live.insert(slug(at));
+            } else {
+                heard.live.remove(&slug(at));
+            }
+            if matches!(heard.sync.get(&slug(at)), Some(SyncState::Reading { .. })) {
+                return Vec::new();
+            }
+            heard.sync.insert(slug(at), state.clone());
+            vec![Event::Sync {
+                space: slug(at),
+                state,
+            }]
+        }
+        News::Kept(at, _) => vec![Event::BoardChanged { space: slug(at) }],
+        News::Read(at, _) => {
+            let mut events = vec![Event::BoardChanged { space: slug(at) }];
+            let state = if heard.live.contains(&slug(at)) {
+                SyncState::Live
+            } else {
+                SyncState::Polling
+            };
+            if heard.sync.get(&slug(at)) != Some(&state) {
+                heard.sync.insert(slug(at), state.clone());
+                events.push(Event::Sync {
+                    space: slug(at),
+                    state,
+                });
+            }
+            events.push(Event::PeopleChanged { space: slug(at) });
+            events
+        }
+        News::Reading(at, read) => {
+            let state = SyncState::Reading { read };
+            heard.sync.insert(slug(at), state.clone());
+            vec![Event::Sync {
+                space: slug(at),
+                state,
+            }]
+        }
+        News::Missed(at, why) => {
+            let now = crate::client::now();
+            let state = SyncState::Offline {
+                back_at: crate::reach::pause_of(&why)
+                    .then(|| crate::card::iso(crate::reach::next_midnight(now))),
+                reason: crate::reach::paused(&why).unwrap_or_else(|| crate::reach::reason(&why)),
+            };
+            heard.sync.insert(slug(at), state.clone());
+            vec![Event::Sync {
+                space: slug(at),
+                state,
+            }]
+        }
+        News::Queue(queue) => vec![Event::Queue { count: queue.len() }],
+        News::Card(at, key, Ok(_)) => vec![Event::CardChanged {
+            space: slug(at),
+            key,
+        }],
+        News::Card(_, _, Err(_)) => Vec::new(),
+        News::File(at, id, Ok(download)) => {
+            local.keep_file(
+                &slug(at),
+                id,
+                &download.name,
+                &download.content_type,
+                &download.bytes,
+            );
+            match local.kept_file_path(&slug(at), id) {
+                Some(path) => vec![Event::AttachmentReady {
+                    space: slug(at),
+                    id,
+                    path: crate::picture::viewable(&path),
+                }],
+                None => Vec::new(),
+            }
+        }
+        News::File(at, _, Err(why)) | News::Said(at, why) | News::Caught(at, why) => {
+            vec![Event::Said {
+                space: slug(at),
+                text: crate::said::said(&why),
+            }]
+        }
+        News::Held(text) => vec![Event::Said {
+            space: String::new(),
+            text: crate::said::said(&text),
+        }],
+        News::Filed(at, client_uid, result) => {
+            let (key, error) = match result {
+                Ok(key) => (Some(key), None),
+                Err(why) => (None, Some(crate::said::said(&why))),
+            };
+            vec![
+                Event::CardFiled {
+                    space: slug(at),
+                    client_uid,
+                    key,
+                    error,
+                },
+                Event::BoardChanged { space: slug(at) },
+            ]
+        }
+        News::Attached(at, key, Ok(_)) | News::Commented(at, key, Ok(())) => {
+            vec![Event::CardChanged {
+                space: slug(at),
+                key,
+            }]
+        }
+        News::Attached(at, key, Err(reason)) | News::Commented(at, key, Err(reason)) => {
+            vec![Event::WriteFailed {
+                space: slug(at),
+                key,
+                reason: crate::said::said(&reason),
+            }]
+        }
+        News::Waiting(at) => vec![Event::WaitingChanged { space: slug(at) }],
+        News::Me(at, Ok(profile)) => {
+            heard.usernames.insert(slug(at), profile.username);
+            if let Some(avatar) = profile.avatar {
+                heard.avatars.insert(slug(at), avatar);
+            }
+            vec![Event::PeopleChanged { space: slug(at) }]
+        }
+        News::Notice(notice) => vec![Event::Notice(notice)],
+        News::Update(update) => {
+            heard.update = Some(update.clone());
+            vec![update.event()]
+        }
+        News::Face(at, username, version, Ok(_)) => {
+            heard.faces_asked.remove(&(slug(at), username, version));
+            vec![Event::PeopleChanged { space: slug(at) }]
+        }
+        News::Face(at, username, version, Err(_)) => {
+            heard.faces_asked.remove(&(slug(at), username, version));
+            Vec::new()
+        }
+        News::Named(_) => vec![Event::SpacesChanged],
+        News::Me(_, Err(_)) | News::Busy => Vec::new(),
+    }
+}
+
+#[path = "api_more.rs"]
+pub mod more;
+#[path = "api_people.rs"]
+pub mod people;
+#[path = "api_spaces.rs"]
+pub mod spaces;

@@ -1,0 +1,530 @@
+import { stream } from "/_p99/live.js?v=__P99_VERSION__";
+import { flight, laneOrder, numOf, overOf, tracked } from "/_p99/sheet.js?v=__P99_VERSION__";
+const PREFIX = "p99:door:";
+const WORDS = ["new", "planned", "in progress", "validating", "releasing", "done"];
+const RANK = { viewer: 0, editor: 1, owner: 2 };
+const WAIT = 12000;
+const FIRST = 250;
+const FORM = "__P99_VERSION__";
+
+function stored(name) {
+  try { return localStorage.getItem(name); } catch (x) { return null; }
+}
+function store(name, value) {
+  try {
+    if (value == null) localStorage.removeItem(name);
+    else localStorage.setItem(name, value);
+  } catch (x) {}
+}
+
+export function tokenOf(handle) { return stored(PREFIX + handle); }
+export function keepToken(handle, token) { store(PREFIX + handle, token); }
+
+export function idOf(space, key) { return space + "/" + key; }
+export function splitId(id) {
+  const at = String(id).indexOf("/");
+  return at < 0 ? [null, String(id)] : [id.slice(0, at), id.slice(at + 1)];
+}
+
+const SHELF = "p99-boards";
+let shelfDb = null;
+function shelfOpen() {
+  if (!shelfDb) shelfDb = new Promise((ok, no) => {
+    const r = indexedDB.open(SHELF, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("b");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  }).catch(() => null);
+  return shelfDb;
+}
+function shelf(mode, fn) {
+  return Promise.resolve().then(shelfOpen).then((d) => d && new Promise((ok) => {
+    const t = d.transaction("b", mode);
+    const got = fn(t.objectStore("b"));
+    t.oncomplete = () => ok(got && got.result);
+    t.onerror = t.onabort = () => ok(null);
+  })).catch(() => null);
+}
+const shelfSpan = (handle) => IDBKeyRange.bound(handle + "|", handle + "|\uffff");
+
+export function shelved() {
+  let keys = null;
+  return shelf("readonly", (st) => {
+    const k = st.getAllKeys();
+    k.onsuccess = () => { keys = k.result; };
+    return st.getAll();
+  }).then((vals) => {
+    const out = new Map();
+    if (keys && vals) keys.forEach((k, n) => out.set(k, vals[n]));
+    return out;
+  });
+}
+
+export function shelveSpaces(list) {
+  if (Array.isArray(list)) shelf("readwrite", (st) => st.put(list.map((s) => ({ handle: s.handle, name: s.name, url: s.url, slug: s.slug })), "~spaces"));
+}
+
+export function forgetAll() {
+  shelf("readwrite", (st) => st.clear());
+  const gone = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && (k === "p99:door" || k.startsWith(PREFIX))) gone.push(k);
+    }
+  } catch (x) {}
+  for (const k of gone) store(k, null);
+}
+
+function failure(r, data, fallback) {
+  const e = new Error((data && (data.said || data.message || data.error)) || fallback);
+  e.status = r.status;
+  e.bare = !data;
+  if (data && typeof data.error === "string") Object.assign(e, { code: data.error, body: data });
+  return e;
+}
+
+export function ask(url, method, body, token, extra, stop) {
+  const headers = Object.assign({ "X-P99-App": "1", Accept: "application/json" }, extra || {});
+  if (token) headers.Authorization = "Bearer " + token;
+  let sent = body;
+  if (body != null && typeof body !== "string" && !(body instanceof Blob)) sent = JSON.stringify(body);
+  if (sent != null && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+  let signal = method === "GET" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(WAIT) : undefined;
+  if (stop) signal = signal && typeof AbortSignal.any === "function" ? AbortSignal.any([signal, stop]) : stop;
+  return flight(fetch(url, { method, headers, body: sent == null ? undefined : sent, credentials: "omit", mode: "cors", signal }).then((r) =>
+    r.text().then((t) => {
+      let data = null;
+      try { data = t ? JSON.parse(t) : null; } catch (x) {}
+      if (!r.ok) throw failure(r, data, "Something went wrong; try again.");
+      if (t && data === null) throw pageError(r.status);
+      return data;
+    }),
+  ));
+}
+
+function pageError(status) { return Object.assign(new Error("answered with a web page, not P99"), { status, page: true }); }
+function backoff(n) { return Math.min(30000, 1000 * Math.pow(2, n || 0)) * (0.75 + Math.random() * 0.5); }
+
+const byProject = (d, list, field) => new Map((Array.isArray(d.projects) ? d.projects : []).map((p, i) => [typeof p === "string" ? p : p && p.name, Array.isArray(d[list]) ? d[list][i] : p && p[field]]));
+const tintsOf = (d) => byProject(d, "tints", "tint");
+const activesOf = (d) => byProject(d, "actives", "active");
+const archivedOf = (d) => new Set(Array.isArray(d.archived) ? d.archived : []);
+
+function merged(was, d) {
+  const drop = new Set([...(d.gone || []), ...(d.deleted || []), ...d.cards.map((c) => c.key)].map(numOf));
+  const cards = was.cards.filter((c) => !drop.has(numOf(c.key))).concat(d.cards).sort(laneOrder);
+  return Object.assign({}, d, { cards, projects: Array.isArray(d.projects) ? d.projects : was.projects, tints: Array.isArray(d.projects) ? d.tints : was.tints, actives: Array.isArray(d.projects) ? d.actives : was.actives, archived: Array.isArray(d.projects) ? d.archived : was.archived, done: d.done && Array.isArray(d.done.groups) ? d.done : was.done });
+}
+
+function lost(e) { return !e || !e.status || e.page || e.status >= 500 || e.status === 429; }
+
+export function whyOf(s, e) {
+  const over = overOf(e);
+  if (over) return over;
+  const host = String(s.url || "").replace(/^\w+:\/\//, "").split("/")[0];
+  if (!e || !e.status) return e && e.name === "TypeError" ? "The browser or an extension blocked the call to " + host + ". Allow it and reload." : "No answer from " + host + ". Check the connection; P99 keeps trying.";
+  if (e.page) return host + " sent a web page instead of P99. Check the space's address.";
+  return e.bare || !e.message ? host + " refused the request. Try again in a minute." : e.message;
+}
+
+export function wordOf(card) {
+  const at = WORDS.indexOf(String(card.status || ""));
+  return at < 0 ? null : WORDS[at];
+}
+
+export function many(o) {
+  const M = { spaces: [], lanes: null, socks: new Map(), live: null };
+
+  M.set = (list) => {
+    const was = new Map(M.spaces.map((s) => [s.handle, s]));
+    M.spaces = (list || []).map((s, n) => Object.assign(was.get(s.handle) || {}, { handle: s.handle, name: s.name, url: s.url, slug: s.slug, at: n }));
+    for (const s of M.spaces) s.token = tokenOf(s.handle);
+  };
+  M.joined = () => M.spaces.filter((s) => s.token);
+  M.find = (handle) => M.spaces.find((s) => s.handle === handle) || null;
+
+  M.call = (s, method, path, body, type, stop) =>
+    ask(s.url + "api" + path, method, body, s.token, type ? { "Content-Type": type } : null, stop).catch((e) => {
+      if (e && e.status === 401) M.drop(s);
+      throw e;
+    });
+
+  M.drop = (s) => {
+    if (!s.token) return;
+    s.token = null;
+    s.me = null;
+    s.copy = null;
+    s.kept = null;
+    keepToken(s.handle, null);
+    shelf("readwrite", (st) => { st.delete(s.handle); st.delete(shelfSpan(s.handle)); });
+    M.hang(s);
+    if (o.dropped) o.dropped(s);
+  };
+
+  M.join = (s, code, totp) => {
+    const body = { code: String(code || "").trim() };
+    if (totp) body.totp = String(totp).replace(/\s/g, "");
+    return ask(s.url + "app/session", "POST", body, null).then((d) => {
+      if (!d || typeof d.token !== "string") throw new Error("That space did not sign you in. Try again.");
+      s.token = d.token;
+      s.me = { email: d.email, name: d.name, role: d.role };
+      keepToken(s.handle, d.token);
+      return d;
+    });
+  };
+
+  M.warm = (kept) => {
+    if (kept.has("~people")) M.folk = kept.get("~people");
+    for (const s of M.joined()) {
+      const me = kept.get(s.handle);
+      if (me && !s.me) { s.me = me; s.meCold = true; }
+      const views = new Map();
+      for (const [k, v] of kept) if (k.startsWith(s.handle + "|") && v && v.d && v.form === FORM) views.set(k.slice(s.handle.length + 1), v);
+      s.kept = views;
+      const any = views.values().next().value;
+      if (any && !s.lanes) {
+        s.lanes = any.d.board.lanes;
+        s.projects = Array.isArray(any.d.projects) ? any.d.projects : [];
+        s.tints = tintsOf(any.d);
+        s.actives = activesOf(any.d);
+        s.archived = archivedOf(any.d);
+      }
+    }
+  };
+
+  const keep = (s) => {
+    clearTimeout(s.keeping);
+    s.keeping = setTimeout(() => {
+      const c = s.copy;
+      if (!s.token || !c || c.cold) return;
+      shelf("readwrite", (st) => st.put({ form: FORM, base: c.base, cursor: c.cursor, d: c.d, at: c.at || null }, s.handle + "|" + c.base));
+    }, 1500);
+  };
+
+  const asked = (s) => {
+    if (!s.meAsked) s.meAsked = M.call(s, "GET", "/me").then((m) => {
+      s.me = Object.assign({}, s.me || {}, m || {});
+      s.meCold = false;
+      if (s.token) shelf("readwrite", (st) => st.put(s.me, s.handle));
+      if (o.me) o.me(s);
+      return s.me;
+    }).finally(() => { s.meAsked = null; });
+    return s.meAsked;
+  };
+
+  M.me = (s) => {
+    if (s.me && s.meCold) asked(s).catch(() => {});
+    if (s.me && s.me.username !== undefined) return Promise.resolve(s.me);
+    return asked(s);
+  };
+
+  const cold = (s, base) => {
+    if (s.copy || !s.kept || !s.kept.has(base)) return;
+    const v = s.kept.get(base);
+    s.kept.delete(base);
+    s.copy = { base, cursor: v.cursor || null, d: v.d, cold: true, at: v.at || null };
+  };
+
+  M.landed = (s) => (s.flight ? s.flight.p.then(() => {}, () => {}) : Promise.resolve());
+
+  M.mine = () => {
+    const list = M.joined().map((s) => s.me).filter(Boolean);
+    let role = "viewer";
+    for (const m of list) if ((RANK[m.role] ?? 1) > (RANK[role] ?? 0)) role = m.role || "editor";
+    const first = list.find((m) => m.username) || list[0] || {};
+    return { role, username: first.username, name: first.name, email: first.email };
+  };
+
+  const boardOf = (s, base) => {
+    if (s.flight && s.flight.base === base) return s.flight.p;
+    const copy = s.copy && s.copy.base === base && s.copy.cursor ? s.copy : null;
+    const q = copy ? (base ? base + "&" : "") + "since=" + encodeURIComponent(copy.cursor) : base;
+    const f = { base };
+    f.p = M.call(s, "GET", "/board" + (q ? "?" + q : "")).then((d) => {
+      if (!d || !d.board || !Array.isArray(d.board.lanes) || !Array.isArray(d.cards)) throw pageError(200);
+      const now = copy && s.copy === copy && d.cursor ? merged(copy.d, d) : copy ? null : d;
+      if (!now) {
+        if (s.flight === f) s.flight = null;
+        s.copy = null;
+        return boardOf(s, base);
+      }
+      if (s.flight === f || !s.copy || s.copy.cold) {
+        s.copy = { base, cursor: d.cursor || null, d: now, at: Date.now() };
+        keep(s);
+      }
+      s.lanes = now.board.lanes;
+      s.projects = Array.isArray(now.projects) ? now.projects : [];
+      s.tints = tintsOf(now);
+      s.actives = activesOf(now);
+      s.archived = archivedOf(now);
+      clearTimeout(s.retry);
+      s.retry = null;
+      s.misses = 0;
+      s.down = null;
+      return now;
+    }, (e) => {
+      if (copy && !lost(e)) {
+        if (s.flight === f) s.flight = null;
+        s.copy = null;
+        return boardOf(s, base);
+      }
+      if (lost(e)) M.lost(s, base, e);
+      throw e;
+    }).finally(() => { if (s.flight === f) s.flight = null; });
+    s.flight = f;
+    return f.p;
+  };
+
+  const decorated = (s, lanes, c) => {
+    const at = WORDS.indexOf(String(c.status || ""));
+    const label = at >= 0 && lanes[at] ? lanes[at].label : c.label;
+    const sig = label + "|" + s.name + "|" + s.at + "|" + (s.down || "");
+    if (!s.made) s.made = new WeakMap();
+    const was = s.made.get(c);
+    if (was && was.sig === sig) return was.out;
+    const who = c.assignee && Object.assign({}, typeof c.assignee === "string" ? { username: c.assignee } : c.assignee, { space: s.handle });
+    const out = Object.assign({}, c, { label, space: s.handle, spaceName: s.name, spaceSlug: s.slug || s.handle, assignee: who || c.assignee }, s.down ? { away: s.down } : {});
+    s.made.set(c, { sig, out });
+    return out;
+  };
+
+  M.board = (query) => {
+    const base = query || "";
+    const list = M.joined();
+    if (!list.length) return Promise.resolve({ board: { lanes: M.lanes || [] }, cards: [], projects: [], away: [] });
+    const rows = new Map();
+    const kept = (s, e) => (lost(e) && s.copy ? { s, d: s.copy.d, stale: true } : { s, e });
+    return new Promise((done) => {
+      let grace = 0;
+      const check = () => {
+        if (rows.size === list.length) return done();
+        if (!grace && Array.from(rows.values()).some((r) => r.d && !r.stale)) grace = setTimeout(done, FIRST);
+      };
+      for (const s of list) {
+        cold(s, base);
+        if (s.copy && s.copy.base === base && (s.ready || s.copy.cold)) {
+          s.ready = false;
+          rows.set(s, { s, d: s.copy.d, stale: !!s.down });
+        } else if (s.down && s.retry && !s.flight) rows.set(s, kept(s, s.fail));
+        else boardOf(s, base).then((d) => rows.set(s, { s, d }), (e) => rows.set(s, kept(s, e))).then(check);
+      }
+      check();
+    }).then(() => {
+      for (const s of list) {
+        if (rows.has(s) && !(s.copy && s.copy.cold)) continue;
+        if (s.copy && !rows.has(s)) rows.set(s, { s, d: s.copy.d, stale: !!s.down });
+        if (s.late || (s.down && s.retry)) continue;
+        s.late = true;
+        boardOf(s, base).then(() => { s.ready = true; }, () => {}).then(() => {
+          s.late = false;
+          if (o.back) o.back(s);
+        });
+      }
+      const ok = list.map((s) => rows.get(s)).filter((r) => r && r.d);
+      const away = list.filter((s) => s.down).map((s) => ({ space: s.handle, name: s.name, why: s.down, paused: overOf(s.fail) !== null, kept: ok.some((r) => r.s === s && r.stale), read: (s.copy && s.copy.at) || null }));
+      if (!ok.length) {
+        const hard = list.map((s) => rows.get(s)).find((r) => r && r.e && !lost(r.e));
+        if (hard) throw hard.e;
+        throw Object.assign(new Error(`Can't reach ${away.map((x) => x.name).join(", ")} right now. P99 keeps trying.`), { status: 503, away });
+      }
+      const lanes = ok[0].d.board.lanes;
+      M.lanes = lanes;
+      const cards = [];
+      const mentioned = [];
+      const asks = {};
+      const pins = {};
+      const seen = [];
+      const due = [];
+      let today = null;
+      let done = { count: 0, q: null, groups: [] };
+      for (const { s, d } of ok) {
+        if (done && d.done && Array.isArray(d.done.groups)) {
+          done.count += d.done.count || 0;
+          done.q = d.done.q;
+          for (const g of d.done.groups) done.groups.push(Object.assign({}, g, { space: s.handle }));
+        } else done = null;
+        s.lanes = d.board.lanes;
+        s.projects = Array.isArray(d.projects) ? d.projects : [];
+        s.tints = tintsOf(d);
+        s.actives = activesOf(d);
+        s.archived = archivedOf(d);
+        for (const c of d.cards) cards.push(decorated(s, lanes, c));
+        for (const k of Array.isArray(d.mentioned) ? d.mentioned : []) mentioned.push(idOf(s.handle, k));
+        for (const [k, v] of Object.entries(d.asks && typeof d.asks === "object" ? d.asks : {})) asks[idOf(s.handle, k)] = String(v);
+        for (const k of Array.isArray(d.due) ? d.due : []) due.push(idOf(s.handle, k));
+        for (const [k, v] of Object.entries(d.pins && typeof d.pins === "object" ? d.pins : {})) pins[idOf(s.handle, k)] = String(v);
+        for (const k of Array.isArray(d.seen) ? d.seen : []) seen.push(idOf(s.handle, k));
+        if (!today && typeof d.today === "string") today = d.today;
+      }
+      return { board: { lanes }, cards, projects: [], done, away, mentioned, asks, pins, seen, due, today };
+    });
+  };
+
+  M.seek = (query, stop) => Promise.all(M.joined().map((s) => M.call(s, "GET", "/board?" + query, null, null, stop).then((d) => ({ s, d }), () => null))).then((rows) => {
+    const ok = rows.filter((r) => r && r.d && r.d.board && Array.isArray(r.d.cards));
+    const lanes = M.lanes || (ok[0] && ok[0].d.board.lanes) || [];
+    const cards = [];
+    let done = { count: 0, q: null, groups: [] };
+    for (const { s, d } of ok) {
+      if (done && d.done && Array.isArray(d.done.groups)) {
+        done.count += d.done.count || 0;
+        done.q = d.done.q;
+        for (const g of d.done.groups) done.groups.push(Object.assign({}, g, { space: s.handle }));
+      } else done = null;
+      for (const c of d.cards) cards.push(decorated(s, lanes, c));
+    }
+    return { board: { lanes }, cards, done: ok.length ? done : null };
+  });
+
+  M.lost = (s, base, e) => {
+    s.down = whyOf(s, e);
+    s.fail = e;
+    if (s.retry) return;
+    const wait = backoff(s.misses);
+    s.misses = (s.misses || 0) + 1;
+    s.retry = setTimeout(() => {
+      s.retry = null;
+      if (!s.token) return;
+      boardOf(s, base).then(() => {
+        s.ready = true;
+        if (o.back) o.back(s);
+      }, () => {});
+    }, wait);
+  };
+
+  M.move = (raw) => {
+    const body = typeof raw === "string" ? JSON.parse(raw) : raw;
+    const [handle, key] = splitId(body.key);
+    const s = M.find(handle);
+    if (!s || !s.token) return Promise.reject(Object.assign(new Error("Open that space first."), { status: 409 }));
+    const out = { key, to: body.to };
+    const at = (M.lanes || []).findIndex((l) => l.label === body.from);
+    if (at >= 0 && s.lanes && s.lanes[at]) out.from = s.lanes[at].label;
+    for (const side of ["before", "after"]) {
+      if (!body[side]) continue;
+      const [h, k] = splitId(body[side]);
+      if (h === handle) out[side] = k;
+    }
+    return M.call(s, "POST", "/move", out);
+  };
+
+  M.moveMany = (m) => {
+    const by = new Map();
+    for (const id of m.keys) {
+      const [handle, key] = splitId(id);
+      if (!by.has(handle)) by.set(handle, []);
+      by.get(handle).push(key);
+    }
+    return Promise.all([...by].map(([handle, keys]) => {
+      const s = M.find(handle);
+      const missed = (why) => keys.map((key) => ({ key: idOf(handle, key), error: why }));
+      if (!s || !s.token) return missed("Open that space first.");
+      return M.call(s, "POST", "/move", { keys, lane: m.lane }).then(
+        (r) => ((r && r.cards) || []).map((x) => Object.assign({}, x, { key: idOf(handle, x.key) })),
+        (e) => { if (e && e.status === 401) throw e; return missed((e && e.message) || "Not moved. Try again."); },
+      );
+    })).then((parts) => ({ cards: parts.flat() }));
+  };
+
+  M.people = () => {
+    const was = M.folk;
+    const fresh = askPeople().then((r) => {
+      if (!M.joined().length) return r;
+      M.folk = r;
+      shelf("readwrite", (st) => st.put(r, "~people"));
+      if (was && JSON.stringify(was) !== JSON.stringify(r) && M.live && M.live.event) M.live.event({ type: "people" });
+      return r;
+    });
+    if (!was) return fresh;
+    fresh.catch(() => {});
+    return Promise.resolve(was);
+  };
+
+  const askPeople = () => Promise.all(M.joined().map((s) => M.call(s, "GET", "/people").then((d) => ((d && d.people) || []).filter((p) => p && p.username).map((p) => Object.assign({}, p, { space: s.handle })), () => []))).then((lists) => ({ people: lists.flat() }));
+
+  M.blob = (s, path) => {
+    if (!s || !s.token) return Promise.resolve(null);
+    return flight(fetch(s.url + "api" + String(path).replace(/^\/_p99\/api(?=\/)/, ""), { headers: { "X-P99-App": "1", Authorization: "Bearer " + s.token }, credentials: "omit", mode: "cors" }).then((r) => (r.ok ? r.blob() : null), () => null));
+  };
+
+  M.boardCall = (method, path, body) => {
+    if (method === "GET" && /^\/board(\?|$)/.test(path)) return M.board(path.split("?")[1] || "");
+    if (method === "GET" && path === "/people") return M.people();
+    const onCard = (id, send) => {
+      const [handle, key] = splitId(decodeURIComponent(id));
+      const s = M.find(handle);
+      if (!s || !s.token) return Promise.reject(Object.assign(new Error("Open that space first."), { status: 409 }));
+      return send(s, encodeURIComponent(key));
+    };
+    const quiet = method === "POST" && /^\/cards\/([^/?]+)\/dismiss$/.exec(path);
+    if (quiet) return onCard(quiet[1], (s, key) => M.call(s, "POST", "/cards/" + key + "/dismiss", "{}", "application/json"));
+    const unseen = method === "DELETE" && /^\/cards\/([^/?]+)\/dismiss$/.exec(path);
+    if (unseen) return onCard(unseen[1], (s, key) => M.call(s, "DELETE", "/cards/" + key + "/dismiss", null));
+    const pinned = (method === "PUT" || method === "DELETE") && /^\/cards\/([^/?]+)\/pin$/.exec(path);
+    if (pinned) return onCard(pinned[1], (s, key) => M.call(s, method, "/cards/" + key + "/pin", null));
+    const marked = method === "PATCH" && /^\/issues\/([^/?]+)$/.exec(path);
+    if (marked) return onCard(marked[1], (s, key) => M.call(s, "PATCH", "/issues/" + key, typeof body === "string" ? body : JSON.stringify(body), "application/json"));
+    if (method === "POST" && path === "/move") {
+      const m = typeof body === "string" ? JSON.parse(body) : body;
+      if (m.keys) return M.moveMany(m);
+      return M.move(m);
+    }
+    return Promise.reject(Object.assign(new Error("This card is not on the shared board."), { status: 404 }));
+  };
+
+  M.listen = (to) => {
+    M.live = to;
+    for (const s of M.joined()) M.hook(s);
+    M.say();
+    return { close: () => { M.live = null; for (const s of M.spaces) M.hang(s); } };
+  };
+
+  M.say = () => {
+    if (!M.live || !M.live.state) return;
+    const list = M.joined();
+    const open = (s) => s.line && s.line.state === "live";
+    const up = list.filter(open).length;
+    const trying = list.some((s) => !open(s) && s.line && s.line.tries < 2);
+    const away = list.filter((s) => !open(s) && s.line && s.line.tries).map((s) => s.name || s.handle);
+    const now = !list.length || navigator.onLine === false ? "off" : up ? "live" : trying ? (list.some((s) => s.line && s.line.state === "reconnecting") ? "reconnecting" : "connecting") : "off";
+    M.live.state(now, up ? away : []);
+  };
+
+  M.hook = (s) => {
+    if (!M.live || !s.token || s.line) return;
+    s.line = stream(s.url + "api/stream", () => M.call(s, "POST", "/stream-ticket"), tracked({
+      state: () => M.say(),
+      back: () => { if (M.live && M.live.back) M.live.back(); },
+      version: (v) => { if (M.live && M.live.version) M.live.version(v); },
+      event: (ev) => {
+        if (!M.live) return;
+        if (ev.type === "delete" && s.copy && typeof ev.key === "string") {
+          s.copy.d = Object.assign({}, s.copy.d, { cards: s.copy.d.cards.filter((c) => c.key !== ev.key) });
+          keep(s);
+        }
+        if (typeof ev.key === "string") ev.key = idOf(s.handle, ev.key);
+        ev.space = s.handle;
+        delete ev.host;
+        M.live.event(ev);
+      },
+    }));
+    M.say();
+  };
+
+  M.hang = (s) => {
+    clearTimeout(s.retry);
+    s.retry = null;
+    const line = s.line;
+    s.line = null;
+    if (line) line.close();
+    M.say();
+  };
+
+  M.signOut = () => Promise.all(M.joined().map((s) => ask(s.url + "app/signout", "POST", null, s.token).catch(() => null))).then(() => {
+    M.folk = null;
+    for (const s of M.spaces) { M.hang(s); s.token = null; s.me = null; }
+  });
+
+  return M;
+}

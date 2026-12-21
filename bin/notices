@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const file = join(root, "NOTICE");
+const MARK = "===== Rust crates in p99 and p99-core =====";
+const OLD_MARK = "===== Rust crates in the p99 binary =====";
+const TARGETS = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android"];
+const MANIFESTS = [["Cargo.toml", ["p99", "p99-core"]], ["ui/bridge/Cargo.toml", ["p99_ui_bridge"]]];
+const OURS = new Set(["p99", "p99-core", "p99_ui_bridge"]);
+const ALLOWED = new Set(["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "Unicode-DFS-2016", "CC0-1.0", "Unlicense", "BSL-1.0", "MPL-2.0"]);
+const checking = process.argv.includes("--check");
+
+function linkedFor(manifest, names, target) {
+  const meta = JSON.parse(
+    execFileSync("cargo", ["metadata", "--format-version", "1", "--locked", "--offline", "--manifest-path", join(root, manifest), "--filter-platform", target], { cwd: root, maxBuffer: 1 << 28 }).toString(),
+  );
+  const byId = new Map(meta.packages.map((p) => [p.id, p]));
+  const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]));
+  const starts = meta.packages.filter((p) => names.includes(p.name)).map((p) => p.id);
+  const members = new Set(meta.workspace_members);
+  const seen = new Set();
+  const stack = [...starts];
+  while (stack.length) {
+    const id = stack.pop();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const dep of nodes.get(id).deps) if (dep.dep_kinds.some((k) => k.kind === null)) stack.push(dep.pkg);
+  }
+  return [...seen].filter((id) => !members.has(id)).map((id) => byId.get(id)).filter((p) => !OURS.has(p.name));
+}
+
+function linked() {
+  const all = new Map();
+  for (const [manifest, names] of MANIFESTS) for (const target of TARGETS) for (const p of linkedFor(manifest, names, target)) all.set(`${p.name} ${p.version}`, p);
+  return [...all.values()].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+}
+
+const tidy = (e) => (/[()]|AND|WITH/.test(e) ? e : e.split(" OR ").sort().join(" OR "));
+const licence = (p) => (p.license ? tidy(p.license.replace(/\//g, " OR ").replace(/\s+/g, " ").trim()) : p.license_file ? `see ${p.license_file}` : "UNKNOWN");
+
+function ok(expr) {
+  const orParts = expr.replace(/[()]/g, " ").split(/\s+OR\s+/);
+  return orParts.some((part) => part.split(/\s+AND\s+/).every((t) => ALLOWED.has(t.split(/\s+WITH\s+/)[0].trim())));
+}
+
+function texts(p) {
+  const dir = dirname(p.manifest_path);
+  const names = readdirSync(dir).filter((n) => /^(licen[cs]e|copying|unlicense|notice)/i.test(n)).sort();
+  if (p.license_file && !names.includes(p.license_file) && !p.license_file.includes("..")) names.push(p.license_file);
+  return names.map((n) => { try { return readFileSync(join(dir, n), "utf8").replace(/\r\n/g, "\n").trim(); } catch { return null; } }).filter(Boolean);
+}
+
+function recorded(text) {
+  return new Set([...text.matchAll(/^  (\S+) (\S+)  \(/gm)].map((m) => `${m[1]} ${m[2]}`));
+}
+
+const crates = linked();
+
+if (checking) {
+  const text = readFileSync(file, "utf8");
+  const have = recorded(text);
+  const want = new Set(crates.map((p) => `${p.name} ${p.version}`));
+  const missing = [...want].filter((c) => !have.has(c));
+  const extra = [...have].filter((c) => !want.has(c));
+  if (missing.length || extra.length) {
+    console.error("NOTICE is stale: run bin/notices");
+    for (const c of missing) console.error(`  missing ${c}`);
+    for (const c of extra) console.error(`  extra ${c}`);
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+const groups = new Map();
+for (const p of crates) {
+  const key = licence(p);
+  if (!groups.has(key)) groups.set(key, []);
+  groups.get(key).push(p);
+}
+
+let out = `${MARK}
+
+Every crate below is linked into p99, p99-core or the P99 app's Rust bridge
+(ui/bridge) in a build P99 ships (${TARGETS.join(", ")}), under the licence named beside it, grouped by licence, each with
+the licence text it ships. The list is written by bin/notices from cargo
+metadata and checked by bin/gate. Where a crate offers a choice (OR), P99 uses
+the most permissive option. The Qt app's own notices (Qt under the LGPL, the
+bundled font) are in ui/NOTICE.md. webpki-roots carries the Mozilla CA bundle under
+CDLA-Permissive-2.0, as the crate ships it.
+
+The crates (${crates.length}):
+
+`;
+for (const p of crates) out += `  ${p.name} ${p.version}  (${licence(p)})\n`;
+out += "\n";
+
+for (const [key, list] of [...groups].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))) {
+  out += `\n===== ${key} (${list.length} crate${list.length === 1 ? "" : "s"}) =====\n\n`;
+  const byText = new Map();
+  const missing = [];
+  for (const p of list) {
+    const all = texts(p);
+    if (!all.length) missing.push(p);
+    for (const t of all) {
+      const h = createHash("sha256").update(t).digest("hex");
+      if (!byText.has(h)) byText.set(h, { text: t, names: [] });
+      byText.get(h).names.push(`${p.name} ${p.version}`);
+    }
+  }
+  for (const { text, names } of byText.values()) out += `----- ${[...new Set(names)].join(", ")}\n\n${text}\n\n`;
+  for (const p of missing) out += `----- ${p.name} ${p.version}\n\nNo licence file ships in the crate; it is offered under ${key}${p.repository ? ` (${p.repository})` : ""}.\n\n`;
+}
+
+const old = readFileSync(file, "utf8");
+const cut = [MARK, OLD_MARK].map((m) => old.indexOf(m)).find((i) => i >= 0);
+if (cut === undefined) throw new Error("NOTICE has no Rust crates section");
+let head = old.slice(0, cut);
+if (!head.includes("ui/NOTICE.md")) head = head.replace(/\n+$/, "\n\n");
+writeFileSync(file, head + out.replace(/\n+$/, "\n"));
+
+const ids = new Map();
+for (const p of crates) for (const t of licence(p).replace(/[()]/g, " ").split(/\s+(?:OR|AND|WITH)\s+/)) ids.set(t.trim(), (ids.get(t.trim()) || 0) + 1);
+console.log(`crates: ${crates.length}`);
+console.log("by expression:");
+for (const [k, v] of [...groups].sort((a, b) => b[1].length - a[1].length)) console.log(`  ${v.length}  ${k}`);
+console.log("by identifier:");
+for (const [k, v] of [...ids].sort((a, b) => b[1] - a[1])) console.log(`  ${v}  ${k}`);
+const flagged = crates.filter((p) => !ok(licence(p)));
+console.log(`flagged (no allowed option): ${flagged.map((p) => `${p.name} ${p.version} (${licence(p)})`).join("; ") || "none"}`);
+const alt = crates.filter((p) => ok(licence(p)) && /LGPL|GPL|CDLA|0BSD/.test(licence(p)));
+console.log(`offers a non-listed option beside an allowed one: ${alt.map((p) => `${p.name} (${licence(p)})`).join("; ") || "none"}`);

@@ -1,0 +1,92 @@
+import QtQuick
+import P99
+
+Rectangle {
+    id: bar
+    height: 56 + Nav.safeTop
+    color: Theme.panel
+
+    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hairline; visible: Nav.view !== "board" }
+
+    Item {
+        y: Nav.safeTop
+        x: Nav.cornerLeft
+        width: parent.width - Nav.cornerLeft
+        height: 56
+
+        Rectangle {
+            visible: Nav.view === "board"
+            x: 6
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(pick.width + 28, parent.width - 110 - (samplePill.visible ? samplePill.width + 10 : 0))
+            height: 48
+            radius: Theme.radius
+            color: pickTap.pressed ? Theme.raised : "transparent"
+            clip: true
+            Row {
+                id: pick
+                x: 12
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 10
+                SpaceBadge { size: 30; all: Backend.allSpaces; anchors.verticalCenter: parent.verticalCenter }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    Words { text: (Backend.allSpaces ? Backend.spaces.count + " spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : "") + " · " + Backend.figures.done + " of " + Backend.figures.total + " done" + (Backend.assignee.length ? " · @" + Backend.assignee : ""); size: Theme.small; tone: "faint" }
+                    Row {
+                        spacing: 6
+                        Rectangle { visible: Backend.project.length > 0; width: 10; height: 10; radius: 5; color: Theme.projectInk(Backend.projectInfo(Backend.project) ? Backend.projectInfo(Backend.project).tint : -1); anchors.verticalCenter: parent.verticalCenter }
+                        Words { text: Backend.allSpaces ? "All spaces" : Backend.project.length ? Backend.project : "All projects"; size: Theme.large - 2; strong: true; width: Math.min(implicitWidth, bar.width - 190) }
+                        Icon { name: "down"; size: 16; colour: Theme.soft; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                }
+            }
+            TapHandler { id: pickTap; onTapped: Nav.projectSheet = true }
+            Tag { name: "ntitle:pick" }
+        }
+
+        Words {
+            visible: Nav.view !== "board"
+            x: Theme.gapLarge
+            anchors.verticalCenter: parent.verticalCenter
+            text: Nav.view === "waiting" ? "Waiting on you" : Nav.view === "search" ? "Search" : Nav.view === "newspace" ? "New space" : Nav.view === "claude" ? "What Claude did" : Nav.view === "licences" ? "Licences" : "Settings"
+            size: Theme.large
+            strong: true
+        }
+
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.gapLarge
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 10
+            SamplePill { id: samplePill; anchors.verticalCenter: parent.verticalCenter }
+            Item {
+                visible: Nav.view === "board"
+                width: 44
+                height: 44
+                anchors.verticalCenter: parent.verticalCenter
+                Rectangle {
+                    objectName: "circle"
+                    anchors.centerIn: parent
+                    width: Theme.control
+                    height: Theme.control
+                    radius: Theme.pill(height)
+                    color: Backend.mark.length ? Theme.tint(Theme.accent, 0.14) : "transparent"
+                    border.width: 1
+                    border.color: Backend.mark.length ? Theme.tint(Theme.accent, 0.5) : Theme.hairline
+                    Icon { visible: !Backend.mark.length; anchors.centerIn: parent; name: "check"; size: 16; colour: Theme.faint }
+                    Mark { objectName: "ntitle-mark"; anchors.centerIn: parent; value: Backend.mark; size: 18 }
+                }
+                TapHandler { onTapped: Nav.sheet = "filters" }
+                Tag { name: "ntitle:filters" }
+            }
+            Item {
+                visible: Nav.view === "board"
+                width: 44
+                height: 44
+                anchors.verticalCenter: parent.verticalCenter
+                Avatar { anchors.centerIn: parent; who: Backend.me.username; name: Backend.me.name; size: Theme.control }
+                TapHandler { onTapped: Nav.go("me") }
+            }
+        }
+    }
+}

@@ -1,0 +1,116 @@
+# What the P99 app keeps
+
+Every user-facing feature of the old window (`app/` at `4cf2116d`, its `internal/` notes, `CHANGELOG.md`, `skills/p99/*.md`) and of the web board (`internal/web-board-parity.md` on `web-board-design`), where it lives in the Qt app (`ui/`) and its state:
+
+- **done**: works in the app on `p99-core` (and on the fixture).
+
+- **dropped by decision**: the owner does not want it.
+
+Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** under 700 px.
+
+## Starting, signing in, remembering
+
+| Feature | Where in the app | State |
+|---|---|---|
+| Installed over the old window, starts signed in to the same spaces | `CoreBackend` opens `p99-core` on the same config, keys and local copy | done |
+| Sign in with a mailed code; TOTP when asked | Door | done |
+| Join a space with its P99 code | Door › Join, Settings › Spaces | done |
+| Join a space the door lists after sign-in | Door › spaces step (`join_door`) | done |
+| Link a space again whose key stopped working | Settings › Spaces › Link again (`relink`) | done |
+| No space yet | Door: join with an invite, or create one (desktop) / in the desktop app (phones) | done |
+| Profile: name, username, picture | Settings › Profile | done |
+| Sort order: Smart or Manual for spaces and projects, order by hand | Settings › Order; spaces by dragging in Settings › Spaces or the space menu, projects up and down in Settings | done |
+| Last view, restored at start | `<state>/p99/last-view` (`p99://` links) | done |
+| Theme (Light, Dark, Match system) | Settings › Appearance | done |
+| Deep links `p99://card/…`, `p99://board?…`, `https://<host>/<handle>/<KEY>` | first argument, or handed to the running app | done |
+| One instance on desktops | `app/instance.cpp` | done |
+| `--demo` with `screen=`, `theme=`, `tour=1`, `os=` | fixture data in a throwaway home | done |
+| Sample data (demo mode): try P99 with no account, marked on every screen, reset, leave | first screen, the "Sample data" pill, Settings › Sample data (`docs/demo-mode.md`) | done |
+| Full screen | F11 | done |
+
+## Spaces
+
+| Feature | Where in the app | State |
+|---|---|---|
+| Several spaces, each with its own board | space menu (rail header, `w`, `shift+w`) | done |
+| All spaces on one board | `w a`, space menu | done |
+| `w 1`–`w 9`, `w w` | keys | done |
+| A space out of reach: its reason and the kept copy | banner, space menu | done |
+| Forgotten spaces (Smart order only: no activity in 14 days, fold at the bottom by open cards, tie by name) | space menu › Forgotten | done |
+| People of a space: avatar, username, role; Owners invite (name, e-mail, role, projects; mailed), resend and delete pending invites, change role, link again, revoke with a confirm; others read the list | space menu › People, Settings › Spaces › People; a sheet on phones | done |
+| A link shown only when no mail went | People › Show link | done |
+| New space on your own Cloudflare account (desktop only; absent on iOS and Android) | space menu › New space, Settings › Spaces, the door | done: the app runs `p99 setup --json --token-stdin … --store keychain` (`README.md`), tested against a fake `p99` |
+
+## Projects
+
+| Feature | Where in the app | State |
+|---|---|---|
+| Projects with open counts | rail, icon rail, title picker, `p` | done |
+| Archived: parked by hand, in the Archived fold until unarchived | rail, project sheet, Settings › Projects (Owners archive and unarchive) | done |
+| Forgotten (Smart order only: no card, comment, move or mention in 14 days; active ones newest first, the fold by open cards, tie by name; any activity brings one back; Manual order has no fold) | rail, icon rail, project sheet | done |
+| Project order by hand | Settings › Projects, up and down | done |
+| Project tints | rail, tiles, drawer, rows | done |
+
+## Board and lanes
+
+| Feature | Where in the app | State |
+|---|---|---|
+| Six lanes, labels per space; paged on medium, one lane on narrow, swiped left and right with the finger | `Board.qml` | done |
+| Lanes keep their place when the drawer opens | test `drawer_keeps_lanes` | done |
+| Drag and drop, mouse and long-press: reorder in a lane, drop on a lane or a lane tab, hold at the edge to reach the next lane or page | `Carry` | done |
+| Select several and move together | Ctrl or Shift click, or a long press released without moving and taps after it; dragging one carries them all, in board order; `x`, select bar | done |
+| Kind, mark and person filters; each mark row led by the card's own mark (✓, ✗, an empty circle for No mark), on the web board too | top bar, filter sheet | done |
+| Done lane periods (this week, month, year, 35 days, a range) | `shift+d`, `shift+r` | done |
+| Header figures | top bar, narrow title | done |
+| Search across spaces | `/` | done |
+| New card | `n`, the + on narrow | done |
+| Live updates, the Live dot, pull to refresh | | done |
+| 3,500 cards smoothly | test `big_board_virtualizes` | done |
+| Viewers get no write controls | | done |
+
+## Card drawer
+
+| Feature | Where in the app | State |
+|---|---|---|
+| Header: close, key, kind, project, space; mark (one pill of three circles), edit, …, Link | | done |
+| Edit title, details, kind, project | pencil, `e` | done |
+| Lane, assignee, due (clear inside the pill) | meta rows | done |
+| Mark note | under the meta rows | done |
+| Markdown, tables included | `MdView` | done |
+| Comments and changes, replies, internal comments, reactions, mentions | | done |
+| Attachments: picker, viewer, Android `content://` | | done |
+| Links to commits and landings, add a link | | done |
+| Duplicate of, merge, delete with the typed key | … menu | done |
+| The reader's state: "working on it", "waiting on @…" | tiles, waiting rows, drawer | done |
+
+## Waiting, reader, people
+
+| Feature | Where in the app | State |
+|---|---|---|
+| Waiting on you across spaces, with reasons; seen (swipe right, the eye on hover, e) with Undo (u), pin and unpin (swipe left, the pin on hover, Shift P), pinned first | Waiting | done |
+| The reader's ask first, with its proposal, read-only (answered in the Claude session) | Waiting | done |
+| What Claude did | Settings › Your reader | done |
+| Due list | Settings › Due | done |
+| Claude mark after agent work | | done |
+
+## Offline, notices, updates
+
+| Feature | Where in the app | State |
+|---|---|---|
+| Offline copy and the queue | banner, cloud on tiles, Settings › Waiting to send | done |
+| System notifications from `Event::Notice`; a click focuses the window on the card | pito_notify (D-Bus, UserNotifications, toasts), silent, one per card, bursts collapsed; none on phones | done |
+| Updates (desktop): dot, Check for updates, auto-update, Restart to update; a staged version applied at start | Settings › Updates, bar over the board | done |
+
+## Keys
+
+All of the old window's keys, except `v`.
+
+## Dropped by decision
+
+Intro, sounds, film, decorative motion, the site widget, Pro, session replay (`v`), and answering the reader from the app (Go and No live in the Claude session).
+
+## Open items
+
+- New space runs main's `p99 setup --json --token-stdin`; tested here against a fake `p99`, not yet against the real command on a throwaway Cloudflare account.
+- Notification clicks go through pito_notify on Linux, macOS and Windows; the tests run the click without posting, and none has yet been clicked by hand on a real desktop. Windows has no package yet: its installer needs a Start-menu shortcut carrying the AppUserModelID `com.pitomd.p99` and the `p99` scheme under `HKCU\Software\Classes\p99`.
+- Six-digit codes are six boxes (`CodeBoxes.qml`); on iOS the focused box is marked `oneTimeCode` and on Android it carries the `smsOTPCode` autofill hint, but no real mail or SMS code has been offered by the system yet. Code, key and token fields are `SecretField.qml`: masked with an eye, no prediction, gone when the form closes, succeeds or fails, out of the app-switcher picture (Android 13 and later; a cover on iOS), and the bridge strips them from any error it passes on.

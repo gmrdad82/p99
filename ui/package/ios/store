@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ui="$(cd "$here/../.." && pwd)"
+repo="$(cd "$ui/.." && pwd)"
+
+fail() { printf 'package ios store: %s\n' "$1" >&2; exit 1; }
+say() { printf 'package ios store: %s\n' "$1"; }
+
+upload=1
+case "${1:-}" in '') ;; --no-upload) upload=0 ;; *) fail 'usage: ui/package/ios/store [--no-upload]' ;; esac
+[ "$(uname -s)" = Darwin ] || fail 'builds on a Mac'
+identifier=com.pitomd.p99
+label="P99 Apple Distribution"
+profile_name="${P99_STORE_PROFILE_NAME:-P99 App Store}"
+qt="${P99_QT_ROOT:-$(dirname "${P99_QT:?P99_QT names the macOS Qt kit; its folder also holds ios}")}"
+keychain="${P99_SIGN_KEYCHAIN:?P99_SIGN_KEYCHAIN names the signing keychain}"
+out="${P99_PACKAGE_OUT:-$repo/tmp/package/ios-store}"
+keys="$HOME/p99-mobile/private_keys"
+version="$(sed -n 's/^project(p99app VERSION \([0-9.]*\) .*/\1/p' "$ui/CMakeLists.txt")"
+[ -n "$version" ] || fail "no version in $ui/CMakeLists.txt"
+for tool in cmake cargo node xcrun codesign security certtool plutil ditto; do command -v "$tool" >/dev/null || fail "no $tool on PATH"; done
+
+IFS= read -r password || true
+IFS= read -r asc_key || true
+IFS= read -r asc_key_id || true
+IFS= read -r asc_issuer || true
+ASC_KEY="$(printf '%s' "$asc_key" | base64 -D)"
+ASC_KEY_ID="$asc_key_id" ASC_ISSUER="$asc_issuer"
+export ASC_KEY ASC_KEY_ID ASC_ISSUER
+unset asc_key
+asc() { node "$here/asc.mjs" "$@"; }
+p8="$keys/AuthKey_$ASC_KEY_ID.p8"
+cleanup() {
+  rm -f "$p8"
+  security lock-keychain "$keychain"
+}
+trap cleanup EXIT
+[ -n "$password" ] || fail 'the signing keychain password is the first line on stdin'
+printf 'unlock-keychain -p %s %s\n' "$password" "$keychain" | security -i >/dev/null
+
+mkdir -p "$out"
+identity() { security find-identity -v -p codesigning "$keychain" | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "Apple Distribution: .*/\1/p' | head -1; }
+hash="$(identity)"
+if [ -z "$hash" ]; then
+  csr="$out/distribution.csr"
+  [ -s "$csr" ] || printf '%s\nr\n2048\ny\ns\n2\ny\np99\n%s\nES\n\n\n\n\ny\n' "$label" "$label" | certtool r "$csr" k="$keychain" >"$out/certtool.log" 2>&1 \
+    || { tail -5 "$out/certtool.log"; fail 'certtool made no request'; }
+  [ -s "$csr" ] || fail 'certtool made no request'
+  asc distribution "$csr" "$out/distribution.cer"
+  security import "$out/distribution.cer" -k "$keychain" >/dev/null
+  hash="$(identity)"
+  [ -n "$hash" ] || fail "the Apple Distribution certificate did not pair with its key in $keychain"
+  say "made the Apple Distribution identity $hash in $keychain"
+fi
+unset password
+cert="$out/distribution.pem"
+security find-certificate -a -c "Apple Distribution:" -Z -p "$keychain" |
+  awk -v h="$hash" '/^SHA-1 hash:/{on=($3==h)} on&&/BEGIN CERT/{p=1} p{print} p&&/END CERT/{exit}' >"$cert"
+[ -s "$cert" ] || fail "no certificate for $hash"
+
+provision="$out/store.mobileprovision"
+asc store-profile "$identifier" "$cert" "$profile_name" "$provision"
+plist="$out/profile.plist" entitlements="$out/entitlements.plist"
+security cms -D -i "$provision" >"$plist"
+uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$plist")
+installed="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+mkdir -p "$installed"
+cp "$provision" "$installed/$uuid.mobileprovision"
+
+build_number="${P99_BUILD:-$(asc next-build "$identifier")}"
+say "P99 $version build $build_number"
+
+kit="$qt/ios" sdk=iphoneos build="$out/build"
+qmake="$build/qmake-target"
+mkdir -p "$build"
+sed -e "s|^Prefix=\.\./\$|Prefix=$kit|" -e "s|^HostPrefix=.*|HostPrefix=$qt/macos|" -e "s|^HostData=.*|HostData=$kit|" "$kit/bin/target_qt.conf" >"$build/target_qt.conf"
+printf '#!/bin/sh\nexec "%s" -qtconf "%s" "$@"\n' "$qt/macos/bin/qmake6" "$build/target_qt.conf" >"$qmake"
+chmod +x "$qmake"
+target="${P99_CARGO_TARGET:-$repo/tmp/package/ios/target}"
+start=$(date +%s)
+CARGO_TARGET_DIR="$target" cmake -S "$ui" -B "$build" -G Xcode \
+  -DCMAKE_TOOLCHAIN_FILE="$kit/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$qt/macos" \
+  -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DP99_QMAKE="$qmake" \
+  -DP99_APS_ENVIRONMENT=production -DP99_IOS_BUILD="$build_number" >"$out/configure.log" 2>&1 \
+  || { tail -20 "$out/configure.log"; fail 'configure failed'; }
+CARGO_TARGET_DIR="$target" cmake --build "$build" --config Release -- -sdk "$sdk" -arch arm64 CODE_SIGNING_ALLOWED=NO >"$out/build.log" 2>&1 \
+  || { grep -E 'error|BUILD FAILED' "$out/build.log" | tail -20; fail 'build failed'; }
+app="$build/Release-$sdk/p99-app.app"
+[ -d "$app" ] || app="$build/Release/p99-app.app"
+[ -d "$app" ] || fail "no app under $build"
+say "built in $(( $(date +%s) - start )) s"
+
+info="$app/Info.plist"
+key() { /usr/libexec/PlistBuddy -c "Print :$1" "$info" 2>/dev/null; }
+[ "$(key CFBundleIdentifier)" = "$identifier" ] || fail "CFBundleIdentifier is not $identifier"
+[ "$(key CFBundleShortVersionString)" = "$version" ] || fail "CFBundleShortVersionString is not $version"
+[ "$(key CFBundleVersion)" = "$build_number" ] || fail "CFBundleVersion is not $build_number"
+[ "$(key ITSAppUsesNonExemptEncryption)" = false ] || fail 'Info.plist lacks ITSAppUsesNonExemptEncryption'
+[ -n "$(key NSPhotoLibraryUsageDescription)" ] || fail 'Info.plist lacks NSPhotoLibraryUsageDescription'
+[ -n "$(key UILaunchStoryboardName)" ] || fail 'Info.plist names no launch screen'
+[ -f "$app/PrivacyInfo.xcprivacy" ] || fail 'the app holds no PrivacyInfo.xcprivacy'
+[ "$(sips -g hasAlpha "$repo/assets/marks/icons/p99-1024.png" | awk '/hasAlpha/{print $2}')" = no ] || fail 'the 1024 icon has alpha'
+
+team=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$plist")
+/usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$plist" >"$entitlements"
+/usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$entitlements" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c 'Add :keychain-access-groups array' -c "Add :keychain-access-groups:0 string $team.$identifier" "$entitlements"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$entitlements")" = production ] || fail 'the App Store profile carries no production aps-environment'
+cp "$provision" "$app/embedded.mobileprovision"
+if [ -d "$app/Frameworks" ]; then
+  find "$app/Frameworks" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --sign "$hash" --keychain "$keychain" --timestamp=none {} \;
+fi
+codesign --force --sign "$hash" --keychain "$keychain" --entitlements "$entitlements" --timestamp=none "$app"
+codesign --verify --deep --strict "$app"
+say "signed: $(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=\(Apple Distribution.*\)/\1/p' | head -1)"
+
+stage="$(mktemp -d "$out/ipa.XXXXXX")"
+ditto "$app" "$stage/Payload/p99-app.app"
+ipa="$out/P99-$version-$build_number.ipa"
+ditto -c -k --norsrc "$stage" "$ipa"
+say "ipa $ipa"
+
+mkdir -p "$keys"
+chmod 700 "$keys"
+(umask 077 && printf '%s\n' "$ASC_KEY" >"$p8")
+altool() { API_PRIVATE_KEYS_DIR="$keys" xcrun altool "$@" -t ios --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER" --output-format normal; }
+altool --validate-app -f "$ipa" >"$out/validate.log" 2>&1 || { tail -30 "$out/validate.log"; fail 'validation failed'; }
+say 'validated'
+if [ "$upload" = 1 ]; then
+  altool --upload-app -f "$ipa" >"$out/upload.log" 2>&1 || { tail -30 "$out/upload.log"; fail 'upload failed'; }
+  say "uploaded build $build_number; App Store Connect processes it next"
+fi

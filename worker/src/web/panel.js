@@ -1,0 +1,2853 @@
+import { render as markdown } from "/_p99/markdown.js?v=__P99_VERSION__";
+import { appLabel, appLink } from "/_p99/html.js?v=__P99_VERSION__";
+import look, { dueShown, dueTinted, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
+import { stream } from "/_p99/live.js?v=__P99_VERSION__";
+import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
+import { claudeMark } from "/_p99/claude.js?v=__P99_VERSION__";
+import { dropdown, dropStyle } from "/_p99/sheet.js?v=__P99_VERSION__";
+
+const V = "__P99_VERSION__";
+const asset = (path) => new URL(path + "?v=" + V, import.meta.url).href;
+if (typeof FontFace === "function" && document.fonts) {
+  const had = new Set([...document.fonts].map((f) => f.family.replace(/"/g, "") + f.weight));
+  for (const [family, file, weight] of [["P99 Sans", "sans", "400"], ["P99 Sans", "sans-medium", "500"], ["P99 Sans", "sans-semi", "600"], ["P99 Sans", "sans-bold", "700"], ["P99 Verb", "verb", "400"]]) {
+    if (had.has(family + weight) || had.has(family + "normal")) continue;
+    try { document.fonts.add(new FontFace(family, `url(${asset(`art/${file}.woff2`)}) format("woff2")`, { weight, display: "swap" })); } catch {}
+  }
+}
+const MAX_FILE = 20 * 1024 * 1024;
+const MAX_FILES = 30;
+const THUMB = 640;
+const SLOW_MS = 4000;
+const GIVE_UP_MS = 20000;
+const BUSY_S = [1, 2, 4, 8];
+const BUSY_EVERY_S = 30;
+const BUSY_GIVE_UP_MS = 10000;
+const DISCORD = "https://discord.gg/XsNcn3kYzn";
+const PITOMD = "https://pitomd.com";
+const KINDS = ["bug", "feature", "improvement", "question", "task", "video"];
+const EDITOR_KINDS = new Set(["task", "video"]);
+const STATUSES = ["inbox", "doing", "review", "done"];
+const PICK_KEY = "p99:pick";
+const VIEWS = ["project", "needs"];
+const CARD_VIEWS = ["needs"];
+const MARKS = ["check", "cross", ""];
+const SOURCES = ["", "human", "agent"];
+const STAGES = { received: "inbox", in_progress: "doing", fixed: "done:fixed", dropped: "done:abandoned", duplicate: "done:duplicate" };
+const OOXML = "application/vnd.openxmlformats-officedocument.";
+const ODF = "application/vnd.oasis.opendocument.";
+const TYPES = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", avif: "image/avif", pdf: "application/pdf",
+  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", opus: "audio/ogg", flac: "audio/flac", m4a: "audio/mp4",
+  txt: "text/plain", log: "text/plain", md: "text/markdown", html: "text/html", htm: "text/html", csv: "text/csv", json: "application/json", zip: "application/zip",
+  docx: OOXML + "wordprocessingml.document", xlsx: OOXML + "spreadsheetml.sheet", pptx: OOXML + "presentationml.presentation",
+  odt: ODF + "text", ods: ODF + "spreadsheet", odp: ODF + "presentation",
+  doc: "application/msword", xls: "application/vnd.ms-excel", ppt: "application/vnd.ms-powerpoint"
+};
+const WORDS = {
+  board: "Board",
+  close: "Close",
+  loading: "Loading…",
+  signing_in: "Signing you in",
+  busy: "P99 is busy. Trying again in {n} s.",
+  failed: "Couldn't send; try again.",
+  load_failed: "Couldn't load; try again.",
+  slow: "This is taking longer than usual.",
+  offline: "You're offline; try again when you're back.",
+  retry: "Retry",
+  remove: "Remove",
+  preview: "Preview",
+  view: "View",
+  download: "Download",
+  new_tab: "Open in a new tab",
+  copy_link: "Copy link",
+  copied: "Copied",
+  no_card: "There's no card {key} here for you.",
+  pdf: "PDF",
+  pdf_pages: { one: "PDF · 1 page", other: "PDF · {count} pages" },
+  kind_bug: "Bug",
+  kind_feature: "Idea",
+  kind_improvement: "Improvement",
+  kind_question: "Question",
+  kind_task: "Task",
+  kind_video: "Video",
+  status_inbox: "Received",
+  status_doing: "In progress",
+  status_review: "In review",
+  status_fixed: "Fixed",
+  status_abandoned: "Dropped",
+  status_duplicate: "Duplicate",
+  landed: "Landed",
+  only_branch: "The fix is written but isn't in a build yet.",
+  list_title: "Cards",
+  view_label: "Show",
+  view_project: "This project",
+  view_needs: "Validating",
+  source_label: "Last change by",
+  source_all: "Everyone",
+  source_human: "People",
+  source_agent: "Agents",
+  projects_none: "No projects yet.",
+  cards_empty: "No cards here.",
+  needs_empty: "Nothing is waiting on a check.",
+  through: "{who}, through Claude",
+  tab_mine: "Mine",
+  tab_all: "All",
+  filter_status: "Status",
+  filter_kind: "Kind",
+  filter_search: "Search",
+  filter_search_hint: "Key, title or text",
+  filter_open: "Open",
+  filter_closed: "Closed",
+  filter_any: "Any",
+  filter_every_kind: "Any kind",
+  list_empty: "Nothing here.",
+  list_empty_filtered: "Nothing matches these filters.",
+  list_no_match: "No cards match “{q}”.",
+  unread_mark: "New for you",
+  comments: { one: "1 comment", other: "{count} comments" },
+  words: { one: "1 word", other: "{count} words" },
+  more: "More",
+  new_card: "New card",
+  new_project: "Project",
+  project_needed: "Pick a project.",
+  new_kind: "Kind",
+  new_title_label: "Title",
+  new_title_hint: "What's wrong, or what you need",
+  new_body_label: "Details",
+  new_body_hint: "What you did, what you expected and what you saw",
+  new_files: "Files",
+  new_files_hint: "Add files: pick them, drop them here or paste them",
+  send: "Send",
+  cancel: "Cancel",
+  back: "Back to the list",
+  live: "Live",
+  connecting: "Connecting…",
+  offline_live: "Offline",
+  new_above: "New above",
+  new_below: "New below",
+  filed_by: "Filed by {who}, {when}",
+  filed: "Filed {when}",
+  updated: "changed {when}",
+  assigned_to: "assigned to {who}",
+  duplicate_of: "merged into {n}",
+  github_issue: "GitHub issue #{n}",
+  github_pull: "GitHub pull request #{n}",
+  shot_screenshot: "Screen",
+  shot_page: "Whole page",
+  shot_region: "Area {n}",
+  internal: "internal note",
+  comment_label: "Reply",
+  comment_hint: "Write a comment",
+  comment_files: "Files",
+  comment_send: "Send reply",
+  discussion: "Discussion",
+  newest: "Newest first",
+  oldest: "Oldest first",
+  order_label: "Order of the discussion",
+  reply: "Reply",
+  replying_to: "Replying to {who}",
+  reply_gone: "replying to a deleted comment",
+  reply_cancel: "Cancel the reply",
+  mention_list: "People",
+  internal_note: "Internal note (not mailed to whoever filed the card)",
+  manage: "Manage",
+  assignee: "Assignee",
+  nobody: "Unassigned",
+  duplicate_label: "Duplicate of",
+  duplicate_hint: "Key or words",
+  not_duplicate: "Not a duplicate",
+  no_match: "Nothing matches",
+  saved: "{key} saved",
+  dismiss: "Dismiss",
+  why_mention: "mentioned you",
+  why_reply: "replied to you",
+  react: "React",
+  reacted: "{who} reacted {emoji}",
+  reacted_more: "{who} and {n} more reacted {emoji}",
+  reacted_n: "{n} reacted {emoji}",
+  you: "You",
+  due: "Due",
+  due_none: "No due day",
+  due_set: "Set a day",
+  due_clear: "Clear the due day",
+  mark_label: "Mark",
+  mark_none: "No mark",
+  mark_check: "Worked",
+  mark_cross: "Did not work",
+  mark_cross_go: "Cross it",
+  mark_first: "Move this card to Validating or Done first. A check or a cross says how it ended.",
+  mark_to_done: "Move to Done",
+  mark_why: "Why the cross",
+  mark_why_label: "Why",
+  attach_file: "Attach file",
+  more_tools: "Duplicate or add a link",
+  save_details: "Save",
+  mark_by: "by {who}",
+  edit_any: "Edit the title and details",
+  delete: "Delete {key}",
+  delete_warn: "Its comments, files and history go with it, and this can't be undone.",
+  delete_go: "Hold to delete {key}",
+  delete_hold: "Keep holding until the button fills.",
+  event_system: "P99",
+  pill_created: "filed the card",
+  pill_unassigned: "unassigned",
+  pill_title: "title edited",
+  pill_body: "details edited",
+  pill_project: "project edited",
+  pill_due: "due {to}",
+  pill_ask: "asked",
+  pill_answer: "answered",
+  pill_handling: "picked it up",
+  agent_now: "Agent",
+  working_on_it: "working on it",
+  waiting_on: "waiting on @{who}",
+  pill_due_clear: "due day cleared",
+  pill_landed: "reached {host}",
+  pill_merge: "merged {item} in",
+  pill_mail: "e-mailed {to}",
+  pill_mail_failed: "e-mail to {to} failed",
+  pill_link: "linked {ref}",
+  pill_mark_check: "✓ marked",
+  pill_mark_cross: "✗ marked",
+  pill_mark_clear: "mark cleared",
+  links: "Links",
+  link_label: "Link",
+  link_hint: "A request, commit, tag or URL",
+  link_add: "Add",
+  move_to: "Move to",
+  move_drop: "Drop (close without fixing)",
+  moved: "Someone moved this card at the same time. It now shows where it is.",
+  too_big: "“{name}” is over 20 MB.",
+  too_many_files: "A card holds up to 30 files.",
+  title_needed: "Add a title.",
+  too_long: "That's over {n} characters; shorten it to send.",
+  sending: "Sending…",
+  uploading: "Uploading {name}… {pct}%",
+  upload_failed: "“{name}” didn't upload; try again.",
+  upload_refused: "“{name}” didn't upload: {why}.",
+  filed: "Sent as {key}. Replies show up here.",
+  sent_partial: "{key} was sent, but some files didn't upload; you can add them again from the card."
+};
+
+let o = null;
+let me = null;
+const S = { open: false, view: null, key: null, list: null, draft: null, assets: null, files: new Map(), replies: new Map(), seq: 0, ws: null, soon: 0, link: "connecting", news: null };
+let root, panel, scroller, scrim;
+
+const phone = matchMedia("(max-width: 599px)");
+const small = matchMedia("(max-width: 599px), (max-height: 499px)");
+const mid = matchMedia("(min-width: 700px) and (max-width: 1199.98px)");
+
+export function open(opts) {
+  const v = opts.view;
+  if (typeof v === "number" && v && v !== 401 && v !== 403 && v !== 428 && (!busyView(v) || S.open || opts.me || me)) return Promise.resolve();
+  if (opts.root !== root || (o && (opts.base || null) !== (o.base || null))) {
+    hang();
+    if (opts.root !== root) S.assets = null;
+    S.list = null;
+    S.open = false;
+    S.view = null;
+    me = null;
+  }
+  o = opts;
+  o.host = o.root.host;
+  if (opts.me) me = opts.me;
+  if (v === 401 || v === 403) return Promise.resolve(gone());
+  return ensure().then(() => {
+    show();
+    if (busyView(v)) { if (!S.view) busy(); }
+    else if (opts.key) item(opts.key);
+    else cardFlow();
+  });
+}
+
+export function shut() {
+  if (S.open) close(true);
+}
+
+function say(key, args, n) {
+  const words = (me && me.strings) || {};
+  let v = key in words ? words[key] : WORDS[key];
+  if (v && typeof v === "object") v = n === 1 ? v.one : v.other;
+  if (typeof v !== "string") return key;
+  return v.replace(/\{([a-z0-9_]+)\}/g, (m, k) => (args && k in args ? String(args[k]) : m));
+}
+
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  if (attrs) {
+    for (const k in attrs) {
+      const v = attrs[k];
+      if (v == null || v === false) continue;
+      if (k === "class") e.className = v;
+      else if (k === "text") e.textContent = v;
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? "" : v);
+    }
+  }
+  add(e, kids);
+  return e;
+}
+function add(e, kids) {
+  for (const k of kids) {
+    if (k == null || k === false) continue;
+    if (Array.isArray(k)) add(e, k);
+    else e.append(k);
+  }
+}
+function clear(e) { while (e.firstChild) e.firstChild.remove(); }
+function enc(s) { return encodeURIComponent(s); }
+function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
+function uid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 15) | 64;
+  b[8] = (b[8] & 63) | 128;
+  const x = Array.from(b, (n) => (n + 256).toString(16).slice(1)).join("");
+  return x.slice(0, 8) + "-" + x.slice(8, 12) + "-" + x.slice(12, 16) + "-" + x.slice(16, 20) + "-" + x.slice(20);
+}
+function size(b) {
+  if (b < 1024) return b + " B";
+  if (b < 1048576) return Math.round(b / 1024) + " KB";
+  return (b / 1048576).toFixed(1) + " MB";
+}
+function when(t) {
+  if (!t) return "";
+  const n = Date.parse(t);
+  if (!isFinite(n)) return String(t);
+  return new Date(n).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }).replace(/ /g, "\u00a0");
+}
+function stamp(t) {
+  const n = Date.parse(t);
+  return isFinite(n) ? n : 0;
+}
+function fileType(f, name) {
+  const m = /\.([a-z0-9]+)$/i.exec(name || "");
+  return (m && TYPES[m[1].toLowerCase()]) || (f.type && f.type !== "text/html" ? f.type : "application/octet-stream");
+}
+function ghost(p) {
+  if (!p) return false;
+  if (typeof p === "string") return p === "unknown@users.invalid" || p === "johndoe";
+  return p.username === "johndoe" || String(p.email || "").toLowerCase() === "unknown@users.invalid";
+}
+function where(c) {
+  const p = o.fields && c.project ? tinted(h("span", { class: "p99-field-project", title: c.project, text: c.project }), c.project, true) : null;
+  const sp = o.fields && o.fields.space ? tinted(h("span", { class: "p99-field-space", title: o.fields.space, text: o.fields.space }), o.fields.spaceKey || o.fields.space) : null;
+  if (!p && !sp) return null;
+  return h("p", { class: "p99-where" }, p, p && sp ? h("span", { class: "p99-where-dot", "aria-hidden": "true" }) : null, sp, h("span", { class: "p99-where-rule", "aria-hidden": "true" }));
+}
+function tinted(e, key, project) {
+  const f = o.fields && (project && typeof o.fields.projectTint === "function" ? o.fields.projectTint : o.fields.tint);
+  if (typeof f === "function" && key) e.style.setProperty("--tint", f(key));
+  return e;
+}
+function nameOf(p) {
+  if (!p) return say("event_system");
+  if (typeof p === "string") return p.includes("@") ? say("event_system") : p;
+  return p.username || p.name || say("event_system");
+}
+function actorOf(ev) {
+  return ev.by && ev.by.username ? ev.by : null;
+}
+function viaOf(p, via) {
+  const v = typeof via === "string" ? via : p && typeof p === "object" && typeof p.via === "string" ? p.via : "";
+  return v.trim();
+}
+function person(p, agent, via) {
+  if (ghost(p)) return [];
+  const mark = claudeMark(p, agent);
+  if (!mark) return [nameOf(p)];
+  const label = viaOf(p, via);
+  const ai = h("span", { class: "p99-ai", title: say("through", { who: nameOf(p) }) + (label ? " · " + label : "") });
+  ai.innerHTML = mark;
+  return [nameOf(p), ai, label ? h("small", { class: "p99-via", text: label }) : null];
+}
+function sayWho(key, args, p) {
+  if (ghost(p) && key === "filed_by") return [say("filed", args)];
+  const [a, b] = say(key, Object.assign({}, args, { who: "\u0000" })).split("\u0000");
+  const face = key === "filed_by" && p && p.username ? [disc(p, 16)] : [];
+  return b === undefined ? [a] : [a, ...face, ...person(p), b];
+}
+
+function api(path) {
+  return (o.base ? o.base + "api" : "/_p99/api") + path;
+}
+function auth() {
+  if (o.token) return { "X-P99-App": "1", Authorization: "Bearer " + o.token };
+  return { "X-P99-App": "1" };
+}
+function kept() { return o.token ? "omit" : "same-origin"; }
+function streamUrl() {
+  return o.base ? o.base + "api/stream" : "/_p99/api/stream?app=1";
+}
+function listen(to) {
+  return stream(streamUrl(), () => call("POST", "/stream-ticket"), o && o.heard ? o.heard(to) : to);
+}
+function fly(p) { return o && o.flight ? o.flight(p) : p; }
+function call(method, path, body, type, signal) {
+  const headers = Object.assign(auth(), { Accept: "application/json" });
+  if (body != null) headers["Content-Type"] = type || "application/json";
+  const card = S.living && "/issues/" + enc(S.living.key);
+  if (method !== "GET" && card && (path === card || path.startsWith(card + "/"))) S.living.stop.abort();
+  return fly(fetch(api(path), { method, headers, body, credentials: kept(), signal }).then((r) =>
+    r.text().then((t) => {
+      let data = null;
+      try { data = t ? JSON.parse(t) : null; } catch (x) {}
+      if (r.status === 401) {
+        close(true);
+        gone();
+      }
+      if (!r.ok) {
+        const e = new Error((data && (data.said || data.message)) || say("failed"));
+        e.status = r.status;
+        throw e;
+      }
+      return data;
+    })
+  ));
+}
+function retrying(fn) {
+  let attempt = 0;
+  const go = () =>
+    fn().catch((e) => {
+      if (!transient(e) || attempt >= 3) throw e;
+      attempt++;
+      return wait(600 * Math.pow(2, attempt - 1)).then(go);
+    });
+  return go();
+}
+function daily(e) { return !!e && e.status === 429 && /^today's limit\b/.test(e.message || ""); }
+function transient(e) { return !e || !e.status || e.status >= 500 || e.status === 408 || (e.status === 429 && !daily(e)); }
+function problem(e) { return !navigator.onLine ? say("offline") : (e && e.status && e.message) || say("failed"); }
+function loadProblem(e) { return e && e.status ? problem(e) : navigator.onLine ? say("load_failed") : say("offline"); }
+
+function blobOf(id) {
+  if (!S.files.has(id)) {
+    const p = fly(fetch(api("/files/" + enc(id)), { headers: auth(), credentials: kept() }).then((r) => {
+      if (!r.ok) throw new Error(say("failed"));
+      return r.blob();
+    }));
+    p.catch(() => S.files.delete(id));
+    S.files.set(id, p);
+  }
+  return S.files.get(id);
+}
+function picture(label) { return h("canvas", { role: "img", "aria-label": label, width: 1, height: 1 }); }
+function thumb(a) {
+  const c = picture(a.name || say("preview"));
+  blobOf(a.id).then((b) => createImageBitmap(b)).then((bmp) => {
+    const k = Math.min(1, THUMB / bmp.width);
+    c.width = Math.max(1, Math.round(bmp.width * k));
+    c.height = Math.max(1, Math.round(bmp.height * k));
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+  }, () => {});
+  return c;
+}
+function closer(onclick) {
+  return h("button", { type: "button", class: "p99-x", "aria-label": say("close"), title: say("close"), onclick }, h("span", { "aria-hidden": "true", text: "×" }));
+}
+function unview() { if (S.viewer) S.viewer(); }
+function viewer(label, cls, kids, gone) {
+  unview();
+  const back = root.activeElement;
+  const box = h("div", { class: cls, role: "dialog", "aria-modal": "true", "aria-label": label, tabindex: "-1" }, kids);
+  S.viewer = () => {
+    S.viewer = null;
+    box.remove();
+    if (gone) gone();
+    if (back && back.focus) back.focus();
+  };
+  root.append(box);
+  box.focus();
+  return box;
+}
+const EDGE = 24;
+function view(a) {
+  return (e) => {
+    e.preventDefault();
+    const card = e.currentTarget.closest && e.currentTarget.closest("[data-view]");
+    const list = card ? [...card.querySelectorAll("a.p99-lensable")].map((n) => n.p99Shot) : [];
+    const at = list.indexOf(a);
+    lens(at < 0 ? [a] : list, Math.max(0, at));
+  };
+}
+function lensable(a, kid, cls) {
+  const link = h("a", { href: "#", class: (cls ? cls + " " : "") + "p99-lensable", onclick: view(a) }, kid);
+  link.p99Shot = a;
+  return link;
+}
+function lens(list, i) {
+  let url = null, nat = [1, 1], full = false, at = [0, 0], grip = null, moved = false, last = null;
+  const drop = () => { if (url) URL.revokeObjectURL(url); url = null; };
+  const pic = h("img", { alt: "", draggable: "false" });
+  const name = h("span", { class: "p99-lens-name" });
+  const box = viewer(say("preview"), "p99-viewer p99-lens", [pic, h("div", { class: "p99-lens-bar" }, name, closer(unview))], () => { drop(); removeEventListener("resize", resize); });
+  let room = [box.clientWidth, box.clientHeight];
+  const one = () => 1 / (devicePixelRatio || 1);
+  const fit = () => Math.min((room[0] - 2 * EDGE) / nat[0], (room[1] - 2 * EDGE) / nat[1], one());
+  const fitted = () => { const k = fit(); return [(room[0] - nat[0] * k) / 2, (room[1] - nat[1] * k) / 2, k]; };
+  const hold = (p) => room.map((side, n) => { const big = nat[n] * one(); return big <= side ? (side - big) / 2 : Math.min(0, Math.max(side - big, p[n])); });
+  function lay() {
+    if (full) at = hold(at);
+    const [left, top, k] = full ? [at[0], at[1], one()] : fitted();
+    pic.style.transform = `translate(${left}px,${top}px) scale(${k})`;
+    box.classList.toggle("is-zoomed", full);
+    box.classList.toggle("can-zoom", !full && fit() < one() * 0.999);
+  }
+  const still = () => { box.classList.add("is-still"); lay(); requestAnimationFrame(() => box.classList.remove("is-still")); };
+  const point = (e) => [e.clientX, e.clientY];
+  const flip = (p) => {
+    if (full) { full = false; return lay(); }
+    if (fit() >= one() * 0.999) return false;
+    const [left, top, k] = fitted();
+    const q = p && p[0] >= left && p[1] >= top && p[0] <= left + nat[0] * k && p[1] <= top + nat[1] * k ? p : room.map((v) => v / 2);
+    at = [q[0] - (q[0] - left) * one() / k, q[1] - (q[1] - top) * one() / k];
+    full = true;
+    lay();
+  };
+  const show = (n) => {
+    i = (n + list.length) % list.length;
+    const a = list[i];
+    full = false;
+    drop();
+    name.textContent = (a.name || say("preview")) + (list.length > 1 ? "  ·  " + (i + 1) + " / " + list.length : "");
+    pic.alt = a.name || "";
+    pic.style.visibility = "hidden";
+    (a.src ? Promise.resolve(a.src) : blobOf(a.id).then((b) => URL.createObjectURL(b))).then((u) => {
+      if (list[i] !== a || !box.isConnected) return a.src ? null : URL.revokeObjectURL(u);
+      if (!a.src) url = u;
+      pic.src = u;
+    }, () => {});
+  };
+  pic.onload = () => {
+    nat = [pic.naturalWidth || 1, pic.naturalHeight || 1];
+    pic.style.width = nat[0] + "px";
+    pic.style.height = nat[1] + "px";
+    still();
+    pic.style.visibility = "";
+  };
+  pic.addEventListener("pointerdown", (e) => {
+    if (!full || e.button) return;
+    grip = [e.clientX, e.clientY, at[0], at[1]];
+    moved = false;
+    pic.setPointerCapture(e.pointerId);
+    box.classList.add("is-dragging");
+  });
+  box.addEventListener("pointermove", (e) => {
+    last = point(e);
+    if (!grip) return;
+    const d = [e.clientX - grip[0], e.clientY - grip[1]];
+    if (Math.hypot(d[0], d[1]) > 4) moved = true;
+    at = [grip[2] + d[0], grip[3] + d[1]];
+    lay();
+  });
+  const letGo = () => { grip = null; box.classList.remove("is-dragging"); };
+  pic.addEventListener("pointerup", letGo);
+  pic.addEventListener("pointercancel", letGo);
+  box.addEventListener("click", (e) => {
+    if (e.target.closest(".p99-lens-bar")) return;
+    if (e.target !== pic) return unview();
+    if (moved) return void (moved = false);
+    if (flip(point(e)) === false) unview();
+  });
+  box.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    if (!full) return;
+    const across = e.shiftKey && !e.deltaX;
+    at = [at[0] - (across ? e.deltaY : e.deltaX), at[1] - (across ? 0 : e.deltaY)];
+    still();
+  }, { passive: false });
+  box.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === " " || e.key === "z" || e.key === "Z") flip(last);
+    else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && list.length > 1) show(i + (e.key === "ArrowLeft" ? -1 : 1));
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  const resize = () => { room = [box.clientWidth, box.clientHeight]; lay(); };
+  addEventListener("resize", resize);
+  show(i);
+}
+function zoom(e) {
+  const t = e.target;
+  if (t.tagName === "IMG" && !t.closest("a")) view({ src: t.currentSrc || t.src, name: t.alt })(e);
+}
+function seal(a) {
+  return (e) => {
+    e.preventDefault();
+    const name = a.name || say("view");
+    viewer(name, "p99-viewer p99-sealed", [
+      h("div", { class: "p99-sealed-bar" },
+        h("strong", { text: name }),
+        h("a", { href: a.view, target: "_blank", rel: "noopener noreferrer", text: say("new_tab") }),
+        h("button", { type: "button", onclick: download(a), text: say("download") }),
+        closer(unview)),
+      h("iframe", { src: a.view, title: name, sandbox: a.type === "application/pdf" ? null : "allow-scripts allow-popups", referrerpolicy: "no-referrer", allow: "" })]);
+  };
+}
+function media(a) {
+  const t = a.type || "";
+  if (!a.src) return /^image\//.test(t) ? lensable(a, thumb(a)) : null;
+  if (/^image\//.test(t)) return lensable(a, h("img", { src: a.src, alt: a.name || "", loading: "lazy", decoding: "async" }), "p99-media");
+  if (/^video\//.test(t)) return h("video", { class: "p99-media", src: a.src + "#t=0.1", controls: true, preload: "metadata", playsinline: true, "aria-label": a.name || "" });
+  if (/^audio\//.test(t)) return h("audio", { class: "p99-media", src: a.src, controls: true, preload: "none", "aria-label": a.name || "" });
+  return null;
+}
+function download(a) {
+  return (e) => {
+    e.preventDefault();
+    blobOf(a.id).then((b) => {
+      const u = URL.createObjectURL(b.type.startsWith("text/html") ? new Blob([b], { type: "application/octet-stream" }) : b);
+      const link = h("a", { href: u, download: a.name || "file" });
+      root.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 60000);
+    }, () => {});
+  };
+}
+
+function ensure() {
+  if (S.assets) return S.assets;
+  root = o.root;
+  watchFields(root);
+  tips(root);
+  const css = fetch(asset("p99.css")).then((r) => (r.ok ? r.text() : "")).catch(() => "");
+  const self = me || busyView(o.view) ? Promise.resolve(me) : fetchMe().catch(() => null);
+  S.assets = Promise.all([css, self]).then(([text, m]) => {
+    if (m) me = m;
+    const base = new CSSStyleSheet();
+    base.replaceSync(text);
+    const tint = new CSSStyleSheet();
+    S.tint = tint;
+    try { tint.replaceSync(theme(me && me.theme)); } catch (x) {}
+    chrome();
+    root.adoptedStyleSheets = root.adoptedStyleSheets.concat([base, tint]);
+    dropStyle(root);
+    legible();
+  });
+  S.assets.catch(() => { S.assets = null; });
+  return S.assets;
+}
+function theme(t) {
+  if (!t || typeof t !== "object") return "";
+  let out = "";
+  for (const k in t) {
+    const v = t[k];
+    if (typeof v !== "string" && typeof v !== "number") continue;
+    if (!/^[a-z0-9-]{1,40}$/.test(k) || /[;{}<>\\]/.test(String(v))) continue;
+    out += "--p99-" + k + ":" + v + ";";
+  }
+  return ":host{" + out + "}";
+}
+
+function chrome() {
+  scrim = h("div", { class: "p99-scrim", hidden: true, onclick: () => close() });
+  scroller = h("div", { class: "p99-scroll" });
+  scroller.addEventListener("scroll", () => scroller.style.setProperty("--top", Math.min(110, Math.round(scroller.scrollTop)) + "px"), { passive: true });
+  const x = closer(() => close());
+  const grip = h("div", { class: "p99-grip", "aria-hidden": "true" });
+  const head = h("div", { class: "p99-head" }, grip, brand(), boardOpen(), x);
+  panel = h("div", { class: "p99-panel", role: "dialog", "aria-modal": "true", "aria-labelledby": "p99-title", tabindex: "-1", hidden: true }, head, scroller, foot());
+  root.append(scrim, panel);
+  swipe(head);
+  root.addEventListener("keydown", keys);
+  small.addEventListener("change", () => { if (S.open) scrim.hidden = !small.matches && !mid.matches; });
+  mid.addEventListener("change", () => { if (S.open) scrim.hidden = !small.matches && !mid.matches; });
+}
+function brand() {
+  const by = h("a", { class: "p99-by", href: PITOMD, target: "_blank", rel: "noopener noreferrer", text: "by PITOMD" });
+  const lockup = h("picture", {}, h("img", { class: "p99-lockup", src: asset("art/p99.svg"), alt: "P99", width: 269.5, height: 124 }));
+  return h("div", { class: "p99-brand" }, lockup, h("span", { class: "p99-logo-name", text: o.title || o.space }), h("div", { class: "p99-tags" }, by));
+}
+function boardOpen() {
+  return team() ? h("button", { type: "button", class: "p99-board-open", text: say("board"), onclick: () => close(), onpointerenter: boardModule, onfocus: boardModule }) : null;
+}
+function foot() {
+  return owner() ? h("p", { class: "p99-foot" }, "P99: got questions or doubts? ", h("a", { href: DISCORD, target: "_blank", rel: "noopener noreferrer", text: "Ping me on Discord" }), ".") : null;
+}
+function rehead() {
+  const board = boardOpen();
+  if (board && !panel.querySelector(".p99-board-open")) panel.querySelector(".p99-x").before(board);
+  const f = foot();
+  if (f && !panel.querySelector(".p99-foot")) panel.append(f);
+}
+function boardModule() {
+  if (!S.board) S.board = import("/_p99/board.js?v=" + V).catch((e) => { S.board = null; throw e; });
+  return S.board;
+}
+function blob(path) {
+  return fly(fetch(api(path), { headers: auth(), credentials: kept() }).then((r) => (r.ok ? r.blob() : null)));
+}
+function keys(e) {
+  if (e.key === "Escape") {
+    if (S.viewer) {
+      e.preventDefault();
+      S.viewer();
+      return;
+    }
+    if (S.open) {
+      e.preventDefault();
+      close();
+    }
+    return;
+  }
+  if (e.key !== "Tab" && typing(e)) return;
+  if (S.open && S.view === "item" && !S.viewer && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey && e.target.id === "p99-title" && panel.contains(e.target)) {
+    const ev = new CustomEvent("p99:step", { detail: e.key, cancelable: true });
+    dispatchEvent(ev);
+    if (ev.defaultPrevented) e.preventDefault();
+  }
+  if (e.key !== "Tab" || !S.open) return;
+  const list = Array.from(panel.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])")).filter((n) => n.offsetParent !== null);
+  if (!list.length) return;
+  const first = list[0], last = list[list.length - 1], at = root.activeElement;
+  if (e.shiftKey && at === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && at === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+function swipe(grip) {
+  let from = null, dy = 0, t0 = 0;
+  grip.addEventListener("pointerdown", (e) => {
+    if (!phone.matches || e.target.closest("button, a")) return;
+    from = e.clientY;
+    dy = 0;
+    t0 = performance.now();
+    grip.setPointerCapture(e.pointerId);
+    panel.classList.add("is-dragging");
+  });
+  grip.addEventListener("pointermove", (e) => {
+    if (from === null) return;
+    dy = Math.max(0, e.clientY - from);
+    panel.style.transform = "translateY(" + dy + "px)";
+  });
+  const end = () => {
+    if (from === null) return;
+    const fast = dy / Math.max(1, performance.now() - t0) > 0.6;
+    from = null;
+    panel.classList.remove("is-dragging");
+    panel.style.transform = "";
+    if (dy > 90 || (fast && dy > 30)) close();
+  };
+  grip.addEventListener("pointerup", end);
+  grip.addEventListener("pointercancel", end);
+}
+function gone() { return o.gone(); }
+function show() {
+  if (S.open) return;
+  S.open = true;
+  panel.hidden = false;
+  scrim.hidden = !small.matches && !mid.matches;
+  panel.inert = scrim.inert = false;
+  void panel.offsetWidth;
+  panel.classList.add("is-open");
+  scrim.classList.add("is-open");
+}
+function close(quiet) {
+  if (!S.open) return;
+  if (S.viewer) S.viewer();
+  S.open = false;
+  S.lanes = null;
+  pointed(null);
+  hang();
+  panel.classList.remove("is-open");
+  scrim.classList.remove("is-open");
+  const done = () => {
+    if (S.open) return;
+    panel.hidden = true;
+    scrim.hidden = true;
+    clear(scroller);
+    S.view = null;
+  };
+  if (S.ends) S.ends();
+  if (panel.getAnimations().length) {
+    const end = (e) => { if (e.target === panel && !panel.getAnimations().length) { S.ends(); done(); } };
+    panel.addEventListener("transitionend", end);
+    panel.addEventListener("transitioncancel", end);
+    S.ends = () => { S.ends = null; panel.removeEventListener("transitionend", end); panel.removeEventListener("transitioncancel", end); };
+  } else setTimeout(done, 300);
+  S.draft = null;
+  const back = o.from && o.from.isConnected && o.from;
+  if (back && panel.contains(root.activeElement)) back.focus();
+  panel.inert = scrim.inert = true;
+  if (!quiet && o.closed) o.closed();
+}
+function skeleton() {
+  const box = h("div", { class: "p99-skeleton", "aria-busy": "true" }, h("h2", { class: "p99-sr", id: "p99-title", text: say("loading") }));
+  for (let i = 0; i < 5; i++) box.append(h("div", { class: "p99-shimmer" }));
+  return box;
+}
+function peek(c) {
+  const box = h("article", { class: "p99-view p99-peek", "data-view": "peek", "data-status": stateOf(c), "data-kind": c.kind, "aria-busy": "true" },
+    h("header", { class: "p99-item-head" },
+      h("div", { class: "p99-item-top" }, back()),
+      where(c),
+      h("p", { class: "p99-labels" }, h("span", { class: "p99-key", text: c.key }), " ", kindPill(c.kind), " ", statusPill(c)),
+      h("h2", { id: "p99-title", tabindex: "-1", text: c.title })));
+  for (let i = 0; i < 3; i++) box.append(h("div", { class: "p99-shimmer" }));
+  return box;
+}
+function rowsSkeleton() {
+  const box = h("div", { class: "p99-skeleton p99-rows-wait" }, h("p", { class: "p99-sr", text: say("loading") }));
+  for (let i = 0; i < 4; i++) box.append(h("div", { class: "p99-shimmer" }));
+  return box;
+}
+function asking() {
+  if (S.ask) S.ask.abort();
+  return (S.ask = new AbortController());
+}
+function patience(seq, box, ask, retry) {
+  const slow = setTimeout(() => {
+    if (seq !== S.seq || !box.isConnected) return;
+    box.append(h("p", { class: "p99-slow", role: "status" }, h("span", { text: say("slow") }), " ", h("button", { type: "button", class: "p99-retry", text: say("retry"), onclick: retry })));
+  }, SLOW_MS);
+  const cap = setTimeout(() => ask.abort(), GIVE_UP_MS);
+  return () => {
+    clearTimeout(slow);
+    clearTimeout(cap);
+    if (S.ask === ask) S.ask = null;
+  };
+}
+function busyView(v) { return v === 429 || (typeof v === "number" && v >= 500); }
+function busyDelay(n) { return n < BUSY_S.length ? BUSY_S[n] : BUSY_EVERY_S; }
+function busy() {
+  let n = 0;
+  let left = busyDelay(0);
+  const line = h("p", { class: "p99-status-line p99-busy-line", "aria-hidden": "true" });
+  const heard = h("p", { class: "p99-sr p99-busy-heard", role: "status", "aria-live": "polite" });
+  const title = h("h2", { id: "p99-title", text: say("signing_in") });
+  const view = h("section", { class: "p99-view p99-busy", "data-view": "busy", "aria-busy": "true" }, title, line, heard);
+  const live = () => view.isConnected && S.open;
+  const word = () => (navigator.onLine ? say("busy", { n: left }) : say("offline"));
+  const draw = () => { line.textContent = word(); };
+  const tell = () => { heard.textContent = word(); };
+  const wake = () => {
+    if (document.visibilityState === "hidden") return;
+    document.removeEventListener("visibilitychange", wake);
+    if (live()) step();
+  };
+  const step = () => {
+    if (!live()) return;
+    if (document.visibilityState === "hidden") {
+      document.addEventListener("visibilitychange", wake);
+      return;
+    }
+    if (left > 0) {
+      draw();
+      left--;
+      setTimeout(step, 1000);
+      return;
+    }
+    attempt();
+  };
+  const attempt = () =>
+    fetchMe(AbortSignal.timeout(BUSY_GIVE_UP_MS)).then(() => live() && close(true), (e) => {
+      if (!live()) return;
+      if (e && e.status === 403) {
+        close(true);
+        gone();
+        return;
+      }
+      if (e && e.status && !busyView(e.status)) {
+        failure(e);
+        return;
+      }
+      n++;
+      left = busyDelay(n);
+      tell();
+      step();
+    });
+  mount(view, title);
+  tell();
+  step();
+}
+function fetchMe(signal) {
+  return call("GET", "/me", null, null, signal).then((m) => {
+    if (m) adopt(m);
+    return m;
+  });
+}
+function adopt(m) {
+  me = m;
+  if (S.tint) try { S.tint.replaceSync(theme(m && m.theme)); } catch (x) {}
+  if (panel) rehead();
+}
+function mount(view, focus) {
+  if (S.view !== "item") hang();
+  clear(scroller);
+  scroller.append(view);
+  scroller.scrollTop = 0;
+  if (focus) focusIn(focus);
+}
+function focusIn(focus) {
+  if (!/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(focus.tagName) && !focus.hasAttribute("tabindex")) focus.setAttribute("tabindex", "-1");
+  try { focus.focus({ preventScroll: true }); } catch (x) { focus.focus(); }
+}
+function failure(e, retry) {
+  const p = h("p", { class: "p99-error", role: "alert", id: "p99-title", text: loadProblem(e) });
+  mount(h("section", { class: "p99-view p99-failed" }, S.view === "item" ? back() : null, p, retry && e.status !== 404 ? h("button", { type: "button", class: "p99-retry", text: say("retry"), onclick: retry }) : null), p);
+}
+function statusLine() { return h("p", { class: "p99-status-line", role: "status", "aria-live": "polite" }); }
+function status(form, text, retry) {
+  const line = form && form.querySelector(".p99-status-line");
+  if (!line) return;
+  line.textContent = text || "";
+  if (retry) line.append(" ", h("button", { type: "button", class: "p99-retry", text: say("retry"), onclick: retry }));
+}
+function oops(at, text) {
+  if (!at) return;
+  const p = h("span", { class: "p99-oops", role: "alert", text });
+  at.append(p);
+  setTimeout(() => p.remove(), 5000);
+}
+function pill(cls, data, value, label) { return h("span", { class: cls, [data]: value, text: label }); }
+function choiceOf(s, r) {
+  const c = STAGES[s] || s || "";
+  return c === "done" ? "done:" + (r || "fixed") : c;
+}
+function statusWord(s, r) {
+  const [key, res] = choiceOf(s, r).split(":");
+  return say("status_" + (res || key));
+}
+function stateOf(x) { return choiceOf(x.stage || x.status, x.resolution); }
+function statusPill(x) {
+  const c = stateOf(x);
+  const res = c.split(":")[1];
+  const named = x.label && team() ? x.label + (res && res !== "fixed" ? " · " + say("status_" + res) : "") : null;
+  return verbed(pill("p99-status", "data-status", c.replace(":", "-"), named || statusWord(c)), x.label);
+}
+function verbed(e, label) {
+  const verb = LANE_VERBS[String(label || "").toLowerCase()];
+  if (verb) { e.dataset.verb = verb; e.dataset.lane = String(label).toLowerCase().replace(/\s+/g, "-"); }
+  return e;
+}
+const LANE_VERBS = Object.fromEntries(look.lanes.names.map((name, i) => [name.toLowerCase(), look.lanes.verbs[i]]));
+function kindPill(k) { return pill("p99-kind", "data-kind", k, say("kind_" + k)); }
+function landing(l) {
+  if (!l) return null;
+  const hosts = Array.isArray(l.hosts) ? l.hosts : [];
+  return [
+    hosts.length
+      ? h("ol", { class: "p99-landing" }, hosts.map((s) =>
+          h("li", { "data-landed": !!s.at }, h("span", { class: "p99-stage", text: hosts.length > 1 ? s.host : say("landed") }), s.at ? h("small", { text: s.version || when(s.at) }) : null)
+        ))
+      : null,
+    l.branch ? h("p", { class: "p99-branch", text: say("only_branch") }) : null
+  ];
+}
+function defaultList() {
+  if (team()) return { scope: "all", status: "open", kind: "", q: "" };
+  return { scope: "mine", status: "open", kind: "", q: "" };
+}
+function pickOf(raw) {
+  const p = raw && typeof raw === "object" ? raw : {};
+  return {
+    view: VIEWS.includes(p.view) ? p.view : "project",
+    source: SOURCES.includes(p.source) ? p.source : ""
+  };
+}
+function picked() {
+  if (!team()) return pickOf(null);
+  if (!S.pick) {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(PICK_KEY) || "null"); } catch (x) {}
+    S.pick = pickOf(raw);
+  }
+  return S.pick;
+}
+function keepPick(p) {
+  S.pick = pickOf(p);
+  try { localStorage.setItem(PICK_KEY, JSON.stringify(S.pick)); } catch (x) {}
+  return S.pick;
+}
+function role() { return me ? me.role || (me.manager ? "owner" : "editor") : ""; }
+function team() { return !!me; }
+function owner() { return role() === "owner"; }
+function edits() { return role() === "owner" || role() === "editor"; }
+function can(i) { return i && typeof i.editable === "boolean" ? i.editable : edits(); }
+function ownerSaid(p) { return !!p && (p.role ? p.role === "owner" : !!p.manager); }
+function carded(p) { return CARD_VIEWS.includes(p.view); }
+function bySource(p) { return (c) => !p.source || !!(c.changed_by && c.changed_by.agent) === (p.source === "agent"); }
+function pickBar() {
+  if (!team()) return null;
+  const p = picked();
+  const view = h("select", { name: "view" }, VIEWS.map((v) => h("option", { value: v, selected: p.view === v, text: say("view_" + v) })));
+  const sources = h("fieldset", { class: "p99-sources" }, h("legend", { text: say("source_label") }), SOURCES.map((v) =>
+    h("label", null, h("input", { type: "radio", name: "source", value: v, checked: p.source === v }), h("span", { text: say("source_" + (v || "all")) }))));
+  const bar = h("form", { class: "p99-pick", onsubmit: (e) => e.preventDefault() }, h("label", { class: "p99-view-pick" }, h("span", { text: say("view_label") }), dropdown(view)), sources);
+  const apply = () => {
+    const checked = bar.querySelector("input[name=source]:checked");
+    keepPick({ view: view.value, source: checked ? checked.value : "" });
+    list(S.list || defaultList());
+  };
+  bar.addEventListener("change", apply);
+  return bar;
+}
+function listQuery(f, cursor) {
+  const p = picked();
+  const scope = f.scope;
+  const lane = /^lane:/.test(f.status || "") ? f.status.slice(5) : "";
+  const q = new URLSearchParams({ scope, status: lane ? "any" : f.status || "open" });
+  if (lane) q.set("label", lane);
+  if (p.source) q.set("source", p.source);
+  if (f.kind) q.set("kind", f.kind);
+  if (f.q) q.set("q", f.q);
+  if (cursor) q.set("cursor", cursor);
+  return "/issues?" + q;
+}
+function pointed(key) {
+  globalThis.p99Card = key;
+  dispatchEvent(new Event("p99:card"));
+}
+function list(f) {
+  pointed(null);
+  if (o.shown) o.shown(null);
+  const seq = ++S.seq;
+  const ask = asking();
+  const shown = S.view === "list" && scroller.querySelector(".p99-view[data-view=list]");
+  S.view = "list";
+  S.list = f;
+  const view = shown || listView(f);
+  const results = view.querySelector(".p99-results");
+  const form = view.querySelector(".p99-filters");
+  const p = picked();
+  const cards = carded(p);
+  form.hidden = cards;
+  view.querySelector(".p99-tabs").hidden = carded(p);
+  for (const a of view.querySelectorAll(".p99-tabs a")) {
+    if (a.dataset.scope === f.scope) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+  results.replaceChildren(rowsSkeleton());
+  results.setAttribute("aria-busy", "true");
+  form.classList.add("is-busy");
+  if (!shown) mount(view, view.querySelector("#p99-title"));
+  const again = () => { list(S.list || f); form.elements.q.focus(); };
+  const done = patience(seq, results, ask, again);
+  const settle = (...kids) => {
+    done();
+    results.removeAttribute("aria-busy");
+    form.classList.remove("is-busy");
+    results.replaceChildren(...kids);
+  };
+  const page = (cursor, signal) => call("GET", cards ? "/cards/waiting" : listQuery(f, cursor), null, null, signal).then((res) => ({
+    rows: ((res && (cards ? res.cards : res.issues)) || []).filter(p.view === "needs" ? bySource(p) : () => true),
+    next: res && res.next_cursor
+  }));
+  page(null, ask.signal).then(({ rows, next }) => {
+    if (seq !== S.seq) return;
+    const items = h("ol", { class: "p99-items" });
+    const add = (more) => items.append(...more.map((x) => (cards ? cardRow(x) : row(x))));
+    add(rows);
+    const empty = cards ? say(p.view === "needs" ? "needs_empty" : "cards_empty") : f.q ? say("list_no_match", { q: f.q }) : say(f.kind || (f.status && f.status !== "open") || p.source ? "list_empty_filtered" : "list_empty");
+    settle(rows.length ? items : h("p", { class: "p99-empty", text: empty }));
+    more(results, add, page, next);
+  }).catch((e) => {
+    if (seq !== S.seq) return;
+    settle(h("div", { class: "p99-failed" },
+      h("p", { class: "p99-error", role: "alert", text: loadProblem(e) }),
+      h("button", { type: "button", class: "p99-retry", text: say("retry"), onclick: again })));
+  });
+}
+function listView(f) {
+  const title = h("h2", { id: "p99-title", text: say("list_title") });
+  const tabs = ["mine"].concat(team() ? ["all"] : []);
+  const nav = h("nav", { class: "p99-tabs", "aria-label": say("list_title") }, tabs.map((t) =>
+    h("a", { href: "#", "data-scope": t, text: say("tab_" + t), onclick: (e) => { e.preventDefault(); list(Object.assign({}, S.list || f, { scope: t })); } })
+  ));
+  return h("section", { class: "p99-view", "data-view": "list" }, title, pickBar(), nav, filters(f), h("div", { class: "p99-results" }));
+}
+function more(box, add, page, cursor) {
+  if (!cursor) return;
+  const b = h("button", { type: "button", class: "p99-more", text: say("more") });
+  b.addEventListener("click", () => {
+    b.disabled = true;
+    page(cursor).then(({ rows, next }) => {
+      b.remove();
+      add(rows);
+      more(box, add, page, next);
+    }).catch(() => { b.disabled = false; });
+  });
+  box.append(b);
+}
+function lanes() {
+  const at = (o.base || "") + "|" + (o.space || "");
+  if (S.lanes && S.lanesAt === at) return S.lanes;
+  S.lanesAt = at;
+  const got = call("GET", "/labels").then((r) => ((r && r.labels) || []).filter((l) => l && typeof l.name === "string"));
+  got.catch(() => { if (S.lanes === got) S.lanes = null; });
+  return (S.lanes = got);
+}
+function filters(f) {
+  const now = f.status || "open";
+  const status = h("select", { name: "status" },
+    [["open", say("filter_open")], ["closed", say("filter_closed")], ["any", say("filter_any")]].concat(team() ? [] : STATUSES.filter((s) => s !== "done").map((s) => [s, statusWord(s)]))
+      .map(([v, l]) => h("option", { value: v, selected: now === v, text: l })));
+  if (team()) lanes().then((list) => status.append(...list.map((l) => h("option", { value: "lane:" + l.name, selected: now === "lane:" + l.name, text: l.name }))), () => {});
+  const kind = h("select", { name: "kind" }, [["", say("filter_every_kind")]].concat(KINDS.map((k) => [k, say("kind_" + k)])).map(([v, l]) => h("option", { value: v, selected: f.kind === v, text: l })));
+  const q = h("input", { type: "search", name: "q", value: f.q || "", placeholder: say("filter_search_hint"), autocomplete: "off", maxlength: "400" });
+  let timer = 0;
+  const apply = () => {
+    clearTimeout(timer);
+    if (S.view !== "list" || !form.isConnected) return;
+    const next = Object.assign({}, S.list || f, { status: status.value, kind: kind.value, q: q.value.trim() });
+    const now = S.list || {};
+    const same = ["scope", "status", "kind", "q"].every((k) => (next[k] || "") === (now[k] || ""));
+    if (same && !form.parentNode.querySelector(".p99-failed")) return;
+    list(next);
+  };
+  status.addEventListener("change", apply);
+  kind.addEventListener("change", apply);
+  q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(apply, 260); });
+  const form = h("form", { class: "p99-filters", role: "search", onsubmit: (e) => { e.preventDefault(); apply(); } },
+    h("label", null, h("span", { text: say("filter_status") }), dropdown(status)),
+    h("label", null, h("span", { text: say("filter_kind") }), dropdown(kind, { mark: kindMark })),
+    h("label", { class: "p99-search" }, h("span", { text: say("filter_search") }), q, h("i", { class: "p99-spin", "aria-hidden": "true" })));
+  return form;
+}
+function row(r) {
+  const meta = r.page && r.page.path ? [h("span", { class: "p99-path", text: r.page.path })] : [];
+  if (team() && r.reporter && !ghost(r.reporter)) meta.push(...(meta.length ? [" ·\u00a0"] : []), h("span", { class: "p99-reporter" }, person(r.reporter, false, "")));
+  meta.push(dated(r.created_at, r.comments));
+  return h("li", { class: "p99-item", "data-status": stateOf(r), "data-kind": r.kind, "data-unread": !!r.unread },
+    h("a", { href: "#p99=" + r.key, onclick: (e) => { e.preventDefault(); item(r.key); } },
+      h("span", { class: "p99-key", text: r.key }),
+      statusPill(r),
+      h("b", { class: "p99-item-title", text: r.title }),
+      r.unread ? h("span", { class: "p99-unread", text: say("unread_mark") }) : null,
+      h("small", { class: "p99-meta" }, kindPill(r.kind), meta, dueChip(r))),
+    landing(r.landing));
+}
+
+function dated(at, comments) {
+  return h("span", { class: "p99-when" }, h("time", { text: when(at) }), comments > 0 ? [" ·\u00a0", h("span", { class: "p99-comments", text: say("comments", { count: comments }, comments) })] : null);
+}
+
+function cardRow(c) {
+  const meta = [h("span", { class: "p99-project", text: c.project || "" })];
+  if (c.changed_by && !ghost(c.changed_by)) meta.push(" ·\u00a0", h("span", { class: "p99-reporter" }, person(c.changed_by, false, "")));
+  meta.push(dated(c.changed_at || c.created_at, c.comments));
+  const go = { href: "#p99=" + c.key, onclick: (e) => { e.preventDefault(); item(c.key); } };
+  return h("li", { class: "p99-item p99-card-row", "data-lane": c.status, "data-kind": c.kind },
+    h("a", go,
+      h("span", { class: "p99-key", text: c.key }),
+      verbed(pill("p99-status", "data-lane", c.status, c.label || c.status), c.label),
+      h("b", { class: "p99-item-title", text: c.title }),
+      h("small", { class: "p99-meta" }, kindPill(c.kind), meta, dueChip(c))),
+    c.reason === "mention" || c.reason === "reply" ? h("p", { class: "p99-why-row" }, h("span", { text: say("why_" + c.reason) }), h("button", { type: "button", class: "p99-dismiss", text: say("dismiss"), onclick: (e) => dismiss(c.key, e.currentTarget.closest("li")) })) : null);
+}
+function dueChip(c) {
+  const s = dueShown(c.due, c.overdue, !stateOf(c).startsWith("done"), null, c.due_from);
+  return s ? dueTinted(h("span", { class: "p99-due-chip", "data-tone": s.tone || null, title: s.long, text: s.word }), s.tint) : null;
+}
+function slideOut(li, then) {
+  if (!li) return then();
+  const r = li.getBoundingClientRect();
+  li.style.overflow = "hidden";
+  li.animate([{ opacity: 1, transform: "none", height: r.height + "px" }, { opacity: 0, transform: "translateX(48px)", height: r.height + "px", offset: 0.6 }, { opacity: 0, transform: "translateX(48px)", height: "0px", marginBlock: "0px", paddingBlock: "0px" }], { duration: 420, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }).finished.then(then, then);
+}
+function dismiss(key, li) {
+  if (li) li.dataset.going = "";
+  return call("POST", "/cards/" + enc(key) + "/dismiss", "{}").then(() => {
+    slideOut(li, () => {
+      const list = li && li.parentNode;
+      if (li) li.remove();
+      if (list && !list.children.length) list.replaceWith(h("p", { class: "p99-empty", text: say("needs_empty") }));
+    });
+    if (me && me.counts && me.counts.replies > 0) me.counts.replies--;
+    later(key, true);
+  }, (e) => {
+    if (li) delete li.dataset.going;
+    oops(li, problem(e));
+  });
+}
+const FIVE = ["👍", "👎", "👀", "✅", "🎉"];
+const SMILEY = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20.6 11.2A8.6 8.6 0 1 1 12.8 3.4"/><path d="M8.5 14.5a4.2 4.2 0 0 0 7 0"/><path d="M9 9.6v.1M14.6 9.6v.1"/><path d="M19 2.6v5M16.5 5.1h5"/></svg>';
+function reactTip(r) {
+  const who = r.who || [];
+  if (!who.length) return say("reacted_n", { n: r.count, emoji: r.emoji });
+  const more = Math.max(0, r.count - who.length);
+  return more ? say("reacted_more", { who: who.join(", "), n: more, emoji: r.emoji }) : say("reacted", { who: joinNames(who), emoji: r.emoji });
+}
+function selfName() { return (me && (me.name || me.username)) || say("you"); }
+function reactBar(i, c) {
+  const box = h("div", { class: "p99-reacts", "data-comment": c.id });
+  drawReacts(box, i, c);
+  return box;
+}
+function drawReacts(box, i, c) {
+  const pills = (c.reactions || []).filter((r) => r.count > 0).map((r) => {
+    const tip = reactTip(r);
+    return h("button", { type: "button", class: "p99-react", "data-emoji": r.emoji, "aria-pressed": String(!!r.mine), title: tip, "aria-label": tip, onclick: () => toggleReact(box, i, c, r.emoji) }, h("span", { class: "p99-react-e", "aria-hidden": "true", text: r.emoji }), h("b", { text: String(r.count) }));
+  });
+  const add = me ? h("button", { type: "button", class: "p99-react-add", "aria-label": say("react"), title: say("react"), "aria-expanded": "false", onclick: () => five(box, add, i, c) }) : null;
+  if (add) add.innerHTML = SMILEY;
+  box.replaceChildren(...pills, add || "");
+  box.hidden = !pills.length && !add;
+}
+function five(box, add, i, c) {
+  const was = box.querySelector(".p99-five");
+  if (was) return shutFive(box);
+  const row = h("span", { class: "p99-five", role: "group", "aria-label": say("react") }, FIVE.map((emoji, n) => {
+    const r = (c.reactions || []).find((x) => x.emoji === emoji);
+    return h("button", { type: "button", "data-emoji": emoji, "aria-pressed": String(!!(r && r.mine)), style: "--n:" + n, text: emoji, onclick: () => { shutFive(box); toggleReact(box, i, c, emoji); } });
+  }));
+  add.setAttribute("aria-expanded", "true");
+  add.after(row);
+  const away = (e) => { if (!e.composedPath().includes(box)) shutFive(box); };
+  const esc = (e) => { if (e.key === "Escape") { e.stopPropagation(); shutFive(box); add.focus(); } };
+  row.addEventListener("keydown", esc);
+  setTimeout(() => document.addEventListener("pointerdown", away, true));
+  box.p99Away = away;
+  row.querySelector("button").focus({ preventScroll: true });
+}
+function shutFive(box) {
+  const row = box.querySelector(".p99-five");
+  if (box.p99Away) document.removeEventListener("pointerdown", box.p99Away, true);
+  box.p99Away = null;
+  const add = box.querySelector(".p99-react-add");
+  if (add) add.setAttribute("aria-expanded", "false");
+  if (!row) return;
+  row.dataset.out = "";
+  row.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.85)" }], { duration: 140, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }).finished.then(() => row.remove(), () => row.remove());
+}
+function toggleReact(box, i, c, emoji) {
+  const list = (c.reactions || []).map((r) => Object.assign({}, r, { who: (r.who || []).slice() }));
+  let r = list.find((x) => x.emoji === emoji);
+  if (!r) list.push(r = { emoji, count: 0, mine: false, who: [] });
+  const on = !r.mine;
+  const name = selfName();
+  r.mine = on;
+  r.count = Math.max(0, r.count + (on ? 1 : -1));
+  r.who = on ? r.who.concat(name) : r.who.filter((n) => n !== name);
+  const before = c.reactions;
+  c.reactions = list.filter((x) => x.count > 0).sort((a, b) => FIVE.indexOf(a.emoji) - FIVE.indexOf(b.emoji));
+  drawReacts(box, i, c);
+  const pill = box.querySelector('.p99-react[data-emoji="' + emoji + '"]');
+  if (pill && on) pill.animate([{ transform: "scale(.6)" }, { transform: "scale(1.12)", offset: 0.6 }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+  return call(on ? "PUT" : "DELETE", "/issues/" + enc(i.key) + "/comments/" + c.id + "/reactions/" + enc(emoji)).then((res) => {
+    if (!res || !Array.isArray(res.reactions)) return;
+    const names = new Map(c.reactions.map((x) => [x.emoji, x.who]));
+    c.reactions = res.reactions.map((x) => Object.assign({}, x, { who: names.get(x.emoji) || [] }));
+    drawReacts(box, i, c);
+  }, (e) => {
+    c.reactions = before;
+    drawReacts(box, i, c);
+    oops(box, problem(e));
+  });
+}
+function dueBox(i) {
+  const box = h("span", { class: "p99-due" });
+  const edit = can(i);
+  const send = (day) => {
+    if ((day || null) === (i.due || null)) return draw();
+    const was = [i.due, i.overdue, i.due_from];
+    i.due = day;
+    i.due_from = day ? new Date().toISOString().slice(0, 10) : null;
+    i.overdue = false;
+    draw();
+    patch(i, { due: day }).then((res) => {
+      if (res && res.key) Object.assign(i, { due: res.due ?? null, due_from: res.due_from ?? null, overdue: !!res.overdue });
+      draw();
+      later(i.key, true);
+    }, (e) => {
+      [i.due, i.overdue, i.due_from] = was;
+      draw();
+      oops(box, problem(e));
+    });
+  };
+  const draw = () => {
+    const s = dueShown(i.due, i.overdue, !stateOf(i).startsWith("done"), null, i.due_from);
+    const day = h("button", { type: "button", class: "p99-due-day", "data-tone": s && s.tone ? s.tone : null, "data-none": s ? null : "", disabled: edit ? null : "", title: edit ? say("due_set") : null, onclick: () => box.p99Open(true) }, s ? (s.tone ? [s.long, dueTinted(h("em", { text: s.word }), s.tint)] : s.long) : say(edit ? "due_set" : "due_none"));
+    const input = h("input", { type: "date", name: "due", class: "p99-due-in", value: i.due || "", hidden: true, "aria-label": say("due") });
+    const shut = () => { if (!input.hidden) { input.hidden = true; day.hidden = false; } };
+    input.addEventListener("change", () => { if (input.value) send(input.value); });
+    input.addEventListener("blur", () => setTimeout(() => { if (box.contains(input) && input.value === (i.due || "")) shut(); }, 0));
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); input.value = i.due || ""; shut(); day.focus(); }
+      else if (e.key === "Enter") { e.preventDefault(); if (input.value) send(input.value); }
+    });
+    const clear = edit && i.due ? h("button", { type: "button", class: "p99-due-clear", "aria-label": say("due_clear"), title: say("due_clear"), text: "×", onclick: () => send(null) }) : null;
+    box.p99Open = (tap) => {
+      if (!edit) return;
+      if (tap && input.showPicker) {
+        input.dataset.ghost = "";
+        input.hidden = false;
+        input.getBoundingClientRect();
+        try { input.showPicker(); return; } catch (x) {}
+      }
+      delete input.dataset.ghost;
+      day.hidden = true;
+      input.hidden = false;
+      input.focus({ preventScroll: true });
+      input.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      try { input.showPicker(); } catch (x) {}
+    };
+    box.replaceChildren(day, input, clear || "");
+  };
+  draw();
+  return box;
+}
+
+function item(key) {
+  const shown = S.view === "item" && !!scroller.querySelector(".p99-view[data-view=item]");
+  S.view = "item";
+  S.key = key;
+  pointed(String(key).toUpperCase());
+  const seq = ++S.seq;
+  const ask = asking();
+  const row = o.row && String(o.row.key).toUpperCase() === String(key).toUpperCase() ? o.row : null;
+  const pre = o.early ? o.early(key) : null;
+  o.row = null;
+  const box = row ? peek(row) : skeleton();
+  const late = shown && !row ? setTimeout(() => { if (seq === S.seq) mount(box); }, 250) : 0;
+  const slide = small.matches ? [] : panel.getAnimations().filter((a) => a.playState === "running");
+  let got = false, sliding = slide.length > 0;
+  const landed = Promise.all(slide.map((a) => a.finished.catch(() => {}))).then(() => { sliding = false; });
+  if (!shown || row) {
+    if (slide.length) landed.then(() => { if (seq === S.seq && !got) mount(box); });
+    else mount(box);
+  }
+  const done = patience(seq, box, ask, () => item(key));
+  const asked = () => call("GET", "/issues/" + enc(key), null, null, ask.signal);
+  return (pre ? pre.catch(asked) : asked()).then((t) => {
+    got = true;
+    return sliding ? frames(3).then(() => t) : t;
+  }).then((t) => {
+    const view = seq === S.seq && S.open && t && t.issue ? thread(t) : null;
+    const rest = view && sliding ? [...view.children] : [];
+    if (!rest.length) return [t, view, rest];
+    for (const e of rest) e.style.contentVisibility = "hidden";
+    view.style.visibility = "hidden";
+    return frames(1).then(() => {
+      if (seq === S.seq && S.open) mount(view);
+      return landed;
+    }).then(() => [t, view, rest]);
+  }).then(([t, view, rest]) => {
+    clearTimeout(late);
+    if (seq !== S.seq) return;
+    done();
+    if (!S.open) return;
+    if (!view) throw new Error();
+    if (row) view.classList.add("p99-filled");
+    const title = view.querySelector("#p99-title");
+    if (rest.length) {
+      view.style.visibility = "";
+      rest.shift().style.contentVisibility = "";
+      focusIn(title);
+    } else mount(view, title);
+    const unfold = () => {
+      const e = rest.shift();
+      if (!e) return;
+      if (e.matches("ol, ul")) {
+        const kids = [...e.children];
+        for (const k of kids) k.style.contentVisibility = "hidden";
+        rest.unshift(...kids);
+      }
+      e.style.contentVisibility = "";
+      requestAnimationFrame(unfold);
+    };
+    if (S.aim && num(S.aim.key) === num(t.issue.key)) {
+      for (const e of rest.splice(0)) e.style.contentVisibility = "";
+      aimed();
+    }
+    requestAnimationFrame(unfold);
+    follow();
+    pointed(t.issue.key);
+    if (o.shown) o.shown(t.issue.key);
+    o.refresh && o.refresh();
+  }).catch((e) => {
+    got = true;
+    clearTimeout(late);
+    if (seq !== S.seq) return;
+    done();
+    if (e && e.status === 404) e.message = say("no_card", { key: String(key).toUpperCase() });
+    failure(e, () => item(key));
+  });
+}
+function frames(n) {
+  return new Promise((done) => {
+    const next = () => (n-- > 0 ? requestAnimationFrame(next) : done());
+    next();
+  });
+}
+function num(k) { return String(k == null ? "" : k).replace(/^.*-/, ""); }
+function liveWord(s) { return say(s === "live" ? "live" : s === "off" ? "offline_live" : "connecting"); }
+function liveDot() { return team() ? h("span", { class: "p99-live", role: "status", "data-state": S.link, text: liveWord(S.link) }) : null; }
+function liveSet(s) {
+  S.link = s;
+  const d = scroller && scroller.querySelector('[data-view="item"] .p99-live');
+  if (!d || d.dataset.state === s) return;
+  d.dataset.state = s;
+  d.textContent = liveWord(s);
+}
+function follow() {
+  if (S.ws || !S.open || S.view !== "item" || !team()) return;
+  S.ws = listen({ event: heard, state: liveSet, back: () => later(S.key) });
+}
+function hang() {
+  const ws = S.ws;
+  S.ws = null;
+  clearTimeout(S.soon);
+  if (ws) ws.close();
+  S.link = "connecting";
+}
+function heard(ev) {
+  if (!ev || S.view !== "item" || !ev.key || num(ev.key) !== num(S.key) || ev.type === "order") return;
+  later(S.key);
+}
+function later(key, own) {
+  if (own) S.own = true;
+  clearTimeout(S.soon);
+  S.soon = setTimeout(() => live(key), 250);
+}
+function live(key) {
+  const own = S.own;
+  S.own = false;
+  const living = (S.living = { key, stop: new AbortController() });
+  return call("GET", "/issues/" + enc(key), null, null, living.stop.signal).then((t) => {
+    const old = scroller.querySelector('[data-view="item"]');
+    if (!t || !t.issue || S.view !== "item" || num(S.key) !== num(key) || !old) return;
+    const fresh = thread(t);
+    const was = old.querySelector(".p99-thread");
+    const now = fresh.querySelector(".p99-thread");
+    if (!was || !now) return;
+    const view = scroller.getBoundingClientRect();
+    const lasting = Array.from(was.children).concat(Array.from(old.children).filter((e) => e.tagName === "FORM" || e.tagName === "SECTION"));
+    const typing = lasting.find((e) => e.tagName === "FORM" && e.contains(root.activeElement));
+    const anchor = typing || lasting.map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.bottom > view.top).sort((a, b) => a[1].top - b[1].top).map(([e]) => e)[0] || null;
+    const before = anchor ? anchor.getBoundingClientRect().top : 0;
+    const ahead = (list, end) => list.filter((e) => e !== end && end.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_PRECEDING);
+    const gone = ahead(Array.from(old.children), was);
+    const held = gone.find((e) => e.contains(root.activeElement)) || null;
+    gone.forEach((e) => { if (e !== held) e.remove(); });
+    ahead(Array.from(fresh.children), now).forEach((e) => { if (!held || e.className !== held.className) was.before(e); });
+    const arrived = merge(was, now);
+    const fhead = held && held.classList.contains("p99-item-head") && fresh.querySelector(":scope > .p99-item-head");
+    const kin = (e) => e.tagName + "." + e.className + "#" + e.id;
+    if (fhead) Array.from(held.children).forEach((e) => {
+      const to = Array.from(fhead.children).find((x) => kin(x) === kin(e));
+      if (!to) return;
+      if (!e.contains(root.activeElement)) e.replaceWith(to);
+      else if (e.id === "p99-title" && !e.querySelector(".p99-title-field")) e.textContent = to.textContent;
+    });
+    for (const cls of ["p99-manage", "p99-links", "p99-edit"]) {
+      const a = old.querySelector(`:scope > .${cls}`);
+      const b = fresh.querySelector(`:scope > .${cls}`);
+      if (a && b && !a.contains(root.activeElement) && !Object.keys(changed(a)).length && !a.p99Busy && a.dataset.save !== "busy") a.replaceWith(b);
+    }
+    old.dataset.status = fresh.dataset.status;
+    old.dataset.kind = fresh.dataset.kind;
+    const shifted = anchor && anchor.isConnected ? anchor.getBoundingClientRect().top - before : 0;
+    if (Math.abs(shifted) > 0.5) scroller.scrollTop += shifted;
+    const below = arrived.filter((e) => e.getBoundingClientRect().top >= view.bottom - 1);
+    const above = arrived.filter((e) => e.getBoundingClientRect().bottom <= view.top + 1);
+    if (own) return;
+    if (below.length) tidings("below", below[0]);
+    else if (above.length || (!arrived.length && Math.abs(shifted) > 0.5)) tidings("above", above[0] || old.querySelector(".p99-item-head"));
+  }, () => null).finally(() => { if (S.living === living) S.living = null; });
+}
+function merge(was, now) {
+  const keep = new Map(Array.from(was.children).map((li) => [li.dataset.entry, li]));
+  const arrived = [];
+  Array.from(now.children).forEach((li, at) => {
+    const mine = keep.get(li.dataset.entry);
+    keep.delete(li.dataset.entry);
+    let node = li;
+    if (mine && mine.dataset.sum === li.dataset.sum) node = mine;
+    else if (mine) mine.remove();
+    else {
+      li.classList.add("p99-arrive");
+      arrived.push(li);
+    }
+    const here = was.children[at];
+    if (here !== node) was.insertBefore(node, here || null);
+  });
+  keep.forEach((li) => li.remove());
+  return arrived;
+}
+function tidings(where, to) {
+  if (S.news) S.news.remove();
+  const pill = h("button", { type: "button", class: "p99-news", "data-where": where, text: say(where === "above" ? "new_above" : "new_below") });
+  S.news = pill;
+  const done = () => {
+    scroller.removeEventListener("scroll", seen);
+    if (S.news === pill) S.news = null;
+    pill.remove();
+  };
+  const seen = () => {
+    if (!to || !to.isConnected) return done();
+    const v = scroller.getBoundingClientRect();
+    const r = to.getBoundingClientRect();
+    if (r.top < v.bottom && r.bottom > v.top) done();
+  };
+  pill.addEventListener("click", () => {
+    if (to && to.isConnected) to.scrollIntoView({ block: where === "above" ? "start" : "end", behavior: "smooth" });
+    done();
+  });
+  scroller.addEventListener("scroll", seen, { passive: true });
+  panel.append(pill);
+}
+const LINK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-45 12 12)" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="1.6" y="8.2" width="12.6" height="7.6" rx="3.8"/><rect x="9.8" y="8.2" width="12.6" height="7.6" rx="3.8"/></g></svg>';
+function copyLink(url) {
+  const btn = h("button", { type: "button", class: "p99-copy", "aria-label": say("copy_link"), title: say("copy_link") });
+  btn.innerHTML = LINK_ICON;
+  btn.append(h("span", { class: "p99-copy-said", "aria-hidden": "true", text: say("copied") }));
+  let timer = 0;
+  btn.addEventListener("click", () => {
+    const by = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(url) : Promise.reject(new Error());
+    by.then(() => {
+      btn.setAttribute("data-copied", "");
+      btn.setAttribute("aria-label", say("copied"));
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        btn.removeAttribute("data-copied");
+        btn.setAttribute("aria-label", say("copy_link"));
+      }, 1600);
+    }, () => {
+      const field = h("input", { class: "p99-copy-url", readonly: true, value: url, "aria-label": say("copy_link") });
+      btn.replaceWith(field);
+      field.focus();
+      field.select();
+    });
+  });
+  return btn;
+}
+function back() {
+  return h("a", { class: "p99-back", href: "#", text: say("back"), onclick: (e) => {
+    e.preventDefault();
+    list(S.list || defaultList());
+  } });
+}
+function ago(at) {
+  const then = new Date(at).getTime();
+  if (Number.isNaN(then)) return "";
+  const s = Math.max(0, (Date.now() - then) / 1000);
+  if (s < 60) return "just now";
+  return (s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : Math.floor(s / 86400) + "d") + " ago";
+}
+function faceOf(author) {
+  const p = author || {};
+  return disc(p.avatar ? p : Object.assign({}, p, { avatar: null }), 48, "p99-disc-i");
+}
+function ownerName(a) {
+  const e = h("span", { text: (a && (a.name || a.username)) || handle(a) });
+  if (a && a.username && !a.name) avatarModule().then((m) => { e.textContent = m.fullName(a.username); }, () => {});
+  return e;
+}
+const WORKING_MS = 30 * 60 * 1000;
+function handlingNow(t) {
+  const evs = (t && t.events) || [];
+  const last = evs[evs.length - 1];
+  if (!last || (last.kind !== "ask" && last.kind !== "handling")) return null;
+  const at = stamp(last.at);
+  if (((t.comments || []).some((c) => stamp(c.created_at) > at))) return null;
+  if (last.kind === "handling" && Date.now() - at >= WORKING_MS) return null;
+  const by = actorOf(last);
+  if (!by) return null;
+  return { by, agent: last.agent !== false, via: last.via, state: last.kind === "ask" ? "waiting" : "working", text: last.kind === "ask" ? say("waiting_on", { who: by.username }) : say("working_on_it") };
+}
+function fields(i, w, t) {
+  const now = handlingNow(t);
+  const born = new Date(i.created_at);
+  const day = Number.isNaN(born.getTime()) ? "" : born.toLocaleDateString("en-US", { month: "short", day: "numeric", year: born.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+  const part = (name, value, extra) => h("div", {}, h("dt", { text: name }), h("dd", extra || {}, value));
+  return h("dl", { class: "p99-fields" },
+    can(i) ? part(w.assignee, assigneeTop(i), { class: "p99-field-owner" }) : part(w.assignee, i.assignee ? [faceOf(i.assignee), ownerName(i.assignee)] : w.no_one, i.assignee ? {} : { "data-none": true }),
+    part(w.status, i.label || "", { class: "p99-field-status", "data-lane": i.status }),
+    part(w.due || say("due"), dueBox(i), { class: "p99-field-due" }),
+    part(w.created, day),
+    part(w.updated, ago(i.updated_at)),
+    now ? part(say("agent_now"), [disc(now.by, 16), h("b", null, person(now.by, now.agent, now.via)), h("span", { class: "p99-pill p99-handling", "data-tone": "handling", "data-handling": now.state, text: now.text })], { class: "p99-field-handling" }) : null);
+}
+function thread(t) {
+  const i = t.issue;
+  const manager = team();
+  const mine = !!(me && i.reporter && i.reporter.email && me.email && i.reporter.email.toLowerCase() === me.email.toLowerCase());
+  const files = t.attachments || [];
+  const byId = new Map(files.map((a) => [a.id, a]));
+  const meta = o.fields ? null : [...sayWho("filed_by", { when: when(i.created_at) }, i.reporter), "\u00a0· ", say("updated", { when: when(i.updated_at) })];
+  if (meta && i.assignee && !ghost(i.assignee)) meta.push("\u00a0· ", h("span", { class: "p99-person" }, disc(i.assignee, 16), say("assigned_to", { who: handle(i.assignee) })));
+  if (meta && i.duplicate_of) meta.push("\u00a0· ", h("a", { href: "#p99=" + enc(i.duplicate_of), text: say("duplicate_of", { n: i.duplicate_of }), onclick: (e) => { e.preventDefault(); item(i.duplicate_of); } }));
+  const page = i.page || {};
+  const dest = pageUrl(page.path, i.host);
+  const pageLink = dest ? h("p", { class: "p99-page" }, h("a", { href: dest.origin + dest.pathname + "#p99=" + enc(i.key), target: "_blank", rel: "noopener noreferrer", text: page.title || dest.pathname })) : null;
+  const shots = files.filter((a) => !a.comment_id && a.role !== "file");
+  const loose = files.filter((a) => !a.comment_id && a.role === "file");
+  const sheet = !!o.fields;
+  const edit = sheet && can(i);
+  const card = h("article", { class: "p99-view", "data-view": "item", "data-status": stateOf(i), "data-kind": i.kind, "data-order": order() },
+    h("header", { class: "p99-item-head" },
+      h("div", { class: "p99-item-top" }, back(), liveDot()),
+      where(i),
+      sheet
+        ? h("p", { class: "p99-labels" }, h("span", { class: "p99-key", text: i.key }), t.url || o.link ? copyLink(t.url || o.link(i.key)) : null, edit ? kindPick(i) : kindPill(i.kind), statusPill(i), edit ? markSeats(i) : markBadge(i.mark), markBy(t), edit || owner() ? moreButton() : null)
+        : h("p", { class: "p99-labels" }, h("span", { class: "p99-key", text: i.key }), t.url || o.link ? copyLink(t.url || o.link(i.key)) : null, " ", kindPill(i.kind), " ", statusPill(i), markBadge(i.mark), markBy(t)),
+      edit && i.markable ? whyForm(i) : null,
+      edit && !i.markable ? markFirst(i) : null,
+      sheet ? titleLine(i, edit) : h("h2", { id: "p99-title", text: i.title }),
+      sheet ? moreMenu(i, t, edit) : null,
+      sheet ? fields(i, o.fields, t) : null,
+      sheet ? foldStrip(i) : null,
+      sheet ? null : meta ? h("p", { class: "p99-meta" }, meta) : null,
+      sheet ? null : h("p", { class: "p99-due-line" }, h("span", { text: say("due") }), dueBox(i)),
+      sheet ? null : pageLink),
+    sheet && meta ? h("p", { class: "p99-meta" }, meta) : null,
+    sheet ? pageLink : null,
+    sheet ? linkItems(t) : null,
+    landing(i.landing),
+    i.commits && i.commits.length ? h("ul", { class: "p99-commits" }, i.commits.map((c) => h("li", { "data-fixes": c.rel === "fixes" }, h("code", { text: String(c.sha || "").slice(0, 7) }), " ", c.subject || ""))) : null,
+    manager && i.github && i.github.length ? h("ul", { class: "p99-commits" }, i.github.filter((g) => /^https:\/\//.test(g.url || "")).map((g) => h("li", { "data-fixes": g.rel !== "refs" }, h("a", { href: g.url, target: "_blank", rel: "noopener noreferrer", text: say(g.kind === "pull" ? "github_pull" : "github_issue", { n: g.number }) })))) : null,
+    sheet ? detailsHead(i, edit) : null,
+    o.fields && !i.body ? h("p", { class: "p99-empty-body", text: o.fields.no_details }) : null,
+    h("div", { class: "p99-body", hidden: !i.body, onclick: zoom }, markdown(i.body || "", document, byId)),
+    shots.length ? h("div", { class: "p99-shots" }, shots.map((a) =>
+      h("figure", { class: "p99-shot", "data-role": a.role }, lensable(a, thumb(a)), h("figcaption", { text: say("shot_" + a.role, { n: (a.mark || 0) + 1 }) }))
+    )) : null,
+    loose.length ? fileList(loose) : null,
+    edit ? attachBox(i) : null,
+    h("h3", { class: "p99-discussion" }, h("span", { text: o.fields ? o.fields.discussion : say("discussion") }), sheet ? h("small", { class: "p99-count", text: " · " + say("comments", { count: (t.comments || []).length }, (t.comments || []).length) }) : null, orderPick()),
+    h("ol", { class: "p99-thread" }, entries(t, byId, mine)),
+    commentForm(i, can(i)));
+  if (sheet) {
+    folds();
+    card.p99Fold = () => folded(card);
+    return card;
+  }
+  card.append(...[].concat(can(i) ? [manageForm(i), linkBox(i, t), editForm(i)] : [], owner() ? [deleteBox(i)] : []));
+  return card;
+}
+const PENCIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function pencil(cls, label, onclick) {
+  const b = h("button", { type: "button", class: "p99-pencil " + cls, "aria-label": label, title: label, onclick });
+  b.innerHTML = PENCIL;
+  return b;
+}
+function wordsOf(body) { return (String(body || "").match(/\S+/g) || []).length; }
+function kindPick(i) {
+  const sel = h("select", { class: "p99-kind-select", "data-kind": i.kind, "aria-label": say("filter_kind") }, options(KINDS, (k) => say("kind_" + k), i.kind));
+  sel.addEventListener("change", () => {
+    const kind = sel.value;
+    sel.dataset.kind = kind;
+    patch(i, { kind }).then((res) => {
+      if (o.refresh) o.refresh();
+      tell(say("saved", { key: (res && res.key) || i.key }));
+      item((res && res.key) || i.key);
+    }, (e) => {
+      sel.value = sel.dataset.kind = i.kind;
+      tell(problem(e), true);
+    });
+  });
+  return dropdown(sel, { mark: kindMark, cls: "p99-kind p99-kind-pick", plain: true, paint: (btn, opt) => { btn.dataset.kind = opt ? opt.value : ""; } });
+}
+function kindMark(v) {
+  const at = KINDS.indexOf(v);
+  return at < 0 ? null : { colour: "light-dark(" + look.kinds[at] + "," + look.kindsDark[at] + ")", letter: v.charAt(0).toUpperCase() };
+}
+function markNow(i) { return i.mark === "check" || i.mark === "cross" ? i.mark : ""; }
+function patch(i, data) { return retrying(() => call("PATCH", "/issues/" + enc(i.key), JSON.stringify(data))); }
+function markWait(i) { return S.markWait && S.markWait.key === i.key ? S.markWait.v : null; }
+function markSeats(i) {
+  const now = markNow(i);
+  const shown = markWait(i) || now;
+  const shut = !i.markable;
+  return h("span", { class: "p99-marks", role: "group", "aria-label": say("mark_label") }, MARKS.map((v) => h("button", {
+    type: "button",
+    "data-mark": v || "none",
+    "aria-pressed": String(shown === v),
+    "aria-disabled": shut && v ? "true" : null,
+    "aria-label": say("mark_" + (v || "none")),
+    title: shut && v ? say("mark_" + v) + ": " + say("mark_first") : say("mark_" + (v || "none")),
+    onclick: (e) => {
+      const view = e.currentTarget.closest("[data-view=item]");
+      if (shut) {
+        const first = view && view.querySelector(".p99-mark-first");
+        if (!v || !first) return;
+        first.hidden = false;
+        first.dataset.mark = v;
+        const go = first.querySelector("button");
+        if (go) go.focus();
+        return;
+      }
+      const seats = e.currentTarget.parentNode;
+      const why = view.querySelector(".p99-why");
+      pressSeat(seats, v);
+      S.markWait = v === "cross" && v !== now ? { key: i.key, v } : null;
+      if (why) {
+        why.hidden = !S.markWait;
+        why.dataset.mark = S.markWait ? v : "";
+      }
+      if (v === now) return;
+      if (v !== "cross") return markTo(i, v || null, "");
+      if (why) why.elements.why.focus();
+    },
+  }, h("i", { "aria-hidden": "true" }))));
+}
+function markFirst(i) {
+  const box = h("p", { class: "p99-mark-first", hidden: true, role: "status" });
+  const go = h("button", { type: "button", text: say("mark_to_done") });
+  go.addEventListener("click", () => {
+    const mark = box.dataset.mark || "";
+    go.disabled = true;
+    lanes()
+      .then((list) => {
+        const done = list.filter((l) => l.closes).pop() || list[list.length - 1];
+        if (!done) throw new Error(say("mark_first"));
+        return call("POST", "/move", JSON.stringify({ key: i.key, from: i.label, to: done.name }));
+      })
+      .then(() => {
+        S.markWait = mark === "cross" ? { key: i.key, v: mark } : null;
+        if (mark === "check") return markTo(i, "check", "");
+        return landed(i, "p99-marks");
+      })
+      .then(() => { go.disabled = false; }, (e) => { go.disabled = false; tell(problem(e), true); });
+  });
+  box.append(h("span", { text: say("mark_first") }), " ", go);
+  return box;
+}
+function pressSeat(seats, v) {
+  for (const b of seats.children) b.setAttribute("aria-pressed", String(b.dataset.mark === (v || "none")));
+}
+function markTo(i, mark, note) {
+  const data = note ? { mark, note } : { mark };
+  return patch(i, data).then(() => {
+    S.markWait = null;
+    return landed(i, "p99-marks");
+  }, (e) => tell(problem(e), true));
+}
+function whyForm(i) {
+  const wait = markWait(i);
+  const form = h("form", { class: "p99-why", hidden: !wait, "data-mark": wait || "", novalidate: true },
+    h("input", { type: "text", name: "why", maxlength: 2000, placeholder: say("mark_why"), "aria-label": say("mark_why_label") }),
+    h("button", { type: "submit", text: say("mark_cross_go") }));
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const why = form.elements.why.value.trim();
+    if (!why) return form.elements.why.focus();
+    markTo(i, form.dataset.mark, why);
+  });
+  form.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    form.hidden = true;
+    S.markWait = null;
+    const seats = form.parentNode && form.parentNode.querySelector(".p99-marks");
+    if (seats) pressSeat(seats, markNow(i));
+  });
+  return form;
+}
+function titleLine(i, edit) {
+  const t = h("h2", { id: "p99-title" }, i.title);
+  if (!edit) return t;
+  t.append(pencil("p99-title-edit", say("new_title_label"), () => {
+    const field = h("textarea", { class: "p99-title-field", name: "title", rows: "1", maxlength: "400", "aria-label": say("new_title_label") });
+    field.value = i.title;
+    let done = false;
+    const stop = (save) => {
+      if (done) return;
+      done = true;
+      const title = field.value.replace(/\s+/g, " ").trim();
+      if (!save || !title || title === i.title) return t.replaceChildren(i.title, t.p99Pen);
+      t.replaceChildren(title, t.p99Pen);
+      patch(i, { title }).then((res) => {
+        if (res && res.key) Object.assign(i, res);
+        i.title = title;
+        if (o.refresh) o.refresh();
+        later(i.key, true);
+      }, (e) => {
+        t.replaceChildren(i.title, t.p99Pen);
+        tell(problem(e), true);
+      });
+    };
+    field.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); stop(true); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); stop(false); }
+    });
+    field.addEventListener("blur", () => stop(true));
+    t.replaceChildren(field);
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+  }));
+  t.p99Pen = t.lastChild;
+  return t;
+}
+function detailsHead(i, edit) {
+  const n = wordsOf(i.body);
+  return h("h3", { class: "p99-details" }, h("span", { text: o.fields.details }), n ? h("small", { class: "p99-count", text: " · " + say("words", { count: n }, n) }) : null, edit ? pencil("p99-details-edit", say("new_body_label"), (e) => editDetails(i, e.currentTarget.closest("[data-view=item]"))) : null);
+}
+const BODY_EDIT_BELOW = 96;
+function editDetails(i, view) {
+  const body = view && view.querySelector(":scope > .p99-body");
+  if (!body || view.querySelector(".p99-body-edit")) return;
+  const field = h("textarea", { name: "body", maxlength: "40000", "aria-label": say("new_body_label") });
+  field.value = i.body || "";
+  const form = h("form", { class: "p99-body-edit", novalidate: true }, field,
+    h("p", { class: "p99-body-edit-do" }, h("button", { type: "button", class: "p99-body-edit-no", text: say("cancel"), onclick: () => shut() }), h("button", { type: "submit", text: say("save_details") })),
+    statusLine());
+  const empty = view.querySelector(":scope > .p99-empty-body");
+  const shut = () => { form.remove(); body.hidden = !i.body; if (empty) empty.hidden = !!i.body; };
+  form.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(); }
+  });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const next = field.value.trim();
+    if (next === (i.body || "").trim()) return shut();
+    status(form, say("sending"));
+    patch(i, { body: next }).then(() => {
+      i.body = next;
+      if (o.refresh) o.refresh();
+      later(i.key, true);
+    }, (e) => status(form, problem(e)));
+  });
+  body.hidden = true;
+  if (empty) empty.hidden = true;
+  body.after(form);
+  const head = view.querySelector(":scope > .p99-item-head");
+  const most = Math.max((scroller ? scroller.clientHeight : 0) - (head ? head.offsetHeight : 0) - BODY_EDIT_BELOW, 0);
+  const grow = () => {
+    field.style.height = "auto";
+    field.style.height = Math.min(field.scrollHeight + 2, most) + "px";
+  };
+  field.addEventListener("input", grow);
+  grow();
+  field.focus();
+}
+function attachBox(i) {
+  const input = h("input", { type: "file", multiple: true, "aria-label": say("attach_file") });
+  const box = h("div", { class: "p99-details-attach" }, h("label", { class: "p99-attach" }, input, h("span", { text: say("attach_file") })), statusLine());
+  input.addEventListener("change", () => {
+    const items = Array.from(input.files || []).map((f) => ({ uid: uid(), role: "file", name: f.name || "file", blob: f }));
+    input.value = "";
+    if (!items.length) return;
+    uploadAll(i.key, items, box).then((failed) => {
+      status(box, failed.length ? refused(failed).trim() || say("upload_failed", { name: failed[0].name }) : "");
+      if (o.refresh) o.refresh();
+      later(i.key, true);
+    });
+  });
+  return box;
+}
+const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18" cy="12" r="1.8" fill="currentColor"/></svg>';
+function moreButton() {
+  const b = h("button", { type: "button", class: "p99-more", "aria-label": say("more_tools"), title: say("more_tools"), "aria-expanded": "false", onclick: (e) => {
+    const view = e.currentTarget.closest("[data-view=item]");
+    const menu = view && view.querySelector(".p99-menu");
+    if (!menu) return;
+    menu.hidden = !menu.hidden;
+    e.currentTarget.setAttribute("aria-expanded", String(!menu.hidden));
+  } });
+  b.innerHTML = DOTS;
+  return b;
+}
+function moreMenu(i, t, edit) {
+  const parts = [].concat(edit ? [dupForm(i), linkBox(i, t, true)] : [], owner() ? [deleteBox(i)] : []);
+  if (!parts.length) return null;
+  const menu = h("div", { class: "p99-menu", hidden: true }, parts);
+  menu.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    menu.hidden = true;
+  });
+  return menu;
+}
+function dupForm(i) {
+  const pick = duplicatePick(i);
+  const form = h("form", { class: "p99-dup", novalidate: true }, pick, statusLine());
+  form.addEventListener("submit", (e) => e.preventDefault());
+  pick.addEventListener("change", () => {
+    const into = (form.querySelector("input[name=duplicate_of]") || {}).value || "";
+    if (into === (i.duplicate_of || "")) return;
+    status(form, say("sending"));
+    const go = into ? call("POST", "/merge", JSON.stringify({ into, items: [i.key] })) : patch(i, { duplicate_of: null });
+    go.then(() => landed(i, "p99-dup"), (e) => status(form, problem(e)));
+  });
+  return form;
+}
+function foldStrip(i) {
+  const first = excerpt(i.body).slice(0, 120) || o.fields.no_details;
+  return h("button", { type: "button", class: "p99-fold", hidden: true, onclick: () => leap() },
+    h("b", { text: o.fields.details }), h("span", { text: first }), h("kbd", { text: "t" }));
+}
+function folded(card) {
+  const head = card.querySelector(".p99-item-head");
+  const talk = card.querySelector(".p99-discussion");
+  const strip = card.querySelector(".p99-fold");
+  if (!head || !talk || !strip) return;
+  const under = talk.getBoundingClientRect().top <= head.getBoundingClientRect().bottom + FOLD_HIGH + 8;
+  if (strip.hidden === !under) return;
+  strip.hidden = !under;
+  card.toggleAttribute("data-folded", under);
+}
+function folds() {
+  if (!scroller || scroller.p99Folds) return;
+  scroller.p99Folds = true;
+  scroller.addEventListener("scroll", () => {
+    const card = scroller.querySelector("[data-view=item]");
+    if (card && card.p99Fold) card.p99Fold();
+  }, { passive: true });
+}
+const FOLD_HIGH = 40;
+export function leap() {
+  const card = scroller && scroller.querySelector("[data-view=item]");
+  const head = card && card.querySelector(".p99-item-head");
+  const to = card && card.querySelector(card.hasAttribute("data-folded") ? ".p99-details" : ".p99-discussion");
+  if (!to || !head) return;
+  const last = head.querySelector(":scope > .p99-fields") || head.querySelector("#p99-title");
+  const at = scroller.getBoundingClientRect().top;
+  const lid = last.getBoundingClientRect().bottom - at + parseFloat(getComputedStyle(head).paddingBottom) + (to.matches(".p99-details") ? 6 : FOLD_HIGH + 4);
+  const top = scroller.scrollTop + to.getBoundingClientRect().top - at - lid;
+  scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+}
+function pdfChip(a) {
+  if (a.type !== "application/pdf") return null;
+  return h("span", { class: "p99-chip", "data-pages": a.pages || null, text: a.pages ? say("pdf_pages", { count: a.pages }, a.pages) : say("pdf") });
+}
+function fileList(list) {
+  return h("ul", { class: "p99-files" }, list.map((a) => h("li", null,
+    media(a),
+    pdfChip(a),
+    h("a", { href: "#", onclick: download(a), text: a.name || "file" }), " ", h("small", { text: size(a.bytes || 0) }),
+    a.view ? h("button", { type: "button", class: "p99-look", onclick: seal(a), text: say("view") }) : null)));
+}
+function pageUrl(path, host) {
+  if (typeof path !== "string" || !/^\/(?![\/\\])/.test(path) || /[\\\s\u0000-\u001f\u007f]/.test(path)) return null;
+  try {
+    const on = o.space === "*" ? host : o.space;
+    if (!on) return null;
+    const site = "https://" + on;
+    const u = new URL(path, site);
+    return u.origin === site ? u : null;
+  } catch (x) { return null; }
+}
+function pillOf(ev) {
+  const obj = ev.detail && typeof ev.detail === "object" ? ev.detail : {};
+  const label = (k, v) => (v ? say(k + "_" + v) : "");
+  const two = (tone, from, to) => ({ tone, text: from && to ? from + " → " + to : to || from });
+  if (ev.kind === "label") return two("lane", obj.from || "", obj.to || "");
+  if (ev.kind === "status") return two("status", obj.from ? statusWord(obj.from, obj.from_resolution) : "", obj.to ? statusWord(obj.to, obj.resolution) : "");
+  if (ev.kind === "assignee") return { tone: "assign", text: obj.to ? "→ " + handle(obj.to) : say("pill_unassigned") };
+  if (ev.kind === "mark") return { tone: "plain", text: say(obj.to === "check" || obj.to === "cross" ? "pill_mark_" + obj.to : "pill_mark_clear") };
+  if (ev.kind === "kind") return two("plain", label("kind", obj.from), label("kind", obj.to));
+  if (ev.kind === "due") return { tone: "plain", text: obj.to ? say("pill_due", { to: obj.to }) : say("pill_due_clear") };
+  if (ev.kind === "labels") return { tone: "plain", text: (obj.added || []).map((n) => "+" + n).concat((obj.removed || []).map((n) => "−" + n)).join(" ") };
+  if (ev.kind === "mail") return { tone: "plain", text: say(obj.ok === false ? "pill_mail_failed" : "pill_mail", { to: obj.to || "" }) };
+  if (ev.kind === "link") return { tone: "plain", text: say("pill_link", { ref: appLabel(obj.ref) || obj.ref || "" }) };
+  if (ev.kind === "landed") return { tone: "plain", text: say("pill_landed", { host: obj.host || obj.env || obj.to || "" }) };
+  if (ev.kind === "merge") return { tone: "plain", text: obj.into ? say("duplicate_of", { n: obj.into }) : say("pill_merge", { item: obj.item || "" }) };
+  if (("pill_" + ev.kind) in WORDS) return { tone: "plain", text: say("pill_" + ev.kind) };
+  return null;
+}
+const RUN_MS = 120000;
+function entries(t, byId, mine) {
+  const out = [];
+  const said = new Map((t.comments || []).map((c) => [c.id, c]));
+  (t.comments || []).forEach((c) => out.push({ at: stamp(c.created_at), c }));
+  (t.events || []).forEach((ev) => { const pill = ev.kind === "comment" ? null : pillOf(ev); if (pill) out.push({ at: stamp(ev.at), ev, pill }); });
+  out.sort((a, b) => a.at - b.at);
+  const runs = [];
+  for (const x of out) {
+    const last = runs[runs.length - 1];
+    if (x.ev && last && last.run && last.who === (x.ev.actor || "") && x.at - last.at <= RUN_MS) { last.run.push(x); last.at = x.at; }
+    else runs.push(x.ev ? { run: [x], who: x.ev.actor || "", at: x.at } : x);
+  }
+  if (order() === "new") runs.reverse();
+  const seen = new Map();
+  return runs.map((x) => {
+    if (x.c) {
+      const c = x.c;
+      const self = !!(me && c.author && c.author.email && me.email && c.author.email.toLowerCase() === me.email.toLowerCase());
+      const files = (c.attachments || []).map((id) => byId.get(id)).filter(Boolean);
+      const parent = c.parent_id == null ? null : said.get(c.parent_id) || false;
+      return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-sum": files.map((a) => a.id).join(",") + (parent === null ? "" : parent ? "|q" : "|x"), "data-internal": !!c.internal, "data-mine": self, "data-owner": ownerSaid(c.author) },
+        h("p", { class: "p99-meta" }, o.fields ? faceOf(c.author) : disc(c.author, 22), h("b", null, person(c.author)), h("time", { text: o.fields ? ago(c.created_at) : when(c.created_at) }), c.internal ? h("span", { class: "p99-internal", text: say("internal") }) : null, h("button", { type: "button", class: "p99-reply", text: say("reply"), onclick: () => replyTo(c) })),
+        parent === null ? null : quoted(parent, c.parent_id),
+        c.body ? h("div", { class: "p99-body", onclick: zoom }, chips(markdown(c.body, document, byId), c.mentions)) : null,
+        files.length ? fileList(files) : null,
+        reactBar(t.issue, c));
+    }
+    const ev = x.run[0].ev;
+    const id = "e" + ev.kind + ev.at;
+    const n = (seen.get(id) || 0) + 1;
+    seen.set(id, n);
+    const who = actorOf(ev);
+    return h("li", { class: "p99-event", "data-entry": id + "#" + n, "data-sum": String(x.run.length), "data-event-kind": x.run.map((y) => y.ev.kind).join(" ") },
+      h("p", { class: "p99-event-head" }, ghost(ev.actor) || !who ? null : [disc(ev.by, 18), h("b", null, person(who, ev.agent, ev.via))], h("time", { text: o.fields ? ago(x.run[x.run.length - 1].ev.at) : when(x.run[x.run.length - 1].ev.at) })),
+      h("p", { class: "p99-pills" }, x.run.map((y) => h("span", { class: "p99-pill", "data-tone": y.pill.tone, "data-event-kind": y.ev.kind, text: y.pill.text }))));
+  });
+}
+const ORDER = "p99:order";
+function order() {
+  try { return localStorage.getItem(ORDER) === "old" ? "old" : "new"; } catch (x) { return "new"; }
+}
+function orderPick() {
+  const now = order();
+  const b = (v) => h("button", { type: "button", "data-v": v, "aria-pressed": String(now === v), onclick: () => reorder(v) }, say(v === "new" ? "newest" : "oldest"));
+  return h("span", { class: "p99-order", role: "group", "aria-label": say("order_label") }, b("new"), b("old"));
+}
+function reorder(v) {
+  try { localStorage.setItem(ORDER, v); } catch (x) {}
+  const card = scroller && scroller.querySelector('[data-view="item"]');
+  if (!card || card.dataset.order === v) return;
+  card.dataset.order = v;
+  for (const b of card.querySelectorAll(".p99-order button")) b.setAttribute("aria-pressed", String(b.dataset.v === v));
+  const list = card.querySelector(".p99-thread");
+  if (!list) return;
+  const kids = Array.from(list.children);
+  const top = new Map(kids.map((e) => [e, e.getBoundingClientRect().top]));
+  list.append(...kids.reverse());
+  for (const e of kids) {
+    const dy = top.get(e) - e.getBoundingClientRect().top;
+    if (dy) e.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+  }
+}
+function excerpt(body) {
+  return String(body || "").replace(/```[\s\S]*?```/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[#>*_`~|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
+}
+const LINK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>';
+function quoted(p, id) {
+  if (!p) return h("p", { class: "p99-quote", "data-gone": "" }, say("reply_gone"));
+  const link = h("i", { class: "p99-quote-i", "aria-hidden": "true" });
+  link.innerHTML = LINK;
+  return h("a", { class: "p99-quote", href: "#", "aria-label": say("replying_to", { who: nameOf(p.author) }), onclick: (e) => { e.preventDefault(); flash(id); } }, link, disc(p.author, 16), h("b", { text: nameOf(p.author) + ": " }), excerpt(p.body));
+}
+function flash(id) {
+  const li = scroller && scroller.querySelector('[data-view="item"] [data-entry="c' + id + '"]');
+  if (!li) return;
+  li.scrollIntoView({ block: "center", behavior: "smooth" });
+  li.classList.remove("p99-flash");
+  void li.offsetWidth;
+  li.classList.add("p99-flash");
+  li.addEventListener("animationend", () => li.classList.remove("p99-flash"), { once: true });
+}
+export function aim(key, comment) {
+  S.aim = { key: String(key || ""), comment: comment == null || comment === "due" ? null : Number(comment), due: comment === "due" };
+  const view = scroller && scroller.querySelector('[data-view="item"]');
+  if (S.open && S.view === "item" && num(S.key) === num(key) && view && view.style.visibility !== "hidden" && view.querySelector(".p99-thread")) aimed();
+}
+function aimed() {
+  const a = S.aim;
+  S.aim = null;
+  const card = a && scroller && scroller.querySelector('[data-view="item"]');
+  if (!card) return;
+  if (a.due) { const d = card.querySelector(".p99-due"); if (d && d.p99Open) d.p99Open(); return; }
+  if (a.comment != null) return void flash(a.comment);
+  const box = card.querySelector(".p99-comment-form textarea");
+  if (!box) return;
+  box.focus({ preventScroll: true });
+  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+const TOOL = { manage: ".p99-labels .p99-more", assign: ".p99-field-owner input[role=combobox]", attach: ".p99-details-attach input[type=file]", replay: ".p99-shots a" };
+export function tool(name) {
+  const card = scroller && scroller.querySelector('[data-view="item"]');
+  if (!card) return;
+  if (name === "order") return reorder(order() === "new" ? "old" : "new");
+  if (name === "reply") {
+    const newest = Array.from(card.querySelectorAll(".p99-comment")).reduce((a, b) => (!a || b.dataset.entry.slice(1) - a.dataset.entry.slice(1) > 0 ? b : a), null);
+    return newest && newest.querySelector(".p99-reply").click();
+  }
+  const el = TOOL[name] && card.querySelector(TOOL[name]);
+  if (!el) return;
+  if (name !== "assign") return el.click();
+  el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  el.focus({ preventScroll: true });
+}
+function replyTo(c) {
+  const form = scroller && scroller.querySelector('[data-view="item"] .p99-comment-form');
+  if (!form) return;
+  replying(form, c);
+  if (form.p99Keep) form.p99Keep();
+  const box = form.elements.body;
+  box.focus({ preventScroll: true });
+  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function replying(form, c) {
+  form.p99Reply = c || null;
+  const was = form.querySelector(".p99-replying");
+  if (was) was.remove();
+  if (!c) return;
+  form.prepend(h("p", { class: "p99-replying" }, h("span", { text: say("replying_to", { who: nameOf(c.author) }) + ": " + excerpt(c.body) }), h("button", { type: "button", class: "p99-unreply", "aria-label": say("reply_cancel"), title: say("reply_cancel"), text: "×", onclick: () => { replying(form, null); if (form.p99Keep) form.p99Keep(); form.elements.body.focus(); } })));
+  if (c.internal && form.elements.internal) form.elements.internal.checked = true;
+}
+const AT = /(^|[^a-z0-9_.@-])@([a-z0-9][a-z0-9._-]{1,28}[a-z0-9])(?![a-z0-9_-])/gi;
+function chips(node, list) {
+  const names = new Map((list || []).filter((m) => m && m.username).map((m) => [String(m.username).toLowerCase(), m]));
+  if (!names.size || !node) return node;
+  if (!(node instanceof Node)) {
+    const f = document.createDocumentFragment();
+    f.append(...[].concat(node));
+    node = f;
+  }
+  const skip = (n) => { for (let e = n.parentNode; e && e !== node; e = e.parentNode) if (/^(CODE|PRE|A)$/.test(e.nodeName)) return true; return false; };
+  const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  const hits = [];
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.nodeValue.includes("@") && !skip(n)) hits.push(n);
+  for (const n of hits) {
+    const text = n.nodeValue;
+    const parts = [];
+    let last = 0;
+    for (const m of text.matchAll(AT)) {
+      const p = names.get(m[2].toLowerCase());
+      if (!p) continue;
+      const at = m.index + m[1].length;
+      parts.push(text.slice(last, at), mentionChip(p));
+      last = at + 1 + m[2].length;
+    }
+    if (!parts.length) continue;
+    parts.push(text.slice(last));
+    n.replaceWith(...parts);
+  }
+  return node;
+}
+function mentionChip(p) {
+  const self = !!(me && ((p.email && me.email && String(p.email).toLowerCase() === String(me.email).toLowerCase()) || (me.username && p.username === me.username)));
+  const name = p.name || p.username;
+  return h("span", { class: "p99-mention", "data-me": self, "data-user": p.username, "data-name": name, tabindex: "0", title: name + " · @" + p.username }, disc(p, 18), h("span", { text: name }));
+}
+function fold(text) {
+  return String(text || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+function reaches(i) {
+  return (p) => !!(p && p.username) && (p.projects == null || (!!i.project && p.projects.includes(i.project)));
+}
+function mentionPick(form, i) {
+  const box = form.elements.body;
+  const list = h("ul", { class: "p99-mentions", role: "listbox", "aria-label": say("mention_list"), hidden: true });
+  box.closest(".p99-field").after(list);
+  let folk = null, shown = [], at = -1, from = -1;
+  const load = () => folk || (folk = call("GET", "/people").then((r) => ((r && r.people) || []).filter(reaches(i)), () => { folk = null; return []; }));
+  const shut = () => { list.hidden = true; shown = []; at = -1; from = -1; };
+  const mark = (k) => { at = k; Array.from(list.children).forEach((li, j) => li.setAttribute("aria-selected", String(j === k))); };
+  const take = (p) => {
+    const before = box.value.slice(0, from) + "@" + p.username + " ";
+    box.value = before + box.value.slice(box.selectionEnd);
+    box.setSelectionRange(before.length, before.length);
+    shut();
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const place = () => {
+    list.hidden = false;
+    const r = box.getBoundingClientRect(), f = form.getBoundingClientRect();
+    const end = scroller ? Math.min(innerHeight, scroller.getBoundingClientRect().bottom) : innerHeight;
+    const up = r.bottom + list.offsetHeight + 8 > end;
+    list.style.left = r.left - f.left + "px";
+    list.style.top = up ? "" : r.bottom - f.top + 4 + "px";
+    list.style.bottom = up ? f.bottom - r.top + 4 + "px" : "";
+  };
+  const look = () => {
+    const upto = box.value.slice(0, box.selectionStart);
+    const m = /(^|\s)@([\p{L}\p{N}._-]{0,30})$/u.exec(upto);
+    if (!m || !team()) return shut();
+    const start = upto.length - m[2].length - 1;
+    const q = fold(m[2]);
+    from = start;
+    load().then((people) => {
+      if (from !== start || root.activeElement !== box) return;
+      shown = people.filter((p) => !q || fold(p.username).includes(q) || fold(p.name).split(/\s+/).some((w) => w.startsWith(q)) || fold(p.name).startsWith(q)).slice(0, 6);
+      if (!shown.length) return void (list.hidden = true);
+      list.replaceChildren(...shown.map((p, j) => h("li", { role: "option", "aria-selected": String(j === 0), "data-user": p.username, onmousedown: (e) => { e.preventDefault(); take(p); } }, disc(p, 24), h("b", { text: p.username }), p.name && p.name !== p.username ? h("small", { text: p.name }) : null)));
+      at = 0;
+      place();
+    });
+  };
+  box.addEventListener("keydown", (e) => {
+    if (list.hidden || !shown.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); mark((at + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length); }
+    else if ((e.key === "Enter" || e.key === "Tab") && !e.ctrlKey && !e.metaKey && !e.shiftKey && at >= 0) { e.preventDefault(); e.stopPropagation(); take(shown[at]); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(); }
+  });
+  box.addEventListener("input", look);
+  box.addEventListener("click", look);
+  box.addEventListener("blur", () => setTimeout(() => { if (root.activeElement !== box) shut(); }, 150));
+}
+function takeFiles(form, target, input, list, count, after) {
+  const ul = form.querySelector(".p99-file-list");
+  const paint = () => {
+    clear(ul);
+    list.forEach((f, i) => ul.append(h("li", null, h("span", { text: f.file.name || "file" }), h("small", { text: size(f.file.size) }),
+      h("button", { type: "button", class: "p99-remove", text: say("remove"), onclick: () => { list.splice(i, 1); paint(); } }))));
+    if (after) after();
+  };
+  const add = (files) => {
+    Array.from(files || []).forEach((f) => {
+      if (f.size > MAX_FILE) return status(form, say("too_big", { name: f.name }));
+      if (count() >= MAX_FILES) return status(form, say("too_many_files"));
+      if (!list.some((x) => x.file === f)) list.push({ file: f, uid: uid() });
+    });
+    paint();
+  };
+  input.addEventListener("change", () => { add(input.files); input.value = ""; });
+  target.addEventListener("dragover", (e) => { e.preventDefault(); target.classList.add("is-over"); });
+  target.addEventListener("dragleave", () => target.classList.remove("is-over"));
+  target.addEventListener("drop", (e) => { e.preventDefault(); target.classList.remove("is-over"); if (e.dataTransfer) add(e.dataTransfer.files); });
+  form.addEventListener("paste", (e) => {
+    const files = e.clipboardData && e.clipboardData.files;
+    if (files && files.length) { e.preventDefault(); add(files); }
+  });
+  return add;
+}
+function commentForm(i, manager) {
+  const input = h("input", { type: "file", name: "files", multiple: true });
+  const form = h("form", { class: "p99-comment-form", novalidate: true },
+    h("label", { class: "p99-field" }, h("span", { text: say("comment_label") }), h("textarea", { name: "body", maxlength: "40000", rows: "3", placeholder: say("comment_hint") })),
+    h("label", { class: "p99-field" }, h("span", { text: say("comment_files") }), input),
+    h("ul", { class: "p99-file-list" }),
+    manager ? h("label", { class: "p99-check" }, h("input", { type: "checkbox", name: "internal" }), " ", say("internal_note")) : null,
+    statusLine(),
+    h("button", { type: "submit", text: say("comment_send") }));
+  const pending = (form.p99Files = []);
+  const add = takeFiles(form, form, input, pending, () => pending.length, () => form.p99Keep && form.p99Keep());
+  form.elements.body.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+  });
+  mentionPick(form, i);
+  const kept = S.replies.get(i.key);
+  if (kept) {
+    form.elements.body.value = kept.body;
+    if (kept.reply) replying(form, kept.reply);
+    if (form.elements.internal) form.elements.internal.checked = kept.internal;
+    if (kept.files.length) add(kept.files);
+  }
+  const keep = () => {
+    const files = pending.map((f) => f.file);
+    const body = form.elements.body.value;
+    if (body || files.length || form.p99Reply) S.replies.set(i.key, { body, internal: !!(form.elements.internal && form.elements.internal.checked), files, reply: form.p99Reply || null });
+    else S.replies.delete(i.key);
+  };
+  form.addEventListener("input", keep);
+  form.addEventListener("change", keep);
+  form.p99Keep = keep;
+  form.addEventListener("submit", (e) => { e.preventDefault(); submitComment(form, i.key); });
+  return form;
+}
+function submitComment(form, key) {
+  if (form.p99Busy) return;
+  const body = form.elements.body.value.trim();
+  const files = form.p99Files;
+  if (!body && !files.length) return form.elements.body.focus();
+  if (over(body, 20000)) return refuse(form, form.elements.body, 20000);
+  form.p99Busy = true;
+  form.p99Uid = form.p99Uid || uid();
+  const send = form.querySelector("button[type=submit]");
+  send.disabled = true;
+  status(form, say("sending"));
+  const internal = form.elements.internal ? form.elements.internal.checked : false;
+  const made = form.p99Comment ? Promise.resolve(form.p99Comment) : retrying(() =>
+    call("POST", "/issues/" + enc(key) + "/comments", JSON.stringify({ client_uid: form.p99Uid, body, internal, parent: form.p99Reply ? form.p99Reply.id : undefined })));
+  made.then((res) => {
+    form.p99Comment = res;
+    const items = files.map((f) => ({ uid: f.uid, role: "file", name: f.file.name || "file", blob: f.file, comment: res.id, done: f.done, dead: f.dead, err: f.err, ref: f }));
+    return uploadAll(key, items, form).then((failed) => {
+      items.forEach((it) => { it.ref.done = it.done; it.ref.dead = it.dead; it.ref.err = it.err; });
+      form.p99Busy = false;
+      if (failed.length) {
+        send.disabled = false;
+        status(form, refused(failed).trim() || say("upload_failed", { name: failed[0].name }), failed.some((x) => !x.dead) ? () => submitComment(form, key) : null);
+        return;
+      }
+      S.replies.delete(key);
+      form.p99Uid = form.p99Comment = null;
+      files.length = 0;
+      form.elements.body.value = "";
+      replying(form, null);
+      if (form.elements.internal) form.elements.internal.checked = false;
+      clear(form.querySelector(".p99-file-list"));
+      send.disabled = false;
+      status(form, "");
+      if (o.refresh) o.refresh();
+      later(key, true);
+    });
+  }).catch((e) => {
+    form.p99Busy = false;
+    send.disabled = false;
+    status(form, problem(e), transient(e) ? () => submitComment(form, key) : null);
+  });
+}
+function options(list, word, current) {
+  return list.map((v) => h("option", { value: v, selected: v === current, text: word(v) }));
+}
+let seqId = 0;
+function combo(o) {
+  const id = "p99-c" + ++seqId;
+  const input = h("input", { id, role: "combobox", "aria-expanded": "false", "aria-autocomplete": "list", "aria-controls": id + "l", autocomplete: "off", spellcheck: "false", placeholder: o.hint, value: o.text, maxlength: o.max });
+  const lb = h("ul", { class: "p99-listbox", role: "listbox", id: id + "l", "aria-label": o.label, hidden: true });
+  let opts = [], at = -1, ask = 0, typed = false;
+  const mark = (k) => {
+    at = k;
+    Array.from(lb.children).forEach((li, j) => li.setAttribute("aria-selected", String(j === k)));
+    const li = k >= 0 && lb.children[k];
+    if (li) { input.setAttribute("aria-activedescendant", li.id); li.scrollIntoView({ block: "nearest" }); } else input.removeAttribute("aria-activedescendant");
+  };
+  const show = (on) => { lb.hidden = !on; input.setAttribute("aria-expanded", String(on)); if (!on) mark(-1); };
+  const fill = () => {
+    const n = ++ask;
+    const q = typed ? input.value.trim() : "";
+    const note = (text) => {
+      if (n !== ask || root.activeElement !== input) return;
+      opts = [];
+      clear(lb);
+      lb.append(h("li", { role: "option", "aria-disabled": "true", class: "p99-none", text }));
+      show(true);
+      mark(-1);
+    };
+    const slow = setTimeout(() => note(say("loading")), 150);
+    Promise.resolve(o.find(q)).then((list) => {
+      clearTimeout(slow);
+      if (n !== ask || root.activeElement !== input) return;
+      opts = list;
+      clear(lb);
+      list.forEach((x, j) => lb.append(h("li", { id: id + "-" + j, role: "option", "aria-selected": "false", class: x.make ? "is-new" : null }, x.el || h("span", { text: x.text }), x.sub ? h("small", { text: x.sub }) : null)));
+      if (!list.length) lb.append(h("li", { role: "option", "aria-disabled": "true", class: "p99-none", text: say("no_match") }));
+      show(true);
+      mark(q && list.length ? 0 : -1);
+    }, (e) => {
+      clearTimeout(slow);
+      note(loadProblem(e));
+    });
+  };
+  const pick = (k) => {
+    const x = opts[k];
+    if (!x) return;
+    o.pick(x, input);
+    typed = false;
+    if (o.keep) fill(); else show(false);
+  };
+  input.addEventListener("focus", () => { typed = false; if (!o.keep) input.select(); fill(); });
+  input.addEventListener("click", () => { if (lb.hidden) fill(); });
+  input.addEventListener("input", () => { typed = true; fill(); });
+  input.addEventListener("blur", () => { ask++; show(false); if (o.reset) o.reset(input); });
+  input.addEventListener("keydown", (e) => {
+    const k = e.key, len = opts.length;
+    if (e.isComposing) return;
+    if (k === "ArrowDown" || k === "ArrowUp") {
+      e.preventDefault();
+      if (lb.hidden) return fill();
+      if (len) mark(k === "ArrowDown" ? (at + 1) % len : (at <= 0 ? len : at) - 1);
+    } else if (k === "Enter") {
+      if (!lb.hidden && at >= 0) { e.preventDefault(); pick(at); } else if (o.keep && input.value.trim()) e.preventDefault();
+    } else if (k === "Escape" && !lb.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      show(false);
+    } else if (k === "Backspace" && !input.value && o.back) o.back();
+  });
+  lb.addEventListener("mousedown", (e) => e.preventDefault());
+  lb.addEventListener("click", (e) => {
+    const li = e.target.closest("[role=option]");
+    if (li && li.getAttribute("aria-disabled") !== "true") pick(Array.prototype.indexOf.call(lb.children, li));
+  });
+  return { input, box: h("span", { class: "p99-combo" }, input, lb) };
+}
+const has = (q, ...words) => words.some((w) => String(w || "").toLowerCase().includes(q.toLowerCase()));
+function pickOne(label, name, now, find) {
+  const keep = h("input", { name, value: now.value, hidden: true });
+  const c = combo({
+    label,
+    hint: now.hint,
+    text: now.text,
+    find,
+    pick: (x, input) => {
+      Object.assign(now, x);
+      const moved = keep.value !== x.value;
+      keep.value = x.value;
+      input.value = x.text;
+      if (moved) keep.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    reset: (input) => { input.value = now.text; },
+  });
+  return h("div", { class: "p99-picker" }, h("label", { for: c.input.id, text: label }), c.box, keep);
+}
+function avatarModule() {
+  if (!S.avatar) {
+    S.avatar = import("/_p99/avatar.js?v=" + V);
+    S.avatar.catch(() => { S.avatar = null; });
+  }
+  return S.avatar;
+}
+function disc(p, size, cls) {
+  const person = typeof p === "string" ? { username: p } : p || {};
+  const box = h("span", { class: cls ? "p99-disc " + cls : "p99-disc", "aria-hidden": "true" });
+  if (!cls) box.style.width = box.style.height = size + "px";
+  avatarModule().then((m) => {
+    box.replaceChildren(m.avatarNode(person, size));
+    return m.face(person, blob, size).then((c) => { if (c) box.replaceChildren(c); });
+  }).catch(() => {});
+  return box;
+}
+function handle(p) {
+  return p && p.username ? "@" + p.username : "";
+}
+function assigneePick(i) {
+  const none = { value: "", text: say("nobody") };
+  const of = (p) => ({ value: p.username, text: handle(p), name: p.name || "", el: h("span", { class: "p99-person" }, disc(p, 20), handle(p), p.name && p.name !== p.username ? h("small", { class: "p99-person-name", text: p.name }) : null) });
+  const now = i.assignee && i.assignee.username ? { value: i.assignee.username, text: handle(i.assignee) } : { ...none };
+  let people = null;
+  const load = () => people || (people = call("GET", "/people").then((r) => {
+    const list = ((r && r.people) || []).filter(reaches(i)).map(of);
+    if (now.value && !list.some((p) => p.value === now.value)) list.push(of(i.assignee));
+    return list;
+  }, () => (people = null, [])));
+  return pickOne(say("assignee"), "assignee", now, (q) => load().then((list) => (q ? [] : [none]).concat(list.filter((p) => has(q.replace(/^@/, ""), p.text, p.name)))));
+}
+function duplicatePick(i) {
+  const skip = new Set([i.key].concat((i.merged || []).map((m) => m.key)));
+  const none = { value: "", text: say("not_duplicate") };
+  const find = (q) => new Promise((ok) => setTimeout(ok, q ? 150 : 0))
+    .then(() => call("GET", "/issues?scope=all&status=any&limit=20" + (q ? "&q=" + enc(q) : "")))
+    .then((r) => (q || !i.duplicate_of ? [] : [none]).concat(((r && r.issues) || [])
+      .filter((x) => !skip.has(x.key) && !x.duplicate_of)
+      .map((x) => ({ value: x.key, text: x.key + " " + x.title, el: h("span", null, h("b", { text: x.key }), " ", x.title) }))));
+  return pickOne(say("duplicate_label"), "duplicate_of", { value: i.duplicate_of || "", text: i.duplicate_of || "", hint: say("duplicate_hint") }, find);
+}
+function markBadge(m) {
+  if (m !== "check" && m !== "cross") return null;
+  return [" ", h("span", { class: "p99-verdict", "data-mark": m, role: "img", "aria-label": say("mark_" + m), title: say("mark_" + m), text: m === "check" ? "✓" : "✗" })];
+}
+function markPick(i) {
+  if (!i.markable) return null;
+  const now = markNow(i);
+  return [h("fieldset", { class: "p99-verdicts" }, h("legend", { text: say("mark_label") }),
+    MARKS.map((v) => h("label", { title: say("mark_" + (v || "none")) },
+      h("input", { type: "radio", name: "mark", value: v, checked: now === v, "aria-label": say("mark_" + (v || "none")) }),
+      h("span", { "data-mark": v || "none", "aria-hidden": "true" }, h("i"))))),
+    h("label", null, h("span", { text: say("mark_why_label") }), h("input", { type: "text", name: "why", maxlength: 2000, placeholder: say("mark_why") }))];
+}
+function markBy(t) {
+  const e = (t.events || []).filter((x) => x.kind === "mark").pop();
+  return t.issue.mark && e && actorOf(e) ? [" ", h("span", { class: "p99-mark-by", text: say("mark_by", { who: nameOf(actorOf(e)) }) })] : null;
+}
+function tell(text, bad, box) {
+  const bar = panel && panel.querySelector(".p99-head");
+  if (!bar) return;
+  return avatarModule().then((m) => {
+    if (typeof m.toast !== "function" || !bar.isConnected) return;
+    S.toast = m.toast(bar, text, { bad, box, close: say("dismiss"), left: Array.from(bar.querySelectorAll(".p99-lockup, .p99-by")), right: Array.from(bar.querySelectorAll(".p99-board-open, .p99-x")) });
+  }).catch(() => {});
+}
+function untell() {
+  if (S.toast && S.toast.bad) S.toast.hide();
+  S.toast = null;
+}
+function saver(form, opts) {
+  let made = null;
+  form.classList.add("p99-save");
+  const run = (k) => () => avatarModule().then((m) => {
+    if (!made) made = m.saver(form, Object.assign({ cls: "p99-save", tell, untell, wrong: (e) => (e && e.say) || problem(e), done: () => say("saved", { key: opts.key() }) }, opts));
+    return made[k]();
+  });
+  return { now: run("now"), left: run("left"), soon: run("soon") };
+}
+function settle(form) {
+  Array.from(form.elements).forEach((f) => {
+    if (f.tagName === "SELECT") Array.from(f.options).forEach((x) => { x.defaultSelected = x.selected; });
+    else if (f.type === "checkbox" || f.type === "radio") f.defaultChecked = f.checked;
+    else if ("defaultValue" in f) f.defaultValue = f.value;
+  });
+}
+function rebuilt(key, cls) {
+  const top = scroller.scrollTop;
+  const was = scroller.querySelector("." + cls);
+  const at = was ? Array.from(was.elements || []).indexOf(root.activeElement) : -1;
+  return call("GET", "/issues/" + enc(key)).then((t) => {
+    if (!t || !t.issue || S.view !== "item") return;
+    S.key = key;
+    const view = thread(t);
+    mount(view);
+    scroller.scrollTop = top;
+    const b = view.querySelector("." + cls);
+    if (!b) return;
+    b.dataset.save = "ok";
+    const f = at >= 0 && b.elements ? b.elements[at] : null;
+    if (f) f.focus({ preventScroll: true });
+  });
+}
+function manageForm(i) {
+  const form = h("form", { class: "p99-manage", novalidate: true },
+    h("h3", { text: say("manage") }),
+    moveTo(i),
+    h("label", null, h("span", { text: say("filter_kind") }), dropdown(h("select", { name: "kind" }, options(KINDS, (k) => say("kind_" + k), i.kind)), { mark: kindMark })),
+    o.fields ? null : assigneePick(i),
+    duplicatePick(i),
+    markPick(i));
+  const asked = () => {
+    const data = changed(form);
+    delete data.mark;
+    delete data.why;
+    if ("duplicate_of" in data) data.duplicate_of = data.duplicate_of || null;
+    if ("assignee" in data && !data.assignee) data.assignee = null;
+    const m = form.querySelector("input[name=mark]:checked");
+    const mark = m && m.value ? m.value : null;
+    const why = form.elements.why ? form.elements.why.value.trim() : "";
+    if (mark !== (i.mark || null) && (mark !== "cross" || why)) {
+      data.mark = mark;
+      if (mark && why) data.note = why;
+    }
+    const into = data.duplicate_of;
+    if (into) delete data.duplicate_of;
+    const to = form.querySelector(".p99-move-to select");
+    const drop = to && to.selectedOptions[0] && to.selectedOptions[0].dataset.drop;
+    const move = !!to && (!!drop || to.value !== i.label);
+    return { data, into, drop, move, to: to && to.value, why: data.note ? "" : why };
+  };
+  const keep = saver(form, {
+    key: () => i.key,
+    box: () => scroller.querySelector(".p99-manage"),
+    ready: () => {
+      const a = asked();
+      return a.move || a.into || Object.keys(a.data).length ? null : false;
+    },
+    send: () => {
+      const a = asked();
+      const said = a.why ? { note: a.why } : {};
+      const moved = a.move ? call("POST", "/move", JSON.stringify(a.drop ? { key: i.key, from: i.label, to: a.drop, resolution: "abandoned", ...said } : { key: i.key, from: i.label, to: a.to, ...said })) : Promise.resolve();
+      return moved
+        .then(() => (a.into ? call("POST", "/merge", JSON.stringify({ into: a.into, items: [i.key] })) : null))
+        .then(() => (Object.keys(a.data).length ? patch(i, a.data) : null))
+        .then((res) => {
+          const key = (res && res.key) || i.key;
+          if (o.refresh) o.refresh();
+          if (key !== i.key || a.drop || a.into) return rebuilt(key, "p99-manage").then(() => say("saved", { key }));
+          if (form.elements.why && a.data.note) form.elements.why.value = "";
+          if (a.move) i.label = a.to;
+          if (res && res.key) Object.assign(i, res);
+          else if ("mark" in a.data) i.mark = a.data.mark;
+          settle(form);
+          later(key, true);
+        }, (e) => {
+          if (e.status !== 409) throw e;
+          return rebuilt(i.key, "p99-manage").then(() => { throw Object.assign(new Error(e.message || say("moved")), { say: e.message || say("moved") }); });
+        });
+    },
+  });
+  form.addEventListener("change", () => keep.now());
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    keep.now();
+  });
+  return form;
+}
+function landed(i, cls) {
+  if (o.refresh) o.refresh();
+  tell(say("saved", { key: i.key }));
+  return rebuilt(i.key, cls);
+}
+function assigneeTop(i) {
+  const pick = assigneePick(i);
+  pick.addEventListener("change", () => {
+    const who = pick.querySelector("input[name=assignee]").value || null;
+    patch(i, { assignee: who }).then(() => landed(i, "p99-field-owner"), (e) => tell(problem(e), true));
+  });
+  return [i.assignee ? faceOf(i.assignee) : null, pick];
+}
+function laneOptions(i) {
+  return lanes().then((labels) => {
+    const seen = new Set([i.label.toLowerCase()]);
+    const more = [];
+    let shut = null;
+    for (const l of labels) {
+      if (!shut && l.closes) shut = l.name;
+      if (seen.has(l.name.toLowerCase())) continue;
+      seen.add(l.name.toLowerCase());
+      more.push(h("option", { value: l.name, text: l.name }));
+    }
+    if (shut && i.resolution !== "abandoned") more.push(h("option", { value: "", "data-drop": shut, text: say("move_drop") }));
+    return more;
+  });
+}
+function moveTo(i) {
+  const sel = h("select", null, h("option", { value: i.label, selected: true, text: i.label }));
+  laneOptions(i).then((more) => sel.append(...more), () => {});
+  return h("label", { class: "p99-move-to" }, h("span", { text: say("move_to") }), dropdown(sel));
+}
+function deleteBox(i) {
+  const id = "p99-d" + ++seqId;
+  const btn = h("button", { type: "button", class: "p99-danger", "aria-describedby": id + "w" }, h("span", { text: say("delete_go", { key: i.key }) }));
+  const box = h("section", { class: "p99-delete", "aria-labelledby": id + "t" },
+    h("h3", { id: id + "t", text: say("delete", { key: i.key }) }),
+    h("p", { id: id + "w", text: say("delete_warn", { key: i.key }) }),
+    btn,
+    statusLine());
+  let held = 0;
+  const go = () => {
+    if (box.p99Busy) return;
+    box.p99Busy = true;
+    btn.disabled = true;
+    btn.toggleAttribute("data-busy", true);
+    status(box, say("sending"));
+    call("DELETE", "/issues/" + enc(i.key)).then(() => {
+      o.refresh && o.refresh();
+      list(S.list || defaultList());
+    }, (e) => {
+      box.p99Busy = false;
+      btn.disabled = false;
+      btn.removeAttribute("data-busy");
+      status(box, problem(e));
+    });
+  };
+  const stop = () => {
+    if (!held) return;
+    clearTimeout(held);
+    held = 0;
+    btn.classList.remove("is-holding");
+    if (!box.p99Busy) status(box, say("delete_hold"));
+  };
+  btn.addEventListener("pointerdown", (e) => {
+    if (e.button || box.p99Busy) return;
+    btn.classList.add("is-holding");
+    held = setTimeout(() => { held = 0; btn.classList.remove("is-holding"); go(); }, 1200);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((n) => btn.addEventListener(n, stop));
+  btn.addEventListener("contextmenu", (e) => e.preventDefault());
+  btn.addEventListener("click", (e) => { if (!e.detail) go(); });
+  return box;
+}
+function linkItems(t) {
+  const links = (t.events || []).filter((ev) => ev.kind === "link" && ev.detail && typeof ev.detail.ref === "string").reverse();
+  return links.length ? h("ul", { class: "p99-link-list" }, links.map((ev) => h("li", null,
+    /^https?:\/\/\S+$/.test(ev.detail.ref) ? h("a", { href: ev.detail.ref, target: "_blank", rel: "noopener noreferrer", text: ev.detail.ref }) : appLink(ev.detail.ref) ? h("a", { href: ev.detail.ref, rel: "noopener noreferrer", text: appLabel(ev.detail.ref) }) : h("code", { text: ev.detail.ref }),
+    ev.detail.note ? [" · ", ev.detail.note] : null,
+    h("small", null, ghost(ev.actor) ? "" : [" · ", person(actorOf(ev) || "", ev.agent, ev.via)], " · ", h("time", { text: when(ev.at) }))))) : null;
+}
+function linkBox(i, t, bare) {
+  const input = h("input", { name: "ref", maxlength: "200", autocomplete: "off", spellcheck: "false", placeholder: say("link_hint"), required: true });
+  const form = h("form", { class: "p99-links", novalidate: true },
+    h("h3", { text: say("links") }),
+    bare ? null : linkItems(t),
+    h("div", { class: "p99-link-add" }, h("label", { class: "p99-field" }, h("span", { text: say("link_label") }), input), h("button", { type: "submit", text: say("link_add") })),
+    statusLine());
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const ref = input.value.trim();
+    if (!ref) return input.focus();
+    if (form.p99Busy) return;
+    form.p99Busy = true;
+    const send = form.querySelector("button[type=submit]");
+    send.disabled = true;
+    status(form, say("sending"));
+    call("POST", "/cards/" + enc(i.key) + "/links", JSON.stringify({ ref, note: null })).then(() => {
+      form.p99Busy = false;
+      send.disabled = false;
+      input.value = "";
+      status(form, "");
+      if (form.contains(root.activeElement)) root.activeElement.blur();
+      later(i.key, true);
+    }, (e) => {
+      form.p99Busy = false;
+      send.disabled = false;
+      status(form, problem(e));
+    });
+  });
+  return form;
+}
+function editForm(i) {
+  const title = h("input", { name: "title", maxlength: "400", value: i.title, required: true });
+  const body = h("textarea", { name: "body", maxlength: "40000", rows: "4", text: i.body || "" });
+  const form = h("form", { class: "p99-edit", novalidate: true },
+    h("h3", { text: say("edit_any") }),
+    h("label", { class: "p99-field" }, h("span", { text: say("new_title_label") }), title),
+    h("label", { class: "p99-field" }, h("span", { text: say("new_body_label") }), body));
+  const keep = saver(form, {
+    key: () => i.key,
+    ready: () => {
+      const data = changed(form);
+      if (!Object.keys(data).length) return false;
+      return "title" in data && !data.title ? say("title_needed") : null;
+    },
+    send: () => {
+      const data = changed(form);
+      return patch(i, data).then((res) => {
+        for (const f of [title, body]) if (f.name in data && f.value.trim() === data[f.name]) f.defaultValue = f.value;
+        if (res && res.key) Object.assign(i, res);
+        later(i.key, true);
+      });
+    },
+  });
+  form.addEventListener("input", () => keep.soon());
+  form.addEventListener("focusout", (e) => { if (!form.contains(e.relatedTarget)) keep.left(); });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    keep.now();
+  });
+  return form;
+}
+function changed(form) {
+  const out = {};
+  Array.from(form.elements).forEach((f) => {
+    if (!f.name || f.type === "submit" || f.type === "button" || f.type === "file") return;
+    if (f.tagName === "SELECT") {
+      const init = Array.from(f.options).find((x) => x.defaultSelected);
+      if (f.value !== (init ? init.value : f.options[0] ? f.options[0].value : "")) out[f.name] = f.value;
+    } else if (f.type === "checkbox") {
+      if (f.checked !== f.defaultChecked) out[f.name] = f.checked;
+    } else if (f.value !== f.defaultValue) out[f.name] = f.value.trim();
+  });
+  return out;
+}
+
+function put(key, it, form) {
+  let q = "?name=" + enc(it.name.slice(0, 200)) + "&role=" + it.role;
+  if (it.mark != null) q += "&mark=" + it.mark;
+  if (it.comment != null) q += "&comment=" + enc(it.comment);
+  const once = () => new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("PUT", api("/issues/" + enc(key) + "/attachments/" + enc(it.uid) + q));
+    const head = auth();
+    for (const k in head) x.setRequestHeader(k, head[k]);
+    x.setRequestHeader("Content-Type", fileType(it.blob, it.name));
+    x.upload.onprogress = (e) => { if (e.lengthComputable) status(form, say("uploading", { name: it.name, pct: Math.round((e.loaded / e.total) * 100) })); };
+    x.onload = () => {
+      if (x.status >= 200 && x.status < 300) return resolve();
+      let m = null;
+      try { const d = JSON.parse(x.responseText); m = d.said || d.message; } catch (z) {}
+      const e = new Error(m || say("upload_failed", { name: it.name }));
+      e.status = x.status;
+      reject(e);
+    };
+    x.onerror = () => reject(new Error(say("upload_failed", { name: it.name })));
+    x.send(it.blob);
+  });
+  return retrying(once);
+}
+function uploadAll(key, items, form) {
+  const failed = [];
+  return items.reduce((p, it) => p.then(() => {
+    if (it.done || it.dead) return;
+    status(form, say("uploading", { name: it.name, pct: 0 }));
+    return put(key, it, form).then(() => { it.done = true; }, (e) => {
+      if (!transient(e)) { it.dead = true; it.err = e; }
+      failed.push(it);
+    });
+  }), Promise.resolve()).then(() => failed);
+}
+function refused(failed) {
+  return failed.filter((x) => x.dead).map((x) => " " + refusal(x)).join("");
+}
+function refusal(x) {
+  return daily(x.err) ? say("upload_refused", { name: x.name, why: x.err.message.replace(/\.$/, "") }) : say("upload_failed", { name: x.name });
+}
+
+function over(s, n) { return s.length > n && Array.from(s).length > n; }
+function refuse(form, field, n) {
+  status(form, say("too_long", { n: n.toLocaleString("en") }));
+  field.focus();
+}
+function rgbOf(color) {
+  const probe = h("i", { hidden: true });
+  probe.style.color = color;
+  if (!probe.style.color || !panel) return null;
+  panel.append(probe);
+  const c = getComputedStyle(probe).color;
+  probe.remove();
+  return /^rgb/.test(c) ? c : null;
+}
+function accent() {
+  return (panel && getComputedStyle(panel).getPropertyValue("--p99-blue").trim()) || "#114aff";
+}
+function legible() {
+  o.host.style.removeProperty("--p99-on-accent");
+  const t = me && me.theme;
+  if (t && typeof t === "object" && "on-accent" in t) return;
+  const c = rgbOf(accent());
+  if (!c) return;
+  const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => {
+    const x = (v * 0.8) / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  if (0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2) o.host.style.setProperty("--p99-on-accent", "#0c1a2b");
+}
+
+function cardFlow() {
+  if (!edits()) return list(S.list || defaultList());
+  const form = S.view === "card" && scroller.querySelector(".p99-new");
+  if (form) return form.elements.title.focus();
+  const d = (S.draft = { uid: uid(), files: [], key: null, uploads: null });
+  S.view = "card";
+  pointed(null);
+  S.seq++;
+  const f = newForm(d);
+  mount(f, f.elements.title);
+}
+function projectPick(form) {
+  const sel = h("select", { name: "project", required: true });
+  call("GET", "/projects").then((r) => {
+    const want = o.project || "";
+    const names = ((r && r.projects) || []).map((x) => x && x.name).filter((n) => typeof n === "string");
+    sel.append(...names.map((n) => h("option", { value: n, selected: n === want, text: n })));
+    if (!names.length) status(form, say("projects_none"));
+  }, (e) => status(form, loadProblem(e)));
+  return h("label", { class: "p99-field" }, h("span", { text: say("new_project") }), dropdown(sel));
+}
+
+
+
+function newForm(d) {
+  const kinds = KINDS.filter((k) => !EDITOR_KINDS.has(k) || edits());
+  const input = h("input", { type: "file", name: "files", multiple: true });
+  const drop = h("div", { class: "p99-drop" }, h("label", null, h("span", { text: say("new_files_hint") }), input));
+  const form = h("form", { class: "p99-view p99-new", "data-view": "card", novalidate: true },
+    h("h2", { id: "p99-title", text: say("new_card") }),
+    h("fieldset", { class: "p99-kinds" }, h("legend", { text: say("new_kind") }), kinds.map((k, i) =>
+      h("label", null, h("input", { type: "radio", name: "kind", value: k, checked: i === 0 }), " ", h("span", { text: say("kind_" + k) })))),
+    h("label", { class: "p99-field" }, h("span", { text: say("new_title_label") }), h("input", { name: "title", maxlength: "400", required: true, autocomplete: "off", placeholder: say("new_title_hint") })),
+    h("label", { class: "p99-field" }, h("span", { text: say("new_body_label") }), h("textarea", { name: "body", maxlength: "40000", rows: "5", placeholder: say("new_body_hint") })),
+    h("section", { class: "p99-attach", "aria-label": say("new_files") }, drop, h("ul", { class: "p99-file-list" })),
+    statusLine(),
+    h("div", { class: "p99-actions" }, h("button", { type: "button", text: say("cancel"), onclick: () => close() }), h("button", { type: "submit", text: say("send") })));
+  form.querySelector(".p99-kinds").before(projectPick(form));
+  takeFiles(form, drop, input, d.files, () => d.files.length);
+  form.addEventListener("submit", (e) => { e.preventDefault(); submitNew(form); });
+  return form;
+}
+
+function submitNew(form) {
+  const d = S.draft;
+  if (!d || d.busy) return;
+  const title = form.elements.title.value.trim();
+  if (!title) {
+    status(form, say("title_needed"));
+    form.elements.title.focus();
+    return;
+  }
+  if (over(title, 200)) return refuse(form, form.elements.title, 200);
+  if (over(form.elements.body.value, 20000)) return refuse(form, form.elements.body, 20000);
+  const project = form.elements.project.value;
+  if (!project) return status(form, say("project_needed"));
+  const send = form.querySelector("button[type=submit]");
+  d.busy = true;
+  send.disabled = true;
+  status(form, say("sending"));
+  const kind = form.querySelector("input[name=kind]:checked");
+  const filed = d.key
+    ? Promise.resolve({ key: d.key })
+    : retrying(() => call("POST", "/cards", JSON.stringify({ client_uid: d.uid, project, kind: kind ? kind.value : "bug", title, body: form.elements.body.value }))).then((res) => ({ key: res.card.key }));
+  filed.then((res) => {
+    d.key = res.key;
+    status(form, say("filed", { key: res.key }));
+    return Promise.resolve(d.uploads || (d.uploads = d.files.map((f) => ({ uid: f.uid, role: "file", name: f.file.name || "file", blob: f.file }))))
+      .then((items) => uploadAll(res.key, items, form))
+      .then((failed) => {
+        d.busy = false;
+        o.refresh && o.refresh();
+        if (failed.length) {
+          send.disabled = false;
+          status(form, say("sent_partial", { key: res.key }) + refused(failed), failed.some((x) => !x.dead) ? () => submitNew(form) : null);
+          return;
+        }
+        if (S.draft !== d) return;
+        S.draft = null;
+        if (S.view === "card") item(res.key);
+      });
+  }).catch((e) => {
+    d.busy = false;
+    send.disabled = false;
+    status(form, problem(e), transient(e) ? () => submitNew(form) : null);
+  });
+}

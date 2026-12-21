@@ -1,0 +1,322 @@
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+const FILES: [&str; 9] = [
+    "SKILL.md",
+    "reading.md",
+    "reader.md",
+    "working-as-the-person.md",
+    "invites.md",
+    "spaces-and-projects.md",
+    "importing.md",
+    "connections.md",
+    "troubleshooting.md",
+];
+
+fn fresh(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("skill-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn p99(home: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_p99"))
+        .args(args)
+        .env_clear()
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .output()
+        .unwrap()
+}
+
+const HOOK_IN: &str = "Claude Code hook: installed in ~/.claude/settings.json\n";
+const HOOK_OUT: &str = "Claude Code hook: not in ~/.claude/settings.json\n";
+
+fn matched_text() -> String {
+    let v = env!("CARGO_PKG_VERSION");
+    format!(
+        "Claude skill: installed, matches p99 {v}\nAgents skill: installed, matches p99 {v}\n{HOOK_IN}"
+    )
+}
+
+fn stale_text(hook: &str) -> String {
+    let v = env!("CARGO_PKG_VERSION");
+    format!(
+        "Claude skill: installed, does not match p99 {v}; p99 skill install refreshes it\nAgents skill: installed, does not match p99 {v}; p99 skill install refreshes it\n{hook}"
+    )
+}
+
+fn said(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+fn front_matter(text: &str) -> Vec<(String, String)> {
+    let body = text.strip_prefix("---\n").expect("opens with ---");
+    let (head, _) = body.split_once("\n---\n").expect("closes with ---");
+    let mut keys: Vec<(String, String)> = Vec::new();
+    for line in head.lines() {
+        if let Some(rest) = line.strip_prefix("  ") {
+            let last = keys.last_mut().expect("a folded line follows a key");
+            last.1.push(' ');
+            last.1.push_str(rest.trim());
+        } else {
+            let (key, value) = line.split_once(':').expect("key: value");
+            keys.push((
+                key.trim().to_owned(),
+                value.trim().trim_start_matches('>').trim().to_owned(),
+            ));
+        }
+    }
+    keys
+}
+
+#[test]
+fn status_says_not_installed_in_an_empty_home() {
+    let home = fresh("empty");
+    let out = p99(&home, &["skill", "status"]);
+    assert!(out.status.success());
+    assert_eq!(
+        said(&out),
+        format!("Claude skill: not installed\nAgents skill: not installed\n{HOOK_OUT}")
+    );
+}
+
+#[test]
+fn install_lands_every_file_in_both_homes_and_status_says_installed() {
+    let home = fresh("install");
+    let out = p99(&home, &["skill", "install"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(said(&out), matched_text());
+    for rel in [".claude/skills/p99", ".agents/skills/p99"] {
+        for name in FILES {
+            let text = std::fs::read_to_string(home.join(rel).join(name))
+                .unwrap_or_else(|e| panic!("{rel}/{name}: {e}"));
+            assert!(!text.trim().is_empty(), "{rel}/{name} is empty");
+        }
+    }
+    assert_eq!(said(&p99(&home, &["skill", "status"])), said(&out));
+}
+
+#[test]
+fn skill_md_front_matter_parses_with_name_description_and_triggers() {
+    let home = fresh("front");
+    assert!(p99(&home, &["skill", "install"]).status.success());
+    let text = std::fs::read_to_string(home.join(".claude/skills/p99/SKILL.md")).unwrap();
+    let keys = front_matter(&text);
+    let get = |k: &str| {
+        keys.iter()
+            .find(|(key, _)| key == k)
+            .map(|(_, v)| v.clone())
+    };
+    assert_eq!(get("name").as_deref(), Some("p99"));
+    let description = get("description").expect("description");
+    assert!(description.contains("Triggers:"), "{description}");
+    assert!(text.contains("## Critical Safety Rules"));
+    assert!(text.contains("## Command Discovery"));
+    assert!(text.contains("## Decision Framework"));
+    assert!(text.contains("## Example Requests"));
+    assert!(text.contains("## Out of Scope"));
+    for name in &FILES[1..] {
+        assert!(
+            text.contains(&format!("({name})")) || text.contains(&format!("`{name}`")),
+            "SKILL.md does not point at {name}"
+        );
+    }
+}
+
+#[test]
+fn a_missing_or_changed_file_reads_as_not_installed_and_install_repairs_it() {
+    let home = fresh("repair");
+    assert!(p99(&home, &["skill", "install"]).status.success());
+    std::fs::remove_file(home.join(".claude/skills/p99/reading.md")).unwrap();
+    std::fs::write(home.join(".agents/skills/p99/SKILL.md"), "old").unwrap();
+    assert_eq!(said(&p99(&home, &["skill", "status"])), stale_text(HOOK_IN));
+    assert!(p99(&home, &["skill", "install"]).status.success());
+    assert_eq!(said(&p99(&home, &["skill", "status"])), matched_text());
+}
+
+#[test]
+fn status_answers_json() {
+    let home = fresh("json");
+    let out = p99(&home, &["skill", "status", "--json"]);
+    let value: serde_json::Value = serde_json::from_str(&said(&out)).unwrap();
+    assert_eq!(value["skills"][0]["installed"], false);
+    assert_eq!(value["skills"][1]["name"], "Agents skill");
+    assert_eq!(value["hooks"][0]["command"], "p99 reader hook");
+    assert_eq!(value["hooks"][0]["installed"], false);
+}
+
+fn settings(file: &Path) -> serde_json::Value {
+    serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
+}
+
+fn ours(value: &serde_json::Value, event: &str) -> usize {
+    value["hooks"][event]
+        .as_array()
+        .map(|groups| {
+            groups
+                .iter()
+                .flat_map(|g| g["hooks"].as_array().cloned().unwrap_or_default())
+                .filter(|h| h["command"] == "p99 reader hook")
+                .count()
+        })
+        .unwrap_or(0)
+}
+
+#[test]
+fn install_adds_the_readers_hook_once_beside_other_hooks_and_uninstall_takes_only_it() {
+    let home = fresh("hook");
+    let other = home.join("other-config");
+    let file = home.join(".claude/settings.json");
+    std::fs::create_dir_all(home.join(".claude")).unwrap();
+    let theirs = "{\n  \"model\": \"opus\",\n  \"hooks\": {\n    \"PostToolUse\": [\n      {\n        \"matcher\": \"Edit\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"fmt.sh\"\n          }\n        ]\n      }\n    ]\n  }\n}\n";
+    std::fs::write(&file, theirs).unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_p99"))
+            .args(args)
+            .env_clear()
+            .env("HOME", &home)
+            .env("CLAUDE_CONFIG_DIR", &other)
+            .output()
+            .unwrap()
+    };
+    for _ in 0..2 {
+        let out = run(&["skill", "install"]);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    for settings_file in [file.clone(), other.join("settings.json")] {
+        let value = settings(&settings_file);
+        assert_eq!(ours(&value, "UserPromptSubmit"), 1, "{value}");
+        assert_eq!(ours(&value, "PostToolUse"), 1, "{value}");
+    }
+    let value = settings(&file);
+    assert_eq!(value["model"], "opus");
+    assert_eq!(
+        value["hooks"]["PostToolUse"][0]["hooks"][0]["command"],
+        "fmt.sh"
+    );
+    let status = said(&run(&["skill", "status"]));
+    assert!(status.contains(HOOK_IN), "{status}");
+    assert!(
+        status.contains("Claude Code hook: installed in ~/other-config/settings.json\n"),
+        "{status}"
+    );
+    let out = run(&["skill", "uninstall"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), theirs);
+    assert_eq!(
+        std::fs::read_to_string(other.join("settings.json")).unwrap(),
+        "{}\n"
+    );
+    assert!(!home.join(".claude/skills/p99").exists());
+    assert!(!home.join(".agents/skills/p99").exists());
+    assert!(said(&out).contains(HOOK_OUT), "{}", said(&out));
+}
+
+#[test]
+fn a_settings_file_that_is_not_json_is_left_alone_and_the_skill_still_installs() {
+    let home = fresh("hook-broken");
+    let file = home.join(".claude/settings.json");
+    std::fs::create_dir_all(home.join(".claude")).unwrap();
+    std::fs::write(&file, "{ not json").unwrap();
+    let out = p99(&home, &["skill", "install"]);
+    assert!(out.status.success());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ not json");
+    assert!(
+        said(&out).contains("Claude Code hook: ~/.claude/settings.json left as it is: "),
+        "{}",
+        said(&out)
+    );
+}
+
+#[test]
+fn the_guides_never_carry_a_key_or_a_code() {
+    for name in FILES {
+        let text = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("skills/p99")
+                .join(name),
+        )
+        .unwrap();
+        assert!(!text.contains(&["op", ":", "//"].concat()), "{name}");
+        assert!(!text.contains("p99_"), "{name}");
+    }
+}
+
+#[test]
+fn the_guides_never_keep_a_reader_wait_or_watch_running() {
+    for name in FILES {
+        let text = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("skills/p99")
+                .join(name),
+        )
+        .unwrap();
+        for line in text.lines() {
+            let lower = line.to_lowercase();
+            let names = lower.contains("reader wait") || lower.contains("p99 watch");
+            let keeps = [
+                "background",
+                "in a loop",
+                "start the next",
+                "keep one running",
+                "keeps one running",
+            ]
+            .iter()
+            .any(|advice| lower.contains(advice));
+            assert!(!(names && keeps), "{name}: {line}");
+        }
+    }
+}
+
+#[test]
+fn an_update_from_an_older_skill_replaces_its_files_and_drops_a_removed_one() {
+    let home = fresh("update");
+    for rel in [".claude/skills/p99", ".agents/skills/p99"] {
+        let dir = home.join(rel);
+        std::fs::create_dir_all(dir.join("old-dir")).unwrap();
+        std::fs::write(dir.join("SKILL.md"), "an older skill").unwrap();
+        std::fs::write(dir.join("reading.md"), "an older reading").unwrap();
+        std::fs::write(dir.join("retired.md"), "no longer shipped").unwrap();
+        std::fs::write(dir.join("old-dir/inner.md"), "no longer shipped").unwrap();
+    }
+    assert_eq!(
+        said(&p99(&home, &["skill", "status"])),
+        stale_text(HOOK_OUT)
+    );
+    assert!(p99(&home, &["skill", "install"]).status.success());
+    for rel in [".claude/skills/p99", ".agents/skills/p99"] {
+        let dir = home.join(rel);
+        assert!(!dir.join("retired.md").exists(), "{rel}/retired.md stayed");
+        assert!(!dir.join("old-dir").exists(), "{rel}/old-dir stayed");
+        assert_ne!(
+            std::fs::read_to_string(dir.join("SKILL.md")).unwrap(),
+            "an older skill"
+        );
+    }
+    assert_eq!(said(&p99(&home, &["skill", "status"])), matched_text());
+}
+
+#[test]
+fn a_file_the_release_does_not_ship_makes_status_say_stale() {
+    let home = fresh("extra");
+    assert!(p99(&home, &["skill", "install"]).status.success());
+    std::fs::write(home.join(".claude/skills/p99/retired.md"), "x").unwrap();
+    assert!(
+        said(&p99(&home, &["skill", "status"]))
+            .starts_with("Claude skill: installed, does not match")
+    );
+}

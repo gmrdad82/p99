@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ui="$(cd "$here/../.." && pwd)"
+repo="$(cd "$ui/.." && pwd)"
+kit="${P99_MOBILE:-$HOME/.local/opt/p99-mobile}"
+qt="${P99_QT_ANDROID:-$kit/qt/6.13.0}"
+work="${P99_PACKAGE_DIR:-$repo/tmp/package/android}"
+bundletool="${P99_BUNDLETOOL:-$kit/bundletool/bundletool.jar}"
+export JAVA_HOME="${JAVA_HOME:-$kit/jdk}"
+export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$kit/android-sdk}"
+export ANDROID_HOME="$ANDROID_SDK_ROOT"
+export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$kit/gradle-home}"
+export PATH="$HOME/.cargo/bin:$PATH"
+
+fail() { printf 'package android-bundle: %s\n' "$1" >&2; exit 1; }
+kit_of() { printf '%s/android_%s' "$qt" "$(printf '%s' "$1" | sed 's/arm64-v8a/arm64_v8a/; s/armeabi-v7a/armv7/')"; }
+triple_of() {
+  case "$1" in
+    arm64-v8a) echo aarch64-linux-android ;;
+    armeabi-v7a) echo armv7-linux-androideabi ;;
+    x86_64) echo x86_64-linux-android ;;
+  esac
+}
+
+installed=$(rustup target list --installed 2>/dev/null || true)
+abis=("$@")
+if [ ${#abis[@]} -eq 0 ]; then
+  for abi in arm64-v8a armeabi-v7a; do
+    if [ -d "$(kit_of "$abi")" ] && grep -qx "$(triple_of "$abi")" <<<"$installed"; then
+      abis+=("$abi")
+    else
+      printf 'package android-bundle: %s left out: no Qt kit at %s or no Rust target %s\n' "$abi" "$(kit_of "$abi")" "$(triple_of "$abi")" >&2
+    fi
+  done
+fi
+[ ${#abis[@]} -gt 0 ] || fail "no ABI to build"
+for abi in "${abis[@]}"; do
+  case "$abi" in
+    arm64-v8a|armeabi-v7a|x86_64) ;;
+    *) fail "unknown ABI '$abi': arm64-v8a, armeabi-v7a or x86_64" ;;
+  esac
+  [ -d "$(kit_of "$abi")" ] || fail "no Qt kit at $(kit_of "$abi")"
+  grep -qx "$(triple_of "$abi")" <<<"$installed" || fail "the Rust target $(triple_of "$abi") is missing: rustup target add $(triple_of "$abi")"
+done
+
+version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' "$repo/Cargo.toml")
+ui_version=$(sed -n 's/^project(p99app VERSION \([0-9.]*\) .*/\1/p' "$ui/CMakeLists.txt")
+bridge_version=$(sed -n '1,/^\[lib\]/s/^version = "\(.*\)"$/\1/p' "$ui/bridge/Cargo.toml")
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Cargo.toml's [workspace.package] version '$version' is not X.Y.Z"
+[ "$ui_version" = "$version" ] && [ "$bridge_version" = "$version" ] \
+  || fail "the versions differ: Cargo.toml $version, ui/CMakeLists.txt $ui_version, ui/bridge/Cargo.toml $bridge_version"
+code=$(git -C "$repo" rev-list --count HEAD) || fail "the versionCode is the commit count, and this is not a git checkout"
+[ -x "$JAVA_HOME/bin/java" ] || fail "no JDK at $JAVA_HOME (set JAVA_HOME)"
+[ -d "$ANDROID_SDK_ROOT/platforms" ] || fail "no Android SDK at $ANDROID_SDK_ROOT (set ANDROID_SDK_ROOT)"
+ndk="${ANDROID_NDK_ROOT:-$(ls -d "$ANDROID_SDK_ROOT"/ndk/*/ 2>/dev/null | sort -V | tail -1)}"
+ndk="${ndk%/}"
+[ -d "$ndk/toolchains" ] || fail "no NDK under $ANDROID_SDK_ROOT/ndk (set ANDROID_NDK_ROOT)"
+[ -d "$qt/gcc_64" ] || fail "no host Qt at $qt/gcc_64 (set P99_QT_ANDROID)"
+[ -f "$bundletool" ] || fail "no bundletool at $bundletool (docs/google-play.md says where it comes from)"
+objdump="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump"
+for tool in cmake cargo rustup unzip; do
+  command -v "$tool" >/dev/null || fail "$tool is needed"
+done
+bt() { "$JAVA_HOME/bin/java" -jar "$bundletool" "$@"; }
+
+out="$work/out/$version"
+logs="$work/logs"
+build="$work/bundle"
+mkdir -p "$out" "$logs"
+scratch=$(umask 077 && mktemp -d "$work/.bundle.XXXXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+
+if [ -n "${P99_UPLOAD_KEYSTORE:-}" ]; then
+  [ -n "${P99_UPLOAD_STORE_PASSWORD:-}" ] || fail "P99_UPLOAD_KEYSTORE is set but P99_UPLOAD_STORE_PASSWORD is not"
+  [ -z "$(git -C "$repo" status --porcelain --untracked-files=no)" ] \
+    || fail "the tree has changes: an upload is built from a commit, so its versionCode $code names one tree"
+  if [ -f "$P99_UPLOAD_KEYSTORE" ]; then
+    keystore="$P99_UPLOAD_KEYSTORE"
+  else
+    printf '%s' "$P99_UPLOAD_KEYSTORE" | base64 -d >"$scratch/upload.p12" 2>/dev/null || fail "P99_UPLOAD_KEYSTORE is neither a file nor a base64 keystore"
+    keystore="$scratch/upload.p12"
+  fi
+  export P99_SIGN_STORE_PASS="$P99_UPLOAD_STORE_PASSWORD"
+  export P99_SIGN_KEY_PASS="${P99_UPLOAD_KEY_PASSWORD:-$P99_UPLOAD_STORE_PASSWORD}"
+  alias="${P99_UPLOAD_KEY_ALIAS:-upload}"
+  unset P99_UPLOAD_KEYSTORE P99_UPLOAD_STORE_PASSWORD P99_UPLOAD_KEY_PASSWORD
+  name="p99-app-v$version-$code-android.aab"
+  kind="the upload key"
+else
+  keystore="$work/throwaway-upload.p12"
+  if [ ! -f "$keystore" ]; then
+    (umask 077 && head -c 24 /dev/urandom | base64 >"$work/throwaway-upload.pass")
+    P99_SIGN_STORE_PASS=$(cat "$work/throwaway-upload.pass") "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$keystore" \
+      -storetype PKCS12 -alias upload -keyalg RSA -keysize 2048 -validity 10000 \
+      -dname "CN=P99 throwaway, O=Not for upload" -storepass:env P99_SIGN_STORE_PASS >/dev/null 2>&1 \
+      || fail "keytool could not make the throwaway key"
+  fi
+  P99_SIGN_STORE_PASS=$(cat "$work/throwaway-upload.pass")
+  export P99_SIGN_STORE_PASS P99_SIGN_KEY_PASS="$P99_SIGN_STORE_PASS"
+  alias=upload
+  name="p99-app-v$version-$code-android-THROWAWAY-KEY.aab"
+  kind="a throwaway key"
+fi
+
+printf 'P99 %s (versionCode %d) for Google Play (%s), Qt %s, NDK %s\n' "$version" "$code" "${abis[*]}" "$qt" "$(basename "$ndk")"
+start=$(date +%s%N)
+first=$(kit_of "${abis[0]}")
+abi_list=$(IFS=';'; echo "${abis[*]}")
+export CARGO_TARGET_DIR="$work/target"
+cmake -S "$ui" -B "$build" -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE="$first/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$qt/gcc_64" \
+  -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ndk" \
+  -DQT_ANDROID_ABIS="$abi_list" -DQT_ANDROID_DEPLOYMENT_TYPE=Release \
+  -DP99_ANDROID_VERSION_CODE="$code" >"$logs/bundle-configure.log" 2>&1 \
+  || { tail -30 "$logs/bundle-configure.log"; fail "configure failed; $logs/bundle-configure.log"; }
+cmake --build "$build" -j "$(nproc)" --target p99app_make_aab >"$logs/bundle-build.log" 2>&1 \
+  || { grep -E 'error|FAILED' "$logs/bundle-build.log" | tail -30; fail "the bundle did not build; $logs/bundle-build.log"; }
+aab="$build/app/android-build/build/outputs/bundle/release/android-build-release.aab"
+[ -f "$aab" ] || fail "no bundle at $aab"
+built=$(date +%s%N)
+
+cp "$aab" "$scratch/p99.aab"
+"$JAVA_HOME/bin/jarsigner" -keystore "$keystore" -storepass:env P99_SIGN_STORE_PASS -keypass:env P99_SIGN_KEY_PASS \
+  -sigalg SHA256withRSA -digestalg SHA-256 "$scratch/p99.aab" "$alias" >"$logs/bundle-sign.log" 2>&1 \
+  || { cat "$logs/bundle-sign.log"; fail "jarsigner could not sign the bundle"; }
+"$JAVA_HOME/bin/jarsigner" -verify "$scratch/p99.aab" >/dev/null 2>&1 || fail "the signed bundle does not verify"
+rm -f "$out"/p99-app-v"$version"-*-android*.aab "$out"/p99-app-v"$version"-*-android*.apks
+mv "$scratch/p99.aab" "$out/$name"
+aab="$out/$name"
+
+bt validate --bundle="$aab" >"$logs/bundle-validate.log" 2>&1 || { tail -20 "$logs/bundle-validate.log"; fail "bundletool refuses the bundle"; }
+manifest() { bt dump manifest --bundle="$aab" --xpath="$1" 2>/dev/null | tr '\n' ' ' | sed 's/ *$//'; }
+[ "$(manifest /manifest/@package)" = com.pitomd.p99 ] || fail "the package is not com.pitomd.p99"
+[ "$(manifest /manifest/@android:versionCode)" = "$code" ] || fail "the versionCode is not $code"
+[ "$(manifest /manifest/@android:versionName)" = "$version" ] || fail "the versionName is not $version"
+case "$(manifest /manifest/application/@android:debuggable)" in ''|false) ;; *) fail "the bundle is debuggable" ;; esac
+permissions=$(manifest /manifest/uses-permission/@android:name)
+[ "$permissions" = android.permission.INTERNET ] || fail "the permissions are not INTERNET alone: $permissions"
+bt dump config --bundle="$aab" 2>/dev/null | grep -q PAGE_ALIGNMENT_16K || fail "the bundle does not ask for 16 KB zip alignment"
+unzip -q -o "$aab" 'base/lib/*' -d "$scratch/libs"
+for lib in "$scratch"/libs/base/lib/{arm64-v8a,x86_64}/*.so; do
+  [ -f "$lib" ] || continue
+  "$objdump" -p "$lib" | awk '/LOAD/ { split($NF, a, "\\*\\*"); if (a[2] < 14) bad = 1 } END { exit bad }' \
+    || fail "${lib#"$scratch"/libs/base/lib/} has a LOAD segment aligned under 16 KB"
+done
+libs=$(find "$scratch/libs/base/lib" -name '*.so' | wc -l)
+
+bt build-apks --bundle="$aab" --output="$scratch/p99.apks" --ks="$keystore" --ks-key-alias="$alias" \
+  --ks-pass=pass:"$P99_SIGN_STORE_PASS" --key-pass=pass:"$P99_SIGN_KEY_PASS" >"$logs/bundle-apks.log" 2>&1 \
+  || { tail -20 "$logs/bundle-apks.log"; fail "bundletool build-apks failed"; }
+unset P99_SIGN_STORE_PASS P99_SIGN_KEY_PASS
+mv "$scratch/p99.apks" "${aab%.aab}.apks"
+end=$(date +%s%N)
+
+mb() { awk -v b="$1" 'BEGIN { printf "%.1f MB", b / 1048576 }'; }
+printf '  bundle     %s (%s), signed with %s\n' "$aab" "$(mb "$(stat -c %s "$aab")")" "$kind"
+printf '  checks     bundletool validate, INTERNET only, not debuggable, %d native libraries at 16 KB, zip aligned for 16 KB\n' "$libs"
+printf '  download   per device, from bundletool get-size (bytes, gzip as Play counts it):\n'
+bt get-size total --apks="${aab%.aab}.apks" --dimensions=ABI 2>/dev/null | sed 's/^/             /'
+printf '  time       build %d.%d s, sign and check %d.%d s\n' \
+  $(( (built - start) / 1000000000 )) $(( (built - start) / 100000000 % 10 )) $(( (end - built) / 1000000000 )) $(( (end - built) / 100000000 % 10 ))
+if [ "$kind" != "the upload key" ]; then
+  printf '\nThis bundle is signed with a throwaway key made in %s. It proves the pipeline only:\n' "$work"
+  printf 'do NOT upload it to Play Console. Build the upload with the upload key (docs/google-play.md).\n'
+fi

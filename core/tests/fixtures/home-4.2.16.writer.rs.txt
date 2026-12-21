@@ -1,0 +1,151 @@
+use std::path::PathBuf;
+
+use serde_json::json;
+
+use crate::config::{Account, Config, Me};
+use crate::local::{Draft, Local, Pending};
+use crate::secret::Secret;
+use crate::store::{Kept, Store};
+use crate::wire::Thread;
+
+#[test]
+fn write_home_as_4_2_16_does() {
+    let home = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixture-home");
+    assert!(!home.exists(), "move the old fixture-home away first");
+    let config_file = home.join(".config").join("p99").join("config.toml");
+    let data = home.join(".local").join("share").join("p99");
+
+    let mut config = Config {
+        me: Me {
+            name: "Ada Lovelace".into(),
+            email: "ada@example.com".into(),
+            agent: false,
+        },
+        default_account: Some("acme".into()),
+        ..Config::default()
+    };
+    config.door.email = "ada@example.com".into();
+    config.door.token = Secret::Text("made-up-door-token".into());
+    let mut acme = Account {
+        name: Some("Acme".into()),
+        url: Some("https://p99.example.com".into()),
+        handle: Some("acme".into()),
+        session: Some(Secret::Text("made-up-session".into())),
+        colour: Some(3),
+        ..Account::default()
+    };
+    acme.projects
+        .insert("Shop".into(), vec!["shop.example.com".into()]);
+    config.accounts.insert("acme".into(), acme);
+    config.accounts.insert(
+        "lab".into(),
+        Account {
+            name: Some("Lab".into()),
+            url: Some("https://p99.lab.example.com".into()),
+            key: Secret::Env("P99_LAB_KEY".into()),
+            ..Account::default()
+        },
+    );
+    config.save_to(&config_file).unwrap();
+
+    let lanes: Vec<_> = [
+        ("new", "New"),
+        ("planned", "Planned"),
+        ("in-progress", "In progress"),
+        ("validating", "Validating"),
+        ("releasing", "Releasing"),
+        ("done", "Done"),
+    ]
+    .iter()
+    .map(|(word, label)| json!({"word": word, "label": label, "closes": *word == "done"}))
+    .collect();
+    let board = json!({
+        "board": {"lanes": lanes},
+        "cards": [
+            {"key": "BUG-1", "kind": "bug", "project": "Shop", "status": "planned", "label": "Planned",
+             "title": "Checkout button does nothing", "host": "shop.example.com", "assignee": "grace",
+             "due": "2026-12-20", "changed_at": "2026-12-18T08:00:00Z",
+             "changed_by": {"name": "Grace Hopper", "username": "grace", "agent": true},
+             "created_at": "2026-12-17T10:00:00Z"},
+            {"key": "FEAT-2", "kind": "feature", "project": "Blog", "status": "new", "label": "New",
+             "title": "Dark mode for the blog", "changed_at": "2026-12-17T12:00:00Z",
+             "created_at": "2026-12-17T12:00:00Z"},
+            {"key": "TASK-3", "kind": "task", "project": "Shop", "status": "done", "label": "Done",
+             "title": "Renew the certificate", "mark": "check", "changed_at": "2026-12-16T09:00:00Z",
+             "done_at": "2026-12-16T09:00:00Z", "created_at": "2026-12-15T09:00:00Z"}
+        ],
+        "projects": ["Shop", "Blog"],
+        "tints": [3, 5],
+        "people": [
+            {"username": "ada", "name": "Ada Lovelace", "role": "owner"},
+            {"username": "grace", "name": "Grace Hopper", "role": "editor", "projects": ["Shop"]}
+        ],
+        "today": "2026-12-18"
+    });
+    {
+        crate::local::private_dir(&data).unwrap();
+        let mut store = Store::open(&data).unwrap();
+        store
+            .put(&Kept {
+                slug: "acme".into(),
+                name: "Acme".into(),
+                read_at: "2026-12-18T09:00:00Z".into(),
+                board,
+                issues: Vec::new(),
+            })
+            .unwrap();
+    }
+    let local = Local::at(data.clone());
+    let thread: Thread = serde_json::from_value(json!({
+        "issue": {"id": 1, "key": "BUG-1", "kind": "bug", "status": "open", "stage": "planned",
+                  "label": "Planned", "project": "Shop", "title": "Checkout button does nothing",
+                  "host": "shop.example.com", "body": "Press **Pay** and nothing happens.",
+                  "reporter": {"name": "Ada Lovelace", "username": "ada"},
+                  "assignee": {"username": "grace"}, "due": "2026-12-20",
+                  "created_at": "2026-12-17T10:00:00Z", "updated_at": "2026-12-18T08:00:00Z"},
+        "comments": [
+            {"id": 7, "author": {"name": "Grace Hopper", "username": "grace", "agent": true},
+             "body": "Seen on Safari too.", "created_at": "2026-12-18T08:00:00Z",
+             "reactions": [{"emoji": "👀", "count": 1, "mine": true}]}
+        ],
+        "events": [
+            {"actor": "ada", "actor_name": "Ada Lovelace", "kind": "label",
+             "detail": {"from": "New", "to": "Planned"}, "at": "2026-12-17T11:00:00Z"}
+        ]
+    }))
+    .unwrap();
+    local.keep_read("acme", &thread);
+    let client = crate::client::Client::at(&config, "acme", "https://p99.example.com".into()).unwrap();
+    local
+        .push(
+            &client,
+            Draft {
+                space: "acme".into(),
+                key: "BUG-1".into(),
+                host: None,
+                write: Pending::Comment {
+                    client_uid: "made-up-uid-1".into(),
+                    body: "Fixed on staging.".into(),
+                    internal: false,
+                    parent: None,
+                },
+            },
+        )
+        .unwrap();
+    local
+        .push(
+            &client,
+            Draft {
+                space: "acme".into(),
+                key: "BUG-1".into(),
+                host: None,
+                write: Pending::Move {
+                    from: String::new(),
+                    to: "In progress".into(),
+                    before: None,
+                    after: None,
+                },
+            },
+        )
+        .unwrap();
+}

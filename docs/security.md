@@ -1,0 +1,58 @@
+# Security of the P99 page
+
+The P99 page is the space's web board at its own address (`p99 app` prints it), where a person signs in with their e-mail and an authenticator code and reaches the cards of every project their codes cover. This page lists what it defends against and how.
+
+## Sign-in
+
+- **Who can sign in.** Only a live code with an authenticator (TOTP) signs in, with the e-mail it was minted for and the current 6-digit code. There are no passwords and no mailed links. Agents have no sign-in; they use the CLI's signed key.
+- **Guessing codes.** Tries are counted in D1 per e-mail (5 in 15 minutes) and per client address (30 in 15 minutes; an IPv6 address counts by its /64), before any lookup, and 10 wrong codes in a row lock that authenticator until an Owner sets it up again (`p99 invites totp <id>`). D1 rather than the `RATE` binding: the counts are exact across Cloudflare's locations and survive a restart, and the binding stays for the per-code request limit. Someone who knows an e-mail can spend that person's tries and, slowly, lock their authenticator; already-trusted browsers on the sites keep working, and an Owner can reset it.
+- **Telling people apart.** An unknown e-mail, a code without an authenticator, a locked one and a wrong code get the same 401 with the same words. Each runs the same steps (one lookup, the authenticator check against a stand-in key when there is none, one update), so their timing is alike.
+- **Replay.** A 30-second step that has signed in once can't sign in again: the step is claimed in the same statement that opens the session.
+- **Compares.** The 6-digit code is compared in constant time. Session tokens are looked up by their keyed hash, never compared as text.
+
+## Session
+
+- An opaque 256-bit random token in the cookie `__Host-p99`: `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, 30 days. Only its HMAC (keyed with the Worker's `CODE_PEPPER`) is stored, so the database alone can't sign anyone in.
+- Each sign-in makes a new token and deletes the one the browser held; sign-out deletes it on the server and clears the cookie. [Switching spaces](#switching-spaces) covers the second cookie a sign-in sets.
+- It ends the moment the code it signed in with is revoked or relinked (every request checks), and when that code's authenticator is set up again.
+- A space is reached with the person's live codes, the projects they grant and their role; a card in a project no code reaches answers 404. Nothing the browser sends picks the code, the project or the role.
+- Without a session the page shows only its sign-in form, and every request to its API, the board's and the cards' included, answers 401 before anything else is checked, so it carries no card.
+
+## Switching spaces
+
+With a shared profile store ([One profile for every space](guides/deploy.md#one-profile-for-every-space)), picking a space in the header's switcher restores the person's sign-in there. It restores a browser that space already knows and never grants a first sign-in.
+
+- **The browser.** Each sign-in with an authenticator code also sets the cookie `__Host-p99-device`: a random 256-bit token, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, one year from that sign-in. A switch never sets or extends it. Only its HMAC is stored, in `code_devices`, tied to the code that signed in.
+- **The ticket.** The space the person is on asks the store for a ticket for their e-mail. The store hands one out only for an e-mail that space holds a seat for, and only when that space's own Worker answers that the person is signed in on it. A ticket works once, for 60 seconds, and only on the space picked.
+- **Both, together.** The space picked opens a session only when the ticket's e-mail and the browser's own cookie are the same person's, whose code there is live and has an authenticator. A ticket without that cookie answers 401, so holding another space's keys, which is enough to invite any e-mail there and read its authenticator key, signs nobody in anywhere else.
+- **Forgetting.** Signing out on a space deletes its token on the server and clears the cookie. Revoking or relinking the code, or setting up its authenticator again, forgets it too.
+
+## Cross-site requests
+
+- Every request to the page's API carries the header `X-P99-App: 1`, which another site can't send without a CORS preflight the Worker never grants, and every state change must come with an `Origin` equal to the page's own. With a `SameSite=Strict` cookie that is enough, so there are no CSRF tokens.
+- When the page opens on a host that also serves something else (`https://<host>/_p99`), it shares that host's origin: that host's own scripts could make the same requests while a person is signed in, so put the page there only on a host you run and trust, and keep it on a host of its own otherwise.
+- The live board's WebSocket can't carry a header; it uses a one-time, 60-second ticket, minted through the API above. A ticket whose code is revoked or relinked opens nothing, and a board already open closes at once and hears nothing more.
+
+## Content-Security-Policy and headers
+
+The page and its files are served with:
+
+```text
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'sha256-…'; img-src 'self' data: blob: https:; object-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+X-Frame-Options: DENY
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Strict-Transport-Security: max-age=31536000
+```
+
+The page has no inline script and one inline `<style>` block: the small style its first paint needs (the colours, the layout, the sign-in card and the loading shimmer), allowed by its own `'sha256-…'` hash and nothing else, so `'unsafe-inline'` stays out. The rest of the style, `app.css`, loads without holding up that paint. The Worker's `npm test` checks that the hash in the header is the hash of the block as served. Its own files (`app.js`, `app.css`) are served only on the page's address, and the sites' loader is not served there. Uploaded files keep their own `default-src 'none'; sandbox` policy.
+
+## HTML in cards and comments
+
+A card's text and its comments may hold Markdown and HTML. The text is stored exactly as written; only what the web board and the app draw is cleaned. The browser's own parser reads the HTML into a detached document, and only these elements are rebuilt on the page: paragraphs, breaks, rules, headings, bold, italic, underline, strike, code, preformatted text, quotes, lists, tables, links and pictures. Any other element is dropped and its text kept; scripts, styles, frames, objects, embeds, forms, inputs, SVG, MathML, `base`, `meta` and `link` are dropped with what they hold. Every attribute goes but a link's address, a picture's address and alt text, a title, and a table cell's `colspan` and `rowspan`. A link opens in a new tab with `rel="noopener noreferrer"` and only for `http`, `https` and `mailto` addresses. A picture loads only from an `https` address, lazily and without a referrer, which is why the page's policy allows `https:` images.
+
+## Same host as the CLI
+
+When `app` names the host the CLI's `url` reaches, the signed API (`/_p99/v1/*`) keeps answering there, and only to signed requests; the page's session never reaches it.

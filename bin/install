@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+mkdir -p tmp
+cargo build --release --locked -p p99 >tmp/install-cli.log 2>&1 || {
+  echo "FAIL: the release build failed; see tmp/install-cli.log" >&2
+  exit 1
+}
+
+bin="${HOME:?}/.local/bin"
+mkdir -p "$bin"
+install -m 755 "${CARGO_TARGET_DIR:-$PWD/target}/release/p99" "$bin/.p99.new"
+mv -f "$bin/.p99.new" "$bin/p99"
+"$bin/p99" skill install >/dev/null
+"$bin/p99" --version

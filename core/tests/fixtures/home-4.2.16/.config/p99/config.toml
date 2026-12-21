@@ -1,0 +1,36 @@
+default_space = "acme"
+
+[me]
+name = "Ada Lovelace"
+email = "ada@example.com"
+
+[door]
+email = "ada@example.com"
+token = "made-up-door-token"
+
+[spaces.acme]
+name = "Acme"
+worker = "p99"
+database = "p99"
+database_id = ""
+bucket = "p99"
+url = "https://p99.example.com"
+session = "made-up-session"
+handle = "acme"
+colour = 3
+
+[spaces.acme.projects]
+Shop = ["shop.example.com"]
+
+[spaces.lab]
+name = "Lab"
+worker = "p99"
+database = "p99"
+database_id = ""
+bucket = "p99"
+url = "https://p99.lab.example.com"
+
+[spaces.lab.key]
+env = "P99_LAB_KEY"
+
+[hosts]

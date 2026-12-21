@@ -1,0 +1,351 @@
+import QtQuick
+import QtTest
+import P99
+
+Item {
+    id: top
+    width: 2560
+    height: 1440
+
+    Component { id: appComponent; App {} }
+
+    TestCase {
+        name: "Gestures"
+        when: windowShown
+
+        function cleanup() {
+            if (Carry.active)
+                Carry.cancel()
+            Backend.picked = []
+            Theme.touch = false
+            Theme.still = true
+        }
+
+        function initTestCase() {
+            Theme.still = true
+        }
+
+        function make(argv, w, h) {
+            wait(0)
+            Nav.composing = false
+            Nav.sheet = ""
+            Nav.view = "board"
+            Nav.lane = 2
+            Nav.page = 0
+            const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w, height: h })
+            verify(app)
+            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            Backend.picked = []
+            wait(50)
+            return app
+        }
+
+        function phone(argv) {
+            const app = make(["touch=1"].concat(argv || []), 393, 852)
+            compare(Nav.cls, "narrow")
+            tryVerify(() => Nav.pick("lanelist:narrow:2") !== null, 2000)
+            return app
+        }
+
+        function keys(lane) {
+            const out = []
+            for (let i = 0; i < Backend.lanes[lane].count; ++i)
+                out.push(Backend.lanes[lane].get(i).key)
+            return out
+        }
+
+        function centre(item, fx, fy) {
+            return item.mapToItem(top, item.width * (fx === undefined ? 0.5 : fx), item.height * (fy === undefined ? 0.5 : fy))
+        }
+
+        function stroke(from, to, steps, pause) {
+            const t = touchEvent(top)
+            t.press(0, top, from.x, from.y).commit()
+            for (let i = 1; i <= steps; ++i) {
+                wait(pause)
+                t.move(0, top, from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps).commit()
+            }
+            wait(pause)
+            t.release(0, top, to.x, to.y).commit()
+            wait(30)
+        }
+
+        function holdAt(p) {
+            const t = touchEvent(top)
+            t.press(0, top, p.x, p.y).commit()
+            wait(Carry.hold + 150)
+            return t
+        }
+
+        function slide(t, from, to, steps) {
+            for (let i = 1; i <= steps; ++i) {
+                t.move(0, top, from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps).commit()
+                wait(16)
+            }
+        }
+
+        function tile(key) {
+            const it = Nav.pick("tile:" + key)
+            verify(it, "tile " + key)
+            return it
+        }
+
+        function test_a_swipe_left_shows_the_next_lane_and_right_the_one_before() {
+            phone()
+            compare(Nav.lane, 2)
+            const list = Nav.pick("lanelist:narrow:2")
+            stroke(centre(list, 0.8, 0.5), centre(list, 0.15, 0.52), 8, 16)
+            tryCompare(Nav, "lane", 3, 2000)
+            const strip = Nav.pick("board:strip")
+            tryVerify(() => Math.abs(strip.contentX - 3 * strip.width) < 1, 2000, "the strip settles on lane 3")
+            verify(Nav.pick("lanetab:narrow:3").selected)
+            const next = Nav.pick("lanelist:narrow:3")
+            stroke(centre(next, 0.2, 0.5), centre(next, 0.85, 0.48), 8, 16)
+            tryCompare(Nav, "lane", 2, 2000)
+        }
+
+        function test_a_slow_short_drag_springs_back_and_a_quick_flick_turns() {
+            phone()
+            const list = Nav.pick("lanelist:narrow:2")
+            const strip = Nav.pick("board:strip")
+            stroke(centre(list, 0.6, 0.5), centre(list, 0.4, 0.5), 10, 60)
+            tryVerify(() => !strip.moving, 3000)
+            compare(Nav.lane, 2)
+            stroke(centre(list, 0.6, 0.5), centre(list, 0.36, 0.5), 6, 8)
+            tryCompare(Nav, "lane", 3, 2000)
+        }
+
+        function test_scrolling_down_a_lane_never_changes_the_lane() {
+            phone(["cards=200"])
+            const list = Nav.pick("lanelist:narrow:2")
+            verify(list.contentHeight > list.height * 1.5)
+            stroke(centre(list, 0.5, 0.8), centre(list, 0.56, 0.25), 10, 16)
+            tryVerify(() => !list.moving, 4000)
+            verify(list.contentY > 100, "contentY " + list.contentY + " strip " + Nav.pick("board:strip").contentX)
+            compare(Nav.lane, 2)
+            const strip = Nav.pick("board:strip")
+            verify(Math.abs(strip.contentX - 2 * strip.width) < 1)
+        }
+
+        function test_a_long_press_lifts_a_row_and_drops_it_lower_in_its_lane() {
+            phone()
+            const before = keys(2)
+            verify(before.length >= 4)
+            const key = before[0]
+            const t = holdAt(centre(tile(key)))
+            verify(Carry.active)
+            compare(Carry.key, key)
+            const third = tile(before[2])
+            const to = centre(third, 0.5, 0.8)
+            slide(t, centre(tile(key)), to, 10)
+            compare(Carry.targetLane, 2)
+            compare(Carry.targetIndex, 3)
+            t.release(0, top, to.x, to.y).commit()
+            wait(30)
+            verify(!Carry.active)
+            const after = keys(2)
+            compare(after[2], key)
+            compare(after.length, before.length)
+            compare(Backend.picked.length, 0)
+        }
+
+        function test_a_carried_row_dropped_on_a_lane_tab_moves_to_the_top_of_that_lane() {
+            phone()
+            const key = keys(2)[1]
+            const t = holdAt(centre(tile(key)))
+            verify(Carry.active)
+            const tab = Nav.pick("lanetab:narrow:3")
+            const to = centre(tab)
+            slide(t, centre(tile(key)), to, 10)
+            compare(Carry.targetTab, 3)
+            tryVerify(() => tab.scale > 1.05, 1000, "the tab grows as a drop target")
+            t.release(0, top, to.x, to.y).commit()
+            wait(30)
+            compare(keys(3)[0], key)
+            verify(keys(2).indexOf(key) < 0)
+            compare(Nav.lane, 2)
+        }
+
+        function test_holding_a_carried_row_at_the_edge_slides_to_the_next_lane_to_drop_it_there() {
+            phone()
+            const key = keys(2)[0]
+            const t = holdAt(centre(tile(key)))
+            verify(Carry.active)
+            const strip = Nav.pick("board:strip")
+            const edge = strip.mapToItem(top, strip.width - 8, strip.height * 0.4)
+            slide(t, centre(tile(key)), edge, 8)
+            compare(Carry.edge, 1)
+            tryCompare(Nav, "lane", 3, Carry.dwellFor + 1500)
+            const there = keys(3)
+            verify(there.length >= 2)
+            const first = Nav.pick("tile:" + there[0])
+            tryVerify(() => first && Math.abs(first.mapToItem(strip, 0, 0).x - Theme.gapMedium) < 1, 2000, "lane 3 slid in")
+            const to = centre(first, 0.5, 0.8)
+            slide(t, edge, to, 8)
+            compare(Carry.targetLane, 3)
+            compare(Carry.targetIndex, 1)
+            t.release(0, top, to.x, to.y).commit()
+            wait(30)
+            compare(keys(3)[1], key)
+            verify(keys(2).indexOf(key) < 0)
+        }
+
+        function test_hold_and_release_selects_a_tap_adds_and_dragging_one_carries_all_in_order() {
+            phone()
+            const lane = keys(2)
+            const a = lane[0], b = lane[2]
+            const t = holdAt(centre(tile(a)))
+            const p = centre(tile(a))
+            t.release(0, top, p.x, p.y).commit()
+            wait(30)
+            verify(!Carry.active)
+            compare(Backend.picked, [a])
+            verify(Nav.pick("select-bar"))
+            const q = centre(tile(b))
+            const tap = touchEvent(top)
+            tap.press(0, top, q.x, q.y).commit()
+            tap.release(0, top, q.x, q.y).commit()
+            wait(30)
+            compare(Backend.picked.length, 2)
+            compare(Backend.openKey, "")
+            const drag = holdAt(centre(tile(b)))
+            verify(Carry.active)
+            compare(Carry.keys, [a, b])
+            const count = Nav.pick("carry:count")
+            verify(count, "the ghost shows how many it carries")
+            const tab = Nav.pick("lanetab:narrow:3")
+            const to = centre(tab)
+            slide(drag, centre(tile(b)), to, 10)
+            compare(Carry.targetTab, 3)
+            drag.release(0, top, to.x, to.y).commit()
+            wait(30)
+            const there = keys(3)
+            compare(there[0], a)
+            compare(there[1], b)
+            verify(keys(2).indexOf(a) < 0 && keys(2).indexOf(b) < 0)
+            compare(Backend.picked.length, 0)
+        }
+
+        function test_a_batch_dropped_inside_a_lane_lands_in_order_at_the_line() {
+            phone()
+            const lane = keys(2)
+            Backend.picked = [lane[3], lane[0]]
+            const t = holdAt(centre(tile(lane[0])))
+            compare(Carry.keys, [lane[0], lane[3]])
+            const to = centre(tile(lane[1]), 0.5, 0.8)
+            slide(t, centre(tile(lane[0])), to, 8)
+            compare(Carry.targetIndex, 2)
+            t.release(0, top, to.x, to.y).commit()
+            wait(30)
+            const after = keys(2)
+            compare(after.slice(0, 4), [lane[1], lane[0], lane[3], lane[2]])
+        }
+
+        function test_a_viewer_swipes_lanes_but_cannot_lift() {
+            phone(["viewer=1"])
+            const key = keys(2)[0]
+            const t = holdAt(centre(tile(key)))
+            verify(!Carry.active)
+            const p = centre(tile(key))
+            t.release(0, top, p.x, p.y).commit()
+            wait(30)
+            compare(keys(2)[0], key)
+            const list = Nav.pick("lanelist:narrow:2")
+            stroke(centre(list, 0.8, 0.5), centre(list, 0.15, 0.5), 8, 16)
+            tryCompare(Nav, "lane", 3, 2000)
+        }
+
+        function test_on_a_tablet_a_long_press_carries_a_card_to_another_lane() {
+            make(["touch=1"], 1032, 1376)
+            compare(Nav.cls, "medium")
+            const key = keys(0)[0]
+            const t = holdAt(centre(tile(key)))
+            verify(Carry.active)
+            const list = Nav.pick("lanelist:medium:1")
+            verify(list)
+            const to = list.mapToItem(top, list.width / 2, 4)
+            slide(t, centre(tile(key)), to, 10)
+            compare(Carry.targetLane, 1)
+            t.release(0, top, to.x, to.y).commit()
+            wait(30)
+            compare(keys(1)[0], key)
+        }
+
+        function test_on_a_tablet_the_lane_tabs_take_a_drop() {
+            make(["touch=1"], 1032, 1376)
+            const key = keys(0)[0]
+            const t = holdAt(centre(tile(key)))
+            const tab = Nav.pick("lanetab:medium:2")
+            verify(tab)
+            const to = centre(tab)
+            slide(t, centre(tile(key)), to, 10)
+            compare(Carry.targetTab, 2)
+            t.release(0, top, to.x, to.y).commit()
+            wait(30)
+            compare(keys(2)[0], key)
+        }
+
+        function test_on_a_tablet_holding_a_card_at_the_edge_turns_the_page() {
+            make(["touch=1"], 1032, 1376)
+            compare(Nav.page, 0)
+            const key = keys(0)[0]
+            const t = holdAt(centre(tile(key)))
+            verify(Carry.active)
+            const pages = Nav.pick("board:pages")
+            const edge = pages.mapToItem(top, pages.width - 8, pages.height * 0.4)
+            slide(t, centre(tile(key)), edge, 8)
+            compare(Carry.edge, 1)
+            tryCompare(Nav, "page", 1, Carry.dwellFor + 1500)
+            t.release(0, top, edge.x, edge.y).commit()
+            wait(30)
+            verify(!Carry.active)
+        }
+
+        function test_on_the_desktop_a_mouse_drag_reorders_and_moves_across_lanes() {
+            make([], 2560, 1440)
+            const lane = keys(1)
+            const key = lane[0]
+            const from = centre(tile(key))
+            const to = centre(tile(lane[2]), 0.5, 0.8)
+            mousePress(top, from.x, from.y)
+            for (let i = 1; i <= 10; ++i)
+                mouseMove(top, from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10, 0, Qt.LeftButton)
+            mouseRelease(top, to.x, to.y)
+            compare(keys(1)[2], key)
+            const other = Nav.pick("lanelist:wide:3")
+            const there = other.mapToItem(top, other.width / 2, 2)
+            const now = centre(tile(key))
+            mousePress(top, now.x, now.y)
+            for (let i = 1; i <= 10; ++i)
+                mouseMove(top, now.x + (there.x - now.x) * i / 10, now.y + (there.y - now.y) * i / 10, 0, Qt.LeftButton)
+            mouseRelease(top, there.x, there.y)
+            compare(keys(3)[0], key)
+        }
+
+        function test_on_the_desktop_ctrl_click_picks_and_dragging_one_carries_them_all() {
+            make([], 2560, 1440)
+            const lane = keys(0)
+            const a = lane[0], b = lane[1]
+            mouseClick(tile(a), 20, 20, Qt.LeftButton, Qt.ControlModifier)
+            mouseClick(tile(b), 20, 20, Qt.LeftButton, Qt.ControlModifier)
+            compare(Backend.picked, [a, b])
+            const target = Nav.pick("lanelist:wide:4")
+            const before = keys(4)
+            const to = target.mapToItem(top, target.width / 2, 2)
+            const from = centre(tile(b))
+            mousePress(top, from.x, from.y)
+            for (let i = 1; i <= 12; ++i)
+                mouseMove(top, from.x + (to.x - from.x) * i / 12, from.y + (to.y - from.y) * i / 12, 0, Qt.LeftButton)
+            verify(Carry.active)
+            compare(Carry.keys, [a, b])
+            verify(Nav.pick("carry:count"))
+            mouseRelease(top, to.x, to.y)
+            const after = keys(4)
+            compare(after.length, before.length + 2)
+            compare(after[0], a)
+            compare(after[1], b)
+            compare(Backend.picked.length, 0)
+        }
+    }
+}

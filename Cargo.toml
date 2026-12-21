@@ -1,0 +1,67 @@
+[workspace]
+members = [".", "core"]
+default-members = ["."]
+
+[workspace.package]
+version = "5.0.0"
+
+[package]
+name = "p99"
+version.workspace = true
+authors = ["Catalin Ilinca"]
+edition = "2024"
+rust-version = "1.97"
+license-file = "LICENSE"
+description = "Issue and feedback tracking on your own Cloudflare account: a Worker with a web board, a CLI and an app for the cards"
+homepage = "https://pitomd.com"
+publish = false
+autotests = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "p99"
+path = "src/main.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+base64 = "0.22"
+p99-core = { path = "core", features = ["clap"] }
+clap = { version = "4.5", features = ["derive"] }
+hmac = "0.13"
+ring = { version = "0.17", default-features = false }
+rusqlite = { version = "=0.40.2", features = ["bundled"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11"
+toml = "1"
+tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
+unicode-normalization = "0.1"
+ureq = { version = "3", default-features = false, features = ["json", "gzip", "rustls-no-provider", "rustls-webpki-roots"] }
+webpki-roots = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+debug = false
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3
+

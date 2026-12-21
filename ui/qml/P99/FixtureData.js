@@ -1,0 +1,156 @@
+.pragma library
+
+var NOW = "2026-12-19T10:00:00Z"
+var TODAY = "2026-12-19"
+var EMAIL = ""
+var SAID = "This is sample data. Nothing is saved. Sign in to use your own space."
+
+var LANES = ["new", "planned", "in-progress", "validating", "releasing", "done"]
+var LABELS = ["New", "Planned", "In progress", "Validating", "Releasing", "Done"]
+
+var SAMPLE = null
+var BASE = ""
+var PEOPLE = []
+var SPACES = []
+var PROJECTS = []
+var HANDLING = {}
+
+var WORDS = ["coupon", "cart", "total", "banner", "photo", "stock", "label", "search", "order", "phone", "receipt", "size", "page", "price", "list", "mail", "icon", "delivery", "shelf", "return"]
+
+function minutesAgo(m) {
+    return new Date(Date.parse(NOW) - m * 60000).toISOString().replace(/\.\d{3}Z$/, "Z")
+}
+
+function dayFrom(offset) {
+    return new Date(Date.parse(TODAY + "T00:00:00Z") + offset * 86400000).toISOString().slice(0, 10)
+}
+
+function read(url) {
+    var x = new XMLHttpRequest()
+    try {
+        x.open("GET", url, false)
+        x.send(null)
+    } catch (e) {
+        return ""
+    }
+    return x.status === 200 || x.status === 0 ? x.responseText || "" : ""
+}
+
+function load(here) {
+    if (SAMPLE)
+        return SAMPLE
+    var tries = [here + "demo/", here + "../../../core/demo/"]
+    for (var i = 0; i < tries.length && !SAMPLE; ++i) {
+        var text = read(tries[i] + "sample.json")
+        if (text.length) {
+            SAMPLE = JSON.parse(text)
+            BASE = tries[i]
+        }
+    }
+    if (!SAMPLE)
+        throw new Error("the sample data is missing: core/demo/sample.json")
+    EMAIL = SAMPLE.email
+    PEOPLE = SAMPLE.people
+    SPACES = SAMPLE.spaces.map(function (s) { return { slug: s.slug, name: s.name, tint: s.tint, me: SAMPLE.me } })
+    PROJECTS = SAMPLE.projects
+    HANDLING = {}
+    SAMPLE.cards.forEach(function (c) {
+        if (c.handling)
+            HANDLING[c.key] = { state: c.handling.state, on: c.handling.on || null, at: minutesAgo(c.handling.ago) }
+    })
+    return SAMPLE
+}
+
+function face(p) {
+    return BASE + "faces/" + p.face
+}
+
+function file(name) {
+    return name ? BASE + "files/" + name : null
+}
+
+function person(username) {
+    for (var i = 0; i < PEOPLE.length; ++i)
+        if (PEOPLE[i].username === username)
+            return PEOPLE[i]
+    return null
+}
+
+function number(key) {
+    return Number(String(key).split("-").pop()) || 0
+}
+
+function cardOf(c, rank) {
+    return {
+        space: c.space, key: c.key, kind: c.kind, lane: c.lane, project: c.project, title: c.title,
+        assignee: c.assignee || "", due: c.due === undefined || c.due === null ? "" : dayFrom(c.due), mark: c.mark || "", markNote: c.mark_note || "",
+        last: c.last ? { who: c.last.who, at: minutesAgo(c.last.ago), agent: c.last.agent, what: c.last.what } : null,
+        rank: rank, created: minutesAgo(c.created), body: c.body, page: c.page || "", reporter: c.reporter, agent: !!c.agent, via: c.via || "",
+        comments: (c.comments || []).map(function (m) {
+            return { id: m.id, parent: m.parent, who: m.who, agent: m.agent, at: minutesAgo(m.ago), body: m.body, internal: m.internal,
+                reactions: m.reactions.map(function (r) { return { emoji: r.emoji, count: r.count, mine: r.mine, by: r.by } }), attachments: [] }
+        }),
+        events: (c.events || []).map(function (e) { return { kind: e.kind, who: e.who, agent: e.agent, at: minutesAgo(e.ago), said: e.said } }),
+        attachments: (c.attachments || []).map(function (x) {
+            return { id: x.id, name: x.name, content_type: x.content_type, bytes: x.bytes, role: x.role, comment: null, created_at: minutesAgo(x.ago), file: x.file || "" }
+        }),
+        landings: (c.landed || []).map(function (l) { return { host: l.host, at: minutesAgo(l.ago), sha: l.sha, version: l.version || null } }),
+        queued: false
+    }
+}
+
+function seed(extra) {
+    var s = SAMPLE
+    var cards = s.cards.map(function (c, i) { return cardOf(c, i) })
+    var rank = cards.length
+    var projects = PROJECTS.filter(function (p) { return p.space === "juniper" && !p.archived })
+    var kinds = ["bug", "feature", "improvement", "question", "task", "video"]
+    for (var k = 0; k < (extra || 0); ++k) {
+        var w1 = WORDS[k % WORDS.length], w2 = WORDS[(k * 7 + 3) % WORDS.length]
+        var p = projects[k % projects.length]
+        var kind = kinds[k % kinds.length]
+        var title = "Sample " + kind + " " + (k + 1) + ": the " + w1 + " and the " + w2 + " on " + p.name.toLowerCase()
+        cards.push({
+            space: "juniper", key: "GEN-" + (1000 + k), kind: kind, lane: LANES[(k * 5) % 6], project: p.name, title: title,
+            assignee: PEOPLE[k % PEOPLE.length].username, due: k % 9 === 0 ? "2026-12-2" + (k % 10) : "", mark: k % 13 === 0 ? "check" : "", markNote: "",
+            last: k % 4 === 0 ? { who: PEOPLE[(k + 2) % PEOPLE.length].username, at: minutesAgo(k % 500 + 5), agent: k % 8 === 0, what: "commented" } : null,
+            rank: rank++, created: minutesAgo(20000 + k), body: "Seen on **" + p.name + "**.", page: "", reporter: "noor", agent: false, via: "",
+            comments: [], events: [], attachments: [], landings: [], queued: false
+        })
+    }
+    return {
+        signedIn: EMAIL,
+        spaces: JSON.parse(JSON.stringify(SPACES)),
+        projects: JSON.parse(JSON.stringify(PROJECTS)),
+        people: PEOPLE.map(function (p) { return { username: p.username, name: p.name, role: p.role, face: p.face } }),
+        cards: cards,
+        waiting: s.waiting.map(function (w) {
+            return { space: w.space, key: w.key, reason: w.reason, ask: w.ask || null, pinnedAt: w.pinned === undefined ? null : minutesAgo(w.pinned), dismissed: false }
+        }),
+        codes: s.codes.map(function (c) {
+            var who = c.username ? person(c.username) : null
+            return { id: c.id, name: c.name, email: c.email, role: c.role, state: c.state, projects: c.projects, created_at: minutesAgo(c.created),
+                last_used_at: c.used === undefined ? null : minutesAgo(c.used), username: c.username || null, avatar: who ? face(who) : null }
+        }),
+        nextCode: s.codes.reduce(function (n, c) { return Math.max(n, c.id + 1) }, 1),
+        agentLog: s.agent_log.map(function (e) {
+            var out = { at: minutesAgo(e.ago), what: e.what, space: e.space, key: e.key, text: e.text }
+            if (e.reason)
+                out.reason = e.reason
+            if (e.by)
+                out.by = e.by
+            return out
+        }),
+        queue: [],
+        nextId: 500,
+        settings: { theme: "system", notifications: true }
+    }
+}
+
+function nextKey(cards, space, prefix) {
+    var top = 0
+    for (var i = 0; i < cards.length; ++i)
+        if (cards[i].space === space && cards[i].key.indexOf("GEN-") !== 0)
+            top = Math.max(top, number(cards[i].key))
+    return prefix + "-" + (top + 1)
+}

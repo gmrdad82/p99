@@ -1,0 +1,167 @@
+import QtQuick
+import QtQuick.Layouts
+import P99
+
+Rectangle {
+    id: form
+    property bool full: false
+    property string kind: "bug"
+    property int where: 0
+    property string assignee: ""
+    property var files: []
+    property string error: ""
+    readonly property var choices: Backend.allProjects
+    readonly property var chosen: choices.length ? choices[Math.min(where, choices.length - 1)] : null
+    readonly property var people: chosen ? Backend.peopleMatching("", chosen.space) : []
+
+    color: Theme.panel
+    radius: full ? 0 : Theme.radiusLarge
+    border.width: full ? 0 : 1
+    border.color: Theme.hairline
+    implicitHeight: head.height + fields.implicitHeight + foot.height + Theme.gapWide
+
+    function reset() {
+        Nav.newTitle = ""
+        details.text = ""
+        due.text = ""
+        assignee = ""
+        files = []
+        error = ""
+        const at = choices.findIndex(p => p.space === Backend.space && (Backend.project === "" || p.name === Backend.project))
+        where = Math.max(0, at)
+    }
+
+    function create() {
+        if (!chosen) {
+            error = "Pick a project."
+            return
+        }
+        if (!Nav.newTitle.trim().length) {
+            error = "A card needs a title."
+            return
+        }
+        if (due.text.trim().length && !/^\d{4}-\d{2}-\d{2}$/.test(due.text.trim())) {
+            error = "A due day looks like 2026-12-24."
+            return
+        }
+        Backend.newCard({ space: chosen.space, project: chosen.name, kind: kind, title: Nav.newTitle.trim(), body: details.text, assignee: assignee, due: due.text.trim(), files: files.map(f => String(f).replace(/^file:\/\//, "")) }, r => {
+            Nav.composing = false
+            if (r.space === Backend.space)
+                Nav.lane = 0
+        })
+    }
+
+    Connections {
+        target: Nav
+        function onComposingChanged() { if (Nav.composing && !Nav.touring) form.reset() }
+    }
+
+    Component.onCompleted: if (Nav.composing && !Nav.touring) form.reset()
+
+    Item {
+        id: head
+        y: form.full ? Nav.safeTop : 0
+        width: parent.width
+        height: 60
+        Btn { visible: form.full; look: "ghost"; text: "Cancel"; x: 4; anchors.verticalCenter: parent.verticalCenter; onClicked: Nav.composing = false; Tag { name: "new:cancel" } }
+        Words {
+            x: form.full ? (parent.width - width) / 2 : Theme.gapWide
+            anchors.verticalCenter: parent.verticalCenter
+            text: "New card"
+            size: Theme.large - (form.full ? 3 : 0)
+            strong: true
+        }
+        Btn { visible: !form.full; look: "ghost"; glyph: "close"; text: ""; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; onClicked: Nav.composing = false }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hairline }
+    }
+
+    ColumnLayout {
+        id: fields
+        anchors.top: head.bottom
+        anchors.topMargin: Theme.gapLarge
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: form.full ? Theme.gapLarge : Theme.gapWide
+        anchors.rightMargin: form.full ? Theme.gapLarge : Theme.gapWide
+        spacing: Theme.gap
+
+        Words { text: "Kind"; tone: "faint"; size: Theme.small + 1 }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 6
+            Repeater {
+                model: Theme.kinds
+                Chip { required property var modelData; text: Theme.kindName(modelData); kind: modelData; selected: form.kind === modelData; onClicked: form.kind = modelData; Tag { name: "new:kind:" + modelData } }
+            }
+        }
+
+        Words { text: "Project"; tone: "faint"; size: Theme.small + 1; Layout.topMargin: 6 }
+        Combo {
+            Layout.fillWidth: true
+            model: form.choices.map(p => Backend.spaces.count > 1 ? p.name + "  ·  " + p.spaceName : p.name)
+            currentIndex: form.where
+            onActivated: i => form.where = i
+            Tag { name: "new:project" }
+        }
+
+        Words { text: "Title"; tone: "faint"; size: Theme.small + 1; Layout.topMargin: 6 }
+        Field { Layout.fillWidth: true; text: Nav.newTitle; onTextEdited: Nav.newTitle = text; placeholderText: "What is wrong, or what is wanted"; Tag { name: "new:title" } }
+
+        Words { text: "Details"; tone: "faint"; size: Theme.small + 1; Layout.topMargin: 6 }
+        Area {
+            id: details
+            Layout.fillWidth: true
+            Layout.preferredHeight: 120
+            placeholderText: "What happened, and what done means. Markdown works."
+            Tag { name: "new:details" }
+        }
+
+        GridLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: 6
+            columns: 2
+            columnSpacing: Theme.gapMedium
+            rowSpacing: Theme.gap
+            Words { text: "Assignee"; tone: "faint"; size: Theme.small + 1 }
+            Words { text: "Due day"; tone: "faint"; size: Theme.small + 1 }
+            Combo {
+                Layout.fillWidth: true
+                model: ["No one"].concat(form.people.map(p => p.username))
+                currentIndex: Math.max(0, form.people.findIndex(p => p.username === form.assignee) + 1)
+                onActivated: i => form.assignee = i === 0 ? "" : form.people[i - 1].username
+            }
+            Field { id: due; Layout.fillWidth: true; placeholderText: "YYYY-MM-DD"; inputMethodHints: Qt.ImhDate }
+        }
+
+        Row {
+            Layout.topMargin: 6
+            spacing: Theme.gap
+            Btn { look: "plain"; glyph: "clip"; text: "Attach files"; onClicked: picker.open() }
+            Words { text: form.files.length ? form.files.length + (form.files.length === 1 ? " file" : " files") : ""; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+        }
+
+        Words { visible: form.error.length > 0; text: form.error; tone: "bad" }
+    }
+
+    FilePicker {
+        id: picker
+        onAccepted: form.files = selectedFiles
+    }
+
+    Item {
+        id: foot
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: form.full ? Nav.lift : 0
+        width: parent.width
+        height: 76
+        Rectangle { width: parent.width; height: 1; color: Theme.hairline }
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: form.full ? Theme.gapLarge : Theme.gapWide
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.gap
+            Btn { visible: !form.full; look: "ghost"; text: "Cancel"; onClicked: Nav.composing = false; Tag { name: "new:cancel" } }
+            Btn { look: "primary"; text: "Create card"; width: form.full ? form.width - Theme.gapLarge * 2 : implicitWidth; onClicked: form.create(); Tag { name: "new:create" } }
+        }
+    }
+}

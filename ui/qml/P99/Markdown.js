@@ -1,0 +1,94 @@
+.pragma library
+
+function escape(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+}
+
+function inline(text, colours) {
+    const c = colours || {}
+    const codes = []
+    let s = escape(text).replace(/`([^`]+)`/g, (m, code) => {
+        codes.push(code)
+        return "\u0000" + (codes.length - 1) + "\u0000"
+    })
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|p99:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (m, label, url) => "<a href=\"" + url + "\">" + label + "</a>")
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, lead, url) => lead + "<a href=\"" + url + "\">" + url + "</a>")
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    s = s.replace(/__([^_]+)__/g, "<b>$1</b>")
+    s = s.replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>")
+    s = s.replace(/(^|\s)@([a-z0-9][a-z0-9._-]*[a-z0-9])/gi, (m, lead, user) => lead + "<font color=\"" + (c.accent || "#4b44d6") + "\"><b>@" + user + "</b></font>")
+    s = s.replace(/\u0000(\d+)\u0000/g, (m, n) => "<font face=\"P99 Mono\" color=\"" + (c.code || "#4f545c") + "\">" + codes[+n] + "</font>")
+    return s
+}
+
+function blocks(md) {
+    const out = []
+    const lines = String(md || "").replace(/\r\n?/g, "\n").split("\n")
+    let para = []
+    const flush = () => {
+        if (para.length) {
+            out.push({ t: "p", text: para.join(" ") })
+            para = []
+        }
+    }
+    for (let i = 0; i < lines.length; ++i) {
+        const line = lines[i]
+        if (/^```/.test(line)) {
+            flush()
+            const code = []
+            for (++i; i < lines.length && !/^```/.test(lines[i]); ++i)
+                code.push(lines[i])
+            out.push({ t: "code", text: code.join("\n") })
+            continue
+        }
+        if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[i + 1])) {
+            flush()
+            const cells = l => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim())
+            const head = cells(line)
+            const align = cells(lines[i + 1]).map(c => /^:-+:$/.test(c) ? "center" : /-+:$/.test(c) ? "right" : "left")
+            const rows = []
+            for (i += 2; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); ++i)
+                rows.push(cells(lines[i]))
+            --i
+            out.push({ t: "table", head: head, align: align, rows: rows, text: "" })
+            continue
+        }
+        let m = /^(#{1,6})\s+(.*)$/.exec(line)
+        if (m) {
+            flush()
+            out.push({ t: "h", level: m[1].length, text: m[2] })
+            continue
+        }
+        m = /^\s*(\d+)[.)]\s+(.*)$/.exec(line)
+        if (m) {
+            flush()
+            out.push({ t: "li", mark: m[1] + ".", text: m[2] })
+            continue
+        }
+        m = /^\s*[-*+]\s+(.*)$/.exec(line)
+        if (m) {
+            flush()
+            out.push({ t: "li", mark: "•", text: m[1] })
+            continue
+        }
+        m = /^>\s?(.*)$/.exec(line)
+        if (m) {
+            flush()
+            out.push({ t: "quote", text: m[1] })
+            continue
+        }
+        if (!line.trim().length) {
+            flush()
+            continue
+        }
+        if (/^\*\*[^*]+\*\*$/.test(line.trim()) && para.length === 0) {
+            out.push({ t: "h", level: 4, text: line.trim().slice(2, -2) })
+            continue
+        }
+        para.push(line.trim())
+    }
+    flush()
+    for (let i = 0; i < out.length; ++i)
+        out[i].gap = i === 0 ? 0 : (out[i].t === "li" && out[i - 1].t === "li") ? 4 : out[i].t === "li" && out[i - 1].t === "h" ? 6 : 12
+    return out
+}

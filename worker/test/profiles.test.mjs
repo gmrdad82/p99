@@ -1,0 +1,403 @@
+import { useKit } from "../src/kit.js";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { DatabaseSync } from "node:sqlite";
+import { OWN, handle } from "../src/profile-store.js";
+import { forgetPull, freshen, leave, memberCheck, pushAvatar } from "../src/profiles.js";
+import { peopleOf, peopleRoutes, signedPeopleRoutes } from "../src/people.js";
+import { d1 } from "./backup-kit.mjs";
+import { STORE_PEPPER, signKeys, signedCheck } from "./store-keys.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const NOW = "2026-11-27T09:00:00.000Z";
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+
+class Failure extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+const fail = (status, message) => {
+  throw new Failure(status, message);
+};
+const isUniqueViolation = (error) => /UNIQUE constraint failed/i.test(String(error && error.message));
+
+const published = [];
+useKit({ Failure, fail, forgetCodes: () => {}, isUniqueViolation, managersOf: () => [], peopleOf, peopleMoved: async (env) => published.push(env.SPACE) });
+useKit({
+  clean: (v) => v,
+  forgetCodes: () => {},
+  fail,
+  json: (status, body) => ({ status, body }),
+  managersOf: () => [],
+  isUniqueViolation,
+  readJson: async (c) => c.body,
+  requireEmptyBody: () => {},
+  maxJson: 1 << 20,
+});
+const patchMe = peopleRoutes().find(([m]) => m === "PATCH")[2];
+const getProfile = signedPeopleRoutes().find(([m, re]) => m === "GET" && re.test("/me/profile"))[2];
+
+function bucket() {
+  const files = new Map();
+  return {
+    files,
+    async put(key, bytes, opts) {
+      files.set(key, { bytes: new Uint8Array(bytes), type: opts?.httpMetadata?.contentType });
+    },
+    async get(key) {
+      const f = files.get(key);
+      if (!f) return null;
+      return { body: f.bytes, httpMetadata: { contentType: f.type }, arrayBuffer: async () => f.bytes.slice().buffer };
+    },
+    async delete(key) {
+      files.delete(key);
+    },
+  };
+}
+
+const sha = (text) => createHash("sha256").update(text).digest("hex");
+
+const KEYS = signKeys();
+const OTHER = signKeys();
+
+function world() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(join(root, "profiles.sql"), "utf8"));
+  const spaces = new Map();
+  const store = {
+    DB: d1(db),
+    BUCKET: bucket(),
+    CODE_PEPPER: STORE_PEPPER,
+    SIGN_KEY: KEYS.SIGN_KEY,
+    up: true,
+    ASK: {
+      fetch: async (request) => {
+        const env = spaces.get(new URL(request.url).hostname.split(".")[0]);
+        if (!env || env.down) throw new Error("connection refused");
+        return memberCheck(request, env);
+      },
+    },
+  };
+  const rank = { acme: 0, abbey: 1 };
+  for (const slug of Object.keys(rank)) {
+    db.prepare("INSERT INTO spaces (slug, key_hash, rank) VALUES (?, ?, ?)").run(slug, sha(`key-${slug}`), rank[slug]);
+    db.prepare("INSERT INTO member_checks (slug, url) VALUES (?, ?)").run(slug, `https://${slug}.example.com/_p99/profiles/member`);
+  }
+  const fetcher = {
+    fetch: async (request) => {
+      if (!store.up) throw new Error("connection refused");
+      return handle(request, store, NOW);
+    },
+  };
+  const space = (slug) => {
+    const sdb = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
+    const dir = join(root, "migrations");
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) sdb.exec(readFileSync(join(dir, file), "utf8"));
+    const env = { DB: d1(sdb), BUCKET: bucket(), SPACE: slug, PROFILES_KEY: `key-${slug}`, PROFILES_SIGN_PUBLIC: KEYS.PROFILES_SIGN_PUBLIC, PROFILES: fetcher };
+    spaces.set(slug, env);
+    return {
+      env,
+      db: sdb,
+      member(name, email) {
+        sdb.prepare("INSERT INTO codes (hash, hint, name, email, created_at, created_by) VALUES (?, 'x', ?, ?, ?, 'test')").run(sha(email + slug + name), name, email, NOW);
+      },
+      async pull() {
+        forgetPull();
+        await freshen(env, NOW, 1);
+      },
+      revoke(email) {
+        sdb.prepare("UPDATE codes SET revoked_at = ? WHERE lower(email) = ?").run(NOW, email);
+      },
+      name: (email) => sdb.prepare("SELECT name FROM codes WHERE lower(email) = ? ORDER BY id DESC").get(email)?.name,
+      username: (email) => sdb.prepare("SELECT username FROM people WHERE email = ?").get(email)?.username,
+      avatar: (email) => sdb.prepare("SELECT avatar FROM people WHERE email = ?").get(email)?.avatar ?? null,
+      ask: (actor, body) => patchMe({ env, actor: { ...actor }, now: NOW, body }),
+    };
+  };
+  const raw = (slug, key, path, body) =>
+    handle(
+      new Request(`https://profiles.example.com${path}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "x-p99-space": slug, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      store,
+      NOW,
+    );
+  return { db, store, space, raw };
+}
+
+const ADA = { email: "ada@example.com", name: "Ada Lovelace" };
+
+test("a member's profile is seeded from the higher space whatever order they come in, and a change in one space shows in the other", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  const abbey = w.space("abbey");
+  acme.member("Ada Lovelace", ADA.email);
+  abbey.member("Ada L.", ADA.email);
+  await abbey.pull();
+  await acme.pull();
+  await abbey.pull();
+  assert.equal(abbey.name(ADA.email), "Ada Lovelace", "Acme's profile wins the seed");
+  assert.equal(abbey.username(ADA.email), "ada.lovelace");
+
+  const changed = await abbey.ask(ADA, { name: "Countess Ada", username: "countess" });
+  assert.equal(changed.status, 200);
+  await acme.pull();
+  assert.equal(acme.name(ADA.email), "Countess Ada");
+  assert.equal(acme.username(ADA.email), "countess");
+  await acme.pull();
+  await abbey.pull();
+  assert.equal(abbey.username(ADA.email), "countess", "an edited profile is never overwritten by a seed");
+
+  await pushAvatar({ env: acme.env, actor: { ...ADA }, now: NOW }, "image/png", PNG);
+  await abbey.pull();
+  const key = abbey.avatar(ADA.email);
+  assert.ok(key && key.endsWith(createHash("sha256").update(PNG).digest("hex").slice(0, 16)), String(key));
+  assert.deepEqual([...abbey.env.BUCKET.files.get(key).bytes], [...PNG]);
+});
+
+test("a space reads no profile of an e-mail that isn't its member, and lists none", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  const abbey = w.space("abbey");
+  acme.member("Ada Lovelace", ADA.email);
+  abbey.member("Grace Hopper", "grace@example.com");
+  await acme.pull();
+  await abbey.pull();
+  const read = await w.raw("acme", "key-acme", "/read", { emails: ["grace@example.com", ADA.email] });
+  assert.deepEqual((await read.json()).profiles.map((p) => p.email), [ADA.email]);
+  assert.equal((await w.raw("acme", "key-acme", "/set", { email: "grace@example.com", name: "X" })).status, 404);
+  assert.equal((await w.raw("acme", "key-acme", "/avatar/read", { email: "grace@example.com" })).status, 404);
+  assert.equal((await w.raw("acme", "key-acme", "/list", {})).status, 404);
+  assert.equal(acme.username("grace@example.com"), undefined);
+  for (const p of (await (await w.raw("abbey", "key-abbey", "/read", { emails: ["grace@example.com"] })).json()).profiles) {
+    assert.deepEqual(Object.keys(p).sort(), ["avatar", "email", "name", "prefs", "username"], "no space names come back");
+  }
+});
+
+test("one space's key can't act as another space", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  acme.member("Ada Lovelace", ADA.email);
+  await acme.pull();
+  assert.equal((await w.raw("acme", "key-abbey", "/set", { email: ADA.email, name: "Mallory" })).status, 401);
+  assert.equal((await w.raw("abbey", "key-abbey", "/set", { email: ADA.email, name: "Mallory" })).status, 404);
+  assert.equal((await w.raw("acme", "", "/read", { emails: [ADA.email] })).status, 401);
+  assert.equal(w.db.prepare("SELECT name FROM profiles").get().name, "Ada Lovelace");
+});
+
+test("when the store doesn't answer, pages keep the last copy and a change says so plainly", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  acme.member("Ada Lovelace", ADA.email);
+  await acme.pull();
+  w.store.up = false;
+  await acme.pull();
+  assert.equal(acme.name(ADA.email), "Ada Lovelace");
+  assert.equal(acme.username(ADA.email), "ada.lovelace");
+  await assert.rejects(acme.ask(ADA, { name: "Nope" }), (e) => e.status === 503 && /doesn't answer/.test(e.message));
+  assert.equal(acme.name(ADA.email), "Ada Lovelace", "nothing changed locally either");
+});
+
+test("a username belongs to one e-mail across every space", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  const abbey = w.space("abbey");
+  acme.member("Ada Lovelace", ADA.email);
+  abbey.member("Grace Hopper", "grace@example.com");
+  await acme.pull();
+  await abbey.pull();
+  const grace = { email: "grace@example.com", name: "Grace Hopper" };
+  await assert.rejects(abbey.ask(grace, { username: "ada.lovelace" }), (e) => e.status === 409 && e.message === "@ada.lovelace is taken, or too close to someone else's username");
+  await assert.rejects(abbey.ask(grace, { username: "ada-lovelace" }), (e) => e.status === 409);
+  assert.equal(abbey.username("grace@example.com"), "grace.hopper");
+  assert.equal((await abbey.ask(grace, { username: "amazing.grace" })).status, 200);
+});
+
+const GRACE = { email: "grace@example.com", name: "Grace Hopper" };
+const seats = (w) => w.db.prepare("SELECT space, email FROM seats ORDER BY space, email").all().map((r) => `${r.space}:${r.email}`);
+
+test("a space key can't claim, read or fetch the picture of an e-mail its space hasn't proven is a member", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  const abbey = w.space("abbey");
+  acme.member("Ada Lovelace", ADA.email);
+  abbey.member("Grace Hopper", GRACE.email);
+  await acme.pull();
+  await abbey.pull();
+  await pushAvatar({ env: abbey.env, actor: { ...GRACE }, now: NOW }, "image/png", PNG);
+
+  const claimed = await w.raw("acme", "key-acme", "/claim", { email: GRACE.email, name: "Mallory", username: "mallory" });
+  assert.equal(claimed.status, 404);
+  assert.deepEqual(await claimed.json(), { error: "no such person" }, "no profile comes back");
+  assert.deepEqual(seats(w), ["abbey:grace@example.com", "acme:ada@example.com"], "no seat was taken");
+  assert.equal((await (await w.raw("acme", "key-acme", "/read", { emails: [GRACE.email] })).json()).profiles.length, 0);
+  assert.equal((await w.raw("acme", "key-acme", "/avatar/read", { email: GRACE.email })).status, 404);
+  assert.equal(w.db.prepare("SELECT name FROM profiles WHERE email = ?").get(GRACE.email).name, "Grace Hopper");
+
+  acme.env.down = true;
+  acme.member("Grace Hopper", GRACE.email);
+  assert.equal((await w.raw("acme", "key-acme", "/claim", { email: GRACE.email })).status, 503, "no answer from the space seats nobody");
+  assert.ok(!seats(w).includes("acme:grace@example.com"));
+  acme.env.down = false;
+  await acme.pull();
+  assert.ok(seats(w).includes("acme:grace@example.com"), "once she is a member the space claims her");
+  assert.equal(acme.name(GRACE.email), "Grace Hopper");
+});
+
+test("only a request the store signed for this space, just now, gets an answer from its member check", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  acme.member("Ada Lovelace", ADA.email);
+  const at = "https://acme.example.com/_p99/profiles/member";
+  const check = (request) => memberCheck(request, acme.env);
+  const bearer = new Request(at, { method: "POST", headers: { authorization: "Bearer key-acme" }, body: JSON.stringify({ email: ADA.email, space: "acme" }) });
+  assert.equal((await check(bearer)).status, 404, "a bearer key is no longer an answer");
+  assert.equal((await check(signedCheck(OTHER, at, { email: ADA.email, space: "acme" }))).status, 404, "another key's signature");
+  assert.equal((await check(signedCheck(KEYS, at, { email: ADA.email, space: "abbey" }))).status, 404, "signed for another space");
+  assert.equal((await check(signedCheck(KEYS, at, { email: ADA.email, space: "acme" }, Math.floor(Date.now() / 1000) - 120))).status, 404, "signed two minutes ago");
+  const tampered = signedCheck(KEYS, at, { email: GRACE.email, space: "acme" });
+  const forged = new Request(at, { method: "POST", headers: tampered.headers, body: JSON.stringify({ email: ADA.email, space: "acme" }) });
+  assert.equal((await check(forged)).status, 404, "a body changed after signing");
+  assert.deepEqual(await (await check(signedCheck(KEYS, at, { email: ADA.email, space: "acme" }))).json(), { member: true });
+  assert.deepEqual(await (await check(signedCheck(KEYS, at, { email: GRACE.email, space: "acme" }))).json(), { member: false });
+});
+
+test("a seat goes when its member is revoked, and the profile goes with the last seat", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  const abbey = w.space("abbey");
+  acme.member("Ada Lovelace", ADA.email);
+  abbey.member("Ada Lovelace", ADA.email);
+  abbey.member("Grace Hopper", GRACE.email);
+  await acme.pull();
+  await abbey.pull();
+  await pushAvatar({ env: abbey.env, actor: { ...GRACE }, now: NOW }, "image/png", PNG);
+  assert.equal(w.store.BUCKET.files.size, 1);
+
+  abbey.revoke(ADA.email);
+  await leave(abbey.env, ADA.email);
+  assert.deepEqual(seats(w), ["abbey:grace@example.com", "acme:ada@example.com"]);
+  assert.equal((await (await w.raw("abbey", "key-abbey", "/read", { emails: [ADA.email] })).json()).profiles.length, 0);
+  assert.equal((await w.raw("abbey", "key-abbey", "/avatar/read", { email: ADA.email })).status, 404);
+  assert.equal((await w.raw("abbey", "key-abbey", "/set", { email: ADA.email, name: "Mallory" })).status, 404);
+  assert.equal((await (await w.raw("acme", "key-acme", "/read", { emails: [ADA.email] })).json()).profiles.length, 1, "her other space still reads her");
+
+  abbey.revoke(GRACE.email);
+  await abbey.pull();
+  assert.deepEqual(seats(w), ["acme:ada@example.com"], "a missed leave is caught at the next read");
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM profiles WHERE email = ?").get(GRACE.email).n, 0, "nothing is kept for an e-mail no space holds");
+  assert.equal(w.store.BUCKET.files.size, 0);
+});
+
+test("p99 profile reads the name every space shares, whatever name the caller's config sends", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  const abbey = w.space("abbey");
+  acme.member("Ada Lovelace", ADA.email);
+  abbey.member("Ada L.", ADA.email);
+  await acme.pull();
+  await abbey.pull();
+  const read = await getProfile({ env: abbey.env, actor: { email: ADA.email, name: "Ada from an old config" }, now: NOW });
+  assert.equal(read.status, 200);
+  assert.equal(read.body.name, "Ada Lovelace");
+  assert.equal(read.body.username, "ada.lovelace");
+});
+
+test("a sort set on one space reaches the person's other spaces and a wrong one is refused", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  const abbey = w.space("abbey");
+  acme.member("Ada Lovelace", ADA.email);
+  abbey.member("Ada Lovelace", ADA.email);
+  await acme.pull();
+  await abbey.pull();
+  const set = await acme.ask(ADA, { sort_spaces: "activity", space_order: ["abbey", "acme"] });
+  assert.equal(set.status, 200, JSON.stringify(set.body));
+  assert.deepEqual([set.body.sort_spaces, set.body.sort_projects, set.body.space_order], ["activity", "manual", ["abbey", "acme"]]);
+  await abbey.pull();
+  const there = JSON.parse(abbey.db.prepare("SELECT prefs FROM people WHERE email = ?").get(ADA.email).prefs);
+  assert.deepEqual(there, { sort_spaces: "activity", sort_projects: "manual", space_order: ["abbey", "acme"], space_colours: {} });
+  const next = await abbey.ask(ADA, { sort_projects: "activity" });
+  assert.deepEqual([next.body.sort_spaces, next.body.sort_projects], ["activity", "activity"], "one sort changes and the other stays");
+  const one = await acme.ask(ADA, { space_colours: { acme: 0, abbey: 2 } });
+  assert.deepEqual(one.body.space_colours, { acme: 0, abbey: 2 });
+  const two = await abbey.ask(ADA, { space_colours: { acme: 0, abbey: 0, "ada-lab": 2 } });
+  const mine = two.body.space_colours;
+  assert.deepEqual([mine.acme, mine.abbey], [0, 2], "two devices' clashing maps: the numbers stored first keep their spaces");
+  assert.equal(new Set(Object.values(mine)).size, 3, `every space apart: ${JSON.stringify(mine)}`);
+  await acme.pull();
+  assert.deepEqual(JSON.parse(acme.db.prepare("SELECT prefs FROM people WHERE email = ?").get(ADA.email).prefs).space_colours, mine, "and the other space has the same");
+  for (const body of [{ sort_spaces: "sideways" }, { space_order: ["Not A Slug"] }, { space_order: "acme" }, { space_colours: ["acme"] }, { space_colours: { "Not A Slug": 1 } }]) {
+    await assert.rejects(acme.ask(ADA, body), (e) => e.status === 400, JSON.stringify(body));
+  }
+});
+
+test("a rename reaches the person's other spaces at once, each tells its boards once, and the writing space hears nothing back", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  const abbey = w.space("abbey");
+  acme.member("Ada Lovelace", ADA.email);
+  abbey.member("Ada Lovelace", ADA.email);
+  await acme.pull();
+  await abbey.pull();
+  published.length = 0;
+  const changed = await abbey.ask(ADA, { name: "Countess Ada", username: "countess" });
+  assert.equal(changed.status, 200);
+  assert.equal(acme.name(ADA.email), "Countess Ada", "no pull needed");
+  assert.equal(acme.username(ADA.email), "countess");
+  assert.deepEqual(published, ["acme"]);
+
+  published.length = 0;
+  await OWN.write(w.store, ADA.email, { name: "Ada King" }, NOW);
+  assert.deepEqual([acme.name(ADA.email), abbey.name(ADA.email)], ["Ada King", "Ada King"], "a rename from the shared board or p99 profile reaches every space");
+  assert.deepEqual(published.sort(), ["abbey", "acme"]);
+});
+
+test("a change announced for someone who isn't a member pulls nothing", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  acme.member("Ada Lovelace", ADA.email);
+  await acme.pull();
+  published.length = 0;
+  const said = await memberCheck(signedCheck(KEYS, "https://acme.example.com/_p99/profiles/member", { email: "grace@example.com", changed: true, space: "acme" }), acme.env);
+  assert.deepEqual(await said.json(), { member: false });
+  assert.deepEqual(published, []);
+});
+
+test("a deleted profile leaves the store and each space's copy of the picture, and no pull brings it back until the person sets it again", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  const abbey = w.space("abbey");
+  acme.member("Ada Lovelace", ADA.email);
+  abbey.member("Ada Lovelace", ADA.email);
+  await acme.pull();
+  await abbey.pull();
+  await pushAvatar({ env: acme.env, actor: { ...ADA }, now: NOW }, "image/png", PNG);
+  await acme.pull();
+  await abbey.pull();
+  assert.ok(acme.avatar(ADA.email) && abbey.avatar(ADA.email));
+  assert.deepEqual(await OWN.forget(w.store, ADA.email, NOW), { deleted: true, email: ADA.email });
+  for (const table of ["profiles", "prefs", "seats"]) assert.equal(w.db.prepare(`SELECT count(*) AS n FROM ${table} WHERE email = ?`).get(ADA.email).n, 0, table);
+  assert.equal(w.store.BUCKET.files.size, 0, "the store's picture is gone");
+  assert.deepEqual([acme.avatar(ADA.email), abbey.avatar(ADA.email)], [null, null], "each space drops its copy of the picture");
+  assert.equal(acme.env.BUCKET.files.size + abbey.env.BUCKET.files.size, 0);
+  assert.equal(acme.name(ADA.email), "Ada Lovelace", "the space keeps its own name for her cards");
+  const kept = w.db.prepare("SELECT hash FROM forgotten").all();
+  assert.equal(kept.length, 1);
+  assert.ok(!kept[0].hash.includes("ada") && kept[0].hash !== sha(ADA.email) && kept[0].hash !== sha(`forgot:${ADA.email}`), "only a keyed hash is kept");
+  await acme.pull();
+  await abbey.pull();
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM profiles").get().n, 0, "no pull claims her again");
+  assert.equal((await w.raw("acme", "key-acme", "/claim", { email: ADA.email, name: "Ada" })).status, 410);
+  assert.equal((await acme.ask(ADA, { name: "Ada King" })).status, 200, "setting her profile again in a space brings it back");
+  assert.equal(w.db.prepare("SELECT name FROM profiles WHERE email = ?").get(ADA.email).name, "Ada King");
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM forgotten").get().n, 0);
+});

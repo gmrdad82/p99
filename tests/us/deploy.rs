@@ -1,0 +1,732 @@
+use serde_json::{Value, json};
+
+use super::cloudflare::{
+    Cloud, KEY, PEPPER, RESEND, TOKEN, UPLOAD, VERSION, all, cf_calls, configured, inserted,
+    is_hex, live, metadata, never_shows, refuses_and_changes_nothing, since, space_config, spaced,
+    sqls, uploads_in, with, writes_in,
+};
+
+const HOOK: &str = "https://hooks.example.com/p99-Us2Wm9QrTe";
+
+fn current() -> Cloud {
+    let mut cloud = live();
+    cloud.secrets = vec![
+        ("KEY_P99".into(), KEY.into()),
+        ("MANAGERS".into(), "ada@example.com".into()),
+        ("CODE_PEPPER".into(), PEPPER.into()),
+        ("RESEND_API_KEY".into(), RESEND.into()),
+    ];
+    cloud
+        .bindings
+        .push(json!({"type": "plain_text", "name": "HOOK_URL", "text": HOOK}));
+    cloud.routes = vec![("example.com/_p99/*".into(), "p99".into())];
+    cloud
+}
+
+#[test]
+fn us_deploy_001_an_up_to_date_space_deploys_and_keeps_every_secret() {
+    let (h, cf) = with("us-deploy-current", current(), |base| {
+        space_config(base).replace(
+            &format!("token = \"{TOKEN}\""),
+            "token = { command = [\"p99-secret-tool-that-must-never-run\"] }",
+        )
+    });
+    let secrets = cf.lock().unwrap().secrets.clone();
+
+    let out = h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN)]);
+    out.ok();
+    assert!(
+        out.stdout.contains("every migration is applied"),
+        "{}",
+        out.stdout
+    );
+    let first = cf_calls(&h);
+    let bearer = format!("Bearer {TOKEN}");
+    assert!(
+        first
+            .iter()
+            .all(|r| r.header("authorization") == Some(bearer.as_str())),
+        "a Cloudflare call went without the token from the environment"
+    );
+    assert!(inserted(&h).is_empty(), "{:?}", inserted(&h));
+    assert!(
+        !first
+            .iter()
+            .any(|r| r.method == "PUT" && r.path.ends_with("/secrets")),
+        "deploy rewrote a secret"
+    );
+    let uploads = uploads_in(&first);
+    assert_eq!(uploads.len(), 1);
+    let body = uploads[0].text();
+    let sent = metadata(&body);
+    assert!(sent.get("migrations").is_none(), "{sent}");
+    assert_eq!(sent["keep_bindings"], json!(["secret_text"]));
+    let bound = |name: &str| {
+        sent["bindings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["name"] == name)
+            .unwrap_or_else(|| panic!("{name} is not bound: {sent}"))["text"]
+            .clone()
+    };
+    assert_eq!(bound("SPACE"), "main");
+    assert_eq!(bound("SPACE_NAME"), "Example Co");
+    assert_eq!(bound("VERSION"), VERSION);
+    assert_eq!(bound("HOOK_URL"), HOOK);
+    for secret in [TOKEN, KEY, RESEND, PEPPER] {
+        assert!(!body.contains(secret), "the upload carried a secret");
+    }
+    assert_eq!(cf.lock().unwrap().secrets, secrets);
+
+    let n = first.len();
+    let again = h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN)]);
+    again.ok();
+    assert_eq!(
+        writes_in(&since(&h, n)),
+        writes_in(&first),
+        "a second deploy did something the first didn't"
+    );
+    assert_eq!(cf.lock().unwrap().secrets, secrets);
+    never_shows(&[&out, &again], &[HOOK]);
+}
+
+#[test]
+fn us_deploy_001_deploy_without_a_worker_says_to_run_setup_and_writes_nothing() {
+    let (h, cf) = spaced("us-deploy-no-worker", Cloud::default());
+    let out = h.p99(&["deploy"]);
+    out.refused("the account has no Worker called p99; run p99 setup");
+    let calls = cf_calls(&h);
+    assert!(writes_in(&calls).is_empty(), "{:?}", writes_in(&calls));
+    assert!(calls.iter().all(|r| !r.path.ends_with("/query")));
+    let state = cf.lock().unwrap();
+    assert!(!state.worker && state.secrets.is_empty() && state.routes.is_empty());
+    drop(state);
+    never_shows(&[&out], &[]);
+}
+
+fn refusal(path: &str) -> &'static str {
+    if path == "/workers/routes" {
+        "no route for example.com"
+    } else {
+        "Authentication error (10000)"
+    }
+}
+
+#[test]
+fn us_deploy_001_a_refused_deploy_changes_nothing_on_the_space() {
+    for (n, path) in ["/workers/scripts", "/secrets", "/workers/routes"]
+        .into_iter()
+        .enumerate()
+    {
+        let mut cloud = current();
+        cloud.denied = vec![path];
+        let (h, cf) = spaced(&format!("us-deploy-refused-{n}"), cloud);
+        let out = refuses_and_changes_nothing(&h, &cf, &["deploy"], refusal(path));
+        assert!(
+            all(&out).contains("Authentication error (10000)") && all(&out).contains(path),
+            "{path}: {}",
+            all(&out)
+        );
+        never_shows(&[&out], &[]);
+    }
+
+    let mut cloud = current();
+    cloud.denied = vec!["PUT /workers/scripts/p99"];
+    let (h, cf) = spaced("us-deploy-refused-upload", cloud);
+    let before = cf.lock().unwrap().state();
+    let out = h.p99(&["deploy"]);
+    assert_eq!(out.code, Some(1), "{}", all(&out));
+    assert!(
+        all(&out).contains("Authentication error (10000)"),
+        "{}",
+        all(&out)
+    );
+    let calls = cf_calls(&h);
+    assert_eq!(writes_in(&calls), [format!("PUT {UPLOAD}")]);
+    assert_eq!(cf.lock().unwrap().state(), before);
+    assert!(sqls(&h).iter().all(|(s, _)| s.starts_with("SELECT ")));
+    never_shows(&[&out], &[]);
+
+    let mut cloud = current();
+    cloud.routes = vec![("example.com/_p99/*".into(), "other".into())];
+    let (h, cf) = spaced("us-deploy-route-held", cloud);
+    let out = refuses_and_changes_nothing(&h, &cf, &["deploy"], "no route for example.com");
+    assert!(
+        out.stdout
+            .contains("  !!  the route example.com/_p99/* already runs the Worker other"),
+        "{}",
+        out.stdout
+    );
+    never_shows(&[&out], &[]);
+}
+
+#[test]
+fn us_deploy_001_a_cloudflare_failure_mid_deploy_keeps_the_running_worker_and_the_next_deploy_finishes()
+ {
+    let (h, cf) = configured(
+        "us-deploy-502-upload",
+        Cloud {
+            broken: Some(("PUT", "/workers/scripts/p99")),
+            ..live()
+        },
+    );
+    let out = h.p99(&["deploy"]);
+    out.refused("Cloudflare /accounts/acc1/workers/scripts/p99: HTTP 502");
+    {
+        let state = cf.lock().unwrap();
+        assert_eq!(state.binding("VERSION")["text"], "1.9.0");
+        assert_eq!(state.secrets, live().secrets);
+        assert!(state.routes.is_empty());
+    }
+    let calls = cf_calls(&h);
+    assert!(
+        writes_in(&calls)
+            .iter()
+            .all(|w| w == &format!("PUT {UPLOAD}")
+                || w.starts_with("D1 CREATE TABLE IF NOT EXISTS d1_migrations")),
+        "{:?}",
+        writes_in(&calls)
+    );
+    assert!(sqls(&h).iter().all(|(s, _)| s.starts_with("SELECT ")
+        || s.starts_with("CREATE TABLE IF NOT EXISTS d1_migrations")));
+    cf.lock().unwrap().broken = None;
+    h.p99(&["deploy"]).ok();
+    {
+        let state = cf.lock().unwrap();
+        assert_eq!(state.binding("VERSION")["text"], VERSION);
+        assert_eq!(state.secret("KEY_P99").as_deref(), Some(crate::stub::KEY));
+        assert_eq!(state.secret("MANAGERS").as_deref(), Some("ada@example.com"));
+    }
+
+    let (h, cf) = configured(
+        "us-deploy-502-schedules",
+        Cloud {
+            broken: Some(("PUT", "/schedules")),
+            ..live()
+        },
+    );
+    let out = h.p99(&["deploy", "--json"]);
+    assert_eq!(out.code, Some(1), "{}", out.stderr);
+    let report = out.json();
+    assert_eq!(report["ok"], false);
+    assert_eq!(
+        report["error"],
+        "Cloudflare /accounts/acc1/workers/scripts/p99/schedules: HTTP 502"
+    );
+    assert_eq!(h.stub.calls("PUT", UPLOAD).len(), 1);
+    {
+        let state = cf.lock().unwrap();
+        assert_eq!(state.binding("VERSION")["text"], VERSION);
+        assert_eq!(state.secret("KEY_P99").as_deref(), Some(crate::stub::KEY));
+        assert_eq!(state.secret("MANAGERS").as_deref(), Some("ada@example.com"));
+        assert!(state.secret("CODE_PEPPER").is_none());
+        assert!(state.routes.is_empty());
+    }
+    assert!(h.stub.under("GET", "/health/").is_empty());
+
+    cf.lock().unwrap().broken = None;
+    let again = h.p99(&["deploy", "--json"]);
+    again.ok();
+    assert_eq!(again.json()["ok"], true);
+    let state = cf.lock().unwrap();
+    assert!(state.secret("CODE_PEPPER").is_some_and(|p| is_hex(&p)));
+    assert_eq!(state.secret("KEY_P99").as_deref(), Some(crate::stub::KEY));
+    assert_eq!(state.secret("MANAGERS").as_deref(), Some("ada@example.com"));
+    assert_eq!(state.binding("DB")["database_id"], "db1");
+    let mut routes = state.routes.clone();
+    routes.sort();
+    assert_eq!(
+        routes,
+        [
+            ("dev.example.com/_p99/*".to_owned(), "p99".to_owned()),
+            ("shop.example.com/_p99/*".to_owned(), "p99".to_owned()),
+        ]
+    );
+    drop(state);
+    never_shows(&[&out, &again], &[crate::stub::KEY, "cf-token"]);
+}
+
+#[test]
+fn us_deploy_001_a_space_with_its_own_page_address_serves_the_page_there_after_deploy() {
+    let (h, cf) = with("us-deploy-app", current(), |base| {
+        space_config(base).replace(
+            "database_id = \"db1\"\n",
+            "database_id = \"db1\"\napp = \"p99.example.com\"\n",
+        )
+    });
+    let out = h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN)]);
+    out.ok();
+    assert!(
+        all(&out).contains("the P99 page answers on https://p99.example.com/"),
+        "{}",
+        all(&out)
+    );
+    let first = cf_calls(&h);
+    let uploads = uploads_in(&first);
+    assert_eq!(uploads.len(), 1);
+    let sent = metadata(&uploads[0].text());
+    let app_host: Vec<&Value> = sent["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["name"] == "APP_HOST")
+        .collect();
+    assert_eq!(
+        app_host,
+        [&json!({"type": "plain_text", "name": "APP_HOST", "text": "p99.example.com"})]
+    );
+    let attached = first
+        .iter()
+        .position(|r| {
+            r.is("PUT", "/cf/accounts/acc1/workers/domains")
+                && r.json()["hostname"] == "p99.example.com"
+        })
+        .expect("the page's address got no Custom Domain");
+    assert_eq!(first[attached].json()["service"], "p99");
+    assert!(
+        first.iter().position(|r| r.is("PUT", UPLOAD)).unwrap() < attached,
+        "the Custom Domain was attached before the Worker that serves it"
+    );
+    {
+        let held = cf.lock().unwrap();
+        assert_eq!(held.binding("APP_HOST")["text"], "p99.example.com");
+        assert_eq!(
+            held.domains,
+            [("p99.example.com".to_owned(), "p99".to_owned())]
+        );
+        assert_eq!(
+            held.routes
+                .iter()
+                .filter(|(p, w)| p == "example.com/_p99/*" && w == "p99")
+                .count(),
+            1,
+            "{:?}",
+            held.routes
+        );
+    }
+
+    let n = first.len();
+    let again = h.p99_env(&["deploy", "--json"], &[("P99_TOKEN", TOKEN)]);
+    again.ok();
+    assert_eq!(again.json()["app"], "https://p99.example.com/");
+    assert!(
+        !since(&h, n)
+            .iter()
+            .any(|r| r.is("POST", "/cf/zones/z1/workers/routes")
+                || r.is("PUT", "/cf/accounts/acc1/workers/domains")),
+        "a second deploy added a route or a Custom Domain again"
+    );
+    never_shows(&[&out, &again], &[HOOK]);
+}
+
+#[test]
+fn us_deploy_001_a_space_whose_page_sits_on_one_of_its_sites_serves_it_under_p99_and_leaves_the_site_alone()
+ {
+    let (h, cf) = with("us-deploy-app-site", current(), |base| {
+        space_config(base).replace(
+            "database_id = \"db1\"\n",
+            "database_id = \"db1\"\napp = \"Example.com\"\n",
+        )
+    });
+    let out = h.p99_env(&["deploy", "--json"], &[("P99_TOKEN", TOKEN)]);
+    out.ok();
+    assert_eq!(out.json()["app"], "https://example.com/_p99");
+    let first = cf_calls(&h);
+    let sent = metadata(&uploads_in(&first)[0].text());
+    let app_host: Vec<&Value> = sent["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["name"] == "APP_HOST")
+        .collect();
+    assert_eq!(
+        app_host,
+        [&json!({"type": "plain_text", "name": "APP_HOST", "text": "example.com/_p99"})]
+    );
+    assert!(
+        !first
+            .iter()
+            .any(|r| r.method == "POST" && r.path.ends_with("/subdomain")),
+        "a space with its page on a site turned on workers.dev"
+    );
+    let held = cf.lock().unwrap();
+    let mut ours: Vec<&str> = held
+        .routes
+        .iter()
+        .filter(|(_, w)| w == "p99")
+        .map(|(p, _)| p.as_str())
+        .collect();
+    ours.sort();
+    assert_eq!(ours, ["example.com/_p99", "example.com/_p99/*"]);
+}
+
+fn paged(story: &str, cloud: Cloud, app: &str) -> (crate::home::Home, super::cloudflare::Shared) {
+    with(story, cloud, |base| {
+        space_config(base).replace(
+            "database_id = \"db1\"\n",
+            &format!("database_id = \"db1\"\napp = \"{app}\"\n"),
+        )
+    })
+}
+
+fn ours(cf: &super::cloudflare::Shared) -> Vec<String> {
+    let mut found: Vec<String> = cf
+        .lock()
+        .unwrap()
+        .routes
+        .iter()
+        .filter(|(_, w)| w == "p99")
+        .map(|(p, _)| p.clone())
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn us_deploy_001_a_page_on_a_host_with_nothing_behind_it_takes_the_whole_host_and_reads_both_addresses_back()
+ {
+    let mut cloud = current();
+    cloud.dns = vec![json!({"type": "AAAA", "content": "100::", "proxied": true})];
+    let (h, cf) = paged("us-deploy-originless", cloud, "example.com");
+    let out = h.p99_env(&["deploy", "--json"], &[("P99_TOKEN", TOKEN)]);
+    out.ok();
+    assert_eq!(
+        ours(&cf),
+        ["example.com/*", "example.com/_p99", "example.com/_p99/*"]
+    );
+    assert_eq!(
+        out.json()["boards"],
+        json!([
+            {"url": "https://example.com/_p99", "ok": true, "status": 200},
+            {"url": "https://example.com/", "ok": true, "status": 200},
+        ])
+    );
+    let first = cf_calls(&h);
+    let routed = first
+        .iter()
+        .position(|r| {
+            r.is("POST", "/cf/zones/z1/workers/routes") && r.json()["pattern"] == "example.com/*"
+        })
+        .unwrap();
+    assert!(first.iter().position(|r| r.is("PUT", UPLOAD)).unwrap() < routed);
+
+    let n = first.len();
+    h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN)]).ok();
+    assert!(
+        !since(&h, n)
+            .iter()
+            .any(|r| r.is("POST", "/cf/zones/z1/workers/routes")),
+        "a second deploy added a route again"
+    );
+
+    let mut cloud = current();
+    cloud.dns = vec![json!({"type": "A", "content": "203.0.113.5", "proxied": true})];
+    let (h, cf) = paged("us-deploy-real-origin", cloud, "example.com");
+    let out = h.p99_env(&["deploy", "--json"], &[("P99_TOKEN", TOKEN)]);
+    out.ok();
+    assert_eq!(ours(&cf), ["example.com/_p99", "example.com/_p99/*"]);
+    assert_eq!(
+        out.json()["boards"],
+        json!([
+            {"url": "https://example.com/_p99", "ok": true, "status": 200},
+            {"url": "https://example.com/", "ok": true, "status": 200},
+        ])
+    );
+}
+
+#[test]
+fn us_deploy_001_a_board_that_answers_522_after_the_upload_fails_the_deploy() {
+    for (n, app, path, url) in [
+        (
+            0,
+            "p99.example.com",
+            "/health/p99.example.com/",
+            "https://p99.example.com/",
+        ),
+        (
+            1,
+            "example.com",
+            "/health/example.com/",
+            "https://example.com/",
+        ),
+    ] {
+        let mut cloud = current();
+        cloud.dns = vec![json!({"type": "AAAA", "content": "100::", "proxied": true})];
+        cloud.down = Some((path, 522));
+        let (h, _cf) = paged(&format!("us-deploy-522-{n}"), cloud, app);
+        let out = h.p99_env(&["deploy", "--json"], &[("P99_TOKEN", TOKEN)]);
+        assert_eq!(out.code, Some(1), "{}", all(&out));
+        let report = out.json();
+        assert_eq!(report["ok"], false);
+        assert_eq!(
+            report["error"],
+            format!("the board at {url} answers HTTP 522, not 200")
+        );
+        assert!(
+            report["boards"]
+                .as_array()
+                .unwrap()
+                .contains(&json!({"url": url, "ok": false, "status": 522})),
+            "{report}"
+        );
+        never_shows(&[&out], &[HOOK]);
+    }
+}
+
+#[test]
+fn us_deploy_001_a_page_host_whose_dns_records_cant_be_read_stops_the_deploy_naming_the_space() {
+    let mut refused = current();
+    refused.denied = vec!["/dns_records"];
+    let mut failing = current();
+    failing.broken = Some(("GET", "/dns_records"));
+    for (story, cloud, said, hint) in [
+        (
+            "us-deploy-dns-refused",
+            refused,
+            "Cloudflare /zones/z1/dns_records: Authentication error (10000)",
+            true,
+        ),
+        (
+            "us-deploy-dns-502",
+            failing,
+            "Cloudflare /zones/z1/dns_records: HTTP 502",
+            false,
+        ),
+    ] {
+        let (h, cf) = paged(story, cloud, "example.com");
+        let why =
+            "couldn't read the DNS records of example.com, so the space main is not deployed: ";
+        let out = refuses_and_changes_nothing(&h, &cf, &["deploy"], why);
+        assert!(out.stderr.contains(said), "{}", out.stderr);
+        assert_eq!(
+            out.stderr
+                .contains("give the token Zone › DNS: Read on the zone example.com"),
+            hint,
+            "{}",
+            out.stderr
+        );
+
+        let again = h.p99(&["deploy", "--json"]);
+        assert_eq!(again.code, Some(1), "{}", all(&again));
+        let report = again.json();
+        assert_eq!(report["ok"], false);
+        let error = report["error"].as_str().unwrap();
+        assert!(error.contains(why) && error.contains(said), "{error}");
+        assert!(uploads_in(&cf_calls(&h)).is_empty());
+        assert!(h.stub.under("GET", "/health/").is_empty());
+        never_shows(&[&out, &again], &[HOOK]);
+    }
+}
+
+#[test]
+fn us_deploy_001_a_bare_host_that_answers_522_fails_the_deploy_when_only_p99_is_routed_there() {
+    let server = json!({"type": "A", "content": "203.0.113.5", "proxied": true});
+    let placeholder = json!({"type": "AAAA", "content": "100::", "proxied": true});
+    for (story, dns, held) in [
+        ("us-deploy-bare-522-server", vec![server], false),
+        ("us-deploy-bare-522-no-record", Vec::new(), false),
+        ("us-deploy-bare-522-held", vec![placeholder], true),
+    ] {
+        let mut cloud = current();
+        cloud.dns = dns;
+        if held {
+            cloud
+                .routes
+                .push(("example.com/*".into(), "shop-www".into()));
+        }
+        cloud.down = Some(("/health/example.com/", 522));
+        let (h, cf) = paged(story, cloud, "example.com");
+        let out = h.p99_env(&["deploy", "--json"], &[("P99_TOKEN", TOKEN)]);
+        assert_eq!(out.code, Some(1), "{story}: {}", all(&out));
+        assert_eq!(ours(&cf), ["example.com/_p99", "example.com/_p99/*"]);
+        let report = out.json();
+        assert_eq!(report["ok"], false);
+        assert_eq!(
+            report["error"],
+            "the bare host https://example.com/ answers HTTP 522"
+        );
+        assert_eq!(
+            report["boards"],
+            json!([
+                {"url": "https://example.com/_p99", "ok": true, "status": 200},
+                {"url": "https://example.com/", "ok": false, "status": 522},
+            ])
+        );
+        never_shows(&[&out], &[HOOK]);
+    }
+}
+
+#[test]
+fn us_deploy_001_a_sites_own_answer_at_its_bare_host_passes_the_deploy() {
+    for status in [301, 401, 404] {
+        let mut cloud = current();
+        cloud.dns = vec![json!({"type": "A", "content": "203.0.113.5", "proxied": true})];
+        cloud.down = Some(("/health/example.com/", status));
+        let (h, _cf) = paged(&format!("us-deploy-site-{status}"), cloud, "example.com");
+        let out = h.p99_env(&["deploy", "--json"], &[("P99_TOKEN", TOKEN)]);
+        out.ok();
+        assert_eq!(
+            out.json()["boards"][1],
+            json!({"url": "https://example.com/", "ok": true, "status": status})
+        );
+    }
+}
+
+#[test]
+fn us_deploy_001_a_space_that_drops_its_own_address_moves_to_workers_dev_and_its_old_routes_go_only_when_asked()
+ {
+    let mut cloud = current();
+    cloud.routes = vec![
+        ("p99.example.com/*".into(), "p99".into()),
+        ("example.com/_p99/*".into(), "p99".into()),
+        ("shop.example.com/_p99/*".into(), "p99".into()),
+        ("blog.example.com/*".into(), "blog".into()),
+        ("*.example.com/_p99/*".into(), "p99".into()),
+    ];
+    cloud.dns = vec![
+        json!({"id": "rec-p99", "type": "AAAA", "name": "p99.example.com", "content": "100::", "proxied": true}),
+    ];
+    cloud.rows = vec![(
+        "SELECT host FROM hosts",
+        json!([{"host": "example.com"}, {"host": "shop.example.com"}]),
+    )];
+    cloud.domains = vec![
+        ("old.example.com".into(), "p99".into()),
+        ("www.example.com".into(), "site".into()),
+    ];
+    let (h, cf) = with("us-deploy-drop-app", cloud, space_config);
+    let listed = h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN)]);
+    listed.ok();
+    let told = all(&listed);
+    assert!(
+        told.contains("the space's address is now https://p99.example.workers.dev/_p99"),
+        "{told}"
+    );
+    assert!(
+        told.contains("the route p99.example.com/* serves p99.example.com, which the space no longer uses: left as it is; p99 deploy --remove-unused removes it"),
+        "{told}"
+    );
+    assert!(
+        told.contains("the Custom Domain old.example.com leads to this space"),
+        "{told}"
+    );
+    assert!(
+        !cf_calls(&h)
+            .iter()
+            .any(|r| r.method == "DELETE" && !r.path.contains("/secrets/")),
+        "a plain deploy removed something"
+    );
+    assert_eq!(cf.lock().unwrap().routes.len(), 5);
+    assert_eq!(cf.lock().unwrap().dns.len(), 1);
+    let out = h.p99_env(&["deploy", "--remove-unused"], &[("P99_TOKEN", TOKEN)]);
+    out.ok();
+    let said = all(&out);
+    assert!(
+        said.contains("removed the route p99.example.com/*"),
+        "{said}"
+    );
+    assert!(
+        said.contains("removed the Custom Domain old.example.com"),
+        "{said}"
+    );
+    {
+        let held = cf.lock().unwrap();
+        let patterns: Vec<&str> = held.routes.iter().map(|(p, _)| p.as_str()).collect();
+        assert_eq!(
+            patterns,
+            [
+                "example.com/_p99/*",
+                "shop.example.com/_p99/*",
+                "blog.example.com/*",
+                "*.example.com/_p99/*"
+            ],
+            "only the dropped address's route goes; sites, wildcards and other Workers stay"
+        );
+        assert!(
+            held.dns.is_empty(),
+            "the placeholder that only led to P99 goes"
+        );
+        assert_eq!(
+            held.domains,
+            [("www.example.com".to_owned(), "site".to_owned())]
+        );
+    }
+    let config = h.config();
+    assert!(
+        config.contains("url = \"https://p99.example.workers.dev/_p99\""),
+        "{config}"
+    );
+    let n = cf_calls(&h).len();
+    let again = h.p99_env(&["deploy", "--remove-unused"], &[("P99_TOKEN", TOKEN)]);
+    again.ok();
+    assert!(
+        !since(&h, n)
+            .iter()
+            .any(|r| r.method == "DELETE" && !r.path.contains("/secrets/")),
+        "a second deploy removes nothing more"
+    );
+    never_shows(&[&listed, &out, &again], &[HOOK]);
+}
+
+#[test]
+fn us_deploy_001_a_purged_space_without_a_hosts_table_still_lists_its_unused_routes() {
+    let mut cloud = current();
+    cloud.routes = vec![("p99.example.com/*".into(), "p99".into())];
+    cloud.dns = vec![
+        json!({"id": "rec-p99", "type": "AAAA", "name": "p99.example.com", "content": "100::", "proxied": true}),
+    ];
+    cloud.rows = vec![(
+        "SELECT host FROM hosts",
+        json!({"d1_error": "no such table: hosts: SQLITE_ERROR"}),
+    )];
+    let (h, cf) = with("us-deploy-purged", cloud, space_config);
+    let out = h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN)]);
+    out.ok();
+    let told = all(&out);
+    assert!(!told.contains("couldn't be read"), "{told}");
+    assert!(
+        told.contains("the route p99.example.com/* serves p99.example.com, which the space no longer uses: left as it is; p99 deploy --remove-unused removes it"),
+        "{told}"
+    );
+    assert!(
+        cf.lock()
+            .unwrap()
+            .routes
+            .iter()
+            .any(|(p, _)| p == "p99.example.com/*")
+    );
+}
+
+#[test]
+fn us_push_002_deploy_hands_the_worker_the_apple_push_key_and_refuses_half_of_it() {
+    const P8: &str =
+        "-----BEGIN PRIVATE KEY-----\nnot-a-real-key-fixture\n-----END PRIVATE KEY-----";
+    let (h, cf) = with("us-push-002-deploy", current(), |base| {
+        space_config(base).replace(
+            "\n[hosts.",
+            "apns_kid = \"ABC123DEFG\"\napns_team = \"TEAM123456\"\napns_key = { env = \"P99_APNS_FIXTURE\" }\n\n[hosts.",
+        )
+    });
+    let out = h.p99_env(
+        &["deploy"],
+        &[("P99_TOKEN", TOKEN), ("P99_APNS_FIXTURE", P8)],
+    );
+    out.ok();
+    assert!(
+        all(&out).contains(
+            "secrets APNS_KEY, APNS_KEY_ID and APNS_TEAM_ID: push to Apple devices is on"
+        ),
+        "{}",
+        all(&out)
+    );
+    assert!(!all(&out).contains("not-a-real-key-fixture"));
+    let state = cf.lock().unwrap();
+    assert_eq!(state.secret("APNS_KEY").as_deref(), Some(P8));
+    assert_eq!(state.secret("APNS_KEY_ID").as_deref(), Some("ABC123DEFG"));
+    assert_eq!(state.secret("APNS_TEAM_ID").as_deref(), Some("TEAM123456"));
+    drop(state);
+    h.write(&h.config().replace("apns_team = \"TEAM123456\"\n", ""));
+    h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN), ("P99_APNS_FIXTURE", P8)])
+        .refused("push to Apple devices needs apns_key, apns_kid and apns_team together in the space's config; set all three or none");
+}

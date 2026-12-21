@@ -1,0 +1,2032 @@
+use std::cell::Cell;
+use std::collections::VecDeque;
+use std::net::{Shutdown, TcpStream};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use crate::card::{NewCard, NewComment, StatusChange, refusal};
+use crate::client::Client;
+use crate::config::Config;
+use crate::hub::{Face, Said, Start};
+use crate::local::{
+    Draft, Flushed, Local, Outcome, Pending, Queued, SpaceCopy, Under, out_of_reach,
+};
+use crate::one_board::raced;
+use crate::stream::Link;
+use crate::wire::{Download, MoveTo, Thread, item_number};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    pub slug: String,
+    pub name: String,
+    pub projects: Vec<String>,
+}
+
+#[derive(Debug)]
+pub enum News {
+    Link(usize, Link),
+    Kept(usize, Box<SpaceCopy>),
+    Read(usize, Box<SpaceCopy>),
+    Reading(usize, u64),
+    Missed(usize, String),
+    Queue(Vec<Queued>),
+    Card(usize, String, Result<Box<Thread>, String>),
+    File(usize, i64, Result<Box<Download>, String>),
+    Said(usize, String),
+    Caught(usize, String),
+    Held(String),
+    Filed(usize, String, Result<String, String>),
+    Attached(usize, String, Result<usize, String>),
+    Commented(usize, String, Result<(), String>),
+    Waiting(usize),
+    Me(usize, Result<crate::profile::Profile, String>),
+    Named(usize),
+    Face(usize, String, String, Result<Vec<u8>, String>),
+    Notice(crate::api::Notice),
+    Update(crate::api::Update),
+    Busy,
+}
+
+#[derive(Debug, Clone)]
+pub struct Order {
+    pub key: String,
+    pub from: String,
+    pub to: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+enum Job {
+    Sync,
+    Local,
+    Move(Order),
+    MoveMany(Vec<Order>),
+    Open(String),
+    File(i64),
+    New(Box<NewCard>),
+    Comment {
+        key: String,
+        comment: Box<NewComment>,
+    },
+    Attach {
+        key: String,
+        files: Vec<PathBuf>,
+    },
+    Arrange(Vec<String>),
+    React {
+        key: String,
+        comment: i64,
+        emoji: String,
+        on: bool,
+    },
+    Dismiss {
+        key: String,
+    },
+    Undismiss {
+        key: String,
+    },
+    Pin {
+        key: String,
+        on: bool,
+    },
+    Change {
+        key: String,
+        change: Box<crate::wire::Change>,
+    },
+    Status {
+        key: String,
+        change: Box<StatusChange>,
+    },
+    Link {
+        key: String,
+        link: crate::card::NewLink,
+    },
+    Project {
+        key: String,
+        project: String,
+    },
+    Me,
+    Face {
+        username: String,
+        version: String,
+    },
+    Stop,
+}
+
+type Tell = Arc<dyn Fn(News) + Send + Sync>;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Pace {
+    pub gaps: &'static [Duration],
+    pub every: Duration,
+    pub grace: Duration,
+    pub whole: bool,
+}
+
+impl Default for Pace {
+    fn default() -> Pace {
+        Pace {
+            gaps: &crate::reach::GAPS,
+            every: CATCH_UP_GAP,
+            grace: GRACE,
+            whole: true,
+        }
+    }
+}
+
+const CATCH_UP_GAP: Duration = Duration::from_secs(300);
+
+const TODAY_GAP: Duration = Duration::from_secs(300);
+
+const KEY_STEPS: usize = 2;
+
+const GRACE: Duration = Duration::from_secs(20);
+
+const KEY_STAGE: u8 = 0;
+
+const BYTES_STAGE: u8 = 2;
+
+const READ_STAGE: u8 = 1;
+
+const LIVE_LOOK: Duration = Duration::from_secs(60);
+
+#[derive(Debug, PartialEq, Eq)]
+struct Idle {
+    catch_up: bool,
+    today: bool,
+    wait: Duration,
+}
+
+impl Idle {
+    fn at(live: bool, next: Instant, today: Instant, now: Instant) -> Idle {
+        if live {
+            return Idle {
+                catch_up: false,
+                today: false,
+                wait: LIVE_LOOK,
+            };
+        }
+        Idle {
+            catch_up: next <= now,
+            today: today <= now,
+            wait: today
+                .saturating_duration_since(now)
+                .min(next.saturating_duration_since(now)),
+        }
+    }
+}
+
+pub(crate) fn reach_client(
+    config: &Config,
+    slug: &str,
+    holder: &Result<Option<String>, String>,
+    gaps: &'static [Duration],
+    mut refused: impl FnMut(&str, Option<Duration>) -> bool,
+) -> Option<Client> {
+    let mut step = 0;
+    loop {
+        let tried = holder
+            .clone()
+            .and_then(|holder| Client::among(config, slug, holder.as_deref(), &None));
+        let why = match tried {
+            Ok(client) => return Some(client),
+            Err(why) => why,
+        };
+        let wait = (holder.is_ok() && keyed(config, slug))
+            .then(|| crate::reach::gap(gaps, step.min(KEY_STEPS)));
+        let why = match wait {
+            Some(_) => crate::reach::locked(&why),
+            None => why,
+        };
+        step += 1;
+        if !refused(&why, wait) {
+            return None;
+        }
+    }
+}
+
+fn keyed(config: &Config, slug: &str) -> bool {
+    config.accounts.get(slug).is_some_and(|account| {
+        account.key.slow_source().is_some()
+            || account
+                .session
+                .as_ref()
+                .is_some_and(|session| session.slow_source().is_some())
+    })
+}
+
+struct Retry {
+    gaps: &'static [Duration],
+    step: usize,
+    due: Option<Instant>,
+    unread: bool,
+}
+
+impl Retry {
+    fn new(pace: Pace) -> Retry {
+        Retry {
+            gaps: pace.gaps,
+            step: 0,
+            due: None,
+            unread: false,
+        }
+    }
+
+    fn owe(&mut self, now: Instant) {
+        if self.due.is_none() {
+            self.due = Some(now + crate::reach::gap(self.gaps, self.step));
+            self.step += 1;
+        }
+    }
+
+    fn missed_card(&mut self, now: Instant) {
+        self.unread = true;
+        self.owe(now);
+    }
+
+    fn synced(&mut self, owed: bool, now: Instant) {
+        let unread = std::mem::take(&mut self.unread);
+        if owed {
+            self.owe(now);
+            return;
+        }
+        self.due = None;
+        if !unread {
+            self.step = 0;
+        }
+    }
+
+    fn left(&self, now: Instant) -> Option<Duration> {
+        self.due.map(|due| due.saturating_duration_since(now))
+    }
+
+    fn ripe(&mut self, now: Instant) -> bool {
+        let ripe = self.left(now).is_some_and(|left| left.is_zero());
+        if ripe {
+            self.due = None;
+        }
+        ripe
+    }
+}
+
+pub struct Merged {
+    pub spaces: Vec<Named>,
+    jobs: Vec<Sender<Job>>,
+    openers: Vec<Opener>,
+    alive: Arc<AtomicBool>,
+    working: Arc<AtomicUsize>,
+    door: Arc<Mutex<Option<TcpStream>>>,
+    hush: Option<Sender<()>>,
+    ear: Option<JoinHandle<()>>,
+}
+
+impl Drop for Merged {
+    fn drop(&mut self) {
+        self.alive.store(false, Ordering::SeqCst);
+        for jobs in &self.jobs {
+            let _ = jobs.send(Job::Stop);
+        }
+        self.hush.take();
+        if let Some(conn) = self
+            .door
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+        {
+            let _ = conn.shutdown(Shutdown::Both);
+        }
+        if let Some(ear) = self.ear.take() {
+            let _ = ear.join();
+        }
+    }
+}
+
+struct Ear {
+    slug: String,
+    at: usize,
+    jobs: Sender<Job>,
+    live: Arc<AtomicBool>,
+    shown: Link,
+}
+
+struct Hearing {
+    config: Config,
+    local: Local,
+    pace: Pace,
+    tell: Tell,
+    alive: Arc<AtomicBool>,
+    door: Arc<Mutex<Option<TcpStream>>>,
+    trouble: Arc<Mutex<Option<String>>>,
+}
+
+fn hear_hub(hearing: Hearing, mut ears: Vec<Ear>, hush: Receiver<()>) {
+    let Hearing {
+        config,
+        local,
+        pace,
+        tell,
+        alive,
+        door,
+        trouble,
+    } = hearing;
+    let start = Start::Within(Box::new(config.clone()), pace.gaps);
+    let mut step = 0;
+    let mut joined = false;
+    while alive.load(Ordering::SeqCst) {
+        let mut face = match Face::join(&local, &config, &start) {
+            Ok(face) => face,
+            Err(why) => {
+                *trouble
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(why.clone());
+                for ear in &ears {
+                    tell(News::Said(ear.at, why.clone()));
+                }
+                let wait = crate::reach::gap(pace.gaps, step);
+                step += 1;
+                match hush.recv_timeout(wait) {
+                    Err(RecvTimeoutError::Timeout) => continue,
+                    _ => return,
+                }
+            }
+        };
+        step = 0;
+        *trouble
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        *door.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = face.closer();
+        if !alive.load(Ordering::SeqCst) {
+            return;
+        }
+        if std::mem::replace(&mut joined, true) {
+            for ear in &ears {
+                let _ = ear.jobs.send(Job::Local);
+            }
+        }
+        while let Some(said) = face.hear() {
+            if !alive.load(Ordering::SeqCst) {
+                return;
+            }
+            if let Said::Notice(notice) = said {
+                tell(News::Notice(notice));
+                continue;
+            }
+            if let Said::Update(update) = said {
+                tell(News::Update(update));
+                continue;
+            }
+            let Some(ear) = ears
+                .iter_mut()
+                .find(|ear| said.space() == Some(ear.slug.as_str()))
+            else {
+                continue;
+            };
+            let mut show = |link: Link| {
+                let was = std::mem::replace(&mut ear.shown, link);
+                if link != was {
+                    tell(News::Link(ear.at, link));
+                }
+                was
+            };
+            let job = match said {
+                Said::Live { .. } => {
+                    ear.live.store(true, Ordering::SeqCst);
+                    show(Link::Live);
+                    None
+                }
+                Said::Dropped { .. } => {
+                    ear.live.store(false, Ordering::SeqCst);
+                    (show(Link::Off) == Link::Live).then_some(Job::Sync)
+                }
+                Said::Refused { .. } => {
+                    ear.live.store(false, Ordering::SeqCst);
+                    show(Link::Off);
+                    Some(Job::Sync)
+                }
+                Said::Changed { missed: None, .. } => Some(Job::Local),
+                Said::Changed {
+                    missed: Some(_), ..
+                } => Some(Job::Sync),
+                Said::Caught { said, .. } => {
+                    tell(News::Caught(ear.at, said));
+                    None
+                }
+                Said::Welcome | Said::Stale | Said::Notice(_) | Said::Update(_) => None,
+            };
+            if let Some(job) = job {
+                let _ = ear.jobs.send(job);
+            }
+        }
+        for ear in &ears {
+            ear.live.store(false, Ordering::SeqCst);
+        }
+    }
+}
+
+fn settles(news: &News) -> Option<usize> {
+    match news {
+        News::Link(at, Link::Live | Link::Off) | News::Read(at, _) | News::Missed(at, _) => {
+            Some(*at)
+        }
+        _ => None,
+    }
+}
+
+fn host_of(config: &Config, slug: &str) -> String {
+    config
+        .bases(slug, None)
+        .ok()
+        .and_then(|bases| bases.into_iter().next())
+        .map(|base| {
+            let rest = base
+                .split_once("://")
+                .map_or(base.as_str(), |(_, rest)| rest);
+            rest.split(['/', '?', '#'])
+                .next()
+                .unwrap_or(rest)
+                .to_owned()
+        })
+        .unwrap_or_else(|| slug.to_owned())
+}
+
+struct Watch {
+    hosts: Vec<String>,
+    settled: Arc<Vec<AtomicBool>>,
+    stages: Arc<Vec<AtomicU8>>,
+    trouble: Arc<Mutex<Option<String>>>,
+    tell: Tell,
+    alive: Arc<AtomicBool>,
+    grace: Duration,
+}
+
+pub fn still_connecting(host: &str, keyed: bool, grace: Duration, hub: Option<&str>) -> String {
+    let secs = grace.as_secs().max(1);
+    let said = if keyed {
+        format!("its key is not read yet: the secrets command has not answered in {secs} s")
+    } else {
+        format!("no answer from {host} in {secs} s; still trying")
+    };
+    match hub {
+        Some(why) => format!("{said}; the sync process: {why}"),
+        None => said,
+    }
+}
+
+fn watch_connecting(watch: Watch) {
+    thread::spawn(move || {
+        let began = Instant::now();
+        let look = (watch.grace / 4).clamp(Duration::from_millis(20), Duration::from_secs(1));
+        let mut told = vec![false; watch.hosts.len()];
+        loop {
+            if !watch.alive.load(Ordering::SeqCst) {
+                return;
+            }
+            let open: Vec<usize> = (0..watch.hosts.len())
+                .filter(|&at| !told[at] && !watch.settled[at].load(Ordering::SeqCst))
+                .collect();
+            if open.is_empty() {
+                return;
+            }
+            if began.elapsed() >= watch.grace {
+                let hub = watch
+                    .trouble
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .clone();
+                for at in open {
+                    told[at] = true;
+                    if watch.stages[at].load(Ordering::SeqCst) == BYTES_STAGE {
+                        continue;
+                    }
+                    let keyed = watch.stages[at].load(Ordering::SeqCst) == KEY_STAGE;
+                    let said =
+                        still_connecting(&watch.hosts[at], keyed, watch.grace, hub.as_deref());
+                    (watch.tell)(News::Missed(at, said));
+                }
+            }
+            thread::sleep(look);
+        }
+    });
+}
+
+pub fn named(config: &Config) -> Vec<Named> {
+    config
+        .accounts
+        .iter()
+        .map(|(slug, account)| Named {
+            slug: slug.clone(),
+            name: account.title(slug).to_owned(),
+            projects: account.projects.keys().cloned().collect(),
+        })
+        .collect()
+}
+
+impl Merged {
+    pub fn start(
+        config: Config,
+        local: Local,
+        pace: Pace,
+        tell: impl Fn(News) + Send + Sync + 'static,
+    ) -> Result<Merged, String> {
+        let spaces = named(&config);
+        if spaces.is_empty() {
+            return Err("no space yet; p99 setup makes one".into());
+        }
+        let holder = crate::config::key_holder(&config)?;
+        let settled: Arc<Vec<AtomicBool>> =
+            Arc::new(spaces.iter().map(|_| AtomicBool::new(false)).collect());
+        let stages: Arc<Vec<AtomicU8>> =
+            Arc::new(spaces.iter().map(|_| AtomicU8::new(KEY_STAGE)).collect());
+        let tell: Tell = {
+            let settled = Arc::clone(&settled);
+            Arc::new(move |news: News| {
+                if let Some(at) = settles(&news)
+                    && let Some(flag) = settled.get(at)
+                {
+                    flag.store(true, Ordering::SeqCst);
+                }
+                tell(news);
+            })
+        };
+        let alive = Arc::new(AtomicBool::new(true));
+        let working = Arc::new(AtomicUsize::new(0));
+        let shared = Arc::new(config.clone());
+        let mut ears = Vec::new();
+        let mut openers = Vec::new();
+        let jobs = spaces
+            .iter()
+            .enumerate()
+            .map(|(at, space)| {
+                let (send, take) = channel();
+                let live = Arc::new(AtomicBool::new(false));
+                ears.push(Ear {
+                    slug: space.slug.clone(),
+                    at,
+                    jobs: send.clone(),
+                    live: Arc::clone(&live),
+                    shown: Link::Connecting,
+                });
+                let seat = Seat {
+                    at,
+                    slug: space.slug.clone(),
+                    name: space.name.clone(),
+                    local: local.clone(),
+                    tell: Arc::clone(&tell),
+                    alive: Arc::clone(&alive),
+                    whole: Arc::new(AtomicBool::new(pace.whole)),
+                    people: Arc::new(AtomicBool::new(true)),
+                    live,
+                    today_due: Cell::new(Instant::now()),
+                    people_due: Cell::new(Instant::now() + TODAY_GAP),
+                    working: Arc::clone(&working),
+                    opener: Opener {
+                        at,
+                        slug: space.slug.clone(),
+                        local: local.clone(),
+                        tell: Arc::clone(&tell),
+                        unopened: Arc::new(AtomicBool::new(false)),
+                        client: Arc::new(Mutex::new(None)),
+                    },
+                    stages: Arc::clone(&stages),
+                };
+                openers.push(seat.opener.clone());
+                let (config, holder) = (Arc::clone(&shared), Ok(holder.clone()));
+                let stages = Arc::clone(&stages);
+                thread::spawn(move || {
+                    seat.opening();
+                    let mut missed = false;
+                    let client =
+                        reach_client(&config, &seat.slug, &holder, pace.gaps, |why, wait| {
+                            missed = true;
+                            seat.refuse(why, &take, wait)
+                        });
+                    if let Some(client) = client {
+                        if missed {
+                            seat.reached();
+                        }
+                        let client = client.keeping(seat.local.clone());
+                        *seat
+                            .opener
+                            .client
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+                            Some(client.clone());
+                        if let Some(stage) = stages.get(at) {
+                            stage.store(READ_STAGE, Ordering::SeqCst);
+                        }
+                        seat.work(&client, &take, Retry::new(pace), pace.every);
+                    }
+                });
+                send
+            })
+            .collect();
+        let door = Arc::new(Mutex::new(None));
+        let trouble = Arc::new(Mutex::new(None));
+        watch_connecting(Watch {
+            hosts: spaces
+                .iter()
+                .map(|space| host_of(&config, &space.slug))
+                .collect(),
+            settled,
+            stages,
+            trouble: Arc::clone(&trouble),
+            tell: Arc::clone(&tell),
+            alive: Arc::clone(&alive),
+            grace: pace.grace,
+        });
+        let (hush, hushed) = channel();
+        let ear = {
+            let hearing = Hearing {
+                config,
+                local,
+                pace,
+                tell: Arc::clone(&tell),
+                alive: Arc::clone(&alive),
+                door: Arc::clone(&door),
+                trouble,
+            };
+            thread::spawn(move || hear_hub(hearing, ears, hushed))
+        };
+        Ok(Merged {
+            spaces,
+            jobs,
+            openers,
+            alive,
+            working,
+            door,
+            hush: Some(hush),
+            ear: Some(ear),
+        })
+    }
+
+    pub fn open_file(&self, space: usize, id: i64) -> bool {
+        self.give(space, Job::File(id))
+    }
+
+    pub fn working(&self) -> bool {
+        self.working.load(Ordering::SeqCst) > 0
+    }
+
+    fn give(&self, space: usize, job: Job) -> bool {
+        self.jobs
+            .get(space)
+            .is_some_and(|jobs| jobs.send(job).is_ok())
+    }
+
+    pub fn sync(&self) {
+        for space in 0..self.jobs.len() {
+            self.give(space, Job::Sync);
+        }
+    }
+
+    pub fn move_card(&self, space: usize, order: Order) -> bool {
+        self.give(space, Job::Move(order))
+    }
+
+    pub fn move_many(&self, space: usize, orders: Vec<Order>) -> bool {
+        self.give(space, Job::MoveMany(orders))
+    }
+
+    pub fn new_card(&self, space: usize, card: NewCard) -> bool {
+        self.give(space, Job::New(Box::new(card)))
+    }
+
+    pub fn comment(&self, space: usize, key: &str, comment: NewComment) -> bool {
+        self.give(
+            space,
+            Job::Comment {
+                key: key.to_owned(),
+                comment: Box::new(comment),
+            },
+        )
+    }
+
+    pub fn attach(&self, space: usize, key: &str, files: Vec<PathBuf>) -> bool {
+        self.give(
+            space,
+            Job::Attach {
+                key: key.to_owned(),
+                files,
+            },
+        )
+    }
+
+    pub fn set_order(&self, space: usize, names: Vec<String>) -> bool {
+        self.give(space, Job::Arrange(names))
+    }
+
+    pub fn react(&self, space: usize, key: &str, comment: i64, emoji: &str, on: bool) -> bool {
+        self.give(
+            space,
+            Job::React {
+                key: key.to_owned(),
+                comment,
+                emoji: emoji.to_owned(),
+                on,
+            },
+        )
+    }
+
+    pub fn dismiss(&self, space: usize, key: &str) -> bool {
+        self.give(
+            space,
+            Job::Dismiss {
+                key: key.to_owned(),
+            },
+        )
+    }
+
+    pub fn undismiss(&self, space: usize, key: &str) -> bool {
+        self.give(
+            space,
+            Job::Undismiss {
+                key: key.to_owned(),
+            },
+        )
+    }
+
+    pub fn pin(&self, space: usize, key: &str, on: bool) -> bool {
+        self.give(
+            space,
+            Job::Pin {
+                key: key.to_owned(),
+                on,
+            },
+        )
+    }
+
+    pub fn change(&self, space: usize, key: &str, change: crate::wire::Change) -> bool {
+        self.give(
+            space,
+            Job::Change {
+                key: key.to_owned(),
+                change: Box::new(change),
+            },
+        )
+    }
+
+    pub fn status(&self, space: usize, key: &str, change: StatusChange) -> bool {
+        self.give(
+            space,
+            Job::Status {
+                key: key.to_owned(),
+                change: Box::new(change),
+            },
+        )
+    }
+
+    pub fn link(&self, space: usize, key: &str, reference: &str) -> bool {
+        self.give(
+            space,
+            Job::Link {
+                key: key.to_owned(),
+                link: crate::card::NewLink {
+                    reference: reference.to_owned(),
+                    note: None,
+                },
+            },
+        )
+    }
+
+    pub fn project(&self, space: usize, key: &str, project: &str) -> bool {
+        self.give(
+            space,
+            Job::Project {
+                key: key.to_owned(),
+                project: project.to_owned(),
+            },
+        )
+    }
+
+    pub fn ask_me(&self, space: usize) -> bool {
+        self.give(space, Job::Me)
+    }
+
+    pub fn face(&self, space: usize, username: &str, version: &str) -> bool {
+        self.give(
+            space,
+            Job::Face {
+                username: username.to_owned(),
+                version: version.to_owned(),
+            },
+        )
+    }
+
+    pub fn open_card(&self, space: usize, key: &str) -> bool {
+        if self
+            .openers
+            .get(space)
+            .is_some_and(|opener| opener.open(key))
+        {
+            return true;
+        }
+        self.give(space, Job::Open(key.to_owned()))
+    }
+}
+
+#[derive(Clone)]
+struct Opener {
+    at: usize,
+    slug: String,
+    local: Local,
+    tell: Tell,
+    unopened: Arc<AtomicBool>,
+    client: Arc<Mutex<Option<Client>>>,
+}
+
+impl Opener {
+    fn open(&self, key: &str) -> bool {
+        let client = self
+            .client
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        let Some(client) = client else {
+            return false;
+        };
+        self.fetch(client, key.to_owned());
+        true
+    }
+
+    fn fetch(&self, client: Client, key: String) {
+        let (at, tell) = (self.at, Arc::clone(&self.tell));
+        let (local, slug, unopened) = (
+            self.local.clone(),
+            self.slug.clone(),
+            Arc::clone(&self.unopened),
+        );
+        thread::spawn(move || {
+            let before = crate::wire::item_number(&key)
+                .and_then(|n| local.thread(&slug, n).ok().flatten())
+                .map(|(_, value)| value);
+            match client.thread(&key) {
+                Ok(thread) => {
+                    let same = before.is_some() && serde_json::to_value(&thread).ok() == before;
+                    local.keep_read(&slug, &thread);
+                    if !same {
+                        tell(News::Card(at, key, Ok(Box::new(thread))));
+                    }
+                }
+                Err(why) if out_of_reach(&why) => unopened.store(true, Ordering::SeqCst),
+                Err(why) => tell(News::Card(at, key, Err(why))),
+            }
+        });
+    }
+}
+
+struct Seat {
+    at: usize,
+    slug: String,
+    name: String,
+    local: Local,
+    tell: Tell,
+    alive: Arc<AtomicBool>,
+    whole: Arc<AtomicBool>,
+    people: Arc<AtomicBool>,
+    live: Arc<AtomicBool>,
+    today_due: Cell<Instant>,
+    people_due: Cell<Instant>,
+    working: Arc<AtomicUsize>,
+    opener: Opener,
+    stages: Arc<Vec<AtomicU8>>,
+}
+
+struct Working<'a>(&'a Seat);
+
+impl<'a> Working<'a> {
+    fn on(seat: &'a Seat) -> Self {
+        if seat.working.fetch_add(1, Ordering::SeqCst) == 0 {
+            (seat.tell)(News::Busy);
+        }
+        Working(seat)
+    }
+}
+
+impl Drop for Working<'_> {
+    fn drop(&mut self) {
+        if self.0.working.fetch_sub(1, Ordering::SeqCst) == 1 {
+            (self.0.tell)(News::Busy);
+        }
+    }
+}
+
+impl Seat {
+    fn tell(&self, news: News) {
+        if self.alive.load(Ordering::SeqCst) {
+            (self.tell)(news);
+        }
+    }
+
+    fn queue(&self) {
+        match self.local.queue() {
+            Ok(queue) => self.tell(News::Queue(queue)),
+            Err(why) => self.tell(News::Said(self.at, why)),
+        }
+    }
+
+    fn kept(&self) {
+        match self.local.copy(&self.slug) {
+            Ok(Some(copy)) => self.tell(News::Kept(self.at, Box::new(copy))),
+            Ok(None) => {}
+            Err(why) => self.tell(News::Said(self.at, why)),
+        }
+    }
+
+    fn opening(&self) {
+        self.tell(News::Link(self.at, Link::Connecting));
+        self.queue();
+        self.kept();
+    }
+
+    fn missed(&self, why: String) {
+        self.tell(News::Missed(self.at, why));
+        self.kept();
+    }
+
+    fn reached(&self) {
+        let live = self.live.load(Ordering::SeqCst);
+        let link = if live { Link::Live } else { Link::Connecting };
+        self.tell(News::Link(self.at, link));
+    }
+
+    fn refuse(&self, why: &str, jobs: &Receiver<Job>, wait: Option<Duration>) -> bool {
+        self.tell(News::Link(self.at, Link::Off));
+        self.tell(News::Missed(self.at, why.to_owned()));
+        let until = wait.map(|wait| Instant::now() + wait);
+        loop {
+            let job = match until {
+                Some(until) => jobs.recv_timeout(until.saturating_duration_since(Instant::now())),
+                None => jobs.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            let job = match job {
+                Ok(job) => job,
+                Err(RecvTimeoutError::Timeout) => return true,
+                Err(RecvTimeoutError::Disconnected) => return false,
+            };
+            match job {
+                Job::Sync => return true,
+                Job::Local => self.tell(News::Missed(self.at, why.to_owned())),
+                Job::Me => self.tell(News::Me(self.at, Err(why.to_owned()))),
+                Job::Face { username, version } => {
+                    let kept = crate::faces::Faces::here()
+                        .shown(&self.slug, &username, &version)
+                        .map(|face| face.bytes)
+                        .ok_or_else(|| why.to_owned());
+                    self.tell(News::Face(self.at, username, version, kept));
+                }
+                Job::Move(_)
+                | Job::MoveMany(_)
+                | Job::Arrange(_)
+                | Job::React { .. }
+                | Job::Dismiss { .. }
+                | Job::Undismiss { .. }
+                | Job::Pin { .. }
+                | Job::Change { .. }
+                | Job::Status { .. }
+                | Job::Link { .. }
+                | Job::Project { .. } => self.tell(News::Said(self.at, why.to_owned())),
+                Job::Open(key) => {
+                    let kept = self.local.kept_thread(&self.slug, &key);
+                    let thread = kept.map(Box::new).ok_or_else(|| why.to_owned());
+                    self.tell(News::Card(self.at, key, thread));
+                }
+                Job::File(id) => {
+                    self.tell(News::File(self.at, id, Err(why.to_owned())));
+                }
+                Job::New(card) => {
+                    let said = Err(why.to_owned());
+                    self.tell(News::Filed(self.at, card.client_uid, said));
+                }
+                Job::Attach { key, .. } => {
+                    self.tell(News::Attached(self.at, key, Err(why.to_owned())));
+                }
+                Job::Comment { key, .. } => {
+                    self.tell(News::Commented(self.at, key, Err(why.to_owned())));
+                }
+                Job::Stop => return false,
+            }
+        }
+    }
+
+    fn work(&self, client: &Client, jobs: &Receiver<Job>, mut retry: Retry, every: Duration) {
+        let mut waiting = VecDeque::from([Job::Sync]);
+        let mut next = Instant::now() + every;
+        loop {
+            if self.opener.unopened.swap(false, Ordering::SeqCst) {
+                retry.missed_card(Instant::now());
+            }
+            let live = self.live.load(Ordering::SeqCst);
+            let idle = Idle::at(live, next, self.today_due.get(), Instant::now());
+            if retry.ripe(Instant::now()) || idle.catch_up {
+                waiting.push_back(Job::Sync);
+                next = Instant::now() + every;
+            }
+            if waiting.is_empty() {
+                if idle.today {
+                    let _working = Working::on(self);
+                    self.today(client);
+                }
+                let idle = Idle::at(live, next, self.today_due.get(), Instant::now());
+                let left = retry
+                    .left(Instant::now())
+                    .map_or(idle.wait, |left| left.min(idle.wait));
+                let heard = jobs.recv_timeout(left);
+                match heard {
+                    Ok(job) => waiting.push_back(job),
+                    Err(RecvTimeoutError::Timeout) => continue,
+                    Err(RecvTimeoutError::Disconnected) => return,
+                }
+            }
+            waiting.extend(jobs.try_iter());
+            let Some(job) = waiting.pop_front() else {
+                continue;
+            };
+            let _working = Working::on(self);
+            match job {
+                Job::Sync => {
+                    waiting.retain(|job| !matches!(job, Job::Sync | Job::Local));
+                    self.sync(client, &mut retry);
+                    next = Instant::now() + every;
+                }
+                Job::Local => {
+                    if waiting.iter().any(|job| matches!(job, Job::Sync)) {
+                        continue;
+                    }
+                    waiting.retain(|job| !matches!(job, Job::Local));
+                    self.read_kept(client, &mut retry);
+                }
+                Job::Move(order) => self.send(client, order, &mut retry),
+                Job::MoveMany(orders) => self.send_many(client, orders, &mut retry),
+                Job::Open(key) => self.open(client.clone(), key),
+                Job::File(id) => self.fetch(client.clone(), id),
+                Job::Face { username, version } => self.face(client.clone(), username, version),
+                Job::New(card) => self.file(client, *card, &mut retry),
+                Job::Comment { key, comment } => {
+                    self.comment(client, &key, &comment, &mut retry);
+                }
+                Job::Attach { key, files } => {
+                    self.attach(client.clone(), key, files);
+                }
+                Job::Arrange(names) => self.arrange(client, &names, &mut retry),
+                Job::React {
+                    key,
+                    comment,
+                    emoji,
+                    on,
+                } => {
+                    let write = Pending::React {
+                        comment,
+                        emoji: emoji.clone(),
+                        on,
+                    };
+                    let direct = |key: &str| client.react(key, comment, &emoji, on);
+                    self.write(client, &key, write, direct, &mut retry);
+                }
+                Job::Dismiss { key } => {
+                    let direct = |key: &str| client.dismiss(key);
+                    if self.write(client, &key, Pending::Dismiss, direct, &mut retry) {
+                        waiting.push_back(Job::Sync);
+                    }
+                }
+                Job::Undismiss { key } => {
+                    let direct = |key: &str| client.undismiss(key);
+                    if self.write(client, &key, Pending::Undismiss, direct, &mut retry) {
+                        waiting.push_back(Job::Sync);
+                    }
+                }
+                Job::Pin { key, on } => {
+                    let direct = |key: &str| client.pin(key, on);
+                    if self.write(client, &key, Pending::Pin { on }, direct, &mut retry) {
+                        waiting.push_back(Job::Sync);
+                    }
+                }
+                Job::Change { key, change } => match later_of(&change) {
+                    Some(write) => {
+                        let direct = |key: &str| client.change(key, &change);
+                        if self.write(client, &key, write, direct, &mut retry) {
+                            waiting.push_back(Job::Sync);
+                        }
+                    }
+                    None => match client.change(&key, &change) {
+                        Ok(_) => {
+                            let thread = client.thread(&key).map(Box::new);
+                            self.tell(News::Card(self.at, key, thread));
+                            waiting.push_back(Job::Sync);
+                        }
+                        Err(why) => self.tell(News::Said(self.at, refusal(why))),
+                    },
+                },
+                Job::Project { key, project } => {
+                    let write = Pending::Project { project };
+                    let sent = write.clone();
+                    let direct = |key: &str| crate::local::send_now(client, key, &sent);
+                    if self.write(client, &key, write, direct, &mut retry) {
+                        waiting.push_back(Job::Sync);
+                    }
+                }
+                Job::Status { key, change } => {
+                    let write = Pending::status(change.status.word(), &change);
+                    let direct = |key: &str| client.card_status(key, &change);
+                    if self.write(client, &key, write, direct, &mut retry) {
+                        waiting.push_back(Job::Sync);
+                    }
+                }
+                Job::Link { key, link } => match client.link(&key, &link) {
+                    Ok(_) => {
+                        let thread = client.thread(&key).map(Box::new);
+                        self.tell(News::Card(self.at, key, thread));
+                    }
+                    Err(why) => self.tell(News::Said(self.at, refusal(why))),
+                },
+                Job::Me => {
+                    let me = crate::profile::read(client)
+                        .map(|value| crate::profile::Profile::read(&value));
+                    if let Ok(view) = client.space()
+                        && self
+                            .local
+                            .keep_space_name(&self.slug, &view.space.slug, &view.space.name)
+                            .unwrap_or(false)
+                    {
+                        self.tell(News::Named(self.at));
+                    }
+                    self.tell(News::Me(self.at, me));
+                }
+                Job::Stop => return,
+            }
+        }
+    }
+
+    fn attach(&self, client: Client, key: String, files: Vec<PathBuf>) {
+        let (at, tell, alive) = (self.at, Arc::clone(&self.tell), Arc::clone(&self.alive));
+        let (local, slug, name) = (self.local.clone(), self.slug.clone(), self.name.clone());
+        thread::spawn(move || {
+            let done = files
+                .iter()
+                .map(|path| crate::wire::read_file(path))
+                .collect::<Result<Vec<_>, _>>()
+                .and_then(|files| local.attach(&client, &slug, &key, &files, Under::Card));
+            if !alive.load(Ordering::SeqCst) {
+                return;
+            }
+            let done = match done {
+                Ok(done) => done,
+                Err(why) => {
+                    tell(News::Attached(at, key, Err(why)));
+                    return;
+                }
+            };
+            if let Ok(queue) = local.queue() {
+                tell(News::Queue(queue));
+            }
+            if done.queued.is_empty() {
+                tell(News::Attached(at, key.clone(), Ok(done.sent.len())));
+                let thread = client.thread(&key).map(Box::new);
+                tell(News::Card(at, key, thread));
+                return;
+            }
+            let count = done.queued.len();
+            let many = if count == 1 {
+                "file waits"
+            } else {
+                "files wait"
+            };
+            tell(News::Held(format!(
+                "{count} {many} to attach to {key} · sends when {name} answers"
+            )));
+        });
+    }
+
+    fn open(&self, client: Client, key: String) {
+        self.opener.fetch(client, key);
+    }
+
+    fn fetch(&self, client: Client, id: i64) {
+        let (at, tell, alive) = (self.at, Arc::clone(&self.tell), Arc::clone(&self.alive));
+        thread::spawn(move || {
+            let file = client.download(id).map(Box::new);
+            if alive.load(Ordering::SeqCst) {
+                tell(News::File(at, id, file));
+            }
+        });
+    }
+
+    fn face(&self, client: Client, username: String, version: String) {
+        let (at, slug, tell) = (self.at, self.slug.clone(), Arc::clone(&self.tell));
+        let alive = Arc::clone(&self.alive);
+        thread::spawn(move || {
+            let face = crate::faces::Faces::here()
+                .get(&client, &slug, &username, &version)
+                .map(|face| face.bytes);
+            if alive.load(Ordering::SeqCst) {
+                tell(News::Face(at, username, version, face));
+            }
+        });
+    }
+
+    fn today(&self, client: &Client) {
+        self.today_due.set(Instant::now() + TODAY_GAP);
+        if self.people_due.get() <= Instant::now() {
+            self.people_due.set(Instant::now() + TODAY_GAP);
+            if let Ok(Some(copy)) = self.local.people(client, &self.slug) {
+                self.tell(News::Read(self.at, Box::new(copy)));
+            }
+        }
+    }
+
+    fn waiting(&self, client: &Client) {
+        if let Ok(waiting) = client.waiting()
+            && self.local.keep_waiting(&self.slug, &waiting).is_ok()
+        {
+            self.tell(News::Waiting(self.at));
+        }
+    }
+
+    fn sync(&self, client: &Client, retry: &mut Retry) {
+        let first = self.whole.load(Ordering::SeqCst) || !self.local.has_copy(&self.slug);
+        if first {
+            self.tell(News::Reading(self.at, 0));
+        }
+        match self.local.waiting(&self.slug) {
+            Ok(true) => match self.local.send(client, &self.slug) {
+                Ok(flushed) => self.told(flushed),
+                Err(why) => self.tell(News::Said(self.at, why)),
+            },
+            Ok(false) => {}
+            Err(why) => self.tell(News::Said(self.at, why)),
+        }
+        let renamed = self.people.swap(false, Ordering::SeqCst);
+        let moved = if renamed {
+            self.local.people_moved(client, &self.slug).ok().flatten()
+        } else {
+            None
+        };
+        let whole = self.whole.swap(false, Ordering::SeqCst) || moved == Some(true);
+        let watched;
+        let reader = if first || whole {
+            let (at, tell, alive) = (self.at, Arc::clone(&self.tell), Arc::clone(&self.alive));
+            let stages = Arc::clone(&self.stages);
+            watched = client.clone().watching(Arc::new(move |read| {
+                if let Some(stage) = stages.get(at) {
+                    stage.store(BYTES_STAGE, Ordering::SeqCst);
+                }
+                if alive.load(Ordering::SeqCst) {
+                    tell(News::Reading(at, read));
+                }
+            }));
+            &watched
+        } else {
+            client
+        };
+        let name = self
+            .local
+            .space_names()
+            .remove(&self.slug)
+            .map(|(_, name)| name)
+            .unwrap_or_else(|| self.name.clone());
+        let copy = if whole {
+            self.local.whole(reader, &self.slug, &name)
+        } else {
+            self.local.catch_up(reader, &self.slug, &name)
+        };
+        let (read, limited) = match copy {
+            Ok(copy) => {
+                let copy = if renamed && moved.is_none() {
+                    match self.local.people(client, &self.slug) {
+                        Ok(Some(named)) => named,
+                        Ok(None) | Err(_) => copy,
+                    }
+                } else {
+                    copy
+                };
+                self.tell(News::Read(self.at, Box::new(copy)));
+                self.waiting(client);
+                (true, false)
+            }
+            Err(why) => {
+                if whole {
+                    self.whole.store(true, Ordering::SeqCst);
+                }
+                let limited = crate::reach::daily_limit(&why);
+                self.missed(why);
+                (false, limited)
+            }
+        };
+        self.queue();
+        if limited || (read && self.today_due.get() <= Instant::now()) {
+            self.today(client);
+        }
+        let unsent = self.local.waiting(&self.slug).unwrap_or(false);
+        retry.synced(!read || unsent, Instant::now());
+    }
+
+    fn read_kept(&self, client: &Client, retry: &mut Retry) {
+        let fresh = !self.whole.load(Ordering::SeqCst) && !self.people.load(Ordering::SeqCst);
+        let copy = match fresh {
+            true => self.local.copy(&self.slug),
+            false => Ok(None),
+        };
+        match copy {
+            Ok(Some(copy)) => {
+                self.tell(News::Read(self.at, Box::new(copy)));
+                self.queue();
+                let unsent = self.local.waiting(&self.slug).unwrap_or(false);
+                retry.synced(unsent, Instant::now());
+            }
+            Ok(None) | Err(_) => self.sync(client, retry),
+        }
+    }
+
+    fn arrange(&self, client: &Client, names: &[String], retry: &mut Retry) {
+        match client.project_order(names) {
+            Ok(_) => self.sync(client, retry),
+            Err(why) => self.tell(News::Said(self.at, refusal(why))),
+        }
+    }
+
+    fn file(&self, client: &Client, card: NewCard, retry: &mut Retry) {
+        let later = || Draft {
+            space: self.slug.clone(),
+            key: "new".to_owned(),
+            write: Pending::New {
+                client_uid: card.client_uid.clone(),
+                project: card.project.clone(),
+                title: card.title.clone(),
+                body: card.body.clone(),
+                kind: card.kind.clone(),
+                page: card.page.clone(),
+            },
+        };
+        let through = self
+            .local
+            .through(client, &self.slug, |_| client.new_card(&card), later);
+        let key = match through.map(|through| through.outcome) {
+            Ok(Ok(Outcome::Sent(reply))) => {
+                self.sync(client, retry);
+                Ok(reply.card.key)
+            }
+            Ok(Ok(Outcome::Queued { write, why })) => {
+                self.queue();
+                self.missed(why);
+                if let Ok(Some(copy)) = self.local.copy(&self.slug) {
+                    self.tell(News::Kept(self.at, Box::new(copy)));
+                }
+                retry.owe(Instant::now());
+                Ok(write.key)
+            }
+            Ok(Err(why)) | Err(why) => Err(refusal(why)),
+        };
+        self.tell(News::Filed(self.at, card.client_uid, key));
+    }
+
+    fn comment(&self, client: &Client, key: &str, comment: &NewComment, retry: &mut Retry) {
+        let direct = |key: &str| client.card_comment(key, comment);
+        let later = || Draft {
+            space: self.slug.clone(),
+            key: key.to_owned(),
+            write: Pending::Comment {
+                client_uid: comment.client_uid.clone(),
+                body: comment.body.clone(),
+                internal: comment.internal,
+                parent: comment.parent,
+            },
+        };
+        let through = match self.local.through(client, &self.slug, direct, later) {
+            Ok(through) => through,
+            Err(why) => {
+                self.tell(News::Commented(self.at, key.to_owned(), Err(why)));
+                return;
+            }
+        };
+        self.told(through.flushed);
+        match through.outcome {
+            Ok(Outcome::Sent(_)) => {
+                self.tell(News::Commented(self.at, key.to_owned(), Ok(())));
+                self.reread(client, key);
+            }
+            Ok(Outcome::Queued { why, .. }) => {
+                self.tell(News::Commented(self.at, key.to_owned(), Ok(())));
+                let said = format!(
+                    "Your comment on {key} waits · sends when {} answers",
+                    self.name
+                );
+                self.held(why, said, retry);
+            }
+            Err(why) => {
+                let said = refusal(why);
+                self.tell(News::Commented(self.at, key.to_owned(), Err(said)));
+            }
+        }
+    }
+
+    fn write<T>(
+        &self,
+        client: &Client,
+        key: &str,
+        write: Pending,
+        direct: impl FnOnce(&str) -> Result<T, String>,
+        retry: &mut Retry,
+    ) -> bool {
+        let words = write.words();
+        let later = || Draft {
+            space: self.slug.clone(),
+            key: key.to_owned(),
+            write: write.clone(),
+        };
+        let through = match self.local.through(client, &self.slug, direct, later) {
+            Ok(through) => through,
+            Err(why) => {
+                self.tell(News::Said(self.at, why));
+                return false;
+            }
+        };
+        self.told(through.flushed);
+        match through.outcome {
+            Ok(Outcome::Sent(_)) => {
+                self.reread(client, key);
+                return true;
+            }
+            Ok(Outcome::Queued { why, .. }) => {
+                let said = format!("{key} waits to {words} · sends when {} answers", self.name);
+                self.held(why, said, retry);
+            }
+            Err(why) => self.tell(News::Said(self.at, refusal(why))),
+        }
+        false
+    }
+
+    fn told(&self, flushed: Flushed) {
+        for entry in flushed.refused {
+            self.tell(News::Said(self.at, entry.refused.unwrap_or_default()));
+        }
+        for notice in flushed.notices {
+            self.tell(News::Said(self.at, notice));
+        }
+    }
+
+    fn reread(&self, client: &Client, key: &str) {
+        let thread = client.thread(key).map(Box::new);
+        if let Ok(thread) = &thread {
+            self.local.keep_read(&self.slug, thread);
+        }
+        self.tell(News::Card(self.at, key.to_owned(), thread));
+    }
+
+    fn held(&self, why: String, said: String, retry: &mut Retry) {
+        self.queue();
+        self.missed(why);
+        self.tell(News::Held(said));
+        retry.owe(Instant::now());
+    }
+
+    fn send_many(&self, client: &Client, orders: Vec<Order>, retry: &mut Retry) {
+        let mut due = false;
+        let (keyed, drafts): (Vec<Order>, Vec<Order>) = orders
+            .into_iter()
+            .partition(|order| item_number(&order.key).is_some());
+        for order in &drafts {
+            due |= self.deliver(client, order, retry);
+        }
+        if let Some(to) = keyed.first().map(|order| order.to.clone()) {
+            let keys: Vec<String> = keyed.iter().map(|order| order.key.clone()).collect();
+            match client.move_many(&keys, &to) {
+                Ok(moved) => {
+                    let landed = moved.iter().filter(|one| one.error.is_none()).count();
+                    for (key, why) in moved
+                        .iter()
+                        .filter_map(|one| Some((&one.key, one.error.as_ref()?)))
+                    {
+                        self.tell(News::Said(self.at, format!("{key}: {why}")));
+                    }
+                    self.tell(News::Said(self.at, format!("{landed} cards moved to {to}")));
+                    due = true;
+                }
+                Err(_) => {
+                    for order in &keyed {
+                        due |= self.deliver(client, order, retry);
+                    }
+                }
+            }
+        }
+        if due {
+            self.sync(client, retry);
+        }
+    }
+
+    fn send(&self, client: &Client, order: Order, retry: &mut Retry) {
+        if self.deliver(client, &order, retry) {
+            self.sync(client, retry);
+        }
+    }
+
+    fn deliver(&self, client: &Client, order: &Order, retry: &mut Retry) -> bool {
+        if item_number(&order.key).is_none() && !order.key.starts_with('~') {
+            self.tell(News::Said(
+                self.at,
+                format!("{} is not a card key", order.key),
+            ));
+            return false;
+        }
+        let beside = |key: &Option<String>| {
+            key.as_deref()
+                .and_then(item_number)
+                .map(|number| number.to_string())
+        };
+        let (before, after) = (beside(&order.before), beside(&order.after));
+        let direct = |key: &str| {
+            let number = item_number(key).ok_or_else(|| format!("{key} is not a card key"))?;
+            client.move_to(&MoveTo {
+                key: number.to_string(),
+                from: order.from.clone(),
+                to: order.to.clone(),
+                board: None,
+                before: before.clone(),
+                after: after.clone(),
+            })
+        };
+        let later = || Draft {
+            space: self.slug.clone(),
+            key: order.key.clone(),
+            write: Pending::Move {
+                from: order.from.clone(),
+                to: order.to.clone(),
+                before: before.clone(),
+                after: after.clone(),
+            },
+        };
+        let through = match self.local.through(client, &self.slug, direct, later) {
+            Ok(through) => through,
+            Err(why) => {
+                self.tell(News::Said(self.at, why));
+                return false;
+            }
+        };
+        self.told(through.flushed);
+        match through.outcome {
+            Ok(Outcome::Sent(_)) => {
+                if order.from != order.to {
+                    self.tell(News::Said(
+                        self.at,
+                        format!("{} moved to {}", order.key, order.to),
+                    ));
+                }
+                true
+            }
+            Ok(Outcome::Queued { why, .. }) => {
+                let said = format!(
+                    "{} is waiting to move to {} · sends when {} answers",
+                    order.key, order.to, self.name
+                );
+                self.held(why, said, retry);
+                false
+            }
+            Err(why) => {
+                let said = raced(client, &order.key, &order.to, why);
+                self.tell(News::Said(self.at, said));
+                true
+            }
+        }
+    }
+}
+
+fn later_of(change: &crate::wire::Change) -> Option<Pending> {
+    if let crate::wire::Change {
+        status: None,
+        resolution: None,
+        kind: Some(kind),
+        assignee: None,
+        mark: None,
+        note: None,
+        duplicate_of: None,
+        title: None,
+        body: None,
+        labels: None,
+        due: None,
+    } = change
+    {
+        return Some(Pending::Kind { kind: kind.clone() });
+    }
+    let crate::wire::Change {
+        status: None,
+        resolution: None,
+        kind: None,
+        assignee,
+        mark,
+        note,
+        duplicate_of: None,
+        title,
+        body,
+        labels: None,
+        due,
+    } = change.clone()
+    else {
+        return None;
+    };
+    let text = title.is_some() || body.is_some();
+    let asked = [text, assignee.is_some(), mark.is_some(), due.is_some()];
+    if asked.iter().filter(|set| **set).count() != 1 || (note.is_some() && mark.is_none()) {
+        return None;
+    }
+    if text {
+        return Some(Pending::Edit {
+            title,
+            body,
+            seen_title: None,
+            seen_body: None,
+        });
+    }
+    assignee
+        .map(|assignee| Pending::Assign { assignee })
+        .or(mark.map(|mark| Pending::Mark { mark, note }))
+        .or(due.map(|due| Pending::Due { due }))
+}
+
+#[cfg(test)]
+#[allow(clippy::duplicate_mod)]
+#[path = "../../tests/cli/stub.rs"]
+mod stub;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    static QUICK: [Duration; 1] = [Duration::from_millis(20)];
+
+    #[test]
+    fn a_space_that_stays_connecting_says_why_after_the_grace() {
+        use super::stub::{KEY, Reply, Stub};
+        let worker = Stub::new(|req| {
+            if req.under("GET", "/_p99/v1/") {
+                thread::sleep(Duration::from_millis(1500));
+            }
+            Reply::problem(404, "no such route")
+        });
+        let mut config = Config::default();
+        config.accounts.insert(
+            "acme".into(),
+            crate::config::Account {
+                url: Some(worker.worker()),
+                key: crate::config::Secret::from(KEY),
+                ..crate::config::Account::default()
+            },
+        );
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tmp")
+            .join("merged-tests")
+            .join(format!("grace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (send, take) = channel();
+        let send = Mutex::new(send);
+        let pace = Pace {
+            gaps: &QUICK,
+            every: Duration::from_secs(300),
+            grace: Duration::from_millis(200),
+            whole: true,
+        };
+        let merged = Merged::start(config, Local::at(dir), pace, move |news| {
+            let said = match news {
+                News::Missed(at, why) => Some((at, why)),
+                _ => None,
+            };
+            if let Some(said) = said {
+                let _ = send.lock().unwrap().send(said);
+            }
+        })
+        .unwrap();
+        let (at, why) = take
+            .recv_timeout(Duration::from_secs(1))
+            .expect("the grace ends with a reason");
+        assert_eq!(at, 0);
+        let host = worker.base.trim_start_matches("http://").to_owned();
+        assert!(
+            why.starts_with(&format!("no answer from {host} in 1 s; still trying")),
+            "{why}"
+        );
+        drop(merged);
+    }
+
+    fn space_at(base: String, name: &str) -> (Config, Local) {
+        let mut config = Config::default();
+        config.accounts.insert(
+            "acme".into(),
+            crate::config::Account {
+                url: Some(base),
+                key: crate::config::Secret::from(super::stub::KEY),
+                ..crate::config::Account::default()
+            },
+        );
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tmp")
+            .join("merged-tests")
+            .join(format!("{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        (config, Local::at(dir))
+    }
+
+    fn pace(whole: bool) -> Pace {
+        Pace {
+            gaps: &QUICK,
+            every: Duration::from_secs(300),
+            grace: Duration::from_secs(20),
+            whole,
+        }
+    }
+
+    #[test]
+    fn two_devices_with_different_stale_names_take_the_servers_name_after_a_sync() {
+        use super::stub::{Reply, Stub};
+        let worker = Stub::new(|req| {
+            if req.is("GET", "/_p99/v1/space") {
+                return Reply::ok(serde_json::json!({
+                    "space": {"slug": "ac", "name": "Acme"}, "projects": [],
+                }));
+            }
+            if req.is("GET", "/_p99/v1/me/profile") {
+                return Reply::ok(
+                    serde_json::json!({"email": "ada@example.com", "username": "ada"}),
+                );
+            }
+            Reply::problem(404, "no such route")
+        });
+        let device = |local_slug: &str, stale: &str, dir: &str| {
+            let mut config = Config::default();
+            config.accounts.insert(
+                local_slug.into(),
+                crate::config::Account {
+                    name: Some(stale.into()),
+                    url: Some(worker.worker()),
+                    key: crate::config::Secret::from(super::stub::KEY),
+                    ..crate::config::Account::default()
+                },
+            );
+            let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tmp")
+                .join("merged-tests")
+                .join(format!("{dir}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            (config, Local::at(dir))
+        };
+        let mut kept = Vec::new();
+        for (slug, stale, dir) in [
+            ("ac", "ACME", "names-linux"),
+            ("acme", "Acme Inc", "names-mac"),
+        ] {
+            let (config, local) = device(slug, stale, dir);
+            let (send, take) = channel();
+            let send = Mutex::new(send);
+            let merged = Merged::start(config, local.clone(), pace(false), move |news| {
+                if let News::Named(at) = news {
+                    let _ = send.lock().unwrap().send(at);
+                }
+            })
+            .unwrap();
+            assert!(merged.ask_me(0));
+            assert_eq!(take.recv_timeout(Duration::from_secs(5)).unwrap(), 0);
+            drop(merged);
+            kept.push(local.space_names().remove(slug).unwrap());
+        }
+        assert_eq!(kept[0], ("ac".to_owned(), "Acme".to_owned()));
+        assert_eq!(kept[0], kept[1]);
+    }
+
+    #[test]
+    fn a_card_opens_while_its_space_is_still_in_its_first_read() {
+        use super::stub::{Reply, Stub, thread};
+        let worker = Stub::new(|req| {
+            if req.is("GET", "/_p99/v1/issues/BUG-7") {
+                return Reply::ok(thread(7, "The cart total stays at zero"));
+            }
+            if req.under("GET", "/_p99/v1/board") {
+                thread::sleep(Duration::from_secs(3));
+            }
+            Reply::problem(404, "no such route")
+        });
+        let (config, local) = space_at(worker.worker(), "open-while-reading");
+        let (send, take) = channel();
+        let send = Mutex::new(send);
+        let merged = Merged::start(config, local, pace(true), move |news| {
+            if let News::Card(at, key, Ok(_)) = news {
+                let _ = send.lock().unwrap().send((at, key));
+            }
+        })
+        .unwrap();
+        thread::sleep(Duration::from_millis(300));
+        let asked = Instant::now();
+        assert!(merged.open_card(0, "BUG-7"));
+        let (at, key) = take
+            .recv_timeout(Duration::from_secs(2))
+            .expect("the card comes while the board is still being read");
+        assert_eq!((at, key.as_str()), (0, "BUG-7"));
+        assert!(asked.elapsed() < Duration::from_secs(2));
+        drop(merged);
+    }
+
+    #[test]
+    fn a_space_whose_read_is_flowing_is_not_called_unanswered_after_the_grace() {
+        let (send, take) = channel();
+        let send = Mutex::new(send);
+        let stages = Arc::new(vec![AtomicU8::new(BYTES_STAGE), AtomicU8::new(READ_STAGE)]);
+        watch_connecting(Watch {
+            hosts: vec!["big.example.com".into(), "quiet.example.com".into()],
+            settled: Arc::new(vec![AtomicBool::new(false), AtomicBool::new(false)]),
+            stages,
+            trouble: Arc::new(Mutex::new(None)),
+            tell: Arc::new(move |news| {
+                if let News::Missed(at, why) = news {
+                    let _ = send.lock().unwrap().send((at, why));
+                }
+            }),
+            alive: Arc::new(AtomicBool::new(true)),
+            grace: Duration::from_millis(50),
+        });
+        let (at, why) = take.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert_eq!(at, 1);
+        assert!(why.starts_with("no answer from quiet.example.com"), "{why}");
+        assert!(take.recv_timeout(Duration::from_millis(300)).is_err());
+    }
+
+    #[test]
+    fn a_restart_catches_up_from_the_kept_copy_instead_of_reading_the_space_whole_again() {
+        use super::stub::{Reply, Stub};
+        let worker = Stub::new(|req| {
+            if req.under("GET", "/_p99/v1/board") {
+                return Reply::ok(serde_json::json!({
+                    "board": {"lanes": [{"word": "new", "label": "New"}, {"word": "done", "label": "Done", "closes": true}]},
+                    "cards": [{"key": "TSK-1", "kind": "task", "status": "new", "label": "New", "title": "One",
+                        "order": "a0", "changed_at": "2026-12-01T00:00:00.000Z", "created_at": "2026-11-01T00:00:00.000Z"}],
+                    "projects": ["Shop"],
+                    "cursor": "2026-12-01T00:00:00.000Z|1",
+                }));
+            }
+            Reply::problem(404, "no such route")
+        });
+        let (config, local) = space_at(worker.worker(), "restart-catches-up");
+        for whole in [true, false] {
+            let (send, take) = channel();
+            let send = Mutex::new(send);
+            let merged = Merged::start(config.clone(), local.clone(), pace(whole), move |news| {
+                if let News::Read(at, _) = news {
+                    let _ = send.lock().unwrap().send(at);
+                }
+            })
+            .unwrap();
+            assert_eq!(take.recv_timeout(Duration::from_secs(5)).unwrap(), 0);
+            drop(merged);
+        }
+        let since: Vec<Option<String>> = worker
+            .under("GET", "/_p99/v1/board")
+            .iter()
+            .map(|req| req.param("since").map(str::to_owned))
+            .collect();
+        assert_eq!(since.first(), Some(&None));
+        assert!(since.len() > 1, "{since:?}");
+        assert!(
+            since[1..]
+                .iter()
+                .all(|s| s.as_deref() == Some("2026-12-01T00:00:00.000Z|1")),
+            "{since:?}"
+        );
+    }
+
+    #[test]
+    fn the_reason_names_the_key_or_the_host_and_the_sync_process_trouble() {
+        let grace = Duration::from_secs(20);
+        assert_eq!(
+            still_connecting("p99.example.com", false, grace, None),
+            "no answer from p99.example.com in 20 s; still trying"
+        );
+        assert_eq!(
+            still_connecting("p99.example.com", true, grace, Some("no sync process runs")),
+            "its key is not read yet: the secrets command has not answered in 20 s; the sync process: no sync process runs"
+        );
+    }
+
+    #[test]
+    fn a_live_stream_skips_the_timed_catch_up_and_the_today_and_people_reads() {
+        let now = Instant::now();
+        let past = now - Duration::from_secs(1);
+        let soon = now + Duration::from_secs(40);
+        let live = Idle::at(true, past, past, now);
+        assert_eq!(
+            live,
+            Idle {
+                catch_up: false,
+                today: false,
+                wait: LIVE_LOOK,
+            }
+        );
+        let off = Idle::at(false, past, past, now);
+        assert!(off.catch_up && off.today && off.wait.is_zero());
+        let waiting = Idle::at(false, soon, now + Duration::from_secs(90), now);
+        assert!(!waiting.catch_up && !waiting.today);
+        assert_eq!(waiting.wait, Duration::from_secs(40));
+    }
+
+    #[test]
+    fn a_failing_space_waits_longer_each_time_and_starts_over_once_it_answers() {
+        let mut at = Instant::now();
+        let mut retry = Retry::new(Pace::default());
+        assert_eq!(retry.left(at), None);
+        let mut gaps = Vec::new();
+        for _ in 0..7 {
+            retry.synced(true, at);
+            let left = retry.left(at).unwrap();
+            gaps.push(left.as_secs());
+            retry.owe(at);
+            assert_eq!(retry.left(at), Some(left), "a second miss keeps the gap");
+            assert!(!retry.ripe(at + left - Duration::from_millis(1)));
+            at += left;
+            assert!(retry.ripe(at));
+            assert_eq!(retry.left(at), None);
+        }
+        assert_eq!(gaps, [5, 15, 60, 300, 900, 900, 900]);
+        retry.synced(false, at);
+        assert_eq!(retry.left(at), None);
+        retry.synced(true, at);
+        assert_eq!(retry.left(at), Some(Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn an_unread_card_keeps_the_gap_growing_after_the_board_answers() {
+        let at = Instant::now();
+        let mut retry = Retry::new(Pace::default());
+        retry.missed_card(at);
+        assert_eq!(retry.left(at), Some(Duration::from_secs(5)));
+        assert!(retry.ripe(at + Duration::from_secs(5)));
+        retry.synced(false, at);
+        retry.missed_card(at);
+        assert_eq!(retry.left(at), Some(Duration::from_secs(15)));
+    }
+
+    #[test]
+    fn a_window_change_waits_in_the_outbox_when_it_is_one_write_and_goes_straight_otherwise() {
+        use crate::wire::Change;
+        let title = Change {
+            title: Some("New words".into()),
+            ..Change::default()
+        };
+        assert!(matches!(
+            later_of(&title),
+            Some(Pending::Edit {
+                title: Some(_),
+                body: None,
+                ..
+            })
+        ));
+        let due = Change {
+            due: Some(Some("2026-12-24".into())),
+            ..Change::default()
+        };
+        assert_eq!(
+            later_of(&due),
+            Some(Pending::Due {
+                due: Some("2026-12-24".into())
+            })
+        );
+        let mark = Change {
+            mark: Some(Some("check".into())),
+            note: Some("lgtm".into()),
+            ..Change::default()
+        };
+        assert_eq!(
+            later_of(&mark),
+            Some(Pending::Mark {
+                mark: Some("check".into()),
+                note: Some("lgtm".into())
+            })
+        );
+        let assign = Change {
+            assignee: Some(None),
+            ..Change::default()
+        };
+        assert_eq!(later_of(&assign), Some(Pending::Assign { assignee: None }));
+        let kind = Change {
+            kind: Some("bug".into()),
+            ..Change::default()
+        };
+        assert_eq!(later_of(&kind), Some(Pending::Kind { kind: "bug".into() }));
+        let both = Change {
+            kind: Some("bug".into()),
+            title: Some("t".into()),
+            ..Change::default()
+        };
+        assert_eq!(later_of(&both), None);
+        for direct in [
+            Change {
+                duplicate_of: Some("BUG-1".into()),
+                ..Change::default()
+            },
+            Change {
+                title: Some("Both".into()),
+                due: Some(None),
+                ..Change::default()
+            },
+        ] {
+            assert_eq!(later_of(&direct), None, "{direct:?}");
+        }
+    }
+}

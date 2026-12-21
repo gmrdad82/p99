@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ui="$(cd "$here/../.." && pwd)"
+repo="$(cd "$ui/.." && pwd)"
+kit="${P99_MOBILE:-$HOME/.local/opt/p99-mobile}"
+qt="${P99_QT_ANDROID:-$kit/qt/6.13.0}"
+work="${P99_PACKAGE_DIR:-$repo/tmp/package/android}"
+export JAVA_HOME="${JAVA_HOME:-$kit/jdk}"
+export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$kit/android-sdk}"
+export ANDROID_HOME="$ANDROID_SDK_ROOT"
+export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$kit/gradle-home}"
+export PATH="$HOME/.cargo/bin:$PATH"
+
+fail() { printf 'package android: %s\n' "$1" >&2; exit 1; }
+
+abis=("$@")
+[ ${#abis[@]} -gt 0 ] || abis=(arm64-v8a x86_64)
+for abi in "${abis[@]}"; do
+  case "$abi" in
+    arm64-v8a|x86_64) ;;
+    *) fail "unknown ABI '$abi': arm64-v8a or x86_64" ;;
+  esac
+done
+
+version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' "$repo/Cargo.toml")
+ui_version=$(sed -n 's/^project(p99app VERSION \([0-9.]*\) .*/\1/p' "$ui/CMakeLists.txt")
+bridge_version=$(sed -n '1,/^\[lib\]/s/^version = "\(.*\)"$/\1/p' "$ui/bridge/Cargo.toml")
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Cargo.toml's [workspace.package] version '$version' is not X.Y.Z"
+[ "$ui_version" = "$version" ] && [ "$bridge_version" = "$version" ] \
+  || fail "the versions differ: Cargo.toml $version, ui/CMakeLists.txt $ui_version, ui/bridge/Cargo.toml $bridge_version"
+[ -x "$JAVA_HOME/bin/java" ] || fail "no JDK at $JAVA_HOME (set JAVA_HOME)"
+[ -d "$ANDROID_SDK_ROOT/platforms" ] || fail "no Android SDK at $ANDROID_SDK_ROOT (set ANDROID_SDK_ROOT)"
+ndk="${ANDROID_NDK_ROOT:-$(ls -d "$ANDROID_SDK_ROOT"/ndk/*/ 2>/dev/null | sort -V | tail -1)}"
+ndk="${ndk%/}"
+[ -d "$ndk/toolchains" ] || fail "no NDK under $ANDROID_SDK_ROOT/ndk (set ANDROID_NDK_ROOT)"
+[ -d "$qt/gcc_64" ] || fail "no host Qt at $qt/gcc_64 (set P99_QT_ANDROID)"
+for tool in cmake cargo rustup; do
+  command -v "$tool" >/dev/null || fail "$tool is needed"
+done
+
+out="$work/out/$version"
+logs="$work/logs"
+mkdir -p "$out" "$logs"
+printf 'P99 %s for Android (%s), Qt %s, NDK %s\n' "$version" "${abis[*]}" "$qt" "$(basename "$ndk")"
+
+total=$(date +%s%N)
+for abi in "${abis[@]}"; do
+  start=$(date +%s%N)
+  kitdir="$qt/android_${abi//-/_}"
+  triple=$([ "$abi" = arm64-v8a ] && echo aarch64-linux-android || echo x86_64-linux-android)
+  [ -d "$kitdir" ] || fail "no Qt kit at $kitdir"
+  rustup target list --installed | grep -qx "$triple" || fail "the Rust target $triple is missing: rustup target add $triple"
+  build="$work/build-$abi"
+  export CARGO_TARGET_DIR="$work/target"
+  if [ ! -f "$build/CMakeCache.txt" ]; then
+    cmake -S "$ui" -B "$build" -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_TOOLCHAIN_FILE="$kitdir/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$qt/gcc_64" \
+      -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ndk" \
+      -DQT_ANDROID_DEPLOYMENT_TYPE=Debug >"$logs/configure-$abi.log" 2>&1 \
+      || { tail -30 "$logs/configure-$abi.log"; fail "configure failed; $logs/configure-$abi.log"; }
+  fi
+  cmake --build "$build" -j "$(nproc)" >"$logs/build-$abi.log" 2>&1 \
+    || { grep -E 'error' "$logs/build-$abi.log" | tail -30; fail "the app did not build for $abi; $logs/build-$abi.log"; }
+  apk="$build/app/android-build/build/outputs/apk/debug/android-build-debug.apk"
+  [ -f "$apk" ] || fail "no APK at $apk"
+  name="p99-app-v$version-android-$abi.apk"
+  cp "$apk" "$out/$name"
+  end=$(date +%s%N)
+  printf '  %-10s %6.1f s  %s (%d MB)\n' "$abi" "$(( (end - start) / 1000000 ))e-3" "$out/$name" "$(( $(stat -c %s "$out/$name") / 1048576 ))"
+done
+end=$(date +%s%N)
+printf '  %-10s %6.1f s\n' total "$(( (end - total) / 1000000 ))e-3"
+printf 'Install on a device or emulator: adb install -r %s/p99-app-v%s-android-<abi>.apk\n' "$out" "$version"

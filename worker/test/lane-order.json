@@ -1,0 +1,24 @@
+{
+  "lane": [
+    { "key": "FTR-3566", "status": "validating", "order": "Zn", "changed_at": "2026-12-09T12:40:21.545Z" },
+    { "key": "TSK-3567", "status": "validating", "order": "a0", "changed_at": "2026-12-07T19:32:41.414Z" },
+    { "key": "BUG-4524", "status": "validating", "order": "Zo", "changed_at": "2026-12-09T12:40:20.459Z" },
+    { "key": "FTR-1363", "status": "validating", "order": "a1", "changed_at": "2026-11-20T08:00:00.000Z" },
+    { "key": "TSK-4525", "status": "validating", "order": "Zp", "changed_at": "2026-12-09T12:40:19.401Z" },
+    { "key": "BUG-4600", "status": "validating", "order": null, "changed_at": "2026-12-01T10:00:00.000Z" },
+    { "key": "TSK-4545", "status": "validating", "order": "Zq", "changed_at": "2026-12-09T12:40:18.348Z" },
+    { "key": "FTR-3465", "status": "validating", "order": "Zx", "changed_at": "2026-12-07T19:32:39.389Z" },
+    { "key": "BUG-4601", "status": "validating", "order": null, "changed_at": "2026-11-30T10:00:00.000Z" },
+    { "key": "TSK-4544", "status": "validating", "order": "Zr", "changed_at": "2026-12-09T09:47:58.022Z" }
+  ],
+  "before": ["BUG-4601", "BUG-4600", "FTR-3566", "BUG-4524", "TSK-4525", "TSK-4545", "TSK-4544", "FTR-3465", "TSK-3567", "FTR-1363"],
+  "move": { "key": "FTR-1363", "order": "Zm" },
+  "after": ["BUG-4601", "BUG-4600", "FTR-1363", "FTR-3566", "BUG-4524", "TSK-4525", "TSK-4545", "TSK-4544", "FTR-3465", "TSK-3567"],
+  "done": [
+    { "key": "TSK-12", "status": "done", "order": null, "done_at": "2026-12-08T10:00:00.000Z", "changed_at": "2026-12-08T10:00:00.000Z" },
+    { "key": "TSK-9", "status": "done", "order": null, "done_at": "2026-12-09T10:00:00.000Z", "changed_at": "2026-12-01T10:00:00.000Z" },
+    { "key": "TSK-10", "status": "done", "order": null, "done_at": "2026-12-08T10:00:00.000Z", "changed_at": "2026-12-08T10:00:00.000Z" },
+    { "key": "TSK-7", "status": "done", "order": null, "changed_at": "2026-12-09T11:00:00.000Z" }
+  ],
+  "done_order": ["TSK-7", "TSK-9", "TSK-12", "TSK-10"]
+}

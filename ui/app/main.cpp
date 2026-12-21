@@ -1,0 +1,192 @@
+#include <QtCore/QByteArray>
+#include <QtCore/QEvent>
+#include <QtCore/QUrl>
+#include <QtCore/QDir>
+#include <QtCore/QStandardPaths>
+#include <QtCore/QString>
+#include <QtGui/QFileOpenEvent>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QIcon>
+#include <QtQml/QQmlApplicationEngine>
+#include <QtQml/QQmlContext>
+
+#include "files.h"
+#include "guard.h"
+#ifdef P99_PORTAL
+#include "look.h"
+#endif
+#include "instance.h"
+
+#if defined(Q_OS_IOS)
+#include "push.h"
+#endif
+
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS) && !defined(Q_OS_WIN)
+#include <QtCore/QThread>
+#include <signal.h>
+#endif
+
+#if defined(Q_OS_ANDROID)
+#include <QtCore/QJniEnvironment>
+#include <QtCore/QJniObject>
+#endif
+
+#if defined(Q_OS_ANDROID) && defined(P99_WITH_CORE)
+extern "C" void p99_android_start(void* vm, void* context);
+#endif
+
+namespace {
+
+void waitFor(int argc, char* argv[])
+{
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS) && !defined(Q_OS_WIN)
+    for (int i = 1; i < argc; ++i) {
+        const QByteArray arg(argv[i]);
+        if (!arg.startsWith("--after="))
+            continue;
+        bool ok = false;
+        const long pid = arg.mid(8).toLong(&ok);
+        if (!ok || pid <= 1)
+            return;
+        for (int tries = 0; tries < 150 && kill(static_cast<pid_t>(pid), 0) == 0; ++tries)
+            QThread::msleep(100);
+        return;
+    }
+#else
+    Q_UNUSED(argc);
+    Q_UNUSED(argv);
+#endif
+}
+
+bool asked(int argc, char* argv[], const char* word, bool prefix)
+{
+    for (int i = 1; i < argc; ++i) {
+        const QByteArray arg(argv[i]);
+        if (prefix ? arg.startsWith(word) : arg == word)
+            return true;
+    }
+    return false;
+}
+
+#if defined(Q_OS_MACOS)
+class Opened : public QObject
+{
+public:
+    explicit Opened(Instance* instance)
+        : m_instance(instance)
+    {
+    }
+
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() != QEvent::FileOpen)
+            return QObject::eventFilter(watched, event);
+        const QUrl url = static_cast<QFileOpenEvent*>(event)->url();
+        if (url.scheme() != QStringLiteral("p99"))
+            return QObject::eventFilter(watched, event);
+        emit m_instance->raised();
+        emit m_instance->linked(url.toString());
+        return true;
+    }
+
+private:
+    Instance* m_instance;
+};
+#endif
+
+QString demoHome()
+{
+    const QByteArray set = qgetenv("P99_DEMO_HOME");
+    if (!set.isEmpty())
+        return QString::fromLocal8Bit(set);
+    QByteArray state = qgetenv("XDG_STATE_HOME");
+    if (state.isEmpty())
+        state = qgetenv("HOME") + "/.local/state";
+    return QString::fromLocal8Bit(state) + QStringLiteral("/p99-demo");
+}
+
+void enterDemoHome()
+{
+    const QString home = demoHome();
+    const char* names[][2] = {
+        { "XDG_CONFIG_HOME", "config" },
+        { "XDG_DATA_HOME", "data" },
+        { "XDG_CACHE_HOME", "cache" },
+        { "XDG_STATE_HOME", "state" },
+    };
+    for (const auto& pair : names) {
+        const QString dir = home + QLatin1Char('/') + QLatin1String(pair[1]);
+        QDir().mkpath(dir);
+        qputenv(pair[0], dir.toLocal8Bit());
+    }
+    qputenv("P99_CONFIG", (home + QStringLiteral("/config/p99/config.toml")).toLocal8Bit());
+    qunsetenv("P99_KEY");
+    qunsetenv("P99_TOKEN");
+}
+
+}
+
+int main(int argc, char* argv[])
+{
+    if (asked(argc, argv, "--demo", false))
+        enterDemoHome();
+    if (asked(argc, argv, "shot=", true) && qgetenv("QT_QPA_PLATFORM").isEmpty())
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    QGuiApplication::setDesktopFileName(QStringLiteral("p99"));
+    qputenv("QML_XHR_ALLOW_FILE_READ", "1");
+    QGuiApplication app(argc, argv);
+    QGuiApplication::setApplicationName(QStringLiteral("p99-app"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("P99"));
+    QGuiApplication::setApplicationVersion(QStringLiteral(P99_VERSION));
+    QGuiApplication::setOrganizationDomain(QStringLiteral("pitomd.com"));
+#if !defined(Q_OS_MACOS)
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/P99/marks/p99-icon.png")));
+#endif
+#if defined(Q_OS_ANDROID)
+    if (qgetenv("HOME").isEmpty())
+        qputenv("HOME", QStandardPaths::writableLocation(QStandardPaths::AppDataLocation).toLocal8Bit());
+#if defined(P99_WITH_CORE)
+    {
+        QJniEnvironment jni;
+        const QJniObject context = QNativeInterface::QAndroidApplication::context();
+        p99_android_start(QJniEnvironment::javaVM(), jni->NewGlobalRef(context.object()));
+    }
+#endif
+#endif
+    Instance instance(QStringLiteral("p99-app-") + QString::fromLocal8Bit(qgetenv("USER")));
+    const bool lone = asked(argc, argv, "--demo", false) || asked(argc, argv, "shot=", true);
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+    if (!lone) {
+        waitFor(argc, argv);
+        QStringList links;
+        for (const QString& arg : app.arguments().mid(1))
+            if (arg.startsWith(QStringLiteral("p99://")) || arg.startsWith(QStringLiteral("https://")) || arg.startsWith(QStringLiteral("http://")))
+                links << arg;
+        if (instance.handedOver(links))
+            return 0;
+        instance.listen();
+    }
+#if defined(Q_OS_MACOS)
+    Opened opened(&instance);
+    if (!lone)
+        app.installEventFilter(&opened);
+#endif
+#endif
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("p99Instance"), lone ? nullptr : &instance);
+#if defined(Q_OS_IOS)
+    Push push;
+    engine.rootContext()->setContextProperty(QStringLiteral("p99Push"), &push);
+#endif
+    Files files(QStandardPaths::writableLocation(QStandardPaths::CacheLocation));
+    engine.rootContext()->setContextProperty(QStringLiteral("p99Files"), &files);
+    Guard guard;
+    engine.rootContext()->setContextProperty(QStringLiteral("p99Guard"), &guard);
+#ifdef P99_PORTAL
+    Look look;
+    engine.rootContext()->setContextProperty(QStringLiteral("p99Look"), &look);
+#endif
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    engine.loadFromModule("P99", "Main");
+    return app.exec();
+}

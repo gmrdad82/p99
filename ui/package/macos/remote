@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(cd "$here/../../.." && pwd)"
+
+fail() { printf 'package macos remote: %s\n' "$1" >&2; exit 1; }
+
+host="${P99_MAC:-}"
+keychain="${P99_SIGN_KEYCHAIN:-}"
+[ -n "$host" ] || fail 'P99_MAC names the Mac (an ssh host) that builds and signs'
+[ -n "$keychain" ] || fail 'P99_SIGN_KEYCHAIN names the signing keychain on the Mac'
+[ -n "${P99_KEYCHAIN_PASSWORD:-}" ] || fail 'P99_KEYCHAIN_PASSWORD holds the signing keychain password; hand it in from your password manager'
+dir="${P99_MAC_DIR:-p99-release}"
+[ -z "$(git -C "$repo" status --porcelain --untracked-files=no)" ] || fail 'commit first: a release is built from a clean tree'
+version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")
+name="P99-$version-macos-arm64"
+
+ssh -o BatchMode=yes "$host" "mkdir -p '$dir'"
+git -C "$repo" ls-files --others --ignored --exclude-standard --directory | sed "s|^|/|" |
+  rsync -a --delete --exclude /.git --exclude /tmp/ --exclude target/ --exclude node_modules/ --exclude-from=- "$repo/" "$host:$dir/"
+
+{
+  printf '%s\n' "$P99_KEYCHAIN_PASSWORD"
+  cat <<'REMOTE'
+set -euo pipefail
+[ -z "$P99_MAC_ENV" ] || . "$P99_MAC_ENV"
+printf 'unlock-keychain -p %s %s\n' "$P99_KC_PASSWORD" "$P99_SIGN_KEYCHAIN" | security -i >/dev/null
+unset P99_KC_PASSWORD
+trap 'security lock-keychain "$P99_SIGN_KEYCHAIN"' EXIT
+cd "$P99_MAC_DIR"
+P99_SIGN_KEYCHAIN="$P99_SIGN_KEYCHAIN" P99_SIGN_IDENTITY="${P99_SIGN_IDENTITY:-}" P99_NOTARY_PROFILE="${P99_NOTARY_PROFILE:-}" ui/bin/package macos
+REMOTE
+} | ssh -o BatchMode=yes "$host" "IFS= read -r P99_KC_PASSWORD; export P99_KC_PASSWORD P99_SIGN_KEYCHAIN='$keychain' P99_SIGN_IDENTITY='${P99_SIGN_IDENTITY:-}' P99_NOTARY_PROFILE='${P99_NOTARY_PROFILE:-}' P99_MAC_ENV='${P99_MAC_ENV:-}' P99_MAC_DIR='$dir'; exec bash -s"
+
+mkdir -p "$repo/tmp/package/macos"
+scp -q "$host:$dir/tmp/package/macos/$name.zip" "$host:$dir/tmp/package/macos/$name.dmg" "$repo/tmp/package/macos/"
+printf 'package macos remote: %s.zip and %s.dmg are in %s\n' "$name" "$name" "$repo/tmp/package/macos"

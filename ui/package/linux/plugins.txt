@@ -1,0 +1,15 @@
+platforms/libqxcb.so
+platforms/libqwayland.so
+platforms/libqoffscreen.so
+xcbglintegrations/libqxcb-glx-integration.so
+xcbglintegrations/libqxcb-egl-integration.so
+wayland-shell-integration/libxdg-shell.so
+wayland-decoration-client/libbradient.so
+wayland-decoration-client/libadwaita.so
+wayland-graphics-integration-client/libqt-plugin-wayland-egl.so
+platforminputcontexts/libcomposeplatforminputcontextplugin.so
+platforminputcontexts/libibusplatforminputcontextplugin.so
+platformthemes/libqxdgdesktopportal.so
+imageformats/libqjpeg.so
+imageformats/libqgif.so
+imageformats/libqsvg.so

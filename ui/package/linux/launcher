@@ -1,0 +1,8 @@
+#!/bin/sh
+app="$(dirname "$(readlink -f "$0")")/../opt/p99/@VERSION@"
+case "${QT_QPA_PLATFORMTHEME:-}" in
+  "" | xdgdesktopportal) ;;
+  *) [ -f "$app/plugins/platformthemes/libq${QT_QPA_PLATFORMTHEME%%:*}.so" ] || export QT_QPA_PLATFORMTHEME=xdgdesktopportal ;;
+esac
+unset QT_STYLE_OVERRIDE QT_QUICK_CONTROLS_STYLE
+exec "$app/@PROGRAM@" "$@"

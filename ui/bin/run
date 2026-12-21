@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ui="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo="$(cd "$ui/.." && pwd)"
+build="${P99_UI_BUILD:-$repo/tmp/ui-build}"
+
+"$ui/bin/build" >/dev/null
+exec prlimit --core=1:1 -- "$build/p99-app" "$@"

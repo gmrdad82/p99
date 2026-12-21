@@ -1,0 +1,46 @@
+[package]
+name = "p99_ui_bridge"
+version = "5.0.0"
+authors = ["Catalin Ilinca"]
+edition = "2024"
+rust-version = "1.97"
+license = "MIT"
+description = "The P99 app's Rust side: the CoreBackend QObject over p99_core::api, built by CMake as a static library"
+publish = false
+autotests = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[[test]]
+name = "engine"
+path = "tests/engine.rs"
+
+[[test]]
+name = "sample"
+path = "tests/sample.rs"
+
+[dependencies]
+cxx = "1"
+cxx-qt = "0.10"
+cxx-qt-lib = { version = "0.10", features = ["qt_qml"] }
+p99-core = { path = "../../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
+pito_notify = { git = "https://github.com/gmrdad82/pito-notify", tag = "v1.1.0" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+ndk-context = "0.1"
+
+[build-dependencies]
+cxx-qt-build = "0.10"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[workspace]

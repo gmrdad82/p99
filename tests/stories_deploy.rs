@@ -1,0 +1,1581 @@
+use crate::exe;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const TOKEN: &str = "cf-token-7Qm2Zr9Lx4Vb8Ke1";
+const KEY: &str = "p99-key-Hn3Wq8Ts5Kd1Fy6";
+const RESEND: &str = "re_Fw6Yp2Jc9Ga7Mu3";
+const ACCESS: &str = "access-secret-Ub4Ne8Rk2Xo6";
+const HOOK: &str = "https://hooks.slack.com/services/T0EXAMPLE/B0EXAMPLE/Xy7Kp3Wm9QrTe2";
+
+const SHIPPED: [&str; 50] = [
+    "0001_p99.sql",
+    "0002_code_uid.sql",
+    "0003_code_totp.sql",
+    "0004_boards.sql",
+    "0005_labels.sql",
+    "0006_hooks.sql",
+    "0007_github.sql",
+    "0008_mail.sql",
+    "0009_merge.sql",
+    "0010_deletions.sql",
+    "0011_lanes.sql",
+    "0012_people.sql",
+    "0013_app.sql",
+    "0014_backup_cut.sql",
+    "0015_cards.sql",
+    "0016_one_board.sql",
+    "0017_delete_archived.sql",
+    "0018_spaces.sql",
+    "0019_drop_old_columns.sql",
+    "0020_landed_into_done.sql",
+    "0021_drop_landed_lane.sql",
+    "0022_drop_environments.sql",
+    "0023_roles.sql",
+    "0024_lanes_marks_mail.sql",
+    "0025_digest.sql",
+    "0026_people_name.sql",
+    "0027_attachment_pages.sql",
+    "0028_done_marked.sql",
+    "0029_marks_test_and_done.sql",
+    "0030_project_order.sql",
+    "0031_people_prefs.sql",
+    "0032_done_indexes.sql",
+    "0033_lean_reads.sql",
+    "0034_project_activity.sql",
+    "0035_lean_lookups.sql",
+    "0036_board_snapshot.sql",
+    "0037_replies_mentions.sql",
+    "0038_reactions.sql",
+    "0039_due.sql",
+    "0040_due_set.sql",
+    "0041_order_insert_touch.sql",
+    "0042_video_kind.sql",
+    "0043_project_archive.sql",
+    "0044_lean_sync.sql",
+    "0045_find.sql",
+    "0046_asks.sql",
+    "0047_cards_by_project.sql",
+    "0048_devices.sql",
+    "0049_waiting_pins.sql",
+    "0050_waiting_seen.sql",
+];
+
+#[derive(Debug, Clone)]
+struct Call {
+    method: String,
+    path: String,
+    auth: String,
+    body: String,
+}
+
+impl Call {
+    fn sql(&self) -> Option<String> {
+        if !self.path.ends_with("/query") {
+            return None;
+        }
+        serde_json::from_str::<Value>(&self.body)
+            .ok()
+            .and_then(|b| b["sql"].as_str().map(str::to_owned))
+    }
+
+    fn writes(&self) -> bool {
+        match self.sql() {
+            Some(sql) => !sql.starts_with("SELECT "),
+            None => self.method != "GET",
+        }
+    }
+
+    fn upload(&self) -> bool {
+        self.method == "PUT"
+            && self.path.starts_with("/accounts/")
+            && self.path.split('/').count() == 6
+            && self.path.contains("/workers/scripts/")
+    }
+}
+
+#[derive(Default)]
+struct Cf {
+    worker: bool,
+    bindings: Vec<Value>,
+    tag: Option<String>,
+    secrets: Vec<String>,
+    routes: Vec<Value>,
+    table: bool,
+    applied: Vec<String>,
+    rows: Vec<(&'static str, Value)>,
+    fail: Option<String>,
+    fail_with: Option<&'static str>,
+    mail: Option<String>,
+    denied: bool,
+    deny: Option<&'static str>,
+    deny_write: Option<&'static str>,
+    calls: Vec<Call>,
+}
+
+type Shared = Arc<Mutex<Cf>>;
+
+fn ok(result: Value) -> (u16, Value) {
+    (
+        200,
+        json!({ "success": true, "errors": [], "messages": [], "result": result }),
+    )
+}
+
+fn refused(status: u16, code: i64, message: &str) -> (u16, Value) {
+    (
+        status,
+        json!({ "success": false, "errors": [{ "code": code, "message": message }], "result": null }),
+    )
+}
+
+fn recorded(sql: &str) -> Vec<String> {
+    let start = "INSERT INTO d1_migrations (name) VALUES ('";
+    sql.split(start)
+        .skip(1)
+        .filter_map(|rest| rest.find("')").map(|end| rest[..end].to_owned()))
+        .collect()
+}
+
+fn d1(cf: &mut Cf, body: &str) -> (u16, Value) {
+    let sql = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|b| b["sql"].as_str().map(str::to_owned))
+        .unwrap_or_default();
+    let rows = |r: Value| ok(json!([{ "success": true, "results": r, "meta": {} }]));
+    if sql == "SELECT name FROM d1_migrations ORDER BY id" {
+        if !cf.table {
+            return refused(400, 7500, "no such table: d1_migrations: SQLITE_ERROR");
+        }
+        let names: Vec<Value> = cf.applied.iter().map(|n| json!({ "name": n })).collect();
+        return rows(Value::Array(names));
+    }
+    if sql.starts_with("CREATE TABLE IF NOT EXISTS d1_migrations") {
+        cf.table = true;
+        return rows(json!([]));
+    }
+    let names = recorded(&sql);
+    if !names.is_empty() {
+        if !cf.table {
+            return refused(400, 7500, "no such table: d1_migrations: SQLITE_ERROR");
+        }
+        if names.iter().any(|n| cf.fail.as_deref() == Some(n.as_str())) {
+            return refused(
+                400,
+                7500,
+                cf.fail_with
+                    .unwrap_or("near \"github\": syntax error: SQLITE_ERROR"),
+            );
+        }
+        cf.applied.extend(names);
+        return rows(json!([]));
+    }
+    if sql.starts_with("INSERT OR IGNORE INTO mail ") {
+        if !cf.applied.iter().any(|a| a == "0008_mail.sql") {
+            return refused(400, 7500, "no such table: mail: SQLITE_ERROR");
+        }
+        if cf.mail.is_some() {
+            return rows(json!([]));
+        }
+        let sent: Value = serde_json::from_str(body).unwrap_or_default();
+        cf.mail = sent["params"][0].as_str().map(str::to_owned);
+        return rows(json!([{ "id": 1 }]));
+    }
+    if sql.starts_with("SELECT ") {
+        let labelled = cf.applied.iter().any(|a| a == "0005_labels.sql");
+        let carded = cf.applied.iter().any(|a| a == "0015_cards.sql");
+        if cf.table && !carded && sql.contains(".cards") {
+            return refused(400, 7500, "no such column: b.cards: SQLITE_ERROR");
+        }
+        if cf.table
+            && !labelled
+            && ["item_labels", "labels l", "priority"]
+                .iter()
+                .any(|t| sql.contains(t))
+        {
+            return refused(400, 7500, "no such table: item_labels: SQLITE_ERROR");
+        }
+        let found = cf
+            .rows
+            .iter()
+            .find(|(pattern, _)| sql.contains(pattern))
+            .map(|(_, r)| r.clone())
+            .unwrap_or_else(|| json!([]));
+        return rows(found);
+    }
+    rows(json!([]))
+}
+
+fn answer(cf: &mut Cf, method: &str, path: &str, body: &str) -> (u16, Value) {
+    let bare = path.split('?').next().unwrap_or(path);
+    let parts: Vec<&str> = bare.trim_matches('/').split('/').collect();
+    if method == "GET" && bare == "/" {
+        return (200, json!({}));
+    }
+    if method == "GET" && parts == ["_p99", "health"] {
+        return (200, json!({ "ok": true, "version": VERSION }));
+    }
+    if cf.denied
+        || cf.deny.is_some_and(|p| bare.ends_with(p))
+        || (method != "GET" && cf.deny_write.is_some_and(|p| bare.ends_with(p)))
+    {
+        return refused(403, 10000, "Authentication error");
+    }
+    match (method, parts.as_slice()) {
+        ("GET", ["accounts", _, "workers", "scripts"]) => {
+            let scripts: Vec<Value> = if cf.worker {
+                vec![json!({ "id": "p99", "migration_tag": cf.tag.clone().unwrap_or_default() })]
+            } else {
+                Vec::new()
+            };
+            ok(Value::Array(scripts))
+        }
+        ("GET", ["accounts", _, "workers", "scripts", _, "settings"]) => {
+            if cf.worker {
+                ok(json!({ "bindings": cf.bindings }))
+            } else {
+                refused(404, 10007, "This Worker does not exist on your account.")
+            }
+        }
+        ("GET", ["accounts", _, "workers", "scripts", _, "secrets"]) => {
+            let names: Vec<Value> = cf
+                .secrets
+                .iter()
+                .map(|n| json!({ "name": n, "type": "secret_text" }))
+                .collect();
+            ok(Value::Array(names))
+        }
+        ("PUT", ["accounts", _, "workers", "scripts", _, "secrets"]) => {
+            let sent: Value = serde_json::from_str(body).unwrap_or_default();
+            if let Some(name) = sent["name"].as_str() {
+                cf.secrets.push(name.to_owned());
+            }
+            ok(json!({ "name": sent["name"], "type": "secret_text" }))
+        }
+        ("PUT", ["accounts", _, "workers", "scripts", _]) => {
+            cf.worker = true;
+            ok(json!({ "id": "p99" }))
+        }
+        ("PUT", ["accounts", _, "workers", "scripts", _, "schedules"]) => ok(json!({})),
+        ("POST", ["accounts", _, "d1", "database", _, "query"]) => d1(cf, body),
+        ("GET", ["zones"]) => (
+            200,
+            json!({
+                "success": true,
+                "errors": [],
+                "result": [{ "id": "z1", "name": "example.com" }],
+                "result_info": { "page": 1, "total_pages": 1 },
+            }),
+        ),
+        ("GET", ["zones", _, "workers", "routes"]) => ok(Value::Array(cf.routes.clone())),
+        ("POST", ["zones", _, "workers", "routes"]) => {
+            let sent: Value = serde_json::from_str(body).unwrap_or_default();
+            cf.routes.push(sent);
+            ok(json!({ "id": "r1" }))
+        }
+        ("GET", ["accounts", _, "workers", "subdomain"]) => ok(json!({ "subdomain": "example" })),
+        ("POST", ["accounts", _, "workers", "scripts", _, "subdomain"]) => ok(json!({})),
+        ("GET", ["accounts", _, "workers", "domains"]) => ok(json!([])),
+        ("PUT", ["accounts", _, "workers", "domains"]) => ok(json!({})),
+        ("GET", ["accounts", _, "pages", "projects"]) => ok(json!([])),
+        _ => refused(404, 7003, "No route for that URI"),
+    }
+}
+
+fn serve(cf: Shared) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            if reader.read_line(&mut line).is_err() {
+                continue;
+            }
+            let mut parts = line.split_whitespace();
+            let method = parts.next().unwrap_or_default().to_owned();
+            let path = parts.next().unwrap_or_default().to_owned();
+            let mut length = 0;
+            let mut chunked = false;
+            let mut auth = String::new();
+            loop {
+                let mut header = String::new();
+                if reader.read_line(&mut header).is_err() || header.trim().is_empty() {
+                    break;
+                }
+                let (k, v) = header.split_once(':').unwrap_or_default();
+                if k.eq_ignore_ascii_case("content-length") {
+                    length = v.trim().parse().unwrap_or(0);
+                }
+                if k.eq_ignore_ascii_case("transfer-encoding") {
+                    chunked = v.trim().eq_ignore_ascii_case("chunked");
+                }
+                if k.eq_ignore_ascii_case("authorization") {
+                    auth = v.trim().to_owned();
+                }
+            }
+            let mut body = vec![0; length];
+            if reader.read_exact(&mut body).is_err() {
+                continue;
+            }
+            while chunked {
+                let mut size = String::new();
+                if reader.read_line(&mut size).is_err() {
+                    break;
+                }
+                let n = usize::from_str_radix(size.trim(), 16).unwrap_or(0);
+                let mut chunk = vec![0; n + 2];
+                if reader.read_exact(&mut chunk).is_err() {
+                    break;
+                }
+                body.extend_from_slice(&chunk[..n]);
+                chunked = n > 0;
+            }
+            let body = String::from_utf8_lossy(&body).into_owned();
+            let (status, reply) = {
+                let mut cf = cf.lock().unwrap();
+                let reply = answer(&mut cf, &method, &path, &body);
+                cf.calls.push(Call {
+                    method,
+                    path,
+                    auth,
+                    body,
+                });
+                reply
+            };
+            let reply = reply.to_string();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
+                reply.len()
+            );
+        }
+    });
+    base
+}
+
+struct Out {
+    code: Option<i32>,
+    stdout: String,
+    stderr: String,
+}
+
+impl Out {
+    fn all(&self) -> String {
+        format!("{}{}", self.stdout, self.stderr)
+    }
+
+    fn json(&self) -> Value {
+        serde_json::from_str(&self.stdout)
+            .unwrap_or_else(|e| panic!("stdout is not JSON ({e}): {}", self.stdout))
+    }
+}
+
+struct Home {
+    dir: PathBuf,
+    base: String,
+    cf: Shared,
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn account(name: &str, database: &str, token: &str) -> String {
+    format!(
+        "[spaces.{name}]\naccount_id = \"acc1\"\ntoken = \"{token}\"\ndatabase_id = \"{database}\"\nkey = \"{KEY}\"\nresend_key = \"{RESEND}\"\naccess_client_id = \"id.access\"\naccess_client_secret = \"{ACCESS}\"\n\n"
+    )
+}
+
+fn plain_config() -> String {
+    format!(
+        "{}[hosts.\"example.com\"]\nspace = \"main\"\n",
+        account("main", "db1", TOKEN)
+    )
+}
+
+fn home(story: &str, config: &str, cf: Cf) -> Home {
+    let dir =
+        std::env::temp_dir().join(format!("p99-stories-deploy-{}-{story}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("config.toml");
+    std::fs::write(&file, config).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let cf: Shared = Arc::new(Mutex::new(cf));
+    let base = serve(cf.clone());
+    Home { dir, base, cf }
+}
+
+impl Home {
+    fn run(&self, args: &[&str]) -> Out {
+        self.run_with(args, &[])
+    }
+
+    fn run_with(&self, args: &[&str], envs: &[(&str, &str)]) -> Out {
+        let mut cmd = Command::new(exe::p99());
+        cmd.args(args)
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for keep in [
+            "PATH",
+            "SYSTEMROOT",
+            "USERPROFILE",
+            "TMPDIR",
+            "TEMP",
+            "TMP",
+            "LLVM_PROFILE_FILE",
+            "CARGO_LLVM_COV",
+            "CARGO_LLVM_COV_TARGET_DIR",
+        ] {
+            if let Some(value) = std::env::var_os(keep) {
+                cmd.env(keep, value);
+            }
+        }
+        cmd.env("HOME", &self.dir)
+            .env("P99_CONFIG", self.dir.join("config.toml"))
+            .env("P99_CLOUDFLARE_API", &self.base)
+            .env("P99_HOST_URL", &self.base)
+            .env("NO_COLOR", "1");
+        for (k, v) in envs {
+            cmd.env(k, v);
+        }
+        let mut child = cmd.spawn().unwrap();
+        let mut stdout = child.stdout.take().unwrap();
+        let mut stderr = child.stderr.take().unwrap();
+        let out = std::thread::spawn(move || {
+            let mut s = String::new();
+            let _ = stdout.read_to_string(&mut s);
+            s
+        });
+        let err = std::thread::spawn(move || {
+            let mut s = String::new();
+            let _ = stderr.read_to_string(&mut s);
+            s
+        });
+        let deadline = Instant::now() + Duration::from_secs(90);
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break status;
+            }
+            if Instant::now() > deadline {
+                let _ = child.kill();
+                panic!("p99 {args:?} ran past its deadline");
+            }
+            std::thread::park_timeout(Duration::from_millis(5));
+        };
+        Out {
+            code: status.code(),
+            stdout: out.join().unwrap(),
+            stderr: err.join().unwrap(),
+        }
+    }
+
+    fn calls(&self) -> Vec<Call> {
+        self.cf.lock().unwrap().calls.clone()
+    }
+
+    fn forget(&self) {
+        self.cf.lock().unwrap().calls.clear();
+    }
+
+    fn applied(&self) -> Vec<String> {
+        self.cf.lock().unwrap().applied.clone()
+    }
+
+    fn writes(&self) -> Vec<String> {
+        self.calls()
+            .iter()
+            .filter(|c| c.writes())
+            .map(|c| match c.sql() {
+                Some(sql) => format!("D1 {}", sql.chars().take(60).collect::<String>()),
+                None => format!("{} {}", c.method, c.path),
+            })
+            .collect()
+    }
+
+    fn inserted(&self) -> Vec<String> {
+        self.calls()
+            .iter()
+            .flat_map(|c| c.sql().map(|s| recorded(&s)).unwrap_or_default())
+            .collect()
+    }
+
+    fn upload(&self) -> Option<Call> {
+        self.calls().into_iter().find(Call::upload)
+    }
+
+    fn account(&self) -> Value {
+        let cf = self.cf.lock().unwrap();
+        json!({
+            "worker": cf.worker,
+            "bindings": cf.bindings,
+            "tag": cf.tag,
+            "secrets": cf.secrets,
+            "routes": cf.routes,
+            "table": cf.table,
+            "applied": cf.applied,
+            "mail": cf.mail,
+        })
+    }
+
+    fn refuses_and_changes_nothing(&self, args: &[&str], why: &str) -> Out {
+        let before = self.account();
+        self.forget();
+        let out = self.run(args);
+        assert_eq!(out.code, Some(1), "{args:?}: {}", out.stderr);
+        assert!(out.stderr.contains(why), "{args:?}: {}", out.stderr);
+        assert!(
+            self.writes().is_empty(),
+            "{args:?} was refused yet wrote: {:?}",
+            self.writes()
+        );
+        assert!(
+            self.calls()
+                .iter()
+                .all(|c| c.method == "GET" || c.sql().is_some_and(|s| s.starts_with("SELECT "))),
+            "{args:?}"
+        );
+        assert_eq!(self.account(), before, "{args:?}");
+        out
+    }
+}
+
+fn names(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| (*s).to_owned()).collect()
+}
+
+fn latest() -> Vec<String> {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("worker/migrations");
+    let mut all: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".sql"))
+        .collect();
+    all.sort();
+    all
+}
+
+fn metadata(upload: &Call) -> Value {
+    let head = "name=\"metadata\"\r\nContent-Type: application/json\r\n\r\n";
+    let at = upload
+        .body
+        .find(head)
+        .expect("the upload has no metadata part")
+        + head.len();
+    let rest = &upload.body[at..];
+    serde_json::from_str(&rest[..rest.find("\r\n--").unwrap()]).unwrap()
+}
+
+fn uploaded_files(upload: &Call) -> Vec<String> {
+    upload
+        .body
+        .split("\r\nContent-Disposition: form-data; name=\"")
+        .skip(1)
+        .filter_map(|part| {
+            let name = &part[..part.find('"')?];
+            part[name.len()..]
+                .starts_with("\"; filename=\"")
+                .then(|| name.to_owned())
+        })
+        .collect()
+}
+
+fn plan_hash(text: &str) -> String {
+    let at = text.find("Plan hash: ").expect("no plan hash") + "Plan hash: ".len();
+    let hash: String = text[at..].chars().take(64).collect();
+    assert!(
+        hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()),
+        "{hash}"
+    );
+    hash
+}
+
+fn never_shows_a_secret(outs: &[&Out], extra: &[&str]) {
+    for out in outs {
+        let all = out.all();
+        for secret in [TOKEN, KEY, RESEND, ACCESS, HOOK].iter().chain(extra) {
+            assert!(!all.contains(secret), "a secret reached the output:\n{all}");
+        }
+    }
+}
+
+fn bindings_of_a_live_worker() -> Vec<Value> {
+    vec![
+        json!({ "type": "d1", "name": "DB", "id": "db1" }),
+        json!({ "type": "r2_bucket", "name": "BUCKET", "bucket_name": "p99" }),
+        json!({ "type": "plain_text", "name": "VERSION", "text": "1.8.3" }),
+        json!({ "type": "ratelimit", "name": "RATE", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }),
+        json!({ "type": "durable_object_namespace", "name": "HUB", "class_name": "P99Hub" }),
+        json!({ "type": "secret_text", "name": "CODE_PEPPER" }),
+        json!({ "type": "secret_text", "name": "RESEND_KEY" }),
+        json!({ "type": "plain_text", "name": "HOOK_URL", "text": HOOK }),
+        json!({ "type": "plain_text", "name": "LICENSE_STATE", "text": "pro" }),
+        json!({ "type": "plain_text", "name": "LICENSE_LINK", "text": "hideable" }),
+        json!({ "type": "plain_text", "name": "BUILD_DATE", "text": "2026-11-05" }),
+    ]
+}
+
+fn live(applied: &[&str], rows: Vec<(&'static str, Value)>) -> Cf {
+    Cf {
+        worker: true,
+        bindings: bindings_of_a_live_worker(),
+        tag: Some("p99-hub-1".into()),
+        secrets: names(&["CODE_PEPPER", "RESEND_KEY"]),
+        routes: vec![json!({ "id": "r0", "pattern": "example.com/_p99/*", "script": "p99" })],
+        table: true,
+        applied: names(applied),
+        rows,
+        ..Default::default()
+    }
+}
+
+fn v4_rows() -> Vec<(&'static str, Value)> {
+    vec![
+        ("AS held", json!([{ "held": 2 }])),
+        (
+            "reporter_agent = 1",
+            json!([{ "email": "bot@example.com", "name": "Build Bot", "actions": 3 }]),
+        ),
+        (
+            "GROUP BY kind",
+            json!([{ "kind": "bug", "items": 6, "open": 3 }]),
+        ),
+        (
+            "json_extract(config_json, '$.above')",
+            json!([{ "host": "example.com", "above": "#cookie-bar", "off": "[\"/admin\"]" }]),
+        ),
+    ]
+}
+
+#[test]
+fn a_fresh_database_gets_every_migration_once_in_order_before_the_worker_goes_up() {
+    let fresh = Cf {
+        worker: true,
+        ..Default::default()
+    };
+    let h = home("fresh", &plain_config(), fresh);
+
+    let plan = h.run(&["migrate", "--plan"]);
+    assert_eq!(plan.code, Some(0), "{}", plan.stderr);
+    assert!(
+        plan.stdout
+            .contains("nothing to migrate: the database is new")
+    );
+    plan_hash(&plan.stdout);
+    assert!(
+        h.writes().is_empty(),
+        "migrate --plan wrote: {:?}",
+        h.writes()
+    );
+    h.forget();
+
+    let out = h.run(&["deploy", "--json"]);
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    let report = out.json();
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["version"], VERSION);
+    assert!(report.get("error").is_none());
+    assert!(report["migrations"].get("accepted").is_none());
+    assert_eq!(report["migrations"]["applied"], json!(latest()));
+    assert_eq!(h.inserted(), latest());
+    assert_eq!(h.applied(), latest());
+
+    let calls = h.calls();
+    let table = calls
+        .iter()
+        .position(|c| {
+            c.sql()
+                .is_some_and(|s| s.starts_with("CREATE TABLE IF NOT EXISTS d1_migrations"))
+        })
+        .expect("the migrations table was never made");
+    let first = calls
+        .iter()
+        .position(|c| c.sql().is_some_and(|s| !recorded(&s).is_empty()))
+        .unwrap();
+    let last = calls
+        .iter()
+        .rposition(|c| c.sql().is_some_and(|s| !recorded(&s).is_empty()))
+        .unwrap();
+    let upload = calls.iter().position(Call::upload).expect("no upload");
+    assert!(table < first && last < upload);
+
+    let sent = metadata(&calls[upload]);
+    assert_eq!(sent["main_module"], "worker.js");
+    assert_eq!(sent["keep_bindings"], json!(["secret_text"]));
+    assert_eq!(sent["migrations"]["new_tag"], "p99-hub-1");
+    assert!(sent["migrations"].get("old_tag").is_none());
+    let bound: Vec<&str> = sent["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["name"].as_str().unwrap())
+        .collect();
+    for name in [
+        "DB",
+        "BUCKET",
+        "VERSION",
+        "BUNDLE",
+        "SPACE",
+        "SPACE_NAME",
+        "HUB",
+        "RATE",
+        "APP_HOST",
+    ] {
+        assert!(bound.contains(&name), "{name} missing from {bound:?}");
+    }
+    for gone in ["LICENSE_STATE", "LICENSE_LINK", "BUILD_DATE"] {
+        assert!(!bound.contains(&gone), "{gone} is still bound: {bound:?}");
+    }
+    let page = sent["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["name"] == "APP_HOST")
+        .unwrap();
+    assert!(
+        page["text"]
+            .as_str()
+            .is_some_and(|h| h.ends_with(".example.workers.dev")),
+        "{page}"
+    );
+    let db = sent["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["name"] == "DB")
+        .unwrap();
+    assert_eq!(db["database_id"], "db1");
+    let rate = sent["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["name"] == "RATE")
+        .unwrap();
+    assert_eq!(rate["namespace_id"], "1001");
+    let modules: Vec<String> = report["modules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["name"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(uploaded_files(&calls[upload]), modules);
+
+    let pepper = calls
+        .iter()
+        .find(|c| c.method == "PUT" && c.path.ends_with("/secrets"))
+        .expect("a fresh Worker got no pepper");
+    let pepper: Value = serde_json::from_str(&pepper.body).unwrap();
+    assert_eq!(pepper["name"], "CODE_PEPPER");
+    let value = pepper["text"].as_str().unwrap().to_owned();
+    assert!(value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit()));
+    assert!(
+        calls
+            .iter()
+            .any(|c| c.method == "PUT" && c.path.ends_with("/schedules"))
+    );
+    assert!(calls.iter().any(|c| c.method == "POST"
+        && c.path == "/zones/z1/workers/routes"
+        && c.body.contains("example.com/_p99/*")));
+    assert_eq!(report["routes"][0]["created"], true);
+    assert_eq!(report["health"][0]["ok"], true);
+    assert_eq!(report["app"], "https://p99.example.workers.dev/");
+    assert!(calls.iter().all(|c| c.path.ends_with("/_p99/health")
+        || c.path == "/"
+        || c.auth == format!("Bearer {TOKEN}")));
+    never_shows_a_secret(&[&plan, &out], &[&value]);
+}
+
+#[test]
+fn an_account_already_at_0018_deploys_with_no_hash_applies_nothing_and_keeps_every_secret() {
+    let h = home("at-0018", &plain_config(), live(&SHIPPED, Vec::new()));
+
+    let plan = h.run(&["migrate", "--plan"]);
+    assert_eq!(plan.code, Some(0), "{}", plan.stderr);
+    assert!(plan.stdout.contains("nothing to migrate"));
+    assert!(plan.stdout.contains("deploy needs no --accept-plan"));
+    assert!(!plan.stdout.contains("Old tags"), "{}", plan.stdout);
+    assert!(!plan.stdout.contains("old tags"), "{}", plan.stdout);
+    assert!(
+        h.calls()
+            .iter()
+            .filter_map(Call::sql)
+            .all(|sql| !sql.contains("item_labels")),
+        "an account past 0018 still reads the old tags"
+    );
+    h.forget();
+
+    let out = h.run(&["deploy"]);
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    assert!(out.stdout.contains("every migration is applied"));
+    assert!(out.stdout.contains("secret CODE_PEPPER is kept as it is"));
+    assert!(h.inserted().is_empty());
+    assert_eq!(h.applied(), names(&SHIPPED));
+    let calls = h.calls();
+    assert!(
+        !calls
+            .iter()
+            .any(|c| c.method == "PUT" && c.path.ends_with("/secrets"))
+    );
+    assert!(
+        !calls
+            .iter()
+            .any(|c| c.method == "POST" && c.path.ends_with("/workers/routes"))
+    );
+    let upload = h.upload().expect("no upload");
+    let sent = metadata(&upload);
+    assert!(
+        sent.get("migrations").is_none(),
+        "the hub was migrated again: {sent}"
+    );
+    assert_eq!(sent["keep_bindings"], json!(["secret_text"]));
+    let bindings = sent["bindings"].as_array().unwrap();
+    assert!(
+        bindings
+            .iter()
+            .all(|b| b["type"] != "secret_text" && b["type"] != "secret_key")
+    );
+    let hook = bindings
+        .iter()
+        .find(|b| b["name"] == "HOOK_URL")
+        .expect("a hand-added binding was dropped");
+    assert_eq!(hook["text"], HOOK);
+    assert_eq!(bindings.iter().filter(|b| b["name"] == "RATE").count(), 1);
+    for gone in ["LICENSE_STATE", "LICENSE_LINK", "BUILD_DATE"] {
+        assert!(
+            bindings.iter().all(|b| b["name"] != gone),
+            "a stale {gone} binding was kept: {bindings:?}"
+        );
+    }
+    assert_eq!(
+        bindings.iter().find(|b| b["name"] == "VERSION").unwrap()["text"],
+        VERSION
+    );
+    assert!(
+        !upload.body.contains(TOKEN)
+            && !upload.body.contains(KEY)
+            && !upload.body.contains(RESEND)
+            && !upload.body.contains(ACCESS)
+    );
+
+    let first = h.writes();
+    h.forget();
+    let again = h.run(&["deploy"]);
+    assert_eq!(again.code, Some(0), "{}", again.stderr);
+    assert_eq!(
+        h.writes(),
+        first,
+        "a second deploy did something the first didn't"
+    );
+    never_shows_a_secret(&[&plan, &out, &again], &[]);
+}
+
+#[test]
+fn deploy_without_a_worker_says_run_setup_and_writes_nothing() {
+    let h = home("no-worker", &plain_config(), Cf::default());
+    let out = h.run(&["deploy"]);
+    assert_eq!(out.code, Some(1));
+    assert!(
+        out.stderr
+            .ends_with("p99: the account has no Worker called p99; run p99 setup\n"),
+        "{}",
+        out.stderr
+    );
+    assert!(h.writes().is_empty(), "{:?}", h.writes());
+    assert!(h.calls().iter().all(|c| c.sql().is_none()));
+
+    let json = h.run(&["deploy", "--json"]);
+    assert_eq!(json.code, Some(1));
+    let report = json.json();
+    assert_eq!(report["ok"], false);
+    assert_eq!(
+        report["error"],
+        "the account has no Worker called p99; run p99 setup"
+    );
+    never_shows_a_secret(&[&out, &json], &[]);
+}
+
+#[test]
+fn migrate_plan_on_an_account_already_on_one_board_never_previews_the_fold_again() {
+    let applied: Vec<&str> = SHIPPED
+        .iter()
+        .copied()
+        .filter(|name| *name != "0013_app.sql")
+        .collect();
+    let h = home(
+        "plan-folded-gap",
+        &plain_config(),
+        live(&applied, Vec::new()),
+    );
+    let out = h.run(&["migrate", "--plan"]);
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    let text = &out.stdout;
+    assert!(text.contains("  pending: 0013_app.sql\n"), "{text}");
+    assert!(!text.contains("One board per space (0016)"), "{text}");
+    let json = h.run(&["migrate", "--plan", "--json"]).json();
+    assert_eq!(json["plan"]["pending"], json!(["0013_app.sql"]));
+    assert!(json["plan"]["one_board"].is_null(), "{}", json["plan"]);
+    assert!(h.writes().is_empty(), "{:?}", h.writes());
+}
+
+#[test]
+fn deploy_on_1_8_without_the_hash_refuses_cleanly_and_changes_nothing() {
+    let h = home(
+        "refuse-18",
+        &plain_config(),
+        live(&SHIPPED[..24], v4_rows()),
+    );
+    let out = h.run(&["deploy"]);
+    assert_eq!(out.code, Some(1));
+    assert!(
+        out.stderr.ends_with("p99: 0025_digest.sql, 0028_done_marked.sql, 0029_marks_test_and_done.sql, 0033_lean_reads.sql, 0036_board_snapshot.sql, 0042_video_kind.sql, 0047_cards_by_project.sql change this space's data: read `p99 migrate --plan`, answer its decisions, then run again with --accept-plan <hash>\n"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        h.writes().is_empty(),
+        "a refused deploy wrote: {:?}",
+        h.writes()
+    );
+    assert!(h.upload().is_none());
+    assert_eq!(h.applied(), names(&SHIPPED[..24]));
+
+    let json = h.run(&["deploy", "--json"]);
+    assert_eq!(json.code, Some(1));
+    let report = json.json();
+    assert_eq!(report["ok"], false);
+    assert!(
+        report["error"]
+            .as_str()
+            .unwrap()
+            .contains("--accept-plan <hash>")
+    );
+    assert_eq!(report["migrations"]["applied"], json!([]));
+    assert!(h.writes().is_empty());
+    never_shows_a_secret(&[&out, &json], &[]);
+}
+
+#[test]
+fn deploy_with_a_stale_hash_refuses_and_changes_nothing() {
+    let h = home("stale", &plain_config(), live(&SHIPPED[..24], v4_rows()));
+    let hash = h.run(&["migrate", "--plan", "--json"]).json()["hash"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    {
+        let mut cf = h.cf.lock().unwrap();
+        let kinds = cf
+            .rows
+            .iter_mut()
+            .find(|(p, _)| *p == "GROUP BY kind")
+            .unwrap();
+        kinds.1 = json!([{ "kind": "bug", "items": 7, "open": 4 }]);
+    }
+    h.forget();
+    let out = h.run(&["deploy", "--accept-plan", &hash]);
+    assert_eq!(out.code, Some(1));
+    assert!(
+        out.stderr.ends_with("p99: the plan changed since that hash was taken (the database moved on): read `p99 migrate --plan` again and run with its new hash\n"),
+        "{}",
+        out.stderr
+    );
+    assert!(h.writes().is_empty(), "{:?}", h.writes());
+    assert_eq!(h.applied(), names(&SHIPPED[..24]));
+
+    let wrong = h.run(&[
+        "deploy",
+        "--accept-plan",
+        "0000000000000000000000000000000000000000000000000000000000000000",
+    ]);
+    assert_eq!(wrong.code, Some(1));
+    assert!(
+        wrong
+            .stderr
+            .contains("the plan changed since that hash was taken")
+    );
+    assert!(h.writes().is_empty());
+}
+
+#[test]
+fn deploy_with_the_plan_hash_applies_exactly_the_pending_migrations_in_order() {
+    let h = home(
+        "accept-18",
+        &plain_config(),
+        live(&SHIPPED[..24], v4_rows()),
+    );
+    let hash = plan_hash(&h.run(&["migrate", "--plan"]).stdout);
+    h.forget();
+    let shouted = format!("  {}  ", hash.to_ascii_uppercase());
+    let out = h.run(&["deploy", "--json", "--accept-plan", &shouted]);
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    let report = out.json();
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["migrations"]["accepted"], hash);
+    assert_eq!(
+        report["migrations"]["applied"],
+        json!(names(&SHIPPED[24..]))
+    );
+    assert_eq!(
+        report["migrations"]["already"],
+        json!(names(&SHIPPED[..24]))
+    );
+    assert_eq!(h.inserted(), names(&SHIPPED[24..]));
+    assert_eq!(h.applied(), names(&SHIPPED));
+    let calls = h.calls();
+    let last = calls
+        .iter()
+        .rposition(|c| c.sql().is_some_and(|s| !recorded(&s).is_empty()))
+        .unwrap();
+    assert!(calls.iter().position(Call::upload).unwrap() > last);
+
+    h.forget();
+    let after = h.run(&["deploy"]);
+    assert_eq!(after.code, Some(0), "{}", after.stderr);
+    assert!(h.inserted().is_empty());
+}
+
+#[test]
+fn a_hash_taken_on_one_space_never_unlocks_another() {
+    let config = format!(
+        "{}{}[hosts.\"example.com\"]\nspace = \"main\"\n",
+        account("main", "db1", TOKEN),
+        account("other", "db2", TOKEN)
+    );
+    let h = home("cross", &config, live(&SHIPPED[..24], v4_rows()));
+    let main = h
+        .run(&["migrate", "--plan", "--json", "--space", "main"])
+        .json();
+    let other = h
+        .run(&["migrate", "--plan", "--json", "--space", "other"])
+        .json();
+    assert_ne!(main["hash"], other["hash"]);
+    h.forget();
+    let out = h.run(&[
+        "deploy",
+        "--space",
+        "other",
+        "--accept-plan",
+        main["hash"].as_str().unwrap(),
+    ]);
+    assert_eq!(out.code, Some(1));
+    assert!(
+        out.stderr
+            .contains("the plan changed since that hash was taken"),
+        "{}",
+        out.stderr
+    );
+    assert!(h.writes().is_empty(), "{:?}", h.writes());
+}
+
+#[test]
+fn the_mail_sender_in_the_config_moves_only_with_an_accepted_deploy_and_only_once() {
+    let config = plain_config().replace(
+        "resend_key = ",
+        "mail_from = \"P99 <p99@example.com>\"\nresend_key = ",
+    );
+    let h = home("mail-0024", &config, live(&SHIPPED[..24], v4_rows()));
+    let hash = plan_hash(&h.run(&["migrate", "--plan"]).stdout);
+    let moved = "the mail sender moved from the config to the database";
+
+    let out = h.refuses_and_changes_nothing(&["deploy"], "change this space's data");
+    assert!(!out.all().contains(moved), "{}", out.all());
+    assert!(
+        !h.calls()
+            .iter()
+            .filter_map(|c| c.sql())
+            .any(|sql| sql.contains("INTO mail")),
+        "a refused deploy tried the mail sender"
+    );
+    assert!(h.cf.lock().unwrap().mail.is_none());
+
+    h.forget();
+    let done = h.run(&["deploy", "--accept-plan", &hash]);
+    assert_eq!(done.code, Some(0), "{}", done.stderr);
+    assert!(done.all().contains(moved), "{}", done.all());
+    assert_eq!(
+        h.cf.lock().unwrap().mail.as_deref(),
+        Some("P99 <p99@example.com>")
+    );
+    let calls = h.calls();
+    let sql_at = |want: &dyn Fn(&str) -> bool| {
+        calls
+            .iter()
+            .position(|c| c.sql().is_some_and(|s| want(&s)))
+            .unwrap()
+    };
+    let mail = sql_at(&|s| s.starts_with("INSERT OR IGNORE INTO mail "));
+    assert!(mail > sql_at(&|s| recorded(s).iter().any(|n| n == "0036_board_snapshot.sql")));
+    assert!(mail > calls.iter().position(Call::upload).unwrap());
+
+    h.forget();
+    let again = h.run(&["deploy"]);
+    assert_eq!(again.code, Some(0), "{}", again.stderr);
+    assert!(!again.all().contains(moved), "{}", again.all());
+    assert!(h.inserted().is_empty());
+    never_shows_a_secret(&[&out, &done, &again], &[]);
+}
+
+fn refusal(path: &str) -> &'static str {
+    if path == "/workers/routes" {
+        "no route for example.com"
+    } else {
+        "Authentication error (10000)"
+    }
+}
+
+#[test]
+fn a_token_refused_partway_stops_the_deploy_before_its_first_write() {
+    for (n, path) in [
+        "/workers/scripts",
+        "/secrets",
+        "/zones",
+        "/subdomain",
+        "/workers/routes",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut cf = live(&SHIPPED[..24], v4_rows());
+        cf.deny = Some(path);
+        let h = home(&format!("partway-{n}"), &plain_config(), cf);
+        let hash = plan_hash(&h.run(&["migrate", "--plan"]).stdout);
+        let out = h.refuses_and_changes_nothing(&["deploy", "--accept-plan", &hash], refusal(path));
+        assert!(
+            out.all().contains("Authentication error (10000)") && out.all().contains(path),
+            "{path}: {}",
+            out.all()
+        );
+        assert_eq!(h.applied(), names(&SHIPPED[..24]), "{path}");
+        assert!(h.inserted().is_empty(), "{path}");
+        never_shows_a_secret(&[&out], &[]);
+
+        h.cf.lock().unwrap().deny = None;
+        h.forget();
+        let done = h.run(&["deploy", "--accept-plan", &hash]);
+        assert_eq!(done.code, Some(0), "{path}: {}", done.stderr);
+        assert_eq!(h.inserted(), names(&SHIPPED[24..]), "{path}");
+        assert!(h.upload().is_some(), "{path}");
+    }
+}
+
+#[test]
+fn a_token_refused_partway_on_an_up_to_date_account_writes_nothing_either() {
+    for (n, path) in [
+        "/workers/scripts",
+        "/secrets",
+        "/zones",
+        "/subdomain",
+        "/workers/routes",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut cf = live(&SHIPPED, Vec::new());
+        cf.deny = Some(path);
+        let h = home(&format!("partway-done-{n}"), &plain_config(), cf);
+        let out = h.refuses_and_changes_nothing(&["deploy"], refusal(path));
+        assert!(
+            out.all().contains("Authentication error (10000)") && out.all().contains(path),
+            "{path}: {}",
+            out.all()
+        );
+        assert!(h.upload().is_none(), "{path}");
+    }
+}
+
+#[test]
+fn a_rate_namespace_that_cant_be_picked_stops_the_deploy_before_its_first_write() {
+    let mut cf = live(&SHIPPED[..24], v4_rows());
+    cf.bindings.retain(|b| b["name"] != "RATE");
+    cf.deny = Some("/workers/scripts");
+    let h = home("partway-rate", &plain_config(), cf);
+    let hash = plan_hash(&h.run(&["migrate", "--plan"]).stdout);
+    let out = h.refuses_and_changes_nothing(
+        &["deploy", "--accept-plan", &hash],
+        "couldn't pick a rate-limiting namespace",
+    );
+    assert!(
+        out.stderr.contains("p99 setup --rate-namespace <id>"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(h.applied(), names(&SHIPPED[..24]));
+    assert!(h.upload().is_none());
+    never_shows_a_secret(&[&out], &[]);
+
+    h.cf.lock().unwrap().deny = None;
+    h.forget();
+    let done = h.run(&["deploy", "--accept-plan", &hash]);
+    assert_eq!(done.code, Some(0), "{}", done.stderr);
+    assert_eq!(h.inserted(), names(&SHIPPED[24..]));
+    let sent = metadata(&h.upload().unwrap());
+    assert_eq!(
+        sent["bindings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|b| b["name"] == "RATE")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_token_turned_away_on_a_write_keeps_the_migrations_and_a_plain_rerun_finishes() {
+    for (n, path, pepper) in [
+        (0, "/workers/scripts/p99", true),
+        (1, "/secrets", false),
+        (2, "/workers/routes", true),
+    ] {
+        let mut cf = live(&SHIPPED[..24], v4_rows());
+        cf.deny_write = Some(path);
+        if !pepper {
+            cf.secrets.retain(|s| s != "CODE_PEPPER");
+        }
+        if path == "/workers/routes" {
+            cf.routes.clear();
+        }
+        let h = home(&format!("write-denied-{n}"), &plain_config(), cf);
+        let hash = plan_hash(&h.run(&["migrate", "--plan"]).stdout);
+        let routes = h.account()["routes"].clone();
+        h.forget();
+        let out = h.run(&["deploy", "--accept-plan", &hash]);
+        assert_eq!(out.code, Some(1), "{path}: {}", out.stderr);
+        assert!(
+            out.all().contains("Authentication error (10000)") && out.all().contains(path),
+            "{path}: {}",
+            out.all()
+        );
+        assert_eq!(h.applied(), names(&SHIPPED), "{path}");
+        assert_eq!(h.account()["routes"], routes, "{path}");
+        assert_eq!(
+            h.calls()
+                .iter()
+                .any(|c| c.method == "POST" && c.path.ends_with("/workers/routes")),
+            path == "/workers/routes",
+            "{path}"
+        );
+        assert!(h.upload().is_some(), "{path}");
+        never_shows_a_secret(&[&out], &[]);
+
+        h.cf.lock().unwrap().deny_write = None;
+        h.forget();
+        let done = h.run(&["deploy"]);
+        assert_eq!(done.code, Some(0), "{path}: {}", done.stderr);
+        assert!(h.inserted().is_empty(), "{path}: {:?}", h.inserted());
+        assert!(h.upload().is_some(), "{path}");
+        assert!(
+            h.cf.lock()
+                .unwrap()
+                .secrets
+                .iter()
+                .any(|s| s == "CODE_PEPPER"),
+            "{path}"
+        );
+        let routes = h.account()["routes"].clone();
+        assert_eq!(routes.as_array().map(Vec::len), Some(1), "{path}: {routes}");
+        assert_eq!(routes[0]["pattern"], "example.com/_p99/*", "{path}");
+        assert_eq!(routes[0]["script"], "p99", "{path}");
+    }
+}
+
+fn with_hosts(app: &str, hosts: &[&str]) -> String {
+    let mut config = format!("{}{app}\n", account("main", "db1", TOKEN));
+    for host in hosts {
+        config.push_str(&format!("[hosts.\"{host}\"]\nspace = \"main\"\n"));
+    }
+    config
+}
+
+#[test]
+fn a_route_deploy_could_never_add_is_refused_before_its_first_write() {
+    let foreign = with_hosts("", &["example.com", "shop.example.org"]);
+    let h = home("route-no-zone", &foreign, live(&SHIPPED[..24], v4_rows()));
+    let hash = plan_hash(&h.run(&["migrate", "--plan"]).stdout);
+    let out = h.refuses_and_changes_nothing(
+        &["deploy", "--accept-plan", &hash],
+        "no route for shop.example.org",
+    );
+    assert!(
+        out.stdout
+            .contains("  !!  shop.example.org is on no zone this token reaches"),
+        "{}",
+        out.stdout
+    );
+    let json = h.refuses_and_changes_nothing(
+        &["deploy", "--json", "--accept-plan", &hash],
+        "no route for shop.example.org",
+    );
+    let report = json.json();
+    assert_eq!(report["ok"], false);
+    assert_eq!(report["migrations"]["applied"], json!([]));
+    let routes = report["routes"].as_array().unwrap();
+    assert_eq!(routes.len(), 1, "{report}");
+    assert_eq!(routes[0]["host"], "shop.example.org");
+    assert!(
+        routes[0]["error"]
+            .as_str()
+            .unwrap()
+            .contains("is on no zone this token reaches")
+    );
+    assert_eq!(h.applied(), names(&SHIPPED[..24]));
+
+    let mut cf = live(&SHIPPED[..24], v4_rows());
+    cf.routes = vec![json!({ "id": "r0", "pattern": "example.com/_p99/*", "script": "other" })];
+    let held = home("route-held", &plain_config(), cf);
+    let hash = plan_hash(&held.run(&["migrate", "--plan"]).stdout);
+    let out = held.refuses_and_changes_nothing(
+        &["deploy", "--accept-plan", &hash],
+        "no route for example.com",
+    );
+    assert!(
+        out.stdout
+            .contains("  !!  the route example.com/_p99/* already runs the Worker other"),
+        "{}",
+        out.stdout
+    );
+    assert_eq!(held.applied(), names(&SHIPPED[..24]));
+    assert!(held.upload().is_none());
+    never_shows_a_secret(&[&out, &json], &[]);
+}
+
+#[test]
+fn a_p99_page_on_a_host_no_zone_holds_is_refused_before_its_first_write() {
+    let config = with_hosts("app = \"p99.example.org\"\n", &["example.com"]);
+    let h = home("app-no-zone", &config, live(&SHIPPED[..24], v4_rows()));
+    let hash = plan_hash(&h.run(&["migrate", "--plan"]).stdout);
+    let out = h.refuses_and_changes_nothing(
+        &["deploy", "--accept-plan", &hash],
+        "no address for the P99 page: p99.example.org is on no zone this token reaches",
+    );
+    assert_eq!(h.applied(), names(&SHIPPED[..24]));
+    assert!(!out.stderr.contains("applied 0025"), "{}", out.stderr);
+}
+
+#[test]
+fn a_p99_page_on_its_own_host_gets_its_custom_domain_after_the_migrations() {
+    let config = with_hosts("app = \"p99.example.com\"\n", &["example.com"]);
+    let h = home("app-own", &config, live(&SHIPPED[..24], v4_rows()));
+    let hash = plan_hash(&h.run(&["migrate", "--plan"]).stdout);
+    h.forget();
+    let out = h.run(&["deploy", "--json", "--accept-plan", &hash]);
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    let report = out.json();
+    assert_eq!(report["app"], "https://p99.example.com/");
+    assert_eq!(h.applied(), names(&SHIPPED));
+    let calls = h.calls();
+    let last = calls
+        .iter()
+        .rposition(|c| c.sql().is_some_and(|s| !recorded(&s).is_empty()))
+        .unwrap();
+    let added = calls
+        .iter()
+        .position(|c| {
+            c.method == "PUT"
+                && c.path == "/accounts/acc1/workers/domains"
+                && c.body.contains("\"p99.example.com\"")
+        })
+        .expect("the P99 page got no address");
+    assert!(added > last);
+    assert!(calls.iter().position(Call::upload).unwrap() > last);
+}
+
+#[test]
+fn a_space_below_0024_holding_cards_is_refused_writing_nothing_and_told_to_deploy_4_0_first() {
+    let floor = "this space is older than migration 0024, and this P99 no longer carries the plans for the steps before it: deploy it with P99 4.0.13 or earlier first, then run p99 deploy again";
+    for at in [1, 10, 23] {
+        let mut cf = live(&SHIPPED[..at], v4_rows());
+        cf.tag = None;
+        let h = home(&format!("floor-{at}"), &plain_config(), cf);
+        let plan = h.refuses_and_changes_nothing(&["migrate", "--plan"], floor);
+        assert!(plan.stdout.is_empty(), "{}", plan.stdout);
+        h.refuses_and_changes_nothing(&["deploy"], floor);
+        h.refuses_and_changes_nothing(&["deploy", "--accept-plan", &"0".repeat(64)], floor);
+        let json = h.refuses_and_changes_nothing(&["deploy", "--json"], floor);
+        assert_eq!(json.json()["ok"], false);
+        assert_eq!(h.applied(), names(&SHIPPED[..at]));
+        assert!(h.upload().is_none());
+    }
+
+    let mut cf = live(&SHIPPED[..10], vec![("AS held", json!([{ "held": 0 }]))]);
+    cf.tag = None;
+    let h = home("floor-empty", &plain_config(), cf);
+    let plan = h.run(&["migrate", "--plan"]);
+    assert_eq!(plan.code, Some(0), "{}", plan.stderr);
+    assert!(
+        plan.stdout.contains("nothing to migrate"),
+        "{}",
+        plan.stdout
+    );
+    h.forget();
+    let done = h.run(&["deploy"]);
+    assert_eq!(done.code, Some(0), "{}", done.stderr);
+    assert_eq!(h.inserted(), names(&SHIPPED[10..]));
+    assert!(h.upload().is_some());
+}
+
+#[test]
+fn a_migration_that_fails_midway_stops_before_the_upload_and_the_account_resumes_without_losing_a_step()
+ {
+    let fresh = Cf {
+        worker: true,
+        fail: Some("0007_github.sql".into()),
+        rows: vec![("AS held", json!([{ "held": 0 }]))],
+        ..Default::default()
+    };
+    let h = home("fails", &plain_config(), fresh);
+    let out = h.run(&["deploy", "--json"]);
+    assert_eq!(out.code, Some(1));
+    assert!(out.stderr.contains("p99: Cloudflare /accounts/acc1/d1/database/db1/query: near \"github\": syntax error: SQLITE_ERROR (7500)"), "{}", out.stderr);
+    assert_eq!(out.json()["ok"], false);
+    assert_eq!(h.applied(), names(&SHIPPED[..6]));
+    assert!(h.upload().is_none());
+    let calls = h.calls();
+    assert!(!calls.iter().any(|c| c.method != "GET"
+        && (c.path.ends_with("/secrets")
+            || c.path.ends_with("/schedules")
+            || c.path.ends_with("/workers/routes"))));
+
+    h.cf.lock().unwrap().fail = None;
+    h.forget();
+    let done = h.run(&["deploy"]);
+    assert_eq!(done.code, Some(0), "{}", done.stderr);
+    let rest: Vec<String> = latest().into_iter().skip(6).collect();
+    assert_eq!(h.inserted(), rest);
+    assert!(h.upload().is_some());
+    never_shows_a_secret(&[&out, &done], &[]);
+}
+
+#[test]
+fn a_revoked_token_stops_deploy_and_plan_with_a_clean_error_and_never_shows_the_token() {
+    let mut cf = live(&SHIPPED, Vec::new());
+    cf.denied = true;
+    let h = home("denied", &plain_config(), cf);
+    let out = h.run(&["deploy"]);
+    assert_eq!(out.code, Some(1));
+    assert!(
+        out.stderr.ends_with("p99: Cloudflare /accounts/acc1/workers/scripts/p99/settings: Authentication error (10000)\n"),
+        "{}",
+        out.stderr
+    );
+    let plan = h.run(&["migrate", "--plan"]);
+    assert_eq!(plan.code, Some(1));
+    assert!(
+        plan.stderr.ends_with(
+            "p99: Cloudflare /accounts/acc1/d1/database/db1/query: Authentication error (10000)\n"
+        ),
+        "{}",
+        plan.stderr
+    );
+    assert!(
+        h.calls()
+            .iter()
+            .all(|c| c.auth == format!("Bearer {TOKEN}"))
+    );
+    assert!(h.writes().is_empty());
+    never_shows_a_secret(&[&out, &plan], &[]);
+}
+
+#[test]
+fn the_token_from_the_environment_wins_trimmed_and_no_secret_tool_is_ever_run() {
+    let config = plain_config().replace(
+        &format!("token = \"{TOKEN}\""),
+        "token = { command = [\"p99-secret-tool-that-must-never-run\"] }",
+    );
+    let h = home("env-token", &config, live(&SHIPPED, Vec::new()));
+    let out = h.run_with(&["deploy"], &[("P99_TOKEN", &format!("  {TOKEN}\n"))]);
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    assert!(
+        h.calls()
+            .iter()
+            .filter(|c| !c.path.ends_with("/_p99/health") && c.path != "/")
+            .all(|c| c.auth == format!("Bearer {TOKEN}"))
+    );
+    never_shows_a_secret(&[&out], &[]);
+}
+
+#[test]
+fn a_hand_broken_config_line_never_echoes_the_token_or_a_key_in_its_error() {
+    let broken = plain_config().replace(
+        &format!("token = \"{TOKEN}\""),
+        &format!("token = \"{TOKEN}"),
+    );
+    let h = home("broken-token", &broken, live(&SHIPPED, Vec::new()));
+    let out = h.run(&["deploy"]);
+    assert_eq!(out.code, Some(1));
+    assert!(out.stderr.starts_with("p99: "), "{}", out.stderr);
+    assert!(h.calls().is_empty());
+    never_shows_a_secret(&[&out], &[]);
+    assert!(out.stderr.contains("line 3, key token"), "{}", out.stderr);
+    assert!(
+        out.stderr.contains("the value is not shown"),
+        "{}",
+        out.stderr
+    );
+
+    let unquoted = plain_config().replace(
+        &format!("resend_key = \"{RESEND}\""),
+        &format!("resend_key = {RESEND}"),
+    );
+    let h = home("broken-key", &unquoted, live(&SHIPPED, Vec::new()));
+    let plan = h.run(&["migrate", "--plan"]);
+    assert_eq!(plan.code, Some(1));
+    assert!(h.calls().is_empty());
+    never_shows_a_secret(&[&plan], &[]);
+    assert!(plan.stderr.contains("key resend_key"), "{}", plan.stderr);
+
+    let doubled = plain_config().replace(
+        &format!("token = \"{TOKEN}\"\n"),
+        &format!("token = \"{TOKEN}\" key = \"{KEY}\"\n"),
+    );
+    let h = home("broken-double", &doubled, live(&SHIPPED, Vec::new()));
+    let out = h.run(&["deploy"]);
+    assert_eq!(out.code, Some(1));
+    assert!(h.calls().is_empty());
+    never_shows_a_secret(&[&out], &[]);
+    assert!(out.stderr.contains("line 3, key token"), "{}", out.stderr);
+    assert!(
+        out.stderr.contains("the value is not shown"),
+        "{}",
+        out.stderr
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_config_others_can_read_is_refused_before_any_call_and_names_no_secret() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = home("readable", &plain_config(), live(&SHIPPED, Vec::new()));
+    std::fs::set_permissions(
+        h.dir.join("config.toml"),
+        std::fs::Permissions::from_mode(0o644),
+    )
+    .unwrap();
+    let out = h.run(&["deploy"]);
+    assert_eq!(out.code, Some(1));
+    assert!(
+        out.stderr
+            .ends_with("holds a secret and others can read it; run chmod 600 on it\n"),
+        "{}",
+        out.stderr
+    );
+    assert!(h.calls().is_empty());
+    never_shows_a_secret(&[&out], &[]);
+}

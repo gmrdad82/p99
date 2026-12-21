@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Generate the space tints in worker/src/web/look.json.
+
+Usage: bin/space-tints [--write | --check]
+
+A space with no colour takes the lowest free slot, so the slots are one
+sequence whose every prefix is the set a person with that many spaces sees.
+Slot 0 is the vivid colour nearest the old space purple (Acme Co's). The search
+tries many first six and, after each, many last six, and keeps the sequence
+whose prefixes clear their bars by the widest margin: 0.15 apart normal and
+0.08 colour-blind up to six spaces, 0.10 and 0.05 up to twelve; within each
+six, each slot is the one farthest from those before it. Distances are in OKLab, normal and under deuteranopia
+and protanopia (Machado 2009), in both looks. Each colour is clear and
+saturated in both looks (src/colours.rs vivid: OKLCH chroma at least 0.12,
+lightness between 0.45 and 0.72 light and 0.62 and 0.88 dark, no yellow or
+olive, an orange at least 0.55 light and 0.14 chroma, so no browns, no
+near-black, no near-white) and at 3:1 or more on its look's paper, raised and
+hover, each bound kept with a little slack so the 8-bit colours the web
+gets still meet it. It prints the smallest difference each prefix keeps.
+
+--write puts the sequence into look.json as tints.spaces (light) and
+tints.spaces_dark, and beside them spaces_text and spaces_text_dark: the same
+colour made darker (light) or lighter (dark) just until it reads at 4.5:1, for
+where it colours words. --check exits 1 when look.json is not exactly what
+--write would write.
+"""
+import json
+import math
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+
+LOOK = Path(__file__).resolve().parent.parent / "worker/src/web/look.json"
+MOST = 12
+SMALL, LARGE = (0.15, 0.08), (0.10, 0.05)
+CONTRAST = 3.0
+TEXT = 4.5
+SLACK = 0.005
+CHIP = 0.11
+LIFTS = (0.06, 0.1, 0.14, 0.18, 0.22, 0.26, 0.3, 0.34)
+CORE = 6
+CORES, TAILS = 40, 10
+PURPLE = [0.45, 0.2, 0.82]
+CHROMA = 0.12
+DAY_L, NIGHT_L = (0.45, 0.72), (0.62, 0.88)
+OLIVE = (70.0, 135.0)
+ORANGE = (20.0, 70.0)
+ORANGE_L, ORANGE_C = 0.55, 0.14
+
+PROTAN = [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]]
+DEUTAN = [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]]
+
+
+def lin(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def gam(c):
+    return 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+
+
+def times(m, v):
+    return [sum(m[r][k] * v[k] for k in range(3)) for r in range(3)]
+
+
+def oklab(rgb):
+    r, g, b = rgb
+    l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+    m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+    s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+    return (
+        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+    )
+
+
+def from_oklch(L, C, h):
+    a, b = C * math.cos(math.radians(h)), C * math.sin(math.radians(h))
+    l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    return [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+    ]
+
+
+def inside(rgb):
+    return all(-1e-6 <= c <= 1 + 1e-6 for c in rgb)
+
+
+def luminance(rgb):
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+
+def contrast(a, b):
+    x, y = sorted((luminance(a), luminance(b)), reverse=True)
+    return (x + 0.05) / (y + 0.05)
+
+
+def seen(rgb):
+    clamp = lambda v: [min(1.0, max(0.0, c)) for c in v]
+    return [oklab(clamp(rgb)), oklab(clamp(times(DEUTAN, rgb))), oklab(clamp(times(PROTAN, rgb)))]
+
+
+def rounded(rgb):
+    return [round(gam(min(1.0, max(0.0, c))), 3) for c in rgb]
+
+
+def back(srgb):
+    return [lin(c) for c in srgb]
+
+
+def lch(rgb):
+    L, a, b = oklab(rgb)
+    return L, math.hypot(a, b), math.degrees(math.atan2(b, a)) % 360
+
+
+def vivid(rgb, span):
+    L, C, h = lch(rgb)
+    if C < CHROMA + SLACK or not span[0] + SLACK <= L <= span[1] - SLACK:
+        return False
+    if OLIVE[0] - 2 <= h < OLIVE[1] + 2:
+        return False
+    return not (ORANGE[0] - 2 <= h < ORANGE[1] + 2 and (L < ORANGE_L + SLACK or C < ORANGE_C + SLACK))
+
+
+def grounds(look):
+    light = [back(look["colors"][k]) for k in ("paper", "raised", "hover")]
+    dark = [back(look["dark"][k]) for k in ("paper", "raised", "hover")]
+    return light, dark
+
+
+def tone(L, C, h, under, need=CONTRAST):
+    while C >= 0:
+        rgb = from_oklch(L, C, h)
+        if inside(rgb):
+            rgb = back(rounded(rgb))
+            return rgb if all(contrast(rgb, g) >= need for g in under) else None
+        C = round(C - 0.005, 3)
+    return None
+
+
+def mixed(ground, tint, share):
+    return back([g * (1 - share) + t * share for g, t in zip(rounded(ground), rounded(tint))])
+
+
+def reading(rgb, under, step, chip):
+    L, a, b = oklab(rgb)
+    C, h = math.hypot(a, b), math.degrees(math.atan2(b, a))
+    while 0 <= L <= 1:
+        found = tone(L, C, h, under, TEXT + 0.05)
+        if found and all(contrast(found, mixed(g, found, chip)) >= TEXT + 0.05 for g in under):
+            return found
+        L = round(L + step, 3)
+    raise SystemExit(f"no text tone for {rounded(rgb)}")
+
+
+def pool(light, dark):
+    found = []
+    for hi in range(0, 360, 3):
+        for Li in range(44, 74, 2):
+            for Ci in range(12, 34, 2):
+                L, C, h = Li / 100, Ci / 100, float(hi)
+                day = tone(L, C, h, light)
+                if not day or not vivid(day, DAY_L):
+                    continue
+                for lift in LIFTS:
+                    night = tone(min(0.95, L + lift), C, h, dark)
+                    if night and vivid(night, NIGHT_L):
+                        found.append({"h": h, "day": day, "night": night, "seen": seen(day) + seen(night)})
+    return found
+
+
+def gaps(F, i):
+    d = np.linalg.norm(F - F[i], axis=2)
+    return np.minimum(d[:, 0], d[:, 3]), np.min(d[:, [1, 2, 4, 5]], axis=1)
+
+
+def worst(F, chosen):
+    pairs = [tuple(float(g[j]) for g in gaps(F, i)) for k, i in enumerate(chosen) for j in chosen[k + 1 :]]
+    return min(p[0] for p in pairs), min(p[1] for p in pairs)
+
+
+class Rows:
+    def __init__(self, F, bars):
+        self.F, self.bars, self.kept = F, bars, {}
+
+    def __getitem__(self, i):
+        if i not in self.kept:
+            normal, cvd = gaps(self.F, i)
+            self.kept[i] = np.minimum(normal / self.bars[0], cvd / self.bars[1])
+        return self.kept[i]
+
+    def near(self, chosen):
+        return np.min([self[i] for i in chosen], axis=0)
+
+    def least(self, chosen):
+        return min(float(self[a][b]) for k, a in enumerate(chosen) for b in chosen[k + 1 :])
+
+
+def grow(rows, chosen, n):
+    chosen = list(chosen)
+    near = rows.near(chosen)
+    while len(chosen) < n:
+        at = int(np.argmax(near))
+        chosen.append(at)
+        near = np.minimum(near, rows[at])
+    return chosen
+
+
+def polish(rows, chosen, keep):
+    best = rows.least(chosen)
+    better = True
+    while better:
+        better = False
+        for k in range(keep, len(chosen)):
+            rest = chosen[:k] + chosen[k + 1 :]
+            near = rows.near(rest)
+            at = int(np.argmax(near))
+            if min(float(near[at]), rows.least(rest)) > best + 1e-9:
+                chosen = rest[:k] + [at] + rest[k:]
+                best = rows.least(chosen)
+                better = True
+    return chosen
+
+
+def spread(rows, chosen, keep=1):
+    order, left = chosen[:keep], chosen[keep:]
+    while left:
+        near = rows.near(order)
+        at = max(left, key=lambda i: float(near[i]))
+        order.append(at)
+        left.remove(at)
+    return order
+
+
+def sequence(F):
+    small, large = Rows(F, SMALL), Rows(F, LARGE)
+    want = np.array(oklab(back(PURPLE)))
+    first = int(np.argmin(np.linalg.norm(F[:, 0] - want, axis=1)))
+
+    def ratio(seq):
+        return min(min(small.least(seq[:n]) for n in range(2, CORE + 1)), min(large.least(seq[:n]) for n in range(CORE + 1, MOST + 1)))
+
+    top = None
+    for start in range(0, len(F), len(F) // CORES):
+        if start == first:
+            continue
+        core = polish(small, grow(small, [first, start], CORE), 1)
+        if small.least(core) < 1:
+            continue
+        core = spread(small, core)
+        for then in range(0, len(F), len(F) // TAILS):
+            if then in core:
+                continue
+            seq = spread(large, polish(large, grow(large, core + [then], MOST), CORE), CORE)
+            if top is None or ratio(seq) > ratio(top):
+                top = seq
+    return top
+
+
+def written(text, all_, chosen, light, dark):
+    day = json.dumps([rounded(all_[i]["day"]) for i in chosen])
+    night = json.dumps([rounded(all_[i]["night"]) for i in chosen])
+    words = json.dumps([rounded(reading(all_[i]["day"], light, -0.005, CHIP)) for i in chosen])
+    words_night = json.dumps([rounded(reading(all_[i]["night"], dark, 0.005, 0)) for i in chosen])
+    text = re.sub(r'\n    "spaces_(dark|text|text_dark)": .*', "", text)
+    return re.sub(r'(\n    "spaces": ).*', lambda m: f'{m.group(1)}{day},\n    "spaces_dark": {night},\n    "spaces_text": {words},\n    "spaces_text_dark": {words_night},', text, count=1)
+
+
+def main():
+    text = LOOK.read_text()
+    light, dark = grounds(json.loads(text))
+    all_ = pool(light, dark)
+    F = np.array([c["seen"] for c in all_])
+    chosen = sequence(F)
+    print(f"{len(all_)} candidates")
+    print("n  normal  cvd")
+    for n in range(2, MOST + 1):
+        kn, kc = worst(F, chosen[:n])
+        print(f"{n:<2} {kn:.3f}   {kc:.3f}")
+    for i in chosen:
+        print(all_[i]["h"], rounded(all_[i]["day"]), rounded(all_[i]["night"]))
+    out = written(text, all_, chosen, light, dark)
+    if "--check" in sys.argv[1:]:
+        if out != text:
+            raise SystemExit(f"{LOOK} is not what bin/space-tints --write writes")
+        print("look.json is what --write writes")
+    if "--write" in sys.argv[1:]:
+        LOOK.write_text(out)
+        print("wrote", LOOK)
+
+
+main()

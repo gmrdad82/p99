@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ui="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo="$(cd "$ui/.." && pwd)"
+runner="${P99_QMLTESTRUNNER:-$(command -v qmltestrunner6 || { [ -x /usr/lib/qt6/bin/qmltestrunner ] && echo /usr/lib/qt6/bin/qmltestrunner; } || command -v qmltestrunner)}"
+home="$repo/tmp/ui-home"
+mkdir -p "$home/config" "$home/state" "$home/data"
+limit=()
+if command -v prlimit >/dev/null; then limit+=(prlimit --core=1:1 --); else ulimit -c 0; fi
+if command -v timeout >/dev/null; then limit+=(timeout 120); fi
+ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
+
+start=$(ms)
+set +e
+env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_CURRENT_DESKTOP DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent QT_QPA_PLATFORMTHEME=none \
+  QT_QPA_PLATFORM=offscreen QML_XHR_ALLOW_FILE_READ=1 QT_ACCESSIBILITY=0 QT_SCALE_FACTOR=1 \
+  XDG_CONFIG_HOME="$home/config" XDG_STATE_HOME="$home/state" XDG_DATA_HOME="$home/data" \
+  ${limit[@]+"${limit[@]}"} "$runner" -import "$ui/qml" -input "$ui/tests" "$@" 2>&1 | grep -v atspi
+status=${PIPESTATUS[0]}
+set -e
+ms=$(( $(ms) - start ))
+printf 'ui tests: %d.%d s\n' $((ms / 1000)) $((ms % 1000 / 100))
+exit "$status"

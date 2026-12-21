@@ -1,0 +1,303 @@
+import QtQuick
+import P99
+
+Rectangle {
+    id: door
+    color: Theme.ground
+    property string step: "start"
+    property string email: ""
+    property string error: ""
+    property bool calm: false
+    property bool totp: false
+    property bool busy: false
+    property string target: ""
+    readonly property string targetName: target.length ? nameOf(target) : Nav.relinkSpace.length ? nameOf(Nav.relinkSpace) : ""
+
+    function nameOf(slug) {
+        for (let i = 0; i < Backend.doorSpaces.count; ++i)
+            if (Backend.doorSpaces.get(i).slug === slug)
+                return Backend.doorSpaces.get(i).name
+        const s = Backend.spaceInfo(slug)
+        return s ? s.name : slug
+    }
+
+    function joinNow() {
+        const code = joinField.text.trim()
+        const second = totp ? totpBoxes.code : ""
+        if (!code.length || totp && second.length !== 6)
+            return
+        busy = true
+        error = ""
+        if (target.length)
+            Backend.joinDoor(target, code, second)
+        else if (Nav.relinkSpace.length)
+            Backend.relink(Nav.relinkSpace, code, second)
+        else
+            Backend.join(code, second, addressField.text.trim())
+    }
+
+    function signInNow() {
+        if (codeBoxes.code.length !== 6)
+            return
+        busy = true
+        error = ""
+        Backend.signIn(email, codeBoxes.code)
+    }
+
+    function forget() {
+        joinField.clear()
+        addressField.clear()
+        joinField.shown = false
+        codeBoxes.clear()
+        totpBoxes.clear()
+        totp = false
+    }
+
+    function go(next) {
+        forget()
+        error = ""
+        step = next
+    }
+
+    onVisibleChanged: {
+        forget()
+        emailField.clear()
+        error = ""
+        if (visible && Nav.relinkSpace.length)
+            step = "join"
+    }
+
+    Connections {
+        target: Backend
+        function onCodeSent(email) { door.busy = false; door.go("code") }
+        function onNeedsTotp() { door.busy = false; door.totp = true; door.error = ""; totpBoxes.clear(); totpBoxes.take() }
+        function onJoined(space) { door.busy = false; door.go("start"); door.target = ""; Nav.relinkSpace = ""; Nav.view = "board" }
+        function onFailed(message) {
+            if (!door.visible)
+                return
+            door.busy = false
+            door.calm = false
+            door.error = message
+            if (door.step === "code") {
+                codeBoxes.wrong()
+            } else if (door.step === "join") {
+                if (door.totp)
+                    totpBoxes.wrong()
+                joinField.clear()
+                joinField.shown = false
+            }
+        }
+        function onPaused(message) { if (door.visible) { door.busy = false; door.calm = true; door.error = message } }
+        function onCodeTaken() { door.busy = false; door.go("spaces") }
+        function onSignedInChanged() { if (Backend.signedIn.length && !Backend.demo && (door.step === "code" || door.step === "start" && Backend.spaces.count === 0)) { door.busy = false; door.go("spaces") } }
+    }
+
+    CommandBar { id: offer; active: door.visible; tag: "door-command-bar"; y: Nav.safeTop; width: parent.width; z: 1 }
+
+    Flickable {
+        flickDeceleration: Theme.flickDeceleration
+        maximumFlickVelocity: Theme.flickVelocity
+        anchors.fill: parent
+        anchors.topMargin: Nav.safeTop + offer.height
+        anchors.bottomMargin: Nav.lift
+        contentHeight: Math.max(height, box.height + 80)
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+
+        Column {
+            id: box
+            readonly property bool tight: Nav.keyboard > 0 && parent.height < 600
+            width: Math.min(420, parent.width - 48)
+            x: (parent.width - width) / 2
+            y: Math.max(tight ? Theme.gapMedium : 32, (parent.height - height) / 2 - (tight ? 0 : 40))
+            spacing: Theme.gapMedium
+
+            AppIcon { size: 64; height: box.tight ? 0 : 64; opacity: box.tight ? 0 : 1; visible: height > 0; clip: true; anchors.horizontalCenter: parent.horizontalCenter; Behavior on height { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } } }
+            Words {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: door.step === "code" ? "Check your mail" : door.step === "spaces" ? "Your spaces" : door.step === "join" ? (Nav.relinkSpace.length ? "Link " + door.targetName + " again" : door.target.length ? "Join " + door.targetName : "Join a space") : "Open P99"
+                size: Theme.title
+                strong: true
+            }
+            Words {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                tone: "soft"
+                text: door.step === "code" ? "We mailed a six-digit code to " + door.email + "."
+                    : door.step === "spaces" ? "Join the spaces you work in. A space you join stays on this device."
+                    : door.step === "join" && Nav.relinkSpace.length ? "Paste a new P99 code for this space. Its cards and your changes stay on this device."
+                    : door.step === "join" && door.target.length ? "Paste the P99 code from your invite to this space."
+                    : door.step === "join" ? "Enter your space's address and the P99 code from your invite, or paste the invite link. No sign-in needed."
+                    : "Sign in with your e-mail, or join a space by its address with the P99 code from your invite."
+            }
+
+            Item { width: 1; height: 4 }
+
+            Field {
+                id: emailField
+                visible: door.step === "start"
+                width: parent.width
+                placeholderText: "you@example.com"
+                inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
+                Tag { name: "door:email" }
+                onAccepted: sendCode.clicked()
+            }
+            Btn {
+                id: sendCode
+                visible: door.step === "start"
+                width: parent.width
+                look: "primary"
+                text: door.busy ? "Sending…" : "Mail me a code"
+                onClicked: { door.email = emailField.text.trim(); door.busy = true; door.error = ""; Backend.askCode(door.email) }
+                Tag { name: "door:send" }
+            }
+            Btn {
+                visible: door.step === "start" && !Backend.demo
+                width: parent.width
+                look: "plain"
+                text: "Try P99 with sample data"
+                onClicked: { door.error = ""; Backend.startDemo() }
+                Tag { name: "door:sample" }
+            }
+
+            CodeBoxes {
+                id: codeBoxes
+                visible: door.step === "code"
+                width: parent.width
+                tag: "door:code"
+                onFilled: door.signInNow()
+            }
+            Btn {
+                id: signInButton
+                visible: door.step === "code"
+                width: parent.width
+                look: "primary"
+                text: door.busy ? "Signing in…" : "Sign in"
+                onClicked: door.signInNow()
+                Tag { name: "door:signin" }
+            }
+
+            Repeater {
+                model: door.step === "spaces" ? Backend.doorSpaces : null
+                Rectangle {
+                    required property var model
+                    width: box.width
+                    height: 60
+                    radius: Theme.radius
+                    color: Theme.panel
+                    border.width: 1
+                    border.color: Theme.hairline
+                    Column {
+                        x: Theme.gapLarge
+                        anchors.verticalCenter: parent.verticalCenter
+                        Words { text: model.name; strong: true }
+                        Words { text: model.address; size: Theme.small; tone: "faint" }
+                    }
+                    Btn {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        look: model.joined ? "ghost" : "primary"
+                        text: model.joined ? "Open" : "Join"
+                        onClicked: model.joined ? (Backend.selectSpace(model.slug), Nav.view = "board") : (door.target = model.slug, door.go("join"))
+                        Tag { name: "door:join:" + model.slug }
+                    }
+                }
+            }
+
+            Words {
+                visible: door.step === "spaces" && Backend.doorSpaces.count === 0 || door.step === "start" && Backend.spaces.count === 0
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                tone: "faint"
+                text: Backend.desktop ? "No space yet. Join one by its address and the code from an invite, or create one on your Cloudflare account." : "No space yet. Join one by its address and the code from an invite, or create one in the P99 desktop app."
+                Tag { name: "door:nospace" }
+            }
+            Btn {
+                visible: Backend.desktop && (door.step === "spaces" && Backend.doorSpaces.count === 0 || door.step === "start" && Backend.spaces.count === 0)
+                width: parent.width
+                text: "Create a space"
+                onClicked: Nav.go("newspace")
+                Tag { name: "door:newspace" }
+            }
+
+            Field {
+                id: addressField
+                visible: door.step === "join" && !door.target.length && !Nav.relinkSpace.length
+                width: parent.width
+                placeholderText: "Space address, such as p99.example.com"
+                inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                Tag { name: "door:address" }
+                onAccepted: joinField.forceActiveFocus()
+            }
+            SecretField {
+                id: joinField
+                visible: door.step === "join"
+                width: parent.width
+                tag: "door:joincode"
+                placeholderText: addressField.visible ? "P99 code or invite link" : "P99 code"
+                onAccepted: door.joinNow()
+            }
+            Words {
+                visible: door.step === "join" && door.totp
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                tone: "soft"
+                text: "The six digits from your authenticator"
+            }
+            CodeBoxes {
+                id: totpBoxes
+                visible: door.step === "join" && door.totp
+                width: parent.width
+                tag: "door:totp"
+                onFilled: door.joinNow()
+            }
+            Btn {
+                visible: door.step === "join"
+                width: parent.width
+                look: "primary"
+                text: door.busy ? "Joining…" : "Join"
+                onClicked: door.joinNow()
+                Tag { name: "door:joinbutton" }
+            }
+
+            Words {
+                visible: door.error.length > 0 || Backend.broken.length > 0
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: door.error.length ? door.error : Backend.broken
+                tone: door.error.length && door.calm ? "warn" : "bad"
+                Tag { name: "door:error" }
+            }
+
+            Item { width: 1; height: 8 }
+
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: Theme.gapLarge
+                Words {
+                    visible: door.step !== "join"
+                    text: "Join by address and code"
+                    tone: "accent"
+                    TapHandler { onTapped: door.go("join") }
+                    Tag { name: "door:tojoin" }
+                }
+                Words {
+                    visible: door.step !== "start"
+                    text: "Back"
+                    tone: "accent"
+                    TapHandler { onTapped: { door.go(door.target.length ? "spaces" : "start"); door.target = ""; Nav.relinkSpace = "" } }
+                }
+                Words {
+                    visible: Backend.spaces.count > 0
+                    text: "Back to the board"
+                    tone: "accent"
+                    TapHandler { onTapped: Nav.view = "board" }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ui="$(cd "$here/../.." && pwd)"
+repo="$(cd "$ui/.." && pwd)"
+
+fail() { printf 'package macos: %s\n' "$1" >&2; exit 1; }
+now() { perl -MTime::HiRes=time -e 'printf "%.1f", time'; }
+began=$(now)
+mark=$began
+step() {
+  local at
+  at=$(now)
+  printf 'package macos: %-9s %6.1f s\n' "$1" "$(perl -e "print $at - $mark")"
+  mark=$at
+}
+
+[ "$(uname -s)-$(uname -m)" = Darwin-arm64 ] || fail 'P99.app is built on an Apple silicon Mac'
+version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")
+[ -n "$version" ] || fail 'no [workspace.package] version in Cargo.toml'
+grep -q "^project(p99app VERSION $version " "$ui/CMakeLists.txt" || fail "ui/CMakeLists.txt does not say VERSION $version"
+minimum=$(sed -n 's/^set(P99_APPLE_MIN \([0-9.]*\) .*/\1/p' "$ui/CMakeLists.txt")
+[ -n "$minimum" ] || fail 'no P99_APPLE_MIN in ui/CMakeLists.txt'
+
+qt="${P99_QT:-}"
+if [ -z "$qt" ]; then
+  qt=$( (qmake6 -query QT_INSTALL_PREFIX || qmake -query QT_INSTALL_PREFIX) 2>/dev/null) || true
+fi
+[ -n "$qt" ] && [ -x "$qt/bin/macdeployqt" ] || fail 'no Qt kit for macOS: set P99_QT to its folder (the one holding bin/macdeployqt)'
+for tool in cmake ninja cargo codesign ditto hdiutil iconutil sips strip xcrun; do
+  command -v "$tool" >/dev/null || fail "$tool is not on PATH"
+done
+
+identity="${P99_SIGN_IDENTITY:-}"
+if [ -z "$identity" ] && [ -n "${P99_SIGN_KEYCHAIN:-}" ]; then
+  identity=$(security find-identity -v -p codesigning "$P99_SIGN_KEYCHAIN" | sed -n 's/.*"\(Developer ID Application:.*\)"/\1/p' | head -n 1)
+  [ -n "$identity" ] || fail "$P99_SIGN_KEYCHAIN holds no Developer ID Application identity (is it unlocked?)"
+fi
+identity="${identity:--}"
+profile="${P99_NOTARY_PROFILE:-}"
+notary=()
+if [ -n "$profile" ]; then
+  notary=(--keychain-profile "$profile")
+  [ -z "${P99_SIGN_KEYCHAIN:-}" ] || notary+=(--keychain "$P99_SIGN_KEYCHAIN")
+elif [ -n "${P99_NOTARY_KEY:-}" ]; then
+  notary=(--key "$P99_NOTARY_KEY" --key-id "${P99_NOTARY_KEY_ID:?P99_NOTARY_KEY_ID}" --issuer "${P99_NOTARY_ISSUER:?P99_NOTARY_ISSUER}")
+  profile=api-key
+fi
+[ -z "$profile" ] || [ "$identity" != - ] || fail 'notarizing needs P99_SIGN_IDENTITY, a Developer ID Application identity'
+
+out="${P99_PACKAGE_OUT:-$repo/tmp/package/macos}"
+mkdir -p "$out"
+out="$(cd "$out" && pwd)"
+export MACOSX_DEPLOYMENT_TARGET="$minimum"
+name="P99-$version-macos-arm64"
+export P99_BUILD="${P99_BUILD:-$(git -C "$repo" rev-parse --short=12 HEAD 2>/dev/null || echo unknown).$(date +%s)}"
+
+cargo build --release --locked --manifest-path "$repo/Cargo.toml" --bin p99 --target-dir "$out/target"
+step p99
+
+if [ ! -f "$out/build/CMakeCache.txt" ]; then
+  cmake -S "$ui" -B "$out/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$qt" >/dev/null
+fi
+CARGO_PROFILE_RELEASE_STRIP=false cmake --build "$out/build"
+step app
+
+cd "$out"
+rm -rf P99.app P99.iconset disk disk.dmg mount P99-*-macos-arm64.zip P99-*-macos-arm64.dmg
+cp -R build/p99-app.app P99.app
+app="$out/P99.app"
+rm -f "$app/Contents/Resources/qt.conf"
+cp target/release/p99 "$app/Contents/MacOS/p99"
+mkdir -p "$app/Contents/Library/LaunchAgents"
+cp "$here/com.pitomd.p99.sync.plist" "$app/Contents/Library/LaunchAgents/"
+strip -x "$app/Contents/MacOS/p99-app"
+sed -e "s/@VERSION@/$version/g" -e "s/@MINIMUM@/$minimum/g" "$here/Info.plist" > "$app/Contents/Info.plist"
+printf 'APPL????' > "$app/Contents/PkgInfo"
+mkdir -p "$app/Contents/Resources"
+cp "$repo/LICENSE" "$repo/NOTICE" "$app/Contents/Resources/"
+printf '%s\n' "$P99_BUILD" > "$app/Contents/Resources/build"
+cp "$ui/NOTICE.md" "$app/Contents/Resources/NOTICE-app.md"
+mkdir -p "$app/Contents/Resources/licenses/qt"
+cp "$ui/package/licenses/LGPL-3.0-only.txt" "$ui/package/licenses/GPL-3.0-only.txt" "$app/Contents/Resources/licenses/"
+for sbom in qtbase qtdeclarative qtsvg; do cp "$qt/sbom/$sbom-"*[0-9].spdx "$app/Contents/Resources/licenses/qt/"; done
+mkdir -p P99.iconset "$app/Contents/Resources"
+logo="$repo/assets/marks/icons/p99-rounded-1024.png"
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" "$logo" --out "P99.iconset/icon_${size}x${size}.png" >/dev/null
+  sips -z $((size * 2)) $((size * 2)) "$logo" --out "P99.iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns P99.iconset -o "$app/Contents/Resources/P99.icns"
+"$qt/bin/macdeployqt" "$app" -qmldir="$ui/qml" -qmldir="$ui/desktop" >/dev/null
+while IFS= read -r gone; do
+  [ -n "$gone" ] || continue
+  case $gone in \#*) continue ;; esac
+  rm -rf "$app/Contents/$gone"
+done < "$here/prune.txt"
+printf "[Paths]\nPlugins = PlugIns\nImports = Resources/qml\nQmlImports = Resources/qml\n" > "$app/Contents/Resources/qt.conf"
+find "$app/Contents/Resources/qml" -type l ! -exec test -e {} \; -print | grep -q . && fail "a QML link points at a pruned plugin"
+missing=$(find "$app/Contents" -type f \( -perm +111 -o -name "*.dylib" \) -exec otool -L {} + 2>/dev/null | sed -n "s|^.@rpath/\([^/]*\.framework\)/.*|\1|p" | sort -u | while read -r framework; do [ -d "$app/Contents/Frameworks/$framework" ] || echo "$framework"; done)
+[ -z "$missing" ] || fail "P99.app links frameworks it no longer holds: $missing"
+said=$("$app/Contents/MacOS/p99" --version | sed -n 1p)
+[ "$said" = "p99 $version" ] || fail "the bundled p99 says '$said', not 'p99 $version'"
+step bundle
+
+sign() {
+  local flags=(--force)
+  if [ "$identity" = - ]; then flags+=(--timestamp=none); else flags+=(--timestamp --options runtime); fi
+  [ -z "${P99_SIGN_KEYCHAIN:-}" ] || flags+=(--keychain "$P99_SIGN_KEYCHAIN")
+  codesign "${flags[@]}" --sign "$identity" "$@"
+}
+find "$app/Contents" -type f \( -name '*.dylib' -o -name '*.so' \) -print0 | while IFS= read -r -d '' lib; do sign "$lib"; done
+for framework in "$app"/Contents/Frameworks/*.framework; do
+  [ -e "$framework" ] && sign "$framework"
+done
+sign --entitlements "$here/entitlements.plist" "$app/Contents/MacOS/p99"
+sign --entitlements "$here/entitlements.plist" "$app"
+codesign --verify --deep --strict "$app"
+step sign
+
+notarize() {
+  xcrun notarytool submit "$1" "${notary[@]}" --wait --output-format json > notary.json
+  grep -q '"status" *: *"Accepted"' notary.json || fail "Apple did not notarize $1: $(tr '\n' ' ' < notary.json | cut -c 1-400)"
+}
+if [ -n "$profile" ]; then
+  ditto -c -k --keepParent "$app" notarize.zip
+  notarize notarize.zip
+  rm -f notarize.zip
+  xcrun stapler staple "$app" >/dev/null
+  step notarize
+fi
+
+ditto -c -k --keepParent "$app" "$name.zip"
+mkdir disk
+ditto "$app" disk/P99.app
+ln -s /Applications disk/Applications
+cp "$app/Contents/Resources/P99.icns" disk/.VolumeIcon.icns
+hdiutil create -quiet -volname P99 -srcfolder disk -fs HFS+ -format UDRW -ov disk.dmg
+mkdir -p mount
+hdiutil attach -quiet -nobrowse -noautoopen -mountpoint mount disk.dmg
+"$(xcrun --find SetFile)" -a C mount
+hdiutil detach -quiet mount && rmdir mount
+hdiutil convert -quiet disk.dmg -format UDZO -imagekey zlib-level=9 -ov -o "$name.dmg"
+rm -f disk.dmg
+rm -rf disk P99.iconset
+step archive
+if [ "$identity" != - ]; then
+  sign "$name.dmg"
+  if [ -n "$profile" ]; then
+    notarize "$name.dmg"
+    xcrun stapler staple "$name.dmg" >/dev/null
+  fi
+  step dmg
+fi
+
+kb() { du -sk "$1" | cut -f 1; }
+printf 'package macos: %s in %.1f s (%s)\n' "$name" "$(perl -e "print $(now) - $began")" \
+  "$([ "$identity" = - ] && echo 'signed ad hoc, not notarized' || { [ -n "$profile" ] && echo 'Developer ID, notarized' || echo 'Developer ID, not notarized'; })"
+printf '  %s  %s KB unpacked\n  %s  %s KB\n  %s  %s KB\n' "$app" "$(kb "$app")" "$out/$name.zip" "$(kb "$name.zip")" "$out/$name.dmg" "$(kb "$name.dmg")"

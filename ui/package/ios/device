@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ui="$(cd "$here/../.." && pwd)"
+repo="$(cd "$ui/.." && pwd)"
+
+fail() { printf 'package ios: %s\n' "$1" >&2; exit 1; }
+say() { printf 'package ios: %s\n' "$1"; }
+
+dry=0
+[ "${1:-}" = "--dry-run" ] && dry=1
+[ "$(uname -s)" = Darwin ] || fail 'builds on a Mac'
+identifier=com.pitomd.p99
+profile_name="${P99_PROFILE_NAME:-P99 Development}"
+qt="${P99_QT_ROOT:-$(dirname "${P99_QT:?P99_QT names the macOS Qt kit; its folder also holds ios and ios_simulator_arm64}")}"
+keychain="${P99_SIGN_KEYCHAIN:?P99_SIGN_KEYCHAIN names the signing keychain}"
+out="${P99_PACKAGE_OUT:-$repo/tmp/package/ios}"
+for tool in cmake cargo node xcrun codesign security plutil; do command -v "$tool" >/dev/null || fail "no $tool on PATH"; done
+
+IFS= read -r password || true
+IFS= read -r asc_key || true
+IFS= read -r asc_key_id || true
+IFS= read -r asc_issuer || true
+ASC_KEY="$(printf '%s' "$asc_key" | base64 -D)"
+ASC_KEY_ID="$asc_key_id" ASC_ISSUER="$asc_issuer"
+export ASC_KEY ASC_KEY_ID ASC_ISSUER
+[ "$dry" = 1 ] && export ASC_DRY=1
+asc() { node "$here/asc.mjs" "$@"; }
+
+if [ -n "$password" ]; then
+  printf 'unlock-keychain -p %s %s\n' "$password" "$keychain" | security -i >/dev/null
+  trap 'security lock-keychain "$keychain"' EXIT
+fi
+unset password asc_key
+
+mkdir -p "$out"
+devices="$out/devices.json"
+xcrun devicectl list devices --json-output "$devices" >/dev/null
+picked="$out/devices.txt"
+node "$here/pick.mjs" "$devices" "$dry" "${P99_DEVICE:-}" >"$picked" || exit 1
+ids=() udids=() names=()
+while read -r device udid mode paired name; do
+  say "device $name ($udid), developer mode $mode, pairing $paired"
+  if [ "$dry" = 0 ]; then
+    [ "$paired" = paired ] || xcrun devicectl manage pair --device "$device" </dev/null
+    [ "$mode" = enabled ] || fail "turn on Developer Mode on $name (Settings > Privacy & Security > Developer Mode), let it restart, then run again"
+  fi
+  ids+=("$device") udids+=("$udid") names+=("$name")
+done <"$picked"
+[ "${#ids[@]}" -gt 0 ] || fail 'no device picked'
+
+cert="$out/development.pem"
+if security find-certificate -c "Apple Development:" -p "$keychain" >"$cert" 2>/dev/null; then
+  [ -n "${P99_PROFILE_FILE:-}" ] || for i in "${!ids[@]}"; do asc device "${udids[$i]}" "${names[$i]}"; done
+  provision="$out/development.mobileprovision"
+  if [ -n "${P99_PROFILE_FILE:-}" ]; then
+    [ -f "$P99_PROFILE_FILE" ] || fail "P99_PROFILE_FILE names no file: $P99_PROFILE_FILE"
+    cp "$P99_PROFILE_FILE" "$provision"
+    say "profile from $P99_PROFILE_FILE"
+  else
+    asc profile "$identifier" "$cert" "$profile_name" "$provision"
+  fi
+else
+  [ "$dry" = 1 ] || fail "no Apple Development certificate in $keychain"
+  say 'dry: no Apple Development certificate in the keychain yet, the device and profile steps are skipped'
+  provision=""
+fi
+
+if [ "$dry" = 1 ]; then
+  kit="$qt/ios_simulator_arm64" sdk=iphonesimulator build="$out/build-simulator"
+else
+  kit="$qt/ios" sdk=iphoneos build="$out/build-device"
+fi
+qmake="$build/qmake-target"
+mkdir -p "$build"
+sed -e "s|^Prefix=\.\./\$|Prefix=$kit|" -e "s|^HostPrefix=.*|HostPrefix=$qt/macos|" -e "s|^HostData=.*|HostData=$kit|" "$kit/bin/target_qt.conf" >"$build/target_qt.conf"
+printf '#!/bin/sh\nexec "%s" -qtconf "%s" "$@"\n' "$qt/macos/bin/qmake6" "$build/target_qt.conf" >"$qmake"
+chmod +x "$qmake"
+start=$(date +%s)
+CARGO_TARGET_DIR="$out/target" cmake -S "$ui" -B "$build" -G Xcode \
+  -DCMAKE_TOOLCHAIN_FILE="$kit/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$qt/macos" \
+  -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DP99_QMAKE="$qmake" >"$out/configure.log" 2>&1 \
+  || { tail -20 "$out/configure.log"; fail 'configure failed'; }
+CARGO_TARGET_DIR="$out/target" cmake --build "$build" --config Release -- -sdk "$sdk" -arch arm64 CODE_SIGNING_ALLOWED=NO >"$out/build.log" 2>&1 \
+  || { grep -E 'error|BUILD FAILED' "$out/build.log" | tail -20; fail 'build failed'; }
+app="$build/Release-$sdk/p99-app.app"
+[ -d "$app" ] || app="$build/Release/p99-app.app"
+[ -d "$app" ] || fail "no app under $build"
+[ "$(/usr/libexec/PlistBuddy -c "Print :CADisableMinimumFrameDurationOnPhone" "$app/Info.plist" 2>/dev/null)" = true ] || fail "Info.plist lacks CADisableMinimumFrameDurationOnPhone"
+say "built $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist") for $sdk in $(( $(date +%s) - start )) s"
+
+if [ -n "$provision" ] && [ "$dry" = 0 ]; then
+  plist="$out/profile.plist" entitlements="$out/entitlements.plist"
+  security cms -D -i "$provision" >"$plist"
+  team=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$plist")
+  /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$plist" >"$entitlements"
+  /usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$entitlements" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c 'Add :keychain-access-groups array' -c "Add :keychain-access-groups:0 string $team.$identifier" "$entitlements"
+  cp "$provision" "$app/embedded.mobileprovision"
+  if [ -d "$app/Frameworks" ]; then
+    find "$app/Frameworks" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --sign "Apple Development" --keychain "$keychain" --timestamp=none {} \;
+  fi
+  codesign --force --sign "Apple Development" --keychain "$keychain" --entitlements "$entitlements" --timestamp=none "$app"
+  codesign --verify --deep --strict "$app"
+  say "signed: $(codesign -dv "$app" 2>&1 | sed -n 's/^Authority=\(Apple Development.*\)/\1/p' | head -1)"
+  for i in "${!ids[@]}"; do
+    xcrun devicectl device install app --device "${ids[$i]}" "$app" >"$out/install.log" 2>&1 || { tail -5 "$out/install.log"; fail "install on ${names[$i]} failed"; }
+    say "installed on ${names[$i]}"
+  done
+  say 'from now on, with the device on the same Wi-Fi as the Mac and unlocked, run this again without the cable'
+else
+  codesign --force --sign - --timestamp=none "$app"
+  for i in "${!ids[@]}"; do
+    xcrun simctl boot "${udids[$i]}" 2>/dev/null || true
+    xcrun simctl bootstatus "${udids[$i]}" -b >/dev/null
+    xcrun devicectl device install app --device "${ids[$i]}" "$app" >"$out/install.log" 2>&1 || xcrun simctl install "${udids[$i]}" "$app"
+    say "dry: installed on the simulator ${names[$i]}"
+  done
+fi

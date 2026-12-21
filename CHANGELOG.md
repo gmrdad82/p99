@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to P99 are listed here, newest first.
+
+## v5.0.0: first public release
+
+P99 is an issue board that runs on your own Cloudflare account, open source under the MIT licence. The P99 and PITOMD names and logos stay outside the licence (`TRADEMARKS.md`).
+
+### The space
+
+- One Cloudflare Worker with a D1 database, an R2 bucket and the P99Hub Durable Object for live updates, set up by `p99 setup` on your own account; it fits Cloudflare's free plan, and `docs/d1-reads.md` bounds the D1 rows every common request reads on a seeded 3,500-card space.
+- One board of six lanes, from New to Done; cards are a bug, a feature, an improvement, a question, a task or a video, with files, comments, mentions, reactions, labels, a due day and a check or cross mark.
+- Personal codes with an authenticator for each person, roles of Owner, Editor and Viewer, and projects that a code can be limited to.
+- Optional mail through Resend, a daily backup kept for 7 days with `p99 backups` and `p99 restore`, `p99 export`, Slack and Discord hooks, GitHub issues, and import from Jira.
+- When Cloudflare refuses a space for its daily limit, the app, the CLI and the web board say so in one line, and the space comes back by itself.
+
+### The app and the web board
+
+- The P99 app in Qt Quick on Linux, macOS, iPhone, iPad and Android, over the library `p99-core` (`docs/core-api.md`), with a local copy that works offline and syncs when back.
+- The web board, served by each space's Worker, with the same board and gestures.
+- All spaces on one board, a person filter, select several, Markdown with tables, and read-only boards for viewers.
+- Gestures by touch and mouse: swipe between lanes, long-press drag to sort and move, drop on a lane tab, and drag several cards together.
+- Waiting: the cards that need you, where Seen takes one off your list and Pin keeps one at the top.
+- The card screen: a top bar with the key, kind, check and cross, edit, link and a menu of card actions; lane, assignee and due day as drop-downs; who filed it with their picture.
+- Every message a person reads in the app and on the web board is a plain sentence that says what happened and what to do next (`worker/src/said.js`, read by the Worker and by `p99-core`).
+- Desktop notices, silent, one per card; on iPhone and iPad, push notices for what pings you, when the space's owner sets up push (`docs/push.md`).
+- Sessions and codes can live in the system keychain on every platform (`keychain:NAME`).
+
+### The command line and agents
+
+- `p99` works every card and every setting the app does, and every command answers `--json`.
+- An agent can act as you, with its cards, comments and changes marked (`--agent`, `P99_AGENT`), and `p99 reader` lets one agent session hear what people write to you.
+- `p99 skill install` puts the P99 skill in place for Claude Code and other agents.
+
+### Install and update
+
+- Linux: one tarball installs the app, `p99`, its skill and the background sync service under `~/.local`, without root, from a one-line installer.
+- macOS: P99.app, signed with a Developer ID and notarized, carries `p99` and offers to install the command and the skill on its first start.
+- `p99 update --check` looks for a newer release and `p99 update` installs it from a signed list (`docs/updates.md`); `p99 update auto on` lets the app stage it by itself.
+- Android: a debug-signed APK per release, and `ui/bin/package android-bundle` for a Google Play bundle. iPhone and iPad: built from source with `ui/package/ios/device`.
+- Third-party notices: `NOTICE` lists every Rust crate linked into `p99`, `p99-core` and the app's bridge on each platform, with its licence text; `ui/NOTICE.md` covers Qt, the fonts and the marks, and the app shows both in Settings.

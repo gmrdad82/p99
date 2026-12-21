@@ -1,0 +1,55 @@
+[package]
+name = "p99-core"
+version.workspace = true
+authors = ["Catalin Ilinca"]
+edition = "2024"
+rust-version = "1.97"
+license-file = "../LICENSE"
+description = "P99's library: the Worker client, the local copy, sync, the offline queue, the config and the facade the app calls"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = []
+clap = ["dep:clap"]
+
+[dependencies]
+base64 = "0.22"
+clap = { version = "4.5", features = ["derive"], optional = true }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+hmac = "0.13"
+image-webp = "0.2"
+ring = { version = "0.17", default-features = false }
+rusqlite = { version = "=0.40.2", features = ["bundled"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11"
+toml = "1"
+tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
+unicode-normalization = "0.1"
+ureq = { version = "3", default-features = false, features = ["json", "gzip", "rustls-no-provider", "rustls-webpki-roots"] }
+webpki-roots = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+security-framework = "3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+security-framework-sys = "2"
+
+[target.'cfg(all(target_os = "linux", not(target_os = "android")))'.dependencies]
+secret-service = { version = "4", features = ["rt-async-io-crypto-rust"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22"
+ndk-context = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading"] }
+
