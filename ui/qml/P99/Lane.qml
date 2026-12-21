@@ -26,6 +26,11 @@ Rectangle {
             Words { text: Backend.laneLabels[col.lane]; strong: true; anchors.verticalCenter: parent.verticalCenter }
             Pill { text: Math.max(col.cards.count, Backend.laneTotals[col.lane] || 0); anchors.verticalCenter: parent.verticalCenter }
         }
+        DonePeriod {
+            visible: col.lane === 5
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+        }
     }
 
     ListView {

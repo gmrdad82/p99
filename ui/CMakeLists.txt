@@ -9,7 +9,7 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "android" AND NOT DEFINED ANDROID_PLATFORM)
     set(ANDROID_PLATFORM android-${P99_ANDROID_MIN_SDK})
 endif()
 
-project(p99app VERSION 5.0.1 LANGUAGES C CXX)
+project(p99app VERSION 5.0.2 LANGUAGES C CXX)
 
 option(P99_FIXTURE_ONLY "Build the app on the fixture Backend alone, without p99-core and Rust" OFF)
 

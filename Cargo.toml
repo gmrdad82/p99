@@ -3,7 +3,7 @@ members = [".", "core"]
 default-members = ["."]
 
 [workspace.package]
-version = "5.0.1"
+version = "5.0.2"
 
 [package]
 name = "p99"

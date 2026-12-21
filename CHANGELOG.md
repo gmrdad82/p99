@@ -2,6 +2,10 @@
 
 All notable changes to P99 are listed here, newest first.
 
+## v5.0.2
+
+- The Done column has its period drop-down in the app again: Recent, This week, This month, This year, Last 35 days or a date range.
+
 ## v5.0.1
 
 - The mark filter shows a check, a cross and an empty circle beside its choices, in the app and on the web board, which gains the filter.

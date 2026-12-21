@@ -259,6 +259,12 @@ Item {
                                     model: Backend.lanes[page.index]
                                     Tag { name: "lanelist:narrow:" + page.index }
                                     footer: MoreDone { lane: page.index; width: rows.width }
+                                    header: Item {
+                                        width: rows.width
+                                        height: page.index === 5 ? Theme.reach(Theme.control) + Theme.gap : 0
+                                        visible: page.index === 5
+                                        DonePeriod { anchors.right: parent.right; anchors.top: parent.top }
+                                    }
                                     Tag { name: page.index === Nav.lane ? "board:rows" : "" }
                                     delegate: CardTile {
                                         required property var model
