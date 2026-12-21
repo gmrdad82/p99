@@ -8,7 +8,7 @@ import { dayIn, zoneOf } from "./due.js";
 import { waitingCountStatement } from "./cards-read.js";
 import { collapseOf, faceLink, faceVersion, readLink, readToken, sendAll } from "./push-links.js";
 
-const RANK = ["report", "mention", "reply", "assigned", "reaction", "card"];
+const RANK = ["mention", "reply", "assigned", "reaction", "card"];
 const CARD_ORDER = ["mark", "move", "reassigned", "due", "comment", "edit", "attach"];
 const EDITED = ["title", "body", "kind"];
 const TITLE_CHARS = 80;
@@ -18,16 +18,15 @@ const NAME_CHARS = 32;
 const GIST_CHARS = 280;
 const GIST_LINES = 4;
 const MARKS = { check: "✓ check", cross: "✗ cross" };
-const REASONS = { spam: "spam", abuse: "abuse or harassment" };
 const KIND_WORDS = { bug: "a bug", feature: "a feature", improvement: "an improvement", question: "a question", task: "a task", video: "a video" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const FACES = [[4, 85, 58], [214, 90, 56], [45, 95, 58], [140, 60, 45], [280, 65, 58], [330, 80, 62], [190, 85, 50], [20, 90, 60], [260, 80, 62], [160, 70, 48]];
 const STONE = "johndoe";
 
-export const PUSH_KINDS = ["mention", "reply", "assigned", "reaction", "update", "due", "report"];
+export const PUSH_KINDS = ["mention", "reply", "assigned", "reaction", "update", "due"];
 export const CHANNELS = { mentions: "Mentions and replies", assigned: "Assigned to you", cards: "Card updates", due: "Due" };
-const CHANNEL_OF = { mention: "mentions", reply: "mentions", assigned: "assigned", reaction: "cards", update: "cards", due: "due", report: "cards" };
+const CHANNEL_OF = { mention: "mentions", reply: "mentions", assigned: "assigned", reaction: "cards", update: "cards", due: "due" };
 const URGENT = new Set(["mention", "reply", "assigned"]);
 
 export function pushReady(env) {
@@ -123,8 +122,6 @@ function nameOfPerson(person) {
 
 function said(what, ev, today) {
   switch (what) {
-    case "report":
-      return `flagged ${ev.comment ? "a comment" : "the card"}${REASONS[ev.reason] ? ` as ${REASONS[ev.reason]}` : ""}`;
     case "mention":
       return "mentioned you";
     case "mention-card":
@@ -170,7 +167,6 @@ function kindOf(what) {
   if (what === "filed" || what === "assigned") return "assigned";
   if (what === "reaction") return "reaction";
   if (what === "due") return "due";
-  if (what === "report") return "report";
   return "update";
 }
 
@@ -229,7 +225,7 @@ function wants(events) {
     if (!e || e.internal || typeof e.key !== "string") continue;
     const id = K.parseKey(e.key);
     if (id === null) continue;
-    if (e.type === "comment" || e.type === "item" || e.type === "label" || e.type === "attachment" || e.type === "report") out.push({ e, id });
+    if (e.type === "comment" || e.type === "item" || e.type === "label" || e.type === "attachment") out.push({ e, id });
     else if (e.type === "reaction" && e.on === true) out.push({ e, id });
     else if (e.type === "change" && Array.isArray(e.what) && e.what.some((w) => w === "assignee" || w === "mark" || w === "due" || EDITED.includes(w))) out.push({ e, id });
   }
@@ -262,7 +258,7 @@ function better(next, was) {
   return CARD_ORDER.indexOf(next.ev.what) < CARD_ORDER.indexOf(was.ev.what);
 }
 
-function tells(noted, items, nearby, emailOf, owners) {
+function tells(noted, items, nearby, emailOf) {
   const told = new Map();
   const notes = new Map();
   const tell = (email, id, why, ev) => {
@@ -280,9 +276,7 @@ function tells(noted, items, nearby, emailOf, owners) {
     const card = (ev) => {
       for (const email of cardPeople(id, row)) tell(email, id, "card", ev);
     };
-    if (e.type === "report") {
-      for (const email of owners) tell(email, id, "report", { what: "report", comment: Boolean(e.comment), reason: e.reason ?? null });
-    } else if (e.type === "comment") {
+    if (e.type === "comment") {
       if (Number.isInteger(e.comment)) notes.set(id, e.comment);
       for (const n of e.mentions ?? []) tell(emailOf(n), id, "mention", { what: "mention", comment: e.comment });
       if (typeof e.reply_to === "string") tell(emailOf(e.reply_to), id, "reply", { what: "reply", comment: e.comment });
@@ -324,9 +318,8 @@ export async function planPushes(c, events) {
   const ids = JSON.stringify([...new Set(noted.map((n) => n.id))]);
   const { DB } = c.env;
   const me = c.actor.email.toLowerCase();
-  const reported = noted.some((n) => n.e.type === "report");
   const quoted = commentIds(noted);
-  const [listed, near, blockers, self, commented, owning] = await DB.batch([
+  const [listed, near, self, commented] = await DB.batch([
     DB.prepare(
       `SELECT i.id, i.kind, i.title, i.body, i.mark, i.due, lower(i.assignee) AS assignee, lower(i.reporter_email) AS reporter, i.project_id,
         (SELECT p.name FROM projects p WHERE p.id = i.project_id) AS project, pe.name AS assignee_name, pe.username AS assignee_username
@@ -337,13 +330,9 @@ export async function planPushes(c, events) {
        WHERE EXISTS (SELECT 1 FROM comments cm WHERE cm.item_id = ids.value AND cm.internal = 0 AND lower(cm.author_email) = h.email)
           OR EXISTS (SELECT 1 FROM events ev WHERE ev.item_id = ids.value AND ev.kind = 'label' AND lower(ev.actor_email) = h.email)`,
     ).bind(ids),
-    DB.prepare("SELECT email FROM blocks WHERE blocked = ?1").bind(me),
     DB.prepare("SELECT username, name, avatar FROM people WHERE email = ?1").bind(me),
     DB.prepare("SELECT id, body FROM comments WHERE internal = 0 AND id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(quoted)),
-    ...(reported ? [DB.prepare("SELECT DISTINCT lower(email) AS email FROM codes WHERE revoked_at IS NULL AND role = 'owner'")] : []),
   ]);
-  const blocked = new Set(blockers.results.map((r) => r.email));
-  const owners = [...new Set([...(owning ? owning.results.map((r) => r.email) : []), ...(reported ? K.managersOf(c.env) : [])])];
   const items = new Map(listed.results.map((r) => [r.id, r]));
   const texts = new Map(commented.results.map((r) => [r.id, r.body]));
   const nearby = new Map();
@@ -354,8 +343,8 @@ export async function planPushes(c, events) {
     const { results } = await DB.prepare("SELECT username, lower(email) AS email FROM people WHERE username IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(names)).all();
     for (const r of results) people.set(String(r.username).toLowerCase(), r.email);
   }
-  const { told: all, notes } = tells(noted, items, nearby, (name) => (typeof name === "string" ? (people.get(name.toLowerCase()) ?? null) : null), owners);
-  const told = all.filter((t) => t.email !== me && !blocked.has(t.email));
+  const { told: all, notes } = tells(noted, items, nearby, (name) => (typeof name === "string" ? (people.get(name.toLowerCase()) ?? null) : null));
+  const told = all.filter((t) => t.email !== me);
   if (told.length === 0) return [];
   const pairs = told.map((t) => ({ email: t.email, item: t.id, project: items.get(t.id)?.project_id ?? null }));
   const { results } = await DB.prepare(

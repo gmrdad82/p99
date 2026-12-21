@@ -43,15 +43,6 @@ QtObject {
     property int back: 0
     property bool touring: false
     property var items: ({})
-    property var about: ({})
-    property string pose: ""
-
-    function ask(kind, what, from) {
-        about = what || {}
-        sheetFrom = from || null
-        sheetFromFor = from ? kind : ""
-        sheet = kind
-    }
 
     function overlap(k, height, screenWidth, ratio) {
         if (!k || k.width <= 0 || k.height <= 0)

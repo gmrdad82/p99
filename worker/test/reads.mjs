@@ -27,6 +27,8 @@ const PEOPLE = [
 const SESSION = "s".repeat(43);
 const EDITOR_SESSION = "e".repeat(43);
 const codeOf = (i) => `abcdefgh000${i}`;
+const NEWCOMERS = [[7, "radia.newcomer@example.com", "Radia Perlman"], [8, "frances.newcomer@example.com", "Frances Allen"]];
+const DESKTOP_FIRST = "Set up P99 on your computer first, then sign in here.";
 
 const STEP_MS = 5000;
 const PUSH_KEY = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" }).replace(/\n/g, "");
@@ -90,14 +92,6 @@ export const BOUNDS = {
   "comment that tells a device (CLI)": 700,
   "mark a push read (phone)": 250,
   "remove a device (CLI)": 10,
-  "flag a card (web Owner)": 120,
-  "flag a comment (CLI)": 120,
-  "the Owner's 100 open reports (web Owner)": 400,
-  "dismiss a report (web Owner)": 30,
-  "block a person (web Editor)": 30,
-  "my blocks (web Editor)": 10,
-  "unblock a person (web Editor)": 10,
-  "delete a comment (CLI)": 120,
 };
 
 function rng(seed) {
@@ -159,7 +153,9 @@ export function seed() {
   PEOPLE.forEach(([email, username, name], i) => {
     db.prepare("INSERT INTO people (email, username, created_at, name) VALUES (?, ?, ?, ?)").run(email, username, day(i), name);
     code.run(hmac(codeOf(i)), name, email, day(i), i < 3 ? '{"space":true}' : `{"projects":[${(i % 3) + 1}]}`, i === 0 ? "owner" : "editor");
+    db.prepare("INSERT INTO set_up (email, at) VALUES (?, ?)").run(email, day(i));
   });
+  for (const [n, email, name] of NEWCOMERS) code.run(hmac(codeOf(n)), name, email, now, '{"space":true}', "viewer");
   db.prepare("INSERT INTO app_sessions (token_hash, code_id, created_at, expires_at) VALUES (?, 1, ?, ?)").run(hmac(`session:${SESSION}`), now, new Date(Date.now() + 864e5 * 20).toISOString());
   db.prepare("INSERT INTO app_sessions (token_hash, code_id, created_at, expires_at) VALUES (?, 2, ?, ?)").run(hmac(`session:${EDITOR_SESSION}`), now, new Date(Date.now() + 864e5 * 20).toISOString());
   const item = db.prepare(
@@ -205,8 +201,6 @@ export function seed() {
     `INSERT INTO attachments (item_id, client_uid, internal, role, name, type, bytes, sha256, r2_key, actor_email, created_at, stored_at)
      VALUES (1, 'page-1', 0, 'page', 'page.png', 'image/png', 2048, ?, 'items/1/page-1', 'ada@example.com', ?, ?)`,
   ).run("1".repeat(64), now, now);
-  const flag = db.prepare("INSERT INTO reports (item_id, comment_id, by_email, reason, note, at) SELECT item_id, id, 'grace@example.com', 'spam', '', ? FROM comments WHERE id = ?");
-  for (let n = 1; n <= 100; n++) flag.run(now, n * 37);
   const mention = db.prepare("INSERT OR IGNORE INTO mentions (email, item_id, comment_id, at, reason) VALUES (?, ?, 1, ?, 'mention')");
   for (let n = 0; n < 12; n++) mention.run("ada@example.com", CARDS - Math.floor(r() * 600), now);
   db.exec("COMMIT");
@@ -402,17 +396,6 @@ export async function measure(port) {
   );
   if (read.json?.read !== true || read.json?.badge !== told.aps.badge - 1) throw new Error(`the read action did not mark the card: ${read.text.slice(0, 200)}`);
   await note("remove a device (CLI)", () => signed("DELETE", `/_p99/v1/devices/${mine.json?.device?.id}`));
-  await note("flag a card (web Owner)", () => web("POST", `/_p99/api/cards/${real}/report`, { body: { comment: null, reason: "other", note: "Measured." } }));
-  const doomed = await signed("POST", `/_p99/v1/cards/${real}/comments`, { body: { body: "Buy now.", client_uid: randomUUID() }, actor: { email: "alan@example.com", name: "Alan Turing" } });
-  const flagged = await note("flag a comment (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/report`, { body: { comment: doomed.json?.comment?.id, reason: "spam" } }));
-  const reports = await note("the Owner's 100 open reports (web Owner)", () => web("GET", "/_p99/api/reports"));
-  if ((reports.json?.reports ?? []).length < 100) throw new Error(`the Owner's list holds ${(reports.json?.reports ?? []).length} reports`);
-  await note("dismiss a report (web Owner)", () => web("POST", `/_p99/api/reports/${reports.json.reports.at(-1).id}/dismiss`, { body: {} }));
-  await note("block a person (web Editor)", () => web("PUT", "/_p99/api/blocks/alan", { token: EDITOR_SESSION }));
-  await note("my blocks (web Editor)", () => web("GET", "/_p99/api/blocks", { token: EDITOR_SESSION }));
-  await note("unblock a person (web Editor)", () => web("DELETE", "/_p99/api/blocks/alan", { token: EDITOR_SESSION }));
-  const removed = await note("delete a comment (CLI)", () => signed("DELETE", `/_p99/v1/cards/${real}/comments/${doomed.json?.comment?.id}`));
-  if (removed.json?.reports !== 1 || flagged.json?.report?.comment !== doomed.json?.comment?.id) throw new Error(`deleting the flagged comment answered ${removed.text}`);
   await note("board after a write (done=50)", () => signed("GET", "/_p99/v1/board?done=50", { headers: { "if-none-match": web50.etag ?? "" } }));
   await note("hub catch-up after a write (board since)", () => signed("GET", `/_p99/v1/board?since=${encodeURIComponent(cursor)}`));
   await note("hub reads the changed card (issues)", () => signed("GET", `/_p99/v1/issues/${real}`));
@@ -457,20 +440,37 @@ export async function compat(port) {
     ]);
     return { status: tries.map((r) => r.status).join(","), text: tries.map((r) => r.status).join(",") };
   }, (r) => r.status === "403,403,403,403,403,403");
-  await expect("an Editor flags up to 20 things a day, then hears the limit", async () => {
-    const tries = [];
-    for (let n = 0; n < 21; n++) tries.push(await web("POST", `/_p99/api/cards/BUG-${3000 + n}/report`, { token: EDITOR_SESSION, body: { reason: "spam" } }));
-    const last = tries.at(-1);
-    return { status: tries.map((r) => r.status).join(","), text: last.json?.message ?? "" };
-  }, (r) => r.status === `${"201,".repeat(20)}429` && r.text === "today's limit of reports is reached");
-  await expect("an Editor neither lists nor dismisses reports, nor deletes a comment", async () => {
-    const tries = await Promise.all([web("GET", "/_p99/api/reports", { token: EDITOR_SESSION }), web("POST", "/_p99/api/reports/1/dismiss", { token: EDITOR_SESSION, body: {} }), web("DELETE", "/_p99/api/cards/BUG-1/comments/1", { token: EDITOR_SESSION })]);
-    return { status: tries.map((r) => r.status).join(","), text: "" };
-  }, (r) => r.status === "403,403,403");
   await expect("an Owner can't revoke their own code from the browser", () => web("POST", "/_p99/api/codes/1/revoke", { body: {} }), (r) => r.status === 403);
   await expect("an invite from the browser takes no mail switch or authenticator", () => web("POST", "/_p99/api/codes", { body: { name: "Ada Two", email: "ada2@example.com", role: "viewer", grant: { space: true }, mail: false } }), (r) => r.status === 400);
   const made = await expect("a personal code made by today's code still signs in", () => web("POST", "/_p99/app/session", { token: "", headers: { cookie: "" }, body: { code: codeOf(1).toUpperCase() } }), (r) => r.status === 200);
   const cookie = made?.json?.token ?? null;
+  const join = (n, headers) =>
+    new Promise((resolve, reject) => {
+      const bytes = Buffer.from(JSON.stringify({ code: codeOf(n) }));
+      const sent = { host: `${APP_HOST}:${port}`, "x-p99-app": "1", "x-p99-version": "5.0.0", "content-type": "application/json", "content-length": bytes.length, ...headers };
+      const req = request({ host: "127.0.0.1", port, path: "/_p99/app/session", method: "POST", headers: sent }, (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => {
+          const text = Buffer.concat(chunks).toString("utf8");
+          let json = null;
+          try {
+            json = JSON.parse(text);
+          } catch {}
+          resolve({ status: res.statusCode, json, text });
+        });
+      });
+      req.on("error", reject);
+      req.end(bytes);
+    });
+  const refused = (r) => r.status === 403 && r.json?.error === "desktop_first" && r.json?.message === DESKTOP_FIRST;
+  await expect("a newcomer's first join from the Android app is refused with the desktop sentence", () => join(7, { "x-p99-client": "android" }), refused);
+  await expect("a newcomer's first join from the iPhone app is refused the same way", () => join(7, { "x-p99-client": "ios" }), refused);
+  await expect("a newcomer's first join from a browser is refused, whatever client it claims", () => join(7, { "x-p99-client": "desktop", "sec-fetch-mode": "cors", origin: `http://${APP_HOST}:${port}` }), refused);
+  await expect("a newcomer's first join from the desktop app or the CLI opens a session", () => join(8, { "x-p99-client": "desktop" }), (r) => r.status === 200 && r.json?.email === NEWCOMERS[1][1]);
+  await expect("a client that names no kind, as before 1.7, counts as a desktop", () => join(7, {}), (r) => r.status === 200);
+  await expect("once set up on the desktop, the person joins from the phone", () => join(8, { "x-p99-client": "android" }), (r) => r.status === 200);
+  await expect("a person who was a member before the rule joins from the phone", () => join(2, { "x-p99-client": "ios" }), (r) => r.status === 200);
   await expect("the session it gives opens the board", () => web("GET", "/_p99/api/board?done=5", { token: cookie ?? "missing" }), (r) => r.status === 200 && Array.isArray(r.json?.cards));
   await expect("a CLI key signs every agent command as before", () => signed("GET", "/_p99/v1/cards?limit=1"), (r) => r.status === 200 && Array.isArray(r.json?.cards));
   for (const method of ["GET", "PUT", "DELETE", "PATCH"]) {

@@ -647,14 +647,6 @@ form.p99-pick .p99-empty { margin: 0; font-size: var(--p99-text-sm); }
 .p99-event .p99-disc { display: inline-grid; flex: none; }
 .p99-reply { margin: 0 0 0 auto; padding: 0 var(--p99-space-xs); min-height: 26px; border: 0; border-radius: var(--p99-radius-full); background: none; color: var(--p99-muted); font: var(--p99-weight-semi) var(--p99-text-xs)/1 var(--p99-font-text); cursor: pointer; transition: color var(--p99-motion-base) var(--p99-ease-in-out), background var(--p99-motion-base) var(--p99-ease-in-out); }
 @media (hover: hover) { .p99-reply:hover { color: var(--p99-blue); background: color-mix(in srgb, var(--p99-blue) 9%, transparent); } }
-.p99-comment-more { margin: 0; padding: 0 var(--p99-space-xs); min-width: 26px; min-height: 26px; border: 0; border-radius: var(--p99-radius-full); background: none; color: var(--p99-muted); font: var(--p99-weight-bold) var(--p99-text-sm)/1 var(--p99-font-text); cursor: pointer; }
-@media (hover: hover) { .p99-comment-more:hover { color: var(--p99-ink); background: color-mix(in srgb, var(--p99-ink) 7%, transparent); } }
-.p99-who { cursor: pointer; }
-.p99-meta .p99-disc { cursor: pointer; }
-.p99-blocked-line { display: flex; align-items: center; gap: var(--p99-space-xs); margin: 0; color: var(--p99-muted); font-size: var(--p99-text-xs); }
-.p99-blocked-show { padding: 0; border: 0; background: none; color: var(--p99-blue); font: inherit; font-weight: var(--p99-weight-semi); cursor: pointer; }
-.p99-report { margin: var(--p99-space-sm) 0 0; }
-.p99-report-open { min-height: 30px; padding: 0 var(--p99-space-sm); border: 1px solid var(--p99-rule); border-radius: var(--p99-radius-full); background: none; color: var(--p99-ink); font: var(--p99-weight-semi) var(--p99-text-xs)/1 var(--p99-font-text); cursor: pointer; }
 .p99-quote { display: block; margin: 0; padding: 1px 0 1px var(--p99-space-sm); overflow: hidden; border-left: 3px solid color-mix(in srgb, var(--p99-blue) 55%, transparent); color: var(--p99-muted); font-size: var(--p99-text-xs); line-height: 1.5; white-space: nowrap; text-overflow: ellipsis; text-decoration: none; }
 .p99-quote b { font-weight: var(--p99-weight-semi); color: var(--p99-ink); }
 .p99-quote-i { display: inline-grid; margin-right: 4px; vertical-align: -2px; color: var(--p99-blue); }

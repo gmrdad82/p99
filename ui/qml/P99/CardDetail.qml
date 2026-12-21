@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import P99
-import "Moderation.js" as Mod
 
 Rectangle {
     id: detail
@@ -22,30 +21,6 @@ Rectangle {
     }
 
     color: Theme.panel
-
-    property var shown: ({})
-
-    Connections {
-        target: Backend
-        function onOpenKeyChanged() { detail.shown = {} }
-    }
-
-    function show(id) {
-        const next = Object.assign({}, shown)
-        next[id] = true
-        shown = next
-    }
-
-    function about(username, name, extra) {
-        const p = Backend.person(username, card ? card.space : "")
-        return Object.assign({ space: card ? card.space : "", key: card ? card.key : "", username: username, name: p ? p.name : name || username }, extra || {})
-    }
-
-    function askPerson(username, name, blocked) {
-        if (!card || !username || username === Backend.myUsername(card.space))
-            return
-        Nav.ask("person", about(username, name, { blocked: !!blocked }))
-    }
 
     function send() {
         const text = Nav.replyText.trim()
@@ -171,7 +146,7 @@ Rectangle {
             }
             Btn {
                 id: more
-                visible: detail.card !== null
+                visible: detail.writable
                 look: "ghost"
                 glyph: "more"
                 text: ""
@@ -267,18 +242,7 @@ Rectangle {
                 width: parent.width
                 spacing: 6
                 Words { text: "Filed by"; size: Theme.small + 1; tone: "faint"; height: 22 }
-                Who {
-                    person: detail.card ? detail.card.reporter : ""
-                    space: detail.card ? detail.card.space : ""
-                    fallback: detail.card ? detail.card.reporterName : ""
-                    agent: detail.card ? detail.card.reporterAgent : false
-                    size: 22
-                    textSize: Theme.small + 1
-                    tone: "soft"
-                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: detail.askPerson(detail.card.reporter, detail.card.reporterName, false) }
-                    Tag { name: "detail:filer" }
-                }
+                Who { person: detail.card ? detail.card.reporter : ""; space: detail.card ? detail.card.space : ""; fallback: detail.card ? detail.card.reporterName : ""; agent: detail.card ? detail.card.reporterAgent : false; size: 22; textSize: Theme.small + 1; tone: "soft" }
                 Words { text: detail.card ? "· " + Backend.shortDay(detail.card.created) : ""; size: Theme.small + 1; tone: "faint"; height: 22 }
                 Words { visible: detail.card !== null && detail.card.page.length > 0; text: detail.card ? "· " + detail.card.page : ""; size: Theme.small + 1; tone: "faint"; height: 22; width: Math.min(implicitWidth, content.width); elide: Text.ElideMiddle }
                 Handling {
@@ -556,31 +520,12 @@ Rectangle {
                     Item {
                         id: note
                         visible: entry.model.type === "comment"
-                        readonly property bool hidden: entry.model.blocked === true && !detail.shown[entry.model.id]
                         x: entry.indent
                         width: parent.width - entry.indent
-                        height: entry.model.type !== "comment" ? 0 : hidden ? 34 : Math.max(40, words.y + words.height + reacts.height + 8)
-
-                        Row {
-                            visible: note.hidden
-                            x: 8
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 8
-                            Icon { name: "block"; size: 15; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
-                            Words { text: Mod.BLOCKED_LINE; size: Theme.small + 1; tone: "faint"; anchors.verticalCenter: parent.verticalCenter; Tag { name: note.hidden ? "comment:blocked:" + entry.model.id : "" } }
-                            Words {
-                                text: "Show"
-                                size: Theme.small + 1
-                                tone: "accent"
-                                anchors.verticalCenter: parent.verticalCenter
-                                HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                TapHandler { margin: 8; onTapped: detail.show(entry.model.id) }
-                                Tag { name: note.hidden ? "comment:show:" + entry.model.id : "" }
-                            }
-                        }
+                        height: entry.model.type === "comment" ? Math.max(40, words.y + words.height + reacts.height + 8) : 0
 
                         Rectangle {
-                            visible: entry.model.internal && !note.hidden
+                            visible: entry.model.internal
                             x: -8
                             y: -6
                             width: parent.width + 16
@@ -589,36 +534,18 @@ Rectangle {
                             color: Theme.tint(Theme.warn, Theme.dark ? 0.1 : 0.07)
                         }
 
-                        Avatar {
-                            visible: !note.hidden
-                            who: entry.model.who
-                            url: entry.model.avatar
-                            name: entry.model.name
-                            size: entry.model.depth > 0 ? 30 : 38
-                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                            TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: detail.askPerson(entry.model.who, entry.model.name, entry.model.blocked) }
-                            Tag { name: "comment:avatar:" + entry.model.id }
-                        }
+                        Avatar { who: entry.model.who; url: entry.model.avatar; name: entry.model.name; size: entry.model.depth > 0 ? 30 : 38 }
                         Row {
-                            visible: !note.hidden
                             x: entry.model.depth > 0 ? 40 : 50
                             spacing: 6
                             height: 22
-                            Words {
-                                text: entry.model.who.length ? entry.model.who : entry.model.name
-                                strong: true
-                                anchors.verticalCenter: parent.verticalCenter
-                                HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: detail.askPerson(entry.model.who, entry.model.name, entry.model.blocked) }
-                                Tag { name: "comment:name:" + entry.model.id }
-                            }
+                            Words { text: entry.model.who.length ? entry.model.who : entry.model.name; strong: true; anchors.verticalCenter: parent.verticalCenter }
                             Spark { visible: entry.model.agent; size: 14; anchors.verticalCenter: parent.verticalCenter }
                             Words { text: "· " + Backend.ago(entry.model.at); size: Theme.small; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
                             Pill { visible: entry.model.internal; text: "Internal"; tone: "warn"; anchors.verticalCenter: parent.verticalCenter }
                         }
                         MdView {
                             id: words
-                            visible: !note.hidden
                             x: entry.model.depth > 0 ? 40 : 50
                             y: 24
                             width: parent.width - x
@@ -627,7 +554,6 @@ Rectangle {
                         }
                         Flow {
                             id: reacts
-                            visible: !note.hidden
                             x: words.x
                             y: words.y + words.height + 8
                             width: parent.width - x
@@ -676,20 +602,6 @@ Rectangle {
                                 }
                                 TapHandler { onTapped: { Nav.replyTo = entry.model.id; box.forceActiveFocus() } }
                                 Tag { name: "reply:" + entry.model.id }
-                            }
-                            Rectangle {
-                                id: dots
-                                objectName: "pill"
-                                width: 36
-                                height: 28
-                                radius: Theme.pill(height)
-                                color: dotsHover.hovered ? Theme.raised : "transparent"
-                                Accessible.role: Accessible.Button
-                                Accessible.name: Mod.COMMENT_ACTIONS
-                                Icon { anchors.centerIn: parent; name: "more"; size: 16; colour: Theme.faint; bg: dots.color.a > 0 ? dots.color : Theme.panel }
-                                HoverHandler { id: dotsHover; cursorShape: Qt.PointingHandCursor }
-                                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: Nav.ask("comment", detail.about(entry.model.who, entry.model.name, { comment: entry.model.id, blocked: entry.model.blocked }), dots) }
-                                Tag { name: "comment:more:" + entry.model.id }
                             }
                         }
                     }

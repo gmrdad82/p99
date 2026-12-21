@@ -1,6 +1,6 @@
 import { prefsAsked, prefsOf } from "./prefs.js";
 import { derived, encoder, hex, randomToken, same, sha256Hex as sha } from "./bytes.js";
-import { Failure, emailOf, fail, ipOf, json, storeBody } from "./kit.js";
+import { Failure, companionOf, desktopFirst, emailOf, fail, ipOf, json, storeBody } from "./kit.js";
 
 const CODE_MS = 10 * 60 * 1000;
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -123,6 +123,8 @@ async function check(request, env, nowMs, memberOf) {
     await env.DB.prepare("DELETE FROM door_codes WHERE email = ?1 AND tries >= ?2").bind(email, LIMITS.wrong).run();
     fail(401, WRONG);
   }
+  const companion = companionOf(request);
+  if (companion && !(await env.DB.prepare("SELECT 1 AS held FROM set_up WHERE email = ?1").bind(email).first())) desktopFirst();
   const taken = await env.DB.prepare("DELETE FROM door_codes WHERE email = ?1 AND hash = ?2 RETURNING email").bind(email, row.hash).first();
   if (!taken) fail(401, WRONG);
   const token = randomToken();
@@ -131,6 +133,7 @@ async function check(request, env, nowMs, memberOf) {
     env.DB.prepare("DELETE FROM door_sessions WHERE expires_at <= ?1").bind(now),
     env.DB.prepare("INSERT INTO door_sessions (token_hash, email, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)").bind(await sha(`door:${token}`), email, now, expires),
     env.DB.prepare("DELETE FROM forgotten WHERE hash = ?1").bind(await forgotHash(env, email)),
+    ...(companion ? [] : [env.DB.prepare("INSERT INTO set_up (email, at) VALUES (?1, ?2) ON CONFLICT (email) DO NOTHING").bind(email, now)]),
   ]);
   return json(200, { token, email, expires_at: expires, spaces: await spacesOf(env, email, memberOf) });
 }
@@ -199,10 +202,6 @@ const ROUTES = {
     const { email } = await signedIn(request, env, nowMs);
     return json(200, await own.drop(env, email, new Date(nowMs).toISOString(), ctx));
   },
-  "DELETE /id/api/profile": async (request, env, ctx, nowMs, memberOf, keepPrefs, own) => {
-    const { email } = await signedIn(request, env, nowMs);
-    return json(200, await own.forget(env, email, new Date(nowMs).toISOString(), ctx));
-  },
   "POST /id/api/signout": async (request, env, ctx, nowMs) => {
     const { hash } = await signedIn(request, env, nowMs);
     await env.DB.prepare("DELETE FROM door_sessions WHERE token_hash = ?1").bind(hash).run();
@@ -217,7 +216,7 @@ export async function doorId(request, env, ctx, nowMs, memberOf, keepPrefs, own,
     if (!route) fail(404, "no such route");
     return await route(request, env, ctx, nowMs, memberOf, keepPrefs, own, codeIn);
   } catch (error) {
-    if (error instanceof Failure || (error && Number.isInteger(error.status) && error.status < 500)) return json(error.status, { error: error.message });
+    if (error instanceof Failure || (error && Number.isInteger(error.status) && error.status < 500)) return json(error.status, error.code ? { error: error.message, code: error.code } : { error: error.message });
     console.error(error && error.stack ? error.stack : String(error));
     return json(500, { error: "internal error" });
   }

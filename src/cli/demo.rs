@@ -1,9 +1,6 @@
 use serde_json::{Value, json};
 
-use p99::api::{
-    BlockView, BoardQuery, CardEdit, CardRef, CardSummary, Core, MoveTo, NewCard, NewComment,
-    NewReport,
-};
+use p99::api::{BoardQuery, CardEdit, CardRef, CardSummary, Core, MoveTo, NewCard, NewComment};
 use p99::demo::Card;
 
 use crate::cli::{Command, Global, PeopleArgs, ProjectsAction, ProjectsArgs, SpacesArgs, named};
@@ -781,102 +778,8 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
             println!("folded {} into {into} ({SAVED})", merged.merged.join(", "));
             Ok(())
         }
-        Command::Report(a) => {
-            let card = CardRef {
-                key: demo.real(&space, &a.key)?,
-                space: space.clone(),
-            };
-            let report = NewReport {
-                comment: a.comment,
-                reason: a.reason.clone(),
-                note: a.note.clone(),
-            };
-            let done = core.report(&card, &report).map_err(err)?;
-            if global.json {
-                return print_json(
-                    &json!({"sample": true, "space": space, "report": done.report, "said": done.said}),
-                );
-            }
-            println!("{} ({SAVED})", done.said);
-            Ok(())
-        }
-        Command::Reports(a) => {
-            if let Some(super::moderation::ReportsAction::Dismiss(d)) = &a.action {
-                let report = core.dismiss_report(&space, d.id).map_err(err)?;
-                if global.json {
-                    return print_json(&json!({"sample": true, "space": space, "report": report}));
-                }
-                println!("Dismissed report {} on {} ({SAVED})", report.id, report.key);
-                return Ok(());
-            }
-            let reports = core.reports(&space, a.all).map_err(err)?;
-            if global.json {
-                return print_json(&json!({"sample": true, "space": space, "reports": reports}));
-            }
-            for r in &reports {
-                println!("{}  {}  {}  {}", r.id, r.state, r.reason, r.key);
-            }
-            Ok(())
-        }
-        Command::Delete(a) if a.comment.is_some() => {
-            let card = CardRef {
-                key: demo.real(&space, &a.key)?,
-                space: space.clone(),
-            };
-            let done = core
-                .delete_comment(&card, a.comment.unwrap_or_default())
-                .map_err(err)?;
-            if global.json {
-                return print_json(
-                    &json!({"sample": true, "key": done.key, "comment": done.comment, "files": done.files, "reports": done.reports}),
-                );
-            }
-            println!("{}: comment {} deleted ({SAVED})", done.key, done.comment);
-            Ok(())
-        }
-        Command::Block(a) => blocking(core.block(&a.username).map_err(err)?, global, "Blocked"),
-        Command::Unblock(a) => {
-            blocking(core.unblock(&a.username).map_err(err)?, global, "Unblocked")
-        }
-        Command::Blocked => {
-            let rows: Vec<Value> = core
-                .blocked()
-                .map_err(err)?
-                .into_iter()
-                .map(|b| json!({"username": b.username, "name": b.name, "spaces": b.spaces, "at": b.at}))
-                .collect();
-            if global.json {
-                return print_json(&json!({"sample": true, "blocked": rows}));
-            }
-            if rows.is_empty() {
-                println!("You haven't blocked anyone.");
-            }
-            for row in &rows {
-                println!(
-                    "{}  {}",
-                    row["username"].as_str().unwrap_or_default(),
-                    row["name"].as_str().unwrap_or_default()
-                );
-            }
-            Ok(())
-        }
         other => Err(refusal(&other)),
     }
-}
-
-fn blocking(view: BlockView, global: &Global, did: &str) -> Result<(), String> {
-    if global.json {
-        return print_json(
-            &json!({"sample": true, "username": view.username, "name": view.name, "spaces": view.spaces, "at": view.at}),
-        );
-    }
-    println!(
-        "{did} {} (@{}) in {} ({SAVED})",
-        view.name,
-        view.username,
-        view.spaces.join(", ")
-    );
-    Ok(())
 }
 
 fn spaces(demo: &Demo, global: &Global) -> Result<(), String> {

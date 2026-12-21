@@ -238,9 +238,9 @@ p99-root.app-board { display: flex; flex: 1; flex-direction: column; min-height:
   .app-id .p99-face-ctl { justify-self: center; }
   .app-mail { text-align: center; }
 }
-.app-blocked .faint { margin: 0; opacity: .72; }
-.app-blocked ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.app-blocked li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.app-blocked li .acts { margin-left: auto; }
-.app-blocked button, .app-reports { min-height: 32px; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: 600 14px/1 var(--p99-font-text); cursor: pointer; }
-.app-reports-row { margin: 12px 0 0; }
+.app-desktop-first { margin: 0 0 16px; padding: 14px 16px; border-radius: 12px; background: color-mix(in srgb, var(--p99-accent-solid) 10%, transparent); }
+.app-desktop-say { margin: 0 0 8px; font-weight: 600; font-size: 15.5px; line-height: 1.4; }
+.app-desktop-get { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; }
+.app-desktop-get li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.app-desktop-get span { min-width: 4.5em; opacity: 0.7; }
+.app-desktop-get a { color: inherit; font-weight: 600; overflow-wrap: anywhere; }

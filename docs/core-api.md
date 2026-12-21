@@ -69,7 +69,6 @@ impl Core {
 - `agent_activity` is `p99 reader log` for the app: what the person's reader handled on this machine since `30m`, `12h`, `7d` or a date, oldest first. An `AgentEntry` has `at`, `what` (`ping`, `asked`, `answer`, `did`), `space`, `key`, `text`, and for a ping its `reason` and `by`.
 - A `CardSummary` carries `handling: Option<Handling>` when the person's reader is on the card: `Handling { state: "working" | "waiting", on: Option<String>, at: String }`, shown "working on it" (for 30 minutes from `at`, or until the reader's next comment or move) or "waiting on @<on>" (until he answers, comments or dismisses). Core drops a working state older than 30 minutes, so a `Some` is always one to show.
 - `search` matches words in titles, bodies and comments across every space, from the local copy's full-text index, newest first, at most 200.
-- `board`, `waiting` and `search` leave out the cards filed by a person the reader blocked in that space (`blocks.json`, below), and `card` marks that person's comments `blocked: true`.
 - `spaces` lists the spaces in the person's own order when `sort_spaces` is `manual` (`space_order`, by each space's own slug; `set_sorts` writes it so, and `p99 profile --space-order` reads and writes the same list), else by slug. The switcher, the sidebar's groups and All spaces all list them in this order.
 - `attachment` gives the file's path in the local copy when it is there, else `None` and asks for it: `Event::AttachmentReady` follows.
 
@@ -174,7 +173,6 @@ pub struct CommentView {
     pub created_at: String,
     pub reactions: Vec<ReactionView>,
     pub attachments: Vec<i64>,
-    pub blocked: bool,         // its author is a person the reader blocked in this space: shown folded, "Comment from a person you blocked"
 }
 
 pub struct ReactionView {
@@ -293,35 +291,6 @@ pub struct CardEdit {          // None: unchanged
 
 `answer_ask` is the go and no buttons on a waiting `ask`: it is sent at once, not queued (offline it answers `Offline`), and the reader hears it as a ping of reason `owner-answer`. `mark` is `"check"`, `"cross"` or `None` (clear). `due` is `YYYY-MM-DD` or `None` (clear). `assign(None)` unassigns.
 
-## Flagging, deleting a comment and blocking
-
-Each line below is part of `p99_core::api` (`impl Core` for the methods):
-
-- `pub const REPORT_REASONS: [&str; 3] = ["spam", "abuse", "other"];`
-- `pub fn report(&self, card: &CardRef, report: &NewReport) -> Result<Reported, CoreError>;`
-- `pub fn reports(&self, space: &str, all: bool) -> Result<Vec<ReportView>, CoreError>;` (Owners)
-- `pub fn dismiss_report(&self, space: &str, id: i64) -> Result<ReportView, CoreError>;` (Owners)
-- `pub fn delete_comment(&self, card: &CardRef, comment: i64) -> Result<DeletedComment, CoreError>;` (Owners)
-- `pub fn block(&self, username: &str) -> Result<BlockView, CoreError>;`
-- `pub fn unblock(&self, username: &str) -> Result<BlockView, CoreError>;`
-- `pub fn blocked(&self) -> Result<Vec<BlockView>, CoreError>;`
-- `pub fn delete_profile(&self) -> Result<DeletedProfile, CoreError>;`
-- `pub struct NewReport { pub comment: Option<i64>, pub reason: String, pub note: Option<String> }`
-- `pub struct ReportPerson { pub username: Option<String>, pub name: String }`
-- `pub struct ReportView { pub id: i64, pub space: String, pub key: String, pub title: String, pub comment: Option<i64>, pub excerpt: Option<String>, pub author: Option<ReportPerson>, pub reason: String, pub note: String, pub at: String, pub state: String, pub by: Option<ReportPerson> }`: `comment` is `None` for the card itself, `excerpt` the comment's first 140 characters, `author` who wrote the comment or filed the card, `state` one of `open`, `dismissed`, `removed`, and `by` who flagged it, which only Owners and that person themself ever see.
-- `pub struct Reported { pub report: ReportView, pub said: String }`: `said` is the thanks to show.
-- `pub struct DeletedComment { pub key: String, pub comment: i64, pub files: u64, pub reports: u64 }`
-- `pub struct BlockView { pub username: String, pub name: String, pub avatar: Option<PathBuf>, pub spaces: Vec<String>, pub at: String }`
-- `pub struct DeletedProfile { pub email: String, pub left: Vec<String>, pub kept: Vec<String>, pub sample: bool }`
-
-These are the app's `Report…`, `Reports`, Delete comment, Block and Delete my profile, and the same code as `p99 report`, `p99 reports`, `p99 delete --comment`, `p99 block`, `p99 unblock` and `p99 blocked`. Each reaches the network on the calling thread (the bridge runs them off the UI thread) and is never queued; offline it answers `Offline` with one sentence (`Reporting needs a connection. Try again when you're online.`, `Blocking needs a connection…`, `Deleting a comment needs a connection…`, `Deleting your profile needs a connection…`). A reason outside `REPORT_REASONS`, a note over 500 characters, a blank username or the person's own are `Invalid` before any network.
-
-- `report` sends `POST /v1/cards/<KEY>/report`; anyone who can see the card may flag it, and the same person flagging the same open target again gets the same one back. The space tells its Owners; the person flagged is never told.
-- `reports` and `dismiss_report` are the Owners' list (open ones newest first; `all` adds the 50 most recent closed ones) and its Dismiss. `delete_comment` deletes one comment for everyone with its reactions and files; replies to it stay, and its open flags close as `removed`. Then `CardChanged` and `BoardChanged`.
-- `block` and `unblock` act on every space of the config whose people list holds that username (a space with no kept people list is asked), and `spaces` names where it took; none is `Invalid` "No one called <username> is in your spaces.", and the person's own username is `Invalid` "You can't block yourself.". Blocks are kept in each space, so every device of the person sees them, and cached in the data folder as `blocks.json`; then `BoardChanged` and `WaitingChanged` for each space. `blocked` asks every space (`GET /v1/blocks`) and rewrites the cache; a space it can't reach keeps its cached list. The reader pinger and `Event::Notice` skip pings caused by a blocked person; the space itself keeps their mentions and replies off the person's waiting list and out of their mail and push.
-- `delete_profile` needs the shared sign-in, else `Refused` "You're not signed in by e-mail, so there is no shared profile to delete on this device. Sign in with your e-mail first.". It calls `p99_core::door::delete_profile_at`, as `p99 profile delete --yes` does, then does what `sign_out` does (this device's push token leaves every space, the shared sign-in is forgotten), and leaves every space joined with a session: it goes from the config, its session secret is forgotten in the keychain, and its local copy (rows, kept files, answers and its `blocks.json` entry) and `profile.json` are removed. A space the config holds an owner key for stays, named in `kept`. Then `SpacesChanged`.
-- On the sample data all of them work in memory (Mira is an Owner of every sample space, and one flag waits in Juniper Goods); `delete_profile` deletes nothing and answers `sample: true`.
-
 ## Events
 
 ```rust
@@ -386,7 +355,7 @@ pub struct DoorSpace {
 }
 ```
 
-These call the network on the calling thread (a few hundred milliseconds): the bridge runs them off the UI thread. They are the same code as `p99 signin` and `p99 join` and write the same config; joining starts the new space's sync and sends `BoardChanged`. A personal code that also needs an authenticator answers `CoreError { kind: NeedsTotp, .. }`.
+These call the network on the calling thread (a few hundred milliseconds): the bridge runs them off the UI thread. They are the same code as `p99 signin` and `p99 join` and write the same config; joining starts the new space's sync and sends `BoardChanged`. A personal code that also needs an authenticator answers `CoreError { kind: NeedsTotp, .. }`. On a phone or tablet, a newcomer's first sign-in or join answers `CoreError { kind: DesktopFirst, .. }` with "Set up P99 on your computer first, then sign in here." ([companions.md](companions.md)); every call says which client it is in `X-P99-Client`, from `platform::CLIENT`.
 
 `set_push_token` takes the device token the system hands the app (hex), with `sandbox` or `production` and a name such as "iPhone"; on Android it takes the registration token Firebase hands the app, with the environment `fcm`, and registers it as platform `android`, environment `production`; it keeps it in the data folder and registers it with every space in the config, answering one `PushRegistered { space, error }` each (a failure there is retried at the next call; the app calls it at every launch). A later join registers it with the new space, and `sign_out` removes it from every space and forgets it (`docs/push.md`).
 
@@ -449,6 +418,7 @@ pub enum ErrorKind {
     Offline,        // a call that needs the network could not reach it
     Paused,         // Cloudflare refused the space for its daily limit; the message is reach::PAUSE
     NeedsTotp,
+    DesktopFirst,   // a phone or tablet tried a first sign-in or join; the message is door::DESKTOP_FIRST
     Config,         // the config could not be read or written
     Store,          // the local copy could not be read or written
 }
@@ -471,7 +441,7 @@ The app and `p99` read and write the same files, in the places below, so either 
 | What | Linux and macOS | Windows |
 |---|---|---|
 | Config: spaces, sign-in (`[door]`), per-space sessions and keys, `[window]` settings | `$XDG_CONFIG_HOME/p99/config.toml`, else `~/.config/p99/config.toml` (macOS too: not `~/Library`) | `%APPDATA%\p99\config.toml` |
-| Local copy: `p99.db` (SQLite: boards, cards, threads, people, projects, search, the outbox queue, renamed keys, kept files' index), `<space>.lock`, `db.lock`, `queue.lock`, `files/<space>/<id>`, `outbox/<uid>` (files waiting to attach), `answers/`, `profile.json` (the person's profile as last read, shown offline), `blocks.json` (the people the person blocked, by space, as each space last said), the sync process's door | `$XDG_DATA_HOME/p99/`, else `~/.local/share/p99/` | `%LOCALAPPDATA%\p99\` |
+| Local copy: `p99.db` (SQLite: boards, cards, threads, people, projects, search, the outbox queue, renamed keys, kept files' index), `<space>.lock`, `db.lock`, `queue.lock`, `files/<space>/<id>`, `outbox/<uid>` (files waiting to attach), `answers/`, `profile.json` (the person's profile as last read, shown offline), the sync process's door | `$XDG_DATA_HOME/p99/`, else `~/.local/share/p99/` | `%LOCALAPPDATA%\p99\` |
 | Profile pictures (a WebP kept as a PNG, since the app's image reader has no WebP), and PNG copies of WebP attachments under `shown/` | `$XDG_CACHE_HOME/p99/faces/`, else `~/.cache/p99/faces/` | `%LOCALAPPDATA%\p99\faces\` |
 | Reader mailbox (claims, pings, ledgers) | `$XDG_STATE_HOME/p99/mailbox/`, else `~/.local/state/p99/mailbox/` | `%LOCALAPPDATA%\p99\mailbox\` |
 

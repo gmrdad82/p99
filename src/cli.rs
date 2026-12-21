@@ -4,7 +4,6 @@ pub(crate) mod codes;
 mod delete;
 pub(crate) mod demo;
 mod merge;
-mod moderation;
 pub(crate) mod offline;
 mod react;
 mod waiting;
@@ -165,27 +164,9 @@ pub enum Command {
     )]
     Merge(merge::MergeArgs),
     #[command(
-        about = "delete a card for good, with its comments, notes, events and files; asks for the key typed back; --comment deletes one comment instead"
+        about = "delete a card for good, with its comments, notes, events and files; asks for the key typed back"
     )]
     Delete(delete::DeleteArgs),
-    #[command(
-        about = "flag a card or one of its comments to the space's Owners as spam, abuse or other; only they see who flagged it"
-    )]
-    Report(moderation::ReportArgs),
-    #[command(
-        about = "list the cards and comments people flagged in the space, open ones newest first, or dismiss one; Owners only",
-        subcommand_required = false,
-        arg_required_else_help = false
-    )]
-    Reports(moderation::ReportsArgs),
-    #[command(
-        about = "block a person in every space of yours that holds them: their cards and comments hide from you and their mentions and replies stop notifying you; they aren't told"
-    )]
-    Block(moderation::BlockArgs),
-    #[command(about = "unblock a person you blocked, in every space of yours that holds them")]
-    Unblock(moderation::BlockArgs),
-    #[command(about = "list the people you blocked, with the spaces each is blocked in")]
-    Blocked,
     #[command(
         about = "list the space's daily backups, the last 7 kept; Owners of the whole space only"
     )]
@@ -647,11 +628,6 @@ fn only_online(command: &Command) -> Option<&'static str> {
         Command::Import(_) => "p99 import",
         Command::Merge(_) => "p99 merge",
         Command::Delete(_) => "p99 delete",
-        Command::Report(_) => "p99 report",
-        Command::Reports(_) => "p99 reports",
-        Command::Block(_) => "p99 block",
-        Command::Unblock(_) => "p99 unblock",
-        Command::Blocked => "p99 blocked",
         Command::React(_) => "p99 react",
         Command::Dismiss(_) => "p99 dismiss",
         Command::Pin(_) => "p99 pin",
@@ -727,11 +703,6 @@ fn run_one(command: Command, global: &Global) -> Result<(), String> {
         Command::Labels(a) => crate::boards::run_labels(&config, global, &a),
         Command::Merge(a) => merge::merge(&config, global, &a),
         Command::Delete(a) => delete::delete(&config, global, &a),
-        Command::Report(a) => moderation::report(&config, global, &a),
-        Command::Reports(a) => moderation::reports(&config, global, &a),
-        Command::Block(a) => moderation::block(&config, global, &a, true),
-        Command::Unblock(a) => moderation::block(&config, global, &a, false),
-        Command::Blocked => moderation::blocked(&config, global),
         Command::Backups(a) => backups::backups(&config, global, &a),
         Command::Restore(a) => backups::restore(&config, global, &a),
     }

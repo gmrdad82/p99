@@ -56,51 +56,9 @@ pub struct ProfileArgs {
         help = "your own order of spaces, by slug and comma-separated, such as main,shop"
     )]
     pub space_order: Option<Vec<String>>,
-    #[command(subcommand)]
-    pub action: Option<ProfileAction>,
-}
-
-#[derive(clap::Subcommand)]
-pub enum ProfileAction {
-    #[command(
-        about = "delete your profile from the shared sign-in: name, username, picture, preferences and seats, and sign out there everywhere; your cards and comments stay in each space"
-    )]
-    Delete(DeleteArgs),
-}
-
-#[derive(clap::Args)]
-pub struct DeleteArgs {
-    #[arg(long, help = "confirm: the profile can't be brought back")]
-    pub yes: bool,
-}
-
-fn delete(args: &DeleteArgs, global: &Global) -> Result<(), String> {
-    let mut config = Config::load()?;
-    let Some(token) = p99::door::token_of(&config) else {
-        return Err("sign in first: p99 signin <your e-mail>".into());
-    };
-    if !args.yes {
-        return Err(format!(
-            "deleting the profile of {} can't be undone; run p99 profile delete --yes",
-            config.door.email
-        ));
-    }
-    let email = p99::door::delete_profile_at(&p99::door::id_of(&config)?, &token)?;
-    p99::door::forget(&mut config);
-    config.save()?;
-    if global.json {
-        return crate::cli::print_json(&json!({ "email": email, "deleted": true }));
-    }
-    out!(
-        "Deleted the profile of {email} and signed out of the shared sign-in; your cards and comments stay in each space"
-    );
-    Ok(())
 }
 
 pub fn run(args: &ProfileArgs, global: &Global) -> Result<(), String> {
-    if let Some(ProfileAction::Delete(delete_args)) = &args.action {
-        return delete(delete_args, global);
-    }
     let config = Config::load()?;
     let named = match &global.account {
         Some(name) => Some(crate::cli::account_of(&config, global).map(|_| name.as_str())?),
@@ -446,8 +404,7 @@ pub fn deploy_step(space: &str, account: &Account) -> Result<Vec<String>, String
 
 impl ProfileArgs {
     pub fn unchanged(&self) -> bool {
-        self.action.is_none()
-            && self.name.is_none()
+        self.name.is_none()
             && self.username.is_none()
             && self.picture.is_none()
             && !self.no_picture

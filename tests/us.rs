@@ -50,8 +50,6 @@ mod mark;
 mod mention;
 #[path = "us/migrate.rs"]
 mod migrate;
-#[path = "us/moderation.rs"]
-mod moderation;
 #[path = "us/page.rs"]
 mod page;
 #[path = "us/parity.rs"]

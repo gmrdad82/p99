@@ -1390,16 +1390,6 @@ impl Local {
         Ok(true)
     }
 
-    pub fn forget_profile(&self) -> Result<(), String> {
-        let file = self.dir.join("profile.json");
-        match fs::remove_file(&file) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                Err(format!("{}: {e}", file.display()))
-            }
-            _ => Ok(()),
-        }
-    }
-
     pub fn kept_profile(&self) -> Option<Value> {
         read::<Value>(&self.dir.join("profile.json"))
             .ok()
@@ -1511,7 +1501,7 @@ impl Local {
         self.dir.join("queue.json")
     }
 
-    pub(crate) fn lock(&self, name: &str) -> Result<crate::filelock::Held, String> {
+    fn lock(&self, name: &str) -> Result<crate::filelock::Held, String> {
         private_dir(&self.dir)?;
         let path = self.dir.join(name);
         let file = private_file(OpenOptions::new().write(true).create(true).truncate(false))

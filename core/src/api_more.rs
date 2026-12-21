@@ -355,7 +355,7 @@ impl Core {
         }
     }
 
-    pub(super) fn number_of(&self, space: &str, raw: &str) -> Result<String, CoreError> {
+    fn number_of(&self, space: &str, raw: &str) -> Result<String, CoreError> {
         let raw = raw.trim();
         let real = if raw.starts_with('~') {
             self.local
@@ -370,7 +370,7 @@ impl Core {
             .ok_or_else(|| invalid(format!("{raw} is not a card key; try BUG-12 or 12")))
     }
 
-    pub(super) fn changed(&self, space: &str) {
+    fn changed(&self, space: &str) {
         (self.listener)(Event::BoardChanged {
             space: space.to_owned(),
         });
@@ -1259,6 +1259,43 @@ mod tests {
             "created_at": "2026-12-01T00:00:00Z", "changed_at": "2026-12-01T00:00:00Z", "changed_by": null,
             "comments": 1, "reason": "mention"}]}))
         .unwrap()
+    }
+
+    #[test]
+    fn a_companion_refusal_is_its_own_kind_and_every_call_says_which_client_asks() {
+        let space = Stub::new(|req| {
+            if req.header("x-p99-client") == Some(crate::platform::CLIENT) {
+                Reply::json(
+                    403,
+                    json!({"error": "desktop_first", "message": crate::door::DESKTOP_FIRST, "said": crate::door::DESKTOP_FIRST}),
+                )
+            } else {
+                Reply::problem(400, "no client named")
+            }
+        });
+        let h = two(
+            "https://p99.example.com",
+            "https://p99.lab.example.com",
+            None,
+            false,
+        );
+        let err = h
+            .core
+            .join_at(&space.base, "newcomercode1", None)
+            .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::DesktopFirst);
+        assert_eq!(err.message, crate::door::DESKTOP_FIRST);
+        assert_eq!(crate::platform::CLIENT, "desktop");
+        let kit =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../worker/src/kit.js"))
+                .unwrap();
+        assert!(
+            kit.contains(&format!(
+                "export const DESKTOP_FIRST = \"{}\";",
+                crate::door::DESKTOP_FIRST
+            )),
+            "the Worker and the app say the same sentence"
+        );
     }
 
     #[test]

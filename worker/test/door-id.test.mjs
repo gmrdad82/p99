@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { handle } from "../src/profile-store.js";
+import { DESKTOP_FIRST } from "../src/kit.js";
 import { d1 } from "./backup-kit.mjs";
 import { STORE_PEPPER, signKeys } from "./store-keys.mjs";
 
@@ -47,8 +48,8 @@ function world() {
     db.prepare("INSERT INTO door_spaces (handle, slug, name, url, updated_at) VALUES (?, ?, ?, ?, ?)").run(handle, slug, name, `https://p99.${slug}.example.com/_p99/`, "2026-12-04T00:00:00Z");
   }
   let clock = START;
-  const call = async (method, path, { body, token, ip = "203.0.113.7" } = {}) => {
-    const headers = { "cf-connecting-ip": ip };
+  const call = async (method, path, { body, token, ip = "203.0.113.7", client = {} } = {}) => {
+    const headers = { "cf-connecting-ip": ip, ...client };
     if (body) headers["content-type"] = "application/json";
     if (token) headers.authorization = `Bearer ${token}`;
     const response = await handle(new Request(`https://p99.example.com${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }), env, new Date(clock).toISOString());
@@ -186,4 +187,46 @@ test("a P99 code alone finds the space it belongs to, with no sign-in", async ()
   assert.match(missed.json.error, /no space knows that P99 code/);
   const empty = await w.call("POST", "/id/api/find", { body: { code: " " } });
   assert.equal(empty.status, 400);
+});
+
+test("deleting a profile is no route: a signed-in person's DELETE answers 404 and the profile stays", async () => {
+  const w = world();
+  w.members.acme.add("ada@example.com");
+  await w.call("POST", "/id/api/code", { body: { email: "ada@example.com" } });
+  const signed = await w.call("POST", "/id/api/check", { body: { email: "ada@example.com", code: w.codeIn(w.mails[0]) } });
+  w.db.prepare("INSERT INTO profiles (email, name, username, source_rank, updated_at) VALUES ('ada@example.com', 'Ada', 'ada', 0, '2026-12-04T00:00:00Z')").run();
+  const gone = await w.call("DELETE", "/id/api/profile", { token: signed.json.token });
+  assert.deepEqual([gone.status, gone.json], [404, { error: "no such route" }]);
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM profiles").get().n, 1);
+});
+
+test("a phone or a browser signs in by mail only once the e-mail was set up on a desktop, and the refusal says so in one sentence", async () => {
+  const w = world();
+  w.members.acme.add("ada@example.com");
+  const ask = async () => {
+    await w.call("POST", "/id/api/code", { body: { email: "ada@example.com" } });
+    return w.codeIn(w.mails.at(-1));
+  };
+  const code = await ask();
+  for (const client of [{ "x-p99-client": "android" }, { "x-p99-client": "ios" }, { "sec-fetch-mode": "cors", origin: "https://p99.example.com" }]) {
+    const refused = await w.call("POST", "/id/api/check", { body: { email: "ada@example.com", code }, client });
+    assert.deepEqual([refused.status, refused.json], [403, { error: DESKTOP_FIRST, code: "desktop_first" }], JSON.stringify(client));
+  }
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM door_sessions").get().n, 0, "no session opens");
+  const desk = await w.call("POST", "/id/api/check", { body: { email: "ada@example.com", code }, client: { "x-p99-client": "desktop" } });
+  assert.equal(desk.status, 200, "the refused code still works on the desktop");
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM set_up WHERE email = 'ada@example.com'").get().n, 1);
+  w.later(61 * 1000);
+  const phone = await w.call("POST", "/id/api/check", { body: { email: "ada@example.com", code: await ask() }, client: { "x-p99-client": "ios" } });
+  assert.equal(phone.status, 200, "then the phone signs in to the profile that exists");
+  assert.deepEqual(phone.json.spaces.map((s) => s.handle), ["acme"]);
+});
+
+test("a wrong code from a phone is the same wrong code: the desktop rule is said only to whoever holds the mailed code", async () => {
+  const w = world();
+  w.members.acme.add("ada@example.com");
+  await w.call("POST", "/id/api/code", { body: { email: "ada@example.com" } });
+  const other = String((Number(w.codeIn(w.mails[0])) + 1) % 1000000).padStart(6, "0");
+  const wrong = await w.call("POST", "/id/api/check", { body: { email: "ada@example.com", code: other }, client: { "x-p99-client": "android" } });
+  assert.deepEqual([wrong.status, wrong.json], [401, { error: "that code is wrong or expired" }]);
 });

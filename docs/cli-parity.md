@@ -69,14 +69,6 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `deleteCard` deletes a card for good | the card's Delete | `p99 delete <KEY>` | `key` `comments` `files` |
 | `pushToken` registers this device for push | the app's start on a phone | window-only, see below; `p99 devices` lists and removes them | `devices` |
 | `signOut` signs out of the shared sign-in | Settings › Account | `p99 signout` | `email` `signed_out` `push` |
-| `report` flags a card or a comment for the Owners | the card's and a comment's `Report…` | `p99 report <KEY> --comment <ID> --reason <REASON>` | `report` |
-| `reports` what was flagged, for an Owner | Settings › Spaces › the space › `Reports` | `p99 reports` | `reports` |
-| `dismissReport` dismisses a flag | Settings › Spaces › the space › `Reports` | `p99 reports dismiss <ID>` | `report` |
-| `deleteComment` deletes one comment | a comment's Delete | `p99 delete <KEY> --comment <ID>` | `key` `comment` `files` |
-| `block` blocks a person | a person's Block | `p99 block <USERNAME>` | `username` `spaces` `at` |
-| `unblock` unblocks a person | Settings › Blocked people | `p99 unblock <USERNAME>` | `username` `spaces` `at` |
-| `blocked` the people blocked | Settings › Blocked people | `p99 blocked` | `blocked` |
-| `deleteProfile` deletes the shared profile | Settings › Account | `p99 profile delete` | `email` `deleted` |
 | `setAutoUpdate` turns automatic updates on or off | Settings › Updates | `p99 update auto <on>` | `auto_update` |
 | `setupPerson` the name and e-mail a new space starts with | Create a space | `p99 profile`, `p99 setup --name <name>` | `name` `email` |
 | `createSpace` sets up a new space | Create a space | `p99 setup` | the space |
@@ -141,7 +133,6 @@ These work in QML on what a call above already gave.
 | delete a card | the card's Delete | `p99 delete <KEY>` | `key` `comments` `files` |
 | rename a lane | the lane head | `p99 labels rename <FROM> <TO>` | `name` |
 | People: invite, resend, new link, role, revoke, delete | People | `p99 invite`, `p99 invites resend <ID>`, `p99 relink <ID>`, `p99 invites set <ID> --role <ROLE>`, `p99 revoke <ID>`, `p99 invites delete <ID>` | `code` |
-| flagged cards and blocked people | Profile and settings | `p99 reports`, `p99 reports dismiss <ID>`, `p99 blocked`, `p99 block <USERNAME>`, `p99 unblock <USERNAME>` | `reports`, `blocked` |
 | name, username, picture | Profile | `p99 profile --name <NAME> --username <USERNAME> --picture <file> --no-picture` | the profile |
 | Smart or Manual order of spaces and projects | Order | `p99 profile --sort-spaces <smart> --sort-projects <manual> --space-order <slugs>`, `p99 projects order <NAMES>` | `space_order` |
 | Email me | Profile | `p99 email me <on>` | `space` `email_me` |

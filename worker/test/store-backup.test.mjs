@@ -44,6 +44,7 @@ function person(db, email, name, username, avatar = null) {
   db.prepare("INSERT INTO profiles (email, name, username, avatar, source_rank, updated_at) VALUES (?, ?, ?, ?, 0, '2026-11-01T00:00:00.000Z')").run(email, name, username, avatar);
   db.prepare("INSERT INTO seats (space, email) VALUES ('acme', ?)").run(email);
   db.prepare("INSERT INTO prefs (email, value, updated_at) VALUES (?, '{\"sort_spaces\":\"manual\"}', '2026-11-01T00:00:00.000Z')").run(email);
+  db.prepare("INSERT INTO set_up (email, at) VALUES (?, '2026-11-01T00:00:00.000Z')").run(email);
 }
 
 const day = (date) => new Date(`${date}T03:00:00.000Z`);
@@ -106,7 +107,7 @@ test("the holder lists the store's backups and restores one in steps: people com
   const listed = await call(env, "GET", "/backups", "acme");
   assert.equal(listed.status, 200);
   const view = await listed.json();
-  assert.deepEqual(view.backups.map((b) => [b.date, b.done, b.rows]), [["2026-11-04", true, 6]]);
+  assert.deepEqual(view.backups.map((b) => [b.date, b.done, b.rows]), [["2026-11-04", true, 8]]);
   assert.equal(view.restoring, null);
 
   const missing = await call(env, "POST", "/backups/restore", "acme", { date: "2026-11-01" });
@@ -117,11 +118,11 @@ test("the holder lists the store's backups and restores one in steps: people com
   const done = await call(env, "POST", "/backups/restore", "acme", { date: "2026-11-04" });
   assert.equal(done.status, 200);
   const { restore } = await done.json();
-  assert.deepEqual(restore, { date: "2026-11-04", done: true, table: 3, tables: 3, rows: { profiles: 2, seats: 2, prefs: 2 } });
+  assert.deepEqual(restore, { date: "2026-11-04", done: true, table: 4, tables: 4, rows: { profiles: 2, seats: 2, prefs: 2, set_up: 2 } });
   for (const t of STORE_TABLES) assert.deepEqual(table(db, t.name), before[t.name], t.name);
   assert.equal(db.prepare("SELECT key_hash FROM spaces WHERE slug = 'abbey'").get().key_hash, "rotated");
   assert.equal(db.prepare("SELECT count(*) AS n FROM door_sessions").get().n, 1);
-  assert.equal(db.prepare("SELECT count(*) AS n FROM settings").get().n, 0);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM settings WHERE key <> 'set_up_since'").get().n, 0);
 });
 
 test("only the space that holds the store reaches its backups, and no space without HOLDER set", async () => {
@@ -171,6 +172,6 @@ test("a store of thousands of people backs up every row across paged files", asy
   for (; ticks < 20 && !runs(db)[0]?.finished_at; ticks++) await backupStep(env, minutes(day("2026-11-04"), ticks * 15), STORE_BACKUP);
   assert.ok(runs(db)[0].finished_at);
   const rows = JSON.parse(db.prepare("SELECT rows_json FROM backup_runs").get().rows_json);
-  assert.deepEqual(rows, { profiles: 2500, seats: 2500, prefs: 2500 });
+  assert.deepEqual(rows, { profiles: 2500, seats: 2500, prefs: 2500, set_up: 2500 });
   assert.ok(env.BUCKET.objects.has("backups/2026-11-04/profiles-0002.json"));
 });

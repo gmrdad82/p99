@@ -129,6 +129,7 @@ async function dropOrphans(env) {
   for (const row of results) {
     await env.DB.prepare("DELETE FROM profiles WHERE email = ?1 AND email NOT IN (SELECT email FROM seats)").bind(row.email).run();
     await env.DB.prepare("DELETE FROM prefs WHERE email = ?1 AND email NOT IN (SELECT email FROM seats)").bind(row.email).run();
+    await env.DB.prepare("DELETE FROM set_up WHERE email = ?1 AND email NOT IN (SELECT email FROM seats)").bind(row.email).run();
     if (row.avatar) await env.BUCKET.delete(row.avatar);
   }
 }
@@ -289,24 +290,6 @@ export const OWN = {
     await announce(env, email, ctx);
     return { profile: shown(await profile(env, email)) };
   },
-  forget: async (env, email, now, ctx) => {
-    const row = await profile(env, email);
-    const { results: told } = await env.DB.prepare("SELECT a.slug, a.url FROM member_checks a JOIN seats s ON s.space = a.slug AND s.email = ?1").bind(email).all();
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM seats WHERE email = ?1").bind(email),
-      env.DB.prepare("DELETE FROM prefs WHERE email = ?1").bind(email),
-      env.DB.prepare("DELETE FROM profiles WHERE email = ?1").bind(email),
-      env.DB.prepare("DELETE FROM door_sessions WHERE email = ?1").bind(email),
-      env.DB.prepare("DELETE FROM door_codes WHERE email = ?1").bind(email),
-      env.DB.prepare("DELETE FROM hops WHERE email = ?1").bind(email),
-      env.DB.prepare("INSERT INTO forgotten (hash, at) VALUES (?1, ?2) ON CONFLICT (hash) DO UPDATE SET at = excluded.at").bind(await forgotHash(env, email), now),
-    ]);
-    if (row && row.avatar) await env.BUCKET.delete(row.avatar);
-    const job = Promise.all(told.map((ask) => asked(env, ask, { email, forgotten: true })));
-    if (ctx) ctx.waitUntil(job.catch(() => {}));
-    else await job;
-    return { deleted: true, email };
-  },
   face: async (env, email) => {
     const row = await held(env, email);
     const object = row.avatar ? await env.BUCKET.get(row.avatar) : null;
@@ -348,6 +331,15 @@ async function seats(env, space, request) {
   const { results } = await env.DB.prepare("SELECT slug, url FROM member_checks WHERE slug <> ?1 ORDER BY slug").bind(space.slug).all();
   const answers = await Promise.all(results.map((ask) => memberOf(env, ask, email)));
   return json(200, { spaces: results.filter((_, i) => answers[i] === true).map((r) => r.slug) });
+}
+
+async function setUp(env, space, request, now) {
+  const given = await storeBody(request, MAX_JSON_BYTES);
+  const email = emailOf(given.email);
+  await proven(env, space, email);
+  if (given.mark === true) await env.DB.prepare("INSERT INTO set_up (email, at) VALUES (?1, ?2) ON CONFLICT (email) DO NOTHING").bind(email, now).run();
+  const row = await env.DB.prepare("SELECT 1 AS held FROM set_up WHERE email = ?1").bind(email).first();
+  return json(200, { set_up: Boolean(row) });
 }
 
 async function leave(env, space, request) {
@@ -419,6 +411,7 @@ const ROUTES = {
   "POST /backups/restore": restore,
   "POST /ticket": ticket,
   "POST /seats": seats,
+  "POST /setup": setUp,
   "POST /redeem": redeem,
   "POST /leave": leave,
   "POST /read": read,

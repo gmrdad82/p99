@@ -66,6 +66,8 @@ A space you set up needs nothing of the author's. You reach it through your conf
 
 The app and `p99` also know a shared sign-in, by default `https://p99.pitomd.com`, run by the author of P99. It signs people in by e-mail and lists the spaces linked to it; a space you set up is not linked to it unless you run your own ([docs/guides/setup.md](docs/guides/setup.md#the-shared-sign-in)). Spaces from both sit side by side in the app. What it and a space store is in [docs/privacy.md](docs/privacy.md).
 
+P99 is a closed app. Accounts and first setup happen on a computer, in the desktop app or with `p99`. The phone and tablet app and the web board sign in to a profile set up there, switch its spaces and join more of them. A first code opened on a phone or in a browser says "Set up P99 on your computer first, then sign in here." with the downloads above ([docs/companions.md](docs/companions.md)).
+
 ## How it is built
 
 - `core/`: `p99-core`, the Rust library with the Worker client, the local copy (SQLite), sync, the offline queue and the facade the app calls ([docs/core-api.md](docs/core-api.md)).
@@ -78,7 +80,7 @@ Build the command line with Rust 1.97 or newer: `cargo build --release --locked 
 
 ## Docs
 
-[docs/install.md](docs/install.md), [docs/config.md](docs/config.md), [docs/cli-parity.md](docs/cli-parity.md), [docs/secrets.md](docs/secrets.md), [docs/api.md](docs/api.md), [docs/security.md](docs/security.md), [docs/privacy.md](docs/privacy.md), and one task a page in [docs/guides/](docs/guides/). What changed is in [CHANGELOG.md](CHANGELOG.md).
+[docs/install.md](docs/install.md), [docs/config.md](docs/config.md), [docs/cli-parity.md](docs/cli-parity.md), [docs/secrets.md](docs/secrets.md), [docs/api.md](docs/api.md), [docs/security.md](docs/security.md), [docs/companions.md](docs/companions.md), [docs/privacy.md](docs/privacy.md), and one task a page in [docs/guides/](docs/guides/). What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Contributing
 
