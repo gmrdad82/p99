@@ -28,7 +28,8 @@ Rectangle {
                 x: 12
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 10
-                SpaceBadge { size: 30; all: Backend.allSpaces; anchors.verticalCenter: parent.verticalCenter }
+                SpaceBadge { visible: !Backend.allSpaces; size: 30; anchors.verticalCenter: parent.verticalCenter }
+                SpaceFan { visible: Backend.allSpaces; size: 30; ring: pickTap.pressed ? Theme.raised : Theme.panel; anchors.verticalCenter: parent.verticalCenter }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
                     Words { text: (Backend.allSpaces ? Backend.spaces.count + " spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : "") + " · " + Backend.figures.done + " of " + Backend.figures.total + " done" + (Backend.assignee.length ? " · @" + Backend.assignee : ""); size: Theme.small; tone: "faint" }

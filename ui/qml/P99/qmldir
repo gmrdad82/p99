@@ -50,6 +50,7 @@ Section 1.0 Section.qml
 Segmented 1.0 Segmented.qml
 Sheet 1.0 Sheet.qml
 SpaceBadge 1.0 SpaceBadge.qml
+SpaceFan 1.0 SpaceFan.qml
 SpaceSheet 1.0 SpaceSheet.qml
 Spark 1.0 Spark.qml
 AppIcon 1.0 AppIcon.qml

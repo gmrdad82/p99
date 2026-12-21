@@ -34,6 +34,8 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 |---|---|---|
 | Several spaces, each with its own board | space menu (rail header, `w`, `shift+w`) | done |
 | All spaces on one board | `w a`, space menu | done |
+| All spaces is drawn as a fan of the person's space chips in their order, the first in front and leftmost, each chip ringed in the surface colour: up to 3 in the icon rail, the phone and tablet header and the project sheet, up to 5 in the rail's space switcher and the space sheet's All spaces row, with a quiet +N nub when there are more; it opens eased when All spaces is chosen, spreads a little on hover and follows a reorder or a new colour at once; the lanes glyph stays for the board tab; the web board draws the same fan in its rail, icon rail, phone header and space picker (`SpaceFan.qml`, `spaceFan` in `worker/src/web/sheet.js`) | rail, icon rail, narrow title, project sheet, space sheet; web rail, icon rail, phone header, picker | done |
+| A space's chip is a round disc with its letters, in the app and on the web board alike (rail switcher, icon rail, space sheet or picker, phone header, All spaces headings, card space marks, Settings); project marks and people's pictures keep their own shapes | `SpaceBadge.qml`; web `.sbadge` | done |
 | `w 1`–`w 9`, `w w` | keys | done |
 | A space out of reach: its reason and the kept copy | banner, space menu | done |
 | Forgotten spaces (Smart order only: no activity in 14 days, fold at the bottom by open cards, tie by name) | space menu › Forgotten | done |

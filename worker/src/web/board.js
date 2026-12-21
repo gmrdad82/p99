@@ -1,6 +1,6 @@
 import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
 import { initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
-import { CHAIN_SVG, RAIL_FOLD_SVG, RAIL_OPEN_SVG, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, FAN_CSS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { CLAUDE_SVG } from "/_p99/claude.js?v=__P99_VERSION__";
 import { FLAG_WORDS, blocksOf, personMenu, reportsSheet } from "/_p99/flag.js?v=__P99_VERSION__";
@@ -262,7 +262,7 @@ const ICON = {
 const B = {
   ctx: null, root: null, el: null, open: false, data: null, seq: 0, need: DONE_PAGE, ws: null, folk: new Map(), folkSig: "", pics: new Map(),
   view: "board", kind: "", mark: "", who: "", q: "", lane: "", page: 0, marks: {}, span: "all", range: null, drawer: false, picked: new Set(),
-  cls: "wide", drag: null, over: null, reload: 0, frame: 0, heard: null, reacts: null, seen: {}, today: null, cursor: 0, scrolls: null,
+  cls: "wide", drag: null, over: null, reload: 0, frame: 0, heard: null, reacts: null, seen: {}, fans: {}, today: null, cursor: 0, scrolls: null,
 };
 
 const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -936,13 +936,23 @@ function meNow() {
   return Object.assign({}, me, p || {});
 }
 
+function fanOf(slot, size, most, order, tight) {
+  const w = spacesNow();
+  const joined = w ? w.spaces.filter((s) => s.joined) : [];
+  const list = order ? order.map((x) => joined.find((s) => s.handle === x)).filter(Boolean) : joined;
+  const open = slot ? !B.fans[slot] : true;
+  if (slot) B.fans[slot] = true;
+  return spaceFan(list.map((s) => ({ handle: s.handle, name: s.name, colour: spaceColour(s.handle), initials: initialsOfName(s.name) })), { size, most, open, chip: tight ? 0.66 : 0, step: tight ? 0.24 : 0 });
+}
+
 function spaceButton(big) {
   const w = spacesNow();
   const joined = w ? w.spaces.filter((s) => s.joined) : [];
   const cur = w && w.pick ? w.spaces.find((s) => s.handle === w.pick) : null;
   const name = cur ? cur.name : t("all_spaces");
   const i = cur ? joined.findIndex((s) => s.handle === cur.handle) + 1 : 0;
-  const badge = cur ? spaceBadge(cur.handle, cur.name, big ? 36 : 32) : h("span", { class: "sbadge all", style: { "--s": (big ? 36 : 32) + "px" } }, icon("all", 16));
+  if (cur) B.fans[big ? "strip" : "panel"] = false;
+  const badge = cur ? spaceBadge(cur.handle, cur.name, big ? 36 : 32) : fanOf(big ? "strip" : "panel", big ? 36 : 32, big ? 3 : 5, null, !big);
   const go = (e) => (B.ctx.pick || B.ctx.spaces || (() => {}))(e && e.currentTarget);
   if (big) return h("button", { type: "button", class: "spot space-spot app-space-pick", title: name, "aria-label": name, onclick: go }, badge);
   return h("button", { type: "button", class: "space app-space-pick", "aria-haspopup": "listbox", "aria-expanded": "false", title: cur && cur.down ? cur.down : name, onclick: go }, badge,
@@ -1122,11 +1132,12 @@ function paintNtitle() {
   const w = spacesNow();
   const cur = w && w.pick ? w.spaces.find((x) => x.handle === w.pick) : null;
   const [title] = titleNow();
+  if (cur) B.fans.title = false;
   const s = B.strip;
   const p = s && s.now ? [...s.list, ...(s.forgotten || []), ...(s.archived || [])].find((x) => x.name === s.now) : null;
   put(B.ntitle, 
     h("button", { type: "button", class: "spot sbtn p99-bar-space", "aria-haspopup": "dialog", "aria-label": cur ? cur.name : t("all_spaces"), title: cur ? cur.name : t("all_spaces"), onclick: () => (B.ctx.pick || B.ctx.spaces || (() => {}))() },
-      cur ? spaceBadge(cur.handle, cur.name, 30) : h("span", { class: "sbadge all", style: { "--s": "30px" } }, icon("all", 16))),
+      cur ? spaceBadge(cur.handle, cur.name, 30) : fanOf("title", 30, 3)),
     h("button", { type: "button", class: "pick", "aria-haspopup": "listbox", "aria-expanded": "false", onclick: (e) => projects(e.currentTarget) },
       h("span", { class: "grow" }, h("span", { class: "small faint el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "t" }, p ? h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }) : null, h("span", { class: "el", text: title }), icon("down", 16)))),
     B.liveBox,
@@ -2094,7 +2105,7 @@ export function picker(o) {
     if (entry.forgot) nForgot++;
     const moves = !!(o.move && entry.movable);
     const counts = entry.counts ? h("span", { class: "counts" }, h("b", { class: "w", title: entry.counts[0] + " " + t("waiting"), text: String(entry.counts[0]) }), h("b", { class: "o", title: entry.counts[1] + " " + SAID.open, text: String(entry.counts[1]) })) : null;
-    const dot = entry.mark ? entry.mark : entry.icon ? icon(entry.icon, 18) : entry.tint ? h("span", { class: "dot", style: { "--pi": entry.tint } }) : entry.spot !== undefined ? (entry.spot ? spaceBadge(entry.spot, entry.label, 24) : h("span", { class: "sbadge all", style: { "--s": "24px" } }, icon("all", 14))) : null;
+    const dot = entry.mark ? entry.mark : entry.icon ? icon(entry.icon, 18) : entry.tint ? h("span", { class: "dot", style: { "--pi": entry.tint } }) : entry.spot !== undefined ? (entry.spot ? spaceBadge(entry.spot, entry.label, 24) : fanOf("", 24, 5)) : null;
     const b = h("button", { type: "button", class: "prow", role: "option", "aria-selected": String(!!entry.current), "data-value": entry.value, "data-forgot": entry.forgot ? "" : null },
       dot, h("span", { class: "grow" }, h("span", { class: "el lab", text: entry.label }), entry.why || entry.note ? h("span", { class: "small faint el", title: entry.why || null, text: entry.note || "" }) : null),
       entry.quiet ? h("span", { class: "pill", text: entry.quiet }) : null,
@@ -2169,7 +2180,10 @@ export function picker(o) {
   if (!find) requestAnimationFrame(() => items[at] && items[at].focus({ preventScroll: true }));
   if (o.move) sortable(list, { rows: "li[data-movable]", hold: HOLD_MS, done: () => {
     items.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-    o.move([...list.querySelectorAll("li[data-movable] .prow")].map((b) => b.p99Entry.value));
+    const order = [...list.querySelectorAll("li[data-movable] .prow")].map((b) => b.p99Entry.value);
+    o.move(order);
+    const fan = list.querySelector(".prow .sfan");
+    if (fan) fan.replaceWith(fanOf("", 24, 5, order));
   } });
   B.pickOrder = null;
   return box;
@@ -2664,8 +2678,9 @@ svg.i{flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:ro
 .p99-board{--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px)}
 .kind{flex:none;display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;font-size:10px;font-weight:700;line-height:1;color:var(--d-k-text);background:var(--k)}
 .chip-p{flex:0 1 auto;display:inline-block;max-width:150px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:600;line-height:18px;background:color-mix(in srgb,var(--pi) 15%,var(--d-panel));color:color-mix(in srgb,var(--pi) 78%,var(--d-ink));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pi) 40%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sbadge{flex:none;display:inline-grid;place-items:center;width:var(--s,32px);height:var(--s,32px);border-radius:calc(var(--s,32px)*.28);background:var(--sa,var(--d-accent));color:#fff;font-weight:700;font-size:calc(var(--s,32px)*.4);letter-spacing:-.02em}
-.sbadge.all{background:var(--d-raised);color:var(--d-soft)}
+.sbadge{flex:none;display:inline-grid;place-items:center;width:var(--s,32px);height:var(--s,32px);border-radius:50%;background:var(--sa,var(--d-accent));color:#fff;font-weight:700;font-size:calc(var(--s,32px)*.4);letter-spacing:-.02em}
+${FAN_CSS(EASE)}.rail,.irail{--fan-ring:var(--d-rail)}
+.space:hover,.prow[data-cursor],.prow:hover{--fan-ring:var(--d-raised)}
 .pill{flex:none;display:inline-block;min-width:22px;text-align:center;padding:0 7px;border-radius:999px;font-size:12px;font-weight:600;line-height:22px;background:color-mix(in srgb,var(--d-soft) 13%,transparent);color:var(--d-soft);font-variant-numeric:tabular-nums}
 .pill.warn{background:color-mix(in srgb,var(--d-warn) 16%,transparent);color:var(--d-warn)}
 .pill.bad{background:color-mix(in srgb,var(--d-bad) 15%,transparent);color:var(--d-bad)}

@@ -59,6 +59,12 @@ QtObject {
         } else {
             state.joined = state.spaces.map(s => s.slug)
         }
+        if (o.spaces > state.spaces.length && !door) {
+            const more = [["harbor", "Harbor Lab", 5], ["moss", "Moss Office", 2], ["pine", "Pine Club", 9], ["quarry", "Quarry Works", 1], ["willow", "Willow Desk", 10]]
+            for (const m of more.slice(0, Number(o.spaces) - state.spaces.length))
+                state.spaces.push({ slug: m[0], name: m[1], tint: m[2], me: state.spaces[0].me })
+            state.joined = state.spaces.map(s => s.slug)
+        }
         if (o.spaces)
             state.joined = state.joined.slice(0, Number(o.spaces))
         if (o.theme)
