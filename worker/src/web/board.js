@@ -942,7 +942,7 @@ function fanOf(slot, size, most, order, tight) {
   const list = order ? order.map((x) => joined.find((s) => s.handle === x)).filter(Boolean) : joined;
   const open = slot ? !B.fans[slot] : true;
   if (slot) B.fans[slot] = true;
-  return spaceFan(list.map((s) => ({ handle: s.handle, name: s.name, colour: spaceColour(s.handle), initials: initialsOfName(s.name) })), { size, most, open, chip: tight ? 0.66 : 0, step: tight ? 0.28 : 0 });
+  return spaceFan(list.map((s) => ({ handle: s.handle, name: s.name, colour: spaceColour(s.handle), initials: initialsOfName(s.name) })), { size, most, open, chip: tight ? 0.66 : 0, step: tight ? 0.24 : 0, letters: chipLetters });
 }
 
 function spaceButton(big) {

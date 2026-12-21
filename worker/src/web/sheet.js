@@ -1,4 +1,3 @@
-import { chipLetters } from "/_p99/avatar.js?v=__P99_VERSION__";
 const SOFT = "cubic-bezier(0.45, 0, 0.55, 1)";
 export function shapeCss(pills, rounds, at = "") {
   return `${at}:is(${pills.join(",")}){border-radius:var(--d-pill,9999px)!important;flex-shrink:0}${at}:is(${rounds.join(",")}){border-radius:var(--d-round,50%)!important;aspect-ratio:1;flex-shrink:0;padding:0;min-height:0}@media (pointer:coarse){${at}:where(:is(${pills.join(",")},${rounds.join(",")}):is(button,a,[role=button])){position:relative}${at}:is(${pills.join(",")},${rounds.join(",")}):is(button,a,[role=button])::before{content:"";position:absolute;inset:min(0px,calc(50% - 22px));border-radius:inherit}}`;
@@ -339,13 +338,13 @@ export function spaceFan(spaces, o = {}) {
   const n = list.length;
   const more = Math.max(0, spaces.length - most);
   const chip = n > 1 ? Math.round(size * (o.chip || (most > 3 ? 0.72 : 0.62))) : size;
-  const step = n > 1 ? (most > 3 ? Math.round(chip * (o.step || 0.34)) : (size - chip) / (n - 1)) : 0;
+  const step = n > 1 ? (most > 3 ? Math.round(chip * (o.step || 0.3)) : (size - chip) / (n - 1)) : 0;
   const ring = Math.max(1, Math.round(size / 18));
   const nub = Math.max(10, Math.round(size * 0.36));
   const css = (o) => Object.entries(o).map(([k, v]) => k + ":" + v).join(";");
   return h("span", { class: "sfan" + (o.open ? " opening" : ""), "data-count": String(spaces.length), "data-shown": String(n), "data-more": more ? String(more) : null, "aria-hidden": "true",
     style: css({ "--w": (n > 1 ? chip + step * (n - 1) : size) + "px", "--h": size + "px", "--c": chip + "px", "--step": step + "px", "--rw": ring + "px", "--n": n, "--cf": Math.max(9, Math.round(chip * 0.3)) + "px", "--nh": nub + "px", "--nf": Math.max(8, Math.round(size * 0.26)) + "px" }) },
-    list.map((x, i) => h("i", { "data-space": x.handle, style: css({ "--i": i, "--a": i - (n - 1) / 2, "--sa": x.colour, "z-index": n - i }) }, i === 0 || n === 1 ? chipLetters(x.initials) : null)),
+    list.map((x, i) => h("i", { "data-space": x.handle, style: css({ "--i": i, "--a": i - (n - 1) / 2, "--sa": x.colour, "z-index": n - i }) }, i === 0 || n === 1 ? (o.letters ? o.letters(x.initials) : x.initials) : null)),
     more ? h("b", { text: "+" + more }) : null);
 }
 

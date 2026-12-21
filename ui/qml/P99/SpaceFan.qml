@@ -11,7 +11,7 @@ Item {
     property bool lift: false
     property bool open: true
     property real chipShare: most > 3 ? 0.72 : 0.62
-    property real stepShare: 0.34
+    property real stepShare: 0.3
     property real tilt: 5
     readonly property int total: model ? model.count : 0
     readonly property int shown: Math.min(total, most)
