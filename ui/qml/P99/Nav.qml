@@ -103,6 +103,16 @@ QtObject {
         showProject(name)
     }
 
+    signal railFolding()
+
+    function foldRail() {
+        if (cls !== "wide")
+            return false
+        railFolding()
+        Backend.setRailFolded(!Backend.railFolded)
+        return true
+    }
+
     function showAll() {
         if (Backend.allSpaces)
             go("board")

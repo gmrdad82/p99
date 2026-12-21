@@ -167,6 +167,7 @@
     "choose": ["up down k j", "choose", "↑↓  jk"],
     "confirm": ["enter", "confirm", "enter"],
     "move_there": ["1 2 3 4 5 6", "move there", "1 – 6"],
+    "rail": ["[", "fold or open the side panel", "["],
     "help": ["?", "all keys", "?"],
     "sheet": ["?", "open or close this sheet", "?"],
     "groups": ["Board and card", "Board", "Card", "Search", "Move, projects, new card", "Keys"]

@@ -1,8 +1,10 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import P99
 
 Rectangle {
     id: rail
+    property bool folded: false
     width: Theme.iconRail
     color: Theme.rail
 
@@ -14,12 +16,19 @@ Rectangle {
         property string glyph: ""
         property string label: ""
         property int badge: 0
+        property string tip: ""
         property color tint: Theme.accent
         signal clicked()
         width: 44
         height: 44
         anchors.horizontalCenter: parent.horizontalCenter
         color: "transparent"
+        Accessible.role: Accessible.Button
+        Accessible.name: spot.tip
+        Accessible.onPressAction: spot.clicked()
+        ToolTip.visible: spotHover.hovered && spot.tip.length > 0
+        ToolTip.text: spot.tip
+        ToolTip.delay: 500
         Rectangle {
             visible: spot.label.length === 0
             objectName: "circle"
@@ -27,7 +36,7 @@ Rectangle {
             width: Theme.control + 2
             height: width
             radius: Theme.pill(height)
-            color: spot.selected ? Theme.raised : "transparent"
+            color: spot.selected ? Theme.raised : spotHover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
         }
         Icon { visible: spot.glyph.length > 0; anchors.centerIn: parent; name: spot.glyph; size: 18; bg: spot.selected ? Theme.raised : Theme.panel; colour: spot.selected ? Theme.ink : Theme.soft }
         Rectangle {
@@ -47,13 +56,14 @@ Rectangle {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: 4
-            objectName: "circle"
-            width: 16
+            objectName: "pill"
+            width: Math.max(16, badgeWords.implicitWidth + 8)
             height: 16
             radius: Theme.pill(height)
             color: Theme.accent
-            Words { anchors.centerIn: parent; text: spot.badge; size: 11; strong: true; color: Theme.accentInk }
+            Words { id: badgeWords; anchors.centerIn: parent; text: spot.badge; size: 11; strong: true; color: Theme.accentInk }
         }
+        HoverHandler { id: spotHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: spot.clicked() }
     }
 
@@ -74,18 +84,27 @@ Rectangle {
             width: parent.width
             spacing: 6
 
+            Spot { visible: rail.folded; glyph: "unfold"; tip: "Open the side panel  ["; onClicked: Nav.foldRail(); Tag { name: "rail:unfold" } }
             Item {
+                id: spaceSpot
                 width: 44
                 height: 44
                 anchors.horizontalCenter: parent.horizontalCenter
+                Accessible.role: Accessible.Button
+                Accessible.name: spaceSpot.tip
+                readonly property string tip: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""
+                ToolTip.visible: spaceHover.hovered
+                ToolTip.text: spaceSpot.tip + " · switch space"
+                ToolTip.delay: 500
                 SpaceBadge { anchors.centerIn: parent; size: 36; all: Backend.allSpaces }
+                HoverHandler { id: spaceHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: Nav.spaceSheet = !Nav.spaceSheet }
                 Tag { name: "rail:space" }
             }
             Item { width: 1; height: 6 }
-            Spot { glyph: "waiting"; badge: Backend.waiting.count; selected: Nav.view === "waiting"; onClicked: Nav.go("waiting"); Tag { name: "rail:waiting" } }
+            Spot { glyph: "waiting"; badge: Backend.waiting.count; tip: "Waiting on you" + (Backend.waiting.count > 0 ? " · " + Backend.waiting.count : ""); selected: Nav.view === "waiting"; onClicked: Nav.go("waiting"); Tag { name: "rail:waiting" } }
             Rectangle { width: 28; height: 1; color: Theme.hairline; anchors.horizontalCenter: parent.horizontalCenter }
-            Spot { glyph: "all"; selected: Nav.view === "board" && Backend.project === ""; onClicked: Nav.showAll(); Tag { name: "rail:all" } }
+            Spot { glyph: "all"; tip: "All projects · " + (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open"; selected: Nav.view === "board" && Backend.project === ""; onClicked: Nav.showAll(); Tag { name: "rail:all" } }
             Repeater {
                 model: Backend.allSpaces ? Backend.spaces : null
                 Column {
@@ -99,6 +118,11 @@ Rectangle {
                         width: 44
                         height: 22
                         anchors.horizontalCenter: parent.horizontalCenter
+                        readonly property string tip: group.model.name
+                        ToolTip.visible: groupHover.hovered
+                        ToolTip.text: tip
+                        ToolTip.delay: 500
+                        HoverHandler { id: groupHover }
                         SpaceBadge { anchors.centerIn: parent; space: group.model.slug; size: 18 }
                         Tag { name: "rail:space:" + group.model.slug }
                     }
@@ -108,6 +132,7 @@ Rectangle {
                             required property var modelData
                             label: Backend.initials(modelData.name)
                             tint: Theme.projectInk(modelData.tint)
+                            tip: modelData.name + " · " + group.model.name + " · " + modelData.cards + " open"
                             onClicked: Nav.showProjectIn(group.model.slug, modelData.name)
                             Tag { name: "rail:" + group.model.slug + "/" + modelData.name }
                         }
@@ -120,6 +145,7 @@ Rectangle {
                     required property var model
                     label: Backend.initials(model.name)
                     tint: Theme.projectInk(model.tint)
+                    tip: model.name + " · " + model.cards + " open"
                     selected: Nav.view === "board" && Backend.project === model.name
                     onClicked: Nav.showProject(model.name)
                     Tag { name: "rail:" + model.name }
@@ -128,6 +154,7 @@ Rectangle {
             Spot {
                 visible: Backend.canAddProject()
                 glyph: "plus"
+                tip: "New project"
                 onClicked: Nav.sheet = "project"
                 Tag { name: "rail:newproject" }
             }
@@ -135,12 +162,14 @@ Rectangle {
                 visible: Backend.forgottenNow.count > 0
                 glyph: "more"
                 badge: 0
+                tip: "Forgotten · " + Backend.forgottenNow.count
                 onClicked: Nav.projectSheet = true
                 Tag { name: "rail:forgotten" }
             }
             Spot {
                 visible: Backend.archivedNow.count > 0
                 glyph: "archive"
+                tip: "Archived · " + Backend.archivedNow.count
                 selected: Backend.isArchived(Backend.project)
                 onClicked: Nav.projectSheet = true
                 Tag { name: "rail:archived" }
@@ -169,6 +198,13 @@ Rectangle {
                 color: Nav.view === "me" ? Theme.raised : "transparent"
             }
             Avatar { anchors.centerIn: parent; who: Backend.me.username; name: Backend.me.name; size: 24 }
+            readonly property string tip: (Backend.me.name || Backend.me.username || "Me") + " · settings"
+            Accessible.role: Accessible.Button
+            Accessible.name: tip
+            ToolTip.visible: meHover.hovered
+            ToolTip.text: tip
+            ToolTip.delay: 500
+            HoverHandler { id: meHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: Nav.go("me") }
             Tag { name: "rail:me" }
         }

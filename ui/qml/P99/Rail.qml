@@ -15,7 +15,7 @@ Rectangle {
         id: spaceRow
         x: Theme.gapMedium + Nav.cornerLeft
         y: Theme.gapMedium
-        width: parent.width - Theme.gapMedium * 2 - Nav.cornerLeft
+        width: fold.x - x - 4
         height: Theme.reach(32)
         color: "transparent"
         Rectangle {
@@ -38,6 +38,41 @@ Rectangle {
         HoverHandler { id: spaceHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: Nav.spaceSheet = !Nav.spaceSheet }
         Tag { name: "rail:space" }
+    }
+
+    Item {
+        id: fold
+        readonly property bool keyed: activeFocus
+        width: Theme.touch ? 32 : 28
+        height: width
+        x: parent.width - Theme.gapMedium - width
+        y: spaceRow.y + (spaceRow.height - height) / 2
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: "Fold the side panel"
+        Accessible.onPressAction: Nav.foldRail()
+        Keys.onPressed: e => {
+            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                e.accepted = true
+                Nav.foldRail()
+            }
+        }
+        ToolTip.visible: foldHover.hovered
+        ToolTip.text: "Fold the side panel  ["
+        ToolTip.delay: 500
+        Rectangle {
+            objectName: Theme.touch ? "circle-large" : "circle"
+            anchors.fill: parent
+            radius: Theme.pill(height)
+            color: foldHover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
+            border.width: fold.keyed ? 2 : 0
+            border.color: Theme.accent
+            Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
+        }
+        Icon { anchors.centerIn: parent; name: "fold"; size: 18; colour: foldHover.hovered ? Theme.soft : Theme.faint }
+        HoverHandler { id: foldHover; cursorShape: Qt.PointingHandCursor }
+        TapHandler { margin: Theme.touch ? (Theme.hit - fold.width) / 2 : 2; onTapped: Nav.foldRail() }
+        Tag { name: "rail:fold" }
     }
 
     Flickable {

@@ -24,7 +24,7 @@ fn us_settings_001_each_switch_is_set_read_back_and_kept_under_window() {
     );
     assert_eq!(
         said(&home, &["settings"]),
-        "notifications off\nwindow window\nauto-update off\nlook auto\n"
+        "notifications off\nwindow window\nauto-update off\nlook auto\nrail open\n"
     );
     let window = &home.toml()["window"];
     assert_eq!(window["notifications"].as_bool(), Some(false));
@@ -55,7 +55,7 @@ fn us_settings_001_auto_update_is_the_switch_p99_update_auto_sets() {
     assert_eq!(said(&home, &["update", "--auto"]), "auto-update on\n");
     assert_eq!(
         said(&home, &["settings"]),
-        "notifications on\nwindow window\nauto-update on\nlook auto\n"
+        "notifications on\nwindow window\nauto-update on\nlook auto\nrail open\n"
     );
 
     assert_eq!(
@@ -92,7 +92,7 @@ fn us_settings_001_json_answers_the_switches_asked_for() {
     all.ok();
     assert_eq!(
         all.json(),
-        json!({"notifications": true, "window": "window", "auto_update": false, "look": "auto"})
+        json!({"notifications": true, "window": "window", "auto_update": false, "look": "auto", "rail": "open"})
     );
     let quiet = home.p99(&["settings", "notifications", "off", "--json"]);
     quiet.ok();
@@ -110,7 +110,7 @@ fn us_settings_001_json_answers_the_switches_asked_for() {
     all.ok();
     assert_eq!(
         all.json(),
-        json!({"notifications": true, "window": "window", "auto_update": true, "look": "auto"})
+        json!({"notifications": true, "window": "window", "auto_update": true, "look": "auto", "rail": "open"})
     );
 }
 
@@ -162,13 +162,13 @@ fn us_settings_001_an_old_config_with_a_licence_window_mode_and_controller_still
     home.write(&old);
     assert_eq!(
         said(&home, &["settings"]),
-        "notifications on\nwindow borderless\nauto-update off\nlook auto\n"
+        "notifications on\nwindow borderless\nauto-update off\nlook auto\nrail open\n"
     );
     let json = home.p99(&["settings", "--json"]);
     json.ok();
     assert_eq!(
         json.json(),
-        json!({"notifications": true, "window": "borderless", "auto_update": false, "look": "auto"})
+        json!({"notifications": true, "window": "borderless", "auto_update": false, "look": "auto", "rail": "open"})
     );
     assert_eq!(home.config(), old, "reading rewrote the old config");
 
@@ -190,7 +190,7 @@ fn us_settings_001_an_old_config_with_a_licence_window_mode_and_controller_still
     assert!(kept["spaces"].get("main").is_some(), "the spaces stay");
     assert_eq!(
         said(&home, &["settings"]),
-        "notifications off\nwindow borderless\nauto-update off\nlook auto\n"
+        "notifications off\nwindow borderless\nauto-update off\nlook auto\nrail open\n"
     );
 }
 
@@ -206,7 +206,7 @@ fn us_settings_001_look_is_light_dark_or_auto_and_kept_under_window() {
     assert_eq!(said(&home, &["settings", "look", "light"]), "look light\n");
     assert_eq!(
         said(&home, &["settings"]),
-        "notifications on\nwindow window\nauto-update off\nlook light\n"
+        "notifications on\nwindow window\nauto-update off\nlook light\nrail open\n"
     );
     assert_eq!(said(&home, &["settings", "look", "auto"]), "look auto\n");
     assert!(
@@ -230,7 +230,7 @@ fn us_settings_001_window_is_fullscreen_borderless_or_window_and_kept_under_wind
     set.ok();
     assert_eq!(
         set.json(),
-        json!({"notifications": true, "window": "borderless", "auto_update": false, "look": "auto"})
+        json!({"notifications": true, "window": "borderless", "auto_update": false, "look": "auto", "rail": "open"})
     );
     assert_eq!(home.toml()["window"]["mode"].as_str(), Some("borderless"));
     let read = home.p99(&["settings", "window", "--json"]);
@@ -238,7 +238,7 @@ fn us_settings_001_window_is_fullscreen_borderless_or_window_and_kept_under_wind
     assert_eq!(read.json()["window"], "borderless");
     assert_eq!(
         said(&home, &["settings"]),
-        "notifications on\nwindow borderless\nauto-update off\nlook auto\n"
+        "notifications on\nwindow borderless\nauto-update off\nlook auto\nrail open\n"
     );
     assert_eq!(
         said(&home, &["settings", "window", "window"]),
@@ -247,6 +247,31 @@ fn us_settings_001_window_is_fullscreen_borderless_or_window_and_kept_under_wind
     assert!(
         home.toml().get("window").is_none(),
         "a window, the default, leaves no line: {}",
+        home.config()
+    );
+    assert!(home.stub.seen().is_empty(), "a setting asked a Worker");
+}
+
+#[test]
+fn us_settings_001_rail_is_open_or_folded_and_kept_under_window() {
+    let home = home("us-settings-rail");
+    assert_eq!(said(&home, &["settings", "rail"]), "rail open\n");
+    assert_eq!(
+        said(&home, &["settings", "rail", "folded"]),
+        "rail folded\n"
+    );
+    assert_eq!(home.toml()["window"]["rail"].as_str(), Some("folded"));
+    let read = home.p99(&["settings", "rail", "--json"]);
+    read.ok();
+    assert_eq!(read.json(), json!({"rail": "folded"}));
+    home.p99(&["settings", "rail", "on"])
+        .refused("rail is open or folded");
+    home.p99(&["settings", "rail", "wide"])
+        .clap("invalid value 'wide'");
+    assert_eq!(said(&home, &["settings", "rail", "open"]), "rail open\n");
+    assert!(
+        home.toml().get("window").is_none(),
+        "open, the default, leaves no line: {}",
         home.config()
     );
     assert!(home.stub.seen().is_empty(), "a setting asked a Worker");

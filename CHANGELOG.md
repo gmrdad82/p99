@@ -2,6 +2,26 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.2
+
+- On a wide window the side panel folds to its icon strip and opens again, from a button beside the space switcher, a button at the top of the strip, or `[`; the board slides into the room it leaves. The strip keeps every entry of the panel, All spaces included, shows the Waiting on you count and names each item on hover. The app remembers the fold on this machine (`p99 settings rail open|folded`) and never syncs it.
+
+## macOS 1.2
+
+- On a wide window the side panel folds to its icon strip and opens again, from a button beside the space switcher, a button at the top of the strip, or `[`; the board slides into the room it leaves. The strip keeps every entry of the panel, All spaces included, shows the Waiting on you count and names each item on hover. The app remembers the fold on this machine (`p99 settings rail open|folded`) and never syncs it.
+
+## Web 1.3
+
+- At 1200 pixels and wider the board's side panel folds to its icon strip and opens again, from a button beside the space switcher, a button at the top of the strip, or `[`, eased, with the board sliding into the room it leaves. The strip keeps every entry of the panel, All spaces included, with the Waiting on you count and each item's name on hover. The browser remembers the fold; narrower widths are as before.
+
+## Android 1.3
+
+- On an Android tablet held wide the side panel folds to its icon strip and opens again, from a button beside the space switcher or at the top of the strip; the board slides into the room it leaves. The strip keeps every entry of the panel, All spaces included, and shows the Waiting on you count. The fold is remembered on the device and never synced. Phones and narrower tablets are as before.
+
+## iOS 1.2
+
+- On an iPad held wide the side panel folds to its icon strip and opens again, from a button beside the space switcher or at the top of the strip; the board slides into the room it leaves. The strip keeps every entry of the panel, All spaces included, and shows the Waiting on you count. The fold is remembered on the device and never synced. Phones and narrower tablets are as before.
+
 ## Linux 1.1
 
 - The card's edit button is a solid pencil with its tip and cap apart, and Copy link is two fat round chain links locked into each other, both easy to read at a glance.

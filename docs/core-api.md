@@ -373,10 +373,14 @@ pub struct Settings {
     pub theme: Theme,          // [window] look in the config, the key `p99 settings look` sets
     pub notifications: bool,   // [window] notifications
     pub auto_update: bool,     // auto_update, the key `p99 update auto` sets
+    pub rail: Rail,            // [window] rail, the key `p99 settings rail` sets; missing reads as open
 }
 
 pub enum Theme { Light, Dark, System }   // serialized "light" | "dark" | "system"
+pub enum Rail { Open, Folded }           // serialized "open" | "folded"
 ```
+
+`rail` is whether a wide window's side panel is folded to its icon strip. The app sets it from its fold control and its `[` key; it stays in this machine's config and is never sent to a space.
 
 ## Updates (desktop)
 

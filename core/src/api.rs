@@ -385,6 +385,8 @@ pub struct Settings {
     pub notifications: bool,
     #[serde(default)]
     pub auto_update: bool,
+    #[serde(default)]
+    pub rail: crate::config::Rail,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2266,6 +2268,7 @@ impl Core {
             },
             notifications: window.notifications,
             auto_update: self.config().auto_update,
+            rail: window.rail,
         }
     }
 
@@ -2372,6 +2375,7 @@ impl Core {
                 Theme::System => Look::Auto,
             };
             config.window.notifications = settings.notifications;
+            config.window.rail = settings.rail;
             config.auto_update = settings.auto_update;
         })?;
         self.notifications
