@@ -245,12 +245,6 @@ pub fn sign_out_at(base: &str, token: &str) -> Result<(), String> {
     .map(drop)
 }
 
-pub fn delete_profile_at(base: &str, token: &str) -> Result<String, String> {
-    let url = format!("{base}/id/api/profile");
-    let value = call("DELETE", &url, None, Some(token))?;
-    parsed(value["email"].clone(), &url)
-}
-
 pub fn profile_at(base: &str, token: &str) -> Result<Mine, String> {
     let url = format!("{base}/id/api/profile");
     let value = call("GET", &url, None, Some(token))?;

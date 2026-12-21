@@ -109,14 +109,6 @@ Apple requires a privacy policy URL for every app, and Google requires one in th
 
 For Apple's App Privacy answers and Google's Data safety form, the data the developer itself receives is only through the shared sign-in: the e-mail address (account management), and the name, username and picture when the shared profile is used. Data in a space belongs to the space's owner. Nothing is used for tracking.
 
-## Account deletion and what people post
-
-Apple asks for account deletion inside the app (guideline 5.1.1(v)) and, where people post to each other, a way to flag content and block a person (guideline 1.2). The app has all three, on every phone, tablet and desktop face and in its sample data, and the web board has the same:
-
-- Settings › Account › `Delete my profile…`: a sheet that says what goes and what stays, asks for the username typed back, deletes the shared profile and signs the device out to the first screen. Not signed in by e-mail, it says there is no shared profile on the device; in the sample data it shows the same sheet and deletes nothing.
-- `Report…` in a card's `Card actions` and in a comment's `…` menu (Spam, Abuse or harassment, Something else, an optional note): the flag goes to the space's Owners, by mail and push when the space has them, and into Settings › Spaces › the space › `Reports`, where an Owner dismisses it, deletes the comment or opens the card to delete it.
-- `Block <name>…` from a comment's or a card's person and from the people lists: their cards leave the person's board, their comments fold to one line, and their mentions and replies stop notifying; Settings › Account › `Blocked people` lists them with `Unblock`. The blocked person is not told.
-
 ## Category
 
 - App Store: primary **Productivity**, secondary **Developer Tools**. Productivity because P99 is a board where a team files and follows its work; Developer Tools because the space is set up and worked from a command line, links projects to GitHub, and is worked by AI agents through `p99 --json`.

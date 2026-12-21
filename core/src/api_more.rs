@@ -355,7 +355,7 @@ impl Core {
         }
     }
 
-    pub(super) fn number_of(&self, space: &str, raw: &str) -> Result<String, CoreError> {
+    fn number_of(&self, space: &str, raw: &str) -> Result<String, CoreError> {
         let raw = raw.trim();
         let real = if raw.starts_with('~') {
             self.local
@@ -370,7 +370,7 @@ impl Core {
             .ok_or_else(|| invalid(format!("{raw} is not a card key; try BUG-12 or 12")))
     }
 
-    pub(super) fn changed(&self, space: &str) {
+    fn changed(&self, space: &str) {
         (self.listener)(Event::BoardChanged {
             space: space.to_owned(),
         });

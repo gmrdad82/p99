@@ -289,24 +289,6 @@ export const OWN = {
     await announce(env, email, ctx);
     return { profile: shown(await profile(env, email)) };
   },
-  forget: async (env, email, now, ctx) => {
-    const row = await profile(env, email);
-    const { results: told } = await env.DB.prepare("SELECT a.slug, a.url FROM member_checks a JOIN seats s ON s.space = a.slug AND s.email = ?1").bind(email).all();
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM seats WHERE email = ?1").bind(email),
-      env.DB.prepare("DELETE FROM prefs WHERE email = ?1").bind(email),
-      env.DB.prepare("DELETE FROM profiles WHERE email = ?1").bind(email),
-      env.DB.prepare("DELETE FROM door_sessions WHERE email = ?1").bind(email),
-      env.DB.prepare("DELETE FROM door_codes WHERE email = ?1").bind(email),
-      env.DB.prepare("DELETE FROM hops WHERE email = ?1").bind(email),
-      env.DB.prepare("INSERT INTO forgotten (hash, at) VALUES (?1, ?2) ON CONFLICT (hash) DO UPDATE SET at = excluded.at").bind(await forgotHash(env, email), now),
-    ]);
-    if (row && row.avatar) await env.BUCKET.delete(row.avatar);
-    const job = Promise.all(told.map((ask) => asked(env, ask, { email, forgotten: true })));
-    if (ctx) ctx.waitUntil(job.catch(() => {}));
-    else await job;
-    return { deleted: true, email };
-  },
   face: async (env, email) => {
     const row = await held(env, email);
     const object = row.avatar ? await env.BUCKET.get(row.avatar) : null;

@@ -487,61 +487,6 @@ impl Client {
         self.json("DELETE", &self.item(key, "")?, None)
     }
 
-    pub fn report(
-        &self,
-        key: &str,
-        report: &crate::api::NewReport,
-    ) -> Result<crate::api::Reported, String> {
-        let pq = format!("/v1/cards/{}/report", segment(key)?);
-        let body = json!({
-            "comment": report.comment,
-            "reason": report.reason,
-            "note": report.note.clone().unwrap_or_default(),
-        });
-        self.json("POST", &pq, Some(body))
-    }
-
-    pub fn reports(&self, all: bool) -> Result<Vec<crate::api::ReportView>, String> {
-        let pq = if all {
-            "/v1/reports?all=1"
-        } else {
-            "/v1/reports"
-        };
-        let list: Value = self.json("GET", pq, None)?;
-        field(list, "reports")
-    }
-
-    pub fn dismiss_report(&self, id: i64) -> Result<crate::api::ReportView, String> {
-        let done: Value = self.json("POST", &format!("/v1/reports/{id}/dismiss"), None)?;
-        one(done, "report")
-    }
-
-    pub fn delete_comment(
-        &self,
-        key: &str,
-        comment: i64,
-    ) -> Result<crate::api::DeletedComment, String> {
-        let pq = format!("/v1/cards/{}/comments/{comment}", segment(key)?);
-        self.json("DELETE", &pq, None)
-    }
-
-    pub fn blocks(&self) -> Result<Vec<crate::blocks::Blocked>, String> {
-        let list: Value = self.json("GET", "/v1/blocks", None)?;
-        field(list, "blocked")
-    }
-
-    pub fn block(&self, username: &str) -> Result<crate::blocks::Blocked, String> {
-        let pq = format!("/v1/blocks/{}", encode(username));
-        let done: Value = self.json("PUT", &pq, None)?;
-        one(done, "blocked")
-    }
-
-    pub fn unblock(&self, username: &str) -> Result<String, String> {
-        let pq = format!("/v1/blocks/{}", encode(username));
-        let done: Value = self.json("DELETE", &pq, None)?;
-        Ok(done["unblocked"].as_str().unwrap_or(username).to_owned())
-    }
-
     pub fn version(&self) -> Option<String> {
         let reply = self
             .send("GET", "/health", false, true, &[], TIMEOUT)

@@ -353,25 +353,6 @@ test("with only an Android device and no Firebase key nothing is read or sent", 
   assert.deepEqual(await planPushes(context(DB, GRACE, SECRETS), [{ type: "label", key: "BUG-1", to: "Done" }]), []);
 });
 
-test("a flag tells only the Owners' devices, and no one hears from a person they blocked", async () => {
-  const { db, DB } = world();
-  db.prepare("UPDATE codes SET role = 'owner' WHERE email = ?").run(ADA.email);
-  await register(DB, ADA, 1);
-  await register(DB, GRACE, 2);
-  await register(DB, ALAN, 3);
-  const flagged = await planPushes(context(DB, ALAN), [{ type: "report", key: "BUG-1", comment: 10, reason: "spam" }, { type: "report", key: "BUG-2", comment: null, reason: "abuse" }]);
-  assert.deepEqual(said(flagged), [
-    ["1", "Alan flagged a comment as spam", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
-    ["1", "Alan flagged the card as abuse or harassment", "BUG-2 · Card 2 title", "p99://card/acme/BUG-2"],
-  ]);
-  const managed = await planPushes({ ...context(DB, ALAN), env: { DB, HANDLE: "acme", SPACE_NAME: "Acme Studio", MANAGERS: GRACE.email, ...SECRETS } }, [{ type: "report", key: "BUG-1", comment: null, reason: "other" }]);
-  assert.deepEqual(said(managed).map((m) => m[0]), ["1", "2"], "the deploy's managers are Owners too");
-  db.prepare("INSERT INTO blocks (email, blocked, at) VALUES (?, ?, ?)").run(ADA.email, ALAN.email, AT);
-  assert.deepEqual(await planPushes(context(DB, ALAN), [{ type: "report", key: "BUG-1", comment: 10, reason: "spam" }]), []);
-  const comment = await planPushes(context(DB, ALAN), [{ type: "comment", key: "BUG-1", internal: false, comment: 11, mentions: ["ada", "grace"], reply_to: null }]);
-  assert.deepEqual(said(comment), [["2", "Alan mentioned you", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"]], "Ada blocked Alan; Grace did not");
-});
-
 const base = { who: "Grace", key: "BUG-7", title: "Checkout button does nothing", space: "Acme Studio", project: "Checkout", today: "2026-12-20" };
 const said1 = (ev) => pushContent({ ...base, ...ev });
 
@@ -401,8 +382,6 @@ test("every kind of push says the card, where it lives and who did what, in plai
     [{ what: "due", due: "2026-12-25" }, "due", "due", false, "Grace set it due Fri 25 Dec"],
     [{ what: "due", due: "2027-01-08" }, "due", "due", false, "Grace set it due Fri 8 Jan 2027"],
     [{ what: "due", due: null }, "due", "due", false, "Grace cleared the due day"],
-    [{ what: "report", comment: true, reason: "spam" }, "report", "cards", false, "Grace flagged a comment as spam"],
-    [{ what: "report", comment: false, reason: "other" }, "report", "cards", false, "Grace flagged the card"],
   ];
   for (const [ev, kind, channel, urgent, body] of rows) {
     const got = said1(ev);

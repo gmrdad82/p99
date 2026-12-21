@@ -199,10 +199,6 @@ const ROUTES = {
     const { email } = await signedIn(request, env, nowMs);
     return json(200, await own.drop(env, email, new Date(nowMs).toISOString(), ctx));
   },
-  "DELETE /id/api/profile": async (request, env, ctx, nowMs, memberOf, keepPrefs, own) => {
-    const { email } = await signedIn(request, env, nowMs);
-    return json(200, await own.forget(env, email, new Date(nowMs).toISOString(), ctx));
-  },
   "POST /id/api/signout": async (request, env, ctx, nowMs) => {
     const { hash } = await signedIn(request, env, nowMs);
     await env.DB.prepare("DELETE FROM door_sessions WHERE token_hash = ?1").bind(hash).run();

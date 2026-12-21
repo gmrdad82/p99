@@ -407,32 +407,3 @@ test("a linked space's mail links each card on the shared board and in the app, 
     }
   }
 });
-
-test("a flag mails only the Owners who reach the card, never the one who wrote it, and names the reason", async () => {
-  const w = world();
-  setOn(w.s, ADA, GRACE, MARY);
-  card(w.s, 12, { title: "Login fails on staging", reporter: GRACE });
-  await act(w, KATHERINE, 12, { what: "report", comment: 5, reason: "spam" }, at("2026-11-27T09:00:00Z"));
-  assert.deepEqual(w.s.raw.prepare("SELECT email FROM digest_events").all().map((r) => r.email), [ADA], "Grace filed it and Mary owns another project: only Ada hears");
-  const [mail] = await deliver(w, at("2026-11-27T09:30:00Z"));
-  assert.equal(mail.subject, "Katherine flagged a comment on BUG-12 (Spam): Login fails on staging");
-  assert.match(mail.text, /Katherine flagged a comment on it \(Spam\)/);
-  await act(w, KATHERINE, 12, { what: "report", comment: null, reason: "abuse" }, at("2026-11-28T09:00:00Z"));
-  await act(w, KATHERINE, 12, { what: "comment", body: "Sorry, wrong card." }, at("2026-11-28T09:01:00Z"));
-  const mails = await deliver(w, at("2026-11-28T09:31:00Z"));
-  assert.deepEqual(mails.map((m) => [m.to[0], m.subject]).sort(), [
-    [ADA, "Katherine flagged BUG-12 (Abuse or harassment): Login fails on staging"],
-    [GRACE, "Katherine commented on BUG-12: Login fails on staging"],
-  ]);
-});
-
-test("no digest line reaches a person from someone they blocked", async () => {
-  const w = world();
-  setOn(w.s, ADA, GRACE);
-  card(w.s, 13, { title: "Export is empty", reporter: ADA, assignee: GRACE });
-  w.s.raw.prepare("INSERT INTO blocks (email, blocked, at) VALUES (?, ?, 'x')").run(ADA, KATHERINE);
-  await act(w, KATHERINE, 13, { what: "comment", body: "Spam spam." }, at("2026-11-27T09:00:00Z"));
-  assert.deepEqual(w.s.raw.prepare("SELECT email FROM digest_events").all().map((r) => r.email), [GRACE]);
-  await act(w, GRACE, 13, { what: "comment", body: "Real news." }, at("2026-11-27T09:05:00Z"));
-  assert.deepEqual(w.s.raw.prepare("SELECT email FROM digest_events ORDER BY id").all().map((r) => r.email), [GRACE, ADA]);
-});

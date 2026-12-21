@@ -233,8 +233,6 @@ pub struct CommentView {
     pub created_at: String,
     pub reactions: Vec<ReactionView>,
     pub attachments: Vec<i64>,
-    #[serde(default)]
-    pub blocked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -286,11 +284,6 @@ pub struct WaitingCard {
 }
 
 pub const PINNED: &str = crate::waits::PINNED;
-
-pub use moderation::{
-    BlockView, DeletedComment, DeletedProfile, NewReport, REPORT_REASONS, ReportPerson, ReportView,
-    Reported,
-};
 
 pub type AgentEntry = crate::mailbox::LogEntry;
 
@@ -1254,7 +1247,6 @@ impl Core {
         let folks = self.folks(&query.space, &copy.board);
         let queued = self.queued_keys(&query.space);
         let today = Core::today(&board);
-        let blocked = self.blocked_in(&query.space);
         let keeps = |card: &BoardCard| {
             let project_ok = match &card.project {
                 _ if query.projects.is_empty() => card
@@ -1275,11 +1267,7 @@ impl Core {
                 Some("") => card.assignee.is_none(),
                 Some(who) => card.assignee.as_deref() == Some(who),
             };
-            project_ok
-                && kind_ok
-                && mark_ok
-                && assignee_ok
-                && !crate::blocks::hides(&blocked, card.reporter.as_deref())
+            project_ok && kind_ok && mark_ok && assignee_ok
         };
         let lanes = Lane::EVERY
             .iter()
@@ -1451,12 +1439,10 @@ impl Core {
             Value::String(name) => Some(folks.person(reporter, name.clone(), false)),
             _ => None,
         };
-        let blocked = self.blocked_in(&card.space);
         let comments = thread
             .comments
             .into_iter()
             .map(|c| CommentView {
-                blocked: crate::blocks::hides(&blocked, c.author.username.as_deref()),
                 id: c.id,
                 parent: c.parent_id,
                 author: folks.person(
@@ -1566,16 +1552,9 @@ impl Core {
             let queued = self.queued_keys(slug);
             let held = self.held_waits(slug);
             let today = Core::today(&board);
-            let blocked = self.blocked_in(slug);
             for wait in crate::waits::waits(&answer.cards, &held) {
                 let kept = answer.cards.iter().find(|c| same_card(&c.key, &wait.key));
                 let found = board.cards.iter().find(|c| same_card(&c.key, &wait.key));
-                let filer = found
-                    .and_then(|c| c.reporter.clone())
-                    .or_else(|| kept.and_then(|c| c.reporter.username.clone()));
-                if crate::blocks::hides(&blocked, filer.as_deref()) {
-                    continue;
-                }
                 let Some(shown) = found.cloned().or_else(|| kept.and_then(board_card_of)) else {
                     continue;
                 };
@@ -1638,11 +1617,8 @@ impl Core {
             let folks = self.folks(slug, &copy.board);
             let queued = self.queued_keys(slug);
             let today = Core::today(&board);
-            let blocked = self.blocked_in(slug);
             for card in &board.cards {
-                if crate::wire::item_number(&card.key).is_some_and(|n| numbers.contains(&n))
-                    && !crate::blocks::hides(&blocked, card.reporter.as_deref())
-                {
+                if crate::wire::item_number(&card.key).is_some_and(|n| numbers.contains(&n)) {
                     found.push(self.summary(slug, card, &tints, &folks, &queued, Some(&today)));
                 }
             }
@@ -2553,8 +2529,6 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
     }
 }
 
-#[path = "api_moderation.rs"]
-pub mod moderation;
 #[path = "api_more.rs"]
 pub mod more;
 #[path = "api_people.rs"]

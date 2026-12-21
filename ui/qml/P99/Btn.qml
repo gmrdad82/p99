@@ -9,7 +9,7 @@ Button {
     property string mark: ""
     property bool round: false
     readonly property bool circle: round || !text.length
-    property int face: (look === "primary" || look === "danger") && !circle ? Theme.controlLarge : Theme.control
+    property int face: look === "primary" && !circle ? Theme.controlLarge : Theme.control
 
     implicitHeight: Theme.reach(face)
     implicitWidth: circle ? Theme.reach(face) : Math.max(implicitHeight, row.implicitWidth + leftPadding + rightPadding)
@@ -18,7 +18,7 @@ Button {
     focusPolicy: Qt.TabFocus
     hoverEnabled: true
 
-    property color fore: look === "primary" || look === "danger" ? Theme.accentInk : look === "ghost" ? Theme.soft : Theme.ink
+    property color fore: look === "primary" ? Theme.accentInk : look === "ghost" ? Theme.soft : Theme.ink
 
     contentItem: Item {
         implicitWidth: row.implicitWidth
@@ -40,7 +40,6 @@ Button {
         height: b.face
         radius: Theme.pill(height)
         color: b.look === "primary" ? (b.down ? Qt.darker(Theme.accent, 1.12) : b.hovered ? Qt.lighter(Theme.accent, 1.06) : Theme.accent)
-             : b.look === "danger" ? (b.down ? Qt.darker(Theme.bad, 1.12) : b.hovered ? Qt.lighter(Theme.bad, 1.06) : Theme.bad)
              : b.look === "plain" ? (b.down ? Theme.lifted : Theme.raised)
              : (b.down ? Theme.raised : b.hovered ? Theme.tint(Theme.raised, 0.7) : "transparent")
         border.width: b.look === "plain" ? 1 : 0

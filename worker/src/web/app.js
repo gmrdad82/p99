@@ -3,7 +3,6 @@ import { PICTURE_BYTES, busy, digits, dropdown, dropStyle, faceMenu, glints, fli
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { saver as autosave } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
-import { blockedList, blocksOf, reportsSheet, withoutBlocked } from "/_p99/flag.js?v=__P99_VERSION__";
 tips(document);
 
 const V = "__P99_VERSION__";
@@ -51,8 +50,6 @@ const WORDS = {
   picture_removed: "Picture removed",
   sign_out: "Sign out",
   people: "People",
-  blocked_people: "Blocked people",
-  reports: "Reports",
   people_help: "Each person's role and the projects their code opens. Owners also choose who has access; Editors file, move and change cards; Viewers see the cards and comment.",
   people_none: "No one else has a code for these projects yet.",
   access_saved: "{name}'s access saved",
@@ -161,33 +158,6 @@ function boardCall(method, path, body) {
     signedOut(e);
     throw e;
   });
-}
-
-function blocksNow(again) {
-  if (!S.blocked) {
-    S.blocked = blocksOf((method, path) => call(method, at(path))).then((set) => {
-      const was = S.blockedSet;
-      S.blockedSet = set;
-      if (S.board && (again || set.size || (was && was.size))) boardModule().then((m) => m.reload(), () => {});
-      return set;
-    });
-  }
-  return S.blocked;
-}
-
-function shownCall(method, path, body) {
-  return boardCall(method, path, body).then((d) => (method !== "GET" ? d : withoutBlocked(d, S.blockedSet)));
-}
-
-function blocksChanged() {
-  S.blocked = null;
-  blocksNow(true);
-}
-
-function blockedBox() {
-  return h("section", { class: "app-card app-blocked", "aria-labelledby": "app-blocked-title" },
-    h("h2", { id: "app-blocked-title", text: say("blocked_people") }),
-    blockedList({ spaces: [{ name: "", send: (method, path, data) => call(method, at(path), data == null ? undefined : data) }], changed: blocksChanged }));
 }
 
 function blob(path) {
@@ -692,10 +662,7 @@ function recolour() {
 
 function drawBoard() {
   colourSpaces();
-  S.blocked = null;
-  S.blockedSet = null;
-  blocksNow();
-  K.showBoard("app-board", (el) => mount("board", h("div", { class: "app-screen app-wide" }, el), null, true), { call: shownCall, blocksChanged, listen: (to) => stream("/_p99/api/stream?app=1", () => boardCall("POST", "/stream-ticket"), tracked(to)), spaceKey: () => (S.space && S.space.space && S.space.space.slug) || spaceName(), spaceName, seek: (path, stop) => call("GET", at(path), undefined, undefined, stop), me: S.me, blob, query, item: (key, from) => openItem(key, from), ahead: (key) => K.ahead(SHEET + "|" + key, () => call("GET", "/_p99/api/issues/" + encodeURIComponent(key))), add: (from) => openItem(null, from),
+  K.showBoard("app-board", (el) => mount("board", h("div", { class: "app-screen app-wide" }, el), null, true), { call: boardCall, listen: (to) => stream("/_p99/api/stream?app=1", () => boardCall("POST", "/stream-ticket"), tracked(to)), spaceKey: () => (S.space && S.space.space && S.space.space.slug) || spaceName(), spaceName, seek: (path, stop) => call("GET", at(path), undefined, undefined, stop), me: S.me, blob, query, item: (key, from) => openItem(key, from), ahead: (key) => K.ahead(SHEET + "|" + key, () => call("GET", "/_p99/api/issues/" + encodeURIComponent(key))), add: (from) => openItem(null, from),
     stats: (x) => { S.stats = x; paintSub(); }, live: liveTell, strip: stripOf, projectTint: projectColour, phone: () => ({ space: spaceName(), project: picked(), switchable: switchList().length > 1, homeTitle: say("home") }), projects: () => projectPicker(), spaces: () => (matchMedia("(max-width: 599px), (max-height: 499px)").matches ? spacePicker() : S.pickSpaces && S.pickSpaces()), settings: () => { location.hash = "#profile"; }, gear, version: "v" + V.split("-")[0],
     next: () => stepSwitch(1), prev: () => stepSwitch(-1), jump: (n) => (n ? stepTo(n) : null), get spaceKeys() { return switchList().length > 1 ? SPACE_KEYS : []; },
     every: () => narrow(""), addProject }).then(settle, (e) => {
@@ -716,7 +683,6 @@ function openItem(key, from) {
     project: picked(),
     fields: Object.assign({ space: switchList().length > 1 ? spaceName() : null, spaceKey: (S.space && S.space.space && S.space.space.slug) || spaceName(), tint: wordsOf, projectTint: projectColour }, SAID),
     link: cardLink,
-    blocksChanged,
     gone: () => {
       S.sheet.open = false;
       forgetAll();
@@ -822,7 +788,7 @@ function profile() {
       e.preventDefault();
       Promise.all([titled.now(), named.now()]).then(sync, sync);
     });
-    const view = h("div", { class: "app-screen app-narrow" }, form, sortBox(), mailBox(), owner() ? peopleBox() : null, blockedBox());
+    const view = h("div", { class: "app-screen app-narrow" }, form, sortBox(), mailBox(), owner() ? peopleBox() : null);
     mount("profile", view, form.querySelector("h1"));
   }, (e) => { if (seq === S.seq) failed(e); });
 }
@@ -909,8 +875,7 @@ function peopleBox() {
   return h("section", { class: "app-card app-team", "aria-labelledby": "app-people-title" },
     h("h2", { id: "app-people-title", text: say("people") }),
     h("p", { class: "app-note", text: say("people_help") }),
-    list,
-    h("p", { class: "app-reports-row" }, h("button", { type: "button", class: "app-reports", text: say("reports"), onclick: () => reportsSheet({ send: (method, path, data) => call(method, at(path), data == null ? undefined : data), space: spaceName(), open: (key) => openItem(key, null) }) })));
+    list);
 }
 
 function personRow(code, team) {

@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import P99
-import "Moderation.js" as Mod
 
 Item {
     id: sheet
@@ -346,15 +345,6 @@ Item {
         readonly property bool asking: sheet.confirming === at
         readonly property string handle: entry ? (entry.username || entry.name || entry.email || "") : ""
         readonly property string key: entry ? String(entry.id !== undefined ? entry.id : entry.username) : ""
-        readonly property string username: entry && entry.username ? entry.username : ""
-        readonly property bool other: !waiting && username.length > 0 && username !== Backend.myUsername(sheet.slug)
-        readonly property bool blocked: Backend.isBlocked(username)
-        function block() {
-            if (blocked)
-                Backend.unblock(username)
-            else
-                Nav.ask("block", { space: sheet.slug, username: username, name: entry.name || username })
-        }
         height: col.implicitHeight + 16
         radius: Theme.radius
         color: open ? Theme.raised : hover.hovered && sheet.owner ? Theme.tint(Theme.raised, 0.6) : "transparent"
@@ -370,18 +360,7 @@ Item {
             Item {
                 width: parent.width
                 height: 36
-                TapHandler {
-                    gesturePolicy: TapHandler.WithinBounds
-                    onTapped: {
-                        if (!sheet.owner) {
-                            if (person.other)
-                                Nav.ask("person", { space: sheet.slug, username: person.username, name: person.entry.name || person.username })
-                            return
-                        }
-                        sheet.confirming = -1
-                        sheet.expanded = person.open ? -1 : person.at
-                    }
-                }
+                TapHandler { enabled: sheet.owner; onTapped: { sheet.confirming = -1; sheet.expanded = person.open ? -1 : person.at } }
                 Avatar {
                     id: face
                     who: person.entry && person.entry.username ? person.entry.username : ""
@@ -429,14 +408,6 @@ Item {
                     glyph: "send"
                     onClicked: sheet.relink(person.entry.id)
                     Tag { name: person.waiting ? "people:resend" : "people:relink" }
-                }
-                Btn {
-                    visible: person.other
-                    look: "ghost"
-                    glyph: "block"
-                    text: person.blocked ? Mod.UNBLOCK : "Block…"
-                    onClicked: person.block()
-                    Tag { name: "people:block" }
                 }
                 Btn {
                     look: "ghost"

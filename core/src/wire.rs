@@ -54,7 +54,7 @@ pub fn cut(text: &str, room: usize) -> String {
     format!("{}…", kept.trim_end())
 }
 
-pub(crate) fn lenient<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+fn lenient<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
     T: Deserialize<'de> + Default,

@@ -73,7 +73,6 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("limits.js", ES),
     worker!("needs-you.js", ES),
     worker!("reactions.js", ES),
-    worker!("reports.js", ES),
     worker!("devices.js", ES),
     worker!("notify.js", ES),
     worker!("apns.js", ES),
@@ -105,7 +104,6 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("web/live.js", TEXT),
     worker!("web/tip.js", TEXT),
     worker!("web/claude.js", TEXT),
-    worker!("web/flag.js", TEXT),
     worker!("web/p99.css", TEXT),
     worker!("web/app.js", TEXT),
     worker!("web/app.css", TEXT),
@@ -220,7 +218,6 @@ const STORE: &[&str] = &[
     "web/live.js",
     "web/tip.js",
     "web/claude.js",
-    "web/flag.js",
     "web/p99.css",
 ];
 

@@ -187,3 +187,14 @@ test("a P99 code alone finds the space it belongs to, with no sign-in", async ()
   const empty = await w.call("POST", "/id/api/find", { body: { code: " " } });
   assert.equal(empty.status, 400);
 });
+
+test("deleting a profile is no route: a signed-in person's DELETE answers 404 and the profile stays", async () => {
+  const w = world();
+  w.members.acme.add("ada@example.com");
+  await w.call("POST", "/id/api/code", { body: { email: "ada@example.com" } });
+  const signed = await w.call("POST", "/id/api/check", { body: { email: "ada@example.com", code: w.codeIn(w.mails[0]) } });
+  w.db.prepare("INSERT INTO profiles (email, name, username, source_rank, updated_at) VALUES ('ada@example.com', 'Ada', 'ada', 0, '2026-12-04T00:00:00Z')").run();
+  const gone = await w.call("DELETE", "/id/api/profile", { token: signed.json.token });
+  assert.deepEqual([gone.status, gone.json], [404, { error: "no such route" }]);
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM profiles").get().n, 1);
+});

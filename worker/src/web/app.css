@@ -238,9 +238,3 @@ p99-root.app-board { display: flex; flex: 1; flex-direction: column; min-height:
   .app-id .p99-face-ctl { justify-self: center; }
   .app-mail { text-align: center; }
 }
-.app-blocked .faint { margin: 0; opacity: .72; }
-.app-blocked ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.app-blocked li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.app-blocked li .acts { margin-left: auto; }
-.app-blocked button, .app-reports { min-height: 32px; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: 600 14px/1 var(--p99-font-text); cursor: pointer; }
-.app-reports-row { margin: 12px 0 0; }

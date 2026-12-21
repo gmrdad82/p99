@@ -2,6 +2,26 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7
+
+- Delete my profile, Report and Block are removed: P99 is a closed app; accounts are made on the desktop and closed by the space's owner. `p99 profile delete`, `p99 report`, `p99 reports`, `p99 block`, `p99 unblock`, `p99 blocked` and `p99 delete --comment` are gone, with the Owner's Delete comment.
+
+## macOS 1.7
+
+- Delete my profile, Report and Block are removed: P99 is a closed app; accounts are made on the desktop and closed by the space's owner. `p99 profile delete`, `p99 report`, `p99 reports`, `p99 block`, `p99 unblock`, `p99 blocked` and `p99 delete --comment` are gone, with the Owner's Delete comment.
+
+## Web 1.8
+
+- Delete my profile, Report and Block are removed: P99 is a closed app; accounts are made on the desktop and closed by the space's owner. The Worker's routes for flags, blocks and deleting a comment (`/v1/cards/<KEY>/report`, `/v1/reports`, `/v1/blocks`, `DELETE /v1/cards/<KEY>/comments/<id>`) and the shared sign-in's `DELETE /id/api/profile` answer 404 like any unknown route; the tables of migration 0051 stay, unused.
+
+## Android 1.8
+
+- Delete my profile, Report and Block are removed: P99 is a closed app; accounts are made on the desktop and closed by the space's owner. The Owner's Delete comment goes with them.
+
+## iOS 1.7
+
+- Delete my profile, Report and Block are removed: P99 is a closed app; accounts are made on the desktop and closed by the space's owner. The Owner's Delete comment goes with them.
+
 ## Linux 1.6
 
 - `p99` does everything the app and the web board do; [docs/cli-parity.md](docs/cli-parity.md) maps each feature to its command and JSON, and a test holds that page to the app's bridge and to `p99`'s own commands.

@@ -259,7 +259,6 @@ export async function memberCheck(request, env, ctx = null) {
   const signedIn = given.signedIn === true;
   const changed = given.changed === true;
   if (!email) return json(400, { error: "give an e-mail" });
-  if (given.forgotten === true) await forgetPicture(env, email);
   const member = await (signedIn ? isSignedIn : isMember)(env, email);
   if (changed && member && profilesOn(env)) {
     const job = refresh(env, email).catch((error) => console.warn(`profiles: the change shows at the next read (${error && error.message ? error.message : error})`));

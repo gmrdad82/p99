@@ -371,33 +371,3 @@ test("a change announced for someone who isn't a member pulls nothing", async ()
   assert.deepEqual(await said.json(), { member: false });
   assert.deepEqual(published, []);
 });
-
-test("a deleted profile leaves the store and each space's copy of the picture, and no pull brings it back until the person sets it again", async () => {
-  const w = world();
-  const acme = w.space("acme");
-  const abbey = w.space("abbey");
-  acme.member("Ada Lovelace", ADA.email);
-  abbey.member("Ada Lovelace", ADA.email);
-  await acme.pull();
-  await abbey.pull();
-  await pushAvatar({ env: acme.env, actor: { ...ADA }, now: NOW }, "image/png", PNG);
-  await acme.pull();
-  await abbey.pull();
-  assert.ok(acme.avatar(ADA.email) && abbey.avatar(ADA.email));
-  assert.deepEqual(await OWN.forget(w.store, ADA.email, NOW), { deleted: true, email: ADA.email });
-  for (const table of ["profiles", "prefs", "seats"]) assert.equal(w.db.prepare(`SELECT count(*) AS n FROM ${table} WHERE email = ?`).get(ADA.email).n, 0, table);
-  assert.equal(w.store.BUCKET.files.size, 0, "the store's picture is gone");
-  assert.deepEqual([acme.avatar(ADA.email), abbey.avatar(ADA.email)], [null, null], "each space drops its copy of the picture");
-  assert.equal(acme.env.BUCKET.files.size + abbey.env.BUCKET.files.size, 0);
-  assert.equal(acme.name(ADA.email), "Ada Lovelace", "the space keeps its own name for her cards");
-  const kept = w.db.prepare("SELECT hash FROM forgotten").all();
-  assert.equal(kept.length, 1);
-  assert.ok(!kept[0].hash.includes("ada") && kept[0].hash !== sha(ADA.email) && kept[0].hash !== sha(`forgot:${ADA.email}`), "only a keyed hash is kept");
-  await acme.pull();
-  await abbey.pull();
-  assert.equal(w.db.prepare("SELECT count(*) AS n FROM profiles").get().n, 0, "no pull claims her again");
-  assert.equal((await w.raw("acme", "key-acme", "/claim", { email: ADA.email, name: "Ada" })).status, 410);
-  assert.equal((await acme.ask(ADA, { name: "Ada King" })).status, 200, "setting her profile again in a space brings it back");
-  assert.equal(w.db.prepare("SELECT name FROM profiles WHERE email = ?").get(ADA.email).name, "Ada King");
-  assert.equal(w.db.prepare("SELECT count(*) AS n FROM forgotten").get().n, 0);
-});

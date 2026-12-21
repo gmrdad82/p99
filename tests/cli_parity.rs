@@ -223,7 +223,7 @@ fn every_command_the_parity_page_names_is_in_p99s_own_tree() {
 fn every_bridge_call_has_a_row_and_every_row_a_call() {
     let doc = read("docs/cli-parity.md");
     let calls = bridge_calls();
-    assert!(calls.len() > 80, "{calls:?}");
+    assert!(calls.len() > 70, "{calls:?}");
     let rowed: BTreeSet<String> = rows(part(&doc, "Bridge calls"))
         .iter()
         .map(|row| spans(&row[0]).first().cloned().unwrap_or_default())
