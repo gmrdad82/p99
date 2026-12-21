@@ -2,6 +2,7 @@ package com.pitomd.p99;
 
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
+import java.util.HashMap;
 import java.util.Map;
 
 public final class P99Messaging extends FirebaseMessagingService {
@@ -12,10 +13,19 @@ public final class P99Messaging extends FirebaseMessagingService {
 
     @Override
     public void onMessageReceived(RemoteMessage message) {
-        final RemoteMessage.Notification notice = message.getNotification();
         final Map<String, String> data = message.getData();
+        if (data.containsKey("title")) {
+            P99Push.show(this, data);
+            return;
+        }
+        final RemoteMessage.Notification notice = message.getNotification();
         if (notice == null)
             return;
-        P99Push.show(this, notice.getTitle(), notice.getBody(), data.get(P99Push.LINK), notice.getTag());
+        final Map<String, String> older = new HashMap<>(data);
+        older.put("title", notice.getTitle());
+        older.put("body", notice.getBody());
+        older.put("tag", notice.getTag());
+        older.put("channel", P99Push.CHANNEL);
+        P99Push.show(this, older);
     }
 }

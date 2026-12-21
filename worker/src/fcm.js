@@ -1,8 +1,6 @@
 export const PACKAGE = "com.pitomd.p99";
 export const SECRETS = ["FCM_KEY", "FCM_PROJECT_ID", "FCM_CLIENT_EMAIL"];
 export const SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
-export const CHANNEL = "cards";
-export const OPEN = "com.pitomd.p99.OPEN_CARD";
 const OAUTH_HOST = "https://oauth2.googleapis.com";
 const OAUTH = `${OAUTH_HOST}/token`;
 const SEND = "https://fcm.googleapis.com";
@@ -84,13 +82,23 @@ export function payloadOf(message) {
   return {
     message: {
       token: message.device.token,
-      notification: { title: message.title, body: message.body },
-      data: { link: message.link, space: message.space, key: message.key },
-      android: {
-        priority: "HIGH",
-        ttl: `${DAY_S}s`,
-        notification: { channel_id: CHANNEL, tag: message.collapse, click_action: OPEN },
+      data: {
+        title: message.title,
+        subtitle: message.subtitle,
+        body: message.body,
+        kind: message.kind,
+        channel: message.channel,
+        tag: message.collapse,
+        group: message.space,
+        space_name: message.spaceName,
+        who: message.who,
+        initials: message.initials,
+        face: message.face,
+        link: message.link,
+        space: message.space,
+        key: message.key,
       },
+      android: { priority: "HIGH", ttl: `${DAY_S}s` },
     },
   };
 }

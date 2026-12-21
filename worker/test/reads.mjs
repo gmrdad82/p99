@@ -389,7 +389,7 @@ export async function measure(port) {
   await note("comment that tells a device (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/comments`, { body: { body: "Over to you, @grace.", client_uid: randomUUID() }, actor: { email: "alan@example.com", name: "Alan Turing" } }));
   for (let i = 0; i < 50 && pushed.length === before; i++) await new Promise((res) => setTimeout(res, 100));
   const sent = pushed.slice(before);
-  if (!sent.some((p) => p.path === `/apns/sandbox/3/device/${"2".repeat(64)}` && JSON.parse(p.body).aps?.alert?.title === "Alan mentioned you" && JSON.parse(p.body).aps?.alert?.body?.startsWith(real + " · "))) {
+  if (!sent.some((p) => p.path === `/apns/sandbox/3/device/${"2".repeat(64)}` && JSON.parse(p.body).aps?.alert?.body === "Alan mentioned you: Over to you, @grace." && JSON.parse(p.body).aps?.alert?.title?.startsWith(real + " · "))) {
     throw new Error(`the comment did not reach Grace's device through the APNs stand-in: ${JSON.stringify(sent.map((p) => p.path))}`);
   }
   await note("remove a device (CLI)", () => signed("DELETE", `/_p99/v1/devices/${mine.json?.device?.id}`));
