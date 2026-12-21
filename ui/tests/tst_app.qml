@@ -802,9 +802,16 @@ Item {
                 total += m.count
             compare(f.total, total)
             compare(f.done, Backend.lanes[5].count)
+            let bugs = 0
+            for (let l = 0; l < 5; ++l)
+                for (let i = 0; i < Backend.lanes[l].count; ++i)
+                    if (Backend.lanes[l].get(i).kind === "bug")
+                        ++bugs
+            compare(f.bugs, bugs)
             const label = Nav.pick("top:figures")
             verify(label)
-            verify(label.text.indexOf(f.done + " of " + f.total + " done") >= 0, label.text)
+            compare(label.text, Backend.spaceInfo("juniper").name + " · " + (f.total - f.done) + " open · " + bugs + " bugs")
+            verify(label.text.indexOf("done") < 0, "the summary line carries no done total")
         }
 
         function test_select_several_and_move() {
@@ -826,6 +833,118 @@ Item {
             mouseClick(to)
             compare(Backend.lanes[3].count, before + 2)
             compare(Backend.picked.length, 0)
+        }
+
+        function sameColour(a, b) {
+            return Math.abs(a.r - b.r) < 0.01 && Math.abs(a.g - b.g) < 0.01 && Math.abs(a.b - b.b) < 0.01
+        }
+
+        function test_the_selection_bar_takes_every_colour_from_the_theme_in_both_looks() {
+            make([], 2560, 1440)
+            const faces = []
+            for (const mode of ["dark", "light"]) {
+                Theme.mode = mode
+                Backend.picked = [Backend.lanes[0].get(0).key, Backend.lanes[1].get(0).key, Backend.lanes[2].get(0).key]
+                tryVerify(() => Nav.pick("select-bar:face") !== null, 1000)
+                const face = Nav.pick("select-bar:face")
+                verify(sameColour(face.colour, Theme.panel), mode + " face " + face.colour)
+                const rim = face.children.find(c => c.border && c.border.width === 1 && sameColour(c.color, face.colour))
+                verify(rim && sameColour(rim.border.color, Theme.hairline), mode + " border")
+                verify(sameColour(Nav.pick("select:count").color, Theme.ink), mode + " count")
+                for (const t of ["select:move", "select:assign", "select:due", "select:drop", "select:clear"])
+                    verify(sameColour(Nav.pick(t).fore, Theme.ink), mode + " " + t)
+                faces.push(Qt.rgba(face.colour.r, face.colour.g, face.colour.b, 1))
+                Backend.picked = []
+            }
+            verify(!sameColour(faces[0], faces[1]), "the dark and light faces differ")
+            Theme.mode = "system"
+        }
+
+        function test_the_bar_marks_with_symbols_only_and_a_mark_leaves_the_lane_alone_data() {
+            return [{ tag: "desktop", w: 2560, h: 1440, args: [] }, { tag: "phone", w: 393, h: 852, args: ["touch=1"] }]
+        }
+
+        function test_the_bar_marks_with_symbols_only_and_a_mark_leaves_the_lane_alone(d) {
+            make(d.args, d.w, d.h)
+            const keys = [Backend.lanes[3].get(0).key, Backend.lanes[3].get(1).key]
+            Backend.picked = keys
+            tryVerify(() => Nav.pick("select:check") !== null, 1000)
+            for (const t of ["select:check", "select:cross", "select:unmark"]) {
+                const b = Nav.pick(t)
+                compare(b.text, "", t + " carries no word")
+                verify(String(b.Accessible.name).length > 0, t + " has an accessible name")
+                verify(b.width >= Theme.reach(Theme.control) && b.height >= Theme.reach(Theme.control), t + " is " + b.width + " by " + b.height)
+                if (Theme.touch)
+                    verify(b.width >= Theme.hit && b.height >= Theme.hit, t + " is touch size")
+            }
+            Nav.pick("select:check").clicked()
+            for (const k of keys) {
+                compare(Backend.findCard(k).lane, 3, k + " stays in Validating")
+                const at = Backend.findCard(k)
+                compare(Backend.lanes[3].get(at.index).mark, "check")
+            }
+            compare(Backend.picked.length, 0)
+        }
+
+        function test_drop_asks_once_and_moves_cards_from_several_lanes_to_done_with_the_cross_and_the_reason() {
+            make([], 2560, 1440)
+            const keys = [Backend.lanes[0].get(0).key, Backend.lanes[1].get(0).key, Backend.lanes[2].get(0).key]
+            Backend.togglePick(keys[0])
+            Backend.togglePick(keys[1])
+            Backend.togglePick(keys[2])
+            compare(Backend.picked, keys, "picks across lanes are kept")
+            tryVerify(() => Nav.pick("select:drop") !== null, 1000)
+            mouseClick(Nav.pick("select:drop"))
+            tryCompare(Nav, "sheet", "drop")
+            const save = Nav.pick("drop:save")
+            verify(!save.enabled, "a drop needs a reason")
+            Nav.pick("drop:why").text = "Not needed after the redesign"
+            verify(save.enabled)
+            mouseClick(save)
+            for (const k of keys) {
+                tryVerify(() => Backend.findCard(k) && Backend.findCard(k).lane === 5, 2000)
+                compare(Backend.lanes[5].get(Backend.findCard(k).index).mark, "cross", k)
+            }
+            compare(Nav.sheet, "")
+            for (const k of keys) {
+                Nav.open(k, "juniper")
+                tryVerify(() => Backend.card && Backend.card.key === k && Backend.card.markNote === "Not needed after the redesign", 2000)
+                compare(Backend.card.mark, "cross")
+                Nav.close()
+            }
+        }
+
+        function test_no_word_check_or_cross_is_shown_as_a_mark_name() {
+            const app = make([], 2560, 1440)
+            Backend.picked = [Backend.lanes[3].get(0).key]
+            const bad = []
+            const seen = []
+            function walk(item) {
+                if (!item || !item.visible)
+                    return
+                if (typeof item.text === "string" && /\b(check|cross)\b/i.test(item.text))
+                    bad.push(item.text)
+                for (const c of item.children || [])
+                    walk(c)
+            }
+            for (const sheet of ["", "filters", "cross", "drop", "manage"]) {
+                if (sheet === "manage")
+                    Nav.open(Backend.lanes[3].get(0).key, "juniper")
+                Nav.bulk = sheet === "cross" || sheet === "drop"
+                Nav.sheet = sheet
+                wait(50)
+                walk(app)
+                Nav.sheet = ""
+            }
+            Nav.close()
+            Backend.picked = []
+            compare(bad, [], "no visible text names a mark by a word")
+        }
+
+        function test_short_numbers_keep_three_figures() {
+            const cases = [[0, "0"], [999, "999"], [1000, "1K"], [4970, "4.97K"], [12345, "12.3K"], [999499, "999K"], [1234567, "1.23M"], [2500000000, "2.5B"]]
+            for (const [n, want] of cases)
+                compare(Theme.short(n), want, String(n))
         }
 
         function test_markdown_table() {
@@ -922,11 +1041,18 @@ Item {
 
         function test_done_periods() {
             make([], 2560, 1440)
-            const all = Backend.lanes[5].count
-            Backend.setDonePeriod("week")
-            tryVerify(() => Backend.lanes[5].count < all, 2000)
+            compare(Backend.donePeriod, "week", "This week is the default")
+            tryVerify(() => Backend.lanes[5].count > 0, 2000)
+            const week = Backend.lanes[5].count
+            compare(Backend.laneTotals[5], week, "the chip counts the picked period")
+            Backend.setDonePeriod("year")
+            tryVerify(() => Backend.lanes[5].count > week, 2000)
+            compare(Backend.laneTotals[5], Backend.lanes[5].count)
             Backend.setDonePeriod("")
-            tryCompare(Backend.lanes[5], "count", all)
+            compare(Backend.donePeriod, "week", "an old empty choice reads as This week")
+            tryCompare(Backend.lanes[5], "count", week)
+            const period = Nav.pick("done:period")
+            compare(period.choices.map(c => c.id), ["week", "month", "year"])
         }
 
         function shapes(root, where) {
@@ -1207,7 +1333,7 @@ Item {
             tryVerify(() => Nav.pick("toast:action") !== null, 1000)
             verify(!Nav.projectSheet, "a tap on the bar stays in the bar")
             const toast = Nav.pick("toast:action").parent.parent
-            compare(toast.text, "Move this card to Validating or Done first. A check or a cross says how it ended.")
+            compare(toast.text, "Move this card to Validating or Done first. ✓ or ✗ says how it ended.")
             compare(toast.action, "Move to Done")
             compare(Backend.card.mark, "", "no mark until the card moves")
             wait(100)
@@ -2309,24 +2435,26 @@ Item {
             verify(!Nav.pick("lanelist:medium:0") && !Nav.pick("lanelist:narrow:0"), "only the wide board is built")
         }
 
-        function test_done_is_paged_with_its_total_shown() {
-            make(["cards=3500"], 2560, 1440)
-            tryCompare(Backend.lanes[5], "count", Backend.donePage)
-            const total = Backend.laneTotals[5]
-            verify(total > Backend.donePage * 2, total)
-            compare(Backend.figures.done, total)
-            const done = Nav.pick("lanelist:wide:5")
-            done.positionViewAtEnd()
-            waitForItemPolished(done)
-            const more = Nav.pick("more:done")
-            tryVerify(() => more.mapToItem(top, 0, more.height).y <= top.height)
-            verify(more.visible)
-            mouseClick(more)
-            tryCompare(Backend, "doneShown", Backend.donePage * 2)
-            tryCompare(Backend.lanes[5], "count", Backend.donePage * 2)
-            compare(Backend.laneTotals[5], total)
-            Backend.selectSpace("studio")
-            tryVerify(() => Backend.doneShown === Backend.donePage)
+        function test_the_done_chip_counts_the_picked_period_in_short_numbers_and_never_meets_the_picker_data() {
+            return [{ tag: "256", w: 256 * 6 + 600 }, { tag: "wide", w: 2560 }]
+        }
+
+        function test_the_done_chip_counts_the_picked_period_in_short_numbers_and_never_meets_the_picker(d) {
+            make(["cards=7000"], d.w, 1440)
+            Backend.setDonePeriod("year")
+            tryVerify(() => Backend.laneTotals[5] > 999, 3000)
+            const lane = Nav.pick("lane::5") || Nav.pick("lane:wide:5")
+            verify(lane)
+            const pill = findChild(lane, "lane-count")
+            const pick = findChild(lane, "lane-period")
+            verify(pill && pick && pick.visible)
+            compare(pill.text, Theme.short(Backend.laneTotals[5]))
+            verify(/^[0-9.]+K$/.test(pill.text), pill.text)
+            compare(String(pill.Accessible.name), String(Backend.laneTotals[5]))
+            const a = pill.mapToItem(null, 0, 0)
+            const b = pick.mapToItem(null, 0, 0)
+            verify(a.x + pill.width + 4 <= b.x, "the chip ends " + (a.x + pill.width) + ", the picker starts " + b.x)
+            Backend.setDonePeriod("week")
         }
 
         function test_start_on_all_spaces_with_many_done_cards_keeps_the_ui_thread_free() {
@@ -2340,10 +2468,9 @@ Item {
             beat.last = 0
             beat.worst = 0
             tryVerify(() => Backend.ready && app.started && Backend.allSpaces && Backend.lanes[0].count > 0, 5000)
-            tryVerify(() => Backend.laneTotals[5] > Backend.donePage, 5000)
+            tryVerify(() => Backend.laneTotals[5] === Backend.lanes[5].count, 5000)
             wait(100)
             beat.stop()
-            verify(Backend.lanes[5].count <= Backend.donePage, Backend.lanes[5].count)
             verify(beat.worst < 800, "the start held the UI thread " + beat.worst + " ms")
         }
 

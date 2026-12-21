@@ -52,8 +52,8 @@
   },
   "words": {
     "all": "All",
-    "check": "Check",
-    "cross": "Cross",
+    "check": "Worked",
+    "cross": "Did not work",
     "no_mark": "No mark",
     "total": "ALL",
     "waiting": "Waiting",
@@ -145,7 +145,7 @@
     "last": ["end G", "last card", "end  G"],
     "page": ["pgdn pgup", "next or previous page", "pgdn  pgup"],
     "mark": ["f", "filter by mark", "f"],
-    "mark_card": [".", "check or cross the card", "."],
+    "mark_card": [".", "the card's menu: move, ✓, ✗, Drop", "."],
     "clear": ["esc", "clear search", "esc"],
     "every": ["esc", "show all projects", "esc"],
     "close": ["esc", "close", "esc"],
@@ -170,7 +170,7 @@
     "move_there": ["1 2 3 4 5 6", "move there", "1 – 6"],
     "rail": ["[", "fold or open the side panel", "["],
     "help": ["?", "all keys", "?"],
-    "sheet": ["?", "open or close this sheet", "?"],
+    "sheet": ["?", "open or close this overlay", "?"],
     "groups": ["Board and card", "Board", "Card", "Search", "Move, projects, new card", "Keys"]
   },
   "due": {

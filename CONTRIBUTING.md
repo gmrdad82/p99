@@ -61,4 +61,4 @@ Guidance for anyone, person or coding agent, who changes this repository.
 - Tests never reach a real space, the network or the person's home: they move `HOME` and the `XDG_*` homes into `tmp/test-home/<pid>` (`p99_core::paths::sandbox`).
 - Never print or commit a key, token or session: the `key` and `token` lines of a config, `P99_KEY` and `P99_TOKEN` stay out of logs, tests and commits.
 - `p99_core` holds no UI or engine type and builds for iOS and Android: OS-only work stays behind `p99_core::platform`, TLS on rustls, SQLite bundled.
-- A release is one lane's: bump its line in `ui/package/versions`, add its `## <Lane> X.Y` section to `CHANGELOG.md`, run `bin/gate`; the lead tags `<lane>-vX.Y` (`ui/package/README.md`).
+- A release is one lane's: bump its line in `ui/package/versions`, add its `## <Lane> X.Y.Z` section to `CHANGELOG.md`, run `bin/gate`; the lead tags `<lane>-vX.Y.Z` (`ui/package/README.md`). Only `Z` moves; `X` or `Y` only on the owner's word.

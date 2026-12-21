@@ -94,6 +94,10 @@ pub enum CardAction {
         about = "move a card to a lane, at its top; done closes it as fixed, or close it as abandoned or duplicate"
     )]
     Status(CardStatusArgs),
+    #[command(
+        about = "drop cards: move each to Done with the ✗ mark and the reason given once, in one write per card"
+    )]
+    Drop(CardDropArgs),
     #[command(about = "move a card to a lane, or beside another card in it")]
     Move(crate::boards::MoveArgs),
     #[command(about = "link a card to a request, a commit, a tag or a URL")]
@@ -216,6 +220,36 @@ pub struct CardStatusArgs {
         help = "with duplicate: the card this one repeats"
     )]
     pub duplicate_of: Option<String>,
+}
+
+#[derive(Debug, clap::Args)]
+pub struct CardDropArgs {
+    #[arg(
+        required = true,
+        num_args = 1..,
+        value_name = "KEY",
+        help = "the card's key, such as FTR-41, or its number; name several to drop them together"
+    )]
+    pub keys: Vec<String>,
+    #[arg(
+        long,
+        required = true,
+        value_name = "text|-",
+        help = "why they are dropped, said once and kept on every card, or - for standard input"
+    )]
+    pub note: String,
+}
+
+impl CardDropArgs {
+    pub(crate) fn as_status(&self) -> CardStatusArgs {
+        CardStatusArgs {
+            keys: self.keys.clone(),
+            status: "done".to_owned(),
+            note: Some(self.note.clone()),
+            mark: Some(SetMark::Cross),
+            duplicate_of: None,
+        }
+    }
 }
 
 #[derive(Debug, clap::Args)]
@@ -352,6 +386,7 @@ pub fn card(config: &Config, global: &Global, args: &CardArgs) -> Result<(), Str
         CardAction::New(a) => new(config, global, a),
         CardAction::Comment(a) => comment(config, global, a),
         CardAction::Status(a) => status(config, global, a),
+        CardAction::Drop(a) => status(config, global, &a.as_status()),
         CardAction::Move(a) => crate::boards::run_move(config, global, a),
         CardAction::Link(a) => link(config, global, a),
         CardAction::Attach(a) => attach(config, global, a),
@@ -576,7 +611,7 @@ pub fn thread_lines(thread: &CardThread, now: i64) -> Vec<String> {
     };
     let place = match card.mark.as_deref() {
         Some(mark @ ("check" | "cross")) => format!(
-            "{place}  {} {mark}{}",
+            "{place}  {}{}",
             crate::card::mark_sign(Some(mark)),
             match &card.mark_by {
                 Some(by) if by.auto => format!(" by P99, as {} moved it", who(&by.person)),
@@ -682,7 +717,7 @@ fn event_line(event: &CardEvent) -> String {
         "project" => format!("project {} -> {}", text("from"), text("to")),
         "label" => format!("lane {} -> {}", text("from"), text("to")),
         "mark" => match event.detail.get("to").and_then(Value::as_str) {
-            Some(mark) => format!("marked {} {mark}", crate::card::mark_sign(Some(mark))),
+            Some(mark) => format!("marked {}", crate::card::mark_sign(Some(mark))),
             None => "cleared the mark".to_owned(),
         },
         "link" => {
@@ -1011,7 +1046,7 @@ fn status_one(
         status_text(&reply.card),
         match reply.card.mark.as_deref() {
             Some(mark @ ("check" | "cross")) if request.mark.is_some() =>
-                format!(", marked {} {mark}", crate::card::mark_sign(Some(mark))),
+                format!(", marked {}", crate::card::mark_sign(Some(mark))),
             _ => String::new(),
         },
         if reply.comment.is_some() {
@@ -1144,7 +1179,9 @@ pub fn project_lines(view: &SpaceView) -> Vec<String> {
     for project in &view.projects {
         let line = format!(
             "{:<names$}  {:>4}  {:>6}",
-            project.name, project.open, project.closed
+            project.name,
+            crate::done::short(project.open),
+            crate::done::short(project.closed)
         );
         lines.push(if project.archived {
             format!("{line}  archived")

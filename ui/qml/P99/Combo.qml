@@ -101,7 +101,7 @@ ComboBox {
         height: box.row
         padding: 0
         hoverEnabled: true
-        Accessible.name: label.text
+        Accessible.name: option.modelData && option.modelData.aria ? option.modelData.aria : label.text
         Accessible.checked: current
         contentItem: Item {
             Item {

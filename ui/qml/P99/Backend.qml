@@ -20,15 +20,13 @@ QtObject {
     property string query: ""
     property bool allSpaces: false
     property bool newestFirst: false
-    property string donePeriod: ""
-    property string doneFrom: ""
-    property string doneTo: ""
+    property string donePeriod: "week"
     property var cardData: null
     property string assignee: ""
     property var picked: []
     readonly property var figures: {
         boardRev
-        const out = { total: 0, done: 0, kinds: {} }
+        const out = { total: 0, done: 0, bugs: 0, kinds: {} }
         for (let l = 0; l < 6; ++l) {
             const m = lanes[l]
             const n = Math.max(m.count, laneTotals[l] || 0)
@@ -38,6 +36,8 @@ QtObject {
             for (let i = 0; i < m.count; ++i) {
                 const k = m.get(i).kind
                 out.kinds[k] = (out.kinds[k] || 0) + 1
+                if (l < 5 && k === "bug")
+                    out.bugs += 1
             }
         }
         return out
@@ -198,7 +198,6 @@ QtObject {
     property ListModel lane5: ListModel {}
     readonly property var lanes: [lane0, lane1, lane2, lane3, lane4, lane5]
     readonly property int donePage: 50
-    property int doneShown: donePage
     property bool startAll: false
     property string startLink: ""
     property var laneTotals: [0, 0, 0, 0, 0, 0]
@@ -234,6 +233,8 @@ QtObject {
             seen[waiting.get(i).space] = true
         return Object.keys(seen).length
     }
+    readonly property string figuresLine: (allSpaces ? spaces.count + (spaces.count === 1 ? " space" : " spaces") : (spaceInfo(space) ? spaceInfo(space).name : "")) + " · " + Theme.short(figures.total - figures.done) + " open · " + Theme.short(figures.bugs) + (figures.bugs === 1 ? " bug" : " bugs") + (assignee.length ? " · @" + assignee : "")
+    readonly property string figuresSaid: (allSpaces ? spaces.count + (spaces.count === 1 ? " space" : " spaces") : (spaceInfo(space) ? spaceInfo(space).name : "")) + " · " + (figures.total - figures.done) + " open · " + figures.bugs + (figures.bugs === 1 ? " bug" : " bugs") + (assignee.length ? " · @" + assignee : "")
     readonly property string waitingLine: waiting.count + (waiting.count === 1 ? " card" : " cards") + " across " + waitingSpaces + (waitingSpaces === 1 ? " space" : " spaces")
     readonly property int everyOpen: {
         let n = 0
@@ -634,7 +635,6 @@ QtObject {
         if (space === slug && ready && !allSpaces)
             return
         allSpaces = false
-        doneShown = donePage
         assignee = ""
         picked = []
         space = slug
@@ -658,7 +658,6 @@ QtObject {
         if (on && allSpaces && spaces.count > 1)
             return
         allSpaces = on && spaces.count > 1
-        doneShown = donePage
         applyReading()
         project = ""
         picked = []
@@ -676,16 +675,7 @@ QtObject {
     }
 
     function setDonePeriod(p) {
-        donePeriod = p
-        doneFrom = ""
-        doneTo = ""
-        loadBoard()
-    }
-
-    function setDoneRange(from, to) {
-        donePeriod = "range"
-        doneFrom = from
-        doneTo = to
+        donePeriod = ["week", "month", "year"].indexOf(p) >= 0 ? p : "week"
         loadBoard()
     }
 
@@ -962,27 +952,20 @@ QtObject {
     }
 
     function doneQuery(q) {
-        const ids = { week: "this-week", month: "this-month", year: "this-year", "35d": "last-35-days", range: "range" }
-        return Object.assign({}, q, { period: ids[donePeriod] || "this-week", from: donePeriod === "range" ? doneFrom : null, to: donePeriod === "range" ? doneTo : null })
+        const ids = { week: "this-week", month: "this-month", year: "this-year" }
+        return Object.assign({}, q, { period: ids[donePeriod] || "this-week", from: null, to: null })
     }
 
     function withDone(q, cards) {
-        if (!donePeriod.length)
-            return cards(null)
         call("done", doneQuery(q), view => {
             donePeriods = view.periods || []
             doneLabel = view.period ? view.period.label : ""
-            cards(view.cards || [])
-        }, () => cards(null))
+            cards(view.cards || [], view.period ? view.period.count : null)
+        }, () => cards(null, null))
     }
 
     function boardQuery() {
-        return { space: space, projects: project.length ? [project] : [], kinds: kind.length ? [kind] : [], marks: mark.length ? [mark] : [], assignee: assignee.length ? assignee : null, done: doneShown }
-    }
-
-    function showMoreDone() {
-        doneShown += donePage
-        loadBoard()
+        return { space: space, projects: project.length ? [project] : [], kinds: kind.length ? [kind] : [], marks: mark.length ? [mark] : [], assignee: assignee.length ? assignee : null, done: donePage }
     }
 
     function keepTotals(found) {
@@ -993,7 +976,7 @@ QtObject {
 
     function loadEvery() {
         const q = boardQuery()
-        const ask = Object.assign({}, q, donePeriod.length ? doneQuery(q) : {})
+        const ask = doneQuery(q)
         delete ask.space
         const stamp = JSON.stringify(q) + donePeriod
         call("boardAll", ask, b => {
@@ -1002,6 +985,9 @@ QtObject {
             if (b.done) {
                 donePeriods = b.done.periods || []
                 doneLabel = b.done.period ? b.done.period.label : ""
+                const lv = (b.lanes || []).find(l => l.lane === "done")
+                if (lv && b.done.period && b.done.period.count !== undefined)
+                    lv.total = b.done.period.count
             }
             const found = laneIds.map(id => (b.lanes || []).find(l => l.lane === id))
             keepTotals(found)
@@ -1019,13 +1005,13 @@ QtObject {
         if (!space.length)
             return
         const q = boardQuery()
-        call("board", q, got => withDone(q, cards => {
+        call("board", q, got => withDone(q, (cards, count) => {
             const b = got
             if (cards) {
                 const lv = (b.lanes || []).find(l => l.lane === "done")
                 if (lv) {
                     lv.cards = cards
-                    lv.total = cards.length
+                    lv.total = count === null || count === undefined ? cards.length : count
                 }
             }
             if (q.space !== space || JSON.stringify(q) !== JSON.stringify(boardQuery()))
@@ -1362,7 +1348,11 @@ QtObject {
         })
     }
 
-    function move(key, laneId, index) {
+    function drop(key, why) {
+        move(key, "done", 0, { mark: "cross", note: why })
+    }
+
+    function move(key, laneId, index, extra) {
         const at = findCard(key)
         const to = laneIds.indexOf(laneId)
         let before = null, after = null
@@ -1372,6 +1362,8 @@ QtObject {
             for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastAt", "lastWhat", "queued", "reason"])
                 copy[k] = item[k]
             copy.lane = laneId
+            if (extra && extra.mark)
+                copy.mark = extra.mark
             lanes[at.lane].remove(at.index)
             const target = lanes[to]
             const i = Math.max(0, Math.min(index === undefined || index < 0 ? 0 : index, target.count))
@@ -1382,10 +1374,14 @@ QtObject {
         if (card && card.key === key) {
             const c = Object.assign({}, card)
             c.lane = laneId
+            if (extra && extra.mark) {
+                c.mark = extra.mark
+                c.markNote = extra.note || ""
+            }
             card = c
         }
         cardMoved(key, laneId)
-        write("move", { card: ref(key), to: { lane: laneId, before: before, after: before ? null : after, note: null } })
+        write("move", { card: ref(key), to: { lane: laneId, before: before, after: before ? null : after, note: extra && extra.note ? extra.note : null, mark: extra && extra.mark ? extra.mark : null } })
     }
 
     function laneOf(key) {
@@ -1931,7 +1927,7 @@ QtObject {
         case "reply": return "replied to you"
         case "assigned": return "assigned it to you"
         case "check":
-        case "validating": return "waits on your check"
+        case "validating": return "waits on your ✓ or ✗"
         case "due": return "yours, due soon"
         default: return reason
         }

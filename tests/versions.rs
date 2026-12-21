@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const LANES: [&str; 5] = ["linux", "macos", "web", "android", "ios"];
-const SHIPPED_ANDROID_CODE: u64 = 1_000_000;
+const DRAFT_ANDROID_CODE: u64 = 1_008_001;
 const SHIPPED_IOS_BUILD: u64 = 6;
 const INTERNAL: &str = "1.0.0";
 
@@ -79,7 +79,7 @@ fn every_lane_has_one_version_in_the_lanes_file_and_the_build_reports_it() {
         let said = lane(name, None);
         assert_eq!(line, format!("{name} = {}", said[0]));
         let parts: Vec<&str> = said[0].split('.').collect();
-        assert_eq!(parts.len(), 2, "{name} {} is not X.Y", said[0]);
+        assert_eq!(parts.len(), 3, "{name} {} is not X.Y.Z", said[0]);
         assert_eq!(p99_core::lane::of(name), Some(said[0].as_str()), "{name}");
     }
     assert_eq!(
@@ -227,32 +227,31 @@ fn the_next_android_upload_is_above_every_shipped_apk_and_codes_only_rise() {
     let said = lane("android", None);
     let code: u64 = said[1].parse().unwrap();
     assert!(
-        code > SHIPPED_ANDROID_CODE,
-        "Android {} has versionCode {code}, not above the shipped {SHIPPED_ANDROID_CODE}",
+        code > DRAFT_ANDROID_CODE,
+        "Android {} has versionCode {code}, not above the uploaded {DRAFT_ANDROID_CODE}",
         said[0]
     );
     assert!(code <= 2_100_000_000);
     let dir = scratch();
     let file = dir.join("versions");
-    let mut last = SHIPPED_ANDROID_CODE;
-    for (version, build) in [
-        ("1.0", 1),
-        ("1.0", 2),
-        ("1.0", 999),
-        ("1.1", 0),
-        ("1.1", 1),
-        ("1.10", 0),
-        ("2.0", 0),
-        ("10.0", 0),
+    let mut last = DRAFT_ANDROID_CODE;
+    for (version, build, said) in [
+        ("1.0.0", 2, "1.0.0"),
+        ("1.0", 3, "1.0.0"),
+        ("1.0.1", 4, "1.0.1"),
+        ("1.1.0", 5, "1.1.0"),
+        ("1.10.2", 999, "1.10.2"),
+        ("2.0.0", 1000, "2.0.0"),
+        ("10.0.0", 99999, "10.0.0"),
     ] {
         fs::write(
             &file,
             format!("android = {version}\nandroid-build = {build}\n"),
         )
         .unwrap();
-        let said = lane("android", Some(&file));
-        assert_eq!(said[0], version);
-        let code: u64 = said[1].parse().unwrap();
+        let out = lane("android", Some(&file));
+        assert_eq!(out[0], said);
+        let code: u64 = out[1].parse().unwrap();
         assert!(
             code > last,
             "{version} build {build} gives {code}, not above {last}"
@@ -261,8 +260,10 @@ fn the_next_android_upload_is_above_every_shipped_apk_and_codes_only_rise() {
     }
     for bad in [
         "android = 1.1000\nandroid-build = 1\n",
-        "android = 1.0.1\nandroid-build = 1\n",
-        "android = 1.0\nandroid-build = 1000\n",
+        "android = 1.0.1000\nandroid-build = 1\n",
+        "android = 1.0.1.2\nandroid-build = 1\n",
+        "android = 1.0\nandroid-build = 100000\n",
+        "android = 1.0\nandroid-build = 0\n",
         "android = 1.0\n",
     ] {
         fs::write(&file, bad).unwrap();
@@ -289,10 +290,12 @@ fn the_next_ios_build_is_above_every_upload_and_the_store_never_goes_below_it() 
     fs::write(&file, "ios = 1.0\nios-build = 0\n").unwrap();
     assert!(refused("ios", &file));
     for name in ["linux", "macos", "web"] {
-        fs::write(&file, format!("{name} = 1.0.1\n")).unwrap();
+        fs::write(&file, format!("{name} = 1.0.1.1\n")).unwrap();
         assert!(refused(name, &file), "{name}");
         fs::write(&file, format!("{name} = 1.2\n")).unwrap();
-        assert_eq!(lane(name, Some(&file)), ["1.2"]);
+        assert_eq!(lane(name, Some(&file)), ["1.2.0"]);
+        fs::write(&file, format!("{name} = 1.7.1\n")).unwrap();
+        assert_eq!(lane(name, Some(&file)), ["1.7.1"]);
     }
     fs::remove_dir_all(&dir).unwrap();
 }

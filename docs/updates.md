@@ -37,7 +37,7 @@ A list is taken only when:
 
 - its minisign signature verifies against the pinned release key (`RWSxPRbScw0dBOGxPzCka49XrifN189SC2XPvXt+g2/pX05ooc+2kIqg`, built into P99): a prehashed `ED` signature (Ed25519 over the list's BLAKE2b-512) whose key id is the pinned key's, and the global signature over the trusted comment; a legacy `Ed` signature is refused;
 - its `app` is `p99-app`;
-- with `release`, its `lane` is this install's lane and `release` is `X.Y`; a list without `release` (one from before the lanes) is read by its `version` and `releases`, each `X.Y.Z`.
+- with `release`, its `lane` is this install's lane and `release` is `X.Y.Z` (a `X.Y` reads as `X.Y.0`; a lane version is newer than any 5.x, and two lane versions compare part by part as numbers); a list without `release` (one from before the lanes) is read by its `version` and `releases`, each `X.Y.Z`.
 
 ### Ordering
 

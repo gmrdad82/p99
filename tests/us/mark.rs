@@ -59,7 +59,7 @@ fn us_mark_001_p99_mark_sets_and_clears_it_from_the_terminal() {
         .home
         .p99(&["mark", "BUG-12", "check", "--note", "lgtm"]);
     set.ok();
-    assert_eq!(set.stdout, "BUG-12 is marked ✓ check\n");
+    assert_eq!(set.stdout, "BUG-12 is marked ✓\n");
     let crossed = desk
         .home
         .p99(&["mark", "12", "cross", "--note", "Fails", "--json"]);
@@ -130,7 +130,7 @@ fn us_mark_001_p99_mark_needs_a_note_and_card_show_names_who_set_it() {
     assert!(sent().is_empty());
     let checked = desk.home.p99(&["mark", "BUG-14", "check"]);
     checked.ok();
-    assert_eq!(checked.stdout, "BUG-14 is marked ✓ check\n");
+    assert_eq!(checked.stdout, "BUG-14 is marked ✓\n");
     assert_eq!(sent(), [json!({"mark": "check"})]);
     desk.home.p99(&["mark", "BUG-14", "none"]).ok();
     let shown = desk.home.p99(&["card", "show", "BUG-12"]);
@@ -138,14 +138,14 @@ fn us_mark_001_p99_mark_needs_a_note_and_card_show_names_who_set_it() {
     assert!(
         shown
             .stdout
-            .contains("Validating (#1 in its lane)  ✗ cross by Ada Lovelace"),
+            .contains("Validating (#1 in its lane)  ✗ by Ada Lovelace"),
         "{}",
         shown.stdout
     );
     let auto = desk.home.p99(&["card", "show", "BUG-13"]);
     assert!(
         auto.stdout
-            .contains("Done  ✓ check by P99, as Grace Hopper moved it"),
+            .contains("Done  ✓ by P99, as Grace Hopper moved it"),
         "{}",
         auto.stdout
     );
@@ -195,7 +195,7 @@ fn us_mark_001_p99_card_status_done_takes_a_mark_with_its_note() {
     done.ok();
     assert_eq!(
         done.stdout,
-        "BUG-12 is now Done (done), marked ✗ cross, with a note\n"
+        "BUG-12 is now Done (done), marked ✗, with a note\n"
     );
     let sent: Vec<Value> = desk
         .calls("POST", "/_p99/v1/cards/BUG-12/status")
@@ -487,4 +487,71 @@ fn us_mark_002_p99_cards_with_a_mark_reads_on_through_pages_until_it_has_the_car
         }
         assert_eq!(read, crossed, "--limit {limit}");
     }
+}
+
+#[test]
+fn us_mark_003_a_mark_leaves_the_lane_alone_and_drop_moves_cards_from_several_lanes_to_done_with_a_cross_and_the_reason()
+ {
+    let desk = Desk::new(
+        "us-mark-003-drop",
+        vec![
+            Item::new(12, "The total does not update").in_lane("Validating"),
+            Item::new(13, "The coupon is refused"),
+            Item::new(14, "The cart empties itself").in_lane("Planned"),
+            Item::new(15, "The banner flickers").in_lane("In progress"),
+        ],
+    );
+    desk.home.p99(&["mark", "BUG-12", "check"]).ok();
+    assert!(
+        desk.calls("POST", "/_p99/v1/cards/BUG-12/status")
+            .is_empty(),
+        "a mark moves nothing"
+    );
+    desk.home
+        .p99(&["card", "drop", "BUG-13"])
+        .clap("the following required arguments were not provided");
+    let dropped = desk.home.p99(&[
+        "card",
+        "drop",
+        "BUG-13",
+        "BUG-14",
+        "BUG-15",
+        "--note",
+        "Not needed after the redesign",
+        "--json",
+    ]);
+    dropped.ok();
+    let answers = dropped.json();
+    let keys: Vec<&str> = answers
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["card"]["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["BUG-13", "BUG-14", "BUG-15"]);
+    for id in [13, 14, 15] {
+        let sent: Vec<Value> = desk
+            .calls("POST", &format!("/_p99/v1/cards/BUG-{id}/status"))
+            .iter()
+            .map(|r| r.json())
+            .collect();
+        assert_eq!(sent.len(), 1, "BUG-{id}: {sent:?}");
+        assert_eq!(
+            [&sent[0]["status"], &sent[0]["mark"], &sent[0]["note"]],
+            [
+                &json!("done"),
+                &json!("cross"),
+                &json!("Not needed after the redesign")
+            ],
+            "BUG-{id}"
+        );
+    }
+    let said = desk
+        .home
+        .p99(&["card", "drop", "BUG-12", "--note", "Superseded"]);
+    said.ok();
+    assert_eq!(
+        said.stdout,
+        "BUG-12 is now Done (done), marked ✗, with a note\n"
+    );
 }

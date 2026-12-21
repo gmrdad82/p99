@@ -19,7 +19,7 @@ Every banner has three parts, built once for every platform (`pushContent` in `w
 | reaction | `Ada reacted 🎉 to your comment: Fixed in the build from this morning.` |
 | comment | `Grace commented: Done for api and web; the mail relay is next.` |
 | lane change | `Ada moved it from In progress to Validating`; closing: `… to Done as fixed` |
-| mark | `Ada marked it ✓ check: Works on the tablet and both phones.` (the note), `✗ cross: …`, `Ada cleared the mark` |
+| mark | `Ada marked it ✓: Works on the tablet and both phones.` (the note), `✗: …`, `Ada cleared the mark` |
 | reassigned | `Grace assigned it to Ada`, `… unassigned it` |
 | edits | `renamed it`, `changed the details`, `made it an improvement`, `attached a file` |
 | due | `Grace set it due tomorrow` (today, tomorrow, yesterday, else `Fri 25 Dec`), `cleared the due day` |

@@ -38,15 +38,21 @@ fn lanes() {
             .find(|(name, _)| name.trim() == lane)
             .map(|(_, version)| version.trim().to_owned())
             .unwrap_or_else(|| panic!("{} names no {lane}", file.display()));
-        let parts: Vec<&str> = version.split('.').collect();
+        let mut parts: Vec<u64> = version
+            .split('.')
+            .map(|part| {
+                part.parse().unwrap_or_else(|_| {
+                    panic!("{} gives {lane} {version}, not X.Y.Z", file.display())
+                })
+            })
+            .collect();
         assert!(
-            parts.len() == 2
-                && parts
-                    .iter()
-                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())),
-            "{} gives {lane} {version}, not X.Y",
+            matches!(parts.len(), 2 | 3),
+            "{} gives {lane} {version}, not X.Y.Z",
             file.display()
         );
+        parts.resize(3, 0);
+        let version = format!("{}.{}.{}", parts[0], parts[1], parts[2]);
         println!(
             "cargo:rustc-env=P99_LANE_{}={version}",
             lane.to_ascii_uppercase()

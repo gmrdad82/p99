@@ -178,6 +178,8 @@ struct CardRow {
     via: Option<String>,
     created: i64,
     #[serde(default)]
+    done: Option<i64>,
+    #[serde(default)]
     page: Option<String>,
     body: String,
     #[serde(default)]
@@ -437,7 +439,10 @@ impl State {
                     reporter: row.reporter.clone(),
                     agent: row.agent,
                     via: row.via.clone(),
-                    done_at: (row.lane == "done").then(|| created_at.clone()),
+                    done_at: (row.lane == "done").then(|| {
+                        row.done
+                            .map_or_else(|| created_at.clone(), |d| clock.ago(d))
+                    }),
                     created_at,
                     page: row.page.clone(),
                     body: row.body.clone(),
@@ -1640,10 +1645,20 @@ impl Demo {
                 LANES.join(", ")
             )));
         }
+        let mark = crate::api::moved_mark(crate::api::lane_of(&to.lane)?, to)?;
         let stamp = self.clock.stamp();
         self.write(card, |demo, state, at| {
             let mut moved = state.cards.remove(at);
             let from = std::mem::replace(&mut moved.lane, to.lane.clone());
+            if let Some(mark) = &mark {
+                moved.mark = Some(mark.clone());
+                moved.mark_note = to
+                    .note
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_owned);
+            }
             moved.done_at = (to.lane == "done").then(|| stamp.clone());
             let beside = |key: &Option<String>| {
                 key.as_deref().and_then(|k| {

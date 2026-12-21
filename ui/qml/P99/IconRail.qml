@@ -61,7 +61,7 @@ Rectangle {
             height: 16
             radius: Theme.pill(height)
             color: Theme.accent
-            Words { id: badgeWords; anchors.centerIn: parent; text: spot.badge; size: 11; strong: true; color: Theme.accentInk }
+            Words { id: badgeWords; anchors.centerIn: parent; text: Theme.short(spot.badge); Accessible.name: spot.badge; size: 11; strong: true; color: Theme.accentInk }
         }
         HoverHandler { id: spotHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: spot.clicked() }

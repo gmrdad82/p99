@@ -40,11 +40,14 @@ Item {
         }
     }
 
-    function key(t, k, shift) {
+    function act(id, t, k) {
         const n = Backend.waiting.count
-        if (k === Qt.Key_Down || t === "j") { selected = Math.min(n - 1, selected + 1); list.positionViewAtIndex(selected, ListView.Contain); return true }
-        if (k === Qt.Key_Up || t === "k") { selected = Math.max(0, selected - 1); list.positionViewAtIndex(selected, ListView.Contain); return true }
-        if (t === "u") {
+        if (id === "waiting.step") {
+            selected = k === Qt.Key_Down || t === "j" ? Math.min(n - 1, selected + 1) : Math.max(0, selected - 1)
+            list.positionViewAtIndex(selected, ListView.Contain)
+            return true
+        }
+        if (id === "waiting.undo") {
             if (lastSeen)
                 Backend.undismiss(lastSeen.space, lastSeen.key)
             lastSeen = null
@@ -53,10 +56,10 @@ Item {
         const r = rowAt(selected)
         if (!r)
             return false
-        if (k === Qt.Key_Return || k === Qt.Key_Enter) { Nav.open(r.cardKey, r.space); return true }
+        if (id === "waiting.open") { Nav.open(r.cardKey, r.space); return true }
         const w = swipeAt(selected)
-        if (t === "e") { if (w) w.seen(); return true }
-        if (t === "P" || (k === Qt.Key_P && shift)) { if (w) w.togglePin(); return true }
+        if (id === "waiting.seen") { if (w) w.seen(); return true }
+        if (id === "waiting.pin") { if (w) w.togglePin(); return true }
         return false
     }
 

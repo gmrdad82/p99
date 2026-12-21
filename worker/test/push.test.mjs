@@ -368,8 +368,8 @@ test("every kind of push says the card, where it lives and who did what, in plai
     [{ what: "move", from: "In progress", to: "Validating" }, "update", "cards", false, "Grace moved it from In progress to Validating"],
     [{ what: "move", from: "Validating", to: "Done", done: "closed", resolution: "fixed", gist: "Shipped." }, "update", "cards", false, "Grace moved it from Validating to Done as fixed: Shipped."],
     [{ what: "move", to: "Done" }, "update", "cards", false, "Grace moved it to Done"],
-    [{ what: "mark", mark: "check", gist: "Works on Android and iOS" }, "update", "cards", false, "Grace marked it ✓ check: Works on Android and iOS"],
-    [{ what: "mark", mark: "cross", gist: "Still fails on iPad" }, "update", "cards", false, "Grace marked it ✗ cross: Still fails on iPad"],
+    [{ what: "mark", mark: "check", gist: "Works on Android and iOS" }, "update", "cards", false, "Grace marked it ✓: Works on Android and iOS"],
+    [{ what: "mark", mark: "cross", gist: "Still fails on iPad" }, "update", "cards", false, "Grace marked it ✗: Still fails on iPad"],
     [{ what: "mark", mark: null }, "update", "cards", false, "Grace cleared the mark"],
     [{ what: "reassigned", assignee: "Alan" }, "update", "cards", false, "Grace assigned it to Alan"],
     [{ what: "reassigned", assignee: null }, "update", "cards", false, "Grace unassigned it"],
@@ -432,7 +432,7 @@ test("pushes carry the comment, the note or the card's words, never an internal 
     { type: "comment", key: "BUG-1", internal: false, comment: 21, mentions: [] },
     { type: "change", key: "BUG-1", what: ["mark"] },
   ]);
-  assert.deepEqual([...new Set(marked.map((m) => m.body))], ["Grace marked it ✓ check: Works on both phones."]);
+  assert.deepEqual([...new Set(marked.map((m) => m.body))], ["Grace marked it ✓: Works on both phones."]);
   const moved = await planPushes(c, [
     { type: "comment", key: "BUG-1", internal: true, comment: 22, mentions: [] },
     { type: "label", key: "BUG-1", from: "In progress", to: "Validating" },

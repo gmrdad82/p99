@@ -28,6 +28,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `attachment` opens a card's file | the card's files | `p99 download <ID>`, `p99 view <ID>` | `path`, `url` |
 | `newCard` files a card | New card | `p99 card new --project <name> --kind <kind> --title <text> --body <text> --attach <file>` | the card |
 | `move` moves cards to a lane, at a place | the board, by drag or Move to | `p99 card move <KEY> --to <lane> --before <KEY>` | the card |
+| `move` with a mark and a note drops cards | the select bar's Drop…, the card's actions | `p99 card drop <KEY> <KEY> --note <text>` | the cards |
 | `comment` comments, replies, internal notes | the card's discussion | `p99 card comment <KEY> <text> --reply <comment-id> --internal --attach <file>` | the card and `comment` |
 | `react` adds or takes back a reaction | a comment's reactions | `p99 react <KEY> <COMMENT> <EMOJI>`, `p99 react <KEY> <COMMENT> <EMOJI> --off` | `key` `comment` `on` `reactions` |
 | `assign` sets or clears the assignee | the card's Assignee | `p99 assign <KEY> <WHO>`, `p99 assign <KEY> --none` | the card |
@@ -118,6 +119,7 @@ These work in QML on what a call above already gave.
 | the card list: Mine, All, status, kind, last change by | Cards | `p99 list --mine --status any --kind <kind>`, `p99 cards --source human` | `issues`, `cards` |
 | Validating, waiting on a check | Cards › Validating | `p99 cards --status validating` | `cards` |
 | move one card, or several picked | the card menu, Move to | `p99 card move <KEY> --to <lane>` | the cards |
+| drop one card, or several picked: to Done with ✗ and one reason | the card menu and the select bar, Drop… | `p99 card drop <KEY> <KEY> --note <text>` | the cards |
 | check, cross with why, clear the mark | the card menu | `p99 mark <KEY> <MARK> --note <text>` | the card |
 | copy the card's link, open it in the app | the card menu | `p99 show <KEY>` | `url` `app_url` |
 | a new card with files | New card | `p99 card new --project <name> --attach <file>` | the card |
@@ -140,7 +142,7 @@ These work in QML on what a call above already gave.
 | notifications | Notifications | `p99 settings notifications <TO>` | `notifications` |
 | sign out | the side panel | `p99 signout` | `signed_out` |
 | live events and reconnecting | the top bar | `p99 sync service` keeps the copy current | - |
-| keyboard keys | Keyboard keys | window-only, see below | - |
+| keyboard keys | `?`, Settings › About › Keyboard shortcuts | `p99 keys` prints the same table | `groups[].group` `groups[].keys[]`: `id` `keys` `shown` `says` `screen` |
 | version | the side panel | `p99 update status` | `cli` |
 
 ## Window-only
@@ -153,7 +155,7 @@ These cannot exist in a terminal. The row names the command that reaches the sam
 - `restartToUpdate` and `restartApp`: they restart the window; `p99 update` installs, and the next `p99` is the new one.
 - `dismissCommand`: it hides the window's offer to install `p99`; in a terminal `p99` is already there.
 - Dragging a card, a space or a project: `p99 card move --before`, `p99 profile --space-order` and `p99 projects order` set the same places.
-- Keyboard keys, the tour, full screen and the folded rail: `p99 settings window` and `p99 settings rail` keep the two that are settings.
+- Pressing the keys, the tour, full screen and the folded rail: `p99 keys` lists every key from the table the window's keys run on (`core/keys.json`), and `p99 settings window` and `p99 settings rail` keep the two that are settings.
 - Live events and the reconnecting badge: `p99 sync service` keeps P99's copy current.
 
 ## Choices made

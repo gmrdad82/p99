@@ -8,7 +8,7 @@ Item {
     readonly property bool roomy: wide && width >= 1560
     readonly property bool tight: wide && width < 940
     readonly property var kindOptions: [{ id: "", name: "All kinds" }].concat(Theme.kinds.map(k => ({ id: k, name: Theme.kindName(k) })))
-    readonly property var markOptions: [{ id: "", name: "Any mark" }, { id: "check", name: "Checked" }, { id: "cross", name: "Crossed" }, { id: "none", name: "No mark" }]
+    readonly property var markOptions: [{ id: "", name: "Any mark" }, { id: "check", name: "", aria: "Worked" }, { id: "cross", name: "", aria: "Did not work" }, { id: "none", name: "No mark" }]
     readonly property var info: Backend.projectInfo(Backend.project)
     implicitHeight: wide ? 68 : 60
 
@@ -35,7 +35,8 @@ Item {
             Words {
                 width: Math.min(implicitWidth, 260)
                 visible: bar.wide && (Nav.view !== "waiting" || Backend.waiting.count > 0)
-                text: Nav.view === "waiting" ? Backend.waitingLine : (Backend.allSpaces ? Backend.spaces.count + " spaces" : (Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : "")) + " · " + (Backend.figures.total - Backend.figures.done) + " open · " + Backend.figures.done + " of " + Backend.figures.total + " done" + (Backend.assignee.length ? " · @" + Backend.assignee : "")
+                text: Nav.view === "waiting" ? Backend.waitingLine : Backend.figuresLine
+                Accessible.name: Nav.view === "waiting" ? Backend.waitingLine : Backend.figuresSaid
                 Tag { name: "top:figures" }
                 size: Theme.small
                 tone: "faint"

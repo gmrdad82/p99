@@ -345,7 +345,12 @@ pub fn mark_did(mark: &str) -> String {
     if mark == "cleared" {
         "cleared the mark".to_owned()
     } else {
-        format!("set a {mark} mark")
+        let sign = match mark {
+            "check" => "✓",
+            "cross" => "✗",
+            other => other,
+        };
+        format!("set {sign}")
     }
 }
 
@@ -1194,7 +1199,7 @@ mod tests {
                 "BUG-5",
                 "mark",
                 "grace.hopper",
-                "Grace Hopper set a cross mark on BUG-5 (Title of BUG-5), saying: Still fails on Safari"
+                "Grace Hopper set ✗ on BUG-5 (Title of BUG-5), saying: Still fails on Safari"
             )],
             "the cross and its note are one ping"
         );
@@ -1277,7 +1282,7 @@ mod tests {
         );
         assert_eq!(
             ping.line,
-            "Mary Jackson set a check mark on TSK-7 (Title of TSK-7), saying: lgtm, ready for Production"
+            "Mary Jackson set ✓ on TSK-7 (Title of TSK-7), saying: lgtm, ready for Production"
         );
         mailbox.post(&[ping], START + 15).unwrap();
         let taken = mailbox.take("payroll", None).unwrap();
@@ -1314,7 +1319,7 @@ mod tests {
                 "TSK-7",
                 "mark",
                 "grace.hopper",
-                "Grace Hopper set a cross mark on TSK-7 (Title of TSK-7)"
+                "Grace Hopper set ✗ on TSK-7 (Title of TSK-7)"
             )],
             "a second change pings once more; the person's own mark, their agent's and an automatic one ping nothing"
         );
