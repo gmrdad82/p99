@@ -95,6 +95,19 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Due list | Settings › Due | done |
 | Claude mark after agent work | | done |
 
+## Safety (App Review)
+
+Every face: phone (bottom sheets), tablet and desktop (centred sheets, the comment menu dropped from its `…`). Sample data answers each one in memory.
+
+| Feature | Where in the app | State |
+|---|---|---|
+| Delete my profile: typed username, the not-signed-in and offline words, sample data deletes nothing and leaves for the first screen | Settings › Account › Delete my profile… | done |
+| Report a card (Viewers too) or a comment: Spam, Abuse or harassment, Something else, an optional note; a toast says the Owners will look | card › Card actions › Report…; a comment's `…` › Report… | done |
+| Block a person: from a comment's `…`, their avatar or name, the card's Filed by, People in Settings and the People sheet; their comments fold to one line with Show, cards they filed leave the board, Waiting and search | comment `…` › Block <first name>…, the person sheet | done |
+| Blocked people with Unblock | Settings › Account › Blocked people | done |
+| Owners' reports: open count, Dismiss, Delete comment, Open card | Settings › Spaces › <space> › Reports (a flag with the count on phones) | done |
+| Owner deletes a comment | a comment's `…` › Delete comment… | done |
+
 ## Offline, notices, updates
 
 | Feature | Where in the app | State |

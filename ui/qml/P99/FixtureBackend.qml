@@ -311,8 +311,156 @@ QtObject {
         emit({ event: "notice", space: spaceSlug, key: key, kind: kind, title: c ? c.title : key, text: text })
     }
 
+    readonly property var reasons: ["spam", "abuse", "other"]
+
+    function blocked(username) {
+        return !!username && (state.blocks || []).some(b => b.username === username)
+    }
+
+    function owner() {
+        const role = myRole()
+        if (role !== "owner" && role !== "manager")
+            fail("Refused", "Only an Owner of this space can do this.")
+    }
+
+    function nameOf(slug) {
+        const s = state.spaces.find(x => x.slug === slug)
+        return s ? s.name : slug
+    }
+
+    function reportView(r) {
+        const c = state.cards.find(x => x.space === r.space && x.key === r.key)
+        const m = c && r.comment ? c.comments.find(x => x.id === r.comment) : null
+        const writer = Fx.person(m ? m.who : c ? c.reporter : "")
+        const by = Fx.person(r.by)
+        return {
+            id: r.id, space: r.space, key: r.key, title: c ? c.title : "", comment: r.comment || null,
+            excerpt: m ? m.body.slice(0, 140) : null,
+            author: writer ? { username: writer.username, name: writer.name } : null,
+            reason: r.reason, note: r.note || "", at: r.at, state: r.state,
+            by: by ? { username: by.username, name: by.name } : null
+        }
+    }
+
+    function blockView(b) {
+        const p = Fx.person(b.username)
+        return { username: b.username, name: p ? p.name : b.username, avatar: avatar(b.username), spaces: (state.joined || []).slice(), at: b.at }
+    }
+
+    function blocksChanged() {
+        for (const slug of state.joined || [])
+            emit({ event: "board-changed", space: slug })
+    }
+
+    function someone(username) {
+        const name = String(username || "").trim().replace(/^@/, "")
+        if (name === "mira")
+            fail("Invalid", "You can't block yourself.")
+        const p = state.people.find(x => x.username === name)
+        if (!p)
+            fail("Invalid", "No one called " + name + " is in your spaces.")
+        return p
+    }
+
     function run(what, a) {
         switch (what) {
+        case "report": {
+            if (offline)
+                fail("Offline", "Reporting needs a connection. Try again when you're online.")
+            const r = a.report || {}
+            if (reasons.indexOf(r.reason) < 0)
+                fail("Invalid", "A report's reason is spam, abuse or other.")
+            if (String(r.note || "").length > 500)
+                fail("Invalid", "A note has at most 500 characters.")
+            const c = find({ space: a.space, key: a.key })
+            const comment = r.comment || null
+            if (comment && !c.comments.some(m => m.id === comment))
+                fail("Invalid", "That comment is gone.")
+            let kept = state.reports.find(x => x.space === a.space && x.key === a.key && (x.comment || null) === comment && x.by === "mira" && x.state === "open")
+            if (!kept) {
+                kept = { id: state.reports.reduce((n, x) => Math.max(n, x.id), 0) + 1, space: a.space, key: a.key, comment: comment, reason: r.reason, note: String(r.note || ""), by: "mira", at: stamp(), state: "open" }
+                state.reports.push(kept)
+            }
+            return { report: reportView(kept), said: "Thanks. The Owners of " + nameOf(a.space) + " will look at it. Only they see that it came from you." }
+        }
+        case "reports": {
+            owner()
+            if (offline)
+                fail("Offline", "Reports need a connection. Try again when you're online.")
+            const mine = state.reports.filter(x => x.space === a.space)
+            const open = mine.filter(x => x.state === "open").sort((x, y) => y.id - x.id)
+            const closed = a.all ? mine.filter(x => x.state !== "open").sort((x, y) => y.id - x.id).slice(0, 50) : []
+            return open.concat(closed).map(reportView)
+        }
+        case "dismissReport": {
+            owner()
+            if (offline)
+                fail("Offline", "Reports need a connection. Try again when you're online.")
+            const r = state.reports.find(x => x.space === a.space && x.id === a.id)
+            if (!r)
+                fail("NotFound", "That report is gone.")
+            r.state = "dismissed"
+            return reportView(r)
+        }
+        case "deleteComment": {
+            owner()
+            if (offline)
+                fail("Offline", "Deleting a comment needs a connection. Try again when you're online.")
+            const c = find({ space: a.space, key: a.key })
+            if (!c.comments.some(m => m.id === a.comment))
+                fail("NotFound", "That comment is gone.")
+            c.comments = c.comments.filter(m => m.id !== a.comment).map(m => m.parent === a.comment ? Object.assign({}, m, { parent: null }) : m)
+            let closed = 0
+            for (const r of state.reports)
+                if (r.space === a.space && r.key === a.key && r.comment === a.comment && r.state === "open") {
+                    r.state = "removed"
+                    closed++
+                }
+            emit({ event: "board-changed", space: c.space })
+            emit({ event: "card-changed", space: c.space, key: c.key })
+            return { key: c.key, comment: a.comment, files: 0, reports: closed }
+        }
+        case "block": {
+            const p = someone(a.username)
+            if (offline)
+                fail("Offline", "Blocking needs a connection. Try again when you're online.")
+            let b = state.blocks.find(x => x.username === p.username)
+            if (!b) {
+                b = { username: p.username, at: stamp() }
+                state.blocks.push(b)
+                blocksChanged()
+            }
+            return blockView(b)
+        }
+        case "unblock": {
+            const p = someone(a.username)
+            if (offline)
+                fail("Offline", "Blocking needs a connection. Try again when you're online.")
+            const b = state.blocks.find(x => x.username === p.username) || { username: p.username, at: stamp() }
+            if (state.blocks.indexOf(b) >= 0) {
+                state.blocks = state.blocks.filter(x => x !== b)
+                blocksChanged()
+            }
+            return blockView(b)
+        }
+        case "blocked":
+            return state.blocks.map(blockView)
+        case "deleteProfile": {
+            if (sampling)
+                return { email: "", left: [], kept: [], sample: true }
+            if (!state.signedIn)
+                fail("Refused", "You're not signed in by e-mail, so there is no shared profile to delete on this device. Sign in with your e-mail first.")
+            if (offline)
+                fail("Offline", "Deleting your profile needs a connection. Try again when you're online.")
+            const email = state.signedIn
+            const left = (state.joined || []).slice()
+            state.signedIn = ""
+            state.joined = []
+            state.pushTokens = []
+            state.profile = null
+            state.profileDeleted = true
+            return { email: email, left: left, kept: [], sample: false }
+        }
         case "settings":
             return state.settings
         case "setSettings":
@@ -333,7 +481,7 @@ QtObject {
             const q = a
             const lanes = Fx.LANES.map((lane, i) => ({ lane: lane, label: Fx.LABELS[i], cards: [] }))
             const visible = c => {
-                if (c.space !== q.space)
+                if (c.space !== q.space || blocked(c.reporter))
                     return false
                 const p = project(c.space, c.project)
                 if (q.projects.length) {
@@ -487,7 +635,7 @@ QtObject {
                 summary: summary(c), page: c.page || null,
                 filed_by: personOf(c.reporter, c.agent), assignee: c.assignee ? personOf(c.assignee, false) : null,
                 body: c.body, body_html: "", mark_note: c.markNote || null,
-                comments: c.comments.map(m => ({ id: m.id, parent: m.parent, author: personOf(m.who, m.agent), body: m.body, body_html: "", internal: m.internal, created_at: m.at, reactions: m.reactions, attachments: m.attachments })),
+                comments: c.comments.map(m => ({ id: m.id, parent: m.parent, author: personOf(m.who, m.agent), body: m.body, body_html: "", internal: m.internal, created_at: m.at, reactions: m.reactions, attachments: m.attachments, blocked: blocked(m.who) })),
                 attachments: c.attachments.map(x => ({ id: x.id, name: x.name, content_type: x.content_type, bytes: x.bytes, role: x.role, comment: x.comment, created_at: x.created_at, path: Fx.file(x.file) })),
                 events: c.events.map(e => ({ kind: e.kind, actor: personOf(e.who, e.agent), at: e.at, said: e.said, detail: {} })),
                 created_at: c.created, updated_at: stamp(), fresh: true
@@ -499,14 +647,14 @@ QtObject {
                 .sort((a, b) => rank(a.w) - rank(b.w) || String(a.w.pinnedAt || "").localeCompare(String(b.w.pinnedAt || "")) || a.at - b.at)
                 .map(({ w }) => {
                     const c = state.cards.find(x => x.space === w.space && x.key === w.key)
-                    return c ? { card: summary(c), reason: w.dismissed && w.pinnedAt ? "pinned" : w.reason, ask: w.ask || null, pinned: !!w.pinnedAt, pinned_at: w.pinnedAt || null } : null
+                    return c && !blocked(c.reporter) ? { card: summary(c), reason: w.dismissed && w.pinnedAt ? "pinned" : w.reason, ask: w.ask || null, pinned: !!w.pinnedAt, pinned_at: w.pinnedAt || null } : null
                 }).filter(x => x)
         }
         case "search": {
             const q = String(a.query || "").toLowerCase().trim()
             if (!q.length)
                 return []
-            return state.cards.filter(c => joined(c.space) && !(project(c.space, c.project) || {}).archived && (c.title.toLowerCase().indexOf(q) >= 0 || c.body.toLowerCase().indexOf(q) >= 0 || c.key.toLowerCase() === q
+            return state.cards.filter(c => joined(c.space) && !blocked(c.reporter) && !(project(c.space, c.project) || {}).archived && (c.title.toLowerCase().indexOf(q) >= 0 || c.body.toLowerCase().indexOf(q) >= 0 || c.key.toLowerCase() === q
                 || c.comments.some(m => m.body.toLowerCase().indexOf(q) >= 0))).slice(0, 200).map(summary)
         }
         case "people":

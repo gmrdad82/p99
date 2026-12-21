@@ -5,7 +5,7 @@ use p99_core::api::more::{DoneQuery, ProfileEdit, SortPrefs};
 use p99_core::api::people::Invite;
 use p99_core::api::{
     BoardQuery, CardEdit, CardRef, Core, CoreError, ErrorKind, MoveTo, NewCard, NewComment,
-    OpenOptions, Settings,
+    NewReport, OpenOptions, Settings,
 };
 use p99_core::one_board::Role;
 use serde::Serialize;
@@ -40,7 +40,7 @@ impl Failure {
 
 pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
-const SLOW: [&str; 31] = [
+const SLOW: [&str; 39] = [
     "askCode",
     "pushToken",
     "doorSpaces",
@@ -72,6 +72,14 @@ const SLOW: [&str; 31] = [
     "installCommand",
     "commandState",
     "refreshCommand",
+    "report",
+    "reports",
+    "dismissReport",
+    "deleteComment",
+    "block",
+    "unblock",
+    "blocked",
+    "deleteProfile",
 ];
 
 pub struct CoreEngine {
@@ -193,6 +201,13 @@ impl CoreEngine {
 
     fn card_ref(args: &Value) -> Result<CardRef, Failure> {
         take(args, "card")
+    }
+
+    fn named_card(args: &Value) -> CardRef {
+        CardRef {
+            space: text(args, "space"),
+            key: text(args, "key"),
+        }
     }
 }
 
@@ -481,6 +496,32 @@ impl CoreEngine {
                 )
                 .map_err(failure)?),
             "signOut" => done(core.sign_out()),
+            "report" => {
+                let report: NewReport = take(&args, "report")?;
+                out(core
+                    .report(&Self::named_card(&args), &report)
+                    .map_err(failure)?)
+            }
+            "reports" => {
+                let all = args.get("all").and_then(Value::as_bool).unwrap_or(false);
+                out(core.reports(&text(&args, "space"), all).map_err(failure)?)
+            }
+            "dismissReport" => {
+                let id: i64 = take(&args, "id")?;
+                out(core
+                    .dismiss_report(&text(&args, "space"), id)
+                    .map_err(failure)?)
+            }
+            "deleteComment" => {
+                let comment: i64 = take(&args, "comment")?;
+                out(core
+                    .delete_comment(&Self::named_card(&args), comment)
+                    .map_err(failure)?)
+            }
+            "block" => out(core.block(&text(&args, "username")).map_err(failure)?),
+            "unblock" => out(core.unblock(&text(&args, "username")).map_err(failure)?),
+            "blocked" => out(core.blocked().map_err(failure)?),
+            "deleteProfile" => out(core.delete_profile().map_err(failure)?),
             "setAutoUpdate" => {
                 let on: bool = take(&args, "on")?;
                 done(core.set_auto_update(on))

@@ -15,7 +15,7 @@ Item {
     width: size
     height: size
 
-    readonly property var glyphs: ({ "link": glyphLink, "copy": glyphCopy, "trash": glyphTrash, "plus": glyphPlus, "check": glyphCheck, "cross": glyphCross, "pencil": glyphPencil, "more": glyphMore, "grip": glyphGrip, "sun": glyphSun, "moon": glyphMoon, "display": glyphDisplay, "cog": glyphCog, "refresh": glyphRefresh, "cloud": glyphCloud, "image": glyphImage, "eye": glyphEye, "lock": glyphLock, "reply": glyphReply, "smile": glyphSmile, "close": glyphClose, "back": glyphBack, "down": glyphBack, "up": glyphBack, "right": glyphBack, "search": glyphSearch, "board": glyphBoard, "waiting": glyphWaiting, "me": glyphMe, "all": glyphAll, "archive": glyphArchive, "clip": glyphClip, "send": glyphSend, "pin": glyphPin, "unpin": glyphPin })
+    readonly property var glyphs: ({ "link": glyphLink, "copy": glyphCopy, "trash": glyphTrash, "plus": glyphPlus, "check": glyphCheck, "cross": glyphCross, "pencil": glyphPencil, "more": glyphMore, "grip": glyphGrip, "sun": glyphSun, "moon": glyphMoon, "display": glyphDisplay, "cog": glyphCog, "refresh": glyphRefresh, "cloud": glyphCloud, "image": glyphImage, "eye": glyphEye, "lock": glyphLock, "reply": glyphReply, "smile": glyphSmile, "close": glyphClose, "back": glyphBack, "down": glyphBack, "up": glyphBack, "right": glyphBack, "search": glyphSearch, "board": glyphBoard, "waiting": glyphWaiting, "me": glyphMe, "all": glyphAll, "archive": glyphArchive, "clip": glyphClip, "send": glyphSend, "pin": glyphPin, "unpin": glyphPin, "flag": glyphFlag, "block": glyphBlock })
 
     Loader {
         anchors.fill: parent
@@ -384,6 +384,34 @@ Item {
             }
             Rectangle { anchors.centerIn: parent; width: 19 * icon.s; height: icon.line * 2.6; rotation: -40; color: icon.bg; visible: icon.slashed || icon.name === "unpin" }
             Rectangle { anchors.centerIn: parent; width: 19 * icon.s; height: icon.line; radius: height / 2; rotation: -40; color: icon.colour; visible: icon.slashed || icon.name === "unpin" }
+        }
+    }
+
+    Component {
+        id: glyphFlag
+        Shape {
+            width: 20
+            height: 20
+            scale: icon.s
+            transformOrigin: Item.TopLeft
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: icon.colour
+                strokeWidth: icon.line / icon.s
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                PathSvg { path: "M5 17.5V2.8M5 3.5H15.5L13 7.5L15.5 11.5H5" }
+            }
+        }
+    }
+
+    Component {
+        id: glyphBlock
+        Item {
+            anchors.fill: parent
+            Rectangle { x: 2.5 * icon.s; y: 2.5 * icon.s; width: 15 * icon.s; height: width; radius: width / 2; color: "transparent"; border.width: icon.line; border.color: icon.colour }
+            Rectangle { anchors.centerIn: parent; width: 13 * icon.s; height: icon.line; radius: height / 2; rotation: 45; color: icon.colour }
         }
     }
 }

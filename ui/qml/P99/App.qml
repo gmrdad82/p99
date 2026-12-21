@@ -363,6 +363,7 @@ FocusScope {
             Qt.callLater(guide.start)
         if (args.sample === "1")
             Backend.startDemo()
+        if (screen.indexOf("review-") === 0) Nav.pose = screen.slice(7)
     }
 
     function applyColorScheme() {

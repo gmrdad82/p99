@@ -464,3 +464,73 @@ fn an_android_token_registers_through_the_engine() {
         .unwrap_err();
     assert_eq!(refused.kind, "Invalid");
 }
+
+#[test]
+fn reports_blocks_and_profile_deletion_go_through_the_engine() {
+    let (engine, _) = engine("moderation");
+    let offline = engine
+        .call(
+            "report",
+            json!({ "space": "acme", "key": "BUG-1", "report": { "comment": null, "reason": "spam", "note": null } }),
+        )
+        .unwrap_err();
+    assert_eq!(offline.kind, "Offline");
+    assert!(engine.slow("report") && engine.slow("blocked") && engine.slow("deleteProfile"));
+    engine.call("demoStart", json!({})).unwrap();
+    let sent = engine
+        .call(
+            "report",
+            json!({ "space": "juniper", "key": "BUG-12", "report": { "comment": 103, "reason": "abuse", "note": "Rude." } }),
+        )
+        .unwrap();
+    assert_eq!(sent["report"]["comment"], 103);
+    assert!(
+        sent["said"].as_str().unwrap().contains("Juniper Goods"),
+        "{sent}"
+    );
+    let open = engine
+        .call("reports", json!({ "space": "juniper", "all": false }))
+        .unwrap();
+    assert!(open.as_array().unwrap().len() >= 2, "{open}");
+    let id = sent["report"]["id"].as_i64().unwrap();
+    let dismissed = engine
+        .call("dismissReport", json!({ "space": "juniper", "id": id }))
+        .unwrap();
+    assert_eq!(dismissed["state"], "dismissed");
+    let gone = engine
+        .call(
+            "deleteComment",
+            json!({ "space": "juniper", "key": "BUG-12", "comment": 105 }),
+        )
+        .unwrap();
+    assert_eq!(gone["comment"], 105);
+    let blocked = engine
+        .call("block", json!({ "username": "lena.b" }))
+        .unwrap();
+    assert_eq!(blocked["username"], "lena.b");
+    let list = engine.call("blocked", json!({})).unwrap();
+    assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
+    let card = engine
+        .call("card", json!({ "space": "juniper", "key": "BUG-12" }))
+        .unwrap();
+    let lena = card["comments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == 103)
+        .unwrap();
+    assert_eq!(lena["blocked"], true);
+    engine
+        .call("unblock", json!({ "username": "lena.b" }))
+        .unwrap();
+    assert!(
+        engine
+            .call("blocked", json!({}))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let profile = engine.call("deleteProfile", json!({})).unwrap();
+    assert_eq!(profile["sample"], true);
+}
