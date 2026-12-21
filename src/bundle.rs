@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use crate::cli::Global;
 use crate::cloudflare::Module;
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = p99::lane::WEB;
 
 pub const MAIN: &str = "worker.js";
 pub const COMPATIBILITY_DATE: &str = "2026-09-15";

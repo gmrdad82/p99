@@ -2,40 +2,74 @@
 
 `ui/bin/package <platform>` builds one release of P99 for one platform from this tree: the app, `p99` (which carries the P99 skill and installs it with `p99 skill install`) and the background sync service (`p99 sync service install`). The work is in `ui/package/<platform>/package`. Linux signs nothing there (signing is its own step and needs the release key); macOS signs the bundle as it packs it.
 
-## Version
+## Lanes
 
-Desktop (Linux, macOS), the web board, the Worker and `p99` share one version: `[workspace.package] version` in `Cargo.toml`. `project(p99app VERSION …)` in `ui/CMakeLists.txt` and `version` in `ui/bridge/Cargo.toml` say the same, and so do both `Cargo.lock` files; the Linux and macOS package steps refuse when they differ, and `tests/versions.rs` holds them in step. `p99 --version` and the desktop app's `P99_VERSION` come from them.
-
-The Android and iOS apps each have a version of their own, released on its own, in `ui/package/mobile-versions`:
+P99 ships in five lanes, each with its own version, released on its own: `ui/package/versions` holds them all.
 
 ```text
+linux = 1.0
+macos = 1.0
+web = 1.0
 android = 1.0
 ios = 1.0
+android-build = 1
+ios-build = 7
 ```
 
-Each is `X.Y` or `X.Y.Z`. `ui/package/mobile-version android|ios` prints the version and its Android versionCode, `X × 1000000 + Y × 1000 + Z` (1.0 is 1000000, 1.0.1 is 1000001, 1.1 is 1001000), so the code rises with every new version and stays above the 1 every 5.0.x APK carried. The CMake build of an Android or iOS app reads it: versionName and versionCode on Android, `CFBundleShortVersionString` on iOS, and `P99_VERSION`, which the app's About row shows. Phones have no update check (`docs/updates.md`), so a 1.0 app never meets the 5.x desktop list.
+| Lane | What carries its version |
+|---|---|
+| `linux` | the Linux app (About row), the `p99` its tarball ships (`p99 --version` says `p99 1.0 (linux)`), `p99 update`, the Linux list `p99-app/linux-x86_64/latest.json`, the tarball and its folder `opt/p99/<version>/` |
+| `macos` | the Mac app (About row, `CFBundleShortVersionString`), the `p99` inside `P99.app` (`p99 1.0 (macos)`), `p99 update`, the macOS list `p99-app/macos-arm64/latest.json`, the zip and the disk image |
+| `web` | the Worker and the web board: the `VERSION` binding `p99 deploy` uploads, `/health`'s `version`, `p99 bundle` |
+| `android` | versionName, the About row; versionCode is `X × 1000000 + Y × 1000 + android-build` |
+| `ios` | `CFBundleShortVersionString`, the About row; the build number is at least `ios-build` |
 
-## Releasing one platform alone
+A lane version is `X.Y`, two numbers, and a fix is the next `Y`. `ui/package/version <lane>` prints it (for `android` with its versionCode, for `ios` with its lowest build number) and refuses anything else; the app's CMake build, every package step and `p99-core`'s build script (`p99_core::lane`) read it from there. A `p99` built outside a package (`cargo install`, CI) reports the Linux lane on Linux and the macOS lane on macOS, the lane it would ship in. `[workspace.package] version` in `Cargo.toml` (1.0.0, with `ui/bridge/Cargo.toml` and both lockfiles) is internal: Cargo needs it, nobody sees it, and it does not change with a release. `tests/versions.rs` holds these rules.
 
-| Platform | Bump | Run | Upload |
-|---|---|---|---|
-| Linux | `[workspace.package] version` (with `ui/CMakeLists.txt`, `ui/bridge/Cargo.toml`, both lockfiles), its `CHANGELOG.md` section, tag `v<version>` | `ui/bin/package linux`, then `ui/package/linux/sign` | `p99-app/<version>/…linux-x86_64.tar.gz`, its signature, then `p99-app/linux-x86_64/latest.json` |
-| macOS | the same workspace version | `ui/package/macos/remote` | the zip and the disk image |
-| Android | `android = ` in `ui/package/mobile-versions`, its `## Android <version>` section | `ui/bin/package android arm64-v8a` (direct download) and `ui/bin/package android-bundle` (Google Play) | `p99-app/<android version>/p99-app-v<android version>-android-arm64-v8a.apk`, then `p99-app/android/latest.json` naming the Android version; the `.aab` to Play Console (`docs/google-play.md`) |
-| iOS and iPadOS | `ios = ` in `ui/package/mobile-versions`, its `## iOS <version>` section | `ui/package/ios/remote --store` | the build goes to App Store Connect under that version |
+### Across the reset
 
-A mobile release changes no desktop number and needs no tag; commit the bump and build from that commit. Every Google Play upload needs a new versionCode, so every upload is a new Android version.
+Before the lanes, one version (5.0.0 to 5.0.7) covered desktop, the web board, the Worker and `p99`, and every comparison was of three numbers. Every lane version has two numbers, and every two-number version is newer than every three-number one (`p99_core::update::is_newer`), so 1.0 is newer than 5.0.7, 1.1 newer than 1.0, and nothing goes back to 5.0.x. That ordering holds for the updater, `p99 update`, the staged update, the restart dot and the `p99` and skill refresh in Settings.
+
+An install of 5.0.7 or older only knows its own comparison: it reads a list's `version` (and `releases`), takes three numbers, and refuses the whole list when one is not. So each lane list carries two numbers for the two kinds of reader: `release` (with `lane`) for lane installs, and `version: "5.0.8+<release>"` for older ones, which they read as 5.0.8, newer than any 5.0.x, and install from the same files. Their update says "5.0.8+1.0" once; after the restart they run 1.0. No bridge release is built. A `p99` of 1.0 says `p99 1.0 (linux)`, which a 5.0.x app cannot read, so an older app never replaces a newer `p99`.
+
+Android and iOS have no update check. Every Google Play upload needs a higher versionCode than any before (5.0.x APKs carried 1 and the first 1.0 carried 1000000), so 1.0 now builds as 1000001, and each upload raises `android` or `android-build`. App Store Connect takes the next build number above every upload, never below `ios-build` (the last upload was build 6). If App Store Connect says the 1.0 train is closed, the iOS lane moves to 1.1.
+
+## Releasing one lane alone
+
+Each lane is released by itself from a commit on main that bumps only its line in `ui/package/versions` and adds its `## <Lane> X.Y` section to `CHANGELOG.md`; then `bin/gate`, and the lead makes the signed tag `<lane>-vX.Y` (`git tag -s linux-v1.0`) and pushes it.
+
+| Lane | Bump | Run | Upload | Tag |
+|---|---|---|---|---|
+| Linux | `linux = `, `## Linux X.Y` | `ui/bin/package linux`, write `tmp/package/linux/out/X.Y/p99-app/linux/X.Y/NOTES.md`, then `ui/package/sign linux tmp/package/linux/out/X.Y` | what the sign step prints, the list last: `p99-app/linux/X.Y/p99-app-vX.Y-linux-x86_64.tar.gz` and its signature, `p99/install.sh`, `NOTES.md`, then `p99-app/linux-x86_64/latest.json` and its signature | `linux-vX.Y` |
+| macOS | `macos = `, `## macOS X.Y` | `ui/package/macos/remote`, write `tmp/package/macos/p99-app/macos/X.Y/NOTES.md`, then `ui/package/sign macos tmp/package/macos` | what the sign step prints, the list last: `p99-app/macos/X.Y/P99-macos-arm64.app.zip` and its signature, the disk image, `NOTES.md`, then `p99-app/macos-arm64/latest.json` and its signature | `macos-vX.Y` |
+| Web | `web = `, `## Web X.Y` | `p99 bundle` names X.Y; `p99 deploy` per space (`docs/deploy.md`) | nothing to the bucket: each space's Worker | `web-vX.Y` |
+| Android | `android = ` or `android-build = `, `## Android X.Y` | `ui/bin/package android arm64-v8a` (direct download) and `ui/bin/package android-bundle` (Google Play) | `p99-app/android/X.Y/p99-app-vX.Y-android-arm64-v8a.apk`, then `p99-app/android/latest.json` naming it; the `.aab` to Play Console (`docs/google-play.md`) | `android-vX.Y` |
+| iOS and iPadOS | `ios = ` (and `ios-build = ` when App Store Connect is behind it), `## iOS X.Y` | `ui/package/ios/remote --store` | the build goes to App Store Connect under that version | `ios-vX.Y` |
+
+A Linux or macOS release builds the web lane's Worker into its `p99` too: `p99 deploy` uploads whatever `web` says at that commit. Every Google Play upload needs a new versionCode, so every upload bumps `android` or `android-build`.
+
+### 1.0, the first time
+
+Every lane starts at 1.0 from the same commit; the order that keeps every install moving forward:
+
+1. Web: `p99 deploy` each space with a 1.0 `p99` (the lane clients send the wire version `5.0` in `X-P99-Version`, which every 5.0.x Worker takes, so the order of web and desktop does not matter for sign-in).
+2. Linux: package, sign, upload; the list last. Installs of 5.0.7 and older see "5.0.8+1.0" and update to 1.0; `curl … install.sh | sh` installs 1.0.
+3. macOS: package on the Mac, sign, upload; the list last. Installs of 5.0.7 and older update to 1.0 the same way.
+4. Android: `android-bundle` (versionCode 1000001) to Play's internal track, and the APK to the bucket.
+5. iOS: `ui/package/ios/remote --store` (build 7 or above).
+6. Tags `linux-v1.0`, `macos-v1.0`, `web-v1.0`, `android-v1.0`, `ios-v1.0`, signed, on that commit.
 
 ## What a package step writes
 
-Everything goes under `tmp/package/<platform>/`: the build folders, `logs/`, `stage/` (the release as it is unpacked) and `out/<version>/` (the Android version for Android), laid out as the keys of the release bucket that releases.pitomd.com serves (`P99_RELEASES_BUCKET` names another) (`docs/updates.md`):
+Everything goes under `tmp/package/<platform>/`: the build folders, `logs/`, `stage/` (the release as it is unpacked) and `out/<version>/` (the lane's version), laid out as the keys of the release bucket that releases.pitomd.com serves (`P99_RELEASES_BUCKET` names another) (`docs/updates.md`):
 
 | Key | What | Written by |
 |---|---|---|
-| `p99-app/<version>/p99-app-v<version>-linux-x86_64.tar.gz` | the Linux release | `ui/bin/package linux` |
+| `p99-app/linux/<version>/p99-app-v<version>-linux-x86_64.tar.gz` | the Linux release | `ui/bin/package linux` |
 | `p99/install.sh` | the one-line installer for Linux: `curl -fsSL https://releases.pitomd.com/p99/install.sh \| sh` | `ui/bin/package linux` |
-| `…tar.gz.minisig`, `p99-app/linux-x86_64/latest.json` and its `.minisig` | the signatures and the signed list the updater and the installer read | `ui/package/linux/sign` |
-| `p99-app/<android version>/p99-app-v<android version>-android-<abi>.apk` | the Android app, debug-signed, one per ABI | `ui/bin/package android` |
+| `…tar.gz.minisig`, `p99-app/linux-x86_64/latest.json` and its `.minisig` | the signatures and the signed list the updater and the installer read | `ui/package/sign linux` |
+| `p99-app/macos/<version>/P99-macos-arm64.app.zip`, the disk image, `p99-app/macos-arm64/latest.json` and the signatures | the macOS release and its signed list | `ui/package/sign macos`, from what `ui/package/macos/remote` brings back |
+| `p99-app/android/<version>/p99-app-v<version>-android-<abi>.apk` (from `out/<version>/`) | the Android app, debug-signed, one per ABI | `ui/bin/package android` |
 | `p99-app-v<android version>-<code>-android.aab` and `.apks` (not uploaded to the bucket) | the Android App Bundle for Google Play, signed with the upload key, and the APK set bundletool makes from it | `ui/bin/package android-bundle` |
 
 ## Notifications
@@ -57,12 +91,12 @@ To install from the tarball: unpack it anywhere and run `opt/p99/<version>/insta
 Signing and uploading, after the package step:
 
 ```sh
-<your secret runner> RELEASE_SIGNING_KEY -- ui/package/linux/sign tmp/package/linux/out/<version>
+<your secret runner> RELEASE_SIGNING_KEY -- ui/package/sign linux tmp/package/linux/out/<version>
 ```
 
 (`RELEASE_SIGNING_KEY` is the minisign secret key, unencrypted, in the environment of that one step.)
 
-It writes and signs `p99-app/linux-x86_64/latest.json` and signs the tarball (minisign, prehashed, with the pinned release key), checks both signatures, then prints the upload commands, the list last.
+It writes and signs `p99-app/linux-x86_64/latest.json` (`lane`, `release`, and `version` `5.0.8+<release>` for installs from before the lanes) and signs the tarball (minisign, prehashed, with the pinned release key), checks both signatures, then prints the upload commands, the list last.
 
 ## macOS
 
@@ -92,7 +126,7 @@ The icons come from two masters. `assets/marks/icons/p99-1024.png` is the full-b
 
 The app's bundle id is `com.pitomd.p99` on every Apple platform. `ui/package/ios/device`, on the Mac an iPhone or iPad is plugged into, finds the device (it must trust the Mac and have Developer Mode on), registers it through the App Store Connect API (`ui/package/ios/asc.mjs`), makes the development profile `P99 Development` for `com.pitomd.p99` with every registered iPhone and iPad and the Apple Development certificate in the signing keychain, builds the app for the device, signs it with that profile and installs it with `xcrun devicectl`. With one iPhone or iPad reachable it takes that one; with more, `P99_DEVICE` names the one to install on (its name or udid, as `xcrun devicectl list devices` shows them) or is `all`, which registers each, makes the profile once and installs on each in turn; with more and no `P99_DEVICE` it stops and lists them. Once paired, the device takes later installs over Wi-Fi, with Developer Mode on, the device unlocked and on the same network as the Mac. `--dry-run` does the same on a simulator without changing the account. From another machine, with the keychain password and the API key in its environment, `ui/package/ios/remote [--dry-run]` sends the tree and runs it there.
 
-For the App Store, `ui/package/ios/store [--no-upload]` on the Mac, or `ui/package/ios/remote --store [--no-upload]` from another machine with the App Store Connect key of an Admin in `ASC_KEY`, makes the Apple Distribution identity in the signing keychain the first time (its key is made there by `certtool` and never leaves it; the certificate comes from the API), makes or reuses the App Store profile `P99 App Store` and installs it in Xcode's profiles folder, builds the release as the iOS version in `ui/package/mobile-versions` with `aps-environment` production and the next build number above every upload (`P99_BUILD` overrides it), checks the Info.plist keys (versions, `ITSAppUsesNonExemptEncryption` false, the photo library purpose, the launch screen) and `PrivacyInfo.xcprivacy`, signs, packs the `.ipa`, validates it with `altool` and uploads it. The key file altool reads lives in `~/p99-mobile/private_keys` only while the script runs.
+For the App Store, `ui/package/ios/store [--no-upload]` on the Mac, or `ui/package/ios/remote --store [--no-upload]` from another machine with the App Store Connect key of an Admin in `ASC_KEY`, makes the Apple Distribution identity in the signing keychain the first time (its key is made there by `certtool` and never leaves it; the certificate comes from the API), makes or reuses the App Store profile `P99 App Store` and installs it in Xcode's profiles folder, builds the release as the iOS version in `ui/package/versions` with `aps-environment` production and the next build number above every upload, never below `ios-build` (`P99_BUILD` overrides it), checks the Info.plist keys (versions, `ITSAppUsesNonExemptEncryption` false, the photo library purpose, the launch screen) and `PrivacyInfo.xcprivacy`, signs, packs the `.ipa`, validates it with `altool` and uploads it. The key file altool reads lives in `~/p99-mobile/private_keys` only while the script runs.
 
 ## Android
 
@@ -100,6 +134,6 @@ For the App Store, `ui/package/ios/store [--no-upload]` on the Mac, or `ui/packa
 
 The manifest is `ui/android/AndroidManifest.xml`, Qt's template with its own permission list: `INTERNET` alone, for the HTTPS the Rust core makes. It leaves out the storage permission Qt Core would add and the network-state permission Qt Network would add, which only Qt's network-information backend reads and P99 never loads. It also removes androidx.core's receiver permission, which only Android 12 and older use.
 
-Android has no `p99` or sync service: the app is the whole of P99 there. It is not on Google Play yet, so a newer version is a newer APK. Android counts from 1.0 after 5.0.5: versionName may go down as long as versionCode rises, and every 5.0.x APK carried versionCode 1.
+Android has no `p99` or sync service: the app is the whole of P99 there. It is not on Google Play yet, so a newer version is a newer APK. Android counts from 1.0 after 5.0.x: versionName may go down as long as versionCode rises; every 5.0.x APK carried versionCode 1 and the first 1.0 carried 1000000.
 
-`ui/bin/package android-bundle [abi...]` builds the Google Play release: one CMake Release build carrying every ABI named (by default arm64-v8a, and armeabi-v7a when the kit has its Qt `android_armv7` kit and the Rust target `armv7-linux-androideabi`), packed by Qt's `androiddeployqt --aab --release`, signed with `jarsigner`, then checked with bundletool. Its versionName is the Android version in `ui/package/mobile-versions` and its versionCode that version's code. With `P99_UPLOAD_KEYSTORE` and `P99_UPLOAD_STORE_PASSWORD` in its environment it signs with the upload key and refuses a tree with changes; without them it signs with a throwaway key it makes in `tmp/package/android/`, which proves the pipeline and must never be uploaded. `docs/google-play.md` has the key, the checks and the Play Console steps.
+`ui/bin/package android-bundle [abi...]` builds the Google Play release: one CMake Release build carrying every ABI named (by default arm64-v8a, and armeabi-v7a when the kit has its Qt `android_armv7` kit and the Rust target `armv7-linux-androideabi`), packed by Qt's `androiddeployqt --aab --release`, signed with `jarsigner`, then checked with bundletool. Its versionName is the Android version in `ui/package/versions` and its versionCode that version's code. With `P99_UPLOAD_KEYSTORE` and `P99_UPLOAD_STORE_PASSWORD` in its environment it signs with the upload key and refuses a tree with changes; without them it signs with a throwaway key it makes in `tmp/package/android/`, which proves the pipeline and must never be uploaded. `docs/google-play.md` has the key, the checks and the Play Console steps.

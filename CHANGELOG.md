@@ -1,22 +1,31 @@
 # Changelog
 
-All notable changes to P99 are listed here, newest first. A `vX.Y.Z` section is desktop (Linux, macOS), the web board, the Worker and `p99`; the Android and iOS apps have versions of their own (`ui/package/mobile-versions`), each in its own `Android X.Y` or `iOS X.Y` section.
+All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
-## Android 1.1
+## Linux 1.0
 
-- Editors create projects in the spaces where they are Editors, from New project on phones and tablets.
+- The Linux app and its `p99` count their own version from 1.0, in place of 5.0.x, and carry what P99 5.0.7 carried. An install of 5.0.7 or older takes 1.0 as its next update.
+- Editors create projects in the spaces where they are Editors: New project in the app and `p99 projects add`.
 
-## iOS 1.1
+## macOS 1.0
 
-- Editors create projects in the spaces where they are Editors, from New project on iPhone and iPad.
+- The Mac app and its `p99` count their own version from 1.0, in place of 5.0.x, and carry what P99 5.0.7 carried. An install of 5.0.7 or older takes 1.0 as its next update.
+- Editors create projects in the spaces where they are Editors: New project in the app and `p99 projects add`.
+
+## Web 1.0
+
+- The Worker and the web board count their own version from 1.0, in place of 5.0.x, and carry what P99 5.0.7 carried; `/health` answers 1.0 once `p99 deploy` uploads it.
+- Editors create projects in the spaces where they are Editors, from New project on the web board.
 
 ## Android 1.0
 
-- The Android app counts its own version from 1.0, in place of 5.0.x, and carries what P99 5.0.5 carries. It installs over the 5.0.x APK.
+- The Android app counts its own version from 1.0, in place of 5.0.x, and carries what P99 5.0.7 carries. It installs over the 5.0.x APK and the first 1.0 (versionCode 1000001).
+- Editors create projects in the spaces where they are Editors, from New project on phones and tablets.
 
 ## iOS 1.0
 
-- The first App Store version of the iPhone and iPad app, which counts its own version from 1.0; it carries what P99 5.0.5 carries.
+- The iPhone and iPad app counts its own version from 1.0 and carries what P99 5.0.7 carries.
+- Editors create projects in the spaces where they are Editors, from New project on iPhone and iPad.
 
 ## v5.0.7
 

@@ -45,8 +45,8 @@ for abi in "${abis[@]}"; do
   grep -qx "$(triple_of "$abi")" <<<"$installed" || fail "the Rust target $(triple_of "$abi") is missing: rustup target add $(triple_of "$abi")"
 done
 
-read -r version code < <("$ui/package/mobile-version" android) || fail "ui/package/mobile-versions names no Android version"
-[ -n "${code:-}" ] || fail "ui/package/mobile-versions names no Android version"
+read -r version code < <("$ui/package/version" android) || fail "ui/package/versions names no Android version"
+[ -n "${code:-}" ] || fail "ui/package/versions names no Android version"
 [ -x "$JAVA_HOME/bin/java" ] || fail "no JDK at $JAVA_HOME (set JAVA_HOME)"
 [ -d "$ANDROID_SDK_ROOT/platforms" ] || fail "no Android SDK at $ANDROID_SDK_ROOT (set ANDROID_SDK_ROOT)"
 ndk="${ANDROID_NDK_ROOT:-$(ls -d "$ANDROID_SDK_ROOT"/ndk/*/ 2>/dev/null | sort -V | tail -1)}"

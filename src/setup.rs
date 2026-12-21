@@ -16,7 +16,7 @@ use crate::vault;
 use p99::address::is_hostname;
 pub use p99::random::random;
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = p99::lane::WEB;
 
 static QUIET: AtomicBool = AtomicBool::new(false);
 static STEPS: AtomicBool = AtomicBool::new(false);

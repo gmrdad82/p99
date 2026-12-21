@@ -1,6 +1,6 @@
 # Store listing: App Store and Google Play
 
-The text for P99's listing on the App Store (iPhone and iPad) and Google Play (phone and tablets), for the first store version of each app, Android 1.0 and iOS 1.0 (each phone app has its own version, `ui/package/mobile-versions`). Everything here is a fact about what the app does today; nothing promises a feature that does not exist. The screenshots are made from the app's own demo data (`ui/bin/stills`, the `--demo` sample spaces), never from a real space.
+The text for P99's listing on the App Store (iPhone and iPad) and Google Play (phone and tablets), for the first store version of each app, Android 1.0 and iOS 1.0 (each phone app is a lane with its own version, `ui/package/versions`). Everything here is a fact about what the app does today; nothing promises a feature that does not exist. The screenshots are made from the app's own demo data (`ui/bin/stills`, the `--demo` sample spaces), never from a real space.
 
 Limits were read on 2026-12-21:
 

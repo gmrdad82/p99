@@ -11,43 +11,50 @@ The code is `p99_core::update` (`core/src/update.rs`), on desktop only: iOS and 
 
 | What | Where |
 |---|---|
-| This platform's list, read first | `https://releases.pitomd.com/p99-app/<platform>/latest.json` |
-| The shared list, read when the first is missing or names no build for this platform | `https://releases.pitomd.com/p99-app/latest.json` |
-| Each list's signature | the list's address with `.minisig` added |
-| Release notes | the list's `notes` when it is an `https://` address, else `https://releases.pitomd.com/p99-app/<version>/NOTES.md` |
+| This platform's list, the only one read | `https://releases.pitomd.com/p99-app/<platform>/latest.json` |
+| Its signature | the list's address with `.minisig` added |
+| Release notes | the list's `notes` when it is an `https://` address, else `https://releases.pitomd.com/p99-app/<lane>/<version>/NOTES.md` |
 
-`<platform>` is `linux-x86_64`, `macos-arm64` or `windows-x86_64`. A list is this JSON:
+`<platform>` is `linux-x86_64` (the `linux` lane), `macos-arm64` (the `macos` lane) or `windows-x86_64`. Each desktop lane has its own version (`ui/package/README.md`), so a list is one lane's:
 
 ```json
 {
-  "version": "5.1.0",
   "app": "p99-app",
+  "lane": "linux",
+  "release": "1.1",
+  "version": "5.0.8+1.1",
   "issued": 1797724800,
+  "notes": "https://releases.pitomd.com/p99-app/linux/1.1/NOTES.md",
   "platforms": {
-    "linux-x86_64": { "url": "…/p99-app/5.1.0/p99-app-v5.1.0-linux-x86_64.tar.gz", "sha256": "…", "size": 1234 },
-    "macos-arm64": { "url": "…", "sha256": "…", "size": 1234,
-                     "app": { "url": "…/p99-app/5.1.0/macos-arm64/P99-macos-arm64.app.zip", "sha256": "…", "size": 1234 } },
-    "windows-x86_64": { "url": "…", "sha256": "…", "size": 1234,
-                        "bundle": { "url": "…/p99-app/5.1.0/windows-x86_64/P99-5.1.0-setup.exe", "sha256": "…", "size": 1234 } }
-  },
-  "releases": [ { "version": "5.0.3", "platforms": { … } } ]
+    "linux-x86_64": { "url": "…/p99-app/linux/1.1/p99-app-v1.1-linux-x86_64.tar.gz", "sha256": "…", "size": 1234 }
+  }
 }
 ```
+
+On macOS the entry also names the bundle: `"macos-arm64": { "url": "…", "sha256": "…", "size": 1234, "app": { "url": "…/p99-app/macos/1.1/P99-macos-arm64.app.zip", "sha256": "…", "size": 1234 } }`; a Windows entry names its installer as `bundle`.
 
 A list is taken only when:
 
 - its minisign signature verifies against the pinned release key (`RWSxPRbScw0dBOGxPzCka49XrifN189SC2XPvXt+g2/pX05ooc+2kIqg`, built into P99): a prehashed `ED` signature (Ed25519 over the list's BLAKE2b-512) whose key id is the pinned key's, and the global signature over the trusted comment; a legacy `Ed` signature is refused;
 - its `app` is `p99-app`;
-- every version in it is `X.Y.Z` (a `-pre` part sorts below the release, a `+build` part never makes one newer).
+- with `release`, its `lane` is this install's lane and `release` is `X.Y`; a list without `release` (one from before the lanes) is read by its `version` and `releases`, each `X.Y.Z`.
 
-The newest version across `version` and `releases` that has an entry for this platform is the latest. It is available when it is newer than the running version. Each file named has a 64-hex `sha256` and a `size` between 1 byte and 1 GiB. Lists are read over https only, at most 1 MiB, with 4 KiB for a signature.
+### Ordering
+
+A lane version has two numbers (`1.0`, `1.1`, `2.0`); every version before the lanes had three (`5.0.7`). Every two-number version is newer than every three-number one; within each kind the numbers compare in order (a `-pre` part sorts below the release, a `+build` part never makes one newer). So 1.0 is newer than 5.0.7, 1.1 is newer than 1.0, and a lane install never takes a 5.0.x list, staged copy or `p99` as newer. The latest is the list's `release`; it is available when it is newer than the running version.
+
+### Installs from before the lanes
+
+An install of 5.0.7 or older reads `version` and `releases`, refuses the whole list when one of them is not three numbers, and takes the newest that is above its own. `version` is therefore `5.0.8+<release>`: it reads 5.0.8, above every 5.0.x, and installs the same files as a lane install would. It applies them as any update; the restart runs the lane version. No bridge release is built, and the lists of every later lane release keep the same form, so a 5.0.x install left behind still reaches the newest. A `p99` of a lane says `p99 1.1 (linux)`, which a 5.0.x app cannot read, so it never replaces it.
+
+Each file named has a 64-hex `sha256` and a `size` between 1 byte and 1 GiB. Lists are read over https only, at most 1 MiB, with 4 KiB for a signature.
 
 ## What each platform downloads
 
 | Platform | The entry's file | What it holds |
 |---|---|---|
-| `linux-x86_64` | `url`: `p99-app-v<version>-linux-x86_64.tar.gz` | a ustar tarball of plain files laid out as `~/.local`: the launchers `bin/p99` and `bin/p99-app` (both required), the release itself in `opt/p99/<version>/` (`p99`, `p99-app`, the Qt libraries, plugins and QML modules, `install.sh`, `uninstall.sh`, the notices) and the icons under `share/icons/`. `ui/bin/package linux` makes it (`ui/package/README.md`) |
-| `macos-arm64` | `app`: `P99-macos-arm64.app.zip` | the notarized `P99.app` made with `ditto -c -k --keepParent`, with `p99` at `P99.app/Contents/MacOS/p99` beside `p99-app` |
+| `linux-x86_64` | `url`: `p99-app/linux/<version>/p99-app-v<version>-linux-x86_64.tar.gz` | a ustar tarball of plain files laid out as `~/.local`: the launchers `bin/p99` and `bin/p99-app` (both required), the release itself in `opt/p99/<version>/` (`p99`, `p99-app`, the Qt libraries, plugins and QML modules, `install.sh`, `uninstall.sh`, the notices) and the icons under `share/icons/`. `ui/bin/package linux` makes it (`ui/package/README.md`) |
+| `macos-arm64` | `app`: `p99-app/macos/<version>/P99-macos-arm64.app.zip` | the notarized `P99.app` made with `ditto -c -k --keepParent`, with `p99` at `P99.app/Contents/MacOS/p99` beside `p99-app` |
 | `windows-x86_64` | `bundle`: `P99-<version>-setup.exe` | the per-user installer (`RequestExecutionLevel user`), which installs the app, `p99` and the skill and takes `/S` to run silently |
 
 Every download is read whole, its size and SHA-256 compared with the signed list's, before anything is unpacked.
@@ -84,23 +91,24 @@ It answers the version applied, or nothing when nothing was staged.
    - nothing newer: no event.
 3. A manual check (`check`) answers `Checked { current, latest, notes, available, issued }`.
 
-`p99 update --check` looks; `p99 update` stages and applies at once, and answers `p99 5.0.0 is the latest`, `p99 5.1.0 is out; p99 update installs it`, `updated p99 5.0.0 to 5.1.0; p99 deploy carries the new Worker`, or a refusal ending `p99 5.0.0 was kept`.
+`p99 update --check` looks; `p99 update` stages and applies at once, and answers `p99 1.0 is the latest`, `p99 1.1 is out; p99 update installs it`, `updated p99 1.0 to 1.1; p99 deploy carries the new Worker`, or a refusal ending `p99 1.0 was kept`.
 
 ## What a release uploads and signs
 
-For version `X.Y.Z`, under `p99-app/` in the releases bucket:
+For a Linux or macOS lane release `X.Y`, under `p99-app/` in the releases bucket (`ui/package/sign <lane>` writes and signs both lists and prints the uploads):
 
-- `p99-app/X.Y.Z/p99-app-vX.Y.Z-linux-x86_64.tar.gz`;
-- `p99-app/X.Y.Z/macos-arm64/P99-macos-arm64.app.zip` (signed with the Developer ID and notarized before zipping; the `.dmg` for first installs stays beside it);
-- `p99-app/X.Y.Z/windows-x86_64/P99-X.Y.Z-setup.exe`, once a Windows package exists;
-- `p99-app/X.Y.Z/NOTES.md`, the release notes;
-- the lists `p99-app/<platform>/latest.json` and `p99-app/latest.json`, each with its `.minisig`, written and signed by the release step (`ui/package/linux/sign` writes and signs the Linux list).
+- `p99-app/linux/X.Y/p99-app-vX.Y-linux-x86_64.tar.gz`, and `p99/install.sh`;
+- `p99-app/macos/X.Y/P99-macos-arm64.app.zip` (signed with the Developer ID and notarized before zipping) and `P99-X.Y-macos-arm64.dmg` for first installs beside it;
+- `p99-app/<lane>/X.Y/NOTES.md`, the release notes;
+- the lane's list `p99-app/<platform>/latest.json` with its `.minisig`, last.
+
+The 5.x releases stay where they were, under `p99-app/X.Y.Z/`, and `p99-app/latest.json`, the shared list of 5.x, is no longer read.
 
 The lists are signed with the release minisign key, kept in the releaser's secret store and read only for that step, whose public half is the pinned key above; the bucket upload uses a Cloudflare token kept the same way; the macOS build signs with the Developer ID in the Mac's keychain and notarizes with the notary profile there. releases.pitomd.com already serves these paths and needs no change.
 
 ## Tests
 
-`core/src/update/tests.rs` and `tests/update.rs` serve signed lists and archives from a local stand-in on `127.0.0.1` with a test key; debug builds read `P99_UPDATE_TEST_FEED`, `P99_UPDATE_TEST_KEY` and `P99_UPDATE_TEST_EXE`, which release builds ignore. They cover a release that is or is not newer, a changed list, another key's signature, another app's list, a wrong checksum, an unreachable server, a packaged install, staging then applying on Linux, the macOS bundle swap, the Windows installer started once, and auto-update on and off.
+`core/src/update/tests.rs` and `tests/update.rs` serve signed lists and archives from a local stand-in on `127.0.0.1` with a test key; debug builds read `P99_UPDATE_TEST_FEED`, `P99_UPDATE_TEST_KEY` and `P99_UPDATE_TEST_EXE`, which release builds ignore. They cover a release that is or is not newer, the reset (a 5.0.7 install, read with the 5.0.7 comparison kept in `core/src/update/field.rs`, takes 1.0; 1.0 takes 1.1; 1.1 never goes back to 5.0.7, and a 5.0.x staged copy is dropped), a list of another lane, a changed list, another key's signature, another app's list, a wrong checksum, an unreachable server, a packaged install, staging then applying on Linux, the macOS bundle swap, the Windows installer started once, and auto-update on and off.
 
 ## A newer P99 installed under an open window
 

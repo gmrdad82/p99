@@ -20,12 +20,7 @@ took() {
   clock=$now
 }
 
-version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' "$repo/Cargo.toml")
-ui_version=$(sed -n 's/^project(p99app VERSION \([0-9.]*\) .*/\1/p' "$ui/CMakeLists.txt")
-bridge_version=$(sed -n '1,/^\[lib\]/s/^version = "\(.*\)"$/\1/p' "$ui/bridge/Cargo.toml")
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Cargo.toml's [workspace.package] version '$version' is not X.Y.Z"
-[ "$ui_version" = "$version" ] && [ "$bridge_version" = "$version" ] \
-  || fail "the versions differ: Cargo.toml $version, ui/CMakeLists.txt $ui_version, ui/bridge/Cargo.toml $bridge_version"
+version=$("$ui/package/version" linux) || fail 'ui/package/versions names no Linux version'
 [ -x "$qt/bin/qmake" ] || fail "no Qt kit at $qt (set P99_QT)"
 for tool in cmake cargo jq readelf ldd gzip tar strip magick; do
   command -v "$tool" >/dev/null || fail "$tool is needed"
@@ -59,7 +54,7 @@ cmake --install "$build" --strip --prefix "$work/install" >"$logs/install.log" 2
 mkdir -p "$dest/lib" "$dest/plugins" "$dest/qml" "$stage/bin"
 install -m 755 "$target/release/p99" "$dest/p99"
 said=$("$dest/p99" --version </dev/null | sed -n 1p)
-[ "$said" = "p99 $version" ] || fail "the bundled p99 says '$said', not 'p99 $version'"
+[ "$said" = "p99 $version (linux)" ] || fail "the bundled p99 says '$said', not 'p99 $version (linux)'"
 install -m 755 "$work/install/bin/p99-app" "$dest/p99-app"
 readelf -d "$dest/p99-app" | grep -q 'R.*PATH.*\$ORIGIN/lib' || fail "p99-app's RUNPATH is not \$ORIGIN/lib"
 
@@ -125,17 +120,17 @@ find "$stage/bin" "$dest" -maxdepth 1 -type f \( -name 'p99*' ! -name '*.desktop
 took stage
 
 stamp=$(git -C "$repo" log -1 --format=%ct 2>/dev/null || date +%s)
-mkdir -p "$out/p99-app/$version" "$out/p99"
+mkdir -p "$out/p99-app/linux/$version" "$out/p99"
 (cd "$stage" && find . -type f | sed 's|^\./||' | LC_ALL=C sort >"$work/files.txt")
 long=$(awk 'length($0) > 255' "$work/files.txt" | head -1)
 [ -z "$long" ] || fail "$long is too long for a ustar archive"
 tar --format=ustar --owner=0 --group=0 --numeric-owner --mtime="@$stamp" -C "$stage" -cf - -T "$work/files.txt" \
-  | gzip -n -9 >"$out/p99-app/$version/$name.part"
-mv "$out/p99-app/$version/$name.part" "$out/p99-app/$version/$name"
+  | gzip -n -9 >"$out/p99-app/linux/$version/$name.part"
+mv "$out/p99-app/linux/$version/$name.part" "$out/p99-app/linux/$version/$name"
 sed "s/@VERSION@/$version/g" "$here/web-install.sh" >"$out/p99/install.sh"
 took pack
 
-tarball="$out/p99-app/$version/$name"
+tarball="$out/p99-app/linux/$version/$name"
 printf '\n%s\n' "$tarball"
 printf '  %s packed, %s unpacked, %s files\n' "$(du -h "$tarball" | cut -f1)" "$(du -sh "$stage" | cut -f1)" "$(wc -l <"$work/files.txt")"
 printf '  Qt libraries: %s\n' "$(cd "$dest/lib" && ls | tr '\n' ' ')"
@@ -145,5 +140,5 @@ printf '  total %.1f s\n' "$(( ($(date +%s%N) - total) / 1000000 ))e-3"
 cat <<EOF
 
 Next, sign with the release key (it prints the upload commands):
-  RELEASE_SIGNING_KEY=<minisign secret key> ui/package/linux/sign $out
+  RELEASE_SIGNING_KEY=<minisign secret key> ui/package/sign linux $out
 EOF

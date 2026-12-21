@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use home::{Home, Out};
 use stub::{KEY, Reply, Req, Stub};
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = p99_core::lane::WEB;
 const TOKEN: &str = "cf-setup-token-Rk4Tz8Wq2Mv6";
 const ME: [&str; 4] = ["--name", "Ada Lovelace", "--email", "ada@example.com"];
 const UPLOAD: &str = "/cf/accounts/acc1/workers/scripts/p99";

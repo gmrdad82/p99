@@ -56,7 +56,7 @@ The commands that change or dump a space are listed once, under Never deploy or 
 
 Mail, Slack and Discord hooks, GitHub are in `connections.md`.
 
-`p99 bundle` lists the Worker build this `p99` carries, offline and read-only: the version, each module with its bytes and SHA-256, and the migrations (`--json`: `{"version","main","modules","migrations"}`). Use it to say what a `p99 deploy` with this binary would upload, for instance when a refusal says the space's Worker is older; it never touches Cloudflare and is safe to run.
+`p99 bundle` lists the Worker build this `p99` carries, offline and read-only: the Web lane's version (what `/health` answers once it is deployed), each module with its bytes and SHA-256, and the migrations (`--json`: `{"version","main","modules","migrations"}`). Use it to say what a `p99 deploy` with this binary would upload, for instance when a refusal says the space's Worker is older; it never touches Cloudflare and is safe to run.
 
 ## Backups
 

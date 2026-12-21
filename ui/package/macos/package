@@ -17,9 +17,7 @@ step() {
 }
 
 [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ] || fail 'P99.app is built on an Apple silicon Mac'
-version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")
-[ -n "$version" ] || fail 'no [workspace.package] version in Cargo.toml'
-grep -q "^project(p99app VERSION $version " "$ui/CMakeLists.txt" || fail "ui/CMakeLists.txt does not say VERSION $version"
+version=$("$ui/package/version" macos) || fail 'ui/package/versions names no macOS version'
 minimum=$(sed -n 's/^set(P99_APPLE_MIN \([0-9.]*\) .*/\1/p' "$ui/CMakeLists.txt")
 [ -n "$minimum" ] || fail 'no P99_APPLE_MIN in ui/CMakeLists.txt'
 
@@ -101,7 +99,7 @@ find "$app/Contents/Resources/qml" -type l ! -exec test -e {} \; -print | grep -
 missing=$(find "$app/Contents" -type f \( -perm +111 -o -name "*.dylib" \) -exec otool -L {} + 2>/dev/null | sed -n "s|^.@rpath/\([^/]*\.framework\)/.*|\1|p" | sort -u | while read -r framework; do [ -d "$app/Contents/Frameworks/$framework" ] || echo "$framework"; done)
 [ -z "$missing" ] || fail "P99.app links frameworks it no longer holds: $missing"
 said=$("$app/Contents/MacOS/p99" --version | sed -n 1p)
-[ "$said" = "p99 $version" ] || fail "the bundled p99 says '$said', not 'p99 $version'"
+[ "$said" = "p99 $version (macos)" ] || fail "the bundled p99 says '$said', not 'p99 $version (macos)'"
 step bundle
 
 sign() {

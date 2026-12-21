@@ -3,6 +3,8 @@ mod minisign;
 mod unpack;
 
 #[cfg(test)]
+pub(crate) mod field;
+#[cfg(test)]
 mod tests;
 
 use std::collections::BTreeMap;
@@ -29,6 +31,7 @@ const READY: &str = "ready.json";
 const LAUNCHED: &str = "launched";
 const RELAUNCH_AFTER: u64 = 10 * 60;
 const BUNDLE: &str = "P99.app";
+pub const BEFORE_LANES: &str = "5.0.8";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Checked {
@@ -57,6 +60,14 @@ pub struct Source {
     pub exe: Option<PathBuf>,
     pub root: Option<PathBuf>,
     pub staging: PathBuf,
+}
+
+pub fn lane_of(platform: &str) -> &str {
+    match platform {
+        "linux-x86_64" => "linux",
+        "macos-arm64" => "macos",
+        other => other,
+    }
 }
 
 pub fn platform() -> &'static str {
@@ -166,11 +177,8 @@ impl Source {
         }
     }
 
-    fn lists(&self) -> [String; 2] {
-        [
-            format!("{}/{APP}/{}/latest.json", self.feed, self.platform),
-            format!("{}/{APP}/latest.json", self.feed),
-        ]
+    fn list(&self) -> String {
+        format!("{}/{APP}/{}/latest.json", self.feed, self.platform)
     }
 }
 
@@ -187,6 +195,10 @@ struct List {
     platforms: BTreeMap<String, Entry>,
     #[serde(default)]
     releases: Vec<Older>,
+    #[serde(default)]
+    lane: Option<String>,
+    #[serde(default)]
+    release: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -269,7 +281,11 @@ pub fn version_parts(version: &str) -> Option<(Vec<u64>, Option<String>)> {
         .split('.')
         .map(|part| part.parse().ok())
         .collect::<Option<_>>()?;
-    (numbers.len() == 3).then_some((numbers, pre))
+    matches!(numbers.len(), 2 | 3).then_some((numbers, pre))
+}
+
+pub fn is_lane(version: &str) -> bool {
+    version_parts(version).is_some_and(|(numbers, _)| numbers.len() == 2)
 }
 
 fn pre_order(a: &str, b: &str) -> std::cmp::Ordering {
@@ -299,6 +315,9 @@ pub fn is_newer(version: &str, than: &str) -> bool {
     let (Some((a, a_pre)), Some((b, b_pre))) = (version_parts(version), version_parts(than)) else {
         return false;
     };
+    if a.len() != b.len() {
+        return a.len() < b.len();
+    }
     match a.cmp(&b) {
         std::cmp::Ordering::Greater => true,
         std::cmp::Ordering::Less => false,
@@ -367,60 +386,69 @@ fn listed(source: &Source) -> Result<Found, String> {
     if source.platform.is_empty() {
         return Err("no P99 release is built for this computer".to_owned());
     }
-    for url in source.lists() {
-        let Some(raw) = read_capped(&url, LIST_BYTES)? else {
-            continue;
-        };
-        let signature = read_capped(&format!("{url}.minisig"), SIGNATURE_BYTES)?
-            .ok_or_else(|| minisign::BAD.to_owned())?;
-        minisign::verify(&raw, &signature, &source.key)?;
-        let list: List = serde_json::from_slice(&raw)
-            .map_err(|_| "the release list did not parse".to_owned())?;
-        if list.app.as_deref() != Some(APP) {
-            return Err(format!(
-                "the release list is not {APP}'s, so it was served at the wrong url"
-            ));
-        }
-        let mut best: Option<(String, Entry)> = None;
-        let candidates = std::iter::once((&list.version, &list.platforms)).chain(
-            list.releases
-                .iter()
-                .map(|old| (&old.version, &old.platforms)),
-        );
-        for (version, platforms) in candidates {
-            if version_parts(version).is_none() {
+    let url = source.list();
+    let not_published = || format!("no P99 release is published for {}", source.platform);
+    let raw = read_capped(&url, LIST_BYTES)?.ok_or_else(not_published)?;
+    let signature = read_capped(&format!("{url}.minisig"), SIGNATURE_BYTES)?
+        .ok_or_else(|| minisign::BAD.to_owned())?;
+    minisign::verify(&raw, &signature, &source.key)?;
+    let list: List =
+        serde_json::from_slice(&raw).map_err(|_| "the release list did not parse".to_owned())?;
+    if list.app.as_deref() != Some(APP) {
+        return Err(format!(
+            "the release list is not {APP}'s, so it was served at the wrong url"
+        ));
+    }
+    let lane = lane_of(&source.platform);
+    let candidates: Vec<(&String, &BTreeMap<String, Entry>)> = match &list.release {
+        Some(release) => {
+            if list.lane.as_deref() != Some(lane) {
+                return Err(format!(
+                    "the release list is not the {lane} lane's, so it was served at the wrong url"
+                ));
+            }
+            if !is_lane(release) {
                 return Err("the release list did not parse".to_owned());
             }
-            let Some(entry) = platforms.get(&source.platform) else {
-                continue;
-            };
-            if best.as_ref().is_none_or(|(had, _)| is_newer(version, had)) {
-                best = Some((version.clone(), entry.clone()));
-            }
+            vec![(release, &list.platforms)]
         }
-        let Some((version, entry)) = best else {
+        None => std::iter::once((&list.version, &list.platforms))
+            .chain(
+                list.releases
+                    .iter()
+                    .map(|old| (&old.version, &old.platforms)),
+            )
+            .collect(),
+    };
+    let mut best: Option<(String, Entry)> = None;
+    for (version, platforms) in candidates {
+        if version_parts(version).is_none() {
+            return Err("the release list did not parse".to_owned());
+        }
+        let Some(entry) = platforms.get(&source.platform) else {
             continue;
         };
-        let notes = list
-            .notes
-            .clone()
-            .filter(|notes| notes.starts_with("https://") && version == list.version)
-            .unwrap_or_else(|| notes_url(&source.feed, &version));
-        return Ok(Found {
-            version,
-            issued: list.issued,
-            notes,
-            entry,
-        });
+        if best.as_ref().is_none_or(|(had, _)| is_newer(version, had)) {
+            best = Some((version.clone(), entry.clone()));
+        }
     }
-    Err(format!(
-        "no P99 release is published for {}",
-        source.platform
-    ))
+    let (version, entry) = best.ok_or_else(not_published)?;
+    let top = list.release.as_ref().unwrap_or(&list.version);
+    let notes = list
+        .notes
+        .clone()
+        .filter(|notes| notes.starts_with("https://") && &version == top)
+        .unwrap_or_else(|| notes_url(&source.feed, lane, &version));
+    Ok(Found {
+        version,
+        issued: list.issued,
+        notes,
+        entry,
+    })
 }
 
-pub fn notes_url(feed: &str, version: &str) -> String {
-    format!("{feed}/{APP}/{version}/NOTES.md")
+pub fn notes_url(feed: &str, lane: &str, version: &str) -> String {
+    format!("{feed}/{APP}/{lane}/{version}/NOTES.md")
 }
 
 pub fn check(source: &Source) -> Result<Checked, String> {

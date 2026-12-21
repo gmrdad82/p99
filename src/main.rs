@@ -37,13 +37,13 @@ use p99::{
 };
 
 const NAME: &str = env!("CARGO_PKG_NAME");
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = p99::lane::SHOWN;
 
 #[derive(Parser)]
 #[command(
     name = "p99",
     bin_name = "p99",
-    version,
+    version = VERSION,
     about = "P99: an issue board on your own Cloudflare account",
     after_help = ASK,
     subcommand_required = true,

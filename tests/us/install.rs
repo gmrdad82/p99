@@ -86,7 +86,7 @@ fn us_install_001_a_bare_p99_prints_every_command() {
     out.ok();
     assert_eq!(out.code, Some(0));
     assert!(out.stderr.is_empty(), "{}", out.stderr);
-    let first = format!("p99 {}: ", env!("CARGO_PKG_VERSION"));
+    let first = format!("p99 {}: ", p99_core::lane::SHOWN);
     assert!(out.stdout.starts_with(&first), "{}", out.stdout);
     for line in out.stdout.lines() {
         assert!(!line.trim_start().starts_with("error:"), "{line}");

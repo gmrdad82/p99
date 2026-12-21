@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+lane="${1:-}"
+file="${2:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/versions}"
+fail() { printf 'version: %s\n' "$1" >&2; exit 1; }
+case "$lane" in
+  linux|macos|web|android|ios) ;;
+  *) printf 'usage: ui/package/version linux|macos|web|android|ios [file]\n' >&2; exit 2 ;;
+esac
+[ -f "$file" ] || fail "no $file"
+value() { sed -n "s/^$1 *= *\([^ ]*\) *\$/\1/p" "$file"; }
+version=$(value "$lane")
+[[ "$version" =~ ^([0-9]+)\.([0-9]+)$ ]] || fail "$file names no X.Y for $lane"
+major=$((10#${BASH_REMATCH[1]}))
+minor=$((10#${BASH_REMATCH[2]}))
+[ "$major" -ge 1 ] && [ "$major" -le 2099 ] || fail "$lane $version: the major is 1 to 2099"
+[ "$minor" -le 999 ] || fail "$lane $version: the minor is 0 to 999"
+case "$lane" in
+  android)
+    build=$(value android-build)
+    [[ "$build" =~ ^[0-9]+$ ]] && [ $((10#$build)) -le 999 ] || fail "$file names no android-build from 0 to 999"
+    printf '%s %d\n' "$version" $((major * 1000000 + minor * 1000 + 10#$build)) ;;
+  ios)
+    build=$(value ios-build)
+    [[ "$build" =~ ^[1-9][0-9]*$ ]] || fail "$file names no ios-build"
+    printf '%s %d\n' "$version" "$build" ;;
+  *) printf '%s\n' "$version" ;;
+esac

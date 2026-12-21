@@ -271,7 +271,7 @@ fn put_store(
     let mut bindings = vec![
         json!({ "type": "d1", "name": "DB", "database_id": db.id }),
         json!({ "type": "r2_bucket", "name": "BUCKET", "bucket_name": STORE }),
-        json!({ "type": "plain_text", "name": "VERSION", "text": env!("CARGO_PKG_VERSION") }),
+        json!({ "type": "plain_text", "name": "VERSION", "text": p99::lane::WEB }),
         json!({ "type": "plain_text", "name": "BUNDLE", "text": crate::bundle::stamp() }),
         json!({ "type": "plain_text", "name": "HOLDER", "text": slug }),
     ];

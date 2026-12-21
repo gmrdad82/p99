@@ -172,6 +172,7 @@ enum Fault {
     WrongApp,
     WrongSha,
     SharedOnly,
+    OtherLane,
 }
 
 fn entry(feed: &Feed, path: &str, body: Vec<u8>, sha: Option<String>) -> serde_json::Value {
@@ -193,9 +194,14 @@ fn release(name: &str, platform: &str, version: &str, fault: Fault) -> Release {
         ("p99-app", b"the new app", 0o755),
         ("p99.png", b"an icon", 0o644),
     ]);
+    let folder = if is_lane(version) {
+        format!("{APP}/{}/{version}", lane_of(platform))
+    } else {
+        format!("{APP}/{version}")
+    };
     let mut platform_entry = entry(
         &feed,
-        &format!("{APP}/{version}/p99-app-v{version}-{platform}.tar.gz"),
+        &format!("{folder}/p99-app-v{version}-{platform}.tar.gz"),
         tar,
         wrong.clone(),
     );
@@ -208,7 +214,7 @@ fn release(name: &str, platform: &str, version: &str, fault: Fault) -> Release {
     ]);
     platform_entry["app"] = entry(
         &feed,
-        &format!("{APP}/{version}/macos-arm64/P99-macos-arm64.app.zip"),
+        &format!("{folder}/P99-macos-arm64.app.zip"),
         bundle,
         wrong.clone(),
     );
@@ -218,13 +224,25 @@ fn release(name: &str, platform: &str, version: &str, fault: Fault) -> Release {
         script("installer-ran"),
         wrong,
     );
-    let list = json!({
-        "version": version,
-        "app": if fault == Fault::WrongApp { "p99" } else { APP },
-        "issued": ISSUED,
-        "platforms": {platform: platform_entry},
-        "releases": [{"version": "4.9.0", "platforms": {platform: platform_entry.clone()}}],
-    });
+    let app = if fault == Fault::WrongApp { "p99" } else { APP };
+    let list = if is_lane(version) {
+        json!({
+            "version": format!("{BEFORE_LANES}+{version}"),
+            "app": app,
+            "lane": if fault == Fault::OtherLane { "macos" } else { lane_of(platform) },
+            "release": version,
+            "issued": ISSUED,
+            "platforms": {platform: platform_entry},
+        })
+    } else {
+        json!({
+            "version": version,
+            "app": app,
+            "issued": ISSUED,
+            "platforms": {platform: platform_entry},
+            "releases": [{"version": "4.9.0", "platforms": {platform: platform_entry.clone()}}],
+        })
+    };
     let signer = if fault == Fault::Forged { OTHER } else { SEED };
     let path = if fault == Fault::SharedOnly {
         format!("{APP}/latest.json")
@@ -267,6 +285,114 @@ fn versions_compare_by_their_numbers_and_prerelease() {
 }
 
 #[test]
+fn every_lane_version_is_newer_than_every_version_before_the_reset() {
+    assert!(is_newer("1.0", "5.0.7"));
+    assert!(is_newer("1.0", "99.99.99"));
+    assert!(is_newer("1.1", "1.0"));
+    assert!(is_newer("1.10", "1.9"));
+    assert!(is_newer("2.0", "1.999"));
+    assert!(!is_newer("5.0.7", "1.0"));
+    assert!(!is_newer("5.0.8+1.0", "1.0"));
+    assert!(!is_newer("5.0.7", "1.1"));
+    assert!(!is_newer("1.0", "1.1"));
+    assert!(!is_newer("1.0", "1.0"));
+    assert!(is_lane("1.0") && !is_lane("5.0.7") && !is_lane("1.0.0"));
+}
+
+fn with_running(source: &Source, running: &str) -> Source {
+    Source {
+        running: running.to_owned(),
+        ..source.clone()
+    }
+}
+
+#[test]
+fn an_install_from_5_0_7_takes_the_first_lane_release_and_lane_installs_never_go_back() {
+    let r = release("reset", LINUX, "1.0", Fault::None);
+    let path = format!("/{APP}/{LINUX}/latest.json");
+    let list: serde_json::Value =
+        serde_json::from_slice(r.feed.routes.lock().unwrap().get(&path).unwrap()).unwrap();
+    let (version, url) = field::listed(&list, LINUX).unwrap().unwrap();
+    assert_eq!(version, "5.0.8+1.0");
+    assert!(field::is_newer(&version, "5.0.7"));
+    assert!(field::is_newer(&version, "5.0.0"));
+    assert!(
+        url.ends_with(&format!("/{APP}/linux/1.0/p99-app-v1.0-{LINUX}.tar.gz")),
+        "{url}"
+    );
+    assert!(field::version_parts("1.0").is_none());
+    let from_5_0_7 = with_running(&r.source, "5.0.7");
+    let checked = check(&from_5_0_7).unwrap();
+    assert!(checked.available);
+    assert_eq!(checked.latest, "1.0");
+    let at_1_0 = with_running(&r.source, "1.0");
+    assert!(!check(&at_1_0).unwrap().available);
+    let next = release("reset-next", LINUX, "1.1", Fault::None);
+    let next_list: serde_json::Value =
+        serde_json::from_slice(next.feed.routes.lock().unwrap().get(&path).unwrap()).unwrap();
+    let (old_sees, _) = field::listed(&next_list, LINUX).unwrap().unwrap();
+    assert!(field::is_newer(&old_sees, "5.0.7"));
+    let at_1_0 = with_running(&next.source, "1.0");
+    assert!(check(&at_1_0).unwrap().available);
+    assert_eq!(download_and_stage(&at_1_0).unwrap(), Some("1.1".to_owned()));
+    let at_1_1 = with_running(&next.source, "1.1");
+    let before = release("reset-before", LINUX, "5.0.7", Fault::None);
+    assert!(
+        !check(&with_running(&before.source, "1.1"))
+            .unwrap()
+            .available
+    );
+    assert_eq!(
+        download_and_stage(&with_running(&before.source, "1.1")).unwrap(),
+        None
+    );
+    assert!(!check(&at_1_1).unwrap().available);
+    let left = at_1_1.staging.join("5.0.8+1.0");
+    fs::create_dir_all(&left).unwrap();
+    fs::write(
+        left.join(READY),
+        json!({"version": "5.0.8+1.0", "platform": LINUX, "kind": "tree", "path": "tree"})
+            .to_string(),
+    )
+    .unwrap();
+    assert_eq!(staged(&at_1_1), None);
+    assert_eq!(apply_staged_at_start(&at_1_1).unwrap(), None);
+    assert!(!left.exists());
+}
+
+#[test]
+fn a_mac_on_5_0_7_takes_the_first_macos_lane_bundle() {
+    let mac = "macos-arm64";
+    let r = release("reset-mac", mac, "1.0", Fault::None);
+    let path = format!("/{APP}/{mac}/latest.json");
+    let list: serde_json::Value =
+        serde_json::from_slice(r.feed.routes.lock().unwrap().get(&path).unwrap()).unwrap();
+    assert_eq!(list["lane"], "macos");
+    let (version, url) = field::listed(&list, mac).unwrap().unwrap();
+    assert!(field::is_newer(&version, "5.0.7"));
+    assert!(url.ends_with("P99-macos-arm64.app.zip"), "{url}");
+    let from_5_0_7 = with_running(&r.source, "5.0.7");
+    assert_eq!(
+        download_and_stage(&from_5_0_7).unwrap(),
+        Some("1.0".to_owned())
+    );
+    assert_eq!(
+        apply_staged_at_start(&from_5_0_7).unwrap(),
+        Some("1.0".to_owned())
+    );
+    assert!(!check(&with_running(&r.source, "1.0")).unwrap().available);
+}
+
+#[test]
+fn a_lane_list_served_for_another_lane_is_refused() {
+    let r = release("other-lane", LINUX, "1.1", Fault::OtherLane);
+    assert_eq!(
+        check(&with_running(&r.source, "1.0")).unwrap_err(),
+        "the release list is not the linux lane's, so it was served at the wrong url"
+    );
+}
+
+#[test]
 fn a_release_that_is_not_newer_is_not_available_and_nothing_is_staged() {
     let r = release("latest", LINUX, RUNNING, Fault::None);
     let checked = check(&r.source).unwrap();
@@ -275,7 +401,7 @@ fn a_release_that_is_not_newer_is_not_available_and_nothing_is_staged() {
         Checked {
             current: RUNNING.to_owned(),
             latest: RUNNING.to_owned(),
-            notes: format!("{}/{APP}/{RUNNING}/NOTES.md", r.feed.base),
+            notes: format!("{}/{APP}/linux/{RUNNING}/NOTES.md", r.feed.base),
             available: false,
             issued: Some("2100-01-01".to_owned()),
         }
@@ -287,7 +413,7 @@ fn a_release_that_is_not_newer_is_not_available_and_nothing_is_staged() {
 }
 
 #[test]
-fn a_newer_release_is_available_from_the_platform_list_or_the_shared_one() {
+fn a_newer_release_is_available_from_the_platform_list_and_the_shared_one_is_not_read() {
     let r = release("available", LINUX, NEWER, Fault::None);
     let checked = check(&r.source).unwrap();
     assert!(checked.available);
@@ -297,7 +423,10 @@ fn a_newer_release_is_available_from_the_platform_list_or_the_shared_one() {
         Some(format!("/{APP}/{LINUX}/latest.json").as_str())
     );
     let shared = release("shared", LINUX, NEWER, Fault::SharedOnly);
-    assert!(check(&shared.source).unwrap().available);
+    assert_eq!(
+        check(&shared.source).unwrap_err(),
+        format!("no P99 release is published for {LINUX}")
+    );
     let other = release("other-platform", "linux-arm64", NEWER, Fault::None);
     assert_eq!(
         check(&Source {

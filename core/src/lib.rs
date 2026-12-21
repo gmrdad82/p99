@@ -21,6 +21,7 @@ pub mod filelock;
 pub mod hub;
 pub mod inbox;
 pub mod keychain;
+pub mod lane;
 pub mod local;
 pub mod mailbox;
 pub mod markdown;
@@ -47,7 +48,7 @@ pub mod vault;
 pub mod waits;
 pub mod wire;
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = lane::VERSION;
 pub const BUILD: &str = env!("P99_BUILD");
 
 #[cfg(test)]

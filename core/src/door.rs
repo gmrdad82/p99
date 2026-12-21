@@ -100,7 +100,7 @@ fn call(
         .method(method)
         .uri(url)
         .header("X-P99-App", "1")
-        .header("X-P99-Version", crate::client::VERSION);
+        .header("X-P99-Version", crate::client::WIRE);
     if let Some(token) = bearer {
         request = request.header("Authorization", format!("Bearer {token}"));
     }
@@ -149,7 +149,7 @@ pub fn ask(
         .method(method)
         .uri(url)
         .header("X-P99-App", "1")
-        .header("X-P99-Version", crate::client::VERSION)
+        .header("X-P99-Version", crate::client::WIRE)
         .header("Authorization", format!("Bearer {bearer}"));
     let sent = match body {
         Some((kind, bytes)) => AGENT.run(
