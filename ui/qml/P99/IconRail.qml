@@ -98,6 +98,12 @@ Rectangle {
                 }
             }
             Spot {
+                visible: Backend.canAddProject()
+                glyph: "plus"
+                onClicked: Nav.sheet = "project"
+                Tag { name: "rail:newproject" }
+            }
+            Spot {
                 visible: Backend.forgotten.count > 0
                 glyph: "more"
                 badge: 0

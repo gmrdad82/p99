@@ -9,7 +9,7 @@ test("every example is said as the app's core says it, and every sentence starts
     assert.match(out, /^[A-Z{]/, out);
     assert.match(out, /\.$/, out);
   }
-  assert.equal(said("no project is called Web; p99 projects add makes one"), "There is no project called Web. An Owner can add it with p99 projects add.");
+  assert.equal(said("no project is called Web; p99 projects add makes one"), "There is no project called Web. An Owner or an Editor can add it with p99 projects add.");
 });
 
 test("an error body keeps its message for the command line and adds the sentence a person reads", async () => {

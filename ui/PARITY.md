@@ -48,6 +48,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Projects with open counts | rail, icon rail, title picker, `p` | done |
 | Archived: parked by hand, in the Archived fold until unarchived | rail, project sheet, Settings › Projects (Owners archive and unarchive) | done |
 | Forgotten (Smart order only: no card, comment, move or mention in 14 days; active ones newest first, the fold by open cards, tie by name; any activity brings one back; Manual order has no fold) | rail, icon rail, project sheet | done |
+| New project: Owners and Editors whose code reaches the whole space; never offered to a Viewer | rail and icon rail (New project), the project sheet on phones, `Shift P`; the web board's rail, icon rail and project picker | done |
 | Project order by hand | Settings › Projects, up and down | done |
 | Project tints | rail, tiles, drawer, rows | done |
 

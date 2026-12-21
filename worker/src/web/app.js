@@ -576,6 +576,20 @@ function stripOf(cards) {
   };
 }
 
+function addProject(name) {
+  return api("POST", "/projects", { name }).then((r) => {
+    const made = (r && r.project && r.project.name) || name;
+    return reachFrom().then((x) => {
+      S.space = x;
+      narrow(made);
+      return made;
+    });
+  }, (e) => {
+    signedOut(e);
+    throw e;
+  });
+}
+
 function keepOrder(names) {
   const list = projects();
   const named = names.map((n) => list.find((p) => p.name === n)).filter(Boolean);
@@ -651,7 +665,7 @@ function drawBoard() {
   K.showBoard("app-board", (el) => mount("board", h("div", { class: "app-screen app-wide" }, el), null, true), { call: boardCall, listen: (to) => stream("/_p99/api/stream?app=1", () => boardCall("POST", "/stream-ticket"), tracked(to)), spaceKey: () => (S.space && S.space.space && S.space.space.slug) || spaceName(), spaceName, seek: (path, stop) => call("GET", at(path), undefined, undefined, stop), me: S.me, blob, query, item: (key, from) => openItem(key, from), ahead: (key) => K.ahead(SHEET + "|" + key, () => call("GET", "/_p99/api/issues/" + encodeURIComponent(key))), add: (from) => openItem(null, from),
     stats: (x) => { S.stats = x; paintSub(); }, live: liveTell, strip: stripOf, projectTint: projectColour, phone: () => ({ space: spaceName(), project: picked(), switchable: switchList().length > 1, homeTitle: say("home") }), projects: () => projectPicker(), spaces: () => (matchMedia("(max-width: 599px), (max-height: 499px)").matches ? spacePicker() : S.pickSpaces && S.pickSpaces()), settings: () => { location.hash = "#profile"; }, gear, version: "v" + V.split("-")[0],
     next: () => stepSwitch(1), prev: () => stepSwitch(-1), jump: (n) => (n ? stepTo(n) : null), get spaceKeys() { return switchList().length > 1 ? SPACE_KEYS : []; },
-    every: () => narrow("") }).then(settle, (e) => {
+    every: () => narrow(""), addProject }).then(settle, (e) => {
     settle();
     if (e) failed(e);
   });

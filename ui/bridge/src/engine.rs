@@ -40,7 +40,7 @@ impl Failure {
 
 pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
-const SLOW: [&str; 30] = [
+const SLOW: [&str; 31] = [
     "askCode",
     "pushToken",
     "doorSpaces",
@@ -56,6 +56,7 @@ const SLOW: [&str; 30] = [
     "clearPicture",
     "setSorts",
     "archiveProject",
+    "addProject",
     "merge",
     "deleteCard",
     "codes",
@@ -407,6 +408,9 @@ impl CoreEngine {
             }
             "projectActivity" => out(core
                 .project_activity(&text(&args, "space"))
+                .map_err(failure)?),
+            "addProject" => out(core
+                .add_project(&text(&args, "space"), &text(&args, "project"))
                 .map_err(failure)?),
             "archiveProject" => {
                 let archived: bool = take(&args, "archived")?;

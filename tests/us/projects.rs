@@ -41,3 +41,56 @@ fn us_projects_002_a_project_the_space_lacks_is_refused_in_one_line() {
     h.p99(&["projects", "order", "Nowhere", "Shop"])
         .refused("no project is called Nowhere");
 }
+
+const VIEWER_REFUSED: &str =
+    "a Viewer sees cards and comments on them; only an Editor or an Owner changes a card";
+
+fn member(name: &str, role: &'static str) -> Home {
+    let stub = crate::stub::Stub::new(move |req: &crate::stub::Req| {
+        if req.is("POST", "/_p99/api/projects") {
+            if req.header("authorization").is_none() {
+                return crate::stub::Reply::problem(401, "a code is required");
+            }
+            if role == "viewer" {
+                return crate::stub::Reply::problem(403, VIEWER_REFUSED);
+            }
+            let name = req.json()["name"].as_str().unwrap_or("").to_owned();
+            return crate::stub::Reply::json(
+                201,
+                json!({"project": {"name": name, "open": 0, "closed": 0}}),
+            );
+        }
+        fake::any(req)
+    });
+    let text = crate::home::config(&stub.base).replace(
+        &format!("key = \"{}\"", crate::stub::KEY),
+        "session = \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ\"",
+    );
+    Home::with_config(name, stub, &text)
+}
+
+#[test]
+fn us_projects_003_an_editor_creates_a_project_and_a_viewer_hears_why_not() {
+    let editor = member("us-projects-add-editor", "editor");
+    let out = editor.p99(&["projects", "add", "Mobile", "--json"]);
+    out.ok();
+    assert_eq!(
+        out.json()["project"],
+        json!({"name": "Mobile", "open": 0, "closed": 0})
+    );
+    assert_eq!(out.json()["space"]["slug"], "main");
+    let sent = editor.stub.call("POST", "/_p99/api/projects");
+    assert_eq!(sent.json(), json!({"name": "Mobile"}));
+    assert!(
+        editor.config().contains("Mobile = []"),
+        "{}",
+        editor.config()
+    );
+    editor.p99(&["projects", "add", "Docs"]).ok();
+
+    let viewer = member("us-projects-add-viewer", "viewer");
+    viewer
+        .p99(&["projects", "add", "Mobile"])
+        .refused(VIEWER_REFUSED);
+    assert!(!viewer.config().contains("Mobile"), "{}", viewer.config());
+}

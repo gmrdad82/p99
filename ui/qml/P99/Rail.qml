@@ -128,6 +128,16 @@ Rectangle {
                 }
             }
 
+            RailRow {
+                visible: Backend.canAddProject()
+                width: parent.width
+                glyph: "plus"
+                text: "New project"
+                muted: true
+                onClicked: Nav.sheet = "project"
+                Tag { name: "rail:newproject" }
+            }
+
             Item { width: 1; height: Theme.gap; visible: Backend.forgotten.count > 0 }
 
             RailRow {

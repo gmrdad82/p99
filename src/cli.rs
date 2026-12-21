@@ -230,12 +230,14 @@ pub struct ProjectsArgs {
 
 #[derive(Debug, clap::Subcommand)]
 pub enum ProjectsAction {
-    #[command(about = "create a project in the space")]
+    #[command(
+        about = "create a project in the space; an Owner or an Editor whose code reaches the whole space, never a Viewer"
+    )]
     Add {
         #[arg(help = "the project's name, 1 to 40 characters, unique in the space without case")]
         name: String,
     },
-    #[command(about = "rename a project; its cards stay with it")]
+    #[command(about = "rename a project; its cards stay with it; Owners only")]
     Rename {
         #[arg(help = "the project's name now")]
         old: String,
@@ -243,13 +245,13 @@ pub enum ProjectsAction {
         new: String,
     },
     #[command(
-        about = "archive a project: it leaves the board's project row for the Archived chip, and its cards leave the board and search until it is picked"
+        about = "archive a project: it leaves the board's project row for the Archived chip, and its cards leave the board and search until it is picked; Owners only"
     )]
     Archive {
         #[arg(help = "the project's name")]
         name: String,
     },
-    #[command(about = "bring an archived project back to the board")]
+    #[command(about = "bring an archived project back to the board; Owners only")]
     Unarchive {
         #[arg(help = "the project's name")]
         name: String,

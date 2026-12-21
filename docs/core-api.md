@@ -255,6 +255,7 @@ impl Core {
     pub fn pin(&self, card: &CardRef, on: bool) -> Result<(), CoreError>; // top of my waiting list, privately
     pub fn answer_ask(&self, card: &CardRef, go: bool, note: Option<&str>) -> Result<(), CoreError>;
     pub fn drop_queued(&self, n: u64) -> Result<(), CoreError>;       // `p99 offline drop`
+    pub fn add_project(&self, space: &str, project: &str) -> Result<String, CoreError>; // the name as made; an Owner or an Editor of the whole space, never queued
 }
 
 pub struct CardRef { pub space: String, pub key: String }

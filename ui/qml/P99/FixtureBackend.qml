@@ -68,8 +68,9 @@ QtObject {
             state.settings.look = o.look
         }
         lastView = o.last || ""
-        if (o.viewer)
-            state.people = state.people.map(p => p.username === "mira" ? Object.assign({}, p, { role: "viewer" }) : p)
+        const role = o.viewer ? "viewer" : o.role || ""
+        if (role)
+            state.people = state.people.map(p => p.username === "mira" ? Object.assign({}, p, { role: role }) : p)
         newer = o.newer || ""
         commandMode = o.command === "1" || o.command === "path" ? "missing" : (o.command || "current")
         commandOffer = commandMode === "missing" || commandMode === "stale"
@@ -185,6 +186,11 @@ QtObject {
         withheld = []
         for (const c of late)
             call(c.id, c.what, c.json)
+    }
+
+    function myRole() {
+        const me = state.people.find(p => p.username === "mira")
+        return me ? me.role : ""
     }
 
     function fail(kind, message) {
@@ -411,7 +417,22 @@ QtObject {
             emit({ event: "board-changed", space: a.space })
             return null
         }
+        case "addProject": {
+            const role = myRole()
+            if (role === "viewer")
+                fail("Refused", "You can read cards and comment on them. Only an Editor or an Owner can change a card.")
+            const name = String(a.project || "").trim()
+            if (!name.length || name.length > 40)
+                fail("Invalid", "A project name has 1 to 40 characters.")
+            if (state.projects.some(p => p.space === a.space && p.name.toLowerCase() === name.toLowerCase()))
+                fail("Invalid", "A project called " + name + " exists.")
+            state.projects.push({ space: a.space, name: name, tint: state.projects.filter(p => p.space === a.space).length, archived: false, quiet: false })
+            emit({ event: "board-changed", space: a.space })
+            return name
+        }
         case "archiveProject": {
+            if (myRole() !== "owner")
+                fail("Refused", "Only an Owner can do this.")
             const p = project(a.space, a.project)
             if (!p)
                 fail("NotFound", "There is no project " + a.project + " in that space.")

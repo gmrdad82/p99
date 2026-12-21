@@ -753,6 +753,33 @@ QtObject {
         setSorts({ sort_spaces: "manual", space_order: order })
     }
 
+    function canAddProject(slug) {
+        peopleRev
+        const at = slug || space
+        if (allSpaces || !at.length)
+            return false
+        const r = myRole(at)
+        if (r !== "owner" && r !== "manager" && r !== "editor")
+            return false
+        const m = meBySpace[at]
+        const p = m ? (peopleBySpace[at] || []).find(x => x.username === m.username) : null
+        return !!p && (p.projects === null || p.projects === undefined)
+    }
+
+    function addProject(name, done, refused) {
+        const at = space
+        call("addProject", { space: at, project: name }, made => {
+            loadProjects()
+            if (done)
+                done(made || name)
+        }, err => {
+            if (refused)
+                refused(err ? err.message : "")
+            else
+                fail(err)
+        })
+    }
+
     function archiveProject(name, archived) {
         call("archiveProject", { space: space, project: name, archived: archived }, () => { loadProjects(); loadBoard() }, err => fail(err))
     }

@@ -58,7 +58,7 @@ FocusScope {
             } catch (e) {
             }
         }
-        fixture.setup({ cards: Number(args.cards || 0), door: args.door === "1", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), colours: coloursOf(args.colours) })
+        fixture.setup({ cards: Number(args.cards || 0), door: args.door === "1", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), colours: coloursOf(args.colours) })
         return fixture
     }
 
@@ -342,6 +342,8 @@ FocusScope {
             Nav.showProject(args.project || "Checkout")
         if (screen === "spaces")
             Nav.spaceSheet = true
+        if (screen === "new-project")
+            Nav.sheet = "project"
         if (screen === "kind-filter" || screen === "mark-filter" || screen === "project-picker" || screen === "settings-menu" || screen === "tip") {
             if (screen === "settings-menu")
                 Nav.view = "me"
@@ -794,6 +796,7 @@ FocusScope {
             if (t === "W" || (k === Qt.Key_W && shift)) { cycleSpace(-1); return }
             if (t === "w") { spaceChord = true; chordTimer.restart(); return }
             if (t === "p" && !shift) { Nav.projectSheet = true; return }
+            if ((t === "P" || (k === Qt.Key_P && shift)) && Nav.view === "board" && !cardOpen) { if (Backend.canAddProject()) Nav.sheet = "project"; return }
             if (t === "N" || (k === Qt.Key_N && shift)) { if (Backend.canWrite()) Nav.composing = true; return }
             if (t === "n") { Backend.setNotifications(!Backend.notifications); toast.show(Backend.notifications ? "Notifications on" : "Notifications off"); return }
             if (t >= "1" && t <= "6" && t.length === 1) { laneJump(Number(t) - 1); return }

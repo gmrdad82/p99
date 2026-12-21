@@ -2331,6 +2331,82 @@ Item {
             Nav.peopleSheet = false
         }
 
+        function test_new_project_by_role_data() {
+            return [
+                { tag: "phone-editor", w: 393, h: 852, role: "editor", entry: "psheet:newproject" },
+                { tag: "tablet-editor", w: 1032, h: 1376, role: "editor", entry: "rail:newproject" },
+                { tag: "desktop-editor", w: 1440, h: 900, role: "editor", entry: "rail:newproject" },
+                { tag: "phone-viewer", w: 393, h: 852, role: "viewer", entry: "psheet:newproject" },
+                { tag: "tablet-viewer", w: 1032, h: 1376, role: "viewer", entry: "rail:newproject" },
+                { tag: "desktop-viewer", w: 1440, h: 900, role: "viewer", entry: "rail:newproject" }
+            ]
+        }
+
+        function test_new_project_by_role(d) {
+            Nav.projectSheet = false
+            const app = make(["role=" + d.role], d.w, d.h)
+            tryVerify(() => Backend.myRole("juniper") === d.role, 2000)
+            if (Nav.cls === "narrow") {
+                Nav.projectSheet = true
+                tryVerify(() => Nav.pick("psheet:all") !== null, 1000)
+                let was = -1
+                tryVerify(() => { const y = Nav.pick("psheet:all").mapToItem(app, 0, 0).y; const still = y === was; was = y; return still }, 2000)
+            }
+            if (d.role === "viewer") {
+                verify(!Backend.canAddProject())
+                wait(50)
+                verify(!Nav.pick(d.entry), d.entry + " is offered to a Viewer")
+                Nav.projectSheet = false
+                app.forceActiveFocus()
+                keyClick(Qt.Key_P, Qt.ShiftModifier)
+                wait(0)
+                compare(Nav.sheet, "")
+                return
+            }
+            tryVerify(() => Backend.canAddProject(), 2000)
+            tryVerify(() => Nav.pick(d.entry) !== null, 1000)
+            mouseClick(reach(d.entry))
+            tryCompare(Nav, "sheet", "project")
+            compare(Nav.projectSheet, false)
+            const name = Nav.pick("project:name")
+            verify(name)
+            tryVerify(() => name.activeFocus, 1000)
+            verify(!Nav.pick("project:add").enabled)
+            for (const ch of "Mobile web")
+                keyClick(ch)
+            compare(name.text, "Mobile web")
+            verify(Nav.pick("project:add").enabled)
+            keyClick(Qt.Key_Return)
+            tryCompare(Nav, "sheet", "", 2000)
+            tryCompare(Backend, "project", "Mobile web", 2000)
+            tryVerify(() => Backend.projectInfo("Mobile web") !== null, 2000)
+            Nav.sheet = "project"
+            tryVerify(() => Nav.pick("project:name") !== null, 1000)
+            Nav.pick("project:name").text = "mobile WEB"
+            mouseClick(Nav.pick("project:add"))
+            tryVerify(() => Nav.pick("project:said") !== null, 2000)
+            compare(Nav.pick("project:said").text, "A project called mobile WEB exists.")
+            compare(Nav.sheet, "project")
+            mouseClick(Nav.pick("project:cancel"))
+            tryCompare(Nav, "sheet", "")
+            if (Nav.cls !== "wide")
+                return
+            app.forceActiveFocus()
+            keyClick(Qt.Key_P, Qt.ShiftModifier)
+            tryCompare(Nav, "sheet", "project")
+            tryVerify(() => Nav.pick("project:name") && Nav.pick("project:name").activeFocus, 1000)
+            keyClick(Qt.Key_Escape)
+            tryCompare(Nav, "sheet", "")
+            let said = ""
+            const heard = m => said = m
+            Backend.failed.connect(heard)
+            Backend.archiveProject("Storefront", true)
+            tryVerify(() => said.length > 0, 2000)
+            Backend.failed.disconnect(heard)
+            compare(said, "Only an Owner can do this.")
+            verify(!Backend.isArchived("Storefront"))
+        }
+
         function test_new_space_from_the_app_data() {
             return [
                 { tag: "wide", w: 2560, h: 1440 },
