@@ -134,8 +134,8 @@ Rectangle {
                 color: Nav.view === "me" ? Theme.raised : "transparent"
             }
             Avatar { anchors.centerIn: parent; who: Backend.me.username; name: Backend.me.name; size: 24 }
-            UpdateDot { x: 30; y: 8 }
-            TapHandler { onTapped: Nav.go("me") }
+            UpdateDot { id: updateDot; x: 30; y: 8 }
+            TapHandler { onTapped: updateDot.shown ? updateDot.show() : Nav.go("me") }
             Tag { name: "rail:me" }
         }
     }

@@ -2,6 +2,10 @@
 
 All notable changes to P99 are listed here, newest first.
 
+## v5.0.4
+
+- When a newer P99 is out, the sidebar shows an Update button beside your name; on the narrow sidebar the avatar opens it.
+
 ## v5.0.3
 
 - The new card's project picker shows each project with a dot in its space's colour, in place of the space's name.
