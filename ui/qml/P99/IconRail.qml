@@ -96,7 +96,8 @@ Rectangle {
                 ToolTip.visible: spaceHover.hovered
                 ToolTip.text: spaceSpot.tip + " · switch space"
                 ToolTip.delay: 500
-                SpaceBadge { anchors.centerIn: parent; size: 36; all: Backend.allSpaces }
+                SpaceBadge { visible: !Backend.allSpaces; anchors.centerIn: parent; size: 36 }
+                SpaceFan { visible: Backend.allSpaces; anchors.centerIn: parent; size: 36; lift: spaceHover.hovered; ring: Theme.rail }
                 HoverHandler { id: spaceHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: Nav.spaceSheet = !Nav.spaceSheet }
                 Tag { name: "rail:space" }

@@ -5,6 +5,13 @@ export const SPACES = [
   { handle: "lab", name: "Ada Lab", url: "https://lab.example.com/_p99/", prefix: "LAB" },
   { handle: "docs", name: "Docs Desk", url: "https://docs.example.com/_p99/", prefix: "DOC" },
 ];
+export const MORE_SPACES = [
+  { handle: "harbor", name: "Harbor Lab", url: "https://harbor.example.com/_p99/", prefix: "HAR" },
+  { handle: "moss", name: "Moss Office", url: "https://moss.example.com/_p99/", prefix: "MOS" },
+  { handle: "pine", name: "Pine Club", url: "https://pine.example.com/_p99/", prefix: "PIN" },
+  { handle: "quarry", name: "Quarry Works", url: "https://quarry.example.com/_p99/", prefix: "QUA" },
+];
+const ALL = SPACES.concat(MORE_SPACES);
 const LANES = [["new", "New"], ["planned", "Planned"], ["in-progress", "In progress"], ["validating", "Validating"], ["releasing", "Releasing"], ["done", "Done", true]].map(([word, label, closes = false]) => ({ word, label, closes }));
 const ADA = { name: "Ada Lovelace", email: "ada@example.com", username: "ada.lovelace" };
 const GRACE = { name: "Grace Hopper", email: "grace@example.com", username: "grace.hopper" };
@@ -32,7 +39,8 @@ function answer(space, at, path, extra) {
   return {};
 }
 
-export async function openSpaces(browser, { width, height, phone = false, look = "light", path = "/", scale = 1, colours = { northwind: 0, lab: 2, docs: 5 }, boards = {}, prefs = {}, folds = false }) {
+export async function openSpaces(browser, { width, height, phone = false, look = "light", path = "/", scale = 1, colours = { northwind: 0, lab: 2, docs: 5, harbor: 7, moss: 3, pine: 9, quarry: 1 }, boards = {}, prefs = {}, folds = false, count = 3 }) {
+  const SPACES = ALL.slice(0, count);
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: look, hasTouch: phone, isMobile: phone });
   await ctx.addInitScript(([look, handles]) => {
     const s = Element.prototype.attachShadow;

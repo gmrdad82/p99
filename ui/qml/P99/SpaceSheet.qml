@@ -50,7 +50,7 @@ Item {
                     x: Theme.gapLarge
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 12
-                    Icon { name: "board"; size: 24; colour: Theme.soft; anchors.verticalCenter: parent.verticalCenter }
+                    SpaceFan { size: 28; most: 5; lift: allHover.hovered; ring: Backend.allSpaces || allHover.hovered ? Theme.raised : Theme.panel; anchors.verticalCenter: parent.verticalCenter }
                     Words { text: "All spaces"; strong: Backend.allSpaces; anchors.verticalCenter: parent.verticalCenter }
                 }
                 Words { anchors.right: parent.right; anchors.rightMargin: Backend.allSpaces ? Theme.gapLarge + 24 : Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: "w a"; size: Theme.small; tone: "faint"; visible: !Theme.touch }

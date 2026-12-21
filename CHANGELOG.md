@@ -2,6 +2,26 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.3
+
+- All spaces shows a fan of your space chips instead of the lanes icon, in the order you sorted them, the first in front: up to 3 in the icon strip and the phone header, up to 5 in the side panel's switcher and the space sheet, with +N when there are more. It opens when you choose All spaces, spreads a little on hover and changes as soon as you reorder or recolour a space.
+
+## macOS 1.3
+
+- All spaces shows a fan of your space chips instead of the lanes icon, in the order you sorted them, the first in front: up to 3 in the icon strip and the phone header, up to 5 in the side panel's switcher and the space sheet, with +N when there are more. It opens when you choose All spaces, spreads a little on hover and changes as soon as you reorder or recolour a space.
+
+## Web 1.4
+
+- All spaces shows a fan of your space chips instead of the grid icon, in the order you sorted them, the first in front: up to 3 in the icon strip and the phone header, up to 5 in the side panel's switcher and the space picker, with +N when there are more. It opens when you choose All spaces, spreads a little on hover and follows a reorder at once.
+
+## Android 1.4
+
+- All spaces shows a fan of your space chips instead of the lanes icon, in the order you sorted them, the first in front: up to 3 in the header, the icon strip and the project sheet, up to 5 in the side panel's switcher and the space sheet, with +N when there are more. It opens when you choose All spaces and changes as soon as you reorder or recolour a space.
+
+## iOS 1.3
+
+- All spaces shows a fan of your space chips instead of the lanes icon, in the order you sorted them, the first in front: up to 3 in the header, the icon strip and the project sheet, up to 5 in the side panel's switcher and the space sheet, with +N when there are more. It opens when you choose All spaces and changes as soon as you reorder or recolour a space.
+
 ## Linux 1.2
 
 - On a wide window the side panel folds to its icon strip and opens again, from a button beside the space switcher, a button at the top of the strip, or `[`; the board slides into the room it leaves. The strip keeps every entry of the panel, All spaces included, shows the Waiting on you count and names each item on hover. The app remembers the fold on this machine (`p99 settings rail open|folded`) and never syncs it.

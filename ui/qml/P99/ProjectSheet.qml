@@ -84,7 +84,8 @@ Item {
             x: Theme.gapLarge
             y: 22
             spacing: 10
-            SpaceBadge { size: 26; all: Backend.allSpaces; anchors.verticalCenter: parent.verticalCenter }
+            SpaceBadge { visible: !Backend.allSpaces; size: 26; anchors.verticalCenter: parent.verticalCenter }
+            SpaceFan { visible: Backend.allSpaces; size: 26; ring: Theme.panel; anchors.verticalCenter: parent.verticalCenter }
             Words { text: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""; strong: true; size: Theme.medium; anchors.verticalCenter: parent.verticalCenter; Tag { name: "psheet:title" } }
             Words {
                 visible: Backend.spaces.count > 1
