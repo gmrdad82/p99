@@ -404,9 +404,16 @@ pub enum InvitesAction {
         no_mail: bool,
     },
     #[command(
-        about = "delete a revoked code for good, with its devices; asks for its last four characters typed back"
+        about = "delete a revoked code, or an invite never used, for good, with its devices; asks for its last four characters typed back"
     )]
     Delete(codes::CodeDeleteArgs),
+    #[command(
+        about = "mail a pending invite again, the same code and link, as the web board's Resend does; Owners only"
+    )]
+    Resend {
+        #[arg(help = "the invite's id, from p99 invites")]
+        id: i64,
+    },
     #[command(
         about = "change what a code grants (--space for the whole space, --project for some, --park for nothing) or its role (--role); no one is mailed"
     )]
@@ -1252,6 +1259,7 @@ fn invites(config: &Config, global: &Global, args: &InvitesArgs) -> Result<(), S
             return codes::delete(config, global, a);
         }
         Some(InvitesAction::Set(a)) => return grant_set(config, global, a),
+        Some(InvitesAction::Resend { id }) => return resend(config, global, *id),
         None => {}
     }
     let mut codes = match demo(global) {
@@ -1293,6 +1301,21 @@ fn invites(config: &Config, global: &Global, args: &InvitesArgs) -> Result<(), S
                 .as_deref()
                 .map_or("never".to_owned(), when),
         );
+    }
+    Ok(())
+}
+
+fn resend(config: &Config, global: &Global, id: i64) -> Result<(), String> {
+    let (client, _) = client_for(config, global)?;
+    let answer = client.resend(id)?;
+    if global.json {
+        return print_json(&answer);
+    }
+    let email = answer["code"]["email"].as_str().unwrap_or("the person");
+    match answer["mail"].as_str() {
+        Some("sent") => out!("mailed the invite to {email} again"),
+        Some(why) => out!("the invite to {email} was not mailed: {why}"),
+        None => out!("mailed the invite to {email} again"),
     }
     Ok(())
 }

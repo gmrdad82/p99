@@ -42,6 +42,6 @@ With no code a person gets nothing: the board page asks them to sign in. The Wor
 ## Changing a code
 
 - `p99 relink <ID or e-mail>` gives a person a new code and stops the old one, mailing the new link (`--project <name>` picks the code that reaches that project when an e-mail holds several, `--new-totp` replaces the authenticator). `p99 revoke <ID>` stops a code.
-- `p99 invites totp <ID>` adds or replaces an authenticator; `p99 invites delete <ID>` removes a revoked code for good.
+- `p99 invites totp <ID>` adds or replaces an authenticator; `p99 invites delete <ID>` removes a revoked code, or an invite never used (revoked and deleted in one step, as the app's Delete does), for good; a code that has signed in is refused until it is revoked. `p99 invites resend <ID>` mails a pending invite again, the same code and link, as the web board's Resend does (`--json`: `{"code","mail"}`); `p99 invites --json` marks the invites it can mail again with `"resend": true`. Owners only, and only when the person asks.
 - Each only on a named person or code.
 - Never put a code in an invite name, a note or a card.

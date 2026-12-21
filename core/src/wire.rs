@@ -108,6 +108,9 @@ impl Serialize for Code {
         out.serialize_field("revoked_at", &self.revoked_at)?;
         out.serialize_field("last_used_at", &self.last_used_at)?;
         out.serialize_field("totp", &self.totp)?;
+        if let Some(resend) = self.resend {
+            out.serialize_field("resend", &resend)?;
+        }
         out.end()
     }
 }
@@ -1107,6 +1110,8 @@ pub struct Code {
     pub last_used_at: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
     pub totp: bool,
+    #[serde(default, deserialize_with = "lenient")]
+    pub resend: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -1195,6 +1200,20 @@ impl Code {
             grant.space
                 || project.is_some_and(|p| grant.projects.iter().any(|g| g.eq_ignore_ascii_case(p)))
         })
+    }
+
+    pub fn pending(&self) -> bool {
+        self.revoked_at.is_none() && self.last_used_at.is_none()
+    }
+
+    pub fn deletable(&self) -> Result<(), String> {
+        if self.revoked_at.is_some() || self.pending() {
+            return Ok(());
+        }
+        Err(format!(
+            "code {} has signed in: revoke it first, p99 revoke {}",
+            self.id, self.id
+        ))
     }
 }
 
@@ -1755,6 +1774,22 @@ mod tests {
             ..Code::default()
         };
         assert!(whole.reaches(None));
+        assert!(whole.pending() && whole.deletable().is_ok());
+        let used = Code {
+            id: 7,
+            last_used_at: Some("2026-10-01T00:00:00Z".into()),
+            ..Code::default()
+        };
+        assert_eq!(
+            used.deletable(),
+            Err("code 7 has signed in: revoke it first, p99 revoke 7".into())
+        );
+        let gone = Code {
+            revoked_at: Some("2026-10-02T00:00:00Z".into()),
+            ..used.clone()
+        };
+        assert!(!gone.pending() && gone.deletable().is_ok());
+        assert!(printed.get("resend").is_none());
         let old: Code = serde_json::from_value(serde_json::json!({
             "id": 5, "hosts": ["a.example.com", "b.example.com"],
         }))

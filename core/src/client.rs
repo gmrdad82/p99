@@ -664,6 +664,10 @@ impl Client {
         self.json("POST", &format!("/v1/codes/{id}/relink"), Some(body))
     }
 
+    pub fn resend(&self, id: i64) -> Result<Value, String> {
+        self.json("POST", &format!("/v1/codes/{id}/resend"), Some(json!({})))
+    }
+
     pub fn revoke(&self, id: i64) -> Result<Code, String> {
         self.json("POST", &format!("/v1/codes/{id}/revoke"), None)
     }

@@ -342,15 +342,35 @@ fn invites_lists_each_code_with_its_role_state_and_last_use() {
 }
 
 fn two_codes(name: &str) -> Home {
-    Home::new(name, |req: &Req| {
+    codes_home(name, false)
+}
+
+fn codes_home(name: &str, with_pending: bool) -> Home {
+    Home::new(name, move |req: &Req| {
         if req.is("GET", "/_p99/v1/codes") {
             let mut owner = code(6, "Ada Lovelace", "ada@example.com", &["Shop"]);
             owner["manager"] = json!(true);
             owner["role"] = json!("owner");
+            owner["last_used_at"] = json!("2026-10-02T08:00:00Z");
+            let mut pending = code(8, "Frances Allen", "frances@example.com", &["Shop"]);
+            pending["resend"] = json!(true);
             let mut revoked = code(4, "Grace Hopper", "grace@example.com", &["Shop"]);
             revoked["role"] = json!("user");
             revoked["revoked_at"] = json!("2026-10-03T00:00:00Z");
-            Reply::ok(json!({"codes": [owner, revoked]}))
+            let codes = if with_pending {
+                json!([owner, pending, revoked])
+            } else {
+                json!([owner, revoked])
+            };
+            Reply::ok(json!({ "codes": codes }))
+        } else if req.is("POST", "/_p99/v1/codes/8/revoke") {
+            Reply::ok(code(8, "Frances Allen", "frances@example.com", &["Shop"]))
+        } else if req.is("DELETE", "/_p99/v1/codes/8") {
+            Reply::ok(json!({"id": 8, "deleted": true}))
+        } else if req.is("POST", "/_p99/v1/codes/8/resend") {
+            Reply::ok(
+                json!({"code": code(8, "Frances Allen", "frances@example.com", &["Shop"]), "mail": "sent"}),
+            )
         } else if req.is("DELETE", "/_p99/v1/codes/4") {
             Reply::ok(json!({"id": 4, "deleted": true}))
         } else if req.is("DELETE", "/_p99/v1/codes/6") {
@@ -505,10 +525,52 @@ fn invites_delete_removes_a_revoked_code_with_yes_and_names_it() {
 fn invites_delete_refuses_an_active_code_before_any_delete() {
     let h = two_codes("invites-delete-active");
     h.p99(&["invites", "delete", "6", "--yes"])
-        .refused("code 6 is active: revoke it first, p99 revoke 6");
+        .refused("code 6 has signed in: revoke it first, p99 revoke 6");
     h.p99(&["codes", "delete", "6", "--yes", "--json"])
-        .refused("code 6 is active: revoke it first, p99 revoke 6");
+        .refused("code 6 has signed in: revoke it first, p99 revoke 6");
     assert!(h.stub.calls("DELETE", "/_p99/v1/codes/6").is_empty());
+}
+
+#[test]
+fn invites_delete_takes_an_invite_never_used_as_the_app_does_and_resend_mails_it_again() {
+    let h = codes_home("invites-delete-pending", true);
+    let listed = h.p99(&["invites", "--json"]).json();
+    assert_eq!(listed["codes"][1]["resend"], true);
+    assert!(listed["codes"][0].get("resend").is_none());
+
+    let again = h.p99(&["invites", "resend", "8"]);
+    again.ok();
+    assert_eq!(
+        again.stdout,
+        "mailed the invite to frances@example.com again\n"
+    );
+    let call = h.stub.call("POST", "/_p99/v1/codes/8/resend");
+    assert!(call.signed);
+    let said = h.p99(&["invites", "resend", "8", "--json"]).json();
+    assert_eq!(said["mail"], "sent");
+
+    let out = h.p99(&["invites", "delete", "8", "--yes"]);
+    out.ok();
+    assert_eq!(
+        out.stdout,
+        "deleted code 8 of Frances Allen <frances@example.com>\n"
+    );
+    let order: Vec<String> = h
+        .stub
+        .writes()
+        .iter()
+        .filter(|r| r.path.starts_with("/_p99/v1/codes/8"))
+        .map(|r| format!("{} {}", r.method, r.path))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            "POST /_p99/v1/codes/8/resend",
+            "POST /_p99/v1/codes/8/resend",
+            "POST /_p99/v1/codes/8/revoke",
+            "DELETE /_p99/v1/codes/8"
+        ]
+    );
 }
 
 #[test]

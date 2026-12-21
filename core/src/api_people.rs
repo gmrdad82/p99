@@ -221,6 +221,8 @@ impl Core {
             .into_iter()
             .find(|c| c.id == id)
             .ok_or_else(|| CoreError::new(ErrorKind::Refused, format!("no such invite {id}")))?;
+        code.deletable()
+            .map_err(|why| CoreError::new(ErrorKind::Refused, why))?;
         if code.revoked_at.is_none() {
             client.revoke(id).map_err(from_door)?;
         }
