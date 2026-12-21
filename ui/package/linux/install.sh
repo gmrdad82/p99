@@ -49,7 +49,7 @@ main() {
     [ -f "$file" ] || fail "$file is missing; unpack the whole archive and run this again"
   done
   said=$("$here/p99" --version </dev/null 2>/dev/null | sed -n 1p) || said=''
-  [ "$said" = "p99 $version" ] || fail "p99 $version does not run on this machine, so nothing was installed"
+  [ "$said" = "p99 $version (linux)" ] || fail "p99 $version does not run on this machine, so nothing was installed"
 
   dot=$HOME/.local
   bin=$dot/bin
