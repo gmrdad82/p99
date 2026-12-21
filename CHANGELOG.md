@@ -2,6 +2,26 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.1
+
+- The card's edit button is a solid pencil with its tip and cap apart, and Copy link is two fat round chain links locked into each other, both easy to read at a glance.
+
+## macOS 1.1
+
+- The card's edit button is a solid pencil with its tip and cap apart, and Copy link is two fat round chain links locked into each other, both easy to read at a glance.
+
+## Web 1.2
+
+- The card's edit pencils are solid pencils with the tip and cap apart, and Copy link is two fat round chain links locked into each other, the same icons as the apps.
+
+## Android 1.2
+
+- The card's edit button is a solid pencil with its tip and cap apart, and Copy link is two fat round chain links locked into each other, both easy to read at a glance.
+
+## iOS 1.1
+
+- The card's edit button is a solid pencil with its tip and cap apart, and Copy link is two fat round chain links locked into each other, both easy to read at a glance.
+
 ## Android 1.1
 
 - The Android app gets push notifications as the iPhone and iPad app does, through Firebase Cloud Messaging: the same banners, from the same rules, and a tap opens the card. A space turns it on with `fcm_key` (a Firebase service account's key) and `p99 deploy`; the app is built with that project's `google-services.json` through `P99_GOOGLE_SERVICES`, and without it builds and runs with no push (`docs/push.md`).

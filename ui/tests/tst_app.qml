@@ -1115,6 +1115,52 @@ Item {
             Theme.touch = false
         }
 
+        function test_the_card_header_draws_a_solid_pen_and_a_chain_on_every_face_data() {
+            return [{ tag: "phone", w: 393, h: 852, touch: "1" }, { tag: "tablet", w: 1032, h: 1376, touch: "1" }, { tag: "desktop", w: 1440, h: 900, touch: "0" }]
+        }
+
+        function test_the_card_header_draws_a_solid_pen_and_a_chain_on_every_face(d) {
+            const app = make(["touch=" + d.touch], d.w, d.h)
+            Nav.open("BUG-12", "juniper")
+            tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12", 2000)
+            wait(400)
+            const glyphOf = (it, name) => {
+                if (it.name === name && it.glyphs !== undefined)
+                    return it
+                for (const c of it.children) {
+                    const g = glyphOf(c, name)
+                    if (g)
+                        return g
+                }
+                return null
+            }
+            for (const [tag, name, least] of [["detail:edit", "pencil", 0.22], ["detail:link", "link", 0.22]]) {
+                const btn = Nav.pick(tag)
+                verify(btn && btn.visible, tag + " shows on " + d.tag)
+                const icon = glyphOf(btn, name)
+                verify(icon, name + " is drawn in " + tag)
+                verify(icon.size >= 16 && icon.size <= 18, name + " keeps the header size, not " + icon.size)
+                verify(btn.width >= icon.size && btn.height >= icon.size)
+                const shot = grabImage(app)
+                const at = icon.mapToItem(app, 0, 0)
+                const x0 = Math.round(at.x), y0 = Math.round(at.y), side = Math.round(icon.size)
+                const bg = shot.pixel(x0, y0)
+                let inked = 0
+                for (let y = y0; y < y0 + side; ++y)
+                    for (let x = x0; x < x0 + side; ++x) {
+                        const p = shot.pixel(x, y)
+                        if (Math.abs(p.r - bg.r) + Math.abs(p.g - bg.g) + Math.abs(p.b - bg.b) > 0.3)
+                            inked++
+                    }
+                const share = inked / (side * side)
+                verify(share >= least, name + " inks " + Math.round(share * 100) + "% of its box on " + d.tag)
+                const mid = icon.mapToItem(btn, icon.width / 2, icon.height / 2)
+                verify(Math.abs(mid.y - btn.height / 2) <= 1, name + " sits centred in its button on " + d.tag)
+            }
+            Nav.close()
+            Theme.touch = false
+        }
+
         function test_the_card_detail_shows_its_kind_by_the_line_its_project_and_space_on_their_own_row_and_explains_a_mark_data() {
             return [{ tag: "360", w: 360, touch: "1" }, { tag: "820", w: 820, touch: "1" }, { tag: "1440", w: 1440, touch: "0" }]
         }
