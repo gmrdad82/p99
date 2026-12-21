@@ -4,7 +4,7 @@ import { memberClause } from "./people.js";
 import { mentionNames } from "./tallies.js";
 import { actorName } from "./hooks.js";
 
-const RANK = ["mention", "reply", "assigned", "reaction", "card"];
+const RANK = ["report", "mention", "reply", "assigned", "reaction", "card"];
 const TITLE_CHARS = 200;
 const COLLAPSE_BYTES = 64;
 const EDITS = { title: "changed the title of", body: "changed the details of", due: "changed the due day of", kind: "changed the kind of" };
@@ -25,7 +25,7 @@ function wants(events) {
     if (!e || e.internal || typeof e.key !== "string") continue;
     const id = K.parseKey(e.key);
     if (id === null) continue;
-    if (e.type === "comment" || e.type === "item" || e.type === "label" || e.type === "attachment") out.push({ e, id });
+    if (e.type === "comment" || e.type === "item" || e.type === "label" || e.type === "attachment" || e.type === "report") out.push({ e, id });
     else if (e.type === "reaction" && e.on === true) out.push({ e, id });
     else if (e.type === "change" && Array.isArray(e.what) && e.what.some((w) => w === "assignee" || w === "mark" || EDITS[w])) out.push({ e, id });
   }
@@ -48,7 +48,7 @@ function markDid(mark) {
   return mark ? `set a ${mark} mark on` : "cleared the mark on";
 }
 
-function tells(noted, items, nearby, emailOf) {
+function tells(noted, items, nearby, emailOf, owners) {
   const told = new Map();
   const tell = (email, id, why, did) => {
     if (!email) return;
@@ -64,7 +64,9 @@ function tells(noted, items, nearby, emailOf) {
     const card = (did) => {
       for (const email of cardPeople(id, row)) tell(email, id, "card", did);
     };
-    if (e.type === "comment") {
+    if (e.type === "report") {
+      for (const email of owners) tell(email, id, "report", e.comment ? "flagged a comment" : "flagged a card");
+    } else if (e.type === "comment") {
       for (const n of e.mentions ?? []) tell(emailOf(n), id, "mention", "mentioned you");
       if (typeof e.reply_to === "string") tell(emailOf(e.reply_to), id, "reply", "replied to you");
       card("commented");
@@ -101,7 +103,9 @@ export async function planPushes(c, events) {
   if (noted.length === 0 || !handle) return [];
   const ids = JSON.stringify([...new Set(noted.map((n) => n.id))]);
   const { DB } = c.env;
-  const [listed, near] = await DB.batch([
+  const me = c.actor.email.toLowerCase();
+  const reported = noted.some((n) => n.e.type === "report");
+  const [listed, near, blockers, owning] = await DB.batch([
     DB.prepare(
       "SELECT id, kind, title, body, mark, lower(assignee) AS assignee, lower(reporter_email) AS reporter, project_id FROM items WHERE id IN (SELECT value FROM json_each(?1))",
     ).bind(ids),
@@ -110,7 +114,11 @@ export async function planPushes(c, events) {
        WHERE EXISTS (SELECT 1 FROM comments cm WHERE cm.item_id = ids.value AND cm.internal = 0 AND lower(cm.author_email) = h.email)
           OR EXISTS (SELECT 1 FROM events ev WHERE ev.item_id = ids.value AND ev.kind = 'label' AND lower(ev.actor_email) = h.email)`,
     ).bind(ids),
+    DB.prepare("SELECT email FROM blocks WHERE blocked = ?1").bind(me),
+    ...(reported ? [DB.prepare("SELECT DISTINCT lower(email) AS email FROM codes WHERE revoked_at IS NULL AND role = 'owner'")] : []),
   ]);
+  const blocked = new Set(blockers.results.map((r) => r.email));
+  const owners = [...new Set([...(owning ? owning.results.map((r) => r.email) : []), ...(reported ? K.managersOf(c.env) : [])])];
   const items = new Map(listed.results.map((r) => [r.id, r]));
   const nearby = new Map();
   for (const r of near.results) nearby.set(r.item, [...(nearby.get(r.item) ?? []), r.email]);
@@ -120,8 +128,7 @@ export async function planPushes(c, events) {
     const { results } = await DB.prepare("SELECT username, lower(email) AS email FROM people WHERE username IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(names)).all();
     for (const r of results) people.set(String(r.username).toLowerCase(), r.email);
   }
-  const me = c.actor.email.toLowerCase();
-  const told = tells(noted, items, nearby, (name) => (typeof name === "string" ? (people.get(name.toLowerCase()) ?? null) : null)).filter((t) => t.email !== me);
+  const told = tells(noted, items, nearby, (name) => (typeof name === "string" ? (people.get(name.toLowerCase()) ?? null) : null), owners).filter((t) => t.email !== me && !blocked.has(t.email));
   if (told.length === 0) return [];
   const pairs = told.map((t) => ({ email: t.email, item: t.id, project: items.get(t.id)?.project_id ?? null }));
   const { results } = await DB.prepare(

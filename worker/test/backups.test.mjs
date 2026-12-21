@@ -242,3 +242,24 @@ test("a space of about 15 MB, like abbey's 3315 cards, finishes its daily backup
   assert.ok(bytes > 15 * 1000 * 1000, `${bytes} bytes`);
   assert.ok(steps + 1 <= 8, `${steps + 1} steps of 15 minutes`);
 });
+
+test("a backup carries a card's reports and each person's blocks, and a restore brings them back", async () => {
+  const { db, env } = setup(root);
+  const flagged = fileItem(db, "flagged");
+  const said = comment(db, flagged, "said");
+  db.prepare("INSERT INTO reports (item_id, comment_id, by_email, reason, note, at) VALUES (?, ?, 'grace@example.com', 'spam', 'Twice.', ?)").run(flagged, said, AT);
+  db.prepare("INSERT INTO reports (item_id, comment_id, by_email, reason, at, state) VALUES (?, NULL, 'alan@example.com', 'other', ?, 'dismissed')").run(flagged, AT);
+  db.prepare("INSERT INTO blocks (email, blocked, at) VALUES ('ada@example.com', 'lena@example.com', ?)").run(AT);
+  await backUp(env, db, day("2026-11-01"));
+  db.exec("DELETE FROM reports; DELETE FROM blocks;");
+  db.prepare("INSERT INTO blocks (email, blocked, at) VALUES ('grace@example.com', 'ada@example.com', ?)").run(AT);
+  const done = await restored(env, "2026-11-01");
+  assert.equal(done.done, true);
+  assert.deepEqual(db.prepare("SELECT item_id, comment_id, by_email, reason, note, state FROM reports ORDER BY id").all().map((r) => ({ ...r })), [
+    { item_id: flagged, comment_id: said, by_email: "grace@example.com", reason: "spam", note: "Twice.", state: "open" },
+    { item_id: flagged, comment_id: null, by_email: "alan@example.com", reason: "other", note: "", state: "dismissed" },
+  ]);
+  assert.deepEqual(db.prepare("SELECT email, blocked FROM blocks").all().map((r) => ({ ...r })), [{ email: "ada@example.com", blocked: "lena@example.com" }]);
+  deleteItem(db, flagged);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM reports").get().n, 0, "a card's reports go with it");
+});

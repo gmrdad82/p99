@@ -2,6 +2,7 @@ import look, { APP_DOWNLOAD, colourOf, forgetColours, syncColours, wordsOf } fro
 import { PICTURE_BYTES, busy, digits, faceMenu, glints, figures, secret, wipe, flight, gear, h, lookRadios, liveTell, overOf, pages, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { ask, forgetAll, idOf, many, shelved, shelveSpaces, splitId } from "/id/web/many.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
+import { blockedList, blocksOf, dialog, h as flagH } from "/_p99/flag.js?v=__P99_VERSION__";
 tips(document);
 
 const V = "__P99_VERSION__";
@@ -79,9 +80,17 @@ const WORDS = {
   people: "People",
   cant_reach: "Can't reach {name} right now. P99 keeps trying.",
   sign_out: "Sign out",
-  forget: "Delete my profile",
-  forget_sure: "Click again to delete it for good",
-  forget_help: "Deletes your name, username, picture and seats from the shared sign-in and signs you out everywhere. Your cards and comments stay in each space.",
+  forget: "Delete my profile…",
+  forget_title: "Delete my profile",
+  forget_go: "Delete my profile",
+  forget_body: "This deletes your shared P99 profile: your name, username, picture, sort order and space colours, the list of your spaces, and your sign-ins. Each space drops its copy of your picture. This device signs out, stops its notifications and leaves the spaces it joined.",
+  forget_stays: "What stays: the cards, comments, reactions and files you wrote stay in each space, under its Owners' control, with your invite code until an Owner revokes it.",
+  forget_type: "Type {username} to delete it for good.",
+  forget_type_none: "Type DELETE to delete it for good.",
+  forget_offline: "Deleting your profile needs a connection.",
+  forget_help: "Deletes your shared P99 profile and signs you out. Your cards and comments stay in each space.",
+  cancel: "Cancel",
+  blocked_people: "Blocked people",
   profile: "Profile",
   name: "Name",
   username: "Username",
@@ -452,12 +461,14 @@ function settings(from) {
     h("div", { class: "front-row" }, h("span", { text: say("look") }), looks),
     sortRow("sort_spaces"),
     sortRow("sort_projects"),
+    h("div", { class: "front-blocked" }, h("h3", { text: say("blocked_people") }), blockedList({ spaces: M.joined().map((s) => ({ name: s.name, send: (method, path, data) => M.call(s, method, path, data == null ? undefined : JSON.stringify(data)) })), changed: blocksChanged })),
     h("div", { class: "front-out" },
       S.door ? h("small", { text: say("signed_as", { email: S.door.email || "" }) }) : null,
       h("button", { type: "button", class: "front-signout", text: say("sign_out"), onclick: signOut }),
       forgetButton()));
   const back = h("div", { class: "front-over", onclick: (e) => { if (e.target === back) backToBoard(); } }, box);
   const keys = (e) => {
+    if (document.querySelector("p99-flag")) return;
     if (e.key === "Escape" && box.querySelector(".p99-face-menu:not([hidden])")) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); backToBoard(); if (from) from.focus(); return; }
     if (e.key === "Tab") {
@@ -928,8 +939,11 @@ function picked(away, fresh) {
 }
 
 function drawBoard() {
+  S.blocked = null;
+  S.blockedMap = null;
+  blocksReady();
   K.showBoard("app-board front-host", (el) => mount("board", h("div", { class: "app-screen app-wide" }, el)), {
-    call: (method, path, body) => M.boardCall(method, path, body).then((d) => {
+    call: (method, path, body) => M.boardCall(method, path, body).then((got) => (method !== "GET" ? got : withoutBlockedCards(got, S.blockedMap))).then((d) => {
       if (method !== "GET" || !d || !Array.isArray(d.cards)) return d;
       S.data = d;
       paintWhere();
@@ -946,6 +960,8 @@ function drawBoard() {
     query: () => "",
     keep: kept,
     cardId: (k) => (S.sheetSpace ? idOf(S.sheetSpace, k) : k),
+    cardOf: (handle, key) => idOf(handle, key),
+    blocksChanged,
     item: (id, from) => openItem(id, from),
     ahead: (id) => {
       const [handle, key] = splitId(id);
@@ -1082,6 +1098,7 @@ function openItem(id, from, pick) {
     project: pick ? pick.project : null,
     fields: Object.assign({ space: s.name, spaceKey: s.slug || s.handle, tint: wordsOf, projectTint: (name) => projectColour(name, s.handle) }, SAID),
     link: (k) => location.origin + "/" + handle + "/" + k,
+    blocksChanged,
     gone: () => {
       S.sheet.open = false;
       drawer(false);
@@ -1108,21 +1125,57 @@ function showKey(handle, key) {
 }
 
 function forgetButton() {
-  const b = h("button", { type: "button", class: "front-forget", text: say("forget"), title: say("forget_help") });
-  b.addEventListener("click", () => {
-    if (!b.dataset.sure) {
-      b.dataset.sure = "1";
-      b.textContent = say("forget_sure");
-      return;
-    }
-    b.disabled = true;
-    door("DELETE", "/id/api/profile").then(() => signOut(), () => {
-      b.disabled = false;
-      delete b.dataset.sure;
-      b.textContent = say("forget");
+  return h("button", { type: "button", class: "front-forget", text: say("forget"), title: say("forget_help"), onclick: forgetSheet });
+}
+
+function forgetSheet() {
+  const word = (S.me && S.me.username) || "DELETE";
+  return dialog(say("forget_title"), (d) => {
+    const field = flagH("input", { type: "text", name: "confirm", autocomplete: "off", spellcheck: "false", "aria-label": word === "DELETE" ? say("forget_type_none") : say("forget_type", { username: word }) });
+    const go = flagH("button", { type: "button", class: "danger", "data-act": "forget", disabled: true, text: say("forget_go") });
+    field.addEventListener("input", () => { go.disabled = field.value.trim() !== word; });
+    field.addEventListener("keydown", (e) => { if (e.key === "Enter" && !go.disabled) go.click(); });
+    go.addEventListener("click", () => {
+      if (field.value.trim() !== word) return;
+      go.disabled = true;
+      d.said("");
+      door("DELETE", "/id/api/profile").then(() => { d.close(); signOut(); }, (e) => {
+        go.disabled = false;
+        d.said(navigator.onLine === false ? say("forget_offline") : problem(e));
+      });
     });
+    return [
+      flagH("p", { text: say("forget_body") }),
+      flagH("p", { text: say("forget_stays") }),
+      flagH("p", null, flagH("b", { text: word === "DELETE" ? say("forget_type_none") : say("forget_type", { username: word }) })),
+      field,
+      flagH("div", { class: "acts" }, flagH("button", { type: "button", text: say("cancel"), onclick: () => d.close() }), go),
+    ];
   });
-  return b;
+}
+
+function blocksReady(again) {
+  if (!S.blocked) {
+    S.blocked = Promise.all(M.joined().map((s) => blocksOf((method, path) => M.call(s, method, path)).then((set) => [s.handle, set]))).then((pairs) => {
+      const map = new Map(pairs);
+      const was = S.blockedMap;
+      S.blockedMap = map;
+      if (S.board && (again || [...map.values()].some((x) => x.size) || (was && [...was.values()].some((x) => x.size)))) boardModule().then((m) => m.reload(), () => {});
+      return map;
+    });
+  }
+  return S.blocked;
+}
+
+function withoutBlockedCards(d, map) {
+  if (!d || !Array.isArray(d.cards) || !map || !map.size) return d;
+  const kept = d.cards.filter((c) => !(c && typeof c.reporter === "string" && map.get(c.space) && map.get(c.space).has(c.reporter)));
+  return kept.length === d.cards.length ? d : Object.assign({}, d, { cards: kept });
+}
+
+function blocksChanged() {
+  S.blocked = null;
+  blocksReady(true);
 }
 
 function signOut() {
@@ -1135,6 +1188,8 @@ function signOut() {
     S.link = null;
     S.prefs = { ...SORTED };
     S.prefsRead = false;
+    S.blocked = null;
+    S.blockedMap = null;
     forgetColours();
     M.set([]);
     history.replaceState(null, "", "/");

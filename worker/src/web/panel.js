@@ -5,6 +5,7 @@ import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { claudeMark } from "/_p99/claude.js?v=__P99_VERSION__";
 import { CHAIN_SVG, PEN_SVG, dropdown, dropStyle } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { FLAG_WORDS, blockedLine, blocksOf, commentMenu, personMenu, reportSheet } from "/_p99/flag.js?v=__P99_VERSION__";
 
 const V = "__P99_VERSION__";
 const asset = (path) => new URL(path + "?v=" + V, import.meta.url).href;
@@ -232,7 +233,7 @@ const WORDS = {
 
 let o = null;
 let me = null;
-const S = { open: false, view: null, key: null, list: null, draft: null, assets: null, files: new Map(), replies: new Map(), seq: 0, ws: null, soon: 0, link: "connecting", news: null };
+const S = { open: false, view: null, key: null, list: null, draft: null, assets: null, files: new Map(), replies: new Map(), seq: 0, ws: null, soon: 0, link: "connecting", news: null, blocks: null, shown: new Set() };
 let root, panel, scroller, scrim;
 
 const phone = matchMedia("(max-width: 599px)");
@@ -1297,6 +1298,7 @@ function dueBox(i) {
 }
 
 function item(key) {
+  S.shown = new Set();
   const shown = S.view === "item" && !!scroller.querySelector(".p99-view[data-view=item]");
   S.view = "item";
   S.key = key;
@@ -1588,7 +1590,7 @@ function thread(t) {
       h("div", { class: "p99-item-top" }, back(), liveDot()),
       where(i),
       sheet
-        ? h("p", { class: "p99-labels" }, h("span", { class: "p99-key", text: i.key }), t.url || o.link ? copyLink(t.url || o.link(i.key)) : null, edit ? kindPick(i) : kindPill(i.kind), statusPill(i), edit ? markSeats(i) : markBadge(i.mark), markBy(t), edit || owner() ? moreButton() : null)
+        ? h("p", { class: "p99-labels" }, h("span", { class: "p99-key", text: i.key }), t.url || o.link ? copyLink(t.url || o.link(i.key)) : null, edit ? kindPick(i) : kindPill(i.kind), statusPill(i), edit ? markSeats(i) : markBadge(i.mark), markBy(t), team() ? moreButton() : null)
         : h("p", { class: "p99-labels" }, h("span", { class: "p99-key", text: i.key }), t.url || o.link ? copyLink(t.url || o.link(i.key)) : null, " ", kindPill(i.kind), " ", statusPill(i), markBadge(i.mark), markBy(t)),
       edit && i.markable ? whyForm(i) : null,
       edit && !i.markable ? markFirst(i) : null,
@@ -1621,7 +1623,7 @@ function thread(t) {
     card.p99Fold = () => folded(card);
     return card;
   }
-  card.append(...[].concat(can(i) ? [manageForm(i), linkBox(i, t), editForm(i)] : [], owner() ? [deleteBox(i)] : []));
+  card.append(...[].concat(can(i) ? [manageForm(i), linkBox(i, t), editForm(i)] : [], team() ? [reportBox(i)] : [], owner() ? [deleteBox(i)] : []));
   return card;
 }
 const PENCIL = `<svg viewBox="0 0 20 20" aria-hidden="true">${PEN_SVG}</svg>`;
@@ -1849,7 +1851,7 @@ function moreButton() {
   return b;
 }
 function moreMenu(i, t, edit) {
-  const parts = [].concat(edit ? [dupForm(i), linkBox(i, t, true)] : [], owner() ? [deleteBox(i)] : []);
+  const parts = [].concat(edit ? [dupForm(i), linkBox(i, t, true)] : [], team() ? [reportBox(i)] : [], owner() ? [deleteBox(i)] : []);
   if (!parts.length) return null;
   const menu = h("div", { class: "p99-menu", hidden: true }, parts);
   menu.addEventListener("keydown", (e) => {
@@ -1961,18 +1963,22 @@ function entries(t, byId, mine) {
   }
   if (order() === "new") runs.reverse();
   const seen = new Map();
+  const hidden = blocks();
   return runs.map((x) => {
     if (x.c) {
       const c = x.c;
       const self = !!(me && c.author && c.author.email && me.email && c.author.email.toLowerCase() === me.email.toLowerCase());
       const files = (c.attachments || []).map((id) => byId.get(id)).filter(Boolean);
       const parent = c.parent_id == null ? null : said.get(c.parent_id) || false;
-      return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-sum": files.map((a) => a.id).join(",") + (parent === null ? "" : parent ? "|q" : "|x"), "data-internal": !!c.internal, "data-mine": self, "data-owner": ownerSaid(c.author) },
-        h("p", { class: "p99-meta" }, o.fields ? faceOf(c.author) : disc(c.author, 22), h("b", null, person(c.author)), h("time", { text: o.fields ? ago(c.created_at) : when(c.created_at) }), c.internal ? h("span", { class: "p99-internal", text: say("internal") }) : null, h("button", { type: "button", class: "p99-reply", text: say("reply"), onclick: () => replyTo(c) })),
+      const whole = () => h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-sum": files.map((a) => a.id).join(",") + (parent === null ? "" : parent ? "|q" : "|x"), "data-internal": !!c.internal, "data-mine": self, "data-owner": ownerSaid(c.author) },
+        h("p", { class: "p99-meta", onclick: (e) => { if (!self && e.target.closest(".p99-disc, .p99-who")) whoMenu(c.author); } }, o.fields ? faceOf(c.author) : disc(c.author, 22), h("b", self || !c.author || !c.author.username ? null : { class: "p99-who", role: "button", tabindex: "0", onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); whoMenu(c.author); } } }, person(c.author)), h("time", { text: o.fields ? ago(c.created_at) : when(c.created_at) }), c.internal ? h("span", { class: "p99-internal", text: say("internal") }) : null, h("button", { type: "button", class: "p99-reply", text: say("reply"), onclick: () => replyTo(c) }), team() ? h("button", { type: "button", class: "p99-comment-more", "aria-label": FLAG_WORDS.comment_actions, title: FLAG_WORDS.comment_actions, text: "…", onclick: () => commentActions(t.issue, c, self) }) : null),
         parent === null ? null : quoted(parent, c.parent_id),
         c.body ? h("div", { class: "p99-body", onclick: zoom }, chips(markdown(c.body, document, byId), c.mentions)) : null,
         files.length ? fileList(files) : null,
         reactBar(t.issue, c));
+      if (self || !c.author || !hidden.has(c.author.username) || S.shown.has(c.id)) return whole();
+      const quiet = h("li", { class: "p99-comment p99-blocked", "data-entry": "c" + c.id, "data-sum": "blocked" }, blockedLine(() => { S.shown.add(c.id); quiet.replaceWith(whole()); }));
+      return quiet;
     }
     const ev = x.run[0].ev;
     const id = "e" + ev.kind + ev.at;
@@ -2566,6 +2572,39 @@ function moveTo(i) {
   const sel = h("select", null, h("option", { value: i.label, selected: true, text: i.label }));
   laneOptions(i).then((more) => sel.append(...more), () => {});
   return h("label", { class: "p99-move-to" }, h("span", { text: say("move_to") }), dropdown(sel));
+}
+function send(method, path, data) {
+  return call(method, path, data == null ? null : JSON.stringify(data));
+}
+function blocks() {
+  const k = o ? [o.base || "", o.token || "", o.space || "", (o.fields && o.fields.spaceKey) || ""].join("|") : "";
+  if (!S.blocks || S.blocks.k !== k) {
+    S.blocks = { k, set: new Set() };
+    if (me) blocksOf(send).then((set) => {
+      if (!S.blocks || S.blocks.k !== k) return;
+      S.blocks.set = set;
+      if (set.size && S.view === "item" && S.key) later(S.key);
+    });
+  }
+  return S.blocks.set;
+}
+function reblock() {
+  const k = S.blocks && S.blocks.k;
+  blocksOf(send).then((set) => {
+    if (S.blocks && S.blocks.k === k) S.blocks.set = set;
+    if (S.view === "item" && S.key) later(S.key);
+  });
+  if (o && o.blocksChanged) o.blocksChanged();
+}
+function whoMenu(p) {
+  if (!p || !p.username) return;
+  personMenu({ send, person: p, blocked: blocks().has(p.username), told: (text, bad) => tell(text, bad), changed: reblock });
+}
+function commentActions(i, c, self) {
+  commentMenu({ send, key: i.key, comment: c.id, author: c.author, mine: self, owner: owner(), blocked: !!(c.author && blocks().has(c.author.username)), told: (text, bad) => tell(text, bad), changed: () => { if (S.key) later(S.key, true); reblock(); } });
+}
+function reportBox(i) {
+  return h("section", { class: "p99-report" }, h("button", { type: "button", class: "p99-report-open", text: FLAG_WORDS.report, onclick: () => reportSheet({ send, key: i.key, told: (text) => tell(text) }) }));
 }
 function deleteBox(i) {
   const id = "p99-d" + ++seqId;

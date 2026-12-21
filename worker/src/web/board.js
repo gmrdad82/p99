@@ -3,6 +3,7 @@ import { initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/ava
 import { CHAIN_SVG, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { CLAUDE_SVG } from "/_p99/claude.js?v=__P99_VERSION__";
+import { FLAG_WORDS, blocksOf, personMenu, reportsSheet } from "/_p99/flag.js?v=__P99_VERSION__";
 
 const SAID = look.words;
 const EASE = "cubic-bezier(.22,.61,.36,1)";
@@ -2160,14 +2161,17 @@ export function people(handle) {
   }
   const owner = sp.role === "owner";
   const call = (method, path, data) => B.ctx.team(sp.handle, method, path, data);
-  const st = { codes: [], projects: [], space: false, people: [], sure: null, form: null };
+  const st = { codes: [], projects: [], space: false, people: [], sure: null, form: null, blocked: new Set() };
   const body = h("div", { class: "pbody team", "data-space": sp.handle, "data-owner": owner ? "" : null });
   const box = overlay(t("team_of", { name: sp.name }), body, null);
   box.classList.add("wide");
   const load = () => (owner
     ? call("GET", "/codes").then((d) => { st.codes = (d && d.codes) || []; st.projects = (d && d.projects) || []; st.space = !!(d && d.space); })
     : call("GET", "/people").then((d) => { st.people = (d && d.people) || []; })
-  ).then(draw, (e) => put(body, h("p", { class: "team-note small faint", text: t("team_failed", { why: why(e) }) })));
+  ).then(() => blocksOf(call)).then((set) => { st.blocked = set; draw(); }, (e) => put(body, h("p", { class: "team-note small faint", text: t("team_failed", { why: why(e) }) })));
+  const me = [(typeof B.ctx.profile === "function" && B.ctx.profile()) || {}, B.ctx.me || {}];
+  const self = (p) => p.self || me.some((m) => (m.username && m.username === p.username) || (m.email && p.email && m.email.toLowerCase() === p.email.toLowerCase()));
+  const block = (p) => (!p.username || self(p) ? null : h("button", { type: "button", class: "btn small ghost team-block", "data-block": p.username, onclick: () => personMenu({ send: call, person: { username: p.username, name: p.name || "" }, blocked: st.blocked.has(p.username), told: note, changed: () => { load(); if (B.ctx.blocksChanged) B.ctx.blocksChanged(); } }) }, FLAG_WORDS[st.blocked.has(p.username) ? "unblock" : "block"]));
   const done = (said, bad) => { note(said, bad); st.sure = null; return load(); };
   const act = (c, method, path, data, said) => call(method, path, data).then((d) => done(said(d || {}), false), (e) => { note(t("team_failed", { why: why(e) }), true); draw(); });
   const ask = (c, verb) => { st.sure = { id: c.id, verb }; draw(); };
@@ -2193,10 +2197,10 @@ export function people(handle) {
       h("button", { type: "button", class: "btn small ghost", onclick: () => { st.sure = null; draw(); } }, t("cancel"))) : null;
     return h("li", { class: "team-row", "data-code": String(c.id), "data-pending": c.pending ? "" : null },
       h("div", { class: "team-line" }, face(c), h("span", { class: "grow team-who" }, h("b", { class: "el", text: who }), c.self ? h("small", { class: "faint", text: " · " + t("team_you") }) : null), role.p99Drop || role),
-      verbs.length && !sure ? h("div", { class: "team-acts" }, verbs.map(button)) : null,
+      (verbs.length || block(c)) && !sure ? h("div", { class: "team-acts" }, verbs.map(button), c.pending ? null : block(c)) : null,
       confirm);
   };
-  const seen = (p) => h("li", { class: "team-row" }, h("div", { class: "team-line" }, disc(p, 32), h("span", { class: "grow team-who" }, h("b", { class: "el", text: p.username })), h("span", { class: "pill", text: t("role_" + (p.role || "viewer")) })));
+  const seen = (p) => h("li", { class: "team-row" }, h("div", { class: "team-line" }, disc(p, 32), h("span", { class: "grow team-who" }, h("b", { class: "el", text: p.username })), h("span", { class: "pill", text: t("role_" + (p.role || "viewer")) }), block(p)));
   const form = () => {
     if (st.form) return st.form;
     const f = { role: "editor", all: st.space, picked: new Set() };
@@ -2236,7 +2240,7 @@ export function people(handle) {
     const pending = st.codes.filter((c) => c.pending && !c.self);
     const live = st.codes.filter((c) => !c.pending || c.self);
     put(body,
-      st.form ? form() : h("div", { class: "team-top" }, h("button", { type: "button", class: "btn primary team-invite", onclick: () => { form(); draw(); } }, icon("plus", 16), h("span", { text: t("team_invite") }))),
+      st.form ? form() : h("div", { class: "team-top" }, h("button", { type: "button", class: "btn primary team-invite", onclick: () => { form(); draw(); } }, icon("plus", 16), h("span", { text: t("team_invite") })), h("button", { type: "button", class: "btn ghost team-reports", onclick: () => reportsSheet({ send: call, space: sp.name, open: (key) => { if (B.ctx.item) B.ctx.item(typeof B.ctx.cardOf === "function" ? B.ctx.cardOf(sp.handle, key) : key, null); } }) }, FLAG_WORDS.reports)),
       pending.length ? [h("p", { class: "phead", text: t("team_pending") }), h("ul", { class: "plist team-list", "data-list": "pending" }, pending.map(row))] : null,
       h("p", { class: "phead", text: t("team_members") }), h("ul", { class: "plist team-list", "data-list": "members" }, live.map(row)));
   };
@@ -2927,7 +2931,7 @@ li.sorting .prow{background:var(--d-raised);box-shadow:0 4px 14px rgba(0,0,0,.18
 .team{overflow-y:auto;padding-bottom:12px}
 .team>*{flex-shrink:0}
 .team .plist{overflow:visible;min-height:auto}
-.team-top{display:flex;padding:12px}
+.team-top{display:flex;gap:8px;padding:12px}
 .team-list{overflow:visible}
 .team-row{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-bottom:1px solid var(--d-hair)}
 .team-row:last-child{border-bottom:0}
