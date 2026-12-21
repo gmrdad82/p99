@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import P99
+import "Moderation.js" as Mod
 
 Page {
     id: me
@@ -23,7 +24,7 @@ Page {
         function onPaused() { me.saving = false }
     }
 
-    Component.onCompleted: { Backend.loadProfile(); Backend.loadDue() }
+    Component.onCompleted: { Backend.loadProfile(); Backend.loadDue(); Backend.loadBlocked() }
 
     function choosePicture() {
         if (Backend.pictureChooser) {
@@ -436,8 +437,9 @@ Page {
                     spacing: 12
                     SpaceBadge { space: model.slug; size: 30; anchors.verticalCenter: parent.verticalCenter }
                     Column {
+                        width: Math.max(40, spaceActions.x - parent.x - 42 - Theme.gap)
                         anchors.verticalCenter: parent.verticalCenter
-                        Words { text: model.name; strong: model.slug === Backend.space }
+                        Words { width: Math.min(implicitWidth, parent.width); text: model.name; strong: model.slug === Backend.space }
                         Row {
                             spacing: 6
                             Rectangle { objectName: "circle"; width: 8; height: 8; radius: Theme.pill(height); anchors.verticalCenter: parent.verticalCenter; color: model.sync === "offline" ? Theme.bad : model.sync === "connecting" ? Theme.warn : Theme.good }
@@ -445,11 +447,25 @@ Page {
                         }
                     }
                 }
+                readonly property bool owns: Backend.isOwner(model.slug)
+                onOwnsChanged: if (owns) Backend.loadReports(model.slug)
+                Component.onCompleted: if (owns) Backend.loadReports(model.slug)
                 Row {
+                    id: spaceActions
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.gap
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
+                    Btn {
+                        readonly property int open: Backend.reportsIn(model.slug).length
+                        visible: spaceLine.owns
+                        look: "ghost"
+                        glyph: me.narrow ? "flag" : ""
+                        text: me.narrow ? (open > 0 ? String(open) : "") : Mod.reportsButton(open)
+                        Accessible.name: Mod.reportsButton(open)
+                        onClicked: Nav.ask("reports", { space: model.slug })
+                        Tag { name: "space:reports:" + model.slug }
+                    }
                     Btn { look: "ghost"; text: "People"; onClicked: { Nav.peopleSpace = model.slug; Nav.peopleSheet = true } Tag { name: "space:people:" + model.slug } }
                     Btn { look: "ghost"; text: "Link again"; onClicked: { Nav.relinkSpace = model.slug; Nav.view = "door" } Tag { name: "space:relink:" + model.slug } }
                 }
@@ -620,7 +636,22 @@ Page {
                     Avatar { url: model.avatar; name: model.name; size: 32; anchors.verticalCenter: parent.verticalCenter }
                     Words { text: model.username; strong: true; anchors.verticalCenter: parent.verticalCenter }
                 }
-                Words { anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: Backend.roleName(model.role); tone: "faint" }
+                Row {
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.gapMedium
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.gap
+                    readonly property bool blocked: Backend.isBlocked(model.username)
+                    Btn {
+                        visible: model.username !== Backend.myUsername(Backend.space)
+                        look: "ghost"
+                        text: parent.blocked ? Mod.UNBLOCK : "Block…"
+                        anchors.verticalCenter: parent.verticalCenter
+                        onClicked: parent.blocked ? Backend.unblock(model.username) : Nav.ask("block", { space: Backend.space, username: model.username, name: model.name })
+                        Tag { name: "person:block:" + model.username }
+                    }
+                    Words { text: Backend.roleName(model.role); tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+                }
                 Rectangle { visible: index < Backend.people.count - 1; anchors.bottom: parent.bottom; x: 60; width: parent.width - x; height: 1; color: Theme.hairline }
                 TapHandler { onTapped: { Backend.setAssignee(model.username); Nav.go("board") } }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -644,6 +675,38 @@ Page {
                 text: Backend.signedIn.length ? "Sign out" : "Sign in"
                 onClicked: Backend.signedIn.length ? Backend.signOut() : Nav.view = "door"
             }
+        }
+        Rectangle { width: parent.width - Theme.gapLarge; x: Theme.gapLarge; height: 1; color: Theme.hairline }
+        Item {
+            width: parent.width
+            height: 56
+            TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: Nav.ask("profile", {}) }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            Tag { name: "settings:delete-profile" }
+            Row {
+                x: Theme.gapLarge
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 12
+                Icon { name: "trash"; size: 18; colour: Theme.bad; anchors.verticalCenter: parent.verticalCenter }
+                Words { text: Mod.PROFILE_ROW; tone: "bad"; anchors.verticalCenter: parent.verticalCenter }
+            }
+        }
+        Rectangle { width: parent.width - Theme.gapLarge; x: Theme.gapLarge; height: 1; color: Theme.hairline }
+        Item {
+            width: parent.width
+            height: 56
+            TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: Nav.ask("blocked", {}) }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            Tag { name: "settings:blocked" }
+            Row {
+                x: Theme.gapLarge
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 12
+                Icon { name: "block"; size: 18; colour: Theme.soft; anchors.verticalCenter: parent.verticalCenter }
+                Words { text: Mod.BLOCKED_PEOPLE; anchors.verticalCenter: parent.verticalCenter }
+            }
+            Words { anchors.right: chevron.left; anchors.rightMargin: Theme.gap; anchors.verticalCenter: parent.verticalCenter; text: Backend.blockedList.length; numbers: true; tone: "faint"; Tag { name: "settings:blocked-count" } }
+            Icon { id: chevron; name: "right"; colour: Theme.faint; anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter }
         }
     }
 

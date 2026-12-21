@@ -143,7 +143,8 @@ const OLD_WORDS: [&str; 9] = [
     "reporting",
     "inbox",
 ];
-const KEPT_PHRASES: [&str; 1] = ["issue and feedback reporting"];
+const KEPT_PHRASES: [&str; 3] = ["issue and feedback reporting", "p99 reports", "p99 report"];
+const COMMAND_NAMES: [&str; 2] = ["report", "reports"];
 
 fn subcommands(help: &str) -> Vec<String> {
     help.lines()
@@ -156,8 +157,28 @@ fn subcommands(help: &str) -> Vec<String> {
         .collect()
 }
 
+fn named_commands_out(help: &str) -> String {
+    let mut listing = false;
+    help.lines()
+        .map(|line| {
+            if line == "Commands:" {
+                listing = true;
+            } else if line.trim().is_empty() {
+                listing = false;
+            } else if listing
+                && let Some(name) = line.split_whitespace().next()
+                && COMMAND_NAMES.contains(&name)
+            {
+                return line.replacen(name, "", 1);
+            }
+            line.to_owned()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn old_words(help: &str) -> Vec<String> {
-    let mut text = help.to_lowercase();
+    let mut text = named_commands_out(help).to_lowercase();
     for kept in KEPT_PHRASES {
         text = text.replace(kept, "");
     }
@@ -177,6 +198,14 @@ fn us_report_001_every_cli_help_says_card_never_item_or_report() {
     );
     assert!(old_words("P99: issue and feedback reporting for any website").is_empty());
     assert!(old_words("the item_id field and the --kind flag").is_empty());
+    assert!(
+        old_words("Commands:\n  report   flag a card\n  reports  list them\n\nUsage: p99 reports dismiss <ID>")
+            .is_empty()
+    );
+    assert_eq!(
+        old_words("Commands:\n  card  file one; report it\n"),
+        ["report"]
+    );
     assert_eq!(
         subcommands(
             "Usage: p99 card\n\nCommands:\n  new   file one\n  show  show one\n  help  Print this\n\nOptions:\n  -h"

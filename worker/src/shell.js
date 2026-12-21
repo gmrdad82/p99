@@ -8,6 +8,7 @@ import htmlSource from "./web/html.js";
 import liveSource from "./web/live.js";
 import tipSource from "./web/tip.js";
 import claudeSource from "./web/claude.js";
+import flagSource from "./web/flag.js";
 import cssSource from "./web/p99.css";
 import lookSource from "./web/look.json";
 import concreteWebp from "./web/art/concrete.webp";
@@ -40,6 +41,7 @@ export const SHARED_FILES = {
   "live.js": { source: liveSource, type: JS_TYPE },
   "tip.js": { source: tipSource, type: JS_TYPE },
   "claude.js": { source: claudeSource, type: JS_TYPE },
+  "flag.js": { source: flagSource, type: JS_TYPE },
   "look.js": { source: lookModule(lookSource), type: JS_TYPE },
   "p99.css": { source: P99_CSS, type: CSS_TYPE },
   "art/concrete.webp": { bytes: concreteWebp, type: "image/webp" },

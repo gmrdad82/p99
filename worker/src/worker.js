@@ -47,6 +47,7 @@ import { answerTag, notModified, unchanged, withTag } from "./etag.js";
 import { limitMessage, limitOf } from "./limits.js";
 import { RECOUNT_BATCH, commentTallyStatements, fileTallyStatement, mentionPeople, mentionsIn, noteStatements, recountStatements } from "./tallies.js";
 import { NEEDS_ROUTES, getWaiting } from "./needs-you.js";
+import { REPORT_ROUTES } from "./reports.js";
 import { dueAsked, dueFields, dueTurn, spaceDay } from "./due.js";
 import { REACTION_ROUTES, reactionsByComment, reactionsStatement } from "./reactions.js";
 import { deleteCode } from "./codes-delete.js";
@@ -72,8 +73,8 @@ const MAX_FINISH_ITEMS = 5000;
 const MAX_LIST_LIMIT = 100;
 const DEFAULT_LIST_LIMIT = 50;
 const SNIFF_BYTES = 1024;
-const DAILY_LIMITS = { issues: 30, comments: 200, bytes: 100 * 1024 * 1024 };
-const DAILY_PHRASES = { issues: "30 cards", comments: "200 comments", bytes: "100 MB of files" };
+const DAILY_LIMITS = { issues: 30, comments: 200, bytes: 100 * 1024 * 1024, reports: 20 };
+const DAILY_PHRASES = { issues: "30 cards", comments: "200 comments", bytes: "100 MB of files", reports: "reports" };
 const CODE_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 const CODE_LENGTH = 12;
 const TOTP_STEP_SECONDS = 30;
@@ -2610,7 +2611,7 @@ const ITEM_ROUTES = [
   ["POST", /^\/merge$/, postMerge],
 ];
 
-const CARD_ROUTES = [...NEEDS_ROUTES, ...CARD_READS, ...CARD_WRITES];
+const CARD_ROUTES = [...NEEDS_ROUTES, ...REPORT_ROUTES, ...CARD_READS, ...CARD_WRITES];
 
 const BROWSER_ROUTES = [
   ["GET", /^\/me$/, getMe],
@@ -2694,6 +2695,9 @@ useKit({
   },
   peopleMoved,
   postComment,
+  usageQuery,
+  checkUsage,
+  usageStatement,
   push,
   runHandler,
   sealTotp,

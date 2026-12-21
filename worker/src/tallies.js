@@ -84,6 +84,7 @@ function waitsStatement(DB, reason, email, from) {
     `INSERT INTO mentions (email, item_id, comment_id, at, reason)
      SELECT lower(${email}), cm.item_id, cm.id, cm.created_at, '${reason}' FROM ${from}
      WHERE cm.client_uid = ?1 AND lower(${email}) <> lower(cm.author_email)
+       AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.email = lower(${email}) AND b.blocked = lower(cm.author_email))
      ON CONFLICT (email, item_id) DO UPDATE SET comment_id = excluded.comment_id, at = excluded.at, reason = excluded.reason, dismissed_at = NULL`,
   );
 }

@@ -12,6 +12,7 @@ use crate::pings::Me;
 pub struct Pinger {
     mailbox: Mailbox,
     me: HashMap<String, Me>,
+    blocked: HashMap<String, Vec<String>>,
 }
 
 fn stamp(card: &Value) -> Option<&str> {
@@ -119,7 +120,12 @@ impl Pinger {
         Pinger {
             mailbox,
             me: HashMap::new(),
+            blocked: HashMap::new(),
         }
+    }
+
+    pub fn blocking(&mut self, space: &str, usernames: Vec<String>) {
+        self.blocked.insert(space.to_owned(), usernames);
     }
 
     pub fn met(&mut self, space: &str, me: Me) {
@@ -162,6 +168,7 @@ impl Pinger {
         let Some(me) = self.me(space, client) else {
             return Vec::new();
         };
+        self.blocking(space, crate::blocks::of(local, space));
         let threads = |key: &str| local.kept_thread(space, key);
         self.hear(space, &me, threads, board, before, now)
     }
@@ -189,6 +196,9 @@ impl Pinger {
         ledger.trim(now);
         if was.as_ref() != Some(&ledger) {
             let _ = self.mailbox.keep_ledger(space, &ledger, now);
+        }
+        if let Some(blocked) = self.blocked.get(space) {
+            pings.retain(|ping| !crate::blocks::hides(blocked, ping.by.username.as_deref()));
         }
         let posted: Vec<&Ping> = pings
             .iter()
@@ -289,6 +299,35 @@ mod tests {
                 "TSK-2 due TSK-2 is due tomorrow"
             ]
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_blocked_person_s_comment_pings_no_one_and_a_due_day_still_does() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tmp")
+            .join(format!("p99-pinger-blocked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let me = Me {
+            emails: vec!["ada@example.com".into()],
+            usernames: vec!["ada".into()],
+        };
+        let first = board("2026-12-01T00:00:00.000Z", Some("2026-12-25"));
+        let mut pinger = Pinger::new(Mailbox::at(root.clone()));
+        pinger.blocking("acme", vec!["grace".into()]);
+        let none = |_: &str| None;
+        assert!(pinger.hear("acme", &me, none, &first, None, NOW).is_empty());
+        let later = board(&crate::card::iso(NOW + 10), Some("2026-12-20"));
+        let threads = |key: &str| (key == "BUG-5").then(|| thread(10));
+        let pings = pinger.hear("acme", &me, threads, &later, Some(&first), NOW + 20);
+        let kinds: Vec<&str> = pings.iter().map(|p| p.kind.as_str()).collect();
+        assert_eq!(kinds, ["due"]);
+        let waiting: Vec<String> = Mailbox::at(root.clone())
+            .waiting()
+            .into_iter()
+            .map(|p| p.key)
+            .collect();
+        assert_eq!(waiting, ["TSK-2"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

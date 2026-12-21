@@ -62,6 +62,15 @@ p99 edit BUG-12 --due fri --agent                                          # "BU
 - `p99 merge` and `p99 delete` only when the person names the cards.
 - After a write, run `p99 show <KEY> --json` and report what it now says.
 
+## Reporting, deleting a comment and blocking
+
+These are the person's own safety tools, the same as the app's Report, Delete comment and Block. Run each only when the person asks for that very thing, on the card, comment or person they name.
+
+- `p99 report BUG-12 --reason spam` flags a card to the space's Owners; `p99 report BUG-12 --comment 103 --reason abuse --note "Third time this week"` flags one comment (its `id` from `p99 show --json`). `--reason` is `spam`, `abuse` or `other`; `--note` is optional, up to 500 characters. Anyone who can see the card may report it. Only the Owners see who reported it; the person reported is never told. The same person reporting the same card or comment again while it is open gets the same report back. `--json` answers `{"space","report","said"}`: `said` is the thanks to pass on, and `report` is `{"id","space","key","title","comment","excerpt","author","reason","note","at","state","by"}` (`author` and `by` each `{"username","name"}`, `state` `open`, `dismissed` or `removed`). At most 20 a day per person (`today's limit of reports is reached`).
+- `p99 reports` lists the space's open reports, newest first, for an Owner (anyone else is refused); `p99 reports --all` adds the 50 most recent closed ones after them. `--json` answers `{"space","reports"}`. `p99 reports dismiss 3` closes one without changing anything else (`--json`: `{"space","report"}`). Act on a report only on the Owner's word.
+- `p99 delete BUG-12 --comment 103` deletes one comment for everyone, with its reactions and files, for an Owner; replies to it stay, and the open reports on it close as `removed`. It asks for the comment id typed back, or `--yes` with no terminal: never add `--yes` yourself. `--json` answers `{"key","comment","files","reports"}`.
+- `p99 block lena.b` blocks a person in every space of the person's that holds them (`--space` limits it to one): their cards leave the person's board, waiting list and search in the app, their comments fold to one quiet line, and their mentions and replies stop notifying the person. Nobody else's view changes, and the blocked person is never told. `p99 unblock lena.b` takes it back; `p99 blocked` lists who is blocked, with the spaces each is blocked in. `p99 block` and `p99 unblock` answer `{"username","name","spaces","at"}` with `--json`, and `p99 blocked --json` answers `{"blocked"}`, a list of the same. Blocking yourself is refused (`You can't block yourself.`), and so is a username none of the spaces hold (`No one called nobody is in your spaces.`).
+
 ## A card from a screenshot
 
 People often hand over only a picture: "make a card from this" with a screenshot, and few words or none. Never file the picture alone. A card that is only an image is unreadable in a list, can't be searched and leaves the next person guessing. Look at the image yourself and write the card:

@@ -110,5 +110,8 @@
   {"ago":40,"what":"ping","space":"juniper","key":"ASK-9","text":"Noor asked whether gift cards show in search.","reason":"mention","by":"noor"},
   {"ago":120,"what":"asked","space":"juniper","key":"FTR-17","text":"Proposed pay-later at checkout behind a flag."},
   {"ago":990,"what":"did","space":"juniper","key":"BUG-12","text":"Reproduced the coupon total on the phone and commented."}
+ ],
+ "reports": [
+  {"space":"juniper","key":"ASK-9","comment":null,"reason":"spam","note":"Posted twice, I think by mistake.","by":"jun","ago":95}
  ]
 }

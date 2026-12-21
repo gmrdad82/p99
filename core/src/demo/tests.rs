@@ -368,6 +368,21 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
     let _ = core.set_push_token("00ff", "sandbox", "iPhone");
     let _ = core.store_secret("door.token", "made-up");
     let _ = core.sign_out();
+    let _ = core.report(
+        &bug,
+        &NewReport {
+            comment: Some(103),
+            reason: "spam".into(),
+            note: None,
+        },
+    );
+    let _ = core.reports(space, true);
+    let _ = core.dismiss_report(space, 1);
+    let _ = core.delete_comment(&bug, 105);
+    let _ = core.block("lena.b");
+    let _ = core.blocked();
+    let _ = core.unblock("lena.b");
+    let _ = core.delete_profile();
     let _ = core.invite(
         space,
         &Invite {
@@ -396,4 +411,133 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
         listener.accept().is_ok(),
         "the listener hears a real connection"
     );
+}
+
+#[test]
+fn reports_blocks_and_a_deleted_comment_change_only_the_sample_in_memory() {
+    let (demo, heard) = demo("moderation");
+    let seeded = demo.reports("juniper", false).unwrap();
+    assert_eq!(seeded.len(), 1);
+    let seed = &seeded[0];
+    assert_eq!(
+        (seed.key.as_str(), seed.reason.as_str(), seed.state.as_str()),
+        ("ASK-9", "spam", "open")
+    );
+    assert_eq!(seed.comment, None);
+    assert_eq!(seed.note, "Posted twice, I think by mistake.");
+    assert_eq!(seed.by.as_ref().unwrap().name, "Jun Takahashi");
+    assert_eq!(
+        seed.author.as_ref().unwrap().username.as_deref(),
+        Some("noor")
+    );
+    assert_eq!(seed.at, "2026-12-19T08:25:00Z");
+    let flag = NewReport {
+        comment: Some(103),
+        reason: "abuse".into(),
+        note: Some("  Not the first time.  ".into()),
+    };
+    let sent = demo.report(&card("juniper", "BUG-12"), &flag).unwrap();
+    assert_eq!(
+        sent.said,
+        "Thanks. The Owners of Juniper Goods will look at it. Only they see that it came from you."
+    );
+    assert_eq!(sent.report.note, "Not the first time.");
+    assert_eq!(
+        sent.report.excerpt.as_deref(),
+        Some("Customers wrote about this twice today. Can it go out before the weekend?")
+    );
+    let again = demo.report(&card("juniper", "BUG-12"), &flag).unwrap();
+    assert_eq!(
+        again.report.id, sent.report.id,
+        "the same flag again is the same one"
+    );
+    assert_eq!(
+        demo.report(
+            &card("juniper", "BUG-12"),
+            &NewReport {
+                reason: "rude".into(),
+                ..NewReport::default()
+            }
+        )
+        .unwrap_err()
+        .kind,
+        ErrorKind::Invalid
+    );
+    assert_eq!(
+        demo.reports("juniper", false).unwrap()[0].id,
+        sent.report.id
+    );
+    assert_eq!(
+        demo.dismiss_report("juniper", seed.id).unwrap().state,
+        "dismissed"
+    );
+    let deleted = demo
+        .delete_comment(&card("juniper", "BUG-12"), 103)
+        .unwrap();
+    assert_eq!((deleted.comment, deleted.reports), (103, 1));
+    let thread = demo.card(&card("juniper", "BUG-12")).unwrap().comments;
+    assert!(thread.iter().all(|c| c.id != 103));
+    assert_eq!(thread.iter().find(|c| c.id == 104).unwrap().parent, None);
+    assert!(demo.reports("juniper", false).unwrap().is_empty());
+    let all = demo.reports("juniper", true).unwrap();
+    assert_eq!(all.len(), 2);
+    assert!(all.iter().any(|r| r.state == "removed"));
+
+    assert!(
+        board(&demo, "juniper")
+            .lanes
+            .iter()
+            .any(|l| l.cards.iter().any(|c| c.key == "TSK-41"))
+    );
+    heard.lock().unwrap().clear();
+    let blocked = demo.set_block("@Lena.B", true).unwrap();
+    assert_eq!(blocked.name, "Lena Brandt");
+    assert_eq!(blocked.spaces, ["juniper", "studio", "lantern"]);
+    assert!(blocked.avatar.as_ref().is_some_and(|a| a.is_file()));
+    assert!(heard.lock().unwrap().contains(&Event::WaitingChanged {
+        space: "juniper".into()
+    }));
+    assert!(
+        !board(&demo, "juniper")
+            .lanes
+            .iter()
+            .any(|l| l.cards.iter().any(|c| c.key == "TSK-41"))
+    );
+    assert!(
+        !demo
+            .waiting()
+            .unwrap()
+            .iter()
+            .any(|w| w.card.key == "TSK-41")
+    );
+    assert!(demo.search("winter banner").unwrap().is_empty());
+    let comments = demo.card(&card("juniper", "BUG-12")).unwrap().comments;
+    assert!(
+        comments
+            .iter()
+            .all(|c| c.blocked == (c.author.username.as_deref() == Some("lena.b")))
+    );
+    assert_eq!(demo.blocked().unwrap().len(), 1);
+    assert_eq!(
+        demo.set_block("mira", true).unwrap_err().message,
+        crate::blocks::MYSELF
+    );
+    assert_eq!(
+        demo.set_block("grace", true).unwrap_err().message,
+        crate::blocks::no_one("grace")
+    );
+    demo.set_block("lena.b", false).unwrap();
+    assert!(demo.blocked().unwrap().is_empty());
+    assert!(
+        board(&demo, "juniper")
+            .lanes
+            .iter()
+            .any(|l| l.cards.iter().any(|c| c.key == "TSK-41"))
+    );
+    let gone = demo.delete_profile();
+    assert!(gone.sample && gone.email.is_empty() && gone.left.is_empty());
+    demo.set_block("jun", true).unwrap();
+    demo.reset();
+    assert!(demo.blocked().unwrap().is_empty());
+    assert_eq!(demo.reports("juniper", true).unwrap().len(), 1);
 }

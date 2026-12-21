@@ -73,6 +73,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("limits.js", ES),
     worker!("needs-you.js", ES),
     worker!("reactions.js", ES),
+    worker!("reports.js", ES),
     worker!("devices.js", ES),
     worker!("notify.js", ES),
     worker!("apns.js", ES),
@@ -103,6 +104,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("web/live.js", TEXT),
     worker!("web/tip.js", TEXT),
     worker!("web/claude.js", TEXT),
+    worker!("web/flag.js", TEXT),
     worker!("web/p99.css", TEXT),
     worker!("web/app.js", TEXT),
     worker!("web/app.css", TEXT),
@@ -178,6 +180,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("0048_devices.sql"),
     migration!("0049_waiting_pins.sql"),
     migration!("0050_waiting_seen.sql"),
+    migration!("0051_reports_blocks.sql"),
 ];
 
 pub const GATED: &[&str] = &[
@@ -216,6 +219,7 @@ const STORE: &[&str] = &[
     "web/live.js",
     "web/tip.js",
     "web/claude.js",
+    "web/flag.js",
     "web/p99.css",
 ];
 

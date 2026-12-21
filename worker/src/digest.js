@@ -21,6 +21,7 @@ export const DIGEST = Object.freeze({
 });
 
 const GLYPH = { check: "✓", cross: "✗" };
+const REASONS = { spam: "Spam", abuse: "Abuse or harassment", other: "Something else" };
 const COMMENT_CHARS = 5000;
 const LINE_CHARS = 140;
 
@@ -95,7 +96,8 @@ export async function queueDigest(env, dir, outbox, actorEmail, now, managers = 
   if (outbox.length === 0) return null;
   const ids = outbox.map((e) => e.item_id);
   const created = outbox.some((e) => e.detail.what === "created");
-  const [involved, codes, on, optouts] = await env.DB.batch([
+  const actor = actorEmail ? actorEmail.toLowerCase() : null;
+  const [involved, codes, on, optouts, blockers] = await env.DB.batch([
     env.DB.prepare(
       `SELECT id AS item_id, lower(reporter_email) AS email FROM items WHERE id IN (SELECT value FROM json_each(?1))
        UNION SELECT duplicate_of, lower(reporter_email) FROM items WHERE duplicate_of IN (SELECT value FROM json_each(?1))
@@ -105,6 +107,7 @@ export async function queueDigest(env, dir, outbox, actorEmail, now, managers = 
     env.DB.prepare("SELECT lower(email) AS email, grant_json, role FROM codes WHERE revoked_at IS NULL"),
     env.DB.prepare("SELECT email FROM email_on"),
     env.DB.prepare("SELECT item_id, email FROM mail_optouts WHERE item_id IN (SELECT value FROM json_each(?1))").bind(list(ids)),
+    env.DB.prepare("SELECT email FROM blocks WHERE blocked = ?1").bind(actor),
   ]);
   const onSet = new Set(on.results.map((r) => r.email));
   if (onSet.size === 0) return null;
@@ -117,18 +120,20 @@ export async function queueDigest(env, dir, outbox, actorEmail, now, managers = 
   const reaches = reachesOf(codes.results, dir);
   const bosses = new Set(managers.map((m) => m.toLowerCase()));
   const skipped = new Set(optouts.results.map((r) => `${r.item_id} ${r.email}`));
-  const actor = actorEmail ? actorEmail.toLowerCase() : null;
+  const blocked = new Set(blockers.results.map((r) => r.email));
+  const owners = [...reaches].filter(([, list]) => list.some((x) => x.owner)).map(([email]) => email);
   const rows = [];
   for (const event of outbox) {
     const card = { project_id: event.project ?? null };
-    const wanted = new Set(byItem.get(event.item_id) || []);
+    const flagged = event.detail.what === "report";
+    const wanted = new Set(flagged ? [...owners, ...bosses] : byItem.get(event.item_id) || []);
     if (event.detail.what === "assigned" && event.detail.to_email) wanted.add(event.detail.to_email.toLowerCase());
     if (event.detail.what === "created") {
       for (const email of reaches.keys()) wanted.add(email);
       for (const email of bosses) wanted.add(email);
     }
     for (const email of wanted) {
-      if (!onSet.has(email) || email === actor || email.endsWith(".invalid") || skipped.has(`${event.item_id} ${email}`)) continue;
+      if (!onSet.has(email) || email === actor || email.endsWith(".invalid") || blocked.has(email) || (!flagged && skipped.has(`${event.item_id} ${email}`))) continue;
       if (mayHear(bosses.has(email), reaches.get(email), card, event.internal)) {
         rows.push({ email, item_id: event.item_id, detail: JSON.stringify(event.internal ? { ...event.detail, internal: true } : event.detail) });
       }
@@ -188,13 +193,14 @@ export function mergeCards(events, cards) {
   for (const e of events) {
     const card = cards.get(e.item_id);
     if (!card) continue;
-    if (!out.has(e.item_id)) out.set(e.item_id, { card, created: null, comments: [], move: null, mark: null, assigned: null, landed: null, last: e.id, steps: [] });
+    if (!out.has(e.item_id)) out.set(e.item_id, { card, created: null, comments: [], flags: [], move: null, mark: null, assigned: null, landed: null, last: e.id, steps: [] });
     const entry = out.get(e.item_id);
     const d = e.detail;
     entry.last = Math.max(entry.last, e.id);
     entry.steps.push(d);
     if (d.what === "created") entry.created = d;
     else if (d.what === "comment") entry.comments.push(d);
+    else if (d.what === "report") entry.flags.push(d);
     else if (d.what === "move") entry.move = d;
     else if (d.what === "mark") entry.mark = d;
     else if (d.what === "assigned") entry.assigned = d;
@@ -219,6 +225,10 @@ function changes(entry, me) {
   const n = entry.comments.length;
   if (n === 1) parts.push(`${who(entry.comments[0].actor)} commented`);
   if (n > 1) parts.push(`${n} new comments`);
+  const flags = entry.flags || [];
+  const f = flags.length;
+  if (f === 1) parts.push(`${who(flags[0].actor)} flagged ${flags[0].comment ? "a comment" : "the card"}${reasonWords(flags[0])}`);
+  if (f > 1) parts.push(`${f} flags`);
   const mark = entry.card.mark;
   if (entry.move) {
     if (entry.move.merged_into) parts.push(`merged into ${entry.move.merged_into}`);
@@ -232,6 +242,10 @@ function changes(entry, me) {
   return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
+function reasonWords(d) {
+  return REASONS[d.reason] ? ` (${REASONS[d.reason]})` : "";
+}
+
 function step(d, key, me) {
   const by = who(d.actor);
   switch (d.what) {
@@ -239,6 +253,8 @@ function step(d, key, me) {
       return `${by} filed ${key}`;
     case "comment":
       return `${by} commented on ${key}`;
+    case "report":
+      return `${by} flagged ${d.comment ? `a comment on ${key}` : key}${reasonWords(d)}`;
     case "move":
       return d.merged_into ? `${by} merged ${key} into ${d.merged_into}` : `${by} moved ${key} to ${d.to}`;
     case "mark":
@@ -287,6 +303,7 @@ function counts(entries) {
   const add = (n, one, many) => n > 0 && parts.push(`${n} ${n === 1 ? one : many}`);
   add(sum((e) => (e.created ? 1 : 0)), "new card", "new cards");
   add(sum((e) => e.comments.length), "new comment", "new comments");
+  add(sum((e) => (e.flags || []).length), "flag", "flags");
   add(sum((e) => (e.move ? 1 : 0)), "move", "moves");
   add(sum((e) => (e.mark && !e.move ? 1 : 0)), "mark", "marks");
   add(sum((e) => (e.assigned ? 1 : 0)), "assignment", "assignments");

@@ -142,6 +142,10 @@ function seed(extra) {
             return out
         }),
         queue: [],
+        reports: (s.reports || []).map(function (r, i) {
+            return { id: i + 1, space: r.space, key: r.key, comment: r.comment === undefined ? null : r.comment, reason: r.reason, note: r.note || "", by: r.by, at: minutesAgo(r.ago || 0), state: "open" }
+        }),
+        blocks: [],
         nextId: 500,
         settings: { theme: "system", notifications: true }
     }

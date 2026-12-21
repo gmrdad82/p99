@@ -5,6 +5,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::api::moderation::{
+    BlockView, DeletedComment, DeletedProfile, NewReport, ReportPerson, ReportView, Reported,
+};
 use crate::api::more::{
     CardMore, DeletedView, DoneQuery, DoneView, LandingView, LinkView, MarkNote, MergeView,
     MergedView, ProfileEdit, ProfileView, ProjectActivity, SortPrefs,
@@ -16,6 +19,7 @@ use crate::api::{
     LaneView, MeEntry, MoveTo, NewCard, NewComment, Person, PersonEntry, Project, QueuedWrite,
     REACTIONS, ReactionView, Settings, Space, SyncState, Theme, UpdateState, WaitingCard,
 };
+use crate::blocks::Blocked;
 use crate::card::{Handling, iso};
 use crate::one_board::Role;
 
@@ -61,6 +65,21 @@ struct Sample {
     waiting: Vec<WaitRow>,
     codes: Vec<CodeRow>,
     agent_log: Vec<LogRow>,
+    #[serde(default)]
+    reports: Vec<ReportRow>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ReportRow {
+    space: String,
+    key: String,
+    #[serde(default)]
+    comment: Option<i64>,
+    reason: String,
+    #[serde(default)]
+    note: String,
+    by: String,
+    ago: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -382,6 +401,8 @@ pub struct State {
     log: Vec<AgentEntry>,
     next_id: i64,
     settings: Settings,
+    reports: Vec<ReportView>,
+    blocks: Vec<(String, Blocked)>,
 }
 
 fn sample() -> Sample {
@@ -398,7 +419,7 @@ impl State {
             .cloned()
             .expect("the sample's own person");
         let mut next_id = 1000;
-        let cards = sample
+        let cards: Vec<Card> = sample
             .cards
             .iter()
             .map(|row| {
@@ -490,6 +511,12 @@ impl State {
             })
             .collect();
         let pins = sample.waiting.iter().filter_map(|w| w.pinned).count() as i64;
+        let reports = sample
+            .reports
+            .iter()
+            .enumerate()
+            .filter_map(|(n, row)| report_of(row, n as i64 + 1, &cards, &sample.people, clock))
+            .collect();
         State {
             me: Me {
                 name: me.name,
@@ -558,8 +585,60 @@ impl State {
                 auto_update: false,
                 rail: crate::config::Rail::Open,
             },
+            reports,
+            blocks: Vec::new(),
         }
     }
+
+    fn blocked_in(&self, space: &str) -> Vec<String> {
+        self.blocks
+            .iter()
+            .filter(|(s, _)| s == space)
+            .map(|(_, b)| b.username.clone())
+            .collect()
+    }
+}
+
+fn person_of(people: &[Who], username: &str) -> ReportPerson {
+    ReportPerson {
+        username: Some(username.to_owned()),
+        name: people
+            .iter()
+            .find(|p| p.username == username)
+            .map_or_else(|| username.to_owned(), |p| p.name.clone()),
+    }
+}
+
+fn report_of(
+    row: &ReportRow,
+    id: i64,
+    cards: &[Card],
+    people: &[Who],
+    clock: &Clock,
+) -> Option<ReportView> {
+    let card = cards
+        .iter()
+        .find(|c| c.space == row.space && same(&c.key, &row.key))?;
+    let said = row
+        .comment
+        .and_then(|id| card.comments.iter().find(|c| c.id == id));
+    Some(ReportView {
+        id,
+        space: row.space.clone(),
+        key: card.key.clone(),
+        title: card.title.clone(),
+        comment: row.comment,
+        excerpt: said.map(|c| crate::api::moderation::excerpt(&c.body)),
+        author: Some(person_of(
+            people,
+            said.map_or(card.reporter.as_str(), |c| c.who.as_str()),
+        )),
+        reason: row.reason.clone(),
+        note: row.note.clone(),
+        at: clock.ago(row.ago),
+        state: "open".to_owned(),
+        by: Some(person_of(people, &row.by)),
+    })
 }
 
 type Listener = Arc<dyn Fn(Event) + Send + Sync>;
@@ -897,8 +976,10 @@ impl Demo {
         }
         let state = self.state();
         Demo::space_known(&state, &query.space)?;
+        let blocked = state.blocked_in(&query.space);
         let shown = |c: &&Card| {
             c.space == query.space
+                && !crate::blocks::hides(&blocked, Some(&c.reporter))
                 && if query.projects.is_empty() {
                     !Demo::archived(&state, &c.space, &c.project)
                 } else {
@@ -953,6 +1034,7 @@ impl Demo {
     pub fn card(&self, card: &CardRef) -> Result<CardDetail, CoreError> {
         let state = self.state();
         let c = &state.cards[Demo::at(&state, card)?];
+        let blocked = state.blocked_in(&card.space);
         Ok(CardDetail {
             summary: self.summary(&state, c),
             page: c.page.clone(),
@@ -973,6 +1055,7 @@ impl Demo {
                     created_at: m.at.clone(),
                     reactions: m.reactions.clone(),
                     attachments: m.files.clone(),
+                    blocked: crate::blocks::hides(&blocked, Some(&m.who)),
                 })
                 .collect(),
             attachments: c
@@ -1025,6 +1108,9 @@ impl Demo {
                     .cards
                     .iter()
                     .find(|c| c.space == w.space && same(&c.key, &w.key))?;
+                if crate::blocks::hides(&state.blocked_in(&card.space), Some(&card.reporter)) {
+                    return None;
+                }
                 Some(WaitingCard {
                     card: self.summary(&state, card),
                     reason: if w.dismissed {
@@ -1054,6 +1140,7 @@ impl Demo {
             .cards
             .iter()
             .filter(|c| !Demo::archived(&state, &c.space, &c.project))
+            .filter(|c| !crate::blocks::hides(&state.blocked_in(&c.space), Some(&c.reporter)))
             .filter(|c| {
                 c.title.to_lowercase().contains(&words)
                     || c.body.to_lowercase().contains(&words)
@@ -2183,6 +2270,241 @@ impl Demo {
 
     pub fn refuse_sign_in<T>(&self) -> Result<T, CoreError> {
         Err(refused(NO_SIGN_IN))
+    }
+}
+
+pub const OWNERS_ONLY: &str = "only an Owner may do this";
+
+impl Demo {
+    fn owner(state: &State, space: &str) -> Result<(), CoreError> {
+        Demo::space_known(state, space)?;
+        let me = &state.me.username;
+        if state
+            .people
+            .iter()
+            .any(|p| &p.username == me && p.role == "owner")
+        {
+            Ok(())
+        } else {
+            Err(refused(OWNERS_ONLY))
+        }
+    }
+
+    fn reporter(state: &State, username: &str) -> ReportPerson {
+        ReportPerson {
+            username: Some(username.to_owned()),
+            name: Demo::name_of(state, username),
+        }
+    }
+
+    pub fn report(&self, card: &CardRef, report: &NewReport) -> Result<Reported, CoreError> {
+        let report = crate::api::moderation::checked(report).map_err(invalid)?;
+        let mut state = self.state();
+        let c = &state.cards[Demo::at(&state, card)?];
+        let said = match report.comment {
+            Some(id) => Some(
+                c.comments
+                    .iter()
+                    .find(|m| m.id == id)
+                    .ok_or_else(|| invalid(format!("{} has no comment {id}", c.key)))?,
+            ),
+            None => None,
+        };
+        let me = state.me.username.clone();
+        let space_name = state
+            .spaces
+            .iter()
+            .find(|s| s.slug == c.space)
+            .map_or_else(|| c.space.clone(), |s| s.name.clone());
+        let text = format!(
+            "Thanks. The Owners of {space_name} will look at it. Only they see that it came from you."
+        );
+        if let Some(open) = state.reports.iter().find(|r| {
+            r.state == "open"
+                && r.space == c.space
+                && same(&r.key, &c.key)
+                && r.comment == report.comment
+                && r.by.as_ref().and_then(|b| b.username.as_deref()) == Some(me.as_str())
+        }) {
+            return Ok(Reported {
+                report: open.clone(),
+                said: text,
+            });
+        }
+        let view = ReportView {
+            id: state.reports.iter().map(|r| r.id).max().unwrap_or(0) + 1,
+            space: c.space.clone(),
+            key: c.key.clone(),
+            title: c.title.clone(),
+            comment: report.comment,
+            excerpt: said.map(|m| crate::api::moderation::excerpt(&m.body)),
+            author: Some(Demo::reporter(
+                &state,
+                said.map_or(c.reporter.as_str(), |m| m.who.as_str()),
+            )),
+            reason: report.reason,
+            note: report.note.unwrap_or_default(),
+            at: self.clock.stamp(),
+            state: "open".to_owned(),
+            by: Some(Demo::reporter(&state, &me)),
+        };
+        state.reports.push(view.clone());
+        Ok(Reported {
+            report: view,
+            said: text,
+        })
+    }
+
+    pub fn reports(&self, space: &str, all: bool) -> Result<Vec<ReportView>, CoreError> {
+        let state = self.state();
+        Demo::owner(&state, space)?;
+        let mut open: Vec<ReportView> = state
+            .reports
+            .iter()
+            .filter(|r| r.space == space && r.state == "open")
+            .cloned()
+            .collect();
+        open.sort_by(|a, b| (&b.at, b.id).cmp(&(&a.at, a.id)));
+        if all {
+            let mut closed: Vec<ReportView> = state
+                .reports
+                .iter()
+                .filter(|r| r.space == space && r.state != "open")
+                .cloned()
+                .collect();
+            closed.sort_by(|a, b| (&b.at, b.id).cmp(&(&a.at, a.id)));
+            open.extend(closed.into_iter().take(50));
+        }
+        Ok(open)
+    }
+
+    pub fn dismiss_report(&self, space: &str, id: i64) -> Result<ReportView, CoreError> {
+        let mut state = self.state();
+        Demo::owner(&state, space)?;
+        let report = state
+            .reports
+            .iter_mut()
+            .find(|r| r.space == space && r.id == id)
+            .ok_or_else(|| invalid(format!("{space} has no report {id}")))?;
+        report.state = "dismissed".to_owned();
+        Ok(report.clone())
+    }
+
+    pub fn delete_comment(
+        &self,
+        card: &CardRef,
+        comment: i64,
+    ) -> Result<DeletedComment, CoreError> {
+        Demo::owner(&self.state(), &card.space)?;
+        self.write(card, |_, state, at| {
+            let c = &mut state.cards[at];
+            let place = c
+                .comments
+                .iter()
+                .position(|m| m.id == comment)
+                .ok_or_else(|| invalid(format!("{} has no comment {comment}", c.key)))?;
+            let gone = c.comments.remove(place);
+            for reply in c.comments.iter_mut().filter(|m| m.parent == Some(comment)) {
+                reply.parent = None;
+            }
+            let before = c.files.len();
+            c.files
+                .retain(|f| f.comment != Some(comment) && !gone.files.contains(&f.id));
+            let files = (before - c.files.len()) as u64;
+            let (space, key) = (c.space.clone(), c.key.clone());
+            let mut reports = 0;
+            for report in state.reports.iter_mut().filter(|r| {
+                r.space == space
+                    && same(&r.key, &key)
+                    && r.comment == Some(comment)
+                    && r.state == "open"
+            }) {
+                report.state = "removed".to_owned();
+                reports += 1;
+            }
+            Ok(DeletedComment {
+                key,
+                comment,
+                files,
+                reports,
+            })
+        })
+    }
+
+    pub fn set_block(&self, username: &str, on: bool) -> Result<BlockView, CoreError> {
+        let (view, spaces) = {
+            let mut state = self.state();
+            let mine = [state.me.username.clone()];
+            let username =
+                crate::blocks::username_of(username, &mine).map_err(|missed| match missed {
+                    crate::blocks::Missed::Invalid(why) | crate::blocks::Missed::Space(why) => {
+                        invalid(why)
+                    }
+                })?;
+            if !state.people.iter().any(|p| p.username == username) {
+                return Err(invalid(crate::blocks::no_one(&username)));
+            }
+            let spaces: Vec<String> = state.spaces.iter().map(|s| s.slug.clone()).collect();
+            let name = Demo::name_of(&state, &username);
+            let stamp = self.clock.stamp();
+            state.blocks.retain(|(_, b)| b.username != username);
+            if on {
+                for space in &spaces {
+                    state.blocks.push((
+                        space.clone(),
+                        Blocked {
+                            username: username.clone(),
+                            name: name.clone(),
+                            at: stamp.clone(),
+                        },
+                    ));
+                }
+            }
+            let view = BlockView {
+                avatar: self.face_of(&state, &username),
+                username,
+                name,
+                spaces: spaces.clone(),
+                at: stamp,
+            };
+            (view, spaces)
+        };
+        let mut told = Vec::new();
+        for space in spaces {
+            told.push(Event::BoardChanged {
+                space: space.clone(),
+            });
+            told.push(Event::WaitingChanged { space });
+        }
+        self.tell(told);
+        Ok(view)
+    }
+
+    pub fn blocked(&self) -> Result<Vec<BlockView>, CoreError> {
+        let state = self.state();
+        let mut kept = crate::blocks::Kept::new();
+        for (space, blocked) in &state.blocks {
+            kept.entry(space.clone()).or_default().push(blocked.clone());
+        }
+        Ok(crate::blocks::gather(&kept)
+            .into_iter()
+            .map(|a| BlockView {
+                avatar: self.face_of(&state, &a.username),
+                username: a.username,
+                name: a.name,
+                spaces: a.spaces,
+                at: a.at,
+            })
+            .collect())
+    }
+
+    pub fn delete_profile(&self) -> DeletedProfile {
+        DeletedProfile {
+            email: String::new(),
+            left: Vec::new(),
+            kept: Vec::new(),
+            sample: true,
+        }
     }
 }
 

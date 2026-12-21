@@ -355,6 +355,8 @@ QtObject {
         profile = null
         sorts = { spaces: "manual", projects: "manual" }
         archivedBySpace = {}
+        blockedList = []
+        reportsBySpace = {}
         whenBySpace = {}
         frontBySpace = {}
         openKey = ""
@@ -1321,7 +1323,7 @@ QtObject {
             key: "c" + c.id, type: "comment", id: c.id, parent: c.parent === null || c.parent === undefined ? 0 : c.parent, depth: depth,
             who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent,
             at: c.created_at || "", body: c.body || "", blocks: JSON.stringify(Md.blocks(c.body || "")), internal: !!c.internal,
-            reactions: JSON.stringify(c.reactions || []), said: ""
+            reactions: JSON.stringify(c.reactions || []), said: "", blocked: !!c.blocked
         }
     }
 
@@ -1330,7 +1332,7 @@ QtObject {
         return {
             key: "e" + i + "-" + e.at, type: "event", id: 0, parent: 0, depth: 0,
             who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent,
-            at: e.at || "", body: "", blocks: "[]", internal: false, reactions: "[]", said: e.said || ""
+            at: e.at || "", body: "", blocks: "[]", internal: false, reactions: "[]", said: e.said || "", blocked: false
         }
     }
 
@@ -1744,6 +1746,99 @@ QtObject {
 
     function deleteCode(slug, id) {
         call("deleteCode", { space: slug, id: id }, () => loadCodes(slug), err => fail(err))
+    }
+
+    property var blockedList: []
+    property var reportsBySpace: ({})
+
+    function myUsername(slug) {
+        const m = meBySpace[slug || space]
+        return m && m.username ? m.username : me.username
+    }
+
+    function offlineIn(slug) {
+        return syncName(syncBySpace[slug || space]) === "offline"
+    }
+
+    function isBlocked(username) {
+        return !!username && blockedList.some(b => b.username === username)
+    }
+
+    function keepBlocked(list) {
+        blockedList = (list || []).map(b => Object.assign({}, b, { avatar: fileUrl(b.avatar), spaces: b.spaces || [] }))
+    }
+
+    function loadBlocked() {
+        call("blocked", {}, list => keepBlocked(list), () => {})
+    }
+
+    function block(username, done, refused) {
+        call("block", { username: username }, b => {
+            keepBlocked(blockedList.filter(x => x.username !== b.username).concat([b]))
+            if (done)
+                done(b)
+        }, err => refused ? refused(err.message) : fail(err))
+    }
+
+    function unblock(username, done, refused) {
+        call("unblock", { username: username }, b => {
+            keepBlocked(blockedList.filter(x => x.username !== username))
+            if (done)
+                done(b)
+        }, err => refused ? refused(err.message) : fail(err))
+    }
+
+    function reportsIn(slug) {
+        return (reportsBySpace[slug] || []).filter(r => r.state === "open")
+    }
+
+    function loadReports(slug) {
+        if (!isOwner(slug))
+            return
+        call("reports", { space: slug, all: false }, list => {
+            const by = Object.assign({}, reportsBySpace)
+            by[slug] = list || []
+            reportsBySpace = by
+        }, () => {})
+    }
+
+    function report(slug, key, comment, reason, note, done, refused) {
+        call("report", { space: slug, key: key, report: { comment: comment > 0 ? comment : null, reason: reason, note: note && note.length ? note : null } }, r => {
+            if (r && r.said)
+                told(r.said)
+            loadReports(slug)
+            if (done)
+                done(r)
+        }, err => refused ? refused(err.message) : fail(err))
+    }
+
+    function dismissReport(slug, id) {
+        call("dismissReport", { space: slug, id: id }, () => loadReports(slug), err => fail(err))
+    }
+
+    function deleteComment(slug, key, comment, done, refused) {
+        call("deleteComment", { space: slug, key: key, comment: comment }, r => {
+            loadReports(slug)
+            if (openKey === key && openSpace === slug)
+                Qt.callLater(loadCard)
+            if (done)
+                done(r)
+        }, err => refused ? refused(err.message) : fail(err))
+    }
+
+    function deleteProfile(done, refused) {
+        call("deleteProfile", {}, r => {
+            if (done)
+                done(r)
+            if (r && r.sample) {
+                leaveDemo("")
+                return
+            }
+            signedIn = ""
+            blockedList = []
+            reportsBySpace = {}
+            reread(() => demoLeft(""))
+        }, err => refused ? refused(err.message) : fail(err))
     }
 
     function spaceName(slug) {

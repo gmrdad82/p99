@@ -2,6 +2,37 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.3
+
+- Settings › Account › Delete my profile… deletes the shared profile from the app: a sheet says what goes (name, username, picture, preferences, the list of spaces, sign-ins, this device's notifications) and what stays (cards, comments, reactions and files in each space, under its Owners), asks for the username typed back, then signs the device out to the first screen. Without an e-mail sign-in it says there is no shared profile to delete; in the sample data it deletes nothing.
+- Report… on a card (Card actions, for Viewers too) and on a comment (its … menu): Spam, Abuse or harassment or Something else, with an optional note. The space's Owners get it by mail and push when the space has them, and see it in Settings › Spaces › the space › Reports with who sent it, where they dismiss it, delete the comment or open the card. An Owner can now delete a comment (Delete comment…).
+- Block <name>… from a comment's or a card's person and from the people lists: their cards leave your board, their comments fold to one line with Show, and their mentions and replies stop notifying you. Settings › Account › Blocked people lists them with Unblock. Blocks are kept in each space, so every device of yours has them, and the blocked person is not told.
+- `p99 report`, `p99 reports` (with `dismiss`), `p99 delete <KEY> --comment <id>`, `p99 block`, `p99 unblock` and `p99 blocked`, each with `--json`.
+
+## macOS 1.3
+
+- Settings › Account › Delete my profile… deletes the shared profile from the app: a sheet says what goes (name, username, picture, preferences, the list of spaces, sign-ins, this device's notifications) and what stays (cards, comments, reactions and files in each space, under its Owners), asks for the username typed back, then signs the device out to the first screen. Without an e-mail sign-in it says there is no shared profile to delete; in the sample data it deletes nothing.
+- Report… on a card (Card actions, for Viewers too) and on a comment (its … menu): Spam, Abuse or harassment or Something else, with an optional note. The space's Owners get it by mail and push when the space has them, and see it in Settings › Spaces › the space › Reports with who sent it, where they dismiss it, delete the comment or open the card. An Owner can now delete a comment (Delete comment…).
+- Block <name>… from a comment's or a card's person and from the people lists: their cards leave your board, their comments fold to one line with Show, and their mentions and replies stop notifying you. Settings › Account › Blocked people lists them with Unblock. Blocks are kept in each space, so every device of yours has them, and the blocked person is not told.
+- `p99 report`, `p99 reports` (with `dismiss`), `p99 delete <KEY> --comment <id>`, `p99 block`, `p99 unblock` and `p99 blocked`, each with `--json`.
+
+## Web 1.4
+
+- The Worker keeps flags on cards and comments (`POST /v1/cards/<KEY>/report`, Owners' `GET /v1/reports` and dismiss), an Owner's Delete comment (`DELETE /v1/cards/<KEY>/comments/<id>`) and each person's blocks (`/v1/blocks`), in migration 0051. A flag tells the space's Owners by mail and push; a block stops the blocked person's pushes, mail lines and waiting-list mentions reaching the blocker. Flags are limited to 20 a day per person.
+- The web board has the same Report…, Block, Blocked people, Reports and Delete comment as the apps, and its Delete my profile says what goes and what stays and asks for the username typed back.
+
+## Android 1.4
+
+- Settings › Account › Delete my profile… deletes the shared profile from the app: a sheet says what goes (name, username, picture, preferences, the list of spaces, sign-ins, this device's notifications) and what stays (cards, comments, reactions and files in each space, under its Owners), asks for the username typed back, then signs the device out to the first screen. Without an e-mail sign-in it says there is no shared profile to delete; in the sample data it deletes nothing.
+- Report… on a card (Card actions, for Viewers too) and on a comment (its … menu): Spam, Abuse or harassment or Something else, with an optional note. The space's Owners get it by mail and push when the space has them, and see it in Settings › Spaces › the space › Reports with who sent it, where they dismiss it, delete the comment or open the card. An Owner can now delete a comment (Delete comment…).
+- Block <name>… from a comment's or a card's person and from the people lists: their cards leave your board, their comments fold to one line with Show, and their mentions and replies stop notifying you. Settings › Account › Blocked people lists them with Unblock. Blocks are kept in each space, so every device of yours has them, and the blocked person is not told.
+
+## iOS 1.3
+
+- Settings › Account › Delete my profile… deletes the shared profile from the app: a sheet says what goes (name, username, picture, preferences, the list of spaces, sign-ins, this device's notifications) and what stays (cards, comments, reactions and files in each space, under its Owners), asks for the username typed back, then signs the device out to the first screen. Without an e-mail sign-in it says there is no shared profile to delete; in the sample data it deletes nothing.
+- Report… on a card (Card actions, for Viewers too) and on a comment (its … menu): Spam, Abuse or harassment or Something else, with an optional note. The space's Owners get it by mail and push when the space has them, and see it in Settings › Spaces › the space › Reports with who sent it, where they dismiss it, delete the comment or open the card. An Owner can now delete a comment (Delete comment…).
+- Block <name>… from a comment's or a card's person and from the people lists: their cards leave your board, their comments fold to one line with Show, and their mentions and replies stop notifying you. Settings › Account › Blocked people lists them with Unblock. Blocks are kept in each space, so every device of yours has them, and the blocked person is not told.
+
 ## Linux 1.2
 
 - On a wide window the side panel folds to its icon strip and opens again, from a button beside the space switcher, a button at the top of the strip, or `[`; the board slides into the room it leaves. The strip keeps every entry of the panel, All spaces included, shows the Waiting on you count and names each item on hover. The app remembers the fold on this machine (`p99 settings rail open|folded`) and never syncs it.

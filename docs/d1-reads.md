@@ -91,3 +91,17 @@ Seen on any waiting card is one row per person and card in `seen`, cleared by tr
 | Waiting list, cold, 5 pins | 2,443 |
 | Seen a Validating card | 67 |
 
+
+## Flags and blocks
+
+A flag is one row in `reports`, found through `reports_state` (`state`, `id`) for the Owners' list and `reports_item` (`item_id`, `comment_id`) for a repeat; a block is one row per person and blocked person in `blocks`, read by the blocker's e-mail through its primary key, and by the actor's e-mail through `blocks_blocked` when a write tells people (push and mail skip whoever blocked the actor) or puts a mention or reply on someone's waiting list. The waiting list itself reads nothing new. Measured on the same seed, with 100 open flags:
+
+| Request | Rows read |
+| --- | ---: |
+| Flag a card or a comment (`POST /cards/{key}/report`), with its mail and push planning | 87 to 98 |
+| The Owner's list of 100 open flags (`GET /reports`) | 364 |
+| Dismiss a flag | 18 to 21 |
+| Block, unblock, the list of my blocks | 11, 7, 8 |
+| Delete a comment, with its files and flags | 102 to 109 |
+
+The Owner's list reads each open flag with its card and comment, about 3.5 rows a flag, and stops at 200 open ones; it is read when an Owner opens it, not on a sync.

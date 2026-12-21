@@ -333,3 +333,22 @@ test("with only an Android device and no Firebase key nothing is read or sent", 
   assert.equal(calls, 0);
   assert.deepEqual(await planPushes(context(DB, GRACE, SECRETS), [{ type: "label", key: "BUG-1", to: "Done" }]), []);
 });
+
+test("a flag tells only the Owners' devices, and no one hears from a person they blocked", async () => {
+  const { db, DB } = world();
+  db.prepare("UPDATE codes SET role = 'owner' WHERE email = ?").run(ADA.email);
+  await register(DB, ADA, 1);
+  await register(DB, GRACE, 2);
+  await register(DB, ALAN, 3);
+  const flagged = await planPushes(context(DB, ALAN), [{ type: "report", key: "BUG-1", comment: 10, reason: "spam" }, { type: "report", key: "BUG-2", comment: null, reason: "abuse" }]);
+  assert.deepEqual(said(flagged), [
+    ["1", "Alan flagged a card", "BUG-2 · Card 2 title", "p99://card/acme/BUG-2"],
+    ["1", "Alan flagged a comment", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
+  ]);
+  const managed = await planPushes({ ...context(DB, ALAN), env: { DB, HANDLE: "acme", MANAGERS: GRACE.email, ...SECRETS } }, [{ type: "report", key: "BUG-1", comment: null, reason: "other" }]);
+  assert.deepEqual(said(managed).map((m) => m[0]), ["1", "2"], "the deploy's managers are Owners too");
+  db.prepare("INSERT INTO blocks (email, blocked, at) VALUES (?, ?, ?)").run(ADA.email, ALAN.email, AT);
+  assert.deepEqual(await planPushes(context(DB, ALAN), [{ type: "report", key: "BUG-1", comment: 10, reason: "spam" }]), []);
+  const comment = await planPushes(context(DB, ALAN), [{ type: "comment", key: "BUG-1", internal: false, comment: 11, mentions: ["ada", "grace"], reply_to: null }]);
+  assert.deepEqual(said(comment), [["2", "Alan mentioned you", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"]], "Ada blocked Alan; Grace did not");
+});
