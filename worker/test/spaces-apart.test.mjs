@@ -187,6 +187,7 @@ test("every way into the Worker is one this file accounts for", () => {
     "/_p99/v1/",
     "/_p99/media/",
     "/_p99/view/",
+    "/_p99/push/",
     "/_p99/mail",
   ]);
 });

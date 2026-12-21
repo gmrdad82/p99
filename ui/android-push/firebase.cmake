@@ -71,6 +71,9 @@ set(P99_PUSH_COMPONENTS "        <service
                 <action android:name=\"com.google.firebase.MESSAGING_EVENT\" />
             </intent-filter>
         </service>
+        <receiver
+            android:name=\"com.pitomd.p99.P99Read\"
+            android:exported=\"false\" />
         <activity
             android:name=\"com.pitomd.p99.P99Open\"
             android:exported=\"false\"

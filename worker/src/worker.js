@@ -23,6 +23,7 @@ import {
 import { flushHooks, hookRoutes, noteHook, noteLanded } from "./hooks.js";
 import { DEVICE_ROUTES } from "./devices.js";
 import { deliver, planPushes } from "./notify.js";
+import { pushLinkRoute } from "./push-links.js";
 import { EVERYWHERE, manages, within, projectFilterSql, grantFromBody, grantJson, grantOf, parked, projectNamed, projectNames, reachOf, reachesItem, storedGrant, unionReach, viewSql } from "./grants.js";
 import { CODE_GONE, LAST_OWNER, NOT_YOURS, PEOPLE_ROUTES, PROJECT_ROUTES, SIGNED_SPACE_ROUTES, SPACE_ROUTES, spaceOf } from "./spaces.js";
 import { AVATAR_READS, AVATAR_ROUTES, withAvatars } from "./avatars.js";
@@ -2869,6 +2870,7 @@ async function handle(request, env, ctx) {
   if (path.startsWith("/_p99/v1/")) return signedRequest(request, env, ctx, url, path.slice("/_p99/v1".length));
   if (path.startsWith("/_p99/media/")) return serveSigned(request, env, path, SIGNED_MEDIA);
   if (path.startsWith("/_p99/view/")) return serveSigned(request, env, path, SIGNED_VIEW);
+  if (path.startsWith("/_p99/push/")) return (await pushLinkRoute(request, env, ctx, path)) ?? fail(404, "no such route");
   if (isApp(env, url, request)) return appRequest(request, env, ctx, url);
   const hop = rootHop(env, url, request);
   if (hop) return new Response(null, { status: 302, headers: { location: hop, "cache-control": "no-store" } });

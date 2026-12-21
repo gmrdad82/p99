@@ -80,6 +80,8 @@ FocusScope {
         function onStateChanged() {
             if (Qt.application.state === Qt.ApplicationActive && Backend.ready)
                 Backend.loadInstallState()
+            if (Qt.application.state === Qt.ApplicationActive)
+                win.tellBadge()
         }
     }
     Timer {
@@ -194,11 +196,32 @@ FocusScope {
             p99Push.ask()
     }
 
+    function tellBadge() {
+        if (typeof p99Push === "undefined" || !p99Push || !Backend.ready)
+            return
+        const counts = {}
+        for (let i = 0; i < Backend.waiting.count; ++i) {
+            const sp = Backend.waiting.get(i).space
+            counts[sp] = (counts[sp] || 0) + 1
+        }
+        p99Push.badge(JSON.stringify(counts))
+    }
+
     Connections {
         target: typeof p99Push !== "undefined" ? p99Push : null
         ignoreUnknownSignals: true
         function onTokenArrived(token, environment, name) { Backend.pushToken(token, environment, name) }
-        function onOpened(link) { Backend.follow(link) }
+        function onOpened(link) {
+            const m = /^p99:\/\/card\/([^/]+)\/([^/?#]+)/.exec(link)
+            if (m)
+                p99Push.seen(m[1], m[2])
+            Backend.follow(link)
+        }
+    }
+
+    Connections {
+        target: Backend.waiting
+        function onCountChanged() { win.tellBadge() }
     }
 
     Connections {

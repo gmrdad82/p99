@@ -8,12 +8,17 @@ import java.util.Map;
 public final class P99Messaging extends FirebaseMessagingService {
     @Override
     public void onNewToken(String token) {
+        P99Push.keepToken(this, token);
         P99Push.heard(token);
     }
 
     @Override
     public void onMessageReceived(RemoteMessage message) {
         final Map<String, String> data = message.getData();
+        if ("read".equals(data.get("type"))) {
+            P99Push.clear(this, data);
+            return;
+        }
         if (data.containsKey("title")) {
             P99Push.show(this, data);
             return;

@@ -59,7 +59,7 @@ if(IOS)
     endif()
     set_target_properties(p99app PROPERTIES
         XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS ${CMAKE_CURRENT_BINARY_DIR}/p99-ios.entitlements)
-    target_link_libraries(p99app PRIVATE "-framework UserNotifications" "-framework UIKit")
+    target_link_libraries(p99app PRIVATE "-framework UserNotifications" "-framework UIKit" "-framework Intents")
 endif()
 
 if(ANDROID)
@@ -116,7 +116,10 @@ if(IOS)
         COMMAND plutil -replace CFBundleVersion -string ${P99_IOS_BUILD} "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         COMMAND plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         COMMAND plutil -replace NSPhotoLibraryUsageDescription -string "P99 opens the pictures you choose, to attach them to a card or to use one as your profile picture." "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
+        COMMAND plutil -replace UIBackgroundModes -json "[\"remote-notification\"]" "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
+        COMMAND plutil -replace NSUserActivityTypes -json "[\"INSendMessageIntent\"]" "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         VERBATIM)
+    include(${PROJECT_SOURCE_DIR}/ios-notifications/notifications.cmake)
 endif()
 
 if(IOS)

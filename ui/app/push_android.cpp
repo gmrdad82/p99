@@ -73,3 +73,20 @@ void Push::ask()
     const QJniObject context = QNativeInterface::QAndroidApplication::context();
     QJniObject::callStaticMethod<void>("com/pitomd/p99/P99Push", "ask", "(Landroid/content/Context;)V", context.object());
 }
+
+void Push::badge(const QString& counts)
+{
+    if (!theMethods)
+        return;
+    const QJniObject context = QNativeInterface::QAndroidApplication::context();
+    QJniObject::callStaticMethod<void>("com/pitomd/p99/P99Push", "badges", "(Landroid/content/Context;Ljava/lang/String;)V", context.object(), QJniObject::fromString(counts).object<jstring>());
+}
+
+void Push::seen(const QString& space, const QString& key)
+{
+    if (!theMethods)
+        return;
+    const QJniObject context = QNativeInterface::QAndroidApplication::context();
+    QJniObject::callStaticMethod<void>("com/pitomd/p99/P99Push", "seen", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)V", context.object(),
+        QJniObject::fromString(space).object<jstring>(), QJniObject::fromString(key).object<jstring>());
+}

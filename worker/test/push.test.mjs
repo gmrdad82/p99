@@ -188,7 +188,8 @@ test("APNs gets a signed, silent, collapsed alert, and a dead token is removed",
     assert.equal(init.headers["apns-push-type"], "alert");
     assert.equal(init.headers["apns-collapse-id"], "acme/BUG-1");
     const body = JSON.parse(init.body);
-    assert.deepEqual(Object.keys(body.aps).sort(), ["alert", "category", "interruption-level", "thread-id"]);
+    assert.deepEqual(Object.keys(body.aps).sort(), ["alert", "badge", "category", "interruption-level", "mutable-content", "thread-id"]);
+    assert.equal(init.headers["apns-priority"], "10");
     assert.equal(body.link, "p99://card/acme/BUG-1");
     const [head, claims, signature] = init.headers.authorization.replace(/^bearer /, "").split(".");
     assert.deepEqual(JSON.parse(Buffer.from(head, "base64url")), { alg: "ES256", kid: "KEYID12345" });
@@ -289,6 +290,8 @@ test("FCM signs an RS256 grant for the messaging scope, keeps the access token u
         link: "p99://card/acme/BUG-1",
         space: "acme",
         key: "BUG-1",
+        badge: "0",
+        person: "grace",
       },
       android: { priority: "HIGH", ttl: "86400s" },
     },
@@ -480,21 +483,56 @@ const sample = (overrides = {}) => ({
   ...overrides,
 });
 
+const PICTURED = {
+  person: "grace",
+  picture: `https://acme.example.com/_p99/push/face/2/0123456789abcdef/1766307600/${"A".repeat(43)}`,
+  pictureVersion: "0123456789abcdef",
+  read: `7.1766307600.${"B".repeat(43)}`,
+  readUrl: "https://acme.example.com/_p99/push/read",
+};
+
 test("the APNs payload has a title, a subtitle, a body, a thread per card, a category and an interruption level", () => {
   assert.deepEqual(payloadOf(sample()), {
     aps: {
       alert: { title: "BUG-7 · Checkout button does nothing", subtitle: "Acme Studio · Checkout", body: "Grace mentioned you: Can you check the totals?" },
+      badge: 0,
       "thread-id": "acme/BUG-7",
       category: "p99.mention",
       "interruption-level": "time-sensitive",
+      "mutable-content": 1,
     },
     link: "p99://card/acme/BUG-7",
     space: "acme",
     key: "BUG-7",
     kind: "mention",
+    who: "Grace",
+    initials: "GH",
+    face: "#ef4539",
   });
   const moved = payloadOf(sample(pushContent({ ...base, what: "move", from: "New", to: "Planned" })));
-  assert.deepEqual([moved.aps.category, moved.aps["interruption-level"], moved.aps.sound, moved.aps.badge], ["p99.update", "active", undefined, undefined]);
+  assert.deepEqual([moved.aps.category, moved.aps["interruption-level"], moved.aps.sound, moved.aps.badge], ["p99.update", "active", undefined, 0]);
+  assert.deepEqual(payloadOf(sample({ badge: 4, ...PICTURED })), {
+    aps: {
+      alert: { title: "BUG-7 · Checkout button does nothing", subtitle: "Acme Studio · Checkout", body: "Grace mentioned you: Can you check the totals?" },
+      badge: 4,
+      "thread-id": "acme/BUG-7",
+      category: "p99.mention",
+      "interruption-level": "time-sensitive",
+      "mutable-content": 1,
+    },
+    link: "p99://card/acme/BUG-7",
+    space: "acme",
+    key: "BUG-7",
+    kind: "mention",
+    who: "Grace",
+    initials: "GH",
+    face: "#ef4539",
+    person: "grace",
+    picture: PICTURED.picture,
+    picture_v: "0123456789abcdef",
+    read: PICTURED.read,
+    read_url: "https://acme.example.com/_p99/push/read",
+  });
 });
 
 test("the FCM payload is a high-priority data message the app turns into its banner", () => {
@@ -516,10 +554,21 @@ test("the FCM payload is a high-priority data message the app turns into its ban
         link: "p99://card/acme/BUG-7",
         space: "acme",
         key: "BUG-7",
+        badge: "0",
       },
       android: { priority: "HIGH", ttl: "86400s" },
     },
   });
+  assert.deepEqual(fcmPayloadOf(sample({ badge: 4, ...PICTURED })).message.data, {
+    ...fcmPayloadOf(sample()).message.data,
+    badge: "4",
+    person: "grace",
+    picture: PICTURED.picture,
+    picture_v: "0123456789abcdef",
+    read: PICTURED.read,
+    read_url: "https://acme.example.com/_p99/push/read",
+  });
+  for (const value of Object.values(fcmPayloadOf(sample({ badge: 4, ...PICTURED })).message.data)) assert.equal(typeof value, "string");
   for (const value of Object.values(fcmPayloadOf(sample()).message.data)) assert.equal(typeof value, "string");
 });
 
@@ -530,6 +579,12 @@ test("the longest push stays well inside the 4 KB that FCM and APNs allow", () =
     who: wide.slice(0, 64),
     spaceName: Array.from(wide).slice(0, 64).join(""),
     device: { id: 2, platform: "android", token: fcmToken(9).padEnd(1024, "x") },
+    badge: 99999,
+    person: "a".repeat(64),
+    picture: `https://${"h".repeat(63)}.${"d".repeat(63)}.example.com/_p99/push/face/999999999999999/0123456789abcdef/1766307600/${"A".repeat(43)}`,
+    pictureVersion: "0123456789abcdef",
+    read: `999999999999999.1766307600.${"B".repeat(43)}`,
+    readUrl: `https://${"h".repeat(63)}.${"d".repeat(63)}.example.com/_p99/push/read`,
   });
   const apns = new TextEncoder().encode(JSON.stringify(payloadOf(worst))).length;
   const fcmData = new TextEncoder().encode(JSON.stringify(fcmPayloadOf(worst).message.data)).length;
@@ -544,7 +599,13 @@ test("the apps know every channel and category the Worker sends", async () => {
     assert.ok(java.includes(`"${id}"`), `P99Push.java lacks the channel ${id}`);
     assert.ok(java.includes(`"${name}"`), `P99Push.java lacks the channel name ${name}`);
   }
-  for (const field of ["title", "subtitle", "body", "channel", "tag", "group", "space_name", "initials", "face", "link"]) assert.ok(java.includes(`"${field}"`), `P99Push.java does not read ${field}`);
+  for (const field of ["title", "subtitle", "body", "channel", "tag", "group", "space_name", "initials", "face", "link", "badge", "person", "picture", "picture_v", "read", "read_url"]) assert.ok(java.includes(`"${field}"`), `P99Push.java does not read ${field}`);
   const ios = await readFile(join(root, "..", "ui", "app", "push_ios.mm"), "utf8");
   for (const kind of PUSH_KINDS) assert.ok(ios.includes(`@"p99.${kind}"`), `push_ios.mm lacks the category p99.${kind}`);
+  for (const field of ["read", "read_url", "key", "type", "tag"]) assert.ok(ios.includes(`@"${field}"`), `push_ios.mm does not read ${field}`);
+  assert.ok(ios.includes(`@"p99.read"`) && ios.includes(`@"Mark as read"`), "push_ios.mm has no Mark as read action");
+  const messaging = await readFile(join(root, "..", "ui", "android-push", "firebase", "src", "com", "pitomd", "p99", "P99Messaging.java"), "utf8");
+  assert.ok(messaging.includes(`"read".equals(data.get("type"))`), "the Android messaging service does not clear a card read elsewhere");
+  const service = await readFile(join(root, "..", "ui", "ios-notifications", "NotificationService.m"), "utf8");
+  for (const field of ["picture", "picture_v", "person", "who", "initials", "face"]) assert.ok(service.includes(`@"${field}"`), `the iOS notification service does not read ${field}`);
 });

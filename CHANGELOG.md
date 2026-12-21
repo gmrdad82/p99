@@ -31,6 +31,20 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 ## Web 1.7
 
 - `POST /_p99/v1/codes/{id}/resend` mails an invite again for an Owner's key, as the web board's Resend; an agent key answers 403. `GET /_p99/v1/codes` marks a pending invite with a kept link `"resend": true`.
+- Every push carries the actor's picture as a signed link good for that one picture and a day (`/_p99/push/face/…`, checked by its signature alone, no D1 read), a Mark as read token good for that one card and person and a day (`POST /_p99/push/read`, checked against the device that sends it), and the person's waiting count as the badge, counted as `p99 cards --waiting` counts it. Reading a card from a banner tells the person's other devices to drop it. No key, session or e-mail address is ever in a push.
+
+## Android 1.7
+
+- Banners show the person's real profile picture, in a circle, kept on the phone until they change it; their initials only when they have none or it does not come. Mentions, replies and comments show as a conversation with the person and what they said.
+- Mark as read on every banner: the card leaves your waiting list without opening P99, and its banner goes on your other devices too.
+- The launcher shows how many cards wait for you, across your spaces; it follows what you read in the app and clears with the banners when nothing waits.
+
+## iOS 1.6
+
+- Banners show the person's real profile picture in place of the app icon, as messaging apps do (their initials on their colour when they have none), through a notification service extension; where iOS does not allow that, the picture is the banner's thumbnail.
+- Mark as read on every banner, without opening P99; a card read on another device leaves this one too.
+- The app icon shows how many cards wait for you, and follows what you read in the app.
+- Mentions, replies and assignments are time-sensitive: the app now carries the Time Sensitive Notifications entitlement.
 
 ## Linux 1.5
 
@@ -43,6 +57,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - Space chips are rounded squares and project chips are discs, everywhere: the side panel, the icon strip, the space sheet, the phone header, the All spaces fan and headings, cards, Settings and the new card's space dots. People's pictures stay round.
 - In the side panel a space's heading is marked with a plain square in its colour, the size of its projects' dots and lined up with them; in the folded icon strip a space's chip is as big as its projects' chips, square and in the space's colour.
 - A chip's two letters sit exactly in its middle at every size and screen scale, across and down, so `OS`, `pf` and `Ki` all line up; before, a project's letters in the icon strip sat high and off to one side.
+
 
 ## Web 1.6
 

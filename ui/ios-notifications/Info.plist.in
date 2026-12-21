@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleDisplayName</key><string>P99 Notifications</string>
+  <key>CFBundleExecutable</key><string>p99-notifications</string>
+  <key>CFBundleIdentifier</key><string>@P99_NOTICE_ID@</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>P99 Notifications</string>
+  <key>CFBundlePackageType</key><string>XPC!</string>
+  <key>CFBundleShortVersionString</key><string>@P99_APP_VERSION@</string>
+  <key>CFBundleVersion</key><string>@P99_IOS_BUILD@</string>
+  <key>NSUserActivityTypes</key><array><string>INSendMessageIntent</string></array>
+  <key>NSExtension</key>
+  <dict>
+    <key>NSExtensionPointIdentifier</key><string>com.apple.usernotifications.service</string>
+    <key>NSExtensionPrincipalClass</key><string>P99NotificationService</string>
+  </dict>
+</dict>
+</plist>

@@ -78,6 +78,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("notify.js", ES),
     worker!("apns.js", ES),
     worker!("fcm.js", ES),
+    worker!("push-links.js", ES),
     worker!("due.js", ES),
     worker!("codes-delete.js", ES),
     worker!("roles.js", ES),

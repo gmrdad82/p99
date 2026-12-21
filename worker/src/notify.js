@@ -5,10 +5,11 @@ import { mentionNames } from "./tallies.js";
 import { actorName } from "./hooks.js";
 import { spaceNamed } from "./text.js";
 import { dayIn, zoneOf } from "./due.js";
+import { waitingCountStatement } from "./cards-read.js";
+import { collapseOf, faceLink, faceVersion, readLink, readToken, sendAll } from "./push-links.js";
 
 const RANK = ["report", "mention", "reply", "assigned", "reaction", "card"];
 const CARD_ORDER = ["mark", "move", "reassigned", "due", "comment", "edit", "attach"];
-const COLLAPSE_BYTES = 64;
 const EDITED = ["title", "body", "kind"];
 const TITLE_CHARS = 80;
 const PLACE_CHARS = 40;
@@ -308,11 +309,6 @@ function tells(noted, items, nearby, emailOf, owners) {
   return { told: [...told.values()], notes };
 }
 
-function collapseOf(handle, key) {
-  const id = `${handle}/${key}`;
-  return new TextEncoder().encode(id).length <= COLLAPSE_BYTES ? id : key;
-}
-
 function gistFor(ev, row, notes, texts) {
   if (ev.body) return row.body ?? "";
   if (ev.what === "mark" || ev.what === "move") return texts.get(notes.get(row.id)) ?? "";
@@ -342,7 +338,7 @@ export async function planPushes(c, events) {
           OR EXISTS (SELECT 1 FROM events ev WHERE ev.item_id = ids.value AND ev.kind = 'label' AND lower(ev.actor_email) = h.email)`,
     ).bind(ids),
     DB.prepare("SELECT email FROM blocks WHERE blocked = ?1").bind(me),
-    DB.prepare("SELECT username, name FROM people WHERE email = ?1").bind(me),
+    DB.prepare("SELECT username, name, avatar FROM people WHERE email = ?1").bind(me),
     DB.prepare("SELECT id, body FROM comments WHERE internal = 0 AND id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(quoted)),
     ...(reported ? [DB.prepare("SELECT DISTINCT lower(email) AS email FROM codes WHERE revoked_at IS NULL AND role = 'owner'")] : []),
   ]);
@@ -375,6 +371,17 @@ export async function planPushes(c, events) {
   const face = faceOf({ username: actor?.username ?? null, name: (actor?.name || c.actor.name || "").replace(/@.*$/, "") });
   const space = spaceNamed(c.env.SPACE_NAME) || handle;
   const today = dayIn(zoneOf(c.env), c.now ?? Date.now());
+  const nowMs = Number.isFinite(Date.parse(c.now)) ? Date.parse(c.now) : Date.now();
+  const origin = c.url?.origin ?? null;
+  const picture = await faceLink(c.env, origin, actor?.avatar, nowMs);
+  const readUrl = readLink(origin);
+  const listening = [...new Set(results.filter((d) => TRANSPORTS.get(d.platform)?.ready(c.env)).map((d) => d.email))];
+  const badges = new Map();
+  if (listening.length > 0) {
+    const counted = await DB.batch(listening.map((email) => waitingCountStatement({ env: c.env, actor: { email }, browser: false, now: c.now, today })));
+    listening.forEach((email, n) => badges.set(email, Number(counted[n].results[0]?.n ?? 0)));
+  }
+  const tokens = new Map();
   const messages = [];
   for (const device of results) {
     const transport = TRANSPORTS.get(device.platform);
@@ -395,16 +402,23 @@ export async function planPushes(c, events) {
       space: handle,
       spaceName: space,
       key,
+      person: actor?.username ?? null,
+      picture,
+      pictureVersion: picture ? faceVersion(actor?.avatar) : null,
+      badge: badges.get(device.email) ?? 0,
+      read: readUrl ? await tokenFor(device.email, row.id) : null,
+      readUrl,
     });
   }
   return messages;
+
+  async function tokenFor(email, id) {
+    const mark = `${email} ${id}`;
+    if (!tokens.has(mark)) tokens.set(mark, await readToken(c.env, email, id, nowMs));
+    return tokens.get(mark);
+  }
 }
 
-export async function deliver(env, messages, nowMs) {
-  const byPlatform = new Map();
-  for (const m of messages) byPlatform.set(m.device.platform, [...(byPlatform.get(m.device.platform) ?? []), m]);
-  const outcomes = (await Promise.all([...byPlatform].map(([platform, list]) => TRANSPORTS.get(platform).send(env, list, nowMs)))).flat();
-  const gone = outcomes.filter((o) => o.gone).map((o) => o.id);
-  if (gone.length > 0) await env.DB.prepare("DELETE FROM devices WHERE id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(gone)).run();
-  return outcomes;
+export function deliver(env, messages, nowMs) {
+  return sendAll(env, messages, nowMs);
 }

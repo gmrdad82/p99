@@ -78,8 +78,34 @@ export function forgetAccessToken() {
   held = null;
 }
 
+function strings(fields) {
+  return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null && v !== undefined && v !== "").map(([k, v]) => [k, String(v)]));
+}
+
+const MOST_BYTES = 4000;
+
+function fitted(p, size) {
+  let b = p.message.data.body;
+  while (size(p) > MOST_BYTES && b.length > 1) {
+    const over = size(p) - MOST_BYTES;
+    const chars = Array.from(b);
+    b = `${chars.slice(0, Math.max(1, chars.length - Math.ceil(over / 4) - 1)).join("").trimEnd()}…`;
+    p.message.data.body = b;
+  }
+  return p;
+}
+
 export function payloadOf(message) {
-  return {
+  if (message.quiet) {
+    return {
+      message: {
+        token: message.device.token,
+        data: strings({ type: message.kind, tag: message.collapse, badge: message.badge, space: message.space, key: message.key }),
+        android: { priority: "NORMAL", ttl: `${DAY_S}s` },
+      },
+    };
+  }
+  return fitted({
     message: {
       token: message.device.token,
       data: {
@@ -97,10 +123,18 @@ export function payloadOf(message) {
         link: message.link,
         space: message.space,
         key: message.key,
+        badge: String(message.badge ?? 0),
+        ...strings({
+          person: message.person,
+          picture: message.picture,
+          picture_v: message.pictureVersion,
+          read: message.read,
+          read_url: message.readUrl,
+        }),
       },
       android: { priority: "HIGH", ttl: `${DAY_S}s` },
     },
-  };
+  }, (p) => new TextEncoder().encode(JSON.stringify(p.message.data)).length);
 }
 
 function goneOf(status, answer) {

@@ -53,19 +53,49 @@ export function forgetProviderToken() {
   held = null;
 }
 
+function present(fields) {
+  return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null && v !== undefined && v !== ""));
+}
+
+const MOST_BYTES = 4000;
+
+function fitted(p, size) {
+  let b = p.aps.alert.body;
+  while (size(p) > MOST_BYTES && b.length > 1) {
+    const over = size(p) - MOST_BYTES;
+    const chars = Array.from(b);
+    b = `${chars.slice(0, Math.max(1, chars.length - Math.ceil(over / 4) - 1)).join("").trimEnd()}…`;
+    p.aps.alert.body = b;
+  }
+  return p;
+}
+
 export function payloadOf(message) {
-  return {
+  if (message.quiet) return { aps: { badge: message.badge, "content-available": 1 }, type: message.kind, tag: message.collapse, space: message.space, key: message.key };
+  return fitted({
     aps: {
       alert: { title: message.title, subtitle: message.subtitle, body: message.body },
+      badge: message.badge ?? 0,
       "thread-id": message.collapse,
       category: `${CATEGORY}${message.kind}`,
       "interruption-level": message.urgent ? "time-sensitive" : "active",
+      "mutable-content": 1,
     },
     link: message.link,
     space: message.space,
     key: message.key,
     kind: message.kind,
-  };
+    ...present({
+      who: message.who,
+      initials: message.initials,
+      face: message.face,
+      person: message.person,
+      picture: message.picture,
+      picture_v: message.pictureVersion,
+      read: message.read,
+      read_url: message.readUrl,
+    }),
+  }, (p) => new TextEncoder().encode(JSON.stringify(p)).length);
 }
 
 function originOf(env, environment) {
@@ -84,9 +114,9 @@ async function sendOne(env, jwt, message, nowMs) {
         authorization: `bearer ${jwt}`,
         "apns-topic": device.bundle,
         "apns-push-type": "alert",
-        "apns-priority": "10",
+        "apns-priority": message.quiet ? "5" : "10",
         "apns-expiration": String(Math.floor(nowMs / 1000) + DAY_S),
-        "apns-collapse-id": message.collapse,
+        ...(message.quiet ? {} : { "apns-collapse-id": message.collapse }),
         "content-type": "application/json",
       },
       body: JSON.stringify(payloadOf(message)),

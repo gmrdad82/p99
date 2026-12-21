@@ -3,5 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>aps-environment</key><string>@P99_APS_ENVIRONMENT@</string>
+  <key>com.apple.developer.usernotifications.time-sensitive</key><true/>
+  <key>com.apple.developer.usernotifications.communication</key><true/>
 </dict>
 </plist>
