@@ -408,6 +408,31 @@ impl Demo {
         Ok(())
     }
 
+    fn said_each(
+        &self,
+        global: &Global,
+        space: &str,
+        done: &[(String, String)],
+    ) -> Result<(), String> {
+        if let [(key, what)] = done {
+            return self.said(global, space, key, what);
+        }
+        if global.json {
+            let all = done
+                .iter()
+                .map(|(key, what)| {
+                    Ok(json!({"sample": true, "said": what, "card": self.summary(space, key)?}))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            return print_json(&all);
+        }
+        for (key, what) in done {
+            println!("{what} ({SAVED})");
+            println!("{}", line(&self.summary(space, key)?));
+        }
+        Ok(())
+    }
+
     fn real(&self, space: &str, key: &str) -> Result<String, String> {
         let (_, card) = self.find(space, key)?;
         Ok(card.key)
@@ -626,15 +651,19 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
             )
         }
         Command::Assign(a) => {
-            let key = demo.real(&space, &a.key)?;
-            let who = if a.none { None } else { a.who.clone() };
-            core.assign(&card_ref(&space, &key), who.as_deref())
-                .map_err(err)?;
-            let what = match &who {
-                Some(who) => format!("assigned {key} to @{}", who.trim_start_matches('@')),
-                None => format!("unassigned {key}"),
-            };
-            demo.said(global, &space, &key, &what)
+            let (keys, who) = a.split()?;
+            let mut done = Vec::new();
+            for raw in keys {
+                let key = demo.real(&space, raw)?;
+                core.assign(&card_ref(&space, &key), who.as_deref())
+                    .map_err(err)?;
+                let what = match &who {
+                    Some(who) => format!("assigned {key} to @{who}"),
+                    None => format!("unassigned {key}"),
+                };
+                done.push((key, what));
+            }
+            demo.said_each(global, &space, &done)
         }
         Command::React(a) => {
             let key = demo.real(&space, &a.key)?;
@@ -670,44 +699,61 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
             demo.said(global, &space, &key, &format!("{what} {key}"))
         }
         Command::Mark(a) => {
-            let key = demo.real(&space, &a.key)?;
             let note = super::card::optional_text(&a.note)?;
-            core.set_mark(
-                &card_ref(&space, &key),
-                Some(a.mark.as_str()),
-                note.as_deref(),
-            )
-            .map_err(err)?;
-            let what = match a.mark.as_str() {
-                "none" => format!("cleared the mark of {key}"),
-                mark => format!("marked {key} {mark}"),
-            };
-            demo.said(global, &space, &key, &what)
-        }
-        Command::Edit(a) => {
-            let key = demo.real(&space, &a.key)?;
-            let card = card_ref(&space, &key);
-            let body = text_of(&a.text, &a.text_file)?;
-            if a.title.is_some() || body.is_some() || a.project.is_some() {
-                core.edit(
-                    &card,
-                    &CardEdit {
-                        title: a.title.clone(),
-                        body,
-                        kind: None,
-                        project: a.project.clone(),
-                    },
+            let mut done = Vec::new();
+            for raw in &a.keys {
+                let key = demo.real(&space, raw)?;
+                core.set_mark(
+                    &card_ref(&space, &key),
+                    Some(a.mark.as_str()),
+                    note.as_deref(),
                 )
                 .map_err(err)?;
-            }
-            if let Some(due) = &a.due {
-                let due = match due.trim() {
-                    "" | "none" => None,
-                    day => Some(day),
+                let what = match a.mark.as_str() {
+                    "none" => format!("cleared the mark of {key}"),
+                    mark => format!("marked {key} {mark}"),
                 };
-                core.set_due(&card, due).map_err(err)?;
+                done.push((key, what));
             }
-            demo.said(global, &space, &key, &format!("edited {key}"))
+            demo.said_each(global, &space, &done)
+        }
+        Command::Edit(a) => {
+            if a.keys.len() > 1
+                && (a.title.is_some()
+                    || a.text.is_some()
+                    || a.text_file.is_some()
+                    || a.project.is_some())
+            {
+                return Err("--title, --text and --project change one card; name several only with --due or --kind".into());
+            }
+            let body = text_of(&a.text, &a.text_file)?;
+            let mut done = Vec::new();
+            for raw in &a.keys {
+                let key = demo.real(&space, raw)?;
+                let card = card_ref(&space, &key);
+                if a.title.is_some() || body.is_some() || a.project.is_some() || a.kind.is_some() {
+                    core.edit(
+                        &card,
+                        &CardEdit {
+                            title: a.title.clone(),
+                            body: body.clone(),
+                            kind: a.kind.clone(),
+                            project: a.project.clone(),
+                        },
+                    )
+                    .map_err(err)?;
+                }
+                if let Some(due) = &a.due {
+                    let due = match due.trim() {
+                        "" | "none" => None,
+                        day => Some(day),
+                    };
+                    core.set_due(&card, due).map_err(err)?;
+                }
+                let key = demo.real(&space, &key).unwrap_or(key);
+                done.push((key.clone(), format!("edited {key}")));
+            }
+            demo.said_each(global, &space, &done)
         }
         Command::Merge(a) => {
             let keys = a

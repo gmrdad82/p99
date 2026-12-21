@@ -31,6 +31,12 @@ pub struct ProfileArgs {
     pub picture: Option<std::path::PathBuf>,
     #[arg(
         long,
+        conflicts_with = "picture",
+        help = "remove your picture; P99 shows your marble again"
+    )]
+    pub no_picture: bool,
+    #[arg(
+        long,
         value_name = "smart|manual",
         value_parser = sorts(),
         help = "how your spaces are listed: smart (active in the last 14 days first, newest first, then the forgotten ones, with no activity in 14 days, by open cards) or manual, in your own order"
@@ -130,7 +136,7 @@ pub fn run(args: &ProfileArgs, global: &Global) -> Result<(), String> {
         picture: bytes
             .as_ref()
             .map(|(kind, bytes)| (*kind, bytes.as_slice())),
-        no_picture: false,
+        no_picture: args.no_picture,
     };
     let mine = p99::profile::ask(&config, Some(&local), &places, &change, &global.agent)
         .map_err(|missed| missed.said)?;
@@ -160,6 +166,7 @@ pub fn run(args: &ProfileArgs, global: &Global) -> Result<(), String> {
             "sort_spaces": sort("sort_spaces"),
             "sort_projects": sort("sort_projects"),
             "space_order": order,
+            "space_colours": p99::profile::Profile::read(&profile).space_colours,
         }));
     }
     let whence = if space == p99::profile::SHARED {
@@ -443,6 +450,7 @@ impl ProfileArgs {
             && self.name.is_none()
             && self.username.is_none()
             && self.picture.is_none()
+            && !self.no_picture
             && self.sort_spaces.is_none()
             && self.sort_projects.is_none()
             && self.space_order.is_none()

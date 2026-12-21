@@ -810,9 +810,11 @@ fn assign_to_a_username_to_no_one_and_the_clap_errors() {
     let out = h.p99(&["assign", "12", "me", "--json"]);
     assert_eq!(out.json()["assignee"], json!({"username": "me"}));
     h.p99(&["assign", "12"])
-        .clap("the following required arguments were not provided:");
+        .refused("say who after the card's key, or --none to leave it unassigned");
     h.p99(&["assign", "12", "ada", "--none"])
-        .clap("the argument '");
+        .refused("ada is not a card key; try BUG-12 or 12");
+    h.p99(&["assign"])
+        .clap("the following required arguments were not provided:");
 }
 
 #[test]

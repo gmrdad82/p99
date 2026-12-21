@@ -7,8 +7,17 @@ use p99::wire::out;
 
 #[derive(clap::Args)]
 pub struct SigninArgs {
-    #[arg(help = "your e-mail; P99 mails a 6-digit code to it")]
-    pub email: String,
+    #[arg(
+        help = "your e-mail; P99 mails a 6-digit code to it",
+        required_unless_present = "list"
+    )]
+    pub email: Option<String>,
+    #[arg(
+        long,
+        conflicts_with_all = ["email", "code", "store"],
+        help = "list the spaces your sign-in reaches, joined or not, with no new code"
+    )]
+    pub list: bool,
     #[arg(long, help = "the 6-digit code we just mailed you")]
     pub code: Option<String>,
     #[arg(long, value_name = "where", help = p99::keychain::STORE_HELP)]
@@ -48,8 +57,85 @@ fn print_json(value: &serde_json::Value) -> Result<(), String> {
     Ok(())
 }
 
+fn listed(config: &Config, spaces: &[door::Space]) -> Vec<serde_json::Value> {
+    spaces
+        .iter()
+        .map(|s| {
+            json!({
+                "handle": s.handle,
+                "name": s.name,
+                "url": s.url,
+                "joined": door::joined_slug(config, s).is_some(),
+            })
+        })
+        .collect()
+}
+
+fn space_lines(config: &Config, spaces: &[door::Space]) {
+    for s in spaces {
+        match door::joined_slug(config, s) {
+            Some(_) => out!("{}  {}  joined", s.handle, s.name),
+            None => out!(
+                "{}  {}  p99 join {} --code <your code>",
+                s.handle,
+                s.name,
+                s.handle
+            ),
+        }
+    }
+}
+
+fn list(global: &Global) -> Result<(), String> {
+    let config = Config::load()?;
+    let token = door::token_of(&config)
+        .ok_or("you're not signed in on this device; run p99 signin <your e-mail>")?;
+    let spaces = door::spaces_at(&door::id_of(&config)?, &token)?;
+    if global.json {
+        return print_json(
+            &json!({ "email": config.door.email, "spaces": listed(&config, &spaces) }),
+        );
+    }
+    out!("Signed in as {}", config.door.email);
+    if spaces.is_empty() {
+        out!("No space holds this e-mail yet");
+    }
+    space_lines(&config, &spaces);
+    Ok(())
+}
+
+pub fn signout(global: &Global) -> Result<(), String> {
+    let mut config = Config::load()?;
+    let left = door::leave(&config, &p99::local::data_dir(), true);
+    door::forget(&mut config);
+    config.save()?;
+    if global.json {
+        return print_json(&json!({
+            "email": left.email,
+            "signed_out": left.signed_in,
+            "push": left.push,
+        }));
+    }
+    if !left.signed_in {
+        out!("You weren't signed in by e-mail on this device; your joined spaces stay as they are");
+        return Ok(());
+    }
+    out!(
+        "Signed out {} on this device; your joined spaces stay, p99 signin signs in again",
+        left.email.as_deref().unwrap_or("of the shared sign-in")
+    );
+    Ok(())
+}
+
 pub fn signin(args: &SigninArgs, global: &Global) -> Result<(), String> {
-    let email = args.email.trim().to_lowercase();
+    if args.list {
+        return list(global);
+    }
+    let email = args
+        .email
+        .as_deref()
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
     let Some(code) = args.code.as_deref() else {
         door::ask_code(&email)?;
         if global.json {
@@ -66,36 +152,16 @@ pub fn signin(args: &SigninArgs, global: &Global) -> Result<(), String> {
     door::keep_signed(&mut config, &signed);
     config.keep_secret("door.token", &store)?;
     config.save()?;
-    let listed: Vec<_> = signed
-        .spaces
-        .iter()
-        .map(|s| {
-            json!({
-                "handle": s.handle,
-                "name": s.name,
-                "url": s.url,
-                "joined": door::joined_slug(&config, s).is_some(),
-            })
-        })
-        .collect();
     if global.json {
-        return print_json(&json!({ "email": signed.email, "spaces": listed }));
+        return print_json(
+            &json!({ "email": signed.email, "spaces": listed(&config, &signed.spaces) }),
+        );
     }
     out!("Signed in as {}", signed.email);
     if signed.spaces.is_empty() {
         out!("No space holds this e-mail yet");
     }
-    for s in &signed.spaces {
-        match door::joined_slug(&config, s) {
-            Some(_) => out!("{}  {}  joined", s.handle, s.name),
-            None => out!(
-                "{}  {}  p99 join {} --code <your code>",
-                s.handle,
-                s.name,
-                s.handle
-            ),
-        }
-    }
+    space_lines(&config, &signed.spaces);
     Ok(())
 }
 

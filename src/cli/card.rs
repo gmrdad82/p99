@@ -98,6 +98,21 @@ pub enum CardAction {
     Move(crate::boards::MoveArgs),
     #[command(about = "link a card to a request, a commit, a tag or a URL")]
     Link(CardLinkArgs),
+    #[command(about = "attach files to a card, with no comment; Editors and Owners")]
+    Attach(CardAttachArgs),
+}
+
+#[derive(Debug, clap::Args)]
+pub struct CardAttachArgs {
+    #[arg(help = "the card's key, such as FTR-41, or its number")]
+    pub key: String,
+    #[arg(
+        required = true,
+        num_args = 1..,
+        value_name = "file",
+        help = "the files to attach, each at most the space's file limit"
+    )]
+    pub files: Vec<PathBuf>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -333,6 +348,7 @@ pub fn card(config: &Config, global: &Global, args: &CardArgs) -> Result<(), Str
         CardAction::Status(a) => status(config, global, a),
         CardAction::Move(a) => crate::boards::run_move(config, global, a),
         CardAction::Link(a) => link(config, global, a),
+        CardAction::Attach(a) => attach(config, global, a),
     }
 }
 
@@ -745,6 +761,27 @@ fn carded(
         reply.card.project,
         reply.card.title
     );
+    attached_lines(&attached);
+    Ok(())
+}
+
+pub fn attach(config: &Config, global: &Global, args: &CardAttachArgs) -> Result<(), String> {
+    let files = attachments(&args.files)?;
+    let (client, space) = client_for(config, global)?;
+    let asked = super::write_key(&args.key, &space)?;
+    let shown = key(&asked, &space)?;
+    let attached = offline::attach(&client, &space, &shown, &files, Under::Card)?;
+    if global.json {
+        let mut value = json!({
+            "key": shown,
+            "space": super::space_ref(config, &space),
+            "attachments": attached.sent,
+        });
+        if !attached.queued.is_empty() {
+            value["waiting"] = json!(attached.queued);
+        }
+        return print_json(&value);
+    }
     attached_lines(&attached);
     Ok(())
 }

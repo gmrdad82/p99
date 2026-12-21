@@ -59,16 +59,16 @@ p99 card status --help
 |---------|--------------|
 | `p99 cards`, `p99 board` | the one board: cards in lane order, `--waiting` for the ones waiting on you (in Validating, mentioning you, replying to your comment, or yours and due by tomorrow), `--due` for the open cards with a date, soonest first |
 | `p99 list`, `p99 show <KEY>` | find cards by words, kind, label or page; read one with its comments, files, events and landings |
-| `p99 card status`, `p99 card move`, `p99 card comment`, `p99 card link`, `p99 card new` | work a card, or file one |
+| `p99 card status`, `p99 card move`, `p99 card comment`, `p99 card link`, `p99 card attach`, `p99 card new` | work a card, attach files to it, or file one |
 | `p99 react`, `p99 dismiss`, `p99 pin` | react to a comment with 👍 👎 👀 ✅ 🎉 (`--off` takes it back); take a card off your waiting list without telling anyone (`--off` takes it back); pin a card at the top of your waiting list until you unpin it (`--off`), privately |
-| `p99 edit`, `p99 assign`, `p99 mark`, `p99 download`, `p99 view` | change a card's text or due day (`--due`), give it to someone, set or clear its check or cross, save an attachment, open an HTML or PDF one in the browser's sealed viewer |
+| `p99 edit`, `p99 assign`, `p99 mark`, `p99 download`, `p99 view` | change a card's text, kind (`--kind`) or due day (`--due`), give it to someone, set or clear its check or cross, save an attachment, open an HTML or PDF one in the browser's sealed viewer |
 | `p99 report`, `p99 reports`, `p99 reports dismiss`, `p99 block`, `p99 unblock`, `p99 blocked` | report a card or a comment to the space's Owners (`--reason spam\|abuse\|other`), list and dismiss the open reports (Owners), block or unblock a person quietly in every space that holds them, list who is blocked (`working-as-the-person.md`) |
 | `p99 sync`, `p99 queue`, `p99 queue drop` | catch up the local copy of each space and send what waits; list what waits; drop one |
 | `p99 invite`, `p99 invites`, `p99 relink`, `p99 revoke` | personal codes and their roles: Owner, Editor, Viewer |
 | `p99 people` | the people of each space, each with its space: who a card of that space can mention or be assigned to |
 | `p99 people picture <username>` | a person's uploaded picture, as the app shows it, from the cache once fetched |
 | `p99 spaces`, `p99 spaces zone`, `p99 projects`, `p99 labels`, `p99 app` | where cards live and the time zone its due days follow |
-| `p99 join --url <address> --code <code>`, `p99 signin <email>` | join a space by its address with the person's P99 code (no sign-in needed; an invite link carries the address); sign in with a mailed code to list every space that holds their e-mail; `--store keychain` keeps the new secret in the system keychain |
+| `p99 join --url <address> --code <code>`, `p99 signin <email>`, `p99 signin --list`, `p99 signout` | join a space by its address with the person's P99 code (no sign-in needed; an invite link carries the address); sign in with a mailed code to list every space that holds their e-mail, list them again, or sign this device out; `--store keychain` keeps the new secret in the system keychain |
 | `p99 devices`, `p99 devices remove <id>` | the person's phones and tablets (iPhone, iPad, Android) that get push notifications from a space; remove one only when they ask (`connections.md`) |
 | `p99 secrets move <name> --to keychain\|command[:<name>]` | only when the person asks: move one secret of the config to the system keychain or their password manager's command; never prints it (`spaces-and-projects.md`) |
 | `p99 email`, `p99 hooks`, `p99 github` | the space's mail, a project's Slack and Discord hooks and its GitHub repository (`connections.md`) |

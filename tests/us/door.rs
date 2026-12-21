@@ -413,3 +413,50 @@ fn us_keys_002_secrets_move_takes_a_secret_out_of_the_config_and_never_prints_it
     h.p99(&["secrets", "move", "main.nothing", "--to", "keychain"])
         .refused("the config holds no secret main.nothing; name one of door.token, or <space>.token, .key, .session, .code, .resend_key, .access_client_secret, .authenticator, .apns_key or .fcm_key");
 }
+
+#[test]
+fn us_door_005_signin_list_reads_her_spaces_again_and_signout_forgets_the_sign_in() {
+    let h = home("us-door-005-signout");
+    let door = [("P99_DOOR", h.stub.base.as_str())];
+    h.p99_env(&["signin", "--list"], &door)
+        .refused("you're not signed in on this device; run p99 signin <your e-mail>");
+    h.p99_env(&["signin", "ada@example.com", "--code", CODE], &door)
+        .ok();
+    let listed = h.p99_env(&["signin", "--list", "--json"], &door);
+    let answer = listed.ok().json();
+    assert_eq!(answer["email"], "ada@example.com");
+    assert_eq!(answer["spaces"][1]["handle"], "globex");
+    assert_eq!(answer["spaces"][1]["joined"], false);
+    let plain = h.p99_env(&["signin", "--list"], &door);
+    assert!(
+        plain
+            .ok()
+            .stdout
+            .contains("globex  Globex  p99 join globex --code <your code>"),
+        "{}",
+        plain.stdout
+    );
+    h.p99_env(&["signin", "--list", "ada@example.com"], &door)
+        .clap("the argument '--list' cannot be used with");
+
+    let out = h.p99_env(&["signout", "--json"], &door);
+    let said = out.ok().json();
+    assert_eq!(said["signed_out"], true);
+    assert_eq!(said["email"], "ada@example.com");
+    assert_eq!(h.stub.calls("POST", "/id/api/signout").len(), 1);
+    let config = h.toml();
+    assert!(
+        config["door"]
+            .get("token")
+            .is_none_or(|t| t.as_str() == Some(""))
+    );
+    let again = h.p99_env(&["signout"], &door);
+    assert!(
+        again
+            .ok()
+            .stdout
+            .starts_with("You weren't signed in by e-mail")
+    );
+    h.p99_env(&["signin", "--list"], &door)
+        .refused("you're not signed in on this device; run p99 signin <your e-mail>");
+}

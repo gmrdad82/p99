@@ -2254,18 +2254,7 @@ impl Core {
         if let Some(demo) = &self.demo {
             return demo.refuse_sign_in();
         }
-        let config = self.config();
-        if let Some(held) = crate::push::held(self.local.dir()) {
-            if !self.offline {
-                crate::push::forget_all(&config, &held.token);
-            }
-            crate::push::drop_held(self.local.dir());
-        }
-        if let (Some(token), Ok(door)) =
-            (crate::door::token_of(&config), crate::door::id_of(&config))
-        {
-            let _ = crate::door::sign_out_at(&door, &token);
-        }
+        crate::door::leave(&self.config(), self.local.dir(), !self.offline);
         self.keep_config(crate::door::forget)?;
         Ok(())
     }
