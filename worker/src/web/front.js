@@ -791,17 +791,21 @@ function stripOf(cards) {
   const list = projectsInOrder(cards);
   if (!list.length) return null;
   const now = projectNow(list);
-  const chip = (p) => ({ name: p.id, label: p.label, open: p.open, tint: p.name, space: p.s.handle });
+  const grouped = !S.pick && M.joined().length > 1;
+  const order = joinedInOrder().map((s) => s.handle);
+  const bySpace = (a) => grouped ? a.map((p, i) => [p, i]).sort((x, y) => order.indexOf(x[0].s.handle) - order.indexOf(y[0].s.handle) || x[1] - y[1]).map((x) => x[0]) : a;
+  const chip = (p) => ({ name: p.id, label: p.label, short: p.name, open: p.open, tint: p.name, space: p.s.handle, group: p.s.name });
   return {
+    grouped,
     few: list.length < 2,
     auto: orderNow() === "auto",
     help: say("order_" + orderNow() + "_help"),
     title: say("filter_project"),
     all: say("all_projects"),
     now: now ? now.id : "",
-    list: groups.front.map(chip),
-    forgotten: groups.forgotten.map(chip),
-    archived: groups.archived.map(chip),
+    list: bySpace(groups.front).map(chip),
+    forgotten: bySpace(groups.forgotten).map(chip),
+    archived: bySpace(groups.archived).map(chip),
     open: (k) => say(k === 1 ? "open_one" : "open_many", { n: k }),
     tip: (id) => { const p = list.find((x) => x.id === id); return p ? p.s.name : ""; },
     pick: (id) => pickProject(id),

@@ -36,6 +36,8 @@ Every board follows changes as they happen, with no reload: the board on the P99
 
 Each card is its own rounded block: its left edge is coloured by its kind, its first row holds its key, project and due day, and its people sit on one row of equal avatars. On the board of all spaces, a card's outline is its space's colour; a space has one name and colour on every device, and Settings drags your spaces into the order every list uses.
 
+On the board of all spaces the project list (the sidebar, the icon rail and the project sheet or picker) lists each space's projects under that space's name, All projects counts the open cards of every space, and Forgotten and Archived gather those of every space, each naming its space. Picking a project in the app opens it in its own space; on the P99 page the board stays on all spaces, filtered to that project.
+
 By touch and mouse, in the app and on the P99 page:
 
 - swipe sideways to slide between lanes on a phone;

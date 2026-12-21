@@ -97,4 +97,16 @@ QtObject {
         Backend.selectProject(name)
         go("board")
     }
+
+    function showProjectIn(slug, name) {
+        Backend.selectSpace(slug)
+        showProject(name)
+    }
+
+    function showAll() {
+        if (Backend.allSpaces)
+            go("board")
+        else
+            showProject("")
+    }
 }

@@ -20,11 +20,13 @@ Item {
     component Row99: Rectangle {
         id: row
         property string name: ""
+        property string slug: ""
+        property string note: ""
         property string label: name.length ? name : "All projects"
         property int tint: -1
         property string count: ""
         property bool muted: false
-        readonly property bool current: Backend.project === name
+        readonly property bool current: !slug.length && Backend.project === name
         x: 6
         width: list.width - 12
         height: 52
@@ -41,13 +43,23 @@ Item {
                 Icon { visible: row.name === ""; name: "all"; colour: Theme.soft }
                 Rectangle { visible: row.name !== ""; anchors.centerIn: parent; width: 12; height: 12; radius: 6; color: Theme.projectInk(row.tint) }
             }
-            Words { text: row.label; strong: Backend.project === row.name; tone: row.muted ? "faint" : "ink"; size: Theme.medium; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, list.width - 140) }
+            Words { text: row.label; strong: row.current; tone: row.muted ? "faint" : "ink"; size: Theme.medium; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, list.width - 140) }
         }
-        Words { anchors.right: parent.right; anchors.rightMargin: row.current ? Theme.gapLarge + 24 : Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: row.count; tone: "faint" }
+        Words { anchors.right: parent.right; anchors.rightMargin: row.current ? Theme.gapLarge + 24 : Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: row.count.length ? row.count : row.note; tone: "faint" }
         Icon { visible: row.current; objectName: "psheet-tick"; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; name: "check"; size: 16; colour: Theme.accent; bg: row.color }
         HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: { Nav.showProject(row.name); Nav.projectSheet = false } }
-        Tag { name: "psheet:" + (row.name.length ? row.name : "all") }
+        TapHandler {
+            onTapped: {
+                if (row.slug.length)
+                    Nav.showProjectIn(row.slug, row.name)
+                else if (!row.name.length)
+                    Nav.showAll()
+                else
+                    Nav.showProject(row.name)
+                Nav.projectSheet = false
+            }
+        }
+        Tag { name: "psheet:" + (row.slug.length ? row.slug + "/" : "") + (row.name.length ? row.name : "all") }
     }
 
     MenuPanel { visible: !sheet.atBottom && panel.opacity > 0; x: panel.x; y: panel.y; width: panel.width; height: panel.height; opacity: panel.opacity }
@@ -72,8 +84,8 @@ Item {
             x: Theme.gapLarge
             y: 22
             spacing: 10
-            SpaceBadge { size: 26; anchors.verticalCenter: parent.verticalCenter }
-            Words { text: Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""; strong: true; size: Theme.medium; anchors.verticalCenter: parent.verticalCenter }
+            SpaceBadge { size: 26; all: Backend.allSpaces; anchors.verticalCenter: parent.verticalCenter }
+            Words { text: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""; strong: true; size: Theme.medium; anchors.verticalCenter: parent.verticalCenter; Tag { name: "psheet:title" } }
             Words {
                 visible: Backend.spaces.count > 1
                 text: "Switch space"
@@ -97,13 +109,40 @@ Item {
             Column {
                 id: list
                 width: panel.width
-                Row99 { name: ""; count: Backend.openCount() + " open" }
+                Row99 { name: ""; count: (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open" }
                 Repeater {
-                    model: Backend.projects
+                    model: Backend.allSpaces ? null : Backend.projects
                     Row99 { required property var model; name: model.name; tint: model.tint; count: model.cards + " open" }
                 }
+                Repeater {
+                    model: Backend.allSpaces ? Backend.spaces : null
+                    Column {
+                        id: group
+                        required property var model
+                        readonly property var rows: Backend.frontBySpace[group.model.slug] || []
+                        visible: rows.length > 0
+                        width: list.width
+                        Item {
+                            width: list.width
+                            height: 36
+                            Row {
+                                x: 6 + Theme.gapLarge + 2
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 6
+                                spacing: 14
+                                SpaceBadge { space: group.model.slug; size: 16; anchors.verticalCenter: parent.verticalCenter }
+                                Words { text: group.model.name; caps: true; size: Theme.small - 1; strong: true; tone: "faint"; width: Math.min(implicitWidth, list.width - 80); anchors.verticalCenter: parent.verticalCenter }
+                            }
+                            Tag { name: "psheet:space:" + group.model.slug }
+                        }
+                        Repeater {
+                            model: group.rows
+                            Row99 { required property var modelData; slug: group.model.slug; name: modelData.name; tint: modelData.tint; count: modelData.cards + " open" }
+                        }
+                    }
+                }
                 Rectangle {
-                    visible: Backend.forgotten.count > 0
+                    visible: Backend.forgottenNow.count > 0
                     width: list.width
                     height: 48
                     color: "transparent"
@@ -112,18 +151,18 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 12
                         Icon { name: "waiting"; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
-                        Words { text: "Forgotten · " + Backend.forgotten.count; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+                        Words { text: "Forgotten · " + Backend.forgottenNow.count; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
                         Icon { name: sheet.showForgotten ? "down" : "right"; size: 14; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
                     }
                     TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: sheet.showForgotten = !sheet.showForgotten }
                     Tag { name: "psheet:forgotten" }
                 }
                 Repeater {
-                    model: sheet.showForgotten ? Backend.forgotten : null
-                    Row99 { required property var model; name: model.name; tint: model.tint; muted: true }
+                    model: sheet.showForgotten ? Backend.forgottenNow : null
+                    Row99 { required property var model; slug: Backend.allSpaces ? model.space : ""; note: Backend.allSpaces ? model.spaceName : ""; name: model.name; tint: model.tint; muted: true }
                 }
                 Rectangle {
-                    visible: Backend.archived.count > 0
+                    visible: Backend.archivedNow.count > 0
                     width: list.width
                     height: 48
                     color: "transparent"
@@ -132,15 +171,15 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 12
                         Icon { name: "archive"; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
-                        Words { text: "Archived · " + Backend.archived.count; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+                        Words { text: "Archived · " + Backend.archivedNow.count; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
                         Icon { name: sheet.showArchived ? "down" : "right"; size: 14; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
                     }
                     TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: sheet.showArchived = !sheet.showArchived }
                     Tag { name: "psheet:archived" }
                 }
                 Repeater {
-                    model: sheet.showArchived ? Backend.archived : null
-                    Row99 { required property var model; name: model.name; tint: model.tint; muted: true }
+                    model: sheet.showArchived ? Backend.archivedNow : null
+                    Row99 { required property var model; slug: Backend.allSpaces ? model.space : ""; note: Backend.allSpaces ? model.spaceName : ""; name: model.name; tint: model.tint; muted: true }
                 }
                 Rectangle {
                     id: addRow

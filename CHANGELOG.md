@@ -2,6 +2,26 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.1
+
+- In All spaces the project sheet, the rail and the icon rail are headed All spaces, count every space's open cards, list each space's projects under its name, and offer Forgotten and Archived across all spaces with each project's space; picking a project opens it in its space.
+
+## macOS 1.1
+
+- In All spaces the project sheet, the rail and the icon rail are headed All spaces, count every space's open cards, list each space's projects under its name, and offer Forgotten and Archived across all spaces with each project's space; picking a project opens it in its space.
+
+## Android 1.2
+
+- In All spaces the project sheet, the rail and the icon rail are headed All spaces, count every space's open cards, list each space's projects under its name, and offer Forgotten and Archived across all spaces with each project's space; picking a project opens it in its space.
+
+## iOS 1.1
+
+- In All spaces the project sheet, the rail and the icon rail are headed All spaces, count every space's open cards, list each space's projects under its name, and offer Forgotten and Archived across all spaces with each project's space; picking a project opens it in its space.
+
+## Web 1.2
+
+- In All spaces the rail, icon rail and project picker list each space's projects under its name, and the Forgotten and Archived rows name their space.
+
 ## Android 1.1
 
 - The Android app gets push notifications as the iPhone and iPad app does, through Firebase Cloud Messaging: the same banners, from the same rules, and a tap opens the card. A space turns it on with `fcm_key` (a Firebase service account's key) and `p99 deploy`; the app is built with that project's `google-services.json` through `P99_GOOGLE_SERVICES`, and without it builds and runs with no push (`docs/push.md`).

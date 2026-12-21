@@ -85,9 +85,37 @@ Rectangle {
             Item { width: 1; height: 6 }
             Spot { glyph: "waiting"; badge: Backend.waiting.count; selected: Nav.view === "waiting"; onClicked: Nav.go("waiting"); Tag { name: "rail:waiting" } }
             Rectangle { width: 28; height: 1; color: Theme.hairline; anchors.horizontalCenter: parent.horizontalCenter }
-            Spot { glyph: "all"; selected: Nav.view === "board" && Backend.project === ""; onClicked: Nav.showProject(""); Tag { name: "rail:all" } }
+            Spot { glyph: "all"; selected: Nav.view === "board" && Backend.project === ""; onClicked: Nav.showAll(); Tag { name: "rail:all" } }
             Repeater {
-                model: Backend.projects
+                model: Backend.allSpaces ? Backend.spaces : null
+                Column {
+                    id: group
+                    required property var model
+                    readonly property var rows: Backend.frontBySpace[group.model.slug] || []
+                    visible: rows.length > 0
+                    width: spots.width
+                    spacing: 6
+                    Item {
+                        width: 44
+                        height: 22
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        SpaceBadge { anchors.centerIn: parent; space: group.model.slug; size: 18 }
+                        Tag { name: "rail:space:" + group.model.slug }
+                    }
+                    Repeater {
+                        model: group.rows
+                        Spot {
+                            required property var modelData
+                            label: Backend.initials(modelData.name)
+                            tint: Theme.projectInk(modelData.tint)
+                            onClicked: Nav.showProjectIn(group.model.slug, modelData.name)
+                            Tag { name: "rail:" + group.model.slug + "/" + modelData.name }
+                        }
+                    }
+                }
+            }
+            Repeater {
+                model: Backend.allSpaces ? null : Backend.projects
                 Spot {
                     required property var model
                     label: Backend.initials(model.name)
@@ -104,14 +132,14 @@ Rectangle {
                 Tag { name: "rail:newproject" }
             }
             Spot {
-                visible: Backend.forgotten.count > 0
+                visible: Backend.forgottenNow.count > 0
                 glyph: "more"
                 badge: 0
                 onClicked: Nav.projectSheet = true
                 Tag { name: "rail:forgotten" }
             }
             Spot {
-                visible: Backend.archived.count > 0
+                visible: Backend.archivedNow.count > 0
                 glyph: "archive"
                 selected: Backend.isArchived(Backend.project)
                 onClicked: Nav.projectSheet = true
