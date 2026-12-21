@@ -12,8 +12,12 @@ upload=1
 case "${1:-}" in '') ;; --no-upload) upload=0 ;; *) fail 'usage: ui/package/ios/store [--no-upload]' ;; esac
 [ "$(uname -s)" = Darwin ] || fail 'builds on a Mac'
 identifier=com.pitomd.p99
+notice_id=com.pitomd.p99.notifications
 label="P99 Apple Distribution"
 profile_name="${P99_STORE_PROFILE_NAME:-P99 App Store}"
+notice_profile_name="${P99_NOTICE_STORE_PROFILE_NAME:-P99 Notifications App Store}"
+time_sensitive=com.apple.developer.usernotifications.time-sensitive
+communication=com.apple.developer.usernotifications.communication
 qt="${P99_QT_ROOT:-$(dirname "${P99_QT:?P99_QT names the macOS Qt kit; its folder also holds ios}")}"
 keychain="${P99_SIGN_KEYCHAIN:?P99_SIGN_KEYCHAIN names the signing keychain}"
 out="${P99_PACKAGE_OUT:-$repo/tmp/package/ios-store}"
@@ -61,13 +65,20 @@ security find-certificate -a -c "Apple Distribution:" -Z -p "$keychain" |
 [ -s "$cert" ] || fail "no certificate for $hash"
 
 provision="$out/store.mobileprovision"
-asc store-profile "$identifier" "$cert" "$profile_name" "$provision"
+asc bundle "$identifier" P99 PUSH_NOTIFICATIONS USERNOTIFICATIONS_TIMESENSITIVE USERNOTIFICATIONS_COMMUNICATION
+asc store-profile "$identifier" "$cert" "$profile_name" "$provision" "$time_sensitive" "$communication"
+notice_provision="$out/notifications-store.mobileprovision"
+asc bundle "$notice_id" "P99 Notifications" USERNOTIFICATIONS_COMMUNICATION
+asc store-profile "$notice_id" "$cert" "$notice_profile_name" "$notice_provision" "$communication"
 plist="$out/profile.plist" entitlements="$out/entitlements.plist"
 security cms -D -i "$provision" >"$plist"
 uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$plist")
 installed="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
 mkdir -p "$installed"
 cp "$provision" "$installed/$uuid.mobileprovision"
+notice_plist="$out/notifications-profile.plist" notice_entitlements="$out/notifications-entitlements.plist"
+security cms -D -i "$notice_provision" >"$notice_plist"
+cp "$notice_provision" "$installed/$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$notice_plist").mobileprovision"
 
 build_number="${P99_BUILD:-$(asc next-build "$identifier")}"
 [ "$build_number" -ge "$floor" ] || build_number=$floor
@@ -102,6 +113,15 @@ key() { /usr/libexec/PlistBuddy -c "Print :$1" "$info" 2>/dev/null; }
 [ -n "$(key NSPhotoLibraryUsageDescription)" ] || fail 'Info.plist lacks NSPhotoLibraryUsageDescription'
 [ -n "$(key UILaunchStoryboardName)" ] || fail 'Info.plist names no launch screen'
 [ -f "$app/PrivacyInfo.xcprivacy" ] || fail 'the app holds no PrivacyInfo.xcprivacy'
+[ "$(key UIBackgroundModes:0)" = remote-notification ] || fail 'Info.plist lacks the remote-notification background mode'
+[ "$(key NSUserActivityTypes:0)" = INSendMessageIntent ] || fail 'Info.plist lacks NSUserActivityTypes INSendMessageIntent'
+notice="$app/PlugIns/p99-notifications.appex"
+[ -d "$notice" ] || fail 'the app holds no notification service extension at PlugIns/p99-notifications.appex'
+notice_key() { /usr/libexec/PlistBuddy -c "Print :$1" "$notice/Info.plist" 2>/dev/null; }
+[ "$(notice_key CFBundleIdentifier)" = "$notice_id" ] || fail "the extension's CFBundleIdentifier is not $notice_id"
+[ "$(notice_key CFBundleShortVersionString)" = "$version" ] || fail "the extension's CFBundleShortVersionString is not $version"
+[ "$(notice_key CFBundleVersion)" = "$build_number" ] || fail "the extension's CFBundleVersion is not $build_number"
+[ "$(notice_key NSExtension:NSExtensionPointIdentifier)" = com.apple.usernotifications.service ] || fail 'the extension is not a notification service'
 [ "$(sips -g hasAlpha "$repo/assets/marks/icons/p99-1024.png" | awk '/hasAlpha/{print $2}')" = no ] || fail 'the 1024 icon has alpha'
 
 team=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$plist")
@@ -109,10 +129,17 @@ team=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$plist")
 /usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$entitlements" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c 'Add :keychain-access-groups array' -c "Add :keychain-access-groups:0 string $team.$identifier" "$entitlements"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$entitlements")" = production ] || fail 'the App Store profile carries no production aps-environment'
+[ "$(/usr/libexec/PlistBuddy -c "Print :$time_sensitive" "$entitlements" 2>/dev/null)" = true ] || fail 'the App Store profile carries no Time Sensitive Notifications entitlement'
+[ "$(/usr/libexec/PlistBuddy -c "Print :$communication" "$entitlements" 2>/dev/null)" = true ] || say 'the App Store profile carries no Communication Notifications entitlement: pictures show as a thumbnail, not in place of the app icon'
 cp "$provision" "$app/embedded.mobileprovision"
 if [ -d "$app/Frameworks" ]; then
   find "$app/Frameworks" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --sign "$hash" --keychain "$keychain" --timestamp=none {} \;
 fi
+[ "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$notice_plist")" = "$team.$notice_id" ] || fail "the extension's profile is not for $notice_id"
+/usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$notice_plist" >"$notice_entitlements"
+/usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$notice_entitlements" 2>/dev/null || true
+cp "$notice_provision" "$notice/embedded.mobileprovision"
+codesign --force --sign "$hash" --keychain "$keychain" --entitlements "$notice_entitlements" --timestamp=none "$notice"
 codesign --force --sign "$hash" --keychain "$keychain" --entitlements "$entitlements" --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
 say "signed: $(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=\(Apple Distribution.*\)/\1/p' | head -1)"

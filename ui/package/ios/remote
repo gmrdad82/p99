@@ -28,4 +28,4 @@ git -C "$repo" ls-files --others --ignored --exclude-standard --directory | sed 
   rsync -a --delete --exclude /.git --exclude /tmp/ --exclude target/ --exclude node_modules/ --exclude-from=- "$repo/" "$host:$dir/"
 
 printf '%s\n%s\n%s\n%s\n' "$P99_KEYCHAIN_PASSWORD" "$(printf '%s' "$ASC_KEY" | base64 | tr -d '\n')" "$ASC_KEY_ID" "$ASC_ISSUER" |
-  ssh -o BatchMode=yes "$host" "[ -z '${P99_MAC_ENV:-}' ] || . '${P99_MAC_ENV:-}'; cd '$dir' && P99_SIGN_KEYCHAIN='$keychain' P99_DEVICE='$pick' P99_PROFILE_FILE='${P99_PROFILE_FILE:-}' P99_BUILD='${P99_BUILD:-}' ui/package/ios/$script ${1:-}"
+  ssh -o BatchMode=yes "$host" "[ -z '${P99_MAC_ENV:-}' ] || . '${P99_MAC_ENV:-}'; cd '$dir' && P99_SIGN_KEYCHAIN='$keychain' P99_DEVICE='$pick' P99_PROFILE_FILE='${P99_PROFILE_FILE:-}' P99_NOTICE_PROFILE_FILE='${P99_NOTICE_PROFILE_FILE:-}' P99_BUILD='${P99_BUILD:-}' ui/package/ios/$script ${1:-}"

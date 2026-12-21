@@ -12,7 +12,9 @@ dry=0
 [ "${1:-}" = "--dry-run" ] && dry=1
 [ "$(uname -s)" = Darwin ] || fail 'builds on a Mac'
 identifier=com.pitomd.p99
+notice_id=com.pitomd.p99.notifications
 profile_name="${P99_PROFILE_NAME:-P99 Development}"
+notice_profile_name="${P99_NOTICE_PROFILE_NAME:-P99 Notifications Development}"
 qt="${P99_QT_ROOT:-$(dirname "${P99_QT:?P99_QT names the macOS Qt kit; its folder also holds ios and ios_simulator_arm64}")}"
 keychain="${P99_SIGN_KEYCHAIN:?P99_SIGN_KEYCHAIN names the signing keychain}"
 out="${P99_PACKAGE_OUT:-$repo/tmp/package/ios}"
@@ -59,7 +61,17 @@ if security find-certificate -c "Apple Development:" -p "$keychain" >"$cert" 2>/
     cp "$P99_PROFILE_FILE" "$provision"
     say "profile from $P99_PROFILE_FILE"
   else
+    asc bundle "$identifier" P99 PUSH_NOTIFICATIONS USERNOTIFICATIONS_TIMESENSITIVE USERNOTIFICATIONS_COMMUNICATION
     asc profile "$identifier" "$cert" "$profile_name" "$provision"
+  fi
+  notice_provision="$out/notifications.mobileprovision"
+  if [ -n "${P99_NOTICE_PROFILE_FILE:-}" ]; then
+    [ -f "$P99_NOTICE_PROFILE_FILE" ] || fail "P99_NOTICE_PROFILE_FILE names no file: $P99_NOTICE_PROFILE_FILE"
+    cp "$P99_NOTICE_PROFILE_FILE" "$notice_provision"
+    say "notification extension profile from $P99_NOTICE_PROFILE_FILE"
+  else
+    asc bundle "$notice_id" "P99 Notifications" USERNOTIFICATIONS_COMMUNICATION
+    asc profile "$notice_id" "$cert" "$notice_profile_name" "$notice_provision"
   fi
 else
   [ "$dry" = 1 ] || fail "no Apple Development certificate in $keychain"
@@ -88,6 +100,12 @@ app="$build/Release-$sdk/p99-app.app"
 [ -d "$app" ] || app="$build/Release/p99-app.app"
 [ -d "$app" ] || fail "no app under $build"
 [ "$(/usr/libexec/PlistBuddy -c "Print :CADisableMinimumFrameDurationOnPhone" "$app/Info.plist" 2>/dev/null)" = true ] || fail "Info.plist lacks CADisableMinimumFrameDurationOnPhone"
+notice="$app/PlugIns/p99-notifications.appex"
+[ -d "$notice" ] || fail "the app holds no notification service extension at PlugIns/p99-notifications.appex"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$notice/Info.plist" 2>/dev/null)" = "$notice_id" ] || fail "the extension's CFBundleIdentifier is not $notice_id"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$notice/Info.plist" 2>/dev/null)" = com.apple.usernotifications.service ] || fail 'the extension is not a notification service'
+[ "$(/usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes:0' "$app/Info.plist" 2>/dev/null)" = remote-notification ] || fail 'Info.plist lacks the remote-notification background mode'
+
 say "built $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist") for $sdk in $(( $(date +%s) - start )) s"
 
 if [ -n "$provision" ] && [ "$dry" = 0 ]; then
@@ -101,6 +119,13 @@ if [ -n "$provision" ] && [ "$dry" = 0 ]; then
   if [ -d "$app/Frameworks" ]; then
     find "$app/Frameworks" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --sign "Apple Development" --keychain "$keychain" --timestamp=none {} \;
   fi
+  notice_plist="$out/notifications-profile.plist" notice_entitlements="$out/notifications-entitlements.plist"
+  security cms -D -i "$notice_provision" >"$notice_plist"
+  [ "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$notice_plist")" = "$team.$notice_id" ] || fail "the extension's profile is not for $notice_id"
+  /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$notice_plist" >"$notice_entitlements"
+  /usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$notice_entitlements" 2>/dev/null || true
+  cp "$notice_provision" "$notice/embedded.mobileprovision"
+  codesign --force --sign "Apple Development" --keychain "$keychain" --entitlements "$notice_entitlements" --timestamp=none "$notice"
   codesign --force --sign "Apple Development" --keychain "$keychain" --entitlements "$entitlements" --timestamp=none "$app"
   codesign --verify --deep --strict "$app"
   say "signed: $(codesign -dv "$app" 2>&1 | sed -n 's/^Authority=\(Apple Development.*\)/\1/p' | head -1)"
@@ -110,6 +135,7 @@ if [ -n "$provision" ] && [ "$dry" = 0 ]; then
   done
   say 'from now on, with the device on the same Wi-Fi as the Mac and unlocked, run this again without the cable'
 else
+  codesign --force --sign - --timestamp=none "$notice"
   codesign --force --sign - --timestamp=none "$app"
   for i in "${!ids[@]}"; do
     xcrun simctl boot "${udids[$i]}" 2>/dev/null || true

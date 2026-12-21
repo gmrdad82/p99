@@ -1,9 +1,116 @@
 use std::fs;
 use std::path::PathBuf;
 
+const EXTENSION: &str = "com.pitomd.p99.notifications";
+const TIME_SENSITIVE: &str = "com.apple.developer.usernotifications.time-sensitive";
+const COMMUNICATION: &str = "com.apple.developer.usernotifications.communication";
+
 fn read(path: &str) -> String {
     fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path))
         .unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+fn value_after(text: &str, key: &str) -> String {
+    let at = text
+        .find(&format!("<key>{key}</key>"))
+        .unwrap_or_else(|| panic!("no {key}"));
+    let rest = &text[at..];
+    let open = rest.find("<string>").unwrap() + "<string>".len();
+    let close = rest.find("</string>").unwrap();
+    rest[open..close].to_string()
+}
+
+#[test]
+fn the_ios_notification_extension_is_built_embedded_and_named_the_same_everywhere() {
+    let cmake = read("ui/ios-notifications/notifications.cmake");
+    let plist = read("ui/ios-notifications/Info.plist.in");
+    let source = read("ui/ios-notifications/NotificationService.m");
+    let app = read("ui/qml/P99/CMakeLists.txt");
+    assert!(cmake.contains(&format!("set(P99_NOTICE_ID {EXTENSION})")));
+    assert!(cmake.contains("XCODE_PRODUCT_TYPE com.apple.product-type.app-extension"));
+    assert!(cmake.contains("BUNDLE_EXTENSION appex"));
+    assert!(cmake.contains("XCODE_EMBED_APP_EXTENSIONS p99notifications"));
+    assert!(cmake.contains("OUTPUT_NAME p99-notifications"));
+    assert!(app.contains("include(${PROJECT_SOURCE_DIR}/ios-notifications/notifications.cmake)"));
+    assert_eq!(
+        value_after(&plist, "CFBundleExecutable"),
+        "p99-notifications"
+    );
+    assert_eq!(value_after(&plist, "CFBundleIdentifier"), "@P99_NOTICE_ID@");
+    assert_eq!(
+        value_after(&plist, "CFBundleShortVersionString"),
+        "@P99_APP_VERSION@"
+    );
+    assert_eq!(value_after(&plist, "CFBundleVersion"), "@P99_IOS_BUILD@");
+    assert_eq!(
+        value_after(&plist, "NSExtensionPointIdentifier"),
+        "com.apple.usernotifications.service"
+    );
+    let principal = value_after(&plist, "NSExtensionPrincipalClass");
+    assert!(
+        source.contains(&format!("@implementation {principal}")),
+        "the principal class {principal} is not implemented"
+    );
+    assert!(source.contains(&format!(
+        "@interface {principal} : UNNotificationServiceExtension"
+    )));
+    for script in ["ui/package/ios/device", "ui/package/ios/store"] {
+        let text = read(script);
+        assert!(
+            text.contains(&format!("notice_id={EXTENSION}")),
+            "{script} does not name the extension"
+        );
+        assert!(
+            text.contains("$app/PlugIns/p99-notifications.appex"),
+            "{script} does not find the extension where the build puts it"
+        );
+        assert!(
+            text.contains("cp \"$notice_provision\" \"$notice/embedded.mobileprovision\""),
+            "{script} does not embed the extension's profile"
+        );
+        let signs_extension = text
+            .find("--entitlements \"$notice_entitlements\"")
+            .unwrap_or_else(|| panic!("{script} does not sign the extension"));
+        let signs_app = text
+            .find("--entitlements \"$entitlements\" --timestamp=none \"$app\"")
+            .unwrap_or_else(|| panic!("{script} does not sign the app"));
+        assert!(
+            signs_extension < signs_app,
+            "{script} signs the app before the extension inside it"
+        );
+        assert!(text.contains("asc bundle \"$identifier\" P99 PUSH_NOTIFICATIONS USERNOTIFICATIONS_TIMESENSITIVE USERNOTIFICATIONS_COMMUNICATION"));
+        assert!(text.contains(
+            "asc bundle \"$notice_id\" \"P99 Notifications\" USERNOTIFICATIONS_COMMUNICATION"
+        ));
+    }
+    let store = read("ui/package/ios/store");
+    assert!(store.contains("asc store-profile \"$identifier\" \"$cert\" \"$profile_name\" \"$provision\" \"$time_sensitive\" \"$communication\""));
+    assert!(store.contains(&format!("time_sensitive={TIME_SENSITIVE}")));
+    assert!(store.contains(&format!("communication={COMMUNICATION}")));
+    assert!(read("ui/package/ios/remote").contains("P99_NOTICE_PROFILE_FILE"));
+}
+
+#[test]
+fn the_ios_app_asks_for_badges_carries_the_entitlements_and_handles_mark_as_read() {
+    let entitlements = read("ui/app/p99-ios.entitlements.in");
+    assert!(entitlements.contains(&format!("<key>{TIME_SENSITIVE}</key><true/>")));
+    assert!(entitlements.contains(&format!("<key>{COMMUNICATION}</key><true/>")));
+    let push = read("ui/app/push_ios.mm");
+    assert!(push.contains("UNAuthorizationOptionAlert | UNAuthorizationOptionBadge"));
+    assert!(
+        push.contains("@\"p99.read\"")
+            && push.contains("title:@\"Mark as read\" options:UNNotificationActionOptionNone")
+    );
+    assert!(
+        push.contains("didReceiveRemoteNotification:(NSDictionary*)info fetchCompletionHandler")
+    );
+    assert!(push.contains("setBadgeCount:"));
+    let app = read("ui/qml/P99/CMakeLists.txt");
+    assert!(app.contains("UIBackgroundModes -json \"[\\\"remote-notification\\\"]\""));
+    assert!(app.contains("NSUserActivityTypes -json \"[\\\"INSendMessageIntent\\\"]\""));
+    let asc = read("ui/package/ios/asc.mjs");
+    assert!(asc.contains("bundle <identifier> <name> [capability...]"));
+    assert!(asc.contains("holds(p, needs)"));
 }
 
 #[test]

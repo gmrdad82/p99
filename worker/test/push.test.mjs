@@ -606,4 +606,6 @@ test("the apps know every channel and category the Worker sends", async () => {
   assert.ok(ios.includes(`@"p99.read"`) && ios.includes(`@"Mark as read"`), "push_ios.mm has no Mark as read action");
   const messaging = await readFile(join(root, "..", "ui", "android-push", "firebase", "src", "com", "pitomd", "p99", "P99Messaging.java"), "utf8");
   assert.ok(messaging.includes(`"read".equals(data.get("type"))`), "the Android messaging service does not clear a card read elsewhere");
+  const service = await readFile(join(root, "..", "ui", "ios-notifications", "NotificationService.m"), "utf8");
+  for (const field of ["picture", "picture_v", "person", "who", "initials", "face"]) assert.ok(service.includes(`@"${field}"`), `the iOS notification service does not read ${field}`);
 });

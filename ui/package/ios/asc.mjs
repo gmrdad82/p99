@@ -59,14 +59,23 @@ async function bundle(identifier, name) {
   return { id: made.data.id, platform: "UNIVERSAL", caps: [], created: true };
 }
 
-async function push(bundleId, caps) {
-  if (caps.includes("PUSH_NOTIFICATIONS")) return false;
-  await call("POST", "/v1/bundleIdCapabilities", {
-    type: "bundleIdCapabilities",
-    attributes: { capabilityType: "PUSH_NOTIFICATIONS" },
-    relationships: { bundleId: one({ type: "bundleIds", id: bundleId }) },
-  });
-  return true;
+async function enable(bundleId, caps, wanted) {
+  const added = [];
+  for (const capabilityType of wanted) {
+    if (caps.includes(capabilityType)) continue;
+    await call("POST", "/v1/bundleIdCapabilities", {
+      type: "bundleIdCapabilities",
+      attributes: { capabilityType },
+      relationships: { bundleId: one({ type: "bundleIds", id: bundleId }) },
+    });
+    added.push(capabilityType);
+  }
+  return added;
+}
+
+function holds(profile, keys) {
+  const text = Buffer.from(profile.attributes.profileContent || "", "base64").toString("latin1");
+  return keys.every((k) => text.includes(`<key>${k}</key>`));
 }
 
 const der = (path) => {
@@ -90,11 +99,13 @@ async function app(identifier) {
 }
 
 const commands = {
-  async bundle([identifier, name]) {
-    if (!identifier || !name) fail("bundle <identifier> <name>");
+  async bundle([identifier, name, ...wanted]) {
+    if (!identifier || !name) fail("bundle <identifier> <name> [capability...]");
+    const caps = wanted.length === 0 ? ["PUSH_NOTIFICATIONS"] : wanted.filter((c) => c !== "NONE");
     const b = await bundle(identifier, name);
-    const added = await push(b.id, b.caps);
-    console.log(`bundle id ${identifier} ${b.created ? "registered" : "already registered"} (${b.platform}), push ${added ? "enabled" : "already on"}`);
+    const added = await enable(b.id, b.caps, caps);
+    const said = caps.length === 0 ? "no capability" : `${caps.join(", ")}: ${added.length ? `enabled ${added.join(", ")}` : "already on"}`;
+    console.log(`bundle id ${identifier} ${b.created ? "registered" : "already registered"} (${b.platform}), ${said}`);
   },
   async certificate([csr, out]) {
     if (!csr || !out) fail("certificate <request.csr> <out.cer>");
@@ -114,20 +125,26 @@ const commands = {
     if (!dry) fs.writeFileSync(out, Buffer.from(made.data.attributes.certificateContent, "base64"));
     console.log(`certificate "${made.data.attributes.name || "dry"}" ${made.data.id} expires ${String(made.data.attributes.expirationDate).slice(0, 10)}`);
   },
-  async "store-profile"([identifier, cer, name, out]) {
-    if (!identifier || !cer || !name || !out) fail("store-profile <identifier> <certificate.cer> <name> <out.mobileprovision>");
+  async "store-profile"([identifier, cer, name, out, ...needs]) {
+    if (!identifier || !cer || !name || !out) fail("store-profile <identifier> <certificate.cer> <name> <out.mobileprovision> [entitlement...]");
     const b = await bundle(identifier, identifier);
     if (b.created && !dry) fail(`${identifier} was not registered`);
     const cert = await certificate(cer, "DISTRIBUTION");
     const old = await call("GET", `/v1/profiles?filter[name]=${encodeURIComponent(name)}&filter[profileType]=IOS_APP_STORE&include=certificates&limit=10`);
     const live = old.data.find(
-      (p) => p.attributes.name === name && p.attributes.profileState === "ACTIVE" && (p.relationships?.certificates?.data || []).some((c) => c.id === cert),
+      (p) =>
+        p.attributes.name === name &&
+        p.attributes.profileState === "ACTIVE" &&
+        (p.relationships?.certificates?.data || []).some((c) => c.id === cert) &&
+        (dry || holds(p, needs)),
     );
+    const stale = old.data.filter((p) => p.attributes.name === name && p !== live && needs.length > 0);
+    for (const p of stale) await call("DELETE", `/v1/profiles/${p.id}`);
     let profile = live;
     if (!profile) {
       const made = await call("POST", "/v1/profiles", {
         type: "profiles",
-        attributes: { name: old.data.some((p) => p.attributes.name === name) ? `${name} ${new Date().toISOString().slice(0, 10)}` : name, profileType: "IOS_APP_STORE" },
+        attributes: { name: old.data.some((p) => p.attributes.name === name && !stale.includes(p)) ? `${name} ${new Date().toISOString().slice(0, 10)}` : name, profileType: "IOS_APP_STORE" },
         relationships: { bundleId: one({ type: "bundleIds", id: b.id }), certificates: { data: [{ type: "certificates", id: cert }] } },
       });
       profile = made.data;

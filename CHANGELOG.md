@@ -12,6 +12,13 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - Mark as read on every banner: the card leaves your waiting list without opening P99, and its banner goes on your other devices too.
 - The launcher shows how many cards wait for you, across your spaces; it follows what you read in the app and clears with the banners when nothing waits.
 
+## iOS 1.6
+
+- Banners show the person's real profile picture in place of the app icon, as messaging apps do (their initials on their colour when they have none), through a notification service extension; where iOS does not allow that, the picture is the banner's thumbnail.
+- Mark as read on every banner, without opening P99; a card read on another device leaves this one too.
+- The app icon shows how many cards wait for you, and follows what you read in the app.
+- Mentions, replies and assignments are time-sensitive: the app now carries the Time Sensitive Notifications entitlement.
+
 ## Web 1.6
 
 - Push banners say more: the card (`KEY · title`) as the title, `Space · Project` as the context, and who did what with the gist as the body: the comment's first lines in plain text for a mention, reply or comment, the comment reacted to, the card's words when it is filed for you, `moved it from In progress to Validating`, `marked it ✓ check: <the note>`, `assigned it to Ada`, `set it due tomorrow`, `flagged a comment as spam`. Internal comments still notify no one and never reach a banner.
