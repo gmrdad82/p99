@@ -1,7 +1,7 @@
-linux = 1.4
-macos = 1.4
-web = 1.5
-android = 1.5
-ios = 1.4
+linux = 1.5
+macos = 1.5
+web = 1.6
+android = 1.6
+ios = 1.5
 android-build = 1
 ios-build = 10
