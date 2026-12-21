@@ -142,6 +142,30 @@ Item {
                     model: sheet.showArchived ? Backend.archived : null
                     Row99 { required property var model; name: model.name; tint: model.tint; muted: true }
                 }
+                Rectangle {
+                    id: addRow
+                    visible: Backend.canAddProject()
+                    x: 6
+                    width: list.width - 12
+                    height: 52
+                    radius: Theme.radiusSmall
+                    color: addHover.hovered ? Theme.raised : "transparent"
+                    Row {
+                        x: Theme.gapLarge
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 12
+                        Item {
+                            width: 20
+                            height: 20
+                            anchors.verticalCenter: parent.verticalCenter
+                            Icon { anchors.centerIn: parent; name: "plus"; colour: Theme.accent }
+                        }
+                        Words { text: "New project"; tone: "accent"; size: Theme.medium; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    HoverHandler { id: addHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: { Nav.projectSheet = false; Nav.sheet = "project" } }
+                    Tag { name: "psheet:newproject" }
+                }
             }
         }
     }

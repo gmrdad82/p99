@@ -1348,6 +1348,33 @@ impl Demo {
             .collect())
     }
 
+    pub fn add_project(&self, space: &str, project: &str) -> Result<(), CoreError> {
+        {
+            let mut state = self.state();
+            Demo::space_known(&state, space)?;
+            let wanted = project.to_lowercase();
+            if state
+                .projects
+                .iter()
+                .any(|p| p.space == space && p.name.to_lowercase() == wanted)
+            {
+                return Err(invalid(format!("a project called {project} exists")));
+            }
+            let tint = state.projects.iter().filter(|p| p.space == space).count();
+            state.projects.push(ProjectRow {
+                space: space.to_owned(),
+                name: project.to_owned(),
+                tint,
+                archived: false,
+                quiet: false,
+            });
+        }
+        self.tell(vec![Event::BoardChanged {
+            space: space.to_owned(),
+        }]);
+        Ok(())
+    }
+
     pub fn archive_project(
         &self,
         space: &str,

@@ -2,6 +2,10 @@
 
 All notable changes to P99 are listed here, newest first.
 
+## v5.0.6
+
+- Editors create projects in the spaces where they are Editors (a code for the whole space): New project in the app on every screen, on the web board, and `p99 projects add`; Viewers are not offered it, and renaming, archiving and removing a project stay an Owner's.
+
 ## v5.0.5
 
 - The update cue left the avatar: beside your name the sidebar shows an Update button when a newer P99 is out, and a calm pulsing dot once it is installed and waits for a restart.

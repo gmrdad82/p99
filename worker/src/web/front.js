@@ -813,6 +813,19 @@ function repaint() {
   return S.board ? boardModule().then((m) => m.repaint(), () => {}) : Promise.resolve();
 }
 
+function addProject(name) {
+  const joined = M.joined();
+  const s = S.pick ? M.find(S.pick) : joined.length === 1 ? joined[0] : null;
+  if (!s || !s.token) return Promise.reject(new Error(say("cant_reach", { name: (s && s.name) || S.pick || "" })));
+  return M.call(s, "POST", "/projects", JSON.stringify({ name }), "application/json").then((r) => {
+    const made = (r && r.project && r.project.name) || name;
+    return boardModule().then((m) => m.reload()).then(() => {
+      pickProject(idOf(s.handle, made));
+      return made;
+    });
+  });
+}
+
 function pickProject(id) {
   if (S.proj === id) return;
   S.proj = id || "";
@@ -952,6 +965,7 @@ function drawBoard() {
     spaceKeys: SPACE_KEYS,
     settings: () => settings(S.head && S.head.querySelector(".front-me")),
     every: () => (projectNow() ? pickProject("") : narrow(null, null)),
+    addProject,
     live: liveTell,
     look: { now: lookNow, set: setLook },
     where: () => ({ pick: S.pick || null, spaces: spacesInOrder().map((s) => ({ handle: s.handle, slug: s.slug, name: s.name, joined: !!s.token, down: s.down || null, role: (s.me && s.me.role) || null })) }),

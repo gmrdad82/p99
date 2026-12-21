@@ -51,6 +51,10 @@ const WORDS = {
   forgotten_tip: "Projects with no activity in 14 days",
   forgotten_spaces_tip: "Spaces with no activity in 14 days",
   new_card: "New card",
+  new_project: "New project",
+  project_name: "Project name",
+  add_project: "Add project",
+  project_added: "Added {name}",
   no_one: "No one",
   no_cards: "No cards",
   open_n: "{n} open",
@@ -314,6 +318,14 @@ function closes(l) { return !!(l && (l.closes || norm(l.word) === "done")); }
 function markable(l) { return !!l && (norm(l.word) === "validating" || closes(l)); }
 function kindOf(c) { const k = String(c.kind || "").toLowerCase(); return k === "idea" ? "feature" : KINDS.includes(k) ? k : "task"; }
 function mine() { const me = B.ctx && B.ctx.me; return !!me && (me.role ? me.role !== "viewer" : true); }
+function addRole() {
+  const w = spacesNow();
+  if (!w) { const me = B.ctx && B.ctx.me; return me ? me.role || (me.manager ? "owner" : "editor") : null; }
+  const joined = w.spaces.filter((s) => s.joined);
+  const s = w.pick ? w.spaces.find((x) => x.handle === w.pick) : joined.length === 1 ? joined[0] : null;
+  return s ? s.role : null;
+}
+function adds() { const r = typeof B.ctx.addProject === "function" ? addRole() : null; return r === "owner" || r === "editor"; }
 function cls() { return B.cls; }
 function narrow() { return B.cls === "narrow"; }
 function spacesNow() { return (B.ctx && typeof B.ctx.where === "function" && B.ctx.where()) || null; }
@@ -971,6 +983,7 @@ function paintRail() {
     s ? h("div", { class: "rlabel", text: t("projects") }) : null,
     s ? h("button", { type: "button", class: "rrow", "data-project": "", "aria-current": String(!s.now && B.view === "board"), onclick: () => pickProject("") }, icon("all"), h("span", { class: "el", text: t("all_projects") }), h("span", { class: "pill", text: String(all) })) : null,
     h("div", { class: "rlist" }, rows),
+    s && adds() ? h("button", { type: "button", class: "rrow add-project", "data-go": "new-project", onclick: (e) => newProject(e.currentTarget) }, icon("plus"), h("span", { class: "el", text: t("new_project") })) : null,
     h("div", { class: "rfoot" },
       h("hr"),
       h("button", { type: "button", class: "me-row", "aria-current": String(B.view === "me"), onclick: () => go("me") }, who(me, 32), h("span", { class: "small faint", text: t("me") })),
@@ -989,6 +1002,7 @@ function paintIrail() {
     h("hr"),
     s ? h("button", { type: "button", class: "spot", "data-project": "", "aria-current": String(!s.now && B.view === "board"), title: t("all_projects"), "aria-label": t("all_projects"), onclick: () => pickProject("") }, icon("all", 22)) : null,
     h("div", { class: "ilist" }, projectRows(true)),
+    s && adds() ? h("button", { type: "button", class: "spot add-project", "data-go": "new-project", title: t("new_project"), "aria-label": t("new_project"), onclick: (e) => newProject(e.currentTarget) }, icon("plus", 22)) : null,
     h("span", { class: "grow" }),
     h("hr"),
     h("button", { type: "button", class: "spot round", "data-go": "me", "aria-current": String(B.view === "me"), title: t("me"), "aria-label": t("me"), onclick: () => go("me") }, disc(me, 32)));
@@ -1717,6 +1731,31 @@ function cardMenu(c, anchor) {
   } });
 }
 
+function newProject(anchor) {
+  if (!adds()) return;
+  const input = h("input", { type: "text", class: "field", name: "project", maxlength: "40", autocomplete: "off", placeholder: t("project_name"), "aria-label": t("project_name") });
+  const said = h("p", { class: "said small", role: "alert", hidden: true });
+  const send = h("button", { type: "submit", class: "btn primary", text: t("add_project") });
+  const form = h("form", { class: "why add-project-form", novalidate: true }, input, said, h("div", { class: "row" }, h("button", { type: "button", class: "btn ghost", text: t("cancel"), onclick: () => shutOver() }), send));
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = input.value.trim();
+    if (!name) { input.setAttribute("aria-invalid", "true"); input.focus(); return; }
+    send.disabled = true;
+    said.hidden = true;
+    Promise.resolve(B.ctx.addProject(name)).then((made) => {
+      shutOver();
+      note(t("project_added", { name: made || name }));
+    }, (err) => {
+      send.disabled = false;
+      said.textContent = (err && err.message) || t("load_failed");
+      said.hidden = false;
+      input.focus();
+    });
+  });
+  overlay(t("new_project"), form, input, { anchor: anchor && anchor.isConnected ? anchor : null });
+}
+
 function askWhy(c) {
   const input = h("input", { type: "text", class: "field", name: "why", maxlength: "2000", autocomplete: "off", placeholder: t("cross_why"), "aria-label": t("cross_why") });
   const form = h("form", { class: "why", novalidate: true }, input, h("div", { class: "row" }, h("button", { type: "button", class: "btn ghost", text: t("cancel"), onclick: () => shutOver() }), h("button", { type: "submit", class: "btn primary", text: t("cross_send") })));
@@ -1932,10 +1971,12 @@ export function projects(anchor) {
     for (const p of s.forgotten || []) entries.push({ value: p.name, label: p.label, current: s.now === p.name, note: p.open ? String(p.open) : "", tint: projectColour(p.tint, p.space), forgot: true });
     (s.archived || []).forEach((p, i) => entries.push({ heading: i === 0 ? t("archived") : null, value: p.name, label: p.label, current: s.now === p.name, note: "", tint: projectColour(p.tint, p.space) }));
   }
+  if (s && adds()) entries.push({ value: "~new", label: t("new_project"), icon: "plus", tone: "add" });
   entries.push(...spaceLine);
   if (!entries.length) return;
   picker({ title: s ? s.title || t("filter_project") : t("spaces"), search: entries.length > 8, entries, anchor: anchor instanceof Element ? anchor : null, pick: (e) => {
     if (e.value === "~space") return (B.ctx.pick || B.ctx.spaces || (() => {}))();
+    if (e.value === "~new") return newProject(anchor instanceof Element ? anchor : null);
     pickProject(e.value);
   } });
 }
@@ -2832,6 +2873,10 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 @keyframes drop{from{opacity:0;transform:translateY(-4px) scale(.98)}}
 .prow .tick{flex:none;color:var(--d-accent)}
 .prow[data-tone=bad]{color:var(--d-bad)}
+.prow[data-tone=add]{color:var(--d-accent)}
+.rrow.add-project{color:var(--d-accent);margin-top:2px}
+.spot.add-project{color:var(--d-accent)}
+.why .said{margin:0;color:var(--d-bad)}
 .top :is(.kinds,.markf) .i{flex:none;color:var(--d-faint);transition:transform .14s cubic-bezier(.33,1,.68,1)}
 .top :is(.kinds,.markf)[aria-expanded=true] .i{transform:rotate(180deg)}
 @keyframes fade{from{opacity:0}}

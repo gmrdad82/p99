@@ -69,7 +69,7 @@ Item {
             elide: Text.ElideRight
             caps: sheet.dropped
             tone: sheet.dropped ? "faint" : "ink"
-            text: ({ assign: "Assign " + sheet.what, due: "Due day for " + sheet.what, cross: "Why the cross", react: "React", move: "Move " + sheet.what + " to", filters: "Show", manage: "Card actions · " + sheet.what, duplicate: sheet.what + " repeats", link: "Link " + sheet.what, delete: "Delete " + sheet.what, period: "Done cards", range: "Done between" })[sheet.kind] || ""
+            text: ({ assign: "Assign " + sheet.what, due: "Due day for " + sheet.what, cross: "Why the cross", react: "React", move: "Move " + sheet.what + " to", filters: "Show", manage: "Card actions · " + sheet.what, duplicate: sheet.what + " repeats", link: "Link " + sheet.what, delete: "Delete " + sheet.what, period: "Done cards", range: "Done between", project: "New project in " + (Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : "this space") })[sheet.kind] || ""
             strong: true
             size: sheet.dropped ? Theme.small - 1 : Theme.medium
         }
@@ -88,7 +88,7 @@ Item {
             Loader {
                 id: body
                 width: parent.width
-                sourceComponent: ({ assign: assignView, due: dueView, cross: crossView, react: reactView, move: moveView, filters: filterView, manage: manageView, duplicate: duplicateView, link: linkView, delete: deleteView, period: periodView, range: rangeView })[sheet.kind] || null
+                sourceComponent: ({ assign: assignView, due: dueView, cross: crossView, react: reactView, move: moveView, filters: filterView, manage: manageView, duplicate: duplicateView, link: linkView, delete: deleteView, period: periodView, range: rangeView, project: projectView })[sheet.kind] || null
             }
         }
     }
@@ -237,6 +237,57 @@ Item {
                 }
             }
             Btn { x: Theme.gapLarge; look: "ghost"; text: "No due day"; onClicked: cal.pick("") }
+        }
+    }
+
+    Component {
+        id: projectView
+        Column {
+            id: made
+            property string said: ""
+            property bool busy: false
+            readonly property bool ready: name.text.trim().length > 0 && !busy
+            width: parent ? parent.width : 0
+            spacing: Theme.gapMedium
+            function add() {
+                if (!made.ready)
+                    return
+                made.busy = true
+                made.said = ""
+                Backend.addProject(name.text.trim(), n => {
+                    made.busy = false
+                    sheet.close()
+                    Nav.showProject(n)
+                }, why => {
+                    made.busy = false
+                    made.said = why
+                })
+            }
+            Field {
+                id: name
+                x: Theme.gapLarge
+                width: parent.width - Theme.gapLarge * 2
+                placeholderText: "Project name"
+                maximumLength: 40
+                onAccepted: made.add()
+                Component.onCompleted: forceActiveFocus()
+                Tag { name: "project:name" }
+            }
+            Words {
+                visible: made.said.length > 0
+                x: Theme.gapLarge
+                width: parent.width - Theme.gapLarge * 2
+                wrapMode: Text.Wrap
+                text: made.said
+                tone: "danger"
+                Tag { name: "project:said" }
+            }
+            Row {
+                x: Theme.gapLarge
+                spacing: Theme.gap
+                Btn { look: "primary"; text: "Add project"; enabled: made.ready; opacity: enabled ? 1 : 0.5; onClicked: made.add(); Tag { name: "project:add" } }
+                Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close(); Tag { name: "project:cancel" } }
+            }
         }
     }
 

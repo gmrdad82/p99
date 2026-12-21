@@ -147,7 +147,7 @@ function reached(c, raw) {
 }
 
 async function postProject(c) {
-  K.requireManager(c);
+  K.requireEditor(c);
   if (!c.reach.all) K.fail(403, WHOLE_SPACE);
   const body = await K.readJson(c, K.MAX_JSON_BYTES);
   const name = projectName(body.name);

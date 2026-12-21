@@ -5,7 +5,7 @@ Item {
     id: sheet
     visible: Nav.keysSheet
     readonly property var keys: [
-        ["Board", [["← → ↑ ↓  h j k l", "choose a card"], ["Enter", "open the card"], ["1 – 6", "show that lane"], ["m", "move the card"], [".", "check or cross the card"], ["Shift N", "new card"], ["/", "search"], ["p", "projects"], ["f", "filter by mark"], ["w  Shift W", "next or previous space"], [",", "settings"], ["n", "notifications on or off"]]],
+        ["Board", [["← → ↑ ↓  h j k l", "choose a card"], ["Enter", "open the card"], ["1 – 6", "show that lane"], ["m", "move the card"], [".", "check or cross the card"], ["Shift N", "new card"], ["/", "search"], ["p", "projects"], ["Shift P", "new project"], ["f", "filter by mark"], ["w  Shift W", "next or previous space"], [",", "settings"], ["n", "notifications on or off"]]],
         ["Waiting", [["↑ ↓  j k", "choose a card"], ["Enter", "open the card"], ["e", "seen: off your list"], ["Shift P", "pin or unpin"], ["u", "take back the last seen"]]],
         ["Card", [["Esc", "close"], ["c", "comment"], ["r", "reply to the newest comment"], ["d", "due day"], ["Shift A", "assign"], ["a", "attach files"], ["e", "edit"], ["y", "copy link"], ["m", "move"], ["Ctrl Enter", "send"]]]
     ]

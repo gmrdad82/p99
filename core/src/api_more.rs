@@ -651,6 +651,20 @@ impl Core {
             .collect())
     }
 
+    pub fn add_project(&self, space: &str, project: &str) -> Result<String, CoreError> {
+        let name = crate::card::project(project).map_err(invalid)?;
+        if let Some(demo) = &self.demo {
+            demo.add_project(space, &name)?;
+            return Ok(name);
+        }
+        let client = self.reach(space)?;
+        let reply = client.add_project(&name).map_err(from_door)?;
+        self.changed(space);
+        Ok(reply["project"]["name"]
+            .as_str()
+            .map_or(name, str::to_owned))
+    }
+
     pub fn archive_project(
         &self,
         space: &str,
@@ -1927,6 +1941,45 @@ mod tests {
         assert_eq!(
             h.core.project_activity("nope").unwrap_err().kind,
             ErrorKind::NoSpace
+        );
+    }
+
+    #[test]
+    fn add_project_posts_the_name_and_reads_the_board_again() {
+        let stub = Stub::new(|req| {
+            Reply::json(
+                201,
+                json!({"project": {"name": req.json()["name"], "open": 0, "closed": 0}}),
+            )
+        });
+        let h = home(Some(&stub.base), true);
+        assert_eq!(h.core.add_project("acme", " Mobile ").unwrap(), "Mobile");
+        assert_eq!(
+            stub.call("POST", "/api/projects").json(),
+            json!({"name": "Mobile"})
+        );
+        assert!(h.heard().contains(&Event::BoardChanged {
+            space: "acme".into()
+        }));
+        assert_eq!(
+            h.core.add_project("acme", "  ").unwrap_err().kind,
+            ErrorKind::Invalid
+        );
+    }
+
+    #[test]
+    fn add_project_says_the_viewers_refusal() {
+        let stub = Stub::new(|_| {
+            Reply::json(
+                403,
+                json!({"error": "forbidden", "message": "a Viewer sees cards and comments on them; only an Editor or an Owner changes a card"}),
+            )
+        });
+        let h = home(Some(&stub.base), true);
+        let refused = h.core.add_project("acme", "Mobile").unwrap_err();
+        assert_eq!(
+            refused.message,
+            "You can read cards and comment on them. Only an Editor or an Owner can change a card."
         );
     }
 

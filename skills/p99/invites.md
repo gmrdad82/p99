@@ -20,7 +20,7 @@ p99 revoke 4
 A code gives one role on the projects it grants:
 
 - **Owner**: everything, and manages people: invites, changes a person's role or projects, revokes.
-- **Editor** (the default): files, edits, moves, assigns, comments, closes and reopens cards.
+- **Editor** (the default): files, edits, moves, assigns, comments, closes and reopens cards, and creates projects when the code reaches the whole space; renaming, archiving and removing a project stay an Owner's.
 - **Viewer**: sees every card and its comments and comments too; files, moves and edits nothing.
 
 With no code a person gets nothing: the board page asks them to sign in. The Worker refuses whatever a role may not do, with a 403.

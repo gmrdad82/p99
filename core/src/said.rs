@@ -175,7 +175,7 @@ mod tests {
         }
         assert_eq!(
             said("no project is called Web; p99 projects add makes one"),
-            "There is no project called Web. An Owner can add it with p99 projects add."
+            "There is no project called Web. An Owner or an Editor can add it with p99 projects add."
         );
         assert_eq!(said("the image is empty (400)"), "The image is empty.");
     }
