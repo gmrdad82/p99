@@ -25,6 +25,8 @@ mod cli_delete_tty;
 mod cli_items;
 #[path = "cli_key.rs"]
 mod cli_key;
+#[path = "cli_parity.rs"]
+mod cli_parity;
 #[path = "cli_secrets.rs"]
 mod cli_secrets;
 #[path = "cli_services.rs"]
