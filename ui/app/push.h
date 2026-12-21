@@ -12,6 +12,9 @@ public:
     ~Push() override;
 
     Q_INVOKABLE void ask();
+#if defined(Q_OS_ANDROID)
+    void attach();
+#endif
 
 signals:
     void tokenArrived(const QString& token, const QString& environment, const QString& name);

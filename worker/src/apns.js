@@ -10,6 +10,7 @@ let held = null;
 export const apns = {
   platform: "ios",
   bundles: [TOPIC],
+  environments: ["sandbox", "production"],
   tokenRule: "token must be the device token in hex",
   validToken: (token) => TOKEN.test(token),
   ready: (env) => SECRETS.every((name) => typeof env[name] === "string" && env[name].trim().length > 0),

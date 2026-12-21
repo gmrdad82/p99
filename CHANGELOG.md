@@ -2,6 +2,10 @@
 
 All notable changes to P99 are listed here, newest first. A `vX.Y.Z` section is desktop (Linux, macOS), the web board, the Worker and `p99`; the Android and iOS apps have versions of their own (`ui/package/mobile-versions`), each in its own `Android X.Y` or `iOS X.Y` section.
 
+## Android push
+
+- The Android app gets push notifications as the iPhone and iPad app does, through Firebase Cloud Messaging: the same banners, from the same rules, and a tap opens the card. A space turns it on with `fcm_key` (a Firebase service account's key) and `p99 deploy`; the app is built with that project's `google-services.json` through `P99_GOOGLE_SERVICES`, and without it builds and runs with no push (`docs/push.md`).
+
 ## Android 1.1
 
 - Editors create projects in the spaces where they are Editors, from New project on phones and tablets.

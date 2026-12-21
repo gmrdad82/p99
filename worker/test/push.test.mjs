@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { K, useKit } from "../src/kit.js";
 import { forgetProviderToken, payloadOf } from "../src/apns.js";
+import { forgetAccessToken, payloadOf as fcmPayloadOf } from "../src/fcm.js";
 import { deleteDevice, forgetDevice, listDevices, putDevice } from "../src/devices.js";
 import { deliver, planPushes } from "../src/notify.js";
 import { d1, migrated } from "./backup-kit.mjs";
@@ -19,6 +20,13 @@ const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256
 const PEM = privateKey.export({ type: "pkcs8", format: "pem" });
 const SECRETS = { APNS_KEY: PEM, APNS_KEY_ID: "KEYID12345", APNS_TEAM_ID: "TEAM123456" };
 const token = (n) => String(n).repeat(64).slice(0, 64);
+const RSA = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const FCM = {
+  FCM_KEY: RSA.privateKey.export({ type: "pkcs8", format: "pem" }),
+  FCM_PROJECT_ID: "p99-example",
+  FCM_CLIENT_EMAIL: "push@p99-example.iam.gserviceaccount.com",
+};
+const fcmToken = (n) => `f${n}Xy-_:APA91b${String(n).repeat(140)}`;
 
 useKit({ push: () => {} });
 
@@ -79,7 +87,12 @@ test("a device registers, refreshes its token, lists without its token and is re
   await assert.rejects(deleteDevice({ ...context(DB, GRACE), request: new Request("http://x/", { method: "DELETE" }) }, String(id)), /no device/);
   const gone = await (await forgetDevice({ ...context(DB, ADA), request: new Request("http://x/", { method: "POST", body: JSON.stringify({ token: token(2) }) }) })).json();
   assert.equal(gone.removed, true);
-  await assert.rejects(register(DB, ADA, 3, { platform: "android" }), /platform must be ios/);
+  await assert.rejects(register(DB, ADA, 3, { platform: "windows" }), /platform must be ios or android/);
+  await assert.rejects(register(DB, ADA, 3, { platform: "android", token: fcmToken(3), environment: "sandbox" }), /environment must be production/);
+  await assert.rejects(register(DB, ADA, 3, { platform: "android", token: "short", environment: "production" }), /registration token Firebase/);
+  await assert.rejects(register(DB, ADA, 3, { platform: "android", token: `${fcmToken(3)} ;`, environment: "production" }), /registration token Firebase/);
+  const phone = await register(DB, ADA, 3, { platform: "android", token: fcmToken(3), environment: "production", name: "Pixel" });
+  assert.deepEqual([phone.device.platform, phone.device.environment, phone.device.token_end], ["android", "production", fcmToken(3).slice(-6)]);
   await assert.rejects(register(DB, ADA, 3, { bundle: "com.example.other" }), /bundle must be com\.pitomd\.p99/);
   await assert.rejects(register(DB, ADA, 3, { environment: "staging" }), /environment must be sandbox or production/);
   await assert.rejects(register(DB, ADA, 3, { token: "not-hex" }), /device token in hex/);
@@ -184,4 +197,139 @@ test("APNs gets a signed, silent, collapsed alert, and a dead token is removed",
   assert.equal((await devicesOf(DB, ADA)).devices.length, 1);
   assert.deepEqual(payloadOf(told[0]).aps.sound, undefined);
   assert.equal(K.keyOf("bug", 1), "BUG-1");
+});
+
+function fcmStub(answer) {
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const at = String(url);
+    sent.push({ url: at, init });
+    if (at === "https://oauth2.googleapis.com/token") return new Response(JSON.stringify({ access_token: `ya29.${sent.length}`, expires_in: 3599, token_type: "Bearer" }), { status: 200 });
+    if (at.startsWith("https://fcm.googleapis.com/")) {
+      const [status, body] = answer(JSON.parse(init.body).message.token);
+      return new Response(JSON.stringify(body), { status });
+    }
+    return new Response(JSON.stringify({ reason: "Unregistered" }), { status: at.includes(token(3)) ? 410 : 200 });
+  };
+  return { sent, done: () => (globalThis.fetch = real) };
+}
+
+test("each device goes through its own platform's transport, and only when that transport has its key", async () => {
+  const { DB } = world();
+  await register(DB, ADA, 1);
+  await register(DB, ALAN, 2, { platform: "android", token: fcmToken(2), environment: "production", name: "Pixel" });
+  const event = [{ type: "label", key: "BUG-1", to: "Done" }];
+  const both = await planPushes(context(DB, GRACE, { ...SECRETS, ...FCM }), event);
+  assert.deepEqual(both.map((m) => m.device.platform).sort(), ["android", "ios"]);
+  assert.deepEqual((await planPushes(context(DB, GRACE, FCM), event)).map((m) => m.device.platform), ["android"]);
+  assert.deepEqual((await planPushes(context(DB, GRACE, SECRETS), event)).map((m) => m.device.platform), ["ios"]);
+  const stub = fcmStub(() => [200, { name: "projects/p99-example/messages/1" }]);
+  forgetProviderToken();
+  forgetAccessToken();
+  try {
+    await deliver({ DB, ...SECRETS, ...FCM }, both, Date.parse(AT));
+  } finally {
+    stub.done();
+  }
+  const hosts = stub.sent.map((s) => new URL(s.url).host).sort();
+  assert.deepEqual(hosts, ["api.sandbox.push.apple.com", "fcm.googleapis.com", "oauth2.googleapis.com"]);
+});
+
+test("FCM signs an RS256 grant for the messaging scope, keeps the access token until near its end, and sends the card's banner", async () => {
+  const { DB } = world();
+  await register(DB, ADA, 1, { platform: "android", token: fcmToken(1), environment: "production", name: "Pixel" });
+  const told = await planPushes(context(DB, GRACE, FCM), [{ type: "label", key: "BUG-1", to: "Done" }]);
+  assert.equal(told.length, 1);
+  const stub = fcmStub(() => [200, { name: "projects/p99-example/messages/1" }]);
+  forgetAccessToken();
+  const at = Date.parse(AT);
+  try {
+    await deliver({ DB, ...FCM }, told, at);
+    await deliver({ DB, ...FCM }, told, at + 50 * 60 * 1000);
+    await deliver({ DB, ...FCM }, told, at + 56 * 60 * 1000);
+  } finally {
+    stub.done();
+  }
+  const grants = stub.sent.filter((s) => s.url === "https://oauth2.googleapis.com/token");
+  const sends = stub.sent.filter((s) => s.url.startsWith("https://fcm.googleapis.com/"));
+  assert.equal(grants.length, 2);
+  assert.equal(sends.length, 3);
+  const form = new URLSearchParams(grants[0].init.body);
+  assert.equal(form.get("grant_type"), "urn:ietf:params:oauth:grant-type:jwt-bearer");
+  const [head, claims, signature] = form.get("assertion").split(".");
+  assert.deepEqual(JSON.parse(Buffer.from(head, "base64url")), { alg: "RS256", typ: "JWT" });
+  const c = JSON.parse(Buffer.from(claims, "base64url"));
+  assert.deepEqual(
+    { iss: c.iss, scope: c.scope, aud: c.aud, life: c.exp - c.iat, iat: c.iat },
+    { iss: FCM.FCM_CLIENT_EMAIL, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", life: 3600, iat: at / 1000 },
+  );
+  assert.equal(verify("sha256", Buffer.from(`${head}.${claims}`), RSA.publicKey, Buffer.from(signature, "base64url")), true);
+  assert.equal(sends[0].url, "https://fcm.googleapis.com/v1/projects/p99-example/messages:send");
+  assert.equal(sends[0].init.headers.authorization, "Bearer ya29.1");
+  assert.equal(sends[1].init.headers.authorization, "Bearer ya29.1");
+  assert.equal(sends[2].init.headers.authorization, "Bearer ya29.4");
+  assert.deepEqual(JSON.parse(sends[0].init.body), {
+    message: {
+      token: fcmToken(1),
+      notification: { title: "Grace moved it to Done", body: "BUG-1 · Card 1 title" },
+      data: { link: "p99://card/acme/BUG-1", space: "acme", key: "BUG-1" },
+      android: { priority: "HIGH", ttl: "86400s", notification: { channel_id: "cards", tag: "acme/BUG-1", click_action: "com.pitomd.p99.OPEN_CARD" } },
+    },
+  });
+  assert.deepEqual(fcmPayloadOf(told[0]).message.notification, { title: "Grace moved it to Done", body: "BUG-1 · Card 1 title" });
+});
+
+test("FCM removes a device it says is unregistered, keeps one that failed otherwise, and sends nothing when Google refuses the key", async () => {
+  const { DB } = world();
+  await register(DB, ADA, 1, { platform: "android", token: fcmToken(1), environment: "production" });
+  await register(DB, ALAN, 2, { platform: "android", token: fcmToken(2), environment: "production" });
+  await register(DB, GRACE, 4, { platform: "android", token: fcmToken(4), environment: "production" });
+  const told = await planPushes(context(DB, GRACE, FCM), [{ type: "label", key: "BUG-1", to: "Done" }]);
+  assert.equal(told.length, 2);
+  const unregistered = { error: { code: 404, status: "NOT_FOUND", details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode: "UNREGISTERED" }] } };
+  const stub = fcmStub((t) => (t === fcmToken(2) ? [404, unregistered] : [503, { error: { code: 503, status: "UNAVAILABLE" } }]));
+  forgetAccessToken();
+  const errors = [];
+  const realError = console.error;
+  console.error = (line) => errors.push(String(line));
+  let outcomes;
+  try {
+    outcomes = await deliver({ DB, ...FCM }, told, Date.parse(AT));
+  } finally {
+    stub.done();
+    console.error = realError;
+  }
+  assert.deepEqual(outcomes.map((o) => [o.gone, o.status]).sort(), [[false, "503"], [true, "404"]]);
+  assert.deepEqual((await devicesOf(DB, ALAN)).devices, []);
+  assert.equal((await devicesOf(DB, ADA)).devices.length, 1);
+  assert.equal(errors.length, 2);
+  assert.equal(errors.some((e) => e.includes(fcmToken(1)) || e.includes(fcmToken(2)) || e.includes("ya29")), false);
+
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
+  };
+  forgetAccessToken();
+  console.error = (line) => errors.push(String(line));
+  try {
+    assert.deepEqual(await deliver({ DB, ...FCM }, told, Date.parse(AT)), []);
+  } finally {
+    globalThis.fetch = real;
+    console.error = realError;
+  }
+  assert.deepEqual(asked, ["https://oauth2.googleapis.com/token"]);
+  assert.match(errors.at(-1), /the Firebase key could not sign in: Google answered 400 invalid_grant/);
+});
+
+test("with only an Android device and no Firebase key nothing is read or sent", async () => {
+  const { db, DB: plain } = world();
+  await register(plain, ADA, 1, { platform: "android", token: fcmToken(1), environment: "production" });
+  let calls = 0;
+  const DB = d1(db, { seen: { push: () => calls++ } });
+  assert.deepEqual(await planPushes(context(DB, GRACE, {}), [{ type: "label", key: "BUG-1", to: "Done" }]), []);
+  assert.equal(calls, 0);
+  assert.deepEqual(await planPushes(context(DB, GRACE, SECRETS), [{ type: "label", key: "BUG-1", to: "Done" }]), []);
 });

@@ -730,3 +730,53 @@ fn us_push_002_deploy_hands_the_worker_the_apple_push_key_and_refuses_half_of_it
     h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN), ("P99_APNS_FIXTURE", P8)])
         .refused("push to Apple devices needs apns_key, apns_kid and apns_team together in the space's config; set all three or none");
 }
+
+#[test]
+fn us_push_003_deploy_hands_the_worker_the_firebase_key_and_refuses_a_file_that_is_not_one() {
+    const PEM: &str =
+        "-----BEGIN PRIVATE KEY-----\nnot-a-real-key-fixture\n-----END PRIVATE KEY-----";
+    let json = serde_json::json!({
+        "type": "service_account",
+        "project_id": "p99-example",
+        "private_key_id": "0123456789abcdef",
+        "private_key": PEM,
+        "client_email": "push@p99-example.iam.gserviceaccount.com",
+        "token_uri": "https://oauth2.googleapis.com/token"
+    })
+    .to_string();
+    let (h, cf) = with("us-push-003-deploy", current(), |base| {
+        space_config(base).replace(
+            "\n[hosts.",
+            "fcm_key = { env = \"P99_FCM_FIXTURE\" }\n\n[hosts.",
+        )
+    });
+    let out = h.p99_env(
+        &["deploy"],
+        &[("P99_TOKEN", TOKEN), ("P99_FCM_FIXTURE", json.as_str())],
+    );
+    out.ok();
+    assert!(
+        all(&out).contains(
+            "secrets FCM_KEY, FCM_PROJECT_ID and FCM_CLIENT_EMAIL: push to Android devices is on, through Firebase project p99-example"
+        ),
+        "{}",
+        all(&out)
+    );
+    assert!(!all(&out).contains("not-a-real-key-fixture"));
+    assert!(!all(&out).contains("APNS_KEY"));
+    let state = cf.lock().unwrap();
+    assert_eq!(state.secret("FCM_KEY").as_deref(), Some(PEM));
+    assert_eq!(
+        state.secret("FCM_PROJECT_ID").as_deref(),
+        Some("p99-example")
+    );
+    assert_eq!(
+        state.secret("FCM_CLIENT_EMAIL").as_deref(),
+        Some("push@p99-example.iam.gserviceaccount.com")
+    );
+    assert_eq!(state.secret("APNS_KEY"), None);
+    drop(state);
+    let wrong = json.replace("service_account", "authorized_user");
+    h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN), ("P99_FCM_FIXTURE", wrong.as_str())])
+        .refused("fcm_key must give the service account's JSON key from the Firebase console (Project settings > Service accounts > Generate new private key)");
+}

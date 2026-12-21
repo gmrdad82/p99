@@ -31,6 +31,13 @@ P99.app (`ui/bin/package macos`) carries Qt 6.13's frameworks, unchanged, as `ma
 
 The APK carries Qt 6.13's libraries for Android, unchanged, as shared libraries (`lib/<abi>/libQt6*.so`) that the app loads at run time. It is rebuilt against a changed Qt with `ui/bin/package android` and `P99_QT_ANDROID=<your Qt>`.
 
+### Push on Android (Firebase)
+
+An Android build made with `P99_GOOGLE_SERVICES` (`docs/push.md`) also carries Firebase Cloud Messaging, `com.google.firebase:firebase-messaging` 25.0.1, and what it pulls in, from Google's Maven repository, unchanged:
+
+- under the Apache License 2.0: firebase-messaging, firebase-common, firebase-components, firebase-annotations, firebase-datatransport, firebase-encoders, firebase-encoders-json, firebase-encoders-proto, firebase-installations, firebase-installations-interop, transport-api, transport-backend-cct and transport-runtime (Google), with the AndroidX and Kotlin libraries, Okio, javax.inject, JSpecify and Guava's listenablefuture that they use;
+- under the Android Software Development Kit License (https://developer.android.com/studio/terms), not open source: Google Play services' play-services-base, play-services-basement, play-services-cloud-messaging, play-services-stats and play-services-tasks, and firebase-iid-interop and firebase-measurement-connector. Firebase Messaging needs them on every Android phone; a build without `P99_GOOGLE_SERVICES` carries none of them.
+
 ### The iPhone and iPad app
 
 Qt for iOS is linked statically, so the app and Qt are one binary. LGPL-3.0 §4(d) asks that you can relink the app with a changed Qt: the whole app, its Rust part included, is built from this repository's MIT source, and `ui/package/ios/device` builds and signs it against any Qt 6.13 for iOS you name in `P99_QT` (`ui/package/README.md`), for a device registered to your own Apple developer account. Qt 6.13.0's source is at https://download.qt.io/official_releases/qt/6.13/6.13.0/.

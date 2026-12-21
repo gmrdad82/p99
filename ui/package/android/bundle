@@ -60,9 +60,15 @@ for tool in cmake cargo rustup unzip; do
 done
 bt() { "$JAVA_HOME/bin/java" -jar "$bundletool" "$@"; }
 
+push="${P99_GOOGLE_SERVICES:-}"
+if [ -n "$push" ]; then
+  [ -f "$push" ] || fail "P99_GOOGLE_SERVICES names $push, which is not a file"
+  push="$(cd "$(dirname "$push")" && pwd)/$(basename "$push")"
+fi
+
 out="$work/out/$version"
 logs="$work/logs"
-build="$work/bundle"
+build="$work/bundle${push:+-push}"
 mkdir -p "$out" "$logs"
 scratch=$(umask 077 && mktemp -d "$work/.bundle.XXXXXXXX")
 trap 'rm -rf "$scratch"' EXIT
@@ -100,6 +106,7 @@ else
 fi
 
 printf 'P99 %s (versionCode %d) for Google Play (%s), Qt %s, NDK %s\n' "$version" "$code" "${abis[*]}" "$qt" "$(basename "$ndk")"
+if [ -n "$push" ]; then printf '  push       on, through Firebase, from %s\n' "$push"; else printf '  push       off: no P99_GOOGLE_SERVICES\n'; fi
 start=$(date +%s%N)
 first=$(kit_of "${abis[0]}")
 abi_list=$(IFS=';'; echo "${abis[*]}")
@@ -107,7 +114,7 @@ export CARGO_TARGET_DIR="$work/target"
 cmake -S "$ui" -B "$build" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE="$first/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$qt/gcc_64" \
   -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ndk" \
-  -DQT_ANDROID_ABIS="$abi_list" -DQT_ANDROID_DEPLOYMENT_TYPE=Release >"$logs/bundle-configure.log" 2>&1 \
+  -DQT_ANDROID_ABIS="$abi_list" -DQT_ANDROID_DEPLOYMENT_TYPE=Release -DP99_GOOGLE_SERVICES="$push" >"$logs/bundle-configure.log" 2>&1 \
   || { tail -30 "$logs/bundle-configure.log"; fail "configure failed; $logs/bundle-configure.log"; }
 cmake --build "$build" -j "$(nproc)" --target p99app_make_aab >"$logs/bundle-build.log" 2>&1 \
   || { grep -E 'error|FAILED' "$logs/bundle-build.log" | tail -30; fail "the bundle did not build; $logs/bundle-build.log"; }
@@ -130,8 +137,13 @@ manifest() { bt dump manifest --bundle="$aab" --xpath="$1" 2>/dev/null | tr '\n'
 [ "$(manifest /manifest/@android:versionCode)" = "$code" ] || fail "the versionCode is not $code"
 [ "$(manifest /manifest/@android:versionName)" = "$version" ] || fail "the versionName is not $version"
 case "$(manifest /manifest/application/@android:debuggable)" in ''|false) ;; *) fail "the bundle is debuggable" ;; esac
-permissions=$(manifest /manifest/uses-permission/@android:name)
-[ "$permissions" = android.permission.INTERNET ] || fail "the permissions are not INTERNET alone: $permissions"
+permissions=$(manifest /manifest/uses-permission/@android:name | tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ *$//')
+if [ -n "$push" ]; then
+  allowed="android.permission.ACCESS_NETWORK_STATE android.permission.INTERNET android.permission.POST_NOTIFICATIONS android.permission.WAKE_LOCK com.google.android.c2dm.permission.RECEIVE"
+  [ "$permissions" = "$allowed" ] || fail "the permissions are not INTERNET and Firebase push's alone: $permissions"
+else
+  [ "$permissions" = android.permission.INTERNET ] || fail "the permissions are not INTERNET alone: $permissions"
+fi
 bt dump config --bundle="$aab" 2>/dev/null | grep -q PAGE_ALIGNMENT_16K || fail "the bundle does not ask for 16 KB zip alignment"
 unzip -q -o "$aab" 'base/lib/*' -d "$scratch/libs"
 for lib in "$scratch"/libs/base/lib/{arm64-v8a,x86_64}/*.so; do
@@ -150,7 +162,7 @@ end=$(date +%s%N)
 
 mb() { awk -v b="$1" 'BEGIN { printf "%.1f MB", b / 1048576 }'; }
 printf '  bundle     %s (%s), signed with %s\n' "$aab" "$(mb "$(stat -c %s "$aab")")" "$kind"
-printf '  checks     bundletool validate, INTERNET only, not debuggable, %d native libraries at 16 KB, zip aligned for 16 KB\n' "$libs"
+printf '  checks     bundletool validate, %s, not debuggable, %d native libraries at 16 KB, zip aligned for 16 KB\n' "$([ -n "$push" ] && echo "INTERNET and Firebase push" || echo "INTERNET only")" "$libs"
 printf '  download   per device, from bundletool get-size (bytes, gzip as Play counts it):\n'
 bt get-size total --apks="${aab%.aab}.apks" --dimensions=ABI 2>/dev/null | sed 's/^/             /'
 printf '  time       build %d.%d s, sign and check %d.%d s\n' \

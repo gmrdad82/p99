@@ -436,3 +436,31 @@ fn all_spaces_is_one_read_of_every_kept_copy_with_each_card_marked_with_its_spac
         .sum();
     assert_eq!(rig, 2);
 }
+
+#[test]
+fn an_android_token_registers_through_the_engine() {
+    let (engine, _) = engine("android-push");
+    let token = format!("eXaMpLe-_:APA91b{}", "Qz".repeat(70));
+    let told = engine
+        .call(
+            "pushToken",
+            json!({ "token": token, "environment": "fcm", "name": "Pixel" }),
+        )
+        .unwrap();
+    assert!(told.as_array().is_some_and(Vec::is_empty), "{told}");
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("android-push");
+    let held: Value =
+        serde_json::from_slice(&std::fs::read(home.join(".local/share/p99/push.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        held,
+        json!({ "platform": "android", "token": token, "environment": "production", "name": "Pixel" })
+    );
+    let refused = engine
+        .call(
+            "pushToken",
+            json!({ "token": "not a token", "environment": "fcm", "name": "Pixel" }),
+        )
+        .unwrap_err();
+    assert_eq!(refused.kind, "Invalid");
+}

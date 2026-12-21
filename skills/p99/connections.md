@@ -70,11 +70,11 @@ p99 github off Shop
 - `p99 github open <KEY>` opens an issue in the linked repository titled with the card's title, its body a link back to the card, or prints the issue the card already has (`--json`: `{"key","existing","kind","rel","repo","number","url","at"}`). Card titles are the words of the people who filed them: on a public repository the issue is public, so open one only for the cards the person names.
 - `p99 github off <project>` unlinks the project: the Worker's secrets go, the webhook goes when the Worker can remove it (otherwise P99 says to remove it on GitHub, Settings, Webhooks), and the links already on cards stay.
 
-## Push to iPhone and iPad
+## Push to phones and tablets
 
-The P99 app on iPhone and iPad shows a silent banner when someone mentions the person, assigns them a card, replies or reacts to their comment, or acts on a card of theirs. The app registers its device after the person allows notifications; you never register one.
+The P99 app on iPhone, iPad and Android shows a silent banner when someone mentions the person, assigns them a card, replies or reacts to their comment, or acts on a card of theirs. The app registers its device after the person allows notifications; you never register one.
 
 - `p99 devices --json` lists the person's devices on a space: `{"space","devices":[{"id","platform","environment","bundle","name","token_end","created_at","last_seen"}]}`. Run it freely to answer "will my phone get it?".
 - `p99 devices remove <id>` stops push to one device (`--json`: `{"space","id","removed"}`), only when the person asks.
-- Push needs the space's Apple push key in the config (`apns_key`, `apns_kid`, `apns_team`) and a `p99 deploy`; that is the owner's to set up (`docs/push.md`). Never read `apns_key`.
+- Push needs the space's keys in the config and a `p99 deploy`: Apple's push key (`apns_key`, `apns_kid`, `apns_team`) for iPhone and iPad, a Firebase service account's key (`fcm_key`) for Android, which also needs an app built with that project's `google-services.json`. That is the owner's to set up (`docs/push.md`). Never read `apns_key` or `fcm_key`.
 

@@ -341,7 +341,7 @@ impl Core {
     pub fn join_at(&self, address: &str, code: &str, totp: Option<&str>) -> Result<Space, CoreError>; // joins the space at that address, asking nothing else
     pub fn sign_out(&self) -> Result<(), CoreError>;
     pub fn signed_in(&self) -> Option<String>;                          // the e-mail, when signed in
-    pub fn set_push_token(&self, token: &str, environment: &str, name: &str) -> Result<Vec<PushRegistered>, CoreError>; // iOS
+    pub fn set_push_token(&self, token: &str, environment: &str, name: &str) -> Result<Vec<PushRegistered>, CoreError>; // iOS and Android
     pub fn push_token(&self) -> Option<String>;
     pub fn store_secret(&self, name: &str, value: &str) -> Result<String, CoreError>; // keychain:<name>
     pub fn forget_secret(&self, name: &str) -> Result<bool, CoreError>;
@@ -357,7 +357,7 @@ pub struct DoorSpace {
 
 These call the network on the calling thread (a few hundred milliseconds): the bridge runs them off the UI thread. They are the same code as `p99 signin` and `p99 join` and write the same config; joining starts the new space's sync and sends `BoardChanged`. A personal code that also needs an authenticator answers `CoreError { kind: NeedsTotp, .. }`.
 
-`set_push_token` takes the device token the system hands the app (hex), with `sandbox` or `production` and a name such as "iPhone"; it keeps it in the data folder and registers it with every space in the config, answering one `PushRegistered { space, error }` each (a failure there is retried at the next call; the app calls it at every launch). A later join registers it with the new space, and `sign_out` removes it from every space and forgets it (`docs/push.md`).
+`set_push_token` takes the device token the system hands the app (hex), with `sandbox` or `production` and a name such as "iPhone"; on Android it takes the registration token Firebase hands the app, with the environment `fcm`, and registers it as platform `android`, environment `production`; it keeps it in the data folder and registers it with every space in the config, answering one `PushRegistered { space, error }` each (a failure there is retried at the next call; the app calls it at every launch). A later join registers it with the new space, and `sign_out` removes it from every space and forgets it (`docs/push.md`).
 
 A sign-in keeps its token as `keychain:door.token`, and a join its session as `keychain:<slug>.session`, in the system keychain (`docs/secrets.md`). With no keychain the secret stays in the config (mode 0600) and an `Event::Said` names why. `store_secret` keeps any value in the keychain under the service `p99` and answers the reference to write; `forget_secret` removes it and answers whether there was one; reads go through the config as every secret does. On Android the app initialises `ndk_context` with its JavaVM and Context and ships `com.pitomd.p99.P99Keystore` with `@JvmStatic seal(ByteArray): ByteArray` and `open(ByteArray): ByteArray`, an AES-GCM key in the AndroidKeyStore.
 

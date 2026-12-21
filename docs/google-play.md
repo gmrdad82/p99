@@ -30,6 +30,18 @@ What the command makes and checks, and why:
 | Signed with `jarsigner` | "You cannot use `apksigner` to sign your app bundle." | https://developer.android.com/build/building-cmdline |
 | `bundletool validate`, then `build-apks` and `get-size total` | bundletool's estimate of the download per device: for 5.0.0 the bundle is 37.6 MB and an arm64 phone downloads about 29 MB, far under every limit. Play's limits count the compressed download: 500 MB for the base module, 4 GB for everything installed; above 200 MB, people on mobile data see a warning. | https://support.google.com/googleplay/android-developer/answer/9859372 |
 
+## Push (Firebase)
+
+To ship push to Android, build the bundle with the Firebase project's `google-services.json` (`docs/push.md`, Android):
+
+```sh
+P99_GOOGLE_SERVICES=/path/to/google-services.json <your secret runner> P99_UPLOAD_KEYSTORE P99_UPLOAD_STORE_PASSWORD -- ui/bin/package android-bundle
+```
+
+Without it the bundle has no push and asks for `INTERNET` alone, as above. With it the command allows exactly these permissions and fails on any other: `INTERNET`, `POST_NOTIFICATIONS` (the app's own, asked after sign-in), and what Firebase Messaging's manifest adds, `ACCESS_NETWORK_STATE`, `WAKE_LOCK` and `com.google.android.c2dm.permission.RECEIVE`. They are normal permissions; none is among those Play asks a declaration for.
+
+For the Data safety form (due at the closed test, above), a build with push collects one more thing: **Device or other IDs**, the Firebase registration token. It is collected, not shared; it is used only for App functionality (to deliver the person's own notifications); it is sent encrypted (HTTPS to the space's Worker, which keeps it in its own D1 database, and to Firebase); it is required for push but push itself is optional (the person can refuse the notifications prompt); and it is deleted at sign-out, by `p99 devices remove`, and when Firebase says the token is gone (https://support.google.com/googleplay/android-developer/answer/10787469). Google Play services, which Firebase Messaging uses on the phone, is Google's own and is described in Google's privacy policy, not P99's.
+
 ## The upload key (the owner makes it once)
 
 Play signs what it delivers with an app signing key Google makes and keeps (Play App Signing, mandatory for new apps). The owner signs each upload with an upload key: "an RSA key of 2048 bits or more", valid "for at least 25 years" (https://developer.android.com/studio/publish/app-signing, https://support.google.com/googleplay/android-developer/answer/9842756). A lost upload key can be reset by Google; the app signing key never leaves Google.

@@ -36,12 +36,19 @@ for tool in cmake cargo rustup; do
   command -v "$tool" >/dev/null || fail "$tool is needed"
 done
 
+push="${P99_GOOGLE_SERVICES:-}"
+if [ -n "$push" ]; then
+  [ -f "$push" ] || fail "P99_GOOGLE_SERVICES names $push, which is not a file"
+  push="$(cd "$(dirname "$push")" && pwd)/$(basename "$push")"
+fi
+
 out="$work/out/$version"
 logs="$work/logs"
 mkdir -p "$out" "$logs"
 aapt2=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
 [ -x "$aapt2" ] || fail "no aapt2 under $ANDROID_SDK_ROOT/build-tools"
 printf 'P99 %s (versionCode %d) for Android (%s), Qt %s, NDK %s\n' "$version" "$code" "${abis[*]}" "$qt" "$(basename "$ndk")"
+if [ -n "$push" ]; then printf '  push       on, through Firebase, from %s\n' "$push"; else printf '  push       off: no P99_GOOGLE_SERVICES\n'; fi
 
 total=$(date +%s%N)
 for abi in "${abis[@]}"; do
@@ -50,13 +57,13 @@ for abi in "${abis[@]}"; do
   triple=$([ "$abi" = arm64-v8a ] && echo aarch64-linux-android || echo x86_64-linux-android)
   [ -d "$kitdir" ] || fail "no Qt kit at $kitdir"
   rustup target list --installed | grep -qx "$triple" || fail "the Rust target $triple is missing: rustup target add $triple"
-  build="$work/build-$abi"
+  build="$work/build-$abi${push:+-push}"
   export CARGO_TARGET_DIR="$work/target"
   if [ ! -f "$build/CMakeCache.txt" ]; then
     cmake -S "$ui" -B "$build" -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_TOOLCHAIN_FILE="$kitdir/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$qt/gcc_64" \
       -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ndk" \
-      -DQT_ANDROID_DEPLOYMENT_TYPE=Debug >"$logs/configure-$abi.log" 2>&1 \
+      -DQT_ANDROID_DEPLOYMENT_TYPE=Debug -DP99_GOOGLE_SERVICES="$push" >"$logs/configure-$abi.log" 2>&1 \
       || { tail -30 "$logs/configure-$abi.log"; fail "configure failed; $logs/configure-$abi.log"; }
   fi
   cmake --build "$build" -j "$(nproc)" >"$logs/build-$abi.log" 2>&1 \

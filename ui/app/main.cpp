@@ -17,7 +17,7 @@
 #endif
 #include "instance.h"
 
-#if defined(Q_OS_IOS)
+#if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
 #include "push.h"
 #endif
 
@@ -174,7 +174,7 @@ int main(int argc, char* argv[])
 #endif
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("p99Instance"), lone ? nullptr : &instance);
-#if defined(Q_OS_IOS)
+#if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
     Push push;
     engine.rootContext()->setContextProperty(QStringLiteral("p99Push"), &push);
 #endif
@@ -188,5 +188,8 @@ int main(int argc, char* argv[])
 #endif
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("P99", "Main");
+#if defined(Q_OS_ANDROID)
+    push.attach();
+#endif
     return app.exec();
 }
