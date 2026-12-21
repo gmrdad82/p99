@@ -40,7 +40,7 @@ impl Failure {
 
 pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
-const SLOW: [&str; 28] = [
+const SLOW: [&str; 30] = [
     "askCode",
     "pushToken",
     "doorSpaces",
@@ -69,6 +69,8 @@ const SLOW: [&str; 28] = [
     "updateNow",
     "createSpace",
     "installCommand",
+    "commandState",
+    "refreshCommand",
 ];
 
 pub struct CoreEngine {
@@ -254,7 +256,7 @@ impl CoreEngine {
                 "createSpace" | "installCommand" | "dismissCommand" | "restartToUpdate" => {
                     return Err(Failure::new("Refused", p99_core::demo::NO_SPACE));
                 }
-                "commandState" => return Ok(json!({ "offer": false })),
+                "commandState" | "refreshCommand" => return Ok(json!({ "offer": false })),
                 _ => {}
             }
         }
@@ -361,15 +363,17 @@ impl CoreEngine {
             "signIn" => out(core
                 .sign_in(&text(&args, "email"), &text(&args, "code"))
                 .map_err(failure)?),
-            "join" => out(match some_text(&args, "address").filter(|a| !a.trim().is_empty()) {
-                Some(address) => core.join_at(
-                    &address,
-                    &text(&args, "code"),
-                    some_text(&args, "totp").as_deref(),
-                ),
-                None => core.join(&text(&args, "code"), some_text(&args, "totp").as_deref()),
-            }
-            .map_err(failure)?),
+            "join" => out(
+                match some_text(&args, "address").filter(|a| !a.trim().is_empty()) {
+                    Some(address) => core.join_at(
+                        &address,
+                        &text(&args, "code"),
+                        some_text(&args, "totp").as_deref(),
+                    ),
+                    None => core.join(&text(&args, "code"), some_text(&args, "totp").as_deref()),
+                }
+                .map_err(failure)?,
+            ),
             "joinDoor" => out(core
                 .join_door(
                     &text(&args, "slug"),
@@ -521,9 +525,11 @@ impl CoreEngine {
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             "installCommand" => crate::command::install(),
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            "refreshCommand" => crate::command::refresh(),
+            #[cfg(not(any(target_os = "ios", target_os = "android")))]
             "dismissCommand" => crate::command::dismiss(),
             #[cfg(any(target_os = "ios", target_os = "android"))]
-            "commandState" => Ok(serde_json::json!({ "offer": false })),
+            "commandState" | "refreshCommand" => Ok(serde_json::json!({ "offer": false })),
             #[cfg(any(target_os = "ios", target_os = "android"))]
             "updateState" | "checkUpdate" | "restartToUpdate" | "installState" | "restartApp"
             | "updateNow" => Err(Failure::new(

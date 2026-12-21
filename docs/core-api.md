@@ -396,6 +396,10 @@ pub struct UpdateState {
 ```
 
 The sync process checks at its start and every 6 hours. With auto-update on it downloads, checks and stages the new version silently and sends `UpdateStaged`; off, it only sends `UpdateAvailable`. `check_for_updates` does the same pass now, on the calling thread. `apply_staged_update` puts a staged version in place (Linux: the files under `~/.local`; macOS: the `.app` swapped whole; Windows: the installer started silently) and returns its version; the app calls it at its start, and for "restart to update" calls it and then starts itself again. None of these exist on iOS and Android, where the stores update the app. The feed, signatures and folders are in [updates.md](updates.md).
+
+## The p99 command and its skill (desktop)
+
+`p99_core::command` decides what the app and `p99 command status` say of `~/.local/bin/p99` and the skill: `look` reads what is there (a link to this `p99`, another `p99` and its `--version`, nothing), the first `p99` elsewhere on PATH, and the offer and refresh marks; `judge` turns that into a `State` (`version`, `older`, `newer`, `skill`, `other`, `fix_command`, `fix_skill`, `action`, `offer`, `refresh`, `said`, `toast`). `install` links `~/.local/bin/p99` to the given `p99`, replacing an older `p99` there and never a newer one or a file that is not a `p99`. `refresh` is true once per app version when the `p99` there is older or the skill no longer matches; a missing `p99` is only offered, and a `p99` elsewhere on PATH is never touched. The bridge runs the app's own `p99` (`command status`, `command install`, `skill install`) and shows `said` in Settings › Command line.
 ## Errors
 
 ```rust

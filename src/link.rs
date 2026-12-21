@@ -26,14 +26,13 @@ pub enum Action {
 }
 
 pub struct Standing {
-    pub path: PathBuf,
     pub to: Option<PathBuf>,
     pub linked: bool,
     pub file: bool,
 }
 
 pub fn place(home: &Path) -> PathBuf {
-    home.join(".local").join("bin").join("p99")
+    p99::command::place(home)
 }
 
 pub fn standing(path: &Path, exe: &Path) -> Standing {
@@ -43,12 +42,7 @@ pub fn standing(path: &Path, exe: &Path) -> Standing {
         .and_then(|to| std::fs::canonicalize(path.parent().unwrap_or(Path::new("/")).join(to)).ok())
         .is_some_and(|real| real == exe);
     let file = to.is_none() && path.exists();
-    Standing {
-        path: path.to_path_buf(),
-        to,
-        linked,
-        file,
-    }
+    Standing { to, linked, file }
 }
 
 fn holds(all: &std::ffi::OsStr, dir: &Path) -> bool {
@@ -89,12 +83,6 @@ fn shell_path() -> Option<String> {
     Some(out)
 }
 
-fn on_path(path: &Path) -> bool {
-    let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    std::env::var_os("PATH").is_some_and(|all| holds(&all, &dir))
-        || shell_path().is_some_and(|all| holds(std::ffi::OsStr::new(&all), &dir))
-}
-
 pub fn line_for(shell: &str) -> (&'static str, &'static str) {
     match shell.rsplit('/').next().unwrap_or_default() {
         "zsh" => ("~/.zshrc", "export PATH=\"$HOME/.local/bin:$PATH\""),
@@ -104,29 +92,8 @@ pub fn line_for(shell: &str) -> (&'static str, &'static str) {
     }
 }
 
-#[cfg(unix)]
 pub fn install(path: &Path, exe: &Path) -> Result<(), String> {
-    let now = standing(path, exe);
-    if now.linked {
-        return Ok(());
-    }
-    if now.file {
-        return Err(format!(
-            "{} is a p99 installed another way, so it was left as it is",
-            path.display()
-        ));
-    }
-    let dir = path.parent().ok_or("no folder for the link")?;
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let fresh = dir.join(".p99.link-new");
-    let _ = std::fs::remove_file(&fresh);
-    std::os::unix::fs::symlink(exe, &fresh).map_err(|e| format!("{}: {e}", fresh.display()))?;
-    std::fs::rename(&fresh, path).map_err(|e| format!("{}: {e}", path.display()))
-}
-
-#[cfg(not(unix))]
-pub fn install(_path: &Path, _exe: &Path) -> Result<(), String> {
-    Err("on Windows the installer puts p99 on PATH".to_owned())
+    p99::command::install(path, exe, p99::VERSION)
 }
 
 pub fn uninstall(path: &Path) -> Result<bool, String> {
@@ -137,23 +104,57 @@ pub fn uninstall(path: &Path) -> Result<bool, String> {
     Ok(true)
 }
 
-fn shown(standing: &Standing, exe: &Path, found: bool) -> serde_json::Value {
+fn search(login: Option<&str>) -> std::ffi::OsString {
+    let mut all: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    if let Some(login) = login {
+        for entry in std::env::split_paths(std::ffi::OsStr::new(login)) {
+            if !all.contains(&entry) {
+                all.push(entry);
+            }
+        }
+    }
+    std::env::join_paths(all).unwrap_or_default()
+}
+
+fn shown(
+    standing: &Standing,
+    exe: &Path,
+    found: bool,
+    home: &Path,
+    login: Option<&str>,
+) -> serde_json::Value {
     let (file, line) = line_for(&shell());
-    serde_json::json!({
-        "path": standing.path,
-        "linked": standing.linked,
-        "to": standing.to,
-        "exe": exe,
-        "file": standing.file,
-        "on_path": found,
-        "add": if found { serde_json::Value::Null } else { serde_json::json!({"file": file, "line": line}) },
-    })
+    let skill = p99::command::Skill::from_word(p99::skill::standing(home).word());
+    let state = p99::command::judge(&p99::command::look(&p99::command::Look {
+        app: p99::VERSION,
+        home,
+        exe,
+        search: &search(login),
+        skill,
+        mark: &p99::command::mark_path(),
+        stamp: &p99::command::refreshed_path(),
+    }));
+    let mut value = serde_json::to_value(&state).unwrap_or_default();
+    value["linked"] = serde_json::json!(standing.linked);
+    value["to"] = serde_json::json!(standing.to);
+    value["exe"] = serde_json::json!(exe);
+    value["file"] = serde_json::json!(standing.file);
+    value["on_path"] = serde_json::json!(found);
+    value["add"] = if found {
+        serde_json::Value::Null
+    } else {
+        serde_json::json!({"file": file, "line": line})
+    };
+    value
 }
 
 pub fn run(args: &Args, json: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe = std::fs::canonicalize(&exe).unwrap_or(exe);
-    let path = place(&home_or_err()?);
+    let home = home_or_err()?;
+    let path = place(&home);
     match args.action {
         Action::Install => install(&path, &exe)?,
         Action::Uninstall => {
@@ -162,9 +163,20 @@ pub fn run(args: &Args, json: bool) -> Result<(), String> {
         Action::Status => {}
     }
     let now = standing(&path, &exe);
-    let found = !now.linked || on_path(&path);
+    let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let env_found = std::env::var_os("PATH").is_some_and(|all| holds(&all, &dir));
+    let login = if json || !env_found {
+        shell_path()
+    } else {
+        None
+    };
+    let found = !now.linked
+        || env_found
+        || login
+            .as_deref()
+            .is_some_and(|all| holds(std::ffi::OsStr::new(all), &dir));
     if json {
-        return print_json(&shown(&now, &exe, found));
+        return print_json(&shown(&now, &exe, found, &home, login.as_deref()));
     }
     let hint = if found {
         String::new()
@@ -175,7 +187,10 @@ pub fn run(args: &Args, json: bool) -> Result<(), String> {
     if now.linked {
         out!("{} runs {}{hint}", path.display(), exe.display());
     } else if now.file {
-        out!("{} is a p99 installed another way", path.display());
+        match p99::command::version_of(&path) {
+            Some(version) => out!("{} is p99 {version}, installed another way", path.display()),
+            None => out!("{} is a p99 installed another way", path.display()),
+        }
     } else {
         out!("{} is not linked", path.display());
     }

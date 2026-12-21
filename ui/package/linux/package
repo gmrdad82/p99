@@ -58,6 +58,8 @@ rm -rf "$stage" "$work/install"
 cmake --install "$build" --strip --prefix "$work/install" >"$logs/install.log" 2>&1 || fail "cmake --install failed; $logs/install.log"
 mkdir -p "$dest/lib" "$dest/plugins" "$dest/qml" "$stage/bin"
 install -m 755 "$target/release/p99" "$dest/p99"
+said=$("$dest/p99" --version </dev/null | sed -n 1p)
+[ "$said" = "p99 $version" ] || fail "the bundled p99 says '$said', not 'p99 $version'"
 install -m 755 "$work/install/bin/p99-app" "$dest/p99-app"
 readelf -d "$dest/p99-app" | grep -q 'R.*PATH.*\$ORIGIN/lib' || fail "p99-app's RUNPATH is not \$ORIGIN/lib"
 

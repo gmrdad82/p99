@@ -10,6 +10,8 @@ pub mod claude_hook;
 pub mod client;
 pub mod cluster;
 pub mod colours;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+pub mod command;
 pub mod config;
 pub mod demo;
 pub mod done;

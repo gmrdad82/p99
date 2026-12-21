@@ -10,6 +10,10 @@ All notable changes to P99 are listed here, newest first. A `vX.Y.Z` section is 
 
 - The first App Store version of the iPhone and iPad app, which counts its own version from 1.0; it carries what P99 5.0.5 carries.
 
+## v5.0.6
+
+- Settings on Mac and Linux has Install p99 and its skill again: it shows the installed `p99`'s version and the skill's state with Install or Update, and after an update the app quietly refreshes an older `p99` it installed and a stale skill once, with a toast; a `p99` installed by hand elsewhere is left alone.
+
 ## v5.0.5
 
 - The update cue left the avatar: beside your name the sidebar shows an Update button when a newer P99 is out, and a calm pulsing dot once it is installed and waits for a restart.

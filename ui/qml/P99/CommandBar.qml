@@ -23,7 +23,7 @@ Rectangle {
         elide: Text.ElideRight
         size: Theme.small + 1
         tone: "soft"
-        text: bar.adding ? "Your shell does not search ~/.local/bin yet. Add this line to " + Backend.commandAdd.file + ":" : "Install the p99 command and the Claude skill"
+        text: bar.adding ? "Your shell does not search ~/.local/bin yet. Add this line to " + Backend.commandAdd.file + ":" : Backend.commandAction === "update" ? Backend.commandSaid + ". Update it and the Claude skill" : "Install the p99 command and the Claude skill"
     }
 
     TextInput {
@@ -64,7 +64,7 @@ Rectangle {
         anchors.rightMargin: Theme.gapLarge
         anchors.verticalCenter: parent.verticalCenter
         look: "primary"
-        text: Backend.commandBusy ? "Installing…" : "Install"
+        text: Backend.commandBusy ? "Installing…" : Backend.commandAction === "update" ? "Update" : "Install"
         enabled: !Backend.commandBusy
         onClicked: Backend.installCommand()
         Tag { name: "command:install" }
