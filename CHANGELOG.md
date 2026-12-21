@@ -2,6 +2,14 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Android 1.1
+
+- The Android app gets push notifications as the iPhone and iPad app does, through Firebase Cloud Messaging: the same banners, from the same rules, and a tap opens the card. A space turns it on with `fcm_key` (a Firebase service account's key) and `p99 deploy`; the app is built with that project's `google-services.json` through `P99_GOOGLE_SERVICES`, and without it builds and runs with no push (`docs/push.md`).
+
+## Web 1.1
+
+- The Worker sends push to Android devices through Firebase Cloud Messaging when a space sets `fcm_key`, by the same rules as Apple's.
+
 ## Linux 1.0
 
 - The Linux app and its `p99` count their own version from 1.0, in place of 5.0.x, and carry what P99 5.0.7 carried. An install of 5.0.7 or older takes 1.0 as its next update.

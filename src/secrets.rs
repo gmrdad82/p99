@@ -19,7 +19,7 @@ pub enum Action {
     Move {
         #[arg(
             value_name = "name",
-            help = "door.token, or <space>.token, .key, .session, .code, .resend_key, .access_client_secret, .authenticator or .apns_key"
+            help = "door.token, or <space>.token, .key, .session, .code, .resend_key, .access_client_secret, .authenticator, .apns_key or .fcm_key"
         )]
         name: String,
         #[arg(

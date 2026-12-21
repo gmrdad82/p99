@@ -6,3 +6,4 @@ node_modules/
 /.claude/*
 !/.claude/skills/
 *.profraw
+google-services.json

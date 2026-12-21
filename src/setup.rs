@@ -599,6 +599,25 @@ fn push_secrets(cf: &Cloudflare, id: &str, account: &Account) -> Result<(), Stri
     Ok(())
 }
 
+fn fcm_secrets(cf: &Cloudflare, id: &str, account: &Account) -> Result<(), String> {
+    let Some(key) = &account.fcm_key else {
+        return Ok(());
+    };
+    let found = p99::push::service_account(&key.read()?)?;
+    for (name, value) in p99::push::FCM_SECRETS.iter().zip([
+        found.private_key.as_str(),
+        found.project_id.as_str(),
+        found.client_email.as_str(),
+    ]) {
+        cf.put_secret(id, &account.worker, name, value)?;
+    }
+    done(&format!(
+        "secrets FCM_KEY, FCM_PROJECT_ID and FCM_CLIENT_EMAIL: push to Android devices is on, through Firebase project {}",
+        found.project_id
+    ));
+    Ok(())
+}
+
 fn step(n: usize, total: usize, title: &str, why: &str) {
     say!("\n[{n}/{total}] {title}");
     for line in why.lines() {
@@ -2755,6 +2774,7 @@ fn deploy_into(
     done("secrets kept");
     pepper(&cf, id, &account.worker, &secrets)?;
     push_secrets(&cf, id, account)?;
+    fcm_secrets(&cf, id, account)?;
     for line in crate::profiles::deploy_step(name, account)? {
         done(&line);
     }

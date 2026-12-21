@@ -67,7 +67,7 @@ p99 card status --help
 | `p99 people picture <username>` | a person's uploaded picture, as the app shows it, from the cache once fetched |
 | `p99 spaces`, `p99 spaces zone`, `p99 projects`, `p99 labels`, `p99 app` | where cards live and the time zone its due days follow |
 | `p99 join --url <address> --code <code>`, `p99 signin <email>` | join a space by its address with the person's P99 code (no sign-in needed; an invite link carries the address); sign in with a mailed code to list every space that holds their e-mail; `--store keychain` keeps the new secret in the system keychain |
-| `p99 devices`, `p99 devices remove <id>` | the person's iPhones and iPads that get push notifications from a space; remove one only when they ask (`connections.md`) |
+| `p99 devices`, `p99 devices remove <id>` | the person's phones and tablets (iPhone, iPad, Android) that get push notifications from a space; remove one only when they ask (`connections.md`) |
 | `p99 secrets move <name> --to keychain\|command[:<name>]` | only when the person asks: move one secret of the config to the system keychain or their password manager's command; never prints it (`spaces-and-projects.md`) |
 | `p99 email`, `p99 hooks`, `p99 github` | the space's mail, a project's Slack and Discord hooks and its GitHub repository (`connections.md`) |
 | `p99 bundle` | the Worker build this `p99` would upload: its Web version, modules and migrations, offline |

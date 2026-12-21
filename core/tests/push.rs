@@ -80,3 +80,49 @@ fn the_app_hands_its_token_to_every_space_and_takes_it_back_at_sign_out() {
     assert_eq!(forgot[0].json(), json!({ "token": second }));
     assert_eq!(core.push_token(), None);
 }
+
+#[test]
+fn an_android_phone_hands_its_firebase_token_to_every_space() {
+    let home = home("android");
+    let stub = Stub::new(|req: &Req| {
+        if req.is("PUT", "/_p99/v1/devices") {
+            Reply::ok(json!({ "device": { "id": 2 } }))
+        } else {
+            Reply::json(404, json!({ "error": "no such route" }))
+        }
+    });
+    let config = home.join("config.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[me]\nname = \"Ada Lovelace\"\nemail = \"ada@example.com\"\n\n[spaces.main]\naccount_id = \"acc1\"\nkey = \"{KEY}\"\nurl = \"{}/_p99\"\n",
+            stub.base
+        ),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let core = Core::open(
+        OpenOptions {
+            config: Some(config),
+            data: Some(home.join("data")),
+            offline: false,
+        },
+        |_: Event| {},
+    )
+    .unwrap();
+    let token = format!("eXaMpLe-_:APA91b{}", "Qz".repeat(70));
+    let told = core.set_push_token(&token, "fcm", "Pixel").unwrap();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].error, None);
+    let puts = stub.calls("PUT", "/_p99/v1/devices");
+    assert_eq!(
+        puts[0].json(),
+        json!({ "platform": "android", "token": token, "environment": "production", "bundle": "com.pitomd.p99", "name": "Pixel" })
+    );
+    assert_eq!(core.push_token().as_deref(), Some(token.as_str()));
+    assert!(core.set_push_token("not a token", "fcm", "Pixel").is_err());
+}

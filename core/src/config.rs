@@ -45,7 +45,7 @@ impl Secrets {
     }
 }
 
-pub const SECRET_NAMES: &str = "door.token, or <space>.token, .key, .session, .code, .resend_key, .access_client_secret, .authenticator or .apns_key";
+pub const SECRET_NAMES: &str = "door.token, or <space>.token, .key, .session, .code, .resend_key, .access_client_secret, .authenticator, .apns_key or .fcm_key";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Door {
@@ -251,6 +251,8 @@ pub struct Account {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apns_team: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fcm_key: Option<Secret>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access_client_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access_client_secret: Option<Secret>,
@@ -291,6 +293,7 @@ impl Default for Account {
             apns_key: None,
             apns_kid: None,
             apns_team: None,
+            fcm_key: None,
             access_client_id: None,
             access_client_secret: None,
             code: None,
@@ -505,6 +508,7 @@ impl Config {
             "code" => account.code.as_mut(),
             "resend_key" => account.resend_key.as_mut(),
             "apns_key" => account.apns_key.as_mut(),
+            "fcm_key" => account.fcm_key.as_mut(),
             "access_client_secret" => account.access_client_secret.as_mut(),
             "authenticator" => account.authenticator.as_mut(),
             _ => None,
@@ -627,6 +631,7 @@ impl Config {
                 Some(&a.key),
                 a.resend_key.as_ref(),
                 a.apns_key.as_ref(),
+                a.fcm_key.as_ref(),
                 a.access_client_secret.as_ref(),
                 a.code.as_ref(),
                 a.authenticator.as_ref(),
@@ -639,18 +644,19 @@ impl Config {
     }
 }
 
-const SECRET_KEYS: [&str; 8] = [
+const SECRET_KEYS: [&str; 9] = [
     "session",
     "token",
     "key",
     "resend_key",
     "apns_key",
+    "fcm_key",
     "access_client_secret",
     "code",
     "authenticator",
 ];
 
-const KNOWN_KEYS: [&str; 42] = [
+const KNOWN_KEYS: [&str; 43] = [
     "auto_update",
     "colour",
     "door",
@@ -685,6 +691,7 @@ const KNOWN_KEYS: [&str; 42] = [
     "apns_key",
     "apns_kid",
     "apns_team",
+    "fcm_key",
     "access_client_id",
     "access_client_secret",
     "code",
@@ -1114,6 +1121,7 @@ mod tests {
                 apns_key: full("/run/p99/apns.p8").map(Secret::File),
                 apns_kid: full("ABC123DEFG"),
                 apns_team: full("TEAM123456"),
+                fcm_key: full("/run/p99/fcm.json").map(Secret::File),
                 session: full("s").map(Secret::Text),
                 handle: full("acme"),
                 zone: full("Europe/Madrid"),

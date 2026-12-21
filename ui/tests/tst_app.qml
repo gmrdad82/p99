@@ -480,6 +480,19 @@ Item {
             tryVerify(() => Backend.signedIn === "" && (Backend.impl.state.pushTokens || []).length === 0, 1000)
         }
 
+        function test_an_android_phone_hands_its_firebase_token_and_its_link_opens_the_card() {
+            make([])
+            const token = "eXaMpLe-_:APA91b" + "Qz".repeat(70)
+            Backend.pushToken(token, "fcm", "Pixel")
+            tryVerify(() => (Backend.impl.state.pushTokens || []).length === 1, 1000)
+            compare(Backend.impl.state.pushTokens[0].token, token)
+            compare(Backend.impl.state.pushTokens[0].environment, "fcm")
+            compare(Backend.impl.state.pushTokens[0].name, "Pixel")
+            Backend.follow("p99://card/studio/TSK-5")
+            tryCompare(Backend, "openKey", "TSK-5")
+            compare(Backend.openSpace, "studio")
+        }
+
         function test_old_board_link() {
             make(["p99://board?space=juniper&project=juniper/Checkout"])
             tryCompare(Backend, "project", "Checkout")

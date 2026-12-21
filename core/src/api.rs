@@ -2199,7 +2199,7 @@ impl Core {
         if self.demo.is_some() {
             return Ok(Vec::new());
         }
-        let held = crate::push::asked("ios", token, environment, name).map_err(invalid)?;
+        let held = crate::push::asked(token, environment, name).map_err(invalid)?;
         let dir = self.local.dir().to_path_buf();
         let before = crate::push::held(&dir).map(|h| h.token);
         crate::push::keep(&dir, &held).map_err(invalid)?;

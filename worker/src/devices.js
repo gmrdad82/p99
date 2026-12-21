@@ -1,13 +1,12 @@
 import { K } from "./kit.js";
 import { apns } from "./apns.js";
+import { fcm } from "./fcm.js";
 
-export const TRANSPORTS = new Map([[apns.platform, apns]]);
-export const ENVIRONMENTS = ["sandbox", "production"];
+export const TRANSPORTS = new Map([apns, fcm].map((t) => [t.platform, t]));
 const MAX_NAME = 64;
 const MAX_TOKEN = 4096;
 export const MAX_DEVICES = 10;
 const PLATFORM_RULE = `platform must be ${[...TRANSPORTS.keys()].join(" or ")}`;
-const ENVIRONMENT_RULE = "environment must be sandbox or production";
 const NAME_RULE = `name must be at most ${MAX_NAME} characters`;
 const NO_DEVICE = "you have no device with that id";
 const COLUMNS = "id, platform, environment, bundle, name, substr(token, -6) AS token_end, created_at, last_seen";
@@ -35,7 +34,7 @@ export function deviceAsked(body) {
   if (!transport) K.fail(400, PLATFORM_RULE);
   const token = typeof body.token === "string" ? body.token.trim() : "";
   if (token.length === 0 || token.length > MAX_TOKEN || !transport.validToken(token)) K.fail(400, transport.tokenRule);
-  if (!ENVIRONMENTS.includes(body.environment)) K.fail(400, ENVIRONMENT_RULE);
+  if (!transport.environments.includes(body.environment)) K.fail(400, `environment must be ${transport.environments.join(" or ")}`);
   if (!transport.bundles.includes(body.bundle)) K.fail(400, `bundle must be ${transport.bundles.join(" or ")}`);
   const name = body.name === undefined || body.name === null ? "" : typeof body.name === "string" ? K.clean(body.name).trim() : null;
   if (name === null || name.length > MAX_NAME) K.fail(400, NAME_RULE);

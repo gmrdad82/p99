@@ -7,6 +7,7 @@ use crate::config::Config;
 
 pub const BUNDLE: &str = "com.pitomd.p99";
 pub const ENVIRONMENTS: [&str; 2] = ["sandbox", "production"];
+pub const ANDROID: &str = "fcm";
 const FILE: &str = "push.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +28,49 @@ pub struct Device {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replaces: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServiceAccount {
+    pub project_id: String,
+    pub client_email: String,
+    pub private_key: String,
+}
+
+pub const FCM_SECRETS: [&str; 3] = ["FCM_KEY", "FCM_PROJECT_ID", "FCM_CLIENT_EMAIL"];
+
+const NOT_A_SERVICE_ACCOUNT: &str = "fcm_key must give the service account's JSON key from the Firebase console (Project settings > Service accounts > Generate new private key)";
+
+pub fn service_account(text: &str) -> Result<ServiceAccount, String> {
+    let value: serde_json::Value =
+        serde_json::from_str(text.trim()).map_err(|_| NOT_A_SERVICE_ACCOUNT.to_owned())?;
+    let field = |name: &str| {
+        value[name]
+            .as_str()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned)
+    };
+    if field("type").as_deref() != Some("service_account") {
+        return Err(NOT_A_SERVICE_ACCOUNT.to_owned());
+    }
+    let project_id = field("project_id")
+        .filter(|p| {
+            p.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        })
+        .ok_or_else(|| format!("{NOT_A_SERVICE_ACCOUNT}: it names no project_id"))?;
+    let client_email = field("client_email")
+        .filter(|e| e.contains('@') && !e.chars().any(char::is_whitespace))
+        .ok_or_else(|| format!("{NOT_A_SERVICE_ACCOUNT}: it names no client_email"))?;
+    let private_key = field("private_key")
+        .filter(|k| k.contains("-----BEGIN PRIVATE KEY-----"))
+        .ok_or_else(|| format!("{NOT_A_SERVICE_ACCOUNT}: it holds no private_key"))?;
+    Ok(ServiceAccount {
+        project_id,
+        client_email,
+        private_key,
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,17 +98,30 @@ pub fn drop_held(dir: &Path) {
     let _ = std::fs::remove_file(file_in(dir));
 }
 
-pub fn asked(platform: &str, token: &str, environment: &str, name: &str) -> Result<Held, String> {
-    let token = token.trim().to_ascii_lowercase();
-    if platform != "ios" {
-        return Err("push reaches iPhone and iPad only; platform must be ios".to_owned());
-    }
-    if token.len() < 64 || token.len() > 200 || !token.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err("the device token must be the hex the system handed over".to_owned());
-    }
-    if !ENVIRONMENTS.contains(&environment) {
-        return Err("environment must be sandbox or production".to_owned());
-    }
+pub fn asked(token: &str, environment: &str, name: &str) -> Result<Held, String> {
+    let (platform, token, environment) = if environment == ANDROID {
+        let token = token.trim();
+        if token.len() < 32
+            || token.len() > 1024
+            || !token
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ':' | '-'))
+        {
+            return Err(
+                "the registration token must be the one Firebase handed the app".to_owned(),
+            );
+        }
+        ("android", token.to_owned(), "production")
+    } else {
+        let token = token.trim().to_ascii_lowercase();
+        if token.len() < 64 || token.len() > 200 || !token.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err("the device token must be the hex the system handed over".to_owned());
+        }
+        if !ENVIRONMENTS.contains(&environment) {
+            return Err("environment must be sandbox or production, or fcm on Android".to_owned());
+        }
+        ("ios", token, environment)
+    };
     Ok(Held {
         platform: platform.to_owned(),
         token,
@@ -122,15 +179,77 @@ mod tests {
     #[test]
     fn a_token_is_hex_from_ios_in_a_known_environment() {
         let token = "AB".repeat(32);
-        let held = asked("ios", &token, "sandbox", " iPhone ").unwrap();
+        let held = asked(&token, "sandbox", " iPhone ").unwrap();
+        assert_eq!(held.platform, "ios");
         assert_eq!(held.token, "ab".repeat(32));
         assert_eq!(held.name, "iPhone");
-        assert!(asked("android", &token, "sandbox", "").is_err());
-        assert!(asked("ios", "not-hex", "sandbox", "").is_err());
-        assert!(asked("ios", &token, "staging", "").is_err());
+        assert!(asked("not-hex", "sandbox", "").is_err());
+        assert!(asked(&token, "staging", "").is_err());
         let device = device_of(&held, Some(&"cd".repeat(32)));
         assert_eq!(device.bundle, BUNDLE);
         assert_eq!(device.replaces.as_deref(), Some("cd".repeat(32).as_str()));
         assert_eq!(device_of(&held, Some(&held.token)).replaces, None);
+    }
+
+    #[test]
+    fn a_service_account_gives_its_project_email_and_key() {
+        let key = "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n";
+        let text = serde_json::json!({
+            "type": "service_account",
+            "project_id": "p99-example",
+            "private_key_id": "0123",
+            "private_key": key,
+            "client_email": "push@p99-example.iam.gserviceaccount.com",
+            "token_uri": "https://oauth2.googleapis.com/token"
+        })
+        .to_string();
+        let found = service_account(&text).unwrap();
+        assert_eq!(found.project_id, "p99-example");
+        assert_eq!(
+            found.client_email,
+            "push@p99-example.iam.gserviceaccount.com"
+        );
+        assert_eq!(found.private_key, key.trim());
+        assert!(
+            service_account("not json")
+                .unwrap_err()
+                .starts_with("fcm_key must give")
+        );
+        let other = text.replace("service_account", "authorized_user");
+        assert!(service_account(&other).is_err());
+        let no_key = text.replace("BEGIN PRIVATE KEY", "BEGIN CERTIFICATE");
+        assert!(
+            service_account(&no_key)
+                .unwrap_err()
+                .ends_with("it holds no private_key")
+        );
+        let bad_project = text.replace("p99-example\"", "P99 Example\"");
+        assert!(
+            service_account(&bad_project)
+                .unwrap_err()
+                .ends_with("it names no project_id")
+        );
+    }
+
+    #[test]
+    fn an_fcm_token_is_android_kept_as_it_came_and_sent_as_production() {
+        let token = format!("dQw4-w9_WgXc:APA91b{}", "Zx".repeat(70));
+        let held = asked(&format!(" {token} "), ANDROID, "Pixel 9").unwrap();
+        assert_eq!(
+            (
+                held.platform.as_str(),
+                held.token.as_str(),
+                held.environment.as_str()
+            ),
+            ("android", token.as_str(), "production")
+        );
+        assert!(asked("short", ANDROID, "").is_err());
+        assert!(asked(&format!("{token} x"), ANDROID, "").is_err());
+        assert!(asked(&"a".repeat(1025), ANDROID, "").is_err());
+        let device = device_of(&held, None);
+        assert_eq!(
+            (device.platform.as_str(), device.bundle.as_str()),
+            ("android", BUNDLE)
+        );
     }
 }

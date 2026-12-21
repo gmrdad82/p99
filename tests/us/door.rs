@@ -411,5 +411,5 @@ fn us_keys_002_secrets_move_takes_a_secret_out_of_the_config_and_never_prints_it
         "the keychain copy is gone"
     );
     h.p99(&["secrets", "move", "main.nothing", "--to", "keychain"])
-        .refused("the config holds no secret main.nothing; name one of door.token, or <space>.token, .key, .session, .code, .resend_key, .access_client_secret, .authenticator or .apns_key");
+        .refused("the config holds no secret main.nothing; name one of door.token, or <space>.token, .key, .session, .code, .resend_key, .access_client_secret, .authenticator, .apns_key or .fcm_key");
 }
