@@ -4,4 +4,4 @@ web = 1.7
 android = 1.7
 ios = 1.6
 android-build = 1
-ios-build = 10
+ios-build = 11
