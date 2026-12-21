@@ -2,6 +2,9 @@ const SOFT = "cubic-bezier(0.45, 0, 0.55, 1)";
 export function shapeCss(pills, rounds, at = "") {
   return `${at}:is(${pills.join(",")}){border-radius:var(--d-pill,9999px)!important;flex-shrink:0}${at}:is(${rounds.join(",")}){border-radius:var(--d-round,50%)!important;aspect-ratio:1;flex-shrink:0;padding:0;min-height:0}@media (pointer:coarse){${at}:where(:is(${pills.join(",")},${rounds.join(",")}):is(button,a,[role=button])){position:relative}${at}:is(${pills.join(",")},${rounds.join(",")}):is(button,a,[role=button])::before{content:"";position:absolute;inset:min(0px,calc(50% - 22px));border-radius:inherit}}`;
 }
+export function squareCss(squares, at = "") {
+  return `${at}:is(${squares.join(",")}){border-radius:var(--space-corner)!important;aspect-ratio:1;flex-shrink:0;padding:0}`;
+}
 export function selectCss(list, at = "", hair = "") {
   const sel = list.map((x) => at + x).join(",");
   return `${sel}{-webkit-appearance:none!important;appearance:none!important;--si:max(10px,calc(var(--sh,32px) / 2 - 5px));background-image:var(--d-chev)!important;background-repeat:no-repeat!important;background-size:10px 6px!important;background-position:right var(--si) center!important;padding-left:var(--si)!important;padding-right:calc(var(--si) + 16px)!important}@media (pointer:coarse){${sel}{box-sizing:content-box!important;padding-block:0!important;border-block:8px solid transparent!important;border-inline:0!important;margin-block:-8px!important;background-clip:padding-box!important;${hair ? `box-shadow:inset 0 0 0 1px ${hair}!important` : ""}}}`;
@@ -341,12 +344,12 @@ export function spaceFan(spaces, o = {}) {
   const css = (o) => Object.entries(o).map(([k, v]) => k + ":" + v).join(";");
   return h("span", { class: "sfan" + (o.open ? " opening" : ""), "data-count": String(spaces.length), "data-shown": String(n), "data-more": more ? String(more) : null, "aria-hidden": "true",
     style: css({ "--w": (n > 1 ? chip + step * (n - 1) : size) + "px", "--h": size + "px", "--c": chip + "px", "--step": step + "px", "--rw": ring + "px", "--n": n, "--cf": Math.max(9, Math.round(chip * 0.3)) + "px", "--nh": nub + "px", "--nf": Math.max(8, Math.round(size * 0.26)) + "px" }) },
-    list.map((x, i) => h("i", { "data-space": x.handle, style: css({ "--i": i, "--a": i - (n - 1) / 2, "--sa": x.colour, "z-index": n - i }), text: i === 0 || n === 1 ? x.initials : "" })),
+    list.map((x, i) => h("i", { "data-space": x.handle, style: css({ "--i": i, "--a": i - (n - 1) / 2, "--sa": x.colour, "z-index": n - i }) }, i === 0 || n === 1 ? (o.letters ? o.letters(x.initials) : x.initials) : null)),
     more ? h("b", { text: "+" + more }) : null);
 }
 
 export const FAN_CSS = (ease) => `.sfan{--sp:1;position:relative;flex:none;display:inline-block;width:var(--w);height:var(--h)}
-.sfan i{position:absolute;left:0;top:calc((var(--h) - var(--c)) / 2);width:var(--c);height:var(--c);display:grid;place-items:center;box-sizing:border-box;border-radius:50%;background:var(--sa);color:#fff;font-style:normal;font-weight:700;font-size:var(--cf);line-height:1;letter-spacing:-.02em;box-shadow:0 0 0 var(--rw) var(--fan-ring,var(--d-panel));transform:translate(calc(var(--i) * var(--step) * var(--sp)),calc((1 - cos(var(--a) * 8deg * var(--sp))) * var(--c) * 1.6)) rotate(calc(var(--a) * 8deg * var(--sp)));transition:transform .2s ${ease}}
+.sfan i{position:absolute;left:0;top:calc((var(--h) - var(--c)) / 2);width:var(--c);height:var(--c);display:grid;place-items:center;box-sizing:border-box;border-radius:var(--space-corner);background:var(--sa);color:#fff;font-style:normal;font-weight:700;font-size:var(--cf);line-height:1;letter-spacing:0;box-shadow:0 0 0 var(--rw) var(--fan-ring,var(--d-panel));transform:translate(calc(var(--i) * var(--step) * var(--sp)),calc((1 - cos(var(--a) * 5deg * var(--sp))) * var(--c) * 1.6)) rotate(calc(var(--a) * 5deg * var(--sp)));transition:transform .2s ${ease}}
 .sfan[data-shown="1"] i{box-shadow:none}
 .sfan b{position:absolute;z-index:9;right:calc(var(--rw) * -1);bottom:calc(var(--rw) * -1);box-sizing:border-box;height:var(--nh);min-width:var(--nh);padding:0 calc(var(--nh) * .25);display:grid;place-items:center;border-radius:999px;background:var(--d-lifted);color:var(--d-ink);font-size:var(--nf);font-weight:700;line-height:1;box-shadow:0 0 0 var(--rw) var(--fan-ring,var(--d-panel));transform:translateX(calc((var(--n) - 1) * var(--step) * (var(--sp) - 1)));transition:transform .2s ${ease}}
 :hover>.sfan,.sfan:hover{--sp:1.3}

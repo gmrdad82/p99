@@ -112,6 +112,8 @@ QtObject {
     readonly property int radiusLarge: 14
     readonly property int radiusEditor: 12
     function pill(height) { return height / 2 }
+    readonly property real spaceCorner: 0.28
+    function spaceRadius(side) { return side * spaceCorner }
 
     readonly property int gap: 8
     readonly property int gapMedium: 12

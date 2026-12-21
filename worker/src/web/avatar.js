@@ -49,6 +49,38 @@ export const CAP = 1490 / 2048;
 export const MARGIN = 0.06;
 const CAP_MOST = 0.5;
 
+export const DIGIT_SIDES = [[57, 57], [38, 104], [71, 76], [66, 57], [60, 61], [54, 58], [57, 58], [43, 44], [57, 57], [57, 58]];
+
+function sideOf(c, i) {
+  const k = c.charCodeAt(0);
+  if (k >= 65 && k <= 90) return SIDES[k - 65][i];
+  if (k >= 48 && k <= 57) return DIGIT_SIDES[k - 48][i];
+  return 0;
+}
+
+export function inkShift(text) {
+  const chars = [...String(text || "")];
+  if (!chars.length) return 0;
+  return (sideOf(chars[chars.length - 1], 1) - sideOf(chars[0], 0)) / 4096;
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+
+export function chipLetters(text) {
+  const e = document.createElementNS(SVG, "svg");
+  e.setAttribute("class", "ml");
+  e.setAttribute("aria-hidden", "true");
+  const t = document.createElementNS(SVG, "text");
+  t.setAttribute("x", "50%");
+  t.setAttribute("y", "50%");
+  t.setAttribute("dx", inkShift(text).toFixed(4) + "em");
+  t.setAttribute("dy", (CAP / 2).toFixed(5) + "em");
+  t.setAttribute("text-anchor", "middle");
+  t.textContent = text;
+  e.append(t);
+  return e;
+}
+
 export function inked(text) {
   const chars = [...String(text || "?")];
   const n = (c) => c.charCodeAt(0) - 65;

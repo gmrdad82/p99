@@ -2,19 +2,41 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.5
+
+- Space chips are rounded squares and project chips are discs, everywhere: the side panel, the icon strip, the space sheet, the phone header, the All spaces fan and headings, cards, Settings and the new card's space dots. People's pictures stay round.
+- In the side panel a space's heading is marked with a plain square in its colour, the size of its projects' dots and lined up with them; in the folded icon strip a space's chip is as big as its projects' chips, square and in the space's colour.
+- A chip's two letters sit exactly in its middle at every size and screen scale, across and down, so `OS`, `pf` and `Ki` all line up; before, a project's letters in the icon strip sat high and off to one side.
+
+## macOS 1.5
+
+- Space chips are rounded squares and project chips are discs, everywhere: the side panel, the icon strip, the space sheet, the phone header, the All spaces fan and headings, cards, Settings and the new card's space dots. People's pictures stay round.
+- In the side panel a space's heading is marked with a plain square in its colour, the size of its projects' dots and lined up with them; in the folded icon strip a space's chip is as big as its projects' chips, square and in the space's colour.
+- A chip's two letters sit exactly in its middle at every size and screen scale, across and down, so `OS`, `pf` and `Ki` all line up; before, a project's letters in the icon strip sat high and off to one side.
+
 ## Web 1.6
 
+- Space chips are rounded squares, as in the apps, and project chips are discs: the side panel, the icon strip, the space picker, the phone header, the All spaces fan and headings, cards and Settings.
+- In the side panel a space's heading is marked with a plain square in its colour, the size of its projects' dots and lined up with them; in the folded icon strip a space's chip is as big as its projects' chips, square and in the space's colour.
+- A chip's two letters sit exactly in its middle at every size and screen scale, across and down.
 - Push banners say more: the card (`KEY · title`) as the title, `Space · Project` as the context, and who did what with the gist as the body: the comment's first lines in plain text for a mention, reply or comment, the comment reacted to, the card's words when it is filed for you, `moved it from In progress to Validating`, `marked it ✓ check: <the note>`, `assigned it to Ada`, `set it due tomorrow`, `flagged a comment as spam`. Internal comments still notify no one and never reach a banner.
 - Android pushes are high-priority data messages the app turns into its banner, so it can show P99's colour, the person's initials, the space's group and the right channel even when the app was closed; iPhone pushes carry a subtitle, a category per kind and the time-sensitive level for mentions, replies and assignments.
 
 ## Android 1.6
 
+- Space chips are rounded squares and project chips are discs, everywhere: the side panel, the icon strip, the space sheet, the phone header, the All spaces fan and headings, cards, Settings and the new card's space dots. People's pictures stay round.
+- In the side panel a space's heading is marked with a plain square in its colour, the size of its projects' dots and lined up with them; in the folded icon strip a space's chip is as big as its projects' chips, square and in the space's colour.
+- A chip's two letters sit exactly in its middle at every size and screen scale, across and down, so `OS`, `pf` and `Ki` all line up; before, a project's letters in the icon strip sat high and off to one side.
 - Push banners are P99 blue with P99's mark, the card as the title, the space and project in the header, who did what with the comment or note when pulled open, the actor's initials on their colour, and an Open action. Banners group per space under a summary, and a card's newer banner replaces its older one.
 - Four notification channels to tune in Android's settings: Mentions and replies, Assigned to you, Card updates (the old Cards channel, so its settings stay) and Due.
 
 ## iOS 1.5
 
+- Space chips are rounded squares and project chips are discs, everywhere: the side panel, the icon strip, the space sheet, the phone header, the All spaces fan and headings, cards, Settings and the new card's space dots. People's pictures stay round.
+- In the side panel a space's heading is marked with a plain square in its colour, the size of its projects' dots and lined up with them; in the folded icon strip a space's chip is as big as its projects' chips, square and in the space's colour.
+- A chip's two letters sit exactly in its middle at every size and screen scale, across and down, so `OS`, `pf` and `Ki` all line up; before, a project's letters in the icon strip sat high and off to one side.
 - Push banners show the card as the title, the space and project as the subtitle and who did what with the comment or note as the body; each card is its own thread, and each kind has an Open action.
+
 
 ## Linux 1.4
 

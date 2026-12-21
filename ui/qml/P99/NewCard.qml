@@ -99,6 +99,7 @@ Rectangle {
         Combo {
             Layout.fillWidth: true
             model: form.choices.map(p => p.name)
+            squareDots: true
             dots: Backend.spaces.count > 1 ? form.choices.map(p => Theme.spaceAccent(Backend.spaceTint(p.space))) : []
             currentIndex: form.where
             onActivated: i => form.where = i

@@ -39,17 +39,17 @@ Rectangle {
             color: spot.selected ? Theme.raised : spotHover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
         }
         Icon { visible: spot.glyph.length > 0; anchors.centerIn: parent; name: spot.glyph; size: 18; bg: spot.selected ? Theme.raised : Theme.panel; colour: spot.selected ? Theme.ink : Theme.soft }
-        Rectangle {
+        Monogram {
             visible: spot.label.length > 0
             anchors.centerIn: parent
             objectName: "circle"
-            width: Theme.control
-            height: Theme.control
-            radius: Theme.pill(height)
+            size: Theme.control
             color: Theme.tint(spot.tint, Theme.dark ? 0.28 : 0.16)
             border.width: spot.selected ? 2 : 0
             border.color: spot.tint
-            Words { anchors.centerIn: parent; text: spot.label; strong: true; size: Theme.small; color: spot.tint }
+            text: spot.label
+            textSize: Theme.small
+            ink: spot.tint
         }
         Rectangle {
             visible: spot.badge > 0
@@ -117,14 +117,14 @@ Rectangle {
                     spacing: 6
                     Item {
                         width: 44
-                        height: 22
+                        height: 50
                         anchors.horizontalCenter: parent.horizontalCenter
                         readonly property string tip: group.model.name
                         ToolTip.visible: groupHover.hovered
                         ToolTip.text: tip
                         ToolTip.delay: 500
                         HoverHandler { id: groupHover }
-                        SpaceBadge { anchors.centerIn: parent; space: group.model.slug; size: 18 }
+                        SpaceBadge { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: (44 - size) / 2; space: group.model.slug; size: Theme.control; textSize: Theme.small }
                         Tag { name: "rail:space:" + group.model.slug }
                     }
                     Repeater {

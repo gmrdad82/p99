@@ -18,7 +18,7 @@ const fans = (page) => inBoard(page, (r) => {
     return {
       order: chips.slice().sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((c) => c.dataset.space),
       front: chips.map((c) => Number(getComputedStyle(c).zIndex)),
-      discs: chips.every((c) => getComputedStyle(c).borderRadius === "50%"),
+      squares: chips.every((c) => getComputedStyle(c).borderRadius === "28%"),
       letters: chips.map((c) => c.textContent),
       more: f.querySelector("b") ? f.querySelector("b").textContent : "",
       w: box.width, h: Number(f.style.getPropertyValue("--h").replace("px", "")),
@@ -48,7 +48,7 @@ for (const count of [2, 3, 5, 7]) {
       assert.equal(f.panel.letters[0], "NO");
       assert.ok(f.panel.letters.slice(1).every((x) => x === ""), "the chips behind show their colour");
       assert.ok(f.panel.fits && f.strip.fits);
-      assert.ok(f.panel.discs && f.strip.discs, "the fan's chips are discs, as in the app");
+      assert.ok(f.panel.squares && f.strip.squares, "the fan's chips are rounded squares, as in the app");
       const label = await inBoard(page, (r) => { return [".n", ".small"].every((x) => { const n = r.querySelector(".rail .space " + x); const c = n.cloneNode(true); c.style.cssText = "position:absolute;visibility:hidden;width:auto;max-width:none;white-space:nowrap"; n.parentNode.append(c); const w = c.getBoundingClientRect().width; c.remove(); return w <= n.getBoundingClientRect().width + 0.5; }); });
       assert.ok(label, "All spaces and its line are not cut off beside the fan");
       await inBoard(page, (r) => r.querySelector(".rail .space").click());
@@ -70,7 +70,7 @@ test("phone: the header's badge is a fan of up to 3 chips with +N", async () => 
     assert.deepEqual({ order: f.title.order, more: f.title.more }, want(7, 3));
     assert.equal(f.title.h, 30);
     assert.ok(f.title.w <= 30.5, `the header keeps its box: ${f.title.w}`);
-    assert.ok(f.title.discs);
+    assert.ok(f.title.squares);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
@@ -117,15 +117,15 @@ test("the fan opens eased from a closed stack, spreads on hover and follows a re
 const chipShapes = (page) => inBoard(page, (r) => [...r.querySelectorAll(".sbadge, .sfan i")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => {
   const s = getComputedStyle(e);
   const b = e.getBoundingClientRect();
-  return { where: (e.closest("[class]:not(.sbadge)") || e).className.split(" ")[0], round: s.borderRadius === "50%" && Math.abs(b.width - b.height) < 0.5 };
+  return { where: (e.closest("[class]:not(.sbadge)") || e).className.split(" ")[0], square: s.borderRadius === "28%" && Math.abs(e.offsetWidth - e.offsetHeight) < 0.5 };
 }));
 
 for (const [label, size] of [["wide", { width: 1400, height: 900 }], ["phone", { width: 393, height: 852, phone: true }]]) {
-  test(`${label}: every space chip on the board is a disc, in All spaces and in one space, and in the picker and Settings`, async () => {
+  test(`${label}: every space chip on the board is a rounded square, in All spaces and in one space, and in the picker and Settings`, async () => {
     const { ctx, page, errors } = await openSpaces(browser, { ...size, count: 3 });
     try {
       const seen = [];
-      const look = async () => { const s = await chipShapes(page); seen.push(...s); assert.deepEqual(s.filter((x) => !x.round), [], "square space chips"); };
+      const look = async () => { const s = await chipShapes(page); seen.push(...s); assert.deepEqual(s.filter((x) => !x.square), [], "space chips that are not rounded squares"); };
       await look();
       await inBoard(page, (r) => (r.querySelector(".rail .space") || r.querySelector(".p99-bar-space")).click());
       await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector('.plist .prow[data-value="lab"]'));

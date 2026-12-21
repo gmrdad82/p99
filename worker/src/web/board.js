@@ -1,6 +1,6 @@
 import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
-import { initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
-import { CHAIN_SVG, FAN_CSS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { chipLetters, initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
+import { CHAIN_SVG, FAN_CSS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { CLAUDE_SVG } from "/_p99/claude.js?v=__P99_VERSION__";
 import { FLAG_WORDS, blocksOf, personMenu, reportsSheet } from "/_p99/flag.js?v=__P99_VERSION__";
@@ -459,8 +459,8 @@ function projectChip(c, long) {
   return h("span", { class: "chip-p", style: { "--pi": projectColour(c.project, c.space) }, title: c.project, text: long ? c.project : shortName(c.project) });
 }
 function shortName(n) { return [...String(n)].length > 16 ? [...String(n)].slice(0, 15).join("") + "…" : String(n); }
-function spaceBadge(handle, name, size = 18) {
-  return h("span", { class: "sbadge", style: { "--sa": spaceColour(handle), "--s": size + "px" }, title: name || handle, text: initialsOfName(name || handle) });
+function spaceBadge(handle, name, size = 18, bare = false) {
+  return h("span", { class: "sbadge", style: { "--sa": spaceColour(handle), "--s": size + "px" }, title: name || handle }, bare ? null : chipLetters(initialsOfName(name || handle)));
 }
 function duePill(c) {
   if (!c.due) return null;
@@ -942,7 +942,7 @@ function fanOf(slot, size, most, order, tight) {
   const list = order ? order.map((x) => joined.find((s) => s.handle === x)).filter(Boolean) : joined;
   const open = slot ? !B.fans[slot] : true;
   if (slot) B.fans[slot] = true;
-  return spaceFan(list.map((s) => ({ handle: s.handle, name: s.name, colour: spaceColour(s.handle), initials: initialsOfName(s.name) })), { size, most, open, chip: tight ? 0.66 : 0, step: tight ? 0.24 : 0 });
+  return spaceFan(list.map((s) => ({ handle: s.handle, name: s.name, colour: spaceColour(s.handle), initials: initialsOfName(s.name) })), { size, most, open, chip: tight ? 0.66 : 0, step: tight ? 0.24 : 0, letters: chipLetters });
 }
 
 function spaceButton(big) {
@@ -968,14 +968,14 @@ function projectRows(compact) {
     const cur = s.now === p.name && B.view === "board";
     const tint = projectColour(p.tint, p.space);
     const label = s.grouped ? p.short : p.label;
-    if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "data-space": p.space, "aria-current": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint } }, h("span", { class: "pi", text: initialsOfName(label) }));
+    if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "data-space": p.space, "aria-current": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint } }, h("span", { class: "pi" }, chipLetters(initialsOfName(label))));
     return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "data-space": p.space, "aria-current": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint } }, h("span", { class: "dot" }), h("span", { class: "el", text: label }), quiet && s.grouped ? h("span", { class: "rnote small faint el", text: p.group }) : null, p.open ? h("span", { class: "pill", text: String(p.open) }) : null);
   };
   let group = null;
   for (const p of s.list) {
     if (s.grouped && p.space !== group) {
       group = p.space;
-      rows.push(compact ? h("span", { class: "sgroup", "data-group": p.space, title: p.group }, spaceBadge(p.space, p.group, 18)) : h("div", { class: "rgroup", "data-group": p.space }, spaceBadge(p.space, p.group, 14), h("span", { class: "el", text: p.group })));
+      rows.push(compact ? h("span", { class: "sgroup", "data-group": p.space, title: p.group }, spaceBadge(p.space, p.group, 28)) : h("div", { class: "rgroup", "data-group": p.space }, spaceBadge(p.space, p.group, 10, true), h("span", { class: "el", text: p.group })));
     }
     rows.push(rowOf(p));
   }
@@ -2655,10 +2655,12 @@ export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)
 export const TALL = [".btn.primary", ".field", ".search", "input"];
 export const ROWS = [".rrow", ".space", ".me-row", ".prow", ".ntitle .pick"];
 export const PICTURES = [".av", ".sbadge", ".spot .pi"];
-export const ROUNDS = [".btn.icon", ".btn.round", ".tile .more", ".line .more", ".mark", ".spot", ".spot .pi", ".sbadge", ".av", ".fab", ".kind", ".p99-live .ldot", ".rrow .dot", ".pdot", ".prow .dot"];
+export const SQUARES = [".sbadge", ".sfan i"];
+export const ROUNDS = [".btn.icon", ".btn.round", ".tile .more", ".line .more", ".mark", ".spot", ".spot .pi", ".av", ".fab", ".kind", ".p99-live .ldot", ".rrow .dot", ".pdot", ".prow .dot"];
 
 const CSS = `
 :host{all:initial;color-scheme:inherit;display:block;position:relative;flex:1 1 auto;min-height:0;height:100%}
+:host{--space-corner:${Math.round(look.sizes.space_corner * 1000) / 10}%}
 *{box-sizing:border-box}
 :focus-visible{outline:none}
 :focus{outline:none}
@@ -2678,7 +2680,8 @@ svg.i{flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:ro
 .p99-board{--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px)}
 .kind{flex:none;display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;font-size:10px;font-weight:700;line-height:1;color:var(--d-k-text);background:var(--k)}
 .chip-p{flex:0 1 auto;display:inline-block;max-width:150px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:600;line-height:18px;background:color-mix(in srgb,var(--pi) 15%,var(--d-panel));color:color-mix(in srgb,var(--pi) 78%,var(--d-ink));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pi) 40%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sbadge{flex:none;display:inline-grid;place-items:center;width:var(--s,32px);height:var(--s,32px);border-radius:50%;background:var(--sa,var(--d-accent));color:#fff;font-weight:700;font-size:calc(var(--s,32px)*.4);letter-spacing:-.02em}
+.sbadge{flex:none;display:inline-grid;place-items:center;width:var(--s,32px);height:var(--s,32px);border-radius:var(--space-corner);background:var(--sa,var(--d-accent));color:#fff;font-weight:700;font-size:round(calc(var(--s,32px) * .4),1px)}
+.sbadge,.spot .pi,.sfan i{position:relative;line-height:1;letter-spacing:0;white-space:nowrap}.ml{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:currentColor;text-rendering:geometricPrecision;pointer-events:none}
 ${FAN_CSS(EASE)}.rail,.irail{--fan-ring:var(--d-rail)}
 .space:hover,.prow[data-cursor],.prow:hover{--fan-ring:var(--d-raised)}
 .pill{flex:none;display:inline-block;min-width:22px;text-align:center;padding:0 7px;border-radius:999px;font-size:12px;font-weight:600;line-height:22px;background:color-mix(in srgb,var(--d-soft) 13%,transparent);color:var(--d-soft);font-variant-numeric:tabular-nums}
@@ -2772,10 +2775,10 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .rrow.fold[aria-expanded=false] svg:last-child{transform:rotate(-90deg)}
 .rrow.sorting{background:var(--d-panel);box-shadow:0 4px 14px rgba(0,0,0,.18);position:relative;z-index:1}
 .rlist{display:flex;flex-direction:column;gap:2px}
-.rgroup{display:flex;align-items:center;gap:13px;margin:10px 0 2px;padding:0 8px 0 13px;min-height:24px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
-.rgroup .sbadge{font-size:7px;letter-spacing:0}
+.rgroup{display:flex;align-items:center;gap:15px;margin:10px 0 2px;padding:0 8px 0 15px;min-height:24px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
+
 .rrow .rnote{flex:none;max-width:45%}
-.sgroup{display:flex;justify-content:center;padding:6px 0 2px}
+.sgroup{display:flex;justify-content:center;margin:8px 0 0;padding:8px 0}.sgroup .sbadge{font-size:12px}
 .rlabel{margin:16px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
 .rfoot{margin-top:auto;display:flex;flex-direction:column;gap:12px;padding-top:12px}
 .rfoot hr,.irail hr{border:0;border-top:1px solid var(--d-hair);margin:0;width:100%}
@@ -2786,7 +2789,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .spot:hover{background:color-mix(in srgb,var(--d-raised) 70%,transparent)}
 .spot[aria-current=true]{background:var(--d-raised);color:var(--d-ink)}
 .spot.round{border-radius:50%}
-.spot .sbadge{width:var(--ctl);height:var(--ctl);border-radius:50%;font-size:11px}.spot .pi{width:var(--ctl);height:var(--ctl);border-radius:50%;font-size:11px;display:grid;place-items:center;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--pi) 18%,transparent);color:color-mix(in srgb,var(--pi) 80%,var(--d-ink))}
+.spot .sbadge{width:var(--ctl);height:var(--ctl);font-size:11px}.spot .pi{width:var(--ctl);height:var(--ctl);border-radius:50%;font-size:11px;display:grid;place-items:center;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--pi) 18%,transparent);color:color-mix(in srgb,var(--pi) 80%,var(--d-ink))}
 .spot[aria-current=true] .pi{background:color-mix(in srgb,var(--pi) 34%,transparent)}
 .spot .badge{position:absolute;right:-8px;top:-7px;min-width:18px;height:18px;box-sizing:border-box;padding:0 4px;border-radius:9px;background:var(--d-accent);color:var(--d-on-accent);font-size:11px;font-weight:700;display:grid;place-items:center}
 .ilist{display:flex;flex-direction:column;gap:6px;align-items:center}
@@ -3065,7 +3068,7 @@ select.team-role{--sh:28px;flex:none;height:28px;border:1px solid var(--d-hair);
   .dialog{width:100%;max-height:82vh;border-radius:16px 16px 0 0;padding-bottom:var(--sb);border-width:1px 0 0}
   .spans{padding:8px 16px}
 }
-${shapeCss(PILLS, ROUNDS)}
+${shapeCss(PILLS, ROUNDS)}${squareCss(SQUARES)}
 ${selectCss(["select"], "", "var(--d-hair)")}
 `;
 

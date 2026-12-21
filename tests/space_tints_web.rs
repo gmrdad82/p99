@@ -322,3 +322,30 @@ fn space_tints_distinct_web_and_the_app_draw_the_same_twelve_colours_light_and_d
         assert_eq!(core.len(), colours::SLOTS);
     }
 }
+
+#[test]
+fn a_space_chip_has_one_corner_token_on_the_app_and_the_web() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let theme = std::fs::read_to_string(root.join("ui/qml/P99/Theme.qml")).unwrap();
+    let head = "readonly property real spaceCorner: ";
+    let app: f64 = theme
+        .lines()
+        .find_map(|l| l.trim().strip_prefix(head))
+        .expect("Theme.qml has spaceCorner")
+        .parse()
+        .unwrap();
+    let web = look()["sizes"]["space_corner"].as_f64().unwrap();
+    assert_eq!(
+        app, web,
+        "Theme.qml spaceCorner is look.json sizes.space_corner"
+    );
+    assert!(
+        (0.28..=0.30).contains(&web),
+        "a space chip's corner is 28 to 30 percent of its side"
+    );
+    let board = std::fs::read_to_string(root.join("worker/src/web/board.js")).unwrap();
+    assert!(
+        board.contains("--space-corner:${Math.round(look.sizes.space_corner * 1000) / 10}%"),
+        "the web board draws the corner from look.json"
+    );
+}
