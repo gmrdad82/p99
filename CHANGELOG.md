@@ -2,6 +2,12 @@
 
 All notable changes to P99 are listed here, newest first.
 
+## v5.0.3
+
+- The new card's project picker shows each project with a dot in its space's colour, in place of the space's name.
+- The update dot says what it is when the pointer rests on it.
+- Cancel sits level with the button beside it, in the app and on the web board.
+
 ## v5.0.2
 
 - The Done column has its period drop-down in the app again: Recent, This week, This month, This year, Last 35 days or a date range.

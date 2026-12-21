@@ -233,7 +233,7 @@ Item {
                                 onClicked: sheet.send()
                                 Tag { name: "people:send" }
                             }
-                            Btn { look: "ghost"; text: "Cancel"; onClicked: sheet.inviting = false }
+                            Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.inviting = false }
                         }
                         Words {
                             width: parent.width

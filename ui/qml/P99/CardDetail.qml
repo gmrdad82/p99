@@ -397,7 +397,7 @@ Rectangle {
                 visible: Nav.editing
                 spacing: Theme.gap
                 Btn { look: "primary"; text: "Save"; onClicked: { const k = Theme.kinds[kindEdit.currentIndex]; const p = projectEdit.names[projectEdit.currentIndex]; Backend.edit(detail.card.key, { title: titleEdit.text, body: bodyEdit.text, kind: k !== detail.card.kind ? k : undefined, project: p && p !== detail.card.project ? p : undefined }); Nav.editing = false } Tag { name: "edit:save" } }
-                Btn { look: "ghost"; text: "Cancel"; onClicked: Nav.editing = false }
+                Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: Nav.editing = false }
             }
 
             Flow {

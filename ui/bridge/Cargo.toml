@@ -1,6 +1,6 @@
 [package]
 name = "p99_ui_bridge"
-version = "5.0.2"
+version = "5.0.3"
 authors = ["Catalin Ilinca"]
 edition = "2024"
 rust-version = "1.97"

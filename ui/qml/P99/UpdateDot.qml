@@ -38,7 +38,10 @@ Item {
         Accessible.role: Accessible.Button
         Accessible.name: dot.message
         Accessible.onPressAction: news.open()
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
+        ToolTip.visible: over.hovered && !news.opened
+        ToolTip.text: dot.message
+        ToolTip.delay: 500
         TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: news.open() }
         Tag { name: "update-dot:hit" }
     }

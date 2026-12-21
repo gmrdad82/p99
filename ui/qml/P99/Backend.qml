@@ -609,6 +609,13 @@ QtObject {
         loadBoard()
     }
 
+    function spaceTint(slug) {
+        for (let i = 0; i < spaces.count; i++)
+            if (spaces.get(i).slug === slug)
+                return spaces.get(i).tint
+        return 0
+    }
+
     function setDonePeriod(p) {
         donePeriod = p
         doneFrom = ""

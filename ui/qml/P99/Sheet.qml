@@ -258,7 +258,7 @@ Item {
                 x: Theme.gapLarge
                 spacing: Theme.gap
                 Btn { look: "primary"; text: "Cross it"; enabled: why.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { sheet.each(k => Backend.setMarkOn(k, "cross", why.text.trim())); sheet.close() } Tag { name: "cross:save" } }
-                Btn { look: "ghost"; text: "Cancel"; onClicked: sheet.close() }
+                Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }
     }
@@ -411,7 +411,7 @@ Item {
                 x: Theme.gapLarge
                 spacing: Theme.gap
                 Btn { look: "primary"; text: "Mark as duplicate"; enabled: /^[A-Za-z]{1,10}-\d{1,15}$/.test(other.text.trim()) && other.text.trim().toUpperCase() !== sheet.key; opacity: enabled ? 1 : 0.5; onClicked: { Backend.merge(sheet.key, other.text.trim().toUpperCase()); sheet.close() } Tag { name: "duplicate:save" } }
-                Btn { look: "ghost"; text: "Cancel"; onClicked: sheet.close() }
+                Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }
     }
@@ -435,7 +435,7 @@ Item {
                 x: Theme.gapLarge
                 spacing: Theme.gap
                 Btn { look: "primary"; text: "Add link"; enabled: address.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { Backend.addLink(sheet.key, address.text.trim()); sheet.close() } Tag { name: "link:save" } }
-                Btn { look: "ghost"; text: "Cancel"; onClicked: sheet.close() }
+                Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }
     }
@@ -458,7 +458,7 @@ Item {
                 x: Theme.gapLarge
                 spacing: Theme.gap
                 Btn { look: "primary"; fore: Theme.accentInk; text: "Delete " + sheet.key; enabled: typed.text.trim().toUpperCase() === sheet.key.toUpperCase(); opacity: enabled ? 1 : 0.5; onClicked: { Backend.deleteCard(sheet.key); sheet.close() } Tag { name: "delete:save" } }
-                Btn { look: "ghost"; text: "Cancel"; onClicked: sheet.close() }
+                Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }
     }
@@ -486,7 +486,7 @@ Item {
                 x: Theme.gapLarge
                 spacing: Theme.gap
                 Btn { look: "primary"; text: "Show done cards"; enabled: Backend.parseDay(from.text.trim()) !== null && Backend.parseDay(to.text.trim()) !== null && from.text.trim() <= to.text.trim(); opacity: enabled ? 1 : 0.5; onClicked: { Backend.setDoneRange(from.text.trim(), to.text.trim()); sheet.close() } Tag { name: "range:save" } }
-                Btn { look: "ghost"; text: "Cancel"; onClicked: sheet.close() }
+                Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }
     }

@@ -91,7 +91,7 @@ Page {
             bottomPadding: Theme.gapMedium
             Btn { look: "primary"; text: "Sign in"; onClicked: Backend.leaveDemo("door"); Tag { name: "settings:sample-signin" } }
             Btn { text: "Reset sample data"; onClicked: Backend.resetDemo(); Tag { name: "settings:sample-reset" } }
-            Btn { look: "ghost"; text: "Leave sample data"; onClicked: Backend.leaveDemo(""); Tag { name: "settings:sample-leave" } }
+            Btn { look: "ghost"; face: Theme.controlLarge; text: "Leave sample data"; onClicked: Backend.leaveDemo(""); Tag { name: "settings:sample-leave" } }
         }
     }
 

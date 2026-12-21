@@ -969,3 +969,4 @@ fieldset.p99-verdicts input:checked + span:is([data-mark="check"], [data-mark="c
 .p99-marks button[aria-disabled="true"] { opacity: .35; cursor: help; }
 .p99-mark-first { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 0; font-size: var(--p99-text-sm, 13px); color: var(--p99-muted); }
 .p99-mark-first[hidden] { display: none; }
+.p99-actions { align-items: center; }

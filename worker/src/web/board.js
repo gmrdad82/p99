@@ -2796,7 +2796,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 @media (hover:none){.line .pinbtn{display:none}}
 .section{margin-top:24px}
 .section>.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint);min-height:28px;display:flex;align-items:center;padding:0 4px}
-.section.actions{display:flex;flex-wrap:wrap;gap:8px}
+.section.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.actions .btn:not(.icon):not(.small){height:var(--tap);min-height:var(--tap)}
 .srow{display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:6px 16px;border:0;border-bottom:1px solid var(--d-hair);gap:12px;width:100%;background:transparent;text-align:left}
 .srow:last-child{border-bottom:0}
 .srow.link:hover{background:color-mix(in srgb,var(--d-raised) 45%,transparent)}

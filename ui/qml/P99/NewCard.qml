@@ -98,7 +98,8 @@ Rectangle {
         Words { text: "Project"; tone: "faint"; size: Theme.small + 1; Layout.topMargin: 6 }
         Combo {
             Layout.fillWidth: true
-            model: form.choices.map(p => Backend.spaces.count > 1 ? p.name + "  ·  " + p.spaceName : p.name)
+            model: form.choices.map(p => p.name)
+            dots: Backend.spaces.count > 1 ? form.choices.map(p => Theme.spaceAccent(Backend.spaceTint(p.space))) : []
             currentIndex: form.where
             onActivated: i => form.where = i
             Tag { name: "new:project" }
@@ -160,7 +161,7 @@ Rectangle {
             anchors.rightMargin: form.full ? Theme.gapLarge : Theme.gapWide
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.gap
-            Btn { visible: !form.full; look: "ghost"; text: "Cancel"; onClicked: Nav.composing = false; Tag { name: "new:cancel" } }
+            Btn { visible: !form.full; look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: Nav.composing = false; Tag { name: "new:cancel" } }
             Btn { look: "primary"; text: "Create card"; width: form.full ? form.width - Theme.gapLarge * 2 : implicitWidth; onClicked: form.create(); Tag { name: "new:create" } }
         }
     }
