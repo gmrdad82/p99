@@ -1,5 +1,6 @@
 pub mod address;
 pub mod api;
+pub mod blocks;
 pub mod browser;
 pub const ASK: &str =
     "P99: got questions or doubts? Ping me on Discord https://discord.gg/XsNcn3kYzn";
