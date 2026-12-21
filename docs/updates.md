@@ -11,7 +11,7 @@ The code is `p99_core::update` (`core/src/update.rs`), on desktop only: iOS and 
 
 | What | Where |
 |---|---|
-| This platform's list, the only one read | `https://releases.pitomd.com/p99-app/<platform>/latest.json` |
+| This platform's list, the only one read | `https://releases.pitomd.com/p99-app/<platform>/release.json` |
 | Its signature | the list's address with `.minisig` added |
 | Release notes | the list's `notes` when it is an `https://` address, else `https://releases.pitomd.com/p99-app/<lane>/<version>/NOTES.md` |
 
@@ -21,17 +21,19 @@ The code is `p99_core::update` (`core/src/update.rs`), on desktop only: iOS and 
 {
   "app": "p99-app",
   "lane": "linux",
-  "release": "1.1",
-  "version": "5.0.8+1.1",
+  "release": "1.7.2",
+  "version": "5.0.8+1.7.2",
   "issued": 1797724800,
-  "notes": "https://releases.pitomd.com/p99-app/linux/1.1/NOTES.md",
+  "notes": "https://releases.pitomd.com/p99-app/linux/1.7.2/NOTES.md",
   "platforms": {
-    "linux-x86_64": { "url": "…/p99-app/linux/1.1/p99-app-v1.1-linux-x86_64.tar.gz", "sha256": "…", "size": 1234 }
+    "linux-x86_64": { "url": "…/p99-app/linux/1.7.2/p99-app-v1.7.2-linux-x86_64.tar.gz", "sha256": "…", "size": 1234 }
   }
 }
 ```
 
 On macOS the entry also names the bundle: `"macos-arm64": { "url": "…", "sha256": "…", "size": 1234, "app": { "url": "…/p99-app/macos/1.1/P99-macos-arm64.app.zip", "sha256": "…", "size": 1234 } }`; a Windows entry names its installer as `bundle`.
+
+`p99-app/<platform>/latest.json` is kept for installs of 1.7 and earlier, which read only that file, take a two-part version only, and count a three-part one as older. It names no `release` or `lane`, and its `version` is `1.8`, the bridge: on Linux an archive whose folder is `opt/p99/1.8` and whose programs are the current release (a 1.7 update keeps only the folder named by the version it installed), on macOS the current bundle. Once installed, the release reads `release.json`. 1.7.1 reads `latest.json` too and takes the bridge the same way. Installs from before the lanes (5.x), which read only three-part versions, no longer update by themselves.
 
 A list is taken only when:
 
@@ -95,12 +97,13 @@ It answers the version applied, or nothing when nothing was staged.
 
 ## What a release uploads and signs
 
-For a Linux or macOS lane release `X.Y`, under `p99-app/` in the releases bucket (`ui/package/sign <lane>` writes and signs both lists and prints the uploads):
+For a Linux or macOS lane release `X.Y.Z`, under `p99-app/` in the releases bucket (`ui/package/sign <lane>` writes and signs both lists and prints the uploads):
 
-- `p99-app/linux/X.Y/p99-app-vX.Y-linux-x86_64.tar.gz`, and `p99/install.sh`;
-- `p99-app/macos/X.Y/P99-macos-arm64.app.zip` (signed with the Developer ID and notarized before zipping) and `P99-X.Y-macos-arm64.dmg` for first installs beside it;
-- `p99-app/<lane>/X.Y/NOTES.md`, the release notes;
-- the lane's list `p99-app/<platform>/latest.json` with its `.minisig`, last.
+- `p99-app/linux/X.Y.Z/p99-app-vX.Y.Z-linux-x86_64.tar.gz` and the bridge `p99-app-vX.Y.Z-linux-x86_64-bridge.tar.gz` beside it;
+- `p99-app/macos/X.Y.Z/P99-macos-arm64.app.zip` (signed with the Developer ID and notarized before zipping) and `P99-X.Y.Z-macos-arm64.dmg` for first installs beside it;
+- `p99-app/<lane>/X.Y.Z/NOTES.md`, the release notes;
+- the lane's list `p99-app/<platform>/release.json`, then the bridge list `p99-app/<platform>/latest.json`, each with its `.minisig`, after what they name;
+- on Linux, `p99/install.sh` last: it reads `release.json`.
 
 The 5.x releases stay where they were, under `p99-app/X.Y.Z/`, and `p99-app/latest.json`, the shared list of 5.x, is no longer read.
 

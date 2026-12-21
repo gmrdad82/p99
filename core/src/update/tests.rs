@@ -247,7 +247,7 @@ fn release(name: &str, platform: &str, version: &str, fault: Fault) -> Release {
     let path = if fault == Fault::SharedOnly {
         format!("{APP}/latest.json")
     } else {
-        format!("{APP}/{platform}/latest.json")
+        format!("{APP}/{platform}/{LIST}")
     };
     feed.list(&path, &list, &signer);
     if fault == Fault::Tampered {
@@ -317,7 +317,7 @@ fn with_running(source: &Source, running: &str) -> Source {
 #[test]
 fn an_install_from_5_0_7_takes_the_first_lane_release_and_lane_installs_never_go_back() {
     let r = release("reset", LINUX, "1.0", Fault::None);
-    let path = format!("/{APP}/{LINUX}/latest.json");
+    let path = format!("/{APP}/{LINUX}/{LIST}");
     let list: serde_json::Value =
         serde_json::from_slice(r.feed.routes.lock().unwrap().get(&path).unwrap()).unwrap();
     let (version, url) = field::listed(&list, LINUX).unwrap().unwrap();
@@ -372,7 +372,7 @@ fn an_install_from_5_0_7_takes_the_first_lane_release_and_lane_installs_never_go
 fn a_mac_on_5_0_7_takes_the_first_macos_lane_bundle() {
     let mac = "macos-arm64";
     let r = release("reset-mac", mac, "1.0", Fault::None);
-    let path = format!("/{APP}/{mac}/latest.json");
+    let path = format!("/{APP}/{mac}/{LIST}");
     let list: serde_json::Value =
         serde_json::from_slice(r.feed.routes.lock().unwrap().get(&path).unwrap()).unwrap();
     assert_eq!(list["lane"], "macos");
@@ -428,7 +428,7 @@ fn a_newer_release_is_available_from_the_platform_list_and_the_shared_one_is_not
     assert_eq!(checked.latest, NEWER);
     assert_eq!(
         r.feed.hits.lock().unwrap().first().map(String::as_str),
-        Some(format!("/{APP}/{LINUX}/latest.json").as_str())
+        Some(format!("/{APP}/{LINUX}/{LIST}").as_str())
     );
     let shared = release("shared", LINUX, NEWER, Fault::SharedOnly);
     assert_eq!(
@@ -491,7 +491,7 @@ fn an_unreachable_feed_fails_and_a_packaged_install_is_refused_before_any_reques
         feed: "http://127.0.0.1:1".to_owned(),
         ..r.source.clone()
     };
-    let said = format!("couldn't reach http://127.0.0.1:1/{APP}/{LINUX}/latest.json");
+    let said = format!("couldn't reach http://127.0.0.1:1/{APP}/{LINUX}/{LIST}");
     assert_eq!(check(&down).unwrap_err(), said);
     let packaged = Source {
         exe: Some(PathBuf::from("/usr/bin/p99")),
@@ -591,7 +591,7 @@ fn a_versioned_linux_install_lands_beside_the_running_one_and_drops_the_older() 
         "issued": ISSUED,
         "platforms": {LINUX: entry(&feed, &path, tar, None)},
     });
-    feed.list(&format!("{APP}/{LINUX}/latest.json"), &list, &SEED);
+    feed.list(&format!("{APP}/{LINUX}/{LIST}"), &list, &SEED);
     for (rel, body) in [
         (format!("{RUNNING}/p99"), "the running p99"),
         ("4.9.0/p99".to_owned(), "an older p99"),
@@ -648,6 +648,57 @@ fn a_versioned_linux_install_lands_beside_the_running_one_and_drops_the_older() 
     );
 }
 
+#[test]
+fn a_linux_install_keeps_the_folder_it_runs_from_when_its_name_is_not_its_version() {
+    let feed = Feed::new();
+    let dir = scratch("bridged");
+    let root = dir.join(".local");
+    let versions = root.join("opt/p99");
+    let launch = format!("#!/bin/sh\nexec \"$(dirname \"$0\")/../opt/p99/{NEWER}/p99\" \"$@\"\n");
+    let cli = format!("opt/p99/{NEWER}/p99");
+    let tar = tarball(&[
+        (&cli, &script("p99-ran"), 0o755),
+        ("bin/p99", launch.as_bytes(), 0o755),
+        ("bin/p99-app", b"launches the new app", 0o755),
+    ]);
+    let path = format!("{APP}/{NEWER}/p99-app-v{NEWER}-{LINUX}.tar.gz");
+    let list = json!({
+        "version": NEWER,
+        "app": APP,
+        "issued": ISSUED,
+        "platforms": {LINUX: entry(&feed, &path, tar, None)},
+    });
+    feed.list(&format!("{APP}/{LINUX}/{LIST}"), &list, &SEED);
+    for rel in ["1.8/p99", "1.7/p99"] {
+        fs::create_dir_all(versions.join(rel).parent().unwrap()).unwrap();
+        fs::write(versions.join(rel), "a p99").unwrap();
+    }
+    fs::create_dir_all(root.join("bin")).unwrap();
+    let exe = versions.join("1.8").join("p99");
+    let source = Source {
+        feed: feed.base.clone(),
+        key: sign::public(&SEED),
+        platform: LINUX.to_owned(),
+        running: RUNNING.to_owned(),
+        exe: Some(exe),
+        root: Some(root.clone()),
+        staging: dir.join("staging"),
+    };
+    assert_eq!(download_and_stage(&source).unwrap(), Some(NEWER.to_owned()));
+    assert_eq!(
+        apply_staged_at_start(&source).unwrap(),
+        Some(NEWER.to_owned())
+    );
+    assert!(versions.join(NEWER).join("p99").is_file());
+    assert!(
+        versions.join("1.8/p99").is_file(),
+        "the folder this p99 runs from stays"
+    );
+    assert!(
+        !versions.join("1.7").exists(),
+        "an older version is dropped"
+    );
+}
 #[test]
 fn an_older_staged_version_is_dropped_at_start_not_applied() {
     let r = release("stale", LINUX, NEWER, Fault::None);

@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 pub use minisign::blake2b512;
 
 pub const FEED: &str = "https://releases.pitomd.com";
+pub const LIST: &str = "release.json";
 pub const APP: &str = "p99-app";
 pub const RELEASE_KEY: &str = "RWSxPRbScw0dBOGxPzCka49XrifN189SC2XPvXt+g2/pX05ooc+2kIqg";
 pub const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
@@ -178,7 +179,7 @@ impl Source {
     }
 
     fn list(&self) -> String {
-        format!("{}/{APP}/{}/latest.json", self.feed, self.platform)
+        format!("{}/{APP}/{}/{LIST}", self.feed, self.platform)
     }
 }
 
@@ -856,7 +857,14 @@ pub fn apply_staged_at_start(source: &Source) -> Result<Option<String>, String> 
         Kind::Tree => {
             put_tree(&staged, root)?;
             remove(&dir);
-            prune_versions(root, &[&ready.version, &source.running]);
+            let here = source
+                .exe
+                .as_deref()
+                .and_then(Path::parent)
+                .and_then(Path::file_name)
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            prune_versions(root, &[&ready.version, &source.running, &here]);
             refresh_skill(&root.join("bin").join("p99"));
         }
         Kind::Bundle => {

@@ -171,7 +171,7 @@ fn release(name: &str, version: &str, fault: Fault) -> Release {
     } else {
         list
     };
-    let path = format!("/p99-app/{platform}/latest.json");
+    let path = format!("/p99-app/{platform}/{}", p99_core::update::LIST);
     *routes.lock().unwrap() = vec![
         (format!("{path}.minisig"), signature),
         (path, served),
@@ -314,7 +314,7 @@ fn update_a_server_that_cannot_be_reached_changes_nothing() {
     let r = release("update-down", NEWER, Fault::Down);
     let platform = p99_core::update::platform();
     r.run(&[]).refused(&format!(
-        "couldn't reach http://127.0.0.1:1/p99-app/{platform}/latest.json; p99 {RUNNING} was kept"
+        "couldn't reach http://127.0.0.1:1/p99-app/{platform}/release.json; p99 {RUNNING} was kept"
     ));
     r.kept();
 }

@@ -80,7 +80,7 @@ fields() {
       if (pos <= length(doc)) fail()
       if ("release" in kind) {
         version = text["release"]
-        if (kind["release"] != "string" || version !~ /^[0-9]+\.[0-9]+$/ || kind["lane"] != "string" || text["lane"] != "linux") fail()
+        if (kind["release"] != "string" || version !~ /^[0-9]+\.[0-9]+(\.[0-9]+)?$/ || kind["lane"] != "string" || text["lane"] != "linux") fail()
       } else {
         version = text["version"]
         if (kind["version"] != "string" || version !~ /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/) fail()
@@ -182,11 +182,11 @@ main() {
   trap 'exit 130' INT
   trap 'exit 143' TERM
 
-  list=$base/p99-app/$PLATFORM/latest.json
-  fetch --max-time 30 --output "$tmp/latest.json" "$list" || fail "couldn't read $list, so nothing was installed"
-  fetch --max-time 30 --output "$tmp/latest.json.minisig" "$list.minisig" || fail "couldn't read $list.minisig, so nothing was installed"
-  signed "$tmp/latest.json" "$tmp/latest.json.minisig" "$key" || fail "the release list's signature does not verify, so nothing was installed"
-  fields "$PLATFORM" "$base/p99-app/" p99-app <"$tmp/latest.json" >"$tmp/fields" || fail 'the release list is not a P99 release list, so nothing was installed'
+  list=$base/p99-app/$PLATFORM/release.json
+  fetch --max-time 30 --output "$tmp/release.json" "$list" || fail "couldn't read $list, so nothing was installed"
+  fetch --max-time 30 --output "$tmp/release.json.minisig" "$list.minisig" || fail "couldn't read $list.minisig, so nothing was installed"
+  signed "$tmp/release.json" "$tmp/release.json.minisig" "$key" || fail "the release list's signature does not verify, so nothing was installed"
+  fields "$PLATFORM" "$base/p99-app/" p99-app <"$tmp/release.json" >"$tmp/fields" || fail 'the release list is not a P99 release list, so nothing was installed'
   version=$(sed -n 1p "$tmp/fields")
   url=$(sed -n 2p "$tmp/fields")
   hash=$(sed -n 3p "$tmp/fields")

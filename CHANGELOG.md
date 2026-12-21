@@ -2,6 +2,12 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.2
+
+- Updates work again from 1.7 and earlier: the app and `p99 update` read the signed list `p99-app/<platform>/release.json`, and `latest.json` stays in the shape 1.7 and earlier read, naming 1.8, which installs this release; the curl installer reads `release.json` and takes `X.Y.Z`.
+- A Linux update keeps the folder the running P99 is in, whatever its name.
+- Everything in Linux 1.7.1.
+
 ## Linux 1.7.1
 
 - `?` anywhere outside a text field opens Keyboard shortcuts: every key of the current screen, grouped, with marks as ✓, ✗ and ○; `?`, Esc or a click outside closes it, and Settings › About › Keyboard shortcuts opens it too. The keys run from one table (`core/keys.json`) that the overlay and `p99 keys [--json]` print. Shift X drops the card or the picked cards.
@@ -11,6 +17,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - Counts past 999 read short (4.97K), with the exact number in the tooltip; the header line reads "<n> spaces · <n> open · <n> bugs" and no longer shows a done total.
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
+
+## macOS 1.7.2
+
+- Updates work again from 1.7 and earlier: the app and `p99 update` read the signed list `p99-app/<platform>/release.json`, and `latest.json` stays in the shape 1.7 and earlier read, naming 1.8, which installs this release.
+- Everything in macOS 1.7.1.
 
 ## macOS 1.7.1
 

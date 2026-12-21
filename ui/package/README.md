@@ -18,8 +18,8 @@ ios-build = 13
 
 | Lane | What carries its version |
 |---|---|
-| `linux` | the Linux app (About row), the `p99` its tarball ships (`p99 --version` says `p99 1.0 (linux)`), `p99 update`, the Linux list `p99-app/linux-x86_64/latest.json`, the tarball and its folder `opt/p99/<version>/` |
-| `macos` | the Mac app (About row, `CFBundleShortVersionString`), the `p99` inside `P99.app` (`p99 1.0 (macos)`), `p99 update`, the macOS list `p99-app/macos-arm64/latest.json`, the zip and the disk image |
+| `linux` | the Linux app (About row), the `p99` its tarball ships (`p99 --version` says `p99 1.0 (linux)`), `p99 update`, the Linux list `p99-app/linux-x86_64/release.json`, the tarball and its folder `opt/p99/<version>/` |
+| `macos` | the Mac app (About row, `CFBundleShortVersionString`), the `p99` inside `P99.app` (`p99 1.0 (macos)`), `p99 update`, the macOS list `p99-app/macos-arm64/release.json`, the zip and the disk image |
 | `web` | the Worker and the web board: the `VERSION` binding `p99 deploy` uploads, `/health`'s `version`, `p99 bundle` |
 | `android` | versionName, the About row; versionCode is `1009000 + android-build`, a counter that only rises |
 | `ios` | `CFBundleShortVersionString`, the About row; the build number is at least `ios-build` |
@@ -40,8 +40,8 @@ Each lane is released by itself from a commit on main that bumps only its line i
 
 | Lane | Bump | Run | Upload | Tag |
 |---|---|---|---|---|
-| Linux | `linux = `, `## Linux X.Y` | `ui/bin/package linux`, write `tmp/package/linux/out/X.Y/p99-app/linux/X.Y/NOTES.md`, then `ui/package/sign linux tmp/package/linux/out/X.Y` | what the sign step prints, the list last: `p99-app/linux/X.Y/p99-app-vX.Y-linux-x86_64.tar.gz` and its signature, `p99/install.sh`, `NOTES.md`, then `p99-app/linux-x86_64/latest.json` and its signature | `linux-vX.Y` |
-| macOS | `macos = `, `## macOS X.Y` | `ui/package/macos/remote`, write `tmp/package/macos/p99-app/macos/X.Y/NOTES.md`, then `ui/package/sign macos tmp/package/macos` | what the sign step prints, the list last: `p99-app/macos/X.Y/P99-macos-arm64.app.zip` and its signature, the disk image, `NOTES.md`, then `p99-app/macos-arm64/latest.json` and its signature | `macos-vX.Y` |
+| Linux | `linux = `, `## Linux X.Y` | `ui/bin/package linux`, write `tmp/package/linux/out/X.Y/p99-app/linux/X.Y/NOTES.md`, then `ui/package/sign linux tmp/package/linux/out/X.Y` | what the sign step prints, the list last: `p99-app/linux/X.Y/p99-app-vX.Y-linux-x86_64.tar.gz` and its signature, the bridge tarball and its signature, `NOTES.md`, then `p99-app/linux-x86_64/release.json` and `latest.json` with their signatures, then `p99/install.sh` | `linux-vX.Y` |
+| macOS | `macos = `, `## macOS X.Y` | `ui/package/macos/remote`, write `tmp/package/macos/p99-app/macos/X.Y/NOTES.md`, then `ui/package/sign macos tmp/package/macos` | what the sign step prints, the list last: `p99-app/macos/X.Y/P99-macos-arm64.app.zip` and its signature, the disk image, `NOTES.md`, then `p99-app/macos-arm64/release.json` and `latest.json` with their signatures | `macos-vX.Y` |
 | Web | `web = `, `## Web X.Y` | `p99 bundle` names X.Y; `p99 deploy` per space (`docs/deploy.md`) | nothing to the bucket: each space's Worker | `web-vX.Y` |
 | Android | `android = ` or `android-build = `, `## Android X.Y` | `ui/bin/package android arm64-v8a` (direct download) and `ui/bin/package android-bundle` (Google Play) | `p99-app/android/X.Y/p99-app-vX.Y-android-arm64-v8a.apk`, then `p99-app/android/latest.json` naming it; the `.aab` to Play Console (`docs/google-play.md`) | `android-vX.Y` |
 | iOS and iPadOS | `ios = ` (and `ios-build = ` when App Store Connect is behind it), `## iOS X.Y` | `ui/package/ios/remote --store` | the build goes to App Store Connect under that version | `ios-vX.Y` |
@@ -67,8 +67,8 @@ Everything goes under `tmp/package/<platform>/`: the build folders, `logs/`, `st
 |---|---|---|
 | `p99-app/linux/<version>/p99-app-v<version>-linux-x86_64.tar.gz` | the Linux release | `ui/bin/package linux` |
 | `p99/install.sh` | the one-line installer for Linux: `curl -fsSL https://releases.pitomd.com/p99/install.sh \| sh` | `ui/bin/package linux` |
-| `…tar.gz.minisig`, `p99-app/linux-x86_64/latest.json` and its `.minisig` | the signatures and the signed list the updater and the installer read | `ui/package/sign linux` |
-| `p99-app/macos/<version>/P99-macos-arm64.app.zip`, the disk image, `p99-app/macos-arm64/latest.json` and the signatures | the macOS release and its signed list | `ui/package/sign macos`, from what `ui/package/macos/remote` brings back |
+| `…tar.gz.minisig`, the bridge `…-bridge.tar.gz`, `p99-app/linux-x86_64/release.json`, `latest.json` and their `.minisig` | the signatures, the signed list the updater and the installer read, and the list 1.7 and earlier read (`docs/updates.md`) | `ui/package/sign linux` |
+| `p99-app/macos/<version>/P99-macos-arm64.app.zip`, the disk image, `p99-app/macos-arm64/release.json`, `latest.json` and the signatures | the macOS release, its signed list and the list 1.7 and earlier read | `ui/package/sign macos`, from what `ui/package/macos/remote` brings back |
 | `p99-app/android/<version>/p99-app-v<version>-android-<abi>.apk` (from `out/<version>/`) | the Android app, debug-signed, one per ABI | `ui/bin/package android` |
 | `p99-app-v<android version>-<code>-android.aab` and `.apks` (not uploaded to the bucket) | the Android App Bundle for Google Play, signed with the upload key, and the APK set bundletool makes from it | `ui/bin/package android-bundle` |
 
@@ -96,7 +96,7 @@ Signing and uploading, after the package step:
 
 (`RELEASE_SIGNING_KEY` is the minisign secret key, unencrypted, in the environment of that one step.)
 
-It writes and signs `p99-app/linux-x86_64/latest.json` (`lane`, `release`, and `version` `5.0.8+<release>` for installs from before the lanes) and signs the tarball (minisign, prehashed, with the pinned release key), checks both signatures, then prints the upload commands, the list last.
+It writes and signs `p99-app/linux-x86_64/release.json` (`lane`, `release`, and `version` `5.0.8+<release>`) and `latest.json` (`version` `1.8`, naming the bridge tarball: the release with its folder named `opt/p99/1.8`, for installs of 1.7 and earlier), and signs the tarballs (minisign, prehashed, with the pinned release key), checks both signatures, then prints the upload commands, the list last.
 
 ## macOS
 
