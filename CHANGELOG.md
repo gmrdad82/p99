@@ -2,6 +2,11 @@
 
 All notable changes to P99 are listed here, newest first.
 
+## v5.0.1
+
+- The mark filter shows a check, a cross and an empty circle beside its choices, in the app and on the web board, which gains the filter.
+- The status label reads Live, with shorter tips, and its dot sits on the middle of the text.
+
 ## v5.0.0: first public release
 
 P99 is an issue board that runs on your own Cloudflare account, open source under the MIT licence. The P99 and PITOMD names and logos stay outside the licence (`TRADEMARKS.md`).

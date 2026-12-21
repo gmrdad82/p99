@@ -1470,7 +1470,7 @@ dependencies = [
 
 [[package]]
 name = "p99-core"
-version = "5.0.0"
+version = "5.0.1"
 dependencies = [
  "base64 0.22.1",
  "core-foundation",
@@ -1499,7 +1499,7 @@ dependencies = [
 
 [[package]]
 name = "p99_ui_bridge"
-version = "5.0.0"
+version = "5.0.1"
 dependencies = [
  "cxx",
  "cxx-qt",
