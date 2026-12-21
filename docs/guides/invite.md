@@ -149,7 +149,7 @@ Type 3fpd to delete it: 3fpd
 deleted code 2 of Grace Hopper <grace@example.com>
 ```
 
-It asks for the code's last four characters, the ones `p99 invites` shows after `...`, typed back. An active code is refused (`code 3 is active: revoke it first, p99 revoke 3`), so revoke it first. `--yes` deletes without asking, for scripts and agents, and is needed when no one is at a terminal; there is no undo. `p99 codes delete 2` is the same command.
+It asks for the code's last four characters, the ones `p99 invites` shows after `...`, typed back. An invite never used is revoked and deleted in one step, as the app's Delete does; a code that has signed in is refused (`code 3 has signed in: revoke it first, p99 revoke 3`), so revoke it first. `p99 invites resend <id>` mails a pending invite again, the same code and link, as the web board's Resend does (`--json`: `{"code","mail"}`); an invite whose code the space can no longer read is refused (`this invite can't be sent again; send a new link instead`), and `p99 invites --json` marks the ones it can mail again with `"resend": true`. `--yes` deletes without asking, for scripts and agents, and is needed when no one is at a terminal; there is no undo. `p99 codes delete 2` is the same command.
 
 ## Add an authenticator
 

@@ -95,7 +95,7 @@ impl Serialize for Member {
 
 impl Serialize for Code {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut out = serializer.serialize_struct("Code", 13)?;
+        let mut out = serializer.serialize_struct("Code", 14)?;
         out.serialize_field("id", &self.id)?;
         out.serialize_field("name", &self.name)?;
         out.serialize_field("email", &self.email)?;
@@ -108,6 +108,7 @@ impl Serialize for Code {
         out.serialize_field("revoked_at", &self.revoked_at)?;
         out.serialize_field("last_used_at", &self.last_used_at)?;
         out.serialize_field("totp", &self.totp)?;
+        out.serialize_field("resend", &self.resend.unwrap_or(false))?;
         out.end()
     }
 }
@@ -354,6 +355,15 @@ pub struct Merged {
     pub title: String,
     #[serde(default, deserialize_with = "lenient")]
     pub reporter: Value,
+}
+
+pub fn unmerge_refusal(key: &str, why: String) -> String {
+    if why.contains("a duplicate needs duplicate_of") {
+        return format!(
+            "{key} is closed as a duplicate: move it back to a lane first, p99 card status {key} new"
+        );
+    }
+    why
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1066,6 +1076,14 @@ pub struct ProjectRow {
     pub open: u64,
     #[serde(default, deserialize_with = "lenient")]
     pub closed: u64,
+    #[serde(default, deserialize_with = "lenient")]
+    pub tint: u64,
+    #[serde(default, deserialize_with = "lenient")]
+    pub active: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub archived: bool,
+    #[serde(default, deserialize_with = "lenient")]
+    pub forgotten: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1101,6 +1119,8 @@ pub struct Code {
     pub last_used_at: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
     pub totp: bool,
+    #[serde(default, deserialize_with = "lenient")]
+    pub resend: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -1189,6 +1209,20 @@ impl Code {
             grant.space
                 || project.is_some_and(|p| grant.projects.iter().any(|g| g.eq_ignore_ascii_case(p)))
         })
+    }
+
+    pub fn pending(&self) -> bool {
+        self.revoked_at.is_none() && self.last_used_at.is_none()
+    }
+
+    pub fn deletable(&self) -> Result<(), String> {
+        if self.revoked_at.is_some() || self.pending() {
+            return Ok(());
+        }
+        Err(format!(
+            "code {} has signed in: revoke it first, p99 revoke {}",
+            self.id, self.id
+        ))
     }
 }
 
@@ -1549,6 +1583,18 @@ mod tests {
     }
 
     #[test]
+    fn taking_a_closed_duplicate_out_says_to_reopen_it_first() {
+        assert_eq!(
+            unmerge_refusal("BUG-14", "a duplicate needs duplicate_of".into()),
+            "BUG-14 is closed as a duplicate: move it back to a lane first, p99 card status BUG-14 new"
+        );
+        assert_eq!(
+            unmerge_refusal("BUG-14", "no such card".into()),
+            "no such card"
+        );
+    }
+
+    #[test]
     fn every_field_an_author_member_or_code_reads_is_written_with_its_role() {
         let (written, read) = written_and_read::<Author>();
         assert_eq!(written, read);
@@ -1749,6 +1795,22 @@ mod tests {
             ..Code::default()
         };
         assert!(whole.reaches(None));
+        assert!(whole.pending() && whole.deletable().is_ok());
+        let used = Code {
+            id: 7,
+            last_used_at: Some("2026-10-01T00:00:00Z".into()),
+            ..Code::default()
+        };
+        assert_eq!(
+            used.deletable(),
+            Err("code 7 has signed in: revoke it first, p99 revoke 7".into())
+        );
+        let gone = Code {
+            revoked_at: Some("2026-10-02T00:00:00Z".into()),
+            ..used.clone()
+        };
+        assert!(!gone.pending() && gone.deletable().is_ok());
+        assert_eq!(printed["resend"], false);
         let old: Code = serde_json::from_value(serde_json::json!({
             "id": 5, "hosts": ["a.example.com", "b.example.com"],
         }))

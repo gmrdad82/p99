@@ -433,6 +433,9 @@ export async function compat(port) {
   await expect("the web board in a browser reads a space with its Bearer session and names no version", () => web("GET", "/_p99/api/me", { token: "", headers: { cookie: "", authorization: `Bearer ${SESSION}`, "sec-fetch-mode": "cors" } }), (r) => r.status === 200);
   await expect("an unknown session is refused", () => web("GET", "/_p99/api/me", { token: "t".repeat(43) }), (r) => r.status === 401);
   const minted = await expect("an Owner's browser invites by mail and is never shown the link or the code", () => web("POST", "/_p99/api/codes", { body: { name: "Radia Perlman", email: "radia@example.com", role: "viewer", grant: { space: true } } }), (r) => r.status === 201 && r.json?.code?.email === "radia@example.com" && !/secret|links|board|#p99=|https?:/.test(r.text));
+  await expect("an Owner's key resends a pending invite, as the web board's Resend does", () => signed("POST", `/_p99/v1/codes/${minted?.json?.code?.id ?? 1}/resend`, { actor: { email: "ada@example.com", name: "Ada Lovelace" } }), (r) => r.status === 200 && r.json?.code?.email === "radia@example.com" && typeof r.json?.mail === "string");
+  await expect("an Owner's key lists which pending invites can be mailed again", () => signed("GET", "/_p99/v1/codes"), (r) => r.status === 200 && r.json?.codes?.some((code) => code.email === "radia@example.com" && code.resend === true));
+  await expect("an agent's key can't resend an invite", () => signed("POST", `/_p99/v1/codes/${minted?.json?.code?.id ?? 1}/resend`), (r) => r.status === 403);
   await expect("an Editor's browser can't list, invite, resend, relink, revoke or delete", async () => {
     const id = minted?.json?.code?.id ?? 1;
     const tries = await Promise.all([

@@ -39,6 +39,9 @@ fn us_profile_001_p99_profile_sets_name_username_and_picture_and_reads_them_back
             let url = format!("/_p99/v1/avatars/{}?v=1", me["username"].as_str().unwrap());
             me["avatar"] = json!(url);
             Reply::ok(json!({ "avatar": url }))
+        } else if req.is("DELETE", "/_p99/v1/me/avatar") {
+            me["avatar"] = Value::Null;
+            Reply::ok(json!({ "avatar": null }))
         } else {
             fake::any(req)
         }
@@ -94,11 +97,28 @@ fn us_profile_001_p99_profile_sets_name_username_and_picture_and_reads_them_back
     assert_eq!(*held.lock().unwrap(), {
         let mut want = read.clone();
         let want_map = want.as_object_mut().unwrap();
-        for key in ["space", "sort_spaces", "sort_projects", "space_order"] {
+        for key in [
+            "space",
+            "sort_spaces",
+            "sort_projects",
+            "space_order",
+            "space_colours",
+        ] {
             want_map.remove(key);
         }
         want
     });
+
+    let cleared = h.p99(&["profile", "--no-picture", "--json"]);
+    assert_eq!(cleared.ok().json()["avatar"], Value::Null);
+    assert_eq!(h.stub.calls("DELETE", "/_p99/v1/me/avatar").len(), 1);
+    h.p99(&[
+        "profile",
+        "--no-picture",
+        "--picture",
+        picture.to_str().unwrap(),
+    ])
+    .clap("the argument '--no-picture' cannot be used with '--picture <file>'");
 }
 
 #[test]

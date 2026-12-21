@@ -844,14 +844,19 @@ fn projects_lists_names_and_counts() {
     assert_eq!(
         printed,
         json!({"space":{"slug":"main","name":"Acme Co"},"projects":[
-            {"name":"Paper","open":0,"closed":2},
-            {"name":"Catalog","open":3,"closed":1}]})
+            {"name":"Paper","open":0,"closed":2,"tint":0,"active":null,"archived":false,"forgotten":true},
+            {"name":"Catalog","open":3,"closed":1,"tint":0,"active":null,"archived":false,"forgotten":true}]})
     );
     let text = run(&worker, "projects", &["projects"]);
-    let row = |name: &str, open: &str, closed: &str| format!("{name:<7}  {open:>4}  {closed:>6}\n");
+    let row = |name: &str, open: &str, closed: &str| format!("{name:<7}  {open:>4}  {closed:>6}");
     assert_eq!(
         text.stdout,
-        row("PROJECT", "OPEN", "CLOSED") + &row("Paper", "0", "2") + &row("Catalog", "3", "1")
+        row("PROJECT", "OPEN", "CLOSED")
+            + "\n"
+            + &row("Paper", "0", "2")
+            + "  forgotten\n"
+            + &row("Catalog", "3", "1")
+            + "  forgotten\n"
     );
     assert_eq!(worker.last().path, "/v1/space");
 }

@@ -1866,7 +1866,7 @@ async function todayGone(c) {
 async function listCodes(c) {
   requireEmptyBody(c);
   const { results } = await c.env.DB.prepare("SELECT * FROM codes ORDER BY id DESC").all();
-  return json(200, { codes: results.map((r) => codeOf(r, c.dir)) });
+  return json(200, { codes: results.map((r) => ({ ...codeOf(r, c.dir), resend: Boolean(r.sealed_code) && !r.last_used_at && !r.revoked_at })) });
 }
 
 async function postCode(c, given) {
@@ -2659,6 +2659,7 @@ const SIGNED_ROUTES = [
   ["POST", /^\/codes\/(\d{1,15})\/revoke$/, revokeCode, {}],
   ["POST", /^\/codes\/(\d{1,15})\/totp$/, postCodeTotp, {}],
   ["POST", /^\/codes\/(\d{1,15})\/relink$/, relinkCode, {}],
+  ["POST", /^\/codes\/(\d{1,15})\/resend$/, teamResend, {}],
   ["DELETE", /^\/codes\/(\d{1,15})$/, deleteCode, {}],
   ["POST", /^\/people\/rename$/, renamePerson, {}],
   ...signedPeopleRoutes(),

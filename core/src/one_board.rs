@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::card::{Card, Lane, Mark, Person, Source};
 use crate::client::Client;
@@ -406,6 +407,51 @@ pub fn lane_named<'a>(
         })
 }
 
+pub fn narrowed(card: &Value, kinds: &[String], assignee: Option<&str>) -> bool {
+    let kind_ok = kinds.is_empty()
+        || card["kind"]
+            .as_str()
+            .is_some_and(|k| kinds.iter().any(|w| w.eq_ignore_ascii_case(k)));
+    let held = card["assignee"].as_str().filter(|who| !who.is_empty());
+    let assignee_ok = match assignee.map(|who| who.trim().trim_start_matches('@')) {
+        None => true,
+        Some("" | "none") => held.is_none(),
+        Some(who) => held.is_some_and(|held| held.eq_ignore_ascii_case(who)),
+    };
+    kind_ok && assignee_ok
+}
+
+pub fn narrow(board: &mut Value, kinds: &[String], assignee: Option<&str>) {
+    if kinds.is_empty() && assignee.is_none() {
+        return;
+    }
+    if let Some(cards) = board.get_mut("cards").and_then(Value::as_array_mut) {
+        cards.retain(|card| narrowed(card, kinds, assignee));
+    }
+    if let Some(map) = board.as_object_mut() {
+        map.remove("done");
+    }
+}
+
+pub fn figures(cards: &[Value]) -> Value {
+    let mut kinds = serde_json::Map::new();
+    let mut done = 0;
+    for card in cards {
+        if card["status"].as_str() == Some(Lane::Done.word()) {
+            done += 1;
+        }
+        let kind = card["kind"].as_str().unwrap_or_default().to_owned();
+        let n = kinds.get(&kind).and_then(Value::as_u64).unwrap_or(0) + 1;
+        kinds.insert(kind, Value::from(n));
+    }
+    serde_json::json!({
+        "total": cards.len(),
+        "open": cards.len() - done,
+        "done": done,
+        "kinds": kinds,
+    })
+}
+
 pub fn query(q: &BoardQuery) -> String {
     let mut pairs: Vec<(&str, String)> = Vec::new();
     for name in &q.projects {
@@ -772,6 +818,37 @@ mod tests {
         assert!(lane_named(&old, &[], "new").is_none());
         assert_eq!(lane_named(&old, &[], "done").unwrap().id, 13);
         assert_eq!(lane_named(&old, &[], "qa").unwrap().id, 14);
+    }
+
+    #[test]
+    fn a_board_narrows_by_kind_and_person_and_counts_what_it_keeps() {
+        let mut board = serde_json::json!({
+            "cards": [
+                {"key": "BUG-1", "kind": "bug", "status": "new", "assignee": "ada"},
+                {"key": "TSK-2", "kind": "task", "status": "done", "assignee": null},
+                {"key": "BUG-3", "kind": "bug", "status": "done", "assignee": ""},
+            ],
+            "done": {"total": 2},
+        });
+        assert_eq!(
+            figures(board["cards"].as_array().unwrap()),
+            serde_json::json!({"total": 3, "open": 1, "done": 2, "kinds": {"bug": 2, "task": 1}})
+        );
+        let untouched = board.clone();
+        narrow(&mut board, &[], None);
+        assert_eq!(board, untouched);
+        narrow(&mut board, &["BUG".to_owned()], Some("none"));
+        let keys: Vec<&str> = board["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["key"].as_str().unwrap())
+            .collect();
+        assert_eq!(keys, ["BUG-3"]);
+        assert!(board.get("done").is_none());
+        let ada = serde_json::json!({"kind": "bug", "assignee": "Ada"});
+        assert!(narrowed(&ada, &[], Some("@ada")));
+        assert!(!narrowed(&ada, &[], Some("grace")));
     }
 
     #[test]

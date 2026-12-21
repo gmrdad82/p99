@@ -98,12 +98,33 @@ pub enum CardAction {
     Move(crate::boards::MoveArgs),
     #[command(about = "link a card to a request, a commit, a tag or a URL")]
     Link(CardLinkArgs),
+    #[command(about = "attach files to a card, with no comment; Editors and Owners")]
+    Attach(CardAttachArgs),
+}
+
+#[derive(Debug, clap::Args)]
+pub struct CardAttachArgs {
+    #[arg(help = "the card's key, such as FTR-41, or its number")]
+    pub key: String,
+    #[arg(
+        required = true,
+        num_args = 1..,
+        value_name = "file",
+        help = "the files to attach, each at most the space's file limit"
+    )]
+    pub files: Vec<PathBuf>,
 }
 
 #[derive(Debug, clap::Args)]
 pub struct CardShowArgs {
     #[arg(help = "the card's key, such as FTR-41, or its number")]
     pub key: String,
+    #[arg(
+        long,
+        value_enum,
+        help = "the comments and events newest or oldest first, as the card's Newest first and Oldest first in the app; without it --json keeps the Worker's oldest first and the text shows comments newest first"
+    )]
+    pub order: Option<crate::cli::Order>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -333,6 +354,7 @@ pub fn card(config: &Config, global: &Global, args: &CardArgs) -> Result<(), Str
         CardAction::Status(a) => status(config, global, a),
         CardAction::Move(a) => crate::boards::run_move(config, global, a),
         CardAction::Link(a) => link(config, global, a),
+        CardAction::Attach(a) => attach(config, global, a),
     }
 }
 
@@ -340,15 +362,21 @@ fn show(config: &Config, global: &Global, args: &CardShowArgs) -> Result<(), Str
     let (client, account) = client_for(config, global)?;
     let key = key(&args.key, &account)?;
     let name = crate::cli::space_name(config, &account);
-    let (thread, as_of) = match ask::<CardThread>(&client, "GET", &format!("/v1/cards/{key}"), None)
-    {
-        Ok(thread) => (thread, None),
-        Err(why) if crate::local::out_of_reach(&why) => {
-            let (thread, at) = thread_of_copy(&account, &key, why)?;
-            (thread, Some(at))
-        }
-        Err(why) => return Err(why),
-    };
+    let (mut thread, as_of) =
+        match ask::<CardThread>(&client, "GET", &format!("/v1/cards/{key}"), None) {
+            Ok(thread) => (thread, None),
+            Err(why) if crate::local::out_of_reach(&why) => {
+                let (thread, at) = thread_of_copy(&account, &key, why)?;
+                (thread, Some(at))
+            }
+            Err(why) => return Err(why),
+        };
+    crate::cli::put_in_order(
+        &mut thread.comments,
+        &mut thread.events,
+        args.order,
+        !global.json,
+    );
     if let Some(at) = &as_of {
         eprintln!("{}", crate::cli::as_of_line(name, at));
     }
@@ -749,6 +777,27 @@ fn carded(
     Ok(())
 }
 
+pub fn attach(config: &Config, global: &Global, args: &CardAttachArgs) -> Result<(), String> {
+    let files = attachments(&args.files)?;
+    let (client, space) = client_for(config, global)?;
+    let asked = super::write_key(&args.key, &space)?;
+    let shown = key(&asked, &space)?;
+    let attached = offline::attach(&client, &space, &shown, &files, Under::Card)?;
+    if global.json {
+        let mut value = json!({
+            "key": shown,
+            "space": super::space_ref(config, &space),
+            "attachments": attached.sent,
+        });
+        if !attached.queued.is_empty() {
+            value["waiting"] = json!(attached.queued);
+        }
+        return print_json(&value);
+    }
+    attached_lines(&attached);
+    Ok(())
+}
+
 fn attachments(paths: &[PathBuf]) -> Result<Vec<Upload>, String> {
     paths.iter().map(|p| read_attachment(p)).collect()
 }
@@ -1093,10 +1142,17 @@ pub fn project_lines(view: &SpaceView) -> Vec<String> {
         .max(7);
     let mut lines = vec![format!("{:<names$}  OPEN  CLOSED", "PROJECT")];
     for project in &view.projects {
-        lines.push(format!(
+        let line = format!(
             "{:<names$}  {:>4}  {:>6}",
             project.name, project.open, project.closed
-        ));
+        );
+        lines.push(if project.archived {
+            format!("{line}  archived")
+        } else if project.forgotten {
+            format!("{line}  forgotten")
+        } else {
+            line
+        });
     }
     lines
 }
@@ -1108,6 +1164,11 @@ fn project_list(config: &Config, global: &Global) -> Result<(), String> {
         let mut view: SpaceView = client.space().map_err(refusal)?;
         if view.space.slug.is_empty() {
             view.space.slug = slug.clone();
+        }
+        let now = crate::client::now();
+        for project in &mut view.projects {
+            project.forgotten =
+                !project.archived && p99::forgotten::forgotten(project.active.as_deref(), now);
         }
         Ok(view)
     })

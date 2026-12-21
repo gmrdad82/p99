@@ -429,6 +429,11 @@ impl Client {
         Ok(done)
     }
 
+    pub fn unmerge(&self, key: &str) -> Result<Issue, String> {
+        let body = json!({"duplicate_of": null});
+        self.json("PATCH", &self.item(key, "")?, Some(body))
+    }
+
     pub fn react(
         &self,
         key: &str,
@@ -662,6 +667,10 @@ impl Client {
     pub fn relink(&self, id: i64, relink: &crate::wire::Relink) -> Result<Minted, String> {
         let body = serde_json::to_value(relink).map_err(|e| e.to_string())?;
         self.json("POST", &format!("/v1/codes/{id}/relink"), Some(body))
+    }
+
+    pub fn resend(&self, id: i64) -> Result<Value, String> {
+        self.json("POST", &format!("/v1/codes/{id}/resend"), None)
     }
 
     pub fn revoke(&self, id: i64) -> Result<Code, String> {

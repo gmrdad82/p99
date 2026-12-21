@@ -63,7 +63,27 @@ pub struct BoardArgs {
     pub mark: Vec<Mark>,
     #[arg(
         long,
-        help = "every Done card in the cards; without it Done carries only the cards of its period"
+        value_parser = crate::wire::KINDS,
+        value_name = "kind",
+        help = "only the cards of this kind; repeat it for several"
+    )]
+    pub kind: Vec<String>,
+    #[arg(
+        long,
+        value_name = "username|none",
+        help = "only the cards assigned to this person, or none for the unassigned ones"
+    )]
+    pub assignee: Option<String>,
+    #[arg(
+        long,
+        conflicts_with = "project",
+        help = "every space of the config on one board, each space's lanes in turn, as the app's All spaces"
+    )]
+    pub all_spaces: bool,
+    #[arg(
+        long,
+        visible_alias = "last-35-days",
+        help = "every Done card in the cards, the last 35 days; without it Done carries only the cards of its period"
     )]
     pub all: bool,
     #[arg(
@@ -288,7 +308,18 @@ pub fn each(
 
 const DONE_PAGE: u32 = 50;
 
-pub fn run_board(config: &Config, global: &Global, args: &BoardArgs) -> Result<(), String> {
+struct Shown {
+    raw: Value,
+    board: OneBoard,
+    as_of: Option<String>,
+}
+
+fn space_board(
+    config: &Config,
+    global: &Global,
+    args: &BoardArgs,
+    account: &str,
+) -> Result<Shown, String> {
     let projects = args
         .project
         .iter()
@@ -306,17 +337,18 @@ pub fn run_board(config: &Config, global: &Global, args: &BoardArgs) -> Result<(
         marks: args.mark.clone(),
         ..BoardQuery::default()
     };
-    let client = client(config, global)?;
-    let account = crate::cli::account_of(config, global)?;
+    let client =
+        Client::for_account(config, account, &global.agent)?.keeping(crate::local::Local::open());
     let current = crate::local::Local::open().current(
         &client,
-        &account,
-        crate::cli::space_name(config, &account),
+        account,
+        crate::cli::space_name(config, account),
     )?;
     let (mut raw, as_of) = match current {
         Some(current) => (copied_board(current.copy.board, &q), current.as_of),
         None => (client.one_board(&q).map_err(refusal)?, None),
     };
+    crate::one_board::narrow(&mut raw, &args.kind, args.assignee.as_deref());
     if let Some(cards) = raw.get_mut("cards").and_then(Value::as_array_mut) {
         crate::one_board::in_lane_order_json(cards);
     }
@@ -335,19 +367,90 @@ pub fn run_board(config: &Config, global: &Global, args: &BoardArgs) -> Result<(
         if let Some(map) = raw.as_object_mut().filter(|_| !summary.is_null()) {
             map.insert("done".to_owned(), summary);
         }
-        if let Some(at) = as_of {
-            raw["as_of"] = Value::String(at);
+        if let Some(at) = &as_of {
+            raw["as_of"] = Value::String(at.clone());
         }
-        return print_json(&raw);
     }
-    if let Some(at) = &as_of {
+    Ok(Shown { raw, board, as_of })
+}
+
+pub fn run_board(config: &Config, global: &Global, args: &BoardArgs) -> Result<(), String> {
+    let pick = pick_of(args)?;
+    let accounts: Vec<String> = if args.all_spaces && global.account.is_none() {
+        config.accounts.keys().cloned().collect()
+    } else {
+        vec![crate::cli::account_of(config, global)?]
+    };
+    if accounts.is_empty() {
+        return Err("no space yet; run p99 setup".into());
+    }
+    let heard = crate::cli::each_space(&accounts, |account| {
+        space_board(config, global, args, account)
+    });
+    let several = args.all_spaces;
+    let now = crate::client::now();
+    let zone = crate::done::Zone::Local;
+    let mut shown = Vec::new();
+    let mut missed = Vec::new();
+    for (account, answer) in heard {
+        match answer {
+            Ok(one) => shown.push((account, one)),
+            Err(why) if several => missed.push((account, why)),
+            Err(why) => return Err(why),
+        }
+    }
+    if shown.is_empty()
+        && let Some((_, why)) = missed.first()
+    {
+        return Err(why.clone());
+    }
+    if global.json {
+        if !several {
+            return print_json(&shown[0].1.raw);
+        }
+        let spaces: Vec<Value> = shown
+            .iter()
+            .map(|(account, one)| {
+                let mut raw = one.raw.clone();
+                raw["space"] = crate::cli::space_ref(config, account);
+                raw
+            })
+            .collect();
+        let cards: Vec<Value> = spaces
+            .iter()
+            .flat_map(|s| s["cards"].as_array().cloned().unwrap_or_default())
+            .collect();
+        let mut value = serde_json::json!({
+            "spaces": spaces,
+            "figures": crate::one_board::figures(&cards),
+        });
+        if !missed.is_empty() {
+            value["missed"] = missed
+                .iter()
+                .map(|(account, why)| serde_json::json!({"space": account, "reason": why}))
+                .collect();
+        }
+        return print_json(&value);
+    }
+    for (account, why) in &missed {
         eprintln!(
-            "{}",
-            crate::cli::as_of_line(crate::cli::space_name(config, &account), at)
+            "{} is out of reach: {why}; showing the others",
+            crate::cli::space_name(config, account)
         );
     }
-    for line in board_lines(&board, now, zone, pick) {
-        out!("{line}");
+    for (account, one) in &shown {
+        if several {
+            out!("== {} ({account})", crate::cli::space_name(config, account));
+        }
+        if let Some(at) = &one.as_of {
+            eprintln!(
+                "{}",
+                crate::cli::as_of_line(crate::cli::space_name(config, account), at)
+            );
+        }
+        for line in board_lines(&one.board, now, zone, pick) {
+            out!("{line}");
+        }
     }
     Ok(())
 }

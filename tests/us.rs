@@ -54,6 +54,8 @@ mod migrate;
 mod moderation;
 #[path = "us/page.rs"]
 mod page;
+#[path = "us/parity.rs"]
+mod parity;
 #[path = "us/pin.rs"]
 mod pin;
 #[path = "us/profile.rs"]

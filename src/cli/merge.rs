@@ -1,4 +1,4 @@
-use super::{Global, client_for, key_of, print_json};
+use super::{Global, client_for, every_key, key_of, print_json};
 use crate::config::Config;
 use crate::wire::{Merged, out};
 
@@ -10,13 +10,34 @@ pub struct MergeArgs {
         help = "the cards that repeat it, such as BUG-14 BUG-15"
     )]
     pub items: Vec<String>,
-    #[arg(long, value_name = "KEY", help = "the card they fold into")]
-    pub into: String,
+    #[arg(
+        long,
+        value_name = "KEY",
+        required_unless_present = "off",
+        help = "the card they fold into"
+    )]
+    pub into: Option<String>,
+    #[arg(
+        long,
+        conflicts_with = "into",
+        help = "take the cards out of the card they were folded into, as the web's Not a duplicate; a card closed as a duplicate goes back to a lane first"
+    )]
+    pub off: bool,
 }
 
 pub fn merge(config: &Config, global: &Global, args: &MergeArgs) -> Result<(), String> {
     let (client, space) = client_for(config, global)?;
-    let into = key_of(&args.into, &space)?;
+    let Some(into) = &args.into else {
+        every_key(&args.items, &space)?;
+        return crate::boards::each(global, &args.items, |raw| {
+            let issue = client
+                .unmerge(&key_of(raw, &space)?)
+                .map_err(|why| crate::wire::unmerge_refusal(raw.trim(), why))?;
+            let line = format!("{} is no longer a duplicate", issue.key);
+            Ok(Some(crate::boards::Said::of(&issue, line)?))
+        });
+    };
+    let into = key_of(into, &space)?;
     let items = args
         .items
         .iter()

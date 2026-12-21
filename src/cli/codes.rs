@@ -9,7 +9,7 @@ use crate::wire::{Code, out};
 
 #[derive(Debug, clap::Args)]
 pub struct CodeDeleteArgs {
-    #[arg(help = "the revoked code's id, from p99 invites")]
+    #[arg(help = "the code's id, from p99 invites: a revoked one, or an invite never used")]
     pub id: i64,
     #[arg(
         long,
@@ -36,12 +36,7 @@ pub(crate) fn find(codes: Vec<Code>, id: i64) -> Result<Code, String> {
 }
 
 pub(crate) fn refusal(code: &Code) -> Option<String> {
-    code.revoked_at.is_none().then(|| {
-        format!(
-            "code {} is active: revoke it first, p99 revoke {}",
-            code.id, code.id
-        )
-    })
+    code.deletable().err()
 }
 
 pub(crate) fn matches(code: &Code, typed: &str) -> bool {
@@ -80,6 +75,9 @@ pub fn delete(config: &Config, global: &Global, args: &CodeDeleteArgs) -> Result
     }
     if !args.yes && !typed_back(&mut io::stdin().lock(), &mut io::stderr(), &code)? {
         return Err(kept(code.id));
+    }
+    if code.revoked_at.is_none() {
+        client.revoke(code.id)?;
     }
     let done = remove(&client, code.id)?;
     if global.json {
@@ -178,9 +176,14 @@ mod tests {
     #[test]
     fn an_active_code_is_refused_in_one_line_and_a_revoked_one_is_not() {
         assert_eq!(
-            refusal(&code(3, "m9xa", false, false)).as_deref(),
-            Some("code 3 is active: revoke it first, p99 revoke 3")
+            refusal(&Code {
+                last_used_at: Some("2026-10-02T00:00:00Z".into()),
+                ..code(3, "m9xa", false, false)
+            })
+            .as_deref(),
+            Some("code 3 has signed in: revoke it first, p99 revoke 3")
         );
+        assert_eq!(refusal(&code(5, "q2wd", false, false)), None);
         assert_eq!(refusal(&code(2, "3fpd", true, false)), None);
         assert_eq!(
             kept(2),
@@ -254,7 +257,8 @@ mod tests {
                 "created_by",
                 "revoked_at",
                 "last_used_at",
-                "totp"
+                "totp",
+                "resend"
             ]
             .into()
         );

@@ -384,6 +384,33 @@ pub fn keep_signed(config: &mut Config, signed: &Signed) {
     config.door.token = Secret::Text(signed.token.clone());
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Left {
+    pub email: Option<String>,
+    pub signed_in: bool,
+    pub push: bool,
+}
+
+pub fn leave(config: &Config, data: &std::path::Path, online: bool) -> Left {
+    let mut push = false;
+    if let Some(held) = crate::push::held(data) {
+        if online {
+            crate::push::forget_all(config, &held.token);
+        }
+        crate::push::drop_held(data);
+        push = true;
+    }
+    let token = token_of(config);
+    if let (Some(token), Ok(door)) = (&token, id_of(config)) {
+        let _ = sign_out_at(&door, token);
+    }
+    Left {
+        email: (!config.door.email.is_empty()).then(|| config.door.email.clone()),
+        signed_in: token.is_some(),
+        push,
+    }
+}
+
 pub fn forget(config: &mut Config) {
     if let Secret::Text(text) = &config.door.token
         && let Some(name) = crate::keychain::named(text)

@@ -21,8 +21,8 @@ use crate::config::{Config, WHOLE};
 use crate::local::{Draft, Pending};
 use crate::trailers;
 use crate::wire::{
-    Announced, Build, BuildItem, Change, Code, Grant, Issue, ListQuery, NewCode, Summary, Thread,
-    out,
+    Announced, Build, BuildItem, Change, Code, Grant, Issue, KINDS, ListQuery, NewCode, Summary,
+    Thread, out,
 };
 
 #[derive(Debug, Default, clap::Args)]
@@ -404,9 +404,16 @@ pub enum InvitesAction {
         no_mail: bool,
     },
     #[command(
-        about = "delete a revoked code for good, with its devices; asks for its last four characters typed back"
+        about = "delete a revoked code, or an invite never used, for good, with its devices; asks for its last four characters typed back"
     )]
     Delete(codes::CodeDeleteArgs),
+    #[command(
+        about = "mail a pending invite again, the same code and link, as the web board's Resend does; Owners only"
+    )]
+    Resend {
+        #[arg(help = "the invite's id, from p99 invites")]
+        id: i64,
+    },
     #[command(
         about = "change what a code grants (--space for the whole space, --project for some, --park for nothing) or its role (--role); no one is mailed"
     )]
@@ -471,29 +478,71 @@ pub struct ListArgs {
     pub limit: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Order {
+    Newest,
+    Oldest,
+}
+
+pub fn put_in_order<C, E>(comments: &mut [C], events: &mut [E], order: Option<Order>, text: bool) {
+    let Some(order) = order else { return };
+    let newest = order == Order::Newest;
+    if newest != text {
+        comments.reverse();
+    }
+    if newest {
+        events.reverse();
+    }
+}
+
 #[derive(Debug, clap::Args)]
 pub struct ShowArgs {
     #[arg(help = "the card's key, such as BUG-12, or its number")]
     pub key: String,
+    #[arg(
+        long,
+        value_enum,
+        help = "the comments and events newest or oldest first, as the card's Newest first and Oldest first in the app; without it --json keeps the Worker's oldest first and the text shows comments newest first"
+    )]
+    pub order: Option<crate::cli::Order>,
 }
 
 #[derive(Debug, clap::Args)]
 pub struct AssignArgs {
-    #[arg(help = "the card's key, such as BUG-12, or its number")]
-    pub key: String,
     #[arg(
-        help = "a username such as @ada.lovelace, or me",
-        required_unless_present = "none"
+        required = true,
+        num_args = 1..,
+        value_name = "KEY... WHO",
+        help = "the card's key, such as BUG-12, or its number, then a username such as @ada.lovelace or me; name several keys to assign them together"
     )]
-    pub who: Option<String>,
-    #[arg(long, conflicts_with = "who", help = "leave it unassigned")]
+    pub words: Vec<String>,
+    #[arg(long, help = "leave it unassigned; every word is then a card's key")]
     pub none: bool,
+}
+
+impl AssignArgs {
+    pub fn split(&self) -> Result<(&[String], Option<String>), String> {
+        if self.none {
+            return Ok((&self.words, None));
+        }
+        match self.words.split_last() {
+            Some((who, keys)) if !keys.is_empty() => {
+                Ok((keys, Some(who.trim().trim_start_matches('@').to_owned())))
+            }
+            _ => Err("say who after the card's key, or --none to leave it unassigned".into()),
+        }
+    }
 }
 
 #[derive(Debug, clap::Args)]
 pub struct MarkArgs {
-    #[arg(help = "the card's key, such as BUG-12, or its number")]
-    pub key: String,
+    #[arg(
+        required = true,
+        num_args = 1..,
+        value_name = "KEY",
+        help = "the card's key, such as BUG-12, or its number; name several to mark them together"
+    )]
+    pub keys: Vec<String>,
     #[arg(value_parser = ["check", "cross", "none"], help = "check, cross, or none to clear it")]
     pub mark: String,
     #[arg(
@@ -505,10 +554,15 @@ pub struct MarkArgs {
 }
 
 #[derive(Debug, clap::Args)]
-#[command(group(clap::ArgGroup::new("change").required(true).multiple(true).args(["title", "text", "text_file", "project", "due"])))]
+#[command(group(clap::ArgGroup::new("change").required(true).multiple(true).args(["title", "text", "text_file", "project", "due", "kind"])))]
 pub struct EditArgs {
-    #[arg(help = "the card's key, such as BUG-12, or its number")]
-    pub key: String,
+    #[arg(
+        required = true,
+        num_args = 1..,
+        value_name = "KEY",
+        help = "the card's key, such as BUG-12, or its number; name several to change their --due or --kind together"
+    )]
+    pub keys: Vec<String>,
     #[arg(long, help = "the new title")]
     pub title: Option<String>,
     #[arg(long, help = "the new details, or - to read them from standard input")]
@@ -534,6 +588,13 @@ pub struct EditArgs {
         help = "the day it is due, in the space's time zone: 2026-12-24, today, tomorrow, a weekday such as fri, or none to clear it; it waits on its assignee, or its filer, from the day before"
     )]
     pub due: Option<String>,
+    #[arg(
+        long,
+        value_parser = KINDS,
+        conflicts_with = "project",
+        help = "what it is; its key takes the kind's letters, and the old key still finds it"
+    )]
+    pub kind: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -871,6 +932,8 @@ fn spaces(config: &Config, global: &Global) -> Result<(), String> {
             .and_then(|bases| bases.into_iter().next())
     };
     if global.json {
+        let local = p99::local::Local::open();
+        let now = crate::client::now();
         let spaces: Vec<Value> = rows
             .iter()
             .map(|(slug, space)| {
@@ -879,6 +942,14 @@ fn spaces(config: &Config, global: &Global) -> Result<(), String> {
                     .keys()
                     .map(|name| json!({"name": name}))
                     .collect();
+                let active = local.copy(slug).ok().flatten().map(|copy| {
+                    let board: p99::one_board::OneBoard =
+                        serde_json::from_value(copy.board).unwrap_or_default();
+                    p99::forgotten::space_active(&board)
+                });
+                let forgotten = active
+                    .as_ref()
+                    .map(|at| p99::forgotten::forgotten(at.as_deref(), now));
                 json!({
                     "slug": slug,
                     "name": title(slug, space),
@@ -886,6 +957,8 @@ fn spaces(config: &Config, global: &Global) -> Result<(), String> {
                     "default": config.default_account.as_deref() == Some(slug.as_str()),
                     "projects": projects,
                     "colour": colour_json(colours.get(*slug).copied()),
+                    "active": active.flatten(),
+                    "forgotten": forgotten,
                 })
             })
             .collect();
@@ -1071,7 +1144,7 @@ fn whole_note(
     );
 }
 
-fn space_ref(config: &Config, slug: &str) -> Value {
+pub(crate) fn space_ref(config: &Config, slug: &str) -> Value {
     let name = config.accounts.get(slug).map_or(slug, |s| s.title(slug));
     json!({"slug": slug, "name": name})
 }
@@ -1221,6 +1294,7 @@ fn invites(config: &Config, global: &Global, args: &InvitesArgs) -> Result<(), S
             return codes::delete(config, global, a);
         }
         Some(InvitesAction::Set(a)) => return grant_set(config, global, a),
+        Some(InvitesAction::Resend { id }) => return resend(config, global, *id),
         None => {}
     }
     let mut codes = match demo(global) {
@@ -1262,6 +1336,21 @@ fn invites(config: &Config, global: &Global, args: &InvitesArgs) -> Result<(), S
                 .as_deref()
                 .map_or("never".to_owned(), when),
         );
+    }
+    Ok(())
+}
+
+fn resend(config: &Config, global: &Global, id: i64) -> Result<(), String> {
+    let (client, _) = client_for(config, global)?;
+    let answer = client.resend(id)?;
+    if global.json {
+        return print_json(&answer);
+    }
+    let email = answer["code"]["email"].as_str().unwrap_or("the person");
+    match answer["mail"].as_str() {
+        Some("sent") => out!("mailed the invite to {email} again"),
+        Some(why) => out!("the invite to {email} was not mailed: {why}"),
+        None => out!("mailed the invite to {email} again"),
     }
     Ok(())
 }
@@ -2023,7 +2112,7 @@ fn print_thread(thread: &Thread, links: Option<&p99::card_link::Links>) {
 }
 
 fn show(config: &Config, global: &Global, args: &ShowArgs) -> Result<(), String> {
-    let (thread, as_of, space) = match demo(global) {
+    let (mut thread, as_of, space) = match demo(global) {
         Some(d) => (d.thread(&d.space(global)?, &args.key)?, None, None),
         None => {
             let (client, account) = client_for(config, global)?;
@@ -2032,6 +2121,12 @@ fn show(config: &Config, global: &Global, args: &ShowArgs) -> Result<(), String>
             (thread, as_of, Some(account))
         }
     };
+    put_in_order(
+        &mut thread.comments,
+        &mut thread.events,
+        args.order,
+        !global.json,
+    );
     let links = space
         .as_deref()
         .map(|space| p99::card_link::card(config, space, &thread.issue.key));
@@ -2150,8 +2245,19 @@ pub const DUE_RULE: &str =
     "due must be a day like 2026-12-24, today, tomorrow, a weekday such as fri, or none";
 
 fn edit(config: &Config, global: &Global, args: &EditArgs) -> Result<(), String> {
+    if args.keys.len() > 1
+        && (args.title.is_some()
+            || args.text.is_some()
+            || args.text_file.is_some()
+            || args.project.is_some())
+    {
+        return Err(
+            "--title, --text and --project change one card; name several only with --due or --kind"
+                .into(),
+        );
+    }
     if let Some(project) = &args.project {
-        return card::edit_project(config, global, &args.key, project);
+        return card::edit_project(config, global, &args.keys[0], project);
     }
     let due = args.due.as_deref().map(due_arg).transpose()?;
     let body = match (&args.text, &args.text_file) {
@@ -2166,12 +2272,35 @@ fn edit(config: &Config, global: &Global, args: &EditArgs) -> Result<(), String>
         (None, None) => None,
     };
     let (client, space) = client_for(config, global)?;
-    write_key(&args.key, &space)?;
+    every_key(&args.keys, &space)?;
+    crate::boards::each(global, &args.keys, |raw| {
+        edit_one(
+            &client,
+            &space,
+            global,
+            args,
+            raw,
+            due.as_ref(),
+            body.as_ref(),
+        )
+    })
+}
+
+fn edit_one(
+    client: &Client,
+    space: &str,
+    global: &Global,
+    args: &EditArgs,
+    raw: &str,
+    due: Option<&Option<String>>,
+    body: Option<&String>,
+) -> Result<Option<crate::boards::Said>, String> {
+    write_key(raw, space)?;
     let mut writes = Vec::new();
-    if let Some(due) = &due {
+    if let Some(due) = due {
         let day = due
             .as_deref()
-            .map(|word| due_day(word, crate::local::Local::open().space_day(&space)));
+            .map(|word| due_day(word, crate::local::Local::open().space_day(space)));
         let change = Change {
             due: Some(due.clone()),
             ..Change::default()
@@ -2181,44 +2310,50 @@ fn edit(config: &Config, global: &Global, args: &EditArgs) -> Result<(), String>
     if args.title.is_some() || body.is_some() {
         let change = Change {
             title: args.title.clone(),
-            body: body.clone(),
+            body: body.cloned(),
             ..Change::default()
         };
         let edit = Pending::Edit {
             title: args.title.clone(),
-            body: body.clone(),
+            body: body.cloned(),
             seen_title: None,
             seen_body: None,
         };
         writes.push((change, edit));
     }
+    if let Some(kind) = &args.kind {
+        let change = Change {
+            kind: Some(kind.clone()),
+            ..Change::default()
+        };
+        writes.push((change, Pending::Kind { kind: kind.clone() }));
+    }
     let mut done = None;
+    let mut asked = raw.to_owned();
     for (change, write) in writes {
-        done = offline::write(
-            &client,
-            &space,
+        let wrote = offline::write(
+            client,
+            space,
             global,
-            |key| client.change(&key_of(key, &space)?, &change),
+            |key| client.change(&key_of(key, space)?, &change),
             || Draft {
-                space: space.clone(),
-                key: args.key.clone(),
+                space: space.to_owned(),
+                key: asked.clone(),
                 write: write.clone(),
             },
         )?;
+        if let Some(issue) = &wrote {
+            asked = issue.key.clone();
+        }
+        done = wrote.or(done);
     }
-    let Some(issue) = done else { return Ok(()) };
-    edited(global, args, body.as_ref(), &issue)
+    let Some(issue) = done else { return Ok(None) };
+    let line = edited_lines(args, body, &issue).join("\n");
+    Ok(Some(crate::boards::Said::of(&issue, line)?))
 }
 
-fn edited(
-    global: &Global,
-    args: &EditArgs,
-    body: Option<&String>,
-    issue: &Issue,
-) -> Result<(), String> {
-    if global.json {
-        return print_json(issue);
-    }
+fn edited_lines(args: &EditArgs, body: Option<&String>, issue: &Issue) -> Vec<String> {
+    let mut lines = Vec::new();
     let what: Vec<&str> = [
         args.title.as_ref().map(|_| "title"),
         body.map(|_| "details"),
@@ -2227,15 +2362,18 @@ fn edited(
     .flatten()
     .collect();
     if !what.is_empty() {
-        out!("{} edited: {}", issue.key, what.join(" and "));
+        lines.push(format!("{} edited: {}", issue.key, what.join(" and ")));
     }
     if args.due.is_some() {
-        match &issue.due {
-            Some(day) => out!("{} {}", issue.key, due_text(day, issue.overdue)),
-            None => out!("{} has no due date", issue.key),
-        }
+        lines.push(match &issue.due {
+            Some(day) => format!("{} {}", issue.key, due_text(day, issue.overdue)),
+            None => format!("{} has no due date", issue.key),
+        });
     }
-    Ok(())
+    if args.kind.is_some() {
+        lines.push(format!("{} is a {}", issue.key, issue.kind));
+    }
+    lines
 }
 
 fn mark(config: &Config, global: &Global, args: &MarkArgs) -> Result<(), String> {
@@ -2250,27 +2388,32 @@ fn mark(config: &Config, global: &Global, args: &MarkArgs) -> Result<(), String>
         note: note.clone(),
         ..Change::default()
     };
-    write_key(&args.key, &space)?;
-    let done = offline::write(
-        &client,
-        &space,
-        global,
-        |key| client.change(&key_of(key, &space)?, &change),
-        || Draft {
-            space: space.clone(),
-            key: args.key.clone(),
-            write: Pending::Mark {
-                mark: mark.clone(),
-                note: note.clone(),
+    every_key(&args.keys, &space)?;
+    crate::boards::each(global, &args.keys, |raw| {
+        write_key(raw, &space)?;
+        let done = offline::write(
+            &client,
+            &space,
+            global,
+            |key| client.change(&key_of(key, &space)?, &change),
+            || Draft {
+                space: space.clone(),
+                key: raw.to_owned(),
+                write: Pending::Mark {
+                    mark: mark.clone(),
+                    note: note.clone(),
+                },
             },
-        },
-    )?;
-    let Some(issue) = done else { return Ok(()) };
-    if global.json {
-        return print_json(&issue);
-    }
-    out!("{}", mark_line(&issue.key, issue.mark.as_deref()));
-    Ok(())
+        )?;
+        let Some(issue) = done else { return Ok(None) };
+        let line = mark_line(&issue.key, issue.mark.as_deref());
+        Ok(Some(crate::boards::Said::of(&issue, line)?))
+    })
+}
+
+pub(crate) fn every_key(keys: &[String], space: &str) -> Result<(), String> {
+    keys.iter()
+        .try_for_each(|raw| write_key(raw, space).map(drop))
 }
 
 pub const MARK_NEEDS_NOTE: &str = "a cross comes with --note saying why; a check needs none";
@@ -2284,38 +2427,35 @@ pub fn mark_line(key: &str, mark: Option<&str>) -> String {
 }
 
 fn assign(config: &Config, global: &Global, args: &AssignArgs) -> Result<(), String> {
+    let (keys, assignee) = args.split()?;
     let (client, space) = client_for(config, global)?;
-    let assignee = match (&args.who, args.none) {
-        (Some(who), false) => Some(who.trim().trim_start_matches('@').to_owned()),
-        _ => None,
-    };
     let change = Change {
         assignee: Some(assignee.clone()),
         ..Change::default()
     };
-    write_key(&args.key, &space)?;
-    let done = offline::write(
-        &client,
-        &space,
-        global,
-        |key| client.change(&key_of(key, &space)?, &change),
-        || Draft {
-            space: space.clone(),
-            key: args.key.clone(),
-            write: Pending::Assign {
-                assignee: assignee.clone(),
+    every_key(keys, &space)?;
+    crate::boards::each(global, keys, |raw| {
+        write_key(raw, &space)?;
+        let done = offline::write(
+            &client,
+            &space,
+            global,
+            |key| client.change(&key_of(key, &space)?, &change),
+            || Draft {
+                space: space.clone(),
+                key: raw.to_owned(),
+                write: Pending::Assign {
+                    assignee: assignee.clone(),
+                },
             },
-        },
-    )?;
-    let Some(issue) = done else { return Ok(()) };
-    if global.json {
-        return print_json(&issue);
-    }
-    match &issue.assignee {
-        Some(who) => out!("{} is assigned to {who}", issue.key),
-        None => out!("{} is assigned to no one", issue.key),
-    }
-    Ok(())
+        )?;
+        let Some(issue) = done else { return Ok(None) };
+        let line = match &issue.assignee {
+            Some(who) => format!("{} is assigned to {who}", issue.key),
+            None => format!("{} is assigned to no one", issue.key),
+        };
+        Ok(Some(crate::boards::Said::of(&issue, line)?))
+    })
 }
 
 fn view(config: &Config, global: &Global, args: &ViewArgs) -> Result<(), String> {
