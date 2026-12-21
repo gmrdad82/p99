@@ -99,10 +99,7 @@ fn us_parity_003_mark_assign_and_due_take_several_cards_as_the_select_bar_does()
 
     let marked = h.p99(&["mark", "BUG-12", "13", "check"]);
     marked.ok();
-    assert_eq!(
-        marked.stdout,
-        "BUG-12 is marked ✓ check\nBUG-13 is marked ✓ check\n"
-    );
+    assert_eq!(marked.stdout, "BUG-12 is marked ✓\nBUG-13 is marked ✓\n");
     assert_eq!(
         h.stub.call("PATCH", "/_p99/v1/issues/13").json(),
         json!({"mark": "check"})

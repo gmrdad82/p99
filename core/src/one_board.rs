@@ -316,21 +316,33 @@ pub fn board_lines(
         }
         if lane.closes {
             let tally = crate::done::tally(&cards, board.done.as_ref(), now, zone, pick);
-            lines.push(format!("{} ({}), closes", lane.label, tally.total));
+            lines.push(format!(
+                "{} ({}), closes",
+                lane.label,
+                crate::done::short(tally.total)
+            ));
             let (pick, _, count) = tally.picked;
             let label = pick.label(tally.today);
-            lines.push(format!("  {label} ({count})"));
+            lines.push(format!("  {label} ({})", crate::done::short(count)));
             if tally.cards.is_empty() {
                 lines.push(format!("  {}", pick.nothing_done(tally.today)));
             }
             lines.extend(tally.cards.into_iter().map(card_line));
             for (stretch, _, count) in &tally.periods {
                 if *stretch != pick.stretch {
-                    lines.push(format!("  {} ({count})", stretch.label()));
+                    lines.push(format!(
+                        "  {} ({})",
+                        stretch.label(),
+                        crate::done::short(*count)
+                    ));
                 }
             }
         } else {
-            lines.push(format!("{} ({})", lane.label, cards.len()));
+            lines.push(format!(
+                "{} ({})",
+                lane.label,
+                crate::done::short(cards.len() as u64)
+            ));
             lines.extend(cards.into_iter().map(card_line));
         }
     }

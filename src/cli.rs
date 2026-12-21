@@ -2391,8 +2391,8 @@ pub const MARK_NEEDS_NOTE: &str = "a cross comes with --note saying why; a check
 
 pub fn mark_line(key: &str, mark: Option<&str>) -> String {
     match mark {
-        Some("check") => format!("{key} is marked ✓ check"),
-        Some("cross") => format!("{key} is marked ✗ cross"),
+        Some("check") => format!("{key} is marked ✓"),
+        Some("cross") => format!("{key} is marked ✗"),
         _ => format!("{key} has no mark"),
     }
 }

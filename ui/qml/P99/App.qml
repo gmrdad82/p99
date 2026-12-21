@@ -363,6 +363,11 @@ FocusScope {
             Backend.search("coupon")
         if (screen === "new")
             Nav.composing = true
+        if (screen === "done-year") {
+            Backend.setDonePeriod("year")
+            Nav.lane = 5
+            Nav.page = 3
+        }
         if (screen === "project")
             Nav.showProject(args.project || "Checkout")
         if (screen === "spaces")
@@ -374,6 +379,8 @@ FocusScope {
                 Nav.view = "me"
             dropPose.restart()
         }
+        if (screen === "picked" || screen.indexOf("picked-") === 0)
+            pickedPose.restart()
         if (screen === "due" || screen === "assign" || screen === "react:104") {
             Nav.open("BUG-12", "juniper")
             Nav.sheet = screen
@@ -898,7 +905,6 @@ FocusScope {
             else if (k === Qt.Key_PageDown) page(1)
             else if (k === Qt.Key_PageUp) page(-1)
             else if (t === "D" || (k === Qt.Key_D && shift)) Nav.sheet = "period"
-            else if (t === "R" || (k === Qt.Key_R && shift)) Nav.sheet = "range"
             else if (k === Qt.Key_Tab) { const kinds = [""].concat(Theme.kinds.filter(x => Backend.figures.kinds[x])); Backend.setKind(kinds[(kinds.indexOf(Backend.kind) + 1) % kinds.length]) }
             else if (t === "." && Nav.selected.length) { const at = cardLanes(); if (at) { const r = Backend.lanes[at.lane].get(at.index); Backend.setMarkOn(r.key, r.mark === "check" ? "" : "check", "") } }
             else if (t === "f") { const order = ["", "check", "cross", "none"]; Backend.setMark(order[(order.indexOf(Backend.mark) + 1) % 4]) }
@@ -990,6 +996,33 @@ FocusScope {
                 Backend.move(Backend.card.key, "done", 0)
                 Backend.setDue(Backend.card.key, "2026-12-14")
             }
+        }
+    }
+
+    Timer {
+        id: pickedPose
+        interval: 300
+        onTriggered: {
+            const keys = []
+            for (let n = 0; n < Backend.lanes.length && keys.length < 3; n++)
+                for (let i = 0; i < Backend.lanes[n].count && keys.length < 3; i++)
+                    keys.push(Backend.lanes[n].get(i).key)
+            if (keys.length < 3) {
+                restart()
+                return
+            }
+            Backend.picked = keys
+            const screen = win.args.screen || ""
+            if (screen.indexOf("picked-") === 0)
+                bulkPose.restart()
+        }
+    }
+    Timer {
+        id: bulkPose
+        interval: 200
+        onTriggered: {
+            Nav.bulk = true
+            Nav.sheet = (win.args.screen || "").slice(7)
         }
     }
 

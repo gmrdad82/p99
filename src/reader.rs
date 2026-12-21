@@ -736,7 +736,7 @@ mod tests {
         assert!(deliver(&mailbox, "reader", |p| heard.extend_from_slice(p)).unwrap());
         assert_eq!(
             heard.iter().map(|p| p.line.as_str()).collect::<Vec<_>>(),
-            ["Grace Hopper set a check mark on TSK-7 (Ship the budget import)"]
+            ["Grace Hopper set ✓ on TSK-7 (Ship the budget import)"]
         );
         assert!(
             !deliver(&mailbox, "reader", |_| ()).unwrap(),

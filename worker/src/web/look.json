@@ -52,8 +52,8 @@
   },
   "words": {
     "all": "All",
-    "check": "Check",
-    "cross": "Cross",
+    "check": "Worked",
+    "cross": "Did not work",
     "no_mark": "No mark",
     "total": "ALL",
     "waiting": "Waiting",

@@ -438,7 +438,7 @@ fn us_local_001_a_mark_made_offline_shows_at_once_and_lands_on_sync() {
     out.ok();
     assert!(
         out.stdout
-            .starts_with("queued, not sent yet: 1  main  BUG-2  mark ✓ check"),
+            .starts_with("queued, not sent yet: 1  main  BUG-2  mark ✓"),
         "{}",
         out.stdout
     );

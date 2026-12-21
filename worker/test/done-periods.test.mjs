@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PERIODS, calMonth, calPick, calSaid, civilOf, compactNum, dayAt, dayOf, periodFrom, rangeSaid, shortNum, weekStart } from "../src/web/sheet.js";
+import { PERIODS, calMonth, calPick, calSaid, civilOf, dayAt, dayOf, periodFrom, rangeSaid, shortNum, weekStart } from "../src/web/sheet.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const day = (iso) => {
@@ -36,14 +36,8 @@ test("done periods: the month and the year start on their first day at the perso
 });
 
 test("done periods: short numbers keep three figures, as the window says them", () => {
-  for (const [n, said] of [[0, "0"], [999, "999"], [1000, "1k"], [1223, "1.22k"], [1955, "1.96k"], [2480, "2.48k"], [5361, "5.36k"], [24800, "24.8k"], [99950, "100k"], [100000, "100k"], [999499, "999k"], [999500, "1M"], [1250000, "1.25M"], [3000000000, "3B"]]) {
+  for (const [n, said] of [[0, "0"], [999, "999"], [1000, "1K"], [1223, "1.22K"], [1955, "1.96K"], [2480, "2.48K"], [5361, "5.36K"], [24800, "24.8K"], [99950, "100K"], [100000, "100K"], [999499, "999K"], [999500, "1M"], [1250000, "1.25M"], [3000000000, "3B"]]) {
     assert.equal(shortNum(n), said, String(n));
-  }
-});
-
-test("done periods: the done count's compact numbers floor, keep one decimal under ten and none from ten, as the window says them", () => {
-  for (const [n, said] of [[0, "0"], [999, "999"], [1000, "1K"], [1999, "1.9K"], [6035, "6K"], [6305, "6.3K"], [9999, "9.9K"], [10000, "10K"], [12345, "12K"], [999999, "999K"], [1000000, "1M"], [1250000, "1.2M"], [99999999, "99M"], [3000000000, "3B"]]) {
-    assert.equal(compactNum(n), said, String(n));
   }
 });
 
@@ -84,11 +78,12 @@ test("done periods: the picker's months keep the day where the month has it", ()
   assert.equal(named(cal.cursor), "2027-01-28");
 });
 
-test("done periods: the web strip reads This week · This month · This year · Range, short Week · Month · Year · Range", () => {
+test("done periods: the web strip reads This week · This month · This year, short Week · Month · Year, with no range and no Recent", () => {
   const board = readFileSync(join(root, "src/web/board.js"), "utf8");
   const word = (k) => board.match(new RegExp(`\\n  ${k}: "([^"]*)"`))[1];
-  assert.deepEqual(["week", "month", "year", "range"].map((k) => word("span_" + k)), ["This week", "This month", "This year", "Range"]);
-  assert.deepEqual(["week", "month", "year", "range"].map((k) => word(`span_${k}_short`)), ["Week", "Month", "Year", "Range"]);
+  assert.deepEqual(["week", "month", "year"].map((k) => word("span_" + k)), ["This week", "This month", "This year"]);
+  assert.deepEqual(["week", "month", "year"].map((k) => word(`span_${k}_short`)), ["Week", "Month", "Year"]);
   assert.equal(word("empty_period"), "Nothing done {period}");
-  assert.equal(word("empty_range"), "Nothing done in {period}");
+  assert.doesNotMatch(board, /\n  span_(range|all)\b/);
+  assert.match(board, /span: "week"/);
 });

@@ -34,13 +34,13 @@ function world() {
   const add = (n, lane) => cards.push({
     key: `TSK-${n}`, kind: KINDS[n % KINDS.length], project: PROJECTS[n % PROJECTS.length], mark: lane.closes ? "check" : null, status: lane.word, label: lane.label,
     lane: lane.closes ? null : n, title: `Card ${n} on the sample shop`, host: "shop.example.com", assignee: [ADA, GRACE, null][n % 3]?.username ?? null,
-    order: String(n / 1000).padEnd(6, "0"), changed_at: AT, done_at: lane.closes ? AT : null, changed_by: { name: ADA.name, username: ADA.username, agent: false, via: null }, v,
+    order: String(n / 1000).padEnd(6, "0"), changed_at: AT, done_at: lane.closes ? new Date().toISOString() : null, changed_by: { name: ADA.name, username: ADA.username, agent: false, via: null }, v,
   });
   for (let n = 1; n <= 80; n++) add(n, n <= 44 ? LANES[0] : LANES[1 + (n % 5)]);
   return {
     cards, get v() { return v; },
     file(n, lane) { v++; add(n, lane); return cards.at(-1); },
-    move(key, lane) { v++; const c = cards.find((x) => x.key === key); Object.assign(c, { status: lane.word, label: lane.label, v }); return c; },
+    move(key, lane) { v++; const c = cards.find((x) => x.key === key); Object.assign(c, { status: lane.word, label: lane.label, done_at: lane.closes ? new Date().toISOString() : null, v }); return c; },
     mark(key) { v++; const c = cards.find((x) => x.key === key); Object.assign(c, { mark: "check", v }); return c; },
   };
 }

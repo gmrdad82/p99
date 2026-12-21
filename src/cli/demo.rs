@@ -455,6 +455,14 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
     let core = demo.core();
     let err = |e: p99::api::CoreError| e.message;
     let config = crate::config::Config::default();
+    let command = match command {
+        Command::Card(CardArgs {
+            action: CardAction::Drop(a),
+        }) => Command::Card(CardArgs {
+            action: CardAction::Status(a.as_status()),
+        }),
+        other => other,
+    };
     match command {
         Command::Spaces(SpacesArgs { action: None }) => spaces(&demo, global),
         Command::List(a) => super::list(&config, global, &a),
@@ -628,7 +636,7 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
                         lane: lane.word().to_owned(),
                         before: a.before.clone(),
                         after: a.after.clone(),
-                        note: None,
+                        ..MoveTo::default()
                     },
                 )
                 .map_err(err)?;
@@ -715,7 +723,7 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
                 .map_err(err)?;
                 let what = match a.mark.as_str() {
                     "none" => format!("cleared the mark of {key}"),
-                    mark => format!("marked {key} {mark}"),
+                    mark => format!("marked {key} {}", p99::card::mark_sign(Some(mark))),
                 };
                 done.push((key, what));
             }
@@ -936,7 +944,7 @@ fn board(
             println!("== {}", board.space);
         }
         for lane in &board.lanes {
-            println!("{} ({})", lane.label, lane.total);
+            println!("{} ({})", lane.label, p99::done::short(lane.total as u64));
             for card in &lane.cards {
                 println!("  {}", line(card));
             }

@@ -182,4 +182,25 @@ QtObject {
     function tint(base, strength) {
         return Qt.rgba(base.r, base.g, base.b, strength)
     }
+
+    function short(n) {
+        n = Math.max(0, Math.floor(Number(n) || 0))
+        if (n < 1000)
+            return String(n)
+        let digits = String(n).length
+        const scale = Math.pow(10, digits - 3)
+        let kept = Math.floor((n + Math.floor(scale / 2)) / scale)
+        if (kept >= 1000) {
+            kept = Math.floor(kept / 10)
+            digits += 1
+        }
+        const unit = digits <= 6 ? [3, "K"] : digits <= 9 ? [6, "M"] : [9, "B"]
+        const whole = digits - unit[0]
+        let text = String(kept)
+        if (whole >= 3)
+            text += "0".repeat(whole - 3)
+        else
+            text = (text.slice(0, whole) + "." + text.slice(whole)).replace(/0+$/, "").replace(/\.$/, "")
+        return text + unit[1]
+    }
 }

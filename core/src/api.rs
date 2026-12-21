@@ -343,6 +343,8 @@ pub struct MoveTo {
     pub after: Option<String>,
     #[serde(default)]
     pub note: Option<String>,
+    #[serde(default)]
+    pub mark: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -560,8 +562,24 @@ pub struct Core {
     demo: Option<crate::demo::Demo>,
 }
 
-fn lane_of(word: &str) -> Result<Lane, CoreError> {
+pub(crate) fn lane_of(word: &str) -> Result<Lane, CoreError> {
     Lane::parse(word).ok_or_else(|| invalid(format!("{word} is not a lane: {}", LANES.join(", "))))
+}
+
+pub(crate) fn moved_mark(lane: Lane, to: &MoveTo) -> Result<Option<String>, CoreError> {
+    let Some(mark) = to.mark.as_deref().and_then(blank) else {
+        return Ok(None);
+    };
+    if mark != "check" && mark != "cross" {
+        return Err(invalid(format!("{mark} is not a mark")));
+    }
+    if !matches!(lane, Lane::Validating | Lane::Done) {
+        return Err(invalid("✓ and ✗ go only on a card in Validating or Done"));
+    }
+    if mark == "cross" && to.note.as_deref().and_then(blank).is_none() {
+        return Err(invalid("✗ comes with a comment saying why; ✓ needs none"));
+    }
+    Ok(Some(mark))
 }
 
 fn blank(text: &str) -> Option<String> {
@@ -1823,6 +1841,7 @@ impl Core {
             return demo.move_card(card, to);
         }
         let lane = lane_of(&to.lane)?;
+        let mark = moved_mark(lane, to)?;
         let found = self.located(card)?;
         let (board, _, _) = self.board_card(card)?;
         let label = board
@@ -1831,12 +1850,13 @@ impl Core {
             .iter()
             .find(|info| info.word == lane)
             .map_or_else(|| lane.name().to_owned(), |info| info.label.clone());
-        if let Some(note) = to.note.as_deref().and_then(blank) {
+        let note = to.note.as_deref().and_then(blank);
+        if note.is_some() || mark.is_some() {
             let change = StatusChange {
                 status: lane,
-                note: Some(note),
+                note,
                 client_uid: crate::client::uid(),
-                mark: None,
+                mark,
             };
             return self.with_space(&card.space, |merged, at| {
                 merged.status(at, &found.key, change)

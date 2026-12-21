@@ -52,7 +52,7 @@ Rectangle {
 
     function explainMark(v) {
         const key = detail.card.key
-        Backend.offered("Move this card to Validating or Done first. A check or a cross says how it ended.", "Move to Done", () => {
+        Backend.offered("Move this card to Validating or Done first. ✓ or ✗ says how it ended.", "Move to Done", () => {
             Backend.move(key, "done", 0)
             if (v === "cross")
                 Nav.sheet = "cross"

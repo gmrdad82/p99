@@ -463,6 +463,8 @@ export function many(o) {
     if (unseen) return onCard(unseen[1], (s, key) => M.call(s, "DELETE", "/cards/" + key + "/dismiss", null));
     const pinned = (method === "PUT" || method === "DELETE") && /^\/cards\/([^/?]+)\/pin$/.exec(path);
     if (pinned) return onCard(pinned[1], (s, key) => M.call(s, method, "/cards/" + key + "/pin", null));
+    const finished = method === "POST" && /^\/cards\/([^/?]+)\/status$/.exec(path);
+    if (finished) return onCard(finished[1], (s, key) => M.call(s, "POST", "/cards/" + key + "/status", typeof body === "string" ? body : JSON.stringify(body), "application/json"));
     const marked = method === "PATCH" && /^\/issues\/([^/?]+)$/.exec(path);
     if (marked) return onCard(marked[1], (s, key) => M.call(s, "PATCH", "/issues/" + key, typeof body === "string" ? body : JSON.stringify(body), "application/json"));
     if (method === "POST" && path === "/move") {

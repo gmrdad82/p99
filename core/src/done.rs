@@ -149,22 +149,6 @@ impl Zone {
     }
 }
 
-pub fn compact(n: u64) -> String {
-    let Some((unit, letter)) = [(1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K")]
-        .into_iter()
-        .find(|(unit, _)| n >= *unit)
-    else {
-        return n.to_string();
-    };
-    let whole = n / unit;
-    let tenth = n % unit * 10 / unit;
-    if whole >= 10 || tenth == 0 {
-        format!("{whole}{letter}")
-    } else {
-        format!("{whole}.{tenth}{letter}")
-    }
-}
-
 pub fn short(n: u64) -> String {
     if n < 1000 {
         return n.to_string();
@@ -177,7 +161,7 @@ pub fn short(n: u64) -> String {
         digits += 1;
     }
     let (power, unit) = match digits {
-        ..=6 => (3, "k"),
+        ..=6 => (3, "K"),
         7..=9 => (6, "M"),
         _ => (9, "B"),
     };
@@ -474,38 +458,20 @@ mod tests {
         for (n, said) in [
             (0, "0"),
             (999, "999"),
-            (1000, "1k"),
-            (1223, "1.22k"),
-            (1955, "1.96k"),
-            (2480, "2.48k"),
-            (5361, "5.36k"),
-            (24_800, "24.8k"),
-            (99_950, "100k"),
-            (100_000, "100k"),
-            (999_499, "999k"),
+            (1000, "1K"),
+            (1223, "1.22K"),
+            (1955, "1.96K"),
+            (2480, "2.48K"),
+            (5361, "5.36K"),
+            (24_800, "24.8K"),
+            (99_950, "100K"),
+            (100_000, "100K"),
+            (999_499, "999K"),
             (999_500, "1M"),
             (1_250_000, "1.25M"),
             (3_000_000_000, "3B"),
         ] {
             assert_eq!(short(n), said, "{n}");
-        }
-    }
-
-    #[test]
-    fn compact_floors_to_one_decimal_under_ten_and_whole_above() {
-        for (n, said) in [
-            (0, "0"),
-            (999, "999"),
-            (1000, "1K"),
-            (1999, "1.9K"),
-            (6035, "6K"),
-            (6305, "6.3K"),
-            (12_345, "12K"),
-            (999_999, "999K"),
-            (1_250_000, "1.2M"),
-            (3_000_000_000, "3B"),
-        ] {
-            assert_eq!(compact(n), said, "{n}");
         }
     }
 

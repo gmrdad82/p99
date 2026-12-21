@@ -42,8 +42,8 @@ Button {
         color: b.look === "primary" ? (b.down ? Qt.darker(Theme.accent, 1.12) : b.hovered ? Qt.lighter(Theme.accent, 1.06) : Theme.accent)
              : b.look === "plain" ? (b.down ? Theme.lifted : Theme.raised)
              : (b.down ? Theme.raised : b.hovered ? Theme.tint(Theme.raised, 0.7) : "transparent")
-        border.width: b.look === "plain" ? 1 : 0
-        border.color: Theme.hairline
+        border.width: b.visualFocus ? 2 : b.look === "plain" ? 1 : 0
+        border.color: b.visualFocus ? Theme.accent : Theme.hairline
         Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
     }
 }

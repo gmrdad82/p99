@@ -64,7 +64,8 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
-        text: r.count
+        text: /^[0-9]+$/.test(r.count) ? Theme.short(Number(r.count)) : r.count
+        Accessible.name: r.count
         filled: r.urgent
         tone: r.urgent ? "accent" : "faint"
     }

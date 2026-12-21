@@ -32,7 +32,7 @@ Rectangle {
                 SpaceFan { visible: Backend.allSpaces; size: 30; ring: pickTap.pressed ? Theme.raised : Theme.panel; anchors.verticalCenter: parent.verticalCenter }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    Words { text: (Backend.allSpaces ? Backend.spaces.count + " spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : "") + " · " + Backend.figures.done + " of " + Backend.figures.total + " done" + (Backend.assignee.length ? " · @" + Backend.assignee : ""); size: Theme.small; tone: "faint" }
+                    Words { objectName: "narrow-figures"; text: Backend.figuresLine; Accessible.name: Backend.figuresSaid; size: Theme.small; tone: "faint" }
                     Row {
                         spacing: 6
                         Rectangle { visible: Backend.project.length > 0; width: 10; height: 10; radius: 5; color: Theme.projectInk(Backend.projectInfo(Backend.project) ? Backend.projectInfo(Backend.project).tint : -1); anchors.verticalCenter: parent.verticalCenter }

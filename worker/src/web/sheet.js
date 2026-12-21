@@ -965,19 +965,12 @@ export function shortNum(n) {
   const scale = 10 ** (digits - 3);
   let kept = Math.floor((n + Math.floor(scale / 2)) / scale);
   if (kept >= 1000) { kept = Math.floor(kept / 10); digits++; }
-  const [power, unit] = digits <= 6 ? [3, "k"] : digits <= 9 ? [6, "M"] : [9, "B"];
+  const [power, unit] = digits <= 6 ? [3, "K"] : digits <= 9 ? [6, "M"] : [9, "B"];
   const whole = digits - power;
   let text = String(kept);
   if (whole >= 3) text += "0".repeat(whole - 3);
   else text = (text.slice(0, whole) + "." + text.slice(whole)).replace(/0+$/, "").replace(/\.$/, "");
   return text + unit;
-}
-export function compactNum(n) {
-  if (n < 1000) return String(n);
-  const [unit, tag] = n >= 1e9 ? [1e9, "B"] : n >= 1e6 ? [1e6, "M"] : [1e3, "K"];
-  const tenths = Math.floor((n * 10) / unit);
-  if (tenths >= 100) return Math.floor(n / unit) + tag;
-  return Math.floor(tenths / 10) + (tenths % 10 ? "." + (tenths % 10) : "") + tag;
 }
 export function rangeSaid(a, b, today) {
   const from = Math.min(a, b), to = Math.max(a, b);

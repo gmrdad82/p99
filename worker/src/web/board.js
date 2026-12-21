@@ -1,6 +1,6 @@
 import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
 import { chipLetters, initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
-import { CHAIN_SVG, FAN_CSS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, FAN_CSS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, shortNum, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { CLAUDE_SVG } from "/_p99/claude.js?v=__P99_VERSION__";
 
@@ -25,7 +25,7 @@ const KIND_TINT = Object.fromEntries(KINDS.map((k, i) => [k, "light-dark(" + loo
 const KIND_SAID = { bug: "bugs", feature: "features", improvement: "improvements", question: "questions", task: "tasks", video: "videos" };
 const KIND_HEARD = Object.fromEntries(Object.entries(KIND_SAID).flatMap(([k, w]) => [[w, k], [k, k]]).concat([["ideas", "feature"], ["idea", "feature"]]));
 const MARKS = ["all", "check", "cross", "none"];
-const SPANS = ["week", "month", "year", "all", "range"];
+const SPANS = ["week", "month", "year"];
 const LANE_RGB = [[0.45, 0.47, 0.52], [0.29, 0.27, 0.84], [0.8, 0.5, 0.0], [0.55, 0.3, 0.88], [0.0, 0.55, 0.52], [0.12, 0.54, 0.36]];
 const rgbOf = (c, lift) => "rgb(" + c.map((x) => Math.round((x + (1 - x) * lift) * 255)).join(" ") + ")";
 function laneInk(i) { const c = LANE_RGB[Math.min(Math.max(i, 0), LANE_RGB.length - 1)]; return "light-dark(" + rgbOf(c, 0) + "," + rgbOf(c, 0.3) + ")"; }
@@ -58,7 +58,12 @@ const WORDS = {
   no_one: "No one",
   no_cards: "No cards",
   open_n: "{n} open",
-  of_space: "{name} · {n} open",
+  of_space: "{name} · {n} open · {b}",
+  of_spaces: "{s} · {n} open · {b}",
+  n_spaces: "{n} spaces",
+  one_space: "1 space",
+  n_bugs: "{n} bugs",
+  one_bug: "1 bug",
   space_n: "Space · {i} of {n}",
   every_space: "Every space · {n}",
   light: "Light",
@@ -91,7 +96,7 @@ const WORDS = {
   open_app: "Open this in the P99 app",
   join: "Join",
   unreachable: "Out of reach",
-  waits_check: "waits on a check",
+  waits_check: "waits on ✓ or ✗",
   mentioned_you: "mentioned you",
   due_word: "due {when}",
   dismiss: "Dismiss",
@@ -118,13 +123,17 @@ const WORDS = {
   working_on_it: "working on it",
   waiting_on: "waiting on @{who}",
   move_lane: "Move to another lane…",
-  check: "Check",
-  cross: "Cross…",
-  clear_mark: "Clear the mark",
+  check: "Worked",
+  cross: "Did not work",
+  clear_mark: "No mark",
   copy_link: "Copy link",
   copied: "Copied the link",
-  cross_why: "Why the cross",
-  cross_send: "Cross it",
+  cross_why: "Why?",
+  cross_send: "Save",
+  drop: "Drop…",
+  drop_send: "Drop",
+  drop_title: "Drop {what}?",
+  drop_says: "Moves to Done with the red mark and this reason.",
   cancel: "Cancel",
   mark_failed: "Couldn't mark {key}; it's back as it was.",
   move_failed: "Couldn't move {card}; it's back where it was.",
@@ -159,15 +168,10 @@ const WORDS = {
   span_week: "This week",
   span_month: "This month",
   span_year: "This year",
-  span_all: "Last 35 days",
-  span_range: "Range",
   span_week_short: "Week",
   span_month_short: "Month",
   span_year_short: "Year",
-  span_all_short: "35 days",
-  span_range_short: "Range",
   empty_period: "Nothing done {period}",
-  empty_range: "Nothing done in {period}",
   from: "From",
   to: "To",
   mark_all: "All",
@@ -175,16 +179,16 @@ const WORDS = {
   mark_cross: "✕",
   mark_none: "○",
   mark_tip_all: "Every card",
-  mark_tip_check: "Checked cards",
-  mark_tip_cross: "Crossed cards",
+  mark_tip_check: "Cards that worked",
+  mark_tip_cross: "Cards that did not work",
   mark_tip_none: "Unmarked cards",
   showing_who: "Cards of @{who}",
   clear_who: "Show everyone's cards",
   all_kinds: "All kinds",
   mark_filter: "Mark",
   mark_any: "Any mark",
-  mark_checked: "Checked",
-  mark_crossed: "Crossed",
+  mark_checked: "Worked",
+  mark_crossed: "Did not work",
   mark_unmarked: "No mark",
   all_short: "All",
   lanes: "Lanes",
@@ -260,7 +264,7 @@ const ICON = {
 
 const B = {
   ctx: null, root: null, el: null, open: false, data: null, seq: 0, need: DONE_PAGE, ws: null, folk: new Map(), folkSig: "", pics: new Map(),
-  view: "board", kind: "", mark: "", who: "", q: "", lane: "", page: 0, marks: {}, span: "all", range: null, drawer: false, picked: new Set(),
+  view: "board", kind: "", mark: "", who: "", q: "", lane: "", page: 0, marks: {}, span: "week", drawer: false, picked: new Set(),
   cls: "wide", drag: null, over: null, reload: 0, frame: 0, heard: null, reacts: null, seen: {}, fans: {}, today: null, cursor: 0, scrolls: null,
 };
 
@@ -446,13 +450,14 @@ function kindDot(c) {
 }
 function markDot(m) {
   if (m !== "check" && m !== "cross") return null;
-  return h("span", { class: "mark " + m, title: m === "check" ? SAID.check : SAID.cross, text: m === "check" ? "✓" : "✕" });
+  return h("span", { class: "mark " + m, "aria-label": m === "check" ? t("check") : t("cross"), title: m === "check" ? t("check") : t("cross"), text: m === "check" ? "✓" : "✕" });
 }
 function markGlyph(m) {
   if (m === "none") return h("span", { class: "mark none", "aria-hidden": "true" });
   return m ? markDot(m) : h("span", { class: "mark spacer-m", "aria-hidden": "true" });
 }
 const MARK_FILTER = [["", "mark_any"], ["check", "mark_checked"], ["cross", "mark_crossed"], ["none", "mark_unmarked"]];
+const markWord = (m) => (m === "check" || m === "cross" ? "" : t(MARK_FILTER.find(([x]) => x === m)[1]));
 function projectChip(c, long) {
   if (!c.project) return null;
   return h("span", { class: "chip-p", style: { "--pi": projectColour(c.project, c.space) }, title: c.project, text: long ? c.project : shortName(c.project) });
@@ -509,12 +514,8 @@ function laneCards(i) {
 }
 
 function inSpan(c) {
-  if (B.span === "all") return true;
   const day = dayOf(doneAt(c));
-  const today = dayOf(clock());
-  if (B.span === "range" && B.range) return day >= B.range[0] && day <= B.range[1];
-  if (B.span === "range") return true;
-  return day >= periodFrom(B.span, today);
+  return day >= periodFrom(SPANS.includes(B.span) ? B.span : "week", dayOf(clock()));
 }
 
 function openCount(pred) {
@@ -968,7 +969,7 @@ function projectRows(compact) {
     const tint = projectColour(p.tint, p.space);
     const label = s.grouped ? p.short : p.label;
     if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "data-space": p.space, "aria-current": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint } }, h("span", { class: "pi" }, chipLetters(initialsOfName(label))));
-    return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "data-space": p.space, "aria-current": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint } }, h("span", { class: "dot" }), h("span", { class: "el", text: label }), quiet && s.grouped ? h("span", { class: "rnote small faint el", text: p.group }) : null, p.open ? h("span", { class: "pill", text: String(p.open) }) : null);
+    return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "data-space": p.space, "aria-current": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint } }, h("span", { class: "dot" }), h("span", { class: "el", text: label }), quiet && s.grouped ? h("span", { class: "rnote small faint el", text: p.group }) : null, p.open ? h("span", { class: "pill", text: shortNum(p.open) }) : null);
   };
   let group = null;
   for (const p of s.list) {
@@ -985,7 +986,7 @@ function projectRows(compact) {
       rows.push(h("button", { type: "button", class: "spot", "data-fold": key, title: label + " · " + list.length, "aria-expanded": String(shown), onclick: (e) => foldPicker(label, list, e.currentTarget) }, icon(ic, 22)));
       return;
     }
-    rows.push(h("button", { type: "button", class: "rrow fold", "data-fold": key, title: tip, "aria-expanded": String(shown), onclick: () => { setFold(key, !shown); paint(); } }, icon(ic, 18), h("span", { class: "el", text: label }), h("span", { class: "pill", text: String(list.length) }), icon("fold", 14)));
+    rows.push(h("button", { type: "button", class: "rrow fold", "data-fold": key, title: tip, "aria-expanded": String(shown), onclick: () => { setFold(key, !shown); paint(); } }, icon(ic, 18), h("span", { class: "el", text: label }), h("span", { class: "pill", text: shortNum(list.length) }), icon("fold", 14)));
     if (shown) for (const p of list) rows.push(rowOf(p, true));
   };
   fold("forgotten", s.forgotten || [], t("forgotten"), t("forgotten_tip"), "waiting");
@@ -995,7 +996,7 @@ function projectRows(compact) {
 
 function foldPicker(label, list, anchor) {
   const s = B.strip;
-  picker({ title: label, entries: list.map((p) => ({ value: p.name, label: s.grouped ? p.short : p.label, note: [s.grouped ? p.group : "", p.open ? t("open_n", { n: p.open }) : ""].filter(Boolean).join(" · "), current: s.now === p.name, tint: projectColour(p.tint, p.space) })), anchor: anchor instanceof Element ? anchor : null, pick: (e) => pickProject(e.value) });
+  picker({ title: label, entries: list.map((p) => ({ value: p.name, label: s.grouped ? p.short : p.label, note: [s.grouped ? p.group : "", p.open ? t("open_n", { n: shortNum(p.open) }) : ""].filter(Boolean).join(" · "), current: s.now === p.name, tint: projectColour(p.tint, p.space) })), anchor: anchor instanceof Element ? anchor : null, pick: (e) => pickProject(e.value) });
 }
 
 function pickProject(id) {
@@ -1026,9 +1027,9 @@ function paintRail() {
   const rows = projectRows(false);
   put(B.rail, 
     h("div", { class: "rhead" }, spaceButton(false), h("button", { type: "button", class: "btn icon fold-rail", "data-go": "fold", title: t("fold_rail") + "  [", "aria-label": t("fold_rail"), "aria-keyshortcuts": "[", onclick: () => foldRail(true) }, icon("rail_fold", 18))),
-    h("button", { type: "button", class: "rrow", "data-go": "waiting", "aria-current": String(B.view === "waiting"), onclick: () => go("waiting") }, icon("waiting"), h("span", { class: "el", text: t("waiting_on_you") }), h("span", { class: "pill filled", text: String(nw) })),
+    h("button", { type: "button", class: "rrow", "data-go": "waiting", "aria-current": String(B.view === "waiting"), onclick: () => go("waiting") }, icon("waiting"), h("span", { class: "el", text: t("waiting_on_you") }), h("span", { class: "pill filled", text: shortNum(nw) })),
     s ? h("div", { class: "rlabel", text: t("projects") }) : null,
-    s ? h("button", { type: "button", class: "rrow", "data-project": "", "aria-current": String(!s.now && B.view === "board"), onclick: () => pickProject("") }, icon("all"), h("span", { class: "el", text: t("all_projects") }), h("span", { class: "pill", text: String(all) })) : null,
+    s ? h("button", { type: "button", class: "rrow", "data-project": "", "aria-current": String(!s.now && B.view === "board"), onclick: () => pickProject("") }, icon("all"), h("span", { class: "el", text: t("all_projects") }), h("span", { class: "pill", text: shortNum(all) })) : null,
     h("div", { class: "rlist" }, rows),
     s && adds() ? h("button", { type: "button", class: "rrow add-project", "data-go": "new-project", onclick: (e) => newProject(e.currentTarget) }, icon("plus"), h("span", { class: "el", text: t("new_project") })) : null,
     h("div", { class: "rfoot" },
@@ -1046,7 +1047,7 @@ function paintIrail() {
   put(B.irail, 
     cls() === "wide" ? h("button", { type: "button", class: "spot unfold-rail", "data-go": "unfold", title: t("open_rail") + "  [", "aria-label": t("open_rail"), "aria-keyshortcuts": "[", onclick: () => foldRail(true) }, icon("rail_open", 22)) : null,
     spaceButton(true),
-    h("button", { type: "button", class: "spot", "data-go": "waiting", "aria-current": String(B.view === "waiting"), title: t("waiting_on_you"), "aria-label": t("waiting_on_you") + " " + nw, onclick: () => go("waiting") }, icon("waiting", 22), nw ? h("span", { class: "badge", text: String(nw) }) : null),
+    h("button", { type: "button", class: "spot", "data-go": "waiting", "aria-current": String(B.view === "waiting"), title: t("waiting_on_you"), "aria-label": t("waiting_on_you") + " " + nw, onclick: () => go("waiting") }, icon("waiting", 22), nw ? h("span", { class: "badge", text: shortNum(nw) }) : null),
     h("hr"),
     s ? h("button", { type: "button", class: "spot", "data-project": "", "aria-current": String(!s.now && B.view === "board"), title: t("all_projects"), "aria-label": t("all_projects"), onclick: () => pickProject("") }, icon("all", 22)) : null,
     h("div", { class: "ilist" }, projectRows(true)),
@@ -1064,8 +1065,13 @@ function titleNow() {
   const w = spacesNow();
   const cur = w && w.pick ? w.spaces.find((x) => x.handle === w.pick) : null;
   const p = s && s.now ? [...s.list, ...(s.forgotten || []), ...(s.archived || [])].find((x) => x.name === s.now) : null;
-  const n = p ? openCount((c) => kept(c)) : openCount(inSpace);
-  return [p ? p.label : t("all_projects"), t("of_space", { name: cur ? cur.name : t("all_spaces"), n })];
+  const where = p ? (c) => kept(c) : inSpace;
+  const n = shortNum(openCount(where));
+  const bugs = openCount((c) => where(c) && kindOf(c) === "bug");
+  const b = bugs === 1 ? t("one_bug") : t("n_bugs", { n: shortNum(bugs) });
+  const joined = w ? Math.max(1, w.spaces.filter((x) => x.joined).length) : 1;
+  const sp = joined === 1 ? t("one_space") : t("n_spaces", { n: shortNum(joined) });
+  return [p ? p.label : t("all_projects"), cur || !w ? t("of_space", { name: cur ? cur.name : t("all_spaces"), n, b }) : t("of_spaces", { s: sp, n, b })];
 }
 
 function kindsHere() {
@@ -1079,7 +1085,7 @@ function kindMenu(kinds, anchor) {
 }
 
 function markMenu(anchor) {
-  const entries = MARK_FILTER.map(([m, word]) => ({ value: m, label: t(word), mark: markGlyph(m), current: B.mark === m }));
+  const entries = MARK_FILTER.map(([m, word]) => ({ value: m, label: markWord(m), aria: t(word), mark: markGlyph(m), current: B.mark === m }));
   picker({ title: t("mark_filter"), centre: true, entries, cursor: Math.max(0, entries.findIndex((e) => e.current)), anchor, pick: (e) => setMarkFilter(e.value) });
 }
 
@@ -1108,7 +1114,7 @@ function paintTop() {
   const sel = B.view === "board" && (cls() === "medium" || (cls() === "wide" && !B.roomy)) ? h("button", { type: "button", class: "kinds", "data-kind": B.kind, "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": t("all_kinds") + (B.kind ? ": " + KIND_NAME[B.kind] : ""), onclick: (e) => kindMenu(kinds, e.currentTarget) },
     B.kind ? kindDot({ kind: B.kind }) : null, h("span", { class: "el", text: B.kind ? KIND_NAME[B.kind] : t("all_kinds") }), icon("down", 14)) : null;
   const markSel = B.view === "board" ? h("button", { type: "button", class: "markf", "data-mark": B.mark, "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": t("mark_filter") + ": " + t(MARK_FILTER.find(([m]) => m === B.mark)[1]), onclick: (e) => markMenu(e.currentTarget) },
-    B.mark ? markGlyph(B.mark) : null, h("span", { class: "el", text: t(MARK_FILTER.find(([m]) => m === B.mark)[1]) }), icon("down", 14)) : null;
+    B.mark ? markGlyph(B.mark) : null, h("span", { class: "el", text: markWord(B.mark) }), icon("down", 14)) : null;
   const whoChip = B.who && B.view === "board" ? h("button", { type: "button", class: "chip on", title: t("clear_who"), onclick: () => { B.who = ""; noteView(true); paint(); } }, "@" + B.who, icon("close", 14)) : null;
   const add = typeof B.ctx.add === "function" && mine() ? h("button", { type: "button", class: "btn primary p99-board-new", onclick: (e) => addCard(e.currentTarget) }, icon("plus", 18), h("span", { text: t("new_card") })) : null;
   B.top.replaceChildren(...[
@@ -1148,7 +1154,7 @@ function paintTabs() {
   if (!narrow()) return put(B.tabs, );
   const nw = waitingCards().length;
   put(B.tabs, ...[["board", t("board")], ["waiting", t("waiting")], ["search", t("search")], ["me", t("me")]].map(([id, n]) =>
-    h("button", { type: "button", "data-go": id, "aria-current": String(B.view === id), onclick: () => go(id) }, icon(id, 24), h("span", { text: n }), id === "waiting" && nw ? h("span", { class: "badge", text: String(nw) }) : null)));
+    h("button", { type: "button", "data-go": id, "aria-current": String(B.view === id), onclick: () => go(id) }, icon(id, 24), h("span", { text: n }), id === "waiting" && nw ? h("span", { class: "badge", text: shortNum(nw) }) : null)));
 }
 
 function boardView() {
@@ -1159,7 +1165,7 @@ function boardView() {
     B.lane = (list[first >= 0 ? first : 0] || {}).word || "";
   }
   const tabs = h("nav", { class: "lanetabs p99-lanes", "aria-label": t("lanes") }, list.map((l, i) =>
-    h("button", { type: "button", class: "chip", "data-lane": l.word, "data-word": l.word, "aria-pressed": String(narrow() ? B.lane === l.word : false), onclick: () => laneTab(l.word) }, l.label, h("small", { class: "p99-count", text: String(n[i].length) }))));
+    h("button", { type: "button", class: "chip", "data-lane": l.word, "data-word": l.word, "aria-pressed": String(narrow() ? B.lane === l.word : false), onclick: () => laneTab(l.word) }, l.label, h("small", { class: "p99-count", "aria-label": String(closes(l) ? doneCount(n[i]) : n[i].length), text: shortNum(closes(l) ? doneCount(n[i]) : n[i].length) }))));
   const away = (B.data.away || []).map((a) => {
     const at = a.read || B.seen[a.space];
     if (a.paused) return h("p", { class: "away", role: "status", text: a.name + ": " + a.why });
@@ -1185,41 +1191,34 @@ function laneTab(word) {
 
 function column(l, i, list) {
   const f = B.marks[l.word] || "all";
-  const head = h("h2", { class: "p99-col-head" }, h("button", { type: "button", class: "lname el", title: l.label, onclick: () => { if (narrow()) return; B.solo = B.solo === l.word ? "" : l.word; paint(); } }, l.label), h("span", { class: "pill p99-count", text: String(list.length) }),
+  const n = closes(l) ? doneCount(list) : list.length;
+  const head = h("h2", { class: "p99-col-head" }, h("button", { type: "button", class: "lname el", title: l.label, onclick: () => { if (narrow()) return; B.solo = B.solo === l.word ? "" : l.word; paint(); } }, l.label), h("span", { class: "pill p99-count", title: String(n), "aria-label": String(n), text: shortNum(n) }),
     markable(l) ? h("span", { class: "marks", role: "group", "aria-label": l.label }, MARKS.map((m) => h("button", { type: "button", "data-f": m, "aria-pressed": String(f === m), title: t("mark_tip_" + m), onclick: () => { B.marks[l.word] = m; paint(); } }, t("mark_" + m)))) : null);
   const cards = h("div", { class: "p99-cards cards", "data-word": l.word }, list.map(tile));
   if (!list.length) cards.append(h("p", { class: "empty", text: closes(l) ? emptyDone() : t("no_cards") }));
   const extra = [];
   if (closes(l)) {
-    extra.push(h("div", { class: "spans" }, dropdown(h("select", { "aria-label": l.label, onchange: (e) => { B.span = e.target.value; if (B.span === "range" && !B.range) B.range = [dayOf(clock()) - 30, dayOf(clock())]; paint(); } }, SPANS.map((k) => h("option", { value: k, text: t("span_" + k + (narrow() ? "_short" : "")), selected: B.span === k })))),
-      B.span === "range" ? rangeBox() : null));
-    const d = B.data.done;
-    if (d && typeof d.count === "number" && d.count > (B.data.cards.filter((c) => closes(lanes()[laneAt(c)])).length)) {
+    extra.push(h("div", { class: "spans" }, dropdown(h("select", { "aria-label": l.label, onchange: (e) => { B.span = e.target.value; paint(); } }, SPANS.map((k) => h("option", { value: k, text: t("span_" + k + (narrow() ? "_short" : "")), selected: B.span === k }))))));
+    if (doneCount(list) > list.length) {
       cards.append(h("button", { type: "button", class: "btn ghost more", text: t("show_more"), onclick: () => { B.need += DONE_PAGE; load(); } }));
     }
   }
   return h("section", { class: "lane p99-col" + (narrow() && B.lane === l.word ? " cur" : ""), "data-word": l.word, "data-label": l.label, "data-closes": closes(l) ? "" : null, "aria-label": l.label }, head, extra, cards);
 }
 
-function emptyDone() {
-  if (B.span === "range" && B.range) {
-    const f = (d) => new Date(d * 864e5).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-    return t("empty_range", { period: f(B.range[0]) + " – " + f(B.range[1]) });
-  }
-  if (B.span === "all") return t("no_cards");
-  return t("empty_period", { period: t("span_" + B.span).toLowerCase() });
+function doneCount(list) {
+  const d = B.data && B.data.done;
+  if (B.span !== "year" || !d || !Array.isArray(d.groups) || B.kind || B.who || B.q) return list.length;
+  const year = new Date(clock()).getUTCFullYear();
+  const f = B.marks[(lanes().find(closes) || {}).word] || "all";
+  const keeps = (m) => f === "all" || (f === "none" ? m !== "check" && m !== "cross" : m === f);
+  const counted = d.groups.filter((g) => g.year === year && keeps(g.mark)).reduce((a, g) => a + (g.n || 0), 0);
+  const brought = (B.data.cards || []).filter((c) => closes(lanes()[laneAt(c)]) && filtered(c) && keeps(c.mark) && new Date(doneAt(c)).getUTCFullYear() === year).length;
+  return Math.max(list.length, counted + list.length - brought);
 }
 
-function rangeBox() {
-  const iso = (day) => new Date(day * 864e5).toISOString().slice(0, 10);
-  const back = (v) => Date.parse(v + "T00:00:00Z") / 864e5;
-  const [a, b] = B.range || [dayOf(clock()) - 30, dayOf(clock())];
-  const from = h("input", { type: "date", value: iso(a), "aria-label": t("from") });
-  const to = h("input", { type: "date", value: iso(b), "aria-label": t("to") });
-  const set = () => { if (from.value && to.value) { B.range = [back(from.value), back(to.value)].sort((x, y) => x - y); paint(); } };
-  from.addEventListener("change", set);
-  to.addEventListener("change", set);
-  return h("span", { class: "range" }, from, to);
+function emptyDone() {
+  return t("empty_period", { period: t("span_" + B.span).toLowerCase() });
 }
 
 const WORKING_MS = 30 * 60 * 1000;
@@ -1362,7 +1361,7 @@ function mePage() {
     N ? section(t("notices"), h("div", { class: "list" }, h("div", { class: "srow" }, h("span", { text: t("notices") }),
       perm === "granted" ? h("span", { class: "faint", text: t("notices_are_on") }) : perm === "denied" ? h("span", { class: "faint", text: t("notices_blocked") }) : h("button", { type: "button", class: "btn", text: t("notices_on"), onclick: () => Promise.resolve(N.requestPermission()).then(() => paint(), () => {}) })))) : null,
     byName.size ? section(t("people_in", { name: cur ? cur.name : t("all_spaces") }), h("div", { class: "list" }, [...byName.values()].sort((a, b) => a.username.localeCompare(b.username)).map((p) =>
-      h("button", { type: "button", class: "srow link", "data-user": p.username, onclick: () => { B.who = p.username.toLowerCase(); B.kind = ""; go("board"); } }, h("span", { class: "who-name" }, who(p, 32), p.name ? h("span", { class: "faint el", text: p.name }) : null), h("span", { class: "faint", text: counts.get(p.username) ? t("open_n", { n: counts.get(p.username) }) : p.role ? t("role_" + p.role) : "" }))))) : null,
+      h("button", { type: "button", class: "srow link", "data-user": p.username, onclick: () => { B.who = p.username.toLowerCase(); B.kind = ""; go("board"); } }, h("span", { class: "who-name" }, who(p, 32), p.name ? h("span", { class: "faint el", text: p.name }) : null), h("span", { class: "faint", text: counts.get(p.username) ? t("open_n", { n: shortNum(counts.get(p.username)) }) : p.role ? t("role_" + p.role) : "" }))))) : null,
     w ? spacesSection(w, section) : null,
     h("div", { class: "section actions" },
       h("button", { type: "button", class: "btn", text: t("keys"), onclick: keysSheet }),
@@ -1390,6 +1389,8 @@ function paintPickbar() {
   if (!n) return put(B.pickbar, );
   put(B.pickbar, h("span", { class: "strong", text: t("selected", { n }) }),
     h("button", { type: "button", class: "btn primary", text: t("move_picked"), onclick: () => lanePicker([...B.picked]) }),
+    mine() ? h("span", { class: "pickmarks", role: "group" }, ["check", "cross", "none"].map((m) => h("button", { type: "button", class: "btn ghost icon pickmark", "data-mark": m, "aria-label": t(m === "none" ? "clear_mark" : m), onclick: () => markPicked(m === "none" ? null : m) }, markGlyph(m)))) : null,
+    mine() ? h("button", { type: "button", class: "btn ghost", text: t("drop"), onclick: () => markPicked("drop") }) : null,
     h("button", { type: "button", class: "btn ghost", text: t("clear_pick"), onclick: () => { B.picked.clear(); paint(); } }));
 }
 
@@ -1531,7 +1532,7 @@ function lift(d, ev) {
   ghost.removeAttribute("data-picked");
   ghost.setAttribute("aria-hidden", "true");
   ghost.style.width = r.width + "px";
-  if (d.many) ghost.append(h("span", { class: "count", text: String(d.many.length) }));
+  if (d.many) ghost.append(h("span", { class: "count", text: shortNum(d.many.length) }));
   d.gw = r.width;
   B.el.append(ghost);
   d.ghost = ghost;
@@ -1758,10 +1759,11 @@ function cardMenu(c, anchor) {
   const l = lanes()[laneAt(c)];
   const entries = [];
   if (mine()) entries.push({ value: "move", label: t("move_lane"), icon: "lanes" });
+  if (mine() && !closes(l)) entries.push({ value: "drop", label: t("drop"), icon: "archive" });
   if (mine() && markable(l)) {
-    if (c.mark !== "check") entries.push({ value: "check", label: t("check"), mark: markGlyph("check") });
-    if (c.mark !== "cross") entries.push({ value: "cross", label: t("cross"), mark: markGlyph("cross") });
-    if (c.mark === "check" || c.mark === "cross") entries.push({ value: "clear", label: t("clear_mark"), mark: markGlyph("none") });
+    if (c.mark !== "check") entries.push({ value: "check", label: "", aria: t("check"), mark: markGlyph("check") });
+    if (c.mark !== "cross") entries.push({ value: "cross", label: "", aria: t("cross"), mark: markGlyph("cross") });
+    if (c.mark === "check" || c.mark === "cross") entries.push({ value: "clear", label: "", aria: t("clear_mark"), mark: markGlyph("none") });
   }
   if (c.mention) entries.push({ value: "dismiss", label: t("dismiss"), icon: "hush" });
   entries.push({ value: c.pinned ? "unpin" : "pin", label: t(c.pinned ? "unpin" : "pin"), icon: c.pinned ? "unpin" : "pin" });
@@ -1770,7 +1772,8 @@ function cardMenu(c, anchor) {
     if (e.value === "move") return lanePicker([idOf(c)], anchor);
     if (e.value === "check") return setMark(c, "check", "");
     if (e.value === "clear") return setMark(c, null, "");
-    if (e.value === "cross") return askWhy(c);
+    if (e.value === "cross") return askWhy([c], false);
+    if (e.value === "drop") return askWhy([c], true);
     if (e.value === "dismiss") return dismiss(c, null);
     if (e.value === "pin" || e.value === "unpin") return pinCard(c, e.value === "pin");
     if (e.value === "copy") {
@@ -1805,17 +1808,52 @@ function newProject(anchor) {
   overlay(t("new_project"), form, input, { anchor: anchor && anchor.isConnected ? anchor : null });
 }
 
-function askWhy(c) {
+function askWhy(list, dropping) {
   const input = h("input", { type: "text", class: "field", name: "why", maxlength: "2000", autocomplete: "off", placeholder: t("cross_why"), "aria-label": t("cross_why") });
-  const form = h("form", { class: "why", novalidate: true }, input, h("div", { class: "row" }, h("button", { type: "button", class: "btn ghost", text: t("cancel"), onclick: () => shutOver() }), h("button", { type: "submit", class: "btn primary", text: t("cross_send") })));
+  const form = h("form", { class: "why", novalidate: true }, input, h("div", { class: "row" }, h("button", { type: "button", class: "btn ghost", text: t("cancel"), onclick: () => shutOver() }), dropping ? h("button", { type: "submit", class: "btn primary", text: t("drop_send") }) : h("button", { type: "submit", class: "btn primary" }, markDot("cross"), h("span", { text: t("cross_send") }))));
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const said = input.value.trim();
     if (!said) { input.setAttribute("aria-invalid", "true"); input.focus(); return; }
     shutOver();
-    setMark(c, "cross", said);
+    if (list.length > 1) { B.picked.clear(); paint(); }
+    list.forEach((c) => (dropping ? dropCard(c, said) : setMark(c, "cross", said)));
   });
-  overlay(t("cross_why") + " · " + c.key, form, input);
+  const what = list.length === 1 ? list[0].key : t("selected", { n: list.length });
+  if (dropping) form.prepend(h("p", { class: "faint small", text: t("drop_says") }));
+  overlay(dropping ? t("drop_title", { what }) : t("cross_why") + " · " + what, form, input, { mark: "cross" });
+}
+
+function dropCard(c, why) {
+  const mark = "cross";
+  const to = lanes().find(closes);
+  if (!to) return;
+  const id = idOf(c);
+  const was = { status: c.status, label: c.label, order: c.order, done_at: c.done_at, mark: c.mark };
+  c.status = to.word;
+  c.label = to.label;
+  c.order = "\u0001";
+  c.done_at = new Date(clock()).toISOString();
+  c.mark = mark;
+  B.data.cards.sort(laneOrder);
+  paint();
+  const body = { status: to.word, mark, client_uid: crypto.randomUUID() };
+  if (why) body.note = why;
+  return B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/status", JSON.stringify(body)).then(() => soon(), (err) => {
+    Object.assign(c, was);
+    B.data.cards.sort(laneOrder);
+    paint();
+    if (err && err.status === 401) return close();
+    note(err && err.message ? err.message : t("mark_failed", { key: c.key }), true);
+  });
+}
+
+function markPicked(mark) {
+  const list = [...B.picked].map(find).filter(Boolean);
+  if (mark === "cross" || mark === "drop") return askWhy(list, mark === "drop");
+  B.picked.clear();
+  paint();
+  list.forEach((c) => setMark(c, mark, ""));
 }
 
 function setMark(c, mark, why) {
@@ -2054,7 +2092,7 @@ function overlay(title, body, focus, o = {}) {
   shutOver();
   const at = o.anchor && o.anchor.isConnected && !narrow() ? o.anchor.getBoundingClientRect() : null;
   const box = h("div", { class: "dialog p99-pickbox" + (at ? " drop" : o.centre ? " centre" : ""), role: "dialog", "aria-modal": "true", "aria-label": title, tabindex: "-1" },
-    h("div", { class: "dh" }, h("h3", { class: "el", text: title }), h("button", { type: "button", class: "btn ghost icon", "aria-label": WORDS.cancel, onclick: () => shutOver() }, icon("close"))), body);
+    h("div", { class: "dh" }, h("h3", { class: "el" }, o.mark ? markDot(o.mark) : null, h("span", { text: title })), h("button", { type: "button", class: "btn ghost icon", "aria-label": WORDS.cancel, onclick: () => shutOver() }, icon("close"))), body);
   const back = h("div", { class: "over" + (at ? " drop" : ""), onclick: (e) => { if (e.target === back) shutOver(); } }, box);
   const keys = (e) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shutOver(); return; }
@@ -2103,10 +2141,10 @@ export function picker(o) {
     if (entry.forgot && !togLi.isConnected) list.append(togLi);
     if (entry.forgot) nForgot++;
     const moves = !!(o.move && entry.movable);
-    const counts = entry.counts ? h("span", { class: "counts" }, h("b", { class: "w", title: entry.counts[0] + " " + t("waiting"), text: String(entry.counts[0]) }), h("b", { class: "o", title: entry.counts[1] + " " + SAID.open, text: String(entry.counts[1]) })) : null;
+    const counts = entry.counts ? h("span", { class: "counts" }, h("b", { class: "w", title: entry.counts[0] + " " + t("waiting"), text: shortNum(entry.counts[0]) }), h("b", { class: "o", title: entry.counts[1] + " " + SAID.open, text: shortNum(entry.counts[1]) })) : null;
     const dot = entry.mark ? entry.mark : entry.icon ? icon(entry.icon, 18) : entry.tint ? h("span", { class: "dot", style: { "--pi": entry.tint } }) : entry.spot !== undefined ? (entry.spot ? spaceBadge(entry.spot, entry.label, 24) : fanOf("", 24, 5)) : null;
-    const b = h("button", { type: "button", class: "prow", role: "option", "aria-selected": String(!!entry.current), "data-value": entry.value, "data-forgot": entry.forgot ? "" : null },
-      dot, h("span", { class: "grow" }, h("span", { class: "el lab", text: entry.label }), entry.why || entry.note ? h("span", { class: "small faint el", title: entry.why || null, text: entry.note || "" }) : null),
+    const b = h("button", { type: "button", class: "prow", role: "option", "aria-selected": String(!!entry.current), "aria-label": entry.aria || null, "data-value": entry.value, "data-forgot": entry.forgot ? "" : null },
+      dot, h("span", { class: "grow" }, h("span", { class: "el lab", text: entry.label || "" }), entry.why || entry.note ? h("span", { class: "small faint el", title: entry.why || null, text: entry.note || "" }) : null),
       entry.quiet ? h("span", { class: "pill", text: entry.quiet }) : null,
       counts,
       entry.key ? h("kbd", { text: entry.key }) : null,
@@ -2932,7 +2970,11 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .tabs button[aria-current=true]{color:var(--d-accent);font-weight:600}
 .tabs .badge{position:absolute;top:5px;left:calc(50% + 4px);min-width:20px;height:20px;padding:0 4px;border-radius:9px;background:var(--d-accent);color:var(--d-on-accent);font-size:11px;font-weight:700;display:grid;place-items:center;border:2px solid var(--d-panel)}
 .fab{display:none;position:absolute;right:16px;bottom:calc(58px + var(--sb) + 16px);width:48px;height:48px;border-radius:50%;border:0;background:var(--d-accent);color:var(--d-on-accent);place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:3}
-.pickbar{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;border-radius:12px;background:var(--d-panel);border:1px solid var(--d-hair);box-shadow:0 8px 28px rgba(0,0,0,.2)}
+.pickbar{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;border-radius:12px;background:var(--d-panel);border:1px solid var(--d-hair);box-shadow:0 8px 28px rgba(0,0,0,.2);color:var(--d-ink);max-width:calc(100% - 24px);box-sizing:border-box;white-space:nowrap}
+.pickmarks{display:flex;gap:2px}
+.pickbar .pickmark{width:var(--tap);height:var(--tap);min-width:var(--tap);min-height:var(--tap)}
+.pickbar .pickmark .mark{width:22px;height:22px;font-size:13px}
+@media (pointer:coarse){.pickbar .pickmark{width:44px;height:44px;min-width:44px;min-height:44px}}
 .notes{position:absolute;left:50%;bottom:calc(24px + var(--sb));transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:min(560px,calc(100% - 32px))}
 .toast{pointer-events:auto;margin:0;padding:10px 14px;border-radius:10px;background:var(--d-toast);color:var(--d-on-toast);box-shadow:0 8px 28px rgba(0,0,0,.25);font-size:13px;line-height:1.35;display:flex;align-items:center;gap:10px;animation:toast-in .18s ${EASE};transition:opacity .2s ${EASE},transform .2s ${EASE}}
 .toast.out{opacity:0;transform:translateY(6px)}

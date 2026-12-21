@@ -62,14 +62,23 @@ Item {
 
         Rectangle { visible: sheet.atBottom; width: 36; height: 5; radius: 2.5; color: Theme.lifted; anchors.horizontalCenter: parent.horizontalCenter; y: 8 }
 
-        Words {
+        Mark {
+            id: titleMark
+            objectName: "sheet-title-mark"
+            value: sheet.kind === "cross" || sheet.kind === "drop" ? "cross" : ""
+            size: 22
             x: Theme.gapLarge
+            y: sheet.dropped ? 12 : 21
+        }
+
+        Words {
+            x: titleMark.visible ? Theme.gapLarge + titleMark.width + Theme.gap : Theme.gapLarge
             y: sheet.dropped ? 14 : 22
-            width: parent.width - x * 2
+            width: parent.width - x - Theme.gapLarge
             elide: Text.ElideRight
             caps: sheet.dropped
             tone: sheet.dropped ? "faint" : "ink"
-            text: ({ assign: "Assign " + sheet.what, due: "Due day for " + sheet.what, cross: "Why the cross", react: "React", move: "Move " + sheet.what + " to", filters: "Show", manage: "Card actions · " + sheet.what, duplicate: sheet.what + " repeats", link: "Link " + sheet.what, delete: "Delete " + sheet.what, period: "Done cards", range: "Done between", project: "New project in " + (Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : "this space") })[sheet.kind] || ""
+            text: ({ assign: "Assign " + sheet.what, due: "Due day for " + sheet.what, cross: "Why?", drop: "Drop " + sheet.what + "?", react: "React", move: "Move " + sheet.what + " to", filters: "Show", manage: "Card actions · " + sheet.what, duplicate: sheet.what + " repeats", link: "Link " + sheet.what, delete: "Delete " + sheet.what, period: "Done cards", project: "New project in " + (Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : "this space") })[sheet.kind] || ""
             strong: true
             size: sheet.dropped ? Theme.small - 1 : Theme.medium
         }
@@ -88,7 +97,7 @@ Item {
             Loader {
                 id: body
                 width: parent.width
-                sourceComponent: ({ assign: assignView, due: dueView, cross: crossView, react: reactView, move: moveView, filters: filterView, manage: manageView, duplicate: duplicateView, link: linkView, delete: deleteView, period: periodView, range: rangeView, project: projectView })[sheet.kind] || null
+                sourceComponent: ({ assign: assignView, due: dueView, cross: crossView, drop: dropView, react: reactView, move: moveView, filters: filterView, manage: manageView, duplicate: duplicateView, link: linkView, delete: deleteView, period: periodView, project: projectView })[sheet.kind] || null
             }
         }
     }
@@ -308,7 +317,31 @@ Item {
             Row {
                 x: Theme.gapLarge
                 spacing: Theme.gap
-                Btn { look: "primary"; text: "Cross it"; enabled: why.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { sheet.each(k => Backend.setMarkOn(k, "cross", why.text.trim())); sheet.close() } Tag { name: "cross:save" } }
+                Btn { look: "primary"; mark: "cross"; text: "Save"; enabled: why.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { sheet.each(k => Backend.setMarkOn(k, "cross", why.text.trim())); sheet.close() } Tag { name: "cross:save" } }
+                Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
+            }
+        }
+    }
+
+    Component {
+        id: dropView
+        Column {
+            width: parent ? parent.width : 0
+            spacing: Theme.gapMedium
+            Words { x: Theme.gapLarge; width: parent.width - Theme.gapLarge * 2; wrapMode: Text.Wrap; tone: "soft"; text: (sheet.targets.length > 1 ? "They move" : "It moves") + " to Done with the red mark and this reason." }
+            Area {
+                id: reason
+                x: Theme.gapLarge
+                width: parent.width - Theme.gapLarge * 2
+                height: 110
+                placeholderText: "Why it is dropped, so the next person knows"
+                Component.onCompleted: if (!Theme.touch) forceActiveFocus()
+                Tag { name: "drop:why" }
+            }
+            Row {
+                x: Theme.gapLarge
+                spacing: Theme.gap
+                Btn { look: "primary"; text: "Drop"; enabled: reason.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { sheet.each(k => Backend.drop(k, reason.text.trim())); sheet.close() } Tag { name: "drop:save" } }
                 Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }
@@ -387,8 +420,8 @@ Item {
                 width: parent.width - Theme.gapLarge * 2
                 spacing: 6
                 Repeater {
-                    model: [{ id: "", name: "Any" }, { id: "check", name: "Checked" }, { id: "cross", name: "Crossed" }, { id: "none", name: "No mark" }]
-                    Chip { required property var modelData; text: modelData.name; mark: modelData.id; selected: Backend.mark === modelData.id; onClicked: Backend.setMark(modelData.id); Tag { name: "filter:mark:" + modelData.id } }
+                    model: [{ id: "", name: "Any" }, { id: "check", name: "", aria: "Worked" }, { id: "cross", name: "", aria: "Did not work" }, { id: "none", name: "No mark" }]
+                    Chip { required property var modelData; text: modelData.name; aria: modelData.aria || modelData.name; mark: modelData.id; selected: Backend.mark === modelData.id; onClicked: Backend.setMark(modelData.id); Tag { name: "filter:mark:" + modelData.id } }
                 }
             }
             Words { x: Theme.gapLarge; text: "Assignee"; tone: "faint"; size: Theme.small + 1 }
@@ -439,6 +472,7 @@ Item {
             width: parent ? parent.width : 0
             Choice { glyph: "pencil"; text: "Edit title, details, kind or project"; tag: "manage:edit"; onChosen: { Nav.editing = true; sheet.close() } }
             Choice { visible: Nav.pick("detail:link") === null && Nav.pick("detail:head") !== null; glyph: "link"; text: "Copy link"; tag: "manage:copylink"; onChosen: { Nav.pick("detail:head").parent.copyLink(); sheet.close() } }
+            Choice { visible: Backend.card !== null && Backend.card.lane !== "done"; glyph: "archive"; text: "Drop…"; tag: "manage:drop"; onChosen: Nav.sheet = "drop" }
             Choice { glyph: "copy"; text: "Mark as a duplicate…"; tag: "manage:duplicate"; onChosen: Nav.sheet = "duplicate" }
             Choice { glyph: "plus"; text: "Add a link to a commit or page…"; tag: "manage:link"; onChosen: Nav.sheet = "link" }
             Choice { glyph: "trash"; text: "Delete card…"; tone: "bad"; tag: "manage:delete"; onChosen: Nav.sheet = "delete" }
@@ -519,25 +553,8 @@ Item {
         Column {
             width: parent ? parent.width : 0
             Repeater {
-                model: [{ id: "", name: "Recent done cards" }, { id: "week", name: "This week" }, { id: "month", name: "This month" }, { id: "year", name: "This year" }, { id: "35d", name: "Last 35 days" }]
-                Choice { required property var modelData; text: modelData.name + (Backend.donePeriod === modelData.id ? "  ✓" : ""); tag: "period:" + modelData.id; onChosen: { Backend.setDonePeriod(modelData.id); sheet.close() } }
-            }
-            Choice { text: "Pick a date range…"; tag: "period:range"; onChosen: Nav.sheet = "range" }
-        }
-    }
-
-    Component {
-        id: rangeView
-        Column {
-            width: parent ? parent.width : 0
-            spacing: Theme.gapMedium
-            Field { id: from; x: Theme.gapLarge; width: parent.width - Theme.gapLarge * 2; placeholderText: "From, such as 2026-11-01"; text: Backend.doneFrom; Tag { name: "range:from" } }
-            Field { id: to; x: Theme.gapLarge; width: parent.width - Theme.gapLarge * 2; placeholderText: "To, such as 2026-11-30"; text: Backend.doneTo; Tag { name: "range:to" } }
-            Row {
-                x: Theme.gapLarge
-                spacing: Theme.gap
-                Btn { look: "primary"; text: "Show done cards"; enabled: Backend.parseDay(from.text.trim()) !== null && Backend.parseDay(to.text.trim()) !== null && from.text.trim() <= to.text.trim(); opacity: enabled ? 1 : 0.5; onClicked: { Backend.setDoneRange(from.text.trim(), to.text.trim()); sheet.close() } Tag { name: "range:save" } }
-                Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
+                model: [{ id: "week", name: "This week" }, { id: "month", name: "This month" }, { id: "year", name: "This year" }]
+                Choice { required property var modelData; text: modelData.name; ticked: Backend.donePeriod === modelData.id; tag: "period:" + modelData.id; onChosen: { Backend.setDonePeriod(modelData.id); sheet.close() } }
             }
         }
     }

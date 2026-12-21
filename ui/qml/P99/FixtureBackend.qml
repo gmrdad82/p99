@@ -384,7 +384,7 @@ QtObject {
                 for (const lv of b.lanes) {
                     const cards = lv.lane === "done" && view ? view.cards : lv.cards
                     const into = lanes[Fx.LANES.indexOf(lv.lane)]
-                    into.total = (into.total || 0) + (lv.lane === "done" && view ? view.cards.length : lv.total)
+                    into.total = (into.total || 0) + (lv.lane === "done" && view ? view.period.count : lv.total)
                     lanes[Fx.LANES.indexOf(lv.lane)].cards = lanes[Fx.LANES.indexOf(lv.lane)].cards.concat(cards.map(c => Object.assign({}, c, { space: s.slug })))
                 }
                 read.push(s.slug)
@@ -394,14 +394,15 @@ QtObject {
             return { lanes: lanes, spaces: read, missed: [], done: done }
         }
         case "done": {
-            const span = { "this-week": 7, "this-month": 31, "this-year": 366, "last-35-days": 35 }[a.period]
             const now = Date.parse(Fx.NOW)
+            const today = Math.floor(now / 86400000)
+            const day = new Date(now)
+            const from = a.period === "this-year" ? Date.UTC(day.getUTCFullYear(), 0, 1) / 86400000 : a.period === "this-month" ? Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1) / 86400000 : today - ((today + 3) % 7)
             const cards = state.cards.filter(c => c.space === a.space && c.lane === "done"
                 && (!a.projects || !a.projects.length || a.projects.indexOf(c.project) >= 0)
                 && (!a.assignee || c.assignee === a.assignee)
-                && (!span || now - Date.parse(c.created) <= span * 86400000)
-                && (a.period !== "range" || (c.created.slice(0, 10) >= a.from && c.created.slice(0, 10) <= a.to)))
-            const periods = ["this-week", "this-month", "this-year", "last-35-days"].map(id => ({ id: id, label: id.replace(/-/g, " "), from: "", to: "", count: 0 }))
+                && Math.floor(Date.parse(c.doneAt || c.created) / 86400000) >= from)
+            const periods = ["this-week", "this-month", "this-year"].map(id => ({ id: id, label: id.replace(/-/g, " "), from: "", to: "", count: 0 }))
             return { space: a.space, label: "Done", total: cards.length, period: { id: a.period, label: a.period.replace(/-/g, " "), from: a.from || "", to: a.to || "", count: cards.length }, periods: periods, cards: cards.map(summary) }
         }
         case "cardMore": {
@@ -544,6 +545,12 @@ QtObject {
             const target = a.to.before ? state.cards.find(x => x.space === c.space && x.key === a.to.before) : null
             const above = a.to.after ? state.cards.find(x => x.space === c.space && x.key === a.to.after) : null
             c.lane = a.to.lane
+            if (a.to.lane === "done")
+                c.doneAt = stamp()
+            if (a.to.mark) {
+                c.mark = a.to.mark
+                c.markNote = a.to.note || ""
+            }
             if (target)
                 c.rank = target.rank - 0.5
             else if (above)

@@ -1,7 +1,7 @@
 export const SAID = {
   "says": {
     "no such card": "This card is gone. It may have been deleted or merged.",
-    "a check or a cross goes only on a card in Validating or Done": "Move this card to Validating or Done first. A check or a cross says how it ended.",
+    "a check or a cross goes only on a card in Validating or Done": "Move this card to Validating or Done first. ✓ or ✗ says how it ended.",
     "no card {key}": "{key} is not on this board. It may have been deleted or merged.",
     "no such card {key}": "{key} is not on this board. It may have been deleted or merged.",
     "{space} has no card {key}": "{key} is not in {space}. It may have been deleted or merged.",
@@ -49,8 +49,8 @@ export const SAID = {
     "a card holds at most {n} files": "A card holds at most {n} files. Remove one before adding another.",
     "an avatar is a PNG, JPEG or WebP image": "A picture must be a PNG, JPEG or WebP image.",
     "an avatar is at most 256 KB; the page makes it 256×256": "A picture can be at most 256 KB. Pick a smaller one.",
-    "a cross comes with a comment saying why; a check needs none": "A cross needs a comment saying why. Write one and try again.",
-    "this card has a cross: moving it on needs a comment saying why": "This card has a cross. Add a comment saying why before you move it on.",
+    "a cross comes with a comment saying why; a check needs none": "A ✗ needs a comment saying why. Write one and try again.",
+    "this card has a cross: moving it on needs a comment saying why": "This card has ✗. Add a comment saying why before you move it on.",
     "what this code reaches changed; reconnect": "What you can see in this space changed. Sign in again.",
     "only an Owner may do this": "Only an Owner can do this.",
     "a Viewer sees cards and comments on them; only an Editor or an Owner changes a card": "You can read cards and comment on them. Only an Editor or an Owner can change a card.",

@@ -690,7 +690,7 @@ test("the mark filter sits beside the kind filter: Any mark, Checked, Crossed an
         const g = x.firstElementChild, gb = g.getBoundingClientRect(), lb = x.querySelector(".lab").getBoundingClientRect(), xb = x.getBoundingClientRect(), tick = x.querySelector(".tick");
         return { value: x.dataset.value, label: x.querySelector(".lab").textContent, glyph: g.className, shown: getComputedStyle(g).visibility, size: [gb.width, gb.height], labelX: Math.round(lb.left), mid: Math.round(gb.top + gb.height / 2 - (xb.top + xb.height / 2)), height: xb.height, tick: !!tick, clear: !tick || lb.right <= tick.getBoundingClientRect().left };
       }));
-      assert.deepEqual(rows.map((x) => [x.value, x.label, x.glyph]), [["", "Any mark", "mark spacer-m"], ["check", "Checked", "mark check"], ["cross", "Crossed", "mark cross"], ["none", "No mark", "mark none"]]);
+      assert.deepEqual(rows.map((x) => [x.value, x.label, x.glyph]), [["", "Any mark", "mark spacer-m"], ["check", "", "mark check"], ["cross", "", "mark cross"], ["none", "No mark", "mark none"]]);
       assert.equal(rows[0].shown, "hidden", "Any mark has no glyph");
       assert.ok(rows.every((x) => x.size[0] === 20 && x.size[1] === 20 && x.mid === 0), "each glyph is the card's 20 px mark, centred on its row: " + JSON.stringify(rows));
       assert.equal(new Set(rows.map((x) => x.labelX)).size, 1, "every label starts at one x, Any mark included");
@@ -739,11 +739,11 @@ test("the kind filter and a card's actions open as the one drop-down under their
     await page.waitForTimeout(250);
     const acts = await inBoard(page, (r) => {
       const d = r.querySelector(".over.drop .dialog.drop");
-      return [...d.querySelectorAll(".prow")].map((x) => [x.dataset.value, x.querySelector(".lab").textContent.trim(), !!x.querySelector("svg.i"), x.firstElementChild.matches(".mark") ? x.firstElementChild.className : ""]);
+      return [...d.querySelectorAll(".prow")].map((x) => [x.dataset.value, (x.querySelector(".lab") || { textContent: "" }).textContent.trim(), !!x.querySelector("svg.i"), x.firstElementChild.matches(".mark") ? x.firstElementChild.className : ""]);
     });
-    assert.deepEqual(acts.map((a) => a[0]), ["move", "check", "cross", "pin", "copy"]);
+    assert.deepEqual(acts.map((a) => a[0]), ["move", "drop", "check", "cross", "pin", "copy"]);
     assert.ok(acts.every((a) => !/^[✓✕○]/.test(a[1])), "plain labels: " + JSON.stringify(acts));
-    assert.deepEqual(acts.map((a) => a[3] || (a[2] ? "icon" : "")), ["icon", "mark check", "mark cross", "icon", "icon"], "check and cross lead with the card's own mark, the rest with their icon");
+    assert.deepEqual(acts.map((a) => a[3] || (a[2] ? "icon" : "")), ["icon", "icon", "mark check", "mark cross", "icon", "icon"], "check and cross lead with the card's own mark, the rest with their icon");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
     assert.equal(await inBoard(page, (r) => !!r.querySelector(".over")), false);

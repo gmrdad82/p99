@@ -21,13 +21,16 @@ Rectangle {
         width: parent.width - Theme.gapMedium * 2
         height: 44
         Row {
+            id: title
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
             Words { text: Backend.laneLabels[col.lane]; strong: true; anchors.verticalCenter: parent.verticalCenter }
-            Pill { text: Math.max(col.cards.count, Backend.laneTotals[col.lane] || 0); anchors.verticalCenter: parent.verticalCenter }
+            Pill { objectName: "lane-count"; readonly property int n: Math.max(col.cards.count, Backend.laneTotals[col.lane] || 0); text: Theme.short(n); Accessible.name: n; anchors.verticalCenter: parent.verticalCenter }
         }
         DonePeriod {
+            objectName: "lane-period"
             visible: col.lane === 5
+            width: Math.max(0, Math.min(implicitWidth, head.width - title.width - Theme.gap))
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
         }
@@ -51,7 +54,6 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         model: col.cards
         Tag { name: "lanelist:" + col.variant + ":" + col.lane }
-        footer: MoreDone { lane: col.lane; width: list.width }
         delegate: CardTile {
             required property var model
             width: ListView.view.width

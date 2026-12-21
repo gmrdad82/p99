@@ -212,7 +212,7 @@ impl Pending {
             Pending::Mark {
                 mark: Some(mark), ..
             } => {
-                format!("mark {} {mark}", crate::card::mark_sign(Some(mark)))
+                format!("mark {}", crate::card::mark_sign(Some(mark)))
             }
             Pending::Mark { mark: None, .. } => "clear the mark".to_owned(),
             Pending::New { title, project, .. } => {
