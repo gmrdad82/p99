@@ -104,6 +104,7 @@ fn us_projects_004_an_archived_project_is_marked_in_the_listing_and_the_json() {
                 "projects": [
                     {"name": "Shop", "tint": 2, "open": 3, "closed": 1, "active": "2026-12-20T10:00:00Z"},
                     {"name": "Old", "tint": 5, "open": 0, "closed": 4, "active": null, "archived": true},
+                    {"name": "Quiet", "tint": 6, "open": 1, "closed": 0, "active": "2026-12-01T10:00:00Z"},
                 ],
             }));
         }
@@ -112,18 +113,24 @@ fn us_projects_004_an_archived_project_is_marked_in_the_listing_and_the_json() {
     let text = crate::home::config(&stub.base);
     let h = Home::with_config("us-projects-archived", stub, &text);
 
-    let out = h.p99(&["projects"]);
+    let at = [("P99_NOW", "1797379200")];
+    let out = h.p99_env(&["projects"], &at);
     out.ok();
     let lines: Vec<&str> = out.stdout.lines().collect();
     assert!(lines[1].starts_with("Shop") && !lines[1].contains("archived"));
+    assert!(!lines[1].contains("forgotten"));
     assert!(lines[2].starts_with("Old") && lines[2].ends_with("  archived"));
+    assert!(lines[3].starts_with("Quiet") && lines[3].ends_with("  forgotten"));
 
-    let json = h.p99(&["projects", "--json"]);
+    let json = h.p99_env(&["projects", "--json"], &at);
     json.ok();
     let projects = &json.json()["projects"];
     assert_eq!(projects[0]["archived"], false);
     assert_eq!(projects[0]["tint"], 2);
     assert_eq!(projects[0]["active"], "2026-12-20T10:00:00Z");
+    assert_eq!(projects[0]["forgotten"], false);
     assert_eq!(projects[1]["archived"], true);
+    assert_eq!(projects[1]["forgotten"], false);
     assert_eq!(projects[1]["name"], "Old");
+    assert_eq!(projects[2]["forgotten"], true);
 }

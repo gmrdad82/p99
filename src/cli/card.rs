@@ -1136,6 +1136,8 @@ pub fn project_lines(view: &SpaceView) -> Vec<String> {
         );
         lines.push(if project.archived {
             format!("{line}  archived")
+        } else if project.forgotten {
+            format!("{line}  forgotten")
         } else {
             line
         });
@@ -1150,6 +1152,11 @@ fn project_list(config: &Config, global: &Global) -> Result<(), String> {
         let mut view: SpaceView = client.space().map_err(refusal)?;
         if view.space.slug.is_empty() {
             view.space.slug = slug.clone();
+        }
+        let now = crate::client::now();
+        for project in &mut view.projects {
+            project.forgotten =
+                !project.archived && p99::forgotten::forgotten(project.active.as_deref(), now);
         }
         Ok(view)
     })

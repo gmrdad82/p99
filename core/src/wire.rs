@@ -1075,6 +1075,8 @@ pub struct ProjectRow {
     pub active: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
     pub archived: bool,
+    #[serde(default, deserialize_with = "lenient")]
+    pub forgotten: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

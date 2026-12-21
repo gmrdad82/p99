@@ -881,7 +881,17 @@ fn spaces(demo: &Demo, global: &Global) -> Result<(), String> {
                 .filter(|p| !p.archived)
                 .map(|p| p.name)
                 .collect();
-            json!({"slug": s.slug, "name": s.name, "url": format!("https://p99.{}.example.com", s.slug), "default": s.slug == first, "projects": projects, "colour": super::colour_json(s.tint), "sample": true})
+            let actives = demo.core().project_activity(&s.slug).unwrap_or_default();
+            let active = p99::forgotten::latest(
+                actives
+                    .iter()
+                    .filter(|p| !p.archived)
+                    .map(|p| p.active_at.as_deref()),
+            )
+            .map(str::to_owned);
+            let now = demo.sample().clock().now;
+            let forgotten = p99::forgotten::forgotten(active.as_deref(), now);
+            json!({"slug": s.slug, "name": s.name, "url": format!("https://p99.{}.example.com", s.slug), "default": s.slug == first, "projects": projects, "colour": super::colour_json(s.tint), "active": active, "forgotten": forgotten, "sample": true})
         })
         .collect();
     if global.json {

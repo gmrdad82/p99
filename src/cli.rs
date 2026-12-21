@@ -909,6 +909,8 @@ fn spaces(config: &Config, global: &Global) -> Result<(), String> {
             .and_then(|bases| bases.into_iter().next())
     };
     if global.json {
+        let local = p99::local::Local::open();
+        let now = crate::client::now();
         let spaces: Vec<Value> = rows
             .iter()
             .map(|(slug, space)| {
@@ -917,6 +919,14 @@ fn spaces(config: &Config, global: &Global) -> Result<(), String> {
                     .keys()
                     .map(|name| json!({"name": name}))
                     .collect();
+                let active = local.copy(slug).ok().flatten().map(|copy| {
+                    let board: p99::one_board::OneBoard =
+                        serde_json::from_value(copy.board).unwrap_or_default();
+                    p99::forgotten::space_active(&board)
+                });
+                let forgotten = active
+                    .as_ref()
+                    .map(|at| p99::forgotten::forgotten(at.as_deref(), now));
                 json!({
                     "slug": slug,
                     "name": title(slug, space),
@@ -924,6 +934,8 @@ fn spaces(config: &Config, global: &Global) -> Result<(), String> {
                     "default": config.default_account.as_deref() == Some(slug.as_str()),
                     "projects": projects,
                     "colour": colour_json(colours.get(*slug).copied()),
+                    "active": active.flatten(),
+                    "forgotten": forgotten,
                 })
             })
             .collect();
