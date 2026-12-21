@@ -546,6 +546,7 @@ fn invites_delete_takes_an_invite_never_used_as_the_app_does_and_resend_mails_it
     );
     let call = h.stub.call("POST", "/_p99/v1/codes/8/resend");
     assert!(call.signed);
+    assert!(call.body.is_empty(), "the signed resend sends no body");
     let said = h.p99(&["invites", "resend", "8", "--json"]).json();
     assert_eq!(said["mail"], "sent");
 

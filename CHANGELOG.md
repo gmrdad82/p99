@@ -2,6 +2,36 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y` section. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.5
+
+- `p99` does everything the app and the web board do; [docs/cli-parity.md](docs/cli-parity.md) maps each feature to its command and JSON, and a test holds that page to the app's bridge and to `p99`'s own commands.
+- `p99 projects` marks an archived project `archived` and one with no activity in 14 days `forgotten`, as the app's folds do; `--json` adds `tint`, `active`, `archived` and `forgotten`. `p99 spaces --json` adds each space's `active` and `forgotten`.
+- `p99 board --kind` and `--assignee <username|none>` narrow the board as the filter sheet does, and `p99 board --all-spaces` shows every space, with the header's counts as `figures` in `--json`. `--last-35-days` is another name for `--all`.
+- `p99 signin --list` lists the spaces of the shared sign-in again, and `p99 signout` signs this device out of it, as Settings › Account does.
+- `p99 card attach <KEY> <FILE>...` adds files to a card. `p99 edit --kind` changes a card's kind. `p99 mark`, `p99 assign` and `p99 edit --due` or `--kind` take several cards at once and check every key before writing.
+- `p99 merge --off` takes a card out of the card it was folded into, as the web's Not a duplicate.
+- `p99 invites resend <ID>` mails an invite again. `p99 invites delete` deletes an invite nobody has used, revoking it first, and refuses one that has signed in, as the app and the web do. `p99 invites --json` marks an invite that can be resent with `resend`.
+- `p99 profile --no-picture` removes your picture, and `p99 profile --json` adds `space_colours`.
+- `p99 show` and `p99 card show` take `--order newest` or `--order oldest`, as the card's Newest first toggle.
+- `p99 licences` prints P99's licence and the notices of the open-source work it carries, as Settings › About › Licences.
+
+## macOS 1.5
+
+- `p99` does everything the app and the web board do; [docs/cli-parity.md](docs/cli-parity.md) maps each feature to its command and JSON, and a test holds that page to the app's bridge and to `p99`'s own commands.
+- `p99 projects` marks an archived project `archived` and one with no activity in 14 days `forgotten`, as the app's folds do; `--json` adds `tint`, `active`, `archived` and `forgotten`. `p99 spaces --json` adds each space's `active` and `forgotten`.
+- `p99 board --kind` and `--assignee <username|none>` narrow the board as the filter sheet does, and `p99 board --all-spaces` shows every space, with the header's counts as `figures` in `--json`. `--last-35-days` is another name for `--all`.
+- `p99 signin --list` lists the spaces of the shared sign-in again, and `p99 signout` signs this device out of it, as Settings › Account does.
+- `p99 card attach <KEY> <FILE>...` adds files to a card. `p99 edit --kind` changes a card's kind. `p99 mark`, `p99 assign` and `p99 edit --due` or `--kind` take several cards at once and check every key before writing.
+- `p99 merge --off` takes a card out of the card it was folded into, as the web's Not a duplicate.
+- `p99 invites resend <ID>` mails an invite again. `p99 invites delete` deletes an invite nobody has used, revoking it first, and refuses one that has signed in, as the app and the web do. `p99 invites --json` marks an invite that can be resent with `resend`.
+- `p99 profile --no-picture` removes your picture, and `p99 profile --json` adds `space_colours`.
+- `p99 show` and `p99 card show` take `--order newest` or `--order oldest`, as the card's Newest first toggle.
+- `p99 licences` prints P99's licence and the notices of the open-source work it carries, as Settings › About › Licences.
+
+## Web 1.6
+
+- `POST /_p99/v1/codes/{id}/resend` mails an invite again for an Owner's key, as the web board's Resend; an agent key answers 403. `GET /_p99/v1/codes` marks a pending invite with a kept link `"resend": true`.
+
 ## Linux 1.4
 
 - All spaces shows a fan of your space chips instead of the lanes icon, in the order you sorted them, the first in front: up to 3 in the icon strip and the phone header, up to 5 in the side panel's switcher and the space sheet, with +N when there are more. It opens when you choose All spaces, spreads a little on hover and changes as soon as you reorder or recolour a space.

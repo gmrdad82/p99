@@ -20,7 +20,7 @@ P99 is open source under the MIT licence. There is no price, tier or key: every 
 - **A space on your Cloudflare account**: one Worker with a D1 database, an R2 bucket and a Durable Object for live updates. It serves the web board and the signed API, and stays within Cloudflare's free plan ([docs/d1-reads.md](docs/d1-reads.md)). There is no other server of ours in the way.
 - **A board of six lanes**, from New to Done. Cards are a bug, a feature, an improvement, a question, a task or a video, with files, comments, mentions, labels and a due day.
 - **The web board**, served by each space's own Worker (`p99 app` prints its address).
-- **The `p99` command line**: sets up a space, deploys the Worker, invites people and works every card; every command answers `--json`, and an agent can act as you with its work marked.
+- **The `p99` command line**: sets up a space, deploys the Worker, invites people and works every card. It does everything the app and the web board do ([docs/cli-parity.md](docs/cli-parity.md)), every command answers `--json`, and an agent can act as you with its work marked.
 - **The P99 app** in Qt Quick, on the same library as `p99`, with a local copy that works offline and syncs when back.
 
 | Platform | Today |
@@ -78,7 +78,7 @@ Build the command line with Rust 1.97 or newer: `cargo build --release --locked 
 
 ## Docs
 
-[docs/install.md](docs/install.md), [docs/config.md](docs/config.md), [docs/secrets.md](docs/secrets.md), [docs/api.md](docs/api.md), [docs/security.md](docs/security.md), [docs/privacy.md](docs/privacy.md), and one task a page in [docs/guides/](docs/guides/). What changed is in [CHANGELOG.md](CHANGELOG.md).
+[docs/install.md](docs/install.md), [docs/config.md](docs/config.md), [docs/cli-parity.md](docs/cli-parity.md), [docs/secrets.md](docs/secrets.md), [docs/api.md](docs/api.md), [docs/security.md](docs/security.md), [docs/privacy.md](docs/privacy.md), and one task a page in [docs/guides/](docs/guides/). What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Contributing
 
