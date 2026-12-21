@@ -4,19 +4,39 @@
 
 ## Version
 
-The version is `[workspace.package] version` in `Cargo.toml`. `project(p99app VERSION …)` in `ui/CMakeLists.txt` and `version` in `ui/bridge/Cargo.toml` say the same, and so do both `Cargo.lock` files; the package step refuses when they differ. `p99 --version` and the app's `P99_VERSION` come from them.
+Desktop (Linux, macOS), the web board, the Worker and `p99` share one version: `[workspace.package] version` in `Cargo.toml`. `project(p99app VERSION …)` in `ui/CMakeLists.txt` and `version` in `ui/bridge/Cargo.toml` say the same, and so do both `Cargo.lock` files; the Linux and macOS package steps refuse when they differ, and `tests/versions.rs` holds them in step. `p99 --version` and the desktop app's `P99_VERSION` come from them.
+
+The Android and iOS apps each have a version of their own, released on its own, in `ui/package/mobile-versions`:
+
+```text
+android = 1.0
+ios = 1.0
+```
+
+Each is `X.Y` or `X.Y.Z`. `ui/package/mobile-version android|ios` prints the version and its Android versionCode, `X × 1000000 + Y × 1000 + Z` (1.0 is 1000000, 1.0.1 is 1000001, 1.1 is 1001000), so the code rises with every new version and stays above the 1 every 5.0.x APK carried. The CMake build of an Android or iOS app reads it: versionName and versionCode on Android, `CFBundleShortVersionString` on iOS, and `P99_VERSION`, which the app's About row shows. Phones have no update check (`docs/updates.md`), so a 1.0 app never meets the 5.x desktop list.
+
+## Releasing one platform alone
+
+| Platform | Bump | Run | Upload |
+|---|---|---|---|
+| Linux | `[workspace.package] version` (with `ui/CMakeLists.txt`, `ui/bridge/Cargo.toml`, both lockfiles), its `CHANGELOG.md` section, tag `v<version>` | `ui/bin/package linux`, then `ui/package/linux/sign` | `p99-app/<version>/…linux-x86_64.tar.gz`, its signature, then `p99-app/linux-x86_64/latest.json` |
+| macOS | the same workspace version | `ui/package/macos/remote` | the zip and the disk image |
+| Android | `android = ` in `ui/package/mobile-versions`, its `## Android <version>` section | `ui/bin/package android arm64-v8a` (direct download) and `ui/bin/package android-bundle` (Google Play) | `p99-app/<android version>/p99-app-v<android version>-android-arm64-v8a.apk`, then `p99-app/android/latest.json` naming the Android version; the `.aab` to Play Console (`docs/google-play.md`) |
+| iOS and iPadOS | `ios = ` in `ui/package/mobile-versions`, its `## iOS <version>` section | `ui/package/ios/remote --store` | the build goes to App Store Connect under that version |
+
+A mobile release changes no desktop number and needs no tag; commit the bump and build from that commit. Every Google Play upload needs a new versionCode, so every upload is a new Android version.
 
 ## What a package step writes
 
-Everything goes under `tmp/package/<platform>/`: the build folders, `logs/`, `stage/` (the release as it is unpacked) and `out/<version>/`, laid out as the keys of the release bucket that releases.pitomd.com serves (`P99_RELEASES_BUCKET` names another) (`docs/updates.md`):
+Everything goes under `tmp/package/<platform>/`: the build folders, `logs/`, `stage/` (the release as it is unpacked) and `out/<version>/` (the Android version for Android), laid out as the keys of the release bucket that releases.pitomd.com serves (`P99_RELEASES_BUCKET` names another) (`docs/updates.md`):
 
 | Key | What | Written by |
 |---|---|---|
 | `p99-app/<version>/p99-app-v<version>-linux-x86_64.tar.gz` | the Linux release | `ui/bin/package linux` |
 | `p99/install.sh` | the one-line installer for Linux: `curl -fsSL https://releases.pitomd.com/p99/install.sh \| sh` | `ui/bin/package linux` |
 | `…tar.gz.minisig`, `p99-app/linux-x86_64/latest.json` and its `.minisig` | the signatures and the signed list the updater and the installer read | `ui/package/linux/sign` |
-| `p99-app/<version>/p99-app-v<version>-android-<abi>.apk` | the Android app, debug-signed, one per ABI | `ui/bin/package android` |
-| `p99-app-v<version>-<code>-android.aab` and `.apks` (not uploaded to the bucket) | the Android App Bundle for Google Play, signed with the upload key, and the APK set bundletool makes from it | `ui/bin/package android-bundle` |
+| `p99-app/<android version>/p99-app-v<android version>-android-<abi>.apk` | the Android app, debug-signed, one per ABI | `ui/bin/package android` |
+| `p99-app-v<android version>-<code>-android.aab` and `.apks` (not uploaded to the bucket) | the Android App Bundle for Google Play, signed with the upload key, and the APK set bundletool makes from it | `ui/bin/package android-bundle` |
 
 ## Notifications
 
@@ -70,14 +90,14 @@ The icons come from two masters. `assets/marks/icons/p99-1024.png` is the full-b
 
 The app's bundle id is `com.pitomd.p99` on every Apple platform. `ui/package/ios/device`, on the Mac an iPhone or iPad is plugged into, finds the device (it must trust the Mac and have Developer Mode on), registers it through the App Store Connect API (`ui/package/ios/asc.mjs`), makes the development profile `P99 Development` for `com.pitomd.p99` with every registered iPhone and iPad and the Apple Development certificate in the signing keychain, builds the app for the device, signs it with that profile and installs it with `xcrun devicectl`. With one iPhone or iPad reachable it takes that one; with more, `P99_DEVICE` names the one to install on (its name or udid, as `xcrun devicectl list devices` shows them) or is `all`, which registers each, makes the profile once and installs on each in turn; with more and no `P99_DEVICE` it stops and lists them. Once paired, the device takes later installs over Wi-Fi, with Developer Mode on, the device unlocked and on the same network as the Mac. `--dry-run` does the same on a simulator without changing the account. From another machine, with the keychain password and the API key in its environment, `ui/package/ios/remote [--dry-run]` sends the tree and runs it there.
 
-For the App Store, `ui/package/ios/store [--no-upload]` on the Mac, or `ui/package/ios/remote --store [--no-upload]` from another machine with the App Store Connect key of an Admin in `ASC_KEY`, makes the Apple Distribution identity in the signing keychain the first time (its key is made there by `certtool` and never leaves it; the certificate comes from the API), makes or reuses the App Store profile `P99 App Store` and installs it in Xcode's profiles folder, builds the release with `aps-environment` production and the next build number above every upload (`P99_BUILD` overrides it), checks the Info.plist keys (versions, `ITSAppUsesNonExemptEncryption` false, the photo library purpose, the launch screen) and `PrivacyInfo.xcprivacy`, signs, packs the `.ipa`, validates it with `altool` and uploads it. The key file altool reads lives in `~/p99-mobile/private_keys` only while the script runs.
+For the App Store, `ui/package/ios/store [--no-upload]` on the Mac, or `ui/package/ios/remote --store [--no-upload]` from another machine with the App Store Connect key of an Admin in `ASC_KEY`, makes the Apple Distribution identity in the signing keychain the first time (its key is made there by `certtool` and never leaves it; the certificate comes from the API), makes or reuses the App Store profile `P99 App Store` and installs it in Xcode's profiles folder, builds the release as the iOS version in `ui/package/mobile-versions` with `aps-environment` production and the next build number above every upload (`P99_BUILD` overrides it), checks the Info.plist keys (versions, `ITSAppUsesNonExemptEncryption` false, the photo library purpose, the launch screen) and `PrivacyInfo.xcprivacy`, signs, packs the `.ipa`, validates it with `altool` and uploads it. The key file altool reads lives in `~/p99-mobile/private_keys` only while the script runs.
 
 ## Android
 
-`ui/bin/package android [arm64-v8a] [x86_64]` builds the app once per ABI (both when none is named; arm64-v8a is every current phone and tablet, x86_64 the emulator) against the mobile kit in `$P99_MOBILE` (default `~/.local/opt/p99-mobile`: its JDK, Android SDK, newest NDK and Qt 6.13 `android_*` kits). Each is a CMake Release build whose APK is signed with the Android debug key, so it installs with `adb install -r` on any device with USB debugging, and the same APK serves phones and tablets. The APKs land in `tmp/package/android/out/<version>/p99-app-v<version>-android-<abi>.apk`; the build folders are kept, so the next run only rebuilds what changed.
+`ui/bin/package android [arm64-v8a] [x86_64]` builds the app once per ABI (both when none is named; arm64-v8a is every current phone and tablet, x86_64 the emulator) against the mobile kit in `$P99_MOBILE` (default `~/.local/opt/p99-mobile`: its JDK, Android SDK, newest NDK and Qt 6.13 `android_*` kits). Each is a CMake Release build whose APK is signed with the Android debug key, so it installs with `adb install -r` on any device with USB debugging, and the same APK serves phones and tablets. The APKs land in `tmp/package/android/out/<android version>/p99-app-v<android version>-android-<abi>.apk`, and the step fails unless `aapt2` reads the Android version and its versionCode in each; the build folders are kept, so the next run only rebuilds what changed.
 
 The manifest is `ui/android/AndroidManifest.xml`, Qt's template with its own permission list: `INTERNET` alone, for the HTTPS the Rust core makes. It leaves out the storage permission Qt Core would add and the network-state permission Qt Network would add, which only Qt's network-information backend reads and P99 never loads. It also removes androidx.core's receiver permission, which only Android 12 and older use.
 
-Android has no `p99` or sync service: the app is the whole of P99 there. It is not on Google Play yet, so a newer version is a newer APK.
+Android has no `p99` or sync service: the app is the whole of P99 there. It is not on Google Play yet, so a newer version is a newer APK. Android counts from 1.0 after 5.0.5: versionName may go down as long as versionCode rises, and every 5.0.x APK carried versionCode 1.
 
-`ui/bin/package android-bundle [abi...]` builds the Google Play release: one CMake Release build carrying every ABI named (by default arm64-v8a, and armeabi-v7a when the kit has its Qt `android_armv7` kit and the Rust target `armv7-linux-androideabi`), packed by Qt's `androiddeployqt --aab --release`, signed with `jarsigner`, then checked with bundletool. Its versionCode is the commit count of HEAD and its versionName the workspace version. With `P99_UPLOAD_KEYSTORE` and `P99_UPLOAD_STORE_PASSWORD` in its environment it signs with the upload key and refuses a tree with changes; without them it signs with a throwaway key it makes in `tmp/package/android/`, which proves the pipeline and must never be uploaded. `docs/google-play.md` has the key, the checks and the Play Console steps.
+`ui/bin/package android-bundle [abi...]` builds the Google Play release: one CMake Release build carrying every ABI named (by default arm64-v8a, and armeabi-v7a when the kit has its Qt `android_armv7` kit and the Rust target `armv7-linux-androideabi`), packed by Qt's `androiddeployqt --aab --release`, signed with `jarsigner`, then checked with bundletool. Its versionName is the Android version in `ui/package/mobile-versions` and its versionCode that version's code. With `P99_UPLOAD_KEYSTORE` and `P99_UPLOAD_STORE_PASSWORD` in its environment it signs with the upload key and refuses a tree with changes; without them it signs with a throwaway key it makes in `tmp/package/android/`, which proves the pipeline and must never be uploaded. `docs/google-play.md` has the key, the checks and the Play Console steps.

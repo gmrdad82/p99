@@ -35,15 +35,15 @@ set_target_properties(p99app PROPERTIES
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_GUI_IDENTIFIER com.pitomd.p99
     MACOSX_BUNDLE_BUNDLE_NAME P99
-    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
-    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+    MACOSX_BUNDLE_BUNDLE_VERSION ${P99_APP_VERSION}
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${P99_APP_VERSION}
     WIN32_EXECUTABLE TRUE
     QT_ANDROID_PACKAGE_NAME com.pitomd.p99
     QT_ANDROID_APP_NAME P99
     QT_ANDROID_MIN_SDK_VERSION ${P99_ANDROID_MIN_SDK}
     QT_ANDROID_TARGET_SDK_VERSION ${P99_ANDROID_API}
     QT_ANDROID_SDK_BUILD_TOOLS_REVISION ${P99_ANDROID_API}.0.0
-    QT_ANDROID_VERSION_NAME ${PROJECT_VERSION}
+    QT_ANDROID_VERSION_NAME ${P99_APP_VERSION}
     QT_ANDROID_VERSION_CODE ${P99_ANDROID_VERSION_CODE})
 
 set(P99_ICON ${PROJECT_SOURCE_DIR}/../assets/marks/icons/p99-1024.png)
@@ -92,7 +92,7 @@ if(IOS)
         XCODE_ATTRIBUTE_INFOPLIST_KEY_CFBundleDisplayName P99)
     add_custom_command(TARGET p99app POST_BUILD
         COMMAND plutil -replace CADisableMinimumFrameDurationOnPhone -bool YES "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
-        COMMAND plutil -replace CFBundleShortVersionString -string ${PROJECT_VERSION} "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
+        COMMAND plutil -replace CFBundleShortVersionString -string ${P99_APP_VERSION} "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         COMMAND plutil -replace CFBundleVersion -string ${P99_IOS_BUILD} "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         COMMAND plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         COMMAND plutil -replace NSPhotoLibraryUsageDescription -string "P99 opens the pictures you choose, to attach them to a card or to use one as your profile picture." "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
@@ -125,7 +125,7 @@ if(ANDROID)
 endif()
 
 target_link_libraries(p99app PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network)
-target_compile_definitions(p99app PRIVATE P99_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(p99app PRIVATE P99_VERSION="${P99_APP_VERSION}")
 
 if(NOT P99_FIXTURE_ONLY)
     target_link_libraries(p99app PRIVATE p99_core_qml)

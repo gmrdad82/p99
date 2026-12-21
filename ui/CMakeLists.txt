@@ -3,13 +3,32 @@ cmake_minimum_required(VERSION 3.24)
 set(P99_APPLE_MIN 26.0 CACHE STRING "Oldest macOS, iOS and iPadOS the app runs on")
 set(P99_ANDROID_API 37 CACHE STRING "The current stable Android API level: the app targets and compiles against it")
 set(P99_ANDROID_MIN_SDK 35 CACHE STRING "The oldest Android API level the app runs on")
-set(P99_ANDROID_VERSION_CODE 1 CACHE STRING "The Android versionCode: ui/bin/package android-bundle sets it to the commit count")
 set(CMAKE_OSX_DEPLOYMENT_TARGET ${P99_APPLE_MIN} CACHE STRING "" FORCE)
 if(CMAKE_TOOLCHAIN_FILE MATCHES "android" AND NOT DEFINED ANDROID_PLATFORM)
     set(ANDROID_PLATFORM android-${P99_ANDROID_MIN_SDK})
 endif()
 
 project(p99app VERSION 5.0.5 LANGUAGES C CXX)
+
+set(P99_APP_VERSION ${PROJECT_VERSION})
+set(P99_ANDROID_VERSION_CODE 1)
+if(ANDROID OR IOS)
+    if(ANDROID)
+        set(P99_MOBILE_PLATFORM android)
+    else()
+        set(P99_MOBILE_PLATFORM ios)
+    endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        ${PROJECT_SOURCE_DIR}/package/mobile-versions ${PROJECT_SOURCE_DIR}/package/mobile-version)
+    execute_process(COMMAND bash ${PROJECT_SOURCE_DIR}/package/mobile-version ${P99_MOBILE_PLATFORM}
+        OUTPUT_VARIABLE P99_MOBILE OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE P99_MOBILE_RESULT)
+    if(NOT P99_MOBILE_RESULT EQUAL 0)
+        message(FATAL_ERROR "ui/package/mobile-version ${P99_MOBILE_PLATFORM} failed")
+    endif()
+    separate_arguments(P99_MOBILE)
+    list(GET P99_MOBILE 0 P99_APP_VERSION)
+    list(GET P99_MOBILE 1 P99_ANDROID_VERSION_CODE)
+endif()
 
 option(P99_FIXTURE_ONLY "Build the app on the fixture Backend alone, without p99-core and Rust" OFF)
 

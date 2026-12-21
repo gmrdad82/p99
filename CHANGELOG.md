@@ -1,6 +1,14 @@
 # Changelog
 
-All notable changes to P99 are listed here, newest first.
+All notable changes to P99 are listed here, newest first. A `vX.Y.Z` section is desktop (Linux, macOS), the web board, the Worker and `p99`; the Android and iOS apps have versions of their own (`ui/package/mobile-versions`), each in its own `Android X.Y` or `iOS X.Y` section.
+
+## Android 1.0
+
+- The Android app counts its own version from 1.0, in place of 5.0.x, and carries what P99 5.0.5 carries. It installs over the 5.0.x APK.
+
+## iOS 1.0
+
+- The first App Store version of the iPhone and iPad app, which counts its own version from 1.0; it carries what P99 5.0.5 carries.
 
 ## v5.0.5
 

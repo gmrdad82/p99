@@ -24,12 +24,8 @@ for abi in "${abis[@]}"; do
   esac
 done
 
-version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' "$repo/Cargo.toml")
-ui_version=$(sed -n 's/^project(p99app VERSION \([0-9.]*\) .*/\1/p' "$ui/CMakeLists.txt")
-bridge_version=$(sed -n '1,/^\[lib\]/s/^version = "\(.*\)"$/\1/p' "$ui/bridge/Cargo.toml")
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Cargo.toml's [workspace.package] version '$version' is not X.Y.Z"
-[ "$ui_version" = "$version" ] && [ "$bridge_version" = "$version" ] \
-  || fail "the versions differ: Cargo.toml $version, ui/CMakeLists.txt $ui_version, ui/bridge/Cargo.toml $bridge_version"
+read -r version code < <("$ui/package/mobile-version" android) || fail "ui/package/mobile-versions names no Android version"
+[ -n "${code:-}" ] || fail "ui/package/mobile-versions names no Android version"
 [ -x "$JAVA_HOME/bin/java" ] || fail "no JDK at $JAVA_HOME (set JAVA_HOME)"
 [ -d "$ANDROID_SDK_ROOT/platforms" ] || fail "no Android SDK at $ANDROID_SDK_ROOT (set ANDROID_SDK_ROOT)"
 ndk="${ANDROID_NDK_ROOT:-$(ls -d "$ANDROID_SDK_ROOT"/ndk/*/ 2>/dev/null | sort -V | tail -1)}"
@@ -43,7 +39,9 @@ done
 out="$work/out/$version"
 logs="$work/logs"
 mkdir -p "$out" "$logs"
-printf 'P99 %s for Android (%s), Qt %s, NDK %s\n' "$version" "${abis[*]}" "$qt" "$(basename "$ndk")"
+aapt2=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+[ -x "$aapt2" ] || fail "no aapt2 under $ANDROID_SDK_ROOT/build-tools"
+printf 'P99 %s (versionCode %d) for Android (%s), Qt %s, NDK %s\n' "$version" "$code" "${abis[*]}" "$qt" "$(basename "$ndk")"
 
 total=$(date +%s%N)
 for abi in "${abis[@]}"; do
@@ -65,6 +63,10 @@ for abi in "${abis[@]}"; do
     || { grep -E 'error' "$logs/build-$abi.log" | tail -30; fail "the app did not build for $abi; $logs/build-$abi.log"; }
   apk="$build/app/android-build/build/outputs/apk/debug/android-build-debug.apk"
   [ -f "$apk" ] || fail "no APK at $apk"
+  badging=$("$aapt2" dump badging "$apk" 2>/dev/null) || fail "aapt2 cannot read $apk"
+  package=$(grep -m1 '^package:' <<<"$badging")
+  [[ "$package" == *" versionCode='$code' versionName='$version' "* ]] \
+    || fail "the APK for $abi is not versionName $version, versionCode $code: $package"
   name="p99-app-v$version-android-$abi.apk"
   cp "$apk" "$out/$name"
   end=$(date +%s%N)

@@ -71,6 +71,8 @@ mod stories_triage;
 mod update;
 #[path = "us.rs"]
 mod us;
+#[path = "versions.rs"]
+mod versions;
 
 #[test]
 fn every_test_file_is_a_module_of_main() {
