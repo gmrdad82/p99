@@ -536,7 +536,7 @@ fn invites_delete_takes_an_invite_never_used_as_the_app_does_and_resend_mails_it
     let h = codes_home("invites-delete-pending", true);
     let listed = h.p99(&["invites", "--json"]).json();
     assert_eq!(listed["codes"][1]["resend"], true);
-    assert!(listed["codes"][0].get("resend").is_none());
+    assert_eq!(listed["codes"][0]["resend"], false);
 
     let again = h.p99(&["invites", "resend", "8"]);
     again.ok();

@@ -257,7 +257,8 @@ mod tests {
                 "created_by",
                 "revoked_at",
                 "last_used_at",
-                "totp"
+                "totp",
+                "resend"
             ]
             .into()
         );

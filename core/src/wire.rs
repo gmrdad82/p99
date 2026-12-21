@@ -95,7 +95,7 @@ impl Serialize for Member {
 
 impl Serialize for Code {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut out = serializer.serialize_struct("Code", 13)?;
+        let mut out = serializer.serialize_struct("Code", 14)?;
         out.serialize_field("id", &self.id)?;
         out.serialize_field("name", &self.name)?;
         out.serialize_field("email", &self.email)?;
@@ -108,9 +108,7 @@ impl Serialize for Code {
         out.serialize_field("revoked_at", &self.revoked_at)?;
         out.serialize_field("last_used_at", &self.last_used_at)?;
         out.serialize_field("totp", &self.totp)?;
-        if let Some(resend) = self.resend {
-            out.serialize_field("resend", &resend)?;
-        }
+        out.serialize_field("resend", &self.resend.unwrap_or(false))?;
         out.end()
     }
 }
@@ -1812,7 +1810,7 @@ mod tests {
             ..used.clone()
         };
         assert!(!gone.pending() && gone.deletable().is_ok());
-        assert!(printed.get("resend").is_none());
+        assert_eq!(printed["resend"], false);
         let old: Code = serde_json::from_value(serde_json::json!({
             "id": 5, "hosts": ["a.example.com", "b.example.com"],
         }))
