@@ -100,6 +100,15 @@ fn the_ios_notification_extension_is_built_embedded_and_named_the_same_everywher
     assert!(store.contains(&format!("time_sensitive={TIME_SENSITIVE}")));
     assert!(store.contains(&format!("communication={COMMUNICATION}")));
     assert!(read("ui/package/ios/remote").contains("P99_NOTICE_PROFILE_FILE"));
+    let device = read("ui/package/ios/device");
+    assert!(device.contains("--no-install) install=0 ;;"));
+    let picks = device.find("pick.mjs").unwrap();
+    let guard = device.find("if [ \"$install\" = 1 ]; then").unwrap();
+    assert!(guard < picks, "--no-install still looks for a device");
+    assert!(
+        device.contains("asc profile \"$identifier\" \"$cert\" \"$profile_name\" \"$provision\"")
+    );
+    assert!(read("ui/package/ios/remote").contains("''|--dry-run|--no-install) ;;"));
 }
 
 #[test]

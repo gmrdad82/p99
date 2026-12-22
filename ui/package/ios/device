@@ -12,8 +12,13 @@ optional() {
   say "$3 is off for $4, so this build goes without it ($5): in the Apple developer portal, Certificates, Identifiers & Profiles > Identifiers > $4 > Capabilities, tick $3, save, then build again"
 }
 
-dry=0
-[ "${1:-}" = "--dry-run" ] && dry=1
+dry=0 install=1
+case "${1:-}" in
+  '') ;;
+  --dry-run) dry=1 ;;
+  --no-install) install=0 ;;
+  *) fail 'usage: ui/package/ios/device [--dry-run | --no-install]' ;;
+esac
 [ "$(uname -s)" = Darwin ] || fail 'builds on a Mac'
 identifier=com.pitomd.p99
 notice_id=com.pitomd.p99.notifications
@@ -41,24 +46,26 @@ fi
 unset password asc_key
 
 mkdir -p "$out"
-devices="$out/devices.json"
-xcrun devicectl list devices --json-output "$devices" >/dev/null
-picked="$out/devices.txt"
-node "$here/pick.mjs" "$devices" "$dry" "${P99_DEVICE:-}" >"$picked" || exit 1
 ids=() udids=() names=()
-while read -r device udid mode paired name; do
-  say "device $name ($udid), developer mode $mode, pairing $paired"
-  if [ "$dry" = 0 ]; then
-    [ "$paired" = paired ] || xcrun devicectl manage pair --device "$device" </dev/null
-    [ "$mode" = enabled ] || fail "turn on Developer Mode on $name (Settings > Privacy & Security > Developer Mode), let it restart, then run again"
-  fi
-  ids+=("$device") udids+=("$udid") names+=("$name")
-done <"$picked"
-[ "${#ids[@]}" -gt 0 ] || fail 'no device picked'
+if [ "$install" = 1 ]; then
+  devices="$out/devices.json"
+  xcrun devicectl list devices --json-output "$devices" >/dev/null
+  picked="$out/devices.txt"
+  node "$here/pick.mjs" "$devices" "$dry" "${P99_DEVICE:-}" >"$picked" || exit 1
+  while read -r device udid mode paired name; do
+    say "device $name ($udid), developer mode $mode, pairing $paired"
+    if [ "$dry" = 0 ]; then
+      [ "$paired" = paired ] || xcrun devicectl manage pair --device "$device" </dev/null
+      [ "$mode" = enabled ] || fail "turn on Developer Mode on $name (Settings > Privacy & Security > Developer Mode), let it restart, then run again"
+    fi
+    ids+=("$device") udids+=("$udid") names+=("$name")
+  done <"$picked"
+  [ "${#ids[@]}" -gt 0 ] || fail 'no device picked'
+fi
 
 cert="$out/development.pem"
 if security find-certificate -c "Apple Development:" -p "$keychain" >"$cert" 2>/dev/null; then
-  [ -n "${P99_PROFILE_FILE:-}" ] || for i in "${!ids[@]}"; do asc device "${udids[$i]}" "${names[$i]}"; done
+  [ -n "${P99_PROFILE_FILE:-}" ] || [ "${#ids[@]}" = 0 ] || for i in "${!ids[@]}"; do asc device "${udids[$i]}" "${names[$i]}"; done
   provision="$out/development.mobileprovision"
   if [ -n "${P99_PROFILE_FILE:-}" ]; then
     [ -f "$P99_PROFILE_FILE" ] || fail "P99_PROFILE_FILE names no file: $P99_PROFILE_FILE"
@@ -135,7 +142,11 @@ if [ -n "$provision" ] && [ "$dry" = 0 ]; then
   codesign --force --sign "Apple Development" --keychain "$keychain" --entitlements "$notice_entitlements" --timestamp=none "$notice"
   codesign --force --sign "Apple Development" --keychain "$keychain" --entitlements "$entitlements" --timestamp=none "$app"
   codesign --verify --deep --strict "$app"
-  say "signed: $(codesign -dv "$app" 2>&1 | sed -n 's/^Authority=\(Apple Development.*\)/\1/p' | head -1)"
+  say "signed: $(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=\(Apple Development.*\)/\1/p' | head -1)"
+  if [ "$install" = 0 ]; then
+    say "not installed: $app"
+    exit 0
+  fi
   for i in "${!ids[@]}"; do
     xcrun devicectl device install app --device "${ids[$i]}" "$app" >"$out/install.log" 2>&1 || { tail -5 "$out/install.log"; fail "install on ${names[$i]} failed"; }
     say "installed on ${names[$i]}"

@@ -14,9 +14,9 @@ keychain="${P99_SIGN_KEYCHAIN:-}"
 [ -n "${ASC_KEY:-}" ] && [ -n "${ASC_KEY_ID:-}" ] && [ -n "${ASC_ISSUER:-}" ] || fail 'ASC_KEY, ASC_KEY_ID and ASC_ISSUER hold the App Store Connect API key'
 script=device
 case "${1:-}" in
-  ''|--dry-run) ;;
+  ''|--dry-run|--no-install) ;;
   --store) script=store; shift ;;
-  *) fail 'usage: ui/package/ios/remote [--dry-run | --store [--no-upload]]' ;;
+  *) fail 'usage: ui/package/ios/remote [--dry-run | --no-install | --store [--no-upload]]' ;;
 esac
 [ "$script" = device ] || case "${1:-}" in ''|--no-upload) ;; *) fail 'usage: ui/package/ios/remote --store [--no-upload]' ;; esac
 dir="${P99_MAC_DIR:-p99-release}"
