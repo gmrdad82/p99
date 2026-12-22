@@ -27,6 +27,7 @@ Item {
         property string count: ""
         property bool muted: false
         readonly property bool current: !slug.length && Backend.project === name
+        readonly property bool selected: current
         x: 6
         width: list.width - 12
         height: 52
@@ -68,7 +69,7 @@ Item {
         id: panel
         MouseArea { anchors.fill: parent; enabled: Nav.projectSheet }
         width: sheet.atBottom ? sheet.width : Math.min(420, sheet.width - 48)
-        height: Math.min(sheet.height - Nav.safeTop - 40, list.height + 72 + (sheet.atBottom ? Nav.safeBottom : 12))
+        height: Math.min(sheet.height - Nav.safeTop - 40, list.height + 72 + allRow.height + (sheet.atBottom ? Nav.safeBottom : 12))
         x: (sheet.width - width) / 2
         y: sheet.atBottom ? (Nav.projectSheet ? sheet.height - height : sheet.height) : (sheet.height - height) / 2
         opacity: Nav.projectSheet ? 1 : 0
@@ -98,11 +99,15 @@ Item {
             }
         }
 
+        Row99 { id: allRow; y: 60; name: ""; count: (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open" }
+
         Flickable {
+            id: plist
+            objectName: "psheet:list"
             flickDeceleration: Theme.flickDeceleration
             maximumFlickVelocity: Theme.flickVelocity
             anchors.fill: parent
-            anchors.topMargin: 60
+            anchors.topMargin: 60 + allRow.height
             anchors.bottomMargin: sheet.atBottom ? Nav.safeBottom : 12
             contentHeight: list.height
             clip: true
@@ -110,7 +115,6 @@ Item {
             Column {
                 id: list
                 width: panel.width
-                Row99 { name: ""; count: (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open" }
                 Repeater {
                     model: Backend.allSpaces ? null : Backend.projects
                     Row99 { required property var model; name: model.name; tint: model.tint; count: model.cards + " open" }
@@ -207,6 +211,12 @@ Item {
                     Tag { name: "psheet:newproject" }
                 }
             }
+        }
+
+        ScrollFade { id: pfade; view: plist; colour: Theme.panel }
+        Connections {
+            target: Nav
+            function onProjectSheetChanged() { if (Nav.projectSheet) pfade.reveal() }
         }
     }
 }

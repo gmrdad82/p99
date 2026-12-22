@@ -67,45 +67,55 @@ Rectangle {
         TapHandler { onTapped: spot.clicked() }
     }
 
+    Column {
+        id: head
+        y: Theme.gapMedium + Nav.cornerTop
+        width: parent.width
+        spacing: 6
+
+        Spot { visible: rail.folded; glyph: "unfold"; tip: "Open the side panel  ["; onClicked: Nav.foldRail(); Tag { name: "rail:unfold" } }
+        Item {
+            id: spaceSpot
+            width: 44
+            height: 44
+            anchors.horizontalCenter: parent.horizontalCenter
+            Accessible.role: Accessible.Button
+            Accessible.name: spaceSpot.tip
+            readonly property string tip: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""
+            ToolTip.visible: spaceHover.hovered
+            ToolTip.text: spaceSpot.tip + " · switch space"
+            ToolTip.delay: 500
+            SpaceBadge { visible: !Backend.allSpaces; anchors.centerIn: parent; size: 36 }
+            SpaceFan { visible: Backend.allSpaces; anchors.centerIn: parent; size: 36; lift: spaceHover.hovered; ring: Theme.rail }
+            HoverHandler { id: spaceHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: Nav.spaceSheet = !Nav.spaceSheet }
+            Tag { name: "rail:space" }
+        }
+        Item { width: 1; height: 6 }
+        Spot { glyph: "waiting"; badge: Backend.waiting.count; tip: "Waiting on you" + (Backend.waiting.count > 0 ? " · " + Backend.waiting.count : ""); selected: Nav.view === "waiting"; onClicked: Nav.go("waiting"); Tag { name: "rail:waiting" } }
+        Rectangle { width: 28; height: 1; color: Theme.hairline; anchors.horizontalCenter: parent.horizontalCenter }
+        Spot { glyph: "all"; tip: "All projects · " + (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open"; selected: Nav.view === "board" && Backend.project === ""; onClicked: Nav.showAll(); Tag { name: "rail:all" } }
+    }
+
     Flickable {
+        id: list
+        objectName: "strip:list"
         flickDeceleration: Theme.flickDeceleration
         maximumFlickVelocity: Theme.flickVelocity
-        anchors.top: parent.top
+        anchors.top: head.bottom
+        anchors.topMargin: 6
         anchors.bottom: foot.top
         anchors.bottomMargin: 6
         width: parent.width
-        contentHeight: spots.height + Theme.gapMedium
+        contentHeight: spots.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
         Column {
             id: spots
-            y: Theme.gapMedium + Nav.cornerTop
             width: parent.width
             spacing: 6
 
-            Spot { visible: rail.folded; glyph: "unfold"; tip: "Open the side panel  ["; onClicked: Nav.foldRail(); Tag { name: "rail:unfold" } }
-            Item {
-                id: spaceSpot
-                width: 44
-                height: 44
-                anchors.horizontalCenter: parent.horizontalCenter
-                Accessible.role: Accessible.Button
-                Accessible.name: spaceSpot.tip
-                readonly property string tip: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""
-                ToolTip.visible: spaceHover.hovered
-                ToolTip.text: spaceSpot.tip + " · switch space"
-                ToolTip.delay: 500
-                SpaceBadge { visible: !Backend.allSpaces; anchors.centerIn: parent; size: 36 }
-                SpaceFan { visible: Backend.allSpaces; anchors.centerIn: parent; size: 36; lift: spaceHover.hovered; ring: Theme.rail }
-                HoverHandler { id: spaceHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: Nav.spaceSheet = !Nav.spaceSheet }
-                Tag { name: "rail:space" }
-            }
-            Item { width: 1; height: 6 }
-            Spot { glyph: "waiting"; badge: Backend.waiting.count; tip: "Waiting on you" + (Backend.waiting.count > 0 ? " · " + Backend.waiting.count : ""); selected: Nav.view === "waiting"; onClicked: Nav.go("waiting"); Tag { name: "rail:waiting" } }
-            Rectangle { width: 28; height: 1; color: Theme.hairline; anchors.horizontalCenter: parent.horizontalCenter }
-            Spot { glyph: "all"; tip: "All projects · " + (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open"; selected: Nav.view === "board" && Backend.project === ""; onClicked: Nav.showAll(); Tag { name: "rail:all" } }
             Repeater {
                 model: Backend.allSpaces ? Backend.spaces : null
                 Column {
@@ -177,6 +187,8 @@ Rectangle {
             }
         }
     }
+
+    ScrollFade { view: list; inset: 1 }
 
     Column {
         id: foot

@@ -70,6 +70,11 @@ QtObject {
         }
         if (o.spaces)
             state.joined = state.joined.slice(0, Number(o.spaces))
+        if (o.projects > 0) {
+            const words = ["Atlas", "Beacon", "Cedar", "Delta", "Ember", "Falcon", "Garnet", "Harbor", "Iris", "Juno", "Kestrel", "Lumen", "Meadow", "Nimbus", "Orchid", "Pebble", "Quill", "Raven", "Sierra", "Tundra", "Umber", "Violet", "Willow", "Yarrow"]
+            for (let i = 0; i < Number(o.projects); ++i)
+                state.projects.push({ space: "juniper", name: words[i % words.length] + (i >= words.length ? " " + (Math.floor(i / words.length) + 1) : ""), tint: (i + 5) % 16, archived: false, quiet: false })
+        }
         if (o.theme)
             state.settings.theme = o.theme
         if (o.rail)

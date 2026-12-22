@@ -76,12 +76,46 @@ Rectangle {
         Tag { name: "rail:fold" }
     }
 
-    Flickable {
-        flickDeceleration: Theme.flickDeceleration
-        maximumFlickVelocity: Theme.flickVelocity
-        id: scroll
+    Column {
+        id: head
+        x: Theme.gapMedium
         anchors.top: spaceRow.bottom
         anchors.topMargin: Theme.gap
+        width: parent.width - Theme.gapMedium * 2
+        spacing: 2
+
+        RailRow {
+            width: parent.width
+            glyph: "waiting"
+            text: "Waiting on you"
+            count: Backend.waiting.count > 0 ? String(Backend.waiting.count) : ""
+            urgent: true
+            selected: Nav.view === "waiting"
+            onClicked: Nav.go("waiting")
+            Tag { name: "rail:waiting" }
+        }
+
+        Item { width: 1; height: Theme.gapLarge }
+        Words { x: 10; height: 28; text: "Projects"; caps: true; size: Theme.small - 1; strong: true; tone: "faint" }
+
+        RailRow {
+            width: parent.width
+            glyph: "all"
+            text: "All projects"
+            count: String(Backend.allSpaces ? Backend.everyOpen : Backend.openCount())
+            selected: Nav.view === "board" && Backend.project === ""
+            onClicked: Nav.showAll()
+            Tag { name: "rail:all" }
+        }
+    }
+
+    Flickable {
+        id: scroll
+        objectName: "rail:list"
+        flickDeceleration: Theme.flickDeceleration
+        maximumFlickVelocity: Theme.flickVelocity
+        anchors.top: head.bottom
+        anchors.topMargin: 2
         anchors.bottom: foot.top
         anchors.bottomMargin: Theme.gap
         width: parent.width
@@ -95,30 +129,6 @@ Rectangle {
             x: Theme.gapMedium
             width: scroll.width - Theme.gapMedium * 2
             spacing: 2
-
-            RailRow {
-                width: parent.width
-                glyph: "waiting"
-                text: "Waiting on you"
-                count: Backend.waiting.count > 0 ? String(Backend.waiting.count) : ""
-                urgent: true
-                selected: Nav.view === "waiting"
-                onClicked: Nav.go("waiting")
-                Tag { name: "rail:waiting" }
-            }
-
-            Item { width: 1; height: Theme.gapLarge }
-            Words { x: 10; height: 28; text: "Projects"; caps: true; size: Theme.small - 1; strong: true; tone: "faint" }
-
-            RailRow {
-                width: parent.width
-                glyph: "all"
-                text: "All projects"
-                count: String(Backend.allSpaces ? Backend.everyOpen : Backend.openCount())
-                selected: Nav.view === "board" && Backend.project === ""
-                onClicked: Nav.showAll()
-                Tag { name: "rail:all" }
-            }
 
             Repeater {
                 model: Backend.allSpaces ? Backend.spaces : null
@@ -232,6 +242,8 @@ Rectangle {
             }
         }
     }
+
+    ScrollFade { view: scroll; inset: 1 }
 
     Column {
         id: foot

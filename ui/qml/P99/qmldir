@@ -47,6 +47,7 @@ Rail 1.0 Rail.qml
 RailRow 1.0 RailRow.qml
 Reorder 1.0 Reorder.qml
 SearchView 1.0 SearchView.qml
+ScrollFade 1.0 ScrollFade.qml
 Section 1.0 Section.qml
 Segmented 1.0 Segmented.qml
 Sheet 1.0 Sheet.qml
