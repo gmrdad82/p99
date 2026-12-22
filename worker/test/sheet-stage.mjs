@@ -83,12 +83,14 @@ function answer(path, edit, body, talk) {
   if (path === `/_p99/api/issues/${KEY}`) return issue(edit, body, talk);
   if (path === "/_p99/api/labels" || path === "/_p99/api/lanes") return { labels: board().board.lanes.map((l) => ({ name: l.label, closes: l.closes })) };
   if (path === "/_p99/api/people" || path === "/_p99/api/assignees") return { people: [ADA, GRACE] };
+  if (path === "/_p99/api/projects") return { projects: [{ name: "Checkout" }] };
   return null;
 }
 
-export async function stage(browser, { root = repo, width, height, dark = false, edit = true, body = BODY, talk = true, order = "old" } = {}) {
+export async function stage(browser, { root = repo, width, height, dark = false, edit = true, body = BODY, talk = true, order = "old", touch = false, platform = null, scale = 1 } = {}) {
   const served = files(root);
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: dark ? "dark" : "light" });
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: dark ? "dark" : "light", hasTouch: touch, isMobile: touch });
+  if (platform) await context.addInitScript((p) => Object.defineProperty(Navigator.prototype, "platform", { get: () => p }), platform);
   await context.addInitScript((order) => {
     const attach = Element.prototype.attachShadow;
     Element.prototype.attachShadow = function (init) { return attach.call(this, { ...init, mode: "open" }); };

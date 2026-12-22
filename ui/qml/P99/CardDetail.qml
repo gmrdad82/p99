@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import P99
-import "KeyTable.js" as KeyTable
 
 Rectangle {
     id: detail
@@ -372,6 +371,9 @@ Rectangle {
                 height: Math.max(200, implicitHeight)
                 text: detail.card ? detail.card.body : ""
                 placeholderText: "What happened, and what done means. Markdown works."
+                sends: saveEdit
+                verb: "save"
+                Tag { name: "edit:body" }
             }
 
             Row {
@@ -397,7 +399,7 @@ Rectangle {
             Row {
                 visible: Nav.editing
                 spacing: Theme.gap
-                Btn { look: "primary"; text: "Save"; onClicked: { const k = Theme.kinds[kindEdit.currentIndex]; const p = projectEdit.names[projectEdit.currentIndex]; Backend.edit(detail.card.key, { title: titleEdit.text, body: bodyEdit.text, kind: k !== detail.card.kind ? k : undefined, project: p && p !== detail.card.project ? p : undefined }); Nav.editing = false } Tag { name: "edit:save" } }
+                Btn { id: saveEdit; look: "primary"; text: "Save"; onClicked: { const k = Theme.kinds[kindEdit.currentIndex]; const p = projectEdit.names[projectEdit.currentIndex]; Backend.edit(detail.card.key, { title: titleEdit.text, body: bodyEdit.text, kind: k !== detail.card.kind ? k : undefined, project: p && p !== detail.card.project ? p : undefined }); Nav.editing = false } Tag { name: "edit:save" } }
                 Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: Nav.editing = false }
             }
 
@@ -679,17 +681,17 @@ Rectangle {
                 Tag { name: "detail:reply" }
                 topPadding: 11
                 bottomPadding: 11
+                sends: sendButton
+                verb: Nav.replyTo > 0 ? "reply" : "comment"
+                beside: true
                 Keys.onPressed: e => {
-                    if (KeyTable.load(Qt.resolvedUrl(".")) && KeyTable.hit("card.send", e)) {
-                        detail.send()
-                        e.accepted = true
-                    } else if (e.key === Qt.Key_Escape) {
+                    if (e.key === Qt.Key_Escape) {
                         box.focus = false
                         e.accepted = true
                     }
                 }
             }
-            Btn { look: "primary"; glyph: "send"; round: true; text: ""; face: Theme.controlLarge; Layout.alignment: Qt.AlignBottom; enabled: Nav.replyText.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: detail.send(); Tag { name: "detail:send" } }
+            Btn { id: sendButton; look: "primary"; glyph: "send"; round: true; text: ""; face: Theme.controlLarge; Layout.alignment: Qt.AlignBottom; enabled: Nav.replyText.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: detail.send(); Tag { name: "detail:send" } }
         }
     }
 }

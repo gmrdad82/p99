@@ -332,6 +332,14 @@
 .p99-panel[tabindex="-1"]:focus,
 .p99-panel [tabindex="-1"]:focus { outline: none; }
 .p99-field { display: grid; gap: var(--p99-space-xs); }
+.p99-send { position: relative; display: block; min-width: 0; }
+.p99-send > textarea { display: block; }
+.p99-send-hint { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .p99-panel .p99-send > textarea { padding-bottom: 30px; }
+  .p99-send-hint { display: block; position: absolute; right: 22px; bottom: 9px; color: var(--p99-muted); font: 400 var(--p99-text-xs)/1 var(--p99-font-text); white-space: nowrap; pointer-events: none; user-select: none; opacity: 0.8; transition: opacity var(--p99-motion-hover-out) var(--p99-ease-in-out); }
+  .p99-send:focus-within > .p99-send-hint { opacity: 1; transition-duration: var(--p99-motion-hover-in); transition-timing-function: var(--p99-ease-enter); }
+}
 .p99-field > span,
 .p99-filters label > span,
 .p99-manage label > span,

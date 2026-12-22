@@ -119,6 +119,9 @@ const WORDS = {
   new_files: "Files",
   new_files_hint: "Add files: pick them, drop them here or paste them",
   send: "Send",
+  hint_send: "{keys} to send",
+  hint_save: "{keys} to save",
+  hint_comment: "{keys} to comment",
   cancel: "Cancel",
   back: "Back to the list",
   live: "Live",
@@ -297,6 +300,20 @@ function add(e, kids) {
   }
 }
 function clear(e) { while (e.firstChild) e.firstChild.remove(); }
+const APPLE = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform || "");
+function sendKey(field, verb) {
+  field.setAttribute("aria-keyshortcuts", APPLE ? "Meta+Enter" : "Control+Enter");
+  field.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing || e.shiftKey || e.altKey || !(APPLE ? e.metaKey : e.ctrlKey)) return;
+    e.preventDefault();
+    const form = field.form;
+    const button = form && form.querySelector("button[type=submit]");
+    if (!form || (button && button.disabled)) return;
+    if (button) form.requestSubmit(button);
+    else form.requestSubmit();
+  });
+  return h("div", { class: "p99-send" }, field, h("span", { class: "p99-send-hint", "aria-hidden": "true", text: say("hint_" + verb, { keys: APPLE ? "⌘ Enter" : "Ctrl+Enter" }) }));
+}
 function enc(s) { return encodeURIComponent(s); }
 function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
 function uid() {
@@ -1788,13 +1805,12 @@ function editDetails(i, view) {
   if (!body || view.querySelector(".p99-body-edit")) return;
   const field = h("textarea", { name: "body", maxlength: "40000", "aria-label": say("new_body_label") });
   field.value = i.body || "";
-  const form = h("form", { class: "p99-body-edit", novalidate: true }, field,
+  const form = h("form", { class: "p99-body-edit", novalidate: true }, sendKey(field, "save"),
     h("p", { class: "p99-body-edit-do" }, h("button", { type: "button", class: "p99-body-edit-no", text: say("cancel"), onclick: () => shut() }), h("button", { type: "submit", text: say("save_details") })),
     statusLine());
   const empty = view.querySelector(":scope > .p99-empty-body");
   const shut = () => { form.remove(); body.hidden = !i.body; if (empty) empty.hidden = !!i.body; };
   form.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(); }
   });
   form.addEventListener("submit", (e) => {
@@ -2197,7 +2213,7 @@ function takeFiles(form, target, input, list, count, after) {
 function commentForm(i, manager) {
   const input = h("input", { type: "file", name: "files", multiple: true });
   const form = h("form", { class: "p99-comment-form", novalidate: true },
-    h("label", { class: "p99-field" }, h("span", { text: say("comment_label") }), h("textarea", { name: "body", maxlength: "40000", rows: "3", placeholder: say("comment_hint") })),
+    h("label", { class: "p99-field" }, h("span", { text: say("comment_label") }), sendKey(h("textarea", { name: "body", maxlength: "40000", rows: "3", placeholder: say("comment_hint") }), "comment")),
     h("label", { class: "p99-field" }, h("span", { text: say("comment_files") }), input),
     h("ul", { class: "p99-file-list" }),
     manager ? h("label", { class: "p99-check" }, h("input", { type: "checkbox", name: "internal" }), " ", say("internal_note")) : null,
@@ -2205,9 +2221,6 @@ function commentForm(i, manager) {
     h("button", { type: "submit", text: say("comment_send") }));
   const pending = (form.p99Files = []);
   const add = takeFiles(form, form, input, pending, () => pending.length, () => form.p99Keep && form.p99Keep());
-  form.elements.body.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
-  });
   mentionPick(form, i);
   const kept = S.replies.get(i.key);
   if (kept) {
@@ -2653,7 +2666,7 @@ function editForm(i) {
   const form = h("form", { class: "p99-edit", novalidate: true },
     h("h3", { text: say("edit_any") }),
     h("label", { class: "p99-field" }, h("span", { text: say("new_title_label") }), title),
-    h("label", { class: "p99-field" }, h("span", { text: say("new_body_label") }), body));
+    h("label", { class: "p99-field" }, h("span", { text: say("new_body_label") }), sendKey(body, "save")));
   const keep = saver(form, {
     key: () => i.key,
     ready: () => {
@@ -2797,7 +2810,7 @@ function newForm(d) {
     h("fieldset", { class: "p99-kinds" }, h("legend", { text: say("new_kind") }), kinds.map((k, i) =>
       h("label", null, h("input", { type: "radio", name: "kind", value: k, checked: i === 0 }), " ", h("span", { text: say("kind_" + k) })))),
     h("label", { class: "p99-field" }, h("span", { text: say("new_title_label") }), h("input", { name: "title", maxlength: "400", required: true, autocomplete: "off", placeholder: say("new_title_hint") })),
-    h("label", { class: "p99-field" }, h("span", { text: say("new_body_label") }), h("textarea", { name: "body", maxlength: "40000", rows: "5", placeholder: say("new_body_hint") })),
+    h("label", { class: "p99-field" }, h("span", { text: say("new_body_label") }), sendKey(h("textarea", { name: "body", maxlength: "40000", rows: "5", placeholder: say("new_body_hint") }), "send")),
     h("section", { class: "p99-attach", "aria-label": say("new_files") }, drop, h("ul", { class: "p99-file-list" })),
     statusLine(),
     h("div", { class: "p99-actions" }, h("button", { type: "button", text: say("cancel"), onclick: () => close() }), h("button", { type: "submit", text: say("send") })));

@@ -115,6 +115,8 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 120
             placeholderText: "What happened, and what done means. Markdown works."
+            sends: createButton
+            verb: "create"
             Tag { name: "new:details" }
         }
 
@@ -163,7 +165,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.gap
             Btn { visible: !form.full; look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: Nav.composing = false; Tag { name: "new:cancel" } }
-            Btn { look: "primary"; text: "Create card"; width: form.full ? form.width - Theme.gapLarge * 2 : implicitWidth; onClicked: form.create(); Tag { name: "new:create" } }
+            Btn { id: createButton; look: "primary"; text: "Create card"; width: form.full ? form.width - Theme.gapLarge * 2 : implicitWidth; onClicked: form.create(); Tag { name: "new:create" } }
         }
     }
 }

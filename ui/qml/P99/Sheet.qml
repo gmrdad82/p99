@@ -311,13 +311,15 @@ Item {
                 width: parent.width - Theme.gapLarge * 2
                 height: 110
                 placeholderText: "What is still wrong, so the next person knows"
+                sends: crossSave
+                verb: "save"
                 Component.onCompleted: if (!Theme.touch) forceActiveFocus()
                 Tag { name: "cross:why" }
             }
             Row {
                 x: Theme.gapLarge
                 spacing: Theme.gap
-                Btn { look: "primary"; mark: "cross"; text: "Save"; enabled: why.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { sheet.each(k => Backend.setMarkOn(k, "cross", why.text.trim())); sheet.close() } Tag { name: "cross:save" } }
+                Btn { id: crossSave; look: "primary"; mark: "cross"; text: "Save"; enabled: why.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { sheet.each(k => Backend.setMarkOn(k, "cross", why.text.trim())); sheet.close() } Tag { name: "cross:save" } }
                 Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }
@@ -335,13 +337,15 @@ Item {
                 width: parent.width - Theme.gapLarge * 2
                 height: 110
                 placeholderText: "Why it is dropped, so the next person knows"
+                sends: dropSave
+                verb: "drop"
                 Component.onCompleted: if (!Theme.touch) forceActiveFocus()
                 Tag { name: "drop:why" }
             }
             Row {
                 x: Theme.gapLarge
                 spacing: Theme.gap
-                Btn { look: "primary"; text: "Drop"; enabled: reason.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { sheet.each(k => Backend.drop(k, reason.text.trim())); sheet.close() } Tag { name: "drop:save" } }
+                Btn { id: dropSave; look: "primary"; text: "Drop"; enabled: reason.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { sheet.each(k => Backend.drop(k, reason.text.trim())); sheet.close() } Tag { name: "drop:save" } }
                 Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }

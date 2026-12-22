@@ -2408,7 +2408,7 @@ export function pickerOrder(get) { if (B.pickOrder) B.pickOrder(...get()); }
 
 export const KEY_GROUPS = [
   ["Board and moving around", ["step", "first", "last", "page", "lane", "lane_only", ["w", "waiting on you", "waiting"]]],
-  ["Cards", ["open", "new_card", "move", "mark_card", "due", "assign", "manage", "attach", "comment", "reply", "order", "copy", "leap", "replay"]],
+  ["Cards", ["open", "new_card", "move", "mark_card", "due", "assign", "manage", "attach", "comment", "reply", ["ctrl enter", "in a text box: send or save, as its button does", "send"], "order", "copy", "leap", "replay"]],
   ["Selection", [["ctrl click", "select cards in any lanes", "pick"]]],
   ["Search and filters", ["search", "projects", "mark"]],
   ["Spaces", [["s", "next space", "space"], ["shift S", "previous space", "space_back"], ["s  a", "All spaces", "space_all"], ["s  s", "every space", "space_pick"], ["s  1–9", "that space", "space_n"]]],
@@ -2422,7 +2422,7 @@ function said(text) {
 
 function keysSheet() {
   const k = look.keys;
-  const row = (id, keys, says) => h("div", { class: "srow", "data-key-id": id }, h("span", { class: "keys" }, String(keys).split(/\s{2,}|\s(?=\S)/).filter(Boolean).map((x) => h("kbd", { text: x }))), h("span", { class: "says" }, said(says)));
+  const row = (id, keys, says) => h("div", { class: "srow", "data-key-id": id }, h("span", { class: "keys" }, String(keys).split(/\s{2,}|\s(?=\S)/).filter(Boolean).map((x) => h("kbd", { text: x === "ctrl" && /Mac|iPhone|iPad|iPod/.test(navigator.platform || "") ? "⌘" : x }))), h("span", { class: "says" }, said(says)));
   const groups = KEY_GROUPS.map(([name, ids]) => {
     const rows = ids.map((id) => (Array.isArray(id) ? row(id[2], id[0], id[1]) : k[id] ? row(id, k[id][2] || k[id][0], k[id][1]) : null)).filter(Boolean);
     return rows.length ? { n: rows.length + 2, el: h("section", { class: "keygroup", "data-group": name }, h("h4", { text: name }), rows) } : null;
