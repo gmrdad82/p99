@@ -80,8 +80,8 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `updateNow` installs the newer P99 | Settings › Updates | `p99 update` | `status` `version` |
 | `restartToUpdate` restarts the app into the update | Settings › Updates | window-only, see below; `p99 update` installs it | - |
 | `restartApp` restarts the app | Settings › About | window-only, see below | - |
-| `commandState` whether `p99` and its skill are installed | Settings › Claude › Install p99 and its skill | `p99 command status` | `version` `older` `skill` `other` |
-| `installCommand` installs `p99` and its skill | Settings › Claude › Install p99 and its skill | `p99 command install` | `version` `older` `skill` `said` |
+| `commandState` whether `p99` and its skill are installed | Settings › Claude › Install p99 and its skill for Claude | `p99 command status` | `version` `older` `skill` `other` |
+| `installCommand` installs `p99` and its skill | Settings › Claude › Install p99 and its skill for Claude | `p99 command install` | `version` `older` `skill` `said` |
 | `refreshCommand` refreshes an older `p99` | the app's start after an update | `p99 command install` | `version` `older` `skill` `said` |
 | `dismissCommand` hides the install offer | Settings › Claude, Later | window-only, see below | - |
 | `demo` whether the sample data is open | Settings › Sample data | `p99 --demo` | `sample` |

@@ -24,9 +24,11 @@ Item {
             Layout.maximumWidth: bar.wide ? 260 : 200
             Row {
                 spacing: 8
-                Words {
+                SparkWords {
                     width: Math.min(implicitWidth, bar.wide ? 230 : 180)
-                    text: Nav.view === "waiting" ? "Waiting on you" : Nav.view === "me" ? "Settings" : Nav.view === "newspace" ? "New space" : Nav.view === "claude" ? "What Claude did" : Nav.view === "licences" ? "Licences" : Nav.view === "search" ? "Search" : Backend.allSpaces ? "All spaces" : Backend.project.length ? Backend.project : "All projects"
+                    said: Nav.view === "waiting" ? "Waiting on you" : Nav.view === "me" ? "Settings" : Nav.view === "newspace" ? "New space" : Nav.view === "claude" ? "What Claude did" : Nav.view === "licences" ? "Licences" : Nav.view === "search" ? "Search" : Backend.allSpaces ? "All spaces" : Backend.project.length ? Backend.project : "All projects"
+                    spark: Nav.view === "claude"
+                    Tag { name: "top:title" }
                     size: bar.wide ? Theme.large : Theme.large - 2
                     strong: true
                 }
