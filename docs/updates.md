@@ -92,6 +92,9 @@ It answers the version applied, or nothing when nothing was staged.
    - a failure: `UpdateFailed { why }`;
    - nothing newer: no event.
 3. A manual check (`check`) answers `Checked { current, latest, notes, available, issued }`.
+4. The news is kept, not lost: a pass made while another process holds the folder (the app hosting while the sync service waits) is told to the process that hosts next, and a window that joins later hears it on welcome. The open window also reads the staged folder when it comes to the front and every three minutes, so a version staged without a word to it still lights the dot and "Restart to update". A version not newer than the running one is never offered.
+
+In Settings › Updates the switch reads "Update automatically", with "P99 downloads a new version when one is out and installs it at the next restart." under it; the line below says where P99 stands: "P99 <version> is up to date.", "P99 <version> is available. You have <running>.", "P99 <version> is downloaded. It installs when P99 restarts.", "A newer P99 is installed. Restart to use it.", "Looking for a new version…" or the failure.
 
 `p99 update --check` looks; `p99 update` stages and applies at once, and answers `p99 1.0 is the latest`, `p99 1.1 is out; p99 update installs it`, `updated p99 1.0 to 1.1; p99 deploy carries the new Worker`, or a refusal ending `p99 1.0 was kept`.
 

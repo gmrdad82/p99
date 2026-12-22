@@ -45,12 +45,13 @@ QtObject {
 
     property string theme: "system"
     property bool notifications: true
-    property bool autoUpdate: true
+    property bool autoUpdate: false
     property bool railFolded: false
     property var settingsRaw: ({})
     property bool desktop: Qt.platform.os !== "android" && Qt.platform.os !== "ios"
     property string updateVersion: ""
     property string updateStaged: ""
+    property string runningVersion: ""
     property bool installNewer: false
     property string installedVersion: ""
     property string runningBuild: ""
@@ -1566,6 +1567,7 @@ QtObject {
             return
         updateStaged = s.staged || ""
         updateVersion = s.staged || s.available || ""
+        runningVersion = s.running || runningVersion
         autoUpdate = s.auto !== false
     }
 

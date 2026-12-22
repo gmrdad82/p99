@@ -757,20 +757,56 @@ fn updates(slot: Slot, config: Config) {
     let _ = thread::Builder::new()
         .name("p99-updates".to_owned())
         .spawn(move || {
-            let mut last = None;
-            loop {
+            let pass = || {
                 let auto = Config::load().map_or(config.auto_update, |c| c.auto_update);
-                let pass = crate::update::auto_pass(&crate::update::shipped(), auto).map(update_of);
-                if let Some(update) = pass.filter(|u| last.as_ref() != Some(u)) {
-                    tell_slot(&slot, &Said::Update(update.clone()));
-                    if let Some(notice) = update.notice() {
-                        tell_slot(&slot, &Said::Notice(notice));
-                    }
-                    last = Some(update);
-                }
-                thread::sleep(crate::update::EVERY);
-            }
+                crate::update::auto_pass(&crate::update::shipped(), auto).map(update_of)
+            };
+            watch_updates(&slot, crate::update::EVERY, BEAT, &pass, &|| true);
         });
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+fn host_of(slot: &Slot) -> Option<String> {
+    held(slot).as_ref().map(|shared| shared.token.clone())
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+fn watch_updates(
+    slot: &Slot,
+    every: Duration,
+    beat: Duration,
+    pass: &dyn Fn() -> Option<crate::api::Update>,
+    going: &dyn Fn() -> bool,
+) {
+    let mut last: Option<crate::api::Update> = None;
+    let mut told: Option<String> = None;
+    let mut noticed = false;
+    let mut due = Instant::now();
+    while going() {
+        if Instant::now() >= due {
+            if let Some(update) = pass().filter(|u| last.as_ref() != Some(u)) {
+                last = Some(update);
+                told = None;
+                noticed = false;
+            }
+            due = Instant::now() + every;
+        }
+        if let Some(update) = &last {
+            let host = host_of(slot);
+            if host.is_some() && host != told {
+                tell_slot(slot, &Said::Update(update.clone()));
+                if !noticed && let Some(notice) = update.notice() {
+                    tell_slot(slot, &Said::Notice(notice));
+                }
+                noticed = true;
+                told = host;
+            }
+        }
+        thread::sleep(
+            beat.min(due.saturating_duration_since(Instant::now()))
+                .max(Duration::from_millis(1)),
+        );
+    }
 }
 
 pub const STANDBY: Duration = Duration::from_secs(5);
@@ -1245,6 +1281,64 @@ mod tests {
             "the staying host opened a door of its own"
         );
         assert!(staying.running());
+    }
+
+    #[test]
+    fn an_update_found_while_another_holds_the_folder_reaches_every_host_that_follows() {
+        let local = scratch("update-standby");
+        let slot: Slot = Arc::default();
+        let going = Arc::new(AtomicBool::new(true));
+        let passes = Arc::new(AtomicU64::new(0));
+        let staged = crate::api::Update::Staged {
+            version: "1.99.0".to_owned(),
+        };
+        let watcher = {
+            let (slot, going, passes, staged) = (
+                Arc::clone(&slot),
+                Arc::clone(&going),
+                Arc::clone(&passes),
+                staged.clone(),
+            );
+            thread::spawn(move || {
+                let pass = || {
+                    passes.fetch_add(1, Ordering::SeqCst);
+                    Some(staged.clone())
+                };
+                watch_updates(
+                    &slot,
+                    Duration::from_secs(3600),
+                    Duration::from_millis(10),
+                    &pass,
+                    &|| going.load(Ordering::SeqCst),
+                );
+            })
+        };
+        let until_passed = Instant::now() + SOON;
+        while passes.load(Ordering::SeqCst) == 0 {
+            assert!(Instant::now() < until_passed, "the watcher never looked");
+            thread::sleep(Duration::from_millis(5));
+        }
+        thread::sleep(Duration::from_millis(50));
+        for _ in 0..2 {
+            let Opened::Hosting(hosted) = host(&Config::default(), &local, &[], false).unwrap()
+            else {
+                panic!("nothing else holds the folder");
+            };
+            *held(&slot) = Some(Arc::clone(&hosted.shared));
+            let start = Start::Within(Box::default(), &QUICK);
+            let take = heard_by(Face::join(&local, &Config::default(), &start).unwrap());
+            let heard = until(&take, |said| matches!(said, Said::Update(_)));
+            assert_eq!(heard, Said::Update(staged.clone()));
+            *held(&slot) = None;
+            drop(hosted);
+        }
+        assert_eq!(
+            passes.load(Ordering::SeqCst),
+            1,
+            "one look, told to each host"
+        );
+        going.store(false, Ordering::SeqCst);
+        watcher.join().unwrap();
     }
 
     #[test]

@@ -2298,11 +2298,13 @@ impl Core {
             return demo.update_state();
         }
         let source = crate::update::shipped();
+        let newer = |v: &String| crate::update::is_newer(v, crate::VERSION);
         let staged = crate::update::staged(&source);
         let available = match &self.heard().update {
             Some(Update::Available { version }) => Some(version.clone()),
             _ => None,
         }
+        .filter(newer)
         .filter(|v| staged.as_deref() != Some(v.as_str()));
         UpdateState {
             running: crate::VERSION.to_owned(),
@@ -2535,10 +2537,17 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
             vec![Event::PeopleChanged { space: slug(at) }]
         }
         News::Notice(notice) => vec![Event::Notice(notice)],
-        News::Update(update) => {
-            heard.update = Some(update.clone());
-            vec![update.event()]
-        }
+        News::Update(update) => match &update {
+            Update::Available { version } | Update::Staged { version }
+                if !crate::update::is_newer(version, crate::VERSION) =>
+            {
+                Vec::new()
+            }
+            _ => {
+                heard.update = Some(update.clone());
+                vec![update.event()]
+            }
+        },
         News::Face(at, username, version, Ok(_)) => {
             heard.faces_asked.remove(&(slug(at), username, version));
             vec![Event::PeopleChanged { space: slug(at) }]

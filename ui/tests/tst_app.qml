@@ -720,6 +720,46 @@ Item {
             tryCompare(Backend, "updateError", "The download stopped.")
         }
 
+        function test_a_version_staged_with_no_word_to_the_window_lights_the_dot_when_the_window_looks_again() {
+            make([], 1440, 900)
+            const hit = Nav.pick("update-dot:hit")
+            verify(hit === null || !hit.parent.visible, "no dot before anything is staged")
+            Backend.impl.newer = "5.1.0"
+            Backend.impl.stagedNow = "5.1.0"
+            Backend.loadUpdateState()
+            tryCompare(Backend, "updateStaged", "5.1.0")
+            tryVerify(() => Nav.pick("update-dot:hit") !== null && Nav.pick("update-dot:hit").parent.visible, 1000)
+            mouseClick(Nav.pick("update-dot:hit"))
+            tryVerify(() => Nav.pick("update-dot:act") !== null && Nav.pick("update-dot:act").text === "Restart to update", 1000)
+            compare(Nav.pick("update-dot:words").text, "P99 5.1.0 is ready. Restart to update.")
+            mouseClick(Nav.pick("update-dot:act"))
+            tryVerify(() => Backend.impl.restarted, 1000)
+        }
+
+        function test_the_updates_card_says_plainly_what_the_switch_does_and_where_p99_stands() {
+            make(["screen=me"], 1440, 900)
+            Backend.updateError = ""
+            const toggle = Nav.pick("settings:auto-update")
+            verify(toggle)
+            compare(toggle.text, "Update automatically")
+            compare(toggle.detail, "P99 downloads a new version when one is out and installs it at the next restart.")
+            const words = Nav.pick("settings:update-words")
+            const left = p => p.mapToItem(null, 0, 0).x
+            compare(left(toggle.label), left(words), "the switch's words and the line below share one left edge")
+            tryCompare(words, "text", "P99 5.0.0 is up to date.")
+            Backend.setAutoUpdate(false)
+            tryCompare(toggle, "checked", false)
+            compare(toggle.indicator.border.width, 1, "an off switch keeps its outline")
+            Backend.setAutoUpdate(true)
+            tryCompare(toggle, "checked", true)
+            Backend.impl.announceUpdate("5.1.0", false)
+            tryCompare(words, "text", "P99 5.1.0 is available. You have 5.0.0.")
+            Backend.impl.announceUpdate("5.1.0", true)
+            tryCompare(words, "text", "P99 5.1.0 is downloaded. It installs when P99 restarts.")
+            compare(Nav.pick("settings:check-updates").text, "Restart to update")
+            Nav.view = "board"
+        }
+
         function test_updates_hidden_on_phones_and_tablets() {
             make(["screen=me"], 1032, 1376)
             const section = findChild(top, "updates")
@@ -3053,8 +3093,8 @@ Item {
             Nav.view = "me"
             const toggle = Nav.pick("settings:notifications")
             verify(toggle)
-            tryVerify(() => toggle.contentItem.lineCount > 1, 1000)
-            verify(!toggle.contentItem.truncated)
+            tryVerify(() => toggle.label.lineCount > 1, 1000)
+            verify(!toggle.label.truncated)
             verify(toggle.parent.height >= toggle.contentItem.implicitHeight)
             const account = findChild(toggle.Window.contentItem, "settings:account")
             verify(account)

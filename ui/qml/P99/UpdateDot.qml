@@ -9,7 +9,7 @@ Item {
     readonly property bool ready: restart || Backend.updateStaged.length > 0
     readonly property bool asDot: compact || ready
     readonly property string tip: ready ? "A new update is available. Restart your app to update." : "P99 " + Backend.updateVersion + " is available."
-    readonly property bool shown: Backend.desktop && (Backend.updateVersion.length > 0 || Backend.installNewer)
+    readonly property bool shown: Backend.desktop && (Backend.updateVersion.length > 0 || Backend.updateStaged.length > 0 || Backend.installNewer)
     readonly property string message: restart ? "A newer P99 is installed. Restart to use it."
         : Backend.updateStaged.length ? "P99 " + Backend.updateStaged + " is ready. Restart to update."
         : "P99 " + Backend.updateVersion + " is available."
