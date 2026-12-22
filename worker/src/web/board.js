@@ -41,7 +41,7 @@ const WORDS = {
   waiting_on_you: "Waiting on you",
   search: "Search",
   search_cards: "Search cards",
-  me: "Me",
+  me: "Settings",
   projects: "Projects",
   all_projects: SAID.all_projects,
   all_spaces: SAID.all_spaces,
@@ -90,7 +90,7 @@ const WORDS = {
   people: "People",
   spaces: "Spaces",
   sign_out: "Sign out",
-  settings: "Profile and settings",
+  settings: "Settings",
   profile: "Profile",
   order: "Order",
   keys: "Keyboard keys",
@@ -2913,7 +2913,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 
 .seg{display:flex;box-sizing:border-box;padding:2px;border-radius:8px;background:var(--d-raised);height:var(--ctl);min-height:0}
 .seg button{flex:1;border:0;border-radius:6px;background:transparent;color:var(--d-soft);padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;min-height:0;height:24px;font-size:13px}
-.seg button[aria-pressed=true]{background:var(--d-panel);color:var(--d-ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.seg button[aria-pressed=true]{background:var(--d-accent);color:var(--d-on-accent);font-weight:600}
 .livebox{flex:none;display:inline-flex;align-items:center;gap:6px;margin:0 4px}
 .p99-live{flex:none;display:inline-flex;align-items:center;gap:7px;width:auto;height:auto;border-radius:0;background:none;color:var(--d-soft);font-size:12px;font-weight:600;white-space:nowrap;cursor:default;user-select:none;-webkit-user-select:none}
 .p99-live .ldot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--d-faint);transition:background-color .2s ${EASE},box-shadow .2s ${EASE}}
@@ -2925,7 +2925,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .looks{display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--d-raised)}
 .looks button{display:grid;place-items:center;width:32px;height:28px;min-height:0;padding:0;border:0;border-radius:6px;background:transparent;color:var(--d-soft);transition:background-color .16s ${EASE},color .16s ${EASE}}
 .looks button:hover{color:var(--d-ink)}
-.looks button[aria-checked=true]{background:var(--d-panel);color:var(--d-ink);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.looks button[aria-checked=true]{background:var(--d-accent);color:var(--d-on-accent)}
 .list.pad .looks{display:inline-flex}
 .vsep{flex:none;width:1px;height:20px;background:var(--d-hair)}
 .btn.cog{flex:none;color:var(--d-soft)}
@@ -3021,9 +3021,9 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .lane h2{display:flex;align-items:center;gap:8px;margin:0;min-height:44px;padding:0 8px 0 12px;font-size:14px;font-weight:600;flex:none}
 .lane h2 .lname{border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;min-height:28px}
 .lane .marks{margin-left:auto;display:flex;gap:2px}
-.lane .marks button{border:0;background:transparent;color:var(--d-faint);min-width:26px;height:26px;border-radius:6px;font-size:12px;font-weight:600;padding:0 5px}
+.lane .marks button{border:0;background:transparent;color:var(--d-soft);min-width:26px;height:26px;border-radius:6px;font-size:12px;font-weight:600;padding:0 5px}
 
-.lane .marks button[aria-pressed=true]{background:var(--d-panel);color:var(--d-ink);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.lane .marks button[aria-pressed=true]{background:var(--d-accent);color:var(--d-on-accent)}
 .spans{flex:none;display:flex;flex-wrap:wrap;gap:6px;padding:0 8px 8px}
 .p99-board,.over{--ddh:28px;--ddh-touch:28px}
 .spans .p99-dd-btn{font-size:12px;background:var(--d-panel)}

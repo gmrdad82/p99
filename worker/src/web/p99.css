@@ -702,10 +702,10 @@ a.p99-quote { cursor: pointer; transition: color var(--p99-motion-base) var(--p9
 .p99-discussion > span { min-width: 0; }
 [data-view="item"] .p99-discussion::after { order: 1; min-width: 12px; }
 .p99-order { order: 2; position: relative; flex: none; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; border-radius: var(--p99-radius-full); background: color-mix(in srgb, var(--p99-ink) 7%, transparent); }
-.p99-order::before { content: ""; position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: var(--p99-radius-full); background: var(--p99-base); box-shadow: 0 1px 3px color-mix(in srgb, var(--p99-ink) 22%, transparent); transition: translate 320ms var(--p99-ease-in-out); }
+.p99-order::before { content: ""; position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: var(--p99-radius-full); background: var(--p99-ink); transition: translate 320ms var(--p99-ease-in-out); }
 [data-order="old"] .p99-order::before { translate: 100% 0; }
 .p99-view .p99-order button { position: relative; z-index: 1; min-width: 0; min-height: 28px; height: 28px; padding: 0 12px; border: 0; border-radius: var(--p99-radius-full); background: none; color: var(--p99-muted); font: var(--p99-weight-semi) 13px/28px var(--p99-font-text); white-space: nowrap; cursor: pointer; transition: color 320ms var(--p99-ease-in-out); }
-.p99-view .p99-order button[aria-pressed="true"] { color: var(--p99-ink); }
+.p99-view .p99-order button[aria-pressed="true"] { color: var(--p99-base); }
 .p99-view .p99-order button:focus-visible { outline: none; background-image: var(--p99-aim); }
 [data-view="item"][data-order="new"] > .p99-comment-form { order: 1; }
 [data-view="item"][data-order="new"] > .p99-thread { order: 2; }
