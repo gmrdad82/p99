@@ -199,7 +199,7 @@ Rectangle {
                 width: parent.width
                 text: detail.card ? detail.card.title : "Opening " + Backend.openKey + "…"
                 wrapMode: Text.WordWrap
-                size: detail.full ? 22 : 24
+                size: Theme.phone ? 20 : detail.full ? 22 : 24
                 strong: true
                 lineHeight: 1.12
             }

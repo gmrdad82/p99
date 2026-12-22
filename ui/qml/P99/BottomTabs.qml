@@ -38,10 +38,10 @@ Rectangle {
                             color: Theme.accent
                             border.width: 2
                             border.color: Theme.panel
-                            Words { id: waitCount; anchors.centerIn: parent; text: Theme.short(Backend.waiting.count); Accessible.name: Backend.waiting.count; size: 11; strong: true; color: Theme.accentInk }
+                            Words { id: waitCount; anchors.centerIn: parent; text: Theme.short(Backend.waiting.count); Accessible.name: Backend.waiting.count; size: Theme.phone ? 10 : 11; strong: true; color: Theme.accentInk }
                         }
                     }
-                    Words { anchors.horizontalCenter: parent.horizontalCenter; text: tab.modelData.name; size: 11; strong: tab.on; color: tab.on ? Theme.accent : Theme.faint }
+                    Words { anchors.horizontalCenter: parent.horizontalCenter; text: tab.modelData.name; size: Theme.phone ? 10 : 11; strong: tab.on; color: tab.on ? Theme.accent : Theme.faint }
                 }
                 TapHandler { onTapped: Nav.go(tab.modelData.id) }
                 Tag { name: "tab:" + tab.modelData.id }

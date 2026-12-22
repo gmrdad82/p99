@@ -348,6 +348,8 @@ FocusScope {
             foldPose.restart()
         if (args.project)
             Nav.showProject(args.project)
+        if (args.lane)
+            Nav.lane = Number(args.lane)
         if (screen === "card" || screen === "mention" || screen.indexOf("card-") === 0)
             Nav.open("BUG-12", "juniper")
         if (screen.indexOf("card-") === 0)
@@ -432,6 +434,7 @@ FocusScope {
         focus: true
 
         Binding { target: Nav; property: "cls"; value: root.width >= 1200 ? "wide" : root.width >= 700 ? "medium" : "narrow" }
+        Binding { target: Theme; property: "phone"; value: Theme.touch && Math.min(root.width, root.height) < 600 }
         Binding { target: Nav; property: "safeTop"; value: Math.max(root.SafeArea.margins.top, win.safe[0]) }
         Binding { target: Nav; property: "safeRight"; value: Math.max(root.SafeArea.margins.right, win.safe[1]) }
         Binding { target: Nav; property: "safeBottom"; value: Math.max(root.SafeArea.margins.bottom, win.safe[2]) }
