@@ -2,6 +2,11 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.7
+
+- Settings › Claude holds What Claude did and, below it, Install p99 and its skill; every Settings row lines up on one right edge, and About shows P99's icon.
+- Everything in Linux 1.7.6.
+
 ## Linux 1.7.6
 
 - Claude's "working on it" and "waiting on @…" sit in a slim shimmering footer over the bottom of the card, so the card never changes height and the cards below it never move.
@@ -41,6 +46,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## macOS 1.7.7
+
+- Settings › Claude holds What Claude did and, below it, Install p99 and its skill; every Settings row lines up on one right edge, and About shows P99's icon.
+- Everything in macOS 1.7.6.
+
 ## macOS 1.7.6
 
 - Claude's "working on it" and "waiting on @…" sit in a slim shimmering footer over the bottom of the card, so the card never changes height and the cards below it never move.
@@ -78,6 +88,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## Web 1.8.5
+
+- The web board has one Me page: the profile on top, then Appearance, Notifications, People, Spaces, Order and, on a space's own page, Email me and the people codes. The avatar, the cogwheel and the `,` key open it, the Settings dialog is gone, and an old #profile link lands on Me.
+- A space's own page uses the board's space picker at every width.
+
 ## Web 1.8.4
 
 - Claude's "working on it" and "waiting on @…" sit in a slim shimmering footer over the bottom of the card on the web board, so the card never changes height.
@@ -96,6 +111,13 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
 
+## Android 1.0.2
+
+- Settings: every row lines up on one right edge, What Claude did sits under Claude, Install p99 and its skill is never shown on a phone or tablet, and About shows P99's icon and wraps its version line.
+- Builds again: the check that an offered update is newer runs only on the desktop.
+- versionCode 1009004 (`android-build = 4`), above 1.0.1's 1009003.
+- Everything in Android 1.0.1.
+
 ## Android 1.0.1
 
 - Claude's "working on it" and "waiting on @…" sit in a slim shimmering footer over the bottom of the card, so the card never changes height and the cards below it never move.
@@ -103,6 +125,13 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
+
+## iOS 1.0.2
+
+- Settings: every row lines up on one right edge, What Claude did sits under Claude, Install p99 and its skill is never shown on a phone or tablet, and About shows P99's icon and wraps its version line.
+- Builds again: the check that an offered update is newer runs only on the desktop.
+- The build number starts at 15, above 1.0.1's build 14.
+- Everything in iOS 1.0.1.
 
 ## iOS 1.0.1
 
