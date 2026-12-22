@@ -6,6 +6,7 @@ QtObject {
 
     property string mode: "system"
     property bool touch: Qt.platform.os === "ios" || Qt.platform.os === "android"
+    property bool phone: false
     property string platform: Qt.platform.os
     readonly property bool apple: platform === "osx" || platform === "macos" || platform === "ios"
     property int portal: 0
@@ -142,7 +143,7 @@ QtObject {
 
     readonly property int tap: touch ? 44 : 34
     readonly property int control: 28
-    readonly property int controlText: 13
+    readonly property int controlText: phone ? 12 : 13
     readonly property int controlLarge: 34
     readonly property int fab: 48
     readonly property int hit: 44
@@ -154,14 +155,14 @@ QtObject {
     readonly property int laneMin: 256
     readonly property int lanePage: 300
 
-    readonly property int small: 12
+    readonly property int small: phone ? 11 : 12
     readonly property int chip: control
     readonly property int chipPad: 11
-    readonly property int chipText: 13
-    readonly property int body: 14
-    readonly property int medium: 16
-    readonly property int large: 20
-    readonly property int title: 26
+    readonly property int chipText: phone ? 12 : 13
+    readonly property int body: phone ? 12 : 14
+    readonly property int medium: phone ? 13 : 16
+    readonly property int large: phone ? 18 : 20
+    readonly property int title: phone ? 23 : 26
 
     property bool still: false
     readonly property int fast: still ? 0 : 140

@@ -1264,8 +1264,8 @@ Item {
 
         function test_on_a_phone_the_new_card_button_and_lane_tabs_keep_the_one_control_size_data() {
             return [
-                { tag: "phone", w: 412, h: 923 },
-                { tag: "tablet portrait", w: 800, h: 1280 }
+                { tag: "phone", w: 412, h: 923, text: 12, title: 13 },
+                { tag: "tablet portrait", w: 800, h: 1280, text: 13, title: 16 }
             ]
         }
 
@@ -1280,7 +1280,9 @@ Item {
             verify(tab && tab.visible, "the lane tabs show")
             compare(tab.background.height, 28)
             verify(tab.height >= 44, "lane tab hit " + tab.height)
-            compare(findChild(tab, "chip-text").font.pixelSize, 13)
+            compare(findChild(tab, "chip-text").font.pixelSize, d.text)
+            compare(Theme.phone, narrow)
+            compare(Theme.medium, d.title)
             Theme.touch = false
         }
 
