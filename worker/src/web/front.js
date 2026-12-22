@@ -450,10 +450,10 @@ function follow(e, path) {
   route();
 }
 
-function signIn(email) {
+function signIn() {
   leaveBoard();
   closeSheet();
-  const field = h("input", { name: "email", type: "email", autocomplete: "username", inputmode: "email", required: true, value: email || "" });
+  const field = h("input", { name: "email", type: "email", autocomplete: "username", inputmode: "email", required: true });
   const error = h("p", { class: "app-error", role: "alert", hidden: true });
   const send = h("button", { class: "app-primary", type: "submit", text: say("mail_me") });
   const form = h("form", { class: "app-card app-signin front-signin", id: "signin", novalidate: true },
@@ -477,8 +477,7 @@ function signIn(email) {
       error.hidden = false;
     }));
   };
-  mount("signin", form, email ? null : field);
-  if (email) field.focus({ preventScroll: true });
+  mount("signin", form, field);
 }
 
 function codeStep(email) {
@@ -491,7 +490,7 @@ function codeStep(email) {
     h("label", { class: "app-field" }, h("span", { text: say("code") }), field),
     error,
     send,
-    h("button", { type: "button", class: "front-link", text: say("other_email"), onclick: () => signIn(email) }));
+    h("button", { type: "button", class: "front-link", text: say("other_email"), onclick: () => signIn() }));
   const boxes = digits(field, () => { if (!pressed(send)) form.requestSubmit(); });
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -523,7 +522,7 @@ function codeStep(email) {
 }
 
 function firstOnDesktop(email) {
-  const back = h("button", { type: "button", class: "front-link", text: say("other_email"), onclick: () => signIn(email) });
+  const back = h("button", { type: "button", class: "front-link", text: say("other_email"), onclick: () => signIn() });
   const form = h("div", { class: "app-card app-signin front-signin front-first", id: "signin" },
     h("h1", { class: "app-brand" }, lockup("app-logo"), h("span", { text: say("sign_in") })),
     desktopFirst(),
@@ -643,10 +642,10 @@ function joinScreen(s, given) {
       error.textContent = refused ? say(second.hidden ? "code_refused" : "totp_refused", { name: s.name }) : problem(err);
       calm(error, err);
       error.hidden = false;
-      if (second.hidden) hidden.forget();
-      else if (refused) totp.setAttribute("aria-invalid", "true");
-      else boxes.clear();
-      (second.hidden ? code : totp).focus();
+      hidden.forget();
+      if (!second.hidden && refused) totp.setAttribute("aria-invalid", "true");
+      boxes.clear();
+      code.focus();
     }));
   };
   mount("join", h("div", { class: "app-screen app-narrow" }, form), code);
@@ -1054,20 +1053,25 @@ function showKey(handle, key) {
   ribbon();
 }
 
+function signedOut() {
+  forgetAll();
+  for (const s of M.spaces) { M.hang(s); s.token = null; s.me = null; }
+  M.folk = null;
+  S.door = null;
+  S.me = null;
+  S.mine = null;
+  S.link = null;
+  S.prefs = { ...SORTED };
+  S.prefsRead = false;
+  forgetColours();
+  M.set([]);
+  history.replaceState(null, "", "/");
+  signIn();
+}
+
 function signOut() {
   const token = S.door && S.door.token;
-  return Promise.all([M.signOut(), token ? ask("/id/api/signout", "POST", null, token).catch(() => null) : null]).then(() => {
-    forgetAll();
-    S.door = null;
-    S.me = null;
-    S.link = null;
-    S.prefs = { ...SORTED };
-    S.prefsRead = false;
-    forgetColours();
-    M.set([]);
-    history.replaceState(null, "", "/");
-    signIn();
-  });
+  return Promise.all([M.signOut(), token ? ask("/id/api/signout", "POST", null, token).catch(() => null) : null]).then(signedOut);
 }
 
 function route() {
@@ -1139,4 +1143,6 @@ addEventListener("hashchange", () => {
   else if (S.link) signIn();
 });
 addEventListener("popstate", () => { if (S.door && here() !== S.path) route(); });
+addEventListener("pageshow", (e) => { if (e.persisted && S.door && !doorOf()) signedOut(); });
+addEventListener("storage", (e) => { if ((e.key === DOOR_KEY || e.key === null) && S.door && !doorOf()) signedOut(); });
 start();

@@ -11,6 +11,7 @@ pub const ADDRESS_VAR: &str = "P99_DOOR";
 pub const UNLINKED: &str = "none";
 pub const NO_DOOR: &str = "this machine has no shared sign-in address ([door] address is none); join a space with a code its owner gives you";
 pub const NEEDS_TOTP: &str = "this code also needs the 6-digit code from your authenticator";
+pub const SIGNED_OUT: &str = "sign in again";
 pub const DESKTOP_FIRST: &str = "Set up P99 on your computer first, then sign in here.";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -415,6 +416,7 @@ pub fn forget(config: &mut Config) {
         let _ = crate::keychain::forget(name);
     }
     config.door.token = Secret::default();
+    config.door.email.clear();
 }
 
 pub fn unjoined(config: &Config, spaces: Vec<Space>) -> Vec<Space> {

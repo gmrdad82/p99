@@ -1850,6 +1850,128 @@ Item {
             compare(totp.text, "")
         }
 
+        function holding(text) {
+            const found = []
+            for (const k in Backend) {
+                if (k === "impl" || k === "runningBuild")
+                    continue
+                let v
+                try { v = Backend[k] } catch (e) { continue }
+                if (v === null || v === undefined || typeof v === "function")
+                    continue
+                let j = ""
+                try { j = typeof v === "string" ? v : JSON.stringify(v) } catch (e) { continue }
+                if (j && j.indexOf(text) >= 0)
+                    found.push(k)
+            }
+            return found
+        }
+
+        function emptyDoor(app, why) {
+            const d = findChild(app, "door")
+            compare(d.email, "", why + ": the e-mail the code went to")
+            compare(d.totp, false, why + ": the authenticator step")
+            for (const tag of ["door:email", "door:address", "door:joincode", "door:code", "door:totp"]) {
+                const items = Nav.items[tag] || []
+                for (const item of items)
+                    compare(item.text, "", why + ": " + tag)
+            }
+            for (const c of cellsOf(d))
+                compare(c.children.length ? c.children[0].text : "", "", why + ": a code box")
+        }
+
+        function test_the_sign_in_and_join_forms_keep_nothing_after_back_a_wrong_code_sign_out_or_the_background_data() {
+            return [{ tag: "desktop", w: 1280, h: 900, argv: [] }, { tag: "phone", w: 393, h: 852, argv: ["touch=1", "os=phone"] }]
+        }
+
+        function test_the_sign_in_and_join_forms_keep_nothing_after_back_a_wrong_code_sign_out_or_the_background(data) {
+            const app = door(data.w, data.h, data.argv)
+            const d = findChild(app, "door")
+            verify(d)
+            emptyDoor(app, "at the start")
+
+            const boxes = toCode().parent.parent
+            compare(d.email, "ada@example.com")
+            for (const item of Nav.items["door:email"] || [])
+                compare(item.text, "", "on the code step, the e-mail field")
+            boxes.settle("12", 2)
+            waitForItemPolished(Nav.pick("door:back").parent)
+            mouseClick(Nav.pick("door:back"))
+            tryCompare(d, "step", "start")
+            emptyDoor(app, "after Back")
+            tryVerify(() => !Nav.pick("door:send").waiting, 2000)
+            waitForItemPolished(Nav.pick("door:send").parent)
+            toCode()
+            boxes.settle("000000", 6)
+            tryVerify(() => Nav.pick("door:error") !== null && Nav.pick("door:error").visible, 1000)
+            compare(boxes.code, "", "a wrong code is gone at its answer, before the shake ends")
+            compare(holding("000000"), [], "a wrong code is held nowhere in Backend")
+            tryVerify(() => !boxes.shaking, 2000)
+            boxes.settle("246813", 6)
+            tryVerify(() => Backend.doorSpaces.count === 3, 2000)
+            tryCompare(d, "step", "spaces")
+            compare(holding("246813"), [], "a used code is held nowhere in Backend")
+            emptyDoor(app, "signed in")
+
+            const join = Nav.pick("door:join:studio")
+            waitForItemPolished(join.parent.parent)
+            mouseClick(join)
+            Nav.pick("door:joincode").text = "P99-STUDIO-CODE"
+            waitForItemPolished(Nav.pick("door:joinbutton").parent)
+            mouseClick(Nav.pick("door:joinbutton"))
+            tryCompare(Nav, "view", "board", 1000)
+            compare(holding("P99-STUDIO-CODE"), [], "a personal code is held nowhere in Backend after its join")
+
+            Backend.signOut()
+            tryCompare(Backend, "signedIn", "")
+            compare(Backend.doorSpaces.count, 0, "the signed-out person's spaces")
+            compare(holding("ada@example.com").filter(k => k === "signedIn" || k === "doorSpaces"), [])
+            Nav.view = "door"
+            tryCompare(d, "step", "start")
+            emptyDoor(app, "after sign-out")
+            for (const slug of ["juniper", "studio", "harbor"])
+                compare(Nav.pick("door:join:" + slug), null, "after sign-out, the list of " + slug)
+
+            waitForItemPolished(Nav.pick("door:tojoin").parent.parent)
+            mouseClick(Nav.pick("door:tojoin"))
+            tryVerify(() => Nav.pick("door:address") !== null && Nav.pick("door:address").visible, 1000)
+            Nav.pick("door:address").text = "p99.harbor.example"
+            Nav.pick("door:joincode").text = "short"
+            waitForItemPolished(Nav.pick("door:joinbutton").parent)
+            mouseClick(Nav.pick("door:joinbutton"))
+            tryVerify(() => Nav.pick("door:error") !== null && Nav.pick("door:error").visible, 1000)
+            emptyDoor(app, "after a refused join")
+            compare(holding("short"), [])
+
+            Nav.pick("door:address").text = "p99.harbor.example"
+            Nav.pick("door:joincode").text = "P99-TOTP-CODE-11"
+            tryVerify(() => !Nav.pick("door:joinbutton").waiting, 2000)
+            waitForItemPolished(Nav.pick("door:joinbutton").parent)
+            mouseClick(Nav.pick("door:joinbutton"))
+            tryVerify(() => Nav.pick("door:totp") !== null && Nav.pick("door:totp").visible, 1000)
+            d.away(Qt.ApplicationInactive)
+            if (Theme.touch) {
+                emptyDoor(app, "a phone sent to the background")
+            } else {
+                compare(Nav.pick("door:joincode").text, "P99-TOTP-CODE-11", "a desktop window that only lost focus keeps what is typed")
+                d.away(Qt.ApplicationHidden)
+                emptyDoor(app, "a hidden desktop window")
+            }
+            waitForItemPolished(Nav.pick("door:back").parent)
+            mouseClick(Nav.pick("door:back"))
+            tryCompare(d, "step", "start")
+            Nav.pick("door:email").text = "ada@example.com"
+            d.away(Qt.ApplicationSuspended)
+            emptyDoor(app, "back from the background on the sign-in screen")
+
+            Nav.pick("door:email").text = "ada@example.com"
+            Nav.view = "board"
+            Nav.view = "door"
+            emptyDoor(app, "the sign-in screen left and opened again")
+            Theme.touch = false
+            Theme.platform = Qt.platform.os
+        }
+
         function openJoin() {
             Nav.view = "door"
             tryVerify(() => Nav.pick("door:tojoin") !== null && Nav.pick("door:tojoin").visible, 1000)

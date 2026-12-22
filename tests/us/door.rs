@@ -446,9 +446,16 @@ fn us_door_005_signin_list_reads_her_spaces_again_and_signout_forgets_the_sign_i
     assert_eq!(h.stub.calls("POST", "/id/api/signout").len(), 1);
     let config = h.toml();
     assert!(
-        config["door"]
-            .get("token")
+        config
+            .get("door")
+            .and_then(|d| d.get("token"))
             .is_none_or(|t| t.as_str() == Some(""))
+    );
+    assert!(
+        config
+            .get("door")
+            .and_then(|d| d.get("email"))
+            .is_none_or(|e| e.as_str() == Some(""))
     );
     let again = h.p99_env(&["signout"], &door);
     assert!(
@@ -456,6 +463,33 @@ fn us_door_005_signin_list_reads_her_spaces_again_and_signout_forgets_the_sign_i
             .ok()
             .stdout
             .starts_with("You weren't signed in by e-mail")
+    );
+    h.p99_env(&["signin", "--list"], &door)
+        .refused("you're not signed in on this device; run p99 signin <your e-mail>");
+}
+
+#[test]
+fn us_door_005_a_sign_in_the_shared_board_ended_is_forgotten_at_the_next_list() {
+    let h = Home::with_config(
+        "us-door-005-ended",
+        stand_in(),
+        "[door]\nemail = \"ada@example.com\"\ntoken = \"an-ended-door-token\"\n",
+    );
+    let door = [("P99_DOOR", h.stub.base.as_str())];
+    h.p99_env(&["signin", "--list"], &door)
+        .refused("sign in again: your sign-in on this device ended; run p99 signin <your e-mail>");
+    let config = h.toml();
+    assert!(
+        config
+            .get("door")
+            .and_then(|d| d.get("token"))
+            .is_none_or(|t| t.as_str() == Some(""))
+    );
+    assert!(
+        config
+            .get("door")
+            .and_then(|d| d.get("email"))
+            .is_none_or(|e| e.as_str() == Some(""))
     );
     h.p99_env(&["signin", "--list"], &door)
         .refused("you're not signed in on this device; run p99 signin <your e-mail>");

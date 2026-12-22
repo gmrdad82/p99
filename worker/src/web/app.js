@@ -396,9 +396,10 @@ function signIn(note, invited = false) {
         }
         error.textContent = problem(err);
         error.hidden = false;
+        email.value = "";
         totp.setAttribute("aria-invalid", "true");
         totp.value = "";
-        totp.focus();
+        email.focus();
       }));
   };
 }
@@ -956,7 +957,11 @@ function showKey(key) {
 
 addEventListener("hashchange", () => { if (root.dataset.screen !== "signin") route(); });
 addEventListener("popstate", () => { if (root.dataset.screen !== "signin" && here() !== S.path) route(); });
-addEventListener("pageshow", (e) => { if (e.persisted) settle(); });
+addEventListener("pageshow", (e) => {
+  if (!e.persisted) return;
+  settle();
+  if (root.dataset.screen !== "signin") call("GET", "/_p99/app/spaces").then(() => {}, signedOut);
+});
 const invited = /^#p99=/.test(location.hash);
 if (invited) history.replaceState(null, "", location.pathname + location.search);
 const hop = /^#hop=([A-Za-z0-9_-]{43})?$/.exec(location.hash);

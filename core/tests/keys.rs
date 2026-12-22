@@ -174,3 +174,110 @@ fn a_session_left_in_the_config_moves_to_the_system_keychain_on_the_next_start()
     drop(open(&home));
     assert_eq!(std::fs::read_to_string(&config).unwrap(), text);
 }
+
+fn holding(dir: &Path, needle: &str, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            holding(&path, needle, found);
+        } else if std::fs::read(&path)
+            .unwrap_or_default()
+            .windows(needle.len())
+            .any(|w| w == needle.as_bytes())
+        {
+            found.push(path);
+        }
+    }
+}
+
+fn door_checking_codes() -> Stub {
+    let base = Arc::new(Mutex::new(String::new()));
+    let known = Arc::clone(&base);
+    let stub = Stub::new(move |req: &Req| {
+        let body = req.json();
+        if req.is("POST", "/id/api/check") {
+            if body["code"] != "246810" {
+                return Reply::problem(401, "that code is wrong or old");
+            }
+            Reply::ok(json!({
+                "token": TOKEN, "email": "ada@example.com",
+                "expires_at": "2027-01-03T09:00:00Z", "spaces": [],
+            }))
+        } else if req.is("GET", "/id/api/spaces") {
+            let base = known.lock().unwrap().clone();
+            Reply::ok(json!({"email": "ada@example.com", "spaces": [{
+                "handle": "news", "slug": "news", "name": "News", "url": format!("{base}/news/"),
+            }]}))
+        } else if req.is("POST", "/news/app/session") {
+            if body["code"] != "abcdefghjkmn" {
+                return Reply::problem(401, "that P99 code is not one of this space's");
+            }
+            Reply::ok(json!({
+                "token": SESSION, "expires_at": "2027-01-01T00:00:00Z",
+                "email": "ada@example.com", "name": "Ada Lovelace", "role": "member",
+                "space": {"slug": "news", "name": "News", "handle": "news"},
+            }))
+        } else if req.is("POST", "/id/api/signout") {
+            Reply::ok(json!({"ok": true}))
+        } else {
+            Reply::json(404, json!({ "error": "no such route" }))
+        }
+    });
+    *base.lock().unwrap() = stub.base.clone();
+    stub
+}
+
+#[test]
+fn no_code_or_personal_code_outlives_its_request_and_a_sign_out_forgets_the_e_mail() {
+    let home = home("codes-kept-nowhere");
+    let stub = door_checking_codes();
+    unsafe { std::env::set_var("P99_DOOR", &stub.base) };
+    let core = open(&home);
+    assert!(core.sign_in("ada@example.com", "135790").is_err());
+    core.sign_in("ada@example.com", "246810").unwrap();
+    assert!(core.join_door("news", "wrongwrong99", None).is_err());
+    core.join_door("news", "abcdefghjkmn", None).unwrap();
+    assert!(core.queued().unwrap().is_empty());
+    for code in ["135790", "246810", "wrongwrong99", "abcdefghjkmn"] {
+        let mut found = Vec::new();
+        holding(&home, code, &mut found);
+        assert!(found.is_empty(), "{code} is kept in {found:?}");
+    }
+    core.sign_out().unwrap();
+    assert_eq!(core.signed_in(), None);
+    let text = std::fs::read_to_string(home.join("config.toml")).unwrap();
+    let config: toml::Value = toml::from_str(&text).unwrap();
+    assert_eq!(
+        config
+            .get("door")
+            .and_then(|d| d.get("email"))
+            .and_then(|e| e.as_str())
+            .unwrap_or_default(),
+        ""
+    );
+    assert_eq!(core.setup_person().1, "");
+    assert!(core.door_spaces().is_err());
+}
+
+#[test]
+fn a_sign_in_the_shared_board_ended_is_forgotten_on_this_device() {
+    let home = home("door-ended");
+    let stub = Stub::new(|req: &Req| {
+        if req.is("POST", "/id/api/check") {
+            Reply::ok(json!({
+                "token": TOKEN, "email": "ada@example.com",
+                "expires_at": "2027-01-03T09:00:00Z", "spaces": [],
+            }))
+        } else {
+            Reply::problem(401, "sign in again")
+        }
+    });
+    unsafe { std::env::set_var("P99_DOOR", &stub.base) };
+    let core = open(&home);
+    core.sign_in("ada@example.com", "246810").unwrap();
+    assert_eq!(core.signed_in().as_deref(), Some("ada@example.com"));
+    assert!(core.door_spaces().is_err());
+    assert_eq!(core.signed_in(), None);
+    assert!(!home.join("keychain").join("p99.door.token").exists());
+    assert_eq!(core.setup_person().1, "");
+}

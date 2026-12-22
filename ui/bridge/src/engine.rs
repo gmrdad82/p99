@@ -32,7 +32,16 @@ impl Failure {
 
     pub fn without(mut self, secrets: &[String]) -> Failure {
         for secret in secrets {
-            self.message = self.message.replace(secret.as_str(), "…");
+            let needle = secret.to_ascii_lowercase();
+            let mut kept = String::with_capacity(self.message.len());
+            let mut rest = self.message.as_str();
+            while let Some(at) = rest.to_ascii_lowercase().find(&needle) {
+                kept.push_str(&rest[..at]);
+                kept.push('…');
+                rest = &rest[at + needle.len()..];
+            }
+            kept.push_str(rest);
+            self.message = kept;
         }
         self
     }
@@ -124,7 +133,16 @@ fn secrets(args: &Value) -> Vec<String> {
     let mut found: Vec<String> = SECRET_ARGS
         .iter()
         .filter_map(|name| args.get(*name).and_then(Value::as_str))
-        .map(|value| value.trim().to_owned())
+        .flat_map(|value| {
+            let value = value.trim();
+            [
+                value.to_owned(),
+                value
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric())
+                    .collect(),
+            ]
+        })
         .filter(|value| value.chars().count() >= 4)
         .collect();
     found.sort_by_key(|value| std::cmp::Reverse(value.len()));

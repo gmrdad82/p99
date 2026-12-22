@@ -89,7 +89,17 @@ fn list(global: &Global) -> Result<(), String> {
     let config = Config::load()?;
     let token = door::token_of(&config)
         .ok_or("you're not signed in on this device; run p99 signin <your e-mail>")?;
-    let spaces = door::spaces_at(&door::id_of(&config)?, &token)?;
+    let spaces = match door::spaces_at(&door::id_of(&config)?, &token) {
+        Err(why) if why == door::SIGNED_OUT => {
+            let mut config = config;
+            door::forget(&mut config);
+            config.save()?;
+            return Err(format!(
+                "{why}: your sign-in on this device ended; run p99 signin <your e-mail>"
+            ));
+        }
+        listed => listed?,
+    };
     if global.json {
         return print_json(
             &json!({ "email": config.door.email, "spaces": listed(&config, &spaces) }),

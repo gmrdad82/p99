@@ -3,6 +3,7 @@ import P99
 
 Rectangle {
     id: door
+    objectName: "door"
     color: Theme.ground
     property string step: "start"
     property string email: ""
@@ -50,6 +51,7 @@ Rectangle {
     }
 
     function forget() {
+        emailField.clear()
         joinField.clear()
         addressField.clear()
         joinField.shown = false
@@ -61,15 +63,27 @@ Rectangle {
     function go(next) {
         forget()
         error = ""
+        if (next !== "code")
+            email = ""
         step = next
     }
 
+    function away(state) {
+        if (state === Qt.ApplicationSuspended || state === Qt.ApplicationHidden || Theme.touch && state !== Qt.ApplicationActive)
+            forget()
+    }
+
     onVisibleChanged: {
-        forget()
-        emailField.clear()
-        error = ""
-        if (visible && Nav.relinkSpace.length)
-            step = "join"
+        go(visible && Nav.relinkSpace.length ? "join" : Backend.signedIn.length && step === "spaces" ? "spaces" : "start")
+        if (!visible) {
+            target = ""
+            Nav.relinkSpace = ""
+        }
+    }
+
+    Connections {
+        target: Qt.application
+        function onStateChanged() { door.away(Qt.application.state) }
     }
 
     Connections {
@@ -90,11 +104,21 @@ Rectangle {
                     totpBoxes.wrong()
                 joinField.clear()
                 joinField.shown = false
+                addressField.clear()
             }
         }
         function onPaused(message) { if (door.visible) { door.calm = true; door.error = message } }
         function onCodeTaken() { door.go("spaces") }
-        function onSignedInChanged() { if (Backend.signedIn.length && !Backend.demo && (door.step === "code" || door.step === "start" && Backend.spaces.count === 0)) { door.go("spaces") } }
+        function onSignedInChanged() {
+            if (!Backend.signedIn.length) {
+                if (door.step === "spaces" || door.target.length) {
+                    door.target = ""
+                    door.go("start")
+                }
+            } else if (!Backend.demo && (door.step === "code" || door.step === "start" && Backend.spaces.count === 0)) {
+                door.go("spaces")
+            }
+        }
     }
 
     CommandBar { id: offer; active: door.visible; tag: "door-command-bar"; y: Nav.safeTop; width: parent.width; z: 1 }
