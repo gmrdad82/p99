@@ -1,5 +1,5 @@
 import look, { syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
-import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, dropdown, dropStyle, faceMenu, glints, flight, gear, glyph, h, sortable, liveDot, liveTell, pages, projectTint, seg, square, tintOf, withArchive, tracked } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, dropdown, dropStyle, faceMenu, glints, flight, gear, glyph, h, sortable, liveDot, liveTell, pages, pressed, pressing, projectTint, seg, square, tintOf, withArchive, tracked } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { saver as autosave } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
@@ -14,7 +14,6 @@ const WORDS = {
   denied: "That e-mail and code don't match. Check the e-mail, wait for the next code and try again.",
   limited: "Too many tries. Wait a few minutes, then try again.",
   needs: "Enter your e-mail and the 6-digit code.",
-  signing: "Signing in…",
   sign_in: "Sign in",
   loading: "Loading…",
   retry: "Try again",
@@ -369,7 +368,7 @@ function signIn(note, invited = false) {
   const totp = form.elements.totp;
   const error = form.querySelector(".app-error");
   const send = form.querySelector("button[type=submit]");
-  const boxes = totp.closest(".app-digits") || digits(totp, () => { if (!send.disabled && email.value.trim()) form.requestSubmit(); });
+  const boxes = totp.closest(".app-digits") || digits(totp, () => { if (!pressed(send) && email.value.trim()) form.requestSubmit(); });
   if (note) {
     error.textContent = note;
     error.hidden = false;
@@ -379,11 +378,10 @@ function signIn(note, invited = false) {
   (email.value ? totp : email).focus({ preventScroll: true });
   form.onsubmit = (e) => {
     e.preventDefault();
+    if (pressed(send)) return;
     error.hidden = true;
     totp.removeAttribute("aria-invalid");
-    send.disabled = true;
-    send.textContent = say("signing");
-    call("POST", "/_p99/app/signin", { email: email.value.trim(), totp: totp.value.replace(/\s/g, "") })
+    pressing(send, () => call("POST", "/_p99/app/signin", { email: email.value.trim(), totp: totp.value.replace(/\s/g, "") })
       .then(() => {
         if (boxes.clear) boxes.clear();
         forgetAll();
@@ -392,20 +390,16 @@ function signIn(note, invited = false) {
       .catch((err) => {
         if (isDesktopFirst(err)) {
           if (!form.querySelector(".app-desktop-first")) form.querySelector(".app-note").before(desktopFirst());
-          send.disabled = false;
-          send.textContent = say("sign_in");
           if (boxes.clear) boxes.clear();
           else totp.value = "";
           return;
         }
         error.textContent = problem(err);
         error.hidden = false;
-        send.disabled = false;
-        send.textContent = say("sign_in");
         totp.setAttribute("aria-invalid", "true");
         totp.value = "";
         totp.focus();
-      });
+      }));
   };
 }
 
@@ -778,7 +772,7 @@ function profileForm() {
   });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    Promise.all([titled.now(), named.now()]).then(sync, sync);
+    pressing(save, () => Promise.all([titled.now(), named.now()]))?.then(sync, sync);
   });
   return form;
 }
@@ -848,16 +842,17 @@ function pictureBox(face, form) {
       const url = r && typeof r.avatar === "string" ? r.avatar : r && typeof r.url === "string" ? r.url : undefined;
       return fresh(url === undefined ? "/avatars/" + encodeURIComponent(S.me.username || "") + "?t=" + Date.now() : url);
     }).then(() => say("picture_saved"));
-    pic.now();
+    pressing(ctl.button, () => pic.now());
   };
   const remove = () => {
     next = () => api("DELETE", "/me/avatar").catch((e) => {
       if (signedOut(e)) throw { quiet: true };
       throw plain(e, problem(e));
     }).then(() => fresh(null)).then(() => say("picture_removed"));
-    pic.now();
+    pressing(ctl.button, () => pic.now());
   };
-  return faceMenu({ face, has: () => !!(S.me && S.me.avatar), take, remove, words: { edit: say("edit_picture"), choose: say("choose_picture"), remove: say("remove_picture"), note: say("picture_help") } }).el;
+  const ctl = faceMenu({ face, has: () => !!(S.me && S.me.avatar), take, remove, words: { edit: say("edit_picture"), choose: say("choose_picture"), remove: say("remove_picture"), note: say("picture_help") } });
+  return ctl.el;
 }
 
 function peopleBox() {
@@ -920,7 +915,7 @@ function personRow(code, team) {
 }
 
 function signOut() {
-  call("POST", "/_p99/app/signout").catch(() => null).then(() => {
+  return call("POST", "/_p99/app/signout").catch(() => null).then(() => {
     forgetAll();
     history.replaceState(null, "", HOME);
     signIn();

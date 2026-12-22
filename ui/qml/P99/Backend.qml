@@ -376,13 +376,103 @@ QtObject {
         ready = false
     }
 
+    readonly property var network: ["askCode", "pushToken", "doorSpaces", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
+    readonly property var flightLimits: ({ createSpace: 900000, updateNow: 600000, checkUpdate: 120000, restartToUpdate: 120000, installCommand: 120000, setPicture: 120000, sync: 30000, upload: 180000, file: 90000 })
+    readonly property int flightLimit: 45000
+    readonly property string tooLong: "P99 heard nothing back in time. Try again."
+    property var flights: ({})
+
+    property Timer flightClock: Timer {
+        interval: 500
+        repeat: true
+        running: Object.keys(backend.flights).length > 0
+        onTriggered: backend.overdue()
+    }
+
+    function waitsOnNetwork(what) {
+        return network.indexOf(what) >= 0 && !(what === "syncNow")
+    }
+
+    function flying(id) {
+        return id > 0 && flights[id] !== undefined
+    }
+
+    function flyingAbout(about) {
+        for (const id in flights)
+            if (flights[id].about === about)
+                return true
+        return false
+    }
+
+    function lift(about, limit) {
+        for (const id in flights)
+            if (flights[id].about === about)
+                return Number(id)
+        const id = ++seq
+        const next = Object.assign({}, flights)
+        next[id] = { about: about, until: Date.now() + (limit || flightLimit) }
+        flights = next
+        return id
+    }
+
+    function land(id) {
+        if (flights[id] === undefined)
+            return
+        const next = Object.assign({}, flights)
+        delete next[id]
+        flights = next
+    }
+
+    function landAbout(about) {
+        for (const id in flights)
+            if (flights[id].about === about)
+                land(Number(id))
+    }
+
+    function overdue() {
+        const now = Date.now()
+        for (const id in flights) {
+            if (flights[id].until > now)
+                continue
+            land(Number(id))
+            const p = pending[id]
+            if (!p)
+                continue
+            p.late = true
+            if (p.fail)
+                p.fail({ kind: "Offline", message: tooLong })
+            else
+                fail({ kind: "Offline", message: tooLong })
+        }
+    }
+
     function call(what, args, done, fail) {
         if (!impl)
             return 0
+        const sent = JSON.stringify(args || {})
+        const about = what + " " + sent
+        if (waitsOnNetwork(what)) {
+            for (const id in flights)
+                if (flights[id].about === about && pending[id])
+                    return Number(id)
+        }
         const id = ++seq
         pending[id] = { done: done, fail: fail, what: what }
-        impl.call(id, what, JSON.stringify(args || {}))
+        if (waitsOnNetwork(what)) {
+            const next = Object.assign({}, flights)
+            next[id] = { about: about, until: Date.now() + (flightLimits[what] || flightLimit) }
+            flights = next
+        }
+        impl.call(id, what, sent)
         return id
+    }
+
+    function write(what, args, done) {
+        return call(what, args, done || (() => {}), err => {
+            fail(err)
+            Qt.callLater(loadBoard)
+            Qt.callLater(loadCard)
+        })
     }
 
     function answer(id, ok, json) {
@@ -390,6 +480,9 @@ QtObject {
         if (!p)
             return
         delete pending[id]
+        land(id)
+        if (p.late && !ok)
+            return
         let value = null
         try {
             value = json.length ? JSON.parse(json) : null
@@ -417,6 +510,7 @@ QtObject {
         }
         switch (e.event) {
         case "board-changed":
+            landAbout("sync")
             if (e.space === space || allSpaces)
                 Qt.callLater(loadBoard)
             if (openKey.length && e.space === openSpace)
@@ -429,6 +523,7 @@ QtObject {
                 Qt.callLater(runSearch)
             break
         case "card-changed":
+            landAbout("upload " + e.space + "/" + e.key)
             if (e.space === openSpace && e.key === openKey)
                 Qt.callLater(loadCard)
             break
@@ -437,16 +532,20 @@ QtObject {
             break
         case "sync":
             setSync(e.space, e.state)
+            if (syncName(e.state) === "offline")
+                landAbout("sync")
             break
         case "queue":
             queued = e.count
             call("queued", {}, q => applyQueue(q))
             break
         case "write-failed":
+            landAbout("upload " + e.space + "/" + e.key)
             failed((e.key ? e.key + " was not saved. " : "") + e.reason)
             Qt.callLater(loadBoard)
             break
         case "attachment-ready":
+            landAbout("file " + e.space + "/" + e.id)
             for (let i = 0; i < attachments.count; ++i) {
                 const a = attachments.get(i)
                 if (a.id === e.id) {
@@ -456,6 +555,11 @@ QtObject {
             }
             break
         case "said":
+            for (const id in flights) {
+                const about = flights[id].about
+                if (about.indexOf("file " + e.space + "/") === 0 || about.indexOf("upload ") === 0 && e.text.indexOf(about.slice(about.indexOf("/") + 1)) >= 0)
+                    land(Number(id))
+            }
             if (!e.space && !ready)
                 broken = e.text
             else
@@ -680,8 +784,8 @@ QtObject {
         loadBoard()
     }
 
-    function merge(key, other) {
-        write("merge", { card: ref(key), into: other }, () => { Qt.callLater(loadCard); Qt.callLater(loadBoard) })
+    function merge(key, other, then) {
+        return write("merge", { card: ref(key), into: other }, () => { Qt.callLater(loadCard); Qt.callLater(loadBoard); if (then) then() })
     }
 
     function addLink(key, reference) {
@@ -706,7 +810,7 @@ QtObject {
     }
 
     function joinDoor(slug, code, totp) {
-        call("joinDoor", { slug: slug, code: code, totp: totp || null }, s => {
+        return call("joinDoor", { slug: slug, code: code, totp: totp || null }, s => {
             for (let i = 0; i < doorSpaces.count; ++i)
                 if (doorSpaces.get(i).slug === slug)
                     doorSpaces.setProperty(i, "joined", true)
@@ -719,7 +823,7 @@ QtObject {
     }
 
     function relink(slug, code, totp) {
-        call("relink", { space: slug, code: code, totp: totp || null }, s => {
+        return call("relink", { space: slug, code: code, totp: totp || null }, s => {
             joined(s.slug)
             call("spaces", {}, list => {
                 applySpaces(list)
@@ -756,22 +860,22 @@ QtObject {
     }
 
     function setProfile(name, username) {
-        call("setProfile", { name: name || null, username: username || null }, p => { applyProfile(p); told("Profile saved.") }, err => fail(err))
+        return call("setProfile", { name: name || null, username: username || null }, p => { applyProfile(p); told("Profile saved.") }, err => fail(err))
     }
 
     function setPicture(url) {
         const files = localFiles([url])
         if (!files.length)
-            return
-        call("setPicture", { file: files[0] }, p => applyProfile(p), err => fail(err))
+            return 0
+        return call("setPicture", { file: files[0] }, p => applyProfile(p), err => fail(err))
     }
 
     function clearPicture() {
-        call("clearPicture", {}, p => applyProfile(p), err => fail(err))
+        return call("clearPicture", {}, p => applyProfile(p), err => fail(err))
     }
 
     function setSorts(prefs) {
-        call("setSorts", prefs, p => { profile = p; sorts = { spaces: p.sort_spaces, projects: p.sort_projects }; call("spaces", {}, list => applySpaces(list)) }, err => fail(err))
+        return call("setSorts", prefs, p => { profile = p; sorts = { spaces: p.sort_spaces, projects: p.sort_projects }; call("spaces", {}, list => applySpaces(list)) }, err => fail(err))
     }
 
     function moveProject(name, by) {
@@ -815,7 +919,7 @@ QtObject {
 
     function addProject(name, done, refused) {
         const at = space
-        call("addProject", { space: at, project: name }, made => {
+        return call("addProject", { space: at, project: name }, made => {
             loadProjects()
             if (done)
                 done(made || name)
@@ -828,22 +932,26 @@ QtObject {
     }
 
     function archiveProject(name, archived) {
-        call("archiveProject", { space: space, project: name, archived: archived }, () => { loadProjects(); loadBoard() }, err => fail(err))
+        return call("archiveProject", { space: space, project: name, archived: archived }, () => { loadProjects(); loadBoard() }, err => fail(err))
     }
 
     function loadDue() {
         call("dueList", {}, list => syncModel(dueCards, (list || []).map(c => Object.assign(row(c), { key: c.space + "/" + c.key, cardKey: c.key }))))
     }
 
-    function deleteCard(key) {
+    function deleteCard(key, then) {
         const r = ref(key)
-        const at = findCard(key)
-        if (at)
-            lanes[at.lane].remove(at.index)
-        if (openKey === r.key && (!openSpace.length || openSpace === r.space))
-            closeCard()
-        boardRev++
-        write("deleteCard", { card: r }, () => Qt.callLater(loadBoard))
+        return write("deleteCard", { card: r }, () => {
+            const at = findCard(key)
+            if (at)
+                lanes[at.lane].remove(at.index)
+            if (openKey === r.key && (!openSpace.length || openSpace === r.space))
+                closeCard()
+            boardRev++
+            Qt.callLater(loadBoard)
+            if (then)
+                then()
+        })
     }
 
     function setAssignee(username) {
@@ -1335,14 +1443,6 @@ QtObject {
         return { space: openKey === key && openSpace.length ? openSpace : space, key: key }
     }
 
-    function write(what, args, done) {
-        call(what, args, done || (() => {}), err => {
-            fail(err)
-            Qt.callLater(loadBoard)
-            Qt.callLater(loadCard)
-        })
-    }
-
     function drop(key, why) {
         move(key, "done", 0, { mark: "cross", note: why })
     }
@@ -1481,8 +1581,22 @@ QtObject {
         return list.map(s => s.indexOf("file://") === 0 ? decodeURIComponent(s.slice(7)) : s)
     }
 
+    function uploading(key) {
+        const r = ref(key)
+        return flyingAbout("upload " + r.space + "/" + r.key)
+    }
+
     function attach(key, urls) {
-        write("attach", { card: ref(key), files: localFiles(urls) })
+        const r = ref(key)
+        const files = localFiles(urls)
+        if (!files.length)
+            return 0
+        write("attach", { card: r, files: files })
+        return demo ? 0 : lift("upload " + r.space + "/" + r.key, flightLimits.upload)
+    }
+
+    function fetching(id) {
+        return flyingAbout("file " + openSpace + "/" + id)
     }
 
     function openAttachment(id) {
@@ -1494,12 +1608,20 @@ QtObject {
                 attachmentReady(a.id, a.url, a.contentType, a.name)
                 return
             }
+            if (fetching(id))
+                return
+            const flight = lift("file " + openSpace + "/" + id, flightLimits.file)
             call("attachment", { card: { space: openSpace, key: openKey }, id: id }, path => {
                 if (path) {
+                    land(flight)
                     attachments.setProperty(i, "url", fileUrl(path))
                     attachmentReady(a.id, fileUrl(path), a.contentType, a.name)
                 }
+            }, err => {
+                land(flight)
+                fail(err)
             })
+            return
         }
     }
 
@@ -1531,6 +1653,7 @@ QtObject {
 
     function refresh() {
         write("syncNow", {})
+        return demo || !spaces.count ? 0 : lift("sync", flightLimits.sync)
     }
 
     function saveSettings(change) {
@@ -1601,9 +1724,9 @@ QtObject {
 
     function installCommand() {
         if (commandBusy)
-            return
+            return 0
         commandBusy = true
-        call("installCommand", {}, r => {
+        return call("installCommand", {}, r => {
             commandBusy = false
             commandAdd = r && r.add ? r.add : null
             if (r && r.said)
@@ -1627,10 +1750,10 @@ QtObject {
 
     function checkUpdate() {
         if (!desktop || updateChecking)
-            return
+            return 0
         updateChecking = true
         updateError = ""
-        call("checkUpdate", {}, r => {
+        return call("checkUpdate", {}, r => {
             updateChecking = false
             applyUpdate(r)
             if (r && r.staged)
@@ -1647,7 +1770,7 @@ QtObject {
     }
 
     function restartToUpdate() {
-        call("restartToUpdate", { view: impl.lastView || "" }, () => { if (mode === "core") Qt.quit() }, err => fail(err))
+        return call("restartToUpdate", { view: impl.lastView || "" }, () => { if (mode === "core") Qt.quit() }, err => fail(err))
     }
 
     function applyInstall(s) {
@@ -1665,10 +1788,10 @@ QtObject {
 
     function updateNow() {
         if (!desktop || updateChecking)
-            return
+            return 0
         updateChecking = true
         updateError = ""
-        call("updateNow", {}, r => {
+        return call("updateNow", {}, r => {
             updateChecking = false
             applyUpdate(r)
         }, err => {
@@ -1678,7 +1801,7 @@ QtObject {
     }
 
     function restartApp() {
-        call("restartApp", { view: impl.lastView || "" }, () => { if (mode === "core") Qt.quit() }, err => fail(err))
+        return call("restartApp", { view: impl.lastView || "" }, () => { if (mode === "core") Qt.quit() }, err => fail(err))
     }
 
     property var agentLog: []
@@ -1719,7 +1842,7 @@ QtObject {
     }
 
     function inviteSomeone(slug, invite, done) {
-        call("invite", { space: slug, invite: invite }, r => {
+        return call("invite", { space: slug, invite: invite }, r => {
             invited(invite.email, !!r.mailed)
             if (done)
                 done(r)
@@ -1729,7 +1852,7 @@ QtObject {
     }
 
     function relinkCode(slug, id, done) {
-        call("relinkCode", { space: slug, id: id }, r => {
+        return call("relinkCode", { space: slug, id: id }, r => {
             if (r.mailed)
                 told("A new link was mailed to " + r.code.email + ".")
             if (done)
@@ -1739,15 +1862,15 @@ QtObject {
     }
 
     function setCodeRole(slug, id, role) {
-        call("setCodeRole", { space: slug, id: id, role: role }, () => { loadCodes(slug); loadPeople(slug) }, err => fail(err))
+        return call("setCodeRole", { space: slug, id: id, role: role }, () => { loadCodes(slug); loadPeople(slug) }, err => fail(err))
     }
 
-    function revokeCode(slug, id) {
-        call("revokeCode", { space: slug, id: id }, c => { told(c.name + " can no longer open " + spaceName(slug) + "."); loadCodes(slug); loadPeople(slug) }, err => fail(err))
+    function revokeCode(slug, id, then) {
+        return call("revokeCode", { space: slug, id: id }, c => { told(c.name + " can no longer open " + spaceName(slug) + "."); loadCodes(slug); loadPeople(slug); if (then) then() }, err => fail(err))
     }
 
-    function deleteCode(slug, id) {
-        call("deleteCode", { space: slug, id: id }, () => loadCodes(slug), err => fail(err))
+    function deleteCode(slug, id, then) {
+        return call("deleteCode", { space: slug, id: id }, () => { loadCodes(slug); if (then) then() }, err => fail(err))
     }
 
     function spaceName(slug) {
@@ -1780,7 +1903,7 @@ QtObject {
 
     function createSpace(token, name, slug, person, email) {
         creating = true
-        call("createSpace", { token: token, name: name, slug: slug, person: person, email: email }, s => {
+        return call("createSpace", { token: token, name: name, slug: slug, person: person, email: email }, s => {
             creating = false
             loadMe()
             call("spaces", {}, list => {
@@ -1795,7 +1918,7 @@ QtObject {
     }
 
     function askCode(email) {
-        call("askCode", { email: email }, () => codeSent(email), err => fail(err))
+        return call("askCode", { email: email }, () => codeSent(email), err => fail(err))
     }
 
     function loadDoorSpaces() {
@@ -1803,7 +1926,7 @@ QtObject {
     }
 
     function signIn(email, code) {
-        call("signIn", { email: email, code: code }, list => {
+        return call("signIn", { email: email, code: code }, list => {
             signedIn = email
             syncModel(doorSpaces, (list || []).map(s => ({ key: s.slug, slug: s.slug, name: s.name, address: s.address, joined: !!s.joined })))
             codeTaken()
@@ -1811,7 +1934,7 @@ QtObject {
     }
 
     function join(code, totp, address) {
-        call("join", { code: code, totp: totp || null, address: address || null }, s => {
+        return call("join", { code: code, totp: totp || null, address: address || null }, s => {
             joined(s.slug)
             call("spaces", {}, list => {
                 applySpaces(list)
@@ -1831,7 +1954,7 @@ QtObject {
     }
 
     function signOut() {
-        call("signOut", {}, () => {
+        return call("signOut", {}, () => {
             signedIn = ""
             call("spaces", {}, list => applySpaces(list))
         })

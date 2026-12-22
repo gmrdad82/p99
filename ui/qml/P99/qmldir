@@ -12,6 +12,7 @@ Bar 1.0 Bar.qml
 Board 1.0 Board.qml
 BottomTabs 1.0 BottomTabs.qml
 Btn 1.0 Btn.qml
+Busy 1.0 Busy.qml
 CardDetail 1.0 CardDetail.qml
 CardLine 1.0 CardLine.qml
 CardTile 1.0 CardTile.qml

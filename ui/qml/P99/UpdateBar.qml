@@ -28,7 +28,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         look: "primary"
         text: "Restart to update"
-        onClicked: Backend.restartToUpdate()
+        onClicked: track(Backend.restartToUpdate())
         Tag { name: "update:restart" }
     }
 }

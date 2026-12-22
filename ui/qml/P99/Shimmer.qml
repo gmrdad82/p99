@@ -12,8 +12,9 @@ Item {
     property string seed: ""
     property bool running: visible
     readonly property int stir: Math.abs(hash(seed + "|" + text.length))
-    readonly property int period: 2100 + stir % 520
-    readonly property real offset: (stir % 997) / 997
+    property int period: 2100 + stir % 520
+    property real low: 1
+    property real offset: (stir % 997) / 997
     property real phase: 0
     readonly property real at: 0.5 - 0.5 * Math.cos(Math.PI * ((phase + offset) % 1))
     readonly property real band: Math.max(whole.implicitWidth / 3, size * 2)
@@ -40,6 +41,8 @@ Item {
     }
 
     function tone(x) {
+        if (low < 1)
+            return Qt.rgba(colour.r, colour.g, colour.b, colour.a * (low + (1 - low) * lift(x)))
         return Qt.tint(colour, Qt.rgba(glint.r, glint.g, glint.b, lift(x) * depth))
     }
 

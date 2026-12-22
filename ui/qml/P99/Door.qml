@@ -9,7 +9,6 @@ Rectangle {
     property string error: ""
     property bool calm: false
     property bool totp: false
-    property bool busy: false
     property string target: ""
     readonly property string targetName: target.length ? nameOf(target) : Nav.relinkSpace.length ? nameOf(Nav.relinkSpace) : ""
 
@@ -24,24 +23,30 @@ Rectangle {
     function joinNow() {
         const code = joinField.text.trim()
         const second = totp ? totpBoxes.code : ""
-        if (!code.length || totp && second.length !== 6)
+        if (!code.length || totp && second.length !== 6 || joinButton.waiting)
             return
-        busy = true
         error = ""
         if (target.length)
-            Backend.joinDoor(target, code, second)
+            joinButton.track(Backend.joinDoor(target, code, second))
         else if (Nav.relinkSpace.length)
-            Backend.relink(Nav.relinkSpace, code, second)
+            joinButton.track(Backend.relink(Nav.relinkSpace, code, second))
         else
-            Backend.join(code, second, addressField.text.trim())
+            joinButton.track(Backend.join(code, second, addressField.text.trim()))
     }
 
     function signInNow() {
-        if (codeBoxes.code.length !== 6)
+        if (codeBoxes.code.length !== 6 || signInButton.waiting)
             return
-        busy = true
         error = ""
-        Backend.signIn(email, codeBoxes.code)
+        signInButton.track(Backend.signIn(email, codeBoxes.code))
+    }
+
+    function sendNow() {
+        if (sendCode.waiting)
+            return
+        email = emailField.text.trim()
+        error = ""
+        sendCode.track(Backend.askCode(email))
     }
 
     function forget() {
@@ -69,14 +74,13 @@ Rectangle {
 
     Connections {
         target: Backend
-        function onCodeSent(email) { door.busy = false; door.go("code") }
-        function onDesktopFirst() { if (!door.visible) return; door.busy = false; door.go("desktop") }
-        function onNeedsTotp() { door.busy = false; door.totp = true; door.error = ""; totpBoxes.clear(); totpBoxes.take() }
-        function onJoined(space) { door.busy = false; door.go("start"); door.target = ""; Nav.relinkSpace = ""; Nav.view = "board" }
+        function onCodeSent(email) { door.go("code") }
+        function onDesktopFirst() { if (!door.visible) return; door.go("desktop") }
+        function onNeedsTotp() { door.totp = true; door.error = ""; totpBoxes.clear(); totpBoxes.take() }
+        function onJoined(space) { door.go("start"); door.target = ""; Nav.relinkSpace = ""; Nav.view = "board" }
         function onFailed(message) {
             if (!door.visible)
                 return
-            door.busy = false
             door.calm = false
             door.error = message
             if (door.step === "code") {
@@ -88,9 +92,9 @@ Rectangle {
                 joinField.shown = false
             }
         }
-        function onPaused(message) { if (door.visible) { door.busy = false; door.calm = true; door.error = message } }
-        function onCodeTaken() { door.busy = false; door.go("spaces") }
-        function onSignedInChanged() { if (Backend.signedIn.length && !Backend.demo && (door.step === "code" || door.step === "start" && Backend.spaces.count === 0)) { door.busy = false; door.go("spaces") } }
+        function onPaused(message) { if (door.visible) { door.calm = true; door.error = message } }
+        function onCodeTaken() { door.go("spaces") }
+        function onSignedInChanged() { if (Backend.signedIn.length && !Backend.demo && (door.step === "code" || door.step === "start" && Backend.spaces.count === 0)) { door.go("spaces") } }
     }
 
     CommandBar { id: offer; active: door.visible; tag: "door-command-bar"; y: Nav.safeTop; width: parent.width; z: 1 }
@@ -167,15 +171,15 @@ Rectangle {
                 placeholderText: "you@example.com"
                 inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
                 Tag { name: "door:email" }
-                onAccepted: sendCode.clicked()
+                onAccepted: sendCode.press()
             }
             Btn {
                 id: sendCode
                 visible: door.step === "start"
                 width: parent.width
                 look: "primary"
-                text: door.busy ? "Sending…" : "Mail me a code"
-                onClicked: { door.email = emailField.text.trim(); door.busy = true; door.error = ""; Backend.askCode(door.email) }
+                text: "Mail me a code"
+                onClicked: door.sendNow()
                 Tag { name: "door:send" }
             }
             Btn {
@@ -199,7 +203,7 @@ Rectangle {
                 visible: door.step === "code"
                 width: parent.width
                 look: "primary"
-                text: door.busy ? "Signing in…" : "Sign in"
+                text: "Sign in"
                 onClicked: door.signInNow()
                 Tag { name: "door:signin" }
             }
@@ -281,10 +285,11 @@ Rectangle {
                 onFilled: door.joinNow()
             }
             Btn {
+                id: joinButton
                 visible: door.step === "join"
                 width: parent.width
                 look: "primary"
-                text: door.busy ? "Joining…" : "Join"
+                text: "Join"
                 onClicked: door.joinNow()
                 Tag { name: "door:joinbutton" }
             }

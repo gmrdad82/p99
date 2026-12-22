@@ -52,7 +52,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             look: "ghost"
             text: "Retry"
-            onClicked: Backend.refresh()
+            onClicked: track(Backend.refresh())
             Tag { name: "sync:retry" }
         }
     }

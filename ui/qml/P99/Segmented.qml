@@ -7,6 +7,14 @@ Rectangle {
     property string value: ""
     property string tag: ""
     signal chose(string value)
+    property string asked: ""
+    readonly property bool waiting: work.waiting
+
+    function track(id) {
+        return work.track(id)
+    }
+
+    Busy { id: work }
 
     property int face: Theme.control
     implicitHeight: Theme.reach(face)
@@ -48,9 +56,16 @@ Rectangle {
                     spacing: 6
                     KindDot { visible: opt.modelData.kind !== undefined; kind: opt.modelData.kind || ""; anchors.verticalCenter: parent.verticalCenter }
                     Icon { visible: opt.modelData.glyph !== undefined; name: opt.modelData.glyph || ""; size: 14; colour: opt.modelData.glyph === "check" ? Theme.good : Theme.bad; anchors.verticalCenter: parent.verticalCenter }
-                    Words { id: label; text: opt.modelData.name; size: Theme.controlText; strong: opt.on; tone: opt.on ? "ink" : "soft"; anchors.verticalCenter: parent.verticalCenter }
+                    Item {
+                        implicitWidth: label.implicitWidth
+                        implicitHeight: label.implicitHeight
+                        anchors.verticalCenter: parent.verticalCenter
+                        Words { id: label; text: opt.modelData.name; size: Theme.controlText; strong: opt.on; tone: opt.on ? "ink" : "soft"; opacity: opt.busy ? 0 : 1 }
+                        Shimmer { objectName: "seg-busy"; visible: opt.busy; anchors.fill: parent; text: opt.modelData.name; size: label.size; strong: opt.on; colour: label.color; low: 0.45; period: work.period; offset: 0 }
+                    }
                 }
-                TapHandler { margin: (seg.height - opt.height) / 2; onTapped: seg.chose(opt.modelData.id) }
+                readonly property bool busy: work.showing && seg.asked === modelData.id
+                TapHandler { margin: (seg.height - opt.height) / 2; onTapped: if (!work.waiting) { seg.asked = opt.modelData.id; seg.chose(opt.modelData.id) } }
                 Tag { name: seg.tag.length ? seg.tag + opt.modelData.id : "" }
             }
         }

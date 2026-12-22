@@ -250,6 +250,98 @@ export function tracked(to) {
     return r;
   } });
 }
+export const PRESS_SHOW = 150;
+export const PRESS_HOLD = 300;
+export const PRESS_LIMIT = 30000;
+export const PRESS_CSS = `[data-busy]{cursor:progress!important;opacity:1!important;pointer-events:none}
+[data-busy=on] .p99-press-t{background:linear-gradient(90deg,color-mix(in srgb,currentColor 55%,transparent) 0 38%,currentColor 50%,color-mix(in srgb,currentColor 55%,transparent) 62% 100%) 100% 0/300% 100% no-repeat;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:p99-press 1.2s cubic-bezier(.45,0,.55,1) infinite}
+[data-busy=on] .p99-press-t{position:relative}
+[data-busy=on] .p99-press-t::after{content:"";position:absolute;left:0;top:calc(100% + 2px);width:max(10px,30%);height:2px;border-radius:1px;background:currentColor;opacity:.85;-webkit-text-fill-color:currentColor;animation:p99-press-bar .6s ease-in-out infinite alternate}
+@keyframes p99-press-bar{from{left:0}to{left:calc(100% - max(10px,30%))}}
+[data-busy=on] :is(svg,img,canvas,.p99-press-i){animation:p99-breathe .6s cubic-bezier(.45,0,.55,1) infinite alternate}
+@keyframes p99-press{from{background-position:100% 0}to{background-position:0 0}}
+@keyframes p99-breathe{from{opacity:1}to{opacity:.4}}`;
+const PRESS_SHEETS = new WeakSet();
+let pressSheet = null;
+function pressStyle(root) {
+  if (!root || PRESS_SHEETS.has(root) || !("adoptedStyleSheets" in root)) return;
+  PRESS_SHEETS.add(root);
+  try {
+    if (!pressSheet) {
+      pressSheet = new CSSStyleSheet();
+      pressSheet.replaceSync(PRESS_CSS);
+    }
+    root.adoptedStyleSheets = [...root.adoptedStyleSheets, pressSheet];
+  } catch (e) {}
+}
+function pressLabel(el) {
+  const made = [], marked = [];
+  for (const n of Array.from(el.childNodes)) {
+    if (n.nodeType === 3 && n.data.trim()) {
+      const s = document.createElement("span");
+      s.className = "p99-press-t";
+      n.replaceWith(s);
+      s.append(n);
+      made.push(s);
+    } else if (n.nodeType === 1 && !n.matches("svg,img,canvas,input") && n.textContent.trim()) {
+      n.classList.add("p99-press-t");
+      marked.push(n);
+    }
+  }
+  return () => {
+    for (const s of made) if (s.parentNode === el) s.replaceWith(...s.childNodes);
+    for (const n of marked) n.classList.remove("p99-press-t");
+  };
+}
+export function pressed(el) {
+  return !!(el && el.p99Pressing);
+}
+export function pressing(el, run, limit = PRESS_LIMIT) {
+  if (!el) return Promise.resolve().then(run);
+  const control = el.tagName === "LABEL" && el.control ? el.control : el;
+  const native = "disabled" in control;
+  if (el.p99Pressing || (native ? control.disabled : el.getAttribute("aria-disabled") === "true")) return null;
+  el.p99Pressing = true;
+  pressStyle(el.getRootNode ? el.getRootNode() : null);
+  const was = { disabled: control.disabled, width: el.style.width };
+  const w = el.getBoundingClientRect ? el.getBoundingClientRect().width : 0;
+  if (w) el.style.width = w + "px";
+  if (native) control.disabled = true;
+  if (control !== el || !native) el.setAttribute("aria-disabled", "true");
+  el.setAttribute("aria-busy", "true");
+  el.setAttribute("data-busy", "");
+  const unlabel = pressLabel(el);
+  let shownAt = 0, ended = false;
+  const show = setTimeout(() => {
+    if (ended) return;
+    el.setAttribute("data-busy", "on");
+    shownAt = performance.now();
+  }, PRESS_SHOW);
+  const restore = () => {
+    unlabel();
+    el.style.width = was.width;
+    if (native) control.disabled = was.disabled;
+    if (control !== el || !native) el.removeAttribute("aria-disabled");
+    el.removeAttribute("aria-busy");
+    el.removeAttribute("data-busy");
+    el.p99Pressing = false;
+  };
+  let cap = 0;
+  const end = () => {
+    if (ended) return;
+    ended = true;
+    clearTimeout(show);
+    clearTimeout(cap);
+    const left = shownAt ? PRESS_HOLD - (performance.now() - shownAt) : 0;
+    if (left > 0) setTimeout(restore, left);
+    else restore();
+  };
+  if (limit > 0 && limit < Infinity) cap = setTimeout(end, limit);
+  let p;
+  try { p = Promise.resolve(run()); } catch (e) { p = Promise.reject(e); }
+  p.then(end, end);
+  return p;
+}
 function glow(on) {
   const c = document.documentElement.classList;
   if (on) {

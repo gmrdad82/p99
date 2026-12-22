@@ -411,9 +411,11 @@ Rectangle {
                 Repeater {
                     model: Backend.attachments
                     Rectangle {
+                        id: fileRow
                         required property var model
                         width: 180
                         height: 64
+                        Busy { id: fetch; busy: Backend.fetching(fileRow.model.id) }
                         radius: Theme.radius
                         readonly property bool pickedNow: Nav.picking === JSON.stringify({ kind: "file", id: model.id })
                         color: fileHover.hovered ? Theme.raised : Theme.ground
@@ -442,11 +444,16 @@ Rectangle {
                             x: 64
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - 72
-                            Words { width: parent.width; text: model.name; strong: true; size: Theme.small + 1 }
+                            Item {
+                                width: parent.width
+                                implicitHeight: fileName.implicitHeight
+                                Words { id: fileName; width: parent.width; text: model.name; strong: true; size: Theme.small + 1; opacity: fetch.showing ? 0 : 1 }
+                                Shimmer { objectName: "file-busy"; visible: fetch.showing; width: parent.width; height: parent.height; text: model.name; size: fileName.size; strong: true; colour: fileName.color; low: 0.45; period: fetch.period; offset: 0 }
+                            }
                             Words { text: model.bytes > 0 ? (model.bytes >= 1048576 ? (model.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(model.bytes / 1024)) + " KB") : "Sending…"; size: Theme.small; tone: "faint" }
                         }
                         HoverHandler { id: fileHover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: Backend.openAttachment(model.id) }
+                        TapHandler { onTapped: if (!fetch.waiting) Backend.openAttachment(model.id) }
                         Tag { name: "file:" + model.name }
                     }
                 }
@@ -455,6 +462,7 @@ Rectangle {
                     look: "plain"
                     glyph: "clip"
                     text: "Attach"
+                    busy: detail.card !== null && Backend.uploading(detail.card.key)
                     onClicked: Nav.sheet = "attach"
                     Tag { name: "detail:attach" }
                 }

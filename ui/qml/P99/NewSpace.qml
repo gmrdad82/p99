@@ -57,7 +57,7 @@ Page {
         errorKind = ""
         progress = {}
         step = "progress"
-        Backend.createSpace(token, nameField.text.trim(), slugField.text.trim(), personField.text.trim(), emailField.text.trim())
+        createBtn.track(Backend.createSpace(token, nameField.text.trim(), slugField.text.trim(), personField.text.trim(), emailField.text.trim()))
     }
 
     onVisibleChanged: { token = ""; tokenField.clear(); if (visible) start() }

@@ -4,7 +4,7 @@ import look, { dueShown, dueTinted, joinNames, typing, watchFields } from "/_p99
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { claudeMark } from "/_p99/claude.js?v=__P99_VERSION__";
-import { CHAIN_SVG, PEN_SVG, dropdown, dropStyle } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, PEN_SVG, dropdown, dropStyle, pressed, pressing } from "/_p99/sheet.js?v=__P99_VERSION__";
 
 const V = "__P99_VERSION__";
 const asset = (path) => new URL(path + "?v=" + V, import.meta.url).href;
@@ -314,6 +314,7 @@ function sendKey(field, verb) {
   });
   return h("div", { class: "p99-send" }, field, h("span", { class: "p99-send-hint", "aria-hidden": "true", text: say("hint_" + verb, { keys: APPLE ? "⌘ Enter" : "Ctrl+Enter" }) }));
 }
+const UPLOAD_LIMIT = 600000;
 function enc(s) { return encodeURIComponent(s); }
 function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
 function uid() {
@@ -616,14 +617,14 @@ function media(a) {
 function download(a) {
   return (e) => {
     e.preventDefault();
-    blobOf(a.id).then((b) => {
+    pressing(e.currentTarget, () => blobOf(a.id).then((b) => {
       const u = URL.createObjectURL(b.type.startsWith("text/html") ? new Blob([b], { type: "application/octet-stream" }) : b);
       const link = h("a", { href: u, download: a.name || "file" });
       root.append(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(u), 60000);
-    }, () => {});
+    }, () => {}), UPLOAD_LIMIT);
   };
 }
 
@@ -1085,12 +1086,11 @@ function more(box, add, page, cursor) {
   if (!cursor) return;
   const b = h("button", { type: "button", class: "p99-more", text: say("more") });
   b.addEventListener("click", () => {
-    b.disabled = true;
-    page(cursor).then(({ rows, next }) => {
+    pressing(b, () => page(cursor).then(({ rows, next }) => {
       b.remove();
       add(rows);
       more(box, add, page, next);
-    }).catch(() => { b.disabled = false; });
+    }).catch(() => {}));
   });
   box.append(b);
 }
@@ -1158,7 +1158,7 @@ function cardRow(c) {
       verbed(pill("p99-status", "data-lane", c.status, c.label || c.status), c.label),
       h("b", { class: "p99-item-title", text: c.title }),
       h("small", { class: "p99-meta" }, kindPill(c.kind), meta, dueChip(c))),
-    c.reason === "mention" || c.reason === "reply" ? h("p", { class: "p99-why-row" }, h("span", { text: say("why_" + c.reason) }), h("button", { type: "button", class: "p99-dismiss", text: say("dismiss"), onclick: (e) => dismiss(c.key, e.currentTarget.closest("li")) })) : null);
+    c.reason === "mention" || c.reason === "reply" ? h("p", { class: "p99-why-row" }, h("span", { text: say("why_" + c.reason) }), h("button", { type: "button", class: "p99-dismiss", text: say("dismiss"), onclick: (e) => pressing(e.currentTarget, () => dismiss(c.key, e.currentTarget.closest("li"))) })) : null);
 }
 function dueChip(c) {
   const s = dueShown(c.due, c.overdue, !stateOf(c).startsWith("done"), null, c.due_from);
@@ -1712,8 +1712,7 @@ function markFirst(i) {
   const go = h("button", { type: "button", text: say("mark_to_done") });
   go.addEventListener("click", () => {
     const mark = box.dataset.mark || "";
-    go.disabled = true;
-    lanes()
+    pressing(go, () => lanes()
       .then((list) => {
         const done = list.filter((l) => l.closes).pop() || list[list.length - 1];
         if (!done) throw new Error(say("mark_first"));
@@ -1724,7 +1723,7 @@ function markFirst(i) {
         if (mark === "check") return markTo(i, "check", "");
         return landed(i, "p99-marks");
       })
-      .then(() => { go.disabled = false; }, (e) => { go.disabled = false; tell(problem(e), true); });
+      .catch((e) => { tell(problem(e), true); }));
   });
   box.append(h("span", { text: say("mark_first") }), " ", go);
   return box;
@@ -1748,7 +1747,7 @@ function whyForm(i) {
     e.preventDefault();
     const why = form.elements.why.value.trim();
     if (!why) return form.elements.why.focus();
-    markTo(i, form.dataset.mark, why);
+    pressing(form.querySelector("button[type=submit]"), () => markTo(i, form.dataset.mark, why));
   });
   form.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
@@ -1817,12 +1816,14 @@ function editDetails(i, view) {
     e.preventDefault();
     const next = field.value.trim();
     if (next === (i.body || "").trim()) return shut();
+    const send = form.querySelector("button[type=submit]");
+    if (pressed(send)) return;
     status(form, say("sending"));
-    patch(i, { body: next }).then(() => {
+    pressing(send, () => patch(i, { body: next }).then(() => {
       i.body = next;
       if (o.refresh) o.refresh();
       later(i.key, true);
-    }, (e) => status(form, problem(e)));
+    }, (e) => status(form, problem(e))));
   });
   body.hidden = true;
   if (empty) empty.hidden = true;
@@ -1844,11 +1845,11 @@ function attachBox(i) {
     const items = Array.from(input.files || []).map((f) => ({ uid: uid(), role: "file", name: f.name || "file", blob: f }));
     input.value = "";
     if (!items.length) return;
-    uploadAll(i.key, items, box).then((failed) => {
+    pressing(box.querySelector(".p99-attach"), () => uploadAll(i.key, items, box).then((failed) => {
       status(box, failed.length ? refused(failed).trim() || say("upload_failed", { name: failed[0].name }) : "");
       if (o.refresh) o.refresh();
       later(i.key, true);
-    });
+    }), UPLOAD_LIMIT);
   });
   return box;
 }
@@ -2242,27 +2243,25 @@ function commentForm(i, manager) {
   return form;
 }
 function submitComment(form, key) {
-  if (form.p99Busy) return;
+  const send = form.querySelector("button[type=submit]");
+  if (form.p99Busy || pressed(send)) return;
   const body = form.elements.body.value.trim();
   const files = form.p99Files;
   if (!body && !files.length) return form.elements.body.focus();
   if (over(body, 20000)) return refuse(form, form.elements.body, 20000);
   form.p99Busy = true;
   form.p99Uid = form.p99Uid || uid();
-  const send = form.querySelector("button[type=submit]");
-  send.disabled = true;
   status(form, say("sending"));
   const internal = form.elements.internal ? form.elements.internal.checked : false;
   const made = form.p99Comment ? Promise.resolve(form.p99Comment) : retrying(() =>
     call("POST", "/issues/" + enc(key) + "/comments", JSON.stringify({ client_uid: form.p99Uid, body, internal, parent: form.p99Reply ? form.p99Reply.id : undefined })));
-  made.then((res) => {
+  pressing(send, () => made.then((res) => {
     form.p99Comment = res;
     const items = files.map((f) => ({ uid: f.uid, role: "file", name: f.file.name || "file", blob: f.file, comment: res.id, done: f.done, dead: f.dead, err: f.err, ref: f }));
     return uploadAll(key, items, form).then((failed) => {
       items.forEach((it) => { it.ref.done = it.done; it.ref.dead = it.dead; it.ref.err = it.err; });
       form.p99Busy = false;
       if (failed.length) {
-        send.disabled = false;
         status(form, refused(failed).trim() || say("upload_failed", { name: failed[0].name }), failed.some((x) => !x.dead) ? () => submitComment(form, key) : null);
         return;
       }
@@ -2273,16 +2272,14 @@ function submitComment(form, key) {
       replying(form, null);
       if (form.elements.internal) form.elements.internal.checked = false;
       clear(form.querySelector(".p99-file-list"));
-      send.disabled = false;
       status(form, "");
       if (o.refresh) o.refresh();
       later(key, true);
     });
   }).catch((e) => {
     form.p99Busy = false;
-    send.disabled = false;
     status(form, problem(e), transient(e) ? () => submitComment(form, key) : null);
-  });
+  }), files.length ? UPLOAD_LIMIT : undefined);
 }
 function options(list, word, current) {
   return list.map((v) => h("option", { value: v, selected: v === current, text: word(v) }));
@@ -2592,18 +2589,14 @@ function deleteBox(i) {
   const go = () => {
     if (box.p99Busy) return;
     box.p99Busy = true;
-    btn.disabled = true;
-    btn.toggleAttribute("data-busy", true);
     status(box, say("sending"));
-    call("DELETE", "/issues/" + enc(i.key)).then(() => {
+    pressing(btn, () => call("DELETE", "/issues/" + enc(i.key)).then(() => {
       o.refresh && o.refresh();
       list(S.list || defaultList());
     }, (e) => {
       box.p99Busy = false;
-      btn.disabled = false;
-      btn.removeAttribute("data-busy");
       status(box, problem(e));
-    });
+    }));
   };
   const stop = () => {
     if (!held) return;
@@ -2642,21 +2635,17 @@ function linkBox(i, t, bare) {
     if (!ref) return input.focus();
     if (form.p99Busy) return;
     form.p99Busy = true;
-    const send = form.querySelector("button[type=submit]");
-    send.disabled = true;
     status(form, say("sending"));
-    call("POST", "/cards/" + enc(i.key) + "/links", JSON.stringify({ ref, note: null })).then(() => {
+    pressing(form.querySelector("button[type=submit]"), () => call("POST", "/cards/" + enc(i.key) + "/links", JSON.stringify({ ref, note: null })).then(() => {
       form.p99Busy = false;
-      send.disabled = false;
       input.value = "";
       status(form, "");
       if (form.contains(root.activeElement)) root.activeElement.blur();
       later(i.key, true);
     }, (e) => {
       form.p99Busy = false;
-      send.disabled = false;
       status(form, problem(e));
-    });
+    }));
   });
   return form;
 }
@@ -2834,14 +2823,14 @@ function submitNew(form) {
   const project = form.elements.project.value;
   if (!project) return status(form, say("project_needed"));
   const send = form.querySelector("button[type=submit]");
+  if (pressed(send)) return;
   d.busy = true;
-  send.disabled = true;
   status(form, say("sending"));
   const kind = form.querySelector("input[name=kind]:checked");
   const filed = d.key
     ? Promise.resolve({ key: d.key })
     : retrying(() => call("POST", "/cards", JSON.stringify({ client_uid: d.uid, project, kind: kind ? kind.value : "bug", title, body: form.elements.body.value }))).then((res) => ({ key: res.card.key }));
-  filed.then((res) => {
+  pressing(send, () => filed.then((res) => {
     d.key = res.key;
     status(form, say("filed", { key: res.key }));
     return Promise.resolve(d.uploads || (d.uploads = d.files.map((f) => ({ uid: f.uid, role: "file", name: f.file.name || "file", blob: f.file }))))
@@ -2850,7 +2839,6 @@ function submitNew(form) {
         d.busy = false;
         o.refresh && o.refresh();
         if (failed.length) {
-          send.disabled = false;
           status(form, say("sent_partial", { key: res.key }) + refused(failed), failed.some((x) => !x.dead) ? () => submitNew(form) : null);
           return;
         }
@@ -2860,7 +2848,6 @@ function submitNew(form) {
       });
   }).catch((e) => {
     d.busy = false;
-    send.disabled = false;
     status(form, problem(e), transient(e) ? () => submitNew(form) : null);
-  });
+  }), d.files.length ? UPLOAD_LIMIT : undefined);
 }
