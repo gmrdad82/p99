@@ -1,9 +1,15 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import P99
+import "KeyTable.js" as KeyTable
 
 TextArea {
     id: a
+    property Item sends: null
+    property string verb: ""
+    property bool beside: false
+    readonly property bool hinted: sends !== null && verb.length > 0 && !Theme.touch
+    readonly property string hint: (Theme.apple ? "⌘ Enter" : "Ctrl+Enter") + " to " + verb
     color: Theme.ink
     placeholderTextColor: Theme.faint
     selectionColor: Theme.tint(Theme.accent, 0.35)
@@ -11,12 +17,38 @@ TextArea {
     font.pixelSize: Theme.body
     wrapMode: TextEdit.Wrap
     padding: Theme.gapMedium
+    bottomPadding: padding + (hinted && !beside ? hintLine.implicitHeight + 4 : 0)
+    rightPadding: padding + (hinted && beside ? hintLine.implicitWidth + Theme.gap : 0)
     readonly property var editMenu: Theme.touch ? ContextMenu.menu : null
     Binding { target: a.editMenu; property: "popupType"; value: Popup.Item; when: a.editMenu !== null }
+    function send() {
+        if (a.sends !== null && a.sends.enabled)
+            a.sends.clicked()
+    }
+    Keys.onPressed: e => {
+        if (a.sends !== null && KeyTable.load(Qt.resolvedUrl(".")) && KeyTable.hit("text.send", e)) {
+            e.accepted = true
+            a.send()
+        }
+    }
     background: Rectangle {
         radius: Theme.radiusEditor
         color: Theme.panel
         border.width: a.activeFocus ? 2 : 1
         border.color: a.activeFocus ? Theme.accent : Theme.hairline
+    }
+    Words {
+        id: hintLine
+        objectName: "send-hint"
+        visible: a.hinted
+        anchors.right: parent.right
+        anchors.rightMargin: a.padding
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: a.beside ? a.bottomPadding + 2 : Math.round(a.padding * 0.6)
+        text: a.hint
+        size: Theme.small
+        tone: "faint"
+        opacity: a.activeFocus || a.length > 0 ? 1 : 0.75
+        Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
     }
 }

@@ -39,6 +39,9 @@ mod cli_vault;
 mod docs_promises;
 #[path = "docs_spaces.rs"]
 mod docs_spaces;
+#[cfg(unix)]
+#[path = "linux_install.rs"]
+mod linux_install;
 #[path = "lockfile_hooks.rs"]
 mod lockfile_hooks;
 #[path = "muted_chromium.rs"]

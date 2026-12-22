@@ -22,7 +22,7 @@
   {"id": "card.attach", "group": "Cards", "on": "card", "caps": [["a"]], "says": "attach files", "match": [{"text": "a"}]},
   {"id": "card.comment", "group": "Cards", "on": "card", "caps": [["c"]], "says": "comment", "match": [{"text": "c"}]},
   {"id": "card.reply", "group": "Cards", "on": "card", "caps": [["r"]], "says": "reply to the newest comment", "match": [{"text": "r"}]},
-  {"id": "card.send", "group": "Cards", "on": "card", "caps": [["Ctrl", "Enter"]], "says": "send the comment", "match": [{"key": "Return", "ctrl": true}, {"key": "Enter", "ctrl": true}], "by": "CardDetail.qml"},
+  {"id": "text.send", "group": "Cards", "on": "anywhere", "caps": [["Ctrl", "Enter"]], "says": "in a text box: send, save or drop, as its button does", "match": [{"key": "Return", "ctrl": true}, {"key": "Enter", "ctrl": true}], "by": "Area.qml"},
   {"id": "card.copy", "group": "Cards", "on": "card", "caps": [["y"]], "says": "copy the link", "match": [{"text": "y"}]},
   {"id": "card.order", "group": "Cards", "on": "card", "caps": [["o"]], "says": "newest or oldest first", "match": [{"text": "o"}]},
   {"id": "card.leap", "group": "Cards", "on": "card", "caps": [["t"]], "says": "details or discussion", "match": [{"text": "t"}]},

@@ -7,6 +7,7 @@ QtObject {
     property string mode: "system"
     property bool touch: Qt.platform.os === "ios" || Qt.platform.os === "android"
     property string platform: Qt.platform.os
+    readonly property bool apple: platform === "osx" || platform === "macos" || platform === "ios"
     property int portal: 0
     readonly property bool systemDark: portal === 1 || (portal === 0 && Qt.styleHints.colorScheme === Qt.ColorScheme.Dark)
     readonly property bool dark: mode === "dark" || (mode === "system" && systemDark)

@@ -30,6 +30,7 @@ export const DRAWER = `:host .p99-panel.p99-panel{position:fixed;inset:0 0 0 aut
 :host .p99-panel.p99-panel [data-view=item] .p99-comment .p99-body{font-size:14.5px;line-height:1.5}
 :host .p99-panel.p99-panel .p99-comment-form textarea{font-size:16px;min-height:44px;height:44px;padding:11px 14px;border-radius:12px}
 :host .p99-panel.p99-panel .p99-comment-form textarea:is(:focus,:not(:placeholder-shown)){height:96px}
+@media (hover:hover) and (pointer:fine){:host .p99-panel.p99-panel .p99-comment-form .p99-send>textarea:is(:focus,:not(:placeholder-shown)){padding-bottom:32px}:host .p99-panel.p99-panel .p99-comment-form .p99-send:not(:has(>textarea:is(:focus,:not(:placeholder-shown))))>.p99-send-hint{opacity:0}}
 :host .p99-panel.p99-panel .p99-comment-form input[type=file]::file-selector-button,:host .p99-panel.p99-panel .p99-comment-form>button[type=submit]{height:36px;min-height:36px;padding:0 14px;font:600 13.5px/1 var(--p99-font-text)}
 :host .p99-panel.p99-panel .p99-comment-form input[type=file]{height:36px;min-height:36px}
 :host .p99-panel.p99-panel .p99-comment-form .p99-check{font:500 13px/1.3 var(--p99-font-text)}

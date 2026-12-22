@@ -115,7 +115,7 @@ Item {
             tryVerify(() => Backend.card !== null, 2000)
             Nav.keysSheet = true
             tryVerify(() => Nav.pick("keys:row:card.reply") !== null, 1000)
-            verify(Nav.pick("keys:row:card.send"))
+            verify(Nav.pick("keys:row:text.send"))
             verify(!Nav.pick("keys:row:board.step"))
             Nav.keysSheet = false
             Nav.close()
