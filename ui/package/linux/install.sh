@@ -16,6 +16,22 @@ is_version() {
 
 ours() { [ -f "$1" ] && grep -q '/opt/p99/' "$1" 2>/dev/null; }
 
+points_at() {
+  ours "$1" || return 0
+  grep -o '/opt/p99/[0-9][0-9.]*[0-9]' "$1" | head -n 1 | sed 's|.*/||'
+}
+
+busy() {
+  real=$(cd "$1" 2>/dev/null && pwd -P) || return 1
+  for exe in /proc/[0-9]*/exe; do
+    target=$(readlink "$exe" 2>/dev/null) || continue
+    case $target in
+      "$real"/*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
 place() {
   cp "$2" "$3.p99-new" && chmod "$1" "$3.p99-new" && mv -f "$3.p99-new" "$3"
 }
@@ -59,8 +75,8 @@ main() {
   icons=$data/icons/hicolor
   mkdir -p "$bin" "$opt" "$apps"
 
-  before=''
-  ours "$bin/p99-app" && before=$(sed -n 's|.*/opt/p99/\([0-9.]*\)/p99-app.*|\1|p' "$bin/p99-app" | head -n 1)
+  before=$(points_at "$bin/p99-app")
+  before_cli=$(points_at "$bin/p99")
   older=''
   if [ -f "$bin/p99" ] && ! ours "$bin/p99"; then
     older=$("$bin/p99" --version </dev/null 2>/dev/null | sed -n 1p) || older=''
@@ -100,7 +116,11 @@ main() {
   for old in "$opt"/*; do
     name=${old##*/}
     [ -d "$old" ] && is_version "$name" || continue
-    [ "$name" = "$version" ] || [ "$name" = "$before" ] && continue
+    [ "$name" = "$version" ] || [ "$name" = "$before" ] || [ "$name" = "$before_cli" ] && continue
+    if busy "$old"; then
+      say "Kept P99 $name in $opt: it is still running. A later install removes it."
+      continue
+    fi
     rm -rf "$old" && say "Removed P99 $name from $opt."
   done
 
