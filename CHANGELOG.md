@@ -2,6 +2,12 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.10
+
+- The sign-in and join forms are emptied after a sign-out, after Back and after a refused code: no e-mail, code, address or personal code is left in them. A sign-out forgets the e-mail the code went to.
+- A sign-in the shared board has ended is forgotten on this device; `p99 signin --list` says to sign in again.
+- Everything in Linux 1.7.9.
+
 ## Linux 1.7.9
 
 - Every button that waits on the network is blocked at once and keeps its width; after 150 ms it shows a shimmer and a sliding bar, held at least 300 ms, and it clears on the answer, a failure or a timeout. Writes queued while offline never spin.
@@ -56,6 +62,12 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## macOS 1.7.10
+
+- The sign-in and join forms are emptied after a sign-out, after Back and after a refused code: no e-mail, code, address or personal code is left in them. A sign-out forgets the e-mail the code went to.
+- A sign-in the shared board has ended is forgotten on this device; `p99 signin --list` says to sign in again.
+- Everything in macOS 1.7.9.
+
 ## macOS 1.7.9
 
 - Every button that waits on the network is blocked at once and keeps its width; after 150 ms it shows a shimmer and a sliding bar, held at least 300 ms, and it clears on the answer, a failure or a timeout. Writes queued while offline never spin.
@@ -108,6 +120,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## Web 1.8.8
+
+- The sign-in and join forms on the web board are emptied after a sign-out, after "Use another e-mail" and after a refused code. A sign-out forgets the e-mail the code went to.
+
 ## Web 1.8.7
 
 - Every button on the web board that waits on the network is blocked at once and keeps its width; after 150 ms it shows a shimmer and a sliding bar, held at least 300 ms, and it clears on the answer, a failure or a timeout.
@@ -140,6 +156,12 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
 
+## Android 1.0.5
+
+- The sign-in and join forms are emptied after a sign-out, after Back and after a refused code: no e-mail, code, address or personal code is left in them. A sign-out forgets the e-mail the code went to. Sending P99 to the background empties them too.
+- versionCode 1009007 (`android-build = 7`), above 1.0.4's 1009006.
+- Everything in Android 1.0.4.
+
 ## Android 1.0.4
 
 - Every button that waits on the network is blocked at once and keeps its width; after 150 ms it shows a shimmer and a sliding bar, held at least 300 ms, and it clears on the answer, a failure or a timeout. Writes queued while offline never spin.
@@ -167,6 +189,12 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
+
+## iOS 1.0.5
+
+- The sign-in and join forms are emptied after a sign-out, after Back and after a refused code: no e-mail, code, address or personal code is left in them. A sign-out forgets the e-mail the code went to. Sending P99 to the background empties them too.
+- The build number starts at 18, above 1.0.4's build 17.
+- Everything in iOS 1.0.4.
 
 ## iOS 1.0.4
 
