@@ -4,12 +4,13 @@ import P99
 Column {
     id: sec
     property string title: ""
+    property bool spark: false
     default property alias rows: box.data
     width: parent ? parent.width : 0
     spacing: 0
     topPadding: Theme.gapWide
 
-    Words { x: Nav.cls === "narrow" ? Theme.gapLarge : 4; text: sec.title; caps: true; size: Theme.small - 1; strong: true; tone: "faint"; height: 28 }
+    SparkWords { x: Nav.cls === "narrow" ? Theme.gapLarge : 4; said: sec.title; spark: sec.spark; caps: true; size: Theme.small - 1; strong: true; tone: "faint"; height: 28 }
     Rectangle {
         width: parent.width
         height: box.height

@@ -553,6 +553,7 @@ Page {
     Section {
         objectName: "claude"
         title: "Claude"
+        spark: true
         visible: !Theme.touch
         Item {
             id: readerRow
@@ -593,7 +594,7 @@ Page {
                     id: commandWords
                     width: commandRow.width - Theme.gapLarge * 2 - 32 - (commandButton.visible ? commandButton.width + Theme.gapLarge : 0)
                     anchors.verticalCenter: parent.verticalCenter
-                    Words { text: "Install p99 and its skill"; strong: true; width: parent.width; Tag { name: "settings:command-title" } }
+                    SparkWords { said: "Install p99 and its skill for Claude"; strong: true; width: parent.width; Tag { name: "settings:command-title" } }
                     Words { text: Backend.commandSaid; size: Theme.small; tone: "faint"; width: parent.width; wrapMode: Text.Wrap; Tag { name: "settings:command-said" } }
                 }
             }

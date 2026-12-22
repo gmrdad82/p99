@@ -727,6 +727,58 @@ Item {
             Nav.view = "board"
         }
 
+        function sparked(item, said) {
+            verify(item, said)
+            compare(item.textFormat, Text.StyledText, said)
+            compare(item.Accessible.name, said)
+            const at = item.text.indexOf("Claude\ufeff<img src=")
+            verify(at >= 0, item.text)
+            verify(item.text.indexOf("marks/claude-code-inline.svg", at) > at, item.text)
+            verify(item.markHeight >= 10 && item.markWidth > 0)
+        }
+
+        function test_the_claude_spark_sits_beside_the_word_claude_in_settings() {
+            make(["install=1"], 1440, 900)
+            commandRow()
+            sparked(Nav.pick("settings:command-title"), "Install p99 and its skill for Claude")
+            sparked(findChild(top, "claude").children[0], "Claude")
+            compare(Nav.pick("settings:claude-title").text, "What Claude did")
+            tryVerify(() => Nav.pick("command:say") && Nav.pick("command:say").said.length > 0, 1000)
+            sparked(Nav.pick("command:say"), "Install the p99 command and the Claude skill")
+            Nav.view = "board"
+        }
+
+        function test_the_claude_spark_follows_the_word_onto_its_line() {
+            make(["install=1"], 1440, 900)
+            commandRow()
+            const title = Nav.pick("settings:command-title")
+            const full = title.contentWidth
+            title.wrapMode = Text.Wrap
+            title.width = full - 2
+            tryVerify(() => title.lineCount === 2, 1000)
+            verify(title.contentWidth < full - title.markWidth * 3, "the spark moves to the next line with Claude: " + title.contentWidth + " of " + full)
+            Nav.view = "board"
+        }
+
+        function test_the_claude_spark_titles_what_claude_did_and_nothing_else() {
+            make([], 1440, 900)
+            Nav.go("claude")
+            tryVerify(() => Nav.pick("top:title") && Nav.pick("top:title").said === "What Claude did", 1000)
+            sparked(Nav.pick("top:title"), "What Claude did")
+            Nav.go("me")
+            tryVerify(() => Nav.pick("top:title").said === "Settings", 1000)
+            verify(Nav.pick("top:title").text.indexOf("<img") < 0)
+            Nav.view = "board"
+        }
+
+        function test_the_claude_spark_sits_beside_the_claude_session_on_an_ask() {
+            make([], 2560, 1440)
+            Nav.go("waiting")
+            tryVerify(() => Nav.pick("ask:answer:FTR-17") !== null, 2000)
+            sparked(Nav.pick("ask:answer:FTR-17"), "Answer it in your Claude session.")
+            Nav.view = "board"
+        }
+
         function test_the_install_row_is_never_on_android_or_ios_data() {
             return [{ tag: "android", os: "android", w: 412, h: 915 }, { tag: "ios", os: "ios", w: 393, h: 852 }, { tag: "ipados", os: "ios", w: 1032, h: 1376 }]
         }

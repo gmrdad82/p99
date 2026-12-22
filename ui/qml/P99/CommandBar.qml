@@ -15,7 +15,7 @@ Rectangle {
 
     readonly property bool adding: Backend.commandAdd !== null
 
-    Words {
+    SparkWords {
         id: say
         x: Theme.gapLarge
         anchors.verticalCenter: parent.verticalCenter
@@ -23,7 +23,8 @@ Rectangle {
         elide: Text.ElideRight
         size: Theme.small + 1
         tone: "soft"
-        text: bar.adding ? "Your shell does not search ~/.local/bin yet. Add this line to " + Backend.commandAdd.file + ":" : Backend.commandAction === "update" ? Backend.commandSaid + ". Update it and the Claude skill" : "Install the p99 command and the Claude skill"
+        Tag { name: "command:say" }
+        said: bar.adding ? "Your shell does not search ~/.local/bin yet. Add this line to " + Backend.commandAdd.file + ":" : Backend.commandAction === "update" ? Backend.commandSaid + ". Update it and the Claude skill" : "Install the p99 command and the Claude skill"
     }
 
     TextInput {

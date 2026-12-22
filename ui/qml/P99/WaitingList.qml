@@ -114,7 +114,7 @@ Item {
                         Words { text: "Your reader asks"; strong: true; size: Theme.small + 1; anchors.verticalCenter: parent.verticalCenter }
                     }
                     Words { width: parent.width; text: item.model.ask; wrapMode: Text.WordWrap; Tag { name: "ask:text:" + item.model.cardKey } }
-                    Words { text: "Answer it in your Claude session."; tone: "faint"; size: Theme.small }
+                    SparkWords { said: "Answer it in your Claude session."; tone: "faint"; size: Theme.small; Tag { name: "ask:answer:" + item.model.cardKey } }
                 }
             }
         }

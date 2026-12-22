@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CLAUDE_PATH, CLAUDE_SVG, CLAUDE_VIEW, claudeMark } from "../src/web/claude.js";
@@ -38,6 +38,31 @@ test("the board and the card page draw every name through the logo, never the ol
   assert.equal(panel.includes("✻"), false);
   assert.match(read("worker/src/shell.js"), /"claude\.js": \{ source: claudeSource, type: JS_TYPE \}/);
   assert.match(read("worker/src/web/p99.css"), /\.p99-ai \{[^}]*width: 0\.9em; height: 0\.9em; margin: 0 0\.3em; vertical-align: -0\.1em;/, "the logo stands a touch above the cap height with a clear gap each side");
+});
+
+test("the web board names Claude only in the spark's own label, so the word never stands without the spark", () => {
+  const web = "worker/src/web";
+  const said = [];
+  for (const name of readdirSync(join(repo, web)).filter((n) => /\.(js|css|json)$/.test(n)).sort())
+    read(join(web, name)).split("\n").forEach((line) => { if (/Claude/.test(line)) said.push(name + ": " + line.trim().slice(0, 60)); });
+  assert.deepEqual(said, [
+    "board.js: agent: \"Claude acted for this person\",",
+    "claude.js: const CLAUDE_LABEL = \"via Claude Code\";",
+    "panel.js: through: \"{who}, through Claude\",",
+  ]);
+  const board = read(join(web, "board.js"));
+  assert.match(board, /function spark\(\) \{\n\s+const e = h\("span", \{ class: "spark", title: t\("agent"\), html: CLAUDE_SVG \}\);/);
+  assert.match(read(join(web, "panel.js")), /const ai = h\("span", \{ class: "p99-ai", title: say\("through", \{ who: nameOf\(p\) \}\)/);
+});
+
+test("the app's inline spark is the same mark, with room under it for the text's descent", () => {
+  const master = read("assets/marks/claude-code.svg");
+  const inline = read("ui/qml/P99/marks/claude-code-inline.svg");
+  assert.equal(/ d="([^"]+)"/.exec(inline)[1], CLAUDE_PATH);
+  assert.match(inline, /fill="#D97757"/);
+  assert.equal(inline.replace(/viewBox="[^"]+"/, ""), read("ui/qml/P99/marks/claude-code.svg").replace(/viewBox="[^"]+"/, ""));
+  assert.equal(/viewBox="([^"]+)"/.exec(inline)[1], "0 213 1797 2127");
+  assert.equal(/viewBox="([^"]+)"/.exec(master)[1], "200 213 1597 1598");
 });
 
 function digestOf(actor, base) {

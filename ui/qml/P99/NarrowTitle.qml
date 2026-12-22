@@ -45,11 +45,13 @@ Rectangle {
             Tag { name: "ntitle:pick" }
         }
 
-        Words {
+        SparkWords {
             visible: Nav.view !== "board"
             x: Theme.gapLarge
             anchors.verticalCenter: parent.verticalCenter
-            text: Nav.view === "waiting" ? "Waiting on you" : Nav.view === "search" ? "Search" : Nav.view === "newspace" ? "New space" : Nav.view === "claude" ? "What Claude did" : Nav.view === "licences" ? "Licences" : "Settings"
+            said: Nav.view === "waiting" ? "Waiting on you" : Nav.view === "search" ? "Search" : Nav.view === "newspace" ? "New space" : Nav.view === "claude" ? "What Claude did" : Nav.view === "licences" ? "Licences" : "Settings"
+            spark: Nav.view === "claude"
+            Tag { name: "ntitle:view" }
             size: Theme.large
             strong: true
         }
