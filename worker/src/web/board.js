@@ -755,6 +755,8 @@ function load() {
     dueSoon(cards, d);
     const now = clock();
     for (const s of (spacesNow() || { spaces: [] }).spaces) if (s.joined && !(d.away || []).some((a) => a.space === s.handle)) B.seen[s.handle] = now;
+    B.ease = !!B.data && !!B.easeNext;
+    B.easeNext = false;
     B.data = { board: d.board, cards: cards.sort(laneOrder), away: Array.isArray(d.away) ? d.away : [], done: d.done || null };
     B.stale = false;
     paint();
@@ -809,6 +811,8 @@ function paintNow() {
   if ((B.drag && B.drag.up) || B.touching || B.sliding) { B.later = true; return; }
   B.strip = typeof B.ctx.strip === "function" ? B.ctx.strip(B.data.cards) : null;
   const k = keepScroll();
+  const ease = B.ease && B.view === "board" ? before() : null;
+  B.ease = false;
   const had = deepFocus(B.root);
   const held = had && had.closest && had.closest(".p99-card") === had ? had.dataset.id : had && B.content.contains(had) ? null : undefined;
   const kept = had && had.closest && (had.closest(".looks") ? ".looks [aria-checked=true]" : had.matches(".cog") ? ".cog" : "");
@@ -827,10 +831,83 @@ function paintNow() {
   paintTabs();
   paintPickbar();
   restoreScroll(k);
+  if (ease) after(ease);
   if (held) { const back = B.content.querySelector(`.p99-card[data-id="${qs(held)}"]`); if (back) back.focus({ preventScroll: true }); }
   if (kept && !had.isConnected) { const back = B.root.querySelector(keptIn + kept); if (back) back.focus({ preventScroll: true }); }
   afterPaint();
   markOpen();
+}
+
+function rectsOf() {
+  const out = new Map();
+  for (const e of B.content.querySelectorAll(".p99-cards > .p99-card[data-id]")) out.set(e.dataset.id, { e, r: e.getBoundingClientRect(), word: e.parentNode.dataset.word });
+  return out;
+}
+
+function shown(r, box) {
+  return r.bottom > box.top && r.top < box.bottom && r.right > box.left && r.left < box.right;
+}
+
+function before() {
+  const cards = rectsOf();
+  if (!cards.size) return null;
+  const lists = new Map();
+  for (const l of B.content.querySelectorAll(".p99-cards")) {
+    if (l.scrollTop <= 0) continue;
+    const box = l.getBoundingClientRect();
+    const seen = [];
+    for (const e of l.querySelectorAll(":scope > .p99-card[data-id]")) {
+      const c = cards.get(e.dataset.id);
+      if (c.r.bottom > box.top && c.r.top < box.bottom) seen.push(c);
+    }
+    lists.set(l.dataset.word, { box, seen });
+  }
+  const boxes = new Map([...B.content.querySelectorAll(".p99-cards")].map((l) => [l.dataset.word, l.getBoundingClientRect()]));
+  return { cards, lists, boxes };
+}
+
+function after(was) {
+  for (const l of B.content.querySelectorAll(".p99-cards")) {
+    const old = was.lists.get(l.dataset.word);
+    if (!old) continue;
+    for (const c of old.seen) {
+      const e = l.querySelector(`:scope > .p99-card[data-id="${qs(c.e.dataset.id)}"]`);
+      if (!e) continue;
+      const shift = e.getBoundingClientRect().top - c.r.top;
+      if (Math.abs(shift) > 0.5) l.scrollTop += shift;
+      break;
+    }
+  }
+  const now = rectsOf();
+  const view = { top: 0, left: 0, bottom: innerHeight, right: innerWidth };
+  const box = (word) => was.boxes.get(word) || view;
+  for (const [id, n] of now) {
+    const o = was.cards.get(id);
+    if (!shown(n.r, view) && !(o && shown(o.r, box(o.word)))) continue;
+    if (!o) {
+      n.e.animate([{ opacity: 0, scale: "0.94" }, { opacity: 1, scale: "1" }], { duration: 280, easing: EASE });
+      continue;
+    }
+    const dx = o.r.left - n.r.left, dy = o.r.top - n.r.top;
+    if (Math.abs(dx) + Math.abs(dy) > 0.5) n.e.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 280, easing: EASE });
+  }
+  for (const [id, o] of was.cards) {
+    if (now.has(id)) continue;
+    const b = box(o.word);
+    if (o.r.top < b.top || o.r.bottom > b.bottom) continue;
+    const g = o.e.cloneNode(true);
+    g.classList.add("p99-leaving");
+    g.classList.remove("p99-card");
+    g.removeAttribute("tabindex");
+    g.removeAttribute("data-id");
+    g.setAttribute("aria-hidden", "true");
+    Object.assign(g.style, { position: "fixed", left: "0px", top: "0px", margin: "0px", width: o.r.width + "px", height: o.r.height + "px", pointerEvents: "none", zIndex: "5", transition: "none" });
+    B.el.append(g);
+    const at = g.getBoundingClientRect();
+    g.style.transform = `translate(${o.r.left - at.left}px, ${o.r.top - at.top}px)`;
+    const done = () => g.remove();
+    g.animate([{ opacity: 1, scale: "1" }, { opacity: 0, scale: "0.94" }], { duration: 200, easing: EASE, fill: "forwards" }).finished.then(done, done);
+  }
 }
 
 function afterPaint() {
@@ -2403,6 +2480,7 @@ function hang() {
 
 function refresh() {
   B.stale = false;
+  B.easeNext = true;
   clearTimeout(B.reload);
   return load();
 }
@@ -2433,6 +2511,7 @@ function relabel(id, to) {
   c.label = l.label;
   if (closes(l)) c.done_at = new Date(clock()).toISOString();
   B.data.cards.sort(laneOrder);
+  B.ease = true;
   paint();
   soon();
 }
@@ -2442,12 +2521,14 @@ function reorder(id, order, again) {
   if (!c || again) return soon();
   c.order = order;
   B.data.cards.sort(laneOrder);
+  B.ease = true;
   paint();
 }
 
 function gone(id) {
   B.data.cards = B.data.cards.filter((c) => idOf(c) !== id);
   B.picked.delete(id);
+  B.ease = true;
   paint();
 }
 

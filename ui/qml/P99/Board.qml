@@ -271,6 +271,16 @@ Item {
                                         card: model
                                         row: true
                                         laneIndex: page.index
+                                        ListView.onReused: enter = 1
+                                    }
+                                    add: Transition { enabled: Theme.normal > 0; NumberAnimation { property: "enter"; from: 0; to: 1; duration: Theme.normal + 80; easing.type: Theme.easing } }
+                                    remove: Transition { enabled: Theme.normal > 0; NumberAnimation { property: "enter"; to: 0; duration: Theme.normal; easing.type: Theme.easing } }
+                                    move: Transition { enabled: Theme.normal > 0; NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing } }
+                                    moveDisplaced: Transition { enabled: Theme.normal > 0; NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing } }
+                                    displaced: Transition {
+                                        enabled: Theme.normal > 0
+                                        NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing }
+                                        NumberAnimation { property: "enter"; to: 1; duration: Theme.normal; easing.type: Theme.easing }
                                     }
                                     ScrollBar.vertical: Bar {}
                                     property bool pulled: false
