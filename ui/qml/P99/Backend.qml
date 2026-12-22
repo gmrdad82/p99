@@ -1922,7 +1922,10 @@ QtObject {
     }
 
     function loadDoorSpaces() {
-        call("doorSpaces", {}, list => syncModel(doorSpaces, (list || []).map(s => ({ key: s.slug, slug: s.slug, name: s.name, address: s.address, joined: !!s.joined }))), () => {})
+        call("doorSpaces", {}, list => syncModel(doorSpaces, (list || []).map(s => ({ key: s.slug, slug: s.slug, name: s.name, address: s.address, joined: !!s.joined }))), () => {
+            doorSpaces.clear()
+            call("signedIn", {}, e => { signedIn = e || ""; pickMe() }, () => {})
+        })
     }
 
     function signIn(email, code) {
@@ -1956,6 +1959,8 @@ QtObject {
     function signOut() {
         return call("signOut", {}, () => {
             signedIn = ""
+            doorSpaces.clear()
+            pickMe()
             call("spaces", {}, list => applySpaces(list))
         })
     }

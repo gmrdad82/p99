@@ -37,15 +37,22 @@ impl Core {
     }
 
     fn door_spaces_at(&self, door: &str) -> Result<Vec<DoorSpace>, CoreError> {
-        door_spaces_of(&self.config(), door)
+        let config = self.config();
+        let token = crate::door::token_of(&config)
+            .ok_or_else(|| CoreError::new(ErrorKind::Refused, "sign in first"))?;
+        let listed = crate::door::spaces_at(door, &token);
+        if listed
+            .as_ref()
+            .is_err_and(|why| why == crate::door::SIGNED_OUT)
+        {
+            self.keep_config(crate::door::forget)?;
+        }
+        Ok(door_spaces_listed(&config, &listed.map_err(from_door)?))
     }
 }
 
-pub fn door_spaces_of(config: &Config, door: &str) -> Result<Vec<DoorSpace>, CoreError> {
-    let token = crate::door::token_of(config)
-        .ok_or_else(|| CoreError::new(ErrorKind::Refused, "sign in first"))?;
-    let listed = crate::door::spaces_at(door, &token).map_err(from_door)?;
-    Ok(listed
+fn door_spaces_listed(config: &Config, listed: &[crate::door::Space]) -> Vec<DoorSpace> {
+    listed
         .iter()
         .map(|s| DoorSpace {
             slug: crate::door::joined_slug(config, s).unwrap_or_else(|| s.handle.clone()),
@@ -53,7 +60,7 @@ pub fn door_spaces_of(config: &Config, door: &str) -> Result<Vec<DoorSpace>, Cor
             address: s.url.clone(),
             joined: crate::door::joined_slug(config, s).is_some(),
         })
-        .collect())
+        .collect()
 }
 
 #[cfg(test)]

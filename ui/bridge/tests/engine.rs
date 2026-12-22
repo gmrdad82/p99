@@ -464,3 +464,90 @@ fn an_android_token_registers_through_the_engine() {
         .unwrap_err();
     assert_eq!(refused.kind, "Invalid");
 }
+
+fn echoing_door() -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            use std::io::{BufRead, BufReader, Read, Write};
+            let mut reader = BufReader::new(&stream);
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                    break;
+                }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap_or(0);
+                }
+            }
+            let mut body = vec![0; length];
+            let _ = reader.read_exact(&mut body);
+            let asked: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            let code = asked["code"].as_str().unwrap_or_default();
+            let answer =
+                json!({ "error": "refused", "message": format!("{code} is not a code we know") })
+                    .to_string();
+            let mut out = &stream;
+            let _ = write!(
+                out,
+                "HTTP/1.1 401 Unauthorized\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}",
+                answer.len()
+            );
+        }
+    });
+    base
+}
+
+fn kept_in(dir: &Path, needle: &str, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            kept_in(&path, needle, found);
+        } else if std::fs::read(&path)
+            .unwrap_or_default()
+            .windows(needle.len())
+            .any(|w| w == needle.as_bytes())
+        {
+            found.push(path);
+        }
+    }
+}
+
+#[test]
+fn a_refused_code_or_personal_code_is_held_nowhere_once_its_call_returns() {
+    let door = echoing_door();
+    unsafe { std::env::set_var("P99_DOOR", &door) };
+    let (engine, heard) = engine("codes-held-nowhere");
+    let refused = engine
+        .call(
+            "signIn",
+            json!({ "email": "ada@example.com", "code": "135790" }),
+        )
+        .unwrap_err();
+    assert!(!refused.message.contains("135790"), "{}", refused.message);
+    assert!(refused.message.contains('…'), "{}", refused.message);
+    let refused = engine
+        .call(
+            "join",
+            json!({ "code": "abcd-efgh-jkmn", "totp": "246810", "address": door }),
+        )
+        .unwrap_err();
+    assert!(
+        !refused.message.contains("abcd-efgh-jkmn"),
+        "{}",
+        refused.message
+    );
+    assert!(refused.message.contains('…'), "{}", refused.message);
+    let queued = engine.call("queued", json!({})).unwrap().to_string();
+    let said = heard.lock().unwrap().join("\n");
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("codes-held-nowhere");
+    for code in ["135790", "abcd-efgh-jkmn", "246810"] {
+        assert!(!said.contains(code), "{code} reached an event");
+        assert!(!queued.contains(code), "{code} reached the queue");
+        let mut found = Vec::new();
+        kept_in(&home, code, &mut found);
+        assert!(found.is_empty(), "{code} is kept in {found:?}");
+    }
+}

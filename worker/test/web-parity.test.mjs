@@ -399,7 +399,7 @@ function soloFiles() {
   return { page, look: stamp(lookModule(look)), css: stamp(css), stamp };
 }
 
-async function solo(width, height) {
+async function solo(width, height, o = {}) {
   const f = soloFiles();
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: "light" });
   await ctx.addInitScript(() => {
@@ -418,6 +418,7 @@ async function solo(width, height) {
     const path = url.pathname;
     const json = (b) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(b) });
     if (path === "/") return route.fulfill({ status: 200, contentType: "text/html", body: f.page });
+    if (o.gone && o.gone() && path.startsWith("/_p99/") && !/\.(js|css|svg|png|webp|woff2)$/.test(path)) return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "sign in again" }) });
     if (req.method() !== "GET" && path.startsWith("/_p99/")) {
       const body = JSON.parse(req.postData() || "null");
       sent.push([req.method(), path, body]);
@@ -482,6 +483,30 @@ test("the space's own page: #profile opens the one Settings page, the profile's 
     await page.waitForTimeout(200);
     assert.deepEqual(sent.filter(([m, p, b]) => m === "PATCH" && b && b.space_order).map((x) => x[2].space_order), [["contoso", "northwind", "fabrikam"]]);
     assert.equal(await board((r) => !!r.querySelector(".p99-pickbox")), true, "the switcher stays open after a move");
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the space's own page: a back-forward restore after its sign-out shows an empty sign-in, and a refused code keeps neither the e-mail nor the code", async () => {
+  let gone = false;
+  const { ctx, page, errors, sent } = await solo(1280, 800, { gone: () => gone });
+  try {
+    await page.goto(SOLO + "/");
+    await page.waitForFunction(() => document.getElementById("app").dataset.screen === "board");
+    gone = true;
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await page.waitForFunction(() => document.getElementById("app").dataset.screen === "signin" && !!document.querySelector("form#signin input[name=email]"));
+    const email = page.locator("form#signin input[name=email]");
+    assert.equal(await email.inputValue(), "");
+    assert.ok(!(await page.evaluate(() => document.body.innerText)).includes(ADA.name), "nothing of the signed-out person");
+    await email.fill("ada@example.com");
+    await page.locator("form#signin .app-digit").first().click();
+    await page.keyboard.type("123456");
+    await page.locator("form#signin .app-error:not([hidden])").waitFor();
+    assert.equal(await email.inputValue(), "", "the e-mail after a refused code");
+    await page.waitForFunction(() => [...document.querySelectorAll("form#signin .app-digit")].every((c) => c.value === "") && document.querySelector("form#signin input[name=totp]").value === "");
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

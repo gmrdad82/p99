@@ -2,6 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { DOOR, serveFront } from "./front-stage.mjs";
 import { launch } from "./sheet-stage.mjs";
+import { openSpaces } from "./spaces-stage.mjs";
 import { readFileSync } from "node:fs";
 
 const NORTH = "https://nw.example.com/_p99/";
@@ -309,5 +310,75 @@ test("the app strip offers Open in the app and no download until a public one ex
   assert.match(readFileSync(new URL("../src/look.js", import.meta.url), "utf8"), /^export const APP_DOWNLOAD = false;$/m);
   for (const f of ["sheet.js", "front.js", "board.js"]) assert.ok(!/const APP_DOWNLOAD/.test(src(f)), f);
   for (const f of ["front.js", "board.js"]) for (const line of src(f).split("\n").filter((l) => /get_app"\)/.test(l))) assert.ok(line.includes("APP_DOWNLOAD"), f);
+  await t.ctx.close();
+});
+
+const emailNow = (page) => page.locator("form.front-signin input[name=email]").inputValue();
+
+test("the sign-in form keeps no e-mail or code after Back, a wrong code or a sign-out", async () => {
+  const t = await codeStep();
+  await t.page.keyboard.type("24681");
+  await t.page.getByRole("button", { name: "Use another e-mail" }).click();
+  await t.page.locator("form.front-signin input[name=email]").waitFor();
+  assert.equal(await emailNow(t.page), "", "back from the code step");
+  await t.page.locator("form.front-signin input[name=email]").fill("ada@example.com");
+  await t.page.locator("form.front-signin button[type=submit]").click();
+  await t.page.locator("form.front-signin .app-digits").waitFor();
+  assert.equal(await cells(t.page), "|||||", "a new code step starts empty");
+  await t.page.keyboard.type("111111");
+  await t.page.locator("form.front-signin .app-error:not([hidden])").waitFor();
+  assert.equal(await cells(t.page), "|||||", "a wrong code");
+  assert.equal(await t.page.locator("form.front-signin input[name=code]").inputValue(), "");
+  await t.page.keyboard.type("246810");
+  await t.page.locator(".front-spaces").waitFor();
+  assert.deepEqual(t.errors, []);
+  await t.ctx.close();
+
+  const b = await openSpaces(browser, { width: 1280, height: 900 });
+  await b.page.getByRole("button", { name: "Settings" }).locator("visible=true").first().click();
+  await b.page.getByRole("button", { name: "Sign out" }).click();
+  await b.page.locator("form.front-signin input[name=email]").waitFor();
+  assert.equal(await emailNow(b.page), "", "after sign-out");
+  const s = await seen(b.page);
+  for (const word of ["ada@example.com", "Ada Lovelace", "Northwind", "Ada Lab", "door-token", "space-token"]) {
+    assert.ok(!s.text.includes(word), "shown after sign-out: " + word);
+    assert.ok(!s.stored.includes(word), "kept after sign-out: " + word);
+  }
+  await b.page.goBack().catch(() => null);
+  assert.equal(await b.page.evaluate(() => document.getElementById("app").dataset.screen), "signin", "Back after sign-out shows no board");
+  assert.deepEqual(b.errors, []);
+  await b.ctx.close();
+});
+
+test("a sign-out in another tab or before a back-forward restore takes this tab to an empty sign-in", async () => {
+  const t = await open({ door: true });
+  await t.page.locator(".front-spaces").waitFor();
+  await t.page.evaluate(() => { localStorage.removeItem("p99:door"); dispatchEvent(new StorageEvent("storage", { key: "p99:door", oldValue: "{}", newValue: null })); });
+  await t.page.locator("form.front-signin input[name=email]").waitFor();
+  assert.equal(await emailNow(t.page), "");
+  assert.ok(!(await seen(t.page)).text.includes("Northwind"), "no space of the signed-out person");
+  await t.ctx.close();
+
+  const r = await open({ door: true });
+  await r.page.locator(".front-spaces").waitFor();
+  await r.page.evaluate(() => { localStorage.removeItem("p99:door"); dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
+  await r.page.locator("form.front-signin input[name=email]").waitFor();
+  assert.equal(await emailNow(r.page), "");
+  assert.ok(!(await seen(r.page)).text.includes("Northwind"));
+  await r.ctx.close();
+});
+
+test("a refused authenticator code empties the invite code and the six boxes", async () => {
+  let answer = { status: 401, error: "this code has an authenticator" };
+  const t = await open({ door: true, join: () => answer });
+  const code = await joinOf(t.page, "Northwind");
+  await code.fill(INVITE);
+  await t.page.locator("form.front-join button[type=submit]").click();
+  await t.page.locator("form.front-join .front-totp:not([hidden]) .app-digits").waitFor();
+  answer = { status: 401, error: "that authenticator code is wrong" };
+  await t.page.keyboard.type("123456");
+  await t.page.locator("form.front-join .app-error:not([hidden])").waitFor();
+  assert.equal(await code.inputValue(), "", "the invite code");
+  await t.page.waitForFunction(() => [...document.querySelectorAll("form.front-join .app-digit")].every((c) => c.value === ""));
   await t.ctx.close();
 });

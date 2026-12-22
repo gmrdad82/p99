@@ -25,7 +25,7 @@ Item {
         input.text = ""
         input.cursorPosition = 0
     }
-    function wrong() { shake.restart() }
+    function wrong() { clear(); shake.restart() }
     function settle(next, cursor) {
         const was = code
         code = next
@@ -154,6 +154,6 @@ Item {
         NumberAnimation { target: nudge; property: "x"; to: 6; duration: Theme.still ? 0 : 120; easing.type: Easing.InOutSine }
         NumberAnimation { target: nudge; property: "x"; to: -3; duration: Theme.still ? 0 : 100; easing.type: Easing.InOutSine }
         NumberAnimation { target: nudge; property: "x"; to: 0; duration: Theme.still ? 0 : 90; easing.type: Easing.OutSine }
-        ScriptAction { script: { boxes.clear(); boxes.take() } }
+        ScriptAction { script: boxes.take() }
     }
 }
