@@ -2,6 +2,11 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.3
+
+- A card that arrives from outside (another person, Claude, a sync) eases into its lane: the cards already on screen stay put, neighbours slide aside and a card that leaves fades, so the board never jumps.
+- Everything in Linux 1.7.2.
+
 ## Linux 1.7.2
 
 - Updates work again from 1.7 and earlier: the app and `p99 update` read the signed list `p99-app/<platform>/release.json`, and `latest.json` stays in the shape 1.7 and earlier read, naming 1.8, which installs this release; the curl installer reads `release.json` and takes `X.Y.Z`.
@@ -18,6 +23,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## macOS 1.7.3
+
+- A card that arrives from outside (another person, Claude, a sync) eases into its lane: the cards already on screen stay put, neighbours slide aside and a card that leaves fades, so the board never jumps.
+- Everything in macOS 1.7.2.
+
 ## macOS 1.7.2
 
 - Updates work again from 1.7 and earlier: the app and `p99 update` read the signed list `p99-app/<platform>/release.json`, and `latest.json` stays in the shape 1.7 and earlier read, naming 1.8, which installs this release.
@@ -32,6 +42,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - Counts past 999 read short (4.97K), with the exact number in the tooltip; the header line reads "<n> spaces · <n> open · <n> bugs" and no longer shows a done total.
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
+
+## Web 1.8.2
+
+- A live repaint keeps each scrolled lane on the card at its top and moves the cards from where they were, so a card from outside eases in and the board never jumps.
 
 ## Web 1.8.1
 
