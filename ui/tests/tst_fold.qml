@@ -352,5 +352,63 @@ Item {
             verify(!Nav.foldRail(), "a phone does not fold")
             compare(Backend.railFolded, d.rail === "folded")
         }
+
+        function test_the_strip_shows_a_restart_icon_above_the_avatar_only_while_an_update_waits_and_a_click_restarts() {
+            const app = make([], 1440, 900, false)
+            verify(Backend.desktop)
+            Nav.foldRail()
+            tryCompare(side(app), "width", Theme.iconRail)
+            compare(Nav.pick("rail:restart"), null, "no icon while no update waits")
+            Backend.impl.announceUpdate("5.1.0", false)
+            tryCompare(Backend, "updateVersion", "5.1.0")
+            compare(Nav.pick("rail:restart"), null, "no restart icon for an update not yet downloaded")
+            Backend.impl.announceUpdate("5.1.0", true)
+            tryCompare(Backend, "updateStaged", "5.1.0")
+            tryVerify(() => Nav.pick("rail:restart") !== null, 1000, "the icon shows once the update is downloaded")
+            const icon = Nav.pick("rail:restart")
+            inStrip(app, icon, "rail:restart")
+            compare(icon.name, "restart")
+            compare(icon.colour, Theme.accent)
+            const me = Nav.pick("rail:me")
+            verify(icon.mapToItem(app, 0, 0).y + icon.height <= me.mapToItem(app, 0, 0).y, "the icon sits above the avatar")
+            const hit = Nav.pick("update-dot:hit")
+            verify(hit && hit.visible)
+            mouseMove(hit, hit.width / 2, hit.height / 2)
+            tryVerify(() => tipProbe.tip && tipProbe.tip.visible && tipProbe.tip.text === "Restart to update · P99 5.1.0", 2000, "the tooltip says what a click does")
+            compare(Backend.impl.restarted, false)
+            mouseClick(hit)
+            tryVerify(() => Backend.impl.restarted, 1000, "a click restarts into the new version")
+            verify(!Nav.pick("update-dot:popup") || !Nav.pick("update-dot:popup").visible, "the click restarts at once, with no popup in between")
+            mouseMove(app, 1430, 890)
+            Nav.foldRail()
+            tryVerify(() => !Backend.railFolded, 1000)
+        }
+
+        function test_the_restart_icon_on_the_strip_is_reached_and_pressed_from_the_keyboard() {
+            const app = make(["update=5.1.0", "staged=1"], 1440, 900, false)
+            Nav.foldRail()
+            tryCompare(side(app), "width", Theme.iconRail)
+            tryVerify(() => Nav.pick("rail:restart") !== null, 1000)
+            const hit = Nav.pick("update-dot:hit")
+            verify(hit.activeFocusOnTab, "Tab reaches the icon")
+            hit.forceActiveFocus()
+            verify(hit.activeFocus)
+            keyClick(Qt.Key_Return)
+            tryVerify(() => Backend.impl.restarted, 1000, "Return restarts into the new version")
+            Nav.foldRail()
+            tryVerify(() => !Backend.railFolded, 1000)
+        }
+
+        function test_the_open_panel_shows_the_same_icon_beside_the_avatar_and_it_opens_the_restart_words() {
+            const app = make(["update=5.1.0", "staged=1"], 1440, 900, false)
+            verify(!Backend.railFolded)
+            tryVerify(() => Nav.pick("update-dot:icon") !== null, 1000)
+            compare(Nav.pick("rail:restart"), null)
+            mouseClick(Nav.pick("update-dot:hit"))
+            tryVerify(() => Nav.pick("update-dot:act") !== null && Nav.pick("update-dot:act").text === "Restart to update", 1000)
+            compare(Nav.pick("update-dot:words").text, "P99 5.1.0 is ready. Restart to update.")
+            compare(Backend.impl.restarted, false, "the open panel asks first")
+            keyClick(Qt.Key_Escape)
+        }
     }
 }

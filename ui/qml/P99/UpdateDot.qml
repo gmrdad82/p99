@@ -7,8 +7,12 @@ Item {
     readonly property bool restart: Backend.desktop && Backend.installNewer
     property bool compact: false
     readonly property bool ready: restart || Backend.updateStaged.length > 0
-    readonly property bool asDot: compact || ready
-    readonly property string tip: ready ? "A new update is available. Restart your app to update." : "P99 " + Backend.updateVersion + " is available."
+    readonly property bool asIcon: ready
+    readonly property bool asDot: compact && !ready
+    readonly property bool marked: asIcon || asDot
+    readonly property string tip: restart ? "Restart to use the newer P99"
+        : Backend.updateStaged.length ? "Restart to update · P99 " + Backend.updateStaged
+        : "P99 " + Backend.updateVersion + " is available."
     readonly property bool shown: Backend.desktop && (Backend.updateVersion.length > 0 || Backend.updateStaged.length > 0 || Backend.installNewer)
     readonly property string message: restart ? "A newer P99 is installed. Restart to use it."
         : Backend.updateStaged.length ? "P99 " + Backend.updateStaged + " is ready. Restart to update."
@@ -23,13 +27,19 @@ Item {
         else
             Backend.updateNow()
     }
+    function press() {
+        if (compact && ready)
+            act()
+        else
+            news.open()
+    }
     visible: shown
-    width: asDot ? 24 : pill.implicitWidth
-    height: asDot ? 24 : pill.implicitHeight
+    width: asIcon ? 28 : asDot ? 24 : pill.implicitWidth
+    height: asIcon ? 28 : asDot ? 24 : pill.implicitHeight
 
     Btn {
         id: pill
-        visible: !dot.asDot
+        visible: !dot.marked
         look: "primary"
         face: Theme.control
         text: "Update"
@@ -73,17 +83,73 @@ Item {
             NumberAnimation { from: 0.65; to: 1; duration: 1400; easing.type: Easing.InOutSine }
         }
     }
-    Item {
-        visible: dot.asDot
+    Rectangle {
+        id: ring
+        visible: dot.asIcon
+        anchors.centerIn: parent
+        objectName: "circle"
+        width: 20
+        height: 20
+        radius: Theme.pill(height)
+        color: "transparent"
+        border.width: 1.5
+        border.color: Theme.accent
+        SequentialAnimation on scale {
+            running: ring.visible
+            loops: Animation.Infinite
+            NumberAnimation { from: 1; to: 1.5; duration: 1400; easing.type: Easing.OutCubic }
+            NumberAnimation { from: 1.5; to: 1; duration: 0 }
+        }
+        SequentialAnimation on opacity {
+            running: ring.visible
+            loops: Animation.Infinite
+            NumberAnimation { from: 0.5; to: 0; duration: 1400; easing.type: Easing.OutCubic }
+            NumberAnimation { from: 0; to: 0.5; duration: 0 }
+        }
+    }
+    Rectangle {
+        visible: dot.asIcon && (hit.activeFocus || over.hovered)
         anchors.fill: parent
+        objectName: "circle"
+        radius: Theme.pill(height)
+        color: over.hovered ? Theme.tint(Theme.accent, Theme.dark ? 0.2 : 0.12) : "transparent"
+        border.width: hit.activeFocus ? 2 : 0
+        border.color: Theme.accent
+    }
+    Icon {
+        id: glyph
+        visible: dot.asIcon
+        anchors.centerIn: parent
+        name: "restart"
+        size: 16
+        colour: Theme.accent
+        SequentialAnimation on opacity {
+            running: dot.asIcon && dot.shown
+            loops: Animation.Infinite
+            NumberAnimation { from: 1; to: 0.65; duration: 1400; easing.type: Easing.InOutSine }
+            NumberAnimation { from: 0.65; to: 1; duration: 1400; easing.type: Easing.InOutSine }
+        }
+        Tag { name: dot.compact ? "rail:restart" : "update-dot:icon" }
+    }
+    Item {
+        id: hit
+        visible: dot.marked
+        anchors.fill: parent
+        activeFocusOnTab: true
         Accessible.role: Accessible.Button
         Accessible.name: dot.tip
-        Accessible.onPressAction: news.open()
+        Accessible.onPressAction: dot.press()
+        Keys.onPressed: e => {
+            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                e.accepted = true
+                dot.press()
+            }
+        }
         HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
         ToolTip.visible: over.hovered && !news.opened
         ToolTip.text: dot.tip
         ToolTip.delay: 300
-        TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: news.open() }
+        TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: dot.press() }
         Tag { name: "update-dot:hit" }
     }
     Tag { name: "update-dot" }
