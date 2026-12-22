@@ -14,7 +14,9 @@ Rectangle {
     readonly property bool writable: card !== null && Backend.canWrite(card.space)
     readonly property bool selected: card !== null && ((Nav.openKey === cardKey && (!Backend.allSpaces || Backend.openSpace === card.space)) || Nav.selected === key || picked)
 
-    opacity: !ghost && card && (Nav.lifted === key || (Carry.active && Carry.keys.indexOf(key) >= 0)) ? 0.3 : 1
+    property real enter: 1
+    opacity: (!ghost && card && (Nav.lifted === key || (Carry.active && Carry.keys.indexOf(key) >= 0)) ? 0.3 : 1) * enter
+    scale: 0.94 + 0.06 * enter
     readonly property bool overTab: ghost && Carry.active && Carry.targetTab >= 0
     transform: [
         Scale {

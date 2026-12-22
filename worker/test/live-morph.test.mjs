@@ -248,3 +248,44 @@ function frames(shots, dir) {
     writeFileSync(join(dir, String(n).padStart(6, "0") + ".png"), Buffer.from(shots[at].data, "base64"));
   }
 }
+
+const tops = (page, word) => page.evaluate((word) => {
+  const r = document.querySelector("p99-root.app-board").shadowRoot;
+  const list = r.querySelector(`.p99-col[data-word="${word}"] .p99-cards`);
+  const box = list.getBoundingClientRect();
+  return { scroll: list.scrollTop, cards: Array.from(list.querySelectorAll(":scope > .p99-card"), (e) => [e.dataset.key, Math.round(e.getBoundingClientRect().top - box.top)]).filter(([, y]) => y >= 0 && y < box.height - 40) };
+}, word);
+
+test("a card filed from outside above a scrolled lane keeps the cards on screen where they were, and one filed at a lane's top eases in", async () => {
+  const W = world();
+  const { ctx, page, errors, lines } = await open(W, 2560, 1440);
+  try {
+    await page.evaluate(() => {
+      const r = document.querySelector("p99-root.app-board").shadowRoot;
+      const list = r.querySelector('.p99-col[data-word="new"] .p99-cards');
+      list.scrollTop = Math.round((list.scrollHeight - list.clientHeight) / 2);
+    });
+    const was = await tops(page, "new");
+    assert.ok(was.scroll > 0 && was.cards.length >= 3, JSON.stringify(was));
+    const planned = await tops(page, "planned");
+    assert.equal(planned.scroll, 0);
+    const send = (ev) => lines.at(-1).send(JSON.stringify({ host: "shop.example.com", by: { name: GRACE.name, username: GRACE.username }, at: AT, ...ev }));
+    const a = W.file(0.25, OPEN[0]);
+    send({ type: "item", key: a.key, title: a.title });
+    const b = W.file(0.5, OPEN[1]);
+    send({ type: "item", key: b.key, title: b.title });
+    await page.waitForFunction((key) => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector(`.p99-card[data-key="${key}"]`), b.key, { timeout: 10000 });
+    const moving = await page.evaluate((key) => document.querySelector("p99-root.app-board").shadowRoot.querySelector(`.p99-col[data-word="planned"] .p99-card[data-key="${key}"]`).getAnimations().length, b.key);
+    assert.ok(moving > 0, "the card filed at the top of Planned eases in");
+    const shifted = await page.evaluate(() => Array.from(document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll('.p99-col[data-word="planned"] .p99-card')).slice(1, 4).every((e) => e.getAnimations().length > 0));
+    assert.ok(shifted, "the cards below it slide down");
+    await settle(page);
+    const now = await tops(page, "new");
+    assert.deepEqual(now.cards.map(([k]) => k), was.cards.map(([k]) => k), "the same cards are on screen in New");
+    assert.ok(now.cards.every(([, y], i) => Math.abs(y - was.cards[i][1]) <= 1), "the cards on screen in New did not move: " + JSON.stringify([was.cards, now.cards]));
+    assert.ok(now.scroll > was.scroll, "New scrolled by the card filed above the view");
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});

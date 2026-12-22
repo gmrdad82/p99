@@ -1147,12 +1147,6 @@ QtObject {
         const keys = []
         for (let i = 0; i < model.count; ++i)
             keys.push(model.get(i).key)
-        if (!keys.some(k => want[k])) {
-            model.clear()
-            if (items.length)
-                model.append(items)
-            return
-        }
         let at = keys.length - 1
         while (at >= 0) {
             if (want[keys[at]]) {
