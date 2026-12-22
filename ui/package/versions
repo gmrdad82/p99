@@ -1,6 +1,6 @@
-linux = 1.7.5
-macos = 1.7.5
-web = 1.8.3
+linux = 1.7.6
+macos = 1.7.6
+web = 1.8.4
 android = 1.0.0
 ios = 1.0.0
 android-build = 2

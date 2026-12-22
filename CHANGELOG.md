@@ -2,6 +2,13 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.6
+
+- Claude's "working on it" and "waiting on @…" sit in a slim shimmering footer over the bottom of the card, so the card never changes height and the cards below it never move.
+- Settings › Updates: the lines share one left edge, the switch reads "Update automatically" and says what it does, and the line below says plainly whether P99 is up to date, a new version is available or it is downloaded and installs at the next restart.
+- A version downloaded in the background lights the update dot and Restart to update again, and a version not newer than the running one is never offered.
+- Everything in Linux 1.7.5.
+
 ## Linux 1.7.5
 
 - A card that changes size from outside (a title that wraps onto more or fewer lines, Claude's working-on-it row coming or going) eases to its new height, so the cards below it slide instead of snapping.
@@ -34,6 +41,13 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## macOS 1.7.6
+
+- Claude's "working on it" and "waiting on @…" sit in a slim shimmering footer over the bottom of the card, so the card never changes height and the cards below it never move.
+- Settings › Updates: the lines share one left edge, the switch reads "Update automatically" and says what it does, and the line below says plainly whether P99 is up to date, a new version is available or it is downloaded and installs at the next restart.
+- A version downloaded in the background lights the update dot and Restart to update again, and a version not newer than the running one is never offered.
+- Everything in macOS 1.7.5.
+
 ## macOS 1.7.5
 
 - A card that changes size from outside (a title that wraps onto more or fewer lines, Claude's working-on-it row coming or going) eases to its new height, so the cards below it slide instead of snapping.
@@ -63,6 +77,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - Counts past 999 read short (4.97K), with the exact number in the tooltip; the header line reads "<n> spaces · <n> open · <n> bugs" and no longer shows a done total.
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
+
+## Web 1.8.4
+
+- Claude's "working on it" and "waiting on @…" sit in a slim shimmering footer over the bottom of the card on the web board, so the card never changes height.
 
 ## Web 1.8.3
 
