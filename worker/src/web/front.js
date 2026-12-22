@@ -1,5 +1,5 @@
 import look, { APP_DOWNLOAD, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
-import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, gear, h, lookRadios, liveTell, overOf, pages, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, gear, h, liveTell, overOf, pages, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { ask, forgetAll, idOf, many, shelved, shelveSpaces, splitId } from "/id/web/many.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 tips(document);
@@ -66,10 +66,6 @@ const WORDS = {
   open_app: "Open in the app",
   hide_ribbon: "Hide",
   settings: "Settings",
-  look: "Look",
-  look_light: "Light",
-  look_dark: "Dark",
-  look_auto: "Match system",
   sort_spaces: "Sort spaces",
   sort_projects: "Sort projects",
   sort_manual: "Manual",
@@ -98,7 +94,6 @@ const WORDS = {
   taken: "That username is taken; try another.",
   bad_name: "A username is 3 to 30 letters, digits, dots, dashes or underscores.",
   bad_display: "A name is 1 to 80 characters.",
-  signed_as: "Signed in as {email}",
   new_card: "New card",
   new_where: "File a card in",
   none_to_file: "None of your spaces lets you file a card.",
@@ -108,13 +103,12 @@ const WORDS = {
   filter_project: SAID.filter_project,
   order_auto_help: "Smart: recent activity first",
   order_manual_help: "Drag the boxes into your own order",
-  close: "Close",
   open_one: "1 open",
   open_many: "{n} open",
 };
 
 const root = document.getElementById("app");
-const S = { me: null, proj: "", sheetSpace: null, door: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, path: null, boardMod: null, panel: null, css: null, avatar: null, menu: null, toast: null };
+const S = { me: null, proj: "", sheetSpace: null, door: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, path: null, boardMod: null, panel: null, css: null, avatar: null, mine: null, toast: null };
 const SORTED = { sort_spaces: "manual", sort_projects: "manual", space_order: [] };
 S.prefs = { ...SORTED };
 const K = pages({
@@ -256,7 +250,7 @@ function head() {
     S.head = h("header", { class: "app-bar" },
       h("div", { class: "app-bar-in" },
         h("a", { class: "app-mark", href: "/", title: say("home"), "aria-label": say("home"), onclick: (e) => follow(e, "/") }, lockup("app-lockup")),
-        h("button", { type: "button", class: "app-me front-me", title: say("settings"), "aria-label": say("settings"), "aria-haspopup": "dialog", onclick: (e) => settings(e.currentTarget) }, gear(), h("small", { class: "app-ver", text: "v" + V.split("-")[0] })),
+        h("button", { type: "button", class: "app-me front-me", title: say("settings"), "aria-label": say("settings"), onclick: (e) => follow(e, location.pathname + "?view=me") }, gear(), h("small", { class: "app-ver", text: "v" + V.split("-")[0] })),
         h("div", { class: "app-where" }, h("div", { class: "app-space" }))));
   }
   paintWhere();
@@ -438,52 +432,11 @@ function profileBox() {
     h("div", { class: "front-saverow" }, save));
 }
 
-function settings(from) {
-  if (S.menu) return backToBoard();
-  const now = lookNow();
-  const looks = lookRadios({ cls: "front-looks", now, set: setLook, words: { group: say("look"), light: say("look_light"), dark: say("look_dark"), auto: say("look_auto") } });
-  const box = h("div", { class: "front-menu", role: "dialog", "aria-modal": "true", "aria-label": say("settings"), tabindex: "-1" },
-    h("button", { type: "button", class: "front-x", "aria-label": say("close"), title: say("close"), onclick: () => { backToBoard(); if (from) from.focus(); } }, h("span", { "aria-hidden": "true", text: "×" })),
-    h("h2", { text: say("settings") }),
-    profileBox(),
-    h("div", { class: "front-row" }, h("span", { text: say("look") }), looks),
-    sortRow("sort_spaces"),
-    sortRow("sort_projects"),
-    h("div", { class: "front-out" },
-      S.door ? h("small", { text: say("signed_as", { email: S.door.email || "" }) }) : null,
-      h("button", { type: "button", class: "front-signout", text: say("sign_out"), onclick: signOut })));
-  const back = h("div", { class: "front-over", onclick: (e) => { if (e.target === back) backToBoard(); } }, box);
-  const keys = (e) => {
-    if (e.key === "Escape" && box.querySelector(".p99-face-menu:not([hidden])")) return;
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); backToBoard(); if (from) from.focus(); return; }
-    if (e.key === "Tab") {
-      const all = Array.from(box.querySelectorAll("button, input")).filter((e) => !e.hidden && e.tabIndex >= 0 && e.getClientRects().length);
-      const at = all.indexOf(document.activeElement);
-      if (e.shiftKey && at <= 0) { e.preventDefault(); all[all.length - 1].focus(); }
-      else if (!e.shiftKey && at === all.length - 1) { e.preventDefault(); all[0].focus(); }
-      return;
-    }
-  };
-  box.addEventListener("keydown", (e) => e.stopPropagation());
-  S.menu = { box, back, keys, from };
-  if (from) from.setAttribute("aria-expanded", "true");
-  document.body.append(back);
-  addEventListener("keydown", keys, true);
-  box.focus({ preventScroll: true });
-}
-
-function backToBoard() {
-  shutMenu();
-}
-
-function shutMenu() {
-  const m = S.menu;
-  if (!m) return;
-  S.menu = null;
-  removeEventListener("keydown", m.keys, true);
-  if (m.from) m.from.setAttribute("aria-expanded", "false");
-  m.back.classList.add("is-out");
-  setTimeout(() => m.back.remove(), 170);
+function mine() {
+  const door = (S.door && S.door.email) || "";
+  if (!S.mine || S.mine.dataset.door !== door) S.mine = profileBox();
+  S.mine.dataset.door = door;
+  return { profile: S.mine, order: h("div", { class: "front-order" }, sortRow("sort_spaces"), sortRow("sort_projects")) };
 }
 
 function mount(screen, view, focus) {
@@ -505,7 +458,6 @@ function follow(e, path) {
 }
 
 function signIn(email) {
-  shutMenu();
   leaveBoard();
   closeSheet();
   const field = h("input", { name: "email", type: "email", autocomplete: "username", inputmode: "email", required: true, value: email || "" });
@@ -981,7 +933,7 @@ function drawBoard() {
     prev: () => stepSpace(-1),
     jump: jumpSpace,
     spaceKeys: SPACE_KEYS,
-    settings: () => settings(S.head && S.head.querySelector(".front-me")),
+    mine,
     every: () => (projectNow() ? pickProject("") : narrow(null, null)),
     addProject,
     live: liveTell,
@@ -1122,7 +1074,6 @@ function showKey(handle, key) {
 }
 
 function signOut() {
-  shutMenu();
   const token = S.door && S.door.token;
   Promise.all([M.signOut(), token ? ask("/id/api/signout", "POST", null, token).catch(() => null) : null]).then(() => {
     forgetAll();
@@ -1140,7 +1091,6 @@ function signOut() {
 
 function route() {
   colourSpaces();
-  shutMenu();
   ribbon();
   if (!S.door) return signIn();
   S.path = here();

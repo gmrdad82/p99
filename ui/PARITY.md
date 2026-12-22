@@ -19,6 +19,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Link a space again whose key stopped working | Settings › Spaces › Link again (`relink`) | done |
 | No space yet | Door: join with an invite, or create one (desktop) / in the desktop app (phones) | done |
 | Profile: name, username, picture | Settings › Profile | done |
+| Profile and settings are one screen: the avatar and the gear both open it, the profile on top; on the web board the Me page holds the profile, Appearance, Order and the rest, and the gear and `,` open it | Settings; web Me | done |
 | Sort order: Smart or Manual for spaces and projects, order by hand | Settings › Order; spaces by dragging in Settings › Spaces or the space menu, projects up and down in Settings | done |
 | Last view, restored at start | `<state>/p99/last-view` (`p99://` links) | done |
 | Theme (Light, Dark, Match system) | Settings › Appearance | done |
@@ -96,7 +97,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 |---|---|---|
 | Waiting on you across spaces, with reasons; seen (swipe right, the eye on hover, e) with Undo (u), pin and unpin (swipe left, the pin on hover, Shift P), pinned first | Waiting | done |
 | The reader's ask first, with its proposal, read-only (answered in the Claude session) | Waiting | done |
-| What Claude did | Settings › Your reader | done |
+| What Claude did | Settings › Claude › What Claude did | done |
 | Due list | Settings › Due | done |
 | Claude mark after agent work | | done |
 
@@ -107,7 +108,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Offline copy and the queue | banner, cloud on tiles, Settings › Waiting to send | done |
 | System notifications from `Event::Notice`; a click focuses the window on the card | pito_notify (D-Bus, UserNotifications, toasts), silent, one per card, bursts collapsed; none on phones | done |
 | Updates (desktop): dot, Check for updates, auto-update, Restart to update; a staged version applied at start | Settings › Updates, bar over the board | done |
-| Install p99 and its skill (desktop): the installed `p99`'s version and the skill's state, Install or Update; an older `p99` at `~/.local/bin/p99` and a stale skill refreshed once at start with a toast; a `p99` installed by hand elsewhere named and left | Settings › Command line, bar over the board | done |
+| Install p99 and its skill (desktop): the installed `p99`'s version and the skill's state, Install or Update; an older `p99` at `~/.local/bin/p99` and a stale skill refreshed once at start with a toast; a `p99` installed by hand elsewhere named and left | Settings › Claude › Install p99 and its skill, bar over the board | done |
 
 ## Keys
 

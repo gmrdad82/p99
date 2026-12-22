@@ -132,7 +132,7 @@ function tipOf(e) {
   return t && t.getAttribute("data-tip") ? t : null;
 }
 
-const BARS = ".p99-scroll,.p99-cards,.p99-stage,.p99-pickbox,.p99-keys,.p99-listbox,.front-menu";
+const BARS = ".p99-scroll,.p99-cards,.p99-stage,.p99-pickbox,.p99-keys,.p99-listbox";
 const BAR_CSS = ":host{all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none}.bar{position:fixed;width:16px;pointer-events:auto;touch-action:none;cursor:default}.bar::before{content:\"\";position:absolute;top:0;bottom:0;right:6px;width:4px;border-radius:4px;background:var(--rule);opacity:0;transition:opacity .18s cubic-bezier(.2,.8,.2,1)}.bar>i{position:absolute;top:0;right:6px;width:4px;border-radius:4px;background:var(--thumb);transition:width .18s cubic-bezier(.2,.8,.2,1),right .18s cubic-bezier(.2,.8,.2,1),background-color .18s cubic-bezier(.2,.8,.2,1)}.bar:hover::before,.bar[data-held]::before{opacity:1}.bar:hover>i,.bar[data-held]>i{right:4px;width:8px;background:var(--lit)}";
 const HIDE = "@media (hover:hover) and (pointer:fine){[data-p99-bar]{scrollbar-width:none!important}[data-p99-bar]::-webkit-scrollbar{display:none!important}}";
 const LEAST = 28;

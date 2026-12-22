@@ -30,7 +30,6 @@ const WORDS = {
   in_project: SAID.in_project,
   close: look.keys.close[1],
   profile: "Profile",
-  back: "Board",
   name: "Name",
   name_saved: "Name saved",
   bad_display: "Use 1 to 80 characters for your name.",
@@ -86,7 +85,7 @@ const HOME = location.pathname.startsWith("/_p99") ? "/_p99/" : "/";
 const CARD_AT = /^\/(?:_p99\/)?([A-Za-z]{1,10}-\d{1,15})$/;
 const root = document.getElementById("app");
 const SHEET = "app";
-const S = { stats: null, pickSpaces: null, spaces: null, me: null, space: null, panel: null, avatar: null, boardMod: null, css: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, order: null };
+const S = { stats: null, spaces: null, me: null, space: null, panel: null, avatar: null, boardMod: null, css: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, order: null, mine: null, mineMore: null };
 const K = pages({
   S,
   version: V,
@@ -258,7 +257,6 @@ function paintSpace(box) {
   const key = name + "\n" + list.map((x) => x.name + " " + x.url).join("\n");
   if (box.dataset.key === key) return;
   box.dataset.key = key;
-  S.pickSpaces = null;
   if (list.length < 2) return box.replaceChildren(liveDot(), h("span", { class: "app-space-name", text: name }));
   const stay = (e) => e.preventDefault();
   const movable = !(S.me && S.me.sort_spaces === "activity");
@@ -283,11 +281,6 @@ function paintSpace(box) {
   };
   const away = (e) => { if (!box.contains(e.target)) open(false); };
   const btn = h("button", { type: "button", class: "app-space-name app-space-pick", "aria-haspopup": "true", "aria-expanded": "false", "aria-controls": "app-switch", title: say("switch_space"), onclick: () => open(menu.hidden) }, h("span", { text: name }), h("kbd", { "aria-hidden": "true", text: SPACE_KEYS[0][0] }));
-  S.pickSpaces = () => {
-    open(menu.hidden);
-    const first = !menu.hidden && menu.querySelector("a");
-    if (first) first.focus();
-  };
   box.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || menu.hidden) return;
     e.preventDefault();
@@ -673,7 +666,7 @@ function recolour() {
 function drawBoard() {
   colourSpaces();
   K.showBoard("app-board", (el) => mount("board", h("div", { class: "app-screen app-wide" }, el), null, true), { call: boardCall, listen: (to) => stream("/_p99/api/stream?app=1", () => boardCall("POST", "/stream-ticket"), tracked(to)), spaceKey: () => (S.space && S.space.space && S.space.space.slug) || spaceName(), spaceName, seek: (path, stop) => call("GET", at(path), undefined, undefined, stop), me: S.me, blob, query, item: (key, from) => openItem(key, from), ahead: (key) => K.ahead(SHEET + "|" + key, () => call("GET", "/_p99/api/issues/" + encodeURIComponent(key))), add: (from) => openItem(null, from),
-    stats: (x) => { S.stats = x; paintSub(); }, live: liveTell, strip: stripOf, projectTint: projectColour, phone: () => ({ space: spaceName(), project: picked(), switchable: switchList().length > 1, homeTitle: say("home") }), projects: () => projectPicker(), spaces: () => (matchMedia("(max-width: 599px), (max-height: 499px)").matches ? spacePicker() : S.pickSpaces && S.pickSpaces()), settings: () => { location.hash = "#profile"; }, gear, version: "v" + V.split("-")[0],
+    stats: (x) => { S.stats = x; paintSub(); }, live: liveTell, strip: stripOf, projectTint: projectColour, phone: () => ({ space: spaceName(), project: picked(), switchable: switchList().length > 1, homeTitle: say("home") }), projects: () => projectPicker(), spaces: spacePicker, mine, signOut, gear, version: "v" + V.split("-")[0],
     next: () => stepSwitch(1), prev: () => stepSwitch(-1), jump: (n) => (n ? stepTo(n) : null), get spaceKeys() { return switchList().length > 1 ? SPACE_KEYS : []; },
     every: () => narrow(""), addProject }).then(settle, (e) => {
     settle();
@@ -715,92 +708,89 @@ function plain(e, words) {
   return Object.assign(e instanceof Error ? e : new Error(""), { say: words });
 }
 
-function profile() {
-  leave();
-  const seq = ++S.seq;
-  if (!S.me && !root.querySelector(".app-wait")) waiting("profile");
-  ready().then(() => {
-    if (seq !== S.seq) return;
-    const m = S.me;
-    if (!m || !reachable()) {
-      go(HOME, false, null);
-      return board();
-    }
-    const input = h("input", { name: "username", value: m.username || "", autocomplete: "username", autocapitalize: "none", spellcheck: "false", minlength: "3", maxlength: "30", pattern: "[A-Za-z0-9][A-Za-z0-9._\\-]{1,28}[A-Za-z0-9]", required: true, "aria-describedby": "app-username-help" });
-    const full = h("input", { name: "name", value: m.name || "", autocomplete: "name", maxlength: "80", required: true });
-    const face = h("span", { class: "app-face-img" }, disc(m, 96));
-    const save = h("button", { type: "submit", class: "app-save-btn", text: say("save"), hidden: true });
-    const sync = () => { save.hidden = full.value.trim() === (S.me.name || "") && input.value.trim().toLowerCase() === (S.me.username || ""); };
-    const at = h("span", { class: "app-at" }, h("i", { "aria-hidden": "true", text: "@" }), input);
-    const form = h("form", { class: "app-card app-profile", novalidate: true });
-    const named = saver(form, {
-      field: input,
-      done: say("username_saved"),
-      send: () => {
-        const name = input.value.trim().toLowerCase();
-        return api("PATCH", "/me", { username: name }).then((r) => {
-          S.me = Object.assign({}, S.me, r && typeof r === "object" ? r : {}, { username: (r && r.username) || name });
-          if (input.value.trim().toLowerCase() === name) input.value = S.me.username;
-          repaintHead();
-        }, (err) => {
-          if (signedOut(err)) throw { quiet: true };
-          throw plain(err, err.status === 409 ? say("taken") : err.status === 400 ? say("bad_name") : problem(err));
-        });
-      },
-      ready: () => {
-        const name = input.value.trim().toLowerCase();
-        if (name === (S.me.username || "")) return false;
-        return /^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$/.test(name) ? null : say("bad_name");
-      },
-    });
-    const titled = saver(form, {
-      field: full,
-      done: say("name_saved"),
-      send: () => {
-        const name = full.value.trim();
-        return api("PATCH", "/me", { name }).then((r) => {
-          S.me = Object.assign({}, S.me, { name: r && typeof r.name === "string" ? r.name : name });
-          repaintHead();
-        }, (err) => {
-          if (signedOut(err)) throw { quiet: true };
-          throw plain(err, err.status === 400 ? say("bad_display") : problem(err));
-        });
-      },
-      ready: () => {
-        const name = full.value.trim();
-        if (name === (S.me.name || "")) return false;
-        return name.length >= 1 && name.length <= 80 ? null : say("bad_display");
-      },
-    });
-    input.addEventListener("input", () => {
-      const typed = input.value.trim().toLowerCase();
-      face.replaceChildren(disc(typed === (S.me.username || "") ? S.me : { username: typed, name: S.me.name, avatar: null }, 96));
-      sync();
-    });
-    full.addEventListener("input", sync);
-    form.append(
-      h("a", { class: "app-back", href: HOME, text: say("back"), onclick: toBoard }),
-      h("h1", { tabindex: "-1", text: say("profile") }),
-      h("div", { class: "app-id" },
-        pictureBox(face, form),
-        h("div", { class: "app-id-fields" },
-          h("label", { class: "app-field" }, h("span", { text: say("name") }), full),
-          h("label", { class: "app-field" }, h("span", { text: say("username") }), at),
-          h("p", { class: "app-mail", text: m.email || "" }))),
-      h("p", { id: "app-username-help", class: "app-note", text: say("username_help") }),
-      h("div", { class: "app-actions" }, h("button", { type: "button", class: "app-quiet", text: say("sign_out"), onclick: signOut }), save));
-    form.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" || (e.target !== input && e.target !== full)) return;
-      e.preventDefault();
-      form.requestSubmit();
-    });
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      Promise.all([titled.now(), named.now()]).then(sync, sync);
-    });
-    const view = h("div", { class: "app-screen app-narrow" }, form, sortBox(), mailBox(), owner() ? peopleBox() : null);
-    mount("profile", view, form.querySelector("h1"));
-  }, (e) => { if (seq === S.seq) failed(e); });
+function profileForm() {
+  const m = S.me;
+  const input = h("input", { name: "username", value: m.username || "", autocomplete: "username", autocapitalize: "none", spellcheck: "false", minlength: "3", maxlength: "30", pattern: "[A-Za-z0-9][A-Za-z0-9._\\-]{1,28}[A-Za-z0-9]", required: true, "aria-describedby": "app-username-help" });
+  const full = h("input", { name: "name", value: m.name || "", autocomplete: "name", maxlength: "80", required: true });
+  const face = h("span", { class: "app-face-img" }, disc(m, 80));
+  const save = h("button", { type: "submit", class: "app-save-btn", text: say("save"), hidden: true });
+  const sync = () => { save.hidden = full.value.trim() === (S.me.name || "") && input.value.trim().toLowerCase() === (S.me.username || ""); };
+  const at = h("span", { class: "app-at" }, h("i", { "aria-hidden": "true", text: "@" }), input);
+  const form = h("form", { class: "app-card app-profile", novalidate: true });
+  const named = saver(form, {
+    field: input,
+    done: say("username_saved"),
+    send: () => {
+      const name = input.value.trim().toLowerCase();
+      return api("PATCH", "/me", { username: name }).then((r) => {
+        S.me = Object.assign({}, S.me, r && typeof r === "object" ? r : {}, { username: (r && r.username) || name });
+        if (input.value.trim().toLowerCase() === name) input.value = S.me.username;
+        repaintHead();
+      }, (err) => {
+        if (signedOut(err)) throw { quiet: true };
+        throw plain(err, err.status === 409 ? say("taken") : err.status === 400 ? say("bad_name") : problem(err));
+      });
+    },
+    ready: () => {
+      const name = input.value.trim().toLowerCase();
+      if (name === (S.me.username || "")) return false;
+      return /^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$/.test(name) ? null : say("bad_name");
+    },
+  });
+  const titled = saver(form, {
+    field: full,
+    done: say("name_saved"),
+    send: () => {
+      const name = full.value.trim();
+      return api("PATCH", "/me", { name }).then((r) => {
+        S.me = Object.assign({}, S.me, { name: r && typeof r.name === "string" ? r.name : name });
+        repaintHead();
+      }, (err) => {
+        if (signedOut(err)) throw { quiet: true };
+        throw plain(err, err.status === 400 ? say("bad_display") : problem(err));
+      });
+    },
+    ready: () => {
+      const name = full.value.trim();
+      if (name === (S.me.name || "")) return false;
+      return name.length >= 1 && name.length <= 80 ? null : say("bad_display");
+    },
+  });
+  input.addEventListener("input", () => {
+    const typed = input.value.trim().toLowerCase();
+    face.replaceChildren(disc(typed === (S.me.username || "") ? S.me : { username: typed, name: S.me.name, avatar: null }, 80));
+    sync();
+  });
+  full.addEventListener("input", sync);
+  form.append(
+    h("div", { class: "app-id" },
+      pictureBox(face, form),
+      h("div", { class: "app-id-fields" },
+        h("label", { class: "app-field" }, h("span", { text: say("name") }), full),
+        h("label", { class: "app-field" }, h("span", { text: say("username") }), at),
+        h("p", { class: "app-mail", text: m.email || "" }))),
+    h("p", { id: "app-username-help", class: "app-note", text: say("username_help") }),
+    h("div", { class: "app-actions" }, save));
+  form.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || (e.target !== input && e.target !== full)) return;
+    e.preventDefault();
+    form.requestSubmit();
+  });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    Promise.all([titled.now(), named.now()]).then(sync, sync);
+  });
+  return form;
+}
+
+function mine() {
+  const who = (S.me && S.me.email) || "";
+  if (!S.mine || S.mine.dataset.who !== who) {
+    S.mine = profileForm();
+    S.mine.dataset.who = who;
+    S.mineMore = h("div", { class: "app-mine-more" }, mailBox(), owner() ? peopleBox() : null);
+  }
+  return { profile: S.mine, order: sortBox(), more: S.mineMore };
 }
 
 function sortBox() {
@@ -811,7 +801,7 @@ function sortBox() {
 
 function mailBox() {
   const on = h("input", { type: "checkbox", name: "email_me", role: "switch", checked: !!(S.me && S.me.email_me), "aria-describedby": "app-mail-help" });
-  const form = h("form", { class: "app-card app-mail", novalidate: true },
+  const form = h("form", { class: "app-card app-mailbox", novalidate: true },
     h("label", { class: "app-toggle" },
       h("span", { class: "app-toggle-text" }, h("b", { text: say("email_me") }), h("span", { id: "app-mail-help", class: "app-note", text: say("email_me_help") })),
       on));
@@ -844,7 +834,7 @@ function pictureBox(face, form) {
     S.me = Object.assign({}, S.me, { avatar });
     return avatarModule().then((m) => {
       if (m && typeof m.forget === "function") { m.forget(old); m.forget(S.me); }
-      face.replaceChildren(disc(S.me, 96));
+      face.replaceChildren(disc(S.me, 80));
     });
   };
   const take = (f) => {
@@ -946,7 +936,10 @@ function route() {
     return board();
   }
   S.path = here();
-  if (hash === "#profile") return profile();
+  if (hash === "#profile") {
+    history.replaceState(null, "", location.pathname + "?view=me");
+    return board(pathKey());
+  }
   return board(pathKey());
 }
 
@@ -968,10 +961,6 @@ function showKey(key) {
 
 addEventListener("hashchange", () => { if (root.dataset.screen !== "signin") route(); });
 addEventListener("popstate", () => { if (root.dataset.screen !== "signin" && here() !== S.path) route(); });
-addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || root.dataset.screen !== "profile") return;
-  toBoard(e);
-});
 addEventListener("pageshow", (e) => { if (e.persisted) settle(); });
 const invited = /^#p99=/.test(location.hash);
 if (invited) history.replaceState(null, "", location.pathname + location.search);

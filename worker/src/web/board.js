@@ -91,6 +91,8 @@ const WORDS = {
   spaces: "Spaces",
   sign_out: "Sign out",
   settings: "Profile and settings",
+  profile: "Profile",
+  order: "Order",
   keys: "Keyboard keys",
   get_app: "Get the P99 app",
   open_app: "Open this in the P99 app",
@@ -1001,8 +1003,18 @@ function themeSeg(auto) {
 }
 
 function cogButton() {
-  if (typeof B.ctx.settings !== "function") return null;
-  return h("button", { type: "button", class: "btn ghost icon round cog", "aria-label": t("settings"), title: t("settings"), "aria-haspopup": "dialog", onclick: () => B.ctx.settings() }, glyph("cog", 18));
+  return h("button", { type: "button", class: "btn ghost icon round cog", "aria-label": t("settings"), title: t("settings"), "aria-current": String(B.view === "me"), onclick: () => go("me") }, glyph("cog", 18));
+}
+
+function slotIn(mine) {
+  const host = B.root && B.root.host;
+  if (!host) return;
+  for (const [name, el] of [["me-profile", mine.profile], ["me-order", mine.order], ["me-more", mine.more]]) {
+    for (const old of host.querySelectorAll(`:scope > [slot="${name}"]`)) if (old !== el) old.remove();
+    if (!el) continue;
+    el.slot = name;
+    if (el.parentNode !== host) host.append(el);
+  }
 }
 
 function lookBar(auto) {
@@ -1460,15 +1472,19 @@ function mePage() {
   for (const c of B.data.cards) { const a = person(c.assignee); if (a && !closes(lanes()[laneAt(c)]) && inSpace(c)) counts.set(a.username, (counts.get(a.username) || 0) + 1); }
   const cur = w && w.pick ? w.spaces.find((s) => s.handle === w.pick) : null;
   const app = typeof B.ctx.app === "function" ? B.ctx.app() : null;
+  const mine = typeof B.ctx.mine === "function" ? B.ctx.mine() : null;
+  if (mine) slotIn(mine);
   return h("div", { class: "page", "data-view": "me" }, h("div", { class: "inner slim" },
-    h("div", { class: "profile" }, disc(me, 64), h("div", { class: "grow" }, h("div", { class: "uname", text: me.username || me.email || "" }), me.name ? h("div", { class: "faint", text: me.name }) : null),
-      cogButton()),
+    mine && mine.profile ? section(t("profile"), h("div", { class: "list mine" }, h("slot", { name: "me-profile" })))
+      : h("div", { class: "profile" }, disc(me, 64), h("div", { class: "grow" }, h("div", { class: "uname", text: me.username || me.email || "" }), me.name ? h("div", { class: "faint", text: me.name }) : null)),
     lk ? section(t("appearance"), h("div", { class: "list pad" }, themeSeg(t("system")))) : null,
     N ? section(t("notices"), h("div", { class: "list" }, h("div", { class: "srow" }, h("span", { text: t("notices") }),
       perm === "granted" ? h("span", { class: "faint", text: t("notices_are_on") }) : perm === "denied" ? h("span", { class: "faint", text: t("notices_blocked") }) : h("button", { type: "button", class: "btn", text: t("notices_on"), onclick: () => Promise.resolve(N.requestPermission()).then(() => paint(), () => {}) })))) : null,
     byName.size ? section(t("people_in", { name: cur ? cur.name : t("all_spaces") }), h("div", { class: "list" }, [...byName.values()].sort((a, b) => a.username.localeCompare(b.username)).map((p) =>
       h("button", { type: "button", class: "srow link", "data-user": p.username, onclick: () => { B.who = p.username.toLowerCase(); B.kind = ""; go("board"); } }, h("span", { class: "who-name" }, who(p, 32), p.name ? h("span", { class: "faint el", text: p.name }) : null), h("span", { class: "faint", text: counts.get(p.username) ? t("open_n", { n: shortNum(counts.get(p.username)) }) : p.role ? t("role_" + p.role) : "" }))))) : null,
     w ? spacesSection(w, section) : null,
+    mine && mine.order ? section(t("order"), h("div", { class: "list mine" }, h("slot", { name: "me-order" }))) : null,
+    mine && mine.more ? h("div", { class: "section" }, h("slot", { name: "me-more" })) : null,
     h("div", { class: "section actions" },
       h("button", { type: "button", class: "btn", text: t("keys"), onclick: keysSheet }),
       app ? h("a", { class: "btn", href: app.open, text: t("open_app") }) : null,
@@ -2753,7 +2769,7 @@ function hotkeys(e) {
   if (e.key === "/") return act(() => { if (narrow()) go("search"); else B.find.focus(); });
   if (e.key === "w" && !opened) return act(() => go(B.view === "waiting" ? "board" : "waiting"));
   if (e.key === "p") return act(projects);
-  if (e.key === ",") return act(B.ctx.settings || (() => go("me")));
+  if (e.key === ",") return act(() => go("me"));
   if (e.key === "m") {
     const c = focusedCard();
     const id = c ? c.dataset.id : opened ? openedId() : "";
@@ -3057,6 +3073,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .page .note{min-height:36px;display:flex;align-items:center;color:var(--d-faint)}
 .list{background:var(--d-panel);border:1px solid var(--d-hair);border-radius:10px;overflow:hidden}
 .list.pad{padding:10px}
+.list.mine{overflow:visible}
 .line{position:relative;display:flex;flex-direction:column;gap:7px;padding:14px 20px;border-bottom:1px solid var(--d-hair);cursor:pointer;outline:none}
 .line:focus-visible{background:color-mix(in srgb,var(--d-accent) 8%,transparent)}
 .line:hover{background:color-mix(in srgb,var(--d-raised) 45%,transparent)}

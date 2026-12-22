@@ -94,13 +94,13 @@ const inBoard = (page, fn, arg) => page.evaluate(([src, arg]) => (0, eval)(src)(
 const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect.getComputedTiming().iterations === Infinity));
 
 async function settingsOpen(page) {
-  await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector(".lookbar .cog, .profile .cog"));
-  await inBoard(page, (r) => r.querySelector(".lookbar .cog, .profile .cog").click());
-  await page.waitForSelector(".front-menu .p99-face-btn:not([disabled])");
+  await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector(".rail .lookbar .cog, .tabs [data-go=me]"));
+  await inBoard(page, (r) => (r.querySelector(".rail .lookbar .cog") || r.querySelector(".tabs [data-go=me]")).click());
+  await page.waitForSelector(".front-profile .p99-face-btn:not([disabled])");
   await settled(page);
 }
 
-test("the look switch is three icons in a radio group with names and tips, a thin separator, then a cogwheel that opens the settings", async () => {
+test("the look switch is three icons in a radio group with names and tips, a thin separator, then a cogwheel that opens the one Me page", async () => {
   const { ctx, page, errors } = await front(1440, 900);
   try {
     const bar = await inBoard(page, (r) => {
@@ -131,8 +131,26 @@ test("the look switch is three icons in a radio group with names and tips, a thi
     await page.waitForFunction(() => document.documentElement.dataset.look === "auto");
     await page.waitForFunction(() => { const r = document.querySelector("p99-root.app-board").shadowRoot; return r.activeElement && r.activeElement.closest(".rail .looks") && r.activeElement.dataset.look === "auto"; }, null, { timeout: 3000 });
     await settingsOpen(page);
-    const looks = await page.evaluate(() => [...document.querySelectorAll(".front-menu .front-looks [role=radio]")].map((b) => [b.getAttribute("aria-label"), b.textContent.trim()]));
-    assert.deepEqual(looks, [["Light", ""], ["Dark", ""], ["Match system", ""]], "the settings' Look is the same three icons");
+    assert.equal(await page.evaluate(() => !!document.querySelector(".front-menu, .front-over")), false, "no settings dialog over the board");
+    const me = await inBoard(page, (r) => {
+      const p = r.querySelector('.page[data-view="me"]');
+      return {
+        looks: [...p.querySelectorAll(".looks [role=radio]")].map((b) => [b.getAttribute("aria-label"), b.textContent.trim()]),
+        labels: [...p.querySelectorAll(".section > .lbl")].map((e) => e.textContent),
+        slots: [...p.querySelectorAll("slot")].map((e) => [e.name, e.assignedElements().map((x) => x.className).join(" ")]),
+        cog: r.querySelector(".rail .lookbar .cog").getAttribute("aria-current"),
+      };
+    });
+    assert.deepEqual(me.looks, [["Light", ""], ["Dark", ""], ["Match system", ""]], "the Me page's Appearance is the same three icons");
+    assert.deepEqual(me.labels.slice(0, 3), ["Profile", "Appearance", "Notifications"], "the profile is on top, the settings below");
+    assert.ok(me.labels.indexOf("Order") > me.labels.indexOf("Spaces"), "Order follows Spaces " + JSON.stringify(me.labels));
+    assert.deepEqual(me.slots, [["me-profile", "front-profile"], ["me-order", "front-order"]], "the profile and the sort rows live on the Me page");
+    assert.equal(me.cog, "true", "the cogwheel marks the Me page as where you are");
+    await inBoard(page, (r) => r.querySelector(".me-row").click());
+    assert.equal(await inBoard(page, (r) => !!r.querySelector('.page[data-view="me"]')), true, "the avatar opens the same page");
+    await inBoard(page, (r) => r.querySelector('.rrow[data-go="waiting"]').click());
+    await page.keyboard.press(",");
+    await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector('.page[data-view="me"]'));
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
@@ -160,18 +178,18 @@ test("the profile is one box: the avatar is the control, its menu chooses or rem
     assert.equal(shape.left, true, "the avatar sits left of the fields");
     assert.equal(shape.mail, "ada@example.com");
     assert.equal(shape.save, true, "Save is hidden while nothing changed");
-    await page.focus(".front-menu .p99-face-btn");
+    await page.focus(".front-profile .p99-face-btn");
     await page.keyboard.press("Enter");
     await page.waitForSelector(".p99-face-menu:not([hidden])");
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".p99-face-menu [role=menuitem]")].map((b) => b.textContent)), ["Choose a picture…"], "no Remove picture while there is no picture");
     assert.equal(await page.evaluate(() => document.activeElement.textContent), "Choose a picture…", "the menu takes the focus");
     await page.keyboard.press("Escape");
-    assert.equal(await page.evaluate(() => document.querySelector(".p99-face-menu").hidden && document.activeElement.classList.contains("p99-face-btn") && !!document.querySelector(".front-menu")), true, "Escape closes only the menu and gives the focus back");
+    assert.equal(await page.evaluate(() => document.querySelector(".p99-face-menu").hidden && document.activeElement.classList.contains("p99-face-btn") && !!document.querySelector(".front-profile").isConnected), true, "Escape closes only the menu and gives the focus back");
     await page.setInputFiles(".front-profile input[type=file]", { name: "me.png", mimeType: "image/png", buffer: PNG });
     await page.waitForFunction(() => /Picture saved/.test(document.querySelector(".front-said").textContent));
     const put = sent.find(([m, p]) => m === "PUT" && p === "/id/api/avatar");
     assert.ok(put && put[2].bytes > 0 && /^image\/(webp|jpeg)$/.test(put[2].type), "the picture goes up squared");
-    await page.click(".front-menu .p99-face-btn");
+    await page.click(".front-profile .p99-face-btn");
     await page.waitForSelector(".p99-face-menu:not([hidden])");
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".p99-face-menu [role=menuitem]")].map((b) => b.textContent)), ["Choose a picture…", "Remove picture"], "Remove picture once a picture is set");
     await page.click(".p99-face-menu [role=menuitem]:nth-child(2)");
@@ -179,7 +197,7 @@ test("the profile is one box: the avatar is the control, its menu chooses or rem
     assert.ok(sent.some(([m, p]) => m === "DELETE" && p === "/id/api/avatar"));
     await page.fill(".front-profile input[name=name]", "Ada King");
     assert.equal(await page.evaluate(() => document.querySelector(".front-save").hidden), false, "Save shows once the name changed");
-    const save = await page.evaluate(() => { const s = document.querySelector(".front-save").getBoundingClientRect(), box = document.querySelector(".front-profile").getBoundingClientRect(); return box.right - s.right < 2 && s.bottom > document.querySelector(".front-mail").getBoundingClientRect().bottom; });
+    const save = await page.evaluate(() => { const s = document.querySelector(".front-save").getBoundingClientRect(), field = document.querySelector(".front-profile input[name=name]").getBoundingClientRect(); return Math.abs(field.right - s.right) < 2 && s.bottom > document.querySelector(".front-mail").getBoundingClientRect().bottom; });
     assert.equal(save, true, "Save sits bottom right");
     await page.fill(".front-profile input[name=name]", "Ada Lovelace");
     assert.equal(await page.evaluate(() => document.querySelector(".front-save").hidden), true, "back to the saved name hides Save again");
@@ -204,14 +222,14 @@ test("on a phone the avatar sits centred above full-width fields, with a visible
       return {
         above: face.bottom <= name.top,
         centred: Math.abs(face.left + face.width / 2 - (who.left + who.width / 2)) < 2,
-        wide: name.width > who.width - 2,
+        wide: name.width > who.width - 34,
         badge: getComputedStyle(box.querySelector(".p99-face-edit")).opacity,
-        looks: [...document.querySelectorAll(".front-looks button")].map((e) => [Math.round(b(e).width), Math.round(b(e).height)]),
       };
     });
+    got.looks = await inBoard(page, (r) => [...r.querySelectorAll('.page[data-view="me"] .looks button')].map((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)]));
     assert.deepEqual([got.above, got.centred, got.wide, got.badge], [true, true, true, "1"]);
     assert.ok(got.looks.every(([w, h]) => w >= 44 && h >= 44), "each look is a 44 px target " + JSON.stringify(got.looks));
-    await page.tap(".front-menu .p99-face-btn");
+    await page.tap(".front-profile .p99-face-btn");
     await page.waitForSelector(".p99-face-menu:not([hidden])");
     const items = await page.evaluate(() => [...document.querySelectorAll(".p99-face-menu [role=menuitem]")].map((e) => e.getBoundingClientRect().height));
     assert.ok(items.every((h) => h >= 44), "menu items are 44 px tall");
@@ -318,7 +336,11 @@ function soloFiles() {
 async function solo(width, height) {
   const f = soloFiles();
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: "light" });
-  await ctx.addInitScript(() => { window.WebSocket = class { constructor() { this.readyState = 3; } close() {} send() {} }; });
+  await ctx.addInitScript(() => {
+    const s = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (init) { return s.call(this, { ...init, mode: "open" }); };
+    window.WebSocket = class { constructor() { this.readyState = 3; } close() {} send() {} };
+  });
   const page = await ctx.newPage();
   const errors = [], sent = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -356,11 +378,18 @@ async function solo(width, height) {
   return { ctx, page, errors, sent };
 }
 
-test("the space's own page: the profile's avatar opens the picture menu, Save shows only on a change, and the space switcher reorders by Alt+↓", async () => {
+test("the space's own page: #profile opens the one Me page, the profile's avatar opens the picture menu, Save shows only on a change, and the space switcher reorders by Alt+↓", async () => {
   const { ctx, page, errors, sent } = await solo(1280, 800);
   try {
     await page.goto(SOLO + "/#profile");
     await page.waitForSelector(".app-profile .p99-face-btn");
+    assert.equal(await page.evaluate(() => location.search + location.hash), "?view=me", "the old #profile link lands on the Me page");
+    const me = await page.evaluate(() => {
+      const p = document.querySelector("p99-root.app-board").shadowRoot.querySelector('.page[data-view="me"]');
+      return { labels: [...p.querySelectorAll(".section > .lbl")].map((e) => e.textContent), slots: [...p.querySelectorAll("slot")].map((e) => [e.name, e.assignedElements().map((x) => x.className.split(" ").slice(0, 2).join(" ")).join(" ")]) };
+    });
+    assert.equal(me.labels[0], "Profile", "the profile is on top");
+    assert.deepEqual(me.slots, [["me-profile", "app-card app-profile"], ["me-order", "app-card app-sort"], ["me-more", "app-mine-more"]], "profile, order, mail and people are on the Me page");
     const shape = await page.evaluate(() => ({
       unpick: !!document.querySelector(".app-unpick"),
       save: document.querySelector(".app-save-btn").hidden,
@@ -378,14 +407,15 @@ test("the space's own page: the profile's avatar opens the picture menu, Save sh
     await page.click(".app-save-btn");
     await page.waitForFunction(() => document.querySelector(".app-save-btn").hidden);
     assert.deepEqual(sent.filter(([m, p]) => m === "PATCH" && p === "/_p99/api/me").map((x) => x[2]), [{ name: "Ada King" }]);
-    await page.click(".app-space-pick");
-    await page.waitForSelector(".app-switch:not([hidden]) li[data-movable] .p99-drag-grip");
-    assert.equal(await page.evaluate(() => document.querySelector(".app-switch-help").textContent), "Drag to set the order of your spaces.");
-    await page.focus('.app-switch li[data-slug="northwind"] a');
+    const board = (fn) => page.evaluate((src) => (0, eval)(src)(document.querySelector("p99-root.app-board").shadowRoot), String(fn));
+    await board((r) => r.querySelector(".rail .app-space-pick").click());
+    await page.waitForFunction(() => document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll(".plist li[data-movable] .p99-drag-grip").length === 3);
+    assert.equal(await board((r) => r.querySelector(".phelp").textContent), "Drag to set the order of your spaces.");
+    await board((r) => r.querySelector('.plist .prow[data-value="https://northwind.example.com/"]').focus());
     await page.keyboard.press("Alt+ArrowDown");
     await page.waitForTimeout(200);
     assert.deepEqual(sent.filter(([m, p, b]) => m === "PATCH" && b && b.space_order).map((x) => x[2].space_order), [["contoso", "northwind", "fabrikam"]]);
-    assert.equal(await page.evaluate(() => !document.querySelector(".app-switch").hidden), true, "the switcher stays open after a move");
+    assert.equal(await board((r) => !!r.querySelector(".p99-pickbox")), true, "the switcher stays open after a move");
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

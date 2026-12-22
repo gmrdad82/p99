@@ -711,6 +711,66 @@ Item {
             Nav.view = "board"
         }
 
+        function test_the_install_row_sits_under_what_claude_did_in_one_claude_group() {
+            make(["install=1"], 1440, 900)
+            const command = commandRow()
+            const reader = Nav.pick("settings:claude")
+            verify(reader && reader.visible)
+            compare(command.parent, reader.parent, "one group")
+            tryVerify(() => Math.abs(command.mapToItem(null, 0, 0).y - (reader.mapToItem(null, 0, 0).y + reader.height)) < 0.5, 1000, "right under What Claude did")
+            const section = findChild(top, "claude")
+            verify(section)
+            compare(section.title, "Claude")
+            const left = p => p.mapToItem(null, 0, 0).x
+            compare(left(Nav.pick("settings:command-title")), left(Nav.pick("settings:claude-title")), "both rows' words share one left edge")
+            compare(left(Nav.pick("settings:command-said")), left(Nav.pick("settings:claude-title")))
+            Nav.view = "board"
+        }
+
+        function test_the_install_row_is_never_on_android_or_ios_data() {
+            return [{ tag: "android", os: "android", w: 412, h: 915 }, { tag: "ios", os: "ios", w: 393, h: 852 }, { tag: "ipados", os: "ios", w: 1032, h: 1376 }]
+        }
+
+        function test_the_install_row_is_never_on_android_or_ios(data) {
+            make(["os=" + data.os, "install=1"], data.w, data.h)
+            Theme.touch = false
+            verify(!Backend.desktop)
+            Nav.view = "me"
+            tryVerify(() => Nav.pick("profile:name") !== null, 2000)
+            const row = findChild(top, "command")
+            verify(row)
+            verify(!row.visible, "no install row on " + data.tag)
+            verify(Nav.pick("settings:command") === null)
+            verify(Nav.pick("settings:command-install") === null)
+            Nav.view = "board"
+        }
+
+        function test_settings_controls_share_one_right_edge() {
+            make(["install=1"], 1440, 900)
+            commandRow()
+            const right = p => p.mapToItem(null, p.width, 0).x
+            const edge = right(Nav.pick("settings:check-updates"))
+            for (const name of ["settings:sign", "settings:command-install", "settings:sample-try"])
+                compare(right(Nav.pick(name)), edge, name + " sits on the controls' right edge")
+            Nav.view = "board"
+        }
+
+        function test_the_about_row_shows_the_app_icon_and_keeps_the_version_inside_on_a_phone() {
+            make(["installed=5.0.0:abc123.1766100000", "touch=1"], 320, 700)
+            Nav.view = "me"
+            tryVerify(() => Nav.pick("settings:version") !== null, 2000)
+            const icon = Nav.pick("settings:app-icon")
+            const face = icon.children.find(c => c.source !== undefined && String(c.source).indexOf("p99-icon") >= 0)
+            verify(face)
+            tryCompare(face, "status", Image.Ready)
+            verify(face.visible || icon.masked, "the icon is drawn")
+            const version = Nav.pick("settings:version")
+            verify(version.mapToItem(null, version.width, 0).x <= 320 - Theme.gapLarge, "the version stays inside the row")
+            verify(version.implicitWidth > version.width ? version.lineCount > 1 : true, "a long version wraps")
+            Theme.touch = false
+            Nav.view = "board"
+        }
+
         function test_auto_update_setting_is_kept() {
             make([])
             Backend.setAutoUpdate(false)

@@ -16,7 +16,7 @@ While the stream is healthy it reads nothing on a timer: a change event brings o
 
 ## The service
 
-The installers call `p99 sync service install`; on macOS, where P99.app is dragged to Applications, the app offers it on its first start with "Install the p99 command and the Claude skill" (`p99 command install`, `p99 skill install`, then this), and Settings › Command line (Install p99 and its skill) does the same at any time. It is per user and needs no administrator rights:
+The installers call `p99 sync service install`; on macOS, where P99.app is dragged to Applications, the app offers it on its first start with "Install the p99 command and the Claude skill" (`p99 command install`, `p99 skill install`, then this), and Settings › Claude › Install p99 and its skill does the same at any time. It is per user and needs no administrator rights:
 
 | System | What it registers |
 | --- | --- |

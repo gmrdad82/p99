@@ -73,17 +73,17 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `setAutoUpdate` turns automatic updates on or off | Settings › Updates | `p99 update auto <on>` | `auto_update` |
 | `setupPerson` the name and e-mail a new space starts with | Create a space | `p99 profile`, `p99 setup --name <name>` | `name` `email` |
 | `createSpace` sets up a new space | Create a space | `p99 setup` | the space |
-| `agentActivity` what the reader did | Settings › Your reader | `p99 reader log --since <when>` | `log` |
+| `agentActivity` what the reader did | Settings › Claude › What Claude did | `p99 reader log --since <when>` | `log` |
 | `updateState` whether a newer P99 is out | Settings › Updates | `p99 update --check` | `status` `version` `notes` |
 | `checkUpdate` looks for a newer P99 now | Settings › Updates | `p99 update --check` | `status` `version` `notes` |
 | `installState` what is installed, and where | Settings › Updates, About | `p99 update status` | `app` `cli` `installed` |
 | `updateNow` installs the newer P99 | Settings › Updates | `p99 update` | `status` `version` |
 | `restartToUpdate` restarts the app into the update | Settings › Updates | window-only, see below; `p99 update` installs it | - |
 | `restartApp` restarts the app | Settings › About | window-only, see below | - |
-| `commandState` whether `p99` and its skill are installed | Settings › Command line | `p99 command status` | `version` `older` `skill` `other` |
-| `installCommand` installs `p99` and its skill | Settings › Command line | `p99 command install` | `version` `older` `skill` `said` |
+| `commandState` whether `p99` and its skill are installed | Settings › Claude › Install p99 and its skill | `p99 command status` | `version` `older` `skill` `other` |
+| `installCommand` installs `p99` and its skill | Settings › Claude › Install p99 and its skill | `p99 command install` | `version` `older` `skill` `said` |
 | `refreshCommand` refreshes an older `p99` | the app's start after an update | `p99 command install` | `version` `older` `skill` `said` |
-| `dismissCommand` hides the install offer | Settings › Command line, Later | window-only, see below | - |
+| `dismissCommand` hides the install offer | Settings › Claude, Later | window-only, see below | - |
 | `demo` whether the sample data is open | Settings › Sample data | `p99 --demo` | `sample` |
 | `demoStart` opens the sample data | Settings › Sample data, the first start | `p99 --demo` | `sample` |
 | `demoReset` starts the sample data over | Settings › Sample data | `p99 --demo`, fresh on each run | `sample` |

@@ -4,13 +4,14 @@ import QtQuick.Effects
 Item {
     id: appIcon
     property real size: 64
+    readonly property bool masked: GraphicsInfo.api !== GraphicsInfo.Software
     width: size
     height: size
 
     Image {
         id: face
         anchors.fill: parent
-        visible: false
+        visible: !appIcon.masked
         source: "marks/p99-icon.png"
         sourceSize: Qt.size(Math.ceil(appIcon.size * Screen.devicePixelRatio), Math.ceil(appIcon.size * Screen.devicePixelRatio))
         smooth: true
@@ -19,7 +20,7 @@ Item {
 
     MultiEffect {
         anchors.fill: parent
-        visible: face.status === Image.Ready
+        visible: appIcon.masked && face.status === Image.Ready
         source: face
         maskEnabled: true
         maskSource: shape
