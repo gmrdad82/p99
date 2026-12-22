@@ -2,6 +2,11 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.9
+
+- Every button that waits on the network is blocked at once and keeps its width; after 150 ms it shows a shimmer and a sliding bar, held at least 300 ms, and it clears on the answer, a failure or a timeout. Writes queued while offline never spin.
+- Everything in Linux 1.7.8.
+
 ## Linux 1.7.8
 
 - When an update is downloaded, the folded sidebar shows a pulsing restart icon above the avatar, named "Restart to update · P99 <version>"; a click, Return or Space restarts into it. The open sidebar shows the same icon beside the settings cog.
@@ -51,6 +56,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## macOS 1.7.9
+
+- Every button that waits on the network is blocked at once and keeps its width; after 150 ms it shows a shimmer and a sliding bar, held at least 300 ms, and it clears on the answer, a failure or a timeout. Writes queued while offline never spin.
+- Everything in macOS 1.7.8.
+
 ## macOS 1.7.8
 
 - When an update is downloaded, the folded sidebar shows a pulsing restart icon above the avatar, named "Restart to update · P99 <version>"; a click, Return or Space restarts into it. The open sidebar shows the same icon beside the settings cog.
@@ -98,6 +108,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## Web 1.8.7
+
+- Every button on the web board that waits on the network is blocked at once and keeps its width; after 150 ms it shows a shimmer and a sliding bar, held at least 300 ms, and it clears on the answer, a failure or a timeout.
+
 ## Web 1.8.6
 
 - The web board's profile and settings page is called Settings, as in the app: its heading, the phone tab, the word beside the avatar in the rail and the names of the avatar and the cogwheel.
@@ -126,6 +140,13 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
 
+## Android 1.0.4
+
+- Every button that waits on the network is blocked at once and keeps its width; after 150 ms it shows a shimmer and a sliding bar, held at least 300 ms, and it clears on the answer, a failure or a timeout. Writes queued while offline never spin.
+- Dragging a card to the edge scrolls by elapsed time, at the same speed at any frame rate.
+- versionCode 1009006 (`android-build = 6`), above 1.0.3's 1009005.
+- Everything in Android 1.0.3.
+
 ## Android 1.0.3
 
 - On a phone the text is a little smaller: card titles are the size of a chat app's message text, with the body, keys, chips, lane tabs, header, page titles, the card view and the bottom tab labels a step down to match. Tablet sizes do not change.
@@ -146,6 +167,13 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
+
+## iOS 1.0.4
+
+- Every button that waits on the network is blocked at once and keeps its width; after 150 ms it shows a shimmer and a sliding bar, held at least 300 ms, and it clears on the answer, a failure or a timeout. Writes queued while offline never spin.
+- 120 frames a second on iPhone and iPad with a ProMotion display: P99 asks for the fastest rate while it animates. Dragging a card to the edge scrolls by elapsed time, at the same speed at any frame rate.
+- The build number starts at 17, above 1.0.3's build 16.
+- Everything in iOS 1.0.3.
 
 ## iOS 1.0.3
 
