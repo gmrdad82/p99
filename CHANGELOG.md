@@ -2,6 +2,11 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.11
+
+- The Claude spark sits beside the word Claude where the app names it: in Settings, the install row and bar, the "What Claude did" title and the reader's question.
+- Everything in Linux 1.7.10.
+
 ## Linux 1.7.10
 
 - The sign-in and join forms are emptied after a sign-out, after Back and after a refused code: no e-mail, code, address or personal code is left in them. A sign-out forgets the e-mail the code went to.
@@ -61,6 +66,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - Counts past 999 read short (4.97K), with the exact number in the tooltip; the header line reads "<n> spaces · <n> open · <n> bugs" and no longer shows a done total.
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
+
+## macOS 1.7.11
+
+- The Claude spark sits beside the word Claude where the app names it: in Settings, the install row and bar, the "What Claude did" title and the reader's question.
+- Everything in macOS 1.7.10.
 
 ## macOS 1.7.10
 
@@ -156,6 +166,12 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
 
+## Android 1.0.6
+
+- The Claude spark sits beside the word Claude where the app names it: in Settings, the "What Claude did" title and the reader's question.
+- versionCode 1009008 (`android-build = 8`), above 1.0.5's 1009007.
+- Everything in Android 1.0.5.
+
 ## Android 1.0.5
 
 - The sign-in and join forms are emptied after a sign-out, after Back and after a refused code: no e-mail, code, address or personal code is left in them. A sign-out forgets the e-mail the code went to. Sending P99 to the background empties them too.
@@ -189,6 +205,12 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
+
+## iOS 1.0.6
+
+- The Claude spark sits beside the word Claude where the app names it: in Settings, the "What Claude did" title and the reader's question.
+- The build number starts at 19, above 1.0.5's build 18.
+- Everything in iOS 1.0.5.
 
 ## iOS 1.0.5
 
