@@ -96,6 +96,22 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
 
+## Android 1.0.1
+
+- Claude's "working on it" and "waiting on @…" sit in a slim shimmering footer over the bottom of the card, so the card never changes height and the cards below it never move.
+- A card that arrives from outside (another person, Claude, a sync) eases into its lane: the cards already on screen stay put, neighbours slide aside and a card that leaves fades, so the board never jumps; a card that changes size from outside eases to its new height.
+- With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
+- versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
+- Everything in Android 1.0.0.
+
+## iOS 1.0.1
+
+- Claude's "working on it" and "waiting on @…" sit in a slim shimmering footer over the bottom of the card, so the card never changes height and the cards below it never move.
+- A card that arrives from outside (another person, Claude, a sync) eases into its lane: the cards already on screen stay put, neighbours slide aside and a card that leaves fades, so the board never jumps; a card that changes size from outside eases to its new height.
+- With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
+- The build number starts at 14, above 1.0.0's build 13.
+- Everything in iOS 1.0.0.
+
 ## Android 1.0.0
 
 - With a hardware keyboard on a tablet, `?` opens Keyboard shortcuts, the same grouped list as on the desktop, and Settings › About shows its row.
