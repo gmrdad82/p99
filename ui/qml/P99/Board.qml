@@ -271,7 +271,8 @@ Item {
                                         card: model
                                         row: true
                                         laneIndex: page.index
-                                        ListView.onReused: enter = 1
+                                        ListView.onReused: reuse()
+                                        ListView.onPooled: pool()
                                     }
                                     add: Transition { enabled: Theme.normal > 0; NumberAnimation { property: "enter"; from: 0; to: 1; duration: Theme.normal + 80; easing.type: Theme.easing } }
                                     remove: Transition { enabled: Theme.normal > 0; NumberAnimation { property: "enter"; to: 0; duration: Theme.normal; easing.type: Theme.easing } }

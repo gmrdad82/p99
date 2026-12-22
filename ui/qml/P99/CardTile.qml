@@ -36,7 +36,77 @@ Rectangle {
     readonly property string assigneeName: card && card.assignee ? (Backend.person(card.assignee, card.space) ? Backend.person(card.assignee, card.space).name : card.assignee) : ""
     readonly property string lastName: card && card.lastWho ? (card.lastName || (Backend.person(card.lastWho, card.space) ? Backend.person(card.lastWho, card.space).name : card.lastWho)) : ""
 
-    implicitHeight: body.implicitHeight + pad * 2 - (row ? 2 : 0)
+    readonly property real foot: pad - (row ? 1 : 0)
+    readonly property real natural: upper.y + head.height + body.spacing + title.implicitHeight + (work.mode.length ? body.spacing + work.tall : 0) + body.spacing + face + foot
+    property real shown: natural
+    property bool settled: false
+    property bool pending: false
+    property string laidKey: ""
+    property string laidLook: ""
+    readonly property bool shuffling: {
+        const v = ListView.view
+        return !!v && [v.add, v.remove, v.move, v.moveDisplaced, v.displaced, v.addDisplaced, v.removeDisplaced].some(t => !!t && t.running)
+    }
+    implicitHeight: shown
+    onNaturalChanged: resize()
+    onWidthChanged: laidLook = look()
+    onShufflingChanged: {
+        if (shuffling && grow.running) {
+            grow.stop()
+            pending = true
+        } else if (!shuffling && pending) {
+            pending = false
+            ease()
+        }
+    }
+    Component.onCompleted: {
+        laidKey = key
+        laidLook = look()
+        settled = true
+    }
+    NumberAnimation { id: grow; target: tile; property: "shown"; duration: Theme.normal + 80; easing.type: Theme.easing }
+
+    function look() {
+        return card ? card.title + "|" + (card.handling || "") + "|" + (card.handlingOn || "") : ""
+    }
+
+    function resize() {
+        const now = look()
+        const same = settled && !ghost && Theme.normal > 0 && key === laidKey && now !== laidLook
+        laidKey = key
+        laidLook = now
+        if (!same) {
+            grow.stop()
+            pending = false
+            shown = natural
+        } else if (shuffling) {
+            grow.stop()
+            pending = true
+        } else {
+            ease()
+        }
+    }
+
+    function ease() {
+        grow.stop()
+        grow.from = shown
+        grow.to = natural
+        grow.start()
+    }
+
+    function reuse() {
+        enter = 1
+        grow.stop()
+        pending = false
+        shown = natural
+        laidKey = key
+        laidLook = look()
+        settled = true
+    }
+
+    function pool() {
+        settled = false
+    }
     radius: Theme.radius
     readonly property color surface: picked ? Qt.tint(Theme.panel, Theme.tint(Theme.accent, Theme.dark ? 0.18 : 0.09)) : hover.hovered ? Qt.lighter(Theme.panel, Theme.dark ? 1.12 : 1.0) : Theme.panel
     color: "transparent"
@@ -85,110 +155,121 @@ Rectangle {
         Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
     }
 
-    Column {
-        id: body
+    Item {
+        id: upper
         x: tile.pad + 2
         y: tile.pad - (tile.row ? 1 : 0)
         width: tile.width - tile.pad * 2 - 2
-        spacing: tile.row ? 8 : 8
+        height: Math.max(0, tile.height - y - body.spacing - tile.face - tile.foot)
+        clip: tile.shown < tile.natural - 0.5
 
-        Item {
-            id: head
+        Column {
+            id: body
             width: parent.width
-            height: 22
-            Row {
-                id: lead
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 7
-                Words { id: keyText; text: tile.cardKey; size: Theme.small; strong: true; tone: "faint"; numbers: true; anchors.verticalCenter: parent.verticalCenter }
-                ProjectChip {
-                    id: label
-                    objectName: "card-label"
-                    readonly property real room: head.width - tail.width - (tail.width > 0 ? 8 : 0) - keyText.width - lead.spacing
-                    visible: Backend.project === "" && tile.card !== null && project.length > 0 && room >= 28
-                    width: Math.max(0, Math.min(implicitWidth, room))
-                    project: tile.card ? tile.card.project : ""
-                    tint: tile.card ? tile.card.tint : -1
+            spacing: 8
+
+            Item {
+                id: head
+                width: parent.width
+                height: 22
+                Row {
+                    id: lead
                     anchors.verticalCenter: parent.verticalCenter
+                    spacing: 7
+                    Words { id: keyText; text: tile.cardKey; size: Theme.small; strong: true; tone: "faint"; numbers: true; anchors.verticalCenter: parent.verticalCenter }
+                    ProjectChip {
+                        id: label
+                        objectName: "card-label"
+                        readonly property real room: head.width - tail.width - (tail.width > 0 ? 8 : 0) - keyText.width - lead.spacing
+                        visible: Backend.project === "" && tile.card !== null && project.length > 0 && room >= 28
+                        width: Math.max(0, Math.min(implicitWidth, room))
+                        project: tile.card ? tile.card.project : ""
+                        tint: tile.card ? tile.card.tint : -1
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+                Row {
+                    id: tail
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+                    Icon { visible: tile.picked && !tile.ghost; name: "check"; size: 16; colour: Theme.accent; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
+                    Icon { visible: tile.card !== null && tile.card.queued; name: "cloud"; slashed: true; size: 16; colour: Theme.faint; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
+                    Mark { value: tile.card ? tile.card.mark : ""; anchors.verticalCenter: parent.verticalCenter }
+                    Pill {
+                        objectName: "card-due"
+                        visible: tile.card !== null && tile.card.due.length > 0
+                        text: tile.card ? Backend.dueLabel(tile.card.due, tile.card.lane) : ""
+                        tone: tile.card ? Backend.dueTone(tile.card.due, tile.card.lane) : "soft"
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                 }
             }
-            Row {
-                id: tail
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
-                Icon { visible: tile.picked && !tile.ghost; name: "check"; size: 16; colour: Theme.accent; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
-                Icon { visible: tile.card !== null && tile.card.queued; name: "cloud"; slashed: true; size: 16; colour: Theme.faint; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
-                Mark { value: tile.card ? tile.card.mark : ""; anchors.verticalCenter: parent.verticalCenter }
-                Pill {
-                    objectName: "card-due"
-                    visible: tile.card !== null && tile.card.due.length > 0
-                    text: tile.card ? Backend.dueLabel(tile.card.due, tile.card.lane) : ""
-                    tone: tile.card ? Backend.dueTone(tile.card.due, tile.card.lane) : "soft"
-                    anchors.verticalCenter: parent.verticalCenter
-                }
+
+            Words {
+                id: title
+                width: parent.width
+                text: tile.card ? tile.card.title : ""
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
+                size: tile.row ? Theme.medium : Theme.body
+                font.weight: tile.row ? Font.DemiBold : Font.Medium
+                lineHeight: 1.15
+            }
+
+            Handling {
+                id: work
+                mode: tile.card && tile.card.handling ? tile.card.handling : ""
+                waitingOn: tile.card && tile.card.handlingOn ? tile.card.handlingOn : ""
             }
         }
+    }
 
-        Words {
-            width: parent.width
-            text: tile.card ? tile.card.title : ""
-            wrapMode: Text.WordWrap
-            maximumLineCount: 2
-            size: tile.row ? Theme.medium : Theme.body
-            font.weight: tile.row ? Font.DemiBold : Font.Medium
-            lineHeight: 1.15
-        }
-
-        Handling {
-            mode: tile.card && tile.card.handling ? tile.card.handling : ""
-            waitingOn: tile.card && tile.card.handlingOn ? tile.card.handlingOn : ""
-        }
-
-        Item {
-            objectName: "card-people"
-            width: parent.width
-            height: tile.face
-            Row {
-                spacing: 6
-                anchors.verticalCenter: parent.verticalCenter
-                visible: tile.card !== null && tile.card.lastWho.length > 0
-                Avatar {
-                    objectName: "card-last"
-                    who: tile.card ? tile.card.lastWho : ""
-                    space: tile.card ? tile.card.space : ""
-                    size: tile.face
-                    anchors.verticalCenter: parent.verticalCenter
-                    Accessible.role: Accessible.Graphic
-                    Accessible.name: tile.lastName
-                    HoverHandler { id: lastHover }
-                    ToolTip.visible: lastHover.hovered && tile.lastName.length > 0 && !tile.ghost
-                    ToolTip.delay: 400
-                    ToolTip.text: tile.lastName
-                }
-                Spark { visible: tile.card !== null && tile.card.lastAgent; size: Theme.small + 2; anchors.verticalCenter: parent.verticalCenter }
-                Words {
-                    text: tile.card ? Backend.ago(tile.card.lastAt) : ""
-                    size: Theme.small
-                    tone: "faint"
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-            }
+    Item {
+        objectName: "card-people"
+        x: upper.x
+        y: tile.height - tile.foot - tile.face
+        width: upper.width
+        height: tile.face
+        Row {
+            spacing: 6
+            anchors.verticalCenter: parent.verticalCenter
+            visible: tile.card !== null && tile.card.lastWho.length > 0
             Avatar {
-                objectName: "card-assignee"
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                who: tile.card ? tile.card.assignee : ""
+                objectName: "card-last"
+                who: tile.card ? tile.card.lastWho : ""
                 space: tile.card ? tile.card.space : ""
-                url: tile.card && tile.card.avatar ? tile.card.avatar : ""
                 size: tile.face
+                anchors.verticalCenter: parent.verticalCenter
                 Accessible.role: Accessible.Graphic
-                Accessible.name: tile.assigneeName.length ? tile.assigneeName : "No one"
-                HoverHandler { id: assigneeHover }
-                ToolTip.visible: assigneeHover.hovered && !tile.ghost
+                Accessible.name: tile.lastName
+                HoverHandler { id: lastHover }
+                ToolTip.visible: lastHover.hovered && tile.lastName.length > 0 && !tile.ghost
                 ToolTip.delay: 400
-                ToolTip.text: tile.assigneeName.length ? tile.assigneeName : "No one"
+                ToolTip.text: tile.lastName
             }
+            Spark { visible: tile.card !== null && tile.card.lastAgent; size: Theme.small + 2; anchors.verticalCenter: parent.verticalCenter }
+            Words {
+                text: tile.card ? Backend.ago(tile.card.lastAt) : ""
+                size: Theme.small
+                tone: "faint"
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+        Avatar {
+            objectName: "card-assignee"
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            who: tile.card ? tile.card.assignee : ""
+            space: tile.card ? tile.card.space : ""
+            url: tile.card && tile.card.avatar ? tile.card.avatar : ""
+            size: tile.face
+            Accessible.role: Accessible.Graphic
+            Accessible.name: tile.assigneeName.length ? tile.assigneeName : "No one"
+            HoverHandler { id: assigneeHover }
+            ToolTip.visible: assigneeHover.hovered && !tile.ghost
+            ToolTip.delay: 400
+            ToolTip.text: tile.assigneeName.length ? tile.assigneeName : "No one"
         }
     }
 
