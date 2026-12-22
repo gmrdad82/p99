@@ -98,6 +98,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## Web 1.8.6
+
+- The web board's profile and settings page is called Settings, as in the app: its heading, the phone tab, the word beside the avatar in the rail and the names of the avatar and the cogwheel.
+- Two-way switches fill the chosen side: Order (Manual / Smart) and Appearance on Settings with the accent, and the team roles, the Done lane's mark filter and a card's Newest / Oldest first the same way, in light and dark.
+
 ## Web 1.8.5
 
 - The web board has one Me page: the profile on top, then Appearance, Notifications, People, Spaces, Order and, on a space's own page, Email me and the people codes. The avatar, the cogwheel and the `,` key open it, the Settings dialog is gone, and an old #profile link lands on Me.
