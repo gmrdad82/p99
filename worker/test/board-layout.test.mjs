@@ -219,7 +219,7 @@ test("medium: a 64 px icon rail, lanes at a fixed 300 px with lane tabs, and the
   }
 });
 
-test("narrow: one lane in view at a time with a lane-tab row, full-width rows, a round new-card button and the bottom tabs Board, Waiting, Search, Me", async () => {
+test("narrow: one lane in view at a time with a lane-tab row, full-width rows, a round new-card button and the bottom tabs Board, Waiting, Search, Settings", async () => {
   const { ctx, page, errors } = await open(393, 852, true);
   try {
     const got = await inBoard(page, (r) => ({
@@ -232,7 +232,7 @@ test("narrow: one lane in view at a time with a lane-tab row, full-width rows, a
       names: [...r.querySelectorAll(".p99-card .who:not(.nobody)")].map((w) => [w.querySelector("b") ? w.querySelector("b").textContent : "", w.getAttribute("aria-label") || ""]),
     }));
     assert.equal(got.shown, 1, "one lane in view at a time");
-    assert.deepEqual(got.tabs, ["Board", "Waiting", "Search", "Me"]);
+    assert.deepEqual(got.tabs, ["Board", "Waiting", "Search", "Settings"]);
     assert.ok(got.tall, "the tabs are at least 44 px tall");
     assert.equal(got.row, got.lanesW - 16, "each card is its own block with a margin on both sides");
     assert.deepEqual(got.fab, [48, 48, "50%"]);

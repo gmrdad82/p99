@@ -100,7 +100,7 @@ async function settingsOpen(page) {
   await settled(page);
 }
 
-test("the look switch is three icons in a radio group with names and tips, a thin separator, then a cogwheel that opens the one Me page", async () => {
+test("the look switch is three icons in a radio group with names and tips, a thin separator, then a cogwheel that opens the one Settings page", async () => {
   const { ctx, page, errors } = await front(1440, 900);
   try {
     const bar = await inBoard(page, (r) => {
@@ -121,7 +121,7 @@ test("the look switch is three icons in a radio group with names and tips, a thi
     assert.equal(bar.checked.filter((c) => c === "true").length, 1, "one look is chosen");
     assert.equal(bar.tabs.filter((n) => n === 0).length, 1, "the group is one tab stop");
     assert.equal(bar.sep, true, "a thin separator before the cogwheel");
-    assert.deepEqual(bar.cog, ["Profile and settings", ""], "the cogwheel has a name and no word");
+    assert.deepEqual(bar.cog, ["Settings", ""], "the cogwheel has a name and no word");
     assert.equal(bar.words, 0, "no worded Light / Dark / Auto switch is left");
     await inBoard(page, (r) => { window.__clicked = r.querySelector('.rail .looks [data-look="dark"]'); window.__clicked.click(); });
     await page.waitForFunction(() => document.documentElement.dataset.look === "dark" && !window.__clicked.isConnected);
@@ -141,11 +141,11 @@ test("the look switch is three icons in a radio group with names and tips, a thi
         cog: r.querySelector(".rail .lookbar .cog").getAttribute("aria-current"),
       };
     });
-    assert.deepEqual(me.looks, [["Light", ""], ["Dark", ""], ["Match system", ""]], "the Me page's Appearance is the same three icons");
+    assert.deepEqual(me.looks, [["Light", ""], ["Dark", ""], ["Match system", ""]], "the Settings page's Appearance is the same three icons");
     assert.deepEqual(me.labels.slice(0, 3), ["Profile", "Appearance", "Notifications"], "the profile is on top, the settings below");
     assert.ok(me.labels.indexOf("Order") > me.labels.indexOf("Spaces"), "Order follows Spaces " + JSON.stringify(me.labels));
-    assert.deepEqual(me.slots, [["me-profile", "front-profile"], ["me-order", "front-order"]], "the profile and the sort rows live on the Me page");
-    assert.equal(me.cog, "true", "the cogwheel marks the Me page as where you are");
+    assert.deepEqual(me.slots, [["me-profile", "front-profile"], ["me-order", "front-order"]], "the profile and the sort rows live on the Settings page");
+    assert.equal(me.cog, "true", "the cogwheel marks the Settings page as where you are");
     await inBoard(page, (r) => r.querySelector(".me-row").click());
     assert.equal(await inBoard(page, (r) => !!r.querySelector('.page[data-view="me"]')), true, "the avatar opens the same page");
     await inBoard(page, (r) => r.querySelector('.rrow[data-go="waiting"]').click());
@@ -154,6 +154,72 @@ test("the look switch is three icons in a radio group with names and tips, a thi
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
+  }
+});
+
+const SWITCHES = String(() => {
+  const parse = (s) => {
+    let m = /rgba?\(([^)]+)\)/.exec(s);
+    if (m) { const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [p[0] / 255, p[1] / 255, p[2] / 255, p.length > 3 ? p[3] : 1]; }
+    m = /color\(srgb ([^)]+)\)/.exec(s);
+    if (m) { const p = m[1].split(/[ /]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
+    return [0, 0, 0, 0];
+  };
+  const over = (top, under) => top.slice(0, 3).map((v, i) => v * top[3] + under[i] * (1 - top[3])).concat(1);
+  const up = (e) => e.assignedSlot || e.parentElement || e.getRootNode().host || null;
+  const behind = (e) => {
+    const stack = [];
+    for (let x = e; x; x = up(x)) { const c = parse(getComputedStyle(x).backgroundColor); if (c[3] > 0) stack.push(c); if (c[3] >= 1) break; }
+    return stack.reduceRight((c, top) => over(top, c), [1, 1, 1, 1]);
+  };
+  const lum = (c) => c.slice(0, 3).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const root = document.querySelector("p99-root.app-board").shadowRoot;
+  const page = root.querySelector('.page[data-view="me"]');
+  const segs = [...page.querySelectorAll(".looks"), ...[...page.querySelectorAll("slot")].flatMap((s) => s.assignedElements()).flatMap((e) => [...e.querySelectorAll(".app-seg")])];
+  return segs.flatMap((seg) => {
+    const track = behind(seg);
+    const thumb = seg.matches("[data-pill]") ? getComputedStyle(seg, "::before") : null;
+    return [...seg.querySelectorAll("button")].map((b) => {
+      const chosen = b.getAttribute("aria-pressed") === "true" || b.getAttribute("aria-checked") === "true";
+      const own = getComputedStyle(b);
+      const face = chosen && thumb ? thumb : own;
+      const bg = over(parse(face.backgroundColor), track);
+      return { name: seg.className.split(" ")[0] + " " + (b.textContent.trim() || b.getAttribute("aria-label")), chosen, text: Math.round(ratio(over(parse(own.color), bg), bg) * 100) / 100, side: Math.round(ratio(bg, track) * 100) / 100 };
+    });
+  });
+});
+
+test("the profile-and-settings page is called Settings, as in the app, and its switches read in light and dark: text at 4.5:1 or more, the chosen side filled at 3:1 or more against the track", async () => {
+  const { ctx, page, errors } = await front(1440, 900);
+  try {
+    await settingsOpen(page);
+    const names = await inBoard(page, (r) => ({
+      title: r.querySelector(".top .title .t").textContent,
+      avatar: r.querySelector(".me-row .small").textContent,
+      cog: r.querySelector(".rail .lookbar .cog").getAttribute("aria-label"),
+      keys: [...r.querySelectorAll("*")].some((e) => e.textContent === "Me"),
+    }));
+    assert.deepEqual(names, { title: "Settings", avatar: "Settings", cog: "Settings", keys: false });
+    for (const look of ["light", "dark"]) {
+      await page.evaluate((v) => { document.documentElement.dataset.look = v; }, look);
+      await settled(page);
+      const got = await page.evaluate((src) => (0, eval)(src)(), SWITCHES);
+      assert.ok(got.length >= 7 && got.some((s) => s.name.startsWith("app-seg")) && got.some((s) => s.name.startsWith("looks")), `${look}: the Appearance and Order switches are measured ${JSON.stringify(got)}`);
+      for (const s of got) assert.ok(s.text >= 4.5, `${look}: ${s.name} text ${s.text}:1`);
+      for (const s of got.filter((x) => x.chosen)) assert.ok(s.side >= 3, `${look}: ${s.name} chosen side ${s.side}:1 against its track`);
+      assert.equal(got.filter((x) => x.chosen).length, got.filter((x) => x.name.startsWith("app-seg")).length / 2 + 1, `${look}: one side chosen in each switch`);
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+  const phone = await front(390, 844);
+  try {
+    await settingsOpen(phone.page);
+    assert.deepEqual(await inBoard(phone.page, (r) => [r.querySelector(".ntitle h1").textContent, r.querySelector(".tabs [data-go=me]").textContent.trim()]), ["Settings", "Settings"]);
+  } finally {
+    await phone.ctx.close();
   }
 });
 
@@ -305,7 +371,7 @@ test("the space picker has a grip on each space and one help line; Alt+↓ and a
   }
 });
 
-test("Me lists the spaces with grips and the help line, and Alt+↑ on a row saves the new order", async () => {
+test("Settings lists the spaces with grips and the help line, and Alt+↑ on a row saves the new order", async () => {
   const { ctx, page, errors, sent } = await front(390, 844);
   try {
     await inBoard(page, (r) => r.querySelector(".tabs [data-go=me]").click());
@@ -378,18 +444,18 @@ async function solo(width, height) {
   return { ctx, page, errors, sent };
 }
 
-test("the space's own page: #profile opens the one Me page, the profile's avatar opens the picture menu, Save shows only on a change, and the space switcher reorders by Alt+↓", async () => {
+test("the space's own page: #profile opens the one Settings page, the profile's avatar opens the picture menu, Save shows only on a change, and the space switcher reorders by Alt+↓", async () => {
   const { ctx, page, errors, sent } = await solo(1280, 800);
   try {
     await page.goto(SOLO + "/#profile");
     await page.waitForSelector(".app-profile .p99-face-btn");
-    assert.equal(await page.evaluate(() => location.search + location.hash), "?view=me", "the old #profile link lands on the Me page");
+    assert.equal(await page.evaluate(() => location.search + location.hash), "?view=me", "the old #profile link lands on the Settings page");
     const me = await page.evaluate(() => {
       const p = document.querySelector("p99-root.app-board").shadowRoot.querySelector('.page[data-view="me"]');
       return { labels: [...p.querySelectorAll(".section > .lbl")].map((e) => e.textContent), slots: [...p.querySelectorAll("slot")].map((e) => [e.name, e.assignedElements().map((x) => x.className.split(" ").slice(0, 2).join(" ")).join(" ")]) };
     });
     assert.equal(me.labels[0], "Profile", "the profile is on top");
-    assert.deepEqual(me.slots, [["me-profile", "app-card app-profile"], ["me-order", "app-card app-sort"], ["me-more", "app-mine-more"]], "profile, order, mail and people are on the Me page");
+    assert.deepEqual(me.slots, [["me-profile", "app-card app-profile"], ["me-order", "app-card app-sort"], ["me-more", "app-mine-more"]], "profile, order, mail and people are on the Settings page");
     const shape = await page.evaluate(() => ({
       unpick: !!document.querySelector(".app-unpick"),
       save: document.querySelector(".app-save-btn").hidden,

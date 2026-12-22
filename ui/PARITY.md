@@ -19,7 +19,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Link a space again whose key stopped working | Settings › Spaces › Link again (`relink`) | done |
 | No space yet | Door: join with an invite, or create one (desktop) / in the desktop app (phones) | done |
 | Profile: name, username, picture | Settings › Profile | done |
-| Profile and settings are one screen: the avatar and the gear both open it, the profile on top; on the web board the Me page holds the profile, Appearance, Order and the rest, and the gear and `,` open it | Settings; web Me | done |
+| Profile and settings are one screen: the avatar and the gear both open it, the profile on top; on the web board the Settings page holds the profile, Appearance, Order and the rest, and the gear and `,` open it | Settings; web Settings | done |
 | Sort order: Smart or Manual for spaces and projects, order by hand | Settings › Order; spaces by dragging in Settings › Spaces or the space menu, projects up and down in Settings | done |
 | Last view, restored at start | `<state>/p99/last-view` (`p99://` links) | done |
 | Theme (Light, Dark, Match system) | Settings › Appearance | done |
