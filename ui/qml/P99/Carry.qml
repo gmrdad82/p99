@@ -25,11 +25,9 @@ QtObject {
     property real slop: 10
     property real edgeZone: 32
 
-    property Timer ticker: Timer {
-        interval: 16
-        repeat: true
+    property FrameAnimation ticker: FrameAnimation {
         running: carry.active
-        onTriggered: carry.step()
+        onTriggered: carry.step(frameTime)
     }
 
     property Timer dwell: Timer {
@@ -173,27 +171,28 @@ QtObject {
         }
     }
 
-    function step() {
+    function step(seconds) {
         if (!active)
             return
+        const k = Math.min(4, Math.max(0, seconds || 0) / 0.016)
         const l = targetList
         if (l) {
             const p = l.mapFromItem(null, at.x, at.y)
             const top = 56, bottom = 64
             const most = Math.max(0, l.contentHeight + (l.bottomMargin || 0) - l.height)
             if (p.y < top && l.contentY > 0)
-                l.contentY = Math.max(0, l.contentY - (2 + 12 * Math.min(1, (top - p.y) / top)))
+                l.contentY = Math.max(0, l.contentY - k * (2 + 12 * Math.min(1, (top - p.y) / top)))
             else if (p.y > l.height - bottom && l.contentY < most)
-                l.contentY = Math.min(most, l.contentY + (2 + 12 * Math.min(1, (p.y - l.height + bottom) / bottom)))
+                l.contentY = Math.min(most, l.contentY + k * (2 + 12 * Math.min(1, (p.y - l.height + bottom) / bottom)))
         }
         const wide = Nav.pick("board:wide")
         if (wide) {
             const p = wide.mapFromItem(null, at.x, at.y)
             const most = Math.max(0, wide.contentWidth - wide.width)
             if (p.x > wide.width - 60 && wide.contentX < most)
-                wide.contentX = Math.min(most, wide.contentX + 2 + 14 * Math.min(1, (p.x - wide.width + 60) / 60))
+                wide.contentX = Math.min(most, wide.contentX + k * (2 + 14 * Math.min(1, (p.x - wide.width + 60) / 60)))
             else if (p.x < 40 && wide.contentX > 0)
-                wide.contentX = Math.max(0, wide.contentX - 2 - 14 * Math.min(1, (40 - p.x) / 40))
+                wide.contentX = Math.max(0, wide.contentX - k * (2 + 14 * Math.min(1, (40 - p.x) / 40)))
         }
         follow(at)
     }

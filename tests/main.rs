@@ -39,6 +39,8 @@ mod cli_vault;
 mod docs_promises;
 #[path = "docs_spaces.rs"]
 mod docs_spaces;
+#[path = "fastest_frames.rs"]
+mod fastest_frames;
 #[cfg(unix)]
 #[path = "linux_install.rs"]
 mod linux_install;

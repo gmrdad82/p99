@@ -126,6 +126,8 @@ endif()
 
 if(IOS)
     target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/guard_ios.mm)
+    target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/pace.h ${PROJECT_SOURCE_DIR}/app/pace_ios.mm)
+    target_link_libraries(p99app PRIVATE "-framework QuartzCore")
 endif()
 
 if(UNIX AND NOT APPLE AND NOT ANDROID)
