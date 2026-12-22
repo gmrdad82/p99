@@ -15,7 +15,7 @@ Item {
     width: size
     height: size
 
-    readonly property var glyphs: ({ "link": glyphLink, "copy": glyphCopy, "trash": glyphTrash, "plus": glyphPlus, "check": glyphCheck, "cross": glyphCross, "pencil": glyphPencil, "more": glyphMore, "grip": glyphGrip, "sun": glyphSun, "moon": glyphMoon, "display": glyphDisplay, "cog": glyphCog, "refresh": glyphRefresh, "cloud": glyphCloud, "image": glyphImage, "eye": glyphEye, "lock": glyphLock, "reply": glyphReply, "smile": glyphSmile, "close": glyphClose, "back": glyphBack, "down": glyphBack, "up": glyphBack, "right": glyphBack, "search": glyphSearch, "board": glyphBoard, "waiting": glyphWaiting, "me": glyphMe, "all": glyphAll, "archive": glyphArchive, "clip": glyphClip, "send": glyphSend, "pin": glyphPin, "unpin": glyphPin, "fold": glyphRail, "unfold": glyphRail })
+    readonly property var glyphs: ({ "link": glyphLink, "copy": glyphCopy, "trash": glyphTrash, "plus": glyphPlus, "check": glyphCheck, "cross": glyphCross, "pencil": glyphPencil, "more": glyphMore, "grip": glyphGrip, "sun": glyphSun, "moon": glyphMoon, "display": glyphDisplay, "cog": glyphCog, "refresh": glyphRefresh, "cloud": glyphCloud, "image": glyphImage, "eye": glyphEye, "lock": glyphLock, "reply": glyphReply, "smile": glyphSmile, "close": glyphClose, "back": glyphBack, "down": glyphBack, "up": glyphBack, "right": glyphBack, "search": glyphSearch, "board": glyphBoard, "waiting": glyphWaiting, "me": glyphMe, "all": glyphAll, "archive": glyphArchive, "clip": glyphClip, "send": glyphSend, "pin": glyphPin, "unpin": glyphPin, "fold": glyphRail, "unfold": glyphRail, "terminal": glyphTerminal })
 
     Loader {
         anchors.fill: parent
@@ -282,6 +282,17 @@ Item {
             rotation: icon.name === "down" ? -90 : icon.name === "up" ? 90 : icon.name === "right" ? 180 : 0
             Rectangle { x: 6.5 * icon.s; y: 10 * icon.s - height / 2; width: 8.5 * icon.s; height: icon.line; radius: height / 2; transformOrigin: Item.Left; rotation: -45; color: icon.colour }
             Rectangle { x: 6.5 * icon.s; y: 10 * icon.s - height / 2; width: 8.5 * icon.s; height: icon.line; radius: height / 2; transformOrigin: Item.Left; rotation: 45; color: icon.colour }
+        }
+    }
+
+    Component {
+        id: glyphTerminal
+        Item {
+            anchors.fill: parent
+            Rectangle { x: 2 * icon.s; y: 3.5 * icon.s; width: 16 * icon.s; height: 13 * icon.s; radius: 2.5 * icon.s; color: "transparent"; border.width: icon.line; border.color: icon.colour }
+            Rectangle { x: 5.6 * icon.s; y: 7.6 * icon.s - height / 2; width: 4 * icon.s; height: icon.line; radius: height / 2; transformOrigin: Item.Left; rotation: 40; color: icon.colour }
+            Rectangle { x: 5.6 * icon.s; y: 12.4 * icon.s - height / 2; width: 4 * icon.s; height: icon.line; radius: height / 2; transformOrigin: Item.Left; rotation: -40; color: icon.colour }
+            Rectangle { x: 10.5 * icon.s; y: 12.4 * icon.s - height / 2; width: 4.5 * icon.s; height: icon.line; radius: height / 2; color: icon.colour }
         }
     }
 

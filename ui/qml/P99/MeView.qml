@@ -310,7 +310,10 @@ Page {
             height: 64
             Segmented {
                 anchors.fill: parent
-                anchors.margins: 10
+                anchors.leftMargin: Theme.gapLarge
+                anchors.rightMargin: Theme.gapLarge
+                anchors.topMargin: 10
+                anchors.bottomMargin: 10
                 options: [{ id: "light", name: "Light" }, { id: "dark", name: "Dark" }, { id: "system", name: "Match system" }]
                 value: Backend.theme
                 tag: "theme:"
@@ -478,7 +481,7 @@ Page {
             Words { x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: "Spaces" }
             Segmented {
                 anchors.right: parent.right
-                anchors.rightMargin: 10
+                anchors.rightMargin: Theme.gapLarge
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(260, parent.width - 120)
                 options: [{ id: "smart", name: "Smart" }, { id: "manual", name: "Manual" }]
@@ -493,7 +496,7 @@ Page {
             Words { x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: "Projects" }
             Segmented {
                 anchors.right: parent.right
-                anchors.rightMargin: 10
+                anchors.rightMargin: Theme.gapLarge
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(260, parent.width - 120)
                 options: [{ id: "smart", name: "Smart" }, { id: "manual", name: "Manual" }]
@@ -556,12 +559,13 @@ Page {
     }
 
     Section {
-        title: "Your reader"
+        objectName: "claude"
+        title: "Claude"
         visible: !Theme.touch
         Item {
             id: readerRow
             width: parent.width
-            height: Math.max(56, readerText.implicitHeight + Theme.gapMedium * 2)
+            height: Math.max(64, readerText.implicitHeight + Theme.gapMedium * 2)
             TapHandler { onTapped: Nav.go("claude") }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             Tag { name: "settings:claude" }
@@ -574,11 +578,45 @@ Page {
                     id: readerText
                     width: readerRow.width - Theme.gapLarge * 2 - 52
                     anchors.verticalCenter: parent.verticalCenter
-                    Words { text: "What Claude did"; strong: true; width: parent.width }
+                    Words { text: "What Claude did"; strong: true; width: parent.width; Tag { name: "settings:claude-title" } }
                     Words { text: "What your reader handled on this machine"; size: Theme.small; tone: "faint"; width: parent.width; wrapMode: Text.Wrap }
                 }
             }
             Icon { name: "right"; colour: Theme.faint; anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter }
+            Rectangle { visible: commandRow.visible; anchors.bottom: parent.bottom; x: Theme.gapLarge + 32; width: parent.width - x; height: 1; color: Theme.hairline }
+        }
+        Item {
+            id: commandRow
+            objectName: "command"
+            visible: Backend.desktop && !Theme.touch && Backend.commandSaid.length > 0
+            width: parent.width
+            height: visible ? Math.max(64, commandWords.implicitHeight + Theme.gapMedium * 2) : 0
+            Tag { name: "settings:command" }
+            Row {
+                x: Theme.gapLarge
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 12
+                Icon { name: "terminal"; size: 20; colour: Theme.soft; anchors.verticalCenter: parent.verticalCenter }
+                Column {
+                    id: commandWords
+                    width: commandRow.width - Theme.gapLarge * 2 - 32 - (commandButton.visible ? commandButton.width + Theme.gapLarge : 0)
+                    anchors.verticalCenter: parent.verticalCenter
+                    Words { text: "Install p99 and its skill"; strong: true; width: parent.width; Tag { name: "settings:command-title" } }
+                    Words { text: Backend.commandSaid; size: Theme.small; tone: "faint"; width: parent.width; wrapMode: Text.Wrap; Tag { name: "settings:command-said" } }
+                }
+            }
+            Btn {
+                id: commandButton
+                visible: Backend.commandAction.length > 0
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.gapLarge
+                anchors.verticalCenter: parent.verticalCenter
+                look: "plain"
+                text: Backend.commandBusy ? (Backend.commandAction === "update" ? "Updating…" : "Installing…") : Backend.commandAction === "update" ? "Update" : "Install"
+                enabled: !Backend.commandBusy
+                onClicked: Backend.installCommand()
+                Tag { name: "settings:command-install" }
+            }
         }
     }
 
@@ -599,7 +637,7 @@ Page {
                     Words { text: model.what; width: parent.width; wrapMode: Text.Wrap }
                     Words { text: model.held.length ? model.held : model.space + " · " + Backend.ago(model.at); size: Theme.small; tone: "faint"; width: parent.width; wrapMode: Text.Wrap }
                 }
-                Btn { anchors.right: parent.right; anchors.rightMargin: Theme.gapMedium; anchors.verticalCenter: parent.verticalCenter; look: "ghost"; text: "Drop"; onClicked: Backend.dropQueued(model.n) }
+                Btn { anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; look: "ghost"; text: "Drop"; onClicked: Backend.dropQueued(model.n) }
             }
         }
     }
@@ -634,15 +672,16 @@ Page {
         Item {
             width: parent.width
             height: Math.max(60, account.implicitHeight + Theme.gapMedium * 2)
-            Words { id: account; objectName: "settings:account"; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: Backend.signedIn.length ? "Signed in as " + Backend.signedIn : "Not signed in. Your spaces still work with their codes."; tone: "soft"; width: parent.width - x - signButton.width - Theme.gapMedium - Theme.gap; wrapMode: Text.Wrap }
+            Words { id: account; objectName: "settings:account"; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: Backend.signedIn.length ? "Signed in as " + Backend.signedIn : "Not signed in. Your spaces still work with their codes."; tone: "soft"; width: parent.width - x - signButton.width - Theme.gapLarge * 2; wrapMode: Text.Wrap }
             Btn {
                 id: signButton
                 anchors.right: parent.right
-                anchors.rightMargin: Theme.gapMedium
+                anchors.rightMargin: Theme.gapLarge
                 anchors.verticalCenter: parent.verticalCenter
                 look: "plain"
                 text: Backend.signedIn.length ? "Sign out" : "Sign in"
                 onClicked: Backend.signedIn.length ? Backend.signOut() : Nav.view = "door"
+                Tag { name: "settings:sign" }
             }
         }
     }
@@ -719,37 +758,6 @@ Page {
     }
 
     Section {
-        objectName: "command"
-        title: "Command line"
-        visible: Backend.desktop && !Theme.touch && Backend.commandSaid.length > 0
-        Item {
-            width: parent.width
-            height: Math.max(64, commandWords.implicitHeight + Theme.gapMedium * 2)
-            Tag { name: "settings:command" }
-            Column {
-                id: commandWords
-                x: Theme.gapLarge
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - x - (commandButton.visible ? commandButton.width + Theme.gapLarge : 0) - Theme.gapLarge
-                Words { text: "Install p99 and its skill"; strong: true; width: parent.width }
-                Words { text: Backend.commandSaid; size: Theme.small; tone: "faint"; width: parent.width; wrapMode: Text.Wrap; Tag { name: "settings:command-said" } }
-            }
-            Btn {
-                id: commandButton
-                visible: Backend.commandAction.length > 0
-                anchors.right: parent.right
-                anchors.rightMargin: Theme.gapLarge
-                anchors.verticalCenter: parent.verticalCenter
-                look: "plain"
-                text: Backend.commandBusy ? (Backend.commandAction === "update" ? "Updating…" : "Installing…") : Backend.commandAction === "update" ? "Update" : "Install"
-                enabled: !Backend.commandBusy
-                onClicked: Backend.installCommand()
-                Tag { name: "settings:command-install" }
-            }
-        }
-    }
-
-    Section {
         title: "About"
         Item {
             width: parent.width
@@ -776,17 +784,20 @@ Page {
             Icon { name: "right"; colour: Theme.faint; anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter }
         }
         Item {
+            id: aboutRow
             width: parent.width
-            height: 64
+            height: Math.max(56, aboutWords.implicitHeight + Theme.gapMedium * 2)
             Row {
                 x: Theme.gapLarge
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 12
-                AppIcon { size: 36; anchors.verticalCenter: parent.verticalCenter }
+                AppIcon { size: 32; anchors.verticalCenter: parent.verticalCenter; Tag { name: "settings:app-icon" } }
                 Column {
+                    id: aboutWords
+                    width: aboutRow.width - Theme.gapLarge * 2 - 44
                     anchors.verticalCenter: parent.verticalCenter
-                    Words { text: "P99"; strong: true }
-                    Words { text: (Qt.application.version.length ? "Version " + Qt.application.version : "") + (Backend.runningBuild.length ? " · build " + Backend.runningBuild : "") + (Backend.mode === "fixture" ? " · sample data" : ""); size: Theme.small; tone: "faint"; Tag { name: "settings:version" } }
+                    Words { text: "P99"; strong: true; width: parent.width }
+                    Words { text: (Qt.application.version.length ? "Version " + Qt.application.version : "") + (Backend.runningBuild.length ? " · build " + Backend.runningBuild : "") + (Backend.mode === "fixture" ? " · sample data" : ""); size: Theme.small; tone: "faint"; width: parent.width; wrapMode: Text.Wrap; Tag { name: "settings:version" } }
                 }
             }
         }
