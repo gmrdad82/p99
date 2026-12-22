@@ -827,7 +827,12 @@ function paintNow() {
   if (B.view === "waiting") put(B.content, waitingPage());
   else if (B.view === "search") put(B.content, searchPage());
   else if (B.view === "me") put(B.content, mePage());
-  else put(B.content, boardView());
+  else {
+    B.sayNext = new Map();
+    put(B.content, boardView());
+    B.said = B.sayNext;
+    B.sayNext = null;
+  }
   paintTabs();
   paintPickbar();
   restoreScroll(k);
@@ -1308,21 +1313,45 @@ function handling(c) {
   return "";
 }
 
+function stir(seed) {
+  let n = 7;
+  for (let i = 0; i < seed.length; i++) n = (n * 31 + seed.charCodeAt(i)) | 0;
+  return Math.abs(n);
+}
+
+function shimmer(text, seed) {
+  const n = stir(seed + "|" + text.length);
+  const period = 2100 + (n % 520);
+  const now = document.timeline && document.timeline.currentTime != null ? document.timeline.currentTime : performance.now();
+  const late = (now + ((n % 997) / 997) * period) % period;
+  return h("span", { class: "shim", text, style: { "--sp": period + "ms", "--sd": -Math.round(late) + "ms" } });
+}
+
+function sayOf(id, c, state) {
+  const was = B.said ? B.said.get(id) : undefined;
+  if (B.sayNext) B.sayNext.set(id, state ? { s: c.handling.state, text: state } : null);
+  const now = state ? { s: c.handling.state, text: state } : was;
+  if (!now) return null;
+  const how = !state ? "out" : B.said && B.said.has(id) && !was ? "in" : "on";
+  return h("div", { class: "say", "data-handling": now.s, "data-said": how, "aria-hidden": state ? null : "true" }, spark(), shimmer(now.text, c.key));
+}
+
 function tile(c) {
   const id = idOf(c);
   const l = lanes()[laneAt(c)];
   const ch = c.changed_by;
   const state = handling(c);
-  const act = ch && real(ch) ? h("div", { class: "act" }, who({ ...ch, space: c.space }, 24, { quiet: true, agent: !!ch.agent, bare: true }), state ? h("span", { class: "hchip", "data-handling": c.handling.state, text: state }) : null, h("span", { class: "faint el ago", text: ago(c.changed_at) })) : null;
+  const say = sayOf(id, c, state);
+  const act = ch && real(ch) ? h("div", { class: "act" }, who({ ...ch, space: c.space }, 24, { quiet: true, agent: !!ch.agent, bare: true }), h("span", { class: "faint el ago", text: ago(c.changed_at) })) : null;
   const edged = mixed() && !!c.space;
   const more = h("button", { type: "button", class: "more", "aria-label": t("card_menu", { key: c.key }), "aria-haspopup": "menu", "aria-expanded": "false", title: t("card_menu", { key: c.key }), onclick: (e) => { e.stopPropagation(); cardMenu(c, e.currentTarget); } }, icon("more", 18));
   const e = h("article", {
     class: "tile p99-card", tabindex: "0", role: "button", "data-id": id, "data-key": c.key, "data-word": l ? l.word : "", "data-label": l ? l.label : "", "data-project": c.project || null, "data-order": c.order != null ? String(c.order) : null,
-    "aria-current": "false", "data-picked": B.picked.has(id) ? "" : null, "data-kind": kindOf(c), "data-space": edged ? c.space : null, style: { "--k": KIND_TINT[kindOf(c)], "--se": edged ? spaceEdge(c.space) : null },
+    "aria-current": "false", "data-picked": B.picked.has(id) ? "" : null, "data-said": say ? say.dataset.said : null, "data-kind": kindOf(c), "data-space": edged ? c.space : null, style: { "--k": KIND_TINT[kindOf(c)], "--se": edged ? spaceEdge(c.space) : null },
   },
   h("div", { class: "h" }, h("span", { class: "key p99-key", text: c.key }), projectChip(c), h("span", { class: "spacer" }), markDot(c.mark), duePill(c), more),
   h("div", { class: "t p99-card-title", text: c.title }),
-  h("div", { class: "f" }, act, who(c.assignee ? { ...person(c.assignee), space: c.space } : null, 24, { quiet: !c.assignee, bare: true })));
+  h("div", { class: "f" }, act, who(c.assignee ? { ...person(c.assignee), space: c.space } : null, 24, { quiet: !c.assignee, bare: true })), say);
   e.p99Row = c;
   if (c.away) e.dataset.away = "";
   return e;
@@ -2792,7 +2821,7 @@ function hotkeys(e) {
   }
 }
 
-export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".spans input", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".top .kinds", ".top .markf", ".p99-dd-btn", ".ntitle .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink", ".hchip"];
+export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".spans input", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".top .kinds", ".top .markf", ".p99-dd-btn", ".ntitle .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
 export const TALL = [".btn.primary", ".field", ".search", "input"];
 export const ROWS = [".rrow", ".space", ".me-row", ".prow", ".ntitle .pick"];
 export const PICTURES = [".av", ".sbadge", ".spot .pi"];
@@ -3042,8 +3071,18 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .askline{display:flex;flex-direction:column;gap:6px;margin-top:2px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--d-accent) 7%,var(--d-panel));border:1px solid color-mix(in srgb,var(--d-accent) 22%,var(--d-hair))}
 .askby{display:flex;align-items:center;gap:6px;min-width:0}
 .asktext{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
-.hchip{flex:none;display:inline-flex;align-items:center;height:20px;padding:0 8px;font-size:12px;font-weight:600;white-space:nowrap;color:var(--d-accent);background:color-mix(in srgb,var(--d-accent) 12%,transparent)}
-.hchip[data-handling=waiting]{color:var(--d-warn);background:color-mix(in srgb,var(--d-warn) 14%,transparent)}
+.tile .say{--sc:var(--d-accent);position:absolute;left:0;right:0;bottom:0;height:calc(12px + var(--fa,24px) * .36);box-sizing:border-box;display:flex;align-items:center;gap:5px;padding:1px 10px 0 var(--say-left,12px);font-size:12px;font-weight:600;line-height:1;white-space:nowrap;overflow:hidden;pointer-events:none;background:color-mix(in srgb,var(--sc) 12%,var(--d-panel));border-top:1px solid color-mix(in srgb,var(--sc) 30%,transparent);border-radius:0 0 9px 6px/0 0 9px 9px}
+.tile .say[data-handling=waiting]{--sc:var(--d-warn)}
+.tile .say .spark{width:12px;height:12px}
+.tile .say .shim{min-width:0;overflow:hidden;text-overflow:ellipsis;padding:2px 0;color:transparent;-webkit-background-clip:text;background-clip:text;background-image:linear-gradient(90deg,var(--sc) 38.9%,color-mix(in srgb,var(--d-ink) 10%,var(--sc)) 41.7%,color-mix(in srgb,var(--d-ink) 33%,var(--sc)) 44.4%,color-mix(in srgb,var(--d-ink) 56%,var(--sc)) 47.2%,color-mix(in srgb,var(--d-ink) 66%,var(--sc)) 50%,color-mix(in srgb,var(--d-ink) 56%,var(--sc)) 52.8%,color-mix(in srgb,var(--d-ink) 33%,var(--sc)) 55.6%,color-mix(in srgb,var(--d-ink) 10%,var(--sc)) 58.3%,var(--sc) 61.1%);background-size:300% 100%;background-repeat:no-repeat;background-position:100% 0;animation:shim var(--sp,2300ms) cubic-bezier(.37,0,.63,1) var(--sd,0ms) infinite}
+.tile .say[data-said=in]{animation:say-in .28s ${EASE} both}
+.tile .say[data-said=out]{animation:say-out .28s ${EASE} both}
+.tile[data-said=on] .f .ago,.tile[data-said=on] .f .act .spark{opacity:0}
+.tile[data-said=in] .f .ago,.tile[data-said=in] .f .act .spark{animation:say-out .28s ${EASE} both}
+.tile[data-said=out] .f .ago,.tile[data-said=out] .f .act .spark{animation:say-in .28s ${EASE} both}
+@keyframes shim{from{background-position:100% 0}to{background-position:0 0}}
+@keyframes say-in{from{opacity:0}}
+@keyframes say-out{to{opacity:0}}
 .line .why.accent{color:var(--d-accent);font-weight:600}
 .line .why.warn{color:var(--d-warn);font-weight:600}
 .line .dismiss{margin-left:auto}
@@ -3200,6 +3239,7 @@ select.team-role{--sh:28px;flex:none;height:28px;border:1px solid var(--d-hair);
   .tile{padding:12px 12px 12px 13px}
   .tile .t{font-size:16px;font-weight:600}
   .tile .f{font-size:14px;--fa:28px}
+  .tile{--fa:28px;--say-left:13px}
   .empty{margin:16px}
   .tabs{display:flex}
   .fab{display:grid}

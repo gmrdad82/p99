@@ -374,10 +374,137 @@ Item {
         function test_kind_claude_starts_and_stops_work() {
             let key = ""
             const r = inPlace(c => { key = c.key; Fx.HANDLING[c.key] = { state: "working", on: null, at: Backend.impl.stamp() } }, x => x.handling === "working")
+            fixed(r.fr, r.s.shown.map(x => x.key))
             const fr = film([r.s.list], () => edit(key, c => delete Fx.HANDLING[c.key]))
             compare(row(0, key).handling, "")
             smooth(fr)
-            fixed(fr, [r.s.shown[0].key])
+            fixed(fr, r.s.shown.map(x => x.key))
+            tall(fr, r.s.shown.map(x => x.key))
+        }
+
+        function child(item, name) {
+            if (!item)
+                return null
+            if (item.objectName === name)
+                return item
+            for (const c of item.children) {
+                const found = child(c, name)
+                if (found)
+                    return found
+            }
+            return null
+        }
+
+        function tall(fr, keys) {
+            for (const k of keys) {
+                const hs = fr.filter(f => f[k]).map(f => f[k].h)
+                for (const h of hs)
+                    verify(Math.abs(h - hs[0]) < 0.01, k + " kept its height: " + hs[0] + " then " + h)
+            }
+        }
+
+        function work(key, state) {
+            edit(key, c => {
+                if (state)
+                    Fx.HANDLING[c.key] = { state: state, on: state === "waiting" ? "noor" : null, at: Backend.impl.stamp() }
+                else
+                    delete Fx.HANDLING[c.key]
+            })
+            tryVerify(() => row(0, key).handling === (state || ""), 2000)
+            wait(30)
+        }
+
+        function footed(variant, w, h, argv) {
+            make(argv, w, h)
+            if (variant !== "wide")
+                compare(Nav.cls, variant)
+            const list = listOf(variant, 0)
+            const shown = onScreen(list)
+            const at = shown.findIndex((x, i) => i + 1 < shown.length && !row(0, x.key).handling)
+            verify(at >= 0, "a card with no status")
+            const key = shown[at].key
+            const tile = Nav.pick("tile:" + key)
+            const next = Nav.pick("tile:" + shown[at + 1].key)
+            const status = child(tile, "card-status")
+            verify(status, "the tile has a status footer")
+            const height = tile.height
+            const below = next.mapToItem(top, 0, 0).y
+            verify(!status.visible, "no footer without a status")
+            for (const state of ["working", "waiting", ""]) {
+                work(key, state)
+                compare(tile.height, height, variant + " " + (state || "none") + ": the card keeps its height")
+                compare(next.mapToItem(top, 0, 0).y, below, variant + " " + (state || "none") + ": the card below stays")
+                compare(status.visible, state.length > 0)
+                if (!state.length)
+                    continue
+                verify(status.x >= 0 && status.y >= 0 && status.x + status.width <= tile.width + 0.01 && status.y + status.height <= tile.height + 0.01, "the footer lies inside the card")
+                verify(status.y + status.height >= tile.height - 2.01, "the footer sits on the card's bottom edge")
+                const text = child(status, "handling-text")
+                verify(text && text.text.length > 0)
+                verify(text.width >= text.implicitWidth - 0.5, "the status text is not cut: " + text.width + " of " + text.implicitWidth)
+                const p = text.mapToItem(tile, 0, 0)
+                verify(p.y >= status.y - 0.5 && p.y + text.height <= tile.height + 0.5, "the status text lies on the footer")
+                compare(text.text, state === "waiting" ? "waiting on @noor" : "working on it")
+            }
+        }
+
+        function test_status_footer_keeps_the_wide_card() { footed("wide", 2560, 1440, []) }
+        function test_status_footer_keeps_the_medium_card() { footed("medium", 1032, 1376, ["touch=1"]) }
+        function test_status_footer_keeps_the_narrow_card() { footed("narrow", 393, 852, ["touch=1"]) }
+
+        function test_status_footer_eases_and_nothing_moves_wide() { eased(["wide", 2560, 1440, []]) }
+        function test_status_footer_eases_and_nothing_moves_medium() { eased(["medium", 1032, 1376, ["touch=1"]]) }
+        function test_status_footer_eases_and_nothing_moves_narrow() { eased(["narrow", 393, 852, ["touch=1"]]) }
+
+        function eased(v) {
+            make(v[3], v[1], v[2])
+            const list = listOf(v[0], 0)
+            const shown = onScreen(list)
+            const key = shown.find(x => !row(0, x.key).handling).key
+            wait(400)
+            const status = child(Nav.pick("tile:" + key), "card-status")
+            const fades = []
+            const fr = film([list], () => {
+                edit(key, c => Fx.HANDLING[c.key] = { state: "working", on: null, at: Backend.impl.stamp() })
+                for (let n = 0; n < 10; ++n) {
+                    wait(16)
+                    fades.push(status.shown)
+                }
+            })
+            compare(status.shown, 1)
+            verify(fades.some(x => x > 0.01 && x < 0.99), v[0] + ": the footer eases in: " + fades.join(" "))
+            fixed(fr, shown.map(x => x.key))
+            tall(fr, shown.map(x => x.key))
+            const back = film([list], () => edit(key, c => delete Fx.HANDLING[c.key]))
+            compare(status.shown, 0)
+            compare(status.visible, false)
+            fixed(back, shown.map(x => x.key))
+            tall(back, shown.map(x => x.key))
+        }
+
+        function test_status_shimmer_sweeps_out_of_step() {
+            make([], 2560, 1440)
+            const list = listOf("wide", 0)
+            const shown = onScreen(list)
+            work(shown[0].key, "working")
+            edit(shown[1].key, c => Fx.HANDLING[c.key] = { state: "working", on: null, at: Backend.impl.stamp() })
+            tryVerify(() => row(0, shown[1].key).handling === "working", 2000)
+            const a = child(Nav.pick("tile:" + shown[0].key), "handling-text")
+            const b = child(Nav.pick("tile:" + shown[1].key), "handling-text")
+            verify(a.text === b.text)
+            verify(Math.abs(a.at - b.at) > 0.05, "two cards are not in step: " + a.at + " and " + b.at)
+            verify(a.band >= a.implicitWidth / 3 - 0.5, "the band is a third of the text wide")
+            verify(a.period !== b.period, "each card has its own pace")
+            Theme.still = false
+            const first = a.at
+            tryVerify(() => Math.abs(a.at - first) > 0.05, 2000, "the band sweeps")
+            const seen = []
+            for (let n = 0; n < 6; ++n) {
+                seen.push(a.centre)
+                wait(20)
+            }
+            for (let n = 1; n < seen.length; ++n)
+                verify(Math.abs(seen[n] - seen[n - 1]) < a.band, "the band glides: " + seen.join(" "))
         }
 
         function test_kind_move_between_lanes() {
@@ -503,7 +630,8 @@ Item {
             compare(row(0, key).handling, "waiting")
             delete Fx.HANDLING[key]
             smooth(fr)
-            fixed(fr, [shown[0].key])
+            fixed(fr, shown.map(x => x.key))
+            tall(fr, shown.map(x => x.key))
         }
 
         function test_reused_tiles_take_their_height_at_once() {

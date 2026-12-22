@@ -249,6 +249,7 @@ Rectangle {
                     readonly property var h: detail.card ? Backend.handlingOf(detail.card.space, detail.card.key) : null
                     mode: h ? h.mode : ""
                     waitingOn: h ? h.on : ""
+                    seed: detail.card ? detail.card.key : ""
                     textSize: Theme.small + 1
                     height: 22
                 }

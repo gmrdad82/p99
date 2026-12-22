@@ -80,7 +80,7 @@ async function open(width, height, phone = false, o = {}) {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.routeWebSocket(/\/_p99\/api\/stream/, (ws) => ws.onMessage((m) => { if (m === "ping") ws.send("pong"); }));
+  await page.routeWebSocket(/\/_p99\/api\/stream/, (ws) => { (o.lines ||= []).push(ws); ws.onMessage((m) => { if (m === "ping") ws.send("pong"); }); });
   await page.route("**/*", (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -543,7 +543,7 @@ function askedBoard(mine) {
   return { board: { lanes: LANES }, cards, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1", mentioned: mine ? ["TSK-6", "TSK-2"] : ["TSK-2"], asks: mine ? { "TSK-6": PROPOSAL } : {} };
 }
 const waitingRows = (page) => inBoard(page, (r) => [...r.querySelectorAll('[data-view="waiting"] .p99-card')].map((x) => ({ key: x.dataset.key, ask: (x.querySelector(".asktext") || {}).textContent || null, by: (x.querySelector(".askby b") || {}).textContent || null, mark: !!x.querySelector(".askby .spark"), buttons: [...x.querySelectorAll("button")].map((b) => b.textContent.trim()) })));
-const chips = (page) => inBoard(page, (r) => Object.fromEntries([...r.querySelectorAll(".tile .hchip")].map((x) => [x.closest(".tile").dataset.key, x.textContent])));
+const chips = (page) => inBoard(page, (r) => Object.fromEntries([...r.querySelectorAll(".tile .say .shim")].map((x) => [x.closest(".tile").dataset.key, x.textContent])));
 
 for (const [w, hgt, phone, tab] of [[1440, 900, false, '.rail [data-go="waiting"]'], [393, 852, true, '.tabs [data-go="waiting"]']]) {
   test(`an ask for the person sits at the top of Waiting on you with the agent-marked proposal, and no buttons to answer it, at ${w}x${hgt}`, async () => {
@@ -562,15 +562,15 @@ for (const [w, hgt, phone, tab] of [[1440, 900, false, '.rail [data-go="waiting"
   });
 }
 
-test("a colleague never sees the proposal, but every tile shows the handling chip beside the agent-marked name", async () => {
+test("a colleague never sees the proposal, but every tile shows its status in the footer", async () => {
   const { ctx, page, errors } = await open(1440, 900, false, { board: askedBoard(false) });
   try {
-    await page.waitForFunction(() => document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll(".tile .hchip").length >= 2);
+    await page.waitForFunction(() => document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll(".tile .say .shim").length >= 2);
     const got = await chips(page);
     assert.equal(got["TSK-6"], "waiting on @ada.lovelace");
     assert.equal(got["TSK-7"], "working on it");
-    const beside = await inBoard(page, (r) => { const a = r.querySelector('.tile[data-key="TSK-6"] .act'); return [...a.children].map((x) => x.className.split(" ")[0] || x.tagName); });
-    assert.equal(beside[1], "hchip", `the chip follows the name: ${beside.join(",")}`);
+    const tones = await inBoard(page, (r) => [...r.querySelectorAll(".tile .say")].map((x) => x.dataset.handling).sort());
+    assert.deepEqual(tones, ["waiting", "working"]);
     await inBoard(page, (r) => r.querySelector('.rail [data-go="waiting"]').click());
     await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector('[data-view="waiting"]'));
     const rows = await waitingRows(page);
@@ -747,6 +747,86 @@ test("the kind filter and a card's actions open as the one drop-down under their
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
     assert.equal(await inBoard(page, (r) => !!r.querySelector(".over")), false);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+function statusBoard(state) {
+  const at = new Date(Date.now() - 60000).toISOString();
+  const cards = CARDS.map((c) => c.key === "TSK-1" && state ? { ...c, handling: { state, on: state === "waiting" ? ADA.username : null, at } } : c);
+  return { board: { lanes: LANES }, cards, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
+}
+
+const footing = (page) => inBoard(page, (r) => {
+  const a = r.querySelector('.tile[data-key="TSK-1"]'), b = r.querySelector('.tile[data-key="TSK-6"]');
+  const A = a.getBoundingClientRect(), B = b.getBoundingClientRect();
+  const say = a.querySelector(".say"), shim = say && say.querySelector(".shim");
+  const S = say && say.getBoundingClientRect(), T = shim && shim.getBoundingClientRect();
+  const cs = getComputedStyle(a);
+  return {
+    h: A.height, next: B.top, said: say ? say.dataset.said : null, text: shim ? shim.textContent : null,
+    inside: !S || (S.left >= A.left - 0.01 && S.right <= A.right + 0.01 && S.top >= A.top && Math.abs(S.bottom - (A.bottom - parseFloat(cs.borderBottomWidth))) < 0.6),
+    whole: !shim || (shim.scrollWidth <= shim.clientWidth + 0.5 && T.top >= S.top && T.bottom <= S.bottom + 0.5),
+    sweeps: !shim || getComputedStyle(shim).animationName === "shim",
+  };
+});
+
+async function turn(page, o, state) {
+  o.board = statusBoard(state);
+  await inBoard(page, () => {
+    const r = document.querySelector("p99-root.app-board").shadowRoot;
+    const F = (window.__frames = []);
+    const t0 = performance.now();
+    const step = () => {
+      const a = r.querySelector('.tile[data-key="TSK-1"]'), b = r.querySelector('.tile[data-key="TSK-6"]');
+      if (a && b) F.push({ h: a.getBoundingClientRect().height, next: b.getBoundingClientRect().top, op: a.querySelector(".say") ? Number(getComputedStyle(a.querySelector(".say")).opacity) : -1 });
+      if (performance.now() - t0 < 1500) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+  o.lines.at(-1).send(JSON.stringify({ host: "shop.example.com", type: "handling", key: "TSK-1", at: AT, by: { name: ADA.name, username: ADA.username, agent: true } }));
+  await page.waitForTimeout(1600);
+  return page.evaluate(() => window.__frames);
+}
+
+for (const [w, hgt, phone, name] of [[1440, 900, false, "wide"], [1032, 1376, true, "tablet"], [393, 852, true, "phone"]]) {
+  test(`${name}: Claude's status is a shimmering footer over the card's bottom row, so the card and the cards below never move`, async () => {
+    const o = { board: statusBoard(null) };
+    const { ctx, page, errors } = await open(w, hgt, phone, o);
+    try {
+      await page.waitForFunction(() => document.querySelector("p99-root.app-board").shadowRoot.querySelector(".p99-live")?.dataset.state === "live", null, { timeout: 30000 });
+      const bare = await footing(page);
+      assert.equal(bare.said, null, "no footer without a status");
+      for (const [state, text] of [["working", "working on it"], ["waiting", "waiting on @ada.lovelace"], [null, null]]) {
+        const frames = await turn(page, o, state);
+        const got = await footing(page);
+        assert.ok(frames.length > 20, `frames filmed: ${frames.length}`);
+        assert.ok(frames.every((f) => Math.abs(f.h - bare.h) < 0.01), `${state}: the card kept its height ${bare.h}: ${[...new Set(frames.map((f) => f.h))]}`);
+        assert.ok(frames.every((f) => Math.abs(f.next - bare.next) < 0.01), `${state}: the card below stayed at ${bare.next}: ${[...new Set(frames.map((f) => f.next))]}`);
+        if (state === "working") assert.ok(frames.some((f) => f.op > 0.02 && f.op < 0.98), `the footer eases in: ${[...new Set(frames.map((f) => f.op.toFixed(2)))]}`);
+        if (state === null) assert.ok(frames.some((f) => f.op > 0.02 && f.op < 0.98), `the footer eases out: ${[...new Set(frames.map((f) => f.op.toFixed(2)))]}`);
+        assert.equal(got.text, text === null ? (got.said === "out" ? "waiting on @ada.lovelace" : null) : text);
+        assert.ok(got.inside, "the footer lies inside the card, on its bottom edge");
+        assert.ok(got.whole, "the status text is whole on the footer");
+        assert.ok(got.sweeps, "the status text shimmers");
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  });
+}
+
+test("two cards' shimmers are out of step, each with its own pace", async () => {
+  const { ctx, page, errors } = await open(1440, 900, false, { board: askedBoard(false) });
+  try {
+    await page.waitForFunction(() => document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll(".tile .say .shim").length >= 2);
+    const got = await inBoard(page, (r) => [...r.querySelectorAll(".tile .say .shim")].map((x) => { const tm = x.getAnimations()[0].effect.getComputedTiming(); return { pace: getComputedStyle(x).animationDuration, at: ((tm.localTime - tm.delay) % tm.duration) / tm.duration }; }));
+    assert.equal(got.length, 2);
+    assert.notEqual(got[0].pace, got[1].pace, "each card has its own pace");
+    assert.ok(Math.abs(got[0].at - got[1].at) > 0.05, `the bands are apart: ${got[0].at} and ${got[1].at}`);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
