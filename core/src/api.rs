@@ -2538,6 +2538,7 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
         }
         News::Notice(notice) => vec![Event::Notice(notice)],
         News::Update(update) => match &update {
+            #[cfg(not(any(target_os = "ios", target_os = "android")))]
             Update::Available { version } | Update::Staged { version }
                 if !crate::update::is_newer(version, crate::VERSION) =>
             {
