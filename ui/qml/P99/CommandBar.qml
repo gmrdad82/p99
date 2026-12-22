@@ -64,9 +64,9 @@ Rectangle {
         anchors.rightMargin: Theme.gapLarge
         anchors.verticalCenter: parent.verticalCenter
         look: "primary"
-        text: Backend.commandBusy ? "Installing…" : Backend.commandAction === "update" ? "Update" : "Install"
-        enabled: !Backend.commandBusy
-        onClicked: Backend.installCommand()
+        text: Backend.commandAction === "update" ? "Update" : "Install"
+        busy: Backend.commandBusy
+        onClicked: track(Backend.installCommand())
         Tag { name: "command:install" }
     }
 }

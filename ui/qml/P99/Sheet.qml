@@ -254,23 +254,19 @@ Item {
         Column {
             id: made
             property string said: ""
-            property bool busy: false
-            readonly property bool ready: name.text.trim().length > 0 && !busy
+            readonly property bool ready: name.text.trim().length > 0
             width: parent ? parent.width : 0
             spacing: Theme.gapMedium
             function add() {
-                if (!made.ready)
+                if (!made.ready || addButton.waiting)
                     return
-                made.busy = true
                 made.said = ""
-                Backend.addProject(name.text.trim(), n => {
-                    made.busy = false
+                addButton.track(Backend.addProject(name.text.trim(), n => {
                     sheet.close()
                     Nav.showProject(n)
                 }, why => {
-                    made.busy = false
                     made.said = why
-                })
+                }))
             }
             Field {
                 id: name
@@ -294,7 +290,7 @@ Item {
             Row {
                 x: Theme.gapLarge
                 spacing: Theme.gap
-                Btn { look: "primary"; text: "Add project"; enabled: made.ready; opacity: enabled ? 1 : 0.5; onClicked: made.add(); Tag { name: "project:add" } }
+                Btn { id: addButton; look: "primary"; text: "Add project"; enabled: made.ready; opacity: enabled ? 1 : 0.5; onClicked: made.add(); Tag { name: "project:add" } }
                 Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close(); Tag { name: "project:cancel" } }
             }
         }
@@ -499,7 +495,7 @@ Item {
             Row {
                 x: Theme.gapLarge
                 spacing: Theme.gap
-                Btn { look: "primary"; text: "Mark as duplicate"; enabled: /^[A-Za-z]{1,10}-\d{1,15}$/.test(other.text.trim()) && other.text.trim().toUpperCase() !== sheet.key; opacity: enabled ? 1 : 0.5; onClicked: { Backend.merge(sheet.key, other.text.trim().toUpperCase()); sheet.close() } Tag { name: "duplicate:save" } }
+                Btn { look: "primary"; text: "Mark as duplicate"; enabled: /^[A-Za-z]{1,10}-\d{1,15}$/.test(other.text.trim()) && other.text.trim().toUpperCase() !== sheet.key; opacity: enabled ? 1 : 0.5; onClicked: track(Backend.merge(sheet.key, other.text.trim().toUpperCase(), () => sheet.close())); Tag { name: "duplicate:save" } }
                 Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }
@@ -546,7 +542,7 @@ Item {
             Row {
                 x: Theme.gapLarge
                 spacing: Theme.gap
-                Btn { look: "primary"; fore: Theme.accentInk; text: "Delete " + sheet.key; enabled: typed.text.trim().toUpperCase() === sheet.key.toUpperCase(); opacity: enabled ? 1 : 0.5; onClicked: { Backend.deleteCard(sheet.key); sheet.close() } Tag { name: "delete:save" } }
+                Btn { look: "primary"; fore: Theme.accentInk; text: "Delete " + sheet.key; enabled: typed.text.trim().toUpperCase() === sheet.key.toUpperCase(); opacity: enabled ? 1 : 0.5; onClicked: track(Backend.deleteCard(sheet.key, () => sheet.close())); Tag { name: "delete:save" } }
                 Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }

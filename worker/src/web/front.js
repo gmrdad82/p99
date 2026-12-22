@@ -1,5 +1,5 @@
 import look, { APP_DOWNLOAD, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
-import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, gear, h, liveTell, overOf, pages, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, gear, h, liveTell, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { ask, forgetAll, idOf, many, shelved, shelveSpaces, splitId } from "/id/web/many.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 tips(document);
@@ -23,9 +23,7 @@ const WORDS = {
   offline: "You're offline; try again when you're back.",
   limited: "Too many tries. Wait a few minutes, then try again.",
   sign_in: "Sign in",
-  signing: "Signing in…",
   mail_me: "Mail me a code",
-  mailing: "Mailing…",
   email: "E-mail",
   code: "Code",
   signin_note: "Enter your e-mail and P99 mails you a 6‑digit code.",
@@ -50,7 +48,6 @@ const WORDS = {
   join_totp: "Authenticator code",
   join_totp_note: "This code has an authenticator: enter the 6‑digit code your authenticator app shows for P99.",
   join_send: "Open {name}",
-  joining: "Opening…",
   code_refused: "That code doesn't open {name}: it's wrong, old or revoked. Ask whoever invited you for a new link.",
   totp_refused: "That authenticator code didn't work. Enter the one your app shows now.",
   signin_link: "Already set up on your computer? Enter your e-mail and P99 mails you a 6‑digit code.",
@@ -379,9 +376,7 @@ function profileBox() {
     paintFace(face, p);
     sync();
   };
-  const take = (f) => {
-    ctl.button.disabled = true;
-    square(f).catch(() => { throw Object.assign(new Error(say("picture_bad")), { mine: true }); }).then((b) => {
+  const take = (f) => pressing(ctl.button, () => square(f).catch(() => { throw Object.assign(new Error(say("picture_bad")), { mine: true }); }).then((b) => {
       if (b.size > PICTURE_BYTES) throw Object.assign(new Error(say("picture_big")), { mine: true });
       return ask("/id/api/avatar", "PUT", b, S.door && S.door.token, { "Content-Type": b.type });
     }).then((d) => {
@@ -389,12 +384,11 @@ function profileBox() {
       tell(say("picture_saved"));
     }, (e) => {
       tell(e && e.mine ? e.message : problem(e), true);
-    }).then(() => { ctl.button.disabled = false; });
-  };
-  const drop = () => door("DELETE", "/id/api/avatar").then((d) => {
+    }));
+  const drop = () => pressing(ctl.button, () => door("DELETE", "/id/api/avatar").then((d) => {
     if (d && d.profile) paint(d.profile);
     tell(say("picture_removed"));
-  }, (e) => tell(problem(e), true));
+  }, (e) => tell(problem(e), true)));
   const ctl = faceMenu({ face, cls: "front-face-ctl", has: () => !!(me && me.avatar), take, remove: drop, words: { edit: say("edit_picture"), choose: say("choose_picture"), remove: say("remove_picture"), note: say("picture_help") } });
   ctl.button.disabled = true;
   const send = () => {
@@ -402,8 +396,7 @@ function profileBox() {
     if (!Object.keys(c).length) return;
     if (c.name !== undefined && (!c.name || [...c.name].length > 80)) return tell(say("bad_display"), true);
     if (c.username !== undefined && !USERNAME.test(c.username)) return tell(say("bad_name"), true);
-    save.disabled = true;
-    door("PATCH", "/id/api/profile", c).then((d) => {
+    pressing(save, () => door("PATCH", "/id/api/profile", c).then((d) => {
       if (d && d.profile) {
         full.value = d.profile.name || "";
         user.value = d.profile.username || "";
@@ -413,7 +406,7 @@ function profileBox() {
       tell(say(c.name === undefined ? "username_saved" : c.username === undefined ? "name_saved" : "profile_saved"));
     }, (e) => {
       tell(e && e.status === 409 ? say("taken") : e && e.status === 400 ? (c.username !== undefined ? say("bad_name") : say("bad_display")) : problem(e), true);
-    }).then(() => { save.disabled = false; sync(); });
+    }))?.then(sync);
   };
   for (const f of [full, user]) {
     f.addEventListener("input", () => { sync(); if (said.hasAttribute("data-bad")) tell(""); });
@@ -479,14 +472,10 @@ function signIn(email) {
       return field.focus();
     }
     error.hidden = true;
-    send.disabled = true;
-    send.textContent = say("mailing");
-    door("POST", "/id/api/code", { email: to }).then(() => codeStep(to), (err) => {
+    pressing(send, () => door("POST", "/id/api/code", { email: to }).then(() => codeStep(to), (err) => {
       error.textContent = problem(err);
       error.hidden = false;
-      send.disabled = false;
-      send.textContent = say("mail_me");
-    });
+    }));
   };
   mount("signin", form, email ? null : field);
   if (email) field.focus({ preventScroll: true });
@@ -503,9 +492,10 @@ function codeStep(email) {
     error,
     send,
     h("button", { type: "button", class: "front-link", text: say("other_email"), onclick: () => signIn(email) }));
-  const boxes = digits(field, () => { if (!send.disabled) form.requestSubmit(); });
+  const boxes = digits(field, () => { if (!pressed(send)) form.requestSubmit(); });
   form.onsubmit = (e) => {
     e.preventDefault();
+    if (pressed(send)) return;
     const code = field.value.replace(/\s/g, "");
     if (!/^\d{6}$/.test(code)) {
       error.textContent = say("needs_code");
@@ -513,25 +503,21 @@ function codeStep(email) {
       return field.focus();
     }
     error.hidden = true;
-    send.disabled = true;
-    send.textContent = say("signing");
-    ask("/id/api/check", "POST", { email, code }, null).then((d) => {
+    pressing(send, () => ask("/id/api/check", "POST", { email, code }, null).then((d) => {
       boxes.clear();
       S.door = { token: d.token, email: d.email || email };
       write(DOOR_KEY, JSON.stringify(S.door));
       M.set(d.spaces);
       loadPrefs();
-      door("GET", "/id/api/profile").then((r) => (r && r.profile && r.profile.chosen === false ? nameStep(r.profile) : route()), () => route());
+      return door("GET", "/id/api/profile").then((r) => (r && r.profile && r.profile.chosen === false ? nameStep(r.profile) : route()), () => route());
     }, (err) => {
       if (isDesktopFirst(err)) return firstOnDesktop(email);
       error.textContent = err && err.status === 401 ? say("code_wrong") : problem(err);
       error.hidden = false;
-      send.disabled = false;
-      send.textContent = say("sign_in");
       field.value = "";
       field.setAttribute("aria-invalid", "true");
       field.focus();
-    });
+    }));
   };
   mount("signin", form, field);
 }
@@ -557,21 +543,20 @@ function nameStep(p) {
     error,
     save,
     keep);
-  const send = (name) => {
-    save.disabled = keep.disabled = true;
-    door("PATCH", "/id/api/profile", { username: name }).then((d) => {
+  const send = (name, by) => {
+    if (pressed(save) || pressed(keep)) return;
+    pressing(by, () => door("PATCH", "/id/api/profile", { username: name }).then((d) => {
       S.me = (d && d.profile) || S.me;
       spread({ username: name });
       route();
     }, (e) => {
-      save.disabled = keep.disabled = false;
       error.textContent = e && e.status === 409 ? say("taken") : e && e.status === 400 ? say("bad_name") : problem(e);
       error.hidden = false;
       field.setAttribute("aria-invalid", "true");
       field.focus();
-    });
+    }));
   };
-  keep.onclick = () => send(p.username);
+  keep.onclick = () => send(p.username, keep);
   form.onsubmit = (e) => {
     e.preventDefault();
     const name = field.value.trim().replace(/^@/, "").toLowerCase();
@@ -580,7 +565,7 @@ function nameStep(p) {
       error.hidden = false;
       return field.focus();
     }
-    send(name);
+    send(name, save);
   };
   mount("signin", form, field);
 }
@@ -634,25 +619,21 @@ function joinScreen(s, given) {
     second,
     error,
     h("div", { class: "app-actions" }, h("a", { class: "front-link", href: "#spaces", text: say("back") }), send));
-  const boxes = digits(totp, () => { if (!send.disabled && code.value.trim()) form.requestSubmit(); });
+  const boxes = digits(totp, () => { if (!pressed(send) && code.value.trim()) form.requestSubmit(); });
   form.onsubmit = (e) => {
     e.preventDefault();
+    if (pressed(send)) return;
     if (!code.value.trim()) return code.focus();
     error.hidden = true;
-    send.disabled = true;
-    send.textContent = say("joining");
     const typed = code.value;
     hidden.hide();
-    M.join(s, typed, second.hidden ? "" : totp.value).then(() => { hidden.forget(); boxes.clear(); return M.me(s).catch(() => null); }).then(() => route(), (err) => {
-      send.disabled = false;
+    pressing(send, () => M.join(s, typed, second.hidden ? "" : totp.value).then(() => { hidden.forget(); boxes.clear(); return M.me(s).catch(() => null); }).then(() => route(), (err) => {
       if (isDesktopFirst(err)) {
-        send.textContent = say("join_send", { name: s.name });
         if (!form.querySelector(".app-desktop-first")) error.before(desktopFirst());
         error.hidden = true;
         hidden.forget();
         return;
       }
-      send.textContent = say("join_send", { name: s.name });
       if (err && err.status === 401 && /authenticator/i.test(err.message || "") && second.hidden) {
         second.hidden = false;
         note.hidden = false;
@@ -666,7 +647,7 @@ function joinScreen(s, given) {
       else if (refused) totp.setAttribute("aria-invalid", "true");
       else boxes.clear();
       (second.hidden ? code : totp).focus();
-    });
+    }));
   };
   mount("join", h("div", { class: "app-screen app-narrow" }, form), code);
   if (given) form.requestSubmit();
@@ -1075,7 +1056,7 @@ function showKey(handle, key) {
 
 function signOut() {
   const token = S.door && S.door.token;
-  Promise.all([M.signOut(), token ? ask("/id/api/signout", "POST", null, token).catch(() => null) : null]).then(() => {
+  return Promise.all([M.signOut(), token ? ask("/id/api/signout", "POST", null, token).catch(() => null) : null]).then(() => {
     forgetAll();
     S.door = null;
     S.me = null;

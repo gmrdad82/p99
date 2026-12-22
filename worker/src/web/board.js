@@ -1,6 +1,6 @@
 import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
 import { chipLetters, initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
-import { CHAIN_SVG, FAN_CSS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, shortNum, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, FAN_CSS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, pressing, shortNum, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { CLAUDE_SVG } from "/_p99/claude.js?v=__P99_VERSION__";
 
@@ -1294,7 +1294,7 @@ function column(l, i, list) {
   if (closes(l)) {
     extra.push(h("div", { class: "spans" }, dropdown(h("select", { "aria-label": l.label, onchange: (e) => { B.span = e.target.value; paint(); } }, SPANS.map((k) => h("option", { value: k, text: t("span_" + k + (narrow() ? "_short" : "")), selected: B.span === k }))))));
     if (doneCount(list) > list.length) {
-      cards.append(h("button", { type: "button", class: "btn ghost more", text: t("show_more"), onclick: () => { B.need += DONE_PAGE; load(); } }));
+      cards.append(h("button", { type: "button", class: "btn ghost more", text: t("show_more"), onclick: (e) => { B.need += DONE_PAGE; pressing(e.currentTarget, () => load()); } }));
     }
   }
   return h("section", { class: "lane p99-col" + (narrow() && B.lane === l.word ? " cur" : ""), "data-word": l.word, "data-label": l.label, "data-closes": closes(l) ? "" : null, "aria-label": l.label }, head, extra, cards);
@@ -1375,7 +1375,7 @@ function rowLine(c, o = {}) {
     h("div", { class: "h" }, c.space && mixedAll() ? spaceBadge(c.space, c.spaceName, 18) : null, kindDot(c), h("span", { class: "faint strong", text: c.key }), projectChip(c, !narrow()), l ? h("span", { class: "faint el", text: "· " + l.label }) : null, h("span", { class: "ago", text: ago(c.changed_at) })),
     h("div", { class: "t p99-card-title", text: c.title }),
     o.ask != null ? h("div", { class: "askline", "data-ask": "" }, h("div", { class: "askby" }, who({ ...(c.changed_by && c.changed_by.agent ? c.changed_by : B.ctx.me || {}), space: c.space }, 20, { agent: true })), h("p", { class: "asktext", text: o.ask })) : null,
-    o.ask != null ? null : h("div", { class: "w" }, who(c.assignee ? { ...person(c.assignee), space: c.space } : null, 28, { quiet: !c.assignee }), o.why ? h("span", { class: "why " + (o.tone || ""), text: o.why }) : null, o.dismiss ? h("button", { type: "button", class: "btn ghost small dismiss", "aria-label": t("dismiss_label", { key: c.key }), text: t("dismiss"), onclick: (ev) => { ev.stopPropagation(); dismiss(c, e); } }) : null));
+    o.ask != null ? null : h("div", { class: "w" }, who(c.assignee ? { ...person(c.assignee), space: c.space } : null, 28, { quiet: !c.assignee }), o.why ? h("span", { class: "why " + (o.tone || ""), text: o.why }) : null, o.dismiss ? h("button", { type: "button", class: "btn ghost small dismiss", "aria-label": t("dismiss_label", { key: c.key }), text: t("dismiss"), onclick: (ev) => { ev.stopPropagation(); pressing(ev.currentTarget, () => dismiss(c, e)); } }) : null));
   e.p99Row = c;
   return e;
 }
@@ -1489,7 +1489,7 @@ function mePage() {
       h("button", { type: "button", class: "btn", text: t("keys"), onclick: keysSheet }),
       app ? h("a", { class: "btn", href: app.open, text: t("open_app") }) : null,
       app && APP_DOWNLOAD ? h("a", { class: "btn", href: app.get, target: "_blank", rel: "noopener", text: t("get_app") }) : null,
-      typeof B.ctx.signOut === "function" ? h("button", { type: "button", class: "btn", text: t("sign_out"), onclick: () => B.ctx.signOut() }) : null),
+      typeof B.ctx.signOut === "function" ? h("button", { type: "button", class: "btn", text: t("sign_out"), onclick: (e) => pressing(e.currentTarget, () => B.ctx.signOut()) }) : null),
     B.ctx.version ? h("p", { class: "faint small ver", text: t("version") + " " + B.ctx.version }) : null));
 }
 
@@ -1915,17 +1915,15 @@ function newProject(anchor) {
     e.preventDefault();
     const name = input.value.trim();
     if (!name) { input.setAttribute("aria-invalid", "true"); input.focus(); return; }
-    send.disabled = true;
     said.hidden = true;
-    Promise.resolve(B.ctx.addProject(name)).then((made) => {
+    pressing(send, () => Promise.resolve(B.ctx.addProject(name)).then((made) => {
       shutOver();
       note(t("project_added", { name: made || name }));
     }, (err) => {
-      send.disabled = false;
       said.textContent = (err && err.message) || t("load_failed");
       said.hidden = false;
       input.focus();
-    });
+    }));
   });
   overlay(t("new_project"), form, input, { anchor: anchor && anchor.isConnected ? anchor : null });
 }
@@ -2104,7 +2102,7 @@ function failed(err, back) {
 
 function dismiss(c, e) {
   const id = idOf(c);
-  B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/dismiss", "{}").then(() => {
+  return B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/dismiss", "{}").then(() => {
     const done = () => { c.mention = false; c.seen = true; paint(); };
     if (e && e.animate) e.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(40px)" }], { duration: 200, easing: EASE, fill: "forwards" }).finished.then(done, done);
     else done();
@@ -2373,7 +2371,7 @@ export function people(handle) {
     : call("GET", "/people").then((d) => { st.people = (d && d.people) || []; })
   ).then(draw, (e) => put(body, h("p", { class: "team-note small faint", text: t("team_failed", { why: why(e) }) })));
   const done = (said, bad) => { note(said, bad); st.sure = null; return load(); };
-  const act = (c, method, path, data, said) => call(method, path, data).then((d) => done(said(d || {}), false), (e) => { note(t("team_failed", { why: why(e) }), true); draw(); });
+  const act = (c, method, path, data, said, by) => pressing(by, () => call(method, path, data).then((d) => done(said(d || {}), false), (e) => { note(t("team_failed", { why: why(e) }), true); draw(); }));
   const ask = (c, verb) => { st.sure = { id: c.id, verb }; draw(); };
   const face = (c) => disc({ username: c.username || null, name: c.name || "", avatar: c.avatar === undefined ? undefined : c.avatar }, 32);
   const row = (c) => {
@@ -2383,14 +2381,14 @@ export function people(handle) {
     if (!c.self) {
       dropdown(role);
       role.value = c.role;
-      role.addEventListener("change", () => act(c, "PATCH", "/codes/" + c.id, { role: role.value }, () => t("team_role_set", { who, role: t("role_" + role.value) })));
+      role.addEventListener("change", () => act(c, "PATCH", "/codes/" + c.id, { role: role.value }, () => t("team_role_set", { who, role: t("role_" + role.value) }), role.p99Drop ? role.p99Drop.querySelector("button") : null));
     }
     const verbs = c.self ? [] : c.pending ? [c.resend ? "resend" : null, "delete"].filter(Boolean) : ["relink", "revoke"];
-    const button = (v) => h("button", { type: "button", class: "btn small" + (v === "revoke" || v === "delete" ? " danger" : ""), "data-verb": v, onclick: () => (v === "resend" ? act(c, "POST", "/codes/" + c.id + "/resend", null, (d) => (d.mail === "sent" ? t("team_resent", { email: c.email }) : t("team_unsent", { why: d.mail || "?" }))) : ask(c, v)) }, t("team_" + v));
+    const button = (v) => h("button", { type: "button", class: "btn small" + (v === "revoke" || v === "delete" ? " danger" : ""), "data-verb": v, onclick: (e) => (v === "resend" ? act(c, "POST", "/codes/" + c.id + "/resend", null, (d) => (d.mail === "sent" ? t("team_resent", { email: c.email }) : t("team_unsent", { why: d.mail || "?" })), e.currentTarget) : ask(c, v)) }, t("team_" + v));
     const go = {
-      delete: () => act(c, "DELETE", "/codes/" + c.id, null, () => t("team_deleted", { who })),
-      revoke: () => act(c, "POST", "/codes/" + c.id + "/revoke", null, () => t("team_revoked", { who })),
-      relink: () => act(c, "POST", "/codes/" + c.id + "/relink", null, (d) => (d.mail === "sent" ? t("team_relinked", { email: c.email }) : t("team_unsent", { why: d.mail || "?" }))),
+      delete: (e) => act(c, "DELETE", "/codes/" + c.id, null, () => t("team_deleted", { who }), e.currentTarget),
+      revoke: (e) => act(c, "POST", "/codes/" + c.id + "/revoke", null, () => t("team_revoked", { who }), e.currentTarget),
+      relink: (e) => act(c, "POST", "/codes/" + c.id + "/relink", null, (d) => (d.mail === "sent" ? t("team_relinked", { email: c.email }) : t("team_unsent", { why: d.mail || "?" })), e.currentTarget),
     };
     const confirm = sure ? h("div", { class: "team-sure", role: "alert" }, h("span", { class: "grow small", text: t("team_sure_" + sure, { who }) }),
       h("button", { type: "button", class: "btn small danger", "data-sure": sure, onclick: go[sure] }, t("team_" + sure)),
@@ -2418,11 +2416,10 @@ export function people(handle) {
       const n = name.value.trim(), e = email.value.trim();
       const grant = f.all ? { space: true } : { projects: [...f.picked] };
       if (!n || !e || (!f.all && !f.picked.size)) { note(t("team_needs"), true); return; }
-      send.disabled = true;
-      call("POST", "/codes", { name: n, email: e, role: f.role, grant, client_uid: crypto.randomUUID() }).then((d) => {
+      pressing(send, () => call("POST", "/codes", { name: n, email: e, role: f.role, grant, client_uid: crypto.randomUUID() }).then((d) => {
         st.form = null;
         return done(d && d.mail === "sent" ? t("team_invited", { email: e }) : t("team_unsent", { why: (d && d.mail) || "?" }), !(d && d.mail === "sent"));
-      }, (err) => { send.disabled = false; note(t("team_failed", { why: why(err) }), true); });
+      }, (err) => { note(t("team_failed", { why: why(err) }), true); }));
     } }, t("team_send"));
     st.form = h("div", { class: "team-form" },
       h("div", { class: "team-two" }, name, email),

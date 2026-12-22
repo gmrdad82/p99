@@ -15,6 +15,8 @@ mod stub;
 #[cfg(unix)]
 pub static NAMING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+#[path = "busy_buttons.rs"]
+mod busy_buttons;
 #[path = "card_keys.rs"]
 mod card_keys;
 #[path = "cli_admin.rs"]
@@ -39,6 +41,8 @@ mod cli_vault;
 mod docs_promises;
 #[path = "docs_spaces.rs"]
 mod docs_spaces;
+#[path = "fastest_frames.rs"]
+mod fastest_frames;
 #[cfg(unix)]
 #[path = "linux_install.rs"]
 mod linux_install;

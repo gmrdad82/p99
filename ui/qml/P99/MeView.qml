@@ -6,21 +6,12 @@ Page {
     id: me
     maxWidth: 640
     readonly property bool narrow: Nav.cls === "narrow"
-    property bool saving: false
     readonly property bool dirty: Backend.profile !== null && (nameField.text.trim() !== (Backend.profile.name || "") || userField.text.trim() !== (Backend.profile.username || ""))
 
     function save() {
-        if (!dirty || saving)
+        if (!dirty || saveButton.waiting)
             return
-        saving = true
-        Backend.setProfile(nameField.text.trim() !== Backend.profile.name ? nameField.text.trim() : "", userField.text.trim() !== Backend.profile.username ? userField.text.trim() : "")
-    }
-
-    Connections {
-        target: Backend
-        function onProfileChanged() { me.saving = false }
-        function onFailed() { me.saving = false }
-        function onPaused() { me.saving = false }
+        saveButton.track(Backend.setProfile(nameField.text.trim() !== Backend.profile.name ? nameField.text.trim() : "", userField.text.trim() !== Backend.profile.username ? userField.text.trim() : ""))
     }
 
     Component.onCompleted: { Backend.loadProfile(); Backend.loadDue() }
@@ -29,7 +20,7 @@ Page {
         if (Backend.pictureChooser) {
             const url = Backend.pictureChooser()
             if (url)
-                Backend.setPicture(url)
+                pictureWork.track(Backend.setPicture(url))
             return
         }
         picture.active = true
@@ -41,7 +32,7 @@ Page {
         active: false
         sourceComponent: Component {
             FilePicker {
-                onAccepted: if (selectedFiles.length) Backend.setPicture(String(selectedFiles[0]))
+                onAccepted: if (selectedFiles.length) pictureWork.track(Backend.setPicture(String(selectedFiles[0])))
             }
         }
     }
@@ -113,8 +104,8 @@ Page {
                 height: card.face
                 x: card.stacked ? (card.width - width) / 2 : card.pad
                 y: card.stacked ? card.pad : card.pad + Math.max(0, (form.height - height) / 2)
-                enabled: Backend.profile !== null
-                activeFocusOnTab: enabled
+                enabled: Backend.profile !== null && !pictureWork.waiting
+                activeFocusOnTab: Backend.profile !== null
                 readonly property bool lit: enabled && (faceHover.hovered || activeFocus || pictureMenu.opened)
                 Accessible.role: Accessible.Button
                 Accessible.name: "Change picture"
@@ -127,7 +118,8 @@ Page {
                 }
                 Tag { name: "profile:avatar" }
 
-                Avatar { anchors.fill: parent; size: card.face; who: Backend.me.username; url: Backend.me.avatar; name: Backend.me.name }
+                Busy { id: pictureWork }
+                Avatar { objectName: "profile:face"; anchors.fill: parent; size: card.face; who: Backend.me.username; url: Backend.me.avatar; name: Backend.me.name; opacity: pictureWork.showing ? pictureWork.breath : 1 }
                 Rectangle {
                     anchors.fill: parent
                     radius: width / 2
@@ -208,7 +200,7 @@ Page {
                             tone: "bad"
                             tag: "profile:nopicture"
                             KeyNavigation.up: chooseRow
-                            onChosen: { pictureMenu.close(); Backend.clearPicture() }
+                            onChosen: { pictureMenu.close(); pictureWork.track(Backend.clearPicture()) }
                         }
                     }
                 }
@@ -291,9 +283,9 @@ Page {
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
                     look: "primary"
-                    text: me.saving ? "Saving…" : "Save"
-                    enabled: me.dirty && !me.saving
-                    opacity: !me.dirty ? 0 : me.saving ? 0.6 : 1
+                    text: "Save"
+                    enabled: me.dirty
+                    opacity: me.dirty || waiting ? 1 : 0
                     visible: opacity > 0
                     Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
                     onClicked: me.save()
@@ -468,7 +460,7 @@ Page {
                 spacing: Theme.gap
                 Btn { text: "Join a space"; look: "plain"; onClicked: Nav.view = "door"; Tag { name: "settings:join" } }
                 Btn { visible: Backend.desktop; text: "New space"; look: "plain"; onClicked: Backend.demo ? Backend.told(Backend.demoNoSpace) : Nav.go("newspace"); Tag { name: "settings:newspace" } }
-                Btn { text: "Sync now"; look: "ghost"; glyph: "refresh"; onClicked: Backend.refresh() }
+                Btn { text: "Sync now"; look: "ghost"; glyph: "refresh"; onClicked: track(Backend.refresh()); Tag { name: "settings:sync" } }
             }
         }
     }
@@ -487,7 +479,7 @@ Page {
                 options: [{ id: "smart", name: "Smart" }, { id: "manual", name: "Manual" }]
                 value: Backend.sorts.spaces
                 tag: "sort:spaces:"
-                onChose: v => Backend.setSorts({ sort_spaces: v })
+                onChose: v => track(Backend.setSorts({ sort_spaces: v }))
             }
         }
         Item {
@@ -502,7 +494,7 @@ Page {
                 options: [{ id: "smart", name: "Smart" }, { id: "manual", name: "Manual" }]
                 value: Backend.sorts.projects
                 tag: "sort:projects:"
-                onChose: v => Backend.setSorts({ sort_projects: v })
+                onChose: v => track(Backend.setSorts({ sort_projects: v }))
             }
         }
     }
@@ -536,7 +528,7 @@ Page {
                         spacing: 2
                         Btn { look: "ghost"; glyph: "up"; text: ""; visible: group.index < 2 && Backend.sorts.projects === "manual" && Backend.canWrite(); onClicked: Backend.moveProject(model.name, -1); Tag { name: "project:up:" + model.name } }
                         Btn { look: "ghost"; glyph: "down"; text: ""; visible: group.index < 2 && Backend.sorts.projects === "manual" && Backend.canWrite(); onClicked: Backend.moveProject(model.name, 1); Tag { name: "project:down:" + model.name } }
-                        Btn { look: "ghost"; text: group.index === 2 ? "Unarchive" : "Archive"; visible: Backend.myRole(Backend.space) === "owner"; onClicked: Backend.archiveProject(model.name, group.index !== 2); Tag { name: "project:archive:" + model.name } }
+                        Btn { look: "ghost"; text: group.index === 2 ? "Unarchive" : "Archive"; visible: Backend.myRole(Backend.space) === "owner"; onClicked: track(Backend.archiveProject(model.name, group.index !== 2)); Tag { name: "project:archive:" + model.name } }
                     }
                     Rectangle { anchors.bottom: parent.bottom; x: 44; width: parent.width - x; height: 1; color: Theme.hairline }
                 }
@@ -612,9 +604,9 @@ Page {
                 anchors.rightMargin: Theme.gapLarge
                 anchors.verticalCenter: parent.verticalCenter
                 look: "plain"
-                text: Backend.commandBusy ? (Backend.commandAction === "update" ? "Updating…" : "Installing…") : Backend.commandAction === "update" ? "Update" : "Install"
-                enabled: !Backend.commandBusy
-                onClicked: Backend.installCommand()
+                text: Backend.commandAction === "update" ? "Update" : "Install"
+                busy: Backend.commandBusy
+                onClicked: track(Backend.installCommand())
                 Tag { name: "settings:command-install" }
             }
         }
@@ -680,7 +672,7 @@ Page {
                 anchors.verticalCenter: parent.verticalCenter
                 look: "plain"
                 text: Backend.signedIn.length ? "Sign out" : "Sign in"
-                onClicked: Backend.signedIn.length ? Backend.signOut() : Nav.view = "door"
+                onClicked: Backend.signedIn.length ? track(Backend.signOut()) : Nav.view = "door"
                 Tag { name: "settings:sign" }
             }
         }
@@ -750,8 +742,8 @@ Page {
                 anchors.verticalCenter: parent.verticalCenter
                 look: Backend.installNewer || Backend.updateStaged.length ? "primary" : "plain"
                 text: Backend.installNewer ? "Restart" : Backend.updateStaged.length ? "Restart to update" : Backend.updateVersion.length ? "Update" : "Check for updates"
-                enabled: !Backend.updateChecking
-                onClicked: Backend.installNewer ? Backend.restartApp() : Backend.updateStaged.length ? Backend.restartToUpdate() : Backend.updateVersion.length ? Backend.updateNow() : Backend.checkUpdate()
+                busy: Backend.updateChecking
+                onClicked: Backend.installNewer ? track(Backend.restartApp()) : Backend.updateStaged.length ? track(Backend.restartToUpdate()) : Backend.updateVersion.length ? track(Backend.updateNow()) : track(Backend.checkUpdate())
                 Tag { name: "settings:check-updates" }
             }
         }

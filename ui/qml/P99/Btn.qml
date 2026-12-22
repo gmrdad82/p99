@@ -11,14 +11,33 @@ Button {
     readonly property bool circle: round || !text.length
     property int face: look === "primary" && !circle ? Theme.controlLarge : Theme.control
 
+    property bool busy: false
+    readonly property bool waiting: work.waiting
+    readonly property bool showing: work.showing
+
+    function track(id) {
+        return work.track(id)
+    }
+
+    function press() {
+        if (enabled && visible && !waiting)
+            clicked()
+    }
+
+    Busy { id: work; busy: b.busy }
+
     implicitHeight: Theme.reach(face)
     implicitWidth: circle ? Theme.reach(face) : Math.max(implicitHeight, row.implicitWidth + leftPadding + rightPadding)
     leftPadding: circle ? 0 : Math.round(face * 0.43)
     rightPadding: circle ? 0 : Math.round(face * 0.43)
     focusPolicy: Qt.TabFocus
     hoverEnabled: true
+    Accessible.description: waiting ? "Working" : ""
 
     property color fore: look === "primary" ? Theme.accentInk : look === "ghost" ? Theme.soft : Theme.ink
+
+    Keys.onPressed: event => { if (b.waiting) event.accepted = true }
+    Keys.onReleased: event => { if (b.waiting) event.accepted = true }
 
     contentItem: Item {
         implicitWidth: row.implicitWidth
@@ -28,8 +47,37 @@ Button {
             anchors.centerIn: parent
             spacing: 6
             Mark { objectName: "btn-mark"; value: b.mark; size: 18; anchors.verticalCenter: parent.verticalCenter }
-            Icon { visible: b.glyph.length > 0; name: b.glyph; colour: b.fore; size: b.face > Theme.control + 2 ? 18 : 16; anchors.verticalCenter: parent.verticalCenter }
-            Words { visible: b.text.length > 0; text: b.text; color: b.fore; strong: true; size: b.face > Theme.control + 2 ? Theme.body : Theme.controlText; anchors.verticalCenter: parent.verticalCenter }
+            Icon { visible: b.glyph.length > 0; name: b.glyph; colour: b.fore; size: b.face > Theme.control + 2 ? 18 : 16; opacity: b.showing ? work.breath : 1; anchors.verticalCenter: parent.verticalCenter }
+            Item {
+                visible: b.text.length > 0
+                implicitWidth: label.implicitWidth
+                implicitHeight: label.implicitHeight
+                anchors.verticalCenter: parent.verticalCenter
+                Words { id: label; text: b.text; color: b.fore; strong: true; size: b.face > Theme.control + 2 ? Theme.body : Theme.controlText; opacity: b.showing ? 0 : 1 }
+                Shimmer {
+                    objectName: "btn-busy"
+                    visible: b.showing
+                    anchors.fill: parent
+                    text: b.text
+                    size: label.size
+                    strong: true
+                    colour: b.fore
+                    low: 0.45
+                    period: 1200
+                    offset: 0
+                }
+                Rectangle {
+                    objectName: "btn-bar"
+                    visible: b.showing
+                    width: Math.max(10, Math.round(label.width * 0.3))
+                    height: 2
+                    radius: 1
+                    y: label.height + 2
+                    x: (label.width - width) * work.sweep
+                    color: b.fore
+                    opacity: 0.85
+                }
+            }
         }
     }
 
@@ -39,11 +87,24 @@ Button {
         width: b.circle ? b.face : parent.width
         height: b.face
         radius: Theme.pill(height)
-        color: b.look === "primary" ? (b.down ? Qt.darker(Theme.accent, 1.12) : b.hovered ? Qt.lighter(Theme.accent, 1.06) : Theme.accent)
+        color: b.look === "primary" ? (b.down ? Qt.darker(Theme.accent, 1.12) : b.hovered && !b.waiting ? Qt.lighter(Theme.accent, 1.06) : Theme.accent)
              : b.look === "plain" ? (b.down ? Theme.lifted : Theme.raised)
-             : (b.down ? Theme.raised : b.hovered ? Theme.tint(Theme.raised, 0.7) : "transparent")
+             : (b.down ? Theme.raised : b.hovered && !b.waiting ? Theme.tint(Theme.raised, 0.7) : "transparent")
         border.width: b.visualFocus ? 2 : b.look === "plain" ? 1 : 0
         border.color: b.visualFocus ? Theme.accent : Theme.hairline
         Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
+    }
+
+    Loader {
+        anchors.fill: parent
+        z: 100
+        active: b.waiting
+        sourceComponent: MouseArea {
+            objectName: "btn-hold"
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            cursorShape: Qt.BusyCursor
+            preventStealing: true
+        }
     }
 }

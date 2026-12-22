@@ -18,16 +18,21 @@ Item {
         : Backend.updateStaged.length ? "P99 " + Backend.updateStaged + " is ready. Restart to update."
         : "P99 " + Backend.updateVersion + " is available."
     readonly property string action: restart ? "Restart" : Backend.updateStaged.length ? "Restart to update" : "Update"
+    Busy { id: work; busy: Backend.updateChecking }
     function act() {
         news.close()
+        if (work.waiting)
+            return
         if (restart)
-            Backend.restartApp()
+            work.track(Backend.restartApp())
         else if (Backend.updateStaged.length)
-            Backend.restartToUpdate()
+            work.track(Backend.restartToUpdate())
         else
-            Backend.updateNow()
+            work.track(Backend.updateNow())
     }
     function press() {
+        if (work.waiting)
+            return
         if (compact && ready)
             act()
         else
@@ -43,8 +48,8 @@ Item {
         look: "primary"
         face: Theme.control
         text: "Update"
-        enabled: !Backend.updateChecking
-        onClicked: Backend.updateNow()
+        busy: Backend.updateChecking
+        onClicked: track(Backend.updateNow())
         Tag { name: "rail:update" }
     }
     Rectangle {

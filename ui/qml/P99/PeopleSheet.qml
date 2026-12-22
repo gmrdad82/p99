@@ -37,21 +37,25 @@ Item {
     }
 
     function send() {
-        Backend.inviteSomeone(slug, { name: nameField.text, email: mailField.text.trim(), role: role, projects: scope }, r => {
+        if (sendButton.waiting)
+            return
+        sendButton.track(Backend.inviteSomeone(slug, { name: nameField.text, email: mailField.text.trim(), role: role, projects: scope }, r => {
             nameField.text = ""
             mailField.text = ""
             scope = []
             inviting = false
             linkShown = false
             handover = r.handover ? Object.assign({ email: r.code.email }, r.handover) : null
-        })
+        }))
     }
 
-    function relink(id) {
-        Backend.relinkCode(slug, id, r => {
+    function relink(id, button) {
+        if (button.waiting)
+            return
+        button.track(Backend.relinkCode(slug, id, r => {
             linkShown = false
             handover = r.handover ? Object.assign({ email: r.code.email }, r.handover) : null
-        })
+        }))
     }
 
     function toggleScope(name) {
@@ -227,6 +231,7 @@ Item {
                         Row {
                             spacing: Theme.gap
                             Btn {
+                                id: sendButton
                                 look: "primary"
                                 text: "Send invite"
                                 enabled: nameField.text.trim().length > 0 && mailField.text.indexOf("@") > 0
@@ -397,16 +402,17 @@ Item {
                 options: [{ id: "owner", name: "Owner" }, { id: "editor", name: "Editor" }, { id: "viewer", name: "Viewer" }]
                 value: person.entry ? person.entry.role : ""
                 tag: "people:setrole:"
-                onChose: v => Backend.setCodeRole(sheet.slug, person.entry.id, v)
+                onChose: v => track(Backend.setCodeRole(sheet.slug, person.entry.id, v))
             }
             Flow {
                 visible: person.open && !person.asking
                 width: parent.width
                 spacing: Theme.gap
                 Btn {
+                    id: relinkButton
                     text: person.waiting ? "Resend" : "Link again"
                     glyph: "send"
-                    onClicked: sheet.relink(person.entry.id)
+                    onClicked: sheet.relink(person.entry.id, relinkButton)
                     Tag { name: person.waiting ? "people:resend" : "people:relink" }
                 }
                 Btn {
@@ -433,12 +439,11 @@ Item {
                         text: person.waiting ? "Delete" : "Revoke"
                         onClicked: {
                             const id = person.entry.id
-                            sheet.expanded = -1
-                            sheet.confirming = -1
+                            const shut = () => { sheet.expanded = -1; sheet.confirming = -1 }
                             if (person.waiting)
-                                Backend.deleteCode(sheet.slug, id)
+                                track(Backend.deleteCode(sheet.slug, id, shut))
                             else
-                                Backend.revokeCode(sheet.slug, id)
+                                track(Backend.revokeCode(sheet.slug, id, shut))
                         }
                         Tag { name: "people:confirm" }
                     }

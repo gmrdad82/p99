@@ -21,6 +21,10 @@
 #include "push.h"
 #endif
 
+#if defined(Q_OS_IOS)
+#include "pace.h"
+#endif
+
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS) && !defined(Q_OS_WIN)
 #include <QtCore/QThread>
 #include <signal.h>
@@ -188,6 +192,10 @@ int main(int argc, char* argv[])
 #endif
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("P99", "Main");
+#if defined(Q_OS_IOS)
+    for (QObject* root : engine.rootObjects())
+        paceFastest(root);
+#endif
 #if defined(Q_OS_ANDROID)
     push.attach();
 #endif

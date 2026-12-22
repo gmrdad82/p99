@@ -424,6 +424,7 @@
 .p99-drop input[type="file"] { max-width: 100%; }
 .p99-status-line { margin: 0; min-height: 1.2em; font-size: var(--p99-text-sm); color: var(--p99-muted); }
 .p99-status-line:empty { min-height: 0; }
+form:has(> button[type="submit"], > * > button[type="submit"]) > .p99-status-line:empty::before { content: "\200b"; }
 .p99-panel .p99-retry { min-height: 32px; margin-left: var(--p99-space-xs); }
 .p99-actions {
   display: flex;
