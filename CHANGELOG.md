@@ -126,6 +126,12 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
 
+## Android 1.0.3
+
+- On a phone the text is a little smaller: card titles are the size of a chat app's message text, with the body, keys, chips, lane tabs, header, page titles, the card view and the bottom tab labels a step down to match. Tablet sizes do not change.
+- versionCode 1009005 (`android-build = 5`), above 1.0.2's 1009004.
+- Everything in Android 1.0.2.
+
 ## Android 1.0.2
 
 - Settings: every row lines up on one right edge, What Claude did sits under Claude, Install p99 and its skill is never shown on a phone or tablet, and About shows P99's icon and wraps its version line.
@@ -140,6 +146,12 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
+
+## iOS 1.0.3
+
+- On a phone the text is a little smaller: card titles are the size of a chat app's message text, with the body, keys, chips, lane tabs, header, page titles, the card view and the bottom tab labels a step down to match. iPad sizes do not change.
+- The build number starts at 16, above 1.0.2's build 15.
+- Everything in iOS 1.0.2.
 
 ## iOS 1.0.2
 
