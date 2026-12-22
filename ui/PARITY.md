@@ -88,7 +88,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Attachments: picker, viewer, Android `content://` | | done |
 | Links to commits and landings, add a link | | done |
 | Duplicate of, merge, delete with the typed key | … menu | done |
-| The reader's state: "working on it", "waiting on @…" | tiles, waiting rows, drawer | done |
+| The reader's state: "working on it", "waiting on @…", its text shimmering with a soft band, out of step from card to card; on a tile a slim footer over the bottom row, so the card never changes height; the web board draws the same footer | tiles, waiting rows, drawer; web tiles | done |
 
 ## Waiting, reader, people
 

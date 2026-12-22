@@ -37,7 +37,7 @@ Rectangle {
     readonly property string lastName: card && card.lastWho ? (card.lastName || (Backend.person(card.lastWho, card.space) ? Backend.person(card.lastWho, card.space).name : card.lastWho)) : ""
 
     readonly property real foot: pad - (row ? 1 : 0)
-    readonly property real natural: upper.y + head.height + body.spacing + title.implicitHeight + (work.mode.length ? body.spacing + work.tall : 0) + body.spacing + face + foot
+    readonly property real natural: upper.y + head.height + body.spacing + title.implicitHeight + body.spacing + face + foot
     property real shown: natural
     property bool settled: false
     property bool pending: false
@@ -63,11 +63,12 @@ Rectangle {
         laidKey = key
         laidLook = look()
         settled = true
+        status.follow(true)
     }
     NumberAnimation { id: grow; target: tile; property: "shown"; duration: Theme.normal + 80; easing.type: Theme.easing }
 
     function look() {
-        return card ? card.title + "|" + (card.handling || "") + "|" + (card.handlingOn || "") : ""
+        return card ? card.title : ""
     }
 
     function resize() {
@@ -102,6 +103,7 @@ Rectangle {
         laidKey = key
         laidLook = look()
         settled = true
+        status.follow(true)
     }
 
     function pool() {
@@ -216,12 +218,6 @@ Rectangle {
                 font.weight: tile.row ? Font.DemiBold : Font.Medium
                 lineHeight: 1.15
             }
-
-            Handling {
-                id: work
-                mode: tile.card && tile.card.handling ? tile.card.handling : ""
-                waitingOn: tile.card && tile.card.handlingOn ? tile.card.handlingOn : ""
-            }
         }
     }
 
@@ -248,8 +244,10 @@ Rectangle {
                 ToolTip.delay: 400
                 ToolTip.text: tile.lastName
             }
-            Spark { visible: tile.card !== null && tile.card.lastAgent; size: Theme.small + 2; anchors.verticalCenter: parent.verticalCenter }
+            Spark { visible: tile.card !== null && tile.card.lastAgent; opacity: 1 - status.shown; size: Theme.small + 2; anchors.verticalCenter: parent.verticalCenter }
             Words {
+                objectName: "card-ago"
+                opacity: 1 - status.shown
                 text: tile.card ? Backend.ago(tile.card.lastAt) : ""
                 size: Theme.small
                 tone: "faint"
@@ -270,6 +268,68 @@ Rectangle {
             ToolTip.visible: assigneeHover.hovered && !tile.ghost
             ToolTip.delay: 400
             ToolTip.text: tile.assigneeName.length ? tile.assigneeName : "No one"
+        }
+    }
+
+    Item {
+        id: status
+        objectName: "card-status"
+        readonly property string now: tile.card && tile.card.handling ? tile.card.handling : ""
+        readonly property color colour: work.mode === "waiting" ? Theme.warn : Theme.accent
+        property string held: ""
+        property string heldOn: ""
+        property string heldKey: ""
+        property real shown: 0
+        x: tile.stripe
+        y: tile.height - tile.line - height
+        width: tile.width - tile.stripe - tile.line
+        height: Math.round(tile.foot + tile.face * 0.36)
+        visible: shown > 0.001
+        opacity: shown
+        onNowChanged: follow(false)
+
+        function follow(snap) {
+            if (now.length) {
+                held = now
+                heldOn = tile.card.handlingOn || ""
+            }
+            const to = now.length ? 1 : 0
+            fade.stop()
+            if (snap || !tile.settled || tile.ghost || Theme.normal === 0 || heldKey !== tile.key)
+                shown = to
+            else if (shown !== to) {
+                fade.from = shown
+                fade.to = to
+                fade.start()
+            }
+            heldKey = tile.key
+        }
+
+        NumberAnimation { id: fade; target: status; property: "shown"; duration: Theme.normal + 80; easing.type: Theme.easing }
+
+        Rectangle {
+            objectName: "card-status-strip"
+            anchors.fill: parent
+            topLeftRadius: 0
+            topRightRadius: 0
+            bottomLeftRadius: Math.max(0, tile.radius - tile.stripe - tile.line)
+            bottomRightRadius: Math.max(0, tile.radius - tile.line)
+            color: Qt.tint(tile.surface, Theme.tint(status.colour, Theme.dark ? 0.17 : 0.10))
+        }
+        Rectangle {
+            width: parent.width
+            height: Theme.px(1)
+            color: Theme.tint(status.colour, Theme.dark ? 0.38 : 0.28)
+        }
+        Handling {
+            id: work
+            x: upper.x - status.x
+            y: Math.round((status.height - height) / 2 + 1) + (1 - status.shown) * 4
+            room: status.width - work.x - tile.pad
+            mode: status.now.length ? status.now : status.held
+            waitingOn: status.now.length ? (tile.card.handlingOn || "") : status.heldOn
+            seed: tile.key
+            visible: status.visible
         }
     }
 

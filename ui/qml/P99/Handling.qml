@@ -5,18 +5,24 @@ Row {
     id: handling
     property string mode: ""
     property string waitingOn: ""
+    property string seed: ""
     property int textSize: Theme.small
-    readonly property real tall: Math.max(textSize, said.implicitHeight)
+    property real room: -1
+    readonly property color colour: mode === "waiting" ? Theme.warn : Theme.accent
     objectName: "handling"
     visible: mode.length > 0
     spacing: 5
-    Spark { size: handling.textSize; anchors.verticalCenter: parent.verticalCenter }
-    Words {
+    Spark { id: spark; size: handling.textSize; anchors.verticalCenter: parent.verticalCenter }
+    Shimmer {
         id: said
+        objectName: "handling-text"
         anchors.verticalCenter: parent.verticalCenter
+        width: handling.room < 0 ? implicitWidth : Math.max(0, Math.min(implicitWidth, handling.room - spark.width - handling.spacing))
+        height: implicitHeight
         text: handling.mode === "waiting" ? (handling.waitingOn.length ? "waiting on @" + handling.waitingOn : "waiting on you") : "working on it"
         size: handling.textSize
-        tone: handling.mode === "waiting" ? "warn" : "accent"
-        strong: true
+        colour: handling.colour
+        seed: handling.seed
+        running: handling.visible
     }
 }

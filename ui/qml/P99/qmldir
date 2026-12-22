@@ -74,6 +74,7 @@ SelectBar 1.0 SelectBar.qml
 AgentLog 1.0 AgentLog.qml
 Licences 1.0 Licences.qml
 Handling 1.0 Handling.qml
+Shimmer 1.0 Shimmer.qml
 NewSpace 1.0 NewSpace.qml
 PeopleSheet 1.0 PeopleSheet.qml
 MarkSwitch 1.0 MarkSwitch.qml
