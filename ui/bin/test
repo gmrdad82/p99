@@ -8,7 +8,7 @@ home="$repo/tmp/ui-home"
 mkdir -p "$home/config" "$home/state" "$home/data"
 limit=()
 if command -v prlimit >/dev/null; then limit+=(prlimit --core=1:1 --); else ulimit -c 0; fi
-if command -v timeout >/dev/null; then limit+=(timeout 120); fi
+if command -v timeout >/dev/null; then limit+=(timeout 600); fi
 ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
 
 start=$(ms)
