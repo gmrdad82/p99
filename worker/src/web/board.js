@@ -712,7 +712,7 @@ function sized() {
   const w = B.el.getBoundingClientRect().width || innerWidth;
   const now = w >= WIDE ? "wide" : w >= MEDIUM ? "medium" : "narrow";
   const roomy = w >= 1560;
-  if (now === B.cls && B.el.dataset.cls && roomy === B.roomy) return;
+  if (now === B.cls && B.el.dataset.cls && roomy === B.roomy) return railEdges();
   B.roomy = roomy;
   B.cls = now;
   B.el.dataset.cls = now;
@@ -1119,18 +1119,62 @@ function paintRail() {
   const s = B.strip;
   const me = meNow();
   const rows = projectRows(false);
+  const was = B.rail.querySelector(".rscroll");
+  const top = was ? was.scrollTop : 0;
   put(B.rail, 
     h("div", { class: "rhead" }, spaceButton(false), h("button", { type: "button", class: "btn icon fold-rail", "data-go": "fold", title: t("fold_rail") + "  [", "aria-label": t("fold_rail"), "aria-keyshortcuts": "[", onclick: () => foldRail(true) }, icon("rail_fold", 18))),
     h("button", { type: "button", class: "rrow", "data-go": "waiting", "aria-current": String(B.view === "waiting"), onclick: () => go("waiting") }, icon("waiting"), h("span", { class: "el", text: t("waiting_on_you") }), h("span", { class: "pill filled", text: shortNum(nw) })),
     s ? h("div", { class: "rlabel", text: t("projects") }) : null,
     s ? h("button", { type: "button", class: "rrow", "data-project": "", "aria-current": String(!s.now && B.view === "board"), onclick: () => pickProject("") }, icon("all"), h("span", { class: "el", text: t("all_projects") }), h("span", { class: "pill", text: shortNum(all) })) : null,
-    h("div", { class: "rlist" }, rows),
-    s && adds() ? h("button", { type: "button", class: "rrow add-project", "data-go": "new-project", onclick: (e) => newProject(e.currentTarget) }, icon("plus"), h("span", { class: "el", text: t("new_project") })) : null,
+    pane(h("div", { class: "rlist" }, rows),
+      s && adds() ? h("button", { type: "button", class: "rrow add-project", "data-go": "new-project", onclick: (e) => newProject(e.currentTarget) }, icon("plus"), h("span", { class: "el", text: t("new_project") })) : null),
     h("div", { class: "rfoot" },
       h("hr"),
       h("button", { type: "button", class: "me-row", "aria-current": String(B.view === "me"), onclick: () => go("me") }, who(me, 32), h("span", { class: "small faint", text: t("me") })),
       lookBar(t("system"))));
   sortableRows(B.rail.querySelector(".rlist"));
+  settle(B.rail, top, "railAt");
+}
+
+function pane(...kids) {
+  return h("div", { class: "rpane" }, h("div", { class: "rscroll", onscroll: (e) => edges(e.currentTarget) }, kids), h("span", { class: "rfade fade-up", "aria-hidden": "true" }), h("span", { class: "rfade fade-down", "aria-hidden": "true" }));
+}
+
+function edges(list) {
+  const box = list.parentNode;
+  if (!box) return;
+  const more = list.scrollHeight - list.clientHeight;
+  const above = list.scrollTop > 1, below = list.scrollTop < more - 1;
+  if (box.hasAttribute("data-above") !== above) box.toggleAttribute("data-above", above);
+  if (box.hasAttribute("data-below") !== below) box.toggleAttribute("data-below", below);
+}
+
+function settle(rail, top, slot) {
+  const list = rail.querySelector(".rscroll");
+  if (!list) return;
+  list.scrollTop = top;
+  if (rail.inert) return edges(list);
+  const w = spacesNow();
+  const key = B.view + "|" + (B.strip ? B.strip.now || "" : "") + "|" + (w ? w.pick || "" : "");
+  const cur = list.querySelector("[aria-current=true]");
+  if (list.clientHeight > 0 && B[slot] !== key) {
+    const eased = B[slot] !== undefined;
+    B[slot] = key;
+    if (cur) {
+      const r = cur.getBoundingClientRect(), l = list.getBoundingClientRect(), room = 24;
+      let to = list.scrollTop;
+      if (r.top < l.top + room) to += r.top - l.top - room;
+      else if (r.bottom > l.bottom - room) to += r.bottom - l.bottom + room;
+      to = Math.max(0, Math.min(list.scrollHeight - list.clientHeight, to));
+      if (Math.abs(to - list.scrollTop) > 0.5) list.scrollTo({ top: to, behavior: eased ? "smooth" : "instant" });
+    }
+  }
+  edges(list);
+}
+
+function railEdges() {
+  if (!B.root) return;
+  for (const list of B.root.querySelectorAll(".rscroll")) edges(list);
 }
 
 function paintIrail() {
@@ -1138,17 +1182,19 @@ function paintIrail() {
   const nw = waitingCards().length;
   const s = B.strip;
   const me = meNow();
+  const was = B.irail.querySelector(".rscroll");
+  const top = was ? was.scrollTop : 0;
   put(B.irail, 
     cls() === "wide" ? h("button", { type: "button", class: "spot unfold-rail", "data-go": "unfold", title: t("open_rail") + "  [", "aria-label": t("open_rail"), "aria-keyshortcuts": "[", onclick: () => foldRail(true) }, icon("rail_open", 22)) : null,
     spaceButton(true),
     h("button", { type: "button", class: "spot", "data-go": "waiting", "aria-current": String(B.view === "waiting"), title: t("waiting_on_you"), "aria-label": t("waiting_on_you") + " " + nw, onclick: () => go("waiting") }, icon("waiting", 22), nw ? h("span", { class: "badge", text: shortNum(nw) }) : null),
     h("hr"),
     s ? h("button", { type: "button", class: "spot", "data-project": "", "aria-current": String(!s.now && B.view === "board"), title: t("all_projects"), "aria-label": t("all_projects"), onclick: () => pickProject("") }, icon("all", 22)) : null,
-    h("div", { class: "ilist" }, projectRows(true)),
-    s && adds() ? h("button", { type: "button", class: "spot add-project", "data-go": "new-project", title: t("new_project"), "aria-label": t("new_project"), onclick: (e) => newProject(e.currentTarget) }, icon("plus", 22)) : null,
-    h("span", { class: "grow" }),
+    pane(h("div", { class: "ilist" }, projectRows(true),
+      s && adds() ? h("button", { type: "button", class: "spot add-project", "data-go": "new-project", title: t("new_project"), "aria-label": t("new_project"), onclick: (e) => newProject(e.currentTarget) }, icon("plus", 22)) : null)),
     h("hr"),
     h("button", { type: "button", class: "spot round", "data-go": "me", "aria-current": String(B.view === "me"), title: t("me"), "aria-label": t("me"), onclick: () => go("me") }, disc(me, 32)));
+  settle(B.irail, top, "irailAt");
 }
 
 function titleNow() {
@@ -2942,8 +2988,18 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .srow.sorting{position:relative;z-index:2;background:var(--d-panel);box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .srow[data-movable]:focus-visible{background:color-mix(in srgb,currentColor 8%,transparent)}
 .rail,.irail{flex:none;display:none;flex-direction:column;background:var(--d-rail);border-right:1px solid var(--d-hair);min-height:0}
-.rail{width:240px;padding:12px;gap:2px;overflow-y:auto;scrollbar-width:thin}
-.irail{width:64px;padding:12px 0;align-items:center;gap:6px;overflow-y:auto;scrollbar-width:none}
+.rail{width:240px;padding:12px;gap:2px;overflow:hidden}
+.irail{width:64px;padding:12px 0;align-items:center;gap:6px;overflow:hidden}
+.rpane{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-self:stretch}
+.rscroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:2px}
+.rail .rpane{margin:0 -12px}
+.rail .rscroll{padding:0 12px;scrollbar-width:thin}
+.irail .rscroll{align-items:center;scrollbar-width:none}
+.irail .rscroll::-webkit-scrollbar{display:none}
+.rfade{position:absolute;left:0;right:0;height:28px;pointer-events:none;opacity:0;transition:opacity .2s ${EASE}}
+.rfade.fade-up{top:0;background:linear-gradient(var(--d-rail),color-mix(in srgb,var(--d-rail) 0%,transparent))}
+.rfade.fade-down{bottom:0;background:linear-gradient(color-mix(in srgb,var(--d-rail) 0%,transparent),var(--d-rail))}
+.rpane[data-above] .fade-up,.rpane[data-below] .fade-down{opacity:1}
 .space{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 8px;border-radius:10px;border:0;background:transparent;text-align:left;margin-bottom:8px;width:100%}
 .space:hover{background:var(--d-raised)}
 .space .n{font-weight:600;font-size:16px}
@@ -2963,7 +3019,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .rrow .rnote{flex:none;max-width:45%}
 .sgroup{display:flex;justify-content:center;margin:8px 0 0;padding:8px 0}.sgroup .sbadge{font-size:12px}
 .rlabel{margin:16px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
-.rfoot{margin-top:auto;display:flex;flex-direction:column;gap:12px;padding-top:12px}
+.rfoot{flex:none;display:flex;flex-direction:column;gap:12px;padding-top:12px}
 .rfoot hr,.irail hr{border:0;border-top:1px solid var(--d-hair);margin:0;width:100%}
 .irail hr{width:28px}
 .me-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:0 8px;border-radius:10px;border:0;background:transparent;width:100%}
@@ -2976,7 +3032,6 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .spot[aria-current=true] .pi{background:color-mix(in srgb,var(--pi) 34%,transparent)}
 .spot .badge{position:absolute;right:-8px;top:-7px;min-width:18px;height:18px;box-sizing:border-box;padding:0 4px;border-radius:9px;background:var(--d-accent);color:var(--d-on-accent);font-size:11px;font-weight:700;display:grid;place-items:center}
 .ilist{display:flex;flex-direction:column;gap:6px;align-items:center}
-.irail .grow{flex:1}
 .rhead{display:flex;align-items:center;gap:4px;margin-bottom:8px;flex:none}
 .rhead .space{flex:1;min-width:0;margin-bottom:0}
 .rhead .fold-rail{flex:none;width:var(--ctl);height:var(--ctl);min-width:var(--ctl);border-radius:50%;border:0;background:transparent;color:var(--d-faint)}

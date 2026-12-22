@@ -184,7 +184,7 @@ Item {
                 for (const c of item.children || [])
                     seen(c)
             }
-            seen(rail.parent)
+            seen(rail.parent.parent)
             groups.sort((a, b) => a.y - b.y)
             compare(groups.map(g => g.slug).join(","), want.join(","), "the sidebar groups follow the order")
         }
