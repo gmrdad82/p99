@@ -2,6 +2,11 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.12
+
+- In a short window only the project list scrolls: the fold toggle, the space switcher, Waiting on you with its count, the divider and All projects stay at the top of the sidebar and the avatar at the bottom, in the folded strip and the open panel. An eased fade marks the edge where more projects are hidden, and the selected project is scrolled into view when it changes.
+- Everything in Linux 1.7.11.
+
 ## Linux 1.7.11
 
 - The Claude spark sits beside the word Claude where the app names it: in Settings, the install row and bar, the "What Claude did" title and the reader's question.
@@ -67,6 +72,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## macOS 1.7.12
+
+- In a short window only the project list scrolls: the fold toggle, the space switcher, Waiting on you with its count, the divider and All projects stay at the top of the sidebar and the avatar at the bottom, in the folded strip and the open panel. An eased fade marks the edge where more projects are hidden, and the selected project is scrolled into view when it changes.
+- Everything in macOS 1.7.11.
+
 ## macOS 1.7.11
 
 - The Claude spark sits beside the word Claude where the app names it: in Settings, the install row and bar, the "What Claude did" title and the reader's question.
@@ -130,6 +140,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## Web 1.8.9
+
+- In a short window only the project list in the web board's sidebar scrolls: the space switcher, Waiting on you with its count, the divider and All projects stay at the top and the avatar at the bottom. An eased fade marks the edge where more projects are hidden, and the selected project is scrolled into view when it changes.
+
 ## Web 1.8.8
 
 - The sign-in and join forms on the web board are emptied after a sign-out, after "Use another e-mail" and after a refused code. A sign-out forgets the e-mail the code went to.
@@ -165,6 +179,12 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `?` opens Keyboard shortcuts in the desktop app's groups, listing every key the board handles, with ✓ and ✗ drawn as marks; `?` or Esc closes it.
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
+
+## Android 1.0.7
+
+- In a short window only the project list scrolls: the space switcher, Waiting on you with its count, the divider and All projects stay at the top and the avatar at the bottom, in the tablet strip and the phone's project sheet. An eased fade marks the edge where more projects are hidden, and the selected project is scrolled into view when it changes.
+- versionCode 1009009 (`android-build = 9`), above 1.0.6's 1009008.
+- Everything in Android 1.0.6.
 
 ## Android 1.0.6
 
@@ -205,6 +225,12 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
+
+## iOS 1.0.7
+
+- In a short window only the project list scrolls: the space switcher, Waiting on you with its count, the divider and All projects stay at the top and the avatar at the bottom, in the tablet strip and the phone's project sheet. An eased fade marks the edge where more projects are hidden, and the selected project is scrolled into view when it changes.
+- The build number starts at 20, above 1.0.6's build 19.
+- Everything in iOS 1.0.6.
 
 ## iOS 1.0.6
 
