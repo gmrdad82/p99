@@ -2,6 +2,11 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.8
+
+- When an update is downloaded, the folded sidebar shows a pulsing restart icon above the avatar, named "Restart to update · P99 <version>"; a click, Return or Space restarts into it. The open sidebar shows the same icon beside the settings cog.
+- Everything in Linux 1.7.7.
+
 ## Linux 1.7.7
 
 - Settings › Claude holds What Claude did and, below it, Install p99 and its skill; every Settings row lines up on one right edge, and About shows P99's icon.
@@ -45,6 +50,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - Counts past 999 read short (4.97K), with the exact number in the tooltip; the header line reads "<n> spaces · <n> open · <n> bugs" and no longer shows a done total.
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
+
+## macOS 1.7.8
+
+- When an update is downloaded, the folded sidebar shows a pulsing restart icon above the avatar, named "Restart to update · P99 <version>"; a click, Return or Space restarts into it. The open sidebar shows the same icon beside the settings cog.
+- Everything in macOS 1.7.7.
 
 ## macOS 1.7.7
 
