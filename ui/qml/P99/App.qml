@@ -75,12 +75,14 @@ FocusScope {
     }
 
     Timer { interval: 30000; repeat: true; running: true; onTriggered: win.tick() }
-    Timer { interval: 180000; repeat: true; running: Backend.desktop && Backend.ready; onTriggered: Backend.loadInstallState() }
+    Timer { interval: 180000; repeat: true; running: Backend.desktop && Backend.ready; onTriggered: { Backend.loadInstallState(); Backend.loadUpdateState() } }
     Connections {
         target: Qt.application
         function onStateChanged() {
-            if (Qt.application.state === Qt.ApplicationActive && Backend.ready)
+            if (Qt.application.state === Qt.ApplicationActive && Backend.ready) {
                 Backend.loadInstallState()
+                Backend.loadUpdateState()
+            }
             if (Qt.application.state === Qt.ApplicationActive)
                 win.tellBadge()
         }

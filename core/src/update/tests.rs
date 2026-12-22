@@ -820,3 +820,41 @@ fn the_shipped_source_reads_test_overrides_only_in_a_debug_build() {
         "a build folder is not an install"
     );
 }
+
+#[test]
+fn a_version_the_sync_process_stages_is_what_the_open_app_reads_and_restarts_into() {
+    let next = "1.99.0";
+    let r = release("waiting", LINUX, next, Fault::None);
+    let here = Source {
+        running: crate::VERSION.to_owned(),
+        staging: crate::local::data_dir().join("update"),
+        ..r.source.clone()
+    };
+    assert_eq!(
+        auto_pass(&here, true),
+        Some(Outcome::Staged {
+            version: next.to_owned()
+        })
+    );
+    let config = r.dir.join("config.toml");
+    fs::write(&config, "").unwrap();
+    let core = crate::api::Core::open(
+        crate::api::OpenOptions {
+            config: Some(config),
+            data: Some(r.dir.join("data")),
+            offline: true,
+        },
+        |_| {},
+    )
+    .unwrap();
+    let state = core.update_state();
+    assert_eq!(state.staged.as_deref(), Some(next));
+    assert_eq!(state.available, None);
+    assert_eq!(state.running, crate::VERSION);
+    assert_eq!(apply_staged_at_start(&here).unwrap().as_deref(), Some(next));
+    assert_eq!(
+        fs::read(r.source.root.clone().unwrap().join("bin/p99-app")).unwrap(),
+        b"the new app"
+    );
+    assert_eq!(core.update_state().staged, None);
+}

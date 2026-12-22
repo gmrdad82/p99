@@ -672,17 +672,19 @@ Page {
         visible: Backend.desktop
         Item {
             width: parent.width
-            height: Math.max(64, autoUpdate.implicitHeight + Theme.gapMedium * 2)
+            height: Math.max(64, autoUpdate.implicitHeight + Theme.gap * 2)
             Toggle {
                 id: autoUpdate
                 anchors.fill: parent
                 anchors.leftMargin: Theme.gapLarge
                 anchors.rightMargin: Theme.gapLarge
-                text: "Download new versions by myself"
+                text: "Update automatically"
+                detail: "P99 downloads a new version when one is out and installs it at the next restart."
                 checked: Backend.autoUpdate
                 onToggled: Backend.setAutoUpdate(checked)
                 Tag { name: "settings:auto-update" }
             }
+            Rectangle { anchors.bottom: parent.bottom; x: Theme.gapLarge; width: parent.width - x; height: 1; color: Theme.hairline }
         }
         Item {
             width: parent.width
@@ -696,9 +698,11 @@ Page {
                 tone: Backend.updateError.length ? "danger" : "soft"
                 text: Backend.updateError.length ? Backend.updateError
                     : Backend.installNewer ? "A newer P99 is installed. Restart to use it."
-                    : Backend.updateStaged.length ? "P99 " + Backend.updateStaged + " is ready."
-                    : Backend.updateVersion.length ? "P99 " + Backend.updateVersion + " is available."
-                    : Backend.updateChecking ? "Checking…" : "You have the latest version this P99 knows of."
+                    : Backend.updateStaged.length ? "P99 " + Backend.updateStaged + " is downloaded. It installs when P99 restarts."
+                    : Backend.updateVersion.length ? "P99 " + Backend.updateVersion + " is available." + (Backend.runningVersion.length ? " You have " + Backend.runningVersion + "." : "")
+                    : Backend.updateChecking ? "Looking for a new version…"
+                    : Backend.runningVersion.length ? "P99 " + Backend.runningVersion + " is up to date." : "P99 is up to date."
+                Tag { name: "settings:update-words" }
             }
             Btn {
                 id: updateButton

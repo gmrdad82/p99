@@ -4,6 +4,11 @@ import P99
 
 Switch {
     id: s
+    property string detail: ""
+    readonly property alias label: label
+    padding: 0
+    topPadding: Theme.gap
+    bottomPadding: Theme.gap
     implicitHeight: Math.max(Theme.reach(Theme.control), implicitContentHeight + topPadding + bottomPadding)
     indicator: Rectangle {
         implicitWidth: 42
@@ -13,6 +18,8 @@ Switch {
         objectName: "pill"
         radius: Theme.pill(height)
         color: s.checked ? Theme.accent : Theme.lifted
+        border.width: s.checked ? 0 : 1
+        border.color: Theme.tint(Theme.faint, Theme.dark ? 0.7 : 0.55)
         Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         Rectangle {
             width: 18
@@ -21,9 +28,21 @@ Switch {
             radius: Theme.pill(height)
             y: 3
             x: s.checked ? parent.width - width - 3 : 3
-            color: Theme.dark && !s.checked ? Theme.soft : "#ffffff"
+            color: s.checked ? "#ffffff" : Theme.faint
             Behavior on x { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
+            Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         }
     }
-    contentItem: Words { text: s.text; rightPadding: 56; wrapMode: Text.Wrap }
+    contentItem: Item {
+        implicitWidth: words.implicitWidth
+        implicitHeight: words.implicitHeight
+        Column {
+            id: words
+            width: parent.width
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+            Words { id: label; text: s.text; width: parent.width; rightPadding: 56; wrapMode: Text.Wrap }
+            Words { visible: s.detail.length > 0; text: s.detail; width: parent.width; rightPadding: 56; size: Theme.small; tone: "faint"; wrapMode: Text.Wrap }
+        }
+    }
 }

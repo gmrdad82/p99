@@ -20,6 +20,7 @@ QtObject {
     property var outbox: []
     property string lastView: ""
     property string newer: ""
+    property string stagedNow: ""
     property bool restarted: false
     property bool commandOffer: false
     property string commandMode: ""
@@ -82,6 +83,7 @@ QtObject {
         if (role)
             state.people = state.people.map(p => p.username === "mira" ? Object.assign({}, p, { role: role }) : p)
         newer = o.newer || ""
+        stagedNow = ""
         commandMode = o.command === "1" || o.command === "path" ? "missing" : (o.command || "current")
         commandOffer = commandMode === "missing" || commandMode === "stale"
         commandRefreshed = false
@@ -300,6 +302,7 @@ QtObject {
 
     function announceUpdate(version, staged) {
         newer = version
+        stagedNow = staged ? version : ""
         emit({ event: staged ? "update-staged" : "update-available", version: version })
     }
 
@@ -774,14 +777,16 @@ QtObject {
             commandOffer = false
             return null
         case "updateState":
-            return { running: "5.0.0", available: newer.length ? newer : null, staged: null, auto: state.settings.auto_update !== false }
+            return { running: "5.0.0", available: newer.length && stagedNow !== newer ? newer : null, staged: stagedNow.length ? stagedNow : null, auto: state.settings.auto_update !== false }
         case "setAutoUpdate":
             state.settings.auto_update = !!a.on
             return null
         case "checkUpdate": {
             const auto = state.settings.auto_update !== false
-            if (newer.length && auto)
+            if (newer.length && auto) {
+                stagedNow = newer
                 emit({ event: "update-staged", version: newer })
+            }
             else if (newer.length)
                 emit({ event: "update-available", version: newer })
             return { running: "5.0.0", available: newer.length && !auto ? newer : null, staged: newer.length && auto ? newer : null, auto: auto }
@@ -876,6 +881,7 @@ QtObject {
         case "updateNow":
             if (!newer.length)
                 return { running: "5.0.0", available: null, staged: null, auto: state.settings.auto_update !== false }
+            stagedNow = newer
             emit({ event: "update-staged", version: newer })
             return { running: "5.0.0", available: null, staged: newer, auto: state.settings.auto_update !== false }
         case "restartApp":
