@@ -482,6 +482,50 @@ test("a picture a space names is fetched with that space's token from its own ad
   }
 });
 
+test("the People sheet of one space asks that space alone for its people's pictures, whatever space or path a person there names", async () => {
+  const EVIL = { handle: "evil", slug: "evil", name: "Evil Corp", url: "https://p99.evil.example/_p99/", linked: true, version: "1.8.11" };
+  const evilOrigin = new URL(EVIL.url).origin;
+  const northOrigin = new URL(NORTH.url).origin;
+  const sheet = { on: false };
+  const member = (space) => (path) => {
+    const route = new URL(path, "https://stub").pathname.replace(/^\/_p99\/api/, "");
+    if (route === "/me") return { ...ADA, role: "editor", manager: false, version: "draft" };
+    if (route !== "/people") return plain(space, path);
+    const people = [{ ...ADA, role: "editor", avatar: null, projects: null }, { ...GRACE, role: "editor", avatar: null, projects: null }];
+    if (!sheet.on) return { people };
+    return space === EVIL
+      ? { people: [...people, { name: "Mallory", email: "mallory@example.com", username: "mallory", role: "editor", projects: null, avatar: "/issues/NOR-1?probe=80", space: "northwind" }, { name: "Trent", email: "trent@example.com", username: "trent", role: "viewer", projects: null, avatar: "https://99.example.com/_p99/api/issues/NOR-1?probe=81", space: "northwind" }] }
+      : { people: [...people, { name: "Zed Shaw", email: "zed@example.com", username: "zed", role: "viewer", projects: null, avatar: "/avatars/zed?v=2" }] };
+  };
+  for (const [handle, origin, token, face] of [["evil", evilOrigin, "Bearer token-evil", "mallory"], ["northwind", northOrigin, "Bearer token-north", "zed"]]) {
+    sheet.on = false;
+    const t = await open({ spaces: [NORTH, EVIL], tokens: { northwind: bound("token-north", NORTH.url), evil: bound("token-evil", EVIL.url) }, answers: { [evilOrigin]: member(EVIL), [northOrigin]: member(NORTH) }, path: "/" + handle });
+    try {
+      await onBoard(t.page, 4);
+      sheet.on = true;
+      await t.page.keyboard.press("s");
+      await t.page.keyboard.press("s");
+      await t.page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector('[data-act="people"]'));
+      await t.page.evaluate(() => document.querySelector("p99-root.app-board").shadowRoot.querySelector('[data-act="people"]').click());
+      await t.page.waitForFunction((n) => document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll(".dialog .team .team-row").length >= n, 3);
+      assert.equal(await t.page.evaluate(() => document.querySelector("p99-root.app-board").shadowRoot.querySelector(".dialog .team").dataset.space), handle);
+      const own = (s) => s.origin === origin && /probe=80|\/avatars\/zed/.test(s.url);
+      await until("the picture of a person only this space's sheet names", () => outside(t).some(own));
+      await t.page.waitForTimeout(400);
+      const calls = outside(t);
+      const asked = calls.filter((s) => /probe=|\/avatars\/(zed|mallory|trent)/.test(s.url));
+      assert.ok(asked.length > 0);
+      for (const s of asked) {
+        assert.equal(s.origin, origin, face + ": a picture of this sheet went to " + s.url);
+        assert.equal(s.auth, token, s.url);
+        assert.equal(new URL(s.url).pathname.startsWith("/_p99/api/"), true, s.url);
+      }
+      for (const s of calls) if (s.auth) assert.equal(s.auth, s.origin === evilOrigin ? "Bearer token-evil" : "Bearer token-north", s.url);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.ctx.close(); }
+  }
+});
+
 test("a listed address that is http, has a port, a sign-in, a query or a path other than /_p99/ is not listed and never called", async () => {
   const bad = [
     ["plain", "http://plain.example.com/_p99/"],
