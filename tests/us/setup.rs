@@ -1803,3 +1803,47 @@ fn us_setup_006_setup_accepts_at_once_for_an_owner_already_signed_in_at_the_shar
         out.stderr
     );
 }
+
+#[test]
+fn us_setup_006_setup_accepts_nothing_for_a_sign_in_under_another_e_mail() {
+    let (h, cf) = blank("us-setup-006-other-e-mail", fresh());
+    let door = format!("{}/health/p99.pitomd.com", h.stub.base);
+    let env = [("P99_DOOR", door.as_str())];
+    h.p99_env(&["signin", "grace@example.com"], &env).ok();
+    h.p99_env(&["signin", "grace@example.com", "--code", "246810"], &env)
+        .ok();
+    let token = h.toml()["door"]["token"].as_str().unwrap().to_owned();
+    let codes = door_api(&h, "POST", "code").len();
+    let mut args = BOARD.to_vec();
+    args.push("--json");
+    let out = setup(&h, &args);
+    assert_eq!(
+        out.ok().json()["shared_sign_in"],
+        super::door::linked_unaccepted("acme", DOOR)
+    );
+    assert!(
+        out.stderr.contains(
+            "the shared sign-in https://p99.pitomd.com holds no invitation to acme for grace@example.com yet"
+        ),
+        "{}",
+        out.stderr
+    );
+    assert!(door_api(&h, "POST", "accept").is_empty());
+    assert_eq!(
+        door_api(&h, "POST", "code").len(),
+        codes,
+        "a code was mailed"
+    );
+    assert_eq!(door_api(&h, "POST", "check").len(), 1);
+    let state = cf.lock().unwrap();
+    assert_eq!(
+        state.door.state_of("acme", "ada@example.com"),
+        Some("pending"),
+        "the owner's seat was accepted under another person's sign-in"
+    );
+    assert_eq!(state.door.state_of("acme", "grace@example.com"), None);
+    drop(state);
+    let config = h.toml();
+    assert_eq!(config["door"]["email"].as_str(), Some("grace@example.com"));
+    assert_eq!(config["door"]["token"].as_str(), Some(token.as_str()));
+}

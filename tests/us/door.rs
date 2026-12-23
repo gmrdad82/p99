@@ -1215,3 +1215,33 @@ fn us_door_008_joining_a_space_by_its_address_accepts_its_invitation_only_when_s
         }
     }
 }
+
+#[test]
+fn us_door_008_spaces_still_lists_when_the_shared_sign_in_fails_or_ended_the_sign_in() {
+    for (name, status, said) in [
+        ("us-door-008-door-down", 500, "the store is down"),
+        ("us-door-008-door-ended", 401, "sign in again"),
+    ] {
+        let stub = Stub::new(move |_: &Req| Reply::json(status, json!({ "error": said })));
+        let h = Home::with_config(name, stub, &format!("[door]\ntoken = \"{TOKEN}\"\n"));
+        let env = [("P99_DOOR", h.stub.base.as_str())];
+        let out = h.p99_env(&["spaces", "--json"], &env);
+        let listed = out.ok().json();
+        assert!(listed["spaces"].is_array(), "{listed}");
+        assert_eq!(listed["invites"], json!([]));
+        assert_eq!(h.stub.calls("GET", "/id/api/spaces").len(), 1);
+        assert_eq!(
+            out.stderr.contains("could not be asked for invitations"),
+            status == 500,
+            "{}",
+            out.stderr
+        );
+        assert!(!out.stderr.contains(TOKEN) && !out.stdout.contains(TOKEN));
+        h.p99_env(&["spaces", "--space", "nowhere", "--json"], &env);
+        assert_eq!(
+            h.stub.calls("GET", "/id/api/spaces").len(),
+            1,
+            "a named space asked the shared sign-in"
+        );
+    }
+}
