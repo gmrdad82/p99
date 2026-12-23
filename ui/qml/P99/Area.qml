@@ -8,6 +8,34 @@ TextArea {
     property Item sends: null
     property string verb: ""
     property bool beside: false
+    property string keep: ""
+    property string fresh: ""
+    readonly property bool typed: Drafts.has(keep)
+    property bool made: false
+    property bool settling: false
+
+    function settle() {
+        if (!made || !keep.length)
+            return
+        const want = Drafts.get(keep, fresh)
+        if (text === want)
+            return
+        settling = true
+        text = want
+        settling = false
+    }
+
+    onTextChanged: if (made && !settling && keep.length) Drafts.put(keep, text, fresh)
+    onTypedChanged: if (!typed) settle()
+    onKeepChanged: settle()
+    onFreshChanged: if (!typed && !(focus && visible)) settle()
+    onFocusChanged: if (!focus && !typed) settle()
+    onVisibleChanged: if (!visible && !typed) settle()
+    Component.onCompleted: {
+        made = true
+        settle()
+    }
+
     readonly property bool hinted: sends !== null && verb.length > 0 && !Theme.touch
     readonly property string hint: (Theme.apple ? "⌘ Enter" : "Ctrl+Enter") + " to " + verb
     color: Theme.ink

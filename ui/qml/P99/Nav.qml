@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 
 QtObject {
+    id: nav
     property string cls: "wide"
     property string view: "board"
     readonly property string openKey: Backend.openKey
@@ -21,6 +22,7 @@ QtObject {
     property real cornerLeft: 0
     property real cornerTop: 0
     readonly property real lift: Math.max(safeBottom, keyboard)
+    property string ref: ""
     property string replyText: ""
     property int replyTo: 0
     property bool replyInternal: false
@@ -46,6 +48,72 @@ QtObject {
     property int back: 0
     property bool touring: false
     property var items: ({})
+
+    property Connections cards: Connections {
+        target: Backend
+        function onOpenRefChanged() { nav.turnTo(Backend.openRef) }
+        function onCardRenamed(from, to) {
+            Drafts.move(from, to)
+            if (nav.ref === from)
+                nav.ref = to
+        }
+    }
+
+    property Connections drafts: Connections {
+        target: Drafts
+        function onEmptied() {
+            nav.replyText = ""
+            nav.replyTo = 0
+            nav.replyInternal = false
+            nav.newTitle = ""
+            nav.editing = false
+            nav.composing = false
+            nav.sheet = ""
+            nav.picking = ""
+        }
+    }
+
+    function turnTo(next) {
+        if (next === ref)
+            return
+        if (ref.length) {
+            sheet = ""
+            picking = ""
+            const reply = replyText.length || replyTo > 0 || replyInternal
+            Drafts.put("reply:" + ref, reply ? { text: replyText, to: replyTo, internal: replyInternal } : null, null)
+            Drafts.put("editing:" + ref, editing, false)
+        }
+        ref = next
+        const was = Drafts.get("reply:" + ref, null)
+        replyText = was ? was.text : ""
+        replyTo = was ? was.to : 0
+        replyInternal = was ? was.internal : false
+        editing = Drafts.get("editing:" + ref, false)
+    }
+
+    function sentReply(where, text) {
+        if (where !== ref) {
+            const was = Drafts.get("reply:" + where, null)
+            if (was && was.text.trim() === text)
+                Drafts.drop("reply:" + where)
+            return
+        }
+        if (replyText.trim() !== text)
+            return
+        replyText = ""
+        replyTo = 0
+        replyInternal = false
+    }
+
+    function dismiss() {
+        Drafts.forget("sheet:" + sheet + ":", bulk ? undefined : ":" + (sheet === "project" ? Backend.space : ref))
+        sheet = ""
+    }
+
+    function stopEditing() {
+        Drafts.forget("edit:", ":" + ref)
+        editing = false
+    }
 
     function overlap(k, height, screenWidth, ratio) {
         if (!k || k.width <= 0 || k.height <= 0)
@@ -78,8 +146,6 @@ QtObject {
             space = key.slice(0, key.indexOf("/"))
             key = key.slice(key.indexOf("/") + 1)
         }
-        replyText = ""
-        replyTo = 0
         sheet = ""
         picking = ""
         Backend.openCard(space || Backend.space, key)

@@ -6,12 +6,13 @@ Rectangle {
     id: form
     property bool full: false
     property string kind: "bug"
-    property int where: 0
+    property var place: null
     property string assignee: ""
     property var files: []
     property string error: ""
     readonly property var choices: Backend.allProjects
-    readonly property var chosen: choices.length ? choices[Math.min(where, choices.length - 1)] : null
+    readonly property var chosen: choices[where] || null
+    readonly property int where: place ? choices.findIndex(p => p.space === place.space && p.name === place.name) : -1
     readonly property var people: chosen ? Backend.peopleMatching("", chosen.space) : []
 
     color: Theme.panel
@@ -27,9 +28,18 @@ Rectangle {
         assignee = ""
         files = []
         error = ""
-        const at = choices.findIndex(p => p.space === Backend.space && (Backend.project === "" || p.name === Backend.project))
-        where = Math.max(0, at)
+        place = null
+        settlePlace()
     }
+
+    function settlePlace() {
+        if (place || !choices.length)
+            return
+        const p = choices[Math.max(0, choices.findIndex(p => p.space === Backend.space && (Backend.project === "" || p.name === Backend.project)))]
+        place = { space: p.space, name: p.name }
+    }
+
+    onChoicesChanged: settlePlace()
 
     function create() {
         if (!chosen) {
@@ -54,6 +64,11 @@ Rectangle {
     Connections {
         target: Nav
         function onComposingChanged() { if (Nav.composing && !Nav.touring) form.reset() }
+    }
+
+    Connections {
+        target: Drafts
+        function onEmptied() { form.kind = "bug"; form.reset() }
     }
 
     Component.onCompleted: if (Nav.composing && !Nav.touring) form.reset()
@@ -101,8 +116,8 @@ Rectangle {
             model: form.choices.map(p => p.name)
             squareDots: true
             dots: Backend.spaces.count > 1 ? form.choices.map(p => Theme.spaceAccent(Backend.spaceTint(p.space))) : []
-            currentIndex: form.where
-            onActivated: i => form.where = i
+            at: form.where
+            onActivated: i => form.place = { space: form.choices[i].space, name: form.choices[i].name }
             Tag { name: "new:project" }
         }
 
@@ -131,10 +146,11 @@ Rectangle {
             Combo {
                 Layout.fillWidth: true
                 model: ["No one"].concat(form.people.map(p => p.username))
-                currentIndex: Math.max(0, form.people.findIndex(p => p.username === form.assignee) + 1)
+                at: Math.max(0, form.people.findIndex(p => p.username === form.assignee) + 1)
                 onActivated: i => form.assignee = i === 0 ? "" : form.people[i - 1].username
+                Tag { name: "new:assignee" }
             }
-            Field { id: due; Layout.fillWidth: true; placeholderText: "YYYY-MM-DD"; inputMethodHints: Qt.ImhDate }
+            Field { id: due; Layout.fillWidth: true; placeholderText: "YYYY-MM-DD"; inputMethodHints: Qt.ImhDate; Tag { name: "new:due" } }
         }
 
         Row {

@@ -491,6 +491,21 @@ FocusScope {
             return !!item && item !== root && item.inputMethodHints !== undefined && item.cursorPosition !== undefined
         }
 
+        function passSearch(from) {
+            const fields = (Nav.items["search:field"] || []).concat(Nav.items["top:search"] || [])
+            if (Nav.view !== "search" || fields.indexOf(from) < 0)
+                return false
+            const at = from.cursorPosition
+            Qt.callLater(() => {
+                const to = fields.find(f => f && f !== from && f.visible)
+                if (!to)
+                    return
+                to.forceActiveFocus()
+                to.cursorPosition = Math.min(at, to.length)
+            })
+            return true
+        }
+
         function dropKeyboard() {
             if (typing(focused))
                 root.forceActiveFocus()
@@ -537,7 +552,7 @@ FocusScope {
         Connections {
             target: root.focused
             ignoreUnknownSignals: true
-            function onVisibleChanged() { if (root.focused && !root.focused.visible) root.dropKeyboard() }
+            function onVisibleChanged() { if (root.focused && !root.focused.visible && !root.passSearch(root.focused)) root.dropKeyboard() }
         }
 
         Connections {
@@ -559,7 +574,7 @@ FocusScope {
 
         Connections {
             target: Nav
-            function onOpenKeyChanged() { root.dropKeyboard() }
+            function onOpenKeyChanged() { if (!Backend.renaming) root.dropKeyboard() }
             function onViewChanged() { if (Nav.view !== "search") root.dropKeyboard() }
             function onSheetChanged() { if (!Nav.sheet.length) root.dropKeyboard() }
             function onComposingChanged() { if (!Nav.composing) root.dropKeyboard() }
@@ -704,19 +719,12 @@ FocusScope {
         }
 
         Lazy {
-            shown: Nav.composing && !root.narrow
+            shown: Nav.composing
             visible: shown
-            width: Math.min(600, root.width - 48)
-            height: item ? Math.min(item.implicitHeight, root.height - 48) : 0
+            width: root.narrow ? root.width : Math.min(600, root.width - 48)
+            height: root.narrow ? root.height : item ? Math.min(item.implicitHeight, root.height - 48) : 0
             anchors.centerIn: parent
-            sourceComponent: Component { NewCard {} }
-        }
-
-        Lazy {
-            shown: Nav.composing && root.narrow
-            visible: shown
-            anchors.fill: parent
-            sourceComponent: Component { NewCard { full: true } }
+            sourceComponent: Component { NewCard { full: root.narrow } }
         }
 
         ProjectSheet { anchors.fill: parent }
@@ -835,7 +843,7 @@ FocusScope {
             if (viewer.open) { viewer.close(); return true }
             if (Nav.keysSheet) { Nav.keysSheet = false; return true }
             if (Nav.demoSheet) { Nav.demoSheet = false; return true }
-            if (Nav.sheet.length) { Nav.sheet = ""; return true }
+            if (Nav.sheet.length) { Nav.dismiss(); return true }
             if (Nav.projectSheet) { Nav.projectSheet = false; return true }
             if (Nav.spaceSheet) { Nav.spaceSheet = false; return true }
             if (Nav.peopleSheet) { Nav.peopleSheet = false; return true }

@@ -10,7 +10,18 @@ QtObject {
     property bool ready: false
     property bool loading: false
     property string signedIn: ""
-    onSignedInChanged: pickMe()
+    property string signedWas: ""
+    property string openRef: ""
+    property bool renaming: false
+    onSignedInChanged: {
+        pickMe()
+        if (demo || signedIn === signedWas)
+            return
+        const left = signedWas.length > 0
+        signedWas = signedIn
+        if (left)
+            forgetPerson()
+    }
     readonly property bool wantsPush: signedIn.length > 0 || spaces.count > 0
 
     property string space: ""
@@ -276,6 +287,9 @@ QtObject {
     signal setupFailed(string kind, string message)
     signal joined(string space)
     signal cardCreated(string space, string key)
+    signal cardRenamed(string from, string to)
+    signal cardSettling()
+    signal cardSettled()
     signal cardMoved(string key, string lane)
     signal demoOpened()
     signal demoLeft(string to)
@@ -298,6 +312,8 @@ QtObject {
         }
         impl = chosen
         mode = chosen.kind
+        signedWas = ""
+        Drafts.forgetAll()
         if (impl.companion !== undefined)
             impl.companion = !desktop
         demo = false
@@ -380,6 +396,7 @@ QtObject {
         frontBySpace = {}
         openKey = ""
         openSpace = ""
+        openRef = ""
         space = ""
         project = ""
         ready = false
@@ -478,9 +495,11 @@ QtObject {
         return id
     }
 
-    function write(what, args, done) {
+    function write(what, args, done, refused) {
         return call(what, args, done || (() => {}), err => {
             fail(err)
+            if (refused)
+                refused(err)
             Qt.callLater(loadBoard)
             Qt.callLater(loadCard)
         })
@@ -803,8 +822,8 @@ QtObject {
         return write("merge", { card: ref(key), into: other }, () => { Qt.callLater(loadCard); Qt.callLater(loadBoard); if (then) then() })
     }
 
-    function addLink(key, reference) {
-        write("addLink", { card: ref(key), reference: reference }, () => Qt.callLater(loadCard))
+    function addLink(key, reference, done) {
+        write("addLink", { card: ref(key), reference: reference }, () => { Qt.callLater(loadCard); if (done) done() })
     }
 
     function loadMore() {
@@ -874,8 +893,8 @@ QtObject {
         })
     }
 
-    function setProfile(name, username) {
-        return call("setProfile", { name: name || null, username: username || null }, p => { applyProfile(p); told("Profile saved.") }, err => fail(err))
+    function setProfile(name, username, done) {
+        return call("setProfile", { name: name || null, username: username || null }, p => { applyProfile(p); if (done) done(); told("Profile saved.") }, err => fail(err))
     }
 
     function setPicture(url) {
@@ -1337,8 +1356,15 @@ QtObject {
             if (at)
                 lanes[at.lane].setProperty(at.index, "key", to)
         }
-        if (openSpace === slug && openKey === from)
+        cardRenamed(slug + "/" + from, slug + "/" + to)
+        if (openSpace === slug && openKey === from) {
+            renaming = true
             openKey = to
+            openRef = slug + "/" + to
+            renaming = false
+            if (card && card.key === from)
+                card = Object.assign({}, card, { key: to })
+        }
     }
 
     function openCard(slug, key) {
@@ -1346,8 +1372,14 @@ QtObject {
             closeCard()
             return
         }
-        openSpace = slug || space
+        const at = slug || space
+        if (card && openSpace === at && openKey === key && card.key === key) {
+            loadCard()
+            return
+        }
+        openSpace = at
         openKey = key
+        openRef = at + "/" + key
         card = null
         thread.clear()
         attachments.clear()
@@ -1359,6 +1391,7 @@ QtObject {
     function closeCard() {
         openKey = ""
         openSpace = ""
+        openRef = ""
         card = null
         thread.clear()
         attachments.clear()
@@ -1388,19 +1421,21 @@ QtObject {
         cardData = d
         const sum = d.summary || {}
         const filer = d.filed_by || d.reporter || null
+        const same = card && card.key === sum.key && card.space === sum.space ? card : null
+        cardSettling()
         card = {
             space: sum.space, key: sum.key, kind: sum.kind, title: sum.title, lane: sum.lane, project: sum.project || "",
             tint: sum.tint === null || sum.tint === undefined ? -1 : sum.tint,
             assignee: d.assignee ? (d.assignee.username || "") : (sum.assignee || ""),
             assigneeName: d.assignee ? d.assignee.name : "",
-            due: sum.due || "", overdue: !!sum.overdue, mark: sum.mark || "", markNote: d.mark_note || "",
+            due: sum.due || "", overdue: !!sum.overdue, mark: sum.mark || "", markNote: d.mark_note || (same && same.mark === (sum.mark || "") ? same.markNote : ""),
             page: d.page || "",
             reporter: filer ? (filer.username || "") : "", reporterName: filer ? filer.name : "",
             reporterAgent: filer ? !!filer.agent : false,
             body: d.body || "", blocks: Md.blocks(d.body || ""),
             created: d.created_at || "", updated: d.updated_at || "", fresh: d.fresh !== false,
             comments: (d.comments || []).length, queued: !!sum.queued,
-            links: d.links || [], duplicateOf: d.duplicate_of || ""
+            links: d.links || (same ? same.links : []), duplicateOf: d.duplicate_of || (same ? same.duplicateOf : "")
         }
         const rows = []
         const comments = d.comments || []
@@ -1429,6 +1464,7 @@ QtObject {
             key: String(a.id), id: a.id, name: a.name, contentType: a.content_type || "", bytes: a.bytes || 0, role: a.role || "file",
             image: (a.content_type || "").indexOf("image/") === 0, url: fileUrl(a.path)
         })))
+        cardSettled()
     }
 
     function commentRow(c, depth) {
@@ -1458,11 +1494,11 @@ QtObject {
         return { space: openKey === key && openSpace.length ? openSpace : space, key: key }
     }
 
-    function drop(key, why) {
-        move(key, "done", 0, { mark: "cross", note: why })
+    function drop(key, why, done) {
+        move(key, "done", 0, { mark: "cross", note: why }, done)
     }
 
-    function move(key, laneId, index, extra) {
+    function move(key, laneId, index, extra, done) {
         const at = findCard(key)
         const to = laneIds.indexOf(laneId)
         let before = null, after = null
@@ -1491,7 +1527,7 @@ QtObject {
             card = c
         }
         cardMoved(key, laneId)
-        write("move", { card: ref(key), to: { lane: laneId, before: before, after: before ? null : after, note: extra && extra.note ? extra.note : null, mark: extra && extra.mark ? extra.mark : null } })
+        write("move", { card: ref(key), to: { lane: laneId, before: before, after: before ? null : after, note: extra && extra.note ? extra.note : null, mark: extra && extra.mark ? extra.mark : null } }, done)
     }
 
     function laneOf(key) {
@@ -1524,8 +1560,8 @@ QtObject {
         }, err => fail(err))
     }
 
-    function comment(key, body, parent, internal) {
-        write("comment", { card: ref(key), comment: { body: body, parent: parent > 0 ? parent : null, internal: !!internal } })
+    function comment(key, body, parent, internal, done, refused) {
+        write("comment", { card: ref(key), comment: { body: body, parent: parent > 0 ? parent : null, internal: !!internal } }, done, refused)
     }
 
     function react(key, commentId, emoji, on) {
@@ -1568,12 +1604,12 @@ QtObject {
         write("due", { card: ref(key), due: day || null })
     }
 
-    function setMarkOn(key, value, note) {
+    function setMarkOn(key, value, note, done) {
         patchCard(key, { mark: value || "", markNote: note || "" })
-        write("mark", { card: ref(key), mark: value || null, note: note || null })
+        write("mark", { card: ref(key), mark: value || null, note: note || null }, done)
     }
 
-    function edit(key, change) {
+    function edit(key, change, done, refused) {
         const c = {}
         if (change.title !== undefined)
             c.title = change.title
@@ -1586,7 +1622,7 @@ QtObject {
         if (change.project !== undefined)
             c.project = change.project
         patchCard(key, c)
-        write("edit", { card: ref(key), edit: { title: change.title === undefined ? null : change.title, body: change.body === undefined ? null : change.body, kind: change.kind === undefined ? null : change.kind, project: change.project === undefined ? null : change.project } })
+        write("edit", { card: ref(key), edit: { title: change.title === undefined ? null : change.title, body: change.body === undefined ? null : change.body, kind: change.kind === undefined ? null : change.kind, project: change.project === undefined ? null : change.project } }, done, refused)
     }
 
     function localFiles(urls) {
@@ -2073,6 +2109,12 @@ QtObject {
 
     function pushProof(challenge) {
         call("pushProof", { challenge: challenge }, () => {}, () => {})
+    }
+
+    function forgetPerson() {
+        search("")
+        picked = []
+        Drafts.forgetAll()
     }
 
     function signOut() {
