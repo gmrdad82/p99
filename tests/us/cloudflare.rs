@@ -332,6 +332,34 @@ fn cloud(cf: &mut Cloud, req: &Req) -> Reply {
                 .push(body["name"].as_str().unwrap_or_default().to_owned());
             Reply::cf(json!({}))
         }
+        ("DELETE", ["accounts", _, "workers", "scripts", name]) => {
+            if *name == "p99" {
+                cf.worker = false;
+                cf.bindings.clear();
+                cf.secrets.clear();
+                cf.tag = None;
+            } else {
+                cf.others.retain(|(n, _)| n != name);
+            }
+            Reply::cf(Value::Null)
+        }
+        ("DELETE", ["accounts", _, "d1", "database", id]) => {
+            cf.databases.retain(|(i, _)| i != id);
+            Reply::cf(Value::Null)
+        }
+        ("DELETE", ["accounts", _, "r2", "buckets", _, "objects", key]) => {
+            let key = crate::stub::decode(key);
+            cf.objects.retain(|(k, _, _)| *k != key);
+            Reply::cf(json!({}))
+        }
+        ("DELETE", ["accounts", _, "r2", "buckets", name]) => {
+            if cf.objects.is_empty() {
+                cf.buckets.retain(|b| b != name);
+                Reply::cf(json!({}))
+            } else {
+                Reply::cf_error(409, 10008, "The bucket you tried to delete is not empty.")
+            }
+        }
         ("GET", ["zones"]) if cf.zoneless => listed(Vec::new()),
         ("GET", ["zones"]) => listed(vec![json!({"id": "z1", "name": "example.com"})]),
         ("GET", ["zones", _, "dns_records"]) => Reply::cf(Value::Array(cf.dns.clone())),
