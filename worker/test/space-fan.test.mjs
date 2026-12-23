@@ -179,7 +179,10 @@ test("a rail drawn again while the fan opens leaves it opening from where it was
       before = -f.delay;
     }
     assert.ok(before >= 60 && before < 200, `a draw 60 ms or more into the opening went on from there: ${before}`);
-    await page.waitForFunction((t) => performance.now() - t > 250, began);
+    await page.waitForFunction((t) => {
+      const chips = [...document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll(".rail .space .sfan i")];
+      return performance.now() - t > 250 && chips.length > 0 && !chips.some((i) => i.getAnimations().some((a) => a.animationName === "sfan-open" && a.playState !== "finished"));
+    }, began);
     const n = await page.evaluate(() => window.__fans.length);
     await inBoard(page, (r) => r.querySelector('.rail .rrow[data-project=""]').click());
     await page.waitForFunction((n) => window.__fans.length > n, n);
