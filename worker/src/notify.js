@@ -24,10 +24,11 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const FACES = [[4, 85, 58], [214, 90, 56], [45, 95, 58], [140, 60, 45], [280, 65, 58], [330, 80, 62], [190, 85, 50], [20, 90, 60], [260, 80, 62], [160, 70, 48]];
 const STONE = "johndoe";
 
+export const PUSH_TEXT = Object.freeze({ title: TITLE_CHARS, place: PLACE_CHARS, lane: LANE_CHARS, name: NAME_CHARS, gist: GIST_CHARS, lines: GIST_LINES });
 export const PUSH_KINDS = ["mention", "reply", "assigned", "reaction", "update", "due"];
 export const CHANNELS = { mentions: "Mentions and replies", assigned: "Assigned to you", cards: "Card updates", due: "Due" };
-const CHANNEL_OF = { mention: "mentions", reply: "mentions", assigned: "assigned", reaction: "cards", update: "cards", due: "due" };
-const URGENT = new Set(["mention", "reply", "assigned"]);
+export const CHANNEL_OF = { mention: "mentions", reply: "mentions", assigned: "assigned", reaction: "cards", update: "cards", due: "due" };
+export const URGENT = new Set(["mention", "reply", "assigned"]);
 
 export function pushReady(env) {
   for (const transport of TRANSPORTS.values()) if (transport.ready(env)) return true;

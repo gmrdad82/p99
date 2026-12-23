@@ -2,6 +2,7 @@ import { STORE_BACKUP, backupStep, backupsView, isDate, restoreHolds, restoreRec
 import { doorId, forgotHash } from "./door-id.js";
 import { base64Url, memberMessage, randomToken, same, sha256Hex } from "./bytes.js";
 import { LINK_PATH, linkStore, mendLinks, sweepLinks } from "./link-store.js";
+import { PUSH_PATH, linkPush } from "./link-push.js";
 import { Failure, emailOf as normalEmail, fail, isUniqueViolation, json, storeBody } from "./kit.js";
 import { prefsMerged, prefsOf, prefsProblem } from "./prefs.js";
 import { MAX_NAME_CHARS, NAME_RULE, taken, usernameProblem } from "./usernames.js";
@@ -129,7 +130,7 @@ async function proven(env, space, email, signedIn = false) {
 }
 
 async function dropOrphan(env, row) {
-  const gone = await env.DB.batch(["profiles", "prefs", "set_up"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND ${UNSEATED}`).bind(row.email)));
+  const gone = await env.DB.batch(["profiles", "prefs", "set_up", "door_devices"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND ${UNSEATED}`).bind(row.email)));
   if (row.avatar && Number(gone[0].meta?.changes ?? 0) > 0) await env.BUCKET.delete(row.avatar);
 }
 
@@ -307,6 +308,7 @@ export const OWN = {
     await seeded(env, email, "", usernameOf(email), BARE_RANK, now);
   },
   unseated: async (env, email, alone) => {
+    await env.DB.prepare(`DELETE FROM door_devices WHERE email = ?1 AND ${UNSEATED}`).bind(email).run();
     const row = await env.DB.prepare(`SELECT email, avatar FROM profiles WHERE email = ?1 AND ${UNSEATED}`).bind(email).first();
     if (row) return dropOrphan(env, row);
     const loose = await env.DB.prepare(`SELECT 1 AS held FROM (SELECT email FROM prefs UNION SELECT email FROM set_up) WHERE email = ?1 AND email NOT IN (SELECT email FROM profiles) AND ${UNINVITED}`).bind(email).first();
@@ -461,6 +463,7 @@ export const STORE_PATH = "/id/store";
 export async function handle(request, env, now = new Date().toISOString(), ctx = null) {
   const url = new URL(request.url);
   if (url.pathname.startsWith("/id/api/")) return doorId(request, env, ctx, Date.parse(now), memberOf, keepPrefs, OWN, codeIn);
+  if (url.pathname === PUSH_PATH) return linkPush(request, env, now);
   if (url.pathname.startsWith(`${LINK_PATH}/`)) return linkStore(request, env, now, ctx, () => dropOrphans(env));
   const path = url.pathname.startsWith(`${STORE_PATH}/`) ? url.pathname.slice(STORE_PATH.length) : url.pathname;
   if (request.method === "GET" && path === "/health") return json(200, { ok: true, version: env.VERSION || "dev" });

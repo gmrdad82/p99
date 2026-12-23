@@ -123,3 +123,13 @@ CREATE TABLE IF NOT EXISTS link_gone (
   at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS link_gone_host ON link_gone (host);
+CREATE TABLE IF NOT EXISTS door_devices (
+  token_hash TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  environment TEXT NOT NULL,
+  at TEXT NOT NULL,
+  slot INTEGER NOT NULL DEFAULT 0,
+  n INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS door_devices_email ON door_devices (email);

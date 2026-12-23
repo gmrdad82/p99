@@ -28,7 +28,7 @@ A wrapper that puts values in the environment works the same way: `P99_TOKEN`, `
 
 1. Check the build: `p99 bundle` names the Web version you mean to ship and lists its files and migrations.
 2. Read the plan, read-only, for each space: `p99 migrate --plan --space <slug>`. It names the data-changing migrations (`GATED` in `src/bundle.rs`) this space has not run and ends with a hash. "Nothing to migrate" means `p99 deploy` needs no `--accept-plan`.
-3. Deploy the space that holds the profile store first, with `P99_PROFILES` and `P99_DOOR_HOST` set: it uploads the store and the shared board on that account and links itself to it.
+3. Deploy the space that holds the profile store first, with `P99_PROFILES` and `P99_DOOR_HOST` set: it uploads the store and the shared board on that account and links itself to it. When that space's config holds push keys (`apns_key`, `apns_kid` and `apns_team`, or `fcm_key`), the same deploy puts them on the store as its own secrets, and the store then forwards phone banners for the spaces that linked themselves ([privacy.md](privacy.md#the-shared-sign-in)); without them it forwards none, and the deploy says so.
 4. Then each linked space, one at a time, with the same `P99_PROFILES` and `P99_DOOR_HOST`, and `P99_PROFILES_TOKEN` when the space is on another account. Each gets a new key of its own for the store.
 5. A space whose plan listed migrations deploys with `p99 deploy --space <slug> --accept-plan <hash>`, the hash its own plan printed. A plan that changed meanwhile is refused: read it again.
 

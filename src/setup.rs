@@ -573,7 +573,12 @@ fn pepper(cf: &Cloudflare, id: &str, worker: &str, secrets: &[String]) -> Result
 
 pub const APNS_SECRETS: [&str; 3] = ["APNS_KEY", "APNS_KEY_ID", "APNS_TEAM_ID"];
 
-fn push_secrets(cf: &Cloudflare, id: &str, account: &Account) -> Result<(), String> {
+fn push_secrets(
+    cf: &Cloudflare,
+    id: &str,
+    worker: &str,
+    account: &Account,
+) -> Result<Option<String>, String> {
     let kid = account
         .apns_kid
         .as_deref()
@@ -585,7 +590,7 @@ fn push_secrets(cf: &Cloudflare, id: &str, account: &Account) -> Result<(), Stri
         .map(str::trim)
         .filter(|v| !v.is_empty());
     let (key, kid, team) = match (&account.apns_key, kid, team) {
-        (None, None, None) => return Ok(()),
+        (None, None, None) => return Ok(None),
         (Some(key), Some(kid), Some(team)) => (key, kid, team),
         _ => {
             return Err(
@@ -599,15 +604,21 @@ fn push_secrets(cf: &Cloudflare, id: &str, account: &Account) -> Result<(), Stri
         return Err("apns_key must give the .p8 key Apple made, from -----BEGIN PRIVATE KEY----- to its end".to_owned());
     }
     for (name, value) in APNS_SECRETS.iter().zip([pem.as_str(), kid, team]) {
-        cf.put_secret(id, &account.worker, name, value)?;
+        cf.put_secret(id, worker, name, value)?;
     }
-    done("secrets APNS_KEY, APNS_KEY_ID and APNS_TEAM_ID: push to Apple devices is on");
-    Ok(())
+    Ok(Some(
+        "secrets APNS_KEY, APNS_KEY_ID and APNS_TEAM_ID: push to Apple devices is on".to_owned(),
+    ))
 }
 
-fn fcm_secrets(cf: &Cloudflare, id: &str, account: &Account) -> Result<(), String> {
+fn fcm_secrets(
+    cf: &Cloudflare,
+    id: &str,
+    worker: &str,
+    account: &Account,
+) -> Result<Option<String>, String> {
     let Some(key) = &account.fcm_key else {
-        return Ok(());
+        return Ok(None);
     };
     let found = p99::push::service_account(&key.read()?)?;
     for (name, value) in p99::push::FCM_SECRETS.iter().zip([
@@ -615,13 +626,27 @@ fn fcm_secrets(cf: &Cloudflare, id: &str, account: &Account) -> Result<(), Strin
         found.project_id.as_str(),
         found.client_email.as_str(),
     ]) {
-        cf.put_secret(id, &account.worker, name, value)?;
+        cf.put_secret(id, worker, name, value)?;
     }
-    done(&format!(
+    Ok(Some(format!(
         "secrets FCM_KEY, FCM_PROJECT_ID and FCM_CLIENT_EMAIL: push to Android devices is on, through Firebase project {}",
         found.project_id
-    ));
-    Ok(())
+    )))
+}
+
+pub(crate) fn push_keys(
+    cf: &Cloudflare,
+    id: &str,
+    worker: &str,
+    account: &Account,
+) -> Result<Vec<String>, String> {
+    Ok([
+        push_secrets(cf, id, worker, account)?,
+        fcm_secrets(cf, id, worker, account)?,
+    ]
+    .into_iter()
+    .flatten()
+    .collect())
 }
 
 fn step(n: usize, total: usize, title: &str, why: &str) {
@@ -3057,8 +3082,9 @@ fn deploy_into(
     )?;
     done("secrets kept");
     pepper(&cf, id, &account.worker, &secrets)?;
-    push_secrets(&cf, id, account)?;
-    fcm_secrets(&cf, id, account)?;
+    for line in push_keys(&cf, id, &account.worker, account)? {
+        done(&line);
+    }
     for line in crate::profiles::deploy_step(name, account)? {
         done(&line);
     }

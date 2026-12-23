@@ -293,6 +293,17 @@ fn put_store(
         cf.put_secret(account, STORE, "RESEND_API_KEY", &key)?;
         notes.push("the sign-in at the profile store mails its codes through Resend".to_owned());
     }
+    let relayed = crate::setup::push_keys(cf, account, STORE, space)?;
+    if relayed.is_empty() {
+        notes.push(
+            "the profile store holds no push key, so it forwards no banners for the spaces that linked themselves: set apns_key, apns_kid and apns_team, or fcm_key, under this space in the config and deploy again".to_owned(),
+        );
+    }
+    for line in relayed {
+        notes.push(format!(
+            "the profile store forwards the banners of the spaces that linked themselves: {line}"
+        ));
+    }
     let domains = cf.domains(account)?;
     let unserved: Vec<&str> = [Some(host), front.as_deref()]
         .into_iter()

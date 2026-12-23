@@ -41,6 +41,16 @@ A self-linked space is told nothing back: not who accepted, who declined, or any
 
 An e-mail whose only seat is a pending invitation is mailed a sign-in code at most once a day, within 20 such mails a day for the inviting space and 200 a day overall; a declined seat, or none, gets no mail.
 
+The shared sign-in also forwards phone banners for a self-linked space that holds no Apple or Firebase key, with keys of its own:
+
+- a phone signed in at the shared sign-in registers its push token there, under its own sign-in. Stored of it: a hash of the token, never the token; the e-mail; the platform (iOS or Android); the environment; when it registered; and how many banners it took in the current hour. No device name is kept. At most 10 phones are kept a person. A registration goes when the phone removes it, when Apple or Google says the token is dead, and when its person has no accepted space and no seat left;
+- a banner is forwarded only when its token is registered and that phone's person accepted the space that sends it. Any other is refused, and the space is not told which of the two failed. Declining a space, or being taken off its member list, ends it at once;
+- each banner is rebuilt from a fixed set of fields before it leaves: the app id is fixed, the platform and environment are the ones the phone registered, the handle and name are the ones the shared sign-in holds for that space, the card link is made from that handle, and a picture or a Mark as read address is kept only on the space's own address under `/_p99/push/`;
+- nothing of a banner is stored. The card title and the first lines of a comment pass through the shared sign-in's Worker in memory on their way to Apple or Google; no token and no text is written to its database or its log, which gets one line of counts (asked, sent, gone, refused). A space is told only which tokens are gone, never Apple's or Google's answer;
+- at most 25 banners a call, 2,000 a day for a space, 20,000 a day overall and 60 an hour for one phone.
+
+A space linked with `P99_PROFILES`, and any space with push keys of its own, never sends a banner this way.
+
 It does not store cards, comments or files: those stay in each space. It runs without Workers Logs, mails its sign-in codes through Resend, and keeps a daily backup in its own R2.
 
 A linked space's card and board links (in mail, in `--json` and the app's Copy link) point at the shared board address, so opening one sends its space handle and card key to that address. A space that is not linked, or that linked itself, links to its own address instead, and its invites say to join with that address.

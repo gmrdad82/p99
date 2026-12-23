@@ -781,6 +781,107 @@ fn us_push_003_deploy_hands_the_worker_the_firebase_key_and_refuses_a_file_that_
         .refused("fcm_key must give the service account's JSON key from the Firebase console (Project settings > Service accounts > Generate new private key)");
 }
 
+#[test]
+fn us_push_004_the_deploy_that_holds_the_profile_store_hands_it_the_push_keys() {
+    const P8: &str =
+        "-----BEGIN PRIVATE KEY-----\nnot-a-real-key-fixture\n-----END PRIVATE KEY-----";
+    let firebase = serde_json::json!({
+        "type": "service_account",
+        "project_id": "p99-example",
+        "private_key_id": "0123456789abcdef",
+        "private_key": P8,
+        "client_email": "push@p99-example.iam.gserviceaccount.com",
+        "token_uri": "https://oauth2.googleapis.com/token"
+    })
+    .to_string();
+    let store = || {
+        let mut cloud = current();
+        cloud.rows = vec![(
+            "SELECT value FROM settings WHERE key = 'sign_public'",
+            json!([{ "value": "public-half" }]),
+        )];
+        cloud
+    };
+    let (h, _cf) = with("us-push-004-store", store(), |base| {
+        space_config(base).replace(
+            "\n[hosts.",
+            "apns_kid = \"ABC123DEFG\"\napns_team = \"TEAM123456\"\napns_key = { env = \"P99_APNS_FIXTURE\" }\nfcm_key = { env = \"P99_FCM_FIXTURE\" }\n\n[hosts.",
+        )
+    });
+    let out = h.p99_env(
+        &["deploy"],
+        &[
+            ("P99_TOKEN", TOKEN),
+            ("P99_APNS_FIXTURE", P8),
+            ("P99_FCM_FIXTURE", firebase.as_str()),
+            ("P99_PROFILES", "profiles.example.com"),
+        ],
+    );
+    out.ok();
+    let told = all(&out);
+    for line in [
+        "the profile store forwards the banners of the spaces that linked themselves: secrets APNS_KEY, APNS_KEY_ID and APNS_TEAM_ID: push to Apple devices is on",
+        "the profile store forwards the banners of the spaces that linked themselves: secrets FCM_KEY, FCM_PROJECT_ID and FCM_CLIENT_EMAIL: push to Android devices is on, through Firebase project p99-example",
+    ] {
+        assert!(told.contains(line), "{told}");
+    }
+    assert!(!told.contains("not-a-real-key-fixture"));
+    let put = |worker: &str| -> Vec<String> {
+        cf_calls(&h)
+            .iter()
+            .filter(|r| {
+                r.method == "PUT"
+                    && r.path
+                        .ends_with(&format!("/workers/scripts/{worker}/secrets"))
+            })
+            .map(|r| r.json()["name"].as_str().unwrap_or_default().to_owned())
+            .filter(|n| n.starts_with("APNS_") || n.starts_with("FCM_"))
+            .collect()
+    };
+    let names = [
+        "APNS_KEY",
+        "APNS_KEY_ID",
+        "APNS_TEAM_ID",
+        "FCM_KEY",
+        "FCM_PROJECT_ID",
+        "FCM_CLIENT_EMAIL",
+    ];
+    assert_eq!(put("p99"), names);
+    assert_eq!(put("p99-profiles"), names);
+    let upload = cf_calls(&h)
+        .into_iter()
+        .find(|r| r.method == "PUT" && r.path.ends_with("/workers/scripts/p99-profiles"))
+        .expect("the profile store was not uploaded");
+    let body = String::from_utf8_lossy(&upload.body).into_owned();
+    for module in ["link-push.js", "apns.js", "fcm.js"] {
+        assert!(
+            body.contains(&format!("\"{module}\"")),
+            "{module} is not uploaded"
+        );
+    }
+
+    let (h, _cf) = spaced("us-push-004-none", store());
+    let out = h.p99_env(
+        &["deploy"],
+        &[
+            ("P99_TOKEN", TOKEN),
+            ("P99_PROFILES", "profiles.example.com"),
+        ],
+    );
+    out.ok();
+    assert!(
+        all(&out).contains("the profile store holds no push key, so it forwards no banners for the spaces that linked themselves: set apns_key, apns_kid and apns_team, or fcm_key, under this space in the config and deploy again"),
+        "{}",
+        all(&out)
+    );
+    assert!(cf_calls(&h).iter().all(|r| {
+        !r.json()["name"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("APNS_")
+    }));
+}
+
 const HINT: &str = "  --  this space is not on the shared sign-in https://p99.pitomd.com; p99 spaces link main lists it there for the people it invites";
 
 fn door_calls(h: &crate::home::Home) -> usize {

@@ -1,3 +1,5 @@
+import { apns } from "./apns.js";
+import { fcm } from "./fcm.js";
 import { prefsAsked, prefsOf } from "./prefs.js";
 import { derived, encoder, hex, randomToken, same, sha256Hex as sha } from "./bytes.js";
 import { CAPS } from "./caps.js";
@@ -14,6 +16,14 @@ const WRONG = "that code is wrong or expired";
 const NO_SECRET = "the profile store has no secret yet; deploy it again";
 const NO_INVITE = "no such invitation";
 const PENDING_TRIED = 20;
+const MAX_DEVICE_TOKEN = 4096;
+const MAX_DEVICE_BYTES = 16 * 1024;
+const DEVICES_BUSY = "too many device changes; wait an hour and try again";
+export const RELAYS = new Map([apns, fcm].map((t) => [t.platform, t]));
+const PLATFORM_RULE = `platform must be ${[...RELAYS.keys()].join(" or ")}`;
+const ADD = `INSERT INTO door_limits (key, slot, n, at) VALUES (?1, ?2, ?4, ?3)
+       ON CONFLICT (key) DO UPDATE SET n = CASE WHEN slot = excluded.slot THEN n + excluded.n ELSE excluded.n END, at = CASE WHEN slot = excluded.slot THEN at ELSE excluded.at END, slot = excluded.slot
+       RETURNING n`;
 const BUMP = `INSERT INTO door_limits (key, slot, n, at) VALUES (?1, ?2, 1, ?3)
        ON CONFLICT (key) DO UPDATE SET n = CASE WHEN slot = excluded.slot THEN n + 1 ELSE 1 END, at = CASE WHEN slot = excluded.slot THEN at ELSE excluded.at END, slot = excluded.slot
        RETURNING n`;
@@ -41,6 +51,57 @@ export async function tooMany(env, key, slot, limit, nowMs, sweep = true) {
     env.DB.prepare(BUMP).bind(await keyed(env, `try:${key}`), slot, now),
   ]);
   return done.at(-1).results[0].n > limit;
+}
+
+export async function counted(env, key, slot, by, nowMs) {
+  const row = await env.DB.prepare(ADD).bind(await keyed(env, `try:${key}`), slot, new Date(nowMs).toISOString(), by).first();
+  return row.n;
+}
+
+export function deviceHash(token) {
+  return sha(`door-device:${token}`);
+}
+
+function deviceToken(raw) {
+  const token = typeof raw === "string" ? raw.trim() : "";
+  return token.length > 0 && token.length <= MAX_DEVICE_TOKEN ? token : null;
+}
+
+async function deviceChange(request, env, nowMs) {
+  const { email } = await signedIn(request, env, nowMs);
+  const given = await storeBody(request, MAX_DEVICE_BYTES);
+  if (await tooMany(env, `device:${email}`, Math.floor(nowMs / HOUR_MS), CAPS.deviceChangesPerHour, nowMs, false)) fail(429, DEVICES_BUSY);
+  return { email, given };
+}
+
+async function putDevice(request, env, nowMs) {
+  const { email, given } = await deviceChange(request, env, nowMs);
+  const transport = RELAYS.get(given.platform);
+  if (!transport) fail(400, PLATFORM_RULE);
+  const token = deviceToken(given.token);
+  if (!token || !transport.validToken(token)) fail(400, transport.tokenRule);
+  if (!transport.environments.includes(given.environment)) fail(400, `environment must be ${transport.environments.join(" or ")}`);
+  if (given.bundle !== undefined && !transport.bundles.includes(given.bundle)) fail(400, `bundle must be ${transport.bundles.join(" or ")}`);
+  const old = given.replaces === undefined || given.replaces === null ? null : deviceToken(given.replaces);
+  const hash = await deviceHash(token);
+  const replaced = old && old !== token ? await deviceHash(old) : "";
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM door_devices WHERE token_hash = ?1 AND email = ?2").bind(replaced, email),
+    env.DB.prepare(
+      `INSERT INTO door_devices (token_hash, email, platform, environment, at, slot, n) VALUES (?1, ?2, ?3, ?4, ?5, 0, 0)
+       ON CONFLICT (token_hash) DO UPDATE SET email = excluded.email, platform = excluded.platform, environment = excluded.environment, at = excluded.at`,
+    ).bind(hash, email, given.platform, given.environment, new Date(nowMs).toISOString()),
+    env.DB.prepare(`DELETE FROM door_devices WHERE email = ?1 AND token_hash NOT IN (SELECT token_hash FROM door_devices WHERE email = ?1 ORDER BY at DESC, token_hash LIMIT ${CAPS.devicesPerPerson})`).bind(email),
+  ]);
+  return json(200, { registered: true, platform: given.platform, environment: given.environment });
+}
+
+async function deleteDevice(request, env, nowMs) {
+  const { email, given } = await deviceChange(request, env, nowMs);
+  const token = deviceToken(given.token);
+  if (!token) fail(400, "token must be the device token");
+  const gone = await env.DB.prepare("DELETE FROM door_devices WHERE token_hash = ?1 AND email = ?2").bind(await deviceHash(token), email).run();
+  return json(200, { removed: Number(gone.meta?.changes ?? 0) > 0 });
 }
 
 async function spent(env, key, slot) {
@@ -280,6 +341,8 @@ const ROUTES = {
   },
   "POST /id/api/accept": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => accept(request, env, nowMs, own),
   "POST /id/api/decline": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => decline(request, env, nowMs, memberOf, own),
+  "PUT /id/api/device": (request, env, ctx, nowMs) => putDevice(request, env, nowMs),
+  "DELETE /id/api/device": (request, env, ctx, nowMs) => deleteDevice(request, env, nowMs),
   "GET /id/api/prefs": async (request, env, ctx, nowMs) => {
     const { email } = await signedIn(request, env, nowMs);
     const row = await env.DB.prepare("SELECT value FROM prefs WHERE email = ?1").bind(email).first();
