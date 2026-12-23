@@ -112,15 +112,16 @@ function rebuilt(link, registered, one, index) {
   };
 }
 
-async function registeredOf(env, link, hashes) {
+async function registeredOf(env, link, hashes, now) {
   const { results } = await env.DB.prepare(
     `SELECT d.token_hash, d.platform, d.environment FROM door_devices d
        JOIN link_seats s ON s.email = d.email AND s.handle = ?1 AND s.state = 'accepted'
       WHERE d.token_hash IN (SELECT value FROM json_each(?2))
+        AND EXISTS (SELECT 1 FROM door_sessions x WHERE x.token_hash = d.session AND x.expires_at > ?3)
         AND NOT EXISTS (SELECT 1 FROM door_spaces o WHERE o.handle = ?1 OR o.slug = ?1)
         AND NOT EXISTS (SELECT 1 FROM spaces p WHERE p.slug = ?1)`,
   )
-    .bind(link.handle, JSON.stringify(hashes))
+    .bind(link.handle, JSON.stringify(hashes), now)
     .all();
   return new Map(results.map((r) => [r.token_hash, r]));
 }
@@ -144,7 +145,7 @@ async function push(request, env, now) {
   const all = given.messages.map(asked);
   const results = all.map((one) => ({ id: one.id, refused: true }));
   const hashes = await Promise.all(all.map((one) => (one.token ? deviceHash(one.token) : null)));
-  const registered = await registeredOf(env, link, [...new Set(hashes.filter(Boolean))]);
+  const registered = await registeredOf(env, link, [...new Set(hashes.filter(Boolean))], new Date(nowMs).toISOString());
   let chosen = all.map((one, i) => i).filter((i) => {
     const held = hashes[i] ? registered.get(hashes[i]) : null;
     const transport = held ? RELAYS.get(held.platform) : null;

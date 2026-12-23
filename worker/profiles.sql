@@ -134,3 +134,4 @@ CREATE TABLE IF NOT EXISTS door_devices (
   session TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS door_devices_email ON door_devices (email);
+CREATE INDEX IF NOT EXISTS door_devices_session ON door_devices (session);

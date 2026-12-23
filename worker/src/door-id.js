@@ -383,7 +383,7 @@ const ROUTES = {
   },
   "POST /id/api/signout": async (request, env, ctx, nowMs) => {
     const { hash } = await signedIn(request, env, nowMs);
-    await env.DB.prepare("DELETE FROM door_sessions WHERE token_hash = ?1").bind(hash).run();
+    await env.DB.batch(["DELETE FROM door_devices WHERE session = ?1", "DELETE FROM door_sessions WHERE token_hash = ?1"].map((sql) => env.DB.prepare(sql).bind(hash)));
     return json(200, { ok: true });
   },
 };

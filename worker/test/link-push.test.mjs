@@ -595,3 +595,33 @@ test("no table holds a token or a banner's words after a registration and a send
   assert.deepEqual(w.devices().map((d) => [d.email, d.platform, d.environment, /^[0-9a-f]{64}$/.test(d.token_hash)]).sort((a, b) => (a[1] < b[1] ? -1 : 1)), [[ADA, "android", "production", true], [ADA, "ios", "sandbox", true]]);
   assert.deepEqual(Object.keys(w.db.prepare("SELECT * FROM door_devices LIMIT 1").get()).sort(), ["at", "email", "environment", "n", "platform", "session", "slot", "token_hash"]);
 });
+
+test("a phone is reached only while the sign-in that registered it stands: signing out removes its registration and a sign-in that ran out gets no banner", async () => {
+  const w = world();
+  await w.sync("globex", [ADA, GRACE]);
+  const ada = await w.member(ADA);
+  await w.register(ada, phone(1));
+  const grace = await w.member(GRACE);
+  await w.register(grace, phone(2));
+  const both = [banner(1, phone(1)), banner(2, phone(2))];
+  const first = await outside(() => w.push(both));
+  assert.deepEqual(first.answer.json.results, [{ id: 1, gone: false }, { id: 2, gone: false }]);
+
+  assert.equal((await w.call("POST", "/id/api/signout", { token: ada })).status, 200);
+  assert.deepEqual(w.devices().map((d) => d.email), [GRACE], "signing out at the shared sign-in removes the phone it registered");
+  const after = await outside(() => w.push(both));
+  assert.deepEqual(after.answer.json.results, [{ id: 1, refused: true }, { id: 2, gone: false }]);
+  assert.equal(after.sent.length, 1);
+
+  w.later(31 * 24 * HOUR);
+  await w.sync("globex", [ADA, GRACE]);
+  assert.deepEqual(w.devices().map((d) => d.email), [GRACE], "the row stays, but its sign-in has run out");
+  const lapsed = await outside(() => w.push(both));
+  assert.deepEqual(lapsed.answer.json.results, [{ id: 1, refused: true }, { id: 2, refused: true }]);
+  assert.equal(lapsed.sent.length, 0);
+
+  const again = await w.signIn(GRACE);
+  await w.register(again, phone(2));
+  const back = await outside(() => w.push([banner(2, phone(2))]));
+  assert.deepEqual(back.answer.json.results, [{ id: 2, gone: false }], "signing in again registers the phone anew");
+});
