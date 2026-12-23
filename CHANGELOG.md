@@ -4,6 +4,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## Linux 1.7.17
 
+- In the Show sheet on a phone, the No mark choice is the empty circle alone, without the words.
 - What you type in the sign-in and join forms stays when you leave P99 and come back: the e-mail, the code, the space address and the P99 code, and the step you were on. Before, sending P99 to the background emptied them. They are still emptied by a sign-out, a wrong code and going back.
 
 ## Linux 1.7.16
@@ -123,6 +124,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## macOS 1.7.17
 
+- In the Show sheet on a phone, the No mark choice is the empty circle alone, without the words.
 - What you type in the sign-in and join forms stays when you leave P99 and come back: the e-mail, the code, the space address and the P99 code, and the step you were on. Before, sending P99 to the background emptied them. They are still emptied by a sign-out, a wrong code and going back.
 
 ## macOS 1.7.16
@@ -322,6 +324,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## Android 1.0.13
 
+- In the Show sheet on a phone, the No mark choice is the empty circle alone, without the words.
 - What you type in the sign-in and join forms stays when you leave P99 and come back: the e-mail, the code, the space address and the P99 code, and the step you were on. Before, sending P99 to the background emptied them. They are still emptied by a sign-out, a wrong code and going back.
 
 ## Android 1.0.12
@@ -409,6 +412,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## iOS 1.0.13
 
+- In the Show sheet on a phone, the No mark choice is the empty circle alone, without the words.
 - What you type in the sign-in and join forms stays when you leave P99 and come back: the e-mail, the code, the space address and the P99 code, and the step you were on. Before, sending P99 to the background emptied them. They are still emptied by a sign-out, a wrong code and going back.
 
 ## iOS 1.0.12

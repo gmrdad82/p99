@@ -420,7 +420,7 @@ Item {
                 width: parent.width - Theme.gapLarge * 2
                 spacing: 6
                 Repeater {
-                    model: [{ id: "", name: "Any" }, { id: "check", name: "", aria: "Worked" }, { id: "cross", name: "", aria: "Did not work" }, { id: "none", name: "No mark" }]
+                    model: [{ id: "", name: "Any" }, { id: "check", name: "", aria: "Worked" }, { id: "cross", name: "", aria: "Did not work" }, { id: "none", name: "", aria: "No mark" }]
                     Chip { required property var modelData; text: modelData.name; aria: modelData.aria || modelData.name; mark: modelData.id; selected: Backend.mark === modelData.id; onClicked: Backend.setMark(modelData.id); Tag { name: "filter:mark:" + modelData.id } }
                 }
             }
