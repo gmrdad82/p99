@@ -377,21 +377,30 @@ fn place(url: &str) -> Option<(String, String)> {
     Some((host, path.trim_end_matches('/').to_owned()))
 }
 
-fn places(entry: &crate::config::Account) -> Vec<(String, String)> {
+fn places(config: &Config, name: &str, entry: &crate::config::Account) -> Vec<(String, String)> {
     [&entry.url, &entry.board]
         .into_iter()
         .filter_map(|held| held.as_deref().and_then(place))
+        .chain(config.hosts_of(name).into_iter().filter_map(place))
         .collect()
+}
+
+fn bare(entry: &crate::config::Account) -> bool {
+    entry.key.is_empty()
+        && entry.token.is_empty()
+        && entry.account_id.trim().is_empty()
+        && entry.access_client_id.is_none()
+        && entry.access_client_secret.is_none()
 }
 
 fn fits(
     pass: usize,
     name: &str,
     entry: &crate::config::Account,
+    held: &[(String, String)],
     space: &Space,
     wanted: Option<&(String, String)>,
 ) -> bool {
-    let held = places(entry);
     let here = wanted.is_some_and(|w| held.contains(w));
     let named = !space.handle.is_empty()
         && (entry.handle.as_deref().map(str::trim) == Some(space.handle.as_str())
@@ -401,8 +410,11 @@ fn fits(
         1 => here,
         _ => {
             named
-                && (held.is_empty()
-                    || wanted.is_some_and(|w| held.iter().any(|(host, _)| *host == w.0)))
+                && if held.is_empty() {
+                    bare(entry)
+                } else {
+                    wanted.is_some_and(|w| held.iter().any(|(host, _)| *host == w.0))
+                }
         }
     }
 }
@@ -417,7 +429,14 @@ pub fn joined_slugs(config: &Config, listed: &[Space]) -> Vec<Option<String>> {
             }
             let found = config.accounts.iter().find(|(name, entry)| {
                 !out.iter().any(|taken| taken.as_ref() == Some(*name))
-                    && fits(pass, name, entry, space, wanted[at].as_ref())
+                    && fits(
+                        pass,
+                        name,
+                        entry,
+                        &places(config, name, entry),
+                        space,
+                        wanted[at].as_ref(),
+                    )
             });
             if let Some((name, _)) = found {
                 out[at] = Some(name.clone());
@@ -688,6 +707,39 @@ mod tests {
             joined_slugs(&held, &one),
             [None, Some("shop".to_owned())],
             "one entry is the joined copy of one listed space"
+        );
+    }
+
+    #[test]
+    fn a_space_reached_through_its_hosts_or_holding_a_key_is_never_taken_by_a_name_alone() {
+        let mut held = config(
+            "[spaces.main]\nkey = \"made-up-key\"\n\n[hosts.\"shop.example.com\"]\nspace = \"main\"\n\n[spaces.lab]\nkey = \"made-up-lab-key\"\n",
+        );
+        let theirs = listed("main", "https://p99.example.org/_p99/");
+        let lab = listed("lab", "https://p99.example.net/_p99/");
+        assert_eq!(
+            joined_slugs(&held, &[theirs.clone(), lab.clone()]),
+            [None, None]
+        );
+        assert_eq!(
+            joined_slug(&held, &listed("main", "https://shop.example.com/_p99/")).as_deref(),
+            Some("main"),
+            "its own host is its address"
+        );
+        assert_eq!(
+            keep_joined(&mut held, &theirs, &joined("main", "their-session")),
+            "main-2"
+        );
+        assert_eq!(
+            keep_joined(&mut held, &lab, &joined("lab", "lab-session")),
+            "lab-2"
+        );
+        for own in ["main", "lab"] {
+            assert!(held.accounts[own].url.is_none() && held.accounts[own].session.is_none());
+        }
+        assert_eq!(
+            held.accounts["main-2"].url.as_deref(),
+            Some("https://p99.example.org/_p99")
         );
     }
 
