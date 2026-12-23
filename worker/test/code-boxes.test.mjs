@@ -246,7 +246,7 @@ test("the invite code is a masked secret with a round eye that shows and hides i
   await t.ctx.close();
 });
 
-test("every join and sign-in form starts empty and keeps no secret after success, failure, cancel, navigation or a back-forward restore", async () => {
+test("every join and sign-in form starts empty and keeps no secret after success, failure or cancel, and leaving the page empties nothing", async () => {
   let answer = { status: 200 };
   const t = await open({ door: true, peek: true, join: () => answer });
   let code = await joinOf(t.page, "Northwind");
@@ -260,10 +260,9 @@ test("every join and sign-in form starts empty and keeps no secret after success
   assert.equal(await code.inputValue(), "");
   await code.fill(INVITE);
   await t.page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
-  assert.equal(await code.inputValue(), "", "back-forward restore");
-  await code.fill(INVITE);
+  assert.equal(await code.inputValue(), INVITE, "back-forward restore");
   await t.page.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
-  assert.equal(await code.inputValue(), "", "page hide");
+  assert.equal(await code.inputValue(), INVITE, "page hide");
 
   answer = { status: "drop" };
   await code.fill(INVITE);
@@ -295,12 +294,35 @@ test("every join and sign-in form starts empty and keeps no secret after success
   await t.ctx.close();
 });
 
-test("the sign-in boxes empty themselves on a back-forward restore", async () => {
+test("the sign-in boxes keep their digits when the page is left and restored", async () => {
   const t = await codeStep();
   await t.page.keyboard.type("24681");
-  await t.page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
-  assert.equal(await cells(t.page), "|||||");
-  assert.equal(await t.page.locator("form.front-signin input[name=code]").inputValue(), "");
+  await t.page.evaluate(() => { for (const k of ["pagehide", "pageshow"]) dispatchEvent(new PageTransitionEvent(k, { persisted: true })); });
+  assert.equal(await cells(t.page), "2|4|6|8|1|");
+  assert.equal(await t.page.locator("form.front-signin input[name=code]").inputValue(), "24681");
+  assert.ok(!(await seen(t.page)).stored.includes("24681"));
+  await t.ctx.close();
+});
+
+test("a half-typed invite code stays through browser Back and Forward and a late list of spaces, never in storage, and a sign-out empties it", async () => {
+  const t = await open({ door: true });
+  const code = await joinOf(t.page, "Northwind");
+  await code.fill(INVITE);
+  await t.page.goBack();
+  await t.page.locator(".front-spaces").waitFor();
+  await t.page.goForward();
+  await t.page.locator("form.front-join").waitFor();
+  assert.equal(await code.inputValue(), INVITE, "Back and Forward");
+  assert.ok(!(await seen(t.page)).stored.includes(INVITE));
+  const old = await code.elementHandle();
+  await t.page.evaluate(() => dispatchEvent(new Event("hashchange")));
+  assert.equal(await code.inputValue(), INVITE, "the same screen asked for again");
+  await t.page.goBack();
+  await t.page.locator(".front-spaces").waitFor();
+  await t.page.evaluate(() => { localStorage.removeItem("p99:door"); dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
+  await t.page.locator("form.front-signin input[name=email]").waitFor();
+  assert.equal(await old.evaluate((i) => i.value), "", "signed out");
+  assert.deepEqual(t.errors, []);
   await t.ctx.close();
 });
 

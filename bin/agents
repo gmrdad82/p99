@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+node - "$repo" <<'JS'
+const fs = require("node:fs");
+const { join } = require("node:path");
+const repo = process.argv[2];
+const agents = JSON.parse(fs.readFileSync(join(repo, "core/agents.json"), "utf8"));
+for (const file of ["worker/src/web/agents.js", "ui/qml/P99/Agents.js"]) {
+  const at = join(repo, file);
+  const was = fs.readFileSync(at, "utf8");
+  fs.writeFileSync(at, was.replace(/^((?:export )?(?:const|var) AGENTS = ).*$/m, (line, head) => `${head}${JSON.stringify(agents)};`));
+}
+fs.copyFileSync(join(repo, "worker/src/web/agents.js"), join(repo, "worker/src/agents.js"));
+for (const a of agents) {
+  const turned = a.transform ? ` transform="${a.transform}"` : "";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${a.view}"><path fill="${a.colour || "#0B0C10"}" fill-rule="${a.rule}"${turned} d="${a.path}"/></svg>\n`;
+  const master = join(repo, "assets/marks", a.picture.replace(/-64\.png$/, ".svg"));
+  if (!fs.existsSync(master)) fs.writeFileSync(master, svg);
+}
+JS

@@ -7,7 +7,8 @@ Rectangle {
     id: detail
     property string mode: "drawer"
     readonly property var typedAt: Nav.replyText.match(/(^|\s)@([\w.-]*)$/)
-    readonly property bool mentioning: typedAt !== null
+    property string hushed: ""
+    readonly property bool mentioning: typedAt !== null && hushed !== Nav.replyText
     readonly property var card: Backend.card
     readonly property bool writable: card !== null && Backend.canWrite(card.space)
     readonly property bool full: mode === "full"
@@ -26,10 +27,75 @@ Rectangle {
         const text = Nav.replyText.trim()
         if (!text.length || !card)
             return
-        Backend.comment(card.key, text, Nav.replyTo, Nav.replyInternal)
-        Nav.replyText = ""
-        Nav.replyTo = 0
-        Nav.replyInternal = false
+        const where = Nav.ref
+        const about = where + " " + Nav.replyTo + " " + text
+        if (sending === about)
+            return
+        sending = about
+        Backend.comment(card.key, text, Nav.replyTo, Nav.replyInternal, () => {
+            sending = ""
+            Nav.sentReply(where, text)
+        }, () => sending = "")
+    }
+
+    function saveEdit() {
+        if (!card)
+            return
+        const where = Nav.ref
+        const names = ["title", "body", "kind", "project"].map(n => "edit:" + n + ":" + where)
+        const change = {}
+        for (const n of names)
+            if (Drafts.has(n))
+                change[n.split(":")[1]] = Drafts.get(n)
+        if (!Object.keys(change).length) {
+            Nav.editing = false
+            return
+        }
+        Backend.edit(card.key, change, () => {
+            for (const n of names)
+                Drafts.drop(n, change[n.split(":")[1]])
+        }, () => {
+            if (Nav.ref === where)
+                Nav.editing = true
+        })
+        Nav.editing = false
+    }
+
+    property string sending: ""
+    property var spot: null
+
+    function notePlace() {
+        spot = null
+        if (scroller.contentY <= 0)
+            return
+        for (let i = 0; i < threadRows.count; ++i) {
+            const row = threadRows.itemAt(i)
+            if (row && row.y + row.height + content.y > scroller.contentY) {
+                if (row.y + content.y <= scroller.contentY)
+                    spot = { key: row.model.key, at: row.y - scroller.contentY }
+                return
+            }
+        }
+    }
+
+    function backToPlace() {
+        const p = spot
+        if (!p || scroller.moving)
+            return
+        content.forceLayout()
+        for (let i = 0; i < threadRows.count; ++i) {
+            const row = threadRows.itemAt(i)
+            if (row && row.model.key === p.key) {
+                scroller.contentY = Math.max(0, Math.min(content.y + content.height + Theme.gapWide - scroller.height, row.y - p.at))
+                return
+            }
+        }
+    }
+
+    Connections {
+        target: Backend
+        function onCardSettling() { detail.notePlace() }
+        function onCardSettled() { detail.backToPlace(); Qt.callLater(detail.backToPlace) }
     }
 
     function pickMention(username) {
@@ -38,7 +104,26 @@ Rectangle {
         box.cursorPosition = box.length
     }
 
-    Keys.onEscapePressed: Nav.close()
+    function hush() {
+        hushed = Nav.replyText
+    }
+
+    function settleScroll() {
+        scroller.contentY = Math.max(0, Math.min(Nav.cardAt, scroller.contentHeight - scroller.height))
+    }
+
+    Connections {
+        target: Nav
+        function onOpenKeyChanged() { scroller.contentY = 0 }
+    }
+
+    Connections {
+        target: Backend.thread
+        function onCountChanged() {
+            if (Nav.cardAt > 0)
+                Qt.callLater(detail.settleScroll)
+        }
+    }
 
     function copyLink() {
         if (!detail.card)
@@ -86,7 +171,7 @@ Rectangle {
             x: detail.full ? 4 : detail.side - 12
             anchors.verticalCenter: parent.verticalCenter
             Accessible.name: detail.full ? "Back" : "Close"
-            onClicked: Nav.close()
+            onClicked: detail.full ? Nav.leaveCard() : Nav.close()
             Tag { name: "detail:close" }
         }
         Row {
@@ -130,7 +215,7 @@ Rectangle {
                 glyph: "pencil"
                 text: ""
                 Accessible.name: "Edit"
-                onClicked: Nav.editing = !Nav.editing
+                onClicked: { if (Nav.editing) Nav.stopEditing(); else Nav.editing = true }
                 Tag { name: "detail:edit" }
             }
             Btn {
@@ -209,7 +294,8 @@ Rectangle {
                 visible: Nav.editing
                 width: parent.width
                 font.pixelSize: Theme.large
-                text: detail.card ? detail.card.title : ""
+                keep: "edit:title:" + Nav.ref
+                fresh: detail.card ? detail.card.title : ""
                 Tag { name: "edit:title" }
             }
 
@@ -242,13 +328,14 @@ Rectangle {
                 width: parent.width
                 spacing: 6
                 Words { text: "Filed by"; size: Theme.small + 1; tone: "faint"; height: 22 }
-                Who { person: detail.card ? detail.card.reporter : ""; space: detail.card ? detail.card.space : ""; fallback: detail.card ? detail.card.reporterName : ""; agent: detail.card ? detail.card.reporterAgent : false; size: 22; textSize: Theme.small + 1; tone: "soft" }
+                Who { person: detail.card ? detail.card.reporter : ""; space: detail.card ? detail.card.space : ""; fallback: detail.card ? detail.card.reporterName : ""; agent: detail.card ? detail.card.reporterAgent : false; via: detail.card ? detail.card.reporterVia || "" : ""; size: 22; textSize: Theme.small + 1; tone: "soft" }
                 Words { text: detail.card ? "· " + Backend.shortDay(detail.card.created) : ""; size: Theme.small + 1; tone: "faint"; height: 22 }
                 Words { visible: detail.card !== null && detail.card.page.length > 0; text: detail.card ? "· " + detail.card.page : ""; size: Theme.small + 1; tone: "faint"; height: 22; width: Math.min(implicitWidth, content.width); elide: Text.ElideMiddle }
                 Handling {
                     readonly property var h: detail.card ? Backend.handlingOf(detail.card.space, detail.card.key) : null
                     mode: h ? h.mode : ""
                     waitingOn: h ? h.on : ""
+                    via: h ? h.via || "" : ""
                     seed: detail.card ? detail.card.key : ""
                     textSize: Theme.small + 1
                     height: 22
@@ -370,7 +457,8 @@ Rectangle {
                 visible: Nav.editing
                 width: parent.width
                 height: Math.max(200, implicitHeight)
-                text: detail.card ? detail.card.body : ""
+                keep: "edit:body:" + Nav.ref
+                fresh: detail.card ? detail.card.body : ""
                 placeholderText: "What happened, and what done means. Markdown works."
                 sends: saveEdit
                 verb: "save"
@@ -386,22 +474,28 @@ Rectangle {
                     kinds: true
                     textRole: "name"
                     model: Theme.kinds.map(k => ({ id: k, name: Theme.kindName(k) }))
-                    currentIndex: detail.card ? Math.max(0, Theme.kinds.indexOf(detail.card.kind)) : 0
+                    readonly property string keep: "edit:kind:" + Nav.ref
+                    at: detail.card ? Math.max(0, Theme.kinds.indexOf(Drafts.get(keep, detail.card.kind))) : 0
+                    onActivated: i => Drafts.put(keep, Theme.kinds[i], detail.card.kind)
+                    Tag { name: "edit:kind" }
                 }
                 Combo {
                     id: projectEdit
                     readonly property var names: Backend.allProjects.filter(p => detail.card && p.space === detail.card.space).map(p => p.name)
                     width: 220
                     model: names
-                    currentIndex: detail.card ? Math.max(0, names.indexOf(detail.card.project)) : 0
+                    readonly property string keep: "edit:project:" + Nav.ref
+                    at: detail.card ? Math.max(0, names.indexOf(Drafts.get(keep, detail.card.project))) : 0
+                    onActivated: i => Drafts.put(keep, names[i], detail.card.project)
+                    Tag { name: "edit:project" }
                 }
             }
 
             Row {
                 visible: Nav.editing
                 spacing: Theme.gap
-                Btn { id: saveEdit; look: "primary"; text: "Save"; onClicked: { const k = Theme.kinds[kindEdit.currentIndex]; const p = projectEdit.names[projectEdit.currentIndex]; Backend.edit(detail.card.key, { title: titleEdit.text, body: bodyEdit.text, kind: k !== detail.card.kind ? k : undefined, project: p && p !== detail.card.project ? p : undefined }); Nav.editing = false } Tag { name: "edit:save" } }
-                Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: Nav.editing = false }
+                Btn { id: saveEdit; look: "primary"; text: "Save"; onClicked: detail.saveEdit(); Tag { name: "edit:save" } }
+                Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: Nav.stopEditing(); Tag { name: "edit:cancel" } }
             }
 
             Flow {
@@ -477,7 +571,7 @@ Rectangle {
                     visible: detail.card !== null && detail.card.duplicateOf.length > 0
                     text: detail.card ? "Duplicate of " + detail.card.duplicateOf : ""
                     tone: "accent"
-                    TapHandler { onTapped: Nav.open(detail.card.duplicateOf, detail.card.space) }
+                    TapHandler { onTapped: Nav.deeper(() => Backend.openCard(detail.card.space, detail.card.duplicateOf)) }
                     Tag { name: "detail:duplicate" }
                 }
                 Repeater {
@@ -511,6 +605,7 @@ Rectangle {
             }
 
             Repeater {
+                id: threadRows
                 model: Backend.thread
                 Item {
                     id: entry
@@ -525,7 +620,7 @@ Rectangle {
                         x: 8
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 8
-                        Who { person: entry.model.who; fallback: entry.model.name; url: entry.model.avatar; agent: entry.model.agent; size: 20; textSize: Theme.small + 1; tone: "soft" }
+                        Who { person: entry.model.who; fallback: entry.model.name; url: entry.model.avatar; agent: entry.model.agent; via: entry.model.via; size: 20; textSize: Theme.small + 1; tone: "soft" }
                         Words { text: entry.model.said + " · " + Backend.ago(entry.model.at); size: Theme.small + 1; tone: "faint"; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, content.width - 160) }
                     }
 
@@ -552,7 +647,7 @@ Rectangle {
                             spacing: 6
                             height: 22
                             Words { text: entry.model.who.length ? entry.model.who : entry.model.name; strong: true; anchors.verticalCenter: parent.verticalCenter }
-                            Spark { visible: entry.model.agent; size: 14; anchors.verticalCenter: parent.verticalCenter }
+                            Spark { visible: entry.model.agent; via: entry.model.via; person: entry.model.who.length ? entry.model.who : entry.model.name; size: 14; anchors.verticalCenter: parent.verticalCenter }
                             Words { text: "· " + Backend.ago(entry.model.at); size: Theme.small; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
                             Pill { visible: entry.model.internal; text: "Internal"; tone: "warn"; anchors.verticalCenter: parent.verticalCenter }
                         }

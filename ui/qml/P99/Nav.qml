@@ -2,8 +2,27 @@ pragma Singleton
 import QtQuick
 
 QtObject {
+    id: nav
     property string cls: "wide"
     property string view: "board"
+    property var trail: []
+    property string viewWas: "board"
+    property bool retreating: false
+    property var cards: []
+    property var menu: null
+    property real cardAt: 0
+    onViewChanged: {
+        if (!retreating) {
+            const at = trail.indexOf(view)
+            trail = view === "board" ? [] : at >= 0 ? trail.slice(0, at) : trail.concat([viewWas])
+        }
+        viewWas = view
+    }
+    onOpenKeyChanged: {
+        cardAt = 0
+        if (!openKey.length)
+            cards = []
+    }
     readonly property string openKey: Backend.openKey
     property bool composing: false
     property bool editing: false
@@ -21,6 +40,7 @@ QtObject {
     property real cornerLeft: 0
     property real cornerTop: 0
     readonly property real lift: Math.max(safeBottom, keyboard)
+    property string ref: ""
     property string replyText: ""
     property int replyTo: 0
     property bool replyInternal: false
@@ -33,7 +53,12 @@ QtObject {
     property string sheet: ""
     property Item sheetFrom: null
     property string sheetFromFor: ""
-    onSheetChanged: if (sheet !== "" && sheet !== sheetFromFor) sheetFrom = null
+    onSheetChanged: {
+        if (sheet === "")
+            bulk = false
+        else if (sheet !== sheetFromFor)
+            sheetFrom = null
+    }
     property string lifted: ""
     property string selected: ""
     property bool bulk: false
@@ -46,6 +71,72 @@ QtObject {
     property int back: 0
     property bool touring: false
     property var items: ({})
+
+    property Connections renames: Connections {
+        target: Backend
+        function onOpenRefChanged() { nav.turnTo(Backend.openRef) }
+        function onCardRenamed(from, to) {
+            Drafts.move(from, to)
+            if (nav.ref === from)
+                nav.ref = to
+        }
+    }
+
+    property Connections drafts: Connections {
+        target: Drafts
+        function onEmptied() {
+            nav.replyText = ""
+            nav.replyTo = 0
+            nav.replyInternal = false
+            nav.newTitle = ""
+            nav.editing = false
+            nav.composing = false
+            nav.sheet = ""
+            nav.picking = ""
+        }
+    }
+
+    function turnTo(next) {
+        if (next === ref)
+            return
+        if (ref.length) {
+            sheet = ""
+            picking = ""
+            const reply = replyText.length || replyTo > 0 || replyInternal
+            Drafts.put("reply:" + ref, reply ? { text: replyText, to: replyTo, internal: replyInternal } : null, null)
+            Drafts.put("editing:" + ref, editing, false)
+        }
+        ref = next
+        const was = Drafts.get("reply:" + ref, null)
+        replyText = was ? was.text : ""
+        replyTo = was ? was.to : 0
+        replyInternal = was ? was.internal : false
+        editing = Drafts.get("editing:" + ref, false)
+    }
+
+    function sentReply(where, text) {
+        if (where !== ref) {
+            const was = Drafts.get("reply:" + where, null)
+            if (was && was.text.trim() === text)
+                Drafts.drop("reply:" + where)
+            return
+        }
+        if (replyText.trim() !== text)
+            return
+        replyText = ""
+        replyTo = 0
+        replyInternal = false
+    }
+
+    function dismiss() {
+        Drafts.forget("sheet:" + sheet + ":", bulk ? undefined : ":" + (sheet === "project" ? Backend.space : ref))
+        sheet = ""
+    }
+
+    function stopEditing() {
+        Drafts.forget("edit:", ":" + ref)
+        editing = false
+    }
 
     function overlap(k, height, screenWidth, ratio) {
         if (!k || k.width <= 0 || k.height <= 0)
@@ -78,11 +169,64 @@ QtObject {
             space = key.slice(0, key.indexOf("/"))
             key = key.slice(key.indexOf("/") + 1)
         }
-        replyText = ""
-        replyTo = 0
         sheet = ""
         picking = ""
+        cards = []
         Backend.openCard(space || Backend.space, key)
+    }
+
+    function deeper(run) {
+        const from = openKey.length ? { key: openKey, space: Backend.openSpace, at: cardScroll() } : null
+        const kept = cards
+        const done = run()
+        if (!from || !openKey.length || openKey === from.key && Backend.openSpace === from.space)
+            return done
+        cards = kept.concat([from])
+        sheet = ""
+        return done
+    }
+
+    function cardScroll() {
+        const list = pick("detail:scroll")
+        return list ? list.contentY : 0
+    }
+
+    function leaveCard() {
+        if (editing) {
+            editing = false
+            return
+        }
+        if (!cards.length)
+            return close()
+        const to = cards[cards.length - 1]
+        const rest = cards.slice(0, -1)
+        sheet = ""
+        Backend.openCard(to.space, to.key)
+        cards = rest
+        cardAt = to.at
+    }
+
+    function retreat() {
+        const left = view
+        const to = trail.length ? trail[trail.length - 1] : "board"
+        const next = to === "board" && Backend.spaces.count === 0 ? "door" : to
+        if (left === "board" || next === left)
+            return false
+        close()
+        if (left === "search")
+            Backend.search("")
+        retreating = true
+        trail = trail.slice(0, -1)
+        view = next
+        retreating = false
+        return true
+    }
+
+    function leaveProject() {
+        if (!Backend.fromAll)
+            return showProject("")
+        Backend.setAllSpaces(true)
+        go("board")
     }
 
     function close() {
@@ -102,8 +246,10 @@ QtObject {
     }
 
     function showProjectIn(slug, name) {
+        const all = Backend.allSpaces
         Backend.selectSpace(slug)
         showProject(name)
+        Backend.fromAll = all
     }
 
     signal railFolding()

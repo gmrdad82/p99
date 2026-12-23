@@ -152,8 +152,12 @@ QtObject {
     readonly property int railWidth: 240
     readonly property int iconRail: 64
     readonly property int drawerWidth: 560
-    readonly property int laneMin: 256
+    readonly property int laneMin: 300
     readonly property int lanePage: 300
+    readonly property int lanePhone: 244
+    readonly property int laneLarge: 360
+    readonly property int laneLargeFrom: 2300
+    function laneFixed(room) { return room >= laneLargeFrom ? laneLarge : lanePage }
     readonly property int ribbon: touch ? 44 : 40
 
     readonly property int small: phone ? 11 : 12

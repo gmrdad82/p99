@@ -204,7 +204,7 @@ FocusScope {
     Connections {
         target: typeof p99Instance !== "undefined" ? p99Instance : null
         ignoreUnknownSignals: true
-        function onLinked(link) { Backend.follow(link) }
+        function onLinked(link) { win.openLink(link) }
         function onRaised() {
             if (win.window) {
                 win.window.show()
@@ -290,9 +290,9 @@ FocusScope {
                 win.window.raise()
                 win.window.requestActivate()
             }
-            Backend.selectSpace(space)
-            Nav.open(key, space)
+            win.showCard(() => Backend.openCard(space, key))
         }
+        function onCardDeleted(space, key) { win.forgetCard(space, key) }
         function onInvited(email, mailed) { if (mailed) toast.show("Invite mailed to " + email + ".") }
         function onOpenKeyChanged() { win.keepView() }
         function onProjectChanged() { win.keepView() }
@@ -307,7 +307,57 @@ FocusScope {
         function onDemoLeft(to) { win.leftSample(to) }
     }
 
+    Connections {
+        target: Nav
+        function onViewChanged() { win.keepPlace() }
+    }
+
+    function clearSheets() {
+        viewer.close()
+        Nav.keysSheet = false
+        Nav.demoSheet = false
+        Nav.peopleSheet = false
+        Nav.spaceSheet = false
+        Nav.projectSheet = false
+        Nav.sheet = ""
+    }
+
+    function showCard(run) {
+        clearSheets()
+        return Nav.deeper(run)
+    }
+
+    function openLink(link) {
+        const to = Backend.parseLink(Backend.localLink(link))
+        if (started && to && to.key.length)
+            return showCard(() => Backend.follow(link, false, true))
+        return Backend.follow(link)
+    }
+
+    function forgetCard(space, key) {
+        const gone = space + "/" + key
+        Nav.cards = Nav.cards.filter(c => c.space + "/" + c.key !== gone)
+        const kept = []
+        let at = Nav.back
+        Nav.history.forEach((h, i) => {
+            if (h.card === gone || kept.length && samePlace(kept[kept.length - 1], h)) {
+                if (i <= Nav.back)
+                    at -= 1
+            } else
+                kept.push(h)
+        })
+        Nav.history = kept
+        Nav.back = Math.max(0, at)
+    }
+
+    function forgetPlaces() {
+        Nav.history = []
+        Nav.back = 0
+        keepPlace()
+    }
+
     function enterSample() {
+        forgetPlaces()
         Nav.close()
         Nav.demoSheet = false
         Nav.composing = false
@@ -320,6 +370,7 @@ FocusScope {
     }
 
     function leftSample(to) {
+        forgetPlaces()
         Nav.close()
         Nav.demoSheet = false
         Nav.view = to.length ? to : Backend.spaces.count > 0 ? "board" : "door"
@@ -333,12 +384,33 @@ FocusScope {
         const link = Backend.viewLink()
         if (Backend.impl && Backend.impl.keepView)
             Backend.impl.keepView(link)
-        if (travelling)
+        keepPlace()
+    }
+
+    function samePlace(a, b) {
+        return a !== undefined && b !== undefined && ["view", "card", "all", "space", "project", "assignee", "kind", "mark"].every(k => a[k] === b[k])
+    }
+
+    function placeNow() {
+        return Object.assign({ view: Nav.view, trail: Nav.trail, query: Backend.query }, Backend.place())
+    }
+
+    function keepPlace() {
+        if (!travelling)
+            Qt.callLater(win.notePlace)
+    }
+
+    function notePlace() {
+        if (!started || !Backend.space.length || Nav.view === "door" || Nav.view === "newspace")
             return
         const list = Nav.history.slice(0, Nav.back + 1)
-        if (list[list.length - 1] === link)
+        const now = placeNow()
+        if (samePlace(list[list.length - 1], now)) {
+            list[list.length - 1] = now
+            Nav.history = list.concat(Nav.history.slice(Nav.back + 1))
             return
-        list.push(link)
+        }
+        list.push(now)
         while (list.length > 50)
             list.shift()
         Nav.history = list
@@ -346,15 +418,27 @@ FocusScope {
     }
 
     function travel(d) {
-        const to = Nav.back + d
+        if (keys.layered()) {
+            if (d < 0)
+                keys.closeTop()
+            return
+        }
+        notePlace()
+        const to = Nav.back + (d < 0 && !samePlace(Nav.history[Nav.back], placeNow()) ? 0 : d)
         if (to < 0 || to >= Nav.history.length)
             return
         travelling = true
         Nav.back = to
-        const link = Nav.history[to]
-        if (link.indexOf("p99://card/") !== 0 && Nav.openKey.length)
+        const place = Nav.history[to]
+        if (!place.card.length)
             Nav.close()
-        Backend.follow(link, true)
+        Backend.restore(place)
+        if (Backend.query !== place.query)
+            Backend.search(place.query)
+        Nav.retreating = true
+        Nav.trail = place.trail
+        Nav.view = place.view
+        Nav.retreating = false
         travelling = false
     }
 
@@ -366,7 +450,7 @@ FocusScope {
             return
         const link = heldPush
         heldPush = ""
-        Backend.follow(link)
+        openLink(link)
     }
 
     function applyStart() {
@@ -491,6 +575,21 @@ FocusScope {
             return !!item && item !== root && item.inputMethodHints !== undefined && item.cursorPosition !== undefined
         }
 
+        function passSearch(from) {
+            const fields = (Nav.items["search:field"] || []).concat(Nav.items["top:search"] || [])
+            if (Nav.view !== "search" || fields.indexOf(from) < 0)
+                return false
+            const at = from.cursorPosition
+            Qt.callLater(() => {
+                const to = fields.find(f => f && f !== from && f.visible)
+                if (!to)
+                    return
+                to.forceActiveFocus()
+                to.cursorPosition = Math.min(at, to.length)
+            })
+            return true
+        }
+
         function dropKeyboard() {
             if (typing(focused))
                 root.forceActiveFocus()
@@ -537,7 +636,7 @@ FocusScope {
         Connections {
             target: root.focused
             ignoreUnknownSignals: true
-            function onVisibleChanged() { if (root.focused && !root.focused.visible) root.dropKeyboard() }
+            function onVisibleChanged() { if (root.focused && !root.focused.visible && !root.passSearch(root.focused)) root.dropKeyboard() }
         }
 
         Connections {
@@ -559,7 +658,7 @@ FocusScope {
 
         Connections {
             target: Nav
-            function onOpenKeyChanged() { root.dropKeyboard() }
+            function onOpenKeyChanged() { if (!Backend.renaming) root.dropKeyboard() }
             function onViewChanged() { if (Nav.view !== "search") root.dropKeyboard() }
             function onSheetChanged() { if (!Nav.sheet.length) root.dropKeyboard() }
             function onComposingChanged() { if (!Nav.composing) root.dropKeyboard() }
@@ -623,7 +722,7 @@ FocusScope {
                     Lazy { anchors.fill: parent; shown: Nav.view === "waiting"; visible: shown; sourceComponent: Component { WaitingList {} } }
                     Lazy { anchors.fill: parent; shown: Nav.view === "search"; visible: shown; sourceComponent: Component { SearchView {} } }
                     Lazy { anchors.fill: parent; shown: Nav.view === "me"; visible: shown; sourceComponent: Component { MeView {} } }
-                    Lazy { anchors.fill: parent; shown: Nav.view === "newspace" && Backend.desktop; visible: shown; sourceComponent: Component { NewSpace {} } }
+                    Lazy { id: newSpace; anchors.fill: parent; shown: Nav.view === "newspace" && Backend.desktop; visible: shown; sourceComponent: Component { NewSpace {} } }
                     Lazy { anchors.fill: parent; shown: Nav.view === "claude"; visible: shown; sourceComponent: Component { AgentLog {} } }
                     Lazy { anchors.fill: parent; shown: Nav.view === "licences"; visible: shown; sourceComponent: Component { Licences {} } }
                 }
@@ -704,24 +803,17 @@ FocusScope {
         }
 
         Lazy {
-            shown: Nav.composing && !root.narrow
+            shown: Nav.composing
             visible: shown
-            width: Math.min(600, root.width - 48)
-            height: item ? Math.min(item.implicitHeight, root.height - 48) : 0
+            width: root.narrow ? root.width : Math.min(600, root.width - 48)
+            height: root.narrow ? root.height : item ? Math.min(item.implicitHeight, root.height - 48) : 0
             anchors.centerIn: parent
-            sourceComponent: Component { NewCard {} }
-        }
-
-        Lazy {
-            shown: Nav.composing && root.narrow
-            visible: shown
-            anchors.fill: parent
-            sourceComponent: Component { NewCard { full: true } }
+            sourceComponent: Component { NewCard { full: root.narrow } }
         }
 
         ProjectSheet { anchors.fill: parent }
         SpaceSheet { anchors.fill: parent }
-        Lazy { anchors.fill: parent; shown: Nav.peopleSheet; sourceComponent: Component { PeopleSheet {} } }
+        Lazy { id: people; anchors.fill: parent; shown: Nav.peopleSheet; sourceComponent: Component { PeopleSheet {} } }
         Sheet { anchors.fill: parent }
         Lazy { anchors.fill: parent; shown: Nav.keysSheet; sourceComponent: Component { KeysSheet {} } }
         Lazy { anchors.fill: parent; shown: Nav.demoSheet; sourceComponent: Component { DemoSheet {} } }
@@ -749,6 +841,13 @@ FocusScope {
             anchors.bottomMargin: Nav.safeBottom + (root.narrow ? 76 : 20)
             width: Math.min(parent.width - 24, 820)
         }
+        EdgeSwipe {
+            objectName: "edge-swipe"
+            z: 58
+            height: parent.height
+            live: Theme.platform === "ios" && !Carry.active && (keys.layered() || root.cardOpen || Nav.view !== "board" && !(Nav.view === "door" && Backend.spaces.count === 0 && doorView.step === "start"))
+            onBack: keys.closeTop()
+        }
         Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: Nav.safeBottom + (root.narrow ? 80 : 24); z: 60 }
 
         Tour {
@@ -760,7 +859,20 @@ FocusScope {
             fullWidth: Number(win.args.w || win.width)
         }
 
-        Keys.onPressed: e => keys.press(e)
+    }
+
+    function pressed(e) { keys.press(e) }
+    Keys.onPressed: e => pressed(e)
+
+    QtObject {
+        id: doorSteps
+        property string now: doorView.step
+        property string last: ""
+        property string before: ""
+        onNowChanged: {
+            before = last
+            last = now
+        }
     }
 
     Timer {
@@ -826,26 +938,57 @@ FocusScope {
             if (Nav.cls === "narrow")
                 Nav.lane = n
             else if (Nav.cls === "medium")
-                Nav.page = Math.min(n, 6 - Math.max(1, Math.min(3, Math.floor(content.width / Theme.lanePage))))
+                Nav.page = n
             if (Backend.lanes[n].count)
                 Nav.selected = Backend.lanes[n].get(0).key
         }
 
-        function closeTop(cardOpen) {
+        function layered() {
+            return Carry.active || !!Nav.menu && Nav.menu.visible || viewer.open || Nav.demoSheet || Nav.keysSheet || Nav.sheet.length > 0 || Nav.peopleSheet || Nav.spaceSheet || Nav.projectSheet || Nav.composing || Nav.openKey.length > 0 && Nav.editing
+        }
+
+        function doorBack() {
+            const from = doorView.step
+            if (from === "start" || from === "spaces" || Nav.relinkSpace.length)
+                return false
+            const to = from === "join" && (doorView.target.length || doorSteps.before === "spaces") ? "spaces" : "start"
+            doorView.go(to)
+            doorView.target = ""
+            return true
+        }
+
+        function closeTop() {
+            if (Carry.active) { Carry.cancel(); return true }
+            if (Nav.menu && Nav.menu.visible) { Nav.menu.close(); return true }
             if (viewer.open) { viewer.close(); return true }
-            if (Nav.keysSheet) { Nav.keysSheet = false; return true }
             if (Nav.demoSheet) { Nav.demoSheet = false; return true }
-            if (Nav.sheet.length) { Nav.sheet = ""; return true }
-            if (Nav.projectSheet) { Nav.projectSheet = false; return true }
+            if (Nav.keysSheet) { Nav.keysSheet = false; return true }
+            if (Nav.sheet.length) { Nav.dismiss(); return true }
+            if (Nav.peopleSheet) { if (!people.item.stepBack()) Nav.peopleSheet = false; return true }
             if (Nav.spaceSheet) { Nav.spaceSheet = false; return true }
-            if (Nav.peopleSheet) { Nav.peopleSheet = false; return true }
+            if (Nav.projectSheet) { Nav.projectSheet = false; return true }
             if (Nav.composing) { Nav.composing = false; return true }
-            if (cardOpen) { Nav.close(); return true }
-            if (Nav.view === "search") { Backend.search(""); Nav.view = "board"; return true }
-            if (Nav.view === "licences") { Nav.view = "me"; return true }
-            if (Nav.view !== "board") { Nav.view = "board"; return true }
-            if (Nav.selected.length) { Nav.selected = ""; return true }
-            if (Backend.project.length) { Nav.showProject(""); return true }
+            if (Nav.openKey.length) {
+                if (!Nav.editing && detailLoader.item && detailLoader.item.mentioning)
+                    detailLoader.item.hush()
+                else
+                    Nav.leaveCard()
+                return true
+            }
+            if (Nav.view === "door" && doorBack())
+                return true
+            if (Nav.view === "newspace" && newSpace.item && newSpace.item.stepBack())
+                return true
+            if (Nav.view !== "board")
+                return Nav.retreat()
+            if (Backend.picked.length) { Backend.picked = []; return true }
+            if (Nav.selected.length) {
+                const seen = Backend.findCard(Nav.selected) !== null
+                Nav.selected = ""
+                if (seen)
+                    return true
+            }
+            if (Backend.project.length) { Nav.leaveProject(); return true }
             return false
         }
 
@@ -876,9 +1019,9 @@ FocusScope {
                 if (win.window && !win.mobile)
                     win.window.visibility = win.window.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
             },
-            "window.close": () => closeTop(Nav.openKey.length > 0),
+            "window.close": () => closeTop(),
             "window.rail": () => Nav.foldRail(),
-            "window.settings": () => Nav.go(Nav.view === "me" ? "board" : "me"),
+            "window.settings": () => { if (Nav.view === "me") Nav.retreat(); else Nav.go("me") },
             "window.notifications": () => { Backend.setNotifications(!Backend.notifications); toast.show(Backend.notifications ? "Notifications on" : "Notifications off") },
             "search": () => { if (Nav.cls === "narrow") Nav.go("search"); else { const f = Nav.pick("top:search"); if (f) f.forceActiveFocus() } },
             "projects": () => { Nav.projectSheet = true },
@@ -957,7 +1100,7 @@ FocusScope {
             const cardOpen = Nav.openKey.length > 0
             Nav.keyboardSeen = true
             if (k === Qt.Key_Back) {
-                e.accepted = closeTop(cardOpen)
+                e.accepted = closeTop()
                 return
             }
             e.accepted = true

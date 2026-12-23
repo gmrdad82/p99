@@ -6,13 +6,14 @@ Row {
     property string mode: ""
     property string waitingOn: ""
     property string seed: ""
+    property string via: ""
     property int textSize: Theme.small
     property real room: -1
     readonly property color colour: mode === "waiting" ? Theme.warn : Theme.accent
     objectName: "handling"
     visible: mode.length > 0
     spacing: 5
-    Spark { id: spark; size: handling.textSize; anchors.verticalCenter: parent.verticalCenter }
+    Spark { id: spark; via: handling.via; size: handling.textSize; anchors.verticalCenter: parent.verticalCenter }
     Shimmer {
         id: said
         objectName: "handling-text"

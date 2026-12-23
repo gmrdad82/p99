@@ -38,6 +38,9 @@ Item {
             verify(app)
             tryVerify(() => Backend.ready && app.started, 3000)
             Backend.picked = []
+            const words = ["new", "planned", "in-progress", "validating", "releasing", "done"]
+            const none = ((argv || []).find(x => x.indexOf("empty=") === 0) || "empty=").slice(6).split(",")
+            tryVerify(() => words.every((x, i) => none.indexOf(x) >= 0 ? Backend.lanes[i].count === 0 : Backend.lanes[i].count > 0), 5000, "the lanes are filled")
             wait(50)
             return app
         }
@@ -64,9 +67,8 @@ Item {
         }
 
         function tile(key) {
-            const it = Nav.pick("tile:" + key)
-            verify(it, "tile " + key)
-            return it
+            tryVerify(() => !!Nav.pick("tile:" + key), 5000, "tile " + key)
+            return Nav.pick("tile:" + key)
         }
 
         function drag(from, to) {
@@ -88,10 +90,10 @@ Item {
             compare(thin.radius, lane(3).radius)
             compare(String(thin.color), String(lane(3).color))
             compare(Math.round(edge(lane(5)) - edge(thin)), 40 + Theme.gapMedium)
-            const full = (board.width - 5 * Theme.gapMedium - 40) / 5
+            const full = 360
             for (const i of [0, 1, 2, 3, 5])
                 fuzzyCompare(lane(i).width, full, 0.01)
-            fuzzyCompare(edge(lane(5)) + lane(5).width, edge(board) + board.width, 0.01)
+            verify(edge(lane(5)) + lane(5).width < edge(board) + board.width - 200, "blank space stays after the last lane")
             const name = findChild(thin, "ribbon-name")
             const count = findChild(thin, "ribbon-count")
             const rib = findChild(thin, "lane-ribbon")
@@ -122,13 +124,111 @@ Item {
         function test_three_empty_lanes_leave_their_room_to_the_others() {
             make(["empty=planned,validating,releasing"], 1600, 1000)
             const board = Nav.pick("board:wide")
-            const full = (board.width - 5 * Theme.gapMedium - 3 * 40) / 3
+            const full = 300
             for (const i of [1, 3, 4])
                 compare(lane(i).width, 40)
             for (const i of [0, 2, 5])
                 fuzzyCompare(lane(i).width, full, 0.01)
             compare(Math.round(edge(lane(5)) - edge(lane(3))), 2 * (40 + Theme.gapMedium))
             compare(board.contentWidth <= board.width + 0.5, true)
+        }
+
+        function test_columns_have_one_fixed_width_and_never_stretch_data() {
+            return [
+                { tag: "large", w: 2560, h: 1440, full: 360 },
+                { tag: "desktop", w: 1920, h: 1080, full: 300 },
+                { tag: "his window", w: 1428, h: 1257, full: 300 },
+                { tag: "small desktop", w: 1200, h: 800, full: 300 },
+                { tag: "tablet", w: 1095, h: 1166, full: 300 },
+                { tag: "small tablet", w: 760, h: 1000, full: 300 }
+            ]
+        }
+
+        function test_columns_have_one_fixed_width_and_never_stretch(d) {
+            make(["empty=planned,in-progress,validating,releasing,done"], d.w, d.h)
+            const app = Nav.cls === "wide" ? Nav.pick("board:wide") : Nav.pick("board:pages")
+            verify(app)
+            verify(!lane(0).ribbon)
+            compare(lane(0).width, d.full)
+            if (Nav.cls === "wide") {
+                Nav.lane = 0
+                Nav.oneLane = true
+                compare(lane(0).width, d.full, "one lane alone")
+                Nav.oneLane = false
+            }
+        }
+
+        function test_a_phone_on_its_side_has_ribbons_and_fixed_columns_data() {
+            return [
+                { tag: "samsung", w: 915, h: 412 },
+                { tag: "iphone", w: 852, h: 393 }
+            ]
+        }
+
+        function test_a_phone_on_its_side_has_ribbons_and_fixed_columns(d) {
+            const app = make(["empty=planned,releasing", "touch=1"], d.w, d.h)
+            compare(Nav.cls, "medium")
+            for (const i of [0, 2, 3, 5])
+                compare(lane(i).width, 244)
+            for (const i of [1, 4]) {
+                verify(lane(i).ribbon)
+                compare(lane(i).width, 44)
+            }
+            app.width = 412
+            app.height = 915
+            tryCompare(Nav, "cls", "narrow")
+            app.width = d.w
+            app.height = d.h
+            tryCompare(Nav, "cls", "medium")
+            tryVerify(() => lane(1).ribbon && lane(1).width === 44 && lane(0).width === 244, 2000)
+        }
+
+        function shownLanes(pages) {
+            let out = ""
+            for (let i = 0; i < 6; ++i) {
+                const a = edge(lane(i))
+                const seen = Math.min(edge(pages) + pages.width, a + lane(i).width) - Math.max(edge(pages), a)
+                out += seen >= lane(i).width / 4 ? "1" : "0"
+            }
+            return out
+        }
+
+        function markedTabs() {
+            let out = ""
+            for (let i = 0; i < 6; ++i)
+                out += Nav.pick("lanetab:medium:" + i).selected ? "1" : "0"
+            return out
+        }
+
+        function test_every_lane_on_screen_is_marked_at_the_top_data() {
+            return [
+                { tag: "samsung on its side", w: 900, h: 412, empty: "releasing" },
+                { tag: "iphone on its side", w: 852, h: 393, empty: "releasing" },
+                { tag: "ipad upright", w: 820, h: 1180, empty: "planned,releasing" },
+                { tag: "ipad on its side", w: 1180, h: 820, empty: "" },
+                { tag: "large ipad", w: 1032, h: 1376, empty: "" }
+            ]
+        }
+
+        function test_every_lane_on_screen_is_marked_at_the_top(d) {
+            make(["touch=1", "empty=" + d.empty], d.w, d.h)
+            compare(Nav.cls, "medium")
+            const pages = Nav.pick("board:pages")
+            compare(markedTabs(), shownLanes(pages), "at the start")
+            for (let x = 0; x <= pages.contentWidth - pages.width; x += 37) {
+                pages.contentX = x
+                compare(markedTabs(), shownLanes(pages), "at " + x)
+            }
+            pages.contentX = pages.contentWidth - pages.width
+            compare(markedTabs(), shownLanes(pages), "at the end")
+            compare(markedTabs()[5], "1")
+        }
+
+        function test_three_whole_columns_fit_a_samsung_on_its_side() {
+            make(["touch=1"], 851, 412)
+            const pages = Nav.pick("board:pages")
+            for (const i of [0, 1, 2])
+                verify(edge(lane(i)) >= edge(pages) && edge(lane(i)) + lane(i).width <= edge(pages) + pages.width, "column " + i + " is whole")
         }
 
         function test_an_empty_board_is_six_ribbons() {
@@ -148,8 +248,8 @@ Item {
             make(["empty=releasing"], 2560, 1440)
             const board = Nav.pick("board:wide")
             const thin = lane(4)
-            const wide5 = (board.width - 5 * Theme.gapMedium - 40) / 5
-            const wide6 = (board.width - 5 * Theme.gapMedium) / 6
+            const wide5 = 360
+            const wide6 = 360
             compare(thin.width, 40)
             Theme.still = false
             const key = keys(3)[0]
@@ -177,10 +277,8 @@ Item {
                     mid = true
                     fuzzyCompare(rib.opacity, f, 0.001)
                     verify(rib.visible)
-                    let sum = 0
-                    for (let k = 0; k < 6; ++k)
-                        sum += lane(k).width
-                    verify(Math.abs(sum - (board.width - 5 * Theme.gapMedium)) < 1.5, "the lanes fill the board all the way: " + sum)
+                    for (const k of [0, 1, 2, 3, 5])
+                        compare(lane(k).width, 360, "the other lanes hold still")
                 }
                 wait(8)
             }
@@ -231,8 +329,8 @@ Item {
             compare(home.fold, 0)
             compare(home.width, was)
             mouseRelease(top, to.x, to.y)
-            compare(keys(4).length, 0)
-            compare(home.fold, 1)
+            tryVerify(() => keys(4).length === 0, 2000)
+            tryCompare(home, "fold", 1, 2000)
             compare(home.width, 40)
         }
 
@@ -275,7 +373,7 @@ Item {
             Nav.oneLane = true
             const only = lane(4)
             compare(only.fold, 0)
-            compare(only.width, board.width)
+            compare(only.width, 360)
             Nav.oneLane = false
             compare(only.width, 40)
         }
@@ -302,7 +400,7 @@ Item {
             compare(Nav.cls, "medium")
             const pages = Nav.pick("board:pages")
             compare(pages.perPage, 3)
-            const page = pages.width / 3
+            const page = 300 + Theme.gap
             compare(lane(1).width, 44)
             compare(lane(4).width, 44)
             for (const i of [0, 2, 3, 5])
@@ -312,13 +410,13 @@ Item {
             verify(edge(lane(3)) < edge(pages) + pages.width && edge(lane(3)) + lane(3).width > edge(pages) + pages.width, "the fourth lane starts on the page")
             for (const i of [0, 1, 2])
                 verify(Nav.pick("lanetab:medium:" + i).selected, "tab " + i)
-            verify(!Nav.pick("lanetab:medium:3").selected)
+            compare(markedTabs(), shownLanes(pages))
             compare(pages.last, 3)
             Nav.page = 5
             tryVerify(() => Math.abs(pages.contentX - (pages.contentWidth - pages.width)) < 0.5, 2000)
             for (const i of [3, 4, 5])
                 verify(Nav.pick("lanetab:medium:" + i).selected, "tab " + i)
-            verify(!Nav.pick("lanetab:medium:2").selected)
+            compare(markedTabs(), shownLanes(pages))
             fuzzyCompare(edge(lane(5)) + lane(5).width + Theme.gap / 2, edge(pages) + pages.width, 0.01)
         }
 
@@ -343,25 +441,24 @@ Item {
             t.release(0, top, to.x, to.y).commit()
             wait(30)
             compare(keys(1), [key])
-            fuzzyCompare(thin.width, pages.width / 3 - Theme.gap, 0.01)
+            fuzzyCompare(thin.width, 300, 0.01)
         }
 
         function test_on_a_tablet_the_ribbon_grows_and_shrinks_eased() {
             make(["empty=planned", "touch=1"], 1032, 1376)
             const pages = Nav.pick("board:pages")
             const thin = lane(1)
-            const full = pages.width / 3 - Theme.gap
+            const full = 300
             Theme.still = false
             const key = keys(0)[0]
             Backend.move(key, "planned", 0)
             let mid = false
-            for (let i = 0; i < 40 && thin.fold > 0; ++i) {
-                if (thin.width > 45 && thin.width < full - 1)
-                    mid = true
-                wait(8)
-            }
-            verify(mid, "the width passes between the two")
+            const watch = () => { if (thin.width > 45 && thin.width < full - 1) mid = true }
+            thin.widthChanged.connect(watch)
+            watch()
             tryVerify(() => thin.fold === 0, 2000)
+            thin.widthChanged.disconnect(watch)
+            verify(mid, "the width passes between the two")
             fuzzyCompare(thin.width, full, 0.01)
             Backend.move(key, "new", 0)
             tryVerify(() => thin.fold === 1, 2000)

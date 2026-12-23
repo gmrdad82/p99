@@ -1,8 +1,8 @@
 import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
 import { chipLetters, initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
-import { CHAIN_SVG, FAN_CSS, FAN_OPEN_MS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, pressing, shortNum, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, FAN_CSS, FAN_OPEN_MS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, pressing, shortNum, tintOf as tintFor, watchBack } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
-import { CLAUDE_SVG } from "/_p99/claude.js?v=__P99_VERSION__";
+import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
 
 const SAID = look.words;
 const EASE = "cubic-bezier(.22,.61,.36,1)";
@@ -201,7 +201,7 @@ const WORDS = {
   mark_unmarked: "No mark",
   all_short: "All",
   lanes: "Lanes",
-  agent: "Claude acted for this person",
+  agent_someone: "someone",
   lift_help: "Hold a card to lift it, or use ⋯ to move it",
   find_project: "Type to find",
   filter_project: "Projects",
@@ -274,7 +274,7 @@ const ICON = {
 const B = {
   ctx: null, root: null, el: null, open: false, data: null, seq: 0, need: DONE_PAGE, ws: null, folk: new Map(), folkSig: "", pics: new Map(),
   view: "board", kind: "", mark: "", who: "", q: "", lane: "", page: 0, marks: {}, span: "week", drawer: false, picked: new Set(),
-  cls: "wide", drag: null, over: null, reload: 0, frame: 0, heard: null, reacts: null, seen: {}, fans: {}, today: null, cursor: 0, scrolls: null,
+  cls: "wide", drag: null, over: null, reload: 0, frame: 0, heard: null, reacts: null, seen: {}, fans: {}, today: null, cursor: 0, scrolls: null, drawn: "", seenAt: {},
 };
 
 const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -311,9 +311,9 @@ function icon(name, size = 20) {
   return s;
 }
 
-function spark() {
-  const e = h("span", { class: "spark", title: t("agent"), html: CLAUDE_SVG });
-  return e;
+function spark(by) {
+  const said = agentFor(by && by.via, (by && (by.username || by.name)) || t("agent_someone"));
+  return h("span", { class: "spark", role: "img", "aria-label": said, title: said, "data-agent": agentOf(by && by.via).id, html: agentSvg(by && by.via) });
 }
 
 function idOf(c) { return c.space ? c.space + "/" + c.key : c.key; }
@@ -449,7 +449,7 @@ function who(p, size = 24, o = {}) {
   const full = shown && k.name && k.name !== k.username ? k.name : "";
   const tip = full ? full + " · @" + k.username : shown ? "@" + k.username : name;
   const e = h("span", { class: "who" + (o.quiet ? " quiet" : "") + (shown ? "" : " nobody"), style: { "--a": size + "px" }, title: o.bare ? tip : full ? tip : null, role: o.bare ? "img" : null, "aria-label": o.bare ? tip : null, "data-user": shown ? k.username : null },
-    disc(k, size), o.bare ? null : h("b", { text: name }), o.agent ? spark() : null);
+    disc(k, size), o.bare ? null : h("b", { text: name }), o.agent ? spark(p) : null);
   return e;
 }
 
@@ -607,12 +607,17 @@ export function setView(params) {
   if (get("view") === "me") B.view = "me";
   if (q !== null && q !== undefined) { B.view = "search"; B.q = q; } else if (B.view === "search") B.view = "board";
   if (B.view !== "search") B.q = "";
-  if (B.find && B.find.value !== B.q && !B.root.activeElement) B.find.value = B.q;
+  for (const f of [B.find, B.find2]) if (f && f.value !== B.q && (B.view !== "search" || B.root.activeElement !== f)) f.value = B.q;
   if (was !== [B.view, B.kind, B.mark, B.who, B.q, B.lane].join("\u0000") && B.data && B.open) { paint(); if (B.view === "search") hunt(); }
 }
 
-function noteView(push) {
-  if (B.ctx && typeof B.ctx.viewed === "function") B.ctx.viewed(!!push, null);
+function noteView(push, into) {
+  if (B.view !== "search" && B.q) B.q = B.find.value = B.find2.value = "";
+  if (B.ctx && typeof B.ctx.viewed === "function") B.ctx.viewed(!!push, null, !!into);
+}
+
+function leaveView() {
+  if (typeof B.ctx.retreat !== "function" || !B.ctx.retreat()) go("board");
 }
 
 export function scroll(at) {
@@ -631,11 +636,12 @@ function markOpen() {
   if (!B.el) return;
   const id = openedId();
   for (const e of B.root.querySelectorAll(".p99-card[aria-current=true]")) if (e.dataset.id !== id) e.setAttribute("aria-current", "false");
-  if (!id) return;
+  if (!id) return void (B.marked = "");
   const e = B.root.querySelector(`.p99-card[data-id="${qs(id)}"]`);
   if (!e) return;
   e.setAttribute("aria-current", "true");
-  if (narrow()) return;
+  if (narrow() || B.marked === id) return;
+  B.marked = id;
   const list = e.closest(".p99-cards");
   if (list) {
     const r = e.getBoundingClientRect(), b = list.getBoundingClientRect();
@@ -670,6 +676,9 @@ function build(root) {
   dropStyle(root);
   B.find = h("input", { type: "search", name: "p99-find", class: "field search", placeholder: t("search_cards"), "aria-label": t("search_cards"), autocomplete: "off", spellcheck: "false", enterkeyhint: "search", oninput: typed, onkeydown: findKeys });
   B.find2 = h("input", { type: "search", name: "p99-find-n", class: "field search", placeholder: t("search_cards"), "aria-label": t("search_cards"), autocomplete: "off", spellcheck: "false", enterkeyhint: "search", oninput: typed, onkeydown: findKeys });
+  B.find.value = B.find2.value = B.q || "";
+  B.findBox = h("label", { class: "searchwrap p99-find" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find);
+  B.findPage = null;
   B.live = h("span", { class: "p99-live", role: "status", "data-state": "off", "data-tip-side": "left", "data-tip": t("offline_tip") }, h("span", { class: "ldot", "aria-hidden": "true" }), h("span", { class: "lword", text: t("offline_live") }));
   B.retry = h("button", { type: "button", class: "btn ghost live-retry", hidden: true, title: t("retry_live"), onclick: () => { hang(); listen(); } }, t("retry"));
   B.liveBox = h("span", { class: "livebox" }, B.live, B.retry);
@@ -701,7 +710,7 @@ function build(root) {
     addEventListener("keydown", hotkeys);
     addEventListener("touchstart", (e) => { B.touching = e.touches.length; }, { capture: true, passive: true });
     for (const k of ["touchend", "touchcancel"]) addEventListener(k, (e) => { B.touching = e.touches.length; if (!B.touching) flush(); }, { capture: true, passive: true });
-    addEventListener("popstate", () => queueMicrotask(markOpen));
+    addEventListener("popstate", () => { shutOver(); queueMicrotask(markOpen); });
     dark.addEventListener("change", () => repaint());
     coarse.addEventListener("change", () => repaint());
     document.addEventListener("visibilitychange", () => { B.touching = 0; flush(); if (!document.hidden && B.open && B.stale) refresh(); });
@@ -820,6 +829,8 @@ function paintNow() {
   if ((B.drag && B.drag.up) || B.touching || B.sliding) { B.later = true; return; }
   B.strip = typeof B.ctx.strip === "function" ? B.ctx.strip(B.data.cards) : null;
   const k = keepScroll();
+  const was = B.drawn;
+  if (was) B.seenAt[was] = k;
   const ease = B.ease && B.view === "board" ? before() : null;
   const wide = B.view === "board" ? lanesWas() : new Map();
   B.ease = false;
@@ -845,7 +856,12 @@ function paintNow() {
   }
   paintTabs();
   paintPickbar();
-  restoreScroll(k);
+  restoreScroll(was === B.view ? k : B.seenAt[B.view] || k);
+  B.drawn = B.view;
+  if (had && (had === B.find || had === B.find2)) {
+    if (was === "search" && B.view !== "search") had.blur();
+    else if (B.root.activeElement !== had && had.isConnected) had.focus({ preventScroll: true });
+  }
   if (ease) after(ease);
   if (B.view === "board") morphLanes(wide);
   if (held) { const back = B.content.querySelector(`.p99-card[data-id="${qs(held)}"]`); if (back) back.focus({ preventScroll: true }); }
@@ -1000,8 +1016,8 @@ function pagedTabs() {
   for (const tab of B.content.querySelectorAll(".lanetabs [data-lane]")) {
     const col = B.lanesEl.querySelector(`.p99-col[data-word="${tab.dataset.lane}"]`);
     if (!col) continue;
-    const mid = col.offsetLeft + col.offsetWidth / 2;
-    tab.setAttribute("aria-pressed", String(mid > L && mid < R));
+    const seen = Math.min(R, col.offsetLeft + col.offsetWidth) - Math.max(L, col.offsetLeft);
+    tab.setAttribute("aria-pressed", String(seen >= col.offsetWidth / 4));
   }
 }
 
@@ -1137,7 +1153,7 @@ function pickProject(id) {
 function go(view) {
   if (view === "search" && B.view !== "search") { B.q = ""; B.find.value = B.find2.value = ""; }
   B.view = view;
-  noteView(true);
+  noteView(true, view !== "board");
   paint();
   if (view === "search") requestAnimationFrame(() => (narrow() ? B.find2 : B.find).focus({ preventScroll: true }));
 }
@@ -1287,13 +1303,13 @@ function paintTop() {
     B.mark ? markGlyph(B.mark) : null, h("span", { class: "el", text: markWord(B.mark) }), icon("down", 14)) : null;
   const whoChip = B.who && B.view === "board" ? h("button", { type: "button", class: "chip on", title: t("clear_who"), onclick: () => { B.who = ""; noteView(true); paint(); } }, "@" + B.who, icon("close", 14)) : null;
   const add = typeof B.ctx.add === "function" && mine() ? h("button", { type: "button", class: "btn primary p99-board-new", onclick: (e) => addCard(e.currentTarget) }, icon("plus", 18), h("span", { text: t("new_card") })) : null;
-  B.top.replaceChildren(...[
+  put(B.top,
     h("div", { class: "title" }, h("div", { class: "t el", text: title }), sub ? h("div", { class: "sub small faint el", text: sub }) : null),
-    h("label", { class: "searchwrap p99-find" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find),
+    B.findBox,
     chips, sel, markSel, whoChip,
     h("span", { class: "spacer" }),
     B.liveBox,
-    add].filter(Boolean));
+    add);
 }
 
 function paintNtitle() {
@@ -1457,11 +1473,11 @@ function shimmer(text, seed) {
 
 function sayOf(id, c, state) {
   const was = B.said ? B.said.get(id) : undefined;
-  if (B.sayNext) B.sayNext.set(id, state ? { s: c.handling.state, text: state } : null);
-  const now = state ? { s: c.handling.state, text: state } : was;
+  if (B.sayNext) B.sayNext.set(id, state ? { s: c.handling.state, text: state, by: c.changed_by && c.changed_by.agent ? c.changed_by : null } : null);
+  const now = state ? { s: c.handling.state, text: state, by: c.changed_by && c.changed_by.agent ? c.changed_by : null } : was;
   if (!now) return null;
   const how = !state ? "out" : B.said && B.said.has(id) && !was ? "in" : "on";
-  return h("div", { class: "say", "data-handling": now.s, "data-said": how, "aria-hidden": state ? null : "true" }, spark(), shimmer(now.text, c.key));
+  return h("div", { class: "say", "data-handling": now.s, "data-said": how, "aria-hidden": state ? null : "true" }, spark(now.by), shimmer(now.text, c.key));
 }
 
 function tile(c) {
@@ -1520,8 +1536,9 @@ function typed(e) {
   const v = e.target.value;
   if (e.target === B.find) B.find2.value = v; else B.find.value = v;
   B.q = v;
-  if (v.trim() && B.view !== "search") { B.view = "search"; }
-  noteView(false);
+  const into = !!v.trim() && B.view !== "search";
+  if (into) B.view = "search";
+  noteView(into, into);
   clearTimeout(B.hunting);
   B.hunting = setTimeout(hunt, 220);
   paint();
@@ -1532,7 +1549,7 @@ function findKeys(e) {
     e.preventDefault();
     e.stopPropagation();
     if (B.q) { e.target.value = ""; typed(e); }
-    else { e.target.blur(); if (B.view === "search") go("board"); }
+    else { e.target.blur(); if (B.view === "search") leaveView(); }
   } else if (e.key === "Enter") { e.preventDefault(); e.target.blur(); }
 }
 
@@ -1567,11 +1584,15 @@ function searchPage() {
     for (const c of B.data.cards) if (inSpace(c) && kept(c) && matches(c, words)) { seen.add(idOf(c)); out.push(c); }
     if (B.found && B.found.q === q) for (const c of B.found.cards) if (!seen.has(idOf(c)) && inSpace(c)) { seen.add(idOf(c)); out.push(c); }
   }
-  const field = narrow() ? h("div", { class: "nsearch" }, h("label", { class: "searchwrap" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find2)) : null;
-  return h("div", { class: "page", "data-view": "search" }, h("div", { class: "inner" }, field,
+  if (!B.findPage) {
+    B.findField = h("div", { class: "nsearch" }, h("label", { class: "searchwrap" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find2));
+    B.findPage = h("div", { class: "page", "data-view": "search" }, h("div", { class: "inner" }));
+  }
+  put(B.findPage.firstChild, narrow() ? B.findField : null,
     h("div", { class: "note", text: !words.length ? t("type_to_search") : out.length ? t("found_n", { n: out.length, q }) : t("found_none", { q }) }),
     out.length ? h("div", { class: "list" }, out.slice(0, 300).map((c) => rowLine(c))) : null,
-    words.length ? h("button", { type: "button", class: "btn ghost", text: t("clear_search"), onclick: () => { B.find.value = B.find2.value = ""; B.q = ""; go("board"); } }) : null));
+    words.length ? h("button", { type: "button", class: "btn ghost", text: t("clear_search"), onclick: () => { B.find.value = B.find2.value = ""; B.q = ""; go("board"); } }) : null);
+  return B.findPage;
 }
 
 function mePage() {
@@ -2328,6 +2349,7 @@ function shutOver() {
   const o = over;
   if (!o) return;
   over = null;
+  o.unwatch();
   removeEventListener("keydown", o.keys, true);
   if (o.anchor) o.anchor.setAttribute("aria-expanded", "false");
   o.back.classList.add("out");
@@ -2345,7 +2367,7 @@ function overlay(title, body, focus, o = {}) {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shutOver(); return; }
     if (o.keys) o.keys(e);
   };
-  over = { back, keys, from: deepFocus(B.root) };
+  over = { back, keys, from: deepFocus(B.root), unwatch: watchBack(shutOver) };
   addEventListener("keydown", keys, true);
   B.el.append(back);
   if (at) placeDrop(box, at, o.anchor);
@@ -2919,7 +2941,7 @@ function hotkeys(e) {
   if (opened) return e.key === "Escape" && B.ctx.shut && B.ctx.panelOpen && B.ctx.panelOpen() ? act(B.ctx.shut) : undefined;
   if (e.key === "Escape") {
     if (B.picked.size) return act(() => { B.picked.clear(); paint(); });
-    if (B.view !== "board") return act(() => go("board"));
+    if (B.view !== "board") return act(leaveView);
     if (B.solo) return act(() => { B.solo = ""; paint(); });
     if (B.kind || B.who || B.mark) return act(() => { B.kind = ""; B.who = ""; B.mark = ""; noteView(true); paint(); });
     if (B.strip && B.strip.now && B.ctx.every) return act(B.ctx.every);
@@ -3013,7 +3035,7 @@ ${FAN_CSS(EASE)}.rail,.irail{--fan-ring:var(--d-rail)}
 .av{flex:none;position:relative;display:inline-block;width:var(--a,24px);height:var(--a,24px);border-radius:50%;overflow:hidden;background:var(--d-raised) center/cover no-repeat}
 .av>svg{position:absolute;inset:0;width:100%;height:100%}
 .av.none{background:none;border:1.5px solid var(--d-faint)}
-.spark{flex:none;display:inline-flex;width:13px;height:13px}
+.spark{flex:none;display:inline-flex;width:13px;height:13px;color:var(--d-ink)}
 .spark svg{width:100%;height:100%}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--ctl);height:var(--ctl);padding:0 12px;font-size:13px;border-radius:8px;border:1px solid var(--d-hair);background:var(--d-raised);font-weight:600;white-space:nowrap;text-decoration:none;transition:background-color .14s ${EASE}}
 .btn:hover{background:var(--d-lifted)}
@@ -3150,11 +3172,12 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .lanetabs .chip[data-target],.lanetabs .chip.is-target{background:color-mix(in srgb,var(--d-accent) 22%,transparent);border-color:var(--d-accent);color:var(--d-accent)}
 .lanes{flex:1;min-height:0;display:flex;gap:12px;padding:16px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:thin}
 .lanes.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
-.lanes{--rib:40px}
-.lane{position:relative;flex:1 0 256px;min-width:256px;display:flex;flex-direction:column;background:var(--d-lane);border-radius:14px;min-height:0;scroll-snap-align:start;transition:background-color .14s ${EASE}}
+.lanes{--rib:40px;--col:300px}
+@container p99 (min-width:2300px){.lanes{--col:360px}}
+@media (pointer:coarse) and (max-height:599.98px){.lanes{--col:244px}}
+.lane{position:relative;flex:0 0 var(--col);min-width:var(--col);display:flex;flex-direction:column;background:var(--d-lane);border-radius:14px;min-height:0;scroll-snap-align:start;transition:background-color .14s ${EASE}}
 .rib{display:none}
 @media (pointer:coarse){.lanes{--rib:44px}}
-.lanes.solo .lane{flex:1 1 auto;max-width:none}
 .lane.is-target{background:color-mix(in srgb,var(--d-accent) 14%,var(--d-lane))}
 .lane h2{display:flex;align-items:center;gap:8px;margin:0;min-height:44px;padding:0 8px 0 12px;font-size:14px;font-weight:600;flex:none}
 .lane h2 .lname{border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;min-height:28px}
@@ -3369,7 +3392,7 @@ select.team-role{--sh:28px;flex:none;height:28px;border:1px solid var(--d-hair);
 @container p99 (min-width:700px){
   .lane{transition:background-color .14s ${EASE},flex-basis ${MORPH_MS}ms ${EASE},flex-grow ${MORPH_MS}ms ${EASE},min-width ${MORPH_MS}ms ${EASE}}
   .lane.thin,.lane.morph{overflow:hidden}
-  .lane>:is(h2,.spans,.cards){min-width:256px;transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s}
+  .lane>:is(h2,.spans,.cards){min-width:var(--col);transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s}
   .lane .rib{display:flex;position:absolute;left:0;top:0;bottom:0;width:var(--rib);flex-direction:column;align-items:center;padding:0;border:0;border-radius:14px;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:600;opacity:0;visibility:hidden;transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s ${MORPH_MS}ms}
   .rib .rcount{margin-top:11px}
   .rib .vname{writing-mode:vertical-rl;margin-top:11px;margin-bottom:12px;min-height:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3388,7 +3411,6 @@ select.team-role{--sh:28px;flex:none;height:28px;border:1px solid var(--d-hair);
   .top .btn.primary{width:var(--tap);min-width:var(--tap);padding:0;aspect-ratio:1}
   .lanetabs{display:flex}
   .lanes{padding:4px 16px 12px;gap:8px;scroll-snap-type:x mandatory}
-  .lane{flex:0 0 300px;min-width:300px}
 }
 @container p99 (max-width:699.98px){
   .ntitle{display:flex;padding-top:0}
@@ -3433,7 +3455,14 @@ ${selectCss(["select"], "", "var(--d-hair)")}
 `;
 
 function put(el, ...kids) {
-  el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false));
+  const list = kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (k instanceof Node ? k : document.createTextNode(String(k))));
+  const stay = new Set(list);
+  for (const old of [...el.childNodes]) if (!stay.has(old)) old.remove();
+  let at = el.firstChild;
+  for (const k of list) {
+    if (k === at) at = at.nextSibling;
+    else el.insertBefore(k, at);
+  }
 }
 
 function qs(v) {

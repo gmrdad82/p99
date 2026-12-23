@@ -5,7 +5,6 @@ pub const MAX_PROJECT_CHARS: usize = 40;
 pub const MAX_VIA_CHARS: usize = 80;
 pub const DEFAULT_LIMIT: u32 = 200;
 pub const MAX_LIMIT: u32 = 500;
-pub const SPARK: &str = "✻";
 pub const NOT_YET: &str = "this Worker has no cards yet; run p99 deploy";
 pub const PROJECT_RULE: &str = "a project name has 1 to 40 characters";
 pub const SINCE_RULE: &str = "--since takes a time like 2026-10-22T08:00:00Z or an age like 6h";
@@ -721,7 +720,10 @@ pub fn who(person: &Person) -> String {
         .or(person.username.as_deref())
         .unwrap_or("someone");
     if person.agent {
-        format!("{base} {SPARK}")
+        format!(
+            "{base} {}",
+            crate::agents::known(person.via.as_deref()).said
+        )
     } else {
         base.to_owned()
     }
@@ -1008,6 +1010,10 @@ mod tests {
         assert_eq!(who(&ada), "Ada Lovelace ✻");
         ada.name = Some(String::new());
         assert_eq!(who(&ada), "ada ✻");
+        ada.via = Some("reviewer".into());
+        assert_eq!(who(&ada), "ada ✻");
+        ada.via = Some("astra·cards".into());
+        assert_eq!(who(&ada), "ada ⬡ Astra");
         assert_eq!(who(&Person::default()), "someone");
     }
 

@@ -16,12 +16,20 @@ announcements follow dnd-kit's @dnd-kit/core 6.3.1
 (https://github.com/clauderic/dnd-kit, packages/core/src/sensors/keyboard and
 packages/core/src/components/Accessibility).
 
-The mark beside the name of someone acting through Claude Code, on the web board and card page (worker/src/web/claude.js)
+The mark beside the name of someone acting through Claude Code, on the web board and card page (worker/src/web/agents.js)
 and in HTML mail (worker/src/web/art/claude-code-64.png), is the Claude Code logo
 traced from Wikimedia Commons' "File:Claude_Code_loGO.png"
 (https://commons.wikimedia.org/wiki/File:Claude_Code_loGO.png), dedicated to the
 public domain under Creative Commons CC0 1.0; the master is
 assets/marks/claude-code.svg.
+
+The mark beside the name of someone acting through an OpenAI agent (Astra, Codex,
+GPT), in the same places (worker/src/web/agents.js, worker/src/web/art/openai-64.png),
+is OpenAI's blossom, a trademark of OpenAI, used only to say which agent acted.
+The path is Wikimedia Commons' "File:OpenAI logo 2025 (symbol).svg"
+(https://commons.wikimedia.org/wiki/File:OpenAI_logo_2025_(symbol).svg), marked
+there as in the public domain and trademarked; the master is
+assets/marks/openai.svg.
 
 The panel's pickers in Manage, worker/src/web/panel.js's combo(), port the
 keyboard model of GitHub's @github/combobox-nav 3.0.2 (MIT,

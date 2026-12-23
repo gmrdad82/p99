@@ -26,9 +26,23 @@ Item {
     readonly property rect fromBox: from ? from.mapToItem(sheet, 0, 0, from.width, from.height) : Qt.rect(0, 0, 0, 0)
     readonly property bool dropped: from !== null
 
-    function close() {
+    readonly property string about: kind === "project" ? Backend.space : Nav.bulk && targets.length ? targets.join(",") : Nav.ref
+
+    function leave() {
         Nav.sheet = ""
         Nav.bulk = false
+    }
+
+    function close() {
+        Nav.dismiss()
+        Nav.bulk = false
+    }
+
+    function sendEach(field, write) {
+        const name = field.keep, said = field.text
+        let left = targets.length
+        each(k => write(k, said.trim(), () => { if (--left === 0) Drafts.drop(name, said) }))
+        leave()
     }
 
     Rectangle {
@@ -48,7 +62,7 @@ Item {
         width: sheet.atBottom ? sheet.width : sheet.dropped ? Math.min(330, sheet.width - 16) : Math.min(420, sheet.width - 48)
         height: Math.min(sheet.height - (sheet.atBottom ? Nav.safeTop + 40 : sheet.dropped ? sheet.fromBox.y + sheet.fromBox.height + 12 : 80), body.implicitHeight + (sheet.dropped ? 42 : 72) + (sheet.atBottom ? Nav.lift : 0))
         x: sheet.dropped ? Math.max(8, Math.min(sheet.fromBox.x + sheet.fromBox.width - width, sheet.width - width - 8)) : (sheet.width - width) / 2
-        y: sheet.atBottom ? (sheet.open ? sheet.height - height : sheet.height) : sheet.dropped ? sheet.fromBox.y + sheet.fromBox.height + 4 : (sheet.height - height) / 2
+        y: sheet.atBottom ? (sheet.open ? sheet.height - height + grip.pull : sheet.height) : sheet.dropped ? sheet.fromBox.y + sheet.fromBox.height + 4 : (sheet.height - height) / 2
         transformOrigin: Item.Top
         scale: sheet.open || !sheet.dropped ? 1 : 0.97
         Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
@@ -57,10 +71,10 @@ Item {
         border.width: sheet.atBottom ? 0 : 1
         border.color: Theme.hairline
         opacity: sheet.open ? 1 : 0
-        Behavior on y { enabled: !sheet.dropped; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+        Behavior on y { enabled: !sheet.dropped && !grip.active; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
         Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
 
-        Rectangle { visible: sheet.atBottom; width: 36; height: 5; radius: 2.5; color: Theme.lifted; anchors.horizontalCenter: parent.horizontalCenter; y: 8 }
+        SheetGrip { id: grip; sheet: panel; onDismissed: sheet.close(); Tag { name: "sheet:grip" } }
 
         Mark {
             id: titleMark
@@ -174,9 +188,13 @@ Item {
             id: cal
             width: parent ? parent.width : 0
             spacing: Theme.gap
-            property var base: Backend.parseDay(sheet.card && sheet.card.due ? sheet.card.due : Backend.today) || new Date()
-            property int year: base.getUTCFullYear()
-            property int month: base.getUTCMonth()
+            property int year: 2026
+            property int month: 0
+            Component.onCompleted: {
+                const base = Backend.parseDay(sheet.card && sheet.card.due ? sheet.card.due : Backend.today) || new Date()
+                year = base.getUTCFullYear()
+                month = base.getUTCMonth()
+            }
             readonly property var first: new Date(Date.UTC(year, month, 1))
             readonly property int lead: (first.getUTCDay() + 6) % 7
             readonly property int days: new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
@@ -270,6 +288,7 @@ Item {
             }
             Field {
                 id: name
+                keep: "sheet:project:" + sheet.about
                 x: Theme.gapLarge
                 width: parent.width - Theme.gapLarge * 2
                 placeholderText: "Project name"
@@ -303,6 +322,7 @@ Item {
             spacing: Theme.gapMedium
             Area {
                 id: why
+                keep: "sheet:cross:" + sheet.about
                 x: Theme.gapLarge
                 width: parent.width - Theme.gapLarge * 2
                 height: 110
@@ -315,7 +335,7 @@ Item {
             Row {
                 x: Theme.gapLarge
                 spacing: Theme.gap
-                Btn { id: crossSave; look: "primary"; mark: "cross"; text: "Save"; enabled: why.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { sheet.each(k => Backend.setMarkOn(k, "cross", why.text.trim())); sheet.close() } Tag { name: "cross:save" } }
+                Btn { id: crossSave; look: "primary"; mark: "cross"; text: "Save"; enabled: why.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: sheet.sendEach(why, (k, said, done) => Backend.setMarkOn(k, "cross", said, done)); Tag { name: "cross:save" } }
                 Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }
@@ -329,6 +349,7 @@ Item {
             Words { x: Theme.gapLarge; width: parent.width - Theme.gapLarge * 2; wrapMode: Text.Wrap; tone: "soft"; text: (sheet.targets.length > 1 ? "They move" : "It moves") + " to Done with the red mark and this reason." }
             Area {
                 id: reason
+                keep: "sheet:drop:" + sheet.about
                 x: Theme.gapLarge
                 width: parent.width - Theme.gapLarge * 2
                 height: 110
@@ -341,7 +362,7 @@ Item {
             Row {
                 x: Theme.gapLarge
                 spacing: Theme.gap
-                Btn { id: dropSave; look: "primary"; text: "Drop"; enabled: reason.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { sheet.each(k => Backend.drop(k, reason.text.trim())); sheet.close() } Tag { name: "drop:save" } }
+                Btn { id: dropSave; look: "primary"; text: "Drop"; enabled: reason.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: sheet.sendEach(reason, (k, said, done) => Backend.drop(k, said, done)); Tag { name: "drop:save" } }
                 Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }
@@ -486,6 +507,7 @@ Item {
             spacing: Theme.gapMedium
             Field {
                 id: other
+                keep: "sheet:duplicate:" + sheet.about
                 x: Theme.gapLarge
                 width: parent.width - Theme.gapLarge * 2
                 placeholderText: "The card it repeats, such as BUG-12"
@@ -508,18 +530,19 @@ Item {
             spacing: Theme.gapMedium
             Field {
                 id: address
+                keep: "sheet:link:" + sheet.about
                 x: Theme.gapLarge
                 width: parent.width - Theme.gapLarge * 2
                 placeholderText: "A commit, a tag, a request id or a URL"
                 maximumLength: 200
-                onAccepted: if (text.trim().length) { Backend.addLink(sheet.key, text.trim()); sheet.close() }
+                onAccepted: if (text.trim().length) addLink.clicked()
                 Component.onCompleted: if (!Theme.touch) forceActiveFocus()
                 Tag { name: "link:url" }
             }
             Row {
                 x: Theme.gapLarge
                 spacing: Theme.gap
-                Btn { look: "primary"; text: "Add link"; enabled: address.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { Backend.addLink(sheet.key, address.text.trim()); sheet.close() } Tag { name: "link:save" } }
+                Btn { id: addLink; look: "primary"; text: "Add link"; enabled: address.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { const key = sheet.key; const name = address.keep, said = address.text; sheet.leave(); Backend.addLink(key, said.trim(), () => Drafts.drop(name, said)) } Tag { name: "link:save" } }
                 Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }

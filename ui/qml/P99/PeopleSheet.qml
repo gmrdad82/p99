@@ -6,7 +6,7 @@ Item {
     id: sheet
     readonly property bool open: Nav.peopleSheet
     readonly property bool atBottom: Nav.cls === "narrow"
-    readonly property string slug: Nav.peopleSpace.length ? Nav.peopleSpace : Backend.space
+    property string slug: ""
     readonly property bool owner: Backend.isOwner(slug)
     readonly property var members: owner ? Backend.codes.filter(c => c.state === "active") : (Backend.peopleBySpace[slug] || [])
     readonly property var pending: owner ? Backend.codes.filter(c => c.state === "pending") : []
@@ -16,12 +16,19 @@ Item {
     property string role: "editor"
     property var handover: null
     property bool linkShown: false
-    property int expanded: -1
-    property int confirming: -1
+    property string expanded: ""
+    property string confirming: ""
     visible: open || panel.opacity > 0
 
     function close() {
         Nav.peopleSheet = false
+    }
+
+    function stepBack() {
+        if (!inviting)
+            return false
+        inviting = false
+        return true
     }
 
     function reset() {
@@ -30,8 +37,8 @@ Item {
         role = "editor"
         handover = null
         linkShown = false
-        expanded = -1
-        confirming = -1
+        expanded = ""
+        confirming = ""
         nameField.text = ""
         mailField.text = ""
     }
@@ -63,9 +70,15 @@ Item {
     }
 
     function opened() {
+        slug = Nav.peopleSpace.length ? Nav.peopleSpace : Backend.space
         reset()
         Backend.loadPeople(slug)
         Backend.loadCodes(slug)
+    }
+
+    Connections {
+        target: Drafts
+        function onEmptied() { Nav.peopleSheet = false; sheet.reset() }
     }
 
     onOpenChanged: if (open) opened()
@@ -86,18 +99,18 @@ Item {
         width: sheet.atBottom ? sheet.width : Math.min(600, sheet.width - 48)
         height: Math.min(sheet.height - (sheet.atBottom ? Nav.safeTop + 40 : 80), body.implicitHeight + 76 + (sheet.atBottom ? Nav.lift : 0))
         x: (sheet.width - width) / 2
-        y: sheet.atBottom ? (sheet.open ? sheet.height - height : sheet.height) : (sheet.height - height) / 2
+        y: sheet.atBottom ? (sheet.open ? sheet.height - height + grip.pull : sheet.height) : (sheet.height - height) / 2
         radius: Theme.radiusLarge
         color: Theme.panel
         border.width: sheet.atBottom ? 0 : 1
         border.color: Theme.hairline
         opacity: sheet.open ? 1 : 0
-        Behavior on y { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+        Behavior on y { enabled: !grip.active; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
         Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         MouseArea { anchors.fill: parent; enabled: sheet.open }
         Tag { name: "people:sheet" }
 
-        Rectangle { visible: sheet.atBottom; width: 36; height: 5; radius: 2.5; color: Theme.lifted; anchors.horizontalCenter: parent.horizontalCenter; y: 8 }
+        SheetGrip { id: grip; sheet: panel; onDismissed: sheet.close(); Tag { name: "people:grip" } }
 
         Words {
             x: Theme.gapLarge
@@ -238,7 +251,7 @@ Item {
                                 onClicked: sheet.send()
                                 Tag { name: "people:send" }
                             }
-                            Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.inviting = false }
+                            Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.stepBack(); Tag { name: "people:cancel" } }
                         }
                         Words {
                             width: parent.width
@@ -306,9 +319,7 @@ Item {
                     model: sheet.members
                     Person {
                         required property var modelData
-                        required property int index
                         entry: modelData
-                        at: index
                         width: body.width
                     }
                 }
@@ -328,9 +339,7 @@ Item {
                     model: sheet.pending
                     Person {
                         required property var modelData
-                        required property int index
                         entry: modelData
-                        at: 1000 + index
                         waiting: true
                         width: body.width
                     }
@@ -344,12 +353,11 @@ Item {
     component Person: Rectangle {
         id: person
         property var entry: null
-        property int at: 0
         property bool waiting: false
-        readonly property bool open: sheet.owner && sheet.expanded === at
-        readonly property bool asking: sheet.confirming === at
+        readonly property bool open: sheet.owner && sheet.expanded === mark
+        readonly property bool asking: sheet.confirming === mark
         readonly property string handle: entry ? (entry.username || entry.name || entry.email || "") : ""
-        readonly property string key: entry ? String(entry.id !== undefined ? entry.id : entry.username) : ""
+        readonly property string mark: entry ? (waiting ? "pending:" : "member:") + String(entry.id !== undefined ? entry.id : entry.username) : ""
         height: col.implicitHeight + 16
         radius: Theme.radius
         color: open ? Theme.raised : hover.hovered && sheet.owner ? Theme.tint(Theme.raised, 0.6) : "transparent"
@@ -365,7 +373,7 @@ Item {
             Item {
                 width: parent.width
                 height: 36
-                TapHandler { enabled: sheet.owner; onTapped: { sheet.confirming = -1; sheet.expanded = person.open ? -1 : person.at } }
+                TapHandler { enabled: sheet.owner; onTapped: { sheet.confirming = ""; sheet.expanded = person.open ? "" : person.mark } }
                 Avatar {
                     id: face
                     who: person.entry && person.entry.username ? person.entry.username : ""
@@ -419,7 +427,7 @@ Item {
                     look: "ghost"
                     text: person.waiting ? "Delete…" : "Revoke…"
                     fore: Theme.bad
-                    onClicked: sheet.confirming = person.at
+                    onClicked: sheet.confirming = person.mark
                     Tag { name: person.waiting ? "people:delete" : "people:revoke" }
                 }
             }
@@ -439,7 +447,7 @@ Item {
                         text: person.waiting ? "Delete" : "Revoke"
                         onClicked: {
                             const id = person.entry.id
-                            const shut = () => { sheet.expanded = -1; sheet.confirming = -1 }
+                            const shut = () => { sheet.expanded = ""; sheet.confirming = "" }
                             if (person.waiting)
                                 track(Backend.deleteCode(sheet.slug, id, shut))
                             else
@@ -447,7 +455,7 @@ Item {
                         }
                         Tag { name: "people:confirm" }
                     }
-                    Btn { look: "ghost"; text: "Keep"; onClicked: sheet.confirming = -1; Tag { name: "people:keep" } }
+                    Btn { look: "ghost"; text: "Keep"; onClicked: sheet.confirming = ""; Tag { name: "people:keep" } }
                 }
             }
         }

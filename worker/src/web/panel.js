@@ -3,8 +3,8 @@ import { appLabel, appLink } from "/_p99/html.js?v=__P99_VERSION__";
 import look, { dueShown, dueTinted, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
-import { claudeMark } from "/_p99/claude.js?v=__P99_VERSION__";
-import { CHAIN_SVG, PEN_SVG, dropdown, dropStyle, pressed, pressing } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
+import { CHAIN_SVG, PEN_SVG, drafts, dropdown, dropStyle, pressed, pressing, stillIn, watchBack } from "/_p99/sheet.js?v=__P99_VERSION__";
 
 const V = "__P99_VERSION__";
 const asset = (path) => new URL(path + "?v=" + V, import.meta.url).href;
@@ -90,7 +90,6 @@ const WORDS = {
   projects_none: "No projects yet.",
   cards_empty: "No cards here.",
   needs_empty: "Nothing is waiting on ✓ or ✗.",
-  through: "{who}, through Claude",
   tab_mine: "Mine",
   tab_all: "All",
   filter_status: "Status",
@@ -234,7 +233,7 @@ const WORDS = {
 
 let o = null;
 let me = null;
-const S = { open: false, view: null, key: null, list: null, draft: null, assets: null, files: new Map(), replies: new Map(), seq: 0, ws: null, soon: 0, link: "connecting", news: null };
+const S = { open: false, view: null, key: null, list: null, draft: null, assets: null, files: new Map(), seq: 0, ws: null, soon: 0, link: "connecting", news: null };
 let root, panel, scroller, scrim;
 
 const phone = matchMedia("(max-width: 599px)");
@@ -267,6 +266,21 @@ export function open(opts) {
 export function shut() {
   if (S.open) close(true);
 }
+
+export function forget() {
+  if (S.open) close(true);
+  drafts.drop();
+  S.files.clear();
+  S.markWait = null;
+  S.list = S.pick = null;
+  me = null;
+  if (scroller) {
+    clear(scroller);
+    S.view = null;
+  }
+}
+
+function draftId(key) { return [(me && (me.email || me.username)) || "", o.base || "", key || ""].join("|"); }
 
 function say(key, args, n) {
   const words = (me && me.strings) || {};
@@ -373,11 +387,12 @@ function viaOf(p, via) {
 }
 function person(p, agent, via) {
   if (ghost(p)) return [];
-  const mark = claudeMark(p, agent);
-  if (!mark) return [nameOf(p)];
-  const label = viaOf(p, via);
-  const ai = h("span", { class: "p99-ai", title: say("through", { who: nameOf(p) }) + (label ? " · " + label : "") });
-  ai.innerHTML = mark;
+  if (agent !== true && !(p && typeof p === "object" && p.agent === true)) return [nameOf(p)];
+  const by = agentOf(viaOf(p, via));
+  const label = by.rest;
+  const said = agentFor(viaOf(p, via), nameOf(p));
+  const ai = h("span", { class: "p99-ai", role: "img", "aria-label": said, title: said + (label ? " · " + label : ""), "data-agent": by.id });
+  ai.innerHTML = agentSvg(viaOf(p, via));
   return [nameOf(p), ai, label ? h("small", { class: "p99-via", text: label }) : null];
 }
 function sayWho(key, args, p) {
@@ -470,8 +485,10 @@ function viewer(label, cls, kids, gone) {
   unview();
   const back = root.activeElement;
   const box = h("div", { class: cls, role: "dialog", "aria-modal": "true", "aria-label": label, tabindex: "-1" }, kids);
+  const unwatch = watchBack(unview);
   S.viewer = () => {
     S.viewer = null;
+    unwatch();
     box.remove();
     if (gone) gone();
     if (back && back.focus) back.focus();
@@ -790,12 +807,16 @@ function close(quiet) {
     panel.addEventListener("transitioncancel", end);
     S.ends = () => { S.ends = null; panel.removeEventListener("transitionend", end); panel.removeEventListener("transitioncancel", end); };
   } else setTimeout(done, 300);
+  const edit = scroller.querySelector(".p99-body-edit");
+  if (edit && !quiet && edit.p99Same()) edit.p99Shut();
+  if (S.draft && !quiet) drafts.put(draftId(), BLANK);
   S.draft = null;
   const back = o.from && o.from.isConnected && o.from;
   if (back && panel.contains(root.activeElement)) back.focus();
   panel.inert = scrim.inert = true;
   if (!quiet && o.closed) o.closed();
 }
+const BLANK = { title: undefined, body: undefined, kind: undefined, project: undefined, files: undefined };
 function skeleton() {
   const box = h("div", { class: "p99-skeleton", "aria-busy": "true" }, h("h2", { class: "p99-sr", id: "p99-title", text: say("loading") }));
   for (let i = 0; i < 5; i++) box.append(h("div", { class: "p99-shimmer" }));
@@ -1285,7 +1306,7 @@ function dueBox(i) {
     const input = h("input", { type: "date", name: "due", class: "p99-due-in", value: i.due || "", hidden: true, "aria-label": say("due") });
     const shut = () => { if (!input.hidden) { input.hidden = true; day.hidden = false; } };
     input.addEventListener("change", () => { if (input.value) send(input.value); });
-    input.addEventListener("blur", () => setTimeout(() => { if (box.contains(input) && input.value === (i.due || "")) shut(); }, 0));
+    input.addEventListener("blur", () => setTimeout(() => { if (!stillIn(input) && box.contains(input) && input.value === (i.due || "")) shut(); }, 0));
     input.addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); input.value = i.due || ""; shut(); day.focus(); }
       else if (e.key === "Enter") { e.preventDefault(); if (input.value) send(input.value); }
@@ -1441,19 +1462,22 @@ function live(key) {
     const anchor = typing || lasting.map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.bottom > view.top).sort((a, b) => a[1].top - b[1].top).map(([e]) => e)[0] || null;
     const before = anchor ? anchor.getBoundingClientRect().top : 0;
     const ahead = (list, end) => list.filter((e) => e !== end && end.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_PRECEDING);
-    const gone = ahead(Array.from(old.children), was);
-    const held = gone.find((e) => e.contains(root.activeElement)) || null;
-    gone.forEach((e) => { if (e !== held) e.remove(); });
-    ahead(Array.from(fresh.children), now).forEach((e) => { if (!held || e.className !== held.className) was.before(e); });
+    const inside = old.contains(root.activeElement);
+    const menu = old.querySelector(".p99-menu"), menuNow = fresh.querySelector(".p99-menu");
+    if (menu && menuNow && !menu.hidden) {
+      menuNow.hidden = false;
+      const more = fresh.querySelector(".p99-labels .p99-more");
+      if (more) more.setAttribute("aria-expanded", "true");
+    }
+    const fhead = fresh.querySelector(":scope > .p99-item-head");
+    const head = old.querySelector(":scope > .p99-item-head");
+    if (head && fhead && Array.from(head.children).some(holds)) {
+      blend(head, Array.from(head.children), Array.from(fhead.children), null);
+      fhead.replaceWith(h("header", { class: head.className }));
+    }
+    blend(old, ahead(Array.from(old.children), was), ahead(Array.from(fresh.children), now), was);
+    if (inside && !root.activeElement) focusIn(old.querySelector("#p99-title"));
     const arrived = merge(was, now);
-    const fhead = held && held.classList.contains("p99-item-head") && fresh.querySelector(":scope > .p99-item-head");
-    const kin = (e) => e.tagName + "." + e.className + "#" + e.id;
-    if (fhead) Array.from(held.children).forEach((e) => {
-      const to = Array.from(fhead.children).find((x) => kin(x) === kin(e));
-      if (!to) return;
-      if (!e.contains(root.activeElement)) e.replaceWith(to);
-      else if (e.id === "p99-title" && !e.querySelector(".p99-title-field")) e.textContent = to.textContent;
-    });
     for (const cls of ["p99-manage", "p99-links", "p99-edit"]) {
       const a = old.querySelector(`:scope > .${cls}`);
       const b = fresh.querySelector(`:scope > .${cls}`);
@@ -1469,6 +1493,22 @@ function live(key) {
     if (below.length) tidings("below", below[0]);
     else if (above.length || (!arrived.length && Math.abs(shifted) > 0.5)) tidings("above", above[0] || old.querySelector(".p99-item-head"));
   }, () => null).finally(() => { if (S.living === living) S.living = null; });
+}
+function holds(e) {
+  if (e.matches(".p99-item-head")) return Array.from(e.children).some(holds);
+  if (e.id === "p99-title") return !!e.querySelector(".p99-title-field");
+  if (e.matches(".p99-body-edit")) return !e.p99Done;
+  return e.contains(root.activeElement) || (e.matches(".p99-menu") && !e.hidden);
+}
+function blend(box, was, now, end) {
+  const kin = (e) => e.tagName + "." + e.classList[0] + "#" + e.id;
+  const stay = was.filter(holds);
+  was.forEach((e) => { if (!stay.includes(e)) e.remove(); });
+  for (const e of now) {
+    const at = stay.findIndex((x) => kin(x) === kin(e));
+    if (at >= 0) stay.splice(0, at + 1);
+    else box.insertBefore(e, stay[0] || end);
+  }
 }
 function merge(was, now) {
   const keep = new Map(Array.from(was.children).map((li) => [li.dataset.entry, li]));
@@ -1632,6 +1672,8 @@ function thread(t) {
     h("h3", { class: "p99-discussion" }, h("span", { text: say("comments", { count: (t.comments || []).length }, (t.comments || []).length) }), orderPick()),
     h("ol", { class: "p99-thread" }, entries(t, byId, mine)),
     commentForm(i, can(i)));
+  const details = edit ? drafts.get(draftId(i.key)).details : undefined;
+  if (details !== undefined) editDetails(i, card, details);
   if (sheet) {
     folds();
     card.p99Fold = () => folded(card);
@@ -1734,6 +1776,7 @@ function markTo(i, mark, note) {
   const data = note ? { mark, note } : { mark };
   return patch(i, data).then(() => {
     S.markWait = null;
+    if (note) drafts.put(draftId(i.key), { why: undefined });
     return landed(i, "p99-marks");
   }, (e) => tell(problem(e), true));
 }
@@ -1742,6 +1785,7 @@ function whyForm(i) {
   const form = h("form", { class: "p99-why", hidden: !wait, "data-mark": wait || "", novalidate: true },
     h("input", { type: "text", name: "why", maxlength: 2000, placeholder: say("mark_why"), "aria-label": say("mark_why_label") }),
     h("button", { type: "submit", text: say("mark_cross_go") }));
+  keepField(i, "why", form.elements.why);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const why = form.elements.why.value.trim();
@@ -1758,16 +1802,24 @@ function whyForm(i) {
   });
   return form;
 }
+function keepField(i, name, field) {
+  const id = draftId(i.key);
+  const was = drafts.get(id)[name];
+  if (was !== undefined) field.value = was;
+  field.addEventListener("input", () => drafts.put(id, { [name]: field.value || undefined }));
+}
 function titleLine(i, edit) {
   const t = h("h2", { id: "p99-title" }, i.title);
   if (!edit) return t;
-  t.append(pencil("p99-title-edit", say("new_title_label"), () => {
+  const id = draftId(i.key);
+  const write = (typed) => {
     const field = h("textarea", { class: "p99-title-field", name: "title", rows: "1", maxlength: "400", "aria-label": say("new_title_label") });
-    field.value = i.title;
+    field.value = typeof typed === "string" ? typed : i.title;
     let done = false;
     const stop = (save) => {
       if (done) return;
       done = true;
+      drafts.put(id, { title: undefined });
       const title = field.value.replace(/\s+/g, " ").trim();
       if (!save || !title || title === i.title) return t.replaceChildren(i.title, t.p99Pen);
       t.replaceChildren(title, t.p99Pen);
@@ -1778,6 +1830,8 @@ function titleLine(i, edit) {
         later(i.key, true);
       }, (e) => {
         t.replaceChildren(i.title, t.p99Pen);
+        drafts.put(id, { title });
+        write(title);
         tell(problem(e), true);
       });
     };
@@ -1785,12 +1839,17 @@ function titleLine(i, edit) {
       if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); stop(true); }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); stop(false); }
     });
-    field.addEventListener("blur", () => stop(true));
+    field.addEventListener("blur", () => { if (!stillIn(field) && field.isConnected) stop(true); });
+    field.addEventListener("input", () => drafts.put(id, { title: field.value }));
     t.replaceChildren(field);
+    if (typeof typed === "string") return;
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
-  }));
+  };
+  t.append(pencil("p99-title-edit", say("new_title_label"), write));
   t.p99Pen = t.lastChild;
+  const typed = drafts.get(id).title;
+  if (typed !== undefined) write(typed);
   return t;
 }
 function detailsHead(i, edit) {
@@ -1798,16 +1857,30 @@ function detailsHead(i, edit) {
   return h("h3", { class: "p99-details" }, h("span", { text: o.fields.details }), n ? h("small", { class: "p99-count", text: " · " + say("words", { count: n }, n) }) : null, edit ? pencil("p99-details-edit", say("new_body_label"), (e) => editDetails(i, e.currentTarget.closest("[data-view=item]"))) : null);
 }
 const BODY_EDIT_BELOW = 96;
-function editDetails(i, view) {
+function editDetails(i, view, typed) {
   const body = view && view.querySelector(":scope > .p99-body");
   if (!body || view.querySelector(".p99-body-edit")) return;
   const field = h("textarea", { name: "body", maxlength: "40000", "aria-label": say("new_body_label") });
-  field.value = i.body || "";
+  const id = draftId(i.key);
+  field.value = typed === undefined ? i.body || "" : typed;
+  drafts.put(id, { details: field.value });
   const form = h("form", { class: "p99-body-edit", novalidate: true }, sendKey(field, "save"),
     h("p", { class: "p99-body-edit-do" }, h("button", { type: "button", class: "p99-body-edit-no", text: say("cancel"), onclick: () => shut() }), h("button", { type: "submit", text: say("save_details") })),
     statusLine());
   const empty = view.querySelector(":scope > .p99-empty-body");
-  const shut = () => { form.remove(); body.hidden = !i.body; if (empty) empty.hidden = !!i.body; };
+  const shut = () => {
+    drafts.put(id, { details: undefined });
+    form.p99Done = true;
+    const card = form.closest("[data-view=item]") || view;
+    const inside = form.contains(root.activeElement);
+    form.remove();
+    const text = card.querySelector(":scope > .p99-body"), none = card.querySelector(":scope > .p99-empty-body");
+    if (text) text.hidden = !text.hasChildNodes() || !!none;
+    if (none) none.hidden = false;
+    if (inside) focusIn(card.querySelector("#p99-title"));
+  };
+  form.p99Shut = shut;
+  form.p99Same = () => field.value === (i.body || "");
   form.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(); }
   });
@@ -1820,6 +1893,11 @@ function editDetails(i, view) {
     status(form, say("sending"));
     pressing(send, () => patch(i, { body: next }).then(() => {
       i.body = next;
+      status(form, "");
+      if (field.value.trim() === next) {
+        drafts.put(id, { details: undefined });
+        form.p99Done = true;
+      }
       if (o.refresh) o.refresh();
       later(i.key, true);
     }, (e) => status(form, problem(e))));
@@ -1833,7 +1911,18 @@ function editDetails(i, view) {
     field.style.height = "auto";
     field.style.height = Math.min(field.scrollHeight + 2, most) + "px";
   };
-  field.addEventListener("input", grow);
+  field.addEventListener("input", () => {
+    drafts.put(id, { details: field.value });
+    grow();
+  });
+  if (typed !== undefined) {
+    const seen = new ResizeObserver(() => {
+      if (!field.clientHeight) return;
+      seen.disconnect();
+      grow();
+    });
+    return seen.observe(field);
+  }
   grow();
   field.focus();
 }
@@ -2222,18 +2311,21 @@ function commentForm(i, manager) {
   const pending = (form.p99Files = []);
   const add = takeFiles(form, form, input, pending, () => pending.length, () => form.p99Keep && form.p99Keep());
   mentionPick(form, i);
-  const kept = S.replies.get(i.key);
-  if (kept) {
-    form.elements.body.value = kept.body;
-    if (kept.reply) replying(form, kept.reply);
-    if (form.elements.internal) form.elements.internal.checked = kept.internal;
-    if (kept.files.length) add(kept.files);
-  }
+  const id = draftId(i.key);
+  const kept = drafts.get(id);
+  if (kept.comment) form.elements.body.value = kept.comment;
+  if (kept.reply) replying(form, kept.reply);
+  if (form.elements.internal && kept.internal !== undefined) form.elements.internal.checked = kept.internal;
+  if (kept.files) add(kept.files);
   const keep = () => {
     const files = pending.map((f) => f.file);
-    const body = form.elements.body.value;
-    if (body || files.length || form.p99Reply) S.replies.set(i.key, { body, internal: !!(form.elements.internal && form.elements.internal.checked), files, reply: form.p99Reply || null });
-    else S.replies.delete(i.key);
+    const body = form.elements.body.value, c = form.p99Reply, some = !!(body || files.length || c);
+    drafts.put(id, {
+      comment: body || undefined,
+      internal: some && form.elements.internal ? form.elements.internal.checked : undefined,
+      files: files.length ? files : undefined,
+      reply: c ? { id: c.id, body: c.body, internal: c.internal, author: c.author && { username: c.author.username, name: c.author.name } } : undefined,
+    });
   };
   form.addEventListener("input", keep);
   form.addEventListener("change", keep);
@@ -2264,7 +2356,7 @@ function submitComment(form, key) {
         status(form, refused(failed).trim() || say("upload_failed", { name: failed[0].name }), failed.some((x) => !x.dead) ? () => submitComment(form, key) : null);
         return;
       }
-      S.replies.delete(key);
+      drafts.put(draftId(key), { comment: undefined, internal: undefined, files: undefined, reply: undefined });
       form.p99Uid = form.p99Comment = null;
       files.length = 0;
       form.elements.body.value = "";
@@ -2288,7 +2380,7 @@ function combo(o) {
   const id = "p99-c" + ++seqId;
   const input = h("input", { id, role: "combobox", "aria-expanded": "false", "aria-autocomplete": "list", "aria-controls": id + "l", autocomplete: "off", spellcheck: "false", placeholder: o.hint, value: o.text, maxlength: o.max });
   const lb = h("ul", { class: "p99-listbox", role: "listbox", id: id + "l", "aria-label": o.label, hidden: true });
-  let opts = [], at = -1, ask = 0, typed = false;
+  let opts = [], at = -1, ask = 0, typed = false, left = false;
   const mark = (k) => {
     at = k;
     Array.from(lb.children).forEach((li, j) => li.setAttribute("aria-selected", String(j === k)));
@@ -2329,10 +2421,10 @@ function combo(o) {
     typed = false;
     if (o.keep) fill(); else show(false);
   };
-  input.addEventListener("focus", () => { typed = false; if (!o.keep) input.select(); fill(); });
+  input.addEventListener("focus", () => { if (left) return void (left = false); typed = false; if (!o.keep) input.select(); fill(); });
   input.addEventListener("click", () => { if (lb.hidden) fill(); });
   input.addEventListener("input", () => { typed = true; fill(); });
-  input.addEventListener("blur", () => { ask++; show(false); if (o.reset) o.reset(input); });
+  input.addEventListener("blur", () => { if ((left = stillIn(input))) return; ask++; show(false); if (o.reset) o.reset(input); });
   input.addEventListener("keydown", (e) => {
     const k = e.key, len = opts.length;
     if (e.isComposing) return;
@@ -2623,6 +2715,7 @@ function linkItems(t) {
 }
 function linkBox(i, t, bare) {
   const input = h("input", { name: "ref", maxlength: "200", autocomplete: "off", spellcheck: "false", placeholder: say("link_hint"), required: true });
+  keepField(i, "ref", input);
   const form = h("form", { class: "p99-links", novalidate: true },
     h("h3", { text: say("links") }),
     bare ? null : linkItems(t),
@@ -2637,6 +2730,7 @@ function linkBox(i, t, bare) {
     status(form, say("sending"));
     pressing(form.querySelector("button[type=submit]"), () => call("POST", "/cards/" + enc(i.key) + "/links", JSON.stringify({ ref, note: null })).then(() => {
       form.p99Busy = false;
+      drafts.put(draftId(i.key), { ref: undefined });
       input.value = "";
       status(form, "");
       if (form.contains(root.activeElement)) root.activeElement.blur();
@@ -2773,13 +2867,13 @@ function cardFlow() {
   S.view = "card";
   pointed(null);
   S.seq++;
-  const f = newForm(d);
+  const f = newForm(d, drafts.get(draftId()));
   mount(f, f.elements.title);
 }
-function projectPick(form) {
+function projectPick(form, project) {
   const sel = h("select", { name: "project", required: true });
   call("GET", "/projects").then((r) => {
-    const want = o.project || "";
+    const want = o.project || project || "";
     const names = ((r && r.projects) || []).map((x) => x && x.name).filter((n) => typeof n === "string");
     sel.append(...names.map((n) => h("option", { value: n, selected: n === want, text: n })));
     if (!names.length) status(form, say("projects_none"));
@@ -2789,21 +2883,30 @@ function projectPick(form) {
 
 
 
-function newForm(d) {
+function newForm(d, was) {
   const kinds = KINDS.filter((k) => !EDITOR_KINDS.has(k) || edits());
   const input = h("input", { type: "file", name: "files", multiple: true });
   const drop = h("div", { class: "p99-drop" }, h("label", null, h("span", { text: say("new_files_hint") }), input));
   const form = h("form", { class: "p99-view p99-new", "data-view": "card", novalidate: true },
     h("h2", { id: "p99-title", text: say("new_card") }),
     h("fieldset", { class: "p99-kinds" }, h("legend", { text: say("new_kind") }), kinds.map((k, i) =>
-      h("label", null, h("input", { type: "radio", name: "kind", value: k, checked: i === 0 }), " ", h("span", { text: say("kind_" + k) })))),
-    h("label", { class: "p99-field" }, h("span", { text: say("new_title_label") }), h("input", { name: "title", maxlength: "400", required: true, autocomplete: "off", placeholder: say("new_title_hint") })),
-    h("label", { class: "p99-field" }, h("span", { text: say("new_body_label") }), sendKey(h("textarea", { name: "body", maxlength: "40000", rows: "5", placeholder: say("new_body_hint") }), "send")),
+      h("label", null, h("input", { type: "radio", name: "kind", value: k, checked: was.kind ? k === was.kind : i === 0 }), " ", h("span", { text: say("kind_" + k) })))),
+    h("label", { class: "p99-field" }, h("span", { text: say("new_title_label") }), h("input", { name: "title", value: was.title || "", maxlength: "400", required: true, autocomplete: "off", placeholder: say("new_title_hint") })),
+    h("label", { class: "p99-field" }, h("span", { text: say("new_body_label") }), sendKey(h("textarea", { name: "body", maxlength: "40000", rows: "5", text: was.body || "", placeholder: say("new_body_hint") }), "send")),
     h("section", { class: "p99-attach", "aria-label": say("new_files") }, drop, h("ul", { class: "p99-file-list" })),
     statusLine(),
     h("div", { class: "p99-actions" }, h("button", { type: "button", text: say("cancel"), onclick: () => close() }), h("button", { type: "submit", text: say("send") })));
-  form.querySelector(".p99-kinds").before(projectPick(form));
-  takeFiles(form, drop, input, d.files, () => d.files.length);
+  form.querySelector(".p99-kinds").before(projectPick(form, was.project));
+  const id = draftId();
+  const keep = () => {
+    const title = form.elements.title.value, body = form.elements.body.value, files = d.files.map((f) => f.file);
+    const some = title || body || files.length;
+    if (S.draft === d && !d.key) drafts.put(id, some ? { title: title || undefined, body: body || undefined, files: files.length ? files : undefined, kind: (form.querySelector("input[name=kind]:checked") || {}).value, project: form.elements.project.value || was.project } : BLANK);
+  };
+  const add = takeFiles(form, drop, input, d.files, () => d.files.length, keep);
+  if (was.files) add(was.files);
+  form.addEventListener("input", keep);
+  form.addEventListener("change", keep);
   form.addEventListener("submit", (e) => { e.preventDefault(); submitNew(form); });
   return form;
 }
@@ -2823,6 +2926,7 @@ function submitNew(form) {
   if (!project) return status(form, say("project_needed"));
   const send = form.querySelector("button[type=submit]");
   if (pressed(send)) return;
+  const id = draftId();
   d.busy = true;
   status(form, say("sending"));
   const kind = form.querySelector("input[name=kind]:checked");
@@ -2831,6 +2935,7 @@ function submitNew(form) {
     : retrying(() => call("POST", "/cards", JSON.stringify({ client_uid: d.uid, project, kind: kind ? kind.value : "bug", title, body: form.elements.body.value }))).then((res) => ({ key: res.card.key }));
   pressing(send, () => filed.then((res) => {
     d.key = res.key;
+    drafts.put(id, BLANK);
     status(form, say("filed", { key: res.key }));
     return Promise.resolve(d.uploads || (d.uploads = d.files.map((f) => ({ uid: f.uid, role: "file", name: f.file.name || "file", blob: f.file }))))
       .then((items) => uploadAll(res.key, items, form))

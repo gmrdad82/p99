@@ -1,5 +1,5 @@
 import look, { APP_DOWNLOAD, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
-import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, gear, h, liveTell, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { PICTURE_BYTES, busy, desktopFirst, digits, drafts, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, gear, h, liveTell, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { ask, forgetAll, handleOf, hostOf, idOf, many, shelved, shelveSpaces, splitId } from "/id/web/many.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 tips(document);
@@ -550,9 +550,9 @@ function profileBox() {
   };
   const sync = () => { save.hidden = !Object.keys(changed()).length; };
   const paint = (p) => {
+    const old = me || {};
     me = S.me = p;
-    if (document.activeElement !== full) full.value = p.name || "";
-    if (document.activeElement !== user) user.value = p.username || "";
+    for (const [f, was, now] of [[full, old.name || "", p.name || ""], [user, old.username || "", p.username || ""]]) if (f.value === was && was !== now) f.value = now;
     full.disabled = user.disabled = ctl.button.disabled = false;
     if (p.email) mail.textContent = p.email;
     paintFace(face, p);
@@ -578,10 +578,11 @@ function profileBox() {
     if (!Object.keys(c).length) return;
     if (c.name !== undefined && (!c.name || [...c.name].length > 80)) return tell(say("bad_display"), true);
     if (c.username !== undefined && !USERNAME.test(c.username)) return tell(say("bad_name"), true);
+    const sent = [full.value, user.value];
     pressing(save, () => door("PATCH", "/id/api/profile", c).then((d) => {
       if (d && d.profile) {
-        full.value = d.profile.name || "";
-        user.value = d.profile.username || "";
+        if (full.value === sent[0]) full.value = d.profile.name || "";
+        if (user.value === sent[1]) user.value = d.profile.username || "";
         paint(d.profile);
       }
       spread(c);
@@ -594,8 +595,11 @@ function profileBox() {
     f.addEventListener("input", () => { sync(); if (said.hasAttribute("data-bad")) tell(""); });
     f.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
   }
-  if (me) paint(me);
-  else paintFace(face, { username: "", name: (S.door && S.door.email) || "" });
+  if (me) {
+    full.value = me.name || "";
+    user.value = me.username || "";
+    paint(me);
+  } else paintFace(face, { username: "", name: (S.door && S.door.email) || "" });
   door("GET", "/id/api/profile").then((d) => { if (d && d.profile && face.isConnected) paint(d.profile); }, (e) => tell(problem(e), true));
   return h("form", { class: "front-profile", "aria-label": say("profile"), novalidate: true, onsubmit: (e) => { e.preventDefault(); send(); } },
     ctl.el,
@@ -615,6 +619,7 @@ function mine() {
 }
 
 function mount(screen, view, focus) {
+  if (S.join && S.join !== view && S.join.isConnected) S.join.remove();
   wipe();
   if (screen !== "board") leaveBoard();
   if (root.dataset.screen !== screen || root.querySelector(".app-wait")) view.classList.add("app-in");
@@ -797,6 +802,11 @@ function oldScreen(s) {
 }
 
 function joinScreen(s, given) {
+  if (S.join && !given && S.join.dataset.handle === s.handle) {
+    if (S.join.isConnected) return;
+    return mount("join", S.join, S.join.querySelector("input[name=code]"));
+  }
+  dropJoin();
   const code = h("input", { name: "code", type: "password", autocomplete: "current-password", autocapitalize: "off", spellcheck: "false", required: true });
   const hidden = secret(code, "code");
   if (given) code.value = given;
@@ -815,7 +825,7 @@ function joinScreen(s, given) {
     note,
     second,
     error,
-    h("div", { class: "app-actions" }, h("a", { class: "front-link", href: "#spaces", text: say("back") }), send));
+    h("div", { class: "app-actions" }, h("a", { class: "front-link", href: "#spaces", text: say("back"), onclick: dropJoin }), send));
   const boxes = digits(totp, () => { if (!pressed(send) && code.value.trim()) form.requestSubmit(); });
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -824,7 +834,7 @@ function joinScreen(s, given) {
     error.hidden = true;
     const typed = code.value;
     hidden.hide();
-    pressing(send, () => M.join(s, typed, second.hidden ? "" : totp.value).then(() => { hidden.forget(); boxes.clear(); return M.me(s).catch(() => null); }).then(() => route(), (err) => {
+    pressing(send, () => M.join(M.find(s.handle) || s, typed, second.hidden ? "" : totp.value).then(() => { hidden.forget(); boxes.clear(); dropJoin(); return M.me(s).catch(() => null); }).then(() => route(), (err) => {
       if (isDesktopFirst(err)) {
         if (!form.querySelector(".app-desktop-first")) error.before(desktopFirst());
         error.hidden = true;
@@ -846,8 +856,17 @@ function joinScreen(s, given) {
       code.focus();
     }));
   };
-  mount("join", h("div", { class: "app-screen app-narrow" }, form), code);
+  const view = h("div", { class: "app-screen app-narrow", "data-handle": s.handle }, form);
+  mount("join", view, code);
+  S.join = view;
   if (given) form.requestSubmit();
+}
+
+function dropJoin() {
+  if (!S.join) return;
+  for (const b of S.join.querySelectorAll(".app-secret")) b.forget();
+  for (const b of S.join.querySelectorAll(".app-digits")) b.clear();
+  S.join = null;
 }
 
 function intake() {
@@ -1247,7 +1266,8 @@ function onCard() {
 function showKey(handle, key) {
   const path = "/" + handle + (key ? "/" + key : "");
   if (location.pathname === path) return;
-  if (onCard()) go(path, false);
+  if (history.state && history.state.p99new) go(path, false, { p99back: 1 });
+  else if (onCard()) go(path, false);
   else go(path, true, { p99back: 1 });
   ribbon();
 }
@@ -1269,6 +1289,8 @@ function signedOut() {
   S.prefsRead = false;
   forgetColours();
   M.set([]);
+  dropJoin();
+  K.forget();
   history.replaceState(null, "", "/");
   signIn();
 }
@@ -1321,7 +1343,10 @@ function start() {
   ribbon();
   intake();
   S.door = doorOf();
-  if (!S.door) return signIn();
+  if (!S.door) {
+    drafts.drop();
+    return signIn();
+  }
   waiting();
   loadPrefs();
   const kept = shelved();
@@ -1352,6 +1377,8 @@ function start() {
     if (e && e.status === 401) {
       forgetAll();
       S.door = null;
+      dropJoin();
+      K.forget();
       return signIn();
     }
     failed(e);

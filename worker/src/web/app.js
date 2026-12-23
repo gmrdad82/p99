@@ -343,12 +343,15 @@ function signedOut(e) {
 }
 
 function forgetAll() {
+  K.forget();
+  S.mine = S.mineMore = null;
   S.spaces = null;
   S.me = null;
   S.space = null;
 }
 
 function signIn(note, invited = false) {
+  K.forget();
   leave();
   let form = document.getElementById("signin");
   if (!form) {
@@ -951,7 +954,8 @@ function cardLink(key) {
 function showKey(key) {
   if (pathKey() === key) return;
   if (!key) return go(HOME, false, null);
-  if (pathKey()) go(HOME + key, false);
+  if (history.state && history.state.p99new) go(HOME + key, false, { p99back: 1 });
+  else if (pathKey()) go(HOME + key, false);
   else go(HOME + key, true, { p99back: 1 });
 }
 

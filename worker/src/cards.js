@@ -47,7 +47,6 @@ export const DEFAULT_CARDS_LIMIT = 200;
 export const MAX_CARDS_LIMIT = 500;
 export const NOT_YET = "this Worker has no cards yet; run p99 deploy";
 export const PAGE_NEEDS_URL = "a page needs its full address (https://…); give it or leave the page out";
-export const SPARK = "✻";
 export const PROJECT_RULE = `a project name has 1 to ${MAX_PROJECT_CHARS} characters`;
 
 export function laneIndex(word) {

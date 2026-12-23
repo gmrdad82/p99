@@ -937,7 +937,13 @@ fn key_from(given: Option<std::ffi::OsString>, configured: &Secret) -> Result<St
 }
 
 pub fn agent(flag: &Option<Option<String>>, me: &Me) -> (bool, Option<String>) {
-    agent_from(flag, env::var("P99_AGENT").ok().as_deref(), me)
+    match agent_from(flag, env::var("P99_AGENT").ok().as_deref(), me) {
+        (true, None) => (
+            true,
+            crate::agents::detected(|name| env::var_os(name).is_some_and(|v| !v.is_empty())),
+        ),
+        given => given,
+    }
 }
 
 pub fn agent_from(

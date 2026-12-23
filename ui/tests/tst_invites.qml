@@ -90,7 +90,7 @@ Item {
             verify(first && first.visible)
             tryVerify(() => row.mapToItem(top, 0, 0).y + row.height <= first.parent.mapToItem(top, 0, 0).y, 1000, "invitations sit apart, above the spaces")
             const heading = Nav.pick("door:listed")
-            verify(heading.mapToItem(top, 0, 0).y >= row.mapToItem(top, 0, 0).y + row.height, "the spaces have their own heading under the invitations")
+            tryVerify(() => heading.mapToItem(top, 0, 0).y >= row.mapToItem(top, 0, 0).y + row.height, 2000, "the spaces have their own heading under the invitations")
             verify(shown("door:listed"))
             compare(Nav.pick("door:address:juniper").text, "99.juniper.example")
 

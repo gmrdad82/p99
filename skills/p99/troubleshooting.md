@@ -28,6 +28,7 @@ A refusal is one line on standard error, `p99: <why>`, with exit code 1; P99 say
 | a password-manager prompt | the key is not in the call: stop and tell the person |
 | an empty list | wrong space, project or status: `p99 cards` hides `done` (`--status done`), `p99 list` shows only open cards (`--status any`), `p99 spaces` |
 | a write shows without the spark ✻ | add `--agent` or `export P99_AGENT=1` |
+| Astra's write shows Claude's spark ✻ | Astra adds `--agent=astra` or `export P99_AGENT=astra`; a label that names no agent P99 knows shows as Claude's |
 | a command is unknown | the installed `p99` is older than this skill: `p99 --version` (for example "p99 1.0 (linux)"; any 1.x is newer than a 5.0.x); tell the person to run `p99 update` |
 | `p99 skill status` says it does not match | `p99 skill install` writes the skill of the installed `p99` to both agent homes; the P99 app's installer does it too |
 | `queued, not sent yet: …` | the space did not answer, or answered 5xx, and the write waits: do not repeat it; `p99 sync` sends it, `p99 queue` shows it |

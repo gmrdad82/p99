@@ -22,9 +22,9 @@ Rectangle {
     function close() {
         url = ""
         zoomed = false
+        focus = false
     }
 
-    Keys.onEscapePressed: close()
     Keys.onSpacePressed: zoomed = !zoomed
     Keys.onPressed: e => { if (e.key === Qt.Key_Z) zoomed = !zoomed }
 

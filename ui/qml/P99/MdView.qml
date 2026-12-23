@@ -9,7 +9,7 @@ Column {
     readonly property var colours: ({ accent: Theme.accent.toString(), code: Theme.soft.toString() })
 
     function follow(link) {
-        if (!Backend.follow(link))
+        if (!Nav.deeper(() => Backend.follow(link, false, true)))
             Qt.openUrlExternally(link)
     }
 

@@ -56,9 +56,20 @@ Page {
         personField.text = ""
         emailField.text = ""
         Backend.setupPerson(p => {
-            personField.text = p.name || ""
-            emailField.text = p.email || ""
+            if (!personField.text.length)
+                personField.text = p.name || ""
+            if (!emailField.text.length)
+                emailField.text = p.email || ""
         })
+    }
+
+    function stepBack() {
+        if (step !== "name")
+            return false
+        token = ""
+        error = ""
+        step = "token"
+        return true
     }
 
     function takeToken() {
@@ -80,6 +91,11 @@ Page {
 
     onVisibleChanged: { token = ""; tokenField.clear(); if (visible) start() }
     Component.onCompleted: start()
+
+    Connections {
+        target: Drafts
+        function onEmptied() { tokenField.clear(); page.start() }
+    }
 
     Connections {
         target: Backend
@@ -269,7 +285,7 @@ Page {
                         onClicked: page.create()
                         Tag { name: "newspace:create" }
                     }
-                    Btn { look: "ghost"; text: "Back"; onClicked: { page.token = ""; page.error = ""; page.step = "token" } }
+                    Btn { look: "ghost"; text: "Back"; onClicked: page.stepBack(); Tag { name: "newspace:back" } }
                 }
             }
 

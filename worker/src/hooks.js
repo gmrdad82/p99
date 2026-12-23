@@ -1,6 +1,6 @@
 import { K } from "./kit.js";
 import { open, seal } from "./bytes.js";
-import { SPARK } from "./cards.js";
+import { agentSaid } from "./agents.js";
 import { projectNamed } from "./grants.js";
 
 const SERVICES = ["slack", "discord"];
@@ -162,7 +162,7 @@ export function hookRoutes() {
     requirePepper(c.env, fail);
     const { results } = await c.env.DB.prepare("SELECT * FROM project_hooks WHERE project_id = ?1 ORDER BY service").bind(project.id).all();
     if (results.length === 0) fail(404, "no hooks on this project");
-    const by = c.actor ? actorName({ name: c.actor.name, agent: c.actor.agent }) : "P99";
+    const by = c.actor ? actorName({ name: c.actor.name, agent: c.actor.agent, via: c.actor.via }) : "P99";
     const sent = await Promise.all(
       results.map(async (row) => {
         const hook = { project: project.name, service: row.service, sealed: row.url_sealed };
@@ -193,7 +193,7 @@ export function noteLanded(c, ids, target, version) {
 export function actorName(by) {
   if (!by || typeof by.name !== "string" || by.name.length === 0) return "P99";
   const name = by.name.includes("@") ? by.name.slice(0, by.name.indexOf("@")) : by.name;
-  return by.agent ? `${name} ${SPARK}` : name;
+  return agentSaid(name, by);
 }
 
 function statusName(row) {

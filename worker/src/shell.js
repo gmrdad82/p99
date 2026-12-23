@@ -7,7 +7,7 @@ import markdownSource from "./web/markdown.js";
 import htmlSource from "./web/html.js";
 import liveSource from "./web/live.js";
 import tipSource from "./web/tip.js";
-import claudeSource from "./web/claude.js";
+import agentsSource from "./web/agents.js";
 import cssSource from "./web/p99.css";
 import lookSource from "./web/look.json";
 import concreteWebp from "./web/art/concrete.webp";
@@ -19,6 +19,7 @@ import markDarkSource from "./web/art/p99-dark.svg";
 import icon32Png from "./web/art/p99-32.png";
 import icon64Png from "./web/art/p99-64.png";
 import claudePng from "./web/art/claude-code-64.png";
+import openaiPng from "./web/art/openai-64.png";
 import fontSans from "./web/art/sans.woff2";
 import fontSansMedium from "./web/art/sans-medium.woff2";
 import fontSansSemi from "./web/art/sans-semi.woff2";
@@ -39,7 +40,7 @@ export const SHARED_FILES = {
   "html.js": { source: htmlSource, type: JS_TYPE },
   "live.js": { source: liveSource, type: JS_TYPE },
   "tip.js": { source: tipSource, type: JS_TYPE },
-  "claude.js": { source: claudeSource, type: JS_TYPE },
+  "agents.js": { source: agentsSource, type: JS_TYPE },
   "look.js": { source: lookModule(lookSource), type: JS_TYPE },
   "p99.css": { source: P99_CSS, type: CSS_TYPE },
   "art/concrete.webp": { bytes: concreteWebp, type: "image/webp" },
@@ -51,6 +52,7 @@ export const SHARED_FILES = {
   "art/p99-32.png": { bytes: icon32Png, type: "image/png" },
   "art/p99-64.png": { bytes: icon64Png, type: "image/png" },
   "art/claude-code-64.png": { bytes: claudePng, type: "image/png" },
+  "art/openai-64.png": { bytes: openaiPng, type: "image/png" },
   "art/sans.woff2": { bytes: fontSans, type: "font/woff2" },
   "art/sans-medium.woff2": { bytes: fontSansMedium, type: "font/woff2" },
   "art/sans-semi.woff2": { bytes: fontSansSemi, type: "font/woff2" },

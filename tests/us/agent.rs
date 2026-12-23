@@ -116,6 +116,69 @@ fn us_agent_003_show_marks_an_agents_card_with_the_spark_and_its_label() {
 }
 
 #[test]
+fn us_agent_004_a_marked_write_from_codex_is_labelled_and_an_unmarked_one_stays_unmarked() {
+    let h = Home::new("us-agent-codex", fake::any);
+    let codex = ("CODEX_THREAD_ID", "0199-example");
+    h.p99_env(&["list", "--agent"], &[codex]).ok();
+    h.p99_env(&["list"], &[codex, ("P99_AGENT", "1")]).ok();
+    h.p99_env(&["list", "--agent=astra"], &[codex]).ok();
+    h.p99_env(&["list"], &[codex, ("P99_AGENT", "astra")]).ok();
+    h.p99_env(&["list", "--agent"], &[("CLAUDECODE", "1")]).ok();
+    h.p99_env(&["list"], &[codex]).ok();
+    h.p99_env(&["list"], &[codex, ("P99_AGENT", "0")]).ok();
+    let calls = h.stub.calls("GET", "/_p99/v1/issues");
+    let said: Vec<(bool, Option<String>)> = calls
+        .iter()
+        .map(|c| {
+            let actor = c.actor();
+            (
+                actor.get("agent") == Some(&json!(true)),
+                actor.get("via").and_then(Value::as_str).map(str::to_owned),
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (true, Some("codex".to_owned())),
+            (true, Some("codex".to_owned())),
+            (true, Some("astra".to_owned())),
+            (true, Some("astra".to_owned())),
+            (true, None),
+            (false, None),
+            (false, None),
+        ]
+    );
+}
+
+#[test]
+fn us_agent_004_show_names_astra_beside_the_person_with_the_task_after_it() {
+    let h = Home::new("us-agent-astra", |req: &Req| {
+        if req.is("GET", "/_p99/v1/issues/12") {
+            let mut thread = agent_thread();
+            thread["comments"][0]["author"]["via"] = json!("astra·cards");
+            thread["events"][0]["via"] = json!("astra");
+            Reply::ok(thread)
+        } else {
+            fake::any(req)
+        }
+    });
+    let shown = h.p99(&["show", "12"]);
+    shown.ok();
+    assert!(
+        shown.stdout.contains("Ada Lovelace ⬡ Astra (cards)\n"),
+        "{}",
+        shown.stdout
+    );
+    assert!(
+        shown.stdout.contains("Ada Lovelace ⬡ Astra  status"),
+        "{}",
+        shown.stdout
+    );
+    assert!(!shown.stdout.contains('✻'), "{}", shown.stdout);
+}
+
+#[test]
 fn us_agent_003_no_robot_is_left_in_anything_people_read() {
     let robot = "\u{1f916}";
     let built = std::fs::read(crate::exe::p99()).unwrap();
