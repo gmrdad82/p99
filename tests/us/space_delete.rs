@@ -515,3 +515,90 @@ fn us_space_delete_008_a_link_in_a_store_no_token_reaches_stays_and_the_delete_s
     gone(&h, &cf);
     never_shows(&[&plan, &out], &[STORE_TOKEN, "link-key"]);
 }
+
+#[test]
+fn us_space_delete_009_a_space_never_linked_removes_no_row_of_a_store_its_token_reaches() {
+    let mut unlinked = held();
+    unlinked
+        .databases
+        .push(("dbp".into(), "p99-profiles".into()));
+    let (h, cf) = home("us-space-delete-009", unlinked);
+    let out = h.p99(&["spaces", "delete", "main", "--yes"]);
+    out.ok();
+    assert!(
+        out.stdout
+            .contains("  --  it was linked to no profile store"),
+        "{}",
+        out.stdout
+    );
+    assert!(sqls(&h).is_empty(), "{:?}", sqls(&h));
+    assert!(
+        cf.lock()
+            .unwrap()
+            .databases
+            .iter()
+            .any(|(id, _)| id == "dbp")
+    );
+
+    let mut elsewhere = held();
+    elsewhere
+        .databases
+        .push(("dbp".into(), "p99-profiles".into()));
+    let (h, _cf) = home("us-space-delete-009-token", elsewhere);
+    let out = h.p99_env(
+        &["spaces", "delete", "main", "--yes"],
+        &[("P99_PROFILES_TOKEN", STORE_TOKEN)],
+    );
+    out.ok();
+    assert!(sqls(&h).is_empty(), "{:?}", sqls(&h));
+    never_shows(&[&out], &[STORE_TOKEN]);
+}
+
+#[test]
+fn us_space_delete_010_a_keychain_secret_another_space_reads_stays() {
+    let (h, cf) = home("us-space-delete-010", held());
+    let keychain = h.dir.join("keychain");
+    std::fs::create_dir_all(&keychain).unwrap();
+    std::fs::write(keychain.join("p99.main.key"), KEY).unwrap();
+    std::fs::write(keychain.join("p99.cf.token"), TOKEN).unwrap();
+    let shared = format!(
+        "{}\n[spaces.shop]\nname = \"Shop\"\naccount_id = \"acc2\"\ntoken = \"keychain:cf.token\"\nkey = \"shop-key-Us9Qd2Lm7Xa4\"\nurl = \"{}/shop\"\n",
+        h.config()
+            .replace(&format!("key = \"{KEY}\""), "key = \"keychain:main.key\"")
+            .replace(
+                &format!("token = \"{TOKEN}\""),
+                "token = \"keychain:cf.token\""
+            ),
+        h.stub.base
+    );
+    assert!(shared.matches("keychain:cf.token").count() == 2, "{shared}");
+    h.write(&shared);
+
+    let plan = h.p99(&["spaces", "delete", "main", "--dry-run"]);
+    plan.ok();
+    assert!(
+        plan.stdout.contains(
+            "  - [spaces.main] in the config, its 1 secret in the keychain and its local copy"
+        ),
+        "{}",
+        plan.stdout
+    );
+    let out = h.p99(&["spaces", "delete", "main", "--yes"]);
+    out.ok();
+    for line in [
+        "  - removed [spaces.main] from the config and its 1 secret from the keychain",
+        "  - the secret cf.token in the keychain: another space in the config reads it",
+    ] {
+        assert!(out.stdout.contains(line), "{line}\n{}", out.stdout);
+    }
+    assert!(!keychain.join("p99.main.key").exists());
+    assert!(keychain.join("p99.cf.token").exists());
+    assert!(!cf.lock().unwrap().worker);
+    let config = h.toml();
+    assert!(config["spaces"].get("main").is_none(), "{}", h.config());
+    assert_eq!(
+        config["spaces"]["shop"]["token"].as_str(),
+        Some("keychain:cf.token")
+    );
+    never_shows(&[&plan, &out], &["shop-key-Us9Qd2Lm7Xa4"]);
+}

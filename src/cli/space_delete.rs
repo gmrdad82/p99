@@ -45,6 +45,7 @@ struct Found {
     unread: Option<String>,
     holds_store: bool,
     store_reached: bool,
+    secrets: Vec<String>,
 }
 
 struct Told {
@@ -130,6 +131,15 @@ fn in_keychain(account: &Account) -> Vec<String> {
         .collect()
 }
 
+fn shared_names(config: &Config, slug: &str) -> Vec<String> {
+    config
+        .accounts
+        .iter()
+        .filter(|(name, _)| name.as_str() != slug)
+        .flat_map(|(_, other)| in_keychain(other))
+        .collect()
+}
+
 fn kept_elsewhere(account: &Account) -> usize {
     slots(account)
         .into_iter()
@@ -201,6 +211,7 @@ fn survey(cf: &Cloudflare, account: &Account) -> Result<Found, String> {
         unread,
         holds_store,
         store_reached,
+        secrets: Vec::new(),
     })
 }
 
@@ -265,7 +276,7 @@ fn listing(slug: &str, account: &Account, found: &Found) -> String {
             "not its link in the profile store {STORE}: set P99_PROFILES_TOKEN to a token that reaches the store to remove it too"
         ));
     }
-    let kept = in_keychain(account).len();
+    let kept = found.secrets.len();
     add(format!(
         "[spaces.{slug}] in the config{} and its local copy",
         if kept == 0 {
@@ -299,7 +310,7 @@ fn plan(slug: &str, account: &Account, found: &Found) -> Value {
         "routes": found.routes,
         "domains": found.domains,
         "profile_store": {"linked": found.linked, "reached": found.store_reached},
-        "keychain": in_keychain(account).len(),
+        "keychain": found.secrets.len(),
         "export": format!("p99 export --to <dir> --space {slug}"),
     })
 }
@@ -334,7 +345,12 @@ fn delete(config: &mut Config, global: &Global, args: &SpaceDeleteArgs) -> Resul
     }
     let cf = Cloudflare::new(&crate::config::token(&account)?);
     let id = account.account_id.as_str();
-    let found = survey(&cf, &account)?;
+    let mut found = survey(&cf, &account)?;
+    let shared = shared_names(config, slug);
+    found.secrets = in_keychain(&account)
+        .into_iter()
+        .filter(|name| !shared.contains(name))
+        .collect();
     let said = listing(slug, &account, &found);
     if args.dry_run {
         if global.json {
@@ -462,7 +478,12 @@ fn delete(config: &mut Config, global: &Global, args: &SpaceDeleteArgs) -> Resul
     }
 
     told.step("profiles", "start", &format!("the profile store {STORE}"));
-    match crate::profiles::unlink(slug, &cf, id) {
+    let unlinked = if found.worker && !found.linked {
+        Ok(false)
+    } else {
+        crate::profiles::unlink(slug, &cf, id)
+    };
+    match unlinked {
         Ok(true) if found.linked => told.deleted(
             "profiles",
             format!("removed its link in the profile store {STORE}"),
@@ -477,6 +498,7 @@ fn delete(config: &mut Config, global: &Global, args: &SpaceDeleteArgs) -> Resul
                 "its link in the profile store {STORE}: no token for the store's account was given; remove the rows of {slug} from the store's tables spaces, seats, member_checks and door_spaces in the Cloudflare dashboard"
             ),
         ),
+        Ok(false) if found.worker => told.gone("profiles", "it was linked to no profile store"),
         Ok(false) => told.gone("profiles", "it was linked to no profile store this token reaches"),
         Err(why) => told.left(
             "profiles",
@@ -497,6 +519,13 @@ fn delete(config: &mut Config, global: &Global, args: &SpaceDeleteArgs) -> Resul
     told.step("config", "start", &format!("[spaces.{slug}]"));
     let mut forgotten = 0;
     for name in in_keychain(&account) {
+        if shared.contains(&name) {
+            told.left(
+                "config",
+                format!("the secret {name} in the keychain: another space in the config reads it"),
+            );
+            continue;
+        }
         match p99::keychain::forget(&name) {
             Ok(_) => forgotten += 1,
             Err(why) => told.left("config", format!("a secret in the keychain ({why})")),
