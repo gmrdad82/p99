@@ -161,6 +161,7 @@ fn the_android_banner_reads_what_the_worker_sends_and_mark_as_read_is_declared()
     assert!(manifest.contains("android:exported=\\\"false\\\" />"));
     assert!(push.contains("SEMANTIC_ACTION_MARK_AS_READ"));
     assert!(push.contains("new Notification.MessagingStyle("));
+    assert!(push.contains(".setAllowSystemGeneratedContextualActions(false)"));
     assert!(push.contains(".setNumber(badge)"));
     assert!(push.contains("channel.setShowBadge(true)"));
     assert!(receiver.contains("goAsync()"));

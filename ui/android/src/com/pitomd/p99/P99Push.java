@@ -165,6 +165,7 @@ public final class P99Push {
                 .setBadgeIconType(Notification.BADGE_ICON_SMALL)
                 .setCategory(categoryOf(kind))
                 .setGroup(group)
+                .setAllowSystemGeneratedContextualActions(false)
                 .addAction(new Notification.Action.Builder(Icon.createWithResource(context, R.drawable.p99_notice), "Open", tap).build());
         final PendingIntent read = reading(context, tag, data);
         if (read != null)
