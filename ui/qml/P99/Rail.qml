@@ -33,9 +33,10 @@ Rectangle {
             spacing: 8
             SpaceBadge { visible: !Backend.allSpaces; size: 22; anchors.verticalCenter: parent.verticalCenter }
             SpaceFan { id: railFan; visible: Backend.allSpaces; size: 22; most: 5; lift: spaceHover.hovered; ring: spaceHover.hovered || Nav.spaceSheet ? Theme.raised : Theme.rail; anchors.verticalCenter: parent.verticalCenter }
-            Words { text: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""; strong: true; size: Theme.controlText + 1; width: Math.min(implicitWidth, spaceRow.width - 42 - (Backend.allSpaces ? railFan.width : 22)); anchors.verticalCenter: parent.verticalCenter }
+            Words { text: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""; strong: true; size: Theme.controlText + 1; width: Math.min(implicitWidth, spaceRow.width - 42 - (Backend.allSpaces ? railFan.width : 22) - (railInvites.visible ? railInvites.width + 6 : 0)); anchors.verticalCenter: parent.verticalCenter }
         }
         Icon { name: "down"; size: 14; colour: Theme.faint; anchors.right: parent.right; anchors.rightMargin: Theme.control / 2 - 7; anchors.verticalCenter: parent.verticalCenter }
+        InviteCount { id: railInvites; where: "rail"; anchors.right: parent.right; anchors.rightMargin: Theme.control / 2 + 13; anchors.verticalCenter: parent.verticalCenter }
         HoverHandler { id: spaceHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: Nav.spaceSheet = !Nav.spaceSheet }
         Tag { name: "rail:space" }

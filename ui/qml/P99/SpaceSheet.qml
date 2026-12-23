@@ -156,9 +156,11 @@ Item {
                     spacing: 12
                     Icon { name: "plus"; colour: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
                     Words { text: "Join a space"; tone: "accent"; anchors.verticalCenter: parent.verticalCenter }
+                    InviteCount { where: "ssheet"; anchors.verticalCenter: parent.verticalCenter }
                 }
                 HoverHandler { id: joinHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: { Nav.spaceSheet = false; Nav.view = "door" } }
+                Tag { name: "space:join" }
             }
         }
     }

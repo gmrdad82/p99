@@ -15,6 +15,8 @@ const HOP_MS = 60 * 1000;
 const NO_TICKET = "no such ticket";
 const FORGOTTEN = "this person deleted their profile";
 export const BARE_RANK = 1000000;
+const SPARE_DIGITS = 8;
+const SPARE_TRIES = 20;
 const UNSEATED = "email NOT IN (SELECT email FROM seats) AND email NOT IN (SELECT email FROM link_seats WHERE state = 'accepted')";
 const UNINVITED = `${UNSEATED} AND email NOT IN (SELECT email FROM link_seats WHERE state = 'pending')`;
 let signing = { jwk: "", key: null };
@@ -149,6 +151,18 @@ async function seeded(env, email, name, wanted, rank, now) {
     const username = n === 1 ? wanted : `${wanted.slice(0, 27)}${n}`;
     try {
       await env.DB.prepare("INSERT INTO profiles (email, name, username, source_rank, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(email, name, username, rank, now).run();
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      const row = await profile(env, email);
+      if (row) return { row, wins: false };
+      continue;
+    }
+    return { row: await profile(env, email), wins: true };
+  }
+  for (let n = 0; n < SPARE_TRIES; n++) {
+    const digits = Array.from(crypto.getRandomValues(new Uint8Array(SPARE_DIGITS)), (b) => String(b % 10)).join("");
+    try {
+      await env.DB.prepare("INSERT INTO profiles (email, name, username, source_rank, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(email, name, `${wanted.slice(0, 30 - SPARE_DIGITS)}${digits}`, rank, now).run();
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
       const row = await profile(env, email);
@@ -304,8 +318,8 @@ export const OWN = {
     return { profile: shown(await profile(env, email)) };
   },
   bare: async (env, email, now) => {
-    if (await profile(env, email)) return;
-    await seeded(env, email, "", usernameOf(email), BARE_RANK, now);
+    if (await profile(env, email)) return true;
+    return (await seeded(env, email, "", usernameOf(email), BARE_RANK, now)).row !== null;
   },
   unseated: async (env, email, alone) => {
     await env.DB.batch(["door_devices", "door_device_proofs"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND ${UNSEATED}`).bind(email)));

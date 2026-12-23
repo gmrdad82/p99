@@ -588,6 +588,7 @@ fn inviting_door() -> (String, Asked) {
             let path = words.next().unwrap_or_default().to_owned();
             let mut length = 0;
             let mut signed = false;
+            let mut tag = String::new();
             loop {
                 let mut line = String::new();
                 if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
@@ -598,14 +599,21 @@ fn inviting_door() -> (String, Asked) {
                     length = value.trim().parse().unwrap_or(0);
                 }
                 signed |= lower.starts_with("authorization: bearer ");
+                if lower.starts_with("if-none-match:") {
+                    tag = line["if-none-match:".len()..].trim().to_owned();
+                }
             }
             let mut body = vec![0; length];
             let _ = reader.read_exact(&mut body);
-            let given: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            let given: Value = if tag.is_empty() {
+                serde_json::from_slice(&body).unwrap_or(Value::Null)
+            } else {
+                json!({ "if-none-match": tag })
+            };
             let handle = given["handle"].as_str().unwrap_or_default().to_owned();
             keep.lock()
                 .unwrap()
-                .push((method.clone(), path.clone(), given));
+                .push((method.clone(), path.clone(), given.clone()));
             let of = |seats: &[(&str, &str)], state: &str| -> Vec<Value> {
                 seats
                     .iter()
@@ -613,11 +621,24 @@ fn inviting_door() -> (String, Asked) {
                     .map(|s| shown(s.0))
                     .collect()
             };
+            let etag = format!(
+                "\"{}\"",
+                seats.iter().map(|s| &s.1[..1]).collect::<String>()
+            );
             let (status, answer) = match (signed, method.as_str(), path.as_str()) {
+                (false, "POST", "/id/api/code") => (
+                    202,
+                    if given["email"] == "late@example.net" {
+                        json!({ "sent": true, "capped": true })
+                    } else {
+                        json!({ "sent": true })
+                    },
+                ),
                 (false, _, _) => (
                     401,
                     json!({ "error": "refused", "message": "sign in again" }),
                 ),
+                (true, "GET", "/id/api/spaces") if tag == etag => (304, Value::Null),
                 (true, "GET", "/id/api/spaces") => (
                     200,
                     json!({ "email": "ada@example.com", "spaces": of(&seats, "accepted"), "invites": of(&seats, "pending") }),
@@ -644,16 +665,73 @@ fn inviting_door() -> (String, Asked) {
                     json!({ "error": "not_found", "message": "no such route" }),
                 ),
             };
-            let answer = answer.to_string();
+            let answer = if status == 304 {
+                String::new()
+            } else {
+                answer.to_string()
+            };
             let mut out = &stream;
             let _ = write!(
                 out,
-                "HTTP/1.1 {status} Said\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}",
+                "HTTP/1.1 {status} Said\r\ncontent-type: application/json\r\netag: {etag}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}",
                 answer.len()
             );
         }
     });
     (base, asked)
+}
+
+#[test]
+fn a_code_request_tells_the_window_when_the_days_mail_limit_was_reached() {
+    let (door, _) = inviting_door();
+    unsafe { std::env::set_var("P99_DOOR", &door) };
+    let (engine, _) = engine("door-capped");
+    assert_eq!(
+        engine
+            .call("askCode", json!({ "email": "late@example.net" }))
+            .unwrap(),
+        json!({ "capped": true })
+    );
+    assert_eq!(
+        engine
+            .call("askCode", json!({ "email": "ada@example.com" }))
+            .unwrap(),
+        json!({ "capped": false })
+    );
+}
+
+#[test]
+fn a_read_nobody_asked_for_sends_the_lists_tag_and_a_read_she_asked_for_never_does() {
+    let (door, asked) = inviting_door();
+    unsafe { std::env::set_var("P99_DOOR", &door) };
+    let (engine, _) = engine("door-calm");
+    let first = engine.call("doorSpaces", json!({})).unwrap();
+    assert_eq!(first["invites"].as_array().unwrap().len(), 2);
+    let calm = engine.call("doorSpaces", json!({ "calm": true })).unwrap();
+    assert_eq!(calm, first, "a 304 gives the list that was kept");
+    engine
+        .call("acceptInvite", json!({ "handle": "harbor" }))
+        .unwrap();
+    let moved = engine.call("doorSpaces", json!({ "calm": true })).unwrap();
+    assert_eq!(moved["invites"].as_array().unwrap().len(), 1);
+    assert_eq!(moved["spaces"][0]["slug"], "harbor");
+    let asked_for = engine.call("doorSpaces", json!({})).unwrap();
+    assert_eq!(asked_for, moved);
+    let asked = asked.lock().unwrap();
+    let tags: Vec<&Value> = asked
+        .iter()
+        .filter(|(m, p, _)| m == "GET" && p == "/id/api/spaces")
+        .map(|(_, _, given)| given)
+        .collect();
+    assert_eq!(
+        tags,
+        [
+            &Value::Null,
+            &json!({ "if-none-match": "\"pp\"" }),
+            &json!({ "if-none-match": "\"pp\"" }),
+            &Value::Null,
+        ]
+    );
 }
 
 #[test]

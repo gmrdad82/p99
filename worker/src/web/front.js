@@ -18,6 +18,10 @@ const SPACE_KEYS = [["s", "next space"], ["shift S", "previous space"], ["s a", 
 const BOARD = ":host{color-scheme:light;display:flex;flex-direction:column;min-height:0}.p99-auto{display:none!important}";
 const ROUTE = /^\/([a-z0-9][a-z0-9-]{0,62})(?:\/([A-Za-z]{1,10}-\d{1,15}))?\/?$/;
 const LINK = /^#p99=([\w-]+)/i;
+const FRESH_MS = 120000;
+const FRESH_FOCUS_MS = 15000;
+const FRESH_TICK_MS = 30000;
+const FRESH_WAIT_MS = 12000;
 const WORDS = {
   failed: "Something went wrong; try again.",
   offline: "You're offline; try again when you're back.",
@@ -28,6 +32,8 @@ const WORDS = {
   code: "Code",
   signin_note: "Enter your e-mail and P99 mails you a 6‑digit code.",
   code_note: "We mailed a 6‑digit code to {email}. It works once, for 10 minutes.",
+  mails_capped: "Too many sign-in mails went out today. Try again tomorrow.",
+  capped_note: "If a code still reached {email}, enter it here.",
   pick_title: "Your username",
   pick_note: "People see your name; your username is how they @mention you. P99 made this one for you: keep it or pick your own.",
   keep_name: "Keep",
@@ -121,7 +127,7 @@ const WORDS = {
 };
 
 const root = document.getElementById("app");
-const S = { list: [], invites: [], declined: [], fresh: false, me: null, proj: "", sheetSpace: null, door: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, path: null, boardMod: null, panel: null, css: null, avatar: null, mine: null, toast: null };
+const S = { list: [], invites: [], declined: [], known: false, me: null, proj: "", sheetSpace: null, door: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, path: null, boardMod: null, panel: null, css: null, avatar: null, mine: null, toast: null, fresh: { at: 0, tag: null, busy: false } };
 const SORTED = { sort_spaces: "manual", sort_projects: "manual", space_order: [] };
 S.prefs = { ...SORTED };
 const K = pages({
@@ -237,9 +243,74 @@ function listed(d, fresh) {
   if (fresh) shelveSpaces(S.list);
   M.set(S.list, fresh);
   if (!fresh) return;
-  S.fresh = true;
+  S.known = true;
   S.invites = invitesOf(d && d.invites);
   S.declined = invitesOf(d && d.declined);
+}
+
+function listSign(list) {
+  return JSON.stringify((Array.isArray(list) ? list : []).filter((s) => s && typeof s === "object").map((s) => [s.handle, s.name, s.url, s.slug, s.linked === true, typeof s.version === "string" ? s.version : null]));
+}
+
+function typing() {
+  let at = document.activeElement;
+  while (at && at.shadowRoot && at.shadowRoot.activeElement) at = at.shadowRoot.activeElement;
+  return !!at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName));
+}
+
+function pressingNow() {
+  if (root.querySelector("[aria-busy=true]")) return true;
+  const host = root.querySelector("p99-root");
+  return !!(host && host.shadowRoot && host.shadowRoot.querySelector("[aria-busy=true]"));
+}
+
+function freshened(d) {
+  const moved = listSign(d.spaces) !== listSign(S.list);
+  const had = S.invites.map((v) => v.handle);
+  S.door.email = (typeof d.email === "string" && d.email) || S.door.email;
+  listed(d, true);
+  const now = S.invites.map((v) => v.handle);
+  const more = now.some((x) => !had.includes(x));
+  const screen = root.dataset.screen;
+  if (moved) {
+    colourSpaces();
+    if (screen === "spaces") spacesScreen();
+    else if (screen === "board" && S.pick && !(M.find(S.pick) && M.find(S.pick).token)) route();
+    else if (screen === "board") reopen();
+  } else if (screen === "spaces" && had.join() !== now.join()) spacesScreen();
+  paintWhere();
+  if (more) inviteHint();
+}
+
+function refresh(nudged) {
+  const at = Date.now();
+  if (!S.door || S.fresh.busy || document.visibilityState === "hidden" || at - S.fresh.at < (nudged ? FRESH_FOCUS_MS : FRESH_MS)) return null;
+  if (typing() || pressingNow() || root.dataset.screen === "wait" || root.dataset.screen === "signin") return null;
+  const token = S.door.token;
+  const headers = { "X-P99-App": "1", Accept: "application/json", Authorization: "Bearer " + token };
+  if (S.fresh.tag) headers["If-None-Match"] = S.fresh.tag;
+  S.fresh.busy = true;
+  S.fresh.at = at;
+  let tag = null;
+  return fetch("/id/api/spaces", { method: "GET", headers, credentials: "omit", cache: "no-store", signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(FRESH_WAIT_MS) : undefined }).then((r) => {
+    if (r.status === 304) return null;
+    if (!r.ok) throw Object.assign(new Error("refused"), { status: r.status });
+    tag = r.headers.get("etag");
+    return r.json();
+  }).then((d) => {
+    S.fresh.busy = false;
+    if (!d || typeof d !== "object" || !S.door || S.door.token !== token) return;
+    S.fresh.tag = tag || null;
+    if (typing() || pressingNow()) {
+      S.fresh.tag = null;
+      S.fresh.at = 0;
+      return;
+    }
+    freshened(d);
+  }, (e) => {
+    S.fresh.busy = false;
+    if (e && e.status === 401 && S.door && S.door.token === token) signedOut();
+  });
 }
 
 function inviteHint() {
@@ -370,7 +441,7 @@ function spaceName() {
 }
 
 function paintWhere() {
-  const key = spaceName() + "|" + M.joined().map((s) => s.handle + ":" + (s.down || "")).join(",") + "|" + root.dataset.screen;
+  const key = spaceName() + "|" + M.joined().map((s) => s.handle + ":" + (s.down || "")).join(",") + "|" + root.dataset.screen + "|" + S.invites.length;
   if (S.whereKey === key) return;
   S.whereKey = key;
   if (root.dataset.screen === "board" && S.bm) S.bm.repaint();
@@ -582,7 +653,7 @@ function signIn() {
       return field.focus();
     }
     error.hidden = true;
-    pressing(send, () => door("POST", "/id/api/code", { email: to }).then(() => codeStep(to), (err) => {
+    pressing(send, () => door("POST", "/id/api/code", { email: to }).then((d) => codeStep(to, !!(d && d.capped === true)), (err) => {
       error.textContent = problem(err);
       error.hidden = false;
     }));
@@ -590,13 +661,14 @@ function signIn() {
   mount("signin", form, field);
 }
 
-function codeStep(email) {
+function codeStep(email, capped) {
   const field = h("input", { name: "code", autocomplete: "one-time-code", inputmode: "numeric", maxlength: "7", pattern: "[0-9 ]*", required: true });
   const error = h("p", { class: "app-error", role: "alert", hidden: true });
   const send = h("button", { class: "app-primary", type: "submit", text: say("sign_in") });
   const form = h("form", { class: "app-card app-signin front-signin", id: "signin", novalidate: true },
     h("h1", { class: "app-brand" }, lockup("app-logo"), h("span", { text: say("sign_in") })),
-    h("p", { class: "app-note", text: say("code_note", { email }) }),
+    capped ? h("p", { class: "app-error app-pause front-capped", role: "status", text: say("mails_capped") }) : null,
+    h("p", { class: "app-note", text: say(capped ? "capped_note" : "code_note", { email }) }),
     h("label", { class: "app-field" }, h("span", { text: say("code") }), field),
     error,
     send,
@@ -615,6 +687,7 @@ function codeStep(email) {
     pressing(send, () => ask("/id/api/check", "POST", { email, code }, null).then((d) => {
       boxes.clear();
       S.door = { token: d.token, email: d.email || email };
+      S.fresh = { at: Date.now(), tag: null, busy: false };
       write(DOOR_KEY, JSON.stringify(S.door));
       listed(d, true);
       loadPrefs();
@@ -1042,7 +1115,7 @@ function drawBoard() {
     addProject,
     live: liveTell,
     look: { now: lookNow, set: setLook },
-    where: () => ({ pick: S.pick || null, spaces: spacesInOrder().map((s) => ({ handle: s.handle, slug: s.slug, name: s.name, joined: !!s.token, down: s.down || null, role: (s.me && s.me.role) || null, linked: s.linked === true, host: s.host })) }),
+    where: () => ({ pick: S.pick || null, invites: S.invites.length, spaces: spacesInOrder().map((s) => ({ handle: s.handle, slug: s.slug, name: s.name, joined: !!s.token, down: s.down || null, role: (s.me && s.me.role) || null, linked: s.linked === true, host: s.host })) }),
     leave: leaveSpace,
     spaceTint: (handle) => { const s = M.find(handle); return s ? tintOf(s) : null; },
     team: (handle, method, path, data) => { const s = M.find(handle); return s && s.token ? M.call(s, method, path, data == null ? undefined : JSON.stringify(data)) : Promise.reject(new Error(say("cant_reach", { name: handle }))); },
@@ -1189,7 +1262,8 @@ function signedOut() {
   S.list = [];
   S.invites = [];
   S.declined = [];
-  S.fresh = false;
+  S.known = false;
+  S.fresh = { at: 0, tag: null, busy: false };
   S.prefs = { ...SORTED };
   S.prefsRead = false;
   forgetColours();
@@ -1214,7 +1288,7 @@ function route() {
   const s = m && M.find(m[1]);
   const link = S.link && m && !m[2] && S.link.handle === m[1] ? S.link : null;
   if (link) S.link = null;
-  if (!s && link && !S.fresh) {
+  if (!s && link && !S.known) {
     S.link = link;
     return waiting();
   }
@@ -1250,7 +1324,7 @@ function start() {
   waiting();
   loadPrefs();
   const kept = shelved();
-  const sign = (list) => JSON.stringify((Array.isArray(list) ? list : []).filter((s) => s && typeof s === "object").map((s) => [s.handle, s.name, s.url, s.slug, s.linked === true, typeof s.version === "string" ? s.version : null]));
+  const sign = listSign;
   let early = null;
   kept.then((k) => {
     const list = k.get("~spaces");
@@ -1262,6 +1336,7 @@ function start() {
   });
   door("GET", "/id/api/spaces").then((d) => kept.then((k) => {
     if (!S.door) return;
+    S.fresh.at = Date.now();
     S.door.email = (d && d.email) || S.door.email;
     const same = early === sign(d && d.spaces);
     early = sign(d && d.spaces);
@@ -1289,5 +1364,8 @@ addEventListener("hashchange", () => {
 });
 addEventListener("popstate", () => { if (S.door && here() !== S.path) route(); });
 addEventListener("pageshow", (e) => { if (e.persisted && S.door && !doorOf()) signedOut(); });
+addEventListener("focus", () => { refresh(true); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(true); });
+setInterval(() => { refresh(false); }, FRESH_TICK_MS);
 addEventListener("storage", (e) => { if ((e.key === DOOR_KEY || e.key === null) && S.door && !doorOf()) signedOut(); });
 start();

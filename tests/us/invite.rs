@@ -146,3 +146,63 @@ fn us_invite_001_an_invalid_address_is_refused_as_unknowns() {
     }
     assert!(h.stub.writes().is_empty(), "nothing is minted");
 }
+
+const SPENT: &str = "the shared sign-in has sent this space's sign-in mails for today: the people invited today can sign in from tomorrow, and more can be invited then";
+
+fn spent_home(name: &str, spent: bool) -> Home {
+    Home::new(name, move |req: &Req| {
+        if req.is("POST", "/_p99/v1/codes") {
+            let mut said = minted(
+                9,
+                "Grace Hopper",
+                "grace@example.com",
+                &["Shop"],
+                Some("sent"),
+            );
+            if spent {
+                said["sign_in_mails"] = json!("spent");
+            }
+            Reply::json(201, said)
+        } else {
+            fake::any(req)
+        }
+    })
+}
+
+#[test]
+fn us_invite_004_an_invite_on_a_day_the_space_used_its_sign_in_mails_says_when_they_can_sign_in() {
+    let args = [
+        "invite",
+        "--project",
+        "Shop",
+        "--name",
+        "Grace Hopper",
+        "--email",
+        "grace@example.com",
+    ];
+    let h = spent_home("us-invite-mails-spent", true);
+    let out = h.p99(&args);
+    out.ok();
+    assert_eq!(
+        out.lines().iter().filter(|line| **line == SPENT).count(),
+        1,
+        "{}",
+        out.stdout
+    );
+    assert!(out.stdout.contains("mailed the link to grace@example.com"));
+    let mut json_args = args.to_vec();
+    json_args.push("--json");
+    assert_eq!(h.p99(&json_args).ok().json()["sign_in_mails"], "spent");
+
+    let calm = spent_home("us-invite-mails-calm", false);
+    let out = calm.p99(&args);
+    out.ok();
+    assert!(!out.stdout.contains("sign-in mails"), "{}", out.stdout);
+    assert!(
+        calm.p99(&json_args)
+            .ok()
+            .json()
+            .get("sign_in_mails")
+            .is_none()
+    );
+}

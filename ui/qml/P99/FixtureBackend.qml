@@ -61,6 +61,7 @@ QtObject {
         state.linked = o.linked ? String(o.linked).split(",") : []
         state.unlisted = []
         state.forgot = []
+        state.capped = !!o.capped
         if (door) {
             state.signedIn = ""
             state.joined = []
@@ -687,10 +688,11 @@ QtObject {
         case "askCode":
             if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email || ""))
                 fail("Invalid", "That is not an e-mail address.")
-            return null
+            return { capped: !!state.capped }
         case "doorSpaces":
             if (!state.signedIn)
                 fail("Refused", "Sign in first.")
+            state.doorReads = (state.doorReads || []).concat([a.calm === true ? "calm" : "asked"])
             return { spaces: state.spaces.filter(s => (state.unlisted || []).indexOf(s.slug) < 0).map(s => ({ slug: s.slug, name: s.name, address: "https://99." + s.slug + ".example/", joined: joined(s.slug), handle: s.slug, linked: (state.linked || []).indexOf(s.slug) >= 0 })), invites: (state.invites || []).slice() }
         case "forgetSpace":
             if (!joined(a.slug))

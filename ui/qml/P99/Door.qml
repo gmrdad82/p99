@@ -171,6 +171,7 @@ Rectangle {
                 wrapMode: Text.Wrap
                 tone: "soft"
                 text: door.step === "desktop" ? Backend.desktopFirstSaid
+                    : door.step === "code" && Backend.mailsCapped ? Backend.mailsCappedSaid + " If a code still reached " + door.email + ", enter it here."
                     : door.step === "code" ? "We mailed a six-digit code to " + door.email + "."
                     : door.step === "spaces" ? "Join the spaces you work in. A space you join stays on this device."
                     : door.step === "join" && Nav.relinkSpace.length ? "Paste a new P99 code for this space. Its cards and your changes stay on this device."

@@ -1407,6 +1407,21 @@ fn us_setup_005_a_link_the_door_cannot_confirm_leaves_the_space_set_up_and_the_n
 }
 
 #[test]
+fn us_setup_005_a_later_setup_of_a_space_that_used_its_days_sign_in_mails_says_so_in_one_line() {
+    const SPENT: &str = "the shared sign-in has sent this space's sign-in mails for today: the people invited today can sign in from tomorrow, and more can be invited then";
+    let (h, cf) = blank("us-setup-005-mails-spent", fresh());
+    let mut args = BOARD.to_vec();
+    args.push("--json");
+    let first = setup(&h, &args);
+    assert!(first.ok().json()["shared_sign_in"].get("why").is_none());
+    assert!(!first.stderr.contains("sign-in mails"), "{}", first.stderr);
+    cf.lock().unwrap().mails_spent = true;
+    let again = setup(&h, &["--space", "acme", "--no-mail", "--json"]);
+    assert_eq!(again.ok().json()["shared_sign_in"]["why"], SPENT);
+    assert_eq!(again.stderr.matches(SPENT).count(), 1, "{}", again.stderr);
+}
+
+#[test]
 fn us_setup_005_a_door_that_refuses_the_space_is_a_note_and_setup_still_ends() {
     let mut cloud = fresh();
     cloud.door.closed = Some((

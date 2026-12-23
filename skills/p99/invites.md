@@ -28,6 +28,7 @@ With no code a person gets nothing: the board page asks them to sign in. The Wor
 ## Granting
 
 - `--project <name>` repeats for several projects. `--space` with no slug, or `--space <slug>` with no `--project`, grants the whole space. With neither, `p99 invite` refuses: `say what the code grants: --space for the whole space, or --project <name> (repeat it)`.
+- On a space listed on the shared sign-in, an invite made on a day the space has used its sign-in mails there adds one line: `the shared sign-in has sent this space's sign-in mails for today: the people invited today can sign in from tomorrow, and more can be invited then` (`--json`: `"sign_in_mails":"spent"`, absent otherwise). The invite itself is made and mailed as always, and the person can join at the space's own address with the code at once; only signing in at the shared sign-in waits.
 - `--role owner|editor|viewer` sets the role (`--owner` is the same as `--role owner`); `--totp` also asks for an authenticator code the first time each browser uses the link. Both only when asked; with no `--role` the person is an Editor.
 - `p99 invites set <ID> --project <name>` changes what a code grants to exactly those projects (`--space` for the whole space, `--park` for nothing without revoking); `--role <role>` changes the role, and with no `--project` or `--park` the grant stays. No one is mailed, and the change holds from the person's next click.
 - An Owner can also change a person's role and projects on the board page, under Profile, for the people whose codes reach only their own projects.

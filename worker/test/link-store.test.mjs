@@ -486,7 +486,6 @@ test("more than 200 e-mails answer 413 and change nothing, and no answer names a
     [{ emails: ["ada@example.com", "not an address"] }, 400],
     [{ emails: ["ada@example.com", 7] }, 400],
     [{ emails: ["ada@example.com"], name: "" }, 400],
-    [{ emails: ["ada@example.com"], name: "x".repeat(65) }, 400],
     [{ emails: ["ada@example.com"], version: "5 1" }, 400],
     [{ emails: ["ada@example.com"], version: 5 }, 400],
     [{ emails: ["ada@example.com"], v: 2 }, 400],

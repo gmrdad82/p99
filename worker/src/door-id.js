@@ -1,4 +1,5 @@
 import { apns } from "./apns.js";
+import { restoreHolds, restoreRecord } from "./backup.js";
 import { fcm } from "./fcm.js";
 import { prefsAsked, prefsOf } from "./prefs.js";
 import { derived, encoder, hex, randomToken, same, sha256Hex as sha } from "./bytes.js";
@@ -16,6 +17,14 @@ const WRONG = "that code is wrong or expired";
 const NO_SECRET = "the profile store has no secret yet; deploy it again";
 const NO_INVITE = "no such invitation";
 const PENDING_TRIED = 20;
+const PENDING_MAILS = "link-mails";
+const LIST_SLOT_MS = 15 * 60 * 1000;
+const MAX_SPACE_NAME = 64;
+const MAX_VERSION = 32;
+const MAX_URL = 2048;
+const LINK_URL = /^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\/_p99\/$/;
+export const ACCEPT_HELD = "the shared sign-in is being restored from a backup; try again in a minute";
+export const NO_PROFILE = "your profile couldn't be made just now; try again in a minute";
 const MAX_DEVICE_TOKEN = 4096;
 const MAX_DEVICE_BYTES = 16 * 1024;
 const DEVICES_BUSY = "too many device changes; wait an hour and try again";
@@ -176,7 +185,7 @@ function newCode() {
   return String(n % 1000000).padStart(6, "0");
 }
 
-export async function spacesOf(env, email, memberOf) {
+async function ownRows(env, email) {
   const { results } = await env.DB.prepare(
     `SELECT d.handle, d.slug, d.name, d.url, a.url AS ask_url,
             EXISTS (SELECT 1 FROM seats s WHERE s.space = d.slug AND s.email = ?1) AS seated
@@ -185,21 +194,36 @@ export async function spacesOf(env, email, memberOf) {
   )
     .bind(email)
     .all();
+  return results;
+}
+
+async function ownShown(env, results, email, memberOf) {
   const answers = await Promise.all(results.map((r) => (r.ask_url ? memberOf(env, { slug: r.slug, url: r.ask_url }, email) : null)));
   return results.filter((r, i) => answers[i] === true || (answers[i] === null && Boolean(r.seated))).map(shown);
 }
 
+export async function spacesOf(env, email, memberOf) {
+  return ownShown(env, await ownRows(env, email), email, memberOf);
+}
+
+function cut(text, most) {
+  return Array.from(String(text ?? "")).slice(0, most).join("").trim();
+}
+
 function shown({ handle, slug, name, url }) {
-  return { handle, slug, name: Array.from(String(name ?? "")).slice(0, 64).join("").trim(), url };
+  return { handle, slug, name: cut(name, MAX_SPACE_NAME), url: String(url ?? "").slice(0, MAX_URL) };
+}
+
+function linkUrl(url) {
+  return typeof url === "string" && url.length <= 267 && LINK_URL.test(url);
 }
 
 function linkShown(row) {
-  return { ...shown({ ...row, slug: row.handle }), linked: true, version: row.version ?? null };
+  return { ...shown({ ...row, slug: row.handle }), linked: true, version: typeof row.version === "string" ? row.version.slice(0, MAX_VERSION) : null };
 }
 
 function inviteShown({ handle, name, url }) {
-  const { name: cut } = shown({ name });
-  return { handle, name: cut, url };
+  return { handle, name: cut(name, MAX_SPACE_NAME), url };
 }
 
 async function linkSeatsOf(env, email, nowMs) {
@@ -213,20 +237,57 @@ async function linkSeatsOf(env, email, nowMs) {
   )
     .bind(email, new Date(nowMs - CAPS.quietMs).toISOString())
     .all();
-  return { accepted: results.filter((r) => r.state === "accepted"), pending: results.filter((r) => r.state === "pending"), declined: results.filter((r) => r.state === "declined") };
+  const sound = results.filter((r) => linkUrl(r.url));
+  return { accepted: sound.filter((r) => r.state === "accepted"), pending: sound.filter((r) => r.state === "pending"), declined: sound.filter((r) => r.state === "declined") };
 }
 
-export async function listedOf(env, email, nowMs, memberOf) {
-  const [own, linked] = await Promise.all([spacesOf(env, email, memberOf), linkSeatsOf(env, email, nowMs)]);
+function listedFrom(own, linked) {
   const out = { spaces: [...own, ...linked.accepted.map(linkShown)], invites: linked.pending.map(inviteShown) };
   if (linked.declined.length > 0) out.declined = linked.declined.map(inviteShown);
   return out;
 }
 
+export async function listedOf(env, email, nowMs, memberOf) {
+  const [own, linked] = await Promise.all([spacesOf(env, email, memberOf), linkSeatsOf(env, email, nowMs)]);
+  return listedFrom(own, linked);
+}
+
+function asksFor(request, etag) {
+  const asked = request.headers.get("if-none-match");
+  return Boolean(asked) && asked.split(",").some((part) => part.trim().replace(/^W\//, "") === etag);
+}
+
+async function list(request, env, nowMs, memberOf) {
+  const { email } = await signedIn(request, env, nowMs);
+  const [rows, linked] = await Promise.all([ownRows(env, email), linkSeatsOf(env, email, nowMs)]);
+  const etag = `"${(await sha(JSON.stringify([email, Math.floor(nowMs / LIST_SLOT_MS), rows, linked]))).slice(0, 24)}"`;
+  const headers = { etag, "cache-control": "no-store" };
+  if (asksFor(request, etag)) return new Response(null, { status: 304, headers });
+  return json(200, { email, ...listedFrom(await ownShown(env, rows, email, memberOf), linked) }, headers);
+}
+
+async function bumped(env, key, slot, now) {
+  const row = await env.DB.prepare(BUMP).bind(await keyed(env, `try:${key}`), slot, now).first();
+  return row.n;
+}
+
+function mailDay(nowMs) {
+  return Math.floor(nowMs / DAY_MS);
+}
+
+async function mailsCapped(env, nowMs) {
+  return (await spent(env, PENDING_MAILS, mailDay(nowMs))) >= CAPS.pendingMailsPerDay;
+}
+
+export async function mailsSpent(env, handle, nowMs) {
+  if ((await spent(env, `link-mail-space:${handle}`, mailDay(nowMs))) >= CAPS.pendingMailsPerSpaceDay) return true;
+  return mailsCapped(env, nowMs);
+}
+
 async function pendingMail(env, email, pending, nowMs) {
-  const day = Math.floor(nowMs / DAY_MS);
+  const day = mailDay(nowMs);
   const mine = `link-mail:${email}`;
-  const every = "link-mails";
+  const every = PENDING_MAILS;
   if ((await spent(env, mine, day)) >= CAPS.pendingMailsPerEmailDay) return false;
   if ((await spent(env, every, day)) >= CAPS.pendingMailsPerDay) return false;
   const oldest = [...pending].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).slice(0, PENDING_TRIED);
@@ -238,15 +299,9 @@ async function pendingMail(env, email, pending, nowMs) {
   }
   if (!from) return false;
   const now = new Date(nowMs).toISOString();
-  const limits = [
-    [mine, CAPS.pendingMailsPerEmailDay],
-    [from, CAPS.pendingMailsPerSpaceDay],
-    [every, CAPS.pendingMailsPerDay],
-  ];
-  const statements = [];
-  for (const [key] of limits) statements.push(env.DB.prepare(BUMP).bind(await keyed(env, `try:${key}`), day, now));
-  const done = await env.DB.batch(statements);
-  return done.every((one, i) => one.results[0].n <= limits[i][1]);
+  if ((await bumped(env, mine, day, now)) > CAPS.pendingMailsPerEmailDay) return false;
+  if ((await bumped(env, from, day, now)) > CAPS.pendingMailsPerSpaceDay) return false;
+  return (await bumped(env, every, day, now)) <= CAPS.pendingMailsPerDay;
 }
 
 async function mayMail(env, email, nowMs, memberOf) {
@@ -293,10 +348,11 @@ async function askCode(request, env, ctx, nowMs, memberOf) {
   const email = emailOf((await storeBody(request, 4096)).email);
   if (!email) fail(400, "enter your e-mail");
   if (await tooMany(env, `code-ip:${ipOf(request)}`, Math.floor(nowMs / SLOT_MS), LIMITS.codesPerIp, nowMs)) fail(429, "too many tries; wait a few minutes and try again");
+  const capped = await mailsCapped(env, nowMs);
   const work = sendCode(env, email, nowMs, memberOf).catch((error) => console.error(error && error.stack ? error.stack : String(error)));
   if (ctx && ctx.waitUntil) ctx.waitUntil(work);
   else await work;
-  return json(202, { sent: true });
+  return json(202, capped ? { sent: true, capped: true } : { sent: true });
 }
 
 async function check(request, env, nowMs, memberOf) {
@@ -373,18 +429,24 @@ async function seatOf(env, email, given) {
   return row;
 }
 
+async function unheld(env, nowMs) {
+  if (restoreHolds(await restoreRecord(env.DB), new Date(nowMs))) fail(503, ACCEPT_HELD);
+}
+
 async function accept(request, env, nowMs, own) {
   const { email } = await signedIn(request, env, nowMs);
+  await unheld(env, nowMs);
   const seat = await seatOf(env, email, await storeBody(request, 4096));
   const now = new Date(nowMs).toISOString();
   await env.DB.prepare("UPDATE link_seats SET state = 'accepted', at = ?3 WHERE handle = ?1 AND email = ?2 AND state <> 'accepted'").bind(seat.handle, email, now).run();
   if (!(await env.DB.prepare("SELECT 1 AS held FROM link_seats WHERE handle = ?1 AND email = ?2 AND state = 'accepted'").bind(seat.handle, email).first())) fail(404, NO_INVITE);
-  await own.bare(env, email, now);
+  if (!(await own.bare(env, email, now))) fail(503, NO_PROFILE);
   return json(200, { accepted: true, space: linkShown(seat) });
 }
 
 async function decline(request, env, nowMs, memberOf, own) {
   const { email } = await signedIn(request, env, nowMs);
+  await unheld(env, nowMs);
   const seat = await seatOf(env, email, await storeBody(request, 4096));
   await env.DB.prepare("UPDATE link_seats SET state = 'declined', at = ?3 WHERE handle = ?1 AND email = ?2 AND state <> 'declined'").bind(seat.handle, email, new Date(nowMs).toISOString()).run();
   await own.unseated(env, email, async () => (await spacesOf(env, email, memberOf)).length === 0);
@@ -395,10 +457,7 @@ const ROUTES = {
   "POST /id/api/find": (request, env, ctx, nowMs, memberOf, keepPrefs, own, codeIn) => find(request, env, nowMs, codeIn),
   "POST /id/api/code": (request, env, ctx, nowMs, memberOf) => askCode(request, env, ctx, nowMs, memberOf),
   "POST /id/api/check": (request, env, ctx, nowMs, memberOf) => check(request, env, nowMs, memberOf),
-  "GET /id/api/spaces": async (request, env, ctx, nowMs, memberOf) => {
-    const { email } = await signedIn(request, env, nowMs);
-    return json(200, { email, ...(await listedOf(env, email, nowMs, memberOf)) });
-  },
+  "GET /id/api/spaces": (request, env, ctx, nowMs, memberOf) => list(request, env, nowMs, memberOf),
   "POST /id/api/accept": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => accept(request, env, nowMs, own),
   "POST /id/api/decline": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => decline(request, env, nowMs, memberOf, own),
   "PUT /id/api/device": (request, env, ctx, nowMs) => putDevice(request, env, nowMs),

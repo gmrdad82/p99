@@ -66,6 +66,8 @@ const WORDS = {
   one_bug: "1 bug",
   space_n: "Space · {i} of {n}",
   every_space: "Every space · {n}",
+  invite_one: "1 invitation waits",
+  invite_n: "{n} invitations wait",
   light: "Light",
   dark: "Dark",
   auto: "Auto",
@@ -1042,6 +1044,18 @@ function fanOf(slot, size, most, order, tight) {
   return spaceFan(list.map((s) => ({ handle: s.handle, name: s.name, colour: spaceColour(s.handle), initials: initialsOfName(s.name) })), { size, most, open, chip: tight ? 0.66 : 0, step: tight ? 0.24 : 0, letters: chipLetters });
 }
 
+function inviteCount() {
+  const w = spacesNow();
+  return w && Number.isInteger(w.invites) && w.invites > 0 ? w.invites : 0;
+}
+
+function inviteBadge(cls) {
+  const n = inviteCount();
+  if (!n) return null;
+  const said = t(n === 1 ? "invite_one" : "invite_n", { n });
+  return h("span", { class: cls + " invites", "data-invites": String(n), role: "status", title: said, "aria-label": said, text: n > 99 ? "99+" : String(n) });
+}
+
 function spaceButton(big) {
   const w = spacesNow();
   const joined = w ? w.spaces.filter((s) => s.joined) : [];
@@ -1051,9 +1065,10 @@ function spaceButton(big) {
   if (cur) B.fans[big ? "strip" : "panel"] = false;
   const badge = cur ? spaceBadge(cur.handle, cur.name, big ? 36 : 32) : fanOf(big ? "strip" : "panel", big ? 36 : 32, big ? 3 : 5, null, !big);
   const go = (e) => (B.ctx.pick || B.ctx.spaces || (() => {}))(e && e.currentTarget);
-  if (big) return h("button", { type: "button", class: "spot space-spot app-space-pick", title: name, "aria-label": name, onclick: go }, badge);
+  if (big) return h("button", { type: "button", class: "spot space-spot app-space-pick", title: name, "aria-label": name, onclick: go }, badge, inviteBadge("badge"));
   return h("button", { type: "button", class: "space app-space-pick", "aria-haspopup": "listbox", "aria-expanded": "false", title: cur && cur.down ? cur.down : name, onclick: go }, badge,
     h("span", { class: "grow" }, h("span", { class: "n el", text: name }), h("span", { class: "small faint el", text: cur ? t("space_n", { i, n: joined.length }) : t("every_space", { n: joined.length }) })),
+    inviteBadge("pill filled"),
     h("span", { class: "faint" }, icon("down", 16)));
 }
 
@@ -1285,7 +1300,7 @@ function paintNtitle() {
   const p = s && s.now ? [...s.list, ...(s.forgotten || []), ...(s.archived || [])].find((x) => x.name === s.now) : null;
   put(B.ntitle, 
     h("button", { type: "button", class: "spot sbtn p99-bar-space", "aria-haspopup": "dialog", "aria-label": cur ? cur.name : t("all_spaces"), title: cur ? cur.name : t("all_spaces"), onclick: () => (B.ctx.pick || B.ctx.spaces || (() => {}))() },
-      cur ? spaceBadge(cur.handle, cur.name, 30) : fanOf("title", 30, 3)),
+      cur ? spaceBadge(cur.handle, cur.name, 30) : fanOf("title", 30, 3), inviteBadge("badge")),
     h("button", { type: "button", class: "pick", "aria-haspopup": "listbox", "aria-expanded": "false", onclick: (e) => projects(e.currentTarget) },
       h("span", { class: "grow" }, h("span", { class: "small faint el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "t" }, p ? h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }) : null, h("span", { class: "el", text: title }), icon("down", 16)))),
     B.liveBox,
@@ -3043,6 +3058,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .spot .sbadge{width:var(--ctl);height:var(--ctl);font-size:11px}.spot .pi{width:var(--ctl);height:var(--ctl);border-radius:50%;font-size:11px;display:grid;place-items:center;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--pi) 18%,transparent);color:color-mix(in srgb,var(--pi) 80%,var(--d-ink))}
 .spot[aria-current=true] .pi{background:color-mix(in srgb,var(--pi) 34%,transparent)}
 .spot .badge{position:absolute;right:-8px;top:-7px;min-width:18px;height:18px;box-sizing:border-box;padding:0 4px;border-radius:9px;background:var(--d-accent);color:var(--d-on-accent);font-size:11px;font-weight:700;display:grid;place-items:center}
+.spot .badge.invites{right:-4px;top:-4px;box-shadow:0 0 0 2px var(--d-panel)}
 .ilist{display:flex;flex-direction:column;gap:6px;align-items:center}
 .rhead{display:flex;align-items:center;gap:4px;margin-bottom:8px;flex:none}
 .rhead .space{flex:1;min-width:0;margin-bottom:0}

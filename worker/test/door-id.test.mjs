@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { BARE_RANK, handle, handle as handleStore } from "../src/profile-store.js";
 import { DESKTOP_FIRST } from "../src/kit.js";
+import { CAPS } from "../src/caps.js";
 import { forgetProviderToken } from "../src/apns.js";
 import { PUSH_PATH } from "../src/link-push.js";
 import { d1, r2 } from "./backup-kit.mjs";
@@ -95,7 +96,7 @@ function world() {
     assert.equal(signed.status, 200, JSON.stringify(signed.json));
     return signed.json;
   };
-  return { db, env, members, codes, down, mails, asked, proofs, call, codeIn, link, sync, seat, seatOf, signIn, later: (ms) => (clock += ms) };
+  return { db, env, members, codes, down, mails, asked, proofs, call, codeIn, link, sync, seat, seatOf, signIn, later: (ms) => (clock += ms), now: () => clock };
 }
 
 test("an e-mail gets a code by mail and the code lists the spaces it belongs to", async () => {
@@ -387,12 +388,15 @@ test("a code request, a check and a list ask no self-linked space for anything",
   assert.deepEqual([...new Set(w.asked)].sort(), ["abbey.example.com", "acme.example.com", "ini.example.com"], "only own spaces are asked their member check");
 });
 
-test("an e-mail with only a pending invitation gets one sign-in mail a day, within 20 a space and 200 overall; an own or accepted seat is never capped", async () => {
+test("an e-mail with only a pending invitation gets one sign-in mail a day, within 20 a space and 100 overall; an own or accepted seat is never capped", async () => {
   const w = world();
+  let capped = 0;
   const ask = async (email, n = 0) => {
     const before = w.mails.length;
     const answer = await w.call("POST", "/id/api/code", { body: { email }, ip: `198.51.${n % 250}.${Math.floor(n / 250)}` });
-    assert.deepEqual([answer.status, answer.json], [202, { sent: true }]);
+    assert.equal(answer.status, 202);
+    assert.equal(answer.json.sent, true);
+    if (answer.json.capped) capped += 1;
     return w.mails.length - before;
   };
   w.link("globex", "board.globex.net", "Globex");
@@ -425,9 +429,198 @@ test("an e-mail with only a pending invitation gets one sign-in mail a day, with
   sent = 0;
   let n = 100;
   for (let s = 0; s < 11; s++) for (let i = 0; i < 20; i++) sent += await ask(`m${s}-${i}@example.net`, (n += 1));
-  assert.equal(sent, 200, "200 pending mails overall that day and not the 201st");
+  assert.equal(CAPS.pendingMailsPerDay, 100);
+  assert.equal(sent, 100, "100 pending mails overall that day and not the 101st");
+  assert.equal(capped, 120, "every ask after the 100th mail is told the day is used up, and none before");
   assert.equal(await ask("mallory@example.net", 900), 1);
   assert.equal(await ask("ada@example.com", 901), 1);
+});
+
+const raw = (w, method, path, { token, tag, body, at } = {}) => {
+  const headers = { "cf-connecting-ip": "203.0.113.7" };
+  if (token) headers.authorization = `Bearer ${token}`;
+  if (tag) headers["if-none-match"] = tag;
+  if (body) headers["content-type"] = "application/json";
+  return handleStore(new Request(`https://p99.example.com${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }), w.env, new Date(at ?? w.now()).toISOString());
+};
+
+test("the list carries an ETag: an unchanged list answers 304 with no body and asks no space, and an invitation that arrives changes it", async () => {
+  const w = world();
+  w.members.acme.add("ada@example.com");
+  w.link("globex", "board.globex.net", "Globex");
+  const { token } = await w.signIn("ada@example.com");
+  const first = await raw(w, "GET", "/id/api/spaces", { token });
+  assert.equal(first.status, 200);
+  const tag = first.headers.get("etag");
+  assert.match(tag, /^"[0-9a-f]{24}"$/);
+  assert.equal(first.headers.get("cache-control"), "no-store", "a browser keeps no copy: only a read that sends the tag itself is answered 304");
+  assert.deepEqual((await first.json()).invites, []);
+  w.asked.length = 0;
+  w.later(2 * 60 * 1000);
+  const same = await raw(w, "GET", "/id/api/spaces", { token, tag });
+  assert.equal(same.status, 304);
+  assert.equal(await same.text(), "");
+  assert.equal(same.headers.get("etag"), tag);
+  assert.equal(same.headers.get("cache-control"), "no-store");
+  assert.deepEqual(w.asked, [], "an unchanged list asks no own space");
+  assert.equal((await raw(w, "GET", "/id/api/spaces", { token, tag: `W/${tag}, "other"` })).status, 304, "a weak or listed tag matches too");
+  assert.equal((await raw(w, "GET", "/id/api/spaces", { tag })).status, 401, "a tag is no sign-in");
+  w.seat("globex", "ada@example.com");
+  const fresh = await raw(w, "GET", "/id/api/spaces", { token, tag });
+  assert.equal(fresh.status, 200);
+  assert.notEqual(fresh.headers.get("etag"), tag);
+  assert.deepEqual((await fresh.json()).invites.map((v) => v.handle), ["globex"]);
+  const tagged = fresh.headers.get("etag");
+  assert.equal((await raw(w, "GET", "/id/api/spaces", { token, tag: tagged })).status, 304);
+  w.asked.length = 0;
+  w.later(16 * 60 * 1000);
+  const later = await raw(w, "GET", "/id/api/spaces", { token, tag: tagged });
+  assert.equal(later.status, 200, "after a quarter of an hour the own spaces are asked again");
+  assert.equal(w.asked.length, 3);
+  const eve = await w.signIn("eve@example.net").catch(() => null);
+  assert.equal(eve, null, "an e-mail nobody seats gets no code");
+});
+
+test("two code requests at once for one pending-only e-mail send one mail and count one", async () => {
+  const w = world();
+  w.link("globex", "board.globex.net", "Globex");
+  w.seat("globex", "eve@example.net");
+  const answers = await Promise.all([1, 2, 3].map((n) => w.call("POST", "/id/api/code", { body: { email: "eve@example.net" }, ip: `198.51.100.${n}` })));
+  assert.deepEqual(answers.map((a) => [a.status, a.json]), [1, 2, 3].map(() => [202, { sent: true }]));
+  assert.equal(w.mails.length, 1, "one mail");
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM door_codes WHERE email = 'eve@example.net'").get().n, 1);
+  const counts = w.db.prepare("SELECT n FROM door_limits WHERE slot = ? ORDER BY n").all(Math.floor(START / DAY)).map((r) => r.n);
+  assert.deepEqual(counts, [1, 1, 3], "the space and the day count one mail; only her own counter saw three asks");
+  const signed = await w.call("POST", "/id/api/check", { body: { email: "eve@example.net", code: w.codeIn(w.mails[0]) } });
+  assert.equal(signed.status, 200, "the one code that was mailed signs her in");
+});
+
+test("when the day's pending sign-in mails are used up, a known pending e-mail, an unknown one and a member all get the same answer", async () => {
+  const w = world();
+  w.members.acme.add("ada@example.com");
+  w.link("globex", "board.globex.net", "Globex");
+  w.seat("globex", "eve@example.net");
+  for (let s = 0; s < 5; s++) {
+    w.link(`space${s}`, `s${s}.example.net`, `Space ${s}`);
+    for (let i = 0; i < 20; i++) w.seat(`space${s}`, `m${s}-${i}@example.net`);
+  }
+  const before = {};
+  for (const email of ["eve@example.net", "nobody@example.org", "ada@example.com"]) before[email] = (await w.call("POST", "/id/api/code", { body: { email }, ip: "198.51.99.1" })).json;
+  assert.deepEqual(Object.values(before), [{ sent: true }, { sent: true }, { sent: true }], "on a calm day nobody is told anything");
+  let n = 0;
+  for (let s = 0; s < 5; s++) for (let i = 0; i < 20; i++) await w.call("POST", "/id/api/code", { body: { email: `m${s}-${i}@example.net` }, ip: `198.51.${(n += 1)}.9` });
+  assert.equal(w.mails.length, 101, "hers and Ada's, then 99 more: 100 pending mails");
+  w.seat("space0", "late@example.net");
+  w.later(2 * 60 * 1000);
+  const mails = w.mails.length;
+  const after = {};
+  for (const email of ["late@example.net", "nobody@example.org", "ada@example.com"]) {
+    const answer = await w.call("POST", "/id/api/code", { body: { email }, ip: "198.51.99.2" });
+    assert.equal(answer.status, 202);
+    after[email] = JSON.stringify(answer.json);
+  }
+  assert.deepEqual(Object.values(after), [1, 2, 3].map(() => JSON.stringify({ sent: true, capped: true })), "the same words for a pending e-mail, an unknown one and a member");
+  assert.equal(w.mails.length, mails + 1, "only the member's code went out");
+  assert.deepEqual(w.mails.at(-1).to, ["ada@example.com"]);
+  w.later(DAY);
+  assert.deepEqual((await w.call("POST", "/id/api/code", { body: { email: "nobody@example.org" }, ip: "198.51.99.3" })).json, { sent: true }, "the next day it is said to nobody");
+});
+
+test("when all 99 numbered usernames of a base are taken, accept still makes a profile, with a longer numeric ending", async () => {
+  const w = world();
+  w.link("globex", "board.globex.net", "Globex");
+  const put = w.db.prepare("INSERT OR IGNORE INTO profiles (email, name, username, source_rank, updated_at) VALUES (?, '', ?, 0, '2026-12-04T00:00:00Z')");
+  for (let n = 1; n < 100; n++) put.run(`holder${n}@example.com`, n === 1 ? "eve" : `eve${n}`);
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM profiles").get().n, 99);
+  await w.sync("globex", ["eve@example.net"]);
+  const { token } = await w.signIn("eve@example.net");
+  const accepted = await w.call("POST", "/id/api/accept", { token, body: { handle: "globex" } });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+  const row = w.db.prepare("SELECT username, source_rank FROM profiles WHERE email = 'eve@example.net'").get();
+  assert.ok(row, "a profile exists");
+  assert.match(row.username, /^eve\d{8}$/);
+  assert.equal(row.source_rank, BARE_RANK);
+  const mine = await w.call("GET", "/id/api/profile", { token });
+  assert.equal(mine.status, 200);
+  assert.equal(mine.json.profile.username, row.username);
+});
+
+test("accept and decline wait while the store is being restored from a backup, and say to try again in a minute", async () => {
+  const w = world();
+  w.link("globex", "board.globex.net", "Globex");
+  w.link("hooli", "hooli.example.net", "Hooli");
+  await w.sync("globex", ["eve@example.net"]);
+  await w.sync("hooli", ["eve@example.net"]);
+  const { token } = await w.signIn("eve@example.net");
+  assert.equal((await w.call("POST", "/id/api/accept", { token, body: { handle: "hooli" } })).status, 200);
+  const at = new Date(START + 1000).toISOString();
+  w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('restore', ?, ?)").run(JSON.stringify({ date: "2026-12-03", at }), at);
+  w.later(2000);
+  const said = { error: "the shared sign-in is being restored from a backup; try again in a minute" };
+  for (const [how, handle] of [["accept", "globex"], ["decline", "globex"], ["decline", "hooli"]]) {
+    const held = await w.call("POST", `/id/api/${how}`, { token, body: { handle } });
+    assert.deepEqual([held.status, held.json], [503, said], how);
+  }
+  assert.equal((await w.call("POST", "/id/api/accept", { body: { handle: "globex" } })).status, 401, "no sign-in is still no sign-in");
+  assert.deepEqual([w.seatOf("globex", "eve@example.net"), w.seatOf("hooli", "eve@example.net")], ["pending", "accepted"], "nothing was written");
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM profiles WHERE email = 'eve@example.net'").get().n, 1);
+  const listed = await w.call("GET", "/id/api/spaces", { token });
+  assert.equal(listed.status, 200, "reading the list goes on");
+  w.db.prepare("DELETE FROM settings WHERE key = 'restore'").run();
+  assert.equal((await w.call("POST", "/id/api/accept", { token, body: { handle: "globex" } })).status, 200);
+  assert.equal((await w.call("POST", "/id/api/decline", { token, body: { handle: "hooli" } })).status, 200);
+});
+
+test("an oversized name or version is cut when a space sends it and when the list is read, and a row with a misshapen address is not listed", async () => {
+  const w = world();
+  w.link("globex", "board.globex.net", "Globex");
+  w.link("hooli", "hooli.example.net", "Hooli");
+  w.link("vast", "vast.example.net", "Vast");
+  for (const handle of ["globex", "hooli", "vast"]) w.seat(handle, "eve@example.net");
+  w.seat("hooli", "ada@example.net", "accepted");
+  w.seat("globex", "ada@example.net", "accepted");
+  const sent = await handleStore(
+    new Request("https://p99.example.com/id/link/seats", { method: "POST", headers: { "content-type": "application/json", "x-p99-link": "globex", authorization: "Bearer link-key-board.globex.net" }, body: JSON.stringify({ emails: ["eve@example.net", "ada@example.net"], name: `Globex ${"x".repeat(5000)}`, version: `4.3.0-${"9".repeat(5000)}`, v: 1 }) }),
+    w.env,
+    new Date(START).toISOString(),
+  );
+  assert.equal(sent.status, 200);
+  const kept = w.db.prepare("SELECT name, version, url FROM links WHERE handle = 'globex'").get();
+  assert.deepEqual([[...kept.name].length, kept.version.length, kept.url], [64, 32, "https://board.globex.net/_p99/"], "stored cut");
+  w.db.prepare("UPDATE links SET name = ?, version = ? WHERE handle = 'hooli'").run("H".repeat(100000), "5".repeat(100000));
+  w.db.prepare("UPDATE links SET url = ? WHERE handle = 'vast'").run(`https://vast.example.net/_p99/${"a".repeat(100000)}`);
+  const eve = await w.signIn("eve@example.net");
+  assert.deepEqual(eve.invites.map((v) => [v.handle, [...v.name].length, v.url]), [["globex", 64, "https://board.globex.net/_p99/"], ["hooli", 64, "https://hooli.example.net/_p99/"]], "a pending row is cut, and the misshapen address is not listed");
+  const ada = await w.signIn("ada@example.net");
+  assert.deepEqual(ada.spaces.map((s) => [s.handle, [...s.name].length, s.version.length]), [["globex", 64, 32], ["hooli", 64, 32]]);
+  assert.ok(JSON.stringify(ada).length < 2000 && JSON.stringify(eve).length < 2000, "the answers stay small");
+  w.db.prepare("UPDATE links SET url = 'http://hooli.example.net/_p99/' WHERE handle = 'hooli'").run();
+  const listed = await w.call("GET", "/id/api/spaces", { token: ada.token });
+  assert.deepEqual(listed.json.spaces.map((s) => s.handle), ["globex"], "an address that is not https is not listed");
+});
+
+test("a seat sync tells the space when its day's sign-in mails, or everyone's, are used up, and nothing on a calm day", async () => {
+  const w = world();
+  w.link("globex", "board.globex.net", "Globex");
+  const sync = async (handle, host, emails) => {
+    const response = await handleStore(
+      new Request("https://p99.example.com/id/link/seats", { method: "POST", headers: { "content-type": "application/json", "x-p99-link": handle, authorization: `Bearer link-key-${host}` }, body: JSON.stringify({ emails, v: 1 }) }),
+      w.env,
+      new Date(w.now()).toISOString(),
+    );
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const people = Array.from({ length: 20 }, (_, i) => `p${i}@example.net`);
+  assert.deepEqual(await sync("globex", "board.globex.net", people), { seats: 20, name: "Globex", v: 1 });
+  for (let i = 0; i < 20; i++) await w.call("POST", "/id/api/code", { body: { email: people[i] }, ip: `198.51.${i}.5` });
+  assert.equal(w.mails.length, 20);
+  assert.deepEqual(await sync("globex", "board.globex.net", [...people, "late@example.net"]), { seats: 21, name: "Globex", v: 1, sign_in_mails: "spent" });
+  w.link("hooli", "hooli.example.net", "Hooli");
+  assert.deepEqual(await sync("hooli", "hooli.example.net", ["x@example.net"]), { seats: 1, name: "Hooli", v: 1 }, "another space is told nothing");
+  w.later(DAY);
+  w.db.prepare("UPDATE links SET seen_at = ?").run(new Date(START + DAY).toISOString());
+  assert.deepEqual(await sync("globex", "board.globex.net", people), { seats: 20, name: "Globex", v: 1 }, "the next day it is said no more");
 });
 
 test("the first acceptance makes a bare profile the space had no say in, and declining the last space removes it", async () => {

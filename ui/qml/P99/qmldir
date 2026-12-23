@@ -40,6 +40,7 @@ NarrowTitle 1.0 NarrowTitle.qml
 NewCard 1.0 NewCard.qml
 Page 1.0 Page.qml
 Pill 1.0 Pill.qml
+InviteCount 1.0 InviteCount.qml
 SamplePill 1.0 SamplePill.qml
 ProjectChip 1.0 ProjectChip.qml
 ProjectSheet 1.0 ProjectSheet.qml

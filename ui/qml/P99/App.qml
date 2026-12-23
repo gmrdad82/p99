@@ -60,7 +60,7 @@ FocusScope {
             } catch (e) {
             }
         }
-        fixture.setup({ cards: Number(args.cards || 0), door: args.door === "1", invites: args.invites === "1", linked: args.linked || "", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours) })
+        fixture.setup({ cards: Number(args.cards || 0), door: args.door === "1", invites: args.invites === "1", capped: args.capped === "1", linked: args.linked || "", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours) })
         return fixture
     }
 
@@ -86,7 +86,26 @@ FocusScope {
             }
             if (Qt.application.state === Qt.ApplicationActive)
                 win.tellBadge()
+            if (Qt.application.state === Qt.ApplicationActive)
+                win.freshenDoor(true)
         }
+    }
+    Connections {
+        target: win.Window.window
+        ignoreUnknownSignals: true
+        function onActiveChanged() { if (win.Window.window && win.Window.window.active) win.freshenDoor(true) }
+    }
+    Timer { interval: 30000; repeat: true; running: Backend.ready && Backend.signedIn.length > 0 && !Backend.demo; onTriggered: win.freshenDoor(false) }
+
+    function typingNow() {
+        const item = win.Window.activeFocusItem
+        return !!item && item.cursorPosition !== undefined && item.readOnly !== true
+    }
+
+    function freshenDoor(nudged) {
+        if (Qt.application.state === Qt.ApplicationSuspended || Qt.application.state === Qt.ApplicationHidden)
+            return false
+        return Backend.freshenDoor(nudged, win.typingNow())
     }
     Timer {
         id: dotPose

@@ -8,6 +8,7 @@ const BACKGROUND: [&str; 7] = [
     "refreshCommand",
     "loadCodes",
     "loadDoorSpaces",
+    "freshenDoor",
     "pushToken",
     "pushProof",
 ];

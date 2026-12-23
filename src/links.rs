@@ -102,6 +102,9 @@ pub fn report(minted: &Minted, owner: bool, asked: bool) -> Result<(), String> {
             }
         }
     }
+    if crate::door_link::mails_spent(minted.sign_in_mails.as_deref()) {
+        out!("{}", crate::door_link::MAILS_SPENT);
+    }
     if sent && !owner {
         return Ok(());
     }

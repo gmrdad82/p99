@@ -18,6 +18,7 @@ const DOWN = "the shared sign-in doesn't answer; try again in a moment";
 const SENT_KEY = "link_sent";
 const LOCAL_DOOR = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$/;
 const MAX_WHY_CHARS = 200;
+export const MAILS_SPENT = "spent";
 
 let lookedAt = -Infinity;
 let heldUntil = -Infinity;
@@ -107,7 +108,30 @@ export async function syncSeats(env, { emails = null, timeout = TIMEOUT_MS } = {
   }
   sent = await stampOf(env, list);
   await remember(env, sent).catch(() => {});
-  return { handle, seats: Number.isInteger(answer.seats) ? answer.seats : list.length };
+  return { handle, seats: Number.isInteger(answer.seats) ? answer.seats : list.length, ...(answer.sign_in_mails === MAILS_SPENT ? { sign_in_mails: MAILS_SPENT } : {}) };
+}
+
+export async function linkNow(env, at = Date.now()) {
+  if (!linkOn(env) || !boardHandle(env) || at < heldUntil) return null;
+  lookedAt = at;
+  try {
+    heldUntil = at + LINK_RETRY_MS;
+    const told = await syncSeats(env);
+    heldUntil = -Infinity;
+    return told;
+  } catch (error) {
+    kept(error);
+    return null;
+  }
+}
+
+export async function withMails(env, response, at = Date.now()) {
+  if (!response.ok) return response;
+  const told = await linkNow(env, at);
+  if (!told || told.sign_in_mails !== MAILS_SPENT) return response;
+  const body = await response.clone().json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return response;
+  return new Response(JSON.stringify({ ...body, sign_in_mails: MAILS_SPENT }), { status: response.status, headers: response.headers });
 }
 
 function kept(error) {

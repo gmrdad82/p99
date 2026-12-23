@@ -409,3 +409,27 @@ fn us_space_link_006_a_deploy_from_a_machine_that_names_another_shared_sign_in_k
     assert!(state.self_linked());
     assert!(state.door.gone.is_empty());
 }
+
+const SPENT: &str = "the shared sign-in has sent this space's sign-in mails for today: the people invited today can sign in from tomorrow, and more can be invited then";
+
+#[test]
+fn us_space_link_007_a_space_that_used_its_days_sign_in_mails_is_told_so_in_one_line() {
+    let (h, cf) = cloud::spaced("us-space-link-007", space());
+    let calm = h.p99(&["spaces", "link", "main"]);
+    calm.ok();
+    assert!(!calm.stdout.contains("sign-in mails"), "{}", calm.stdout);
+    cf.lock().unwrap().mails_spent = true;
+    let out = h.p99(&["spaces", "link", "main"]);
+    out.ok();
+    assert_eq!(
+        out.stdout.lines().filter(|line| *line == SPENT).count(),
+        1,
+        "{}",
+        out.stdout
+    );
+    let told = h.p99(&["spaces", "link", "main", "--json"]);
+    assert_eq!(told.ok().json()["why"], SPENT);
+    cf.lock().unwrap().mails_spent = false;
+    let after = h.p99(&["spaces", "link", "main", "--json"]);
+    assert!(after.ok().json().get("why").is_none());
+}

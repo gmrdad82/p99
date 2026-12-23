@@ -1,5 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { DOOR, serveFront } from "./front-stage.mjs";
 import { launch } from "./sheet-stage.mjs";
 
@@ -43,19 +44,20 @@ before(async () => { browser = await launch(); });
 after(() => browser && browser.close());
 
 async function open(o = {}) {
-  const st = { spaces: o.spaces || [], invites: o.invites || [], declined: o.declined || [], answers: o.answers || {}, sockets: o.sockets || {}, refused: new Set() };
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, colorScheme: "light" });
-  await ctx.addInitScript(([tokens]) => {
+  const st = { spaces: o.spaces || [], invites: o.invites || [], declined: o.declined || [], answers: o.answers || {}, sockets: o.sockets || {}, refused: new Set(), capped: !!o.capped, lists: { full: 0, same: 0 } };
+  const ctx = await browser.newContext({ viewport: o.viewport || { width: 1280, height: 900 }, deviceScaleFactor: 1, colorScheme: "light" });
+  await ctx.addInitScript(([tokens, signedOut]) => {
     const s = Element.prototype.attachShadow;
     Element.prototype.attachShadow = function (init) { return s.call(this, { ...init, mode: "open" }); };
     if (sessionStorage.getItem("seeded")) return;
     sessionStorage.setItem("seeded", "1");
     localStorage.setItem("p99:look", "light");
     localStorage.setItem("p99:ribbon", "off");
-    localStorage.setItem("p99:door", JSON.stringify({ token: "door-token", email: "ada@example.com" }));
+    if (!signedOut) localStorage.setItem("p99:door", JSON.stringify({ token: "door-token", email: "ada@example.com" }));
     for (const [handle, value] of Object.entries(tokens)) localStorage.setItem("p99:door:" + handle, value);
-  }, [o.tokens || {}]);
+  }, [o.tokens || {}, !!o.signedOut]);
   const page = await ctx.newPage();
+  if (o.clock) await page.clock.install({ time: new Date("2026-12-23T09:00:00Z") });
   const errors = [];
   const sent = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -81,8 +83,18 @@ async function open(o = {}) {
       const answer = st.answers[url.origin];
       return json(200, req.method() === "GET" || url.pathname.endsWith("/stream-ticket") ? (answer ? answer(url.pathname + url.search) : plain(space, url.pathname + url.search)) : { ok: true });
     }
-    if (url.pathname.startsWith("/id/api/")) sent.push({ method: req.method(), url: req.url(), origin: url.origin, auth: req.headers().authorization || "", body });
-    if (url.pathname === "/id/api/spaces") return json(200, { email: ADA.email, spaces: st.spaces, invites: st.invites, ...(st.declined.length ? { declined: st.declined } : {}) });
+    if (url.pathname.startsWith("/id/api/")) sent.push({ method: req.method(), url: req.url(), origin: url.origin, auth: req.headers().authorization || "", body, tag: req.headers()["if-none-match"] || "" });
+    if (url.pathname === "/id/api/spaces") {
+      const listed = JSON.stringify({ email: ADA.email, spaces: st.spaces, invites: st.invites, ...(st.declined.length ? { declined: st.declined } : {}) });
+      const tag = `"${createHash("sha256").update(listed).digest("hex").slice(0, 24)}"`;
+      if (req.headers()["if-none-match"] === tag) {
+        st.lists.same += 1;
+        return route.fulfill({ status: 304, headers: { etag: tag, "cache-control": "no-store" } });
+      }
+      st.lists.full += 1;
+      return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json", etag: tag, "cache-control": "no-store" }, body: listed });
+    }
+    if (url.pathname === "/id/api/code" && req.method() === "POST") return json(202, st.capped ? { sent: true, capped: true } : { sent: true });
     if (url.pathname === "/id/api/accept" && req.method() === "POST") {
       const from = st.invites.some((v) => body && v.handle === body.handle) ? st.invites : st.declined;
       const at = from.findIndex((v) => body && v.handle === body.handle);
@@ -584,4 +596,123 @@ test("a self-linked space on a P99 older than the board supports shows the older
     assert.ok(outside(t).some((s) => s.origin === "https://p99.relic.example" && s.auth === "Bearer token-relic"), "once deployed it loads with the token it issued");
     assert.deepEqual(t.errors, []);
   } finally { await t.ctx.close(); }
+});
+
+const lists = (t) => t.sent.filter((s) => s.origin === DOOR && s.method === "GET" && new URL(s.url).pathname === "/id/api/spaces");
+const nudge = (page) => page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+const badges = (page) => page.evaluate(() => {
+  const r = document.querySelector("p99-root.app-board")?.shadowRoot;
+  const seen = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+  return r ? [...r.querySelectorAll(".invites[data-invites]")].filter(seen).map((el) => [el.parentElement.className.split(" ").find((c) => ["space", "space-spot", "p99-bar-space"].includes(c)), el.textContent, el.getAttribute("aria-label")]) : [];
+});
+const toast = (page) => page.evaluate(() => {
+  const r = document.querySelector("p99-root.app-board")?.shadowRoot;
+  return [document, r].filter(Boolean).flatMap((d) => [...d.querySelectorAll("[role=status], [role=alert], .toast")]).map((e) => e.textContent).join("|");
+});
+
+for (const [width, where] of [[1280, "space"], [390, "p99-bar-space"]]) {
+  test(`an invitation that arrives while the board is open at ${width} px shows as a count on the space button without a reload, when the window comes back and at the calm interval`, async () => {
+    const t = await open({ spaces: [NORTH], tokens: { northwind: bound("kept-north", NORTH.url) }, viewport: { width, height: 900 }, clock: true });
+    try {
+      await onBoard(t.page, 3);
+      assert.deepEqual(await badges(t.page), [], "no invitation, no count");
+      assert.equal(lists(t).length, 1);
+      t.st.invites.push(INITECH);
+      await nudge(t.page);
+      await t.page.clock.runFor(5000);
+      assert.equal(lists(t).length, 1, "coming back seconds after the list was read asks nothing");
+      await t.page.clock.runFor(11000);
+      await nudge(t.page);
+      await until("the count", async () => (await badges(t.page)).length > 0);
+      assert.deepEqual(await badges(t.page), [[where, "1", "1 invitation waits"]]);
+      await until("the hint", async () => /A space invited you\. See Invitations under your spaces\./.test(await toast(t.page)));
+      assert.equal(lists(t).length, 2);
+      assert.equal(lists(t)[1].tag, "", "the first refresh has no tag yet");
+      await t.page.clock.runFor(16000);
+      await nudge(t.page);
+      await until("a third read", async () => lists(t).length === 3);
+      assert.match(lists(t)[2].tag, /^"[0-9a-f]{24}"$/, "later reads carry If-None-Match");
+      assert.equal(t.st.lists.same, 1, "and an unchanged list answers 304");
+      assert.deepEqual(await badges(t.page), [[where, "1", "1 invitation waits"]]);
+      t.st.invites.push({ handle: "umbrella", name: "Umbrella", url: "https://p99.umbrella.example/_p99/" });
+      await t.page.clock.runFor(60000);
+      assert.equal(lists(t).length, 3, "a minute on, nothing was asked by itself");
+      await t.page.clock.runFor(95000);
+      await until("the second count", async () => (await badges(t.page)).some((b) => b[1] === "2"));
+      assert.deepEqual(await badges(t.page), [[where, "2", "2 invitations wait"]]);
+      assert.equal(lists(t).length, 4, "one read by the interval");
+      t.st.invites.length = 0;
+      await t.page.clock.runFor(155000);
+      await until("the count going", async () => (await badges(t.page)).length === 0);
+      for (const s of outside(t)) assert.equal(s.origin, "https://99.example.com", s.url);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.ctx.close(); }
+  });
+}
+
+test("the list is not read while a field is being typed in, and is read once the field is left", async () => {
+  const t = await open({ spaces: [NORTH], path: "/northwind", clock: true });
+  try {
+    await screen(t.page, "join");
+    await t.page.locator(".front-join input[name=code]").fill("half-a-co");
+    assert.equal(await t.page.evaluate(() => document.activeElement.tagName), "INPUT");
+    t.st.invites.push(INITECH);
+    await t.page.clock.runFor(400000);
+    await nudge(t.page);
+    await t.page.clock.runFor(60000);
+    assert.equal(lists(t).length, 1, "nothing was read while she typed");
+    assert.equal(await t.page.locator(".front-join input[name=code]").inputValue(), "half-a-co");
+    await t.page.evaluate(() => document.activeElement.blur());
+    await t.page.clock.runFor(31000);
+    await until("the read after the field", async () => lists(t).length === 2);
+    assert.equal(await t.page.locator(".front-join input[name=code]").inputValue(), "half-a-co", "what she typed stays");
+    await until("the hint", async () => /A space invited you/.test(await toast(t.page)));
+    assert.deepEqual(outside(t), []);
+    assert.deepEqual(t.errors, []);
+  } finally { await t.ctx.close(); }
+});
+
+test("an invitation that arrives while Your spaces is open is drawn there without a reload, and one with a misshapen or oversized address is left out and not counted", async () => {
+  const t = await open({ spaces: [NORTH], path: "/#spaces", clock: true });
+  try {
+    await screen(t.page, "spaces");
+    assert.equal(await t.page.locator(".front-invites").count(), 0);
+    t.st.invites.push(
+      { handle: "long", name: "Long", url: "https://" + "a".repeat(400) + ".example/_p99/" },
+      { handle: "plain", name: "Plain", url: "http://plain.example/_p99/" },
+      { handle: "script", name: "Script", url: "javascript:alert(1)" },
+      { handle: "path", name: "Path", url: "https://path.example/_p99/x" },
+      { handle: "none", name: "None" },
+      { ...INITECH, name: "I".repeat(5000) },
+    );
+    await t.page.clock.runFor(16000);
+    await nudge(t.page);
+    await t.page.waitForSelector(".front-invite");
+    const m = await model(t.page);
+    assert.deepEqual(m.invites.map((v) => [v.handle, v.lines[0][1], v.lines[1][1].length]), [["initech", "p99.initech.example", 64]]);
+    assert.deepEqual(m.spaces.map((s) => s.handle), ["northwind"]);
+    t.st.invites.length = 0;
+    await t.page.clock.runFor(16000);
+    await nudge(t.page);
+    await t.page.waitForFunction(() => !document.querySelector(".front-invites"));
+    assert.deepEqual(outside(t), [], "no address of an invitation was called");
+    assert.deepEqual(t.errors, []);
+  } finally { await t.ctx.close(); }
+});
+
+test("a sign-in that the day's mail limit may have stopped says so in one plain sentence, the same for every e-mail, and still takes a code", async () => {
+  for (const capped of [true, false]) {
+    const t = await open({ signedOut: true, capped });
+    try {
+      await screen(t.page, "signin");
+      await t.page.locator("#signin input[name=email]").fill("eve@example.net");
+      await t.page.locator("#signin button[type=submit]").click();
+      await t.page.waitForSelector("#signin input[name=code]");
+      const said = await t.page.evaluate(() => ({ capped: document.querySelector(".front-capped")?.textContent ?? null, notes: [...document.querySelectorAll("#signin .app-note")].map((e) => e.textContent) }));
+      if (capped) assert.deepEqual(said, { capped: "Too many sign-in mails went out today. Try again tomorrow.", notes: ["If a code still reached eve@example.net, enter it here."] });
+      else assert.deepEqual(said, { capped: null, notes: ["We mailed a 6‑digit code to eve@example.net. It works once, for 10 minutes."] });
+      assert.deepEqual(t.sent.filter((s) => s.method === "POST").map((s) => [new URL(s.url).pathname, s.body]), [["/id/api/code", { email: "eve@example.net" }]]);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.ctx.close(); }
+  }
 });
