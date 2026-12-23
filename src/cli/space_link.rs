@@ -114,6 +114,15 @@ pub fn link(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Resul
         .map(|page| page.host().to_owned())
         .ok_or_else(|| format!("the space {slug} has no address yet; run p99 deploy first"))?;
     crate::setup::hush(global.json);
+    let ready = || -> Result<(), String> {
+        let before = crate::setup::applied(&cf, id, &account.database_id)?;
+        if crate::setup::pending(crate::bundle::MIGRATIONS, &before).is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "the database of {slug} waits for changes this p99 brings; run p99 deploy --space {slug} first, then p99 spaces link {slug}"
+        ))
+    };
     let mut moved = None;
     if let OnWorker::Linked(handle) = &on {
         let there = door_link::door_on(&bindings);
@@ -139,6 +148,7 @@ pub fn link(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Resul
                 return told(global, slug, &shared, ("already", true), &line);
             }
         } else if let Some(there) = there {
+            ready()?;
             cf.delete_secret(id, &account.worker, SECRET)?;
             moved = Some(match door_link::unlink(&there, handle) {
                 Unlinked::Gone | Unlinked::Absent => {
@@ -150,11 +160,8 @@ pub fn link(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Resul
             });
         }
     }
-    let before = crate::setup::applied(&cf, id, &account.database_id)?;
-    if !crate::setup::pending(crate::bundle::MIGRATIONS, &before).is_empty() {
-        return Err(format!(
-            "the database of {slug} waits for changes this p99 brings; run p99 deploy --space {slug} first, then p99 spaces link {slug}"
-        ));
+    if moved.is_none() {
+        ready()?;
     }
     let zone = cf
         .zones(id)

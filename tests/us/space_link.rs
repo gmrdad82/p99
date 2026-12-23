@@ -320,6 +320,20 @@ fn us_space_link_003_a_space_linked_with_the_stores_token_is_refused_and_nothing
         &[],
         "run p99 deploy --space main first, then p99 spaces link main",
     );
+
+    let (h, cf) = cloud::spaced("us-space-link-003-behind-moved", space());
+    h.p99(&["spaces", "link", "main"]).ok();
+    let other = cloud::door_at(&cf);
+    cf.lock().unwrap().applied = cloud::first(3);
+    refused_untouched(
+        &h,
+        &cf,
+        &["spaces", "link", "main"],
+        &[("P99_DOOR", other.base.as_str())],
+        "run p99 deploy --space main first, then p99 spaces link main",
+    );
+    assert!(cf.lock().unwrap().secret("LINK_KEY").is_some());
+    assert!(other.seen().is_empty());
 }
 
 #[test]
