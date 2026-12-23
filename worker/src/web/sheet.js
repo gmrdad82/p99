@@ -188,10 +188,29 @@ export function wipe() {
   for (const b of document.querySelectorAll(".app-secret")) if (b.forget) b.forget();
   for (const b of document.querySelectorAll(".app-digits")) if (b.clear) b.clear();
 }
-if (typeof addEventListener === "function" && typeof document !== "undefined") {
-  addEventListener("pagehide", wipe);
-  addEventListener("pageshow", (e) => { if (e.persisted) wipe(); });
+export function stillIn(field) {
+  return field.getRootNode().activeElement === field;
 }
+const DRAFTS = "p99:drafts";
+const drafted = new Map();
+try { for (const [id, d] of Object.entries(JSON.parse(sessionStorage.getItem(DRAFTS) || "{}"))) if (d && typeof d === "object") drafted.set(id, d); } catch (x) {}
+export const drafts = {
+  get: (id) => drafted.get(id) || {},
+  put(id, change) {
+    const d = Object.assign({}, drafted.get(id), change);
+    for (const k of Object.keys(d)) if (d[k] === undefined) delete d[k];
+    if (Object.keys(d).length) drafted.set(id, d);
+    else drafted.delete(id);
+    try {
+      if (drafted.size) sessionStorage.setItem(DRAFTS, JSON.stringify(Object.fromEntries(drafted), (k, v) => (k === "files" ? undefined : v)));
+      else sessionStorage.removeItem(DRAFTS);
+    } catch (x) {}
+  },
+  drop() {
+    drafted.clear();
+    try { sessionStorage.removeItem(DRAFTS); } catch (x) {}
+  },
+};
 const EYE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_OFF = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 5.2A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.6M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>';
 export function secret(input, what) {
@@ -781,6 +800,10 @@ export function pages(o) {
     S.board = null;
     boardModule().then((m) => m.close(), () => {});
   }
+  function forget() {
+    drafts.drop();
+    if (S.panel) S.panel.then((m) => m.forget(), () => {});
+  }
   function shutCard() {
     if (!S.sheet || !S.sheet.open) return;
     if (o.card()) go(o.home(), false, null);
@@ -988,7 +1011,7 @@ export function pages(o) {
       fail(e);
     });
   }
-  return { here, go, boardModule, panelModule, avatarModule, readView, tell, untell, drawer, closeSheet, leaveBoard, shutCard, showBoard, card, ahead, taken };
+  return { here, go, boardModule, panelModule, avatarModule, readView, tell, untell, drawer, closeSheet, leaveBoard, forget, shutCard, showBoard, card, ahead, taken };
 }
 const SWEPT = ".p99-board-new, .p99-panel button[type=submit]";
 function swept(e) {

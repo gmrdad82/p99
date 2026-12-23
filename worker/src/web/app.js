@@ -343,12 +343,15 @@ function signedOut(e) {
 }
 
 function forgetAll() {
+  K.forget();
+  S.mine = S.mineMore = null;
   S.spaces = null;
   S.me = null;
   S.space = null;
 }
 
 function signIn(note, invited = false) {
+  K.forget();
   leave();
   let form = document.getElementById("signin");
   if (!form) {

@@ -607,7 +607,7 @@ export function setView(params) {
   if (get("view") === "me") B.view = "me";
   if (q !== null && q !== undefined) { B.view = "search"; B.q = q; } else if (B.view === "search") B.view = "board";
   if (B.view !== "search") B.q = "";
-  if (B.find && B.find.value !== B.q && !B.root.activeElement) B.find.value = B.q;
+  if (B.find && !B.root.activeElement) for (const f of [B.find, B.find2]) if (f.value !== B.q) f.value = B.q;
   if (was !== [B.view, B.kind, B.mark, B.who, B.q, B.lane].join("\u0000") && B.data && B.open) { paint(); if (B.view === "search") hunt(); }
 }
 
@@ -631,11 +631,12 @@ function markOpen() {
   if (!B.el) return;
   const id = openedId();
   for (const e of B.root.querySelectorAll(".p99-card[aria-current=true]")) if (e.dataset.id !== id) e.setAttribute("aria-current", "false");
-  if (!id) return;
+  if (!id) return void (B.marked = "");
   const e = B.root.querySelector(`.p99-card[data-id="${qs(id)}"]`);
   if (!e) return;
   e.setAttribute("aria-current", "true");
-  if (narrow()) return;
+  if (narrow() || B.marked === id) return;
+  B.marked = id;
   const list = e.closest(".p99-cards");
   if (list) {
     const r = e.getBoundingClientRect(), b = list.getBoundingClientRect();
@@ -670,6 +671,9 @@ function build(root) {
   dropStyle(root);
   B.find = h("input", { type: "search", name: "p99-find", class: "field search", placeholder: t("search_cards"), "aria-label": t("search_cards"), autocomplete: "off", spellcheck: "false", enterkeyhint: "search", oninput: typed, onkeydown: findKeys });
   B.find2 = h("input", { type: "search", name: "p99-find-n", class: "field search", placeholder: t("search_cards"), "aria-label": t("search_cards"), autocomplete: "off", spellcheck: "false", enterkeyhint: "search", oninput: typed, onkeydown: findKeys });
+  B.find.value = B.find2.value = B.q || "";
+  B.findBox = h("label", { class: "searchwrap p99-find" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find);
+  B.findPage = null;
   B.live = h("span", { class: "p99-live", role: "status", "data-state": "off", "data-tip-side": "left", "data-tip": t("offline_tip") }, h("span", { class: "ldot", "aria-hidden": "true" }), h("span", { class: "lword", text: t("offline_live") }));
   B.retry = h("button", { type: "button", class: "btn ghost live-retry", hidden: true, title: t("retry_live"), onclick: () => { hang(); listen(); } }, t("retry"));
   B.liveBox = h("span", { class: "livebox" }, B.live, B.retry);
@@ -1287,13 +1291,13 @@ function paintTop() {
     B.mark ? markGlyph(B.mark) : null, h("span", { class: "el", text: markWord(B.mark) }), icon("down", 14)) : null;
   const whoChip = B.who && B.view === "board" ? h("button", { type: "button", class: "chip on", title: t("clear_who"), onclick: () => { B.who = ""; noteView(true); paint(); } }, "@" + B.who, icon("close", 14)) : null;
   const add = typeof B.ctx.add === "function" && mine() ? h("button", { type: "button", class: "btn primary p99-board-new", onclick: (e) => addCard(e.currentTarget) }, icon("plus", 18), h("span", { text: t("new_card") })) : null;
-  B.top.replaceChildren(...[
+  put(B.top,
     h("div", { class: "title" }, h("div", { class: "t el", text: title }), sub ? h("div", { class: "sub small faint el", text: sub }) : null),
-    h("label", { class: "searchwrap p99-find" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find),
+    B.findBox,
     chips, sel, markSel, whoChip,
     h("span", { class: "spacer" }),
     B.liveBox,
-    add].filter(Boolean));
+    add);
 }
 
 function paintNtitle() {
@@ -1567,11 +1571,15 @@ function searchPage() {
     for (const c of B.data.cards) if (inSpace(c) && kept(c) && matches(c, words)) { seen.add(idOf(c)); out.push(c); }
     if (B.found && B.found.q === q) for (const c of B.found.cards) if (!seen.has(idOf(c)) && inSpace(c)) { seen.add(idOf(c)); out.push(c); }
   }
-  const field = narrow() ? h("div", { class: "nsearch" }, h("label", { class: "searchwrap" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find2)) : null;
-  return h("div", { class: "page", "data-view": "search" }, h("div", { class: "inner" }, field,
+  if (!B.findPage) {
+    B.findField = h("div", { class: "nsearch" }, h("label", { class: "searchwrap" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find2));
+    B.findPage = h("div", { class: "page", "data-view": "search" }, h("div", { class: "inner" }));
+  }
+  put(B.findPage.firstChild, narrow() ? B.findField : null,
     h("div", { class: "note", text: !words.length ? t("type_to_search") : out.length ? t("found_n", { n: out.length, q }) : t("found_none", { q }) }),
     out.length ? h("div", { class: "list" }, out.slice(0, 300).map((c) => rowLine(c))) : null,
-    words.length ? h("button", { type: "button", class: "btn ghost", text: t("clear_search"), onclick: () => { B.find.value = B.find2.value = ""; B.q = ""; go("board"); } }) : null));
+    words.length ? h("button", { type: "button", class: "btn ghost", text: t("clear_search"), onclick: () => { B.find.value = B.find2.value = ""; B.q = ""; go("board"); } }) : null);
+  return B.findPage;
 }
 
 function mePage() {
@@ -3433,7 +3441,14 @@ ${selectCss(["select"], "", "var(--d-hair)")}
 `;
 
 function put(el, ...kids) {
-  el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false));
+  const list = kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (k instanceof Node ? k : document.createTextNode(String(k))));
+  const stay = new Set(list);
+  for (const old of [...el.childNodes]) if (!stay.has(old)) old.remove();
+  let at = el.firstChild;
+  for (const k of list) {
+    if (k === at) at = at.nextSibling;
+    else el.insertBefore(k, at);
+  }
 }
 
 function qs(v) {
