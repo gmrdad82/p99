@@ -11,6 +11,7 @@ import { CAPS } from "../src/caps.js";
 import { forgetProviderToken } from "../src/apns.js";
 import { forgetAccessToken } from "../src/fcm.js";
 import { NO_KEYS, PUSH_PATH } from "../src/link-push.js";
+import { STORE_BACKUP, STORE_LEFT_OUT, STORE_TABLES, backupStep } from "../src/backup.js";
 import { d1, r2 } from "./backup-kit.mjs";
 import { STORE_PEPPER, signKeys } from "./store-keys.mjs";
 
@@ -454,7 +455,7 @@ test("a challenge Apple or Firebase does not take registers nothing, and a space
 
 test("people who know a phone's token and ask for its challenge all day spend only their own share: the owner's phone still registers that day", async () => {
   const w = world();
-  const others = ["a", "b", "c", "d", "e", "f"].map((n) => `${n}@example.com`);
+  const others = ["a", "b", "c", "d", "e", "f"].map((n) => `${n}@gmail.com`);
   await w.sync([ADA, ...others]);
   let pushed = 0;
   for (const email of others) {
@@ -477,4 +478,46 @@ test("people who know a phone's token and ask for its challenge all day spend on
   const proved = await w.prove(ada, phone("target"), challengesOf(asked.sent)[0]);
   assert.deepEqual([proved.status, proved.json.registered], [200, true]);
   assert.deepEqual(w.devices().map((d) => d.email), [ADA], "and her phone is registered under her e-mail alone");
+});
+
+test("a store restore brings the phones back registered and proven: a banner reaches them and the app's next launch pushes no challenge", async () => {
+  const w = world();
+  await w.sync([ADA, GRACE]);
+  const ada = await w.member(ADA);
+  const grace = await w.member(GRACE);
+  await w.register(ada, phone(1));
+  w.later(1000);
+  await w.register(grace, pixel(2));
+  const before = w.db.prepare("SELECT * FROM door_devices ORDER BY token_hash").all().map((r) => ({ ...r }));
+  assert.equal(before.length, 2);
+  await backupStep(w.env, new Date(w.at()), STORE_BACKUP);
+  assert.equal(JSON.parse(w.env.BUCKET.objects.get(`backups/${new Date(w.at()).toISOString().slice(0, 10)}/door_devices-0001.json`).text).rows.length, 2, "the backup holds both phones");
+
+  w.later(HOUR);
+  w.db.prepare("DELETE FROM door_devices").run();
+  const lost = await w.push([banner(1, phone(1))]);
+  assert.deepEqual(lost.answer.json.results, [{ id: 1, refused: true }], "with the phones gone nothing is delivered");
+  const restored = await w.call("POST", "/backups/restore", { body: { date: new Date(START).toISOString().slice(0, 10) }, token: "key-acme", headers: { "x-p99-space": "acme" } });
+  assert.equal(restored.status, 200, restored.text);
+  assert.equal(restored.json.restore.done, true);
+  assert.equal(restored.json.restore.rows.door_devices, 2);
+  assert.deepEqual(w.db.prepare("SELECT * FROM door_devices ORDER BY token_hash").all().map((r) => ({ ...r })), before, "both phones are back as they were, under the sign-ins that proved them");
+
+  const sent = await w.push([banner(1, phone(1)), banner(2, pixel(2))]);
+  assert.equal(sent.answer.status, 200, sent.answer.text);
+  assert.deepEqual(sent.answer.json.results, [{ id: 1, gone: false }, { id: 2, gone: false }], "a banner reaches both phones after the restore");
+  const again = await w.put(ada, phone(1));
+  assert.deepEqual([again.answer.status, again.answer.json, challengesOf(again.sent).length], [200, { registered: true, platform: "ios", environment: "sandbox" }, 0], "the app's next launch finds the phone proven and is pushed no challenge");
+});
+
+test("every table of the store is in its backup or is named as left out, with the reason", () => {
+  const sql = readFileSync(join(root, "profiles.sql"), "utf8");
+  const dropped = [...sql.matchAll(/^DROP TABLE IF EXISTS (\w+);/gm)].map((m) => m[1]);
+  const tables = [...sql.matchAll(/^CREATE TABLE IF NOT EXISTS (\w+) /gm)].map((m) => m[1]).filter((name) => !dropped.includes(name));
+  const backed = STORE_TABLES.map((t) => t.name);
+  assert.deepEqual(backed, ["profiles", "seats", "prefs", "set_up", "links", "link_seats", "link_gone", "door_devices"]);
+  assert.deepEqual(Object.keys(STORE_LEFT_OUT).sort(), tables.filter((name) => !backed.includes(name)).sort(), "a table is backed up or left out on purpose, never forgotten");
+  for (const name of ["door_device_proofs", "door_limits", "door_codes", "door_sessions"]) assert.equal(typeof STORE_LEFT_OUT[name], "string", name);
+  const docs = readFileSync(join(root, "..", "docs", "api.md"), "utf8");
+  for (const name of [...backed, ...Object.keys(STORE_LEFT_OUT)]) assert.ok(docs.includes(`\`${name}\``), `docs/api.md names ${name}`);
 });

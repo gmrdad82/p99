@@ -47,7 +47,21 @@ export const STORE_TABLES = [
   { name: "links", size: "length(handle) + length(host) + length(name) + length(url) + length(key_hash) + 200" },
   { name: "link_seats", size: "length(handle) + length(email) + 80" },
   { name: "link_gone", size: "length(handle) + length(host) + 60", merge: true },
+  { name: "door_devices", size: "length(token_hash) + length(email) + length(session) + 120" },
 ];
+export const STORE_LEFT_OUT = Object.freeze({
+  spaces: "each deploy writes a space's link again",
+  member_checks: "each deploy writes a space's link again",
+  door_spaces: "each deploy writes the shared board's list again",
+  hops: "a hand-off to a space lives one minute",
+  door_codes: "a mailed code lives ten minutes",
+  door_sessions: "sign-ins stay as they are through a restore",
+  door_limits: "rate counters are deleted after a day",
+  door_device_proofs: "a challenge hash lives ten minutes, and the app asks for a new one",
+  forgotten: "a forgotten e-mail stays forgotten through a restore",
+  settings: "it holds the restore's own record",
+  backup_runs: "it is the list of backups itself",
+});
 const BACKUP_PAGE_ROWS = 1000;
 const BACKUP_PAGE_BYTES = 128 * 1024;
 const BACKUP_STEP_PAGES = 24;

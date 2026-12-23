@@ -118,7 +118,7 @@ test("the holder lists the store's backups and restores one in steps: people com
   const done = await call(env, "POST", "/backups/restore", "acme", { date: "2026-11-04" });
   assert.equal(done.status, 200);
   const { restore } = await done.json();
-  assert.deepEqual(restore, { date: "2026-11-04", done: true, table: 7, tables: 7, rows: { profiles: 2, seats: 2, prefs: 2, set_up: 2, links: 0, link_seats: 0, link_gone: 0 } });
+  assert.deepEqual(restore, { date: "2026-11-04", done: true, table: 8, tables: 8, rows: { profiles: 2, seats: 2, prefs: 2, set_up: 2, links: 0, link_seats: 0, link_gone: 0, door_devices: 0 } });
   for (const t of STORE_TABLES) assert.deepEqual(table(db, t.name), before[t.name], t.name);
   assert.equal(db.prepare("SELECT key_hash FROM spaces WHERE slug = 'abbey'").get().key_hash, "rotated");
   assert.equal(db.prepare("SELECT count(*) AS n FROM door_sessions").get().n, 1);
@@ -172,7 +172,7 @@ test("a store of thousands of people backs up every row across paged files", asy
   for (; ticks < 20 && !runs(db)[0]?.finished_at; ticks++) await backupStep(env, minutes(day("2026-11-04"), ticks * 15), STORE_BACKUP);
   assert.ok(runs(db)[0].finished_at);
   const rows = JSON.parse(db.prepare("SELECT rows_json FROM backup_runs").get().rows_json);
-  assert.deepEqual(rows, { profiles: 2500, seats: 2500, prefs: 2500, set_up: 2500, links: 0, link_seats: 0, link_gone: 0 });
+  assert.deepEqual(rows, { profiles: 2500, seats: 2500, prefs: 2500, set_up: 2500, links: 0, link_seats: 0, link_gone: 0, door_devices: 0 });
   assert.ok(env.BUCKET.objects.has("backups/2026-11-04/profiles-0002.json"));
 });
 
@@ -224,7 +224,7 @@ test("a store restore brings the self-linked spaces back with their seats, drops
   const done = await call(env, "POST", "/backups/restore", "acme", { date: "2026-11-04" });
   assert.equal(done.status, 200);
   const { restore } = await done.json();
-  assert.deepEqual(restore, { date: "2026-11-04", done: true, table: 7, tables: 7, rows: { profiles: 1, seats: 1, prefs: 1, set_up: 1, links: 4, link_seats: 5, link_gone: 2 } });
+  assert.deepEqual(restore, { date: "2026-11-04", done: true, table: 8, tables: 8, rows: { profiles: 1, seats: 1, prefs: 1, set_up: 1, links: 4, link_seats: 5, link_gone: 2, door_devices: 0 } });
   const grace = "2026-10-12T12:00:00.000Z";
   assert.deepEqual(
     plain(table(db, "links")),
