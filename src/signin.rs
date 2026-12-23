@@ -60,20 +60,28 @@ fn print_json(value: &serde_json::Value) -> Result<(), String> {
 fn listed(config: &Config, spaces: &[door::Space]) -> Vec<serde_json::Value> {
     spaces
         .iter()
-        .map(|s| {
-            json!({
+        .zip(door::joined_slugs(config, spaces))
+        .map(|(s, slug)| {
+            let mut row = json!({
                 "handle": s.handle,
                 "name": s.name,
                 "url": s.url,
-                "joined": door::joined_slug(config, s).is_some(),
-            })
+                "joined": slug.is_some(),
+            });
+            if let Some(slug) = slug {
+                row["space"] = json!(slug);
+            }
+            row
         })
         .collect()
 }
 
 fn space_lines(config: &Config, spaces: &[door::Space]) {
-    for s in spaces {
-        match door::joined_slug(config, s) {
+    for (s, slug) in spaces.iter().zip(door::joined_slugs(config, spaces)) {
+        match slug {
+            Some(slug) if slug != s.handle => {
+                out!("{}  {}  joined as {slug}", s.handle, s.name);
+            }
             Some(_) => out!("{}  {}  joined", s.handle, s.name),
             None => out!(
                 "{}  {}  p99 join {} --code <your code>",
@@ -100,6 +108,10 @@ fn list(global: &Global) -> Result<(), String> {
         }
         listed => listed?,
     };
+    let mut config = config;
+    if door::adopt(&mut config, &spaces) {
+        config.save()?;
+    }
     if global.json {
         return print_json(
             &json!({ "email": config.door.email, "spaces": listed(&config, &spaces) }),
@@ -160,6 +172,7 @@ pub fn signin(args: &SigninArgs, global: &Global) -> Result<(), String> {
     let store = store_of(&config, args.store.as_deref())?;
     let signed = door::check(&email, code.trim())?;
     door::keep_signed(&mut config, &signed);
+    door::adopt(&mut config, &signed.spaces);
     config.keep_secret("door.token", &store)?;
     config.save()?;
     if global.json {

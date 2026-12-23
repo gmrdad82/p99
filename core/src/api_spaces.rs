@@ -36,7 +36,7 @@ impl Core {
         self.door_spaces_at(&door)
     }
 
-    fn door_spaces_at(&self, door: &str) -> Result<Vec<DoorSpace>, CoreError> {
+    pub(super) fn door_spaces_at(&self, door: &str) -> Result<Vec<DoorSpace>, CoreError> {
         let config = self.config();
         let token = crate::door::token_of(&config)
             .ok_or_else(|| CoreError::new(ErrorKind::Refused, "sign in first"))?;
@@ -47,18 +47,28 @@ impl Core {
         {
             self.keep_config(crate::door::forget)?;
         }
-        Ok(door_spaces_listed(&config, &listed.map_err(from_door)?))
+        let listed = listed.map_err(from_door)?;
+        let mut adopted = config.clone();
+        let config = if crate::door::adopt(&mut adopted, &listed) {
+            self.keep_config(|config| {
+                crate::door::adopt(config, &listed);
+            })?
+        } else {
+            config
+        };
+        Ok(door_spaces_listed(&config, &listed))
     }
 }
 
-fn door_spaces_listed(config: &Config, listed: &[crate::door::Space]) -> Vec<DoorSpace> {
+pub(super) fn door_spaces_listed(config: &Config, listed: &[crate::door::Space]) -> Vec<DoorSpace> {
     listed
         .iter()
-        .map(|s| DoorSpace {
-            slug: crate::door::joined_slug(config, s).unwrap_or_else(|| s.handle.clone()),
+        .zip(crate::door::joined_slugs(config, listed))
+        .map(|(s, slug)| DoorSpace {
+            joined: slug.is_some(),
+            slug: slug.unwrap_or_else(|| s.handle.clone()),
             name: s.name.clone(),
             address: s.url.clone(),
-            joined: crate::door::joined_slug(config, s).is_some(),
         })
         .collect()
 }

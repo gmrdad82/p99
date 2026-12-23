@@ -687,3 +687,147 @@ fn us_door_005_a_sign_in_the_shared_board_ended_is_forgotten_at_the_next_list() 
     h.p99_env(&["signin", "--list"], &door)
         .refused("you're not signed in on this device; run p99 signin <your e-mail>");
 }
+
+fn named(handle: &'static str, worker: &'static str, name: &'static str) -> Stub {
+    Stub::new(move |req: &Req| {
+        let base = format!("http://{}", req.header("host").unwrap_or(""));
+        let listed = json!([
+            { "handle": handle, "slug": handle, "name": name, "url": format!("{base}/_p99/") },
+        ]);
+        if req.is("POST", "/id/api/check") {
+            Reply::ok(
+                json!({ "token": TOKEN, "email": "ada@example.com", "expires_at": "2027-01-03T09:00:00Z", "spaces": listed }),
+            )
+        } else if req.is("GET", "/id/api/spaces") {
+            Reply::ok(json!({ "email": "ada@example.com", "spaces": listed }))
+        } else if req.is("POST", "/_p99/app/session") {
+            Reply::ok(json!({
+                "token": SESSION, "expires_at": "2027-01-03T09:00:00Z", "email": "ada@example.com",
+                "name": "Ada Lovelace", "role": "viewer",
+                "space": { "slug": "main", "name": name, "handle": worker },
+            }))
+        } else {
+            Reply::json(404, json!({ "error": "no such route" }))
+        }
+    })
+}
+
+#[test]
+fn us_door_006_a_listed_space_with_the_name_of_her_own_on_another_address_joins_beside_it() {
+    let mine = "[spaces.main]\nname = \"Mine\"\nurl = \"https://p99.example.com/_p99\"\nboard = \"https://p99.example.com/_p99\"\nkey = \"made-up-key\"\n";
+    let h = Home::with_config(
+        "us-door-006-same-name",
+        named("main", "main", "Their Space"),
+        mine,
+    );
+    let door = [("P99_DOOR", h.stub.base.as_str())];
+    let signed = h
+        .p99_env(
+            &["signin", "ada@example.com", "--code", CODE, "--json"],
+            &door,
+        )
+        .ok()
+        .json();
+    assert_eq!(signed["spaces"][0]["handle"], "main");
+    assert_eq!(signed["spaces"][0]["joined"], json!(false));
+    assert!(signed["spaces"][0].get("space").is_none());
+    let lines = h.p99_env(&["signin", "--list"], &door).ok().stdout.clone();
+    assert!(
+        lines.contains("main  Their Space  p99 join main --code <your code>"),
+        "{lines}"
+    );
+    let address = h.stub.base.clone();
+    let joined = h
+        .p99_env(
+            &[
+                "join",
+                "--url",
+                &address,
+                "--code",
+                "k7m2-q9x4-ab3d",
+                "--json",
+            ],
+            &door,
+        )
+        .ok()
+        .json();
+    assert_eq!(joined["space"], "main-2");
+    assert_eq!(joined["handle"], "main");
+    let config = h.toml();
+    let spaces = config["spaces"].as_table().unwrap();
+    assert_eq!(spaces.len(), 2);
+    let own = &spaces["main"];
+    assert_eq!(own["url"].as_str(), Some("https://p99.example.com/_p99"));
+    assert_eq!(own["board"].as_str(), Some("https://p99.example.com/_p99"));
+    assert_eq!(own["key"].as_str(), Some("made-up-key"));
+    assert_eq!(own["name"].as_str(), Some("Mine"));
+    assert!(own.get("session").is_none() && own.get("handle").is_none());
+    let theirs = &spaces["main-2"];
+    let base = format!("{address}/_p99");
+    assert_eq!(theirs["url"].as_str(), Some(base.as_str()));
+    assert_eq!(theirs["session"].as_str(), Some(SESSION));
+    assert_eq!(theirs["handle"].as_str(), Some("main"));
+    assert!(theirs.get("key").is_none());
+    let again = h
+        .p99_env(&["signin", "--list", "--json"], &door)
+        .ok()
+        .json();
+    assert_eq!(again["spaces"][0]["joined"], json!(true));
+    assert_eq!(again["spaces"][0]["space"], "main-2");
+    let lines = h.p99_env(&["signin", "--list"], &door).ok().stdout.clone();
+    assert!(
+        lines.contains("main  Their Space  joined as main-2"),
+        "{lines}"
+    );
+    h.p99_env(
+        &["join", "--url", &address, "--code", "k7m2-q9x4-ab3d"],
+        &door,
+    )
+    .ok();
+    assert_eq!(h.toml()["spaces"].as_table().unwrap().len(), 2);
+}
+
+#[test]
+fn us_door_007_a_space_joined_as_main_and_later_listed_as_acme_is_the_same_space() {
+    let h = Home::with_config(
+        "us-door-007-listed-later",
+        named("acme", "main", "Acme Co"),
+        "",
+    );
+    let door = [("P99_DOOR", h.stub.base.as_str())];
+    let address = h.stub.base.clone();
+    let joined = h
+        .p99_env(
+            &[
+                "join",
+                "--url",
+                &address,
+                "--code",
+                "k7m2-q9x4-ab3d",
+                "--json",
+            ],
+            &door,
+        )
+        .ok()
+        .json();
+    assert_eq!(joined["space"], "main");
+    assert_eq!(h.toml()["spaces"]["main"]["handle"].as_str(), Some("main"));
+    let signed = h
+        .p99_env(
+            &["signin", "ada@example.com", "--code", CODE, "--json"],
+            &door,
+        )
+        .ok()
+        .json();
+    assert_eq!(signed["spaces"][0]["handle"], "acme");
+    assert_eq!(signed["spaces"][0]["joined"], json!(true));
+    assert_eq!(signed["spaces"][0]["space"], "main");
+    let config = h.toml();
+    let spaces = config["spaces"].as_table().unwrap();
+    assert_eq!(spaces.len(), 1);
+    assert_eq!(spaces["main"]["handle"].as_str(), Some("acme"));
+    assert_eq!(spaces["main"]["session"].as_str(), Some(SESSION));
+    let lines = h.p99_env(&["signin", "--list"], &door).ok().stdout.clone();
+    assert!(lines.contains("acme  Acme Co  joined as main"), "{lines}");
+    assert_eq!(h.toml()["spaces"].as_table().unwrap().len(), 1);
+}

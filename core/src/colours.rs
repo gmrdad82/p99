@@ -50,11 +50,40 @@ pub fn space_colour(slot: usize) -> SpaceColour {
 
 pub type SpaceNames = BTreeMap<String, (String, String)>;
 
-pub fn server_slug<'a>(names: &'a SpaceNames, slug: &'a str) -> &'a str {
-    names
+pub fn server_slug<'a>(
+    config: &'a crate::config::Config,
+    names: &'a SpaceNames,
+    slug: &'a str,
+) -> &'a str {
+    config
+        .accounts
+        .get(slug)
+        .and_then(|account| account.handle.as_deref())
+        .map(str::trim)
+        .filter(|handle| !handle.is_empty())
+        .or_else(|| names.get(slug).map(|(server, _)| server.as_str()))
+        .unwrap_or(slug)
+}
+
+pub fn known_as(config: &crate::config::Config, names: &SpaceNames, slug: &str) -> Vec<String> {
+    let mut out = vec![server_slug(config, names, slug).to_owned()];
+    let others: Vec<&str> = config
+        .accounts
+        .keys()
+        .filter(|other| other.as_str() != slug)
+        .map(|other| server_slug(config, names, other))
+        .collect();
+    for word in names
         .get(slug)
         .map(|(server, _)| server.as_str())
-        .unwrap_or(slug)
+        .into_iter()
+        .chain([slug])
+    {
+        if !others.contains(&word) && !out.iter().any(|had| had == word) {
+            out.push(word.to_owned());
+        }
+    }
+    out
 }
 
 pub fn of_config(
@@ -62,23 +91,28 @@ pub fn of_config(
     person: &crate::profile::Profile,
     names: &SpaceNames,
 ) -> BTreeMap<String, usize> {
+    let known: Vec<Vec<String>> = config
+        .accounts
+        .keys()
+        .map(|slug| known_as(config, names, slug))
+        .collect();
+    let older = |word: &String| known.iter().any(|all| all[1..].contains(word));
+    let named = |word: &String| known.iter().any(|all| all[0] == *word);
     let mut stored = BTreeMap::new();
-    for (slug, slot) in &person.space_colours {
-        if !config.accounts.contains_key(slug) || server_slug(names, slug) == slug {
-            stored.insert(slug.clone(), *slot);
+    for (word, slot) in &person.space_colours {
+        if named(word) || !older(word) {
+            stored.insert(word.clone(), *slot);
         }
     }
-    for (slug, slot) in &person.space_colours {
-        if config.accounts.contains_key(slug) {
-            stored
-                .entry(server_slug(names, slug).to_owned())
-                .or_insert(*slot);
+    for all in &known {
+        if let Some(slot) = all.iter().find_map(|word| person.space_colours.get(word)) {
+            stored.entry(all[0].clone()).or_insert(*slot);
         }
     }
     let spaces: Vec<(String, Option<usize>)> = config
         .accounts
         .iter()
-        .map(|(slug, account)| (server_slug(names, slug).to_owned(), account.colour))
+        .map(|(slug, account)| (server_slug(config, names, slug).to_owned(), account.colour))
         .collect();
     space_slots(&stored, &spaces, &person.space_order)
 }

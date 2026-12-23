@@ -84,12 +84,19 @@ pub fn run(args: &ProfileArgs, global: &Global) -> Result<(), String> {
         w.as_deref()
             .map(|w| p99::profile::Sort::from_word(w).word())
     };
+    let names = local.space_names();
+    let asked: Option<Vec<String>> = args.space_order.as_ref().map(|order| {
+        order
+            .iter()
+            .map(|slug| p99::colours::server_slug(&config, &names, slug).to_owned())
+            .collect()
+    });
     let change = p99::profile::Change {
         name: args.name.as_deref(),
         username: args.username.as_deref(),
         sort_spaces: word(&args.sort_spaces),
         sort_projects: word(&args.sort_projects),
-        space_order: args.space_order.as_deref(),
+        space_order: asked.as_deref(),
         space_colours: None,
         picture: bytes
             .as_ref()

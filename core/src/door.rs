@@ -360,14 +360,114 @@ pub fn named(mut space: Space, joined: &Joined) -> Space {
     space
 }
 
+fn place(url: &str) -> Option<(String, String)> {
+    let text = url.trim();
+    let rest = text.find("://").map_or(text, |at| &text[at + 3..]);
+    let end = rest.find(['/', '#', '?']).unwrap_or(rest.len());
+    let host = rest[..end].to_ascii_lowercase();
+    if host.is_empty() {
+        return None;
+    }
+    let path = rest[end..]
+        .split(['#', '?'])
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('/');
+    let path = path.strip_suffix("/_p99").unwrap_or(path);
+    Some((host, path.trim_end_matches('/').to_owned()))
+}
+
+fn places(entry: &crate::config::Account) -> Vec<(String, String)> {
+    [&entry.url, &entry.board]
+        .into_iter()
+        .filter_map(|held| held.as_deref().and_then(place))
+        .collect()
+}
+
+fn fits(
+    pass: usize,
+    name: &str,
+    entry: &crate::config::Account,
+    space: &Space,
+    wanted: Option<&(String, String)>,
+) -> bool {
+    let held = places(entry);
+    let here = wanted.is_some_and(|w| held.contains(w));
+    let named = !space.handle.is_empty()
+        && (entry.handle.as_deref().map(str::trim) == Some(space.handle.as_str())
+            || name == space.handle);
+    match pass {
+        0 => here && named,
+        1 => here,
+        _ => {
+            named
+                && (held.is_empty()
+                    || wanted.is_some_and(|w| held.iter().any(|(host, _)| *host == w.0)))
+        }
+    }
+}
+
+pub fn joined_slugs(config: &Config, listed: &[Space]) -> Vec<Option<String>> {
+    let wanted: Vec<Option<(String, String)>> = listed.iter().map(|s| place(&s.url)).collect();
+    let mut out: Vec<Option<String>> = vec![None; listed.len()];
+    for pass in 0..3 {
+        for (at, space) in listed.iter().enumerate() {
+            if out[at].is_some() {
+                continue;
+            }
+            let found = config.accounts.iter().find(|(name, entry)| {
+                !out.iter().any(|taken| taken.as_ref() == Some(*name))
+                    && fits(pass, name, entry, space, wanted[at].as_ref())
+            });
+            if let Some((name, _)) = found {
+                out[at] = Some(name.clone());
+            }
+        }
+    }
+    out
+}
+
 pub fn joined_slug(config: &Config, space: &Space) -> Option<String> {
-    config
-        .accounts
-        .iter()
-        .find(|(name, entry)| {
-            entry.handle.as_deref() == Some(space.handle.as_str()) || **name == space.handle
-        })
-        .map(|(name, _)| name.clone())
+    joined_slugs(config, std::slice::from_ref(space))
+        .pop()
+        .flatten()
+}
+
+pub fn adopt(config: &mut Config, listed: &[Space]) -> bool {
+    let slugs = joined_slugs(config, listed);
+    let mut changed = false;
+    for (space, slug) in listed.iter().zip(slugs) {
+        let Some(slug) = slug else { continue };
+        let Some(entry) = config.accounts.get_mut(&slug) else {
+            continue;
+        };
+        if space.handle.is_empty()
+            || entry.handle_of(&slug) == space.handle
+            || !entry.account_id.trim().is_empty()
+        {
+            continue;
+        }
+        entry.handle = Some(space.handle.clone());
+        changed = true;
+    }
+    changed
+}
+
+pub fn free_slug(config: &Config, space: &Space) -> String {
+    let wanted = [space.handle.as_str(), space.slug.as_str()]
+        .into_iter()
+        .map(str::trim)
+        .find(|word| !word.is_empty())
+        .map(str::to_owned)
+        .or_else(|| place(&space.url).map(|(host, _)| host.replace([':', '[', ']'], "-")))
+        .unwrap_or_else(|| "space".to_owned());
+    if !config.accounts.contains_key(&wanted) {
+        return wanted;
+    }
+    (2..)
+        .map(|n| format!("{wanted}-{n}"))
+        .find(|slug| !config.accounts.contains_key(slug))
+        .unwrap_or(wanted)
 }
 
 pub fn token_of(config: &Config) -> Option<String> {
@@ -420,17 +520,27 @@ pub fn forget(config: &mut Config) {
 }
 
 pub fn unjoined(config: &Config, spaces: Vec<Space>) -> Vec<Space> {
+    let slugs = joined_slugs(config, &spaces);
     spaces
         .into_iter()
-        .filter(|space| joined_slug(config, space).is_none())
+        .zip(slugs)
+        .filter(|(_, slug)| slug.is_none())
+        .map(|(space, _)| space)
         .collect()
 }
 
 pub fn keep_joined(config: &mut Config, space: &Space, joined: &Joined) -> String {
-    let slug = joined_slug(config, space).unwrap_or_else(|| space.handle.clone());
-    let entry = config.accounts.entry(slug.clone()).or_default();
+    let slug = joined_slug(config, space).unwrap_or_else(|| free_slug(config, space));
+    keep_joined_as(config, &slug, space, joined);
+    slug
+}
+
+pub fn keep_joined_as(config: &mut Config, slug: &str, space: &Space, joined: &Joined) {
+    let entry = config.accounts.entry(slug.to_owned()).or_default();
     entry.name = Some(space.name.clone());
-    entry.handle = Some(space.handle.clone());
+    if !space.handle.trim().is_empty() {
+        entry.handle = Some(space.handle.trim().to_owned());
+    }
     entry
         .url
         .get_or_insert_with(|| space.url.trim_end_matches('/').to_owned());
@@ -442,9 +552,8 @@ pub fn keep_joined(config: &mut Config, space: &Space, joined: &Joined) -> Strin
         config.door.email = joined.email.clone();
     }
     if config.default_account.is_none() && config.accounts.len() == 1 {
-        config.default_account = Some(slug.clone());
+        config.default_account = Some(slug.to_owned());
     }
-    slug
 }
 
 #[cfg(test)]
@@ -454,7 +563,144 @@ mod stub;
 #[cfg(test)]
 mod tests {
     use super::stub::{Reply, Stub};
-    use super::{Mine, direct, name_at, pasted_code, profile_at, space_at};
+    use super::{
+        Joined, Mine, Named, Space, adopt, direct, joined_slug, joined_slugs, keep_joined, name_at,
+        pasted_code, profile_at, space_at, unjoined,
+    };
+    use crate::config::Config;
+
+    fn config(text: &str) -> Config {
+        toml::from_str(text).unwrap()
+    }
+
+    fn listed(handle: &str, url: &str) -> Space {
+        Space {
+            handle: handle.to_owned(),
+            slug: handle.to_owned(),
+            name: format!("The {handle} space"),
+            url: url.to_owned(),
+            direct: false,
+        }
+    }
+
+    fn joined(handle: &str, token: &str) -> Joined {
+        Joined {
+            token: token.to_owned(),
+            expires_at: "2027-01-01T00:00:00Z".to_owned(),
+            email: "ada@example.com".to_owned(),
+            name: "Ada Lovelace".to_owned(),
+            role: "editor".to_owned(),
+            space: Named {
+                slug: "main".to_owned(),
+                name: format!("The {handle} space"),
+                handle: handle.to_owned(),
+            },
+        }
+    }
+
+    const OWN_MAIN: &str = "[spaces.main]\nname = \"Mine\"\nurl = \"https://p99.example.com/_p99\"\nboard = \"https://p99.example.com/_p99\"\nkey = \"made-up-key\"\n";
+
+    #[test]
+    fn a_listed_space_with_my_space_s_name_on_another_address_is_not_mine_and_joins_beside_it() {
+        let mut held = config(OWN_MAIN);
+        let theirs = listed("main", "https://p99.example.org/_p99/");
+        assert_eq!(joined_slug(&held, &theirs), None);
+        assert_eq!(unjoined(&held, vec![theirs.clone()]).len(), 1);
+        assert!(!adopt(&mut held, std::slice::from_ref(&theirs)));
+        let slug = keep_joined(&mut held, &theirs, &joined("main", "their-session"));
+        assert_eq!(slug, "main-2");
+        assert_eq!(held.accounts.len(), 2);
+        let mine = &held.accounts["main"];
+        assert_eq!(mine.url.as_deref(), Some("https://p99.example.com/_p99"));
+        assert_eq!(mine.board.as_deref(), Some("https://p99.example.com/_p99"));
+        assert_eq!(mine.name.as_deref(), Some("Mine"));
+        assert!(mine.session.is_none());
+        assert_eq!(
+            crate::config::secret(&mine.key).as_deref(),
+            Ok("made-up-key")
+        );
+        let other = &held.accounts["main-2"];
+        assert_eq!(other.url.as_deref(), Some("https://p99.example.org/_p99"));
+        assert_eq!(other.handle.as_deref(), Some("main"));
+        assert!(other.session.is_some());
+        assert_eq!(joined_slug(&held, &theirs).as_deref(), Some("main-2"));
+        let third = listed("main", "https://p99.example.net/_p99/");
+        assert_eq!(joined_slug(&held, &third), None);
+        assert_eq!(
+            keep_joined(&mut held, &third, &joined("main", "third-session")),
+            "main-3"
+        );
+        assert_eq!(
+            keep_joined(&mut held, &theirs, &joined("main", "their-next-session")),
+            "main-2",
+            "joining it again keeps its entry"
+        );
+        assert_eq!(held.accounts.len(), 3);
+    }
+
+    #[test]
+    fn a_space_joined_under_one_name_and_listed_under_another_on_its_address_is_the_same_space() {
+        let mut held = config(
+            "[spaces.main]\nname = \"Acme\"\nurl = \"https://p99.acme.example.org/_p99\"\nboard = \"https://p99.acme.example.org/_p99\"\nsession = \"acme-session\"\nhandle = \"main\"\n",
+        );
+        let shown = listed("acme", "https://P99.Acme.example.org/_p99/");
+        assert_eq!(joined_slug(&held, &shown).as_deref(), Some("main"));
+        assert!(adopt(&mut held, std::slice::from_ref(&shown)));
+        assert!(!adopt(&mut held, std::slice::from_ref(&shown)));
+        assert_eq!(held.accounts["main"].handle.as_deref(), Some("acme"));
+        assert_eq!(
+            keep_joined(&mut held, &shown, &joined("acme", "acme-next")),
+            "main"
+        );
+        assert_eq!(held.accounts.len(), 1);
+        let bare = listed("acme", "https://p99.acme.example.org");
+        assert_eq!(joined_slug(&held, &bare).as_deref(), Some("main"));
+    }
+
+    #[test]
+    fn spaces_that_share_a_host_are_told_apart_by_their_path_and_a_name_alone_needs_the_same_host()
+    {
+        let held = config(
+            "[spaces.shop]\nurl = \"https://p99.example.com/shop\"\nsession = \"s\"\n\n[spaces.blog]\nurl = \"https://p99.example.com/old-blog\"\nsession = \"s\"\nhandle = \"journal\"\n\n[spaces.bare]\nsession = \"s\"\n",
+        );
+        let all = [
+            listed("lab", "https://p99.example.com/lab/"),
+            listed("shop", "https://p99.example.com/shop/"),
+            listed("journal", "https://p99.example.com/journal/"),
+            listed("bare", "https://p99.example.net/_p99/"),
+            listed("shop", "https://p99.example.net/shop/"),
+        ];
+        assert_eq!(
+            joined_slugs(&held, &all),
+            [
+                None,
+                Some("shop".to_owned()),
+                Some("blog".to_owned()),
+                Some("bare".to_owned()),
+                None
+            ]
+        );
+        let one = [
+            listed("acme", "https://p99.example.com/shop/"),
+            listed("shop", "https://p99.example.com/shop/"),
+        ];
+        assert_eq!(
+            joined_slugs(&held, &one),
+            [None, Some("shop".to_owned())],
+            "one entry is the joined copy of one listed space"
+        );
+    }
+
+    #[test]
+    fn a_space_set_up_on_this_machine_keeps_the_handle_its_config_holds() {
+        let mut held = config(
+            "[spaces.main]\naccount_id = \"acc1\"\nurl = \"https://p99.example.com/_p99\"\nkey = \"made-up-key\"\nhandle = \"next\"\n",
+        );
+        let shown = listed("acme", "https://p99.example.com/_p99/");
+        assert_eq!(joined_slug(&held, &shown).as_deref(), Some("main"));
+        assert!(!adopt(&mut held, &[shown]));
+        assert_eq!(held.accounts["main"].handle.as_deref(), Some("next"));
+    }
 
     #[test]
     fn a_space_s_address_is_its_host_under_p99_in_every_form_a_person_pastes() {

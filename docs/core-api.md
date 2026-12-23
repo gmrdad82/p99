@@ -69,14 +69,14 @@ impl Core {
 - `agent_activity` is `p99 reader log` for the app: what the person's reader handled on this machine since `30m`, `12h`, `7d` or a date, oldest first. An `AgentEntry` has `at`, `what` (`ping`, `asked`, `answer`, `did`), `space`, `key`, `text`, and for a ping its `reason` and `by`.
 - A `CardSummary` carries `handling: Option<Handling>` when the person's reader is on the card: `Handling { state: "working" | "waiting", on: Option<String>, at: String }`, shown "working on it" (for 30 minutes from `at`, or until the reader's next comment or move) or "waiting on @<on>" (until he answers, comments or dismisses). Core drops a working state older than 30 minutes, so a `Some` is always one to show.
 - `search` matches words in titles, bodies and comments across every space, from the local copy's full-text index, newest first, at most 200.
-- `spaces` lists the spaces in the person's own order when `sort_spaces` is `manual` (`space_order`, by each space's own slug; `set_sorts` writes it so, and `p99 profile --space-order` reads and writes the same list), else by slug. The switcher, the sidebar's groups and All spaces all list them in this order.
+- `spaces` lists the spaces in the person's own order when `sort_spaces` is `manual` (`space_order`, which names each space by its handle, the one the shared sign-in lists it under, and by the space's own slug when the config holds no handle; `set_sorts` takes the config's names and writes it so, an order written under a space's own slug is still read, and `p99 profile --space-order` reads and writes the same list), else by slug. The switcher, the sidebar's groups and All spaces all list them in this order.
 - `attachment` gives the file's path in the local copy when it is there, else `None` and asks for it: `Event::AttachmentReady` follows.
 
 ```rust
 pub struct Space {
     pub slug: String,          // "acme"
     pub name: String,          // "Acme Co": the space's own name, as GET /v1/space last said it, kept in space-names.json; the config's name until then
-    pub tint: Option<usize>,   // the space's colour slot 0..=11, from the profile's space_colours (the web board's), keyed by the space's own slug; a space without one takes the slot its slug hashes to (the next free one past it), saved by profile()
+    pub tint: Option<usize>,   // the space's colour slot 0..=11, from the profile's space_colours (the web board's), keyed as space_order is: by the space's handle, else its own slug; a space without one takes the slot its slug hashes to (the next free one past it), saved by profile()
     pub me: Option<String>,    // the signed-in person's username in this space
     pub sync: SyncState,
     pub read_at: Option<String>,   // when the local copy last heard from the Worker
@@ -348,12 +348,14 @@ impl Core {
 }
 
 pub struct DoorSpace {
-    pub slug: String,
+    pub slug: String,          // the config's name for a joined space, else the handle the sign-in lists, which join_door takes
     pub name: String,
     pub address: String,
     pub joined: bool,          // already in the config
 }
 ```
+
+A listed space is the config's own when both are at the same address (the host and path of the entry's `url` or `board`), whatever each is called. A handle or a name decides only for an entry with no address or one on the same host, so a space that shares a name with one in the config but lives elsewhere is never taken for it. One entry stands for one listed space. `sign_in` and `door_spaces` write the listed handle on a joined entry that was kept under another one (never on a space this machine set up). A join keeps a space whose name the config already holds for another address under `<handle>-2`, `-3` and so on, with its handle, and leaves the older entry as it was; the `Space` it answers carries that slug. `join_door` finds the listed space by its handle, then by the config's name of a joined one, then by its slug.
 
 These call the network on the calling thread (a few hundred milliseconds): the bridge runs them off the UI thread. They are the same code as `p99 signin` and `p99 join` and write the same config; joining starts the new space's sync and sends `BoardChanged`. A personal code that also needs an authenticator answers `CoreError { kind: NeedsTotp, .. }`. On a phone or tablet, a newcomer's first sign-in or join answers `CoreError { kind: DesktopFirst, .. }` with "Set up P99 on your computer first, then sign in here." ([companions.md](companions.md)); every call says which client it is in `X-P99-Client`, from `platform::CLIENT`.
 

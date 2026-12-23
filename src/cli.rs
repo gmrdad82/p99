@@ -887,7 +887,7 @@ fn colours_of(config: &Config) -> BTreeMap<String, usize> {
         .accounts
         .keys()
         .filter_map(|slug| {
-            let slot = slots.get(p99::colours::server_slug(&names, slug))?;
+            let slot = slots.get(p99::colours::server_slug(config, &names, slug))?;
             Some((slug.clone(), *slot))
         })
         .collect()
