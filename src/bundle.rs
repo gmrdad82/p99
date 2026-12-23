@@ -91,6 +91,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("profile-store.js", ES),
     worker!("caps.js", ES),
     worker!("link-store.js", ES),
+    worker!("link.js", ES),
     worker!("prefs.js", ES),
     worker!("door-id.js", ES),
     worker!("door.js", ES),
@@ -409,6 +410,11 @@ mod tests {
         let store: Vec<&str> = store_modules().iter().map(|m| m.name).collect();
         for name in ["caps.js", "link-store.js"] {
             assert!(store.contains(&name), "{name} is not in the store's upload");
+        }
+        assert!(!store.contains(&"link.js"));
+        let spaces: Vec<&str> = modules().iter().map(|m| m.name).collect();
+        for name in ["caps.js", "link.js"] {
+            assert!(spaces.contains(&name), "{name} is not in a space's upload");
         }
         for (name, _, bytes) in MODULES
             .iter()

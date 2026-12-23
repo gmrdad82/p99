@@ -35,13 +35,15 @@ A space can also link itself to the shared sign-in with no key of its author (a 
 - its address, the handle it was granted, its name, its P99 version and when it was last heard from, with a hash of the link key it proved at that address;
 - the e-mails of its members, which the space sends, each as a seat that is pending, accepted or declined, with the time of that state.
 
+A self-linked space sends that list (the e-mails of its Owners and of everyone holding an unrevoked code, at most 200), its name and its P99 version, and nothing else: no name, username, picture, role, card or comment. It sends it when the list changes, when its Worker starts and once a day. Its own address serves, at `/_p99/link`, its handle and a hash of its link key, which is how the shared sign-in knows the address is the space's.
+
 A self-linked space is told nothing back: not who accepted, who declined, or anything else about a person. It cannot create, read or change a profile, and the shared sign-in never calls it when someone signs in or lists their spaces. A seat a space sends is only an invitation: it is shown apart, with the space's address, to the person signed in with that e-mail, and the space is listed among their spaces only after they accept it themselves. Accepting the first one makes a profile with an empty name and a username the shared sign-in picks from the e-mail; declining removes the space from the list and stays declined whatever the space sends later, and the profile goes with the last accepted space when no other linked space seats the e-mail, whether the person declined it, the space took them off its list or the space unlinked. Someone who signed in on an invitation alone and declines it leaves no setting behind. A space that is not heard from for 3 days is not listed, and after 30 days its link, its seats and those profiles are deleted; its handle is kept so no other address can take it.
 
 An e-mail whose only seat is a pending invitation is mailed a sign-in code at most once a day, within 20 such mails a day for the inviting space and 200 a day overall; a declined seat, or none, gets no mail.
 
 It does not store cards, comments or files: those stay in each space. It runs without Workers Logs, mails its sign-in codes through Resend, and keeps a daily backup in its own R2.
 
-A linked space's card and board links (in mail, in `--json` and the app's Copy link) point at the shared board address, so opening one sends its space handle and card key to that address. A space that is not linked links to its own address instead.
+A linked space's card and board links (in mail, in `--json` and the app's Copy link) point at the shared board address, so opening one sends its space handle and card key to that address. A space that is not linked, or that linked itself, links to its own address instead, and its invites say to join with that address.
 
 To use your own, deploy a space with `P99_PROFILES` and `P99_DOOR_HOST` so the profile store and sign-in run on your account ([guides/setup.md](guides/setup.md#the-shared-sign-in)), and set `[door] address` in the config or `P99_DOOR` to its address; `none` turns the shared sign-in off ([config.md](config.md)). The app on iPhone, iPad and Android uses the default only for signing in by e-mail; joining a space by its address never reaches it.
 
