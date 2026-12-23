@@ -8,7 +8,7 @@ export const LINK_PATH = "/id/link";
 export const LINK_VERSION = 1;
 export const PROOF_PATH = "/_p99/link";
 export const MAX_LINK_NAME_CHARS = 64;
-export const LINK_NAME_RULE = `a space's name has 1 to ${MAX_LINK_NAME_CHARS} characters`;
+export const LINK_NAME_RULE = `a space's name has 1 to ${MAX_LINK_NAME_CHARS} characters, with a letter or a digit among them`;
 export const RESERVED_HANDLES = Object.freeze([...new Set([...RESERVED, "main", "id", "api", "app", "www", "door", "store", "profiles", "link", "links", "spaces", "space", "join", "new", "none", "self", "pitomd"])]);
 export const NOT_YET = "not_yet";
 export const STILL_LINKED = "still_linked";
@@ -31,7 +31,7 @@ export function fold(text) {
     .toLowerCase()
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^\u0000-\u007f]/g, (ch) => ALIKE[ch] ?? ch)
-    .replace(/[^a-z0-9\u0080-￿]/g, "");
+    .replace(/[^\p{L}\p{N}]/gu, "");
   return skeleton(plain);
 }
 
@@ -56,9 +56,9 @@ export function linkHost(raw, request, env) {
 }
 
 function nameOf(raw) {
-  const name = typeof raw === "string" ? raw.replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, "").trim() : "";
+  const name = typeof raw === "string" ? raw.replace(/\p{C}/gu, "").replace(/\s+/gu, " ").trim() : "";
   const length = [...name].length;
-  if (length < 1 || length > MAX_LINK_NAME_CHARS) fail(400, LINK_NAME_RULE);
+  if (length < 1 || length > MAX_LINK_NAME_CHARS || !/[\p{L}\p{N}]/u.test(name)) fail(400, LINK_NAME_RULE);
   return name;
 }
 
@@ -227,11 +227,11 @@ async function confirm(request, env, now) {
   const url = `https://${host}/_p99/`;
   if (row.state === "live") return json(200, { handle, url, state: "live", v: LINK_VERSION });
   const done = await env.DB.batch([
+    env.DB.prepare("DELETE FROM link_seats WHERE handle = ?1 AND EXISTS (SELECT 1 FROM links WHERE handle = ?1 AND state = 'held' AND key_hash = ?2)").bind(handle, row.key_hash),
+    env.DB.prepare("DELETE FROM link_gone WHERE handle = ?1 AND EXISTS (SELECT 1 FROM links WHERE handle = ?1 AND state = 'held' AND key_hash = ?2)").bind(handle, row.key_hash),
     env.DB.prepare("UPDATE links SET state = 'live', url = ?2, held_until = NULL, linked_at = ?3, seen_at = ?3 WHERE handle = ?1 AND state = 'held' AND key_hash = ?4").bind(handle, url, now, row.key_hash),
-    env.DB.prepare("DELETE FROM link_seats WHERE handle = ?1").bind(handle),
-    env.DB.prepare("DELETE FROM link_gone WHERE handle = ?1").bind(handle),
   ]);
-  if (Number(done[0].meta?.changes ?? 0) === 0) fail(404, "no such reservation; link the space again");
+  if (Number(done.at(-1).meta?.changes ?? 0) === 0) fail(404, "no such reservation; link the space again");
   return json(200, { handle, url, state: "live", v: LINK_VERSION });
 }
 

@@ -161,9 +161,13 @@ test("a name that folds onto an own space's name or handle, or onto P99, is refu
     const refused = await w.reserve("fine.example.net", "fine", { body: { name } });
     assert.ok([400, 409].includes(refused.status), `${name}: ${refused.status}`);
   }
+  for (const name of ["Ac\u200bme Co", "Ac\u00adme Co", "Acme\u2060Co", "Acme\u00b7Co", "Acme\u2014Co", "Acme Co\ufe0f", "Acme Co\u{e0020}", "P\u200b99", "\u200b", "\ufe0f", "---", "\u{1f600}"]) {
+    const refused = await w.reserve("fine.example.net", "fine", { body: { name } });
+    assert.ok([400, 409].includes(refused.status), `${JSON.stringify(name)}: ${refused.status}`);
+  }
   assert.equal(w.rows().length, 0);
   assert.equal(fold("Аcme Co"), fold("acme co"), "a Cyrillic letter folds onto its Latin twin");
-  const fine = await w.reserve("fine.example.net", "fine", { name: "  Acme Fan\u0000 Club  " });
+  const fine = await w.reserve("fine.example.net", "fine", { name: "  \u202eAcme\u200b Fan\u0000 \u00a0Club\u202c  " });
   assert.equal(fine.status, 201);
   assert.equal(w.rows()[0].name, "Acme Fan Club");
 });
@@ -369,6 +373,20 @@ test("the link routes answer on the shared sign-in's own host, and only as POST"
   assert.equal((await call("POST", "/id/link/reserve", null)).status, 400);
   const more = await handle(new Request(`https://${DOOR}/id/link/confirm`, { method: "POST", body: "x".repeat(5000) }), w.store, NOW);
   assert.equal(more.status, 413);
+});
+
+test("a confirm that finds its reservation already taken live leaves that link's seats and changes nothing", async () => {
+  const w = world();
+  assert.equal((await w.reserve("board.initech.com", "initech")).status, 201);
+  w.proofs.set("board.initech.com", () => {
+    w.db.prepare("UPDATE links SET state = 'live', held_until = NULL, linked_at = ?, seen_at = ? WHERE handle = 'initech'").run(NOW, NOW);
+    w.seat("initech", "ada@example.com");
+    return Response.json({ handle: "initech", key_hash: sha("link-key-board.initech.com") });
+  });
+  const late = await w.post("/confirm", { handle: "initech", host: "board.initech.com" });
+  assert.equal(late.status, 404);
+  assert.deepEqual(w.seats("initech"), [{ email: "ada@example.com", state: "accepted" }]);
+  assert.deepEqual(w.rows().map((r) => [r.handle, r.state]), [["initech", "live"]]);
 });
 
 test("a host is asked for its proof at most six times an hour", async () => {
