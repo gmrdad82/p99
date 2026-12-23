@@ -16,6 +16,8 @@ const NOT_YET: &str = "not_yet";
 const TRIES: usize = 3;
 const WAIT: Duration = Duration::from_secs(2);
 const TIMEOUT: Duration = Duration::from_secs(15);
+const PROOF_WAITS: [u64; 5] = [2, 4, 6, 8, 10];
+const MAX_WHY_CHARS: usize = 200;
 const DEFAULT_SLUG: &str = "main";
 const DEFAULT_WORKER: &str = "p99";
 const MAX_HANDLE: usize = 63;
@@ -181,15 +183,58 @@ struct Said {
 impl Said {
     fn why(&self, door: &str) -> String {
         match self.body["error"].as_str().filter(|e| !e.is_empty()) {
-            Some(said) => crate::wire::clean(said).into_owned(),
+            Some(said) => crate::wire::cut(said, MAX_WHY_CHARS),
             None => format!("the shared sign-in {door} answered {}", self.status),
         }
     }
 }
 
+static AGENT: std::sync::LazyLock<ureq::Agent> =
+    std::sync::LazyLock::new(|| p99::client::http(TIMEOUT));
+
+fn shown(host: &str, handle: &str, key: &str) -> Result<(), String> {
+    let url = format!("{}/_p99/link", crate::setup::host_origin(host));
+    let hash = key_hash(key);
+    let mut last = String::new();
+    for n in 0..=PROOF_WAITS.len() {
+        if n > 0 {
+            std::thread::sleep(Duration::from_secs(PROOF_WAITS[n - 1]));
+        }
+        match AGENT.get(&url).call() {
+            Ok(mut r) if r.status().as_u16() == 200 => {
+                let said: Value = r
+                    .body_mut()
+                    .with_config()
+                    .limit(1 << 10)
+                    .read_json()
+                    .unwrap_or(Value::Null);
+                if said["handle"] == handle && said["key_hash"] == hash.as_str() {
+                    return Ok(());
+                }
+                last = "shows another link".to_owned();
+            }
+            Ok(r) => {
+                let location = r
+                    .headers()
+                    .get("location")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("");
+                if r.status().is_redirection() && crate::client::is_access(location) {
+                    return Err(format!(
+                        "{host} is behind Cloudflare Access, so the shared sign-in cannot read its link"
+                    ));
+                }
+                last = format!("answers HTTP {}", r.status().as_u16());
+            }
+            Err(e) => last = e.to_string(),
+        }
+    }
+    Err(format!(
+        "https://{host}/_p99/link {last}; the route or DNS may need a minute"
+    ))
+}
+
 fn post(door: &str, route: &str, body: &Value) -> Result<Said, String> {
-    static AGENT: std::sync::LazyLock<ureq::Agent> =
-        std::sync::LazyLock::new(|| p99::client::http(TIMEOUT));
     let url = format!("{}/id/link/{route}", origin(door));
     let request = ureq::http::Request::builder()
         .method("POST")
@@ -336,6 +381,9 @@ pub fn link_self(
     }
     if let Err(why) = cf.put_secret(&account.account_id, &account.worker, SECRET, &held.key) {
         return Attempt::Unconfirmed(why.to_string());
+    }
+    if let Err(why) = shown(host, &held.handle, &held.key) {
+        return Attempt::Unconfirmed(why);
     }
     match confirm(door, &held.handle, host) {
         Confirm::Live => Attempt::Linked(synced(config, space, held.handle)),

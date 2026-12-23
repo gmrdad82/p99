@@ -2581,6 +2581,11 @@ fn share(
         .ok_or_else(|| format!("no space is called {name}"))?;
     let on = crate::door_link::on_worker(bindings, secrets, name);
     if on == OnWorker::Store {
+        if account.linked() {
+            account.link = None;
+            config.accounts.insert(name.to_owned(), account.clone());
+            config.save()?;
+        }
         send(&account, bindings)?;
         return Ok(Shared::none(
             "this space is linked with the profile store's token",

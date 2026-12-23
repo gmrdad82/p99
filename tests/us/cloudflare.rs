@@ -47,6 +47,7 @@ pub struct Cloud {
     pub domains: Vec<(String, String)>,
     pub door: super::door::Links,
     pub synced: usize,
+    pub proof_late: usize,
 }
 
 impl Cloud {
@@ -490,7 +491,12 @@ fn answer(state: &Shared, req: &Req) -> Reply {
         return link_sync(&mut state.lock().unwrap(), req);
     }
     if req.method == "GET" && req.path.starts_with("/health/") && req.path.ends_with("/_p99/link") {
-        return match state.lock().unwrap().proof() {
+        let mut cf = state.lock().unwrap();
+        if cf.proof_late > 0 && cf.self_linked() {
+            cf.proof_late -= 1;
+            return Reply::problem(404, "not found");
+        }
+        return match cf.proof() {
             Some(proof) => Reply::ok(json!({ "handle": proof.handle, "key_hash": proof.key_hash })),
             None => Reply::problem(404, "not found"),
         };

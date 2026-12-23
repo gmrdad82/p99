@@ -1437,3 +1437,97 @@ fn us_setup_005_a_door_that_refuses_the_space_is_a_note_and_setup_still_ends() {
         Some("board.example.com/_p99")
     );
 }
+
+const PROOF: &str = "/health/board.example.com/_p99/link";
+
+#[test]
+fn us_setup_005_setup_waits_for_the_space_to_show_its_link_before_it_asks_for_the_confirm() {
+    let mut cloud = fresh();
+    cloud.proof_late = 1;
+    let (h, cf) = blank("us-setup-005-late", cloud);
+    let mut args = BOARD.to_vec();
+    args.push("--json");
+    let out = setup(&h, &args);
+    assert_eq!(
+        out.ok().json()["shared_sign_in"],
+        json!({ "state": "linked", "handle": "acme", "door": DOOR })
+    );
+    let (looks, confirms) = (at(&h, "GET", PROOF), at(&h, "POST", CONFIRM));
+    assert_eq!(looks.len(), 2);
+    assert_eq!(confirms.len(), 1);
+    assert!(link_key_puts(&h)[0] < looks[0] && looks[1] < confirms[0]);
+    for look in h.stub.calls("GET", PROOF) {
+        assert_eq!(look.header("authorization"), None);
+        assert!(look.body.is_empty());
+    }
+    assert_eq!(cf.lock().unwrap().synced, 1);
+}
+
+#[test]
+fn us_setup_005_a_space_that_existed_before_is_not_linked_by_a_later_setup() {
+    let (h, cf) = blank("us-setup-005-existing", fresh());
+    let mut args = vec!["setup", "--yes", "--json"];
+    args.extend(ME);
+    args.extend(BOARD);
+    h.p99_env(&args, &[("P99_TOKEN", TOKEN), ("P99_DOOR", "none")])
+        .ok();
+    assert!(h.toml()["spaces"]["acme"].get("link").is_none());
+
+    let again = setup(&h, &["--space", "acme", "--no-mail", "--json"]);
+    let shared = again.ok().json()["shared_sign_in"].clone();
+    assert_eq!(shared["state"], "none");
+    assert_eq!(
+        shared["why"],
+        "this space is not on the shared sign-in https://p99.pitomd.com; p99 spaces link acme lists it there for the people it invites"
+    );
+    assert!(door_calls(&h).is_empty(), "a later setup linked the space");
+    assert!(h.stub.calls("POST", SYNC).is_empty());
+    assert!(link_key_puts(&h).is_empty());
+    assert!(h.toml()["spaces"]["acme"].get("link").is_none());
+    assert!(h.toml()["spaces"]["acme"].get("handle").is_none());
+    let state = cf.lock().unwrap();
+    assert_eq!(state.text("PROFILES_LINK"), None);
+    assert!(state.secret("LINK_KEY").is_none());
+}
+
+#[test]
+fn us_setup_005_the_profile_store_path_links_nothing_by_itself() {
+    let (h, cf) = blank("us-setup-005-store-path", fresh());
+    let mut args = vec!["setup", "--yes", "--json"];
+    args.extend(ME);
+    args.extend(BOARD);
+    let out = h.p99_env(
+        &args,
+        &[("P99_TOKEN", TOKEN), ("P99_PROFILES", "p99.pitomd.com")],
+    );
+    let shared = out.ok().json()["shared_sign_in"].clone();
+    assert_eq!(shared["state"], "none");
+    assert!(door_calls(&h).is_empty(), "the door was called");
+    assert!(link_key_puts(&h).is_empty());
+    assert!(h.toml()["spaces"]["acme"].get("link").is_none());
+    assert_eq!(cf.lock().unwrap().text("PROFILES_LINK"), None);
+
+    let mut cloud = fresh();
+    cloud
+        .secrets
+        .push(("PROFILES_KEY".into(), "store-key-Qm4Zr8".into()));
+    let (h, cf) = blank("us-setup-005-store-held", cloud);
+    let mut args = BOARD.to_vec();
+    args.push("--json");
+    let out = setup(&h, &args);
+    let shared = out.ok().json()["shared_sign_in"].clone();
+    assert_eq!(
+        shared,
+        json!({ "state": "none", "why": "this space is linked with the profile store's token" })
+    );
+    assert!(door_calls(&h).is_empty(), "the door was called");
+    assert!(link_key_puts(&h).is_empty());
+    assert!(h.toml()["spaces"]["acme"].get("link").is_none());
+    let state = cf.lock().unwrap();
+    assert_eq!(state.text("PROFILES_LINK"), None);
+    assert_eq!(
+        state.secret("PROFILES_KEY").as_deref(),
+        Some("store-key-Qm4Zr8")
+    );
+    never_shows(&[&out], &["store-key-Qm4Zr8"]);
+}

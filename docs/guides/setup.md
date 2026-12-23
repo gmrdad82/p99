@@ -78,6 +78,7 @@ A person finds the space in their list there only after they accept it once, sig
 
 - `--no-shared-sign-in` keeps a new space off it and writes `link = "none"` for the space in the config.
 - The link goes to the address `[door] address` or `P99_DOOR` names; `none` there links nothing.
+- Before it asks for the confirmation, setup waits up to half a minute for the space's own address to show the link, since a new address can take that long to answer. An address behind Cloudflare Access can't be read by the shared sign-in, so such a space is not linked, and setup says so.
 - When the shared sign-in can't be reached, refuses the space or can't confirm it yet, setup says so in one line and ends as it always does. The space works without it, and running `p99 setup` again tries again.
 - Only a new space is linked this way. A space that existed before is left as it is by `p99 setup` and by `p99 deploy`, which says so in one line; a deploy keeps the link of a space that has one, never changes its link key, and reads the handle from the Worker into a config that lacks it.
 - With `--json`, `shared_sign_in` says how it went: `state` is `linked` (with `handle` and `door`), `none` or `failed` (each with `why`).
