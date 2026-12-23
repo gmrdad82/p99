@@ -195,10 +195,9 @@ const WORDS = {
   clear_who: "Show everyone's cards",
   all_kinds: "All kinds",
   mark_filter: "Mark",
-  mark_any: "Any mark",
   mark_checked: "Worked",
   mark_crossed: "Did not work",
-  mark_unmarked: "No mark",
+  mark_unmarked: "Unmarked",
   all_short: "All",
   lanes: "Lanes",
   agent_someone: "someone",
@@ -465,8 +464,7 @@ function markGlyph(m) {
   if (m === "none") return h("span", { class: "mark none", "aria-hidden": "true" });
   return m ? markDot(m) : h("span", { class: "mark spacer-m", "aria-hidden": "true" });
 }
-const MARK_FILTER = [["", "mark_any"], ["check", "mark_checked"], ["cross", "mark_crossed"], ["none", "mark_unmarked"]];
-const markWord = (m) => (m === "check" || m === "cross" ? "" : t(MARK_FILTER.find(([x]) => x === m)[1]));
+const MARK_FILTER = [["check", "mark_checked"], ["cross", "mark_crossed"], ["none", "mark_unmarked"]];
 function projectChip(c, long) {
   if (!c.project) return null;
   return h("span", { class: "chip-p", style: { "--pi": projectColour(c.project, c.space) }, title: c.project, text: long ? c.project : shortName(c.project) });
@@ -1270,9 +1268,13 @@ function kindMenu(kinds, anchor) {
   picker({ title: t("all_kinds"), centre: true, entries, cursor: Math.max(0, entries.findIndex((e) => e.current)), anchor, pick: (e) => setKind(e.value) });
 }
 
-function markMenu(anchor) {
-  const entries = MARK_FILTER.map(([m, word]) => ({ value: m, label: markWord(m), aria: t(word), mark: markGlyph(m), current: B.mark === m }));
-  picker({ title: t("mark_filter"), centre: true, entries, cursor: Math.max(0, entries.findIndex((e) => e.current)), anchor, pick: (e) => setMarkFilter(e.value) });
+function markSeats() {
+  return MARK_FILTER.map(([m, word]) => h("button", { type: "button", class: "mseat", "data-mark": m, "aria-pressed": String(B.mark === m), "aria-label": t(word), title: t(word), onclick: () => setMarkFilter(B.mark === m ? "" : m) }, markGlyph(m)));
+}
+
+function markMenu() {
+  const entries = MARK_FILTER.map(([m, word]) => ({ value: m, label: "", aria: t(word), mark: markGlyph(m), current: B.mark === m }));
+  picker({ title: t("mark_filter"), centre: true, entries, cursor: Math.max(0, entries.findIndex((e) => e.current)), pick: (e) => setMarkFilter(B.mark === e.value ? "" : e.value) });
 }
 
 function setMarkFilter(m) {
@@ -1299,8 +1301,7 @@ function paintTop() {
     kinds.map((k) => h("button", { type: "button", class: "chip", "data-kind": k, "aria-pressed": String(B.kind === k), onclick: () => setKind(k) }, kindDot({ kind: k }), KIND_NAME[k]))) : null;
   const sel = B.view === "board" && (cls() === "medium" || (cls() === "wide" && !B.roomy)) ? h("button", { type: "button", class: "kinds", "data-kind": B.kind, "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": t("all_kinds") + (B.kind ? ": " + KIND_NAME[B.kind] : ""), onclick: (e) => kindMenu(kinds, e.currentTarget) },
     B.kind ? kindDot({ kind: B.kind }) : null, h("span", { class: "el", text: B.kind ? KIND_NAME[B.kind] : t("all_kinds") }), icon("down", 14)) : null;
-  const markSel = B.view === "board" ? h("button", { type: "button", class: "markf", "data-mark": B.mark, "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": t("mark_filter") + ": " + t(MARK_FILTER.find(([m]) => m === B.mark)[1]), onclick: (e) => markMenu(e.currentTarget) },
-    B.mark ? markGlyph(B.mark) : null, h("span", { class: "el", text: markWord(B.mark) }), icon("down", 14)) : null;
+  const markSel = B.view === "board" ? h("div", { class: "markf", role: "group", "aria-label": t("mark_filter") }, markSeats()) : null;
   const whoChip = B.who && B.view === "board" ? h("button", { type: "button", class: "chip on", title: t("clear_who"), onclick: () => { B.who = ""; noteView(true); paint(); } }, "@" + B.who, icon("close", 14)) : null;
   const add = typeof B.ctx.add === "function" && mine() ? h("button", { type: "button", class: "btn primary p99-board-new", onclick: (e) => addCard(e.currentTarget) }, icon("plus", 18), h("span", { text: t("new_card") })) : null;
   put(B.top,
@@ -1332,7 +1333,7 @@ function paintNtitle() {
     h("button", { type: "button", class: "pick", "aria-haspopup": "listbox", "aria-expanded": "false", onclick: (e) => projects(e.currentTarget) },
       h("span", { class: "grow" }, h("span", { class: "small faint el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "t" }, p ? h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }) : null, h("span", { class: "el", text: title }), icon("down", 16)))),
     B.liveBox,
-    h("button", { type: "button", class: "btn ghost icon round markf-n" + (B.mark ? " on" : ""), "data-mark": B.mark, "aria-haspopup": "dialog", "aria-label": t("mark_filter") + ": " + t(MARK_FILTER.find(([m]) => m === B.mark)[1]), onclick: () => markMenu(null) }, B.mark ? markGlyph(B.mark) : icon("tick", 18)),
+    h("button", { type: "button", class: "btn ghost icon round markf-n" + (B.mark ? " on" : ""), "data-mark": B.mark, "aria-haspopup": "dialog", "aria-label": t("mark_filter") + (B.mark ? ": " + t(MARK_FILTER.find(([m]) => m === B.mark)[1]) : ""), onclick: () => markMenu() }, B.mark ? markGlyph(B.mark) : icon("tick", 18)),
     h("button", { type: "button", class: "btn ghost icon round", "aria-label": t("me"), onclick: () => go("me") }, disc(me, 32)));
 }
 
@@ -2984,7 +2985,7 @@ function hotkeys(e) {
   }
 }
 
-export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".spans input", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".top .kinds", ".top .markf", ".p99-dd-btn", ".ntitle .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
+export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".spans input", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".top .kinds", ".top .markf", ".top .mseat", ".p99-dd-btn", ".ntitle .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
 export const TALL = [".btn.primary", ".field", ".search", "input"];
 export const ROWS = [".rrow", ".space", ".me-row", ".prow", ".ntitle .pick"];
 export const PICTURES = [".av", ".sbadge", ".spot .pi"];
@@ -3154,9 +3155,12 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .top .title .t{font-size:20px;font-weight:600}
 .top .searchwrap{flex:0 1 300px;min-width:160px}
 .top .chips{display:flex;gap:4px;min-width:0;overflow:hidden}
-.top select,.top .kinds,.top .markf{--sh:var(--ctl);height:var(--ctl);font-size:13px;border-radius:9999px;border:1px solid var(--d-hair);background-color:var(--d-raised);padding:0 10px;font-weight:600}
-.top .kinds,.top .markf{flex:none;display:inline-flex;align-items:center;gap:8px;max-width:200px;min-width:0;color:var(--d-ink);padding:0 10px 0 14px}
-.top .markf .mark{margin-left:-5px}
+.top select,.top .kinds{--sh:var(--ctl);height:var(--ctl);font-size:13px;border-radius:9999px;border:1px solid var(--d-hair);background-color:var(--d-raised);padding:0 10px;font-weight:600}
+.top .kinds{flex:none;display:inline-flex;align-items:center;gap:8px;max-width:200px;min-width:0;color:var(--d-ink);padding:0 10px 0 14px}
+.top .markf{flex:none;display:inline-flex;align-items:center;gap:4px;height:var(--ctl);padding:0 3px;border:1px solid var(--d-hair);border-radius:9999px;background:var(--d-raised)}
+.top .mseat{display:grid;place-items:center;width:calc(var(--ctl) - 8px);height:calc(var(--ctl) - 8px);min-height:0;padding:0;border:0;border-radius:9999px;background:transparent;transition:background-color .14s cubic-bezier(.33,1,.68,1),box-shadow .14s cubic-bezier(.33,1,.68,1)}
+.top .mseat:hover{background:var(--d-panel)}
+.top .mseat[aria-pressed=true]{background:color-mix(in srgb,var(--d-accent) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--d-accent) 50%,transparent)}
 .ntitle{flex:none;display:none;align-items:center;gap:4px;min-height:calc(56px);padding:0 12px 0 6px;background:var(--d-panel)}
 .ntitle.ruled{border-bottom:1px solid var(--d-hair);padding-left:16px}
 .ntitle h1{font-size:20px;margin:0}
@@ -3322,8 +3326,8 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .rrow.add-project{color:var(--d-accent);margin-top:2px}
 .spot.add-project{color:var(--d-accent)}
 .why .said{margin:0;color:var(--d-bad)}
-.top :is(.kinds,.markf) .i{flex:none;color:var(--d-faint);transition:transform .14s cubic-bezier(.33,1,.68,1)}
-.top :is(.kinds,.markf)[aria-expanded=true] .i{transform:rotate(180deg)}
+.top .kinds .i{flex:none;color:var(--d-faint);transition:transform .14s cubic-bezier(.33,1,.68,1)}
+.top .kinds[aria-expanded=true] .i{transform:rotate(180deg)}
 @keyframes fade{from{opacity:0}}
 .dialog{width:min(440px,100%);max-height:76vh;display:flex;flex-direction:column;background:var(--d-panel);border:1px solid var(--d-hair);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.3);outline:none;overflow:hidden}
 .dh{flex:none;display:flex;align-items:center;gap:8px;min-height:52px;padding:0 6px 0 16px;border-bottom:1px solid var(--d-hair)}
