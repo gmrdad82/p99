@@ -5,6 +5,7 @@ bin/no-old-words
 bin/notices --check
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
+(cd ui/bridge && cargo fmt --check && timeout 600 cargo check --all-targets --locked)
 timeout 600 cargo nextest run --workspace --locked
 (cd worker && { { [ -x node_modules/.bin/wrangler ] && [ -f node_modules/playwright/package.json ]; } || npm ci --no-fund --no-audit; } && timeout 300 npm test)
 echo "gate: green"

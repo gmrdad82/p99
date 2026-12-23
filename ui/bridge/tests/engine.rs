@@ -471,7 +471,11 @@ fn a_push_challenge_reaches_the_core_and_a_malformed_one_is_refused() {
     let proved = engine
         .call("pushProof", json!({ "challenge": "c".repeat(43) }))
         .unwrap();
-    assert_eq!(proved, json!(false), "no token is held, so nothing is proved");
+    assert_eq!(
+        proved,
+        json!(false),
+        "no token is held, so nothing is proved"
+    );
     let refused = engine
         .call("pushProof", json!({ "challenge": "short" }))
         .unwrap_err();
