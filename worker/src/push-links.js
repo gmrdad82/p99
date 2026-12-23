@@ -4,6 +4,8 @@ import { waitReasonStatement, waitingCountStatement } from "./cards-read.js";
 import { memberClause } from "./people.js";
 import { TRANSPORTS } from "./devices.js";
 import { AVATAR_TYPES } from "./avatars.js";
+import { CAPS } from "./caps.js";
+import { LINK_PUSH, linkOn, linkPost } from "./link.js";
 
 export const LINK_S = 24 * 60 * 60;
 export const FACE_PREFIX = "/_p99/push/face/";
@@ -14,6 +16,26 @@ const READ_TOKEN = /^(\d{1,15})\.(\d{1,12})\.([A-Za-z0-9_-]{43})$/;
 const MAX_READ_BYTES = 8 * 1024;
 const MAX_DEVICE_TOKEN = 4096;
 const COLLAPSE_BYTES = 64;
+const RELAY_ROOM = 64;
+const RELAY_MS = 8000;
+const RELAY_STOPS = [401, 404, 429, 503];
+const DEVICE_CAP = "device_cap";
+export const RELAY_OFF_MS = 60 * 60 * 1000;
+
+let relayOffUntil = -Infinity;
+
+export function forgetRelay() {
+  relayOffUntil = -Infinity;
+}
+
+export function relayOn(env, nowMs = Date.now()) {
+  return linkOn(env) && Boolean(boardHandle(env)) && nowMs >= relayOffUntil;
+}
+
+export function reaches(env, platform, nowMs = Date.now()) {
+  const transport = TRANSPORTS.get(platform);
+  return Boolean(transport) && (transport.ready(env) || relayOn(env, nowMs));
+}
 const NOT_YOURS = "this action is not for this person or this card";
 const EXPIRED = "this action has expired; open the card in P99";
 
@@ -22,10 +44,77 @@ export function collapseOf(handle, key) {
   return encoder.encode(id).length <= COLLAPSE_BYTES ? id : key;
 }
 
+function relayed(m) {
+  const { id, token } = m.device;
+  if (m.quiet) return { id, token, kind: m.kind, key: m.key, badge: m.badge };
+  return { id, token, kind: m.kind, key: m.key, title: m.title, subtitle: m.subtitle, body: m.body, who: m.who, initials: m.initials, face: m.face, person: m.person, picture: m.picture, read: m.read, read_url: m.readUrl, badge: m.badge };
+}
+
+function chunksOf(banners) {
+  const chunks = [];
+  let chunk = [];
+  let bytes = 0;
+  for (const banner of banners) {
+    const size = encoder.encode(JSON.stringify(banner)).length + 1;
+    if (chunk.length === CAPS.bannersPerCall || (chunk.length > 0 && bytes + size > CAPS.bannerBytes - RELAY_ROOM)) {
+      chunks.push(chunk);
+      chunk = [];
+      bytes = 0;
+    }
+    chunk.push(banner);
+    bytes += size;
+  }
+  if (chunk.length > 0) chunks.push(chunk);
+  return chunks;
+}
+
+async function relay(env, messages, nowMs) {
+  const outcomes = [];
+  const left = (chunk, status) => outcomes.push(...chunk.map((b) => ({ id: b.id, gone: false, status })));
+  let open = relayOn(env, nowMs);
+  for (const chunk of chunksOf(messages.map(relayed))) {
+    if (!open) {
+      left(chunk, "off");
+      continue;
+    }
+    let response;
+    try {
+      response = await linkPost(env, LINK_PUSH, { messages: chunk }, RELAY_MS);
+    } catch (error) {
+      console.error(`relay: the shared sign-in did not take ${chunk.length} banners: ${error && error.name === "TimeoutError" ? "timeout" : "error"}`);
+      open = false;
+      left(chunk, "error");
+      continue;
+    }
+    const answer = (await response.json().catch(() => null)) ?? {};
+    const told = Array.isArray(answer.results) ? answer.results : null;
+    if (RELAY_STOPS.includes(response.status) && !(response.status === 429 && told && answer.code === DEVICE_CAP)) {
+      relayOffUntil = nowMs + RELAY_OFF_MS;
+      open = false;
+      console.warn(`relay: the shared sign-in answered ${response.status}; no banner goes through it for an hour`);
+      left(chunk, String(response.status));
+      continue;
+    }
+    if (!told || (response.status !== 200 && response.status !== 429)) {
+      console.error(`relay: the shared sign-in answered ${response.status} for ${chunk.length} banners`);
+      left(chunk, String(response.status));
+      continue;
+    }
+    const dead = new Set(told.filter((r) => r && r.gone === true).map((r) => r.id));
+    const sent = new Set(told.filter((r) => r && r.gone === false).map((r) => r.id));
+    for (const b of chunk) outcomes.push({ id: b.id, gone: dead.has(b.id), status: dead.has(b.id) || sent.has(b.id) ? "relayed" : "refused" });
+  }
+  return outcomes;
+}
+
 export async function sendAll(env, messages, nowMs) {
   const byPlatform = new Map();
-  for (const m of messages) byPlatform.set(m.device.platform, [...(byPlatform.get(m.device.platform) ?? []), m]);
-  const outcomes = (await Promise.all([...byPlatform].map(([platform, list]) => TRANSPORTS.get(platform).send(env, list, nowMs)))).flat();
+  const keyless = [];
+  for (const m of messages) {
+    if (TRANSPORTS.get(m.device.platform).ready(env)) byPlatform.set(m.device.platform, [...(byPlatform.get(m.device.platform) ?? []), m]);
+    else keyless.push(m);
+  }
+  const outcomes = (await Promise.all([...[...byPlatform].map(([platform, list]) => TRANSPORTS.get(platform).send(env, list, nowMs)), keyless.length > 0 ? relay(env, keyless, nowMs) : []])).flat();
   const gone = outcomes.filter((o) => o.gone).map((o) => o.id);
   if (gone.length > 0) await env.DB.prepare("DELETE FROM devices WHERE id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(gone)).run();
   return outcomes;
@@ -129,7 +218,7 @@ export async function markRead(request, env, ctx, nowMs = Date.now()) {
   const key = K.keyOf(card.kind, asked.item);
   const handle = boardHandle(env);
   const quiet = others.results
-    .filter((d) => TRANSPORTS.get(d.platform)?.ready(env))
+    .filter((d) => reaches(env, d.platform, nowMs))
     .map((device) => ({ device, quiet: true, kind: "read", key, space: handle, collapse: handle ? collapseOf(handle, key) : key, badge }));
   if (quiet.length > 0 && ctx) ctx.waitUntil(sendAll(env, quiet, nowMs).catch(() => {}));
   return K.json(200, { key, read: marking, badge, cleared: quiet.length });

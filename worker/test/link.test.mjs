@@ -404,7 +404,7 @@ test("a self-linked space calls no /id/store route: no profile pull, claim, set,
   for (const call of w.calls) assert.equal(call.path, `${LINK_PATH}/seats`);
   const text = source("src/link.js");
   assert.equal(text.includes(STORE_PATH) || text.includes("PROFILES_URL") || text.includes("env.PROFILES."), false);
-  assert.deepEqual([...text.matchAll(/\/id\/[a-z/]+/g)].map((m) => m[0]), ["/id/link/seats"]);
+  assert.deepEqual([...text.matchAll(/\/id\/[a-z/]+/g)].map((m) => m[0]), ["/id/link/seats", "/id/link/push"]);
 });
 
 test("the space answers nothing about a person to the shared sign-in: the list it sends holds e-mails, its name and its version only", async () => {

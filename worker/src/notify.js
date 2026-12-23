@@ -6,7 +6,7 @@ import { actorName } from "./hooks.js";
 import { spaceNamed } from "./text.js";
 import { dayIn, zoneOf } from "./due.js";
 import { waitingCountStatement } from "./cards-read.js";
-import { collapseOf, faceLink, faceVersion, readLink, readToken, sendAll } from "./push-links.js";
+import { collapseOf, faceLink, faceVersion, reaches, readLink, readToken, relayOn, sendAll } from "./push-links.js";
 
 const RANK = ["mention", "reply", "assigned", "reaction", "card"];
 const CARD_ORDER = ["mark", "move", "reassigned", "due", "comment", "edit", "attach"];
@@ -30,9 +30,9 @@ export const CHANNELS = { mentions: "Mentions and replies", assigned: "Assigned 
 export const CHANNEL_OF = { mention: "mentions", reply: "mentions", assigned: "assigned", reaction: "cards", update: "cards", due: "due" };
 export const URGENT = new Set(["mention", "reply", "assigned"]);
 
-export function pushReady(env) {
+export function pushReady(env, nowMs = Date.now()) {
   for (const transport of TRANSPORTS.values()) if (transport.ready(env)) return true;
-  return false;
+  return relayOn(env, nowMs);
 }
 
 function oneLine(text) {
@@ -312,7 +312,8 @@ function gistFor(ev, row, notes, texts) {
 }
 
 export async function planPushes(c, events) {
-  if (!c.actor || !pushReady(c.env)) return [];
+  const nowMs = Number.isFinite(Date.parse(c.now)) ? Date.parse(c.now) : Date.now();
+  if (!c.actor || !pushReady(c.env, nowMs)) return [];
   const noted = wants(events);
   const handle = boardHandle(c.env);
   if (noted.length === 0 || !handle) return [];
@@ -361,11 +362,10 @@ export async function planPushes(c, events) {
   const face = faceOf({ username: actor?.username ?? null, name: (actor?.name || c.actor.name || "").replace(/@.*$/, "") });
   const space = spaceNamed(c.env.SPACE_NAME) || handle;
   const today = dayIn(zoneOf(c.env), c.now ?? Date.now());
-  const nowMs = Number.isFinite(Date.parse(c.now)) ? Date.parse(c.now) : Date.now();
   const origin = c.url?.origin ?? null;
   const picture = await faceLink(c.env, origin, actor?.avatar, nowMs);
   const readUrl = readLink(origin);
-  const listening = [...new Set(results.filter((d) => TRANSPORTS.get(d.platform)?.ready(c.env)).map((d) => d.email))];
+  const listening = [...new Set(results.filter((d) => reaches(c.env, d.platform, nowMs)).map((d) => d.email))];
   const badges = new Map();
   if (listening.length > 0) {
     const counted = await DB.batch(listening.map((email) => waitingCountStatement({ env: c.env, actor: { email }, browser: false, now: c.now, today })));
@@ -374,10 +374,9 @@ export async function planPushes(c, events) {
   const tokens = new Map();
   const messages = [];
   for (const device of results) {
-    const transport = TRANSPORTS.get(device.platform);
     const t = told.find((x) => x.email === device.email && x.id === device.item);
     const row = items.get(device.item);
-    if (!transport || !transport.ready(c.env) || !t || !row) continue;
+    if (!reaches(c.env, device.platform, nowMs) || !t || !row) continue;
     const key = K.keyOf(row.kind, row.id);
     const ev = { ...t.ev, mark: row.mark ?? null, kind: row.kind, assignee: t.ev.what === "reassigned" ? nameOfPerson({ name: row.assignee_name, username: row.assignee_username }) || (row.assignee ? row.assignee.split("@")[0] : null) : undefined };
     const content = pushContent({ ...ev, who: first, key, title: row.title, space, project: row.project ?? null, gist: gistFor(t.ev, row, notes, texts), today });

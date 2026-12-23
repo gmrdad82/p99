@@ -10,9 +10,11 @@ import { counted } from "../src/door-id.js";
 import { CAPS } from "../src/caps.js";
 import { forgetProviderToken } from "../src/apns.js";
 import { forgetAccessToken } from "../src/fcm.js";
-import { CHANNEL_OF, PUSH_KINDS, PUSH_TEXT, URGENT, pushContent } from "../src/notify.js";
+import { CHANNEL_OF, PUSH_KINDS, PUSH_TEXT, URGENT, deliver, planPushes, pushContent } from "../src/notify.js";
+import { forgetRelay } from "../src/push-links.js";
+import { useKit } from "../src/kit.js";
 import { DEVICE_CAP, NO_KEYS, PUSH_PATH, RELAY_BUNDLE, RELAY_KINDS, RELAY_QUIET, RELAY_TEXT, RELAY_URGENT, SPACE_CAP } from "../src/link-push.js";
-import { d1, r2 } from "./backup-kit.mjs";
+import { d1, migrated, r2 } from "./backup-kit.mjs";
 import { STORE_PEPPER, signKeys } from "./store-keys.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -205,6 +207,69 @@ test("a registered phone of an accepted member gets the banner, signed with the 
   );
   assert.equal(sent.length, 3);
   assert.deepEqual(logs, ["relay: 2 asked, 2 sent, 0 gone, 0 refused"]);
+});
+
+test("a space with no push key plans a banner, the shared sign-in sends it with its own keys, and the space drops only the phone Apple says is gone", async () => {
+  useKit({ push: () => {} });
+  forgetRelay();
+  const w = world();
+  await w.sync("globex", [ADA, GRACE]);
+  const ada = await w.member(ADA);
+  await w.register(ada, phone(1));
+  await w.register(ada, phone(5));
+  const db = migrated(root);
+  const at = new Date(w.at()).toISOString();
+  const seat = (email, username, name) => {
+    db.prepare("INSERT INTO people (email, username, created_at, name) VALUES (?, ?, ?, ?)").run(email, username, at, name);
+    db.prepare("INSERT INTO codes (hash, hint, name, email, created_at, created_by, grant_json, role) VALUES (?, 'h', ?, ?, ?, 'test', '{\"space\":true}', 'editor')").run(`hash-${username}`, name, email, at);
+  };
+  seat(ADA, "ada", "Ada Lovelace");
+  seat(GRACE, "grace", "Grace Hopper");
+  seat("alan@example.com", "alan", "Alan Turing");
+  db.prepare("INSERT INTO projects (id, name, created_at) VALUES (1, 'Checkout', ?)").run(at);
+  db.prepare(`INSERT INTO items (id, client_uid, kind, label_id, open, title, body, page_url, page_path, page_title, reporter_email, reporter_name,
+    reporter_json, context_json, marks_json, search_text, activity_at, public_activity_at, created_at, updated_at, project_id)
+    VALUES (12, 'u12', 'bug', (SELECT min(id) FROM labels), 1, 'Checkout button does nothing', '', '', '', '', ?, '', '{}', '{}', '[]', '', ?, ?, ?, ?, 1)`).run(ADA, at, at, at, at);
+  db.prepare("INSERT INTO comments (id, item_id, client_uid, author_email, author_name, author_manager, body, internal, created_at) VALUES (30, 12, 'c30', ?, '', 0, 'can **you** look, @alan?', 0, ?)").run(GRACE, at);
+  const hold = (email, token) => db.prepare("INSERT INTO devices (email, platform, token, environment, bundle, name, created_at, last_seen) VALUES (?, 'ios', ?, 'production', 'com.pitomd.p99', 'Phone', ?, ?)").run(email, token, at, at);
+  hold(ADA, phone(1));
+  hold(ADA, phone(5));
+  hold("alan@example.com", phone(3));
+  const posted = [];
+  const env = {
+    DB: d1(db),
+    HANDLE: "globex",
+    SPACE_NAME: "A name the shared sign-in does not use",
+    CODE_PEPPER: "a-test-pepper-that-is-long-enough-0123456789",
+    DOOR: "https://p99.example.com",
+    PROFILES_LINK: "self",
+    LINK_KEY: KEY,
+    LINK: {
+      fetch: async (request) => {
+        posted.push(new URL(request.url).pathname);
+        return handle(request, w.env, new Date(w.at()).toISOString());
+      },
+    },
+  };
+  const c = { env, actor: { email: GRACE, name: "Grace Hopper", agent: false }, now: at, browser: false, url: new URL(`https://${HOST}/_p99/cards/BUG-12/comments`) };
+  const told = await planPushes(c, [{ type: "comment", key: "BUG-12", internal: false, comment: 30, mentions: ["alan"], reply_to: null }]);
+  assert.equal(told.length, 3);
+  const { answer, sent, logs } = await outside(
+    () => deliver(env, told, w.at()),
+    (url) => (url.endsWith(phone(5)) ? new Response(JSON.stringify({ reason: "Unregistered" }), { status: 410 }) : new Response("", { status: 200 })),
+  );
+  assert.deepEqual(posted, [PUSH_PATH]);
+  assert.deepEqual(sent.map((s) => s.url).sort(), [`https://api.sandbox.push.apple.com/3/device/${phone(1)}`, `https://api.sandbox.push.apple.com/3/device/${phone(5)}`].sort());
+  const apple = sent.find((s) => s.url.endsWith(phone(1)));
+  const body = JSON.parse(apple.init.body);
+  assert.deepEqual(body.aps.alert, { title: "BUG-12 · Checkout button does nothing", subtitle: "A name the shared sign-in does not use · Checkout", body: "Grace commented: can you look, @alan?" });
+  assert.deepEqual([body.link, body.space, body.key, body.kind, body.who, body.initials, body.person, body.read_url], ["p99://card/globex/BUG-12", "globex", "BUG-12", "update", "Grace", "GH", "grace", `https://${HOST}/_p99/push/read`]);
+  assert.match(body.read, /^12\.\d{1,12}\.[A-Za-z0-9_-]{43}$/);
+  assert.equal(JSON.parse(Buffer.from(apple.init.headers.authorization.replace(/^bearer /, "").split(".")[0], "base64url")).kid, "STOREKEY01");
+  assert.deepEqual(answer.map((o) => [o.gone, o.status]).sort(), [[false, "refused"], [false, "relayed"], [true, "relayed"]]);
+  assert.deepEqual(db.prepare("SELECT token FROM devices ORDER BY id").all().map((r) => r.token), [phone(1), phone(3)]);
+  assert.deepEqual(w.devices().map((d) => d.token_hash), [sha(`door-device:${phone(1)}`)]);
+  assert.equal(logs.includes("relay: 3 asked, 2 sent, 1 gone, 1 refused"), true, logs.join("\n"));
 });
 
 test("a banner is refused, with no outside fetch, for a phone that is not registered or whose owner has not accepted the space", async () => {

@@ -4,6 +4,8 @@ import { CAPS } from "./caps.js";
 import { spaceNamed } from "./text.js";
 
 export const LINK_WIRE = 1;
+export const LINK_SEATS = "/id/link/seats";
+export const LINK_PUSH = "/id/link/push";
 export const LINK_FRESH_MS = 60 * 1000;
 export const LINK_RETRY_MS = 15 * 60 * 1000;
 export const NOT_LINKED = "this space is not on the shared sign-in; run p99 spaces link";
@@ -76,12 +78,12 @@ function named(env) {
   return /[\p{L}\p{N}]/u.test(name) ? name : undefined;
 }
 
-async function post(env, handle, emails, timeout) {
-  const request = new Request(`${linkDoor(env)}/id/link/seats`, {
+export function linkPost(env, path, body, timeout) {
+  const request = new Request(`${linkDoor(env)}${path}`, {
     method: "POST",
     redirect: "manual",
-    headers: { authorization: `Bearer ${env.LINK_KEY}`, "x-p99-link": handle, "content-type": "application/json" },
-    body: JSON.stringify({ emails, name: named(env), version: versionOf(env), v: LINK_WIRE }),
+    headers: { authorization: `Bearer ${env.LINK_KEY}`, "x-p99-link": boardHandle(env), "content-type": "application/json" },
+    body: JSON.stringify({ ...body, v: LINK_WIRE }),
     signal: AbortSignal.timeout(timeout),
   });
   return env.LINK ? env.LINK.fetch(request) : fetch(request);
@@ -93,7 +95,7 @@ export async function syncSeats(env, { emails = null, timeout = TIMEOUT_MS } = {
   const list = emails ?? (await seatList(env));
   let response;
   try {
-    response = await post(env, handle, list, timeout);
+    response = await linkPost(env, LINK_SEATS, { emails: list, name: named(env), version: versionOf(env) }, timeout);
   } catch {
     K.fail(503, DOWN);
   }

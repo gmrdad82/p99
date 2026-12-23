@@ -76,6 +76,8 @@ The app and `p99` also know a shared sign-in, by default `https://p99.pitomd.com
 
 A person finds the space in their list there only after they accept it once, signed in with their own e-mail; until then it is an invitation shown apart, with the space's address. Everyone still joins the space once on each device with the code the space gave them, and its invites and links stay on its own address.
 
+A linked space also needs no Apple or Firebase key for phone banners: the P99 app on a member's iPhone, iPad or Android phone shows them once that member accepted the space, and they pass through the shared sign-in, which keeps none of them ([push.md](../push.md#a-space-with-no-keys)).
+
 That goes for you, the owner, too, so setup ends with your own list:
 
 - Signed in at the shared sign-in already (`p99 signin`, or the app), setup accepts the new space for you at once.

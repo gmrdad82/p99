@@ -76,5 +76,6 @@ The P99 app on iPhone, iPad and Android shows a silent banner when someone menti
 
 - `p99 devices --json` lists the person's devices on a space: `{"space","devices":[{"id","platform","environment","bundle","name","token_end","created_at","last_seen"}]}`. Run it freely to answer "will my phone get it?".
 - `p99 devices remove <id>` stops push to one device (`--json`: `{"space","id","removed"}`), only when the person asks.
-- Push needs the space's keys in the config and a `p99 deploy`: Apple's push key (`apns_key`, `apns_kid`, `apns_team`) for iPhone and iPad, a Firebase service account's key (`fcm_key`) for Android, which also needs an app built with that project's `google-services.json`. That is the owner's to set up (`docs/push.md`). Never read `apns_key` or `fcm_key`.
+- A space set up with `p99 setup` and linked to the shared sign-in by itself needs no key: its banners go through the shared sign-in to people who signed in there on their phone and accepted the space (`docs/push.md`). Nothing is to be set up, and no command turns it on or off.
+- Sending them itself needs the space's keys in the config and a `p99 deploy`: Apple's push key (`apns_key`, `apns_kid`, `apns_team`) for iPhone and iPad, a Firebase service account's key (`fcm_key`) for Android, which also needs an app built with that project's `google-services.json`. That is the owner's to set up (`docs/push.md`). Never read `apns_key` or `fcm_key`.
 

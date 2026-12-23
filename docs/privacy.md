@@ -10,7 +10,7 @@ A space is a Worker, a D1 database and an R2 bucket that `p99 setup` puts on the
 - **D1** holds the cards, comments, reactions, labels, events (who did what, when), projects and the people in the space: each person's name, e-mail, role and personal codes. Codes, session tokens and authenticator tries are stored only as keyed hashes. To slow down guessing, failed sign-ins are counted per e-mail and per client IP address (an IPv6 address by its /64) for 15 minutes.
 - **R2** holds the files attached to cards and the space's backups.
 - **Mail** is off until the owner runs `p99 email set` with a Resend key: then invites, sign-in notices and replies are sent through Resend to the people they are for.
-- **Push** to the iPhone and iPad app is off until the owner adds an Apple push key ([push.md](push.md)). Then the space keeps, per device, its push token, platform, app id, device name and when it was last seen, and sends banners straight to Apple's push service.
+- **Push** to the phone apps: the space keeps, per device that signed in to it, its push token, platform, app id, device name and when it was last seen. With an Apple or Firebase key of its own ([push.md](push.md)) it sends banners straight to Apple's or Google's push service. With none, a space linked to the shared sign-in by itself sends them through it ([below](#the-shared-sign-in)), and any other space sends none.
 - **GitHub**: when the owner links a project to a repository ([guides/github.md](guides/github.md)), `p99 github` copies a card's title and text into an issue there. The e-mail of the person who filed it, the details and internal notes stay in P99.
 
 The owner can export a space with its backups, delete any card with its files (`p99 delete`), and remove the whole space from the Cloudflare account.
@@ -49,7 +49,7 @@ The shared sign-in also forwards phone banners for a self-linked space that hold
 - nothing of a banner is stored. The card title and the first lines of a comment pass through the shared sign-in's Worker in memory on their way to Apple or Google; no token and no text is written to its database or its log, which gets one line of counts (asked, sent, gone, refused) and, for a banner Apple or Google refused, its place in the call with their status and reason. A space is told only which tokens are gone, never Apple's or Google's answer;
 - at most 25 banners a call, 2,000 a day for a space, 20,000 a day overall and 60 an hour for one phone. A space that is over its day takes nothing from a phone's hour.
 
-A space linked with `P99_PROFILES`, and any space with push keys of its own, never sends a banner this way.
+What such a space sends for a banner is the phone's push token, the card's key, the banner's words, the first name, initials, colour and username of the person who did it, the link to their picture, the Mark as read token and the badge number; for every phone signed in to it, whether or not its person accepted the space, since it is not told who did. A space linked with `P99_PROFILES` never sends a banner this way, and nor does a space for a platform it holds a push key of its own for.
 
 It does not store cards, comments or files: those stay in each space. It runs without Workers Logs, mails its sign-in codes through Resend, and keeps a daily backup in its own R2.
 
