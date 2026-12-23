@@ -144,7 +144,6 @@ const WORDS = {
   comment_hint: "Write a comment",
   comment_files: "Files",
   comment_send: "Send reply",
-  discussion: "Discussion",
   newest: "Newest first",
   oldest: "Oldest first",
   order_label: "Order of the discussion",
@@ -1630,7 +1629,7 @@ function thread(t) {
     )) : null,
     loose.length ? fileList(loose) : null,
     edit ? attachBox(i) : null,
-    h("h3", { class: "p99-discussion" }, h("span", { text: o.fields ? o.fields.discussion : say("discussion") }), sheet ? h("small", { class: "p99-count", text: " · " + say("comments", { count: (t.comments || []).length }, (t.comments || []).length) }) : null, orderPick()),
+    h("h3", { class: "p99-discussion" }, h("span", { text: say("comments", { count: (t.comments || []).length }, (t.comments || []).length) }), orderPick()),
     h("ol", { class: "p99-thread" }, entries(t, byId, mine)),
     commentForm(i, can(i)));
   if (sheet) {

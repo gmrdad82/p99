@@ -135,6 +135,36 @@ fn the_ios_app_asks_for_badges_carries_the_entitlements_and_handles_mark_as_read
 }
 
 #[test]
+fn the_phone_and_tablet_apps_register_p99_links_and_the_shared_board_names_them() {
+    let manifest = read("ui/android/AndroidManifest.xml");
+    assert!(manifest.contains(r#"<data android:scheme="p99" />"#));
+    assert!(manifest.contains(r#"<intent-filter android:autoVerify="true">"#));
+    assert!(manifest.contains(
+        r#"<data android:scheme="https" android:host="p99.pitomd.com" android:pathPattern="/..*" />"#
+    ));
+    let cmake = read("ui/qml/P99/CMakeLists.txt");
+    assert!(cmake.contains("plutil -replace CFBundleURLTypes"));
+    for script in ["ui/package/ios/device", "ui/package/ios/store"] {
+        let text = read(script);
+        assert!(text.contains("?ASSOCIATED_DOMAINS"), "{script}");
+        assert!(text.contains("applinks:p99.pitomd.com"), "{script}");
+        assert!(
+            text.contains("links \"$entitlements\" \"$identifier\""),
+            "{script}"
+        );
+    }
+    let main = read("ui/app/main.cpp");
+    for scheme in ["p99", "https"] {
+        assert!(main.contains(&format!(
+            "QDesktopServices::setUrlHandler(QStringLiteral(\"{scheme}\"), &push, \"link\");"
+        )));
+    }
+    let door = read("worker/src/door.js");
+    assert!(door.contains("/.well-known/assetlinks.json"));
+    assert!(door.contains("/.well-known/apple-app-site-association"));
+}
+
+#[test]
 fn the_android_banner_reads_what_the_worker_sends_and_mark_as_read_is_declared() {
     let push = read("ui/android/src/com/pitomd/p99/P99Push.java");
     let receiver = read("ui/android/src/com/pitomd/p99/P99Read.java");

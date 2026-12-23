@@ -4,6 +4,7 @@
 #include <QtCore/QDir>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QString>
+#include <QtGui/QDesktopServices>
 #include <QtGui/QFileOpenEvent>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QIcon>
@@ -181,6 +182,8 @@ int main(int argc, char* argv[])
 #if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
     Push push;
     engine.rootContext()->setContextProperty(QStringLiteral("p99Push"), &push);
+    QDesktopServices::setUrlHandler(QStringLiteral("p99"), &push, "link");
+    QDesktopServices::setUrlHandler(QStringLiteral("https"), &push, "link");
 #endif
     Files files(QStandardPaths::writableLocation(QStandardPaths::CacheLocation));
     engine.rootContext()->setContextProperty(QStringLiteral("p99Files"), &files);
@@ -199,5 +202,12 @@ int main(int argc, char* argv[])
 #if defined(Q_OS_ANDROID)
     push.attach();
 #endif
+#if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
+    const int code = app.exec();
+    QDesktopServices::unsetUrlHandler(QStringLiteral("p99"));
+    QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+    return code;
+#else
     return app.exec();
+#endif
 }

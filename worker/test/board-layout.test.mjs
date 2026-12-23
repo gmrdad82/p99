@@ -75,6 +75,7 @@ async function open(width, height, phone = false, o = {}) {
     Element.prototype.attachShadow = function (init) { return s.call(this, { ...init, mode: "open" }); };
     localStorage.setItem("p99:door", JSON.stringify({ token: "door-token", email: "ada@example.com" }));
     localStorage.setItem("p99:door:northwind", "space-token-northwind");
+    localStorage.setItem("p99:ribbon", "off");
   });
   if (o.folds) await ctx.addInitScript(() => localStorage.setItem("p99:forgotten", "open"));
   const page = await ctx.newPage();

@@ -299,6 +299,26 @@ test("the sign-in boxes empty themselves on a back-forward restore", async () =>
   await t.ctx.close();
 });
 
+test("the app strip stays over the board and over an open card, and its link names what is shown", async () => {
+  for (const [width, height, phone] of [[393, 852, true], [1400, 900, false]]) {
+    const { ctx, page } = await openSpaces(browser, { width, height, phone, ribbon: true });
+    const strip = () => page.evaluate(() => { const r = document.querySelector(".front-ribbon"); return { shown: !!r && getComputedStyle(r).display !== "none", bottom: r ? r.getBoundingClientRect().bottom : 0, href: r ? r.querySelector(".front-ribbon-open").getAttribute("href") : "", page: document.documentElement.scrollHeight - innerHeight }; });
+    const board = await strip();
+    assert.equal(board.shown, true, `${width}: the strip shows over the board`);
+    assert.equal(board.href, "p99://board");
+    assert.equal(board.page, 0, `${width}: the board still fits the window`);
+    await page.evaluate(() => document.querySelector("p99-root.app-board").shadowRoot.querySelector(".p99-board.is-open .tile").click());
+    await page.waitForFunction(() => [...document.querySelectorAll("p99-root")].some((x) => x.shadowRoot && x.shadowRoot.querySelector(".p99-panel.is-open")));
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+    const card = await strip();
+    const top = await page.evaluate(() => [...document.querySelectorAll("p99-root")].map((x) => x.shadowRoot && x.shadowRoot.querySelector(".p99-panel.is-open")).find(Boolean).getBoundingClientRect());
+    assert.match(card.href, /^p99:\/\/card\/[a-z]+\/[A-Z]+-\d+$/);
+    assert.equal(Math.round(top.top), Math.round(card.bottom), `${width}: the card starts under the strip`);
+    assert.equal(Math.round(top.bottom), height, `${width}: the card ends at the window's end`);
+    await ctx.close();
+  }
+});
+
 test("the app strip offers Open in the app and no download until a public one exists, set in one place", async () => {
   const t = await open();
   await t.page.locator(".front-ribbon").waitFor();

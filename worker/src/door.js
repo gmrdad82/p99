@@ -90,6 +90,21 @@ function page(env, method) {
   return new Response(method === "HEAD" ? null : html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
+const APP_ID = "com.pitomd.p99";
+const APPLE_TEAM = "6PQBW8S2TW";
+const ANDROID_CERTS = [
+  "D3:93:B0:89:B4:F7:05:61:50:55:90:6D:C2:72:6C:6A:91:EC:C2:2B:A9:65:E6:06:44:86:67:82:16:37:B7:86",
+  "AA:FD:F3:5D:BC:95:FB:CF:85:37:F2:9E:8E:74:71:73:26:40:1F:69:7E:BE:D8:33:27:70:0E:8B:4E:30:36:43",
+];
+
+function appLinks(path) {
+  if (path === "/.well-known/assetlinks.json") {
+    return json(200, [{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: APP_ID, sha256_cert_fingerprints: ANDROID_CERTS } }]);
+  }
+  if (path !== "/.well-known/apple-app-site-association") return said(404, "no such page");
+  return json(200, { applinks: { details: [{ appIDs: [`${APPLE_TEAM}.${APP_ID}`], components: [{ "/": "/id/*", exclude: true }, { "/": "/_p99/*", exclude: true }, { "/": "/.well-known/*", exclude: true }, { "/": "/?*" }] }] } });
+}
+
 function file(env, name, method, url) {
   const known = FILES[name];
   return known ? fileResponse(known, env, method, url) : said(404, "no such file");
@@ -105,6 +120,7 @@ export async function door(request, env, ctx, now) {
   if (method !== "GET" && method !== "HEAD") return sealed(said(404, "no such route"), url);
   if (path.startsWith("/id/web/")) return sealed(file(env, path.slice("/id/web/".length), method, url), url);
   if (path.startsWith("/_p99/")) return sealed(file(env, path.slice("/_p99/".length), method, url), url);
+  if (path.startsWith("/.well-known/")) return sealed(appLinks(path), url);
   if (CARD_PATH.test(path)) {
     return sealed(new Response(null, { status: 301, headers: { location: `/acme/${path.slice(1).toUpperCase()}`, "cache-control": "no-store" } }), url);
   }

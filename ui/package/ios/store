@@ -7,6 +7,14 @@ repo="$(cd "$ui/.." && pwd)"
 
 fail() { printf 'package ios store: %s\n' "$1" >&2; exit 1; }
 say() { printf 'package ios store: %s\n' "$1"; }
+links() {
+  if /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.associated-domains' "$1" >/dev/null 2>&1; then
+    /usr/libexec/PlistBuddy -c 'Delete :com.apple.developer.associated-domains' -c 'Add :com.apple.developer.associated-domains array' -c 'Add :com.apple.developer.associated-domains:0 string applinks:p99.pitomd.com' "$1"
+  else
+    say "Associated Domains is off for $2, so this build goes without it (a p99.pitomd.com link opens the browser, and Open in the app still opens the app): in the Apple developer portal, Certificates, Identifiers & Profiles > Identifiers > $2 > Capabilities, tick Associated Domains, save, then build again"
+  fi
+}
+
 optional() {
   [ "$(/usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null)" = true ] && return 0
   say "$3 is off for $4, so this build goes without it ($5): in the Apple developer portal, Certificates, Identifiers & Profiles > Identifiers > $4 > Capabilities, tick $3, save, then build again"
@@ -69,8 +77,8 @@ security find-certificate -a -c "Apple Distribution:" -Z -p "$keychain" |
 [ -s "$cert" ] || fail "no certificate for $hash"
 
 provision="$out/store.mobileprovision"
-asc bundle "$identifier" P99 PUSH_NOTIFICATIONS ?USERNOTIFICATIONS_TIMESENSITIVE ?USERNOTIFICATIONS_COMMUNICATION
-asc store-profile "$identifier" "$cert" "$profile_name" "$provision" "$time_sensitive" "$communication"
+asc bundle "$identifier" P99 PUSH_NOTIFICATIONS ?USERNOTIFICATIONS_TIMESENSITIVE ?USERNOTIFICATIONS_COMMUNICATION ?ASSOCIATED_DOMAINS
+asc store-profile "$identifier" "$cert" "$profile_name" "$provision" "$time_sensitive" "$communication" com.apple.developer.associated-domains
 notice_provision="$out/notifications-store.mobileprovision"
 asc bundle "$notice_id" "P99 Notifications" ?USERNOTIFICATIONS_COMMUNICATION
 asc store-profile "$notice_id" "$cert" "$notice_profile_name" "$notice_provision" "$communication"
@@ -132,6 +140,7 @@ team=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$plist")
 /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$plist" >"$entitlements"
 /usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$entitlements" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c 'Add :keychain-access-groups array' -c "Add :keychain-access-groups:0 string $team.$identifier" "$entitlements"
+links "$entitlements" "$identifier"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$entitlements")" = production ] || fail 'the App Store profile carries no production aps-environment'
 optional "$entitlements" com.apple.developer.usernotifications.time-sensitive "Time Sensitive Notifications" "$identifier" "mentions, replies and assignments arrive as active"
 optional "$entitlements" com.apple.developer.usernotifications.communication "Communication Notifications" "$identifier" "a picture shows as the banner's thumbnail, not in place of the app icon"

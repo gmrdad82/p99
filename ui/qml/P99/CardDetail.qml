@@ -507,7 +507,7 @@ Rectangle {
                     TapHandler { onTapped: Backend.setNewestFirst(!Backend.newestFirst) }
                     Tag { name: "detail:order" }
                 }
-            Words { id: activityHead; text: "Activity · " + (detail.card ? detail.card.comments : 0) + ((detail.card ? detail.card.comments : 0) === 1 ? " comment" : " comments"); strong: true; size: Theme.medium }
+            Words { id: activityHead; text: (detail.card ? detail.card.comments : 0) + ((detail.card ? detail.card.comments : 0) === 1 ? " comment" : " comments"); strong: true; size: Theme.medium }
             }
 
             Repeater {
