@@ -1000,8 +1000,8 @@ function pagedTabs() {
   for (const tab of B.content.querySelectorAll(".lanetabs [data-lane]")) {
     const col = B.lanesEl.querySelector(`.p99-col[data-word="${tab.dataset.lane}"]`);
     if (!col) continue;
-    const mid = col.offsetLeft + col.offsetWidth / 2;
-    tab.setAttribute("aria-pressed", String(mid > L && mid < R));
+    const seen = Math.min(R, col.offsetLeft + col.offsetWidth) - Math.max(L, col.offsetLeft);
+    tab.setAttribute("aria-pressed", String(seen >= col.offsetWidth / 4));
   }
 }
 
@@ -3150,11 +3150,12 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .lanetabs .chip[data-target],.lanetabs .chip.is-target{background:color-mix(in srgb,var(--d-accent) 22%,transparent);border-color:var(--d-accent);color:var(--d-accent)}
 .lanes{flex:1;min-height:0;display:flex;gap:12px;padding:16px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:thin}
 .lanes.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
-.lanes{--rib:40px}
-.lane{position:relative;flex:1 0 256px;min-width:256px;display:flex;flex-direction:column;background:var(--d-lane);border-radius:14px;min-height:0;scroll-snap-align:start;transition:background-color .14s ${EASE}}
+.lanes{--rib:40px;--col:300px}
+@container p99 (min-width:2300px){.lanes{--col:360px}}
+@media (pointer:coarse) and (max-height:599.98px){.lanes{--col:244px}}
+.lane{position:relative;flex:0 0 var(--col);min-width:var(--col);display:flex;flex-direction:column;background:var(--d-lane);border-radius:14px;min-height:0;scroll-snap-align:start;transition:background-color .14s ${EASE}}
 .rib{display:none}
 @media (pointer:coarse){.lanes{--rib:44px}}
-.lanes.solo .lane{flex:1 1 auto;max-width:none}
 .lane.is-target{background:color-mix(in srgb,var(--d-accent) 14%,var(--d-lane))}
 .lane h2{display:flex;align-items:center;gap:8px;margin:0;min-height:44px;padding:0 8px 0 12px;font-size:14px;font-weight:600;flex:none}
 .lane h2 .lname{border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;min-height:28px}
@@ -3369,7 +3370,7 @@ select.team-role{--sh:28px;flex:none;height:28px;border:1px solid var(--d-hair);
 @container p99 (min-width:700px){
   .lane{transition:background-color .14s ${EASE},flex-basis ${MORPH_MS}ms ${EASE},flex-grow ${MORPH_MS}ms ${EASE},min-width ${MORPH_MS}ms ${EASE}}
   .lane.thin,.lane.morph{overflow:hidden}
-  .lane>:is(h2,.spans,.cards){min-width:256px;transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s}
+  .lane>:is(h2,.spans,.cards){min-width:var(--col);transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s}
   .lane .rib{display:flex;position:absolute;left:0;top:0;bottom:0;width:var(--rib);flex-direction:column;align-items:center;padding:0;border:0;border-radius:14px;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:600;opacity:0;visibility:hidden;transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s ${MORPH_MS}ms}
   .rib .rcount{margin-top:11px}
   .rib .vname{writing-mode:vertical-rl;margin-top:11px;margin-bottom:12px;min-height:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3388,7 +3389,6 @@ select.team-role{--sh:28px;flex:none;height:28px;border:1px solid var(--d-hair);
   .top .btn.primary{width:var(--tap);min-width:var(--tap);padding:0;aspect-ratio:1}
   .lanetabs{display:flex}
   .lanes{padding:4px 16px 12px;gap:8px;scroll-snap-type:x mandatory}
-  .lane{flex:0 0 300px;min-width:300px}
 }
 @container p99 (max-width:699.98px){
   .ntitle{display:flex;padding-top:0}

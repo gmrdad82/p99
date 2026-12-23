@@ -834,7 +834,7 @@ FocusScope {
             if (Nav.cls === "narrow")
                 Nav.lane = n
             else if (Nav.cls === "medium")
-                Nav.page = Math.min(n, 6 - Math.max(1, Math.min(3, Math.floor(content.width / Theme.lanePage))))
+                Nav.page = n
             if (Backend.lanes[n].count)
                 Nav.selected = Backend.lanes[n].get(0).key
         }
