@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,8 @@ import { DatabaseSync } from "node:sqlite";
 import { BARE_RANK, handle, handle as handleStore } from "../src/profile-store.js";
 import { DESKTOP_FIRST } from "../src/kit.js";
 import { CAPS } from "../src/caps.js";
+import { forgetProviderToken } from "../src/apns.js";
+import { PUSH_PATH } from "../src/link-push.js";
 import { d1, r2 } from "./backup-kit.mjs";
 import { STORE_PEPPER, signKeys } from "./store-keys.mjs";
 
@@ -594,4 +596,62 @@ test("device changes are counted an hour a person", async () => {
   assert.equal(over.status, 429);
   w.later(60 * 60 * 1000);
   assert.equal((await w.call("PUT", "/id/api/device", { token: ada, body: { platform: "ios", token, environment: "production" } })).status, 200);
+});
+
+test("an accepted space its person declines leaves her list and is no longer reached by the relay; a sync does not bring it back, and her own acceptance does", async () => {
+  const w = world();
+  Object.assign(w.env, { HOLDER: "acme", APNS_KEY: generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" }), APNS_KEY_ID: "STOREKEY01", APNS_TEAM_ID: "STORETEAM1" });
+  const host = "board.globex.net";
+  const phone = createHash("sha256").update("phone 1").digest("hex");
+  const banner = {
+    id: 1, token: phone, kind: "mention", key: "BUG-12", title: "BUG-12 · Checkout button does nothing", subtitle: "Globex · Checkout", body: "Grace mentioned you", who: "Grace", initials: "GH", face: "#3366cc", person: "grace",
+    picture: `https://${host}/_p99/push/face/7/0123456789abcdef/1798000000/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`, read: "12.1798000000.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", read_url: `https://${host}/_p99/push/read`, badge: 3,
+  };
+  const relay = async () => {
+    const sent = [];
+    const real = { fetch: globalThis.fetch, error: console.error, log: console.log };
+    globalThis.fetch = async (url) => {
+      sent.push(String(url));
+      return new Response("", { status: 200 });
+    };
+    console.error = console.log = () => {};
+    forgetProviderToken();
+    try {
+      const response = await handleStore(new Request(`https://p99.example.com${PUSH_PATH}`, { method: "POST", headers: { "content-type": "application/json", "x-p99-link": "globex", authorization: `Bearer link-key-${host}`, "cf-connecting-ip": "203.0.113.9" }, body: JSON.stringify({ messages: [banner], v: 1 }) }), w.env, new Date(START).toISOString());
+      return { status: response.status, json: await response.json(), sent: sent.length };
+    } finally {
+      Object.assign(globalThis, { fetch: real.fetch });
+      console.error = real.error;
+      console.log = real.log;
+    }
+  };
+  const register = async (token) => assert.equal((await w.call("PUT", "/id/api/device", { token, body: { platform: "ios", token: phone, environment: "sandbox" } })).status, 200);
+  const listed = async (token) => (await w.call("GET", "/id/api/spaces", { token })).json;
+  w.link("globex", host, "Globex");
+  await w.sync("globex", ["ada@example.com"]);
+  const { token } = await w.signIn("ada@example.com");
+  assert.equal((await w.call("POST", "/id/api/accept", { token, body: { handle: "globex" } })).status, 200);
+  assert.deepEqual(await listed(token), { email: "ada@example.com", spaces: [GLOBEX], invites: [] });
+  await register(token);
+  assert.deepEqual(await relay(), { status: 200, json: { results: [{ id: 1, gone: false }], v: 1 }, sent: 1 }, "an accepted member's phone is reached");
+
+  const declined = await w.call("POST", "/id/api/decline", { token, body: { handle: "globex" } });
+  assert.deepEqual([declined.status, declined.json], [200, { declined: true, handle: "globex" }]);
+  assert.equal(w.seatOf("globex", "ada@example.com"), "declined");
+  assert.deepEqual(await listed(token), { email: "ada@example.com", spaces: [], invites: [] }, "the accepted space left the list and is no invitation either");
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM door_devices").get().n, 0, "leaving her last space removes her phone's registration");
+  assert.deepEqual(await relay(), { status: 200, json: { results: [{ id: 1, refused: true }], v: 1 }, sent: 0 }, "the relay reaches no phone of someone who left");
+  await register(token);
+  assert.deepEqual(await relay(), { status: 200, json: { results: [{ id: 1, refused: true }], v: 1 }, sent: 0 }, "nor one she registers again while the seat is declined");
+
+  await w.sync("globex", []);
+  await w.sync("globex", ["ada@example.com"]);
+  assert.deepEqual(await listed(token), { email: "ada@example.com", spaces: [], invites: [] }, "the space sending her e-mail again is no new invitation");
+  assert.deepEqual((await relay()).json.results, [{ id: 1, refused: true }]);
+
+  const back = await w.call("POST", "/id/api/accept", { token, body: { handle: "globex" } });
+  assert.deepEqual([back.status, back.json], [200, { accepted: true, space: GLOBEX }], "she accepts it again herself, by its handle");
+  assert.deepEqual(await listed(token), { email: "ada@example.com", spaces: [GLOBEX], invites: [] });
+  await register(token);
+  assert.deepEqual(await relay(), { status: 200, json: { results: [{ id: 1, gone: false }], v: 1 }, sent: 1 }, "and her phone is reached again");
 });

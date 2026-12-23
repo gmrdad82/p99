@@ -494,7 +494,7 @@ Page {
                         visible: leaveLine.asking
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: "Leave " + leaveLine.host + "? It goes off your list here and in the app. Its owner can invite you again."
+                        text: "Leave " + leaveLine.host + "? It goes off your list here and in the app. To come back, join it again in the app with its link."
                         Tag { name: "space:leave:ask:" + leaveLine.model.handle }
                     }
                     Row {

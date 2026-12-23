@@ -269,7 +269,7 @@ function leaveSpace(handle) {
   const s = M.find(handle);
   if (!s || !s.linked) return Promise.resolve(false);
   const host = s.host;
-  return door("POST", "/id/api/decline", { handle }).then(() => door("GET", "/id/api/spaces").then((d) => listed(d, true), () => {
+  return door("POST", "/id/api/decline", { handle }).then(() => (s.token ? ask(s.url + "app/signout", "POST", null, s.token).catch(() => null) : null)).then(() => door("GET", "/id/api/spaces").then((d) => listed(d, true), () => {
     listed({ spaces: S.list.filter((x) => handleOf(x) !== handle) }, false);
     shelveSpaces(S.list);
   })).then(() => {

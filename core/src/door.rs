@@ -659,6 +659,33 @@ pub fn forget(config: &mut Config) {
     config.door.email.clear();
 }
 
+pub fn forget_joined(
+    config: &mut Config,
+    save: impl FnOnce(&Config) -> Result<(), String>,
+    local: &crate::local::Local,
+    slug: &str,
+    online: bool,
+) -> Result<bool, String> {
+    if !config
+        .accounts
+        .get(slug)
+        .is_some_and(crate::config::Account::only_joined)
+    {
+        return Ok(false);
+    }
+    if online && let Ok(client) = crate::client::Client::for_account(config, slug, &None) {
+        if let Some(held) = crate::push::held(local.dir()) {
+            let _ = client.forget_device(&held.token);
+        }
+        let _ = client.sign_out();
+    }
+    config.drop_space(slug);
+    save(config)?;
+    let held: Vec<&str> = config.accounts.keys().map(String::as_str).collect();
+    local.keep_only(&held)?;
+    Ok(true)
+}
+
 pub fn unjoined(config: &Config, spaces: Vec<Space>) -> Vec<Space> {
     let slugs = joined_slugs(config, &spaces);
     spaces

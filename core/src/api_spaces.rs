@@ -121,29 +121,23 @@ impl Core {
         if let Some(demo) = &self.demo {
             return demo.refuse_sign_in();
         }
-        let config = self.config();
-        if !config
-            .accounts
-            .get(slug)
-            .is_some_and(crate::config::Account::only_joined)
-        {
-            return Ok(false);
+        let mut config = Config::load_from(&self.config_file).map_err(config_error)?;
+        let gone = crate::door::forget_joined(
+            &mut config,
+            |config| config.save_to(&self.config_file),
+            &self.local,
+            slug,
+            !self.offline,
+        )
+        .map_err(|why| CoreError::new(ErrorKind::Store, why))?;
+        if gone {
+            *self
+                .config
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = config;
+            self.start();
         }
-        if !self.offline
-            && let Some(held) = crate::push::held(self.local.dir())
-            && let Ok(client) = crate::client::Client::for_account(&config, slug, &None)
-        {
-            let _ = client.forget_device(&held.token);
-        }
-        let config = self.keep_config(|config| {
-            config.drop_space(slug);
-        })?;
-        self.start();
-        let held: Vec<&str> = config.accounts.keys().map(String::as_str).collect();
-        self.local
-            .keep_only(&held)
-            .map_err(|why| CoreError::new(ErrorKind::Store, why))?;
-        Ok(true)
+        Ok(gone)
     }
 
     pub(super) fn accept_joined(&self, address: &str) {

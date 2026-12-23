@@ -366,3 +366,101 @@ fn a_phone_that_holds_a_token_registers_it_at_the_shared_sign_in_when_it_signs_i
         json!({ "platform": "ios", "token": token, "environment": "production", "bundle": "com.pitomd.p99" })
     );
 }
+
+#[test]
+fn leaving_a_space_this_phone_only_joined_takes_its_token_back_there_ends_its_session_there_and_forgets_its_kept_secret()
+ {
+    let home = home("leave");
+    let stub = Stub::new(|req: &Req| {
+        if req.is("PUT", "/_p99/api/devices") || req.is("PUT", "/_p99/v1/devices") {
+            Reply::ok(json!({ "device": { "id": 1 } }))
+        } else if req.is("POST", "/_p99/api/devices/forget") {
+            Reply::ok(json!({ "removed": true }))
+        } else if req.is("POST", "/_p99/app/signout") {
+            Reply::ok(json!({ "ok": true }))
+        } else {
+            Reply::json(404, json!({ "error": "no such route" }))
+        }
+    });
+    let kept = p99_core::keychain::store("lab.session", "made-up-session").unwrap();
+    let away = p99_core::keychain::store("den.session", "made-up-den-session").unwrap();
+    assert_eq!(kept, "keychain:lab.session");
+    let config = home.join("config.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[me]\nname = \"Ada Lovelace\"\nemail = \"ada@example.com\"\n\n[spaces.den]\nname = \"Den\"\nhandle = \"den\"\nurl = \"http://127.0.0.1:1/_p99\"\nsession = \"{away}\"\n\n[spaces.lab]\nname = \"Lab\"\nhandle = \"lab\"\nurl = \"{0}/_p99\"\nsession = \"{kept}\"\n\n[spaces.main]\naccount_id = \"acc1\"\nkey = \"{KEY}\"\nurl = \"{0}/_p99\"\n",
+            stub.base
+        ),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    std::fs::create_dir_all(home.join("data").join("files").join("lab")).unwrap();
+    let core = Core::open(
+        OpenOptions {
+            config: Some(config.clone()),
+            data: Some(home.join("data")),
+            offline: false,
+        },
+        |_: Event| {},
+    )
+    .unwrap();
+    let token = "ab".repeat(32);
+    core.set_push_token(&token, "sandbox", "iPhone").unwrap();
+    assert!(
+        !core.forget_space("main").unwrap(),
+        "a space with a key stays"
+    );
+    assert!(stub.calls("POST", "/_p99/app/signout").is_empty());
+    assert!(core.forget_space("lab").unwrap());
+    let seen = stub.seen();
+    let forgot = seen
+        .iter()
+        .position(|r| r.is("POST", "/_p99/api/devices/forget"))
+        .expect("the space is asked to forget this phone");
+    let ended = seen
+        .iter()
+        .position(|r| r.is("POST", "/_p99/app/signout"))
+        .expect("the space is asked to end the session");
+    assert!(
+        forgot < ended,
+        "the phone is forgotten while the session still stands"
+    );
+    assert_eq!(seen[forgot].json(), json!({ "token": token }));
+    for at in [forgot, ended] {
+        assert_eq!(
+            seen[at].header("authorization"),
+            Some("Bearer made-up-session")
+        );
+        assert_eq!(seen[at].header("x-p99-app"), Some("1"));
+    }
+    assert_eq!(stub.calls("POST", "/_p99/api/devices/forget").len(), 1);
+    assert_eq!(stub.calls("POST", "/_p99/app/signout").len(), 1);
+    assert!(
+        p99_core::keychain::read("lab.session").is_err(),
+        "the session kept in the keychain is forgotten"
+    );
+    assert_eq!(
+        p99_core::keychain::read("den.session").unwrap(),
+        "made-up-den-session"
+    );
+    assert!(!home.join("data").join("files").join("lab").exists());
+    assert!(
+        core.forget_space("den").unwrap(),
+        "a space that cannot be reached is still removed"
+    );
+    assert!(p99_core::keychain::read("den.session").is_err());
+    let slugs: Vec<String> = core.spaces().into_iter().map(|s| s.slug).collect();
+    assert_eq!(slugs, ["main"]);
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(
+        !text.contains("spaces.lab") && !text.contains("spaces.den"),
+        "{text}"
+    );
+    assert!(text.contains("[spaces.main]"), "{text}");
+    assert_eq!(core.push_token().as_deref(), Some(token.as_str()));
+}

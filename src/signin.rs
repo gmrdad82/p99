@@ -218,16 +218,43 @@ pub fn accept(config: &mut Config, global: &Global, args: &InviteArgs) -> Result
 
 pub fn decline(config: &mut Config, global: &Global, args: &InviteArgs) -> Result<(), String> {
     let (base, token) = session(config)?;
+    let listed = match door::listed_at(&base, &token) {
+        Err(why) if why == door::SIGNED_OUT => return Err(ended(config.clone(), &why)),
+        listed => listed?,
+    };
     let handle = match door::decline_at(&base, &token, &args.handle) {
         Err(why) if why == door::SIGNED_OUT => return Err(ended(config.clone(), &why)),
         said => said?,
     };
+    let joined = listed
+        .spaces
+        .iter()
+        .find(|space| space.handle == handle)
+        .and_then(|space| door::joined_slug(config, space));
+    let removed = match &joined {
+        Some(slug) => {
+            door::forget_joined(config, Config::save, &p99::local::Local::open(), slug, true)?
+        }
+        None => false,
+    };
+    let (gone, kept) = match (joined, removed) {
+        (Some(slug), true) => (Some(slug), None),
+        (slug, _) => (None, slug),
+    };
     if global.json {
-        return print_json(&json!({ "declined": true, "handle": handle }));
+        return print_json(
+            &json!({ "declined": true, "handle": handle, "removed": gone, "kept": kept }),
+        );
     }
-    out!(
-        "Declined {handle}: it is off your list on the shared sign-in; a space you joined on this device stays until you remove it"
-    );
+    match (gone, kept) {
+        (Some(slug), _) => out!(
+            "Declined {handle}: it is off your list on the shared sign-in, and {slug} is removed from this machine: signed out there, with the secrets kept for it and its local copy"
+        ),
+        (_, Some(slug)) => out!(
+            "Declined {handle}: it is off your list on the shared sign-in; {slug} stays on this machine, which set it up or holds a key for it"
+        ),
+        _ => out!("Declined {handle}: it is off your list on the shared sign-in"),
+    }
     Ok(())
 }
 

@@ -1112,7 +1112,10 @@ fn us_door_008_an_invitation_shows_apart_with_its_address_until_she_accepts_or_d
         .p99_env(&["spaces", "decline", "lab", "--json"], &door)
         .ok()
         .json();
-    assert_eq!(declined, json!({ "declined": true, "handle": "lab" }));
+    assert_eq!(
+        declined,
+        json!({ "declined": true, "handle": "lab", "removed": null, "kept": null })
+    );
     let listed = h.p99_env(&["spaces", "--json"], &door).ok().json();
     assert_eq!(listed["invites"], json!([]));
     assert_eq!(
@@ -1244,4 +1247,128 @@ fn us_door_008_spaces_still_lists_when_the_shared_sign_in_fails_or_ended_the_sig
             "a named space asked the shared sign-in"
         );
     }
+}
+
+#[test]
+fn us_door_009_declining_an_accepted_space_she_only_joined_removes_it_from_this_machine_and_one_she_holds_a_key_for_stays()
+ {
+    let seats = std::sync::Arc::new(std::sync::Mutex::new(vec!["harbor", "shop"]));
+    let held = seats.clone();
+    let stub = Stub::new(move |req: &Req| {
+        let base = format!("http://{}", req.header("host").unwrap_or(""));
+        if req.is("POST", "/_p99/app/session") {
+            return Reply::ok(json!({
+                "token": SESSION, "expires_at": "2027-01-03T09:00:00Z", "email": "ada@example.com",
+                "name": "Ada Lovelace", "role": "viewer",
+                "space": { "slug": "harbor", "name": "Harbor Bikes", "handle": "harbor" },
+            }));
+        }
+        if req.is("POST", "/_p99/app/signout") {
+            return Reply::ok(json!({ "ok": true }));
+        }
+        if !req.path.starts_with("/id/") {
+            return Reply::json(404, json!({ "error": "no such route" }));
+        }
+        if req.header("authorization") != Some(&format!("Bearer {TOKEN}")) {
+            return Reply::json(401, json!({ "error": "sign in again" }));
+        }
+        let mut seats = held.lock().unwrap();
+        if req.is("GET", "/id/api/spaces") {
+            let spaces: Vec<serde_json::Value> = seats
+                .iter()
+                .map(|handle| {
+                    let url = if *handle == "harbor" {
+                        format!("{base}/_p99/")
+                    } else {
+                        "https://p99.shop.example.com/_p99/".to_owned()
+                    };
+                    json!({ "handle": handle, "slug": handle, "name": handle, "url": url, "linked": true, "version": null })
+                })
+                .collect();
+            Reply::ok(json!({ "email": "ada@example.com", "spaces": spaces, "invites": [] }))
+        } else if req.is("POST", "/id/api/decline") {
+            let handle = req.json()["handle"].as_str().unwrap_or_default().to_owned();
+            if !seats.iter().any(|seat| *seat == handle) {
+                return Reply::json(
+                    404,
+                    json!({ "error": "no invitation from that space waits for you" }),
+                );
+            }
+            seats.retain(|seat| *seat != handle);
+            Reply::ok(json!({ "declined": true, "handle": handle }))
+        } else {
+            Reply::json(404, json!({ "error": "no such route" }))
+        }
+    });
+    let h = Home::with_config(
+        "us-door-009-leave",
+        stub,
+        &format!(
+            "[door]\ntoken = \"{TOKEN}\"\n\n[spaces.shop]\nname = \"Shop\"\nhandle = \"shop\"\nurl = \"https://p99.shop.example.com/_p99\"\nkey = \"made-up-key\"\n"
+        ),
+    );
+    let door = [("P99_DOOR", h.stub.base.as_str())];
+    let joined = h
+        .p99_env(
+            &[
+                "join",
+                "--url",
+                h.stub.base.as_str(),
+                "--code",
+                "k7m2-q9x4-ab3d",
+                "--json",
+            ],
+            &door,
+        )
+        .ok()
+        .json();
+    assert_eq!(joined["space"], "harbor");
+    assert_eq!(h.toml()["spaces"].as_table().unwrap().len(), 2);
+    let listed = h.p99_env(&["spaces", "--json"], &door).ok().json();
+    assert!(
+        listed["spaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["slug"] == "harbor"),
+        "{listed}"
+    );
+
+    let declined = h
+        .p99_env(&["spaces", "decline", "harbor", "--json"], &door)
+        .ok()
+        .json();
+    assert_eq!(
+        declined,
+        json!({ "declined": true, "handle": "harbor", "removed": "harbor", "kept": null })
+    );
+    let ended = h.stub.calls("POST", "/_p99/app/signout");
+    assert_eq!(ended.len(), 1, "the space is asked once to end the session");
+    assert_eq!(
+        ended[0].header("authorization"),
+        Some(format!("Bearer {SESSION}").as_str())
+    );
+    let config = h.toml();
+    let spaces = config["spaces"].as_table().unwrap();
+    assert_eq!(spaces.keys().collect::<Vec<_>>(), ["shop"]);
+    assert!(!h.config().contains(SESSION), "the session is kept nowhere");
+    assert_eq!(*seats.lock().unwrap(), ["shop"]);
+
+    let text = h
+        .p99_env(&["spaces", "decline", "shop"], &door)
+        .ok()
+        .stdout
+        .clone();
+    assert_eq!(
+        text.trim(),
+        "Declined shop: it is off your list on the shared sign-in; shop stays on this machine, which set it up or holds a key for it"
+    );
+    assert_eq!(
+        h.toml()["spaces"]["shop"]["key"].as_str(),
+        Some("made-up-key")
+    );
+    assert_eq!(h.stub.calls("POST", "/_p99/app/signout").len(), 1);
+    assert!(seats.lock().unwrap().is_empty());
+    h.p99_env(&["spaces", "decline", "harbor"], &door)
+        .refused("no invitation from that space waits for you");
 }

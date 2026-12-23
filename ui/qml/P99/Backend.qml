@@ -1936,20 +1936,37 @@ QtObject {
     }
 
     function leaveSpace(handle) {
-        let row = null
-        for (let i = 0; i < doorSpaces.count; ++i)
-            if (doorSpaces.get(i).handle === handle && doorSpaces.get(i).linked)
-                row = { slug: doorSpaces.get(i).slug, joined: doorSpaces.get(i).joined, address: doorSpaces.get(i).address }
-        if (!row)
-            return 0
-        return call("declineInvite", { handle: handle }, () => {
-            for (let i = doorSpaces.count - 1; i >= 0; --i)
-                if (doorSpaces.get(i).handle === handle)
-                    doorSpaces.remove(i)
-            told("Left " + hostOf(row.address) + ".")
-            if (row.joined)
-                call("forgetSpace", { slug: row.slug }, () => call("spaces", {}, list => applySpaces(list)), err => fail(err))
-        }, err => fail(err))
+        const about = "leaveSpace " + handle
+        if (flyingAbout(about))
+            return lift(about)
+        const flight = lift(about, 3 * flightLimit)
+        const stop = err => {
+            land(flight)
+            if (err)
+                fail(err)
+        }
+        call("doorSpaces", { leaving: handle }, list => {
+            applyDoor(list)
+            let row = null
+            for (let i = 0; i < doorSpaces.count; ++i)
+                if (doorSpaces.get(i).handle === handle && doorSpaces.get(i).linked)
+                    row = { slug: doorSpaces.get(i).slug, joined: doorSpaces.get(i).joined, address: doorSpaces.get(i).address }
+            if (!row)
+                return stop(null)
+            call("declineInvite", { handle: handle }, () => {
+                for (let i = doorSpaces.count - 1; i >= 0; --i)
+                    if (doorSpaces.get(i).handle === handle)
+                        doorSpaces.remove(i)
+                told("Left " + hostOf(row.address) + ".")
+                if (!row.joined)
+                    return stop(null)
+                call("forgetSpace", { slug: row.slug }, () => {
+                    stop(null)
+                    call("spaces", {}, spaces => applySpaces(spaces))
+                }, stop)
+            }, stop)
+        }, stop)
+        return flight
     }
 
     function applyDoor(list) {

@@ -45,10 +45,9 @@ Item {
         }
 
         function press(name) {
+            tryVerify(() => shown(name), 2000, name + " is shown")
             const item = Nav.pick(name)
-            verify(item && item.visible, name)
-            wait(50)
-            waitForItemPolished(item)
+            tryVerify(() => item.visible && item.enabled && !item.waiting && !isPolishScheduled(top.Window.window), 2000, name + " is ready and the window is laid out")
             const at = item.mapToItem(top, item.width / 2, item.height / 2)
             verify(at.x > 0 && at.x < top.width && at.y > 0 && at.y < top.height, name + " is on the screen at " + at.x + "," + at.y)
             mouseClick(item)
@@ -101,7 +100,7 @@ Item {
             press("space:leave:juniper")
             tryVerify(() => shown("space:leave:ask:juniper"), 1000)
             const ask = Nav.pick("space:leave:ask:juniper")
-            compare(ask.text, "Leave 99.juniper.example? It goes off your list here and in the app. Its owner can invite you again.")
+            compare(ask.text, "Leave 99.juniper.example? It goes off your list here and in the app. To come back, join it again in the app with its link.")
             verify(ask.mapToItem(row, 0, 0).x + ask.width <= row.width + 0.5, "the question wraps inside its row")
             verify(!shown("space:leave:juniper"), "the question takes the place of the button")
             verify(shown("space:leave:sure:juniper") && shown("space:leave:cancel:juniper"))
@@ -164,6 +163,40 @@ Item {
             compare(failures.count, 0)
         }
 
+        function test_a_space_joined_after_the_list_was_last_read_is_still_removed_from_this_device() {
+            started(["--demo", "door=1"], 1280, 1400)
+            tryCompare(Nav, "view", "door")
+            Nav.pick("door:email").text = "ada@example.com"
+            mouseClick(Nav.pick("door:send"))
+            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 1000)
+            Nav.pick("door:code").text = "123456"
+            tryVerify(() => Backend.doorSpaces.count === 3, 2000)
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            compare(joined(), [])
+            Backend.impl.state.linked = ["juniper"]
+            Backend.loadDoorSpaces()
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            Backend.impl.state.joined = ["juniper"]
+            Backend.call("spaces", {}, list => Backend.applySpaces(list))
+            tryVerify(() => joined().indexOf("juniper") >= 0, 2000)
+            let row = null
+            for (let i = 0; i < Backend.doorSpaces.count; ++i)
+                if (Backend.doorSpaces.get(i).handle === "juniper")
+                    row = Backend.doorSpaces.get(i)
+            verify(row.linked)
+            verify(!row.joined, "the list the app holds was read before the space was joined")
+            Nav.go("me")
+            tryVerify(() => shown("space:leave:juniper"), 2000)
+            press("space:leave:juniper")
+            press("space:leave:sure:juniper")
+            tryCompare(Backend.doorSpaces, "count", 2, 2000)
+            tryVerify(() => joined().indexOf("juniper") < 0, 2000, "the space joined since is removed from this device")
+            compare(Backend.impl.state.forgot, ["juniper"])
+            compare(Backend.impl.state.answered.map(x => x.what + " " + x.handle), ["declineInvite juniper"])
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            compare(failures.count, 0)
+        }
+
         function test_a_leave_waits_on_the_shared_sign_in_and_one_press_sends_one() {
             started(["--demo", "linked=juniper"], 1280, 1400)
             tryVerify(() => Backend.doorSpaces.count === 3, 2000)
@@ -177,10 +210,15 @@ Item {
             tryVerify(() => sure.waiting, 500)
             mouseClick(sure)
             verify(!Nav.pick("space:leave:cancel:juniper").enabled, "no Cancel while the leave is on its way")
-            compare(Backend.impl.withheld.filter(c => c.what === "declineInvite").length, 1)
+            tryVerify(() => Backend.impl.withheld.filter(c => c.what === "declineInvite").length === 1, 2000)
+            mouseClick(sure)
+            wait(0)
+            compare(Backend.impl.withheld.filter(c => c.what === "declineInvite").length, 1, "a second press sends nothing more")
+            verify(sure.waiting)
             compare(Backend.doorSpaces.count, 3)
             Backend.impl.release()
             tryCompare(Backend.doorSpaces, "count", 2, 2000)
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
             compare(failures.count, 0)
         }
     }

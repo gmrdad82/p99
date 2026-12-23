@@ -729,3 +729,48 @@ fn the_door_list_carries_invitations_apart_and_accept_and_decline_reach_the_door
         (&json!([]), &json!([]))
     );
 }
+
+#[test]
+fn forgetting_a_space_this_device_only_joined_removes_it_and_its_kept_copy() {
+    let home = many_spaces("forget");
+    let engine = engine_at(&home);
+    assert_eq!(
+        engine
+            .call("forgetSpace", json!({ "slug": "lab" }))
+            .unwrap(),
+        json!(true)
+    );
+    let spaces = engine.call("spaces", json!({})).unwrap();
+    let slugs: Vec<&str> = spaces
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|s| s["slug"].as_str())
+        .collect();
+    assert_eq!(slugs, ["acme", "attic"]);
+    let config = std::fs::read_to_string(home.join(".config/p99/config.toml")).unwrap();
+    assert!(!config.contains("[spaces.lab]"), "{config}");
+    assert!(config.contains("[spaces.acme]") && config.contains("[spaces.attic]"));
+    let gone = engine
+        .call(
+            "board",
+            json!({ "space": "lab", "projects": [], "kinds": [], "marks": [], "assignee": null }),
+        )
+        .unwrap_err();
+    assert_eq!(gone.kind, "NoSpace", "{}", gone.message);
+    let waiting = engine.call("waiting", json!({})).unwrap();
+    assert!(
+        waiting
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|w| w["card"]["space"] != "lab"),
+        "{waiting}"
+    );
+    assert_eq!(
+        engine
+            .call("forgetSpace", json!({ "slug": "lab" }))
+            .unwrap(),
+        json!(false)
+    );
+}

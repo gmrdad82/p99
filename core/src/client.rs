@@ -523,6 +523,13 @@ impl Client {
         )
     }
 
+    pub fn sign_out(&self) -> Result<Value, String> {
+        if self.session.is_none() {
+            return Err(format!("{} holds no session to end", self.account));
+        }
+        self.json("POST", "/app/signout", Some(json!({})))
+    }
+
     pub fn add_project(&self, name: &str) -> Result<Value, String> {
         self.json("POST", "/v1/projects", Some(json!({"name": name})))
     }

@@ -237,7 +237,7 @@ test("Settings shows Leave only on a self-linked space; Cancel sends nothing, an
     assert.deepEqual((await rows()).sort(), [["globex", [["Leave", "Leave board.globex.example"]]], ["northwind", []]]);
     await t.page.locator('.srow[data-space="globex"] button[data-leave]').click();
     await t.page.waitForSelector('.srow.space-sure[data-space="globex"]');
-    assert.equal(await t.page.locator(".srow.space-sure .grow").textContent(), "Leave board.globex.example? It goes off your list here and in the app. Its owner can invite you again.");
+    assert.equal(await t.page.locator(".srow.space-sure .grow").textContent(), "Leave board.globex.example? It goes off your list here and in the app. To come back, join it again in the app with its link.");
     assert.deepEqual((await rows()).find((r) => r[0] === "globex")[1].map((b) => b[0]), ["Leave", "Cancel"]);
     await t.page.locator('.srow.space-sure button[data-sure="cancel"]').click();
     await t.page.waitForSelector('.srow[data-space="globex"] button[data-leave]');
@@ -249,6 +249,10 @@ test("Settings shows Leave only on a self-linked space; Cancel sends nothing, an
     await t.page.waitForFunction(() => !document.querySelector("p99-root.app-board").shadowRoot.querySelector('.srow[data-space="globex"]'), null, { timeout: 15000 });
     assert.deepEqual(posts(), [["/id/api/decline", { handle: "globex" }, "Bearer door-token"]]);
     assert.deepEqual(await rows(), [["northwind", []]]);
+    const ended = outside(t).filter((x) => x.method === "POST" && x.url.endsWith("/app/signout"));
+    assert.deepEqual(ended.map((x) => [x.url, x.auth]), [["https://board.globex.example/_p99/app/signout", "Bearer token-globex"]], "the space that was left is asked once, at its own address with its own token, to end the session");
+    assert.ok(t.sent.findIndex((x) => x.url.endsWith("/id/api/decline")) < t.sent.indexOf(ended[0]), "the session ends after the shared sign-in took the space off the list");
+    for (const x of outside(t)) assert.ok(x.origin === "https://board.globex.example" || !/token-globex/.test(x.auth + x.url + JSON.stringify(x.body)), x.url);
     await t.page.waitForFunction(() => [...document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll(".toast")].some((n) => n.textContent === "Left board.globex.example."), null, { timeout: 15000 });
     await until("the shelf to lose globex", async () => !(await shelfKeys(t.page)).some((x) => x === "globex" || x.startsWith("globex|")));
     await until("the kept people to lose globex's", async () => !((await shelfPeople(t.page)) || []).includes("globex"));
@@ -260,6 +264,36 @@ test("Settings shows Leave only on a self-linked space; Cancel sends nothing, an
       assert.equal(s.origin, "https://99.example.com", s.url);
       assert.doesNotMatch(s.auth + s.url, /token-globex/);
     }
+    assert.deepEqual(t.errors, []);
+  } finally { await t.ctx.close(); }
+});
+
+test("Leave still takes the space off the list when the space refuses or cannot be reached to end its session, and a space with no session is asked nothing", async () => {
+  for (const how of ["refuses", "is gone"]) {
+    const t = await open({ path: "/?view=me", spaces: [NORTH, GLOBEX], tokens: { northwind: bound("token-north", NORTH.url), globex: bound("token-globex", GLOBEX.url) } });
+    try {
+      await t.page.waitForFunction(() => document.querySelector("p99-root.app-board")?.shadowRoot?.querySelectorAll(".srow[data-space]").length === 2, null, { timeout: 30000 });
+      await t.page.locator('.srow[data-space="globex"] button[data-leave]').click();
+      await t.page.waitForSelector('.srow.space-sure[data-space="globex"]');
+      if (how === "refuses") t.st.refused.add(new URL(GLOBEX.url).origin);
+      else await t.page.route("https://board.globex.example/_p99/app/signout", (route) => route.abort("connectionrefused"));
+      await t.page.locator('.srow.space-sure button[data-sure="leave"]').click();
+      await t.page.waitForFunction(() => !document.querySelector("p99-root.app-board").shadowRoot.querySelector('.srow[data-space="globex"]'), null, { timeout: 15000 });
+      await t.page.waitForFunction(() => !localStorage.getItem("p99:door:globex"), null, { timeout: 15000 });
+      assert.deepEqual(t.sent.filter((s) => s.method === "POST" && s.origin === DOOR).map((s) => [new URL(s.url).pathname, s.body]), [["/id/api/decline", { handle: "globex" }]], how);
+      assert.deepEqual(await stored(t.page), { northwind: bound("token-north", NORTH.url) }, how);
+      await t.page.waitForFunction(() => [...document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll(".toast")].some((n) => n.textContent === "Left board.globex.example."), null, { timeout: 15000 });
+      assert.deepEqual(t.errors, [], how);
+    } finally { await t.ctx.close(); }
+  }
+  const t = await open({ path: "/?view=me", spaces: [NORTH, GLOBEX], tokens: { northwind: bound("token-north", NORTH.url) } });
+  try {
+    await t.page.waitForFunction(() => document.querySelector("p99-root.app-board")?.shadowRoot?.querySelectorAll(".srow[data-space]").length === 2, null, { timeout: 30000 });
+    await t.page.locator('.srow[data-space="globex"] button[data-leave]').click();
+    await t.page.locator('.srow.space-sure button[data-sure="leave"]').click();
+    await t.page.waitForFunction(() => !document.querySelector("p99-root.app-board").shadowRoot.querySelector('.srow[data-space="globex"]'), null, { timeout: 15000 });
+    assert.deepEqual(outside(t).filter((x) => x.origin === "https://board.globex.example"), [], "a space this browser never joined is not called");
+    assert.deepEqual(outside(t).filter((x) => x.url.endsWith("/app/signout")), []);
     assert.deepEqual(t.errors, []);
   } finally { await t.ctx.close(); }
 });

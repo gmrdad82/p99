@@ -1029,7 +1029,7 @@ pub enum SpacesAction {
     )]
     Accept(crate::signin::InviteArgs),
     #[command(
-        about = "decline an invitation, or take a space you accepted off your own list on the shared sign-in; the space itself is not told and nothing in it changes"
+        about = "decline an invitation, or take a space you accepted off your own list on the shared sign-in; a space this machine only joined is also signed out of and removed from it, and one it set up or holds a key for stays"
     )]
     Decline(crate::signin::InviteArgs),
 }
