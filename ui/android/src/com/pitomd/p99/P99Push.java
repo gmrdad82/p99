@@ -189,7 +189,7 @@ public final class P99Push {
         if (face != null)
             notice.setLargeIcon(face);
         manager.notify(tag, 0, notice.build());
-        summarize(context, manager, group, channel, tag, title, filled(data.get("space_name"), space), badge);
+        summarize(context, manager, group, channel, tag, title, filled(data.get("space_name"), space), badge, tap);
     }
 
     public static void clear(Context context, Map<String, String> data) {
@@ -401,7 +401,7 @@ public final class P99Push {
         return Math.max(64, context.getResources().getDimensionPixelSize(android.R.dimen.notification_large_icon_width));
     }
 
-    private static void summarize(Context context, NotificationManager manager, String group, String channel, String tag, String title, String spaceName, int badge) {
+    private static void summarize(Context context, NotificationManager manager, String group, String channel, String tag, String title, String spaceName, int badge, PendingIntent card) {
         final List<String> lines = new ArrayList<>();
         lines.add(title);
         int count = 1;
@@ -430,7 +430,9 @@ public final class P99Push {
                 .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
                 .setNumber(badge)
                 .setAutoCancel(true);
-        if (app != null)
+        if (count == 1)
+            summary.setContentIntent(card);
+        else if (app != null)
             summary.setContentIntent(PendingIntent.getActivity(context, (SUMMARY + group).hashCode(), app, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         manager.notify(SUMMARY + group, 0, summary.build());
     }
