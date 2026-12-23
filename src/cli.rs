@@ -45,7 +45,7 @@ pub struct Global {
         value_name = "label",
         num_args = 0..=1,
         require_equals = true,
-        help = "act as an agent of the configured person, shown as their name marked with the Claude spark ✻, or with the mark of the agent the label names (--agent=astra); --agent=<label> says which (or P99_AGENT=<label>)"
+        help = "act as an agent of the configured person, shown as their name marked with the Claude spark ✻, or with the mark of the agent the label names (--agent=codex, found by itself in Codex); --agent=<label> says which (or P99_AGENT=<label>)"
     )]
     pub agent: Option<Option<String>>,
     #[arg(

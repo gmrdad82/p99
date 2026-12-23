@@ -171,6 +171,9 @@ test("a new card tells only the one it is for or mentions; a reaction tells the 
   assert.deepEqual(said(await planPushes(c, [{ type: "reaction", key: "BUG-1", on: true, emoji: "👍", author: "alan", comment: 10 }])), [
     ["3", "Grace reacted 👍 to your comment: hi", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
   ]);
+  assert.deepEqual(said(await planPushes(context(DB, { ...GRACE, agent: true, via: "codex" }), [{ type: "reaction", key: "BUG-1", on: true, emoji: "👍", author: "alan", comment: 10 }])), [
+    ["3", "Grace ⬡ Codex reacted 👍 to your comment: hi", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
+  ]);
   assert.deepEqual(await planPushes(c, [{ type: "reaction", key: "BUG-1", on: false, emoji: "👍", author: "alan" }]), []);
 });
 

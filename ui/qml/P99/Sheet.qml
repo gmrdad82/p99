@@ -441,8 +441,8 @@ Item {
                 width: parent.width - Theme.gapLarge * 2
                 spacing: 6
                 Repeater {
-                    model: [{ id: "", name: "Any" }, { id: "check", name: "", aria: "Worked" }, { id: "cross", name: "", aria: "Did not work" }, { id: "none", name: "", aria: "No mark" }]
-                    Chip { required property var modelData; text: modelData.name; aria: modelData.aria || modelData.name; mark: modelData.id; selected: Backend.mark === modelData.id; onClicked: Backend.setMark(modelData.id); Tag { name: "filter:mark:" + modelData.id } }
+                    model: [{ id: "check", aria: "Worked" }, { id: "cross", aria: "Did not work" }, { id: "none", aria: "Unmarked" }]
+                    Chip { required property var modelData; text: ""; aria: modelData.aria; mark: modelData.id; selected: Backend.mark === modelData.id; onClicked: Backend.setMark(selected ? "" : modelData.id); Tag { name: "filter:mark:" + modelData.id } }
                 }
             }
             Words { x: Theme.gapLarge; text: "Assignee"; tone: "faint"; size: Theme.small + 1 }

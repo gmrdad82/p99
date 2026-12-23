@@ -52,6 +52,7 @@ function answer(method, path, o = {}) {
       events: [{ kind: "comment", detail: {}, by: { name: GRACE.name, username: GRACE.username, agent: false, via: null }, at: AT }, { kind: asked ? "ask" : "handling", detail: {}, agent: true, via: "claude-code", by: { name: ADA.name, username: ADA.username, agent: true, via: "claude-code" }, at: asked ? "2026-12-01T10:00:00.000Z" : new Date(Date.now() - 60000).toISOString() }],
     };
   }
+  if (o.reactions && method === "GET" && route === "/issues/TSK-1") return { issue: { ...CARDS[0], markable: true, body: "" }, comments: [{ id: 1, parent_id: null, body: "Seen it too.", author: { name: GRACE.name, username: GRACE.username, agent: false, via: null }, internal: false, created_at: AT, mentions: [], reactions: o.reactions }], events: [] };
   if (route.startsWith("/issues/")) {
     const card = CARDS.find((c) => c.key === route.split("/")[2]) || CARDS[0];
     return {
@@ -677,39 +678,35 @@ test("the card's … panel keeps its padding: Duplicate of, Link and the delete 
   }
 });
 
-test("the mark filter sits beside the kind filter: Any mark, Checked, Crossed and No mark, each led by the card's own mark, filters the board and shows the chosen mark when closed, and rises as a sheet on a phone", async () => {
+test("the mark filter is three marks beside the kind filter, with no words: one press filters, a second press shows every card, and a phone offers the same three", async () => {
   const marked = CARDS.map((c, i) => ({ ...c, status: "validating", label: "Validating", mark: [null, "check", "cross"][i % 3] }));
   const board = { board: { lanes: LANES }, cards: marked, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
-  for (const [w, phone] of [[1440, false], [390, true]]) {
+  const keys = (page) => inBoard(page, (r) => [...r.querySelectorAll(".p99-card")].map((c) => c.dataset.key).sort());
+  for (const [w, phone] of [[1440, false], [1000, false], [390, true]]) {
     const { ctx, page, errors } = await open(w, 844, phone, { board });
     try {
       const button = phone ? ".ntitle .markf-n" : ".top .markf";
       await page.waitForFunction((sel) => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector(sel), button, { timeout: 5000 });
+      const all = await keys(page);
       if (!phone) assert.ok(await inBoard(page, (r) => { const k = r.querySelector(".top .kinds, .top .chips"), m = r.querySelector(".top .markf"); return !!k && k.nextElementSibling === m; }), "the mark filter follows the kind filter");
-      await inBoard(page, (r, sel) => r.querySelector(sel).click(), button);
-      await page.waitForTimeout(300);
-      const rows = await inBoard(page, (r) => [...r.querySelectorAll(".over .prow")].map((x) => {
-        const g = x.firstElementChild, gb = g.getBoundingClientRect(), lb = x.querySelector(".lab").getBoundingClientRect(), xb = x.getBoundingClientRect(), tick = x.querySelector(".tick");
-        return { value: x.dataset.value, label: x.querySelector(".lab").textContent, glyph: g.className, shown: getComputedStyle(g).visibility, size: [gb.width, gb.height], labelX: Math.round(lb.left), mid: Math.round(gb.top + gb.height / 2 - (xb.top + xb.height / 2)), height: xb.height, tick: !!tick, clear: !tick || lb.right <= tick.getBoundingClientRect().left };
-      }));
-      assert.deepEqual(rows.map((x) => [x.value, x.label, x.glyph]), [["", "Any mark", "mark spacer-m"], ["check", "", "mark check"], ["cross", "", "mark cross"], ["none", "No mark", "mark none"]]);
-      assert.equal(rows[0].shown, "hidden", "Any mark has no glyph");
-      assert.ok(rows.every((x) => x.size[0] === 20 && x.size[1] === 20 && x.mid === 0), "each glyph is the card's 20 px mark, centred on its row: " + JSON.stringify(rows));
-      assert.equal(new Set(rows.map((x) => x.labelX)).size, 1, "every label starts at one x, Any mark included");
-      assert.deepEqual(rows.map((x) => x.tick), [true, false, false, false]);
-      assert.ok(rows.every((x) => x.clear && x.height === (phone ? 44 : 34)), "the rows keep the drop-downs' height and the tick clears the label");
-      if (phone) assert.equal(await inBoard(page, (r) => r.querySelector(".over").classList.contains("drop")), false, "a sheet from the bottom on a phone");
-      await inBoard(page, (r) => r.querySelector('.over .prow[data-value="cross"]').click());
-      await page.waitForTimeout(300);
-      const after = await inBoard(page, (r, sel) => ({ keys: [...r.querySelectorAll(".p99-card")].map((c) => c.dataset.key), crossed: [...r.querySelectorAll(".p99-card")].every((c) => !!c.querySelector(".mark.cross")), closed: r.querySelector(sel).dataset.mark, glyph: !!r.querySelector(sel + " .mark.cross") }), button);
-      assert.ok(after.keys.length > 0 && after.crossed, "only crossed cards stay: " + after.keys);
-      assert.deepEqual([after.closed, after.glyph], ["cross", true], "the closed control shows the chosen mark");
+      const press = async (m) => {
+        if (phone) { await inBoard(page, (r) => r.querySelector(".ntitle .markf-n").click()); await page.waitForTimeout(300); }
+        await inBoard(page, (r, sel) => r.querySelector(sel).click(), phone ? `.over .prow[data-value="${m}"]` : `.top .mseat[data-mark="${m}"]`);
+        await page.waitForTimeout(300);
+      };
+      if (phone) { await inBoard(page, (r) => r.querySelector(".ntitle .markf-n").click()); await page.waitForTimeout(300); }
+      const seats = await inBoard(page, (r, sel) => [...r.querySelectorAll(sel)].map((x) => { const g = x.querySelector(".mark"), gb = g.getBoundingClientRect(), xb = x.getBoundingClientRect(); return { value: x.dataset.value || x.dataset.mark, glyph: g.className, words: (x.querySelector(".lab") || { textContent: "" }).textContent, name: x.getAttribute("aria-label"), mid: Math.abs(gb.top + gb.height / 2 - (xb.top + xb.height / 2)) < 1 }; }), phone ? ".over .prow" : ".top .mseat");
+      assert.deepEqual(seats, [["check", "Worked"], ["cross", "Did not work"], ["none", "Unmarked"]].map(([value, name]) => ({ value, glyph: "mark " + value, words: "", name, mid: true })));
+      if (phone) { await page.keyboard.press("Escape"); await page.waitForTimeout(300); }
+      else assert.ok(await inBoard(page, (r) => { const m = r.querySelector(".top .markf").getBoundingClientRect(), s = r.querySelector(".top .searchwrap").getBoundingClientRect(); return Math.abs(m.top + m.height / 2 - (s.top + s.height / 2)) < 1 && [...r.querySelector(".top").children].every((x) => x.getBoundingClientRect().right <= innerWidth); }), "it is centred with the search field and the bar still fits");
+      await press("cross");
+      assert.ok(await inBoard(page, (r) => { const c = [...r.querySelectorAll(".p99-card")]; return c.length > 0 && c.every((x) => !!x.querySelector(".mark.cross")); }), "only crossed cards stay");
       assert.match(await page.evaluate(() => location.search), /mark=cross/);
-      await inBoard(page, (r, sel) => r.querySelector(sel).click(), button);
-      await page.waitForTimeout(300);
-      await inBoard(page, (r) => r.querySelector('.over .prow[data-value="none"]').click());
-      await page.waitForTimeout(300);
-      assert.ok(await inBoard(page, (r) => { const c = [...r.querySelectorAll(".p99-card")]; return c.length > 0 && c.every((x) => !x.querySelector(".mark.check,.mark.cross")); }), "No mark keeps the unmarked cards");
+      if (!phone) assert.deepEqual(await inBoard(page, (r) => [...r.querySelectorAll(".top .mseat")].map((x) => x.getAttribute("aria-pressed"))), ["false", "true", "false"]);
+      await press("none");
+      assert.ok(await inBoard(page, (r) => { const c = [...r.querySelectorAll(".p99-card")]; return c.length > 0 && c.every((x) => !x.querySelector(".mark.check,.mark.cross")); }), "the empty circle keeps the unmarked cards");
+      await press("none");
+      assert.deepEqual(await keys(page), all, "a second press shows every card");
       assert.deepEqual(errors, []);
     } finally {
       await ctx.close();
@@ -829,6 +826,27 @@ test("two cards' shimmers are out of step, each with its own pace", async () => 
     assert.equal(got.length, 2);
     assert.notEqual(got[0].pace, got[1].pace, "each card has its own pace");
     assert.ok(Math.abs(got[0].at - got[1].at) > 0.05, `the bands are apart: ${got[0].at} and ${got[1].at}`);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("who reacted names each giver with their agent's own mark in the tip, and the button keeps its emoji and count", async () => {
+  const by = [{ name: ADA.name, username: ADA.username, agent: true, via: "codex" }, { name: GRACE.name, username: GRACE.username, agent: true, via: null }, { name: "Alan Turing", agent: false, via: null }];
+  const { ctx, page, errors } = await open(1440, 900, false, { reactions: [{ emoji: "👍", count: 3, mine: false, by }, { emoji: "🎉", count: 1, mine: false, by: by.slice(2) }] });
+  try {
+    await inBoard(page, (r) => r.querySelector('.p99-card[data-key="TSK-1"]').click());
+    const pill = page.locator(".p99-panel.is-open .p99-react").first();
+    await pill.waitFor();
+    assert.equal(await pill.getAttribute("aria-label"), "Ada Lovelace ⬡ Codex, Grace Hopper ✻, and Alan Turing reacted 👍");
+    assert.equal(await pill.textContent(), "👍3");
+    assert.equal(await pill.locator(".p99-ai").count(), 0);
+    await pill.hover();
+    const tip = page.locator("p99-tip .tip[data-on]");
+    await tip.waitFor();
+    assert.equal(await tip.textContent(), "Ada Lovelace, Grace Hopper, and Alan Turing reacted 👍");
+    assert.deepEqual(await tip.locator(".p99-ai").evaluateAll((all) => all.map((e) => [e.dataset.agent, e.getAttribute("aria-label"), Math.round(e.getBoundingClientRect().width), !!e.querySelector("svg")])), [["openai", "Codex for Ada Lovelace", 13, true], ["claude", "Claude for Grace Hopper", 13, true]]);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

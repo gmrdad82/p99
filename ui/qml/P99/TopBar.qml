@@ -8,7 +8,6 @@ Item {
     readonly property bool roomy: wide && width >= 1560
     readonly property bool tight: wide && width < 940
     readonly property var kindOptions: [{ id: "", name: "All kinds" }].concat(Theme.kinds.map(k => ({ id: k, name: Theme.kindName(k) })))
-    readonly property var markOptions: [{ id: "", name: "Any mark" }, { id: "check", name: "", aria: "Worked" }, { id: "cross", name: "", aria: "Did not work" }, { id: "none", name: "No mark" }]
     readonly property var info: Backend.projectInfo(Backend.project)
     implicitHeight: wide ? 68 : 60
 
@@ -89,15 +88,10 @@ Item {
             onActivated: i => Backend.setKind(bar.kindOptions[i].id)
         }
 
-        Combo {
+        MarkFilter {
             visible: Nav.view === "board"
-            Layout.preferredWidth: bar.tight ? 108 : 132
-            model: bar.markOptions
-            textRole: "name"
-            currentIndex: Math.max(0, bar.markOptions.findIndex(k => k.id === Backend.mark))
-            marks: true
-            face: Theme.controlLarge
-            onActivated: i => Backend.setMark(bar.markOptions[i].id)
+            value: Backend.mark
+            onChose: value => Backend.setMark(value)
             Tag { name: "top:mark" }
         }
 

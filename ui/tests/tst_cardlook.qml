@@ -301,62 +301,36 @@ Item {
             Backend.setKind("")
         }
 
-        function test_the_mark_drop_down_leads_each_row_with_the_cards_own_mark_data() {
-            return [{ tag: "desktop", w: 2560, h: 1440, args: [] }, { tag: "tablet", w: 1032, h: 1376, args: ["touch=1"] }]
+        function test_the_mark_filter_is_three_marks_and_a_second_press_shows_every_card_data() {
+            return [{ tag: "desktop", w: 2560, h: 1440, args: [] }, { tag: "tablet", w: 1032, h: 1376, args: ["touch=1"] }, { tag: "phone on its side", w: 852, h: 393, args: ["touch=1"] }]
         }
 
-        function test_the_mark_drop_down_leads_each_row_with_the_cards_own_mark(d) {
+        function test_the_mark_filter_is_three_marks_and_a_second_press_shows_every_card(d) {
             make(d.args, d.w, d.h)
             Backend.setMark("")
             const box = Nav.pick("top:mark")
             verify(box)
-            verify(box.marks)
-            verify(!one(box.contentItem, "combo-mark").visible, "Any mark shows no glyph when closed")
-            box.popup.open()
-            tryVerify(() => box.popup.opened, 1000)
-            wait(Theme.fast + 50)
-            const rows = named(box.popup.contentItem, "combo-option", []).sort((a, b) => a.index - b.index)
-            compare(rows.map(r => r.modelData.id), ["", "check", "cross", "none"])
-            const card = shown(Nav.pick("lanelist:wide:3")).map(t => one(t, "circle")).find(m => m && m.value === "check" && m.visible)
-            const labels = []
-            for (const r of rows) {
-                compare(r.height, box.row, r.modelData.name + " keeps the drop-downs' row height")
-                const m = one(r, "combo-mark")
-                verify(m, r.modelData.name)
-                compare(m.visible, r.modelData.id.length > 0, r.modelData.name)
-                compare(m.value, r.modelData.id, r.modelData.name)
-                compare(m.width, 18, r.modelData.name + " has the card screen's mark size")
-                compare(m.height, 18, r.modelData.name)
-                compare(Math.round(m.mapToItem(r, 0, m.height / 2).y), Math.round(r.height / 2), r.modelData.name + " glyph centred on the row")
-                const label = r.contentItem.children.find(c => c.text === r.modelData.name)
-                verify(label, r.modelData.name)
-                labels.push(label.mapToItem(r, 0, 0).x)
-                const tick = one(r, "combo-tick")
-                compare(tick.visible, r.index === 0, r.modelData.name + " tick only on the chosen row")
-                verify(label.mapToItem(r, label.width, 0).x <= tick.mapToItem(r, 0, 0).x - 4, r.modelData.name + " label stops short of the tick")
-            }
-            verify(labels.every(x => Math.abs(x - labels[0]) < 0.5), "every label starts at one x, Any mark included: " + labels)
-            const check = one(rows[1], "combo-mark"), cross = one(rows[2], "combo-mark"), ring = one(rows[3], "combo-mark")
-            verify(sameColour(check.color, Theme.tint(Theme.good, Theme.dark ? 0.22 : 0.14)))
-            verify(sameColour(cross.color, Theme.tint(Theme.bad, Theme.dark ? 0.22 : 0.14)))
-            verify(ring.none && ring.border.width > 0 && ring.color.a === 0, "No mark is the empty circle")
-            if (card)
-                verify(sameColour(card.color, check.color), "the same tint as the card's check")
-            const kinds = Nav.pick("top:kinds")
-            if (kinds)
-                compare(kinds.row, box.row, "the same row height as the kind drop-down")
+            tryVerify(() => box.visible, 1000)
+            const seats = named(box, "mark-seat", [])
+            compare(seats.map(s => s.modelData.id), ["check", "cross", "none"])
+            compare(named(box, "chip-text", []).length, 0)
             const search = Nav.pick("top:search")
-            compare(box.face, search.face, "the mark drop-down is as tall as the search field")
-            if (kinds)
-                compare(kinds.face, search.face, "the kind drop-down is as tall as the search field")
-            box.popup.close()
-            for (const m of ["check", "cross", "none"]) {
-                Backend.setMark(m)
-                tryVerify(() => one(box.contentItem, "combo-mark").visible && one(box.contentItem, "combo-mark").value === m, 1000, "the closed control shows " + m)
-                const g = one(box.contentItem, "combo-mark")
-                compare(Math.round(g.mapToItem(box, 0, g.height / 2).y), Math.round(box.height / 2), m + " glyph centred in the closed control")
+            compare(box.face, search.face, "as tall as the search field")
+            for (const s of seats) {
+                const m = one(s, "seat-mark")
+                compare(m.value, s.modelData.id)
+                compare(m.width, 18)
+                verify(!s.on)
+                mouseClick(s)
+                compare(Backend.mark, s.modelData.id)
+                compare(seats.filter(x => x.on).length, 1)
+                verify(s.on)
+                mouseClick(s)
+                compare(Backend.mark, "", "a second press shows every card")
             }
-            Backend.setMark("")
+            const add = Nav.pick("top:new")
+            if (add && add.visible)
+                verify(add.mapToItem(top, add.width, 0).x <= d.w, "the bar still fits")
         }
 
         function test_the_phone_filters_sheet_leads_each_mark_chip_with_its_glyph() {
@@ -364,14 +338,18 @@ Item {
             Backend.setMark("")
             Nav.sheet = "filters"
             tryVerify(() => Nav.pick("filter:mark:check") !== null, 2000)
-            for (const id of ["", "check", "cross", "none"]) {
+            compare(Nav.pick("filter:mark:"), null)
+            for (const id of ["check", "cross", "none"]) {
                 const chip = Nav.pick("filter:mark:" + id)
                 verify(chip, id)
                 const m = one(chip, "chip-mark")
                 compare(m.visible, id.length > 0, id)
                 compare(m.value, id)
-                if (id.length)
-                    compare(m.width, 18)
+                compare(m.width, 18)
+                chip.clicked()
+                compare(Backend.mark, id)
+                chip.clicked()
+                compare(Backend.mark, "")
             }
             Nav.sheet = ""
             Backend.setMark("cross")

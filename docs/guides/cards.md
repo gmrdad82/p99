@@ -48,7 +48,7 @@ A cross holds a card in Validating: moving it on, to Releasing or Done, needs a 
 
 `p99 card move` and `p99 card status` take several keys and move each in turn: `p99 card status FTR-41 FTR-42 done --note "Shipped in 3.1"`.
 
-`p99 board --mark cross` and `p99 cards --mark check` list only the cards with that mark, `--mark none` the cards without one, and `--mark` repeats. `p99 cards` still leaves `done` out unless `--status done` names it. On the web board and in the app, the Validating and Done lane heads filter their lane alone: Validating by ✓, ✗ and no mark, Done by ✓ and ✗. The Mark drop-down beside the kind filter (on a phone, the filter button by your picture) filters the whole board the same way as `--mark`: Any mark, Checked, Crossed or No mark, each row led by the mark the cards show.
+`p99 board --mark cross` and `p99 cards --mark check` list only the cards with that mark, `--mark none` the cards without one, and `--mark` repeats. `p99 cards` still leaves `done` out unless `--status done` names it. On the web board and in the app, the Validating and Done lane heads filter their lane alone: Validating by ✓, ✗ and no mark, Done by ✓ and ✗. The three marks beside the kind filter (on a phone, behind the filter button by your picture) filter the whole board the same way as `--mark`: press ✓, ✗ or the empty circle to see only those cards, and press it again to see every card.
 
 `p99 cards --waiting` lists the cards in `validating`, newest change first; its text output starts with the count (`3 cards wait on you`, or `nothing waits on you`). `--waiting` takes no other filter. A Worker deployed before this answers `p99: this Worker has no cards yet; run p99 deploy`.
 
@@ -81,7 +81,7 @@ p99 edit BUG-12 --project Catalog
 - `p99 edit --project` files a card under a project, or moves it to another; the card keeps its lane.
 - `p99 board` prints the one board: each lane as `Name (count)`, then its cards with their project. [Work your cards](inbox.md#the-one-board) has the rest.
 
-In text, an agent's action reads as the person's name marked with the Claude spark ✻ (`Ada Lovelace ✻`), or with ⬡ and the name of an OpenAI agent (`Ada Lovelace ⬡ Astra`), with the rest of its label after `via` in `p99 card show`. Mark an agent as [the agents guide](agents.md) says.
+In text, an agent's action reads as the person's name marked with the Claude spark ✻ (`Ada Lovelace ✻`), or with ⬡ and the name of an OpenAI agent (`Ada Lovelace ⬡ Codex`), with the rest of its label after `via` in `p99 card show`. Mark an agent as [the agents guide](agents.md) says.
 
 ## While a space is out of reach
 

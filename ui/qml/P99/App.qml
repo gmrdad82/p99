@@ -503,7 +503,7 @@ FocusScope {
             Nav.spaceSheet = true
         if (screen === "new-project")
             Nav.sheet = "project"
-        if (screen === "kind-filter" || screen === "mark-filter" || screen === "project-picker" || screen === "settings-menu" || screen === "tip") {
+        if (screen === "kind-filter" || screen === "project-picker" || screen === "settings-menu" || screen === "tip") {
             if (screen === "settings-menu")
                 Nav.view = "me"
             dropPose.restart()
@@ -1157,8 +1157,8 @@ FocusScope {
         interval: 400
         onTriggered: {
             const screen = win.args.screen || ""
-            if (screen === "kind-filter" || screen === "mark-filter") {
-                const box = Nav.pick(screen === "kind-filter" ? "top:kinds" : "top:mark")
+            if (screen === "kind-filter") {
+                const box = Nav.pick("top:kinds")
                 if (Nav.cls === "narrow")
                     Nav.sheet = "filters"
                 else if (!box || !box.visible)

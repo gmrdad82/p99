@@ -456,13 +456,17 @@ pub struct Reaction {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Giver {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub email: String,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
     pub username: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
+    pub agent: bool,
+    #[serde(default, deserialize_with = "lenient")]
+    pub via: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub at: String,
 }
 

@@ -7,12 +7,9 @@ ComboBox {
     property int face: Theme.control
     property int at: -2
     property bool kinds: false
-    property bool marks: false
-    readonly property int markSize: 18
     property var dots: []
     property bool squareDots: false
     readonly property string shownKind: kinds && currentIndex >= 0 && model && model[currentIndex] ? model[currentIndex].id || "" : ""
-    readonly property string shownMark: marks && currentIndex >= 0 && model && model[currentIndex] ? model[currentIndex].id || "" : ""
     readonly property real inset: face / 2
     readonly property int row: Theme.touch ? 44 : 34
     implicitHeight: Theme.reach(face)
@@ -33,16 +30,10 @@ ComboBox {
         implicitHeight: shownText.implicitHeight
         Item {
             id: shownMark
-            visible: box.shownKind.length > 0 || box.shownMark.length > 0 || box.dotAt(box.currentIndex) !== null
-            width: box.marks ? box.markSize : 14
+            visible: box.shownKind.length > 0 || box.dotAt(box.currentIndex) !== null
+            width: 14
             height: width
             anchors.verticalCenter: parent.verticalCenter
-            Mark {
-                objectName: "combo-mark"
-                visible: box.shownMark.length > 0
-                value: box.shownMark
-                size: box.markSize
-            }
             KindDot {
                 objectName: "combo-kind"
                 visible: box.shownKind.length > 0
@@ -51,7 +42,7 @@ ComboBox {
             }
             Rectangle {
                 objectName: "combo-dot"
-                visible: box.shownKind.length === 0 && box.shownMark.length === 0 && box.dotAt(box.currentIndex) !== null
+                visible: box.shownKind.length === 0 && box.dotAt(box.currentIndex) !== null
                 anchors.centerIn: parent
                 width: 10
                 height: 10
@@ -110,16 +101,10 @@ ComboBox {
             Item {
                 id: mark
                 x: 12
-                width: box.marks ? box.markSize : 14
+                width: 14
                 height: width
                 anchors.verticalCenter: parent.verticalCenter
-                visible: box.marks || (box.kinds && !!option.modelData.id) || box.dotAt(option.index) !== null
-                Mark {
-                    objectName: "combo-mark"
-                    visible: box.marks && !!option.modelData.id
-                    value: box.marks && option.modelData.id ? option.modelData.id : ""
-                    size: box.markSize
-                }
+                visible: (box.kinds && !!option.modelData.id) || box.dotAt(option.index) !== null
                 KindDot {
                     objectName: "combo-kind"
                     visible: box.kinds && !!option.modelData.id
@@ -128,7 +113,7 @@ ComboBox {
                 }
                 Rectangle {
                     objectName: "combo-dot"
-                    visible: !box.kinds && !box.marks && box.dotAt(option.index) !== null
+                    visible: !box.kinds && box.dotAt(option.index) !== null
                     anchors.centerIn: parent
                     width: 10
                     height: 10

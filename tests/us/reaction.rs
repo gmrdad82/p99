@@ -102,3 +102,58 @@ fn us_reaction_001_p99_show_json_carries_each_comments_reactions() {
         json!([{"emoji": "👍", "count": 2, "mine": true}, {"emoji": "🎉", "count": 1, "mine": false}])
     );
 }
+
+#[test]
+fn us_reaction_002_a_marked_reaction_says_which_agent_gave_it() {
+    let h = Home::new("us-reaction-002-agent", |req: &Req| {
+        if req.is("PUT", AGREE) {
+            reacted("👍", true, json!([]))
+        } else {
+            fake::any(req)
+        }
+    });
+    let react = ["react", "BUG-12", "7", "agree"];
+    let codex = ("CODEX_THREAD_ID", "0199-example");
+    h.p99(&react).ok();
+    h.p99(&["react", "BUG-12", "7", "agree", "--agent"]).ok();
+    h.p99(&["react", "BUG-12", "7", "agree", "--agent=codex"])
+        .ok();
+    h.p99_env(&react, &[("P99_AGENT", "codex")]).ok();
+    h.p99_env(&react, &[codex, ("P99_AGENT", "1")]).ok();
+    let said: Vec<_> = h
+        .stub
+        .calls("PUT", AGREE)
+        .iter()
+        .map(|c| (c.actor()["agent"] == true, c.actor()["via"].clone()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (false, json!(null)),
+            (true, json!(null)),
+            (true, json!("codex")),
+            (true, json!("codex")),
+            (true, json!("codex")),
+        ]
+    );
+}
+
+#[test]
+fn us_reaction_002_show_json_names_the_agent_of_each_giver() {
+    let by = json!([{"email": "ada@example.com", "name": "Ada Lovelace", "username": "ada", "agent": true, "via": "codex", "at": "2026-10-02T09:05:00.000Z"}]);
+    let given = by.clone();
+    let h = Home::new("us-reaction-002-show", move |req: &Req| {
+        if req.is("GET", "/_p99/v1/issues/12") {
+            let mut shown = thread(12, "The total does not update");
+            shown["comments"] = json!([{"id": 7, "author": {"name": "Grace Hopper"}, "body": "Fixed.",
+                "created_at": "2026-10-02T09:00:00.000Z",
+                "reactions": [{"emoji": "👍", "count": 1, "mine": true, "by": given.clone()}]}]);
+            Reply::ok(shown)
+        } else {
+            fake::any(req)
+        }
+    });
+    let shown = h.p99(&["show", "12", "--json"]);
+    shown.ok();
+    assert_eq!(shown.json()["comments"][0]["reactions"][0]["by"], by);
+}

@@ -415,7 +415,11 @@ impl State {
                         at: clock.ago(c.ago),
                         body: c.body.clone(),
                         internal: c.internal,
-                        reactions: c.reactions.clone(),
+                        reactions: c
+                            .reactions
+                            .iter()
+                            .map(|r| given(r, &sample.people))
+                            .collect(),
                         files: Vec::new(),
                     })
                     .collect();
@@ -612,6 +616,30 @@ pub fn folder() -> PathBuf {
     crate::paths::base(crate::paths::Kind::Cache)
         .join("p99")
         .join("sample")
+}
+
+fn given(reaction: &ReactionView, people: &[Who]) -> ReactionView {
+    let givers = reaction
+        .by
+        .iter()
+        .map(|name| {
+            let told = reaction.givers.iter().find(|g| g.name == *name);
+            Person {
+                username: people
+                    .iter()
+                    .find(|p| p.name == *name)
+                    .map(|p| p.username.clone()),
+                name: name.clone(),
+                avatar: None,
+                agent: told.is_some_and(|g| g.agent),
+                via: told.and_then(|g| g.via.clone()),
+            }
+        })
+        .collect();
+    ReactionView {
+        givers,
+        ..reaction.clone()
+    }
 }
 
 impl Demo {
@@ -1753,8 +1781,9 @@ impl Demo {
                 REACTIONS.join(" ")
             )));
         }
-        self.write(card, |_, state, at| {
+        self.write(card, |demo, state, at| {
             let name = state.me.name.clone();
+            let giver = demo.person(state, &state.me.username, false);
             let said = state.cards[at]
                 .comments
                 .iter_mut()
@@ -1766,6 +1795,7 @@ impl Demo {
                     count: 0,
                     mine: false,
                     by: Vec::new(),
+                    givers: Vec::new(),
                 });
             }
             for reaction in said.reactions.iter_mut().filter(|r| r.emoji == emoji) {
@@ -1774,9 +1804,11 @@ impl Demo {
                     if on {
                         reaction.count += 1;
                         reaction.by.push(name.clone());
+                        reaction.givers.push(giver.clone());
                     } else {
                         reaction.count = reaction.count.saturating_sub(1);
                         reaction.by.retain(|n| *n != name);
+                        reaction.givers.retain(|p| p.name != name);
                     }
                 }
             }

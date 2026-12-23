@@ -1578,7 +1578,7 @@ QtObject {
                 const list = JSON.parse(r.reactions)
                 let x = list.find(y => y.emoji === emoji)
                 if (!x && on) {
-                    x = { emoji: emoji, count: 0, mine: false, by: [] }
+                    x = { emoji: emoji, count: 0, mine: false, by: [], givers: [] }
                     list.push(x)
                 }
                 if (x && x.mine !== on) {

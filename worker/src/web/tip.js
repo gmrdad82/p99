@@ -1,6 +1,6 @@
 const WAIT = 400;
 const PRESS = 500;
-const CSS = ":host{all:initial;position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none}.tip{box-sizing:border-box;display:flex;align-items:center;gap:10px;max-width:min(320px,calc(100vw - 16px));padding:7px 12px;border-radius:12px;background:var(--paper);color:var(--ink);box-shadow:0 0 0 1px var(--rule),0 10px 30px -6px rgb(0 0 0/.28);font:500 14px/1.35 var(--font);overflow-wrap:anywhere;opacity:0;translate:0 4px;transition:opacity 120ms cubic-bezier(.45,0,.55,1),translate 120ms cubic-bezier(.2,.8,.2,1)}.tip[data-on]{opacity:1;translate:0 0}.tip[data-below]{translate:0 -4px}.tip[data-below][data-on]{translate:0 0}.tip[data-left]{translate:4px 0}.tip[data-left][data-on]{translate:0 0}.face{flex:none;display:grid;width:36px;height:36px;border-radius:50%;overflow:hidden;container-type:size}.face>*{width:100%!important;height:100%!important;margin:0!important}.who{display:grid;min-width:0}.who b{font-weight:650}.who small{color:var(--muted);font:500 13px/1.3 var(--font)}";
+const CSS = ":host{all:initial;position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none}.tip{box-sizing:border-box;display:flex;align-items:center;gap:10px;max-width:min(320px,calc(100vw - 16px));padding:7px 12px;border-radius:12px;background:var(--paper);color:var(--ink);box-shadow:0 0 0 1px var(--rule),0 10px 30px -6px rgb(0 0 0/.28);font:500 14px/1.35 var(--font);overflow-wrap:anywhere;opacity:0;translate:0 4px;transition:opacity 120ms cubic-bezier(.45,0,.55,1),translate 120ms cubic-bezier(.2,.8,.2,1)}.tip[data-on]{opacity:1;translate:0 0}.tip[data-below]{translate:0 -4px}.tip[data-below][data-on]{translate:0 0}.tip[data-left]{translate:4px 0}.tip[data-left][data-on]{translate:0 0}.face{flex:none;display:grid;width:36px;height:36px;border-radius:50%;overflow:hidden;container-type:size}.face>*{width:100%!important;height:100%!important;margin:0!important}.who{display:grid;min-width:0}.who b{font-weight:650}.said{min-width:0}.p99-ai{display:inline-block;width:.9em;height:.9em;margin:0 .3em;vertical-align:-.1em}.p99-ai svg{display:block;width:100%;height:100%}.who small{color:var(--muted);font:500 13px/1.3 var(--font)}";
 const ROOTS = new WeakSet();
 const DONE = new WeakSet();
 const first = (ev) => !DONE.has(ev) && !!DONE.add(ev);
@@ -87,6 +87,11 @@ function fill(e) {
     const f = face(e);
     if (f) box.append(f);
     box.append(who);
+  } else if (typeof e.p99Tip === "function") {
+    const words = document.createElement("span");
+    words.className = "said";
+    words.append(...e.p99Tip());
+    box.append(words);
   } else box.textContent = said;
   return box;
 }

@@ -2429,7 +2429,7 @@ mod tests {
                 {"id": 30, "author": {"email": "grace@example.com", "name": "Grace Hopper", "username": "grace"},
                  "body": "Still fails", "created_at": "2026-12-18T10:00:00.500Z",
                  "reactions": [{"emoji": "👍", "count": 3, "by": [
-                     {"email": "ada@example.com", "name": "Ada Lovelace", "username": "ada"},
+                     {"email": "ada@example.com", "name": "Ada Lovelace", "username": "ada", "agent": true, "via": "codex"},
                      {"email": "alan@example.com", "username": "alan"},
                      {"email": "edsger@example.com"}]}]},
             ],
@@ -2457,6 +2457,15 @@ mod tests {
         assert!(detail.events[2].actor.is_none());
         assert_eq!(detail.comments[0].reactions[0].by, ["Ada Lovelace", "alan"]);
         assert_eq!(detail.comments[0].reactions[0].count, 3);
+        let givers: Vec<_> = detail.comments[0].reactions[0]
+            .givers
+            .iter()
+            .map(|g| (g.name.as_str(), g.agent, g.via.as_deref()))
+            .collect();
+        assert_eq!(
+            givers,
+            [("Ada Lovelace", true, Some("codex")), ("alan", false, None)]
+        );
         let shown = serde_json::to_string(&(&detail.events, &detail.comments)).unwrap();
         for mail in ["ada@example.com", "alan@example.com", "edsger@example.com"] {
             assert!(!shown.contains(mail), "{mail} is shown");
