@@ -225,8 +225,8 @@ Item {
             const key = arrive("new", -200000)
             tryVerify(() => Backend.lanes[0].get(0).key === key, 2000)
             const moved = Nav.pick("tile:" + second)
+            tryVerify(() => Nav.pick("tile:" + key) !== null, 2000)
             const tile = Nav.pick("tile:" + key)
-            verify(tile)
             const mid = moved.mapToItem(top, 0, 0).y
             const lands = was + tile.height + list.spacing
             verify(mid < lands - 1, "the card below slides, it does not step: at " + mid + " heading for " + lands)
