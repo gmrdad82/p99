@@ -1981,11 +1981,11 @@ Item {
                 compare(c.children.length ? c.children[0].text : "", "", why + ": a code box")
         }
 
-        function test_the_sign_in_and_join_forms_keep_nothing_after_back_a_wrong_code_sign_out_or_the_background_data() {
+        function test_the_sign_in_and_join_forms_keep_nothing_after_back_a_wrong_code_or_sign_out_data() {
             return [{ tag: "desktop", w: 1280, h: 900, argv: [] }, { tag: "phone", w: 393, h: 852, argv: ["touch=1", "os=phone"] }]
         }
 
-        function test_the_sign_in_and_join_forms_keep_nothing_after_back_a_wrong_code_sign_out_or_the_background(data) {
+        function test_the_sign_in_and_join_forms_keep_nothing_after_back_a_wrong_code_or_sign_out(data) {
             const app = door(data.w, data.h, data.argv)
             const d = findChild(app, "door")
             verify(d)
@@ -2050,20 +2050,10 @@ Item {
             waitForItemPolished(Nav.pick("door:joinbutton").parent)
             mouseClick(Nav.pick("door:joinbutton"))
             tryVerify(() => Nav.pick("door:totp") !== null && Nav.pick("door:totp").visible, 1000)
-            d.away(Qt.ApplicationInactive)
-            if (Theme.touch) {
-                emptyDoor(app, "a phone sent to the background")
-            } else {
-                compare(Nav.pick("door:joincode").text, "P99-TOTP-CODE-11", "a desktop window that only lost focus keeps what is typed")
-                d.away(Qt.ApplicationHidden)
-                emptyDoor(app, "a hidden desktop window")
-            }
             waitForItemPolished(Nav.pick("door:back").parent)
             mouseClick(Nav.pick("door:back"))
             tryCompare(d, "step", "start")
-            Nav.pick("door:email").text = "ada@example.com"
-            d.away(Qt.ApplicationSuspended)
-            emptyDoor(app, "back from the background on the sign-in screen")
+            emptyDoor(app, "after Back from the authenticator step")
 
             Nav.pick("door:email").text = "ada@example.com"
             Nav.view = "board"

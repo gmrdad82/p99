@@ -78,15 +78,15 @@ FocusScope {
     Timer { interval: 30000; repeat: true; running: true; onTriggered: win.tick() }
     Timer { interval: 180000; repeat: true; running: Backend.desktop && Backend.ready; onTriggered: { Backend.loadInstallState(); Backend.loadUpdateState() } }
     Connections {
-        target: Qt.application
-        function onStateChanged() {
-            if (Qt.application.state === Qt.ApplicationActive && Backend.ready) {
+        target: Nav
+        function onAppStateChanged() {
+            if (Nav.appState === Qt.ApplicationActive && Backend.ready) {
                 Backend.loadInstallState()
                 Backend.loadUpdateState()
             }
-            if (Qt.application.state === Qt.ApplicationActive)
+            if (Nav.appState === Qt.ApplicationActive)
                 win.tellBadge()
-            if (Qt.application.state === Qt.ApplicationActive)
+            if (Nav.appState === Qt.ApplicationActive)
                 win.freshenDoor(true)
         }
     }
@@ -103,7 +103,7 @@ FocusScope {
     }
 
     function freshenDoor(nudged) {
-        if (Qt.application.state === Qt.ApplicationSuspended || Qt.application.state === Qt.ApplicationHidden)
+        if (Nav.appState === Qt.ApplicationSuspended || Nav.appState === Qt.ApplicationHidden)
             return false
         return Backend.freshenDoor(nudged, win.typingNow())
     }
@@ -651,7 +651,8 @@ FocusScope {
         Rectangle {
             anchors.fill: parent
             z: 100
-            visible: Nav.secret && Theme.touch && Qt.application.state !== Qt.ApplicationActive
+            objectName: "secret-cover"
+            visible: Nav.secret && Theme.touch && Nav.appState !== Qt.ApplicationActive
             color: Theme.ground
             AppIcon { size: 64; anchors.centerIn: parent }
         }

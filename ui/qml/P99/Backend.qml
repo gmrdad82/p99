@@ -261,6 +261,7 @@ QtObject {
     signal offered(string text, string action, var run)
     signal updateNews(string text)
     signal failed(string message)
+    property string failing: ""
     signal paused(string message)
     signal told(string text)
     signal attachmentReady(int id, string url, string contentType, string name)
@@ -447,10 +448,12 @@ QtObject {
             if (!p)
                 continue
             p.late = true
+            failing = p.what
             if (p.fail)
                 p.fail({ kind: "Offline", message: tooLong })
             else
                 fail({ kind: "Offline", message: tooLong })
+            failing = ""
         }
     }
 
@@ -502,10 +505,12 @@ QtObject {
                 p.done(value)
         } else {
             const err = value && value.message ? value : { kind: "Store", message: String(value) }
+            failing = p.what
             if (p.fail)
                 p.fail(err)
             else
                 fail(err)
+            failing = ""
         }
     }
 
