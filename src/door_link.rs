@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::cloudflare::Cloudflare;
-use crate::config::{Account, Config, LINK_SELF};
+use crate::config::{Account, Config, LINK_SELF, Leaving};
 
 pub const WISH: &str = "PROFILES_LINK";
 pub const SECRET: &str = "LINK_KEY";
@@ -444,6 +444,7 @@ pub fn link_self(
     cf: &Cloudflare,
     upload: &mut Upload,
     bindings: &[Value],
+    from: Option<&Leaving>,
 ) -> Attempt {
     let Some(mut account) = config.accounts.get(space).cloned() else {
         return Attempt::Unreserved(format!("no space is called {space}"));
@@ -461,6 +462,13 @@ pub fn link_self(
     if let Err(why) = upload(&account, &toward(bindings, door)) {
         return Attempt::Broken(why);
     }
+    if let Some(from) = from.filter(|from| !account.leaving.contains(from)) {
+        account.leaving.push(from.clone());
+        config.accounts.insert(space.to_owned(), account.clone());
+        if let Err(why) = config.save() {
+            return Attempt::Broken(why);
+        }
+    }
     if let Err(why) = cf.put_secret(&account.account_id, &account.worker, SECRET, &held.key) {
         return Attempt::Unconfirmed(why.to_string());
     }
@@ -471,6 +479,43 @@ pub fn link_self(
         Confirm::Live => Attempt::Linked(synced(config, space, held.handle)),
         Confirm::Gone(why) | Confirm::Trouble(why) => Attempt::Unconfirmed(why),
     }
+}
+
+pub fn left(config: &mut Config, space: &str, now: Option<(&str, &str)>) -> Vec<String> {
+    let Some(waiting) = config.accounts.get(space).map(|a| a.leaving.clone()) else {
+        return Vec::new();
+    };
+    let mut said = Vec::new();
+    let mut kept = Vec::new();
+    for one in waiting {
+        let (door, handle) = (one.door.as_str(), one.handle.as_str());
+        if now.is_some_and(|(there, as_handle)| same_door(there, door) && as_handle == handle) {
+            continue;
+        }
+        match unlink(door, handle) {
+            Unlinked::Gone => said.push(format!(
+                "it is off the shared sign-in {door}, where it was listed as {handle}"
+            )),
+            Unlinked::Absent => said.push(format!(
+                "the shared sign-in {door} no longer lists it as {handle}"
+            )),
+            Unlinked::Kept(why) => {
+                said.push(format!(
+                    "its listing as {handle} on the shared sign-in {door} stays for now ({why}): {LAPSES}"
+                ));
+                kept.push(one);
+            }
+        }
+    }
+    if let Some(entry) = config.accounts.get_mut(space)
+        && entry.leaving != kept
+    {
+        entry.leaving = kept;
+        if let Err(why) = config.save() {
+            said.push(format!("the config was not updated: {why}"));
+        }
+    }
+    said
 }
 
 pub enum Resume {

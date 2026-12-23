@@ -520,6 +520,31 @@ fn delete(config: &mut Config, global: &Global, args: &SpaceDeleteArgs) -> Resul
         }
     }
 
+    for one in &account.leaving {
+        let (door, handle) = (one.door.as_str(), one.handle.as_str());
+        if found
+            .shared
+            .as_ref()
+            .is_some_and(|l| l.handle == handle && l.door.as_deref() == Some(door))
+        {
+            continue;
+        }
+        match crate::door_link::unlink(door, handle) {
+            Unlinked::Gone => told.deleted(
+                "shared",
+                format!("took it off the shared sign-in {door}, where it was listed as {handle}"),
+            ),
+            Unlinked::Absent => told.gone(
+                "shared",
+                &format!("the shared sign-in {door} listed nothing as {handle}"),
+            ),
+            Unlinked::Kept(why) => told.left(
+                "shared",
+                format!("its listing as {handle} on the shared sign-in {door} ({why}): {LAPSES}"),
+            ),
+        }
+    }
+
     told.step("routes", "start", "routes, Custom Domains and DNS records");
     match &found.unread {
         Some(why) => told.left(

@@ -320,7 +320,20 @@ fn us_space_link_003_a_space_linked_with_the_stores_token_is_refused_and_nothing
         &cf,
         &["spaces", "link", "main"],
         &[],
-        "run p99 deploy --space main first, then p99 spaces link main",
+        "the database of main waits for changes this p99 brings, so the space is not linked; run this first, then p99 spaces link main:\n  p99 deploy --space main",
+    );
+    let out = h.p99(&["spaces", "link", "main", "--json"]);
+    assert_eq!(out.code, Some(1), "{}", all(&out));
+    assert_eq!(
+        out.json(),
+        json!({ "space": "main", "state": "refused", "reason": "deploy_first",
+            "why": "the database of main waits for changes this p99 brings, so the space is not linked",
+            "next": ["p99 deploy --space main", "p99 spaces link main"] })
+    );
+    assert!(
+        out.stderr.contains("  p99 deploy --space main"),
+        "{}",
+        out.stderr
     );
 
     let (h, cf) = cloud::spaced("us-space-link-003-behind-moved", space());
@@ -332,14 +345,15 @@ fn us_space_link_003_a_space_linked_with_the_stores_token_is_refused_and_nothing
         &cf,
         &["spaces", "link", "main"],
         &[("P99_DOOR", other.base.as_str())],
-        "run p99 deploy --space main first, then p99 spaces link main",
+        "run this first, then p99 spaces link main:\n  p99 deploy --space main",
     );
     assert!(cf.lock().unwrap().secret("LINK_KEY").is_some());
     assert!(other.seen().is_empty());
 }
 
 #[test]
-fn us_space_link_004_a_space_on_another_shared_sign_in_is_taken_off_it_and_linked_to_the_new_one() {
+fn us_space_link_004_a_space_on_another_shared_sign_in_is_linked_to_the_new_one_then_taken_off_the_old()
+ {
     let (h, cf) = cloud::spaced("us-space-link-004", space());
     h.p99(&["spaces", "link", "main"]).ok();
     let other = cloud::door_at(&cf);
@@ -351,13 +365,260 @@ fn us_space_link_004_a_space_on_another_shared_sign_in_is_taken_off_it_and_linke
     assert_eq!(said["state"], "linked");
     assert_eq!(said["door"], other.base.as_str());
     assert_eq!(said["already"], false);
+    assert_eq!(
+        said["why"],
+        "it is off the shared sign-in https://p99.pitomd.com, where it was listed as example"
+    );
     assert_eq!(h.stub.calls("POST", UNLINK).len(), 1);
+    assert_eq!(
+        at(&h, "DELETE", DROP_KEY).len(),
+        0,
+        "the link key was deleted"
+    );
     assert_eq!(other.calls("POST", "/id/link/reserve").len(), 1);
     assert_eq!(other.calls("POST", "/id/link/confirm").len(), 1);
+    assert!(h.toml()["spaces"]["main"].get("leaving").is_none());
     let state = cf.lock().unwrap();
     assert_eq!(state.door.gone, ["example"]);
+    assert!(state.door.rows.is_empty());
+    assert!(state.other.rows[0].live);
     assert_eq!(state.text("DOOR").as_deref(), Some(other.base.as_str()));
     assert!(state.self_linked());
+}
+
+#[test]
+fn us_space_link_004_a_new_shared_sign_in_that_refuses_leaves_the_space_on_the_old_one() {
+    let (h, cf) = cloud::spaced("us-space-link-004-refused", space());
+    h.p99(&["spaces", "link", "main"]).ok();
+    let other = cloud::door_at(&cf);
+    cf.lock().unwrap().other.closed = Some((
+        429,
+        "the shared sign-in holds as many spaces as it takes for now",
+    ));
+    let (before, config) = (cf.lock().unwrap().state(), h.config());
+    let writes = writes_in(&cf_calls(&h)).len();
+    let out = h.p99_env(
+        &["spaces", "link", "main"],
+        &[("P99_DOOR", other.base.as_str())],
+    );
+    assert_eq!(out.code, Some(1), "{}", all(&out));
+    assert!(
+        out.stderr.contains(&format!(
+            "the shared sign-in {} did not take the space main: the shared sign-in holds as many spaces as it takes for now; it stays on the shared sign-in https://p99.pitomd.com as example, and nothing was changed",
+            other.base
+        )),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(other.calls("POST", "/id/link/reserve").len(), 1);
+    assert_eq!(other.calls("POST", "/id/link/confirm").len(), 0);
+    assert_eq!(
+        h.stub.calls("POST", UNLINK).len(),
+        0,
+        "the old one was told"
+    );
+    assert_eq!(
+        at(&h, "DELETE", DROP_KEY).len(),
+        0,
+        "the link key was deleted"
+    );
+    assert_eq!(
+        writes_in(&cf_calls(&h)).len(),
+        writes,
+        "the Worker was written"
+    );
+    assert_eq!(cf.lock().unwrap().state(), before);
+    assert_eq!(h.config(), config);
+    {
+        let state = cf.lock().unwrap();
+        assert!(state.door.rows[0].live && state.door.gone.is_empty());
+        assert!(state.other.rows.is_empty());
+        assert_eq!(state.text("DOOR").as_deref(), Some(DOOR));
+    }
+    let still = h.p99(&["spaces", "link", "main", "--json"]);
+    let said = still.ok().json();
+    assert_eq!(
+        (&said["already"], &said["door"]),
+        (&json!(true), &json!(DOOR))
+    );
+    assert_eq!(cf.lock().unwrap().synced, 2);
+}
+
+#[test]
+fn us_space_link_004_a_move_the_new_shared_sign_in_cannot_confirm_keeps_the_old_listing_until_it_is_finished()
+ {
+    let (h, cf) = cloud::spaced("us-space-link-004-unconfirmed", space());
+    h.p99(&["spaces", "link", "main"]).ok();
+    let other = cloud::door_at(&cf);
+    cf.lock().unwrap().other.not_yet = true;
+    let out = h.p99_env(
+        &["spaces", "link", "main"],
+        &[("P99_DOOR", other.base.as_str())],
+    );
+    assert_eq!(out.code, Some(1), "{}", all(&out));
+    assert!(
+        out.stderr.contains(
+            "its listing as example on the shared sign-in https://p99.pitomd.com stays until p99 spaces link main finishes the move"
+        ),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(
+        h.stub.calls("POST", UNLINK).len(),
+        0,
+        "the old one was told"
+    );
+    assert_eq!(
+        h.toml()["spaces"]["main"]["leaving"][0]["door"].as_str(),
+        Some(DOOR)
+    );
+    assert_eq!(
+        h.toml()["spaces"]["main"]["leaving"][0]["handle"].as_str(),
+        Some("example")
+    );
+    {
+        let mut state = cf.lock().unwrap();
+        assert!(state.door.rows[0].live && state.door.gone.is_empty());
+        assert!(!state.other.rows[0].live);
+        state.other.not_yet = false;
+    }
+    let done = h.p99_env(
+        &["spaces", "link", "main", "--json"],
+        &[("P99_DOOR", other.base.as_str())],
+    );
+    let said = done.ok().json();
+    assert_eq!(said["state"], "linked");
+    assert_eq!(said["door"], other.base.as_str());
+    assert_eq!(
+        said["why"],
+        "it is off the shared sign-in https://p99.pitomd.com, where it was listed as example"
+    );
+    assert_eq!(h.stub.calls("POST", UNLINK).len(), 1);
+    assert_eq!(other.calls("POST", "/id/link/reserve").len(), 1);
+    assert!(h.toml()["spaces"]["main"].get("leaving").is_none());
+    let state = cf.lock().unwrap();
+    assert_eq!(state.door.gone, ["example"]);
+    assert!(state.other.rows[0].live);
+    assert!(state.self_linked());
+}
+
+fn left_behind(name: &str) -> (Home, Shared) {
+    let mut cloud = space();
+    cloud.door.rows.push(super::door::Link {
+        handle: "example".into(),
+        host: "example.com".into(),
+        name: "Example Co".into(),
+        key_hash: "0".repeat(64),
+        live: true,
+    });
+    cloud::with(name, cloud, |base| {
+        format!(
+            "{}\n[[spaces.main.leaving]]\ndoor = \"{DOOR}\"\nhandle = \"example\"\n",
+            cloud::space_config(base)
+        )
+    })
+}
+
+#[test]
+fn us_space_link_004_a_listing_a_move_left_behind_is_taken_off_by_unlink_and_by_delete() {
+    let (h, cf) = left_behind("us-space-link-004-left-unlink");
+    let out = h.p99(&["spaces", "unlink", "main", "--json"]);
+    assert_eq!(
+        out.ok().json(),
+        json!({ "space": "main", "state": "none", "unlinked": false,
+            "why": "it was not on the shared sign-in; it is off the shared sign-in https://p99.pitomd.com, where it was listed as example" })
+    );
+    assert_eq!(h.stub.calls("POST", UNLINK).len(), 1);
+    assert!(h.toml()["spaces"]["main"].get("leaving").is_none());
+    {
+        let state = cf.lock().unwrap();
+        assert_eq!(state.door.gone, ["example"]);
+        assert!(state.door.rows.is_empty());
+    }
+
+    let (h, cf) = left_behind("us-space-link-004-left-deaf");
+    cf.lock().unwrap().door.deaf = Some((503, "the store is being restored; try again soon"));
+    let out = h.p99(&["spaces", "unlink", "main"]);
+    out.ok();
+    assert!(
+        out.stdout.contains(
+            "its listing as example on the shared sign-in https://p99.pitomd.com stays for now (the store is being restored; try again soon): it lapses by itself within 30 days"
+        ),
+        "{}",
+        out.stdout
+    );
+    assert_eq!(
+        h.toml()["spaces"]["main"]["leaving"][0]["handle"].as_str(),
+        Some("example")
+    );
+
+    let (h, cf) = left_behind("us-space-link-004-left-delete");
+    let out = h.p99(&["spaces", "delete", "main", "--yes"]);
+    out.ok();
+    assert!(
+        out.stdout.contains(
+            "took it off the shared sign-in https://p99.pitomd.com, where it was listed as example"
+        ),
+        "{}",
+        out.stdout
+    );
+    let state = cf.lock().unwrap();
+    assert_eq!(state.door.gone, ["example"]);
+    assert!(!state.worker);
+}
+
+#[test]
+fn us_space_link_007_the_spaces_commands_that_change_something_refuse_space_before_any_call() {
+    let (h, cf) = cloud::spaced("us-space-link-007", space());
+    for (word, takes) in [
+        ("delete", "slug"),
+        ("link", "slug"),
+        ("unlink", "slug"),
+        ("accept", "handle"),
+        ("decline", "handle"),
+    ] {
+        for args in [
+            vec!["spaces", "--space", "main", word, "main"],
+            vec!["spaces", word, "main", "--space", "main"],
+            vec!["--space", "main", "spaces", word, "main", "--json"],
+        ] {
+            refused_untouched(
+                &h,
+                &cf,
+                &args,
+                &[],
+                &format!(
+                    "p99 spaces {word} names its space itself, as p99 spaces {word} <{takes}>: leave out --space"
+                ),
+            );
+        }
+    }
+    assert!(h.stub.seen().is_empty(), "a refused command called out");
+    let listed = h.p99(&["spaces", "--space", "main", "--json"]);
+    assert_eq!(listed.ok().json()["spaces"][0]["slug"], "main");
+    let text = std::fs::read_to_string(root().join("skills/p99/SKILL.md")).unwrap();
+    let head = text.split("\n---\n").next().unwrap();
+    assert!(head.contains("Bash(p99 spaces --space *)"), "{head}");
+    for word in ["delete", "link", "unlink", "accept", "decline"] {
+        assert!(
+            !head.contains(&format!("Bash(p99 spaces {word}")),
+            "{word} is pre-approved"
+        );
+    }
+    let rule = text
+        .lines()
+        .find(|l| l.starts_with("- **A space's place on the shared sign-in"))
+        .expect("SKILL.md has no rule for the spaces commands");
+    for command in [
+        "`p99 spaces accept`",
+        "`p99 spaces decline`",
+        "`p99 spaces link`",
+        "`p99 spaces unlink`",
+        "`p99 spaces delete`",
+    ] {
+        assert!(rule.contains(command), "the rule does not name {command}");
+    }
+    assert!(rule.contains("only on the person's word"), "{rule}");
 }
 
 fn root() -> std::path::PathBuf {

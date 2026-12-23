@@ -289,6 +289,8 @@ pub struct Account {
     pub link: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zone: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leaving: Vec<Leaving>,
     #[serde(default, skip_serializing_if = "AccountMe::is_empty")]
     pub me: AccountMe,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -325,6 +327,7 @@ impl Default for Account {
             handle: None,
             link: None,
             zone: None,
+            leaving: Vec::new(),
             me: AccountMe::default(),
             colour: None,
             projects: BTreeMap::new(),
@@ -467,6 +470,12 @@ impl AccountMe {
     pub fn is_empty(&self) -> bool {
         self.name.is_none() && self.email.is_none() && self.agent.is_none()
     }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Leaving {
+    pub door: String,
+    pub handle: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -691,7 +700,7 @@ const SECRET_KEYS: [&str; 9] = [
     "authenticator",
 ];
 
-const KNOWN_KEYS: [&str; 45] = [
+const KNOWN_KEYS: [&str; 46] = [
     "auto_update",
     "rail",
     "colour",
@@ -699,6 +708,7 @@ const KNOWN_KEYS: [&str; 45] = [
     "session",
     "handle",
     "link",
+    "leaving",
     "zone",
     "window",
     "oldest",
@@ -1172,6 +1182,10 @@ mod tests {
                 ])),
                 code: full("P99_CODE").map(Secret::Env),
                 authenticator: full("P99_AUTHENTICATOR").map(Secret::Env),
+                leaving: vec![Leaving {
+                    door: "https://door.example.com".into(),
+                    handle: "acme".into(),
+                }],
                 me: AccountMe {
                     name: full("Grace Hopper"),
                     email: full("grace@example.com"),

@@ -652,7 +652,31 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
     })
 }
 
+fn names_its_space(command: &Command, global: &Global) -> Result<(), String> {
+    let Command::Spaces(SpacesArgs {
+        action: Some(action),
+    }) = command
+    else {
+        return Ok(());
+    };
+    let (word, takes) = match action {
+        SpacesAction::Delete(_) => ("delete", "slug"),
+        SpacesAction::Link(_) => ("link", "slug"),
+        SpacesAction::Unlink(_) => ("unlink", "slug"),
+        SpacesAction::Accept(_) => ("accept", "handle"),
+        SpacesAction::Decline(_) => ("decline", "handle"),
+        SpacesAction::Zone { .. } => return Ok(()),
+    };
+    if global.account.is_none() {
+        return Ok(());
+    }
+    Err(format!(
+        "p99 spaces {word} names its space itself, as p99 spaces {word} <{takes}>: leave out --space"
+    ))
+}
+
 fn run_one(command: Command, global: &Global) -> Result<(), String> {
+    names_its_space(&command, global)?;
     let mut config = Config::load()?;
     match command {
         Command::Spaces(SpacesArgs {
