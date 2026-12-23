@@ -180,6 +180,13 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
 
+## Android 1.0.8
+
+- A tap anywhere on a banner opens its card, the same as Open: a space's group holding one card opens that card, where before it opened only the app. A group holding several cards still opens the app.
+- A banner carries only Mark as read and Open: Android's own suggested actions, such as "Open link" for a web address in the text, are turned off.
+- versionCode 1009010 (`android-build = 10`), above 1.0.7's 1009009.
+- Everything in Android 1.0.7.
+
 ## Android 1.0.7
 
 - In a short window only the project list scrolls: the space switcher, Waiting on you with its count, the divider and All projects stay at the top and the avatar at the bottom, in the tablet strip and the phone's project sheet. An eased fade marks the edge where more projects are hidden, and the selected project is scrolled into view when it changes.
