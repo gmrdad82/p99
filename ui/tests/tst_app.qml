@@ -1193,10 +1193,13 @@ Item {
             app.forceActiveFocus()
             Nav.open("BUG-12", "juniper")
             tryCompare(Backend, "openKey", "BUG-12")
+            wait(0)
             Nav.close()
             tryCompare(Backend, "openKey", "")
+            wait(0)
             keyClick(Qt.Key_Left, Qt.AltModifier)
             tryCompare(Backend, "openKey", "BUG-12")
+            wait(0)
             keyClick(Qt.Key_Right, Qt.AltModifier)
             tryCompare(Backend, "openKey", "")
         }
