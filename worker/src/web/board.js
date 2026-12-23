@@ -11,6 +11,7 @@ const DONE_PAGE = 50;
 const LIVE_QUIET = 600;
 const HOLD_MS = 380;
 const LIFT_MS = 220;
+const MORPH_MS = 200;
 const PICK_MS = 700;
 const DWELL_MS = 450;
 const EDGE = 16;
@@ -145,6 +146,7 @@ const WORDS = {
   mark_failed: "Couldn't mark {key}; it's back as it was.",
   move_failed: "Couldn't move {card}; it's back where it was.",
   moved_to: "{card} moved to {lane}",
+  lane_cards: "{lane}, {n} cards",
   moved_all: "{n} cards moved to {lane}",
   moved_some: "Moved {n} of {all}; the rest are back where they were.",
   moved: "Someone moved this card at the same time. It now shows where it is.",
@@ -819,6 +821,7 @@ function paintNow() {
   B.strip = typeof B.ctx.strip === "function" ? B.ctx.strip(B.data.cards) : null;
   const k = keepScroll();
   const ease = B.ease && B.view === "board" ? before() : null;
+  const wide = B.view === "board" ? lanesWas() : new Map();
   B.ease = false;
   const had = deepFocus(B.root);
   const held = had && had.closest && had.closest(".p99-card") === had ? had.dataset.id : had && B.content.contains(had) ? null : undefined;
@@ -844,6 +847,7 @@ function paintNow() {
   paintPickbar();
   restoreScroll(k);
   if (ease) after(ease);
+  if (B.view === "board") morphLanes(wide);
   if (held) { const back = B.content.querySelector(`.p99-card[data-id="${qs(held)}"]`); if (back) back.focus({ preventScroll: true }); }
   if (kept && !had.isConnected) { const back = B.root.querySelector(keptIn + kept); if (back) back.focus({ preventScroll: true }); }
   afterPaint();
@@ -1338,7 +1342,7 @@ function boardView() {
     return h("p", { class: "away", role: "status", text: a.kept && at ? t("away_kept", { name: a.name, why: a.why, ago: ago(new Date(at).toISOString()) === "now" ? "just now" : ago(new Date(at).toISOString()) + " ago" }) : t("away_none", { name: a.name, why: a.why }) });
   });
   const solo = !narrow() && B.solo && list.some((l) => l.word === B.solo) ? B.solo : "";
-  B.lanesEl = h("div", { class: "lanes p99-cols" + (solo ? " solo" : "") }, list.map((l, i) => (solo && l.word !== solo ? null : column(l, i, n[i]))));
+  B.lanesEl = h("div", { class: "lanes p99-cols" + (solo ? " solo" : "") }, list.map((l, i) => (solo && l.word !== solo ? null : column(l, i, n[i], !!solo))));
   return h("div", { class: "board" }, away, tabs, B.lanesEl);
 }
 
@@ -1355,9 +1359,47 @@ function laneTab(word) {
   if (col) B.lanesEl.scrollTo({ left: col.offsetLeft - 16, behavior: "smooth" });
 }
 
-function column(l, i, list) {
+function lanesWas() {
+  const out = new Map();
+  if (!B.lanesEl || !B.lanesEl.isConnected || narrow()) return out;
+  for (const c of B.lanesEl.querySelectorAll(":scope > .p99-col")) {
+    const rib = c.querySelector(":scope > .rib");
+    out.set(c.dataset.word, { w: c.getBoundingClientRect().width, thin: c.matches(".thin:not(.is-target,.held)"), rib: rib ? Number(getComputedStyle(rib).opacity) : 0, busy: c.classList.contains("morph") });
+  }
+  return out;
+}
+
+function morphLanes(was) {
+  if (!was.size || !B.lanesEl || narrow()) return;
+  const cols = [...B.lanesEl.querySelectorAll(":scope > .p99-col")];
+  if (cols.length !== was.size) return;
+  if (!cols.some((c) => { const o = was.get(c.dataset.word); return o && (o.busy || o.thin !== c.classList.contains("thin")); })) return;
+  const now = cols.map((c) => c.getBoundingClientRect().width);
+  const run = { duration: MORPH_MS, easing: EASE };
+  cols.forEach((c, i) => {
+    const o = was.get(c.dataset.word);
+    if (!o) return;
+    const to = c.classList.contains("thin") ? 1 : 0;
+    const wide = Math.abs(o.w - now[i]) > 0.5, fade = Math.abs(o.rib - to) > 0.01;
+    if (!wide && !fade) return;
+    c.classList.add("morph");
+    const all = [];
+    const size = (w) => ({ flexGrow: 0, flexShrink: 0, flexBasis: w + "px", minWidth: w + "px", maxWidth: w + "px" });
+    if (wide) all.push(c.animate([size(o.w), size(now[i])], run));
+    if (fade) {
+      for (const e of c.querySelectorAll(":scope > :is(h2,.spans,.cards)")) all.push(e.animate([{ opacity: 1 - o.rib, visibility: "visible" }, { opacity: 1 - to, visibility: "visible" }], run));
+      const rib = c.querySelector(":scope > .rib");
+      if (rib) all.push(rib.animate([{ opacity: o.rib, visibility: "visible" }, { opacity: to, visibility: "visible" }], run));
+    }
+    const done = () => c.classList.remove("morph");
+    Promise.all(all.map((a) => a.finished)).then(done, done);
+  });
+}
+
+function column(l, i, list, solo) {
   const f = B.marks[l.word] || "all";
   const n = closes(l) ? doneCount(list) : list.length;
+  const thin = !narrow() && !solo && !list.length && n === 0;
   const head = h("h2", { class: "p99-col-head" }, h("button", { type: "button", class: "lname el", title: l.label, onclick: () => { if (narrow()) return; B.solo = B.solo === l.word ? "" : l.word; paint(); } }, l.label), h("span", { class: "pill p99-count", title: String(n), "aria-label": String(n), text: shortNum(n) }),
     markable(l) ? h("span", { class: "marks", role: "group", "aria-label": l.label }, MARKS.map((m) => h("button", { type: "button", "data-f": m, "aria-pressed": String(f === m), title: t("mark_tip_" + m), onclick: () => { B.marks[l.word] = m; paint(); } }, t("mark_" + m)))) : null);
   const cards = h("div", { class: "p99-cards cards", "data-word": l.word }, list.map(tile));
@@ -1369,7 +1411,9 @@ function column(l, i, list) {
       cards.append(h("button", { type: "button", class: "btn ghost more", text: t("show_more"), onclick: (e) => { B.need += DONE_PAGE; pressing(e.currentTarget, () => load()); } }));
     }
   }
-  return h("section", { class: "lane p99-col" + (narrow() && B.lane === l.word ? " cur" : ""), "data-word": l.word, "data-label": l.label, "data-closes": closes(l) ? "" : null, "aria-label": l.label }, head, extra, cards);
+  const rib = h("button", { type: "button", class: "rib", title: l.label, "aria-label": t("lane_cards", { lane: l.label, n }), onclick: () => { if (narrow()) return; B.solo = l.word; paint(); } },
+    h("span", { class: "pill rcount", "aria-hidden": "true", text: shortNum(n) }), h("span", { class: "vname", "aria-hidden": "true", text: l.label }));
+  return h("section", { class: "lane p99-col" + (narrow() && B.lane === l.word ? " cur" : "") + (thin ? " thin" : ""), "data-word": l.word, "data-label": l.label, "data-closes": closes(l) ? "" : null, "aria-label": l.label }, head, extra, cards, rib);
 }
 
 function doneCount(list) {
@@ -1849,7 +1893,9 @@ function drop(d) {
   const g = d.ghost;
   const at = d.slot && d.slot.isConnected ? d.slot.getBoundingClientRect() : null;
   d.ghost = null;
+  const opened = word && B.lanesEl ? B.lanesEl.querySelector(".p99-col.thin.is-target") : null;
   endDrag(false);
+  if (opened) opened.classList.add("held");
   if (g) land(g, at);
   if (!word) return paint();
   if (many) return moveMany(many, word);
@@ -3104,7 +3150,10 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .lanetabs .chip[data-target],.lanetabs .chip.is-target{background:color-mix(in srgb,var(--d-accent) 22%,transparent);border-color:var(--d-accent);color:var(--d-accent)}
 .lanes{flex:1;min-height:0;display:flex;gap:12px;padding:16px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:thin}
 .lanes.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
-.lane{flex:1 0 256px;min-width:256px;display:flex;flex-direction:column;background:var(--d-lane);border-radius:14px;min-height:0;scroll-snap-align:start;transition:background-color .14s ${EASE}}
+.lanes{--rib:40px}
+.lane{position:relative;flex:1 0 256px;min-width:256px;display:flex;flex-direction:column;background:var(--d-lane);border-radius:14px;min-height:0;scroll-snap-align:start;transition:background-color .14s ${EASE}}
+.rib{display:none}
+@media (pointer:coarse){.lanes{--rib:44px}}
 .lanes.solo .lane{flex:1 1 auto;max-width:none}
 .lane.is-target{background:color-mix(in srgb,var(--d-accent) 14%,var(--d-lane))}
 .lane h2{display:flex;align-items:center;gap:8px;margin:0;min-height:44px;padding:0 8px 0 12px;font-size:14px;font-weight:600;flex:none}
@@ -3316,6 +3365,17 @@ select.team-role{--sh:28px;flex:none;height:28px;border:1px solid var(--d-hair);
 
 @container p99 (min-width:1200px){
   .rail{display:flex}
+}
+@container p99 (min-width:700px){
+  .lane{transition:background-color .14s ${EASE},flex-basis ${MORPH_MS}ms ${EASE},flex-grow ${MORPH_MS}ms ${EASE},min-width ${MORPH_MS}ms ${EASE}}
+  .lane.thin,.lane.morph{overflow:hidden}
+  .lane>:is(h2,.spans,.cards){min-width:256px;transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s}
+  .lane .rib{display:flex;position:absolute;left:0;top:0;bottom:0;width:var(--rib);flex-direction:column;align-items:center;padding:0;border:0;border-radius:14px;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:600;opacity:0;visibility:hidden;transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s ${MORPH_MS}ms}
+  .rib .rcount{margin-top:11px}
+  .rib .vname{writing-mode:vertical-rl;margin-top:11px;margin-bottom:12px;min-height:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lane.thin:not(.is-target,.held){flex:0 0 var(--rib);min-width:var(--rib)}
+  .lane.thin:not(.is-target,.held)>:is(h2,.spans,.cards){opacity:0;visibility:hidden;transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s ${MORPH_MS}ms}
+  .lane.thin:not(.is-target,.held) .rib{opacity:1;visibility:visible;transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s}
 }
 @container p99 (min-width:700px) and (max-width:1199.98px){
   .irail{display:flex}

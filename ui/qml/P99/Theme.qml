@@ -154,6 +154,7 @@ QtObject {
     readonly property int drawerWidth: 560
     readonly property int laneMin: 256
     readonly property int lanePage: 300
+    readonly property int ribbon: touch ? 44 : 40
 
     readonly property int small: phone ? 11 : 12
     readonly property int chip: control

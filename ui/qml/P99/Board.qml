@@ -15,7 +15,19 @@ Item {
                 flickDeceleration: Theme.flickDeceleration
                 maximumFlickVelocity: Theme.flickVelocity
                 id: wide
-                readonly property real laneWidth: Math.max(Theme.laneMin, (width - 5 * Theme.gapMedium) / 6)
+                property var opens: [1, 1, 1, 1, 1, 1]
+                property real opened: 6
+                readonly property real spare: Math.max(0, width - 5 * Theme.gapMedium - 6 * Theme.ribbon - opened * (Theme.laneMin - Theme.ribbon))
+                function note(i, open) {
+                    opens[i] = open
+                    let sum = 0
+                    for (const o of opens)
+                        sum += o
+                    opened = sum
+                }
+                function laneWidth(open) {
+                    return Theme.ribbon + open * (Theme.laneMin - Theme.ribbon) + spare * open / Math.max(opened, 1)
+                }
                 contentWidth: lanes.width
                 contentHeight: height
                 clip: true
@@ -31,7 +43,17 @@ Item {
                     height: wide.height - (wide.contentWidth > wide.width ? 14 : 0)
                     Repeater {
                         model: 6
-                        Lane { required property int index; lane: index; variant: "wide"; visible: !Nav.oneLane || index === Nav.lane; width: Nav.oneLane ? wide.width : wide.laneWidth; height: lanes.height }
+                        Lane {
+                            required property int index
+                            lane: index
+                            variant: "wide"
+                            folds: !Nav.oneLane
+                            visible: !Nav.oneLane || index === Nav.lane
+                            width: Nav.oneLane ? wide.width : wide.laneWidth(1 - fold)
+                            height: lanes.height
+                            onFoldChanged: wide.note(index, 1 - fold)
+                            Component.onCompleted: wide.note(index, 1 - fold)
+                        }
                     }
                 }
 
@@ -58,6 +80,51 @@ Item {
             Item {
                 id: medium
                 readonly property int perPage: Math.max(1, Math.min(3, Math.floor(width / Theme.lanePage)))
+                readonly property real pageWidth: pages.width / perPage
+                readonly property real thinWidth: Theme.ribbon + Theme.gap
+                readonly property var open: {
+                    const out = []
+                    for (let i = 0; i < 6; ++i)
+                        out.push(Math.max(Backend.lanes[i].count, Backend.laneTotals[i] || 0) > 0 || (Carry.active && Carry.targetLane === i))
+                    return out
+                }
+                readonly property var spots: {
+                    const out = [0]
+                    for (let i = 0; i < 6; ++i)
+                        out.push(out[i] + (open[i] ? pageWidth : thinWidth))
+                    return out
+                }
+                readonly property real most: Math.max(0, spots[6] - pages.width)
+                readonly property int last: {
+                    for (let i = 0; i < 6; ++i)
+                        if (spots[i] >= most - 0.5)
+                            return i
+                    return 5
+                }
+                readonly property int lead: {
+                    const from = spot(Nav.page)
+                    for (let i = 0; i < 6; ++i)
+                        if (spots[i] >= from - 0.5)
+                            return i
+                    return 5
+                }
+                readonly property int span: {
+                    const from = spot(Nav.page)
+                    let n = 0
+                    for (let i = lead; i < 6 && spots[i + 1] <= from + pages.width + 0.5; ++i)
+                        ++n
+                    return Math.max(1, n)
+                }
+                function spot(i) {
+                    return Math.min(spots[Math.max(0, Math.min(5, i))], most)
+                }
+                function near(x) {
+                    let best = 0
+                    for (let i = 1; i <= last; ++i)
+                        if (Math.abs(spot(i) - x) < Math.abs(spot(best) - x))
+                            best = i
+                    return best
+                }
 
                 LaneTabs {
                     id: mediumTabs
@@ -66,12 +133,12 @@ Item {
                     anchors.right: parent.right
                     anchors.leftMargin: Theme.gapLarge
                     anchors.rightMargin: Theme.gapLarge
-                    first: Nav.page
-                    shown: medium.perPage
-                    onPicked: lane => Nav.page = Math.min(lane, 6 - medium.perPage)
+                    first: medium.lead
+                    shown: medium.span
+                    onPicked: lane => Nav.page = Math.min(lane, medium.last)
                 }
 
-                ListView {
+                Flickable {
                     id: pages
                     objectName: "pager"
                     anchors.top: mediumTabs.bottom
@@ -82,40 +149,93 @@ Item {
                     anchors.rightMargin: Theme.gapLarge - Theme.gap / 2
                     anchors.topMargin: 4
                     anchors.bottomMargin: Theme.gapMedium
-                    orientation: ListView.Horizontal
-                    snapMode: ListView.SnapToItem
+                    contentWidth: row.width
+                    contentHeight: height
+                    flickableDirection: Flickable.HorizontalFlick
                     boundsBehavior: Flickable.StopAtBounds
                     interactive: !Carry.active
                     clip: true
-                    model: 6
-                    cacheBuffer: 2000
-                    highlightMoveDuration: Theme.normal
-                    delegate: Item {
-                        required property int index
-                        width: pages.width / medium.perPage
-                        height: pages.height
-                        Lane { lane: parent.index; variant: "medium"; anchors.fill: parent; anchors.leftMargin: Theme.gap / 2; anchors.rightMargin: Theme.gap / 2 }
-                    }
                     readonly property int perPage: medium.perPage
+                    readonly property int last: medium.last
+                    readonly property int page: Nav.page
+                    property bool landing: false
+                    property int from: Nav.page
+                    property int push: 0
                     Tag { name: "board:pages" }
-                    onMovementEnded: Nav.page = Math.round((contentX - originX) / (width / medium.perPage))
-                    Component.onCompleted: positionViewAtIndex(Nav.page, ListView.Beginning)
-                    onWidthChanged: if (width > 0 && !moving) positionViewAtIndex(Nav.page, ListView.Beginning)
+
+                    function go(to) {
+                        glide.stop()
+                        const want = medium.spot(to)
+                        if (Theme.normal === 0 || Math.abs(contentX - want) < 0.5) {
+                            contentX = want
+                            return
+                        }
+                        glide.from = contentX
+                        glide.to = want
+                        glide.start()
+                    }
+
+                    function land() {
+                        if (width <= 0)
+                            return
+                        let to = medium.near(contentX)
+                        if (to === from && push !== 0 && Math.abs(contentX - medium.spot(from)) > 12)
+                            to = Math.max(0, Math.min(medium.last, from + push))
+                        push = 0
+                        landing = true
+                        Nav.page = to
+                        landing = false
+                        go(to)
+                    }
+
                     NumberAnimation { id: glide; target: pages; property: "contentX"; duration: Theme.normal + 60; easing.type: Theme.easing }
-                    Connections {
-                        target: Nav
-                        function onPageChanged() {
-                            const want = pages.originX + Nav.page * (pages.width / medium.perPage)
-                            if (Math.abs(pages.contentX - want) < 0.5 || pages.moving)
-                                return
+                    Timer { id: settle; interval: Theme.normal + 80; onTriggered: if (!pages.moving && !Carry.active) pages.go(Nav.page) }
+                    onDraggingChanged: {
+                        if (dragging) {
                             glide.stop()
-                            if (Theme.normal === 0) {
-                                pages.contentX = want
+                            from = medium.near(contentX)
+                            push = 0
+                        }
+                    }
+                    onFlickStarted: push = Math.abs(horizontalVelocity) > 360 ? (horizontalVelocity > 0 ? 1 : -1) : 0
+                    onMovementEnded: land()
+                    onWidthChanged: if (width > 0 && !moving) contentX = medium.spot(Nav.page)
+                    Component.onCompleted: if (width > 0) contentX = medium.spot(Nav.page)
+                    onPageChanged: if (!moving && !landing) go(page)
+                    Connections {
+                        target: medium
+                        function onSpotsChanged() {
+                            if (pages.moving || Carry.active)
                                 return
+                            pages.go(Nav.page)
+                            settle.restart()
+                        }
+                    }
+
+                    Row {
+                        id: row
+                        height: pages.height
+                        Repeater {
+                            model: 6
+                            delegate: Item {
+                                id: slot
+                                required property int index
+                                width: lane.fold * medium.thinWidth + (1 - lane.fold) * medium.pageWidth
+                                height: pages.height
+                                Lane { id: lane; lane: slot.index; variant: "medium"; anchors.fill: parent; anchors.leftMargin: Theme.gap / 2; anchors.rightMargin: Theme.gap / 2 }
                             }
-                            glide.from = pages.contentX
-                            glide.to = want
-                            glide.start()
+                        }
+                    }
+
+                    Rectangle {
+                        visible: pages.contentX + pages.width < pages.contentWidth - 2
+                        x: pages.contentX + pages.width - width
+                        width: 56
+                        height: pages.height
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: Theme.tint(Theme.ground, 0) }
+                            GradientStop { position: 1; color: Theme.ground }
                         }
                     }
                 }

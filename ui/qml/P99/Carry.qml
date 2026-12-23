@@ -206,7 +206,7 @@ QtObject {
                 Nav.lane = n
         } else if (Nav.cls === "medium") {
             const pages = Nav.pick("board:pages")
-            const last = pages ? 6 - pages.perPage : 5
+            const last = pages ? pages.last : 5
             Nav.page = Math.max(0, Math.min(last, Nav.page + edge))
         }
         dwell.interval = dwellFor + 250

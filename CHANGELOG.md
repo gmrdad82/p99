@@ -2,6 +2,10 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.16
+
+- A lane with no cards is drawn as a narrow ribbon, 40 px wide, with its name written down it and its count at the top, and the lanes after it move closer. It is still a lane: a card dragged over it opens it and can be dropped there, it grows to a whole lane with its first card and shrinks back when its last one leaves, both eased, and a filter that empties a lane folds it too. A click on the Done ribbon opens its period.
+
 ## Linux 1.7.15
 
 - The kind and mark drop-downs in the top bar are as tall as the search field beside them.
@@ -113,6 +117,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## macOS 1.7.16
+
+- A lane with no cards is drawn as a narrow ribbon, 40 px wide, with its name written down it and its count at the top, and the lanes after it move closer. It is still a lane: a card dragged over it opens it and can be dropped there, it grows to a whole lane with its first card and shrinks back when its last one leaves, both eased, and a filter that empties a lane folds it too. A click on the Done ribbon opens its period.
+
 ## macOS 1.7.15
 
 - The kind and mark drop-downs in the top bar are as tall as the search field beside them.
@@ -222,6 +230,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## Web 1.8.12
+
+- A lane with no cards is drawn as a narrow ribbon, 40 px wide (44 on a touch screen), with its name written down it and its count at the top, and the lanes after it move closer, on the wide and the medium board. It is still a lane: a card dragged over it opens it and can be dropped there, it grows to a whole lane with its first card and shrinks back when its last one leaves, both eased, a filter that empties a lane folds it too, and a click on a ribbon shows that lane alone. On a phone an empty lane keeps its page.
+
 ## Web 1.8.11
 
 - A space can link itself to the shared sign-in with nothing but its own Cloudflare token (`p99 setup`, `p99 spaces link`): the shared sign-in grants it a handle, reads the hash of the space's own link key at the space's address, and keeps only its address, handle, name and the e-mails of its members. Such a space takes no part in the shared profile and can read nothing about a person. At most 200 spaces link themselves, with 200 members each.
@@ -300,6 +312,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
 
+## Android 1.0.12
+
+- On a tablet a lane with no cards is drawn as a narrow ribbon, 44 px wide, with its name written down it and its count at the top, and the lanes after it move closer. It is still a lane: a card carried over it opens it and can be dropped there, it grows to a whole lane with its first card and shrinks back when its last one leaves, both eased, and a tap on the Done ribbon opens its period. On a phone an empty lane keeps its page.
+
 ## Android 1.0.11
 
 - The kind and mark drop-downs in the top bar are as tall as the search field beside them.
@@ -377,6 +393,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
+
+## iOS 1.0.12
+
+- On an iPad a lane with no cards is drawn as a narrow ribbon, 44 px wide, with its name written down it and its count at the top, and the lanes after it move closer. It is still a lane: a card carried over it opens it and can be dropped there, it grows to a whole lane with its first card and shrinks back when its last one leaves, both eased, and a tap on the Done ribbon opens its period. On an iPhone an empty lane keeps its page.
 
 ## iOS 1.0.11
 
