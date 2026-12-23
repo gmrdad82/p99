@@ -62,20 +62,80 @@ pub fn add_each(cards: Option<&mut Value>, config: &Config, space: &str) {
     }
 }
 
+fn joined(account: &crate::config::Account) -> bool {
+    !account.key.is_empty() || account.session.is_some()
+}
+
+fn numbered(slug: &str) -> u64 {
+    slug.rsplit_once('-')
+        .and_then(|(_, n)| n.parse().ok())
+        .unwrap_or(1)
+}
+
+fn slug_of(config: &Config, said: &str, host: Option<&str>) -> Option<String> {
+    let mut named: Vec<&String> = config
+        .accounts
+        .iter()
+        .filter(|(slug, account)| slug.as_str() == said || account.handle_of(slug) == said)
+        .map(|(slug, _)| slug)
+        .collect();
+    if let Some(host) = host
+        && let Some(there) = named
+            .iter()
+            .find(|slug| crate::door::sits_at(config, slug, host))
+    {
+        return Some((*there).clone());
+    }
+    named.sort_by_key(|slug| {
+        let account = &config.accounts[*slug];
+        let said_so = account.handle.as_deref().map(str::trim) == Some(said);
+        std::cmp::Reverse((joined(account), said_so, numbered(slug)))
+    });
+    named.first().map(|slug| (*slug).clone())
+}
+
+fn key_like(word: &str) -> bool {
+    word.split_once('-').is_some_and(|(letters, digits)| {
+        (1..=10).contains(&letters.len())
+            && letters.chars().all(|c| c.is_ascii_alphabetic())
+            && (1..=15).contains(&digits.len())
+            && digits.chars().all(|c| c.is_ascii_digit())
+    })
+}
+
+fn web_link(config: &Config, link: &str) -> Option<String> {
+    let rest = link
+        .strip_prefix("https://")
+        .or_else(|| link.strip_prefix("http://"))?;
+    let rest = rest.split(['?', '#']).next().unwrap_or(rest);
+    let (host, path) = rest.split_once('/')?;
+    let host = host.to_ascii_lowercase();
+    let words: Vec<&str> = path
+        .trim_end_matches('/')
+        .split('/')
+        .filter(|word| *word != "_p99")
+        .collect();
+    let at = |said: &str| slug_of(config, said, Some(&host));
+    match words.as_slice() {
+        [space, key] if key_like(key) => Some(format!("p99://card/{}/{key}", at(space)?)),
+        [key] if key_like(key) => {
+            let mut here = config
+                .accounts
+                .keys()
+                .filter(|slug| crate::door::sits_at(config, slug, &host));
+            let slug = here.next().filter(|_| here.next().is_none())?;
+            Some(format!("p99://card/{slug}/{key}"))
+        }
+        [space] if !space.is_empty() => Some(format!("p99://board?space={}", at(space)?)),
+        _ => None,
+    }
+}
+
 pub fn local_link(config: &Config, link: &str) -> String {
     let Some(rest) = link.strip_prefix("p99://") else {
-        return link.to_owned();
+        return web_link(config, link.trim()).unwrap_or_else(|| link.to_owned());
     };
-    let slug_of = |said: &str| -> String {
-        if config.accounts.contains_key(said) {
-            return said.to_owned();
-        }
-        config
-            .accounts
-            .iter()
-            .find(|(slug, account)| account.handle_of(slug) == said)
-            .map_or_else(|| said.to_owned(), |(slug, _)| slug.clone())
-    };
+    let slug_of = |said: &str| slug_of(config, said, None).unwrap_or_else(|| said.to_owned());
     let (head, query) = rest.split_once('?').unwrap_or((rest, ""));
     let head = match head.strip_prefix("card/").map(|p| p.split_once('/')) {
         Some(Some((space, key))) => format!("card/{}/{key}", slug_of(space)),
@@ -170,6 +230,91 @@ mod tests {
         assert_eq!(
             local_link(&config, "p99://card/elsewhere/A-1"),
             "p99://card/elsewhere/A-1"
+        );
+    }
+
+    fn at(url: &str, handle: Option<&str>, session: bool) -> Account {
+        Account {
+            url: Some(url.to_owned()),
+            handle: handle.map(str::to_owned),
+            session: session.then(|| crate::config::Secret::Text("made-up-session".into())),
+            ..Account::default()
+        }
+    }
+
+    #[test]
+    fn two_entries_that_share_a_handle_open_by_the_links_address_else_the_newest_joined() {
+        let mut config = Config::default();
+        config.accounts.insert(
+            "main".into(),
+            at("https://p99.example.com/_p99", None, true),
+        );
+        config.accounts.insert(
+            "main-2".into(),
+            at("https://p99.example.org/_p99", Some("main"), true),
+        );
+        config.accounts.insert(
+            "main-3".into(),
+            at("https://p99.example.net/_p99", Some("main"), true),
+        );
+        config.accounts.insert(
+            "main-4".into(),
+            at("https://old.example.net/_p99", Some("main"), false),
+        );
+        for (link, opens) in [
+            (
+                "https://p99.example.com/main/BUG-1",
+                "p99://card/main/BUG-1",
+            ),
+            (
+                "https://p99.example.org/main/BUG-1",
+                "p99://card/main-2/BUG-1",
+            ),
+            (
+                "https://P99.Example.net/_p99/main/BUG-1?x=1",
+                "p99://card/main-3/BUG-1",
+            ),
+            (
+                "https://p99.example.org/_p99/BUG-1",
+                "p99://card/main-2/BUG-1",
+            ),
+            ("https://p99.example.org/main", "p99://board?space=main-2"),
+            (
+                "https://old.example.net/main/BUG-1",
+                "p99://card/main-4/BUG-1",
+            ),
+            (
+                "https://p99.pitomd.com/main/BUG-1",
+                "p99://card/main-3/BUG-1",
+            ),
+            ("p99://card/main/BUG-1", "p99://card/main-3/BUG-1"),
+            (
+                "p99://board?space=main&lane=done",
+                "p99://board?space=main-3&lane=done",
+            ),
+            ("p99://card/main-2/BUG-1", "p99://card/main-2/BUG-1"),
+            (
+                "https://p99.pitomd.com/elsewhere/BUG-1",
+                "https://p99.pitomd.com/elsewhere/BUG-1",
+            ),
+            (
+                "https://nowhere.example.com/_p99/BUG-1",
+                "https://nowhere.example.com/_p99/BUG-1",
+            ),
+            ("https://example.com/", "https://example.com/"),
+        ] {
+            assert_eq!(local_link(&config, link), opens, "{link}");
+        }
+        config.accounts.get_mut("main-3").unwrap().session = None;
+        assert_eq!(
+            local_link(&config, "p99://card/main/BUG-1"),
+            "p99://card/main-2/BUG-1",
+            "an entry that is not joined comes after one that is"
+        );
+        config.accounts.remove("main-2");
+        assert_eq!(
+            local_link(&config, "p99://card/main/BUG-1"),
+            "p99://card/main/BUG-1"
         );
     }
 }

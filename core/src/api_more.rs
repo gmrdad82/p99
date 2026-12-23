@@ -514,6 +514,7 @@ impl Core {
                 name: account.title(space).to_owned(),
                 url,
                 direct: account.board.is_some(),
+                linked: false,
             },
             _ => crate::door::Space {
                 handle: String::new(),
@@ -521,6 +522,7 @@ impl Core {
                 name: String::new(),
                 url,
                 direct: account.board.is_some(),
+                linked: false,
             },
         };
         self.kept_space(found, &joined, Some(space))

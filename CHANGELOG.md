@@ -17,6 +17,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 spaces link` on a space whose database waits for a deploy prints the command to run first on a line of its own, `p99 deploy --space <slug>`, and with `--json` answers `{"space","state":"refused","reason":"deploy_first","why","next"}`.
 - `p99 deploy --json` says where the space stands on the shared sign-in: `shared_sign_in` is `{"linked","handle","door","how"}`, with `how` one of `self`, `token` or `none`.
 - `p99 spaces delete`, `link`, `unlink`, `accept` and `decline` name their space themselves and refuse `--space`, so the P99 skill reads one space with `p99 spaces --space <slug>` without asking again, and still runs those five only on your word.
+- A space the shared sign-in lists at a new address shows as joined, and takes that address, on a device whose config holds the space's key under the same `handle` at the old address. A space that linked itself, an entry with no `handle` of its own and one that only holds a session are still told apart by address, and join beside the older one.
 - Everything in Linux 1.7.13.
 
 ## Linux 1.7.13
@@ -109,6 +110,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 spaces link` on a space whose database waits for a deploy prints the command to run first on a line of its own, `p99 deploy --space <slug>`, and with `--json` answers `{"space","state":"refused","reason":"deploy_first","why","next"}`.
 - `p99 deploy --json` says where the space stands on the shared sign-in: `shared_sign_in` is `{"linked","handle","door","how"}`, with `how` one of `self`, `token` or `none`.
 - `p99 spaces delete`, `link`, `unlink`, `accept` and `decline` name their space themselves and refuse `--space`, so the P99 skill reads one space with `p99 spaces --space <slug>` without asking again, and still runs those five only on your word.
+- A space the shared sign-in lists at a new address shows as joined, and takes that address, on a device whose config holds the space's key under the same `handle` at the old address. A space that linked itself, an entry with no `handle` of its own and one that only holds a session are still told apart by address, and join beside the older one.
 - Everything in macOS 1.7.13.
 
 ## macOS 1.7.13
@@ -246,6 +248,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - After you sign in, the invitations that wait for your e-mail at the shared sign-in are drawn apart, above your spaces, each with the space's address first and its name under it, with Accept and Decline and no code field. Accept moves the space into your list, where it still takes its own code to join; Decline takes the invitation away. Opened again later while you are signed in, the sign-in screen asks the shared sign-in anew and opens on the invitations that wait. Every listed space shows its address under its name, with its path when it shares a host.
 - A phone or tablet signed in at the shared sign-in registers for banners there too, so a space that linked itself and holds no Firebase key of its own reaches it once you accepted that space. Signing out removes the registration.
 - A space joined before it was listed on the shared sign-in, or listed there under another name, is one space in the app, told apart by its address.
+- A space the shared sign-in lists at a new address shows as joined, and takes that address, on a device whose config holds the space's key under the same `handle` at the old address. A space that linked itself, an entry with no `handle` of its own and one that only holds a session are still told apart by address, and join beside the older one.
 - Everything in Android 1.0.9.
 
 ## Android 1.0.9
@@ -313,6 +316,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - After you sign in, the invitations that wait for your e-mail at the shared sign-in are drawn apart, above your spaces, each with the space's address first and its name under it, with Accept and Decline and no code field. Accept moves the space into your list, where it still takes its own code to join; Decline takes the invitation away. Opened again later while you are signed in, the sign-in screen asks the shared sign-in anew and opens on the invitations that wait. Every listed space shows its address under its name, with its path when it shares a host.
 - An iPhone or iPad signed in at the shared sign-in registers for banners there too, so a space that linked itself and holds no Apple key of its own reaches it once you accepted that space. Signing out removes the registration.
 - A space joined before it was listed on the shared sign-in, or listed there under another name, is one space in the app, told apart by its address.
+- A space the shared sign-in lists at a new address shows as joined, and takes that address, on a device whose config holds the space's key under the same `handle` at the old address. A space that linked itself, an entry with no `handle` of its own and one that only holds a session are still told apart by address, and join beside the older one.
 - Everything in iOS 1.0.9.
 
 ## iOS 1.0.9
