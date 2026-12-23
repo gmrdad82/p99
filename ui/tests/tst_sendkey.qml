@@ -165,7 +165,7 @@ Item {
             box.forceActiveFocus()
             ctrlEnter()
             compare(spy.count, 1)
-            compare(Nav.replyText, "", "sent as the button sends")
+            tryCompare(Nav, "replyText", "", 1000, "sent as the button sends")
             keyClick(Qt.Key_Return, Qt.MetaModifier)
             compare(spy.count, 1, "an empty box stays inert with Meta too")
             Nav.replyText = "Once more"

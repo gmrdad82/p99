@@ -5,6 +5,7 @@ import P99
 ComboBox {
     id: box
     property int face: Theme.control
+    property int at: -2
     property bool kinds: false
     property bool marks: false
     readonly property int markSize: 18
@@ -19,6 +20,8 @@ ComboBox {
     font.pixelSize: Theme.controlText
     leftPadding: inset
     rightPadding: inset + 8 + 6
+    onAtChanged: if (at > -2) currentIndex = at
+    onModelChanged: if (at > -2 && currentIndex !== at) currentIndex = at
     focusPolicy: Theme.touch ? Qt.NoFocus : Qt.StrongFocus
 
     function dotAt(i) {

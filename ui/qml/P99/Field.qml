@@ -6,6 +6,34 @@ TextField {
     id: f
     property string glyph: ""
     property int face: Theme.controlLarge
+    property string keep: ""
+    property string fresh: ""
+    readonly property bool typed: Drafts.has(keep)
+    property bool made: false
+    property bool settling: false
+
+    function settle() {
+        if (!made || !keep.length)
+            return
+        const want = Drafts.get(keep, fresh)
+        if (text === want)
+            return
+        settling = true
+        text = want
+        settling = false
+    }
+
+    onTextChanged: if (made && !settling && keep.length) Drafts.put(keep, text, fresh)
+    onTypedChanged: if (!typed) settle()
+    onKeepChanged: settle()
+    onFreshChanged: if (!typed && !(focus && visible)) settle()
+    onFocusChanged: if (!focus && !typed) settle()
+    onVisibleChanged: if (!visible && !typed) settle()
+    Component.onCompleted: {
+        made = true
+        settle()
+    }
+
     implicitHeight: Theme.reach(face)
     topInset: Math.max(0, (height - face) / 2)
     bottomInset: topInset

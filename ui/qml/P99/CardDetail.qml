@@ -26,10 +26,75 @@ Rectangle {
         const text = Nav.replyText.trim()
         if (!text.length || !card)
             return
-        Backend.comment(card.key, text, Nav.replyTo, Nav.replyInternal)
-        Nav.replyText = ""
-        Nav.replyTo = 0
-        Nav.replyInternal = false
+        const where = Nav.ref
+        const about = where + " " + Nav.replyTo + " " + text
+        if (sending === about)
+            return
+        sending = about
+        Backend.comment(card.key, text, Nav.replyTo, Nav.replyInternal, () => {
+            sending = ""
+            Nav.sentReply(where, text)
+        }, () => sending = "")
+    }
+
+    function saveEdit() {
+        if (!card)
+            return
+        const where = Nav.ref
+        const names = ["title", "body", "kind", "project"].map(n => "edit:" + n + ":" + where)
+        const change = {}
+        for (const n of names)
+            if (Drafts.has(n))
+                change[n.split(":")[1]] = Drafts.get(n)
+        if (!Object.keys(change).length) {
+            Nav.editing = false
+            return
+        }
+        Backend.edit(card.key, change, () => {
+            for (const n of names)
+                Drafts.drop(n, change[n.split(":")[1]])
+        }, () => {
+            if (Nav.ref === where)
+                Nav.editing = true
+        })
+        Nav.editing = false
+    }
+
+    property string sending: ""
+    property var spot: null
+
+    function notePlace() {
+        spot = null
+        if (scroller.contentY <= 0)
+            return
+        for (let i = 0; i < threadRows.count; ++i) {
+            const row = threadRows.itemAt(i)
+            if (row && row.y + row.height + content.y > scroller.contentY) {
+                if (row.y + content.y <= scroller.contentY)
+                    spot = { key: row.model.key, at: row.y - scroller.contentY }
+                return
+            }
+        }
+    }
+
+    function backToPlace() {
+        const p = spot
+        if (!p || scroller.moving)
+            return
+        content.forceLayout()
+        for (let i = 0; i < threadRows.count; ++i) {
+            const row = threadRows.itemAt(i)
+            if (row && row.model.key === p.key) {
+                scroller.contentY = Math.max(0, Math.min(content.y + content.height + Theme.gapWide - scroller.height, row.y - p.at))
+                return
+            }
+        }
+    }
+
+    Connections {
+        target: Backend
+        function onCardSettling() { detail.notePlace() }
+        function onCardSettled() { detail.backToPlace(); Qt.callLater(detail.backToPlace) }
     }
 
     function pickMention(username) {
@@ -130,7 +195,7 @@ Rectangle {
                 glyph: "pencil"
                 text: ""
                 Accessible.name: "Edit"
-                onClicked: Nav.editing = !Nav.editing
+                onClicked: { if (Nav.editing) Nav.stopEditing(); else Nav.editing = true }
                 Tag { name: "detail:edit" }
             }
             Btn {
@@ -209,7 +274,8 @@ Rectangle {
                 visible: Nav.editing
                 width: parent.width
                 font.pixelSize: Theme.large
-                text: detail.card ? detail.card.title : ""
+                keep: "edit:title:" + Nav.ref
+                fresh: detail.card ? detail.card.title : ""
                 Tag { name: "edit:title" }
             }
 
@@ -370,7 +436,8 @@ Rectangle {
                 visible: Nav.editing
                 width: parent.width
                 height: Math.max(200, implicitHeight)
-                text: detail.card ? detail.card.body : ""
+                keep: "edit:body:" + Nav.ref
+                fresh: detail.card ? detail.card.body : ""
                 placeholderText: "What happened, and what done means. Markdown works."
                 sends: saveEdit
                 verb: "save"
@@ -386,22 +453,28 @@ Rectangle {
                     kinds: true
                     textRole: "name"
                     model: Theme.kinds.map(k => ({ id: k, name: Theme.kindName(k) }))
-                    currentIndex: detail.card ? Math.max(0, Theme.kinds.indexOf(detail.card.kind)) : 0
+                    readonly property string keep: "edit:kind:" + Nav.ref
+                    at: detail.card ? Math.max(0, Theme.kinds.indexOf(Drafts.get(keep, detail.card.kind))) : 0
+                    onActivated: i => Drafts.put(keep, Theme.kinds[i], detail.card.kind)
+                    Tag { name: "edit:kind" }
                 }
                 Combo {
                     id: projectEdit
                     readonly property var names: Backend.allProjects.filter(p => detail.card && p.space === detail.card.space).map(p => p.name)
                     width: 220
                     model: names
-                    currentIndex: detail.card ? Math.max(0, names.indexOf(detail.card.project)) : 0
+                    readonly property string keep: "edit:project:" + Nav.ref
+                    at: detail.card ? Math.max(0, names.indexOf(Drafts.get(keep, detail.card.project))) : 0
+                    onActivated: i => Drafts.put(keep, names[i], detail.card.project)
+                    Tag { name: "edit:project" }
                 }
             }
 
             Row {
                 visible: Nav.editing
                 spacing: Theme.gap
-                Btn { id: saveEdit; look: "primary"; text: "Save"; onClicked: { const k = Theme.kinds[kindEdit.currentIndex]; const p = projectEdit.names[projectEdit.currentIndex]; Backend.edit(detail.card.key, { title: titleEdit.text, body: bodyEdit.text, kind: k !== detail.card.kind ? k : undefined, project: p && p !== detail.card.project ? p : undefined }); Nav.editing = false } Tag { name: "edit:save" } }
-                Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: Nav.editing = false }
+                Btn { id: saveEdit; look: "primary"; text: "Save"; onClicked: detail.saveEdit(); Tag { name: "edit:save" } }
+                Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: Nav.stopEditing(); Tag { name: "edit:cancel" } }
             }
 
             Flow {
@@ -511,6 +584,7 @@ Rectangle {
             }
 
             Repeater {
+                id: threadRows
                 model: Backend.thread
                 Item {
                     id: entry

@@ -56,8 +56,10 @@ Page {
         personField.text = ""
         emailField.text = ""
         Backend.setupPerson(p => {
-            personField.text = p.name || ""
-            emailField.text = p.email || ""
+            if (!personField.text.length)
+                personField.text = p.name || ""
+            if (!emailField.text.length)
+                emailField.text = p.email || ""
         })
     }
 
@@ -80,6 +82,11 @@ Page {
 
     onVisibleChanged: { token = ""; tokenField.clear(); if (visible) start() }
     Component.onCompleted: start()
+
+    Connections {
+        target: Drafts
+        function onEmptied() { tokenField.clear(); page.start() }
+    }
 
     Connections {
         target: Backend

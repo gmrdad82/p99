@@ -7,12 +7,16 @@ Page {
     maxWidth: 640
     readonly property bool narrow: Nav.cls === "narrow"
     property string leaving: ""
-    readonly property bool dirty: Backend.profile !== null && (nameField.text.trim() !== (Backend.profile.name || "") || userField.text.trim() !== (Backend.profile.username || ""))
+    readonly property bool dirty: Backend.profile !== null && ((nameField.typed && nameField.text.trim() !== (Backend.profile.name || "")) || (userField.typed && userField.text.trim() !== (Backend.profile.username || "")))
 
     function save() {
         if (!dirty || saveButton.waiting)
             return
-        saveButton.track(Backend.setProfile(nameField.text.trim() !== Backend.profile.name ? nameField.text.trim() : "", userField.text.trim() !== Backend.profile.username ? userField.text.trim() : ""))
+        const name = nameField.text, user = userField.text
+        saveButton.track(Backend.setProfile(nameField.typed && name.trim() !== Backend.profile.name ? name.trim() : "", userField.typed && user.trim() !== Backend.profile.username ? user.trim() : "", () => {
+            Drafts.drop("profile:name", name)
+            Drafts.drop("profile:username", user)
+        }))
     }
 
     Component.onCompleted: { Backend.loadProfile(); Backend.loadDue() }
@@ -240,7 +244,8 @@ Page {
                         enabled: Backend.profile !== null
                         placeholderText: "Name"
                         Accessible.name: "Name"
-                        text: Backend.profile ? Backend.profile.name : Backend.me.name
+                        keep: "profile:name"
+                        fresh: (Backend.profile ? Backend.profile.name : Backend.me.name) || ""
                         onAccepted: me.save()
                         Tag { name: "profile:name" }
                     }
@@ -256,7 +261,8 @@ Page {
                         placeholderText: "Username"
                         Accessible.name: "Username"
                         inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhPreferLowercase
-                        text: Backend.profile ? Backend.profile.username : Backend.me.username
+                        keep: "profile:username"
+                        fresh: (Backend.profile ? Backend.profile.username : Backend.me.username) || ""
                         onAccepted: me.save()
                         Tag { name: "profile:username" }
                     }
