@@ -1100,7 +1100,7 @@ function drawBoard() {
     projectTint: projectColour,
     phone: () => ({ space: spaceName(), project: (projectNow() || {}).label || "", switchable: true, homeTitle: say("home"), spaceTitle: say("filter_space"), settingsTitle: say("settings") }),
     gear,
-    blob: (path, p) => M.blob(M.find(p && p.space) || M.joined()[0], path),
+    blob: (path, p) => M.blob(M.from(p), path),
     version: "v" + V.split("-")[0],
     projects: () => boardModule().then((m) => m.projects(), () => {}),
     spaces: pickSpace,

@@ -132,9 +132,40 @@ struct DeployReport {
     routes: Vec<RouteReport>,
     health: Vec<Health>,
     boards: Vec<Board>,
+    shared_sign_in: SharedSignIn,
     ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct SharedSignIn {
+    linked: bool,
+    handle: Option<String>,
+    door: Option<String>,
+    how: &'static str,
+}
+
+impl Default for SharedSignIn {
+    fn default() -> SharedSignIn {
+        SharedSignIn {
+            linked: false,
+            handle: None,
+            door: None,
+            how: "none",
+        }
+    }
+}
+
+impl SharedSignIn {
+    fn on(how: &'static str, handle: &str, door: Option<String>) -> SharedSignIn {
+        SharedSignIn {
+            linked: true,
+            handle: Some(handle.to_owned()),
+            door,
+            how,
+        }
+    }
 }
 const RESERVED_NAMESPACES: [u64; 2] = [7301, 7302];
 const FIRST_NAMESPACE: u64 = 1001;
@@ -2718,7 +2749,7 @@ fn share(
         return Ok(Shared::none(&why));
     }
     let want = crate::door_link::want(name, &account, host, zone);
-    match crate::door_link::link_self(config, name, &door, host, &want, cf, send, bindings) {
+    match crate::door_link::link_self(config, name, &door, host, &want, cf, send, bindings, None) {
         Attempt::Linked(linked) => {
             done(&format!(
                 "the space is on the shared sign-in {door} as {}; the people it invites find it there once they accept it",
@@ -2981,6 +3012,20 @@ fn deploy_into(
     })?;
     let secrets = cf.secrets(id, &account.worker)?;
     let on = crate::door_link::on_worker(&bindings, &secrets, name);
+    let mine = p99::door::address_of(Some(&config));
+    report.shared_sign_in = match &on {
+        crate::door_link::OnWorker::Linked(handle) => SharedSignIn::on(
+            "self",
+            handle,
+            crate::door_link::door_on(&bindings).or_else(|| mine.clone()),
+        ),
+        crate::door_link::OnWorker::Store => SharedSignIn::on(
+            "token",
+            account.handle_of(name),
+            crate::door_link::door_on(&bindings).or_else(|| mine.clone()),
+        ),
+        _ => SharedSignIn::default(),
+    };
     crate::profiles::guard(name, account, &cf, &on)?;
     let steps = steps(&cf, account, args.accept_plan.as_deref())?;
     let rate = match find_binding(&bindings, "ratelimit", Some("RATE")) {
@@ -3099,7 +3144,11 @@ fn deploy_into(
     for line in push_keys(&cf, id, &account.worker, account)? {
         done(&line);
     }
-    for line in crate::profiles::deploy_step(name, account)? {
+    let stored = crate::profiles::deploy_step(name, account)?;
+    if !stored.is_empty() {
+        report.shared_sign_in = SharedSignIn::on("token", account.handle_of(name), mine.clone());
+    }
+    for line in stored {
         done(&line);
     }
     match &on {

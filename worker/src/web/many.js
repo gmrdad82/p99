@@ -351,7 +351,8 @@ export function many(o) {
     let role = "viewer";
     for (const m of list) if ((RANK[m.role] ?? 1) > (RANK[role] ?? 0)) role = m.role || "editor";
     const first = list.find((m) => m.username) || list[0] || {};
-    return { role, username: first.username, name: first.name, email: first.email };
+    const from = M.joined().find((s) => s.me === first);
+    return { role, username: first.username, name: first.name, email: first.email, space: from ? from.handle : undefined };
   };
 
   const boardOf = (s, base) => {
@@ -561,9 +562,14 @@ export function many(o) {
 
   const askPeople = () => Promise.all(M.joined().map((s) => M.call(s, "GET", "/people").then((d) => ((d && d.people) || []).filter((p) => p && p.username).map((p) => Object.assign({}, p, { space: s.handle })), () => []))).then((lists) => ({ people: lists.flat() }));
 
+  M.from = (p) => (p && typeof p.space === "string" && M.joined().find((s) => s.handle === p.space)) || null;
+
   M.blob = (s, path) => {
-    if (!s || !s.token) return Promise.resolve(null);
-    return flight(fetch(s.url + "api" + String(path).replace(/^\/_p99\/api(?=\/)/, ""), { headers: { "X-P99-App": "1", Authorization: "Bearer " + s.token }, credentials: "omit", mode: "cors" }).then((r) => (r.ok ? r.blob() : null), () => null));
+    if (!s || !s.token || !s.origin || typeof path !== "string" || !/^\/(?!\/)/.test(path)) return Promise.resolve(null);
+    let to = null;
+    try { to = new URL(s.url + "api" + path.replace(/^\/_p99\/api(?=\/)/, "")); } catch (e) { to = null; }
+    if (!to || to.origin !== s.origin || !to.pathname.startsWith("/_p99/api/")) return Promise.resolve(null);
+    return flight(fetch(to.href, { headers: { "X-P99-App": "1", Authorization: "Bearer " + s.token }, credentials: "omit", mode: "cors" }).then((r) => (r.ok ? r.blob() : null), () => null));
   };
 
   M.boardCall = (method, path, body) => {

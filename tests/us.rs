@@ -9,13 +9,13 @@ mod board;
 #[path = "us/bulk.rs"]
 mod bulk;
 #[path = "us/cloudflare.rs"]
-mod cloudflare;
+pub(crate) mod cloudflare;
 #[path = "us/delete.rs"]
 mod delete;
 #[path = "us/demo.rs"]
 mod demo;
 #[path = "us/deploy.rs"]
-mod deploy;
+pub(crate) mod deploy;
 #[path = "us/devices.rs"]
 mod devices;
 #[path = "us/door.rs"]

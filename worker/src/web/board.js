@@ -2446,7 +2446,7 @@ export function people(handle) {
   const done = (said, bad) => { note(said, bad); st.sure = null; return load(); };
   const act = (c, method, path, data, said, by) => pressing(by, () => call(method, path, data).then((d) => done(said(d || {}), false), (e) => { note(t("team_failed", { why: why(e) }), true); draw(); }));
   const ask = (c, verb) => { st.sure = { id: c.id, verb }; draw(); };
-  const face = (c) => disc({ username: c.username || null, name: c.name || "", avatar: c.avatar === undefined ? undefined : c.avatar }, 32);
+  const face = (c) => disc({ username: c.username || null, name: c.name || "", avatar: c.avatar === undefined ? undefined : c.avatar, space: sp.handle }, 32);
   const row = (c) => {
     const who = c.username || c.name;
     const sure = st.sure && st.sure.id === c.id ? st.sure.verb : null;
@@ -2471,7 +2471,7 @@ export function people(handle) {
       verbs.length && !sure ? h("div", { class: "team-acts" }, verbs.map(button)) : null,
       confirm);
   };
-  const seen = (p) => h("li", { class: "team-row" }, h("div", { class: "team-line" }, disc(p, 32), h("span", { class: "grow team-who" }, h("b", { class: "el", text: p.username })), h("span", { class: "pill", text: t("role_" + (p.role || "viewer")) })));
+  const seen = (p) => h("li", { class: "team-row" }, h("div", { class: "team-line" }, disc({ ...p, space: sp.handle }, 32), h("span", { class: "grow team-who" }, h("b", { class: "el", text: p.username })), h("span", { class: "pill", text: t("role_" + (p.role || "viewer")) })));
   const form = () => {
     if (st.form) return st.form;
     const f = { role: "editor", all: st.space, picked: new Set() };

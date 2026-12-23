@@ -46,6 +46,8 @@ pub struct Cloud {
     pub codes: Vec<Value>,
     pub domains: Vec<(String, String)>,
     pub door: super::door::Links,
+    pub other: super::door::Links,
+    pub errors: Vec<(&'static str, &'static str)>,
     pub synced: usize,
     pub proof_late: usize,
     pub mails_spent: bool,
@@ -120,12 +122,16 @@ fn link_sync(cf: &mut Cloud, req: &Req) -> Reply {
             "this space is not on the shared sign-in; run p99 spaces link",
         );
     }
-    let known = cf.proof().is_some_and(|proof| {
-        cf.door
+    let proves = |links: &super::door::Links, proof: &super::door::Proof| {
+        links
             .rows
             .iter()
             .any(|r| r.live && r.handle == proof.handle && r.key_hash == proof.key_hash)
-    });
+    };
+    let away = cf
+        .proof()
+        .is_some_and(|proof| !proves(&cf.door, &proof) && proves(&cf.other, &proof));
+    let known = away || cf.proof().is_some_and(|proof| proves(&cf.door, &proof));
     if !known {
         return Reply::problem(
             409,
@@ -147,7 +153,11 @@ fn link_sync(cf: &mut Cloud, req: &Req) -> Reply {
             .filter_map(|c| c["email"].as_str().map(str::to_owned)),
     );
     for email in &emails {
-        cf.door.seat(&handle, email);
+        if away {
+            cf.other.seat(&handle, email);
+        } else {
+            cf.door.seat(&handle, email);
+        }
     }
     let mut said = json!({ "handle": handle, "seats": emails.len().max(1) });
     if cf.mails_spent {
@@ -161,7 +171,7 @@ pub fn door_at(state: &Shared) -> Stub {
     Stub::new(move |req: &Req| {
         let mut cf = cloud.lock().unwrap();
         let proof = cf.proof();
-        super::door::link_routes(&mut cf.door, proof, req)
+        super::door::link_routes(&mut cf.other, proof, req)
             .unwrap_or_else(|| Reply::json(404, json!({ "error": "no such route" })))
     })
 }
@@ -217,6 +227,9 @@ fn d1(cf: &mut Cloud, req: &Req) -> Reply {
     let body = req.json();
     let sql = body["sql"].as_str().unwrap_or_default().to_owned();
     let rows = |r: Value| Reply::cf(json!([{"success": true, "results": r, "meta": {}}]));
+    if let Some((_, why)) = cf.errors.iter().find(|(part, _)| sql.contains(part)) {
+        return Reply::cf_error(400, 7500, why);
+    }
     if sql == "SELECT name FROM d1_migrations ORDER BY id" {
         if !cf.table {
             return Reply::cf_error(400, 7500, "no such table: d1_migrations: SQLITE_ERROR");

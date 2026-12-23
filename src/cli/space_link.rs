@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use super::{Global, print_json};
 use crate::cloudflare::Cloudflare;
-use crate::config::{Account, Config, LINK_NONE, LINK_SELF};
+use crate::config::{Account, Config, LINK_NONE, LINK_SELF, Leaving};
 use crate::door_link::{self, Attempt, LAPSES, OnWorker, Resume, SECRET, Shared, Unlinked};
 use crate::setup::{TAKEN, d1_id, find_binding};
 use crate::wire::out;
@@ -10,12 +10,13 @@ use crate::wire::out;
 pub const LINK_HELP: &str = "Lists a space this machine set up on the shared sign-in ([door] address, by default https://p99.pitomd.com), with the space's own Cloudflare token and nothing of anyone else's: \
 it asks the shared sign-in for a handle, uploads the Worker once with it, gives the Worker a link key of its own (the secret LINK_KEY), has the shared sign-in read that key's hash at the space's address and sends the member list. \
 A person finds the space there only after they accept it once, signed in with their own e-mail; everyone still joins it once per device with the code the space gave them. \
-A space that is already linked is checked and left as it is; one linked to another shared sign-in address is taken off that one first. \
-It refuses a space linked with the profile store's token, a space you only joined, and a space whose database waits for p99 deploy. \
+A space that is already linked is checked and left as it is; one linked to another shared sign-in address is linked to the new one first and taken off the old one only once the new link stands, so a refusal leaves it where it was. \
+It refuses a space linked with the profile store's token, a space you only joined, and a space whose database waits for a deploy: it then prints the command to run first, p99 deploy --space <slug>. \
 Nothing is listed until the last step, so if it stops half-way, run it again.";
 
 pub const UNLINK_HELP: &str = "Takes a space this machine set up off the shared sign-in: it deletes the Worker's link key (the secret LINK_KEY), so the space no longer proves the link, \
 then tells the shared sign-in, which reads the space's address and drops the listing and every seat it held, and writes link = \"none\" for the space in the config. \
+A listing a move to another shared sign-in address left behind is taken off too. \
 The space, its people, cards and codes stay as they are, and everyone keeps reaching it by its own address. \
 If the shared sign-in can't be told, the listing lapses by itself within 30 days. p99 spaces link <slug> lists the space again.";
 
@@ -81,6 +82,44 @@ fn told(
     Ok(())
 }
 
+fn and_left(
+    config: &mut Config,
+    slug: &str,
+    mut line: String,
+    why: Option<String>,
+) -> (String, Option<String>) {
+    let said = door_link::left(config, slug, None);
+    if said.is_empty() {
+        return (line, why);
+    }
+    for one in &said {
+        line.push_str(&format!("\n{one}"));
+    }
+    let mut all: Vec<String> = why.into_iter().collect();
+    all.extend(said);
+    (line, Some(all.join("; ")))
+}
+
+pub const DEPLOY_FIRST: &str = "deploy_first";
+
+fn waits(global: &Global, slug: &str) -> String {
+    let deploy = format!("p99 deploy --space {slug}");
+    let again = format!("p99 spaces link {slug}");
+    let why = format!(
+        "the database of {slug} waits for changes this p99 brings, so the space is not linked"
+    );
+    if global.json {
+        let _ = print_json(&json!({
+            "space": slug,
+            "state": "refused",
+            "reason": DEPLOY_FIRST,
+            "why": why,
+            "next": [deploy, again],
+        }));
+    }
+    format!("{why}; run this first, then {again}:\n  {deploy}")
+}
+
 fn own_list(config: &mut Config, slug: &str, shared: &mut Shared, mut line: String) -> String {
     let mut said = Vec::new();
     door_link::welcome(config, slug, shared, None, None, &mut |one| {
@@ -133,16 +172,7 @@ pub fn link(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Resul
         .map(|page| page.host().to_owned())
         .ok_or_else(|| format!("the space {slug} has no address yet; run p99 deploy first"))?;
     crate::setup::hush(global.json);
-    let ready = || -> Result<(), String> {
-        let before = crate::setup::applied(&cf, id, &account.database_id)?;
-        if crate::setup::pending(crate::bundle::MIGRATIONS, &before).is_empty() {
-            return Ok(());
-        }
-        Err(format!(
-            "the database of {slug} waits for changes this p99 brings; run p99 deploy --space {slug} first, then p99 spaces link {slug}"
-        ))
-    };
-    let mut moved = None;
+    let mut from = None;
     if let OnWorker::Linked(handle) = &on {
         let there = door_link::door_on(&bindings);
         if there
@@ -151,7 +181,11 @@ pub fn link(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Resul
         {
             record(config, slug, Some(handle), LINK_SELF)?;
             let why = match door_link::resume(config, slug, Some(&door), &host, handle) {
-                Resume::Live(linked) => Some(linked.note),
+                Resume::Live(linked) => {
+                    let mut said = door_link::left(config, slug, Some((&door, handle)));
+                    said.extend(linked.note);
+                    Some((!said.is_empty()).then(|| said.join("; ")))
+                }
                 Resume::Trouble(why) => Some(Some(format!(
                     "the shared sign-in could not be checked for it: {why}"
                 ))),
@@ -168,20 +202,15 @@ pub fn link(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Resul
                 return told(global, slug, &shared, ("already", true), &line);
             }
         } else if let Some(there) = there {
-            ready()?;
-            cf.delete_secret(id, &account.worker, SECRET)?;
-            moved = Some(match door_link::unlink(&there, handle) {
-                Unlinked::Gone | Unlinked::Absent => {
-                    format!("it is off the shared sign-in {there}, where it was listed as {handle}")
-                }
-                Unlinked::Kept(why) => format!(
-                    "its listing as {handle} on the shared sign-in {there} stays for now ({why}): {LAPSES}"
-                ),
+            from = Some(Leaving {
+                door: there,
+                handle: handle.clone(),
             });
         }
     }
-    if moved.is_none() {
-        ready()?;
+    let before = crate::setup::applied(&cf, id, &account.database_id)?;
+    if !crate::setup::pending(crate::bundle::MIGRATIONS, &before).is_empty() {
+        return Err(waits(global, slug));
     }
     let zone = cf
         .zones(id)
@@ -202,29 +231,53 @@ pub fn link(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Resul
         .map(|_| ())
     };
     let want = door_link::want(slug, &account, &host, zone.as_deref());
-    match door_link::link_self(config, slug, &door, &host, &want, &cf, &mut send, &bindings) {
+    let stays = from.as_ref().map(|from| {
+        format!(
+            "it stays on the shared sign-in {} as {}",
+            from.door, from.handle
+        )
+    });
+    match door_link::link_self(
+        config,
+        slug,
+        &door,
+        &host,
+        &want,
+        &cf,
+        &mut send,
+        &bindings,
+        from.as_ref(),
+    ) {
         Attempt::Linked(linked) => {
             let mut line = format!(
                 "The space {slug} is on the shared sign-in {door} as {}: the people it invites find it there once they accept it.",
                 linked.handle
             );
-            for why in [&moved, &linked.note].into_iter().flatten() {
+            let mut said = door_link::left(config, slug, Some((&door, &linked.handle)));
+            said.extend(linked.note);
+            for why in &said {
                 line.push_str(&format!("\n{why}"));
             }
-            let why = match (moved, linked.note) {
-                (Some(moved), Some(note)) => Some(format!("{moved}; {note}")),
-                (moved, note) => moved.or(note),
-            };
+            let why = (!said.is_empty()).then(|| said.join("; "));
             let mut shared = Shared::linked(&linked.handle, Some(&door), why);
             let line = own_list(config, slug, &mut shared, line);
             told(global, slug, &shared, ("already", false), &line)
         }
-        Attempt::Unreserved(why) => Err(format!(
-            "the shared sign-in {door} did not take the space {slug}: {why}"
-        )),
-        Attempt::Unconfirmed(why) => Err(format!(
-            "the space {slug} is not on the shared sign-in {door} yet: {why}; it works without, and p99 spaces link {slug} finishes it"
-        )),
+        Attempt::Unreserved(why) => Err(match stays {
+            Some(stays) => format!(
+                "the shared sign-in {door} did not take the space {slug}: {why}; {stays}, and nothing was changed"
+            ),
+            None => format!("the shared sign-in {door} did not take the space {slug}: {why}"),
+        }),
+        Attempt::Unconfirmed(why) => Err(match from {
+            Some(from) => format!(
+                "the space {slug} is not on the shared sign-in {door} yet: {why}; its listing as {} on the shared sign-in {} stays until p99 spaces link {slug} finishes the move",
+                from.handle, from.door
+            ),
+            None => format!(
+                "the space {slug} is not on the shared sign-in {door} yet: {why}; it works without, and p99 spaces link {slug} finishes it"
+            ),
+        }),
         Attempt::Broken(why) => Err(why),
     }
 }
@@ -255,7 +308,8 @@ pub fn unlink(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Res
             record(config, slug, None, LINK_NONE)?;
             let why = "it was not on the shared sign-in".to_owned();
             let line = format!("The space {slug} was not on the shared sign-in; it stays off.");
-            let shared = Shared::off(None, None, Some(why));
+            let (line, why) = and_left(config, slug, line, Some(why));
+            let shared = Shared::off(None, None, why);
             return told(global, slug, &shared, ("unlinked", false), &line);
         }
         OnWorker::Linked(handle) => handle.clone(),
@@ -271,7 +325,8 @@ pub fn unlink(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Res
     let Some(door) = door else {
         let why = format!("no shared sign-in address is known, so none was told; {LAPSES}");
         let line = format!("The space {slug} no longer proves its link as {handle}, and {why}.");
-        let shared = Shared::off(Some(&handle), None, Some(why));
+        let (line, why) = and_left(config, slug, line, Some(why));
+        let shared = Shared::off(Some(&handle), None, why);
         return told(global, slug, &shared, ("unlinked", false), &line);
     };
     let (unlinked, why, line) = match door_link::unlink(&door, &handle) {
@@ -297,6 +352,7 @@ pub fn unlink(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Res
             ),
         ),
     };
+    let (line, why) = and_left(config, slug, line, why);
     let shared = Shared::off(Some(&handle), Some(&door), why);
     told(global, slug, &shared, ("unlinked", unlinked), &line)
 }

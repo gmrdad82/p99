@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::cloudflare::Cloudflare;
-use crate::config::{Account, Config, LINK_SELF};
+use crate::config::{Account, Config, LINK_SELF, Leaving};
 
 pub const WISH: &str = "PROFILES_LINK";
 pub const SECRET: &str = "LINK_KEY";
@@ -17,6 +17,7 @@ const STILL_LINKED: &str = "still_linked";
 pub const LAPSES: &str = "it lapses by itself within 30 days";
 const TRIES: usize = 3;
 const WAIT: Duration = Duration::from_secs(2);
+const LONGEST_WAIT: u64 = 15;
 const TIMEOUT: Duration = Duration::from_secs(15);
 const PROOF_WAITS: [u64; 5] = [2, 4, 6, 8, 10];
 const MAX_WHY_CHARS: usize = 200;
@@ -231,6 +232,12 @@ struct Said {
 }
 
 impl Said {
+    fn wait(&self) -> Option<Duration> {
+        self.body["wait"]
+            .as_u64()
+            .map(|seconds| Duration::from_secs(seconds.clamp(1, LONGEST_WAIT)))
+    }
+
     fn why(&self, door: &str) -> String {
         match self.body["error"].as_str().filter(|e| !e.is_empty()) {
             Some(said) => crate::wire::cut(said, MAX_WHY_CHARS),
@@ -342,9 +349,10 @@ pub enum Confirm {
 pub fn confirm(door: &str, handle: &str, host: &str) -> Confirm {
     let body = json!({ "handle": handle, "host": host, "v": VERSION });
     let mut last = String::new();
+    let mut wait = WAIT;
     for n in 0..TRIES {
         if n > 0 {
-            std::thread::sleep(WAIT);
+            std::thread::sleep(wait);
         }
         let said = match post(door, "confirm", &body) {
             Ok(said) => said,
@@ -366,6 +374,7 @@ pub fn confirm(door: &str, handle: &str, host: &str) -> Confirm {
         if said.body["code"] != NOT_YET {
             return Confirm::Trouble(last);
         }
+        wait = said.wait().unwrap_or(WAIT);
     }
     Confirm::Trouble(last)
 }
@@ -380,9 +389,10 @@ pub enum Unlinked {
 pub fn unlink(door: &str, handle: &str) -> Unlinked {
     let body = json!({ "handle": handle, "v": VERSION });
     let mut last = String::new();
+    let mut wait = WAIT;
     for n in 0..TRIES {
         if n > 0 {
-            std::thread::sleep(WAIT);
+            std::thread::sleep(wait);
         }
         let said = match post(door, "unlink", &body) {
             Ok(said) => said,
@@ -395,9 +405,10 @@ pub fn unlink(door: &str, handle: &str) -> Unlinked {
             return Unlinked::Absent;
         }
         last = said.why(door);
-        if said.body["code"] != STILL_LINKED {
+        if said.body["code"] != STILL_LINKED && said.wait().is_none() {
             return Unlinked::Kept(last);
         }
+        wait = said.wait().unwrap_or(WAIT);
     }
     Unlinked::Kept(last)
 }
@@ -457,6 +468,7 @@ pub fn link_self(
     cf: &Cloudflare,
     upload: &mut Upload,
     bindings: &[Value],
+    from: Option<&Leaving>,
 ) -> Attempt {
     let Some(mut account) = config.accounts.get(space).cloned() else {
         return Attempt::Unreserved(format!("no space is called {space}"));
@@ -474,6 +486,13 @@ pub fn link_self(
     if let Err(why) = upload(&account, &toward(bindings, door)) {
         return Attempt::Broken(why);
     }
+    if let Some(from) = from.filter(|from| !account.leaving.contains(from)) {
+        account.leaving.push(from.clone());
+        config.accounts.insert(space.to_owned(), account.clone());
+        if let Err(why) = config.save() {
+            return Attempt::Broken(why);
+        }
+    }
     if let Err(why) = cf.put_secret(&account.account_id, &account.worker, SECRET, &held.key) {
         return Attempt::Unconfirmed(why.to_string());
     }
@@ -484,6 +503,43 @@ pub fn link_self(
         Confirm::Live => Attempt::Linked(synced(config, space, held.handle)),
         Confirm::Gone(why) | Confirm::Trouble(why) => Attempt::Unconfirmed(why),
     }
+}
+
+pub fn left(config: &mut Config, space: &str, now: Option<(&str, &str)>) -> Vec<String> {
+    let Some(waiting) = config.accounts.get(space).map(|a| a.leaving.clone()) else {
+        return Vec::new();
+    };
+    let mut said = Vec::new();
+    let mut kept = Vec::new();
+    for one in waiting {
+        let (door, handle) = (one.door.as_str(), one.handle.as_str());
+        if now.is_some_and(|(there, as_handle)| same_door(there, door) && as_handle == handle) {
+            continue;
+        }
+        match unlink(door, handle) {
+            Unlinked::Gone => said.push(format!(
+                "it is off the shared sign-in {door}, where it was listed as {handle}"
+            )),
+            Unlinked::Absent => said.push(format!(
+                "the shared sign-in {door} no longer lists it as {handle}"
+            )),
+            Unlinked::Kept(why) => {
+                said.push(format!(
+                    "its listing as {handle} on the shared sign-in {door} stays for now ({why}): {LAPSES}"
+                ));
+                kept.push(one);
+            }
+        }
+    }
+    if let Some(entry) = config.accounts.get_mut(space)
+        && entry.leaving != kept
+    {
+        entry.leaving = kept;
+        if let Err(why) = config.save() {
+            said.push(format!("the config was not updated: {why}"));
+        }
+    }
+    said
 }
 
 pub enum Resume {

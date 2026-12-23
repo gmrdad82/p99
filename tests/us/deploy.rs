@@ -1064,3 +1064,105 @@ fn us_deploy_003_a_self_linked_space_is_not_linked_a_second_time_with_the_stores
         "the space main linked itself to the shared sign-in as acme-2, and P99_PROFILES would link it a second time with the profile store's token; unlink it first with p99 spaces unlink main, or deploy without P99_PROFILES",
     );
 }
+
+fn store() -> Cloud {
+    let mut cloud = current();
+    cloud.rows = vec![(
+        "SELECT value FROM settings WHERE key = 'sign_public'",
+        json!([{ "value": "public-half" }]),
+    )];
+    cloud
+}
+
+pub(crate) fn deploy_json(name: &str, how: &str) -> Value {
+    let (cloud, envs): (Cloud, Vec<(&str, &str)>) = match how {
+        "self" => (linked(), vec![]),
+        "token" => (
+            store(),
+            vec![
+                ("P99_TOKEN", TOKEN),
+                ("P99_PROFILES", "profiles.example.com"),
+            ],
+        ),
+        _ => (current(), vec![]),
+    };
+    let (h, _cf) = spaced(name, cloud);
+    h.p99_env(&["deploy", "--json"], &envs).ok().json()
+}
+
+#[test]
+fn us_deploy_004_deploy_json_says_how_the_space_stands_on_the_shared_sign_in() {
+    const DOOR: &str = "https://p99.pitomd.com";
+    assert_eq!(
+        deploy_json("us-deploy-004-self", "self")["shared_sign_in"],
+        json!({ "linked": true, "handle": "acme-2", "door": DOOR, "how": "self" })
+    );
+    assert_eq!(
+        deploy_json("us-deploy-004-token", "token")["shared_sign_in"],
+        json!({ "linked": true, "handle": "main", "door": DOOR, "how": "token" })
+    );
+    assert_eq!(
+        deploy_json("us-deploy-004-none", "none")["shared_sign_in"],
+        json!({ "linked": false, "handle": null, "door": null, "how": "none" })
+    );
+
+    let mut held = current();
+    held.secrets
+        .push(("PROFILES_KEY".into(), "store-key-Us4Rd7".into()));
+    held.bindings
+        .push(json!({"type": "plain_text", "name": "DOOR", "text": "https://door.example.com/"}));
+    let (h, _cf) = with("us-deploy-004-held", held, |base| {
+        space_config(base).replace("[hosts.", "handle = \"acme\"\n\n[hosts.")
+    });
+    assert_eq!(
+        h.p99(&["deploy", "--json"]).ok().json()["shared_sign_in"],
+        json!({ "linked": true, "handle": "acme", "door": "https://door.example.com", "how": "token" })
+    );
+
+    let mut gone = linked();
+    gone.secrets.retain(|(name, _)| name != "LINK_KEY");
+    let (h, _cf) = spaced("us-deploy-004-stale", gone);
+    assert_eq!(
+        h.p99(&["deploy", "--json"]).ok().json()["shared_sign_in"],
+        json!({ "linked": false, "handle": null, "door": null, "how": "none" })
+    );
+}
+
+#[test]
+fn us_deploy_003_a_handle_another_space_holds_on_the_store_is_refused_in_one_sentence() {
+    let mut cloud = store();
+    cloud.errors = vec![(
+        "INSERT INTO door_spaces",
+        "UNIQUE constraint failed: door_spaces.handle: SQLITE_CONSTRAINT",
+    )];
+    let (h, cf) = with("us-deploy-003-clash", cloud, |base| {
+        space_config(base).replace("[hosts.", "handle = \"acme\"\n\n[hosts.")
+    });
+    let envs = [
+        ("P99_TOKEN", TOKEN),
+        ("P99_PROFILES", "profiles.example.com"),
+    ];
+    let why = "the handle acme is already another space's on the shared sign-in; set handle = \"<another name>\" under [spaces.main] in the config and deploy again";
+    let out = h.p99_env(&["deploy"], &envs);
+    out.refused(why);
+    assert!(
+        !out.stderr.contains("UNIQUE constraint"),
+        "the database's own words were shown: {}",
+        out.stderr
+    );
+    {
+        let state = cf.lock().unwrap();
+        assert!(state.secret("PROFILES_KEY").is_none());
+        assert!(state.secret("PROFILES_URL").is_none());
+    }
+    let out = h.p99_env(&["deploy", "--json"], &envs);
+    assert_eq!(out.code, Some(1), "{}", all(&out));
+    let said = out.json();
+    assert_eq!(said["ok"], false);
+    assert_eq!(said["error"], why);
+    assert_eq!(
+        said["shared_sign_in"],
+        json!({ "linked": false, "handle": null, "door": null, "how": "none" })
+    );
+    never_shows(&[&out], &[]);
+}

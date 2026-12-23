@@ -585,6 +585,7 @@ fn fits(
     match pass {
         0 => here && named,
         1 => here,
+        3 => moved(entry, held, space),
         _ => {
             named
                 && if held.is_empty() {
@@ -596,10 +597,50 @@ fn fits(
     }
 }
 
+fn moved(entry: &crate::config::Account, held: &[(String, String)], space: &Space) -> bool {
+    !space.linked
+        && !space.direct
+        && !space.handle.is_empty()
+        && entry.handle.as_deref().map(str::trim) == Some(space.handle.as_str())
+        && !held.is_empty()
+        && !entry.key.is_empty()
+}
+
+fn repoint(config: &mut Config, slug: &str, space: &Space) -> bool {
+    let Some(entry) = config.accounts.get(slug) else {
+        return false;
+    };
+    let held = places(config, slug, entry);
+    let there = place(&space.url);
+    if !entry.account_id.trim().is_empty()
+        || !moved(entry, &held, space)
+        || there.is_none_or(|there| held.contains(&there))
+    {
+        return false;
+    }
+    let url = space.url.trim_end_matches('/').to_owned();
+    let Some(entry) = config.accounts.get_mut(slug) else {
+        return false;
+    };
+    if entry.board.is_some() {
+        entry.board = Some(url.clone());
+    }
+    entry.url = Some(url);
+    true
+}
+
+pub(crate) fn sits_at(config: &Config, name: &str, host: &str) -> bool {
+    config.accounts.get(name).is_some_and(|entry| {
+        places(config, name, entry)
+            .iter()
+            .any(|(held, _)| held == host)
+    })
+}
+
 pub fn joined_slugs(config: &Config, listed: &[Space]) -> Vec<Option<String>> {
     let wanted: Vec<Option<(String, String)>> = listed.iter().map(|s| place(&s.url)).collect();
     let mut out: Vec<Option<String>> = vec![None; listed.len()];
-    for pass in 0..3 {
+    for pass in 0..4 {
         for (at, space) in listed.iter().enumerate() {
             if out[at].is_some() {
                 continue;
@@ -634,6 +675,7 @@ pub fn adopt(config: &mut Config, listed: &[Space]) -> bool {
     let mut changed = false;
     for (space, slug) in listed.iter().zip(slugs) {
         let Some(slug) = slug else { continue };
+        changed |= repoint(config, &slug, space);
         let Some(entry) = config.accounts.get_mut(&slug) else {
             continue;
         };
@@ -759,6 +801,7 @@ pub fn keep_joined(config: &mut Config, space: &Space, joined: &Joined) -> Strin
 }
 
 pub fn keep_joined_as(config: &mut Config, slug: &str, space: &Space, joined: &Joined) {
+    repoint(config, slug, space);
     let entry = config.accounts.entry(slug.to_owned()).or_default();
     entry.name = Some(space.name.clone());
     if !space.handle.trim().is_empty() {
@@ -907,6 +950,89 @@ mod tests {
             "joining it again keeps its entry"
         );
         assert_eq!(held.accounts.len(), 3);
+    }
+
+    const KEYED_ACME: &str = "[spaces.acme]\nname = \"Acme\"\nurl = \"https://old.example.com/_p99\"\nkey = \"acme-key\"\nhandle = \"acme\"\n";
+
+    #[test]
+    fn a_keyed_space_the_list_names_by_its_handle_at_a_new_address_is_the_same_space_and_takes_the_address()
+     {
+        let mut held = config(KEYED_ACME);
+        let moved = listed("acme", "https://new.example.com/_p99/");
+        assert_eq!(joined_slug(&held, &moved).as_deref(), Some("acme"));
+        assert!(unjoined(&held, vec![moved.clone()]).is_empty());
+        assert!(adopt(&mut held, std::slice::from_ref(&moved)));
+        assert!(!adopt(&mut held, std::slice::from_ref(&moved)));
+        let entry = &held.accounts["acme"];
+        assert_eq!(entry.url.as_deref(), Some("https://new.example.com/_p99"));
+        assert!(entry.board.is_none());
+        assert_eq!(crate::config::secret(&entry.key).as_deref(), Ok("acme-key"));
+        assert_eq!(held.accounts.len(), 1);
+        assert_eq!(
+            keep_joined(&mut held, &moved, &joined("acme", "acme-next")),
+            "acme"
+        );
+        assert_eq!(held.accounts.len(), 1);
+
+        let mut direct =
+            config(&KEYED_ACME.replace("key =", "board = \"https://old.example.com/_p99\"\nkey ="));
+        assert!(adopt(&mut direct, std::slice::from_ref(&moved)));
+        assert_eq!(
+            direct.accounts["acme"].board.as_deref(),
+            Some("https://new.example.com/_p99")
+        );
+
+        let mut again = config(KEYED_ACME);
+        assert_eq!(
+            keep_joined(&mut again, &moved, &joined("acme", "acme-next")),
+            "acme"
+        );
+        assert_eq!(
+            again.accounts["acme"].url.as_deref(),
+            Some("https://new.example.com/_p99")
+        );
+    }
+
+    #[test]
+    fn a_handle_folds_no_self_linked_space_no_entry_without_its_handle_or_key_and_none_still_listed()
+     {
+        let held = config(KEYED_ACME);
+        let hostile = Space {
+            linked: true,
+            ..listed("acme", "https://new.example.com/_p99/")
+        };
+        assert_eq!(joined_slug(&held, &hostile), None);
+        let mut kept = held.clone();
+        assert!(!adopt(&mut kept, std::slice::from_ref(&hostile)));
+        assert_eq!(
+            kept.accounts["acme"].url.as_deref(),
+            Some("https://old.example.com/_p99")
+        );
+
+        let unnamed = config(&KEYED_ACME.replace("handle = \"acme\"\n", ""));
+        let moved = listed("acme", "https://new.example.com/_p99/");
+        assert_eq!(joined_slug(&unnamed, &moved), None);
+
+        let keyless =
+            config(&KEYED_ACME.replace("key = \"acme-key\"", "session = \"acme-session\""));
+        assert_eq!(joined_slug(&keyless, &moved), None);
+
+        let both = [
+            listed("acme-co", "https://old.example.com/_p99/"),
+            moved.clone(),
+        ];
+        assert_eq!(joined_slugs(&held, &both), [Some("acme".to_owned()), None]);
+
+        let mut own = config(
+            "[spaces.acme]\nurl = \"https://old.example.com/_p99\"\nkey = \"made-up-key\"\nhandle = \"acme\"\naccount_id = \"a\"\n",
+        );
+        assert_eq!(joined_slug(&own, &moved).as_deref(), Some("acme"));
+        assert!(!adopt(&mut own, std::slice::from_ref(&moved)));
+        assert_eq!(
+            own.accounts["acme"].url.as_deref(),
+            Some("https://old.example.com/_p99"),
+            "a space this machine set up keeps the address its deploy wrote"
+        );
     }
 
     #[test]

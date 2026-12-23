@@ -1,7 +1,7 @@
 import { restoreHolds, restoreRecord } from "./backup.js";
 import { CAPS } from "./caps.js";
 import { same, sha256Hex } from "./bytes.js";
-import { mailsSpent, tooMany } from "./door-id.js";
+import { counted, mailsSpent, noted, seen, tooMany } from "./door-id.js";
 import { Failure, HANDLE_RULE, emailOf, fail, ipOf, isHostName, json, storeBody } from "./kit.js";
 import { RESERVED, skeleton } from "./usernames.js";
 
@@ -176,6 +176,35 @@ function disproves(said, row) {
   return said.gone === true || (typeof said.key_hash === "string" && !proves(said, row));
 }
 
+const SILENT = 1;
+const PROVES = 2;
+const DISPROVES = 3;
+export const CALLER_RULE = "too many tries from this address; try again in an hour";
+
+async function reading(request, env, row, nowMs) {
+  const hour = Math.floor(nowMs / HOUR_MS);
+  const who = `link-miss:${ipOf(request)}`;
+  const where = `link-reads:${row.host}`;
+  if ((await seen(env, who, hour)) >= CAPS.proofFailsPerIpHour) fail(429, CALLER_RULE);
+  const memo = `link-said:${row.host}:${row.handle}:${row.key_hash}`;
+  const slot = Math.floor(nowMs / CAPS.proofPaceMs);
+  const kept = (await seen(env, where, hour)) >= CAPS.proofReadsPerHostHour ? await seen(env, memo, slot) : 0;
+  if ([SILENT, PROVES, DISPROVES].includes(kept)) {
+    const wait = Math.max(1, Math.ceil(((slot + 1) * CAPS.proofPaceMs - nowMs) / 1000));
+    return { verdict: kept, wait, missed: async () => {} };
+  }
+  const said = await proof(env, row.host);
+  const verdict = proves(said, row) ? PROVES : disproves(said, row) ? DISPROVES : SILENT;
+  if ((await counted(env, where, hour, 1, nowMs)) >= CAPS.proofReadsPerHostHour) await noted(env, memo, slot, verdict, nowMs);
+  return { verdict, wait: 0, missed: () => counted(env, who, hour, 1, nowMs) };
+}
+
+function refuse(status, message, code, wait) {
+  const failure = new Failure(status, message, code);
+  if (wait > 0) failure.wait = wait;
+  throw failure;
+}
+
 function retire(env, row, now) {
   return [
     env.DB.prepare("DELETE FROM link_seats WHERE handle = ?1").bind(row.handle),
@@ -231,9 +260,11 @@ async function confirm(request, env, now) {
   const nowMs = Date.parse(now);
   const row = await env.DB.prepare("SELECT handle, host, url, key_hash, state, held_until FROM links WHERE handle = ?1 AND host = ?2").bind(handle, host).first();
   if (!row || (row.state === "held" && row.held_until <= now)) fail(404, "no such reservation; link the space again");
-  if (await tooMany(env, `link-confirm:${host}`, Math.floor(nowMs / HOUR_MS), CAPS.confirmsPerHostHour, nowMs, false)) fail(429, "too many tries for this address; try again in an hour");
-  const said = await proof(env, host);
-  if (!proves(said, row)) fail(409, "the space doesn't prove its link yet; try again in a moment", NOT_YET);
+  const read = await reading(request, env, row, nowMs);
+  if (read.verdict !== PROVES) {
+    await read.missed();
+    refuse(409, "the space doesn't prove its link yet; try again in a moment", NOT_YET, read.wait);
+  }
   const url = `https://${host}/_p99/`;
   if (row.state === "live") return json(200, { handle, url, state: "live", v: LINK_VERSION });
   const done = await env.DB.batch([
@@ -263,11 +294,10 @@ async function unlink(request, env, now, ctx, tidy) {
   const row = await env.DB.prepare("SELECT handle, host, key_hash, state, linked_at FROM links WHERE handle = ?1").bind(handle).first();
   if (!row || (row.state !== "live" && !holder)) fail(404, "no such link");
   if (!holder) {
-    const nowMs = Date.parse(now);
-    if (await tooMany(env, `link-unlink:${row.host}`, Math.floor(nowMs / HOUR_MS), CAPS.confirmsPerHostHour, nowMs, false)) fail(429, "too many tries for this address; try again in an hour");
-    const said = await proof(env, row.host);
-    if (proves(said, row)) fail(409, "the space still proves its link; remove its link key first", STILL_LINKED);
-    if (!disproves(said, row)) fail(503, "the space doesn't answer; its listing lapses by itself", NOT_YET);
+    const read = await reading(request, env, row, Date.parse(now));
+    if (read.verdict !== DISPROVES) await read.missed();
+    if (read.verdict === PROVES) refuse(409, "the space still proves its link; remove its link key first", STILL_LINKED, read.wait);
+    if (read.verdict !== DISPROVES) refuse(503, "the space doesn't answer; its listing lapses by itself", NOT_YET, read.wait);
   }
   if ((await dropLink(env, row, now)) > 0) await tidy();
   return json(200, { unlinked: true, handle, v: LINK_VERSION });
@@ -353,7 +383,7 @@ export async function linkStore(request, env, now = new Date().toISOString(), ct
     if (restoreHolds(await restoreRecord(env.DB), new Date(now))) fail(503, RESTORING_RULE);
     return await route(request, env, now, ctx, tidy);
   } catch (error) {
-    if (error instanceof Failure || (error && Number.isInteger(error.status) && error.status < 500)) return json(error.status, error.code ? { error: error.message, code: error.code } : { error: error.message });
+    if (error instanceof Failure || (error && Number.isInteger(error.status) && error.status < 500)) return json(error.status, { error: error.message, ...(error.code ? { code: error.code } : {}), ...(error.wait ? { wait: error.wait } : {}) });
     console.error(error && error.stack ? error.stack : String(error));
     return json(500, { error: "internal error" });
   }
