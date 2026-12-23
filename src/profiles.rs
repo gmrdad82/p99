@@ -352,7 +352,31 @@ pub fn store_token() -> Option<String> {
     env("P99_PROFILES_TOKEN")
 }
 
-pub fn unlink(space: &str, own: &Cloudflare, account: &str) -> Result<bool, String> {
+const LISTED_AT: [&str; 2] = [
+    "SELECT url FROM door_spaces WHERE slug = ?1",
+    "SELECT url FROM member_checks WHERE slug = ?1",
+];
+
+pub enum Unlink {
+    Removed,
+    NoStore,
+    Other(String),
+}
+
+fn host_of(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split(['/', '?', '#'])
+        .next()
+        .unwrap_or(rest)
+        .to_ascii_lowercase()
+}
+
+pub fn unlink(
+    space: &str,
+    own: &Cloudflare,
+    account: &str,
+    at: Option<&[&str]>,
+) -> Result<Unlink, String> {
     let other = store_token().map(|token| Cloudflare::new(&token));
     let (cf, store_account, db) = match &other {
         Some(cf) => {
@@ -365,13 +389,32 @@ pub fn unlink(space: &str, own: &Cloudflare, account: &str) -> Result<bool, Stri
             .find(|d| d.name == STORE)
         {
             Some(db) => (own, account.to_owned(), db.id),
-            None => return Ok(false),
+            None => return Ok(Unlink::NoStore),
         },
     };
+    if let Some(at) = at.filter(|at| !at.is_empty()) {
+        let ours: Vec<String> = at.iter().map(|url| host_of(url)).collect();
+        let mut listed = Vec::new();
+        for sql in LISTED_AT {
+            match cf.query(&store_account, &db, sql, &[json!(space)]) {
+                Ok(rows) => listed.extend(
+                    rows.iter()
+                        .filter_map(|row| row["url"].as_str().map(str::to_owned)),
+                ),
+                Err(e) if e.message.contains("no such table") => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        if let Some(theirs) = listed.first()
+            && !listed.iter().any(|url| ours.contains(&host_of(url)))
+        {
+            return Ok(Unlink::Other(host_of(theirs)));
+        }
+    }
     for sql in UNLINK {
         cf.query(&store_account, &db, sql, &[json!(space)])?;
     }
-    Ok(true)
+    Ok(Unlink::Removed)
 }
 
 const SELF_LINKED: &str = "SELECT handle FROM links WHERE handle IN (?1, ?2) UNION SELECT handle FROM link_gone WHERE handle IN (?1, ?2)";

@@ -730,3 +730,89 @@ fn us_space_delete_012_the_space_that_holds_the_profile_store_stays_while_anothe
     h.p99(&["spaces", "delete", "main", "--yes"]).ok();
     assert!(!cf.lock().unwrap().worker);
 }
+
+#[test]
+fn us_space_delete_013_a_rerun_after_the_worker_went_keeps_the_rows_of_another_space_of_that_name()
+{
+    let stopped = |name: &str, rows: Vec<(&'static str, Value)>| {
+        let mut stops = held();
+        stops.broken = Some(("DELETE", "/d1/database/db1"));
+        stops.databases.push(("dbp".into(), "p99-profiles".into()));
+        stops.rows = rows;
+        let (h, cf) = home(name, stops);
+        let first = h.p99(&["spaces", "delete", "main", "--yes"]);
+        assert_eq!(first.code, Some(1), "{}", all(&first));
+        assert!(!cf.lock().unwrap().worker);
+        cf.lock().unwrap().broken = None;
+        let again = h.p99(&["spaces", "delete", "main", "--yes"]);
+        again.ok();
+        let removed: Vec<String> = sqls(&h)
+            .into_iter()
+            .map(|(sql, _)| sql)
+            .filter(|sql| sql.starts_with("DELETE "))
+            .collect();
+        (again, removed)
+    };
+
+    let (again, removed) = stopped(
+        "us-space-delete-013",
+        vec![(
+            "FROM door_spaces WHERE slug",
+            json!([{ "url": "https://board.other.example/_p99/" }]),
+        )],
+    );
+    assert!(
+        again.stdout.contains(
+            "  --  the profile store p99-profiles links the name main to another space, at board.other.example: its rows stay"
+        ),
+        "{}",
+        again.stdout
+    );
+    assert!(removed.is_empty(), "{removed:?}");
+
+    let (again, removed) = stopped(
+        "us-space-delete-013-own",
+        vec![(
+            "FROM member_checks WHERE slug",
+            json!([{ "url": "https://example.com/_p99/" }]),
+        )],
+    );
+    assert!(
+        again
+            .stdout
+            .contains("  --  the profile store p99-profiles holds nothing of it any more"),
+        "{}",
+        again.stdout
+    );
+    assert_eq!(removed.len(), 4, "{removed:?}");
+}
+
+#[test]
+fn us_space_delete_014_a_space_unlinked_while_the_shared_sign_in_was_down_is_taken_off_it_by_the_delete()
+ {
+    let (h, cf) = self_linked("us-space-delete-014");
+    cf.lock().unwrap().door.deaf = Some((503, "the store is being restored; try again soon"));
+    h.p99(&["spaces", "unlink", "main"]).ok();
+    assert_eq!(h.toml()["spaces"]["main"]["link"].as_str(), Some("none"));
+    assert_eq!(cf.lock().unwrap().door.rows.len(), 1);
+    cf.lock().unwrap().door.deaf = None;
+    let from = h.stub.seen().len();
+    let out = h.p99(&["spaces", "delete", "main", "--yes"]);
+    out.ok();
+    assert!(
+        out.stdout.contains(
+            "  ok  took it off the shared sign-in https://p99.pitomd.com, where it was listed as example"
+        ),
+        "{}",
+        out.stdout
+    );
+    let calls = order(&h, from);
+    assert_eq!(calls[0], format!("POST {UNLINK}"));
+    assert!(!calls.contains(&format!("DELETE {DROP_KEY}")), "{calls:?}");
+    {
+        let state = cf.lock().unwrap();
+        assert_eq!(state.door.gone, ["example"]);
+        assert!(state.door.rows.is_empty());
+    }
+    gone(&h, &cf);
+}

@@ -6,7 +6,7 @@ use super::{Global, print_json};
 use crate::cloudflare::Cloudflare;
 use crate::config::{Account, Config, Secret};
 use crate::door_link::{LAPSES, OnWorker, SECRET, Unlinked};
-use crate::profiles::STORE;
+use crate::profiles::{STORE, Unlink};
 use crate::setup::{Snapshot, TAKEN, d1_id, error_of, find_binding, held, sweep};
 use crate::wire::out;
 
@@ -236,7 +236,7 @@ fn survey(
             door: crate::door_link::door_on(bound).or(door),
             key: true,
         }),
-        OnWorker::Stale if !account.unlinked() => Some(Listed {
+        OnWorker::Stale => Some(Listed {
             handle: crate::door_link::handle_on(bound)
                 .unwrap_or_else(|| account.handle_of(slug).to_owned()),
             door: crate::door_link::door_on(bound).or(door),
@@ -615,27 +615,48 @@ fn delete(config: &mut Config, global: &Global, args: &SpaceDeleteArgs) -> Resul
 
     told.step("profiles", "start", &format!("the profile store {STORE}"));
     let unlinked = if found.worker && !found.linked {
-        Ok(false)
+        Ok(Unlink::NoStore)
+    } else if found.worker {
+        crate::profiles::unlink(slug, &cf, id, None)
     } else {
-        crate::profiles::unlink(slug, &cf, id)
+        let at: Vec<&str> = [account.url.as_deref(), account.board.as_deref()]
+            .into_iter()
+            .flatten()
+            .chain(
+                config
+                    .hosts
+                    .iter()
+                    .filter(|(_, host)| host.account == slug)
+                    .map(|(name, _)| name.as_str()),
+            )
+            .collect();
+        crate::profiles::unlink(slug, &cf, id, Some(&at))
     };
     match unlinked {
-        Ok(true) if found.linked => told.deleted(
+        Ok(Unlink::Removed) if found.linked => told.deleted(
             "profiles",
             format!("removed its link in the profile store {STORE}"),
         ),
-        Ok(true) => told.gone(
+        Ok(Unlink::Removed) => told.gone(
             "profiles",
-            &format!("the profile store {STORE} holds nothing of it"),
+            &format!("the profile store {STORE} holds nothing of it any more"),
         ),
-        Ok(false) if found.linked => told.left(
+        Ok(Unlink::Other(host)) => told.gone(
+            "profiles",
+            &format!(
+                "the profile store {STORE} links the name {slug} to another space, at {host}: its rows stay"
+            ),
+        ),
+        Ok(Unlink::NoStore) if found.linked => told.left(
             "profiles",
             format!(
                 "its link in the profile store {STORE}: no token for the store's account was given; remove the rows of {slug} from the store's tables spaces, seats, member_checks and door_spaces in the Cloudflare dashboard"
             ),
         ),
-        Ok(false) if found.worker => told.gone("profiles", "it was linked to no profile store"),
-        Ok(false) => told.gone("profiles", "it was linked to no profile store this token reaches"),
+        Ok(Unlink::NoStore) if found.worker => {
+            told.gone("profiles", "it was linked to no profile store")
+        }
+        Ok(Unlink::NoStore) => told.gone("profiles", "it was linked to no profile store this token reaches"),
         Err(why) => told.left(
             "profiles",
             format!(

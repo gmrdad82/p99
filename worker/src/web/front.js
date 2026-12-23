@@ -346,7 +346,7 @@ function paintWhere() {
 
 function colourSpaces() {
   const list = M.joined();
-  return syncColours(S.prefs.space_colours || {}, list.map((s) => s.slug || s.handle), (S.prefs.space_order || []).find((slug) => list.some((s) => s.slug === slug)), list.map((s) => [s.handle, s.slug]), S.prefsRead && list.length > 0 && ((all) => door("PATCH", "/id/api/prefs", { space_colours: all }).then((d) => {
+  return syncColours(S.prefs.space_colours || {}, list.map((s) => s.slug || s.handle), ((S.prefs.space_order || []).map((word) => list.find((s) => s.slug === word || s.handle === word)).find(Boolean) || {}).slug, list.map((s) => [s.handle, s.slug]), S.prefsRead && list.length > 0 && ((all) => door("PATCH", "/id/api/prefs", { space_colours: all }).then((d) => {
     if (d && d.prefs) S.prefs = { ...SORTED, ...d.prefs };
     if (colourSpaces()) repaint();
   })));
@@ -372,7 +372,7 @@ function savePrefs(change) {
 
 function spaceGroups(cards) {
   const order = S.prefs.space_order || [];
-  const place = (s) => { const i = order.indexOf(s.slug); return i < 0 ? 1e6 + (s.at || 0) : i; };
+  const place = (s) => { const i = order.findIndex((word) => word === s.slug || word === s.handle); return i < 0 ? 1e6 + (s.at || 0) : i; };
   const manual = (a, b) => place(a) - place(b);
   const joined = M.joined().slice().sort(manual), rest = M.spaces.filter((s) => !s.token).sort(manual);
   if (S.prefs.sort_spaces !== "activity") return { ...smart(joined, false), rest };

@@ -39,7 +39,7 @@ function answer(space, at, path, extra) {
   return {};
 }
 
-export async function openSpaces(browser, { width, height, phone = false, look = "light", path = "/", scale = 1, colours = { northwind: 0, lab: 2, docs: 5, harbor: 7, moss: 3, pine: 9, quarry: 1 }, boards = {}, prefs = {}, folds = false, count = 3, ribbon = false }) {
+export async function openSpaces(browser, { width, height, phone = false, look = "light", path = "/", scale = 1, colours = { northwind: 0, lab: 2, docs: 5, harbor: 7, moss: 3, pine: 9, quarry: 1 }, boards = {}, prefs = {}, folds = false, count = 3, ribbon = false, slugs = {} }) {
   const SPACES = ALL.slice(0, count);
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: look, hasTouch: phone, isMobile: phone });
   await ctx.addInitScript(([look, handles]) => {
@@ -65,7 +65,7 @@ export async function openSpaces(browser, { width, height, phone = false, look =
       return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(req.method() === "GET" ? answer(SPACES[at], at, url.pathname + url.search, boards[SPACES[at].handle]) : { ok: true }) });
     }
     if (url.origin !== DOOR) return route.fulfill({ status: 404, body: "" });
-    if (url.pathname === "/id/api/spaces") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ email: ADA.email, spaces: SPACES.map((s) => ({ handle: s.handle, name: s.name, url: s.url, slug: s.handle })) }) });
+    if (url.pathname === "/id/api/spaces") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ email: ADA.email, spaces: SPACES.map((s) => ({ handle: s.handle, name: s.name, url: s.url, slug: slugs[s.handle] || s.handle })) }) });
     if (url.pathname === "/id/api/prefs") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ prefs: { space_colours: colours, ...prefs } }) });
     if (url.pathname === "/id/api/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ profile: { ...ADA, chosen: true } }) });
     if (SPACES.some((s) => url.pathname === "/" + s.handle)) return serveFront(route, new URL("/", DOOR));

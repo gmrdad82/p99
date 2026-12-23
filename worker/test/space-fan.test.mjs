@@ -143,3 +143,16 @@ for (const [label, size] of [["wide", { width: 1400, height: 900 }], ["phone", {
     }
   });
 }
+
+test("an order of spaces written by handle is followed when the shared sign-in lists a space under another slug", async () => {
+  const slugs = Object.fromEntries(ALL.slice(0, 3).map((h) => [h, "s-" + h]));
+  const order = [ALL[2], ALL[0], ALL[1]];
+  const { ctx, page, errors } = await openSpaces(browser, { width: 1400, height: 900, count: 3, slugs, prefs: { sort_spaces: "manual", space_order: order } });
+  try {
+    const f = await fans(page);
+    assert.deepEqual(f.panel.order, order);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
