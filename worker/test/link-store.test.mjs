@@ -5,11 +5,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { ROUTES, STORE_PATH, handle } from "../src/profile-store.js";
-import { LINK_PATH, PROOF_PATH, RESERVED_HANDLES, fold, linkOf } from "../src/link-store.js";
+import { ROUTES, STORE_PATH, handle, scheduled } from "../src/profile-store.js";
+import { CALLS_RULE, LINK_PATH, PROOF_PATH, RESERVED_HANDLES, SEATS_RULE, fold, linkOf } from "../src/link-store.js";
 import { CAPS } from "../src/caps.js";
 import { doorModule } from "./web-text.mjs";
-import { d1 } from "./backup-kit.mjs";
+import { d1, r2 } from "./backup-kit.mjs";
 import { STORE_PEPPER } from "./store-keys.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -31,6 +31,7 @@ function world() {
   const calls = [];
   const store = {
     DB: d1(db),
+    BUCKET: r2(),
     CODE_PEPPER: STORE_PEPPER,
     DOOR_HOST: DOOR,
     HOLDER: "acme",
@@ -75,7 +76,14 @@ function world() {
   const seat = (handle, email, state = "accepted") => db.prepare("INSERT INTO link_seats (handle, email, state, at) VALUES (?, ?, ?, ?)").run(handle, email, state, NOW);
   const seats = (handle) => db.prepare("SELECT email, state FROM link_seats WHERE handle = ? ORDER BY email").all(handle).map((r) => ({ ...r }));
   const gone = () => db.prepare("SELECT handle, host FROM link_gone ORDER BY handle").all().map((r) => ({ ...r }));
-  return { db, store, proofs, calls, post, reserve, prove, link, rows, seat, seats, gone };
+  const sync = (handle, emails, { key = null, host = null, body = {}, ...options } = {}) =>
+    post("/seats", { emails, v: 1, ...body }, { ...options, headers: { "x-p99-link": handle, authorization: `Bearer ${key ?? `link-key-${host ?? db.prepare("SELECT host FROM links WHERE handle = ?").get(handle)?.host}`}` } });
+  const cron = async (at) => {
+    const waiting = [];
+    scheduled({ cron: "*/15 * * * *", scheduledTime: Date.parse(at) }, store, { waitUntil: (p) => waiting.push(p) });
+    await Promise.all(waiting);
+  };
+  return { db, store, proofs, calls, post, reserve, prove, link, rows, seat, seats, gone, sync, cron };
 }
 
 test("a reservation confirmed by a matching proof lands one live row at the space's own address", async () => {
@@ -399,4 +407,197 @@ test("a host is asked for its proof at most six times an hour", async () => {
   assert.equal((await w.post("/confirm", { handle: "initech", host: "board.initech.com" })).status, 429);
   assert.equal(w.calls.length, CAPS.confirmsPerHostHour);
   assert.equal(w.rows()[0].state, "held");
+});
+
+test("a space's member list lands as pending seats, and a later list drops who left and keeps what a person answered", async () => {
+  const w = world();
+  const handle = await w.link("board.initech.com", "initech", { name: "Initech" });
+  const first = await w.sync(handle, ["ada@example.com", " Grace@Example.com ", "linus@example.com", "ada@example.com"], { body: { name: "Initech", version: "5.1.0" }, at: later(5) });
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), { seats: 3, name: "Initech", v: 1 });
+  assert.deepEqual(w.seats(handle), [
+    { email: "ada@example.com", state: "pending" },
+    { email: "grace@example.com", state: "pending" },
+    { email: "linus@example.com", state: "pending" },
+  ]);
+  assert.deepEqual({ ...w.db.prepare("SELECT version, seen_at FROM links WHERE handle = ?").get(handle) }, { version: "5.1.0", seen_at: later(5) });
+  w.db.prepare("UPDATE link_seats SET state = 'accepted' WHERE handle = ? AND email = 'ada@example.com'").run(handle);
+  w.db.prepare("UPDATE link_seats SET state = 'declined' WHERE handle = ? AND email = 'grace@example.com'").run(handle);
+  const second = await w.sync(handle, ["ada@example.com", "grace@example.com", "tim@example.com"], { body: { name: "  Initech\u200b  Boards ", version: "5.1.1" }, at: later(70) });
+  assert.equal(second.status, 200);
+  assert.deepEqual(await second.json(), { seats: 3, name: "Initech Boards", v: 1 });
+  assert.deepEqual(w.seats(handle), [
+    { email: "ada@example.com", state: "accepted" },
+    { email: "grace@example.com", state: "declined" },
+    { email: "tim@example.com", state: "pending" },
+  ]);
+  assert.deepEqual({ ...w.db.prepare("SELECT name, version, seen_at FROM links WHERE handle = ?").get(handle) }, { name: "Initech Boards", version: "5.1.1", seen_at: later(70) });
+  const close = await w.sync(handle, ["ada@example.com"], { body: { name: "Acme Co" }, at: later(80) });
+  assert.equal(close.status, 200);
+  assert.deepEqual(await close.json(), { seats: 1, name: "Initech Boards", v: 1 }, "a name too close to an own space's is not taken, and the list still lands");
+  assert.deepEqual(w.seats(handle), [{ email: "ada@example.com", state: "accepted" }]);
+  assert.deepEqual({ ...w.db.prepare("SELECT name, version FROM links WHERE handle = ?").get(handle) }, { name: "Initech Boards", version: "5.1.1" });
+  const other = await w.link("x.example.net", "initrode");
+  assert.equal((await w.sync(other, ["ada@example.com"])).status, 200);
+  assert.deepEqual(w.seats(other), [{ email: "ada@example.com", state: "pending" }], "a seat in one space says nothing in another");
+  assert.equal((await w.sync(handle, [], { at: later(90) })).status, 200);
+  assert.deepEqual(w.seats(handle), []);
+  assert.equal(w.seats(other).length, 1);
+  assert.equal(w.calls.length, 2, "only the two confirms fetched anything");
+});
+
+test("more than 200 e-mails answer 413 and change nothing, and no answer names an e-mail or a state", async () => {
+  const w = world();
+  const handle = await w.link("board.initech.com", "initech", { name: "Initech" });
+  assert.equal((await w.sync(handle, ["ada@example.com", "grace@example.com"], { body: { version: "5.1.0" }, at: later(1) })).status, 200);
+  w.db.prepare("UPDATE link_seats SET state = 'accepted' WHERE email = 'ada@example.com'").run();
+  const before = { seats: w.seats(handle), rows: w.rows() };
+  const many = Array.from({ length: CAPS.seats + 1 }, (_, i) => `person${i}@example.com`);
+  const refused = await w.sync(handle, many, { body: { name: "Renamed", version: "9.9.9" }, at: later(2) });
+  assert.equal(refused.status, 413);
+  const text = await refused.text();
+  assert.deepEqual(JSON.parse(text), { error: SEATS_RULE });
+  const full = await w.sync(handle, many.slice(1), { at: later(3) });
+  assert.equal(full.status, 200);
+  const fullText = await full.text();
+  assert.deepEqual(JSON.parse(fullText), { seats: CAPS.seats, name: "Initech", v: 1 });
+  assert.equal(w.seats(handle).length, CAPS.seats);
+  const back = await w.sync(handle, ["ada@example.com", "grace@example.com"], { at: later(4) });
+  const backText = await back.text();
+  assert.deepEqual(JSON.parse(backText), { seats: 2, name: "Initech", v: 1 }, "an accepted seat and a pending one read the same");
+  const bad = [
+    [{ emails: "ada@example.com" }, 400],
+    [{ emails: ["ada@example.com", "not an address"] }, 400],
+    [{ emails: ["ada@example.com", 7] }, 400],
+    [{ emails: ["ada@example.com"], name: "" }, 400],
+    [{ emails: ["ada@example.com"], name: "x".repeat(65) }, 400],
+    [{ emails: ["ada@example.com"], version: "5 1" }, 400],
+    [{ emails: ["ada@example.com"], version: 5 }, 400],
+    [{ emails: ["ada@example.com"], v: 2 }, 400],
+    [{ emails: ["ada@example.com"], pad: "x".repeat(70000) }, 413],
+  ];
+  const texts = [text, fullText, backText];
+  w.db.prepare("DELETE FROM link_seats").run();
+  for (const [email, state] of [["ada@example.com", "accepted"], ["grace@example.com", "pending"]]) w.seat(handle, email, state);
+  const held = { seats: w.seats(handle), rows: w.rows().map((r) => ({ ...r, seen_at: null })) };
+  for (const [body, status] of bad) {
+    const answer = await w.sync(handle, body.emails, { body, at: later(5) });
+    assert.equal(answer.status, status, JSON.stringify(body).slice(0, 80));
+    texts.push(await answer.text());
+    assert.deepEqual(w.seats(handle), held.seats);
+    assert.deepEqual(w.rows().map((r) => ({ ...r, seen_at: null })), held.rows);
+  }
+  for (const said of texts) assert.doesNotMatch(said, /@|example\.com|ada|grace|person|pending|accepted|declined/);
+  assert.deepEqual(before.rows.map((r) => r.name), ["Initech"]);
+  assert.equal(before.seats.length, 2);
+});
+
+test("a wrong key, an unknown handle, another space's key and a link not yet confirmed answer 401", async () => {
+  const w = world();
+  const handle = await w.link("board.initech.com", "initech");
+  const other = await w.link("x.example.net", "initrode");
+  assert.equal((await w.reserve("held.example.net", "heldspace")).status, 201);
+  w.seat(handle, "ada@example.com");
+  const before = { seats: w.seats(handle), rows: w.rows(), limits: w.db.prepare("SELECT count(*) AS n FROM door_limits").get().n };
+  const tries = [
+    ["a wrong key", { "x-p99-link": handle, authorization: "Bearer not-the-key" }],
+    ["the key's hash", { "x-p99-link": handle, authorization: `Bearer ${sha("link-key-board.initech.com")}` }],
+    ["no key", { "x-p99-link": handle }],
+    ["no handle", { authorization: "Bearer link-key-board.initech.com" }],
+    ["an unknown handle", { "x-p99-link": "nobody", authorization: "Bearer link-key-board.initech.com" }],
+    ["another space's key", { "x-p99-link": handle, authorization: "Bearer link-key-x.example.net" }],
+    ["another space's handle", { "x-p99-link": other, authorization: "Bearer link-key-board.initech.com" }],
+    ["a held link", { "x-p99-link": "heldspace", authorization: "Bearer link-key-held.example.net" }],
+    ["an own space's key", { "x-p99-space": "acme", "x-p99-link": "acme", authorization: "Bearer key-acme" }],
+    ["an own space's key on a link", { "x-p99-space": "acme", "x-p99-link": handle, authorization: "Bearer key-acme" }],
+  ];
+  for (const [name, headers] of tries) {
+    const answer = await w.post("/seats", { emails: ["mallory@example.com"], name: "Mallory", v: 1 }, { headers });
+    assert.equal(answer.status, 401, name);
+    assert.deepEqual(await answer.json(), { error: "unknown space or key" }, name);
+  }
+  assert.deepEqual(w.seats(handle), before.seats);
+  assert.deepEqual(w.seats("heldspace"), []);
+  assert.deepEqual(w.rows(), before.rows);
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM door_limits").get().n, before.limits, "a refused caller counts against no space");
+  for (const method of ["GET", "PUT", "DELETE"]) {
+    const answer = await handle_(w, method, "/seats", { "x-p99-link": handle, authorization: "Bearer link-key-board.initech.com" });
+    assert.equal(answer.status, 404, method);
+  }
+});
+
+function handle_(w, method, path, headers) {
+  return handle(new Request(`https://${DOOR}${LINK_PATH}${path}`, { method, headers }), w.store, NOW);
+}
+
+function storeRead(w, at) {
+  return handle(
+    new Request(`https://${DOOR}${STORE_PATH}/read`, { method: "POST", headers: { "content-type": "application/json", "x-p99-space": "acme", authorization: "Bearer key-acme" }, body: JSON.stringify({ emails: [] }) }),
+    w.store,
+    at,
+  );
+}
+
+test("a self-linked space is answered 500 times a day and then 429, and an own space's calls are never counted", async () => {
+  const w = world();
+  const handle = await w.link("board.initech.com", "initech");
+  const other = await w.link("x.example.net", "initrode");
+  const midnight = "2026-12-23T00:00:00.000Z";
+  const at = (ms) => new Date(Date.parse(midnight) + ms).toISOString();
+  for (let n = 1; n <= CAPS.callsPerSpaceDay; n++) {
+    const answer = n % 100 === 0 ? await w.sync(handle, ["ada@example.com"], { at: at(n * 1000) }) : await w.sync(handle, "bad", { at: at(n * 1000) });
+    assert.equal(answer.status, n % 100 === 0 ? 200 : 400, `call ${n}`);
+  }
+  const late = at(23 * 3600000);
+  const over = await w.sync(handle, ["ada@example.com", "grace@example.com"], { at: late });
+  assert.equal(over.status, 429);
+  assert.deepEqual(await over.json(), { error: CALLS_RULE });
+  assert.deepEqual(w.seats(handle), [{ email: "ada@example.com", state: "pending" }], "a refused call changes nothing");
+  assert.equal(w.db.prepare("SELECT seen_at FROM links WHERE handle = ?").get(handle).seen_at, at(CAPS.callsPerSpaceDay * 1000));
+  assert.equal((await w.sync(other, ["ada@example.com"], { at: late })).status, 200, "each space has its own count");
+  const limits = w.db.prepare("SELECT count(*) AS n, sum(n) AS calls FROM door_limits").get();
+  for (let n = 0; n < 5; n++) {
+    const own = await storeRead(w, late);
+    assert.equal(own.status, 200);
+  }
+  assert.deepEqual({ ...w.db.prepare("SELECT count(*) AS n, sum(n) AS calls FROM door_limits").get() }, { ...limits }, "an own space's call writes no count");
+  assert.equal((await w.sync(handle, ["ada@example.com"], { key: "wrong", at: late })).status, 401, "a wrong key is refused before it is counted");
+  const next = await w.sync(handle, ["ada@example.com", "grace@example.com"], { at: at(24 * 3600000 + 1000) });
+  assert.equal(next.status, 200, "the count starts again the next day");
+  assert.equal(w.seats(handle).length, 2);
+});
+
+test("the store's cron removes a link silent for 31 days with its seats and retires its handle, and drops a hold that ran out", async () => {
+  const w = world();
+  const quiet = await w.link("board.initech.com", "initech");
+  const fresh = await w.link("x.example.net", "initrode");
+  const never = await w.link("never.example.net", "neverland");
+  const days = (n) => new Date(Date.parse(NOW) + n * 86400000).toISOString();
+  w.seat(quiet, "ada@example.com");
+  w.seat(quiet, "grace@example.com", "pending");
+  w.seat(fresh, "ada@example.com");
+  w.db.prepare("UPDATE links SET seen_at = NULL WHERE handle = ?").run(never);
+  assert.equal((await w.sync(fresh, ["ada@example.com"], { at: days(29) })).status, 200);
+  assert.equal((await w.reserve("held.example.net", "heldspace", {}, { at: days(29) })).status, 201);
+  await w.cron(new Date(Date.parse(days(29)) + 10 * 60000).toISOString());
+  assert.deepEqual(w.rows().map((r) => r.handle), ["heldspace", "initech", "initrode", "neverland"], "29 days of silence and a running hold stay");
+  assert.deepEqual(w.gone(), []);
+  w.db.prepare("INSERT INTO links (handle, host, name, url, key_hash, state, held_until) VALUES ('latespace', 'late.example.net', 'Late', 'https://late.example.net/_p99/', ?, 'held', ?)").run(sha("k"), new Date(Date.parse(days(31)) + 10 * 60000).toISOString());
+  await w.cron(days(31));
+  assert.deepEqual(w.rows().map((r) => [r.handle, r.state]), [["initrode", "live"], ["latespace", "held"]]);
+  assert.deepEqual(w.seats(quiet), []);
+  assert.deepEqual(w.seats(fresh), [{ email: "ada@example.com", state: "accepted" }], "silent for 2 days, it stays with its seats");
+  assert.deepEqual(w.gone(), [
+    { handle: "initech", host: "board.initech.com" },
+    { handle: "neverland", host: "never.example.net" },
+  ]);
+  assert.equal(w.calls.length, 3, "the sweep asks no space for anything");
+  assert.equal((await w.sync(quiet, ["ada@example.com"], { host: "board.initech.com", at: days(31) })).status, 401, "a lapsed link's key opens nothing");
+  const stranger = await w.reserve("elsewhere.example.net", "initech", {}, { at: days(31) });
+  assert.equal(stranger.status, 409, "a lapsed handle is never another address's");
+  const back = await w.reserve("board.initech.com", "comeback", {}, { at: days(31) });
+  assert.equal((await back.json()).handle, "initech", "its own address takes it back");
+  await w.cron(days(32));
+  assert.deepEqual(w.rows().map((r) => r.handle), ["initrode"], "a hold that ran out is not retired, only dropped");
+  assert.equal(w.gone().length, 2);
 });

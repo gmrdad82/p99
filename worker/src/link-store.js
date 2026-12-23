@@ -1,7 +1,7 @@
 import { CAPS } from "./caps.js";
 import { same, sha256Hex } from "./bytes.js";
 import { tooMany } from "./door-id.js";
-import { Failure, HANDLE_RULE, fail, ipOf, isHostName, json, storeBody } from "./kit.js";
+import { Failure, HANDLE_RULE, emailOf, fail, ipOf, isHostName, json, storeBody } from "./kit.js";
 import { RESERVED, skeleton } from "./usernames.js";
 
 export const LINK_PATH = "/id/link";
@@ -14,7 +14,13 @@ export const NOT_YET = "not_yet";
 export const STILL_LINKED = "still_linked";
 export const ALREADY_LINKED = "already_linked";
 
+export const MAX_SEATS_BYTES = 64 * 1024;
+export const SEATS_RULE = `a space sends at most ${CAPS.seats} e-mails`;
+export const CALLS_RULE = "this space has called the shared sign-in too often today; it goes on tomorrow";
+
 const MAX_BODY_BYTES = 4096;
+const SWEEP_ROWS = 50;
+const VERSION_RULE = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const KEY_HASH = /^[0-9a-f]{64}$/;
@@ -271,10 +277,65 @@ export async function linkOf(request, env) {
   return row;
 }
 
+export async function linked(request, env, now) {
+  const row = await linkOf(request, env);
+  const nowMs = Date.parse(now);
+  if (await tooMany(env, `link-calls:${row.handle}`, Math.floor(nowMs / DAY_MS), CAPS.callsPerSpaceDay, nowMs, false)) fail(429, CALLS_RULE);
+  return row;
+}
+
+function emailsOf(raw) {
+  if (!Array.isArray(raw)) fail(400, "emails is the list of the space's members");
+  if (raw.length > CAPS.seats) fail(413, SEATS_RULE);
+  const emails = new Set();
+  for (const one of raw) emails.add(emailOf(one) ?? fail(400, "every entry of emails is an e-mail address"));
+  return [...emails];
+}
+
+async function seats(request, env, now) {
+  const link = await linked(request, env, now);
+  const given = await storeBody(request, MAX_SEATS_BYTES);
+  versionOf(given);
+  const emails = emailsOf(given.emails);
+  let name = given.name === undefined ? link.name : nameOf(given.name);
+  if (name !== link.name) {
+    const named = fold(name);
+    if (named === "p99" || (await own(env)).folds.has(named)) name = link.name;
+  }
+  const version = given.version === undefined ? link.version : typeof given.version === "string" && VERSION_RULE.test(given.version) ? given.version : fail(400, "version is the space's P99 version");
+  const list = JSON.stringify(emails);
+  const live = "EXISTS (SELECT 1 FROM links WHERE handle = ?1 AND state = 'live' AND key_hash = ?2)";
+  const done = await env.DB.batch([
+    env.DB.prepare(`DELETE FROM link_seats WHERE handle = ?1 AND ${live} AND email NOT IN (SELECT value FROM json_each(?3))`).bind(link.handle, link.key_hash, list),
+    env.DB.prepare(`INSERT INTO link_seats (handle, email, state, at) SELECT ?1, value, 'pending', ?4 FROM json_each(?3) WHERE ${live} ON CONFLICT (handle, email) DO NOTHING`).bind(link.handle, link.key_hash, list, now),
+    env.DB.prepare("UPDATE links SET name = ?3, version = ?4, seen_at = ?5 WHERE handle = ?1 AND state = 'live' AND key_hash = ?2").bind(link.handle, link.key_hash, name, version, now),
+  ]);
+  if (Number(done.at(-1).meta?.changes ?? 0) === 0) fail(401, "unknown space or key");
+  return json(200, { seats: emails.length, name, v: LINK_VERSION });
+}
+
+export async function sweepLinks(env, now) {
+  const nowMs = Date.parse(now);
+  const [, lapsed] = await env.DB.batch([
+    env.DB.prepare("DELETE FROM links WHERE state = 'held' AND held_until <= ?1").bind(now),
+    env.DB.prepare("SELECT handle, host, linked_at FROM links WHERE state = 'live' AND coalesce(seen_at, linked_at) <= ?1 ORDER BY coalesce(seen_at, linked_at) LIMIT ?2").bind(new Date(nowMs - CAPS.lapseMs).toISOString(), SWEEP_ROWS),
+  ]);
+  if (lapsed.results.length > 0) await env.DB.batch(lapsed.results.flatMap((row) => retire(env, row, now)));
+  return lapsed.results.length;
+}
+
+export function mendLinks(DB, now) {
+  return [
+    DB.prepare("DELETE FROM link_seats WHERE handle NOT IN (SELECT handle FROM links)"),
+    DB.prepare("UPDATE links SET seen_at = ?1 WHERE state = 'live' AND coalesce(seen_at, linked_at) < ?1").bind(new Date(Date.parse(now) - CAPS.lapseMs + DAY_MS).toISOString()),
+  ];
+}
+
 const ROUTES = {
   "POST /reserve": reserve,
   "POST /confirm": confirm,
   "POST /unlink": unlink,
+  "POST /seats": seats,
 };
 
 export async function linkStore(request, env, now = new Date().toISOString(), ctx = null) {

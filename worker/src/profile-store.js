@@ -1,7 +1,7 @@
-import { STORE_BACKUP, backupStep, backupsView, isDate, restoreRun } from "./backup.js";
+import { STORE_BACKUP, backupStep, backupsView, isDate, restoreHolds, restoreRecord, restoreRun } from "./backup.js";
 import { doorId, forgotHash } from "./door-id.js";
 import { base64Url, memberMessage, randomToken, same, sha256Hex } from "./bytes.js";
-import { LINK_PATH, linkStore } from "./link-store.js";
+import { LINK_PATH, linkStore, mendLinks, sweepLinks } from "./link-store.js";
 import { Failure, emailOf as normalEmail, fail, isUniqueViolation, json, storeBody } from "./kit.js";
 import { prefsMerged, prefsOf, prefsProblem } from "./prefs.js";
 import { MAX_NAME_CHARS, NAME_RULE, taken, usernameProblem } from "./usernames.js";
@@ -383,7 +383,7 @@ async function redeem(env, space, request, now) {
   return json(200, { email: row.email });
 }
 
-const STORE_RESTORE = { ...STORE_BACKUP, lists: "p99 backups --store", again: "p99 restore --store", fail };
+const STORE_RESTORE = { ...STORE_BACKUP, lists: "p99 backups --store", again: "p99 restore --store", fail, finish: (DB, state) => mendLinks(DB, state.at) };
 
 function holder(env, space) {
   if (!env.HOLDER || space.slug !== env.HOLDER) fail(403, ONLY_HOLDER);
@@ -403,8 +403,16 @@ async function restore(env, space, request, now) {
   return json(200, { restore: await restoreRun(env, given.date, new Date(now), STORE_RESTORE) });
 }
 
+async function sweep(env, nowDate) {
+  if (restoreHolds(await restoreRecord(env.DB), nowDate)) return;
+  const lapsed = await sweepLinks(env, nowDate.toISOString());
+  if (lapsed > 0) console.log(`links lapsed: ${lapsed}`);
+}
+
 export function scheduled(event, env, ctx) {
-  ctx.waitUntil(backupStep(env, new Date(event.scheduledTime ?? Date.now()), STORE_BACKUP));
+  const nowDate = new Date(event.scheduledTime ?? Date.now());
+  const swept = sweep(env, nowDate).catch((error) => console.error(error && error.stack ? error.stack : String(error)));
+  ctx.waitUntil(Promise.all([backupStep(env, nowDate, STORE_BACKUP), swept]));
 }
 
 export const ROUTES = {
