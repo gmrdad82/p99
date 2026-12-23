@@ -48,7 +48,7 @@ Item {
         width: sheet.atBottom ? sheet.width : sheet.dropped ? Math.min(330, sheet.width - 16) : Math.min(420, sheet.width - 48)
         height: Math.min(sheet.height - (sheet.atBottom ? Nav.safeTop + 40 : sheet.dropped ? sheet.fromBox.y + sheet.fromBox.height + 12 : 80), body.implicitHeight + (sheet.dropped ? 42 : 72) + (sheet.atBottom ? Nav.lift : 0))
         x: sheet.dropped ? Math.max(8, Math.min(sheet.fromBox.x + sheet.fromBox.width - width, sheet.width - width - 8)) : (sheet.width - width) / 2
-        y: sheet.atBottom ? (sheet.open ? sheet.height - height : sheet.height) : sheet.dropped ? sheet.fromBox.y + sheet.fromBox.height + 4 : (sheet.height - height) / 2
+        y: sheet.atBottom ? (sheet.open ? sheet.height - height + grip.pull : sheet.height) : sheet.dropped ? sheet.fromBox.y + sheet.fromBox.height + 4 : (sheet.height - height) / 2
         transformOrigin: Item.Top
         scale: sheet.open || !sheet.dropped ? 1 : 0.97
         Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
@@ -57,10 +57,10 @@ Item {
         border.width: sheet.atBottom ? 0 : 1
         border.color: Theme.hairline
         opacity: sheet.open ? 1 : 0
-        Behavior on y { enabled: !sheet.dropped; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+        Behavior on y { enabled: !sheet.dropped && !grip.active; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
         Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
 
-        Rectangle { visible: sheet.atBottom; width: 36; height: 5; radius: 2.5; color: Theme.lifted; anchors.horizontalCenter: parent.horizontalCenter; y: 8 }
+        SheetGrip { id: grip; sheet: panel; onDismissed: sheet.close(); Tag { name: "sheet:grip" } }
 
         Mark {
             id: titleMark

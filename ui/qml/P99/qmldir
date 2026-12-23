@@ -19,6 +19,7 @@ CardTile 1.0 CardTile.qml
 Chip 1.0 Chip.qml
 Combo 1.0 Combo.qml
 Door 1.0 Door.qml
+EdgeSwipe 1.0 EdgeSwipe.qml
 Field 1.0 Field.qml
 FixtureBackend 1.0 FixtureBackend.qml
 Grip 1.0 Grip.qml
@@ -78,6 +79,7 @@ SelectBar 1.0 SelectBar.qml
 AgentLog 1.0 AgentLog.qml
 Licences 1.0 Licences.qml
 Handling 1.0 Handling.qml
+SheetGrip 1.0 SheetGrip.qml
 Shimmer 1.0 Shimmer.qml
 NewSpace 1.0 NewSpace.qml
 PeopleSheet 1.0 PeopleSheet.qml

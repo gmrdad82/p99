@@ -7,7 +7,8 @@ Rectangle {
     id: detail
     property string mode: "drawer"
     readonly property var typedAt: Nav.replyText.match(/(^|\s)@([\w.-]*)$/)
-    readonly property bool mentioning: typedAt !== null
+    property string hushed: ""
+    readonly property bool mentioning: typedAt !== null && hushed !== Nav.replyText
     readonly property var card: Backend.card
     readonly property bool writable: card !== null && Backend.canWrite(card.space)
     readonly property bool full: mode === "full"
@@ -38,7 +39,26 @@ Rectangle {
         box.cursorPosition = box.length
     }
 
-    Keys.onEscapePressed: Nav.close()
+    function hush() {
+        hushed = Nav.replyText
+    }
+
+    function settleScroll() {
+        scroller.contentY = Math.max(0, Math.min(Nav.cardAt, scroller.contentHeight - scroller.height))
+    }
+
+    Connections {
+        target: Nav
+        function onOpenKeyChanged() { scroller.contentY = 0 }
+    }
+
+    Connections {
+        target: Backend.thread
+        function onCountChanged() {
+            if (Nav.cardAt > 0)
+                Qt.callLater(detail.settleScroll)
+        }
+    }
 
     function copyLink() {
         if (!detail.card)
@@ -86,7 +106,7 @@ Rectangle {
             x: detail.full ? 4 : detail.side - 12
             anchors.verticalCenter: parent.verticalCenter
             Accessible.name: detail.full ? "Back" : "Close"
-            onClicked: Nav.close()
+            onClicked: detail.full ? Nav.leaveCard() : Nav.close()
             Tag { name: "detail:close" }
         }
         Row {
@@ -477,7 +497,7 @@ Rectangle {
                     visible: detail.card !== null && detail.card.duplicateOf.length > 0
                     text: detail.card ? "Duplicate of " + detail.card.duplicateOf : ""
                     tone: "accent"
-                    TapHandler { onTapped: Nav.open(detail.card.duplicateOf, detail.card.space) }
+                    TapHandler { onTapped: Nav.deeper(() => Backend.openCard(detail.card.space, detail.card.duplicateOf)) }
                     Tag { name: "detail:duplicate" }
                 }
                 Repeater {

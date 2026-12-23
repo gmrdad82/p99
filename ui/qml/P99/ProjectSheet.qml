@@ -71,16 +71,16 @@ Item {
         width: sheet.atBottom ? sheet.width : Math.min(420, sheet.width - 48)
         height: Math.min(sheet.height - Nav.safeTop - 40, list.height + 72 + allRow.height + (sheet.atBottom ? Nav.safeBottom : 12))
         x: (sheet.width - width) / 2
-        y: sheet.atBottom ? (Nav.projectSheet ? sheet.height - height : sheet.height) : (sheet.height - height) / 2
+        y: sheet.atBottom ? (Nav.projectSheet ? sheet.height - height + grip.pull : sheet.height) : (sheet.height - height) / 2
         opacity: Nav.projectSheet ? 1 : 0
         radius: Theme.radiusLarge
         color: Theme.panel
         border.width: sheet.atBottom ? 0 : 1
         border.color: Theme.hairline
-        Behavior on y { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+        Behavior on y { enabled: !grip.active; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
         Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
 
-        Rectangle { visible: sheet.atBottom; width: 36; height: 5; radius: 2.5; color: Theme.lifted; anchors.horizontalCenter: parent.horizontalCenter; y: 8 }
+        SheetGrip { id: grip; sheet: panel; onDismissed: Nav.projectSheet = false; Tag { name: "psheet:grip" } }
         Row {
             x: Theme.gapLarge
             y: 22

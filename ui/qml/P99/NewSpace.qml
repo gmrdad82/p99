@@ -61,6 +61,15 @@ Page {
         })
     }
 
+    function stepBack() {
+        if (step !== "name")
+            return false
+        token = ""
+        error = ""
+        step = "token"
+        return true
+    }
+
     function takeToken() {
         if (!tokenField.text.trim().length)
             return
@@ -269,7 +278,7 @@ Page {
                         onClicked: page.create()
                         Tag { name: "newspace:create" }
                     }
-                    Btn { look: "ghost"; text: "Back"; onClicked: { page.token = ""; page.error = ""; page.step = "token" } }
+                    Btn { look: "ghost"; text: "Back"; onClicked: page.stepBack(); Tag { name: "newspace:back" } }
                 }
             }
 

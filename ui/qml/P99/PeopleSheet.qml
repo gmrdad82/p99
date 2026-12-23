@@ -24,6 +24,13 @@ Item {
         Nav.peopleSheet = false
     }
 
+    function stepBack() {
+        if (!inviting)
+            return false
+        inviting = false
+        return true
+    }
+
     function reset() {
         inviting = false
         scope = []
@@ -86,18 +93,18 @@ Item {
         width: sheet.atBottom ? sheet.width : Math.min(600, sheet.width - 48)
         height: Math.min(sheet.height - (sheet.atBottom ? Nav.safeTop + 40 : 80), body.implicitHeight + 76 + (sheet.atBottom ? Nav.lift : 0))
         x: (sheet.width - width) / 2
-        y: sheet.atBottom ? (sheet.open ? sheet.height - height : sheet.height) : (sheet.height - height) / 2
+        y: sheet.atBottom ? (sheet.open ? sheet.height - height + grip.pull : sheet.height) : (sheet.height - height) / 2
         radius: Theme.radiusLarge
         color: Theme.panel
         border.width: sheet.atBottom ? 0 : 1
         border.color: Theme.hairline
         opacity: sheet.open ? 1 : 0
-        Behavior on y { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+        Behavior on y { enabled: !grip.active; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
         Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         MouseArea { anchors.fill: parent; enabled: sheet.open }
         Tag { name: "people:sheet" }
 
-        Rectangle { visible: sheet.atBottom; width: 36; height: 5; radius: 2.5; color: Theme.lifted; anchors.horizontalCenter: parent.horizontalCenter; y: 8 }
+        SheetGrip { id: grip; sheet: panel; onDismissed: sheet.close(); Tag { name: "people:grip" } }
 
         Words {
             x: Theme.gapLarge
@@ -238,7 +245,7 @@ Item {
                                 onClicked: sheet.send()
                                 Tag { name: "people:send" }
                             }
-                            Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.inviting = false }
+                            Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.stepBack(); Tag { name: "people:cancel" } }
                         }
                         Words {
                             width: parent.width
