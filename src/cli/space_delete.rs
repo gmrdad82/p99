@@ -5,15 +5,17 @@ use serde_json::{Value, json};
 use super::{Global, print_json};
 use crate::cloudflare::Cloudflare;
 use crate::config::{Account, Config, Secret};
+use crate::door_link::{LAPSES, OnWorker, SECRET, Unlinked};
 use crate::profiles::STORE;
 use crate::setup::{Snapshot, TAKEN, d1_id, error_of, find_binding, held, sweep};
 use crate::wire::out;
 
 pub const HELP: &str = "Deletes a space this machine set up, for good: the routes, Custom Domains and placeholder DNS records its Worker holds, \
 the Worker with its Durable Object and secrets, the D1 database, every file in the R2 bucket and the bucket, \
-its link in the shared profile store when a token reaches the store, then its [spaces.<slug>] table, the secrets kept for it and its local copy. \
+its listing on the shared sign-in when it linked itself there, its link in the shared profile store when a token reaches the store, then its [spaces.<slug>] table, the secrets kept for it and its local copy. \
 It only deletes the Worker, database and bucket the config names, and refuses a Worker of that name that uses another database. \
 A space you only joined is refused: leaving a joined space is not deleting it. \
+The space that holds the profile store is refused while other spaces are linked to that store. \
 Every step checks what exists first, so if it stops half-way, run it again. \
 There is no undo: p99 export --to <dir> --space <slug> keeps a copy. \
 It shows what it will delete and asks for the space's slug typed back; --yes skips that when no one is at a terminal, and --dry-run only shows the list.";
@@ -33,7 +35,14 @@ pub struct SpaceDeleteArgs {
     pub dry_run: bool,
 }
 
+struct Listed {
+    handle: String,
+    door: Option<String>,
+    key: bool,
+}
+
 struct Found {
+    shared: Option<Listed>,
     worker: bool,
     linked: bool,
     database: bool,
@@ -99,7 +108,7 @@ fn plural(n: usize, one: &str) -> String {
     }
 }
 
-fn set_up_here(account: &Account) -> bool {
+pub(super) fn set_up_here(account: &Account) -> bool {
     !account.account_id.trim().is_empty()
         && (!account.token.is_blank()
             || std::env::var("P99_TOKEN").is_ok_and(|v| !v.trim().is_empty()))
@@ -147,7 +156,49 @@ fn kept_elsewhere(account: &Account) -> usize {
         .count()
 }
 
-fn survey(cf: &Cloudflare, account: &Account) -> Result<Found, String> {
+fn count(cf: &Cloudflare, id: &str, db: &str, sql: &str, params: &[Value]) -> Result<u64, String> {
+    match cf.query(id, db, sql, params) {
+        Ok(rows) => Ok(rows.first().and_then(|r| r["n"].as_u64()).unwrap_or(0)),
+        Err(e) if e.message.contains("no such table") => Ok(0),
+        Err(e) => Err(e.message),
+    }
+}
+
+fn others_on_store(
+    cf: &Cloudflare,
+    id: &str,
+    databases: &[crate::cloudflare::Named],
+    slug: &str,
+) -> Result<u64, String> {
+    let holder = cf
+        .bindings(id, STORE)?
+        .unwrap_or_default()
+        .iter()
+        .find(|b| b["name"] == "HOLDER")
+        .and_then(|b| b["text"].as_str().map(str::to_owned));
+    if holder.as_deref() != Some(slug) {
+        return Ok(0);
+    }
+    let Some(db) = databases.iter().find(|db| db.name == STORE) else {
+        return Ok(0);
+    };
+    let own = count(
+        cf,
+        id,
+        &db.id,
+        "SELECT count(*) AS n FROM spaces WHERE slug != ?1",
+        &[json!(slug)],
+    )?;
+    let linked = count(cf, id, &db.id, "SELECT count(*) AS n FROM links", &[])?;
+    Ok(own + linked)
+}
+
+fn survey(
+    cf: &Cloudflare,
+    slug: &str,
+    account: &Account,
+    door: Option<String>,
+) -> Result<Found, String> {
     let id = account.account_id.as_str();
     let bindings = cf.bindings(id, &account.worker)?;
     if let Some(bindings) = &bindings {
@@ -169,11 +220,30 @@ fn survey(cf: &Cloudflare, account: &Account) -> Result<Found, String> {
         }
     }
     let worker = bindings.is_some();
-    let linked = worker
-        && cf
-            .secrets(id, &account.worker)?
-            .iter()
-            .any(|name| name == "PROFILES_KEY");
+    let on = match &bindings {
+        Some(bindings) => {
+            let secrets = cf.secrets(id, &account.worker)?;
+            crate::door_link::on_worker(bindings, &secrets, slug)
+        }
+        None if account.linked() => OnWorker::Stale,
+        None => OnWorker::Never,
+    };
+    let linked = on == OnWorker::Store;
+    let bound = bindings.as_deref().unwrap_or_default();
+    let shared = match &on {
+        OnWorker::Linked(handle) => Some(Listed {
+            handle: handle.clone(),
+            door: crate::door_link::door_on(bound).or(door),
+            key: true,
+        }),
+        OnWorker::Stale if !account.unlinked() => Some(Listed {
+            handle: crate::door_link::handle_on(bound)
+                .unwrap_or_else(|| account.handle_of(slug).to_owned()),
+            door: crate::door_link::door_on(bound).or(door),
+            key: false,
+        }),
+        _ => None,
+    };
     let databases = cf.databases(id)?;
     let database = match databases.iter().find(|db| db.id == account.database_id) {
         Some(db) if db.name != account.database => {
@@ -197,9 +267,23 @@ fn survey(cf: &Cloudflare, account: &Account) -> Result<Found, String> {
             Err(why) => (Vec::new(), Vec::new(), Some(why)),
         };
     let holds_store = cf.scripts(id)?.iter().any(|name| name == STORE);
+    if holds_store {
+        let others = others_on_store(cf, id, &databases, slug)?;
+        if others > 0 {
+            return Err(format!(
+                "the space {slug} holds the profile store {STORE}, and {} linked to it: deleting {slug} would cut their shared sign-in, so nothing is deleted; unlink or delete those spaces first",
+                if others == 1 {
+                    "1 other space is".to_owned()
+                } else {
+                    format!("{others} other spaces are")
+                }
+            ));
+        }
+    }
     let store_reached =
         crate::profiles::store_token().is_some() || databases.iter().any(|db| db.name == STORE);
     Ok(Found {
+        shared,
         worker,
         linked,
         database,
@@ -269,6 +353,20 @@ fn listing(slug: &str, account: &Account, found: &Found) -> String {
     } else {
         add(format!("no R2 bucket: {} is already gone", account.bucket));
     }
+    match &found.shared {
+        Some(Listed {
+            handle,
+            door: Some(door),
+            ..
+        }) => add(format!(
+            "its listing on the shared sign-in {door} as {handle}"
+        )),
+        Some(listed) => add(format!(
+            "not its listing as {} on the shared sign-in: this machine knows no address for it; {LAPSES}",
+            listed.handle
+        )),
+        None => {}
+    }
     if found.linked && found.store_reached {
         add(format!("its link in the profile store {STORE}"));
     } else if found.linked {
@@ -310,6 +408,10 @@ fn plan(slug: &str, account: &Account, found: &Found) -> Value {
         "routes": found.routes,
         "domains": found.domains,
         "profile_store": {"linked": found.linked, "reached": found.store_reached},
+        "shared_sign_in": found.shared.as_ref().map(|listed| json!({
+            "handle": listed.handle,
+            "door": listed.door,
+        })),
         "keychain": found.secrets.len(),
         "export": format!("p99 export --to <dir> --space {slug}"),
     })
@@ -345,7 +447,7 @@ fn delete(config: &mut Config, global: &Global, args: &SpaceDeleteArgs) -> Resul
     }
     let cf = Cloudflare::new(&crate::config::token(&account)?);
     let id = account.account_id.as_str();
-    let mut found = survey(&cf, &account)?;
+    let mut found = survey(&cf, slug, &account, p99::door::address_of(Some(config)))?;
     let shared = shared_names(config, slug);
     found.secrets = in_keychain(&account)
         .into_iter()
@@ -384,6 +486,40 @@ fn delete(config: &mut Config, global: &Global, args: &SpaceDeleteArgs) -> Resul
         deleted: Vec::new(),
         left: Vec::new(),
     };
+    if let Some(listed) = &found.shared {
+        told.step("shared", "start", "the shared sign-in");
+        if listed.key {
+            cf.delete_secret(id, &account.worker, SECRET)?;
+        }
+        let handle = &listed.handle;
+        match &listed.door {
+            Some(door) => match crate::door_link::unlink(door, handle) {
+                Unlinked::Gone => told.deleted(
+                    "shared",
+                    format!(
+                        "took it off the shared sign-in {door}, where it was listed as {handle}"
+                    ),
+                ),
+                Unlinked::Absent => told.gone(
+                    "shared",
+                    &format!("the shared sign-in {door} listed nothing as {handle}"),
+                ),
+                Unlinked::Kept(why) => told.left(
+                    "shared",
+                    format!(
+                        "its listing as {handle} on the shared sign-in {door} ({why}): {LAPSES}"
+                    ),
+                ),
+            },
+            None => told.left(
+                "shared",
+                format!(
+                    "its listing as {handle} on the shared sign-in, whose address this machine doesn't know: {LAPSES}"
+                ),
+            ),
+        }
+    }
+
     told.step("routes", "start", "routes, Custom Domains and DNS records");
     match &found.unread {
         Some(why) => told.left(

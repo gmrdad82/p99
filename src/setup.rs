@@ -78,7 +78,7 @@ struct Migrated {
 }
 
 #[derive(Debug, Serialize)]
-struct Uploaded {
+pub(crate) struct Uploaded {
     bindings: Vec<String>,
 }
 
@@ -629,6 +629,30 @@ fn step(n: usize, total: usize, title: &str, why: &str) {
     for line in why.lines() {
         say!("      {line}");
     }
+}
+
+pub(crate) fn hush(quiet: bool) {
+    QUIET.store(quiet, Ordering::Relaxed);
+}
+
+pub(crate) fn page_of(
+    config: &Config,
+    name: &str,
+    account: &Account,
+) -> Result<Option<crate::app::Address>, String> {
+    Ok(match p99::address::own(account, &config.hosts_of(name))? {
+        Some(own) => Some(own),
+        None => match config.hosts_of(name).first() {
+            Some(host) => Some(crate::app::Address::Site((*host).to_owned())),
+            None => account
+                .url
+                .as_deref()
+                .and_then(|url| url.strip_prefix("https://"))
+                .and_then(|rest| rest.strip_suffix("/_p99"))
+                .filter(|host| host.ends_with(".workers.dev"))
+                .map(|host| crate::app::Address::WorkersDev(host.to_owned())),
+        },
+    })
 }
 
 pub(crate) fn done(what: &str) {
@@ -1253,7 +1277,7 @@ fn rate_namespace(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn upload(
+pub(crate) fn upload(
     cf: &Cloudflare,
     space: &str,
     account: &Account,
@@ -2373,19 +2397,7 @@ fn set_up(args: &SetupArgs, global: &Global, given: Option<String>) -> Result<()
             None => note(crate::app::NO_SUBDOMAIN),
         }
     }
-    let page = match p99::address::own(&account, &config.hosts_of(&name))? {
-        Some(own) => Some(own),
-        None => match config.hosts_of(&name).first() {
-            Some(host) => Some(crate::app::Address::Site((*host).to_owned())),
-            None => account
-                .url
-                .as_deref()
-                .and_then(|url| url.strip_prefix("https://"))
-                .and_then(|rest| rest.strip_suffix("/_p99"))
-                .filter(|host| host.ends_with(".workers.dev"))
-                .map(|host| crate::app::Address::WorkersDev(host.to_owned())),
-        },
-    };
+    let page = page_of(&config, &name, &account)?;
     let shared = match page {
         Some(page) => {
             let bindings = cf.bindings(&id, &account.worker)?.unwrap_or_default();
@@ -2881,6 +2893,9 @@ fn deploy_into(
             account.worker
         )
     })?;
+    let secrets = cf.secrets(id, &account.worker)?;
+    let on = crate::door_link::on_worker(&bindings, &secrets, name);
+    crate::profiles::guard(name, account, &cf, &on)?;
     let steps = steps(&cf, account, args.accept_plan.as_deref())?;
     let rate = match find_binding(&bindings, "ratelimit", Some("RATE")) {
         Some(_) => None,
@@ -2925,8 +2940,6 @@ fn deploy_into(
         None => account.clone(),
     };
     let tag = cf.migration_tag(id, &account.worker)?;
-    let secrets = cf.secrets(id, &account.worker)?;
-    let on = crate::door_link::on_worker(&bindings, &secrets, name);
     let (account, bindings) = &match &on {
         crate::door_link::OnWorker::Linked(handle) => {
             let mut held = account.clone();

@@ -356,6 +356,60 @@ pub fn unlink(space: &str, own: &Cloudflare, account: &str) -> Result<bool, Stri
     Ok(true)
 }
 
+const SELF_LINKED: &str = "SELECT handle FROM links WHERE handle IN (?1, ?2) UNION SELECT handle FROM link_gone WHERE handle IN (?1, ?2)";
+
+pub fn guard(
+    space: &str,
+    account: &Account,
+    own: &Cloudflare,
+    on: &crate::door_link::OnWorker,
+) -> Result<(), String> {
+    if env("P99_PROFILES").is_none() {
+        return Ok(());
+    }
+    if let crate::door_link::OnWorker::Linked(handle) = on {
+        return Err(format!(
+            "the space {space} linked itself to the shared sign-in as {handle}, and P99_PROFILES would link it a second time with the profile store's token; unlink it first with p99 spaces unlink {space}, or deploy without P99_PROFILES"
+        ));
+    }
+    let other = store_token().map(|token| Cloudflare::new(&token));
+    let (cf, store_account, db) = match &other {
+        Some(cf) => {
+            let (id, db) = find_store(cf)?;
+            (cf, id, db)
+        }
+        None => match own
+            .databases(&account.account_id)?
+            .into_iter()
+            .find(|d| d.name == STORE)
+        {
+            Some(db) => (own, account.account_id.clone(), db.id),
+            None => return Ok(()),
+        },
+    };
+    let handle = account.handle_of(space);
+    let rows = match cf.query(
+        &store_account,
+        &db,
+        SELF_LINKED,
+        &[json!(space), json!(handle)],
+    ) {
+        Ok(rows) => rows,
+        Err(e) if e.message.contains("no such table") => return Ok(()),
+        Err(e) => return Err(e.message),
+    };
+    match rows.first().and_then(|r| r["handle"].as_str()) {
+        Some(taken) => Err(clash(space, taken)),
+        None => Ok(()),
+    }
+}
+
+fn clash(space: &str, taken: &str) -> String {
+    format!(
+        "the shared sign-in already knows {taken} as a space that linked itself, so {space} cannot be linked under it with the profile store's token; set handle = \"<another name>\" under [spaces.{space}] in the config and deploy again"
+    )
+}
+
 pub fn deploy_step(space: &str, account: &Account) -> Result<Vec<String>, String> {
     let Some(host) = env("P99_PROFILES") else {
         return Ok(Vec::new());
@@ -410,7 +464,17 @@ pub fn deploy_step(space: &str, account: &Account) -> Result<Vec<String>, String
             json!(account.title(space)),
             json!(format!("{base}/")),
         ],
-    )?;
+    )
+    .map_err(|e| {
+        if e.message.contains("door_spaces.handle") {
+            format!(
+                "the handle {} is already another space's on the shared sign-in; set handle = \"<another name>\" under [spaces.{space}] in the config and deploy again",
+                account.handle_of(space)
+            )
+        } else {
+            e.message
+        }
+    })?;
     notes.push(format!(
         "listed as {} on the shared sign-in",
         account.handle_of(space)

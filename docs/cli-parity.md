@@ -172,6 +172,7 @@ These cannot exist in a terminal. The row names the command that reaches the sam
 - `p99 merge --off` refuses a card closed as a duplicate, as the Worker does, and says to move it back to a lane first.
 - `p99 signout` forgets this device's push token only when the space is reachable, as the app does.
 - The sample data does not take a card out of a merge (`p99 --demo merge --off` is refused).
+- `p99 spaces link <slug>`, `p99 spaces unlink <slug>` and `p99 spaces delete <slug>` have no button in the app or on the web board: they need the space's Cloudflare token, which only the machine that set the space up holds.
 
 ## Open
 

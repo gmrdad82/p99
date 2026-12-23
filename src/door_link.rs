@@ -13,6 +13,8 @@ pub const STORE_SECRET: &str = "PROFILES_KEY";
 pub const STORE_HOST: &str = "P99_PROFILES";
 const VERSION: u64 = 1;
 const NOT_YET: &str = "not_yet";
+const STILL_LINKED: &str = "still_linked";
+pub const LAPSES: &str = "it lapses by itself within 30 days";
 const TRIES: usize = 3;
 const WAIT: Duration = Duration::from_secs(2);
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -48,6 +50,15 @@ impl Shared {
             state: "none",
             why: Some(why.to_owned()),
             ..Shared::default()
+        }
+    }
+
+    pub fn off(handle: Option<&str>, door: Option<&str>, why: Option<String>) -> Shared {
+        Shared {
+            state: "none",
+            handle: handle.map(str::to_owned),
+            door: door.map(str::to_owned),
+            why,
         }
     }
 
@@ -98,6 +109,23 @@ pub fn on_worker(bindings: &[Value], secrets: &[String], space: &str) -> OnWorke
         return OnWorker::Stale;
     }
     OnWorker::Linked(text_of(bindings, "HANDLE").unwrap_or(space).to_owned())
+}
+
+pub fn door_on(bindings: &[Value]) -> Option<String> {
+    text_of(bindings, "DOOR")
+        .map(|door| door.trim_end_matches('/'))
+        .filter(|door| door.starts_with("https://") || door.starts_with("http://"))
+        .map(str::to_owned)
+}
+
+pub fn handle_on(bindings: &[Value]) -> Option<String> {
+    text_of(bindings, "HANDLE").map(str::to_owned)
+}
+
+pub fn same_door(one: &str, other: &str) -> bool {
+    one.trim()
+        .trim_end_matches('/')
+        .eq_ignore_ascii_case(other.trim().trim_end_matches('/'))
 }
 
 pub fn bound(bindings: &[Value], on: bool) -> Vec<Value> {
@@ -318,6 +346,38 @@ pub fn confirm(door: &str, handle: &str, host: &str) -> Confirm {
         }
     }
     Confirm::Trouble(last)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Unlinked {
+    Gone,
+    Absent,
+    Kept(String),
+}
+
+pub fn unlink(door: &str, handle: &str) -> Unlinked {
+    let body = json!({ "handle": handle, "v": VERSION });
+    let mut last = String::new();
+    for n in 0..TRIES {
+        if n > 0 {
+            std::thread::sleep(WAIT);
+        }
+        let said = match post(door, "unlink", &body) {
+            Ok(said) => said,
+            Err(why) => return Unlinked::Kept(why),
+        };
+        if said.status < 300 {
+            return Unlinked::Gone;
+        }
+        if said.status == 404 {
+            return Unlinked::Absent;
+        }
+        last = said.why(door);
+        if said.body["code"] != STILL_LINKED {
+            return Unlinked::Kept(last);
+        }
+    }
+    Unlinked::Kept(last)
 }
 
 pub fn sync(config: &Config, space: &str) -> Result<u64, String> {

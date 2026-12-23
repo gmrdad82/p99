@@ -409,6 +409,12 @@ impl Cloudflare {
         .map(drop)
     }
 
+    pub fn delete_secret(&self, account: &str, script: &str, name: &str) -> Answer<()> {
+        self.remove(&format!(
+            "/accounts/{account}/workers/scripts/{script}/secrets/{name}"
+        ))
+    }
+
     pub fn put_schedules(&self, account: &str, script: &str, crons: &[&str]) -> Answer<()> {
         let body: Vec<Value> = crons.iter().map(|c| json!({ "cron": c })).collect();
         self.send_json(
@@ -692,20 +698,8 @@ pub fn drop_worker_secret(
     name: &str,
 ) -> Result<(), String> {
     let (cf, entry) = account_api(config, account)?;
-    let path = format!(
-        "/accounts/{}/workers/scripts/{}/secrets/{name}",
-        entry.account_id, entry.worker
-    );
-    let response = cf
-        .agent
-        .delete(&format!("{}{path}", cf.base))
-        .header("Authorization", &cf.auth())
-        .call();
-    match envelope(response, &path) {
-        Ok(_) => Ok(()),
-        Err(error) if error.missing() => Ok(()),
-        Err(error) => Err(error.message),
-    }
+    cf.delete_secret(&entry.account_id, &entry.worker, name)?;
+    Ok(())
 }
 
 fn account_api<'a>(

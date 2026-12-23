@@ -24,6 +24,8 @@ pub struct Links {
     pub rows: Vec<Link>,
     pub not_yet: bool,
     pub closed: Option<(u16, &'static str)>,
+    pub gone: Vec<String>,
+    pub deaf: Option<(u16, &'static str)>,
 }
 
 pub struct Proof {
@@ -60,6 +62,30 @@ pub fn link_routes(links: &mut Links, proof: Option<Proof>, req: &Req) -> Option
             400,
             "this p99 is newer or older than the shared sign-in; update p99",
             None,
+        ));
+    }
+    if route == "unlink" {
+        let handle = given["handle"].as_str().unwrap_or_default().to_owned();
+        if let Some((status, why)) = links.deaf {
+            return Some(refused(status, why, None));
+        }
+        let Some(at) = links.rows.iter().position(|r| r.handle == handle && r.live) else {
+            return Some(refused(404, "no such link", None));
+        };
+        let still = proof
+            .as_ref()
+            .is_some_and(|p| p.handle == handle && p.key_hash == links.rows[at].key_hash);
+        if still {
+            return Some(refused(
+                409,
+                "the space still proves its link; remove its link key first",
+                Some("still_linked"),
+            ));
+        }
+        links.rows.remove(at);
+        links.gone.push(handle.clone());
+        return Some(Reply::ok(
+            json!({ "unlinked": true, "handle": handle, "v": 1 }),
         ));
     }
     let host = given["host"].as_str().unwrap_or_default().to_owned();

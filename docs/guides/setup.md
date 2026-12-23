@@ -80,7 +80,10 @@ A person finds the space in their list there only after they accept it once, sig
 - The link goes to the address `[door] address` or `P99_DOOR` names; `none` there links nothing.
 - Before it asks for the confirmation, setup waits up to half a minute for the space's own address to show the link, since a new address can take that long to answer. An address behind Cloudflare Access can't be read by the shared sign-in, so such a space is not linked, and setup says so.
 - When the shared sign-in can't be reached, refuses the space or can't confirm it yet, setup says so in one line and ends as it always does. The space works without it, and running `p99 setup` again tries again.
-- Only a new space is linked this way. A space that existed before is left as it is by `p99 setup` and by `p99 deploy`, which says so in one line; a deploy keeps the link of a space that has one, never changes its link key, and reads the handle from the Worker into a config that lacks it.
+- Only a new space is linked by `p99 setup`. A space that existed before is left as it is by `p99 setup` and by `p99 deploy`, which says so in one line; a deploy keeps the link of a space that has one, never changes its link key, and reads the handle from the Worker into a config that lacks it.
+- `p99 spaces link <slug>` links a space that exists, from any machine that holds its Cloudflare token, in the same four steps; it uploads the Worker once, so a space whose database waits for a deploy is refused until `p99 deploy` ran. Run again on a linked space it only checks the link and says `already linked as <handle>`. When `[door] address` changed since the space was linked, it takes the space off the old shared sign-in and links it to the new one, where its members accept it again. It is also how a link that stopped half-way is finished.
+- `p99 spaces unlink <slug>` takes a space off the shared sign-in: it deletes the Worker's `LINK_KEY`, so the space no longer proves the link, then tells the shared sign-in, which reads the space's address, drops the listing and every seat it held and keeps the handle for that address alone. It writes `link = "none"`. The space, its people and their codes are untouched. If the shared sign-in can't be told, the listing stops being shown after 3 days without word from the space and is removed within 30.
+- A space linked with the profile store's token (below) is neither linked nor unlinked this way: both commands refuse it.
 - With `--json`, `shared_sign_in` says how it went: `state` is `linked` (with `handle` and `door`), `none` or `failed` (each with `why`).
 
 To run your own shared sign-in, deploy a space with `P99_PROFILES=<profiles host>` and `P99_DOOR_HOST=<sign-in host>` (both hostnames on the account's zones): the deploy puts the profile store, a small Worker `p99-profiles` with its own D1 and R2, on your account and links the space to it ([deploy.md](deploy.md#one-profile-for-every-space)). Everyone who uses the space then sets `address = "https://<sign-in host>"` under `[door]` in their config, or `P99_DOOR`. `none` there turns the shared sign-in off; joining by address works either way. The app on iPhone, iPad and Android has no setting for this address and uses the default only for signing in by e-mail.
@@ -163,7 +166,7 @@ p99 spaces delete main --dry-run
 p99 spaces delete main
 ```
 
-It lists what it will delete and asks for the space's slug typed back; `--dry-run` shows the list and changes nothing, and `--yes` skips the question where no one is at a terminal. Then, in this order:
+It lists what it will delete and asks for the space's slug typed back; `--dry-run` shows the list and changes nothing, and `--yes` skips the question where no one is at a terminal. A space that linked itself to the shared sign-in is taken off it first, while its address still answers: its link key is deleted and the shared sign-in is told, as `p99 spaces unlink` does. If the shared sign-in can't be told, the delete goes on and says the listing lapses by itself within 30 days. Then, in this order:
 
 1. the routes, Custom Domains and placeholder DNS records the space's Worker holds;
 2. the Worker, with its Durable Object and secrets;
@@ -174,7 +177,7 @@ It lists what it will delete and asks for the space's slug typed back; `--dry-ru
 
 It deletes only the Worker, database and bucket the config names, and refuses a Worker of that name that uses another database. Every step checks what exists first, so a run that stopped half-way is finished by running it again. It ends with what was deleted and what was left: the Cloudflare API token stays valid until you delete it in the dashboard, secrets in your own password manager stay there, a keychain secret another space in the config also reads stays, and a profile store on the same account stays for the other spaces that use it. `--json` prints one line per step and a final `{"done":true,"space","deleted","left"}`.
 
-A space you only joined, by code or by the shared sign-in, is refused: leaving a joined space is not deleting it.
+A space you only joined, by code or by the shared sign-in, is refused: leaving a joined space is not deleting it. The space that holds a profile store is refused while other spaces are linked to that store, with the store's token or by themselves: unlink or delete those first.
 
 ## Next
 

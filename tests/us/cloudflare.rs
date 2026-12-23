@@ -323,6 +323,14 @@ fn cloud(cf: &mut Cloud, req: &Req) -> Reply {
             cf.secrets.push((name, text));
             Reply::cf(json!({}))
         }
+        ("DELETE", ["accounts", _, "workers", "scripts", _, "secrets", name]) => {
+            if cf.secrets.iter().any(|(n, _)| n == name) {
+                cf.secrets.retain(|(n, _)| n != name);
+                Reply::cf(Value::Null)
+            } else {
+                Reply::cf_error(404, 10056, "Binding not found.")
+            }
+        }
         ("PUT", ["accounts", _, "workers", "scripts", _, "schedules"]) => Reply::cf(json!({})),
         ("PUT", ["accounts", _, "workers", "scripts", name]) => {
             let meta = metadata(&req.text());

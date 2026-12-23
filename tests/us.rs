@@ -80,6 +80,8 @@ mod settings;
 mod setup;
 #[path = "us/space_delete.rs"]
 mod space_delete;
+#[path = "us/space_link.rs"]
+mod space_link;
 #[path = "us/spaces.rs"]
 mod spaces;
 #[path = "us/sync.rs"]

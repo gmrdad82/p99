@@ -7,6 +7,7 @@ mod merge;
 pub(crate) mod offline;
 mod react;
 mod space_delete;
+mod space_link;
 mod waiting;
 
 use std::collections::BTreeMap;
@@ -661,6 +662,12 @@ fn run_one(command: Command, global: &Global) -> Result<(), String> {
         Command::Spaces(SpacesArgs {
             action: Some(SpacesAction::Delete(a)),
         }) => space_delete::run(&mut config, global, &a),
+        Command::Spaces(SpacesArgs {
+            action: Some(SpacesAction::Link(a)),
+        }) => space_link::link(&mut config, global, &a),
+        Command::Spaces(SpacesArgs {
+            action: Some(SpacesAction::Unlink(a)),
+        }) => space_link::unlink(&mut config, global, &a),
         Command::Spaces(SpacesArgs { action: None }) => spaces(&config, global),
         Command::Hosts(HostsArgs {
             action: HostsAction::Purge(a),
@@ -991,6 +998,16 @@ pub enum SpacesAction {
         long_about = space_delete::HELP
     )]
     Delete(space_delete::SpaceDeleteArgs),
+    #[command(
+        about = "list a space this machine set up on the shared sign-in, with its own Cloudflare token; people see it there once they accept it",
+        long_about = space_link::LINK_HELP
+    )]
+    Link(space_link::SpaceLinkArgs),
+    #[command(
+        about = "take a space this machine set up off the shared sign-in; the space and its people stay as they are",
+        long_about = space_link::UNLINK_HELP
+    )]
+    Unlink(space_link::SpaceLinkArgs),
 }
 
 const ZONES: &str = include_str!("zones.txt");

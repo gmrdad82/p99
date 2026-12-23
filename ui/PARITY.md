@@ -45,6 +45,8 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | People of a space: avatar, username, role; Owners invite (name, e-mail, role, projects; mailed), resend and delete pending invites, change role, link again, revoke with a confirm; others read the list | space menu › People, Settings › Spaces › People; a sheet on phones | done |
 | A link shown only when no mail went | People › Show link | done |
 | New space on your own Cloudflare account (desktop only; absent on iOS and Android) | space menu › New space, Settings › Spaces, the door | done: the app runs `p99 setup --json --token-stdin … --store keychain` (`README.md`), tested against a fake `p99` |
+| Put a space of yours on the shared sign-in, or take it off | none: the command line alone, `p99 spaces link <slug>` and `p99 spaces unlink <slug>`; a new space is linked by New space itself | command line only |
+| Delete a space of yours for good | none: the command line alone, `p99 spaces delete <slug>` | command line only |
 
 ## Projects
 

@@ -907,3 +907,59 @@ fn us_deploy_002_a_worker_whose_link_key_is_gone_is_recorded_as_off_the_shared_s
     assert_eq!(state.text("PROFILES_LINK"), None);
     assert!(state.secret("LINK_KEY").is_none());
 }
+
+fn refused_before_any_write(h: &crate::home::Home, cf: &super::cloudflare::Shared, why: &str) {
+    let (before, config) = (cf.lock().unwrap().state(), h.config());
+    let out = h.p99_env(&["deploy"], &[("P99_PROFILES", "profiles.example.com")]);
+    assert_eq!(out.code, Some(1), "{}", all(&out));
+    assert!(out.stderr.contains(why), "{}", out.stderr);
+    let calls = cf_calls(h);
+    assert!(writes_in(&calls).is_empty(), "{:?}", writes_in(&calls));
+    assert!(uploads_in(&calls).is_empty());
+    assert_eq!(door_calls(h), 0);
+    assert_eq!(cf.lock().unwrap().state(), before);
+    assert_eq!(h.config(), config);
+}
+
+#[test]
+fn us_deploy_003_the_stores_token_never_links_a_name_a_self_linked_space_holds_or_held() {
+    for (name, handle, row) in [
+        ("us-deploy-003-slug", "", "main"),
+        ("us-deploy-003-handle", "handle = \"acme\"\n", "acme"),
+    ] {
+        let mut cloud = current();
+        cloud.databases.push(("dbp".into(), "p99-profiles".into()));
+        cloud.rows = vec![(
+            "FROM links WHERE handle IN (?1, ?2) UNION SELECT handle FROM link_gone",
+            json!([{ "handle": row }]),
+        )];
+        let (h, cf) = with(name, cloud, |base| {
+            space_config(base).replace("[hosts.", &format!("{handle}\n[hosts."))
+        });
+        refused_before_any_write(
+            &h,
+            &cf,
+            &format!(
+                "the shared sign-in already knows {row} as a space that linked itself, so main cannot be linked under it with the profile store's token; set handle = \"<another name>\" under [spaces.main] in the config and deploy again"
+            ),
+        );
+        let asked = sqls(&h)
+            .into_iter()
+            .find(|(sql, _)| sql.contains("FROM links"))
+            .expect("the store was not asked");
+        assert_eq!(
+            asked.1,
+            json!(["main", if handle.is_empty() { "main" } else { "acme" }])
+        );
+    }
+}
+
+#[test]
+fn us_deploy_003_a_self_linked_space_is_not_linked_a_second_time_with_the_stores_token() {
+    let (h, cf) = spaced("us-deploy-003-self", linked());
+    refused_before_any_write(
+        &h,
+        &cf,
+        "the space main linked itself to the shared sign-in as acme-2, and P99_PROFILES would link it a second time with the profile store's token; unlink it first with p99 spaces unlink main, or deploy without P99_PROFILES",
+    );
+}

@@ -227,6 +227,7 @@ fn us_space_delete_003_dry_run_lists_what_would_go_and_changes_nothing() {
             "routes": ["example.com/_p99/*"],
             "domains": ["board.example.com"],
             "profile_store": {"linked": false, "reached": false},
+            "shared_sign_in": null,
             "keychain": 0,
             "export": "p99 export --to <dir> --space main",
             "dry_run": true,
@@ -601,4 +602,131 @@ fn us_space_delete_010_a_keychain_secret_another_space_reads_stays() {
         Some("keychain:cf.token")
     );
     never_shows(&[&plan, &out], &["shop-key-Us9Qd2Lm7Xa4"]);
+}
+
+fn self_linked(name: &str) -> (Home, Shared) {
+    let mut cloud = held();
+    cloud.secrets = vec![
+        ("KEY_P99".into(), KEY.into()),
+        ("MANAGERS".into(), "ada@example.com".into()),
+    ];
+    let (h, cf) = home(name, cloud);
+    h.p99(&["spaces", "link", "main"]).ok();
+    assert!(cf.lock().unwrap().self_linked());
+    (h, cf)
+}
+
+const DROP_KEY: &str = "/cf/accounts/acc1/workers/scripts/p99/secrets/LINK_KEY";
+const UNLINK: &str = "/health/p99.pitomd.com/id/link/unlink";
+
+fn order(h: &Home, from: usize) -> Vec<String> {
+    h.stub
+        .seen()
+        .into_iter()
+        .skip(from)
+        .filter(|r| r.method == "DELETE" || r.path.contains("/id/link/"))
+        .map(|r| format!("{} {}", r.method, r.path))
+        .collect()
+}
+
+#[test]
+fn us_space_delete_011_a_self_linked_space_leaves_the_shared_sign_in_before_its_worker_goes() {
+    let (h, cf) = self_linked("us-space-delete-011");
+    let plan = h.p99(&["spaces", "delete", "main", "--dry-run", "--json"]);
+    assert_eq!(
+        plan.ok().json()["shared_sign_in"],
+        json!({ "handle": "example", "door": "https://p99.pitomd.com" })
+    );
+    let from = h.stub.seen().len();
+    let out = h.p99(&["spaces", "delete", "main", "--yes"]);
+    out.ok();
+    for line in [
+        "  - its listing on the shared sign-in https://p99.pitomd.com as example",
+        "  ok  took it off the shared sign-in https://p99.pitomd.com, where it was listed as example",
+        "  - took it off the shared sign-in https://p99.pitomd.com, where it was listed as example",
+    ] {
+        assert!(out.stdout.contains(line), "{line}\n{}", out.stdout);
+    }
+    let calls = order(&h, from);
+    assert_eq!(calls[0], format!("DELETE {DROP_KEY}"));
+    assert_eq!(calls[1], format!("POST {UNLINK}"));
+    let at = |end: &str| {
+        calls
+            .iter()
+            .position(|c| c.starts_with("DELETE") && c.ends_with(end))
+            .unwrap_or_else(|| panic!("no delete of {end}: {calls:?}"))
+    };
+    let worker = at("/workers/scripts/p99");
+    let route = at("/workers/routes/example_com__p99__");
+    assert!(1 < route && route < worker);
+    assert!(worker < at("/d1/database/db1"));
+    assert!(at("/d1/database/db1") < at("/r2/buckets/p99"));
+    assert_eq!(calls.iter().filter(|c| c.contains("/id/link/")).count(), 1);
+    {
+        let state = cf.lock().unwrap();
+        assert_eq!(state.door.gone, ["example"]);
+        assert!(state.door.rows.is_empty());
+    }
+    gone(&h, &cf);
+    never_shows(&[&plan, &out], &[]);
+}
+
+#[test]
+fn us_space_delete_011_with_the_shared_sign_in_down_the_delete_ends_and_names_the_30_days() {
+    let (h, cf) = self_linked("us-space-delete-011-down");
+    cf.lock().unwrap().door.deaf = Some((503, "the store is being restored; try again soon"));
+    let out = h.p99(&["spaces", "delete", "main", "--yes", "--json"]);
+    out.ok();
+    let done: Value = serde_json::from_str(out.stdout.lines().last().unwrap()).unwrap();
+    assert_eq!(done["done"], true);
+    assert_eq!(
+        done["left"][0],
+        "its listing as example on the shared sign-in https://p99.pitomd.com (the store is being restored; try again soon): it lapses by itself within 30 days"
+    );
+    assert_eq!(cf.lock().unwrap().door.rows.len(), 1);
+    gone(&h, &cf);
+}
+
+#[test]
+fn us_space_delete_012_the_space_that_holds_the_profile_store_stays_while_another_is_linked() {
+    let holder = |rows: Vec<(&'static str, Value)>| {
+        let mut cloud = held();
+        cloud
+            .secrets
+            .push(("PROFILES_KEY".into(), "link-key".into()));
+        cloud.databases.push(("dbp".into(), "p99-profiles".into()));
+        cloud.buckets.push("p99-profiles".into());
+        cloud.others.push((
+            "p99-profiles".into(),
+            vec![json!({"type": "plain_text", "name": "HOLDER", "text": "main"})],
+        ));
+        cloud.rows = rows;
+        cloud
+    };
+    for (name, rows, said) in [
+        (
+            "us-space-delete-012-own",
+            vec![("FROM spaces WHERE slug !=", json!([{"n": 2}]))],
+            "the space main holds the profile store p99-profiles, and 2 other spaces are linked to it: deleting main would cut their shared sign-in, so nothing is deleted; unlink or delete those spaces first",
+        ),
+        (
+            "us-space-delete-012-self",
+            vec![("FROM links", json!([{"n": 1}]))],
+            "the space main holds the profile store p99-profiles, and 1 other space is linked to it",
+        ),
+    ] {
+        let (h, cf) = home(name, holder(rows));
+        let (before, config) = (cf.lock().unwrap().state(), h.config());
+        for args in [
+            &["spaces", "delete", "main", "--yes"][..],
+            &["spaces", "delete", "main", "--dry-run"],
+        ] {
+            refuses_and_changes_nothing(&h, &cf, args, said);
+        }
+        kept(&h, &cf, &before, &config);
+    }
+
+    let (h, cf) = home("us-space-delete-012-alone", holder(Vec::new()));
+    h.p99(&["spaces", "delete", "main", "--yes"]).ok();
+    assert!(!cf.lock().unwrap().worker);
 }
