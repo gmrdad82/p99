@@ -678,8 +678,7 @@ Rectangle {
                                     border.color: modelData.mine ? Theme.tint(Theme.accent, 0.55) : Theme.hairline
                                     Words { id: rx; anchors.centerIn: parent; text: modelData.emoji + " " + modelData.count; size: Theme.small + 1; numbers: true; color: modelData.mine ? Theme.accent : Theme.soft }
                                     TapHandler { onTapped: Backend.react(detail.card.key, entry.model.id, modelData.emoji, !modelData.mine) }
-                                    ToolTip.visible: reactHover.hovered && (modelData.by || []).length > 0
-                                    ToolTip.text: (modelData.by || []).join(", ")
+                                    Givers { visible: reactHover.hovered && people.length > 0; people: modelData.givers || [] }
                                     HoverHandler { id: reactHover }
                                 }
                             }

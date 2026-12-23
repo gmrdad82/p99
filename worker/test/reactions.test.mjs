@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { K, useKit } from "../src/kit.js";
@@ -145,11 +146,46 @@ test("a card's reactions name who gave them, by profile name, then code name, th
   for (const who of [ADA, GRACE, { email: "mary@example.com", name: "Mary", agent: false }, { email: "emmy@example.com", name: "Emmy", agent: false }]) {
     await answer(putReaction(context(DB, who), "BUG-1", "10", emoji("👍")));
   }
-  const rows = (await reactionsStatement(DB, 1, ADA.email).all()).results;
-  assert.deepEqual(rows.map((r) => [r.emoji, r.n, r.who.split("\x1f").sort()]), [["👍", 4, ["Ada Lovelace", "Grace Hopper", "Mary Jackson", "emmy"]]]);
+  const rows = reactionsByComment((await reactionsStatement(DB, 1, ADA.email).all()).results).get(10);
+  assert.deepEqual(rows.map((r) => [r.emoji, r.count, r.who.sort()]), [["👍", 4, ["Ada Lovelace", "Grace Hopper", "Mary Jackson", "emmy"]]]);
   const givers = reactionsByComment((await reactionsStatement(DB, 1, ADA.email, true).all()).results).get(10)[0].by;
   assert.deepEqual(givers.map((g) => [g.email, g.at]).sort(), [[ADA.email, LATER], ["emmy@example.com", LATER], [GRACE.email, LATER], ["mary@example.com", LATER]]);
   assert.deepEqual(givers.map((g) => g.name).sort(), ["Ada Lovelace", "Grace Hopper", "Mary Jackson", "emmy"], "each giver keeps their own name and time");
+});
+
+test("each giver carries the agent that reacted for them, and a row from before says the person did", async () => {
+  const { db, DB } = world();
+  db.prepare("INSERT INTO reactions (comment_id, email, emoji, created_at) VALUES (10, ?, '👍', ?)").run(GRACE.email, AT);
+  const codex = { ...ADA, agent: true, via: "codex" };
+  await answer(putReaction(context(DB, codex), "BUG-1", "10", emoji("👍")));
+  await answer(putReaction(context(DB, ADA), "BUG-1", "10", emoji("👍")));
+  await answer(putReaction(context(DB, { ...ADA, agent: true, via: null }), "BUG-1", "10", emoji("✅")));
+  await answer(putReaction(context(DB, { ...ADA, via: "codex" }), "BUG-1", "10", emoji("🎉")));
+  const read = async (givers) => reactionsByComment((await reactionsStatement(DB, 1, ADA.email, givers).all()).results).get(10);
+  const told = [
+    ["👍", [["Ada Lovelace", true, "codex"], ["Grace Hopper", false, null]]],
+    ["✅", [["Ada Lovelace", true, null]]],
+    ["🎉", [["Ada Lovelace", false, null]]],
+  ];
+  for (const givers of [true, false]) assert.deepEqual((await read(givers)).map((r) => [r.emoji, r.by.map((g) => [g.name, g.agent, g.via]).sort()]), told);
+  assert.ok((await read(false)).every((r) => r.by.every((g) => !("email" in g))), "a card read without e-mails stays without them");
+  await answer(deleteReaction(context(DB, codex), "BUG-1", "10", emoji("👍")));
+  await answer(putReaction(context(DB, ADA), "BUG-1", "10", emoji("👍")));
+  assert.deepEqual((await read(true))[0].by.find((g) => g.email === ADA.email).agent, false, "given again by the person, it is the person's own");
+});
+
+test("a renamed or merged person keeps the agent of each reaction", async () => {
+  const { db, DB } = world();
+  await answer(putReaction(context(DB, { ...ADA, agent: true, via: "codex" }), "BUG-1", "10", emoji("👍")));
+  await answer(putReaction(context(DB, { ...ADA, agent: true, via: "codex" }), "BUG-1", "10", emoji("✅")));
+  await answer(putReaction(context(DB, GRACE), "BUG-1", "10", emoji("✅")));
+  const sql = [...readFileSync(join(root, "src", "worker.js"), "utf8").matchAll(/run\("([^"]* reactions [^"]*)"\)/g)].map((m) => m[1]);
+  assert.equal(sql.length, 2);
+  await DB.batch(sql.map((text) => DB.prepare(text).bind(ADA.email, GRACE.email)));
+  assert.deepEqual(db.prepare("SELECT email, emoji, giver_agent, giver_via FROM reactions ORDER BY emoji").all().map((r) => Object.values(r)), [
+    [GRACE.email, "✅", 0, null],
+    [GRACE.email, "👍", 1, "codex"],
+  ]);
 });
 
 test("a deleted comment takes its reactions with it", async () => {

@@ -76,6 +76,7 @@ function world() {
   db.exec(readFileSync(join(root, "migrations", "0051_reports_blocks.sql"), "utf8"));
   db.exec(readFileSync(join(root, "migrations", "0052_set_up.sql"), "utf8"));
   db.exec(readFileSync(join(root, "migrations", "0053_events_link.sql"), "utf8"));
+  db.exec(readFileSync(join(root, "migrations", "0054_reaction_agent.sql"), "utf8"));
   db.prepare("INSERT INTO projects (id, name, created_at) VALUES (1, 'Shop', ?), (2, 'Blog', ?)").run(NOW, NOW);
   for (const p of [ADA, GRACE]) db.prepare("INSERT INTO people (email, username, created_at, name) VALUES (?, ?, ?, ?)").run(p.email, p.email.split("@")[0], NOW, p.name);
   for (const [host, project] of HOSTS) db.prepare("INSERT INTO hosts (host, config_json, created_at, project_id) VALUES (?, '{}', ?, ?)").run(host, NOW, project);

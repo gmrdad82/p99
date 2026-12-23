@@ -58,6 +58,7 @@ SpaceBadge 1.0 SpaceBadge.qml
 SpaceFan 1.0 SpaceFan.qml
 SpaceSheet 1.0 SpaceSheet.qml
 Spark 1.0 Spark.qml
+Givers 1.0 Givers.qml
 SparkWords 1.0 SparkWords.qml
 AppIcon 1.0 AppIcon.qml
 SyncDot 1.0 SyncDot.qml

@@ -88,7 +88,9 @@ function cardOf(c, rank) {
         rank: rank, created: minutesAgo(c.created), doneAt: c.lane === "done" && c.done !== undefined ? minutesAgo(c.done) : "", body: c.body, page: c.page || "", reporter: c.reporter, agent: !!c.agent, via: c.via || "",
         comments: (c.comments || []).map(function (m) {
             return { id: m.id, parent: m.parent, who: m.who, agent: m.agent, via: m.via || "", at: minutesAgo(m.ago), body: m.body, internal: m.internal,
-                reactions: m.reactions.map(function (r) { return { emoji: r.emoji, count: r.count, mine: r.mine, by: r.by } }), attachments: [] }
+                reactions: m.reactions.map(function (r) { return { emoji: r.emoji, count: r.count, mine: r.mine, by: r.by, givers: r.by.map(function (name) {
+                    return (r.givers || []).find(function (g) { return g.name === name }) || { name: name, agent: false }
+                }) } }), attachments: [] }
         }),
         events: (c.events || []).map(function (e) { return { kind: e.kind, who: e.who, agent: e.agent, via: e.via || "", at: minutesAgo(e.ago), said: e.said } }),
         attachments: (c.attachments || []).map(function (x) {

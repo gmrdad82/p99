@@ -2797,7 +2797,8 @@ function heard(ev) {
 function grouped(ev) {
   if (!B.reacts) B.reacts = new Map();
   const g = B.reacts.get(ev.key) || { who: new Set(), emoji: new Set(), ev };
-  g.who.add((ev.by && (ev.by.username || ev.by.name)) || ev.reactor || t("someone"));
+  const name = (ev.by && (ev.by.username || ev.by.name)) || ev.reactor || t("someone");
+  g.who.add(ev.by && ev.by.agent ? name + " " + agentOf(ev.by.via).said : name);
   g.emoji.add(ev.emoji);
   g.ev = ev;
   clearTimeout(g.timer);

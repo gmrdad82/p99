@@ -182,6 +182,7 @@ pub struct ReactionView {
     pub count: u64,
     pub mine: bool,
     pub by: Vec<String>,       // names of who gave it
+    pub givers: Vec<Person>,   // the same people, each with the agent that reacted for them
 }
 
 pub const REACTIONS: [&str; 5] = ["👍", "👎", "👀", "✅", "🎉"];

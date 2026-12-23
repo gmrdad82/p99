@@ -1207,11 +1207,21 @@ function dismiss(key, li) {
 }
 const FIVE = ["👍", "👎", "👀", "✅", "🎉"];
 const SMILEY = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20.6 11.2A8.6 8.6 0 1 1 12.8 3.4"/><path d="M8.5 14.5a4.2 4.2 0 0 0 7 0"/><path d="M9 9.6v.1M14.6 9.6v.1"/><path d="M19 2.6v5M16.5 5.1h5"/></svg>';
-function reactTip(r) {
-  const who = r.who || [];
+function giversOf(r) {
+  return (r.by || r.who || []).map((g) => (typeof g === "string" ? { name: g } : g)).filter((g) => g.name);
+}
+function reactTip(r, named) {
+  const who = giversOf(r).map(named);
   if (!who.length) return say("reacted_n", { n: r.count, emoji: r.emoji });
   const more = Math.max(0, r.count - who.length);
   return more ? say("reacted_more", { who: who.join(", "), n: more, emoji: r.emoji }) : say("reacted", { who: joinNames(who), emoji: r.emoji });
+}
+function reactSaid(r) {
+  return reactTip(r, (g) => (g.agent ? g.name + " " + agentOf(viaOf(g)).said : g.name));
+}
+function reactMarks(r) {
+  const givers = giversOf(r);
+  return () => reactTip(r, (g, n) => g.name + (g.agent ? "\u0001" + n + "\u0001" : "")).split("\u0001").map((part, at) => (at % 2 ? person({ name: givers[part].name }, true, viaOf(givers[part]))[1] : part));
 }
 function selfName() { return (me && (me.name || me.username)) || say("you"); }
 function reactBar(i, c) {
@@ -1221,8 +1231,10 @@ function reactBar(i, c) {
 }
 function drawReacts(box, i, c) {
   const pills = (c.reactions || []).filter((r) => r.count > 0).map((r) => {
-    const tip = reactTip(r);
-    return h("button", { type: "button", class: "p99-react", "data-emoji": r.emoji, "aria-pressed": String(!!r.mine), title: tip, "aria-label": tip, onclick: () => toggleReact(box, i, c, r.emoji) }, h("span", { class: "p99-react-e", "aria-hidden": "true", text: r.emoji }), h("b", { text: String(r.count) }));
+    const tip = reactSaid(r);
+    const pill = h("button", { type: "button", class: "p99-react", "data-emoji": r.emoji, "aria-pressed": String(!!r.mine), title: tip, "aria-label": tip, onclick: () => toggleReact(box, i, c, r.emoji) }, h("span", { class: "p99-react-e", "aria-hidden": "true", text: r.emoji }), h("b", { text: String(r.count) }));
+    if (giversOf(r).some((g) => g.agent)) pill.p99Tip = reactMarks(r);
+    return pill;
   });
   const add = me ? h("button", { type: "button", class: "p99-react-add", "aria-label": say("react"), title: say("react"), "aria-expanded": "false", onclick: () => five(box, add, i, c) }) : null;
   if (add) add.innerHTML = SMILEY;
@@ -1256,14 +1268,14 @@ function shutFive(box) {
   row.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.85)" }], { duration: 140, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }).finished.then(() => row.remove(), () => row.remove());
 }
 function toggleReact(box, i, c, emoji) {
-  const list = (c.reactions || []).map((r) => Object.assign({}, r, { who: (r.who || []).slice() }));
+  const list = (c.reactions || []).map((r) => Object.assign({}, r, { by: giversOf(r) }));
   let r = list.find((x) => x.emoji === emoji);
-  if (!r) list.push(r = { emoji, count: 0, mine: false, who: [] });
+  if (!r) list.push(r = { emoji, count: 0, mine: false, by: [] });
   const on = !r.mine;
   const name = selfName();
   r.mine = on;
   r.count = Math.max(0, r.count + (on ? 1 : -1));
-  r.who = on ? r.who.concat(name) : r.who.filter((n) => n !== name);
+  r.by = on ? r.by.concat({ name }) : r.by.filter((g) => g.name !== name);
   const before = c.reactions;
   c.reactions = list.filter((x) => x.count > 0).sort((a, b) => FIVE.indexOf(a.emoji) - FIVE.indexOf(b.emoji));
   drawReacts(box, i, c);
@@ -1271,8 +1283,8 @@ function toggleReact(box, i, c, emoji) {
   if (pill && on) pill.animate([{ transform: "scale(.6)" }, { transform: "scale(1.12)", offset: 0.6 }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
   return call(on ? "PUT" : "DELETE", "/issues/" + enc(i.key) + "/comments/" + c.id + "/reactions/" + enc(emoji)).then((res) => {
     if (!res || !Array.isArray(res.reactions)) return;
-    const names = new Map(c.reactions.map((x) => [x.emoji, x.who]));
-    c.reactions = res.reactions.map((x) => Object.assign({}, x, { who: names.get(x.emoji) || [] }));
+    const givers = new Map(c.reactions.map((x) => [x.emoji, x.by]));
+    c.reactions = res.reactions.map((x) => Object.assign({}, x, { by: givers.get(x.emoji) || [] }));
     drawReacts(box, i, c);
   }, (e) => {
     c.reactions = before;

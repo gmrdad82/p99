@@ -264,3 +264,18 @@ test("a backup carries a card's reports and each person's blocks, and a restore 
   deleteItem(db, flagged);
   assert.equal(db.prepare("SELECT count(*) AS n FROM reports").get().n, 0, "a card's reports go with it");
 });
+
+test("a backup carries the agent of each reaction, and a restore brings it back", async () => {
+  const { db, env } = setup(root);
+  const said = comment(db, fileItem(db, "reacted"), "said");
+  const add = db.prepare("INSERT INTO reactions (comment_id, email, emoji, created_at, giver_agent, giver_via) VALUES (?, ?, '👍', ?, ?, ?)");
+  add.run(said, "ada@example.com", AT, 1, "codex");
+  add.run(said, "grace@example.com", AT, 0, null);
+  const held = () => db.prepare("SELECT email, giver_agent, giver_via FROM reactions ORDER BY email").all().map((r) => Object.values(r));
+  const before = held();
+  await backUp(env, db, day("2026-11-01"));
+  db.exec("DELETE FROM reactions");
+  assert.equal((await restored(env, "2026-11-01")).done, true);
+  assert.deepEqual(held(), before);
+  assert.deepEqual(before, [["ada@example.com", 1, "codex"], ["grace@example.com", 0, null]]);
+});

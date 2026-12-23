@@ -16,7 +16,7 @@ export const BACKUP_TABLES = [
   { name: "attachments", size: "length(name) + 400", cut: true, item: true },
   { name: "events", size: "length(detail_json) + 200", cut: true, item: true },
   { name: "reads", size: "150", cut: true, item: true },
-  { name: "reactions", size: "length(email) + 60", cut: true },
+  { name: "reactions", size: "length(email) + coalesce(length(giver_via), 0) + 80", cut: true },
   { name: "pins", size: "length(email) + 60", cut: true, item: true },
   { name: "seen", size: "length(email) + 60", cut: true, item: true },
   { name: "reports", size: "length(by_email) + length(note) + 200", cut: true, item: true },

@@ -84,6 +84,7 @@ struct Who {
     email: String,
     name: Option<String>,
     username: Option<String>,
+    agent: Option<String>,
 }
 
 impl Who {
@@ -96,6 +97,7 @@ impl Who {
                 .clone()
                 .or_else(|| by.and_then(|p| p.name.clone())),
             username: by.and_then(|p| p.username.clone()),
+            agent: None,
         }
     }
 
@@ -105,6 +107,7 @@ impl Who {
             email: comment.author.email.clone(),
             name: (!name.is_empty()).then(|| name.to_owned()),
             username: comment.author.username.clone(),
+            agent: None,
         }
     }
 
@@ -113,6 +116,9 @@ impl Who {
             email: giver.email.clone(),
             name: giver.name.clone(),
             username: giver.username.clone(),
+            agent: giver
+                .agent
+                .then(|| crate::agents::known(giver.via.as_deref()).said),
         }
     }
 
@@ -129,6 +135,7 @@ impl Who {
             email: text("email").unwrap_or_default(),
             name: text("name"),
             username: text("username"),
+            agent: None,
         }
     }
 
@@ -144,7 +151,11 @@ impl Who {
     }
 
     fn shown(&self) -> String {
-        someone(self.name.as_deref(), self.username.as_deref())
+        let name = someone(self.name.as_deref(), self.username.as_deref());
+        match &self.agent {
+            Some(sign) => format!("{name} {sign}"),
+            None => name,
+        }
     }
 
     fn by(&self) -> By {
@@ -686,6 +697,7 @@ mod tests {
                 name: Some(name.to_owned()),
                 username: Some(username.to_owned()),
                 at: at(seconds),
+                ..Giver::default()
             }],
         });
         said
@@ -1010,6 +1022,19 @@ mod tests {
             reasons(&mut rig, &own, 65).is_empty(),
             "his own and his agent's"
         );
+    }
+
+    #[test]
+    fn a_reaction_an_agent_gave_names_the_person_with_the_agents_sign() {
+        let mut giver = Giver {
+            name: Some("Grace Hopper".to_owned()),
+            ..Giver::default()
+        };
+        assert_eq!(Who::of_giver(&giver).shown(), "Grace Hopper");
+        giver.agent = true;
+        assert_eq!(Who::of_giver(&giver).shown(), "Grace Hopper ✻");
+        giver.via = Some("codex".to_owned());
+        assert_eq!(Who::of_giver(&giver).shown(), "Grace Hopper ⬡ Codex");
     }
 
     fn agent_says(id: i64, seconds: i64) -> Comment {

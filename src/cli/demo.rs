@@ -240,10 +240,12 @@ impl Demo {
                             count: r.count,
                             mine: r.mine,
                             by: r
-                                .by
+                                .givers
                                 .iter()
-                                .map(|name| Giver {
-                                    name: Some(name.clone()),
+                                .map(|p| Giver {
+                                    name: Some(p.name.clone()),
+                                    agent: p.agent,
+                                    via: p.via.clone(),
                                     ..Giver::default()
                                 })
                                 .collect(),

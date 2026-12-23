@@ -234,6 +234,8 @@ pub struct ReactionView {
     pub count: u64,
     pub mine: bool,
     pub by: Vec<String>,
+    #[serde(default)]
+    pub givers: Vec<Person>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1528,15 +1530,23 @@ impl Core {
                 reactions: c
                     .reactions
                     .into_iter()
-                    .map(|r| ReactionView {
-                        emoji: r.emoji,
-                        count: r.count,
-                        mine: r.mine,
-                        by: r
-                            .by
-                            .into_iter()
-                            .filter_map(|g| g.name.filter(|n| !n.is_empty()).or(g.username))
-                            .collect(),
+                    .map(|r| {
+                        let givers: Vec<Person> =
+                            r.by.into_iter()
+                                .map(|g| {
+                                    folks
+                                        .person(g.username, g.name.unwrap_or_default(), g.agent)
+                                        .through(g.via.as_deref())
+                                })
+                                .filter(|p| !p.name.is_empty())
+                                .collect();
+                        ReactionView {
+                            emoji: r.emoji,
+                            count: r.count,
+                            mine: r.mine,
+                            by: givers.iter().map(|p| p.name.clone()).collect(),
+                            givers,
+                        }
                     })
                     .collect(),
                 attachments: c.attachments,

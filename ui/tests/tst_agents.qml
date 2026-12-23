@@ -27,6 +27,38 @@ Item {
             return out
         }
 
+        function test_who_reacted_names_each_giver_with_their_agents_mark() {
+            Nav.view = "board"
+            const app = createTemporaryObject(appComponent, top, { argv: ["--demo"], width: top.width, height: top.height })
+            verify(app)
+            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            Nav.open("BUG-12", "juniper")
+            tryVerify(() => Backend.thread.count > 3, 3000)
+            const tips = []
+            const find = item => {
+                for (const x of item.data || []) {
+                    if (x.objectName === "givers")
+                        tips.push(x)
+                    else if (x.children !== undefined)
+                        find(x)
+                }
+            }
+            tryVerify(() => { tips.length = 0; find(app); return tips.some(t => t.people.length === 2 && t.people[0].agent) }, 3000)
+            const tip = tips.find(t => t.people.length === 2 && t.people[0].agent)
+            compare(marks(tip.parent, []).length, 0, "the button keeps its emoji and count alone")
+            verify(!tip.visible)
+            tip.visible = true
+            tryVerify(() => tip.opened, 2000)
+            const drawn = marks(tip.contentItem, [])
+            compare(drawn.length, 1)
+            compare(drawn[0].said, "Codex for Tomas Reyes")
+            verify(findChild(drawn[0], "agent-shape"))
+            verify(tip.width > 150 && tip.width <= 360, "one line of two names: " + tip.width)
+            verify(tip.height < 45, "one line: " + tip.height)
+            tip.visible = false
+        }
+
         function test_every_label_names_its_agent_as_the_shared_cases_say() {
             const x = new XMLHttpRequest()
             x.open("GET", Qt.resolvedUrl("../../core/tests/fixtures/agents-cases.json"), false)

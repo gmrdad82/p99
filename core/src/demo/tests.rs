@@ -82,7 +82,14 @@ fn the_sample_holds_a_whole_board_for_every_screen() {
             .any(|c| c.assignee_avatar.as_ref().is_some_and(|p| p.is_file()))
     );
     let detail = demo.card(&card("juniper", "BUG-12")).unwrap();
-    assert!(detail.comments.iter().any(|c| !c.reactions.is_empty()));
+    let reactions: Vec<_> = detail.comments.iter().flat_map(|c| &c.reactions).collect();
+    assert!(reactions.iter().all(|r| r.givers.len() == r.by.len()));
+    assert!(
+        reactions
+            .iter()
+            .flat_map(|r| &r.givers)
+            .any(|g| g.agent && g.via.as_deref() == Some("codex"))
+    );
     assert!(detail.comments.iter().any(|c| c.body.contains("@tomas.r")));
     assert!(detail.comments.iter().any(|c| c.parent.is_some()));
     let image = detail

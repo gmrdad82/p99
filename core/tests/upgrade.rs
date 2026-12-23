@@ -171,6 +171,12 @@ fn a_card_its_thread_people_and_search_come_from_the_old_copy() {
     assert!(detail.comments[0].author.agent);
     assert_eq!(detail.comments[0].reactions[0].emoji, "👀");
     assert!(detail.comments[0].reactions[0].mine);
+    assert!(
+        !detail.comments[0].reactions[0]
+            .givers
+            .iter()
+            .any(|g| g.agent)
+    );
     assert_eq!(detail.events[0].said, "moved it to Planned");
     assert_eq!(detail.filed_by.as_ref().unwrap().name, "Ada Lovelace");
     let people = core.people("acme").unwrap();

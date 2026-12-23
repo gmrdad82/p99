@@ -603,13 +603,14 @@ QtObject {
                 fail("Invalid", "That comment is gone.")
             let r = m.reactions.find(x => x.emoji === a.emoji)
             if (!r && a.on) {
-                r = { emoji: a.emoji, count: 0, mine: false, by: [] }
+                r = { emoji: a.emoji, count: 0, mine: false, by: [], givers: [] }
                 m.reactions.push(r)
             }
             if (r && r.mine !== a.on) {
                 r.mine = a.on
                 r.count += a.on ? 1 : -1
                 r.by = a.on ? r.by.concat(["Mira Okafor"]) : r.by.filter(n => n !== "Mira Okafor")
+                r.givers = a.on ? r.givers.concat([personOf("mira", false)]) : r.givers.filter(g => g.name !== "Mira Okafor")
             }
             m.reactions = m.reactions.filter(x => x.count > 0)
             touched(c, "reacted")

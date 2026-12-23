@@ -16,7 +16,7 @@ Every banner has three parts, built once for every platform (`pushContent` in `w
 | mention in a new card | `Grace mentioned you in a new card: …` (the card's first lines) |
 | reply | `Ada replied to you: Agreed, I moved it to the darker ramp.` (the lines it quotes are left out) |
 | assigned | `Grace assigned it to you`; a new card for them: `Ada filed it for you: …` (the card's first lines) |
-| reaction | `Ada reacted 🎉 to your comment: Fixed in the build from this morning.` |
+| reaction | `Ada reacted 🎉 to your comment: Fixed in the build from this morning.`, or `Ada ⬡ Codex reacted 🎉 …` when an agent reacted for them |
 | comment | `Grace commented: Done for api and web; the mail relay is next.` |
 | lane change | `Ada moved it from In progress to Validating`; closing: `… to Done as fixed` |
 | mark | `Ada marked it ✓: Works on the tablet and both phones.` (the note), `✗: …`, `Ada cleared the mark` |

@@ -52,6 +52,7 @@ function answer(method, path, o = {}) {
       events: [{ kind: "comment", detail: {}, by: { name: GRACE.name, username: GRACE.username, agent: false, via: null }, at: AT }, { kind: asked ? "ask" : "handling", detail: {}, agent: true, via: "claude-code", by: { name: ADA.name, username: ADA.username, agent: true, via: "claude-code" }, at: asked ? "2026-12-01T10:00:00.000Z" : new Date(Date.now() - 60000).toISOString() }],
     };
   }
+  if (o.reactions && method === "GET" && route === "/issues/TSK-1") return { issue: { ...CARDS[0], markable: true, body: "" }, comments: [{ id: 1, parent_id: null, body: "Seen it too.", author: { name: GRACE.name, username: GRACE.username, agent: false, via: null }, internal: false, created_at: AT, mentions: [], reactions: o.reactions }], events: [] };
   if (route.startsWith("/issues/")) {
     const card = CARDS.find((c) => c.key === route.split("/")[2]) || CARDS[0];
     return {
@@ -825,6 +826,27 @@ test("two cards' shimmers are out of step, each with its own pace", async () => 
     assert.equal(got.length, 2);
     assert.notEqual(got[0].pace, got[1].pace, "each card has its own pace");
     assert.ok(Math.abs(got[0].at - got[1].at) > 0.05, `the bands are apart: ${got[0].at} and ${got[1].at}`);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("who reacted names each giver with their agent's own mark in the tip, and the button keeps its emoji and count", async () => {
+  const by = [{ name: ADA.name, username: ADA.username, agent: true, via: "codex" }, { name: GRACE.name, username: GRACE.username, agent: true, via: null }, { name: "Alan Turing", agent: false, via: null }];
+  const { ctx, page, errors } = await open(1440, 900, false, { reactions: [{ emoji: "👍", count: 3, mine: false, by }, { emoji: "🎉", count: 1, mine: false, by: by.slice(2) }] });
+  try {
+    await inBoard(page, (r) => r.querySelector('.p99-card[data-key="TSK-1"]').click());
+    const pill = page.locator(".p99-panel.is-open .p99-react").first();
+    await pill.waitFor();
+    assert.equal(await pill.getAttribute("aria-label"), "Ada Lovelace ⬡ Codex, Grace Hopper ✻, and Alan Turing reacted 👍");
+    assert.equal(await pill.textContent(), "👍3");
+    assert.equal(await pill.locator(".p99-ai").count(), 0);
+    await pill.hover();
+    const tip = page.locator("p99-tip .tip[data-on]");
+    await tip.waitFor();
+    assert.equal(await tip.textContent(), "Ada Lovelace, Grace Hopper, and Alan Turing reacted 👍");
+    assert.deepEqual(await tip.locator(".p99-ai").evaluateAll((all) => all.map((e) => [e.dataset.agent, e.getAttribute("aria-label"), Math.round(e.getBoundingClientRect().width), !!e.querySelector("svg")])), [["openai", "Codex for Ada Lovelace", 13, true], ["claude", "Claude for Grace Hopper", 13, true]]);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
