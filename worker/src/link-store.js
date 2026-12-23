@@ -1,3 +1,4 @@
+import { restoreHolds, restoreRecord } from "./backup.js";
 import { CAPS } from "./caps.js";
 import { same, sha256Hex } from "./bytes.js";
 import { tooMany } from "./door-id.js";
@@ -16,6 +17,7 @@ export const ALREADY_LINKED = "already_linked";
 
 export const MAX_SEATS_BYTES = 64 * 1024;
 export const SEATS_RULE = `a space sends at most ${CAPS.seats} e-mails`;
+export const RESTORING_RULE = "the shared sign-in is being restored from a backup; try again later";
 export const CALLS_RULE = "this space has called the shared sign-in too often today; it goes on tomorrow";
 
 const MAX_BODY_BYTES = 4096;
@@ -306,7 +308,7 @@ async function seats(request, env, now) {
   const list = JSON.stringify(emails);
   const live = "EXISTS (SELECT 1 FROM links WHERE handle = ?1 AND state = 'live' AND key_hash = ?2)";
   const done = await env.DB.batch([
-    env.DB.prepare(`DELETE FROM link_seats WHERE handle = ?1 AND ${live} AND email NOT IN (SELECT value FROM json_each(?3))`).bind(link.handle, link.key_hash, list),
+    env.DB.prepare(`DELETE FROM link_seats WHERE handle = ?1 AND state <> 'declined' AND ${live} AND email NOT IN (SELECT value FROM json_each(?3))`).bind(link.handle, link.key_hash, list),
     env.DB.prepare(`INSERT INTO link_seats (handle, email, state, at) SELECT ?1, value, 'pending', ?4 FROM json_each(?3) WHERE ${live} ON CONFLICT (handle, email) DO NOTHING`).bind(link.handle, link.key_hash, list, now),
     env.DB.prepare("UPDATE links SET name = ?3, version = ?4, seen_at = ?5 WHERE handle = ?1 AND state = 'live' AND key_hash = ?2").bind(link.handle, link.key_hash, name, version, now),
   ]);
@@ -326,6 +328,7 @@ export async function sweepLinks(env, now) {
 
 export function mendLinks(DB, now) {
   return [
+    DB.prepare("DELETE FROM links WHERE state = 'live' AND handle IN (SELECT handle FROM link_gone)"),
     DB.prepare("DELETE FROM link_seats WHERE handle NOT IN (SELECT handle FROM links)"),
     DB.prepare("UPDATE links SET seen_at = ?1 WHERE state = 'live' AND coalesce(seen_at, linked_at) < ?1").bind(new Date(Date.parse(now) - CAPS.lapseMs + DAY_MS).toISOString()),
   ];
@@ -343,6 +346,7 @@ export async function linkStore(request, env, now = new Date().toISOString(), ct
   try {
     const route = ROUTES[`${request.method} ${url.pathname.slice(LINK_PATH.length)}`];
     if (!route) fail(404, "no such route");
+    if (restoreHolds(await restoreRecord(env.DB), new Date(now))) fail(503, RESTORING_RULE);
     return await route(request, env, now, ctx);
   } catch (error) {
     if (error instanceof Failure || (error && Number.isInteger(error.status) && error.status < 500)) return json(error.status, error.code ? { error: error.message, code: error.code } : { error: error.message });

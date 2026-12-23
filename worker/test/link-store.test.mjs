@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { ROUTES, STORE_PATH, handle, scheduled } from "../src/profile-store.js";
-import { CALLS_RULE, LINK_PATH, PROOF_PATH, RESERVED_HANDLES, SEATS_RULE, fold, linkOf } from "../src/link-store.js";
+import { CALLS_RULE, RESTORING_RULE, LINK_PATH, PROOF_PATH, RESERVED_HANDLES, SEATS_RULE, fold, linkOf } from "../src/link-store.js";
 import { CAPS } from "../src/caps.js";
 import { doorModule } from "./web-text.mjs";
 import { d1, r2 } from "./backup-kit.mjs";
@@ -435,13 +435,29 @@ test("a space's member list lands as pending seats, and a later list drops who l
   const close = await w.sync(handle, ["ada@example.com"], { body: { name: "Acme Co" }, at: later(80) });
   assert.equal(close.status, 200);
   assert.deepEqual(await close.json(), { seats: 1, name: "Initech Boards", v: 1 }, "a name too close to an own space's is not taken, and the list still lands");
-  assert.deepEqual(w.seats(handle), [{ email: "ada@example.com", state: "accepted" }]);
+  assert.deepEqual(
+    w.seats(handle),
+    [
+      { email: "ada@example.com", state: "accepted" },
+      { email: "grace@example.com", state: "declined" },
+    ],
+    "a person who declined stays declined when the space takes them off its list",
+  );
   assert.deepEqual({ ...w.db.prepare("SELECT name, version FROM links WHERE handle = ?").get(handle) }, { name: "Initech Boards", version: "5.1.1" });
   const other = await w.link("x.example.net", "initrode");
   assert.equal((await w.sync(other, ["ada@example.com"])).status, 200);
   assert.deepEqual(w.seats(other), [{ email: "ada@example.com", state: "pending" }], "a seat in one space says nothing in another");
   assert.equal((await w.sync(handle, [], { at: later(90) })).status, 200);
-  assert.deepEqual(w.seats(handle), []);
+  assert.deepEqual(w.seats(handle), [{ email: "grace@example.com", state: "declined" }]);
+  assert.equal((await w.sync(handle, ["grace@example.com", "ada@example.com"], { at: later(95) })).status, 200);
+  assert.deepEqual(
+    w.seats(handle),
+    [
+      { email: "ada@example.com", state: "pending" },
+      { email: "grace@example.com", state: "declined" },
+    ],
+    "taking a person off the list and putting them back does not invite them again once they declined",
+  );
   assert.equal(w.seats(other).length, 1);
   assert.equal(w.calls.length, 2, "only the two confirms fetched anything");
 });
@@ -600,4 +616,32 @@ test("the store's cron removes a link silent for 31 days with its seats and reti
   await w.cron(days(32));
   assert.deepEqual(w.rows().map((r) => r.handle), ["initrode"], "a hold that ran out is not retired, only dropped");
   assert.equal(w.gone().length, 2);
+});
+
+test("no link route writes while the store is being restored from a backup", async () => {
+  const w = world();
+  const handle = await w.link("board.initech.com", "initech");
+  w.seat(handle, "ada@example.com");
+  assert.equal((await w.reserve("held.example.net", "heldspace")).status, 201);
+  const before = { rows: w.rows(), seats: w.seats(handle), gone: w.gone(), limits: w.db.prepare("SELECT count(*) AS n FROM door_limits").get().n, calls: w.calls.length };
+  w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('restore', ?, ?)").run(JSON.stringify({ date: "2026-12-20", at: later(1) }), later(1));
+  const tries = [
+    w.sync(handle, ["grace@example.com"], { at: later(2) }),
+    w.reserve("new.example.net", "newcomer", {}, { at: later(2) }),
+    w.post("/confirm", { host: "held.example.net", handle: "heldspace", v: 1 }, { at: later(2) }),
+    w.post("/unlink", { handle, v: 1 }, { at: later(2) }),
+  ];
+  for (const one of tries) {
+    const answer = await one;
+    assert.equal(answer.status, 503);
+    assert.deepEqual(await answer.json(), { error: RESTORING_RULE });
+  }
+  assert.deepEqual(w.rows(), before.rows);
+  assert.deepEqual(w.seats(handle), before.seats);
+  assert.deepEqual(w.gone(), before.gone);
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM door_limits").get().n, before.limits);
+  assert.equal(w.calls.length, before.calls, "no space is asked for its proof meanwhile");
+  w.db.prepare("DELETE FROM settings WHERE key = 'restore'").run();
+  assert.equal((await w.sync(handle, ["grace@example.com"], { at: later(3) })).status, 200);
+  assert.deepEqual(w.seats(handle), [{ email: "grace@example.com", state: "pending" }]);
 });

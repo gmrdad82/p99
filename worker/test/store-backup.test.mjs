@@ -200,7 +200,11 @@ test("a store restore brings the self-linked spaces back with their seats, drops
   linkRow(db, "initrode", "x.example.net", "2026-09-20T00:00:00.000Z");
   linkSeat(db, "initech", "ada@example.com", "accepted");
   linkSeat(db, "initech", "grace@example.com", "pending");
-  linkSeat(db, "initrode", "ada@example.com", "declined");
+  linkSeat(db, "initrode", "ada@example.com", "accepted");
+  linkRow(db, "sleeper", "sleeper.example.net", "2026-09-20T00:00:00.000Z");
+  linkSeat(db, "sleeper", "ada@example.com", "declined");
+  linkRow(db, "comeback", "back.example.net", "2026-11-04T00:00:00.000Z", "held");
+  retired(db, "comeback", "back.example.net");
   linkSeat(db, "ghost", "ada@example.com", "accepted");
   retired(db, "oldtimer", "old.example.net");
   await backupStep(env, day("2026-11-04"), STORE_BACKUP);
@@ -220,27 +224,28 @@ test("a store restore brings the self-linked spaces back with their seats, drops
   const done = await call(env, "POST", "/backups/restore", "acme", { date: "2026-11-04" });
   assert.equal(done.status, 200);
   const { restore } = await done.json();
-  assert.deepEqual(restore, { date: "2026-11-04", done: true, table: 7, tables: 7, rows: { profiles: 1, seats: 1, prefs: 1, set_up: 1, links: 2, link_seats: 4, link_gone: 1 } });
+  assert.deepEqual(restore, { date: "2026-11-04", done: true, table: 7, tables: 7, rows: { profiles: 1, seats: 1, prefs: 1, set_up: 1, links: 4, link_seats: 5, link_gone: 2 } });
   const grace = "2026-10-12T12:00:00.000Z";
   assert.deepEqual(
     plain(table(db, "links")),
-    before.links.map((r) => (r.handle === "initrode" ? { ...r, seen_at: grace } : r)),
-    "a link long silent in the backup gets a day before it lapses, so a space that lives says so first",
+    before.links.filter((r) => r.handle !== "initrode").map((r) => (r.handle === "sleeper" ? { ...r, seen_at: grace } : r)),
+    "a space unlinked since the backup stays unlinked, and one long silent in the backup gets a day before it lapses",
   );
-  assert.deepEqual(plain(table(db, "link_seats")), before.link_seats.filter((r) => r.handle !== "ghost"));
+  assert.deepEqual(plain(table(db, "link_seats")), before.link_seats.filter((r) => r.handle !== "ghost" && r.handle !== "initrode"));
   assert.deepEqual(
     db.prepare("SELECT handle, host FROM link_gone ORDER BY handle").all().map((r) => ({ ...r })),
     [
+      { handle: "comeback", host: "back.example.net" },
       { handle: "initrode", host: "x.example.net" },
       { handle: "oldtimer", host: "old.example.net" },
       { handle: "sincegone", host: "since.example.net" },
     ],
   );
   await cron(env, new Date("2026-11-10T12:15:00.000Z"));
-  assert.deepEqual(db.prepare("SELECT handle FROM links ORDER BY handle").all().map((r) => r.handle), ["initech", "initrode"]);
+  assert.deepEqual(db.prepare("SELECT handle FROM links ORDER BY handle").all().map((r) => r.handle), ["initech", "sleeper"]);
   await cron(env, new Date("2026-11-11T12:15:00.000Z"));
   assert.deepEqual(db.prepare("SELECT handle FROM links ORDER BY handle").all().map((r) => r.handle), ["initech"]);
-  assert.equal(db.prepare("SELECT count(*) AS n FROM link_seats WHERE handle = 'initrode'").get().n, 0);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM link_seats WHERE handle IN ('initrode', 'sleeper')").get().n, 0);
 });
 
 test("the cron sweeps no link while a store restore is under way", async () => {
