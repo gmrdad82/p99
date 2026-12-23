@@ -852,3 +852,22 @@ test("who reacted names each giver with their agent's own mark in the tip, and t
     await ctx.close();
   }
 });
+
+test("a lane whose cards all fit has no scroll bar, an empty lane has none, and no card covers the next, at every size", async () => {
+  const few = CARDS.filter((c) => ["new", "in-progress"].includes(c.status)).slice(0, 5).map((c) => ({ ...c, title: `${c.title}: the full specification and every sheet that goes with it` }));
+  const board = { board: { lanes: LANES }, cards: few, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
+  for (const [width, height, phone] of [[1428, 1257, false], [2560, 1440, false], [1032, 1376, true], [1376, 1032, true], [390, 844, true]]) {
+    const { ctx, page, errors } = await open(width, height, phone, { board });
+    try {
+      const got = await inBoard(page, (r) => [...r.querySelectorAll(".p99-col .cards")].map((list) => {
+        const tiles = [...list.querySelectorAll(".p99-card")].map((t) => t.getBoundingClientRect());
+        return { cards: tiles.length, over: list.scrollHeight - list.clientHeight, bar: list.offsetWidth - list.clientWidth, covers: tiles.filter((t, i) => i && t.top < tiles[i - 1].bottom).length };
+      }));
+      assert.ok(got.some((l) => l.cards > 1) && got.some((l) => l.cards === 0), `${width}: lanes with cards and without`);
+      for (const l of got) assert.ok(l.over <= 0 && l.bar === 0 && l.covers === 0, `${width}x${height}: ${JSON.stringify(got)}`);
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  }
+});

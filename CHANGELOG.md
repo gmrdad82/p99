@@ -2,6 +2,11 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.20
+
+- Cards that arrive while a lane opens never cover each other.
+- A scroll bar shows only where there is something to scroll.
+
 ## Linux 1.7.19
 
 - The mark filter is three marks in the bar, ✓, ✗ and the empty circle, in place of a drop-down: one press filters the board, a second press shows every card.
@@ -135,6 +140,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## macOS 1.7.20
+
+- Cards that arrive while a lane opens never cover each other.
+- A scroll bar shows only where there is something to scroll.
+
 ## macOS 1.7.19
 
 - The mark filter is three marks in the bar, ✓, ✗ and the empty circle, in place of a drop-down: one press filters the board, a second press shows every card.
@@ -266,6 +276,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## Web 1.8.15
+
+- The board is checked in a browser at five sizes for scroll bars and overlapping cards.
+
 ## Web 1.8.14
 
 - The mark filter is three marks in the bar, ✓, ✗ and the empty circle, in place of a drop-down: one press filters the board, a second press shows every card.
@@ -360,6 +374,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `?` opens Keyboard shortcuts in the desktop app's groups, listing every key the board handles, with ✓ and ✗ drawn as marks; `?` or Esc closes it.
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
+
+## Android 1.0.16
+
+- Cards that arrive while a lane opens never cover each other.
+- A scroll bar shows only where there is something to scroll.
 
 ## Android 1.0.15
 
@@ -463,6 +482,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
+
+## iOS 1.0.16
+
+- Cards that arrive while a lane opens never cover each other.
+- A scroll bar shows only where there is something to scroll.
 
 ## iOS 1.0.15
 

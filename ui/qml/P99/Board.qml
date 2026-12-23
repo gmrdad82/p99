@@ -401,6 +401,11 @@ Item {
                                         NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing }
                                         NumberAnimation { property: "enter"; to: 1; duration: Theme.normal; easing.type: Theme.easing }
                                     }
+                                    function relay() {
+                                        const was = spacing
+                                        spacing = was + 1
+                                        spacing = was
+                                    }
                                     ScrollBar.vertical: Bar {}
                                     property bool pulled: false
                                     onContentYChanged: if (dragging && contentY < -72) pulled = true

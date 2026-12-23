@@ -10,7 +10,7 @@ ScrollBar {
         radius: 3
         color: bar.pressed ? Theme.faint : Theme.lifted
         objectName: "thumb"
-        opacity: bar.active || bar.hovered ? 1 : 0
+        opacity: bar.size < 1 && (bar.active || bar.hovered) ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
     }
     background: Item {}

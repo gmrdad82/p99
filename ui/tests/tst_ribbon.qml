@@ -289,6 +289,83 @@ Item {
                 fuzzyCompare(lane(i).width, wide5, 0.01)
         }
 
+        function thumbs(item, out) {
+            if (item.objectName === "thumb")
+                out.push(item)
+            for (const c of item.children || [])
+                thumbs(c, out)
+            return out
+        }
+
+        function tiles(item, out) {
+            if (item.natural !== undefined && item.settled !== undefined && item.visible && item.key.length && !item.ghost)
+                out.push(item)
+            for (const c of item.children || [])
+                tiles(c, out)
+            return out
+        }
+
+        function covered(i) {
+            const l = tiles(lane(i), []).sort((a, b) => a.y - b.y)
+            const bad = []
+            for (let k = 0; k < l.length; ++k) {
+                if (Math.abs(l[k].height - l[k].natural) > 0.5)
+                    bad.push(l[k].key + " is " + l[k].height + " high and needs " + l[k].natural)
+                if (k && Math.abs(l[k].y - l[k - 1].y - l[k - 1].height - 8) > 0.5)
+                    bad.push(l[k].key + " starts at " + l[k].y + ", " + l[k - 1].key + " ends at " + (l[k - 1].y + l[k - 1].height))
+            }
+            return bad.join("\n")
+        }
+
+        function test_cards_that_arrive_while_a_lane_opens_never_cover_each_other_data() {
+            const out = []
+            for (const f of [{ name: "desktop", w: 1428, h: 1257, argv: [] }, { name: "tablet", w: 1032, h: 1376, argv: ["touch=1"] }, { name: "phone on its side", w: 852, h: 393, argv: ["touch=1"] }])
+                for (const gap of [0, 16, 60, 150])
+                    out.push({ tag: f.name + " " + gap, face: f, gap: gap })
+            return out
+        }
+
+        function test_cards_that_arrive_while_a_lane_opens_never_cover_each_other(d) {
+            make(["empty=planned"].concat(d.face.argv), d.face.w, d.face.h)
+            const long = "Bootstrapping the second take of the shop: the full specification and all of the sheets"
+            const take = Backend.lanes[3].count ? keys(3).concat(keys(2), keys(0)).slice(0, 4) : keys(0).slice(0, 4)
+            for (let i = 0; i < 6; ++i)
+                for (let k = 0; k < Backend.lanes[i].count; ++k)
+                    if (take.indexOf(Backend.lanes[i].get(k).key) >= 0)
+                        Backend.lanes[i].setProperty(k, "title", long)
+            const rows = []
+            for (let i = 0; i < 6; ++i)
+                for (let k = 0; k < Backend.lanes[i].count; ++k)
+                    if (take.indexOf(Backend.lanes[i].get(k).key) >= 0)
+                        rows.push(JSON.parse(JSON.stringify(Backend.lanes[i].get(k))))
+            Theme.still = false
+            for (const r of rows) {
+                r.key = "x" + r.key
+                Backend.lanes[1].insert(0, r)
+                if (d.gap)
+                    wait(d.gap)
+            }
+            tryVerify(() => lane(1).fold === 0, 2000)
+            wait(700)
+            verify(tiles(lane(1), []).length > 1)
+            compare(covered(1), "")
+        }
+
+        function test_a_scroll_bar_shows_only_where_there_is_something_to_scroll() {
+            const app = make(["empty=planned"], 2560, 1440)
+            for (const t of thumbs(app, [])) {
+                const bar = t.parent
+                bar.active = true
+                wait(0)
+                if (bar.size >= 1)
+                    tryCompare(t, "opacity", 0, 1000)
+                else
+                    tryCompare(t, "opacity", 1, 1000)
+            }
+            const list = Nav.pick("lanelist:wide:1")
+            verify(list.contentHeight < list.height)
+        }
+
         function test_a_card_dragged_over_a_ribbon_opens_it_and_drops_into_it() {
             make(["empty=releasing"], 2560, 1440)
             const thin = lane(4)
