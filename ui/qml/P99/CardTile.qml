@@ -244,7 +244,7 @@ Rectangle {
                 ToolTip.delay: 400
                 ToolTip.text: tile.lastName
             }
-            Spark { visible: tile.card !== null && tile.card.lastAgent; opacity: 1 - status.shown; size: Theme.small + 2; anchors.verticalCenter: parent.verticalCenter }
+            Spark { visible: tile.card !== null && tile.card.lastAgent; via: tile.card && tile.card.lastVia ? tile.card.lastVia : ""; person: tile.lastName; opacity: 1 - status.shown; size: Theme.small + 2; anchors.verticalCenter: parent.verticalCenter }
             Words {
                 objectName: "card-ago"
                 opacity: 1 - status.shown
@@ -278,6 +278,7 @@ Rectangle {
         readonly property color colour: work.mode === "waiting" ? Theme.warn : Theme.accent
         property string held: ""
         property string heldOn: ""
+        property string heldVia: ""
         property string heldKey: ""
         property real shown: 0
         x: tile.stripe
@@ -292,6 +293,7 @@ Rectangle {
             if (now.length) {
                 held = now
                 heldOn = tile.card.handlingOn || ""
+                heldVia = tile.card.lastAgent ? tile.card.lastVia || "" : ""
             }
             const to = now.length ? 1 : 0
             fade.stop()
@@ -329,6 +331,7 @@ Rectangle {
             mode: status.now.length ? status.now : status.held
             waitingOn: status.now.length ? (tile.card.handlingOn || "") : status.heldOn
             seed: tile.key
+            via: status.now.length ? (tile.card.lastAgent ? tile.card.lastVia || "" : "") : status.heldVia
             visible: status.visible
         }
     }

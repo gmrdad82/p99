@@ -99,6 +99,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("clock.js", ES),
     worker!("media.js", ES),
     worker!("look.js", ES),
+    worker!("agents.js", ES),
     worker!("web/look.json", TEXT),
     worker!("web/panel.js", TEXT),
     worker!("web/board.js", TEXT),
@@ -107,7 +108,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("web/html.js", TEXT),
     worker!("web/live.js", TEXT),
     worker!("web/tip.js", TEXT),
-    worker!("web/claude.js", TEXT),
+    worker!("web/agents.js", TEXT),
     worker!("web/p99.css", TEXT),
     worker!("web/app.js", TEXT),
     worker!("web/app.css", TEXT),
@@ -125,6 +126,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("web/art/p99-32.png", DATA),
     worker!("web/art/p99-64.png", DATA),
     worker!("web/art/claude-code-64.png", DATA),
+    worker!("web/art/openai-64.png", DATA),
     worker!("web/art/sans.woff2", DATA),
     worker!("web/art/sans-medium.woff2", DATA),
     worker!("web/art/sans-semi.woff2", DATA),
@@ -228,7 +230,7 @@ const STORE: &[&str] = &[
     "web/html.js",
     "web/live.js",
     "web/tip.js",
-    "web/claude.js",
+    "web/agents.js",
     "web/p99.css",
 ];
 
@@ -356,7 +358,7 @@ mod tests {
 
     #[test]
     fn the_web_serves_the_vendored_marks_as_they_are() {
-        let pairs: [(&str, &[u8]); 5] = [
+        let pairs: [(&str, &[u8]); 6] = [
             ("web/art/p99.svg", include_bytes!("../assets/marks/p99.svg")),
             (
                 "web/art/p99-dark.svg",
@@ -373,6 +375,10 @@ mod tests {
             (
                 "web/art/claude-code-64.png",
                 include_bytes!("../assets/marks/icons/claude-code-64.png"),
+            ),
+            (
+                "web/art/openai-64.png",
+                include_bytes!("../assets/marks/icons/openai-64.png"),
             ),
         ];
         for (name, master) in pairs {

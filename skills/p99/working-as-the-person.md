@@ -1,11 +1,14 @@
 # Working as the person
 
-An agent uses the same commands the person does and signs with the same space key. Mark every write so it shows as the person's name marked as Claude's work: the Claude Code logo in the app, the web board and HTML mail, the spark ✻ (`Ada Lovelace ✻`) in the CLI, plain-text mail, Slack and Discord.
+An agent uses the same commands the person does and signs with the same space key. Mark every write so it shows as the person's name with your own mark. Claude's is the Claude Code logo in the app, the web board and HTML mail, the spark ✻ (`Ada Lovelace ✻`) in the CLI, plain-text mail, Slack and Discord. Astra's is the OpenAI mark, and `Ada Lovelace ⬡ Astra` in text.
 
 ```bash
 p99 card comment BUG-12 "Found it: the cart reads the total once." --agent
 p99 card comment BUG-12 "Reproduced on the second item." --agent=reviewer
 ```
+
+- **Claude** uses `--agent`, as every example here does.
+- **Astra** uses `--agent=astra` on every write, or `export P99_AGENT=astra` once; with a task, `--agent=astra·import`. Codex running a command marked with a bare `--agent` is found by itself and shows as `⬡ Codex`, so Astra gives its name.
 
 `--agent=<label>` (the `=` is needed) adds a label that `p99 show` displays, `Ada Lovelace ✻ (reviewer)`. `P99_AGENT=1` marks every command of a shell, `P99_AGENT=<label>` marks with a label, `P99_AGENT=0` turns a configured mark off, and `--agent=<label>` beats `P99_AGENT`. Never turn the mark off to look like the person.
 

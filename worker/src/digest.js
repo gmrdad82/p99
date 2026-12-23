@@ -1,5 +1,5 @@
 import { grantOf, reachOf, reachesItem } from "./grants.js";
-import { SPARK } from "./cards.js";
+import { agentSaid, agentSigns } from "./agents.js";
 import { escapeHtml, palette } from "./mail.js";
 import { mailer, mailSettings } from "./mailer.js";
 import { profileNames } from "./people.js";
@@ -159,17 +159,21 @@ export async function queueDigest(env, dir, outbox, actorEmail, now, managers = 
 function who(actor) {
   if (!actor || !actor.name) return "P99";
   const first = String(actor.name).trim().split(/\s+/)[0] || "P99";
-  return actor.agent ? `${first} ${SPARK}` : first;
+  return agentSaid(first, actor);
 }
 
-function sparkHtml(base) {
+const SIGNS = agentSigns();
+const SIGNED = new RegExp(`(\\S+) (${SIGNS.map((s) => s.said).join("|")})`, "g");
+
+function sparkHtml(base, sign, person) {
+  const label = `title="${sign.name} for ${person}" aria-label="${sign.name} for ${person}"`;
   return base
-    ? `<img src="${escapeHtml(base)}/_p99/art/claude-code-64.png" width="14" height="14" alt="${SPARK}" title="via Claude Code" aria-label="via Claude Code" style="display:inline-block;width:0.9em;height:0.9em;margin:0 0.3em 0 0.05em;border:0;vertical-align:-0.1em">`
-    : `<span style="color:#d97757" title="via Claude Code" aria-label="via Claude Code">${SPARK}</span>`;
+    ? `<img src="${escapeHtml(base)}/_p99/art/${sign.agent.picture}" width="14" height="14" alt="${sign.said}" ${label} style="display:inline-block;width:0.9em;height:0.9em;margin:0 0.3em 0 0.05em;border:0;vertical-align:-0.1em">`
+    : `<span${sign.agent.colour ? ` style="color:${sign.agent.colour.toLowerCase()}"` : ""} ${label}>${sign.said}</span>`;
 }
 
 function sparked(c, text) {
-  return escapeHtml(text).replaceAll(SPARK, c.spark);
+  return escapeHtml(text).replace(SIGNED, (_, person, said) => `${person} ${sparkHtml(c.base, SIGNS.find((s) => s.said === said), person)}`);
 }
 
 function firstLine(text) {
@@ -411,7 +415,7 @@ function manyCards(c, entries, me) {
 }
 
 export function composeDigest({ to, entries, space, offLink, theme, base = null }) {
-  const c = { ...palette(theme), spark: sparkHtml(base) };
+  const c = { ...palette(theme), base };
   const me = String(to).toLowerCase();
   const subject = digestSubject(entries, me);
   const body = entries.length === 1 ? oneCard(c, entries[0], me) : entries.length <= DIGEST.fewUpTo ? fewCards(c, entries, me) : manyCards(c, entries, me);

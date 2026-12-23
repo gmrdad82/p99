@@ -1,11 +1,11 @@
 ---
 title: Let agents work your cards
-description: Let a coding agent read and answer cards as you, marked with the Claude spark ✻ everywhere it acts, using --agent or P99_AGENT and the JSON output.
+description: Let a coding agent read and answer cards as you, marked with the agent's own sign everywhere it acts, the Claude spark ✻ or the OpenAI mark, using --agent or P99_AGENT and the JSON output.
 sidebar:
   order: 5
 ---
 
-An agent, such as a coding assistant working in your repository, uses the same `p99` commands you do and signs with the same space key. What it writes is marked: its cards, comments and changes read as your name marked as Claude's work: the Claude Code logo beside your name in the app, on the web board, in the panel on the site and in HTML mail, and the spark ✻, `Ada Lovelace ✻`, in the CLI, Slack, Discord and plain-text mail. When the agent gives a label (`--agent=<label>` or `P99_AGENT=<label>`), the thread's details show it too: `Ada Lovelace ✻ (ci)` in `p99 show`, `via ci` in the app's thread and beside the logo in the panel. So everyone can tell what you wrote from what an agent wrote for you.
+An agent, such as a coding assistant working in your repository, uses the same `p99` commands you do and signs with the same space key. What it writes is marked: its cards, comments and changes read as your name with that agent's mark beside it. Claude's is the Claude Code logo in the app, on the web board and in HTML mail, and the spark ✻, `Ada Lovelace ✻`, in the CLI, Slack, Discord, phone notices and plain-text mail. An OpenAI agent's is the OpenAI mark, and in text ⬡ with its name, `Ada Lovelace ⬡ Astra`. When the agent gives a label (`--agent=<label>` or `P99_AGENT=<label>`), the thread's details show it too: `Ada Lovelace ✻ (ci)` in `p99 show`, `via ci` in the app's thread and beside the logo in the panel. So everyone can tell what you wrote from what an agent wrote for you.
 
 ## Mark an agent's commands
 
@@ -32,6 +32,24 @@ Found it: the search field remounts on each keystroke.
 ```
 
 Only the CLI's signed requests carry the mark; the browser never does. The mark and its label are kept on every card, comment and event, and in an import. Agents can also file cards and keep a plan of work with them: see [the cards guide](cards.md). A card an agent files with `p99 card new` and no `--page` is on no page.
+
+## Which agent it was
+
+The label says which agent acted. P99 reads its parts, joined with `·`, as whole words in any case:
+
+| A part of the label | Shown as |
+| --- | --- |
+| none, or none that P99 knows | Claude, `Ada Lovelace ✻` |
+| `claude`, `claude-code`, `claude_code` | Claude, `Ada Lovelace ✻` |
+| `astra` | Astra, `Ada Lovelace ⬡ Astra` |
+| `codex` | Codex, `Ada Lovelace ⬡ Codex` |
+| `gpt`, `chatgpt`, `openai` | GPT, `Ada Lovelace ⬡ GPT` |
+
+So Claude uses `--agent` as it is, and Astra uses `--agent=astra`, or `P99_AGENT=astra` in its environment. A task goes after the name: `--agent=astra·import` shows `Ada Lovelace ⬡ Astra (import)`.
+
+A marked command with no label finds Codex by itself, from the `CODEX_THREAD_ID` or `CODEX_SESSION_ID` Codex gives every command it runs, and is labelled `codex`. A label you give always wins, and a command nobody marked stays unmarked.
+
+The agents are one table, `core/agents.json`; after a change to it `bin/agents` writes it into the app and the web board.
 
 ## Read and answer as JSON
 

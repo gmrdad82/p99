@@ -82,6 +82,7 @@ Rectangle {
                     person: line.card ? (line.reason.length && line.card.lastWho.length ? line.card.lastWho : line.card.assignee) : ""
                     space: line.card ? line.card.space : ""
                     agent: line.card !== null && line.reason.length > 0 && line.card.lastAgent
+                    via: line.card && line.card.lastVia ? line.card.lastVia : ""
                     size: line.narrow ? 30 : 28
                     textSize: Theme.body
                     maxWidth: parent.width * 0.5
@@ -95,7 +96,7 @@ Rectangle {
                     width: Math.min(implicitWidth, parent.width * 0.45)
                     anchors.verticalCenter: parent.verticalCenter
                 }
-                Handling { mode: line.card && line.card.handling ? line.card.handling : ""; waitingOn: line.card && line.card.handlingOn ? line.card.handlingOn : ""; seed: line.card ? line.card.cardKey : ""; anchors.verticalCenter: parent.verticalCenter }
+                Handling { via: line.card && line.card.lastAgent ? line.card.lastVia || "" : ""; mode: line.card && line.card.handling ? line.card.handling : ""; waitingOn: line.card && line.card.handlingOn ? line.card.handlingOn : ""; seed: line.card ? line.card.cardKey : ""; anchors.verticalCenter: parent.verticalCenter }
                 Pill { visible: line.card !== null && line.card.due.length > 0; text: line.card ? Backend.dueLabel(line.card.due, line.card.lane) : ""; tone: line.card ? Backend.dueTone(line.card.due, line.card.lane) : "soft"; anchors.verticalCenter: parent.verticalCenter }
             }
             Words {

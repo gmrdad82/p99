@@ -1253,7 +1253,7 @@ QtObject {
         const seenKey = (c.space || space) + "/" + c.key
         const had = handlingSeen[seenKey]
         if (c.handling)
-            handlingSeen[seenKey] = { mode: c.handling.state || "", on: c.handling.on || "" }
+            handlingSeen[seenKey] = { mode: c.handling.state || "", on: c.handling.on || "", via: last && last.agent ? last.via || "" : "" }
         else
             delete handlingSeen[seenKey]
         if (JSON.stringify(had || null) !== JSON.stringify(handlingSeen[seenKey] || null))
@@ -1275,6 +1275,7 @@ QtObject {
             lastWho: last ? (last.username || "") : "",
             lastName: last ? (last.name || "") : "",
             lastAgent: last ? !!last.agent : false,
+            lastVia: last ? (last.via || "") : "",
             lastAt: last ? (last.at || "") : "",
             lastWhat: last ? (last.what || "") : "",
             queued: !!c.queued,
@@ -1437,7 +1438,7 @@ QtObject {
             due: sum.due || "", overdue: !!sum.overdue, mark: sum.mark || "", markNote: d.mark_note || (same && same.mark === (sum.mark || "") ? same.markNote : ""),
             page: d.page || "",
             reporter: filer ? (filer.username || "") : "", reporterName: filer ? filer.name : "",
-            reporterAgent: filer ? !!filer.agent : false,
+            reporterAgent: filer ? !!filer.agent : false, reporterVia: filer ? filer.via || "" : "",
             body: d.body || "", blocks: Md.blocks(d.body || ""),
             created: d.created_at || "", updated: d.updated_at || "", fresh: d.fresh !== false,
             comments: (d.comments || []).length, queued: !!sum.queued,
@@ -1477,7 +1478,7 @@ QtObject {
         const a = c.author || {}
         return {
             key: "c" + c.id, type: "comment", id: c.id, parent: c.parent === null || c.parent === undefined ? 0 : c.parent, depth: depth,
-            who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent,
+            who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "",
             at: c.created_at || "", body: c.body || "", blocks: JSON.stringify(Md.blocks(c.body || "")), internal: !!c.internal,
             reactions: JSON.stringify(c.reactions || []), said: ""
         }
@@ -1487,7 +1488,7 @@ QtObject {
         const a = e.actor || {}
         return {
             key: "e" + i + "-" + e.at, type: "event", id: 0, parent: 0, depth: 0,
-            who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent,
+            who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "",
             at: e.at || "", body: "", blocks: "[]", internal: false, reactions: "[]", said: e.said || ""
         }
     }
@@ -1511,7 +1512,7 @@ QtObject {
         if (at && to >= 0) {
             const item = lanes[at.lane].get(at.index)
             const copy = {}
-            for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastAt", "lastWhat", "queued", "reason"])
+            for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastVia", "lastAt", "lastWhat", "queued", "reason"])
                 copy[k] = item[k]
             copy.lane = laneId
             if (extra && extra.mark)

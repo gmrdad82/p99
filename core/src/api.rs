@@ -186,6 +186,8 @@ pub struct Activity {
     pub username: Option<String>,
     pub name: String,
     pub agent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -215,6 +217,15 @@ pub struct Person {
     pub name: String,
     pub avatar: Option<PathBuf>,
     pub agent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
+}
+
+impl Person {
+    pub(crate) fn through(mut self, via: Option<&str>) -> Person {
+        self.via = via.filter(|_| self.agent).map(str::to_owned);
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -803,6 +814,7 @@ impl Folks {
             username,
             name,
             agent,
+            via: None,
         }
     }
 }
@@ -1155,12 +1167,14 @@ impl Core {
                     username: by.username.clone(),
                     name: by.name.clone().or(by.username.clone()).unwrap_or_default(),
                     agent: by.agent,
+                    via: by.via.clone().filter(|_| by.agent),
                 },
                 None => Activity {
                     at: card.changed_at.clone(),
                     username: None,
                     name: String::new(),
                     agent: false,
+                    via: None,
                 },
             }),
             queued: queued.iter().any(|key| same_card(key, &card.key)),
@@ -1476,18 +1490,20 @@ impl Core {
         let reporter = reporter.filter(|r| !r.is_empty());
         let filed_by = match &issue.reporter {
             Value::Object(map) => Some(
-                folks.person(
-                    map.get("username")
-                        .and_then(Value::as_str)
-                        .filter(|u| !u.is_empty())
-                        .map(str::to_owned)
-                        .or(reporter),
-                    map.get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned(),
-                    map.get("agent").and_then(Value::as_bool).unwrap_or(false),
-                ),
+                folks
+                    .person(
+                        map.get("username")
+                            .and_then(Value::as_str)
+                            .filter(|u| !u.is_empty())
+                            .map(str::to_owned)
+                            .or(reporter),
+                        map.get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_owned(),
+                        map.get("agent").and_then(Value::as_bool).unwrap_or(false),
+                    )
+                    .through(map.get("via").and_then(Value::as_str)),
             ),
             Value::String(name) => Some(folks.person(reporter, name.clone(), false)),
             _ => None,
@@ -1498,11 +1514,13 @@ impl Core {
             .map(|c| CommentView {
                 id: c.id,
                 parent: c.parent_id,
-                author: folks.person(
-                    c.author.username.clone(),
-                    c.author.name.clone(),
-                    c.author.agent,
-                ),
+                author: folks
+                    .person(
+                        c.author.username.clone(),
+                        c.author.name.clone(),
+                        c.author.agent,
+                    )
+                    .through(c.author.via.as_deref()),
                 body_html: html(&c.body),
                 body: c.body,
                 internal: c.internal,
@@ -1550,14 +1568,16 @@ impl Core {
                 said: said_of(&e.kind, &e.detail),
                 actor: (e.by.is_some() || e.actor_name.is_some()).then(|| {
                     let by = e.by.as_ref();
-                    folks.person(
-                        by.and_then(|p| p.username.clone()),
-                        e.actor_name
-                            .clone()
-                            .or_else(|| by.and_then(|p| p.name.clone()))
-                            .unwrap_or_default(),
-                        e.agent,
-                    )
+                    folks
+                        .person(
+                            by.and_then(|p| p.username.clone()),
+                            e.actor_name
+                                .clone()
+                                .or_else(|| by.and_then(|p| p.name.clone()))
+                                .unwrap_or_default(),
+                            e.agent,
+                        )
+                        .through(e.via.as_deref())
                 }),
                 kind: e.kind,
                 at: e.at,

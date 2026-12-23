@@ -863,14 +863,16 @@ impl Core {
         let actor = |e: &crate::wire::Event| {
             let by = e.by.as_ref();
             (by.is_some() || e.actor_name.is_some()).then(|| {
-                folks.person(
-                    by.and_then(|p| p.username.clone()),
-                    e.actor_name
-                        .clone()
-                        .or_else(|| by.and_then(|p| p.name.clone()))
-                        .unwrap_or_default(),
-                    e.agent,
-                )
+                folks
+                    .person(
+                        by.and_then(|p| p.username.clone()),
+                        e.actor_name
+                            .clone()
+                            .or_else(|| by.and_then(|p| p.name.clone()))
+                            .unwrap_or_default(),
+                        e.agent,
+                    )
+                    .through(e.via.as_deref())
             })
         };
         let mark = thread
