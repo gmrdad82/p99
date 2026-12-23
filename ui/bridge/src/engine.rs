@@ -379,7 +379,9 @@ impl CoreEngine {
                 core.sync_now();
                 Ok(Value::Null)
             }
-            "askCode" => done(core.ask_code(&text(&args, "email"))),
+            "askCode" => out(
+                serde_json::json!({ "capped": core.ask_code(&text(&args, "email")).map_err(failure)? }),
+            ),
             "doorSpaces" => out(core.door_list().map_err(failure)?),
             "acceptInvite" => out(core
                 .accept_invite(&text(&args, "handle"))

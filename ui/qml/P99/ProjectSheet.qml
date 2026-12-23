@@ -97,6 +97,7 @@ Item {
                 TapHandler { onTapped: { Nav.projectSheet = false; Nav.spaceSheet = true } }
                 Tag { name: "psheet:spaces" }
             }
+            InviteCount { where: "psheet"; anchors.verticalCenter: parent.verticalCenter }
         }
 
         Row99 { id: allRow; y: 60; name: ""; count: (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open" }

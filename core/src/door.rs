@@ -13,6 +13,7 @@ pub const NO_DOOR: &str = "this machine has no shared sign-in address ([door] ad
 pub const NEEDS_TOTP: &str = "this code also needs the 6-digit code from your authenticator";
 pub const SIGNED_OUT: &str = "sign in again";
 pub const DESKTOP_FIRST: &str = "Set up P99 on your computer first, then sign in here.";
+pub const MAILS_CAPPED: &str = "Too many sign-in mails went out today. Try again tomorrow.";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Space {
@@ -125,6 +126,22 @@ fn call(
     body: Option<Value>,
     bearer: Option<&str>,
 ) -> Result<Value, String> {
+    tagged(method, url, body, bearer, None).map(|said| said.value)
+}
+
+struct Said {
+    status: u16,
+    tag: Option<String>,
+    value: Value,
+}
+
+fn tagged(
+    method: &str,
+    url: &str,
+    body: Option<Value>,
+    bearer: Option<&str>,
+    known: Option<&str>,
+) -> Result<Said, String> {
     static AGENT: std::sync::LazyLock<ureq::Agent> =
         std::sync::LazyLock::new(|| crate::client::http(Duration::from_secs(15)));
     let agent = &*AGENT;
@@ -137,6 +154,9 @@ fn call(
     if let Some(token) = bearer {
         request = request.header("Authorization", format!("Bearer {token}"));
     }
+    if let Some(tag) = known {
+        request = request.header("If-None-Match", tag);
+    }
     let sent = match body {
         Some(body) => agent.run(
             request
@@ -148,6 +168,11 @@ fn call(
     };
     let mut response = sent.map_err(|e| format!("cannot reach {url}: {e}"))?;
     let status = response.status().as_u16();
+    let tag = response
+        .headers()
+        .get("etag")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
     let bytes = response
         .body_mut()
         .with_config()
@@ -162,7 +187,7 @@ fn call(
             .map_or_else(|| format!("{url} answered {status}"), str::to_owned);
         return Err(said);
     }
-    Ok(value)
+    Ok(Said { status, tag, value })
 }
 
 pub struct Answer {
@@ -228,7 +253,7 @@ fn parsed<T: for<'de> Deserialize<'de>>(value: Value, url: &str) -> Result<T, St
         .map_err(|e| format!("{url} answered in a shape p99 doesn't know: {e}"))
 }
 
-pub fn ask_code(email: &str) -> Result<(), String> {
+pub fn ask_code(email: &str) -> Result<bool, String> {
     ask_code_at(&id()?, email)
 }
 
@@ -240,14 +265,14 @@ pub fn spaces(token: &str) -> Result<Vec<Space>, String> {
     spaces_at(&id()?, token)
 }
 
-pub fn ask_code_at(base: &str, email: &str) -> Result<(), String> {
+pub fn ask_code_at(base: &str, email: &str) -> Result<bool, String> {
     call(
         "POST",
         &format!("{base}/id/api/code"),
         Some(json!({ "email": email })),
         None,
     )
-    .map(drop)
+    .map(|said| said["capped"] == true)
 }
 
 pub fn check_at(base: &str, email: &str, code: &str) -> Result<Signed, String> {
@@ -270,6 +295,20 @@ pub fn spaces_at(base: &str, token: &str) -> Result<Vec<Space>, String> {
 pub fn listed_at(base: &str, token: &str) -> Result<Listed, String> {
     let url = format!("{base}/id/api/spaces");
     parsed(call("GET", &url, None, Some(token))?, &url)
+}
+
+pub enum Fresh {
+    Same,
+    Changed(Listed, Option<String>),
+}
+
+pub fn listed_since_at(base: &str, token: &str, tag: Option<&str>) -> Result<Fresh, String> {
+    let url = format!("{base}/id/api/spaces");
+    let said = tagged("GET", &url, None, Some(token), tag)?;
+    if said.status == 304 && tag.is_some() {
+        return Ok(Fresh::Same);
+    }
+    Ok(Fresh::Changed(parsed(said.value, &url)?, said.tag))
 }
 
 pub fn accept_at(base: &str, token: &str, handle: &str) -> Result<Space, String> {
@@ -734,6 +773,52 @@ mod tests {
                 handle: handle.to_owned(),
             },
         }
+    }
+
+    #[test]
+    fn a_code_request_says_when_the_days_mail_limit_was_reached_and_an_older_door_says_nothing() {
+        let door = Stub::new(|req| {
+            if req.json()["email"] == "late@example.net" {
+                Reply::json(202, serde_json::json!({"sent": true, "capped": true}))
+            } else {
+                Reply::json(202, serde_json::json!({"sent": true}))
+            }
+        });
+        assert_eq!(super::ask_code_at(&door.base, "late@example.net"), Ok(true));
+        assert_eq!(super::ask_code_at(&door.base, "ada@example.com"), Ok(false));
+        assert_eq!(
+            super::MAILS_CAPPED,
+            "Too many sign-in mails went out today. Try again tomorrow."
+        );
+    }
+
+    #[test]
+    fn a_list_asked_with_its_tag_is_the_same_on_304_and_new_with_the_new_tag_otherwise() {
+        use super::Fresh;
+        let door = Stub::new(|req| {
+            if req.header("if-none-match") == Some("\"tag-one\"") {
+                return Reply::raw(304, "application/json", b"").with("etag", "\"tag-one\"");
+            }
+            Reply::ok(serde_json::json!({"email": "ada@example.com", "spaces": [], "invites": [
+                {"handle": "harbor", "name": "Harbor", "url": "https://p99.harbor.example.net/_p99/"},
+            ]}))
+            .with("etag", "\"tag-one\"")
+        });
+        let Fresh::Changed(listed, tag) = super::listed_since_at(&door.base, "t", None).unwrap()
+        else {
+            panic!("a first read is a list");
+        };
+        assert_eq!(listed.invites.len(), 1);
+        assert_eq!(tag.as_deref(), Some("\"tag-one\""));
+        assert!(matches!(
+            super::listed_since_at(&door.base, "t", tag.as_deref()).unwrap(),
+            Fresh::Same
+        ));
+        assert!(matches!(
+            super::listed_since_at(&door.base, "t", Some("\"older\"")).unwrap(),
+            Fresh::Changed(_, _)
+        ));
+        assert_eq!(door.seen()[0].header("if-none-match"), None);
     }
 
     const OWN_MAIN: &str = "[spaces.main]\nname = \"Mine\"\nurl = \"https://p99.example.com/_p99\"\nboard = \"https://p99.example.com/_p99\"\nkey = \"made-up-key\"\n";

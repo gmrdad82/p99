@@ -82,7 +82,7 @@ impl Core {
     pub(super) fn door_list_at(&self, door: &str) -> Result<DoorList, CoreError> {
         let token = self.door_token()?;
         let config = self.config();
-        let listed = self.door_said(crate::door::listed_at(door, &token))?;
+        let listed = self.door_listed(door, &token)?;
         let mut adopted = config.clone();
         let config = if crate::door::adopt(&mut adopted, &listed.spaces) {
             self.keep_config(|config| {
@@ -95,6 +95,44 @@ impl Core {
             spaces: door_spaces_listed(&config, &listed.spaces),
             invites: door_invites_listed(&listed.invites),
         })
+    }
+
+    fn door_listed(&self, door: &str, token: &str) -> Result<crate::door::Listed, CoreError> {
+        let known = self
+            .door_kept
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+            .filter(|kept| kept.door == door && kept.token == token)
+            .map(|kept| (kept.tag.clone(), kept.listed.clone()));
+        let tag = known.as_ref().map(|(tag, _)| tag.as_str());
+        let fresh = self.door_said(crate::door::listed_since_at(door, token, tag));
+        let mut kept = self
+            .door_kept
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match fresh {
+            Ok(crate::door::Fresh::Same) => match known {
+                Some((_, listed)) => Ok(listed),
+                None => Err(CoreError::new(
+                    ErrorKind::Offline,
+                    "the shared sign-in sent no list",
+                )),
+            },
+            Ok(crate::door::Fresh::Changed(listed, tag)) => {
+                *kept = tag.map(|tag| super::DoorKept {
+                    door: door.to_owned(),
+                    token: token.to_owned(),
+                    tag,
+                    listed: listed.clone(),
+                });
+                Ok(listed)
+            }
+            Err(why) => {
+                *kept = None;
+                Err(why)
+            }
+        }
     }
 
     pub(super) fn accept_invite_at(
@@ -266,6 +304,90 @@ mod tests {
         assert_eq!(listed.len(), 1);
         assert_eq!((listed[0].slug.as_str(), listed[0].joined), ("news", false));
         assert!(core.door_list_at(&listing.base).unwrap().invites.is_empty());
+    }
+
+    #[test]
+    fn the_door_list_is_asked_again_with_its_tag_and_an_unchanged_one_keeps_the_last_list() {
+        use super::stub::{Reply, Stub};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{Arc, Mutex};
+        let invited: Arc<Mutex<Vec<&'static str>>> = Arc::new(Mutex::new(Vec::new()));
+        let full = Arc::new(AtomicUsize::new(0));
+        let (held, counted) = (Arc::clone(&invited), Arc::clone(&full));
+        let door = Stub::new(move |req| {
+            let token = req.header("authorization").unwrap_or_default().to_owned();
+            if !token.starts_with("Bearer made-up-door-token") {
+                return Reply::problem(401, "sign in again");
+            }
+            let handles = held.lock().unwrap().clone();
+            let tag = format!("\"{}-{}\"", handles.len(), token.len());
+            if req.header("if-none-match") == Some(tag.as_str()) {
+                return Reply::raw(304, "application/json", b"").with("etag", &tag);
+            }
+            counted.fetch_add(1, Ordering::SeqCst);
+            let invites: Vec<serde_json::Value> = handles
+                .iter()
+                .map(|h| serde_json::json!({"handle": h, "name": h, "url": format!("https://p99.{h}.example.net/_p99/")}))
+                .collect();
+            Reply::ok(
+                serde_json::json!({"email": "ada@example.com", "spaces": [], "invites": invites}),
+            )
+            .with("etag", &tag)
+        });
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let dir = manifest
+            .join("tmp")
+            .join("api-spaces")
+            .join(format!("{}-tagged", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("data")).unwrap();
+        let config = dir.join("config.toml");
+        let write = |token: &str| {
+            fs::write(
+                &config,
+                format!("[door]\nemail = \"ada@example.com\"\ntoken = \"{token}\"\n"),
+            )
+            .unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&config, fs::Permissions::from_mode(0o600)).unwrap();
+            }
+        };
+        write("made-up-door-token");
+        let core = Core::open(
+            OpenOptions {
+                config: Some(config.clone()),
+                data: Some(dir.join("data")),
+                offline: true,
+            },
+            |_| {},
+        )
+        .unwrap();
+        assert!(core.door_list_at(&door.base).unwrap().invites.is_empty());
+        assert!(core.door_list_at(&door.base).unwrap().invites.is_empty());
+        assert_eq!(full.load(Ordering::SeqCst), 1, "the second read was a 304");
+        let asked = door.seen();
+        assert_eq!(asked[0].header("if-none-match"), None);
+        assert_eq!(asked[1].header("if-none-match"), Some("\"0-25\""));
+        invited.lock().unwrap().push("harbor");
+        let listed = core.door_list_at(&door.base).unwrap();
+        assert_eq!(
+            listed.invites.len(),
+            1,
+            "an invitation that arrived is read"
+        );
+        assert_eq!(full.load(Ordering::SeqCst), 2);
+        assert_eq!(core.door_list_at(&door.base).unwrap().invites.len(), 1);
+        assert_eq!(full.load(Ordering::SeqCst), 2, "and kept over a 304");
+        write("made-up-door-token-2");
+        core.reread_config().unwrap();
+        assert_eq!(core.door_list_at(&door.base).unwrap().invites.len(), 1);
+        assert_eq!(
+            door.seen().last().unwrap().header("if-none-match"),
+            None,
+            "another sign-in sends no tag of the last one"
+        );
     }
 
     #[test]

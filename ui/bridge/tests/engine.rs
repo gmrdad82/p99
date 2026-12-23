@@ -592,7 +592,7 @@ fn inviting_door() -> (String, Asked) {
             let handle = given["handle"].as_str().unwrap_or_default().to_owned();
             keep.lock()
                 .unwrap()
-                .push((method.clone(), path.clone(), given));
+                .push((method.clone(), path.clone(), given.clone()));
             let of = |seats: &[(&str, &str)], state: &str| -> Vec<Value> {
                 seats
                     .iter()
@@ -601,6 +601,14 @@ fn inviting_door() -> (String, Asked) {
                     .collect()
             };
             let (status, answer) = match (signed, method.as_str(), path.as_str()) {
+                (false, "POST", "/id/api/code") => (
+                    202,
+                    if given["email"] == "late@example.net" {
+                        json!({ "sent": true, "capped": true })
+                    } else {
+                        json!({ "sent": true })
+                    },
+                ),
                 (false, _, _) => (
                     401,
                     json!({ "error": "refused", "message": "sign in again" }),
@@ -641,6 +649,25 @@ fn inviting_door() -> (String, Asked) {
         }
     });
     (base, asked)
+}
+
+#[test]
+fn a_code_request_tells_the_window_when_the_days_mail_limit_was_reached() {
+    let (door, _) = inviting_door();
+    unsafe { std::env::set_var("P99_DOOR", &door) };
+    let (engine, _) = engine("door-capped");
+    assert_eq!(
+        engine
+            .call("askCode", json!({ "email": "late@example.net" }))
+            .unwrap(),
+        json!({ "capped": true })
+    );
+    assert_eq!(
+        engine
+            .call("askCode", json!({ "email": "ada@example.com" }))
+            .unwrap(),
+        json!({ "capped": false })
+    );
 }
 
 #[test]

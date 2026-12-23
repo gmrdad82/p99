@@ -113,6 +113,133 @@ Item {
             tryVerify(() => shown("door:joincode"), 1000)
         }
 
+        function onBoard(argv, w, h) {
+            wait(0)
+            Nav.view = "board"
+            const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w || 1280, height: h || 1400 })
+            verify(app)
+            tryVerify(() => Backend.ready && app.started, 3000)
+            Backend.impl.state.signedIn = "ada@example.com"
+            Backend.signedIn = "ada@example.com"
+            Backend.loadDoorSpaces()
+            tryVerify(() => Backend.doorSpaces.count > 0, 2000)
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            compare(Nav.view, "board")
+            return app
+        }
+
+        function arrive(handle, name) {
+            Backend.impl.state.invites = (Backend.impl.state.invites || []).concat([{ handle: handle, name: name, address: "https://99." + handle + ".example/_p99/" }])
+        }
+
+        function test_an_invitation_that_arrives_while_the_app_is_open_shows_as_a_count_where_the_spaces_are_reached_data() {
+            return [
+                { tag: "desktop", w: 1280, h: 1400, touch: "0", where: "invites:rail" },
+                { tag: "phone", w: 393, h: 1400, touch: "1", where: "invites:title" }
+            ]
+        }
+
+        function test_an_invitation_that_arrives_while_the_app_is_open_shows_as_a_count_where_the_spaces_are_reached(d) {
+            const app = onBoard(["touch=" + d.touch], d.w, d.h)
+            compare(Backend.waitingInvites, 0)
+            verify(!shown(d.where), "no invitation, no count")
+            arrive("orchard", "Orchard Books")
+            verify(!app.freshenDoor(true), "seconds after the list was read, coming back asks nothing")
+            Backend.doorReadAt = Date.now() - 16000
+            verify(app.freshenDoor(true), "coming back a quarter of a minute later reads the list")
+            tryCompare(Backend, "waitingInvites", 1, 2000)
+            tryVerify(() => shown(d.where), 1000)
+            const count = Nav.pick(d.where)
+            compare(count.text, "1")
+            compare(count.Accessible.name, "1 invitation waits")
+            verify(count.width >= count.height && Math.abs(count.radius - count.height / 2) <= 0.5)
+            compare(Nav.view, "board", "the board stays where it was")
+            verify(!app.freshenDoor(false), "the interval reads nothing so soon")
+            Backend.doorReadAt = Date.now() - 61000
+            verify(!app.freshenDoor(false), "nor a minute later")
+            arrive("pier", "Pier Works")
+            Backend.doorReadAt = Date.now() - 121000
+            verify(app.freshenDoor(false), "two minutes on, the interval reads it")
+            tryCompare(Backend, "waitingInvites", 2, 2000)
+            compare(Nav.pick(d.where).text, "2")
+            compare(Nav.pick(d.where).Accessible.name, "2 invitations wait")
+
+            Nav.spaceSheet = true
+            tryVerify(() => shown("invites:ssheet"), 2000)
+            compare(Nav.pick("invites:ssheet").text, "2")
+            press("space:join")
+            tryCompare(Nav, "view", "door")
+            tryVerify(() => shown("door:invite:orchard") && shown("door:invite:pier"), 2000)
+
+            Backend.impl.state.invites = []
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            Backend.doorReadAt = Date.now() - 121000
+            verify(app.freshenDoor(false))
+            tryCompare(Backend, "waitingInvites", 0, 2000)
+            verify(Nav.pick("door:invite:orchard") === null)
+            compare(failures.count, 0)
+        }
+
+        function test_the_list_is_not_read_while_a_field_is_being_typed_in() {
+            const app = signedIn([])
+            press("door:join:juniper")
+            tryVerify(() => shown("door:joincode"), 1000)
+            const field = Nav.pick("door:joincode")
+            field.forceActiveFocus()
+            tryVerify(() => field.activeFocus, 1000)
+            verify(app.typingNow())
+            field.insert(0, "P99-HALF")
+            arrive("orchard", "Orchard Books")
+            Backend.doorReadAt = Date.now() - 600000
+            verify(!app.freshenDoor(true), "nothing is read while she types")
+            verify(!app.freshenDoor(false))
+            wait(50)
+            compare(Backend.doorInvites.count, 0)
+            compare(field.text, "P99-HALF")
+            top.forceActiveFocus()
+            tryVerify(() => !app.typingNow(), 1000)
+            verify(app.freshenDoor(false), "once the field is left the list is read")
+            tryCompare(Backend.doorInvites, "count", 1, 2000)
+            compare(field.text, "P99-HALF", "what she typed stays")
+            compare(failures.count, 0)
+        }
+
+        function test_a_refresh_that_fails_keeps_the_list_and_a_sign_in_that_ended_clears_it() {
+            const app = signedIn(["invites=1"])
+            tryCompare(Backend.doorInvites, "count", 1, 2000)
+            Backend.impl.state.signedIn = ""
+            Backend.doorReadAt = Date.now() - 121000
+            verify(app.freshenDoor(false))
+            tryCompare(Backend, "signedIn", "", 2000)
+            compare(Backend.doorInvites.count, 0)
+            compare(Backend.waitingInvites, 0)
+            verify(!app.freshenDoor(true), "signed out, nothing is read")
+            compare(failures.count, 0, "a background read says nothing when it fails")
+        }
+
+        function test_a_sign_in_on_a_day_the_mail_limit_was_reached_says_so_and_still_takes_a_code_data() {
+            return [
+                { tag: "capped", argv: ["capped=1"], said: "Too many sign-in mails went out today. Try again tomorrow. If a code still reached ada@example.com, enter it here." },
+                { tag: "calm", argv: [], said: "We mailed a six-digit code to ada@example.com." }
+            ]
+        }
+
+        function test_a_sign_in_on_a_day_the_mail_limit_was_reached_says_so_and_still_takes_a_code(d) {
+            wait(0)
+            Nav.view = "board"
+            const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "door=1"].concat(d.argv), width: 1280, height: 1400 })
+            verify(app)
+            tryVerify(() => Backend.ready && app.started, 3000)
+            tryCompare(Nav, "view", "door")
+            Nav.pick("door:email").text = "ada@example.com"
+            mouseClick(Nav.pick("door:send"))
+            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 1000)
+            compare(Nav.pick("door:said").text, d.said)
+            Nav.pick("door:code").text = "123456"
+            tryVerify(() => Backend.doorSpaces.count === 3, 2000)
+            compare(failures.count, 0)
+        }
+
         function test_declining_an_invitation_takes_it_away_and_lists_nothing() {
             signedIn(["invites=1"])
             tryVerify(() => shown("door:decline:orchard"), 2000)

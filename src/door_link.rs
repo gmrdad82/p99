@@ -402,10 +402,20 @@ pub fn unlink(door: &str, handle: &str) -> Unlinked {
     Unlinked::Kept(last)
 }
 
-pub fn sync(config: &Config, space: &str) -> Result<u64, String> {
+pub const MAILS_SPENT: &str = "the shared sign-in has sent this space's sign-in mails for today: the people invited today can sign in from tomorrow, and more can be invited then";
+
+pub fn mails_spent(said: Option<&str>) -> bool {
+    said == Some("spent")
+}
+
+pub fn sync(config: &Config, space: &str) -> Result<bool, String> {
     let client = crate::setup::space_client(config, space)?;
     let said: Value = client.json("POST", "/v1/link/sync", None)?;
-    Ok(said["seats"].as_u64().unwrap_or(0))
+    Ok(mails_spent(said["sign_in_mails"].as_str()))
+}
+
+fn spent_note(spent: bool) -> Option<String> {
+    spent.then(|| MAILS_SPENT.to_owned())
 }
 
 pub struct Linked {
@@ -422,7 +432,10 @@ pub enum Attempt {
 
 fn synced(config: &Config, space: &str, handle: String) -> Linked {
     match sync(config, space) {
-        Ok(_) => Linked { handle, note: None },
+        Ok(spent) => Linked {
+            handle,
+            note: spent_note(spent),
+        },
         Err(why) => Linked {
             handle,
             note: Some(format!(
@@ -487,10 +500,10 @@ pub fn resume(
     handle: &str,
 ) -> Resume {
     let why = match sync(config, space) {
-        Ok(_) => {
+        Ok(spent) => {
             return Resume::Live(Linked {
                 handle: handle.to_owned(),
-                note: None,
+                note: spent_note(spent),
             });
         }
         Err(why) => why,
@@ -527,11 +540,15 @@ fn signed_in(
     typed: &mut Typed,
     say: &mut Say,
 ) -> Option<(String, p99::door::Listed)> {
-    if let Err(why) = p99::door::ask_code_at(base, email) {
-        say(Line::Note(format!(
-            "the shared sign-in {door} sent no code to {email}: {why}"
-        )));
-        return None;
+    match p99::door::ask_code_at(base, email) {
+        Ok(true) => say(Line::Note(p99::door::MAILS_CAPPED.to_owned())),
+        Ok(false) => {}
+        Err(why) => {
+            say(Line::Note(format!(
+                "the shared sign-in {door} sent no code to {email}: {why}"
+            )));
+            return None;
+        }
     }
     for _ in 0..CODE_TRIES {
         let code = typed(email)?;

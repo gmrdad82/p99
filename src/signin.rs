@@ -293,9 +293,19 @@ pub fn signin(args: &SigninArgs, global: &Global) -> Result<(), String> {
         .trim()
         .to_lowercase();
     let Some(code) = args.code.as_deref() else {
-        door::ask_code(&email)?;
+        let capped = door::ask_code(&email)?;
         if global.json {
-            return print_json(&json!({ "email": email, "sent": true }));
+            let mut said = json!({ "email": email, "sent": true });
+            if capped {
+                said["capped"] = json!(true);
+                said["said"] = json!(door::MAILS_CAPPED);
+            }
+            return print_json(&said);
+        }
+        if capped {
+            out!("{}", door::MAILS_CAPPED);
+            out!("If a code still reached {email}, run p99 signin {email} --code <code>");
+            return Ok(());
         }
         out!(
             "If a space holds {email}, a 6-digit code is on its way; run p99 signin {email} --code <code>"

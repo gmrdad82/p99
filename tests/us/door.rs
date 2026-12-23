@@ -487,6 +487,44 @@ fn us_door_002_signin_mails_a_code_and_the_code_lists_her_spaces() {
 }
 
 #[test]
+fn us_door_002_a_sign_in_on_a_day_the_mail_limit_was_reached_says_so_for_every_e_mail() {
+    let h = Home::with_config(
+        "us-door-002-capped",
+        Stub::new(|req: &Req| {
+            if req.is("POST", "/id/api/code") {
+                Reply::json(202, json!({ "sent": true, "capped": true }))
+            } else {
+                Reply::json(404, json!({ "error": "no such route" }))
+            }
+        }),
+        "[me]\nname = \"Ada Lovelace\"\nemail = \"ada@example.com\"\n",
+    );
+    let door = [("P99_DOOR", h.stub.base.as_str())];
+    let mut said = Vec::new();
+    for email in ["ada@example.com", "nobody@example.org"] {
+        let asked = h.p99_env(&["signin", email], &door);
+        asked.ok();
+        let lines = asked.lines();
+        assert_eq!(
+            lines[0],
+            "Too many sign-in mails went out today. Try again tomorrow."
+        );
+        assert_eq!(
+            lines[1],
+            format!("If a code still reached {email}, run p99 signin {email} --code <code>")
+        );
+        assert_eq!(lines.len(), 2, "{}", asked.stdout);
+        said.push(asked.stdout.replace(email, "<e-mail>"));
+        let told = h.p99_env(&["signin", email, "--json"], &door);
+        assert_eq!(
+            told.ok().json(),
+            json!({ "email": email, "sent": true, "capped": true, "said": "Too many sign-in mails went out today. Try again tomorrow." })
+        );
+    }
+    assert_eq!(said[0], said[1], "the same words for every e-mail");
+}
+
+#[test]
 fn us_door_002_join_adds_the_space_and_p99_reaches_it_with_its_token() {
     let h = home("us-door-002-join");
     let door = [("P99_DOOR", h.stub.base.as_str())];

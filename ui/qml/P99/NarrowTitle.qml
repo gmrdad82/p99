@@ -44,6 +44,7 @@ Rectangle {
             TapHandler { id: pickTap; onTapped: Nav.projectSheet = true }
             Tag { name: "ntitle:pick" }
         }
+        InviteCount { where: "title"; shown: Nav.view === "board"; x: 36; y: 5 }
 
         SparkWords {
             visible: Nav.view !== "board"

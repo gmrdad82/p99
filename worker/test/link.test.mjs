@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { LINK_FRESH_MS, LINK_RETRY_MS, LINK_ROUTES, LINK_WIRE, NOT_LINKED, forgetLink, linkDaily, linkFreshen, linkOn, linkProof, linkSlot, seatList, syncSeats } from "../src/link.js";
+import { LINK_FRESH_MS, LINK_RETRY_MS, LINK_ROUTES, LINK_WIRE, NOT_LINKED, forgetLink, linkDaily, linkFreshen, linkOn, linkNow, linkProof, linkSlot, seatList, syncSeats, withMails } from "../src/link.js";
 import { LINK_PATH, LINK_VERSION, PROOF_PATH } from "../src/link-store.js";
 import { STORE_PATH, handle as store } from "../src/profile-store.js";
 import { CAPS } from "../src/caps.js";
@@ -329,6 +329,46 @@ test("the sync route refuses an editor and a viewer, and syncs for an owner and 
   const signed = run.slice(run.indexOf("const SIGNED_ROUTES = ["), run.indexOf("useKit({"));
   assert.ok(browser.includes("  ...LINK_ROUTES,\n"));
   assert.ok(signed.includes("  ...withOptions(LINK_ROUTES, { actor: false }),\n"));
+});
+
+test("an invite on a self-linked space sends the list at once, and its answer says so when the shared sign-in has no sign-in mails left for the space today", async () => {
+  forgetLink();
+  const w = world();
+  w.member(ADA);
+  const minted = () => Response.json({ code: { id: 7, email: GRACE }, mail: "sent" }, { status: 201, headers: { "x-kept": "yes" } });
+  const calm = await withMails(w.env, minted(), T0);
+  assert.equal(calm.status, 201);
+  assert.deepEqual(await calm.json(), { code: { id: 7, email: GRACE }, mail: "sent" }, "on a calm day the answer is as it was");
+  assert.equal(w.calls.length, 1, "the list went to the shared sign-in before the answer");
+  assert.equal(w.calls[0].path, "/id/link/seats");
+  await linkFreshen(w.env, T0 + 1, true);
+  assert.equal(w.calls.length, 1, "and is not sent a second time for the same invite");
+
+  let asked = 0;
+  const env = { ...w.env, LINK: { fetch: async () => { asked += 1; return Response.json({ seats: 2, name: "Acme", v: 1, sign_in_mails: "spent" }); } } };
+  assert.deepEqual(await linkNow(env, T0 + 2), { handle: "acme", seats: 2, sign_in_mails: "spent" });
+  const told = await withMails(env, minted(), T0 + 3);
+  assert.equal(told.status, 201);
+  assert.equal(told.headers.get("x-kept"), "yes");
+  assert.deepEqual(await told.json(), { code: { id: 7, email: GRACE }, mail: "sent", sign_in_mails: "spent" });
+  const refused = await withMails(env, Response.json({ error: "no" }, { status: 409 }), T0 + 4);
+  assert.deepEqual([refused.status, await refused.json()], [409, { error: "no" }], "a refused invite is left alone");
+  assert.equal(asked, 3);
+
+  forgetLink();
+  let down = 0;
+  const dark = { ...w.env, LINK: { fetch: async () => { down += 1; throw new Error("connection refused"); } } };
+  const first = await withMails(dark, minted(), T0 + 5);
+  assert.deepEqual([first.status, await first.json()], [201, { code: { id: 7, email: GRACE }, mail: "sent" }], "a shared sign-in that doesn't answer never fails the invite");
+  await withMails(dark, minted(), T0 + 6);
+  assert.equal(down, 1, "and is not asked again for a quarter of an hour");
+  await withMails(dark, minted(), T0 + 6 + LINK_RETRY_MS);
+  assert.equal(down, 2);
+  forgetLink();
+  assert.equal(await linkNow({ ...w.env, LINK_KEY: undefined }, T0), null, "an unlinked space asks nothing");
+
+  const run = source("src/worker.js");
+  assert.ok(run.includes('if (c.request.method === "POST" && /\\/codes$/.test(c.url.pathname) && linkOn(c.env)) response = await withMails(c.env, response);'), "the invite routes go through it");
 });
 
 test("a shared sign-in that answers 401, 429 or nothing leaves the space as an unlinked one: a log line, no 503, and the phone rule stays local", async () => {

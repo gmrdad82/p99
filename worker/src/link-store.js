@@ -1,7 +1,7 @@
 import { restoreHolds, restoreRecord } from "./backup.js";
 import { CAPS } from "./caps.js";
 import { same, sha256Hex } from "./bytes.js";
-import { tooMany } from "./door-id.js";
+import { mailsSpent, tooMany } from "./door-id.js";
 import { Failure, HANDLE_RULE, emailOf, fail, ipOf, isHostName, json, storeBody } from "./kit.js";
 import { RESERVED, skeleton } from "./usernames.js";
 
@@ -22,6 +22,7 @@ export const CALLS_RULE = "this space has called the shared sign-in too often to
 
 const MAX_BODY_BYTES = 4096;
 const SWEEP_ROWS = 50;
+const MAX_VERSION_CHARS = 32;
 const VERSION_RULE = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -300,12 +301,12 @@ async function seats(request, env, now, ctx, tidy) {
   const given = await storeBody(request, MAX_SEATS_BYTES);
   versionOf(given);
   const emails = emailsOf(given.emails);
-  let name = given.name === undefined ? link.name : nameOf(given.name);
+  let name = given.name === undefined ? link.name : nameOf(typeof given.name === "string" ? Array.from(given.name.replace(/\p{C}/gu, "").replace(/\s+/gu, " ").trim()).slice(0, MAX_LINK_NAME_CHARS).join("") : given.name);
   if (name !== link.name) {
     const named = fold(name);
     if (named === "p99" || (await own(env)).folds.has(named)) name = link.name;
   }
-  const version = given.version === undefined ? link.version : typeof given.version === "string" && VERSION_RULE.test(given.version) ? given.version : fail(400, "version is the space's P99 version");
+  const version = given.version === undefined ? link.version : typeof given.version === "string" && VERSION_RULE.test(given.version.slice(0, MAX_VERSION_CHARS)) ? given.version.slice(0, MAX_VERSION_CHARS) : fail(400, "version is the space's P99 version");
   const list = JSON.stringify(emails);
   const live = "EXISTS (SELECT 1 FROM links WHERE handle = ?1 AND state = 'live' AND key_hash = ?2)";
   const done = await env.DB.batch([
@@ -315,7 +316,8 @@ async function seats(request, env, now, ctx, tidy) {
   ]);
   if (Number(done.at(-1).meta?.changes ?? 0) === 0) fail(401, "unknown space or key");
   if (Number(done[0].meta?.changes ?? 0) > 0) await tidy();
-  return json(200, { seats: emails.length, name, v: LINK_VERSION });
+  const spent = await mailsSpent(env, link.handle, Date.parse(now));
+  return json(200, { seats: emails.length, name, v: LINK_VERSION, ...(spent ? { sign_in_mails: "spent" } : {}) });
 }
 
 export async function sweepLinks(env, now) {

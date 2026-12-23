@@ -573,6 +573,14 @@ pub struct Core {
     notifications: Arc<AtomicBool>,
     mailbox: crate::mailbox::Mailbox,
     demo: Option<crate::demo::Demo>,
+    door_kept: Mutex<Option<DoorKept>>,
+}
+
+struct DoorKept {
+    door: String,
+    token: String,
+    tag: String,
+    listed: crate::door::Listed,
 }
 
 pub(crate) fn lane_of(word: &str) -> Result<Lane, CoreError> {
@@ -850,6 +858,7 @@ impl Core {
         let notifications = Arc::new(AtomicBool::new(config.window.notifications));
         let core = Core {
             mailbox,
+            door_kept: Mutex::new(None),
             notifications,
             config_file,
             config: RwLock::new(config),
@@ -969,6 +978,7 @@ impl Core {
     pub fn sample(demo: crate::demo::Demo) -> Core {
         Core {
             mailbox: crate::mailbox::Mailbox::at(PathBuf::new()),
+            door_kept: Mutex::new(None),
             notifications: Arc::new(AtomicBool::new(false)),
             config_file: PathBuf::new(),
             config: RwLock::new(Config::default()),
@@ -2086,7 +2096,7 @@ impl Core {
         Ok(())
     }
 
-    pub fn ask_code(&self, email: &str) -> Result<(), CoreError> {
+    pub fn ask_code(&self, email: &str) -> Result<bool, CoreError> {
         if let Some(demo) = &self.demo {
             return demo.refuse_sign_in();
         }

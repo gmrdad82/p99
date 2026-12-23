@@ -335,7 +335,7 @@ pub struct Notice {
 
 ```rust
 impl Core {
-    pub fn ask_code(&self, email: &str) -> Result<(), CoreError>;      // mails a sign-in code
+    pub fn ask_code(&self, email: &str) -> Result<bool, CoreError>;    // mails a sign-in code; true when the day's mail limit may have stopped it (door::MAILS_CAPPED)
     pub fn sign_in(&self, email: &str, code: &str) -> Result<Vec<DoorSpace>, CoreError>;
     pub fn join(&self, code: &str, totp: Option<&str>) -> Result<Space, CoreError>;     // an invite link on a space's own address joins there; a bare code asks the shared sign-in
     pub fn join_at(&self, address: &str, code: &str, totp: Option<&str>) -> Result<Space, CoreError>; // joins the space at that address; the code and the address go nowhere else
@@ -370,7 +370,7 @@ pub struct DoorInvite {
 }
 ```
 
-An invitation is a space that linked itself to the shared sign-in and holds the person's e-mail, before the person said yes: it is no space of theirs, has no code field and joins nothing. `door_list` reads both lists in one call (`door::listed_at`); `door::Signed`, the answer of a sign-in, carries `invites` too, and a list without the field reads as none. `accept_invite` and `decline_invite` send the handle under the person's sign-in and refuse (`Refused`) a space that never invited them; a sign-in the shared sign-in ended is forgotten, as `door_spaces` does. `sign_in` answers the spaces alone: call `door_list` after it for the invitations.
+An invitation is a space that linked itself to the shared sign-in and holds the person's e-mail, before the person said yes: it is no space of theirs, has no code field and joins nothing. `door_list` reads both lists in one call and keeps the answer's ETag for that sign-in, so the next read sends `If-None-Match` and a 304 gives the kept list again (`door::listed_since_at`); `door::Signed`, the answer of a sign-in, carries `invites` too, and a list without the field reads as none. `accept_invite` and `decline_invite` send the handle under the person's sign-in and refuse (`Refused`) a space that never invited them; a sign-in the shared sign-in ended is forgotten, as `door_spaces` does. `sign_in` answers the spaces alone: call `door_list` after it for the invitations.
 
 After `join` and `join_at` kept the new space, core accepts its invitation by itself: with a sign-in at the shared sign-in and not offline, a thread reads the person's list and, when an invitation names the joined space's address (same host and path), posts `{"url": <that invitation's url>}` to `/id/api/accept`. No invitation there, nothing is sent: the address of a space the shared sign-in did not already list for the person never reaches it, and the code never does. A failure is silent and the join stands. `p99 join` does the same before it ends (`door::accept_joined`).
 

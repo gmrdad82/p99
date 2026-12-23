@@ -48,6 +48,7 @@ pub struct Cloud {
     pub door: super::door::Links,
     pub synced: usize,
     pub proof_late: usize,
+    pub mails_spent: bool,
 }
 
 impl Cloud {
@@ -148,7 +149,11 @@ fn link_sync(cf: &mut Cloud, req: &Req) -> Reply {
     for email in &emails {
         cf.door.seat(&handle, email);
     }
-    Reply::ok(json!({ "handle": handle, "seats": emails.len().max(1) }))
+    let mut said = json!({ "handle": handle, "seats": emails.len().max(1) });
+    if cf.mails_spent {
+        said["sign_in_mails"] = json!("spent");
+    }
+    Reply::ok(said)
 }
 
 pub fn door_at(state: &Shared) -> Stub {

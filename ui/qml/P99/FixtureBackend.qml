@@ -58,6 +58,7 @@ QtObject {
         door = !!o.door
         state.invites = o.invites ? [{ handle: "orchard", name: "Orchard Books", address: "https://99.orchard.example/_p99/" }] : []
         state.shared = o.shared || ""
+        state.capped = !!o.capped
         if (door) {
             state.signedIn = ""
             state.joined = []
@@ -683,7 +684,7 @@ QtObject {
         case "askCode":
             if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email || ""))
                 fail("Invalid", "That is not an e-mail address.")
-            return null
+            return { capped: !!state.capped }
         case "doorSpaces":
             if (!state.signedIn)
                 fail("Refused", "Sign in first.")

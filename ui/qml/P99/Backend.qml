@@ -210,6 +210,12 @@ QtObject {
     property ListModel queue: ListModel {}
     property ListModel doorSpaces: ListModel {}
     property ListModel doorInvites: ListModel {}
+    readonly property int waitingInvites: signedIn.length > 0 && !demo ? doorInvites.count : 0
+    property bool mailsCapped: false
+    readonly property string mailsCappedSaid: "Too many sign-in mails went out today. Try again tomorrow."
+    property double doorReadAt: 0
+    readonly property int doorCalm: 120000
+    readonly property int doorNudge: 15000
     property var sharedSignIn: null
 
     property var peopleBySpace: ({})
@@ -1924,7 +1930,10 @@ QtObject {
     }
 
     function askCode(email) {
-        return call("askCode", { email: email }, () => codeSent(email), err => fail(err))
+        return call("askCode", { email: email }, r => {
+            mailsCapped = !!(r && r.capped === true)
+            codeSent(email)
+        }, err => fail(err))
     }
 
     function doorRow(s) {
@@ -1933,6 +1942,7 @@ QtObject {
 
     function applyDoor(list) {
         const l = list || {}
+        doorReadAt = Date.now()
         syncModel(doorSpaces, (l.spaces || []).map(doorRow))
         syncModel(doorInvites, (l.invites || []).map(i => ({ key: i.handle, handle: i.handle, name: i.name || "", address: i.address || "" })))
     }
@@ -1949,6 +1959,26 @@ QtObject {
             doorInvites.clear()
             call("signedIn", {}, e => { signedIn = e || ""; pickMe() }, () => {})
         })
+    }
+
+    function freshenDoor(nudged, typing) {
+        if (!ready || !signedIn.length || demo || typing)
+            return false
+        const now = Date.now()
+        if (now - doorReadAt < (nudged ? doorNudge : doorCalm) || flyingAbout("doorSpaces {}"))
+            return false
+        doorReadAt = now
+        call("doorSpaces", {}, list => applyDoor(list), () => {
+            call("signedIn", {}, e => {
+                signedIn = e || ""
+                if (signedIn.length)
+                    return
+                doorSpaces.clear()
+                doorInvites.clear()
+                pickMe()
+            }, () => {})
+        })
+        return true
     }
 
     function acceptInvite(handle) {
