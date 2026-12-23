@@ -423,3 +423,36 @@ test("no table and no log line holds a raw token, a challenge or a sign-in while
   const logs = [first, second, third].flatMap((one) => one.logs).join("\n");
   for (const word of secrets) assert.equal(logs.includes(word), false, `a log line holds ${word}`);
 });
+
+test("a challenge Apple or Firebase does not take registers nothing, and a space cannot push a challenge of its own through the shared sign-in", async () => {
+  const w = world();
+  await w.sync([ADA]);
+  const ada = await w.member(ADA);
+  const failed = await outside(() => w.call("PUT", "/id/api/device", { token: ada, body: { platform: "ios", token: phone(1), environment: "production" } }), () => new Response(JSON.stringify({ reason: "InternalServerError" }), { status: 500 }));
+  assert.deepEqual([failed.answer.status, failed.answer.json], [202, WAITING("ios", "production")], "the answer is the same whatever Apple said");
+  assert.deepEqual([w.devices(), w.proofs().length], [[], 1], "nothing is registered, and the wait runs out by itself");
+  assert.equal(failed.logs.some((l) => l.includes(phone(1)) || l.includes(ADA) || challengesOf(failed.sent).some((c) => l.includes(c))), false);
+  const down = await outside(() => w.call("PUT", "/id/api/device", { token: ada, body: { platform: "ios", token: phone(2), environment: "production" } }), () => {
+    throw new TypeError("network down");
+  });
+  assert.deepEqual([down.answer.status, w.devices()], [202, []], "a push that never left is no error and no registration");
+  const dead = await outside(() => w.call("PUT", "/id/api/device", { token: ada, body: { platform: "android", token: pixel(3), environment: "production" } }), () => new Response(JSON.stringify({ error: { status: "NOT_FOUND", details: [{ errorCode: "UNREGISTERED" }] } }), { status: 404 }));
+  assert.deepEqual([dead.answer.status, dead.answer.json], [202, WAITING("android", "production")]);
+  assert.equal(w.proofs().length, 2, "a token Firebase calls dead leaves no waiting proof");
+  assert.equal(dead.logs.some((l) => l.includes(pixel(3))), false);
+
+  w.later(DAY);
+  await w.register(ada, phone(4));
+  const made = "m".repeat(43);
+  const forged = await w.push([{ ...banner(1, phone(4)), kind: "prove", challenge: made }, { id: 2, token: phone(4), kind: "prove", key: "BUG-12", challenge: made, badge: 1 }]);
+  assert.deepEqual([forged.answer.json.results, forged.sent.length], [[{ id: 1, refused: true }, { id: 2, refused: true }], 0], "prove is no kind a space may send");
+  const dressed = await w.push([{ ...banner(1, phone(4)), type: "prove", challenge: made }, { id: 2, token: phone(4), kind: "read", key: "BUG-12", badge: 0, type: "prove", challenge: made }]);
+  assert.deepEqual(dressed.answer.json.results, [{ id: 1, gone: false }, { id: 2, gone: false }]);
+  assert.equal(dressed.sent.length, 2);
+  for (const one of dressed.sent) {
+    const body = JSON.parse(one.init.body);
+    assert.notEqual(body.type, "prove");
+    assert.equal(one.init.body.includes(made), false, "a banner carries no challenge a space wrote");
+    assert.notEqual(one.init.headers["apns-push-type"], "background");
+  }
+});
