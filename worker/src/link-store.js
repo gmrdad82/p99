@@ -186,10 +186,11 @@ function retire(env, row, now) {
 }
 
 export async function dropLink(env, row, now) {
-  await env.DB.batch(retire(env, row, now));
+  const done = await env.DB.batch(retire(env, row, now));
+  return Number(done[0].meta?.changes ?? 0);
 }
 
-async function reserve(request, env, now) {
+async function reserve(request, env, now, ctx, tidy) {
   const given = await storeBody(request, MAX_BODY_BYTES);
   versionOf(given);
   const host = linkHost(given.host, request, env);
@@ -209,7 +210,7 @@ async function reserve(request, env, now) {
   if (was && was.state === "live") {
     const said = await proof(env, host);
     if (!disproves(said, was)) fail(409, proves(said, was) ? `this address is already linked as ${was.handle}` : "this address is already linked, and it doesn't answer right now; try again later", ALREADY_LINKED);
-    await dropLink(env, was, now);
+    if ((await dropLink(env, was, now)) > 0) await tidy();
   } else if (was) {
     await dropLink(env, was, now);
   }
@@ -253,7 +254,7 @@ async function holderOf(request, env) {
   return true;
 }
 
-async function unlink(request, env, now) {
+async function unlink(request, env, now, ctx, tidy) {
   const given = await storeBody(request, MAX_BODY_BYTES);
   versionOf(given);
   const handle = wantOf(given.handle);
@@ -267,7 +268,7 @@ async function unlink(request, env, now) {
     if (proves(said, row)) fail(409, "the space still proves its link; remove its link key first", STILL_LINKED);
     if (!disproves(said, row)) fail(503, "the space doesn't answer; its listing lapses by itself", NOT_YET);
   }
-  await dropLink(env, row, now);
+  if ((await dropLink(env, row, now)) > 0) await tidy();
   return json(200, { unlinked: true, handle, v: LINK_VERSION });
 }
 
@@ -294,7 +295,7 @@ function emailsOf(raw) {
   return [...emails];
 }
 
-async function seats(request, env, now) {
+async function seats(request, env, now, ctx, tidy) {
   const link = await linked(request, env, now);
   const given = await storeBody(request, MAX_SEATS_BYTES);
   versionOf(given);
@@ -313,6 +314,7 @@ async function seats(request, env, now) {
     env.DB.prepare("UPDATE links SET name = ?3, version = ?4, seen_at = ?5 WHERE handle = ?1 AND state = 'live' AND key_hash = ?2").bind(link.handle, link.key_hash, name, version, now),
   ]);
   if (Number(done.at(-1).meta?.changes ?? 0) === 0) fail(401, "unknown space or key");
+  if (Number(done[0].meta?.changes ?? 0) > 0) await tidy();
   return json(200, { seats: emails.length, name, v: LINK_VERSION });
 }
 
@@ -341,13 +343,13 @@ const ROUTES = {
   "POST /seats": seats,
 };
 
-export async function linkStore(request, env, now = new Date().toISOString(), ctx = null) {
+export async function linkStore(request, env, now = new Date().toISOString(), ctx = null, tidy = async () => {}) {
   const url = new URL(request.url);
   try {
     const route = ROUTES[`${request.method} ${url.pathname.slice(LINK_PATH.length)}`];
     if (!route) fail(404, "no such route");
     if (restoreHolds(await restoreRecord(env.DB), new Date(now))) fail(503, RESTORING_RULE);
-    return await route(request, env, now, ctx);
+    return await route(request, env, now, ctx, tidy);
   } catch (error) {
     if (error instanceof Failure || (error && Number.isInteger(error.status) && error.status < 500)) return json(error.status, error.code ? { error: error.message, code: error.code } : { error: error.message });
     console.error(error && error.stack ? error.stack : String(error));

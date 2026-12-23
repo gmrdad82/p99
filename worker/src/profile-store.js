@@ -15,6 +15,7 @@ const NO_TICKET = "no such ticket";
 const FORGOTTEN = "this person deleted their profile";
 export const BARE_RANK = 1000000;
 const UNSEATED = "email NOT IN (SELECT email FROM seats) AND email NOT IN (SELECT email FROM link_seats WHERE state = 'accepted')";
+const UNINVITED = `${UNSEATED} AND email NOT IN (SELECT email FROM link_seats WHERE state = 'pending')`;
 let signing = { jwk: "", key: null };
 export const ONLY_HOLDER = "only the space that holds the profile store reaches its backups";
 const TYPES = {
@@ -305,9 +306,12 @@ export const OWN = {
     if (await profile(env, email)) return;
     await seeded(env, email, "", usernameOf(email), BARE_RANK, now);
   },
-  unseated: async (env, email) => {
+  unseated: async (env, email, alone) => {
     const row = await env.DB.prepare(`SELECT email, avatar FROM profiles WHERE email = ?1 AND ${UNSEATED}`).bind(email).first();
-    if (row) await dropOrphan(env, row);
+    if (row) return dropOrphan(env, row);
+    const loose = await env.DB.prepare(`SELECT 1 AS held FROM (SELECT email FROM prefs UNION SELECT email FROM set_up) WHERE email = ?1 AND email NOT IN (SELECT email FROM profiles) AND ${UNINVITED}`).bind(email).first();
+    if (!loose || !(await alone())) return;
+    await env.DB.batch(["prefs", "set_up"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND email NOT IN (SELECT email FROM profiles) AND ${UNINVITED}`).bind(email)));
   },
   face: async (env, email) => {
     const row = await held(env, email);
@@ -457,7 +461,7 @@ export const STORE_PATH = "/id/store";
 export async function handle(request, env, now = new Date().toISOString(), ctx = null) {
   const url = new URL(request.url);
   if (url.pathname.startsWith("/id/api/")) return doorId(request, env, ctx, Date.parse(now), memberOf, keepPrefs, OWN, codeIn);
-  if (url.pathname.startsWith(`${LINK_PATH}/`)) return linkStore(request, env, now, ctx);
+  if (url.pathname.startsWith(`${LINK_PATH}/`)) return linkStore(request, env, now, ctx, () => dropOrphans(env));
   const path = url.pathname.startsWith(`${STORE_PATH}/`) ? url.pathname.slice(STORE_PATH.length) : url.pathname;
   if (request.method === "GET" && path === "/health") return json(200, { ok: true, version: env.VERSION || "dev" });
   const route = ROUTES[`${request.method} ${path}`];

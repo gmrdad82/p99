@@ -351,6 +351,13 @@ test("the author and a stranger each see only their own spaces, and a quiet, hel
   const eve = await w.signIn("eve@example.net");
   assert.deepEqual(eve.spaces, [GLOBEX], "a stranger sees no space of the author");
   assert.deepEqual(eve.invites, [{ handle: "hooli", name: "Hooli", url: "https://hooli.example.net/_p99/" }]);
+  for (const body of [{ handle: "initech" }, { handle: "abbey" }, { url: "https://clash.example.net/_p99/" }]) {
+    for (const path of ["/id/api/accept", "/id/api/decline"]) {
+      const answer = await w.call("POST", path, { token: eve.token, body });
+      assert.deepEqual([answer.status, answer.json], [404, { error: "no such invitation" }], `a link under an own space's handle: ${path} ${JSON.stringify(body)}`);
+    }
+  }
+  assert.equal(w.seatOf("initech", "eve@example.net"), "pending");
   w.seat("globex", "ada@example.com", "accepted");
   w.seat("hooli", "grace@example.com", "accepted");
   w.db.prepare("UPDATE link_seats SET state = 'accepted' WHERE handle = 'hooli' AND email = 'ada@example.com'").run();
@@ -456,4 +463,49 @@ test("the first acceptance makes a bare profile the space had no say in, and dec
   assert.equal(w.db.prepare("SELECT username FROM profiles WHERE email = 'ada@example.com'").get().username, "ada", "a profile that exists is left as it is");
   await w.call("POST", "/id/api/decline", { token: ada.token, body: { handle: "globex" } });
   assert.equal(w.db.prepare("SELECT name FROM profiles WHERE email = 'ada@example.com'").get().name, "Ada Lovelace", "an own seat keeps the profile");
+});
+
+test("a space that takes an accepted person off its list, or unlinks, leaves no profile of that person behind", async () => {
+  const w = world();
+  w.link("globex", "board.globex.net", "Globex");
+  w.link("hooli", "hooli.example.net", "Hooli");
+  await w.sync("globex", ["eve@example.net", "bob@example.net"]);
+  await w.sync("hooli", ["bob@example.net"]);
+  const eve = await w.signIn("eve@example.net");
+  w.later(DAY);
+  w.db.prepare("UPDATE links SET seen_at = ?").run(new Date(START + DAY).toISOString());
+  const bob = await w.signIn("bob@example.net");
+  for (const [token, handle] of [[eve.token, "globex"], [bob.token, "globex"], [bob.token, "hooli"]]) assert.equal((await w.call("POST", "/id/api/accept", { token, body: { handle } })).status, 200);
+  const held = () => w.db.prepare("SELECT email FROM profiles ORDER BY email").all().map((r) => r.email);
+  assert.deepEqual(held(), ["bob@example.net", "eve@example.net"]);
+  await w.sync("globex", ["bob@example.net"]);
+  assert.deepEqual(held(), ["bob@example.net"], "taken off the list of her only space, her profile goes");
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM set_up WHERE email = 'eve@example.net'").get().n, 0);
+  assert.deepEqual((await w.call("GET", "/id/api/spaces", { token: eve.token })).json, { email: "eve@example.net", spaces: [], invites: [] });
+  const unlink = (handle) => handleStore(new Request("https://p99.example.com/id/link/unlink", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle, v: 1 }) }), w.env, new Date(START + DAY).toISOString());
+  assert.equal((await unlink("globex")).status, 200);
+  assert.deepEqual(held(), ["bob@example.net"], "another accepted space still keeps his");
+  assert.equal((await unlink("hooli")).status, 200);
+  assert.deepEqual(held(), [], "the last space unlinked, it goes");
+});
+
+test("a person who only ever had an invitation and declines it leaves no setting behind", async () => {
+  const w = world();
+  w.link("globex", "board.globex.net", "Globex");
+  w.link("hooli", "hooli.example.net", "Hooli");
+  w.seat("globex", "eve@example.net");
+  w.seat("hooli", "eve@example.net");
+  const { token } = await w.signIn("eve@example.net");
+  assert.equal((await w.call("PATCH", "/id/api/prefs", { token, body: { sort_spaces: "activity" } })).status, 200);
+  const kept = () => ["prefs", "set_up"].map((table) => w.db.prepare(`SELECT count(*) AS n FROM ${table} WHERE email = 'eve@example.net'`).get().n);
+  assert.deepEqual(kept(), [1, 1]);
+  assert.equal((await w.call("POST", "/id/api/decline", { token, body: { handle: "globex" } })).status, 200);
+  assert.deepEqual(kept(), [1, 1], "another invitation is still open");
+  assert.equal((await w.call("POST", "/id/api/decline", { token, body: { handle: "hooli" } })).status, 200);
+  assert.deepEqual(kept(), [0, 0]);
+  w.members.acme.add("ada@example.com");
+  w.seat("globex", "ada@example.com");
+  const ada = await w.signIn("ada@example.com");
+  assert.equal((await w.call("POST", "/id/api/decline", { token: ada.token, body: { handle: "globex" } })).status, 200);
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM set_up WHERE email = 'ada@example.com'").get().n, 1, "a member of an own space keeps hers");
 });

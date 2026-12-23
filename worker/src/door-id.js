@@ -242,7 +242,9 @@ async function seatOf(env, email, given) {
   if (!handle && !host) fail(400, "give the handle or the address of the space");
   const row = await env.DB.prepare(
     `SELECT l.handle, l.name, l.url, l.version, s.state FROM link_seats s JOIN links l ON l.handle = s.handle AND l.state = 'live'
-      WHERE s.email = ?1 AND ((?2 <> '' AND l.handle = ?2) OR (?3 <> '' AND l.host = ?3))`,
+      WHERE s.email = ?1 AND ((?2 <> '' AND l.handle = ?2) OR (?3 <> '' AND l.host = ?3))
+        AND NOT EXISTS (SELECT 1 FROM door_spaces d WHERE d.handle = l.handle OR d.slug = l.handle)
+        AND NOT EXISTS (SELECT 1 FROM spaces p WHERE p.slug = l.handle)`,
   )
     .bind(email, handle, host)
     .first();
@@ -260,11 +262,11 @@ async function accept(request, env, nowMs, own) {
   return json(200, { accepted: true, space: linkShown(seat) });
 }
 
-async function decline(request, env, nowMs, own) {
+async function decline(request, env, nowMs, memberOf, own) {
   const { email } = await signedIn(request, env, nowMs);
   const seat = await seatOf(env, email, await storeBody(request, 4096));
   await env.DB.prepare("UPDATE link_seats SET state = 'declined', at = ?3 WHERE handle = ?1 AND email = ?2 AND state <> 'declined'").bind(seat.handle, email, new Date(nowMs).toISOString()).run();
-  await own.unseated(env, email);
+  await own.unseated(env, email, async () => (await spacesOf(env, email, memberOf)).length === 0);
   return json(200, { declined: true, handle: seat.handle });
 }
 
@@ -277,7 +279,7 @@ const ROUTES = {
     return json(200, { email, ...(await listedOf(env, email, nowMs, memberOf)) });
   },
   "POST /id/api/accept": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => accept(request, env, nowMs, own),
-  "POST /id/api/decline": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => decline(request, env, nowMs, own),
+  "POST /id/api/decline": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => decline(request, env, nowMs, memberOf, own),
   "GET /id/api/prefs": async (request, env, ctx, nowMs) => {
     const { email } = await signedIn(request, env, nowMs);
     const row = await env.DB.prepare("SELECT value FROM prefs WHERE email = ?1").bind(email).first();
