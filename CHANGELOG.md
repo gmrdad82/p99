@@ -314,6 +314,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## Android 1.0.12
 
+- On a phone or tablet the side panel no longer shows the theme switch, so your name has room; the switch is in Settings, under Appearance.
 - On a tablet a lane with no cards is drawn as a narrow ribbon, 44 px wide, with its name written down it and its count at the top, and the lanes after it move closer. It is still a lane: a card carried over it opens it and can be dropped there, it grows to a whole lane with its first card and shrinks back when its last one leaves, both eased, and a tap on the Done ribbon opens its period. On a phone an empty lane keeps its page.
 
 ## Android 1.0.11
@@ -396,6 +397,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## iOS 1.0.12
 
+- On a phone or tablet the side panel no longer shows the theme switch, so your name has room; the switch is in Settings, under Appearance.
 - On an iPad a lane with no cards is drawn as a narrow ribbon, 44 px wide, with its name written down it and its count at the top, and the lanes after it move closer. It is still a lane: a card carried over it opens it and can be dropped there, it grows to a whole lane with its first card and shrinks back when its last one leaves, both eased, and a tap on the Done ribbon opens its period. On an iPhone an empty lane keeps its page.
 
 ## iOS 1.0.11
