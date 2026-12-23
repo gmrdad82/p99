@@ -84,6 +84,8 @@ That goes for you, the owner, too, so setup ends with your own list:
 
 Signing in this way is a sign-in from a computer, so the phone app and the web board then let you in with the same e-mail.
 
+On the shared board in a browser, Your spaces shows the invitations in a block of their own above the list, each with the space's address first, its name under it, and Accept and Decline; an invitation has no code field. Every listed space shows its address under its name, and the screen that asks for the code of a self-linked space names the address that sent it. A self-linked space on a P99 older than the board works with shows "This space runs an older P99; its owner runs p99 deploy." instead of loading, until its owner deploys.
+
 `p99 spaces` lists, under your spaces, the invitations that wait for your e-mail at the shared sign-in, each with the space's address, its name and the command that accepts it (`--json`: `invites`, each `{"handle","name","url"}`; none when you are not signed in there). `p99 spaces accept <handle>` puts that space in your list, and `p99 spaces decline <handle>` declines an invitation or takes a space you accepted off your list again; the space is told neither. Accepting joins nothing: a device still joins with the space's own code, and when you join a space by its address while signed in, P99 accepts its invitation for you.
 
 - `--no-shared-sign-in` keeps a new space off it and writes `link = "none"` for the space in the config.

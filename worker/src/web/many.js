@@ -17,8 +17,51 @@ function store(name, value) {
   } catch (x) {}
 }
 
-export function tokenOf(handle) { return stored(PREFIX + handle); }
-export function keepToken(handle, token) { store(PREFIX + handle, token); }
+export const OLDEST_SPACE = "1.8.9";
+const HANDLE = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+export function originOf(url, plain = typeof location === "object" && location.protocol === "http:") {
+  if (typeof url !== "string" || url.length > 300) return null;
+  let u = null;
+  try { u = new URL(url); } catch (x) { return null; }
+  if (u.username || u.password || u.search || u.hash || u.pathname !== "/_p99/" || !u.hostname) return null;
+  if (u.protocol === "https:" && !u.port) return u.origin;
+  return plain && u.protocol === "http:" ? u.origin : null;
+}
+
+export function hostOf(url) {
+  const origin = originOf(url);
+  return origin ? origin.slice(origin.indexOf("//") + 2) : null;
+}
+
+export function handleOf(v) { return v && typeof v.handle === "string" && HANDLE.test(v.handle) ? v.handle : null; }
+
+function parts(v) {
+  const m = /^(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?![0-9])/.exec(typeof v === "string" ? v : "");
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+export function olderThan(version, floor = OLDEST_SPACE) {
+  const a = parts(version), b = parts(floor);
+  if (!a || !b) return false;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i];
+  return false;
+}
+
+export function tokenOf(handle, origin, linked) {
+  const raw = stored(PREFIX + handle);
+  if (!raw || !origin) return null;
+  if (raw[0] !== "{") {
+    if (linked) return null;
+    keepToken(handle, origin, raw);
+    return raw;
+  }
+  try {
+    const v = JSON.parse(raw);
+    return v && typeof v.t === "string" && v.t && v.o === origin ? v.t : null;
+  } catch (x) { return null; }
+}
+export function keepToken(handle, origin, token) { store(PREFIX + handle, token && origin ? JSON.stringify({ t: token, o: origin }) : null); }
 
 export function idOf(space, key) { return space + "/" + key; }
 export function splitId(id) {
@@ -61,7 +104,31 @@ export function shelved() {
 }
 
 export function shelveSpaces(list) {
-  if (Array.isArray(list)) shelf("readwrite", (st) => st.put(list.map((s) => ({ handle: s.handle, name: s.name, url: s.url, slug: s.slug })), "~spaces"));
+  if (Array.isArray(list)) shelf("readwrite", (st) => st.put(list.filter((s) => s && typeof s === "object").map((s) => ({ handle: s.handle, name: s.name, url: s.url, slug: s.slug, linked: s.linked === true, version: typeof s.version === "string" ? s.version : null })), "~spaces"));
+}
+
+function unshelve(handle) {
+  shelf("readwrite", (st) => { st.delete(handle); st.delete(shelfSpan(handle)); });
+}
+
+function sweep(keep) {
+  const gone = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(PREFIX) && !keep.has(k.slice(PREFIX.length))) gone.push(k);
+    }
+  } catch (x) {}
+  for (const k of gone) store(k, null);
+  shelf("readwrite", (st) => {
+    const all = st.getAllKeys();
+    all.onsuccess = () => {
+      for (const k of all.result) {
+        const handle = String(k).split("|")[0];
+        if (handle[0] !== "~" && !keep.has(handle)) st.delete(k);
+      }
+    };
+  });
 }
 
 export function forgetAll() {
@@ -122,7 +189,7 @@ function lost(e) { return !e || !e.status || e.page || e.status >= 500 || e.stat
 export function whyOf(s, e) {
   const over = overOf(e);
   if (over) return over;
-  const host = String(s.url || "").replace(/^\w+:\/\//, "").split("/")[0];
+  const host = s.host || String(s.url || "").replace(/^\w+:\/\//, "").split("/")[0];
   if (!e || !e.status) return e && e.name === "TypeError" ? "The browser or an extension blocked the call to " + host + ". Allow it and reload." : "No answer from " + host + ". Check the connection; P99 keeps trying.";
   if (e.page) return host + " sent a web page instead of P99. Check the space's address.";
   return e.bare || !e.message ? host + " refused the request. Try again in a minute." : e.message;
@@ -136,12 +203,41 @@ export function wordOf(card) {
 export function many(o) {
   const M = { spaces: [], lanes: null, socks: new Map(), live: null };
 
-  M.set = (list) => {
+  M.set = (list, fresh) => {
     const was = new Map(M.spaces.map((s) => [s.handle, s]));
-    M.spaces = (list || []).map((s, n) => Object.assign(was.get(s.handle) || {}, { handle: s.handle, name: s.name, url: s.url, slug: s.slug, at: n }));
-    for (const s of M.spaces) s.token = tokenOf(s.handle);
+    const next = [];
+    for (const raw of Array.isArray(list) ? list : []) {
+      const handle = handleOf(raw);
+      const origin = handle ? originOf(raw.url) : null;
+      if (!origin || next.some((s) => s.handle === handle)) continue;
+      const old = was.get(handle);
+      const s = old && old.origin === origin ? old : {};
+      const name = Array.from(typeof raw.name === "string" ? raw.name : "").slice(0, 64).join("").trim() || handle;
+      const linked = raw.linked === true;
+      const version = typeof raw.version === "string" ? raw.version.slice(0, 32) : null;
+      next.push(Object.assign(s, { handle, name, url: origin + "/_p99/", origin, host: origin.slice(origin.indexOf("//") + 2), slug: handleOf({ handle: raw.slug }) || handle, linked, version, old: linked && olderThan(version), at: next.length }));
+    }
+    for (const old of was.values()) {
+      if (next.includes(old)) continue;
+      clearTimeout(old.keeping);
+      Object.assign(old, { token: null, me: null, copy: null, kept: null });
+      M.hang(old);
+    }
+    M.spaces = next;
+    for (const s of next) {
+      const raw = stored(PREFIX + s.handle);
+      s.token = s.old ? null : tokenOf(s.handle, s.origin, s.linked);
+      if (raw && !s.token && !s.old) {
+        store(PREFIX + s.handle, null);
+        unshelve(s.handle);
+        Object.assign(s, { me: null, copy: null, kept: null });
+        M.hang(s);
+      }
+    }
+    if (fresh) sweep(new Set(next.map((s) => s.handle)));
+    M.say();
   };
-  M.joined = () => M.spaces.filter((s) => s.token);
+  M.joined = () => M.spaces.filter((s) => s.token && s.origin && !s.old);
   M.find = (handle) => M.spaces.find((s) => s.handle === handle) || null;
 
   M.call = (s, method, path, body, type, stop) =>
@@ -156,8 +252,8 @@ export function many(o) {
     s.me = null;
     s.copy = null;
     s.kept = null;
-    keepToken(s.handle, null);
-    shelf("readwrite", (st) => { st.delete(s.handle); st.delete(shelfSpan(s.handle)); });
+    keepToken(s.handle, null, null);
+    unshelve(s.handle);
     M.hang(s);
     if (o.dropped) o.dropped(s);
   };
@@ -165,11 +261,13 @@ export function many(o) {
   M.join = (s, code, totp) => {
     const body = { code: String(code || "").trim() };
     if (totp) body.totp = String(totp).replace(/\s/g, "");
+    if (!s.origin || s.old || M.find(s.handle) !== s) return Promise.reject(Object.assign(new Error("Open that space from your list."), { status: 409 }));
     return ask(s.url + "app/session", "POST", body, null).then((d) => {
-      if (!d || typeof d.token !== "string") throw new Error("That space did not sign you in. Try again.");
+      if (!d || typeof d.token !== "string" || !d.token || d.token.length > 4096) throw new Error("That space did not sign you in. Try again.");
+      if (M.find(s.handle) !== s) throw Object.assign(new Error("Open that space from your list."), { status: 409 });
       s.token = d.token;
       s.me = { email: d.email, name: d.name, role: d.role };
-      keepToken(s.handle, d.token);
+      keepToken(s.handle, s.origin, d.token);
       return d;
     });
   };
@@ -197,7 +295,7 @@ export function many(o) {
     clearTimeout(s.keeping);
     s.keeping = setTimeout(() => {
       const c = s.copy;
-      if (!s.token || !c || c.cold) return;
+      if (!s.token || !c || c.cold || M.find(s.handle) !== s) return;
       shelf("readwrite", (st) => st.put({ form: FORM, base: c.base, cursor: c.cursor, d: c.d, at: c.at || null }, s.handle + "|" + c.base));
     }, 1500);
   };
@@ -206,7 +304,7 @@ export function many(o) {
     if (!s.meAsked) s.meAsked = M.call(s, "GET", "/me").then((m) => {
       s.me = Object.assign({}, s.me || {}, m || {});
       s.meCold = false;
-      if (s.token) shelf("readwrite", (st) => st.put(s.me, s.handle));
+      if (s.token && M.find(s.handle) === s) shelf("readwrite", (st) => st.put(s.me, s.handle));
       if (o.me) o.me(s);
       return s.me;
     }).finally(() => { s.meAsked = null; });

@@ -1,6 +1,6 @@
 import look, { APP_DOWNLOAD, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
 import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, gear, h, liveTell, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
-import { ask, forgetAll, idOf, many, shelved, shelveSpaces, splitId } from "/id/web/many.js?v=__P99_VERSION__";
+import { ask, forgetAll, handleOf, hostOf, idOf, many, shelved, shelveSpaces, splitId } from "/id/web/many.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 tips(document);
 
@@ -42,8 +42,23 @@ const WORDS = {
   open_board: "Open the board",
   joined: "Open",
   join: "Enter its code",
+  invites: "Invitations",
+  invites_note: "These spaces invited {email}. Check the address, then accept the ones you know: only then are they in your list.",
+  invites_one: "A space invited you. See Invitations under your spaces.",
+  invites_many: "{n} spaces invited you. See Invitations under your spaces.",
+  invites_count: "Invitations ({n})",
+  accept: "Accept",
+  decline: "Decline",
+  accept_name: "Accept {host}",
+  decline_name: "Decline {host}",
+  accepted: "{host} is in your list. It asks for the code it sent you.",
+  declined: "Declined {host}.",
+  old: "Older P99",
+  old_title: "{name}",
+  old_note: "This space runs an older P99; its owner runs p99 deploy.",
   join_title: "Open {name}",
   join_note: "Paste the P99 link you were sent, or its code. {name} checks it itself.",
+  join_note_linked: "Paste the P99 link or the code that {host} sent you. {host} checks it itself.",
   join_code: "Code or link",
   join_totp: "Authenticator code",
   join_totp_note: "This code has an authenticator: enter the 6‑digit code your authenticator app shows for P99.",
@@ -105,7 +120,7 @@ const WORDS = {
 };
 
 const root = document.getElementById("app");
-const S = { me: null, proj: "", sheetSpace: null, door: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, path: null, boardMod: null, panel: null, css: null, avatar: null, mine: null, toast: null };
+const S = { list: [], invites: [], me: null, proj: "", sheetSpace: null, door: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, path: null, boardMod: null, panel: null, css: null, avatar: null, mine: null, toast: null };
 const SORTED = { sort_spaces: "manual", sort_projects: "manual", space_order: [] };
 S.prefs = { ...SORTED };
 const K = pages({
@@ -203,6 +218,69 @@ function setLook(v) {
 
 function door(method, path, body) {
   return ask(path, method, body, S.door && S.door.token);
+}
+
+function invitesOf(list) {
+  const out = [];
+  for (const v of Array.isArray(list) ? list : []) {
+    const handle = handleOf(v);
+    const host = handle ? hostOf(v.url) : null;
+    if (!host || M.find(handle) || out.some((x) => x.handle === handle)) continue;
+    out.push({ handle, host, name: Array.from(typeof v.name === "string" ? v.name : "").slice(0, 64).join("").trim() });
+  }
+  return out;
+}
+
+function listed(d, fresh) {
+  S.list = (d && Array.isArray(d.spaces) ? d.spaces : []).filter((s) => s && typeof s === "object");
+  if (fresh) shelveSpaces(S.list);
+  M.set(S.list, fresh);
+  if (fresh) S.invites = invitesOf(d && d.invites);
+}
+
+function inviteHint() {
+  const n = S.invites.length;
+  if (n && (root.dataset.screen === "board" || root.dataset.screen === "join")) tell(say(n === 1 ? "invites_one" : "invites_many", { n }));
+}
+
+function answerInvite(v, how, button, error) {
+  error.hidden = true;
+  return pressing(button, () => door("POST", "/id/api/" + how, { handle: v.handle }).then((d) => {
+    S.invites = S.invites.filter((x) => x.handle !== v.handle);
+    if (how !== "accept") return null;
+    const got = d && d.space && handleOf(d.space) === v.handle ? d.space : null;
+    if (!got) return door("GET", "/id/api/spaces").then((r) => listed(r, true));
+    listed({ spaces: S.list.filter((s) => s.handle !== v.handle).concat(got) }, false);
+    shelveSpaces(S.list);
+    return null;
+  }).then(() => {
+    colourSpaces();
+    spacesScreen();
+    tell(say(how === "accept" ? "accepted" : "declined", { host: v.host }));
+  }, (e) => {
+    error.textContent = problem(e);
+    calm(error, e);
+    error.hidden = false;
+  }));
+}
+
+function invitesBox(email) {
+  if (!S.invites.length) return null;
+  const error = h("p", { class: "app-error", role: "alert", hidden: true });
+  const rows = S.invites.map((v) => {
+    const accept = h("button", { type: "button", class: "front-accept", "data-act": "accept", "aria-label": say("accept_name", { host: v.host }), text: say("accept") });
+    const decline = h("button", { type: "button", class: "front-decline", "data-act": "decline", "aria-label": say("decline_name", { host: v.host }), text: say("decline") });
+    accept.onclick = () => answerInvite(v, "accept", accept, error);
+    decline.onclick = () => answerInvite(v, "decline", decline, error);
+    return h("li", { class: "front-invite", "data-handle": v.handle },
+      h("span", { class: "front-invite-at" }, h("b", { text: v.host }), v.name ? h("small", { text: v.name }) : null),
+      h("span", { class: "front-invite-acts" }, decline, accept));
+  });
+  return h("section", { class: "front-invites", "aria-labelledby": "front-invites-title" },
+    h("h2", { id: "front-invites-title", text: say("invites") }),
+    h("p", { class: "app-note", text: say("invites_note", { email }) }),
+    h("ul", { class: "front-invite-list" }, rows),
+    error);
 }
 
 function lockup(cls) {
@@ -506,7 +584,7 @@ function codeStep(email) {
       boxes.clear();
       S.door = { token: d.token, email: d.email || email };
       write(DOOR_KEY, JSON.stringify(S.door));
-      M.set(d.spaces);
+      listed(d, true);
       loadPrefs();
       return door("GET", "/id/api/profile").then((r) => (r && r.profile && r.profile.chosen === false ? nameStep(r.profile) : route()), () => route());
     }, (err) => {
@@ -585,18 +663,31 @@ function spacesScreen() {
   const rows = list.map((s) => {
     const dot = h("i", { class: "front-dot", "aria-hidden": "true" });
     dot.style.background = tintOf(s);
-    return h("li", null, h("a", { class: "front-space", href: "/" + s.handle, "data-handle": s.handle, "data-joined": s.token ? "" : null, onclick: (e) => follow(e, "/" + s.handle) },
+    return h("li", null, h("a", { class: "front-space", href: "/" + s.handle, "data-handle": s.handle, "data-joined": s.token ? "" : null, "data-old": s.old ? "" : null, onclick: (e) => follow(e, "/" + s.handle) },
       dot,
-      h("span", { class: "front-space-name" }, h("b", { text: s.name })),
-      h("span", { class: "front-space-state", text: say(s.token ? "joined" : "join") })));
+      h("span", { class: "front-space-name" }, h("b", { text: s.name }), h("small", { text: s.host })),
+      h("span", { class: "front-space-state", text: say(s.old ? "old" : s.token ? "joined" : "join") })));
   });
   const joined = M.joined().length > 0;
   const card = h("section", { class: "app-card front-spaces", "aria-labelledby": "front-spaces-title" },
     h("h1", { id: "front-spaces-title", text: say("spaces") }),
-    h("p", { class: "app-note", text: say(list.length ? "spaces_note" : "spaces_none", { email }) }),
+    h("p", { class: "app-note", text: say(list.length || S.invites.length ? "spaces_note" : "spaces_none", { email }) }),
+    invitesBox(email),
     list.length ? h("ul", { class: "front-list" }, rows) : null,
     joined ? h("div", { class: "app-actions" }, h("a", { class: "app-primary front-go", href: "/", text: say("open_board"), onclick: (e) => follow(e, "/") })) : null);
-  mount("spaces", h("div", { class: "app-screen app-narrow" }, card), card.querySelector("a"));
+  mount("spaces", h("div", { class: "app-screen app-narrow" }, card), card.querySelector("a.front-space") || card.querySelector("a"));
+}
+
+function oldScreen(s) {
+  const dot = h("i", { class: "front-dot", "aria-hidden": "true" });
+  dot.style.background = tintOf(s);
+  const back = h("a", { class: "front-link", href: "#spaces", text: say("back") });
+  const card = h("section", { class: "app-card front-join front-old", "data-handle": s.handle },
+    h("h1", { class: "front-join-title" }, dot, h("span", { text: say("old_title", { name: s.name }) })),
+    h("p", { class: "front-join-at", text: s.host }),
+    h("p", { class: "app-note", role: "status", text: say("old_note") }),
+    h("div", { class: "app-actions" }, back));
+  mount("old", h("div", { class: "app-screen app-narrow" }, card), back);
 }
 
 function joinScreen(s, given) {
@@ -612,7 +703,8 @@ function joinScreen(s, given) {
   dot.style.background = tintOf(s);
   const form = h("form", { class: "app-card front-join", novalidate: true, "data-handle": s.handle },
     h("h1", { class: "front-join-title" }, dot, h("span", { text: say("join_title", { name: s.name }) })),
-    h("p", { class: "app-note", text: say("join_note", { name: s.name }) }),
+    h("p", { class: "front-join-at", text: s.host }),
+    h("p", { class: "app-note", text: say(s.linked ? "join_note_linked" : "join_note", { name: s.name, host: s.host }) }),
     h("label", { class: "app-field" }, h("span", { text: say("join_code") }), hidden),
     note,
     second,
@@ -968,9 +1060,9 @@ function pickSpace(anchor) {
     foot: ["a " + SPACE_KEYS[2][1], "1–9 " + SPACE_KEYS[4][1]],
     help: say("drag_help"),
     move: list.length > 1 ? keepSpaces : null,
-    entries: [{ value: "", label: say("all_spaces"), current: !S.pick, key: "a", counts: sum, spot: "" }].concat(list.map((s, i) => ({ value: s.handle, label: s.name, counts: counts.get(s), spot: s.slug || s.handle, current: S.pick === s.handle, key: i < 9 ? String(i + 1) : "", quiet: s.token ? "" : say("join"), note: s.token && s.down ? say("unreachable") : "", why: s.token && s.down ? s.down : "", joined: !!s.token, movable: true, forgot: gone.has(s) }))),
+    entries: [{ value: "", label: say("all_spaces"), current: !S.pick, key: "a", counts: sum, spot: "" }].concat(list.map((s, i) => ({ value: s.handle, label: s.name, counts: counts.get(s), spot: s.slug || s.handle, current: S.pick === s.handle, key: i < 9 ? String(i + 1) : "", quiet: s.token ? "" : say(s.old ? "old" : "join"), note: s.token && s.down ? say("unreachable") : "", why: s.token && s.down ? s.down : "", joined: !!s.token, movable: true, forgot: gone.has(s) }))),
     pick: (entry) => (entry.value && !entry.joined ? follow(null, "/" + entry.value) : narrow(null, entry.value || null)),
-    actions: M.joined().length ? [{ id: "people", label: say("people"), icon: "people", run: () => m.people(S.pick || null) }] : [],
+    actions: (M.joined().length ? [{ id: "people", label: say("people"), icon: "people", run: () => m.people(S.pick || null) }] : []).concat(S.invites.length ? [{ id: "invites", label: say("invites_count", { n: S.invites.length }), icon: "plus", run: () => follow(null, "/#spaces") }] : []),
   }));
 }
 
@@ -1061,6 +1153,8 @@ function signedOut() {
   S.me = null;
   S.mine = null;
   S.link = null;
+  S.list = [];
+  S.invites = [];
   S.prefs = { ...SORTED };
   S.prefsRead = false;
   forgetColours();
@@ -1094,6 +1188,7 @@ function route() {
     tell(link ? say("link_elsewhere", { email: S.door.email }) : say("away_space"), true);
     return;
   }
+  if (s.old) return oldScreen(s);
   if (link) return s.token ? relinked(s, link.code) : joinScreen(s, link.code);
   if (!s.token) return joinScreen(s);
   return board(s.handle, m[2] ? m[2].toUpperCase() : null);
@@ -1108,25 +1203,27 @@ function start() {
   waiting();
   loadPrefs();
   const kept = shelved();
-  const sign = (list) => JSON.stringify((list || []).map((s) => [s.handle, s.name, s.url, s.slug]));
+  const sign = (list) => JSON.stringify((Array.isArray(list) ? list : []).filter((s) => s && typeof s === "object").map((s) => [s.handle, s.name, s.url, s.slug, s.linked === true, typeof s.version === "string" ? s.version : null]));
   let early = null;
   kept.then((k) => {
     const list = k.get("~spaces");
     if (early !== null || !Array.isArray(list) || !list.length) return;
     early = sign(list);
-    M.set(list);
+    listed({ spaces: list }, false);
     M.warm(k);
     route();
   });
   door("GET", "/id/api/spaces").then((d) => kept.then((k) => {
+    if (!S.door) return;
     S.door.email = (d && d.email) || S.door.email;
-    const list = (d && d.spaces) || [];
-    shelveSpaces(list);
-    if (early === sign(list)) return;
-    early = sign(list);
-    M.set(list);
-    M.warm(k);
-    route();
+    const same = early === sign(d && d.spaces);
+    early = sign(d && d.spaces);
+    listed(d, true);
+    if (!same) {
+      M.warm(k);
+      route();
+    } else if (S.invites.length && root.dataset.screen === "spaces") spacesScreen();
+    inviteHint();
   }), (e) => {
     if (e && e.status === 401) {
       forgetAll();

@@ -50,6 +50,7 @@ To use your own, deploy a space with `P99_PROFILES` and `P99_DOOR_HOST` so the p
 ## On your device
 
 - The config (`~/.config/p99/config.toml`, or the platform's equivalent) and the local copy of each space (`p99.db`), with the queue of changes not yet sent. Keys, codes and sessions are kept in the system keychain or in the source the config names ([secrets.md](secrets.md)).
+- In a browser, the shared board keeps your sign-in there, each space's session beside the address that issued it, and a copy of the boards you opened, in that browser's own storage. A space's session is sent only to that address: it is dropped, with the copy of that space's board, when the space leaves your list or is listed at another address, and all of it goes when you sign out. A listed address is used only in the form `https://<host>/_p99/`; any other is not shown and never called. An invitation calls no space: the board only shows its address and name until you accept it.
 - An install from releases.pitomd.com asks that address for the signed release list, every six hours from the background sync and when you run `p99 update --check`. The request carries nothing about you or your spaces. A build from source, an Android or an iPhone install makes no such request.
 
 ## Questions
