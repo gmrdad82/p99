@@ -361,6 +361,21 @@ pub fn device_at(
     .map(drop)
 }
 
+pub fn prove_device_at(
+    base: &str,
+    token: &str,
+    device: &str,
+    challenge: &str,
+) -> Result<(), String> {
+    call(
+        "POST",
+        &format!("{base}/id/api/device/prove"),
+        Some(json!({ "token": device, "challenge": challenge })),
+        Some(token),
+    )
+    .map(drop)
+}
+
 pub fn forget_device_at(base: &str, token: &str, device: &str) -> Result<(), String> {
     call(
         "DELETE",

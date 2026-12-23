@@ -480,6 +480,18 @@ Item {
             tryVerify(() => Backend.signedIn === "" && (Backend.impl.state.pushTokens || []).length === 0, 1000)
         }
 
+        function test_a_challenge_pushed_to_the_phone_is_handed_to_the_backend_as_it_came() {
+            make([])
+            const challenge = "Ab3_-".repeat(8) + "xyz"
+            Backend.pushToken("ab".repeat(32), "sandbox", "iPhone")
+            tryVerify(() => (Backend.impl.state.pushTokens || []).length === 1, 1000)
+            Backend.pushProof(challenge)
+            tryVerify(() => (Backend.impl.state.pushProofs || []).length === 1, 1000)
+            compare(Backend.impl.state.pushProofs[0], challenge)
+            Backend.signOut()
+            tryVerify(() => Backend.signedIn === "" && (Backend.impl.state.pushProofs || []).length === 0, 1000)
+        }
+
         function test_an_android_phone_hands_its_firebase_token_and_its_link_opens_the_card() {
             make([])
             const token = "eXaMpLe-_:APA91b" + "Qz".repeat(70)

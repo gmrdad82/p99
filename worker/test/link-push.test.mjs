@@ -107,8 +107,15 @@ function world(keys = { ...APNS, ...FCM }) {
     return signed.json.token;
   };
   const register = async (session, token, platform = "ios", environment = platform === "ios" ? "sandbox" : "production") => {
-    const done = await call("PUT", "/id/api/device", { token: session, body: { platform, token, environment } });
+    const { answer, sent } = await outside(() => call("PUT", "/id/api/device", { token: session, body: { platform, token, environment } }));
+    if (answer.status === 200) return;
+    assert.equal(answer.status, 202, answer.text);
+    const done = await call("POST", "/id/api/device/prove", { token: session, body: { token, challenge: challengeOf(sent) } });
     assert.equal(done.status, 200, done.text);
+  };
+  const own = (session, token, platform = "ios", environment = platform === "ios" ? "sandbox" : "production") => {
+    const email = db.prepare("SELECT email FROM door_sessions WHERE token_hash = ?").get(sha(`door:${session}`)).email;
+    db.prepare("INSERT INTO door_devices (token_hash, email, platform, environment, at, slot, n, session) VALUES (?, ?, ?, ?, ?, 0, 0, ?)").run(sha(`door-device:${token}`), email, platform, environment, now(), sha(`door:${session}`));
   };
   const member = async (email, handle = "globex") => {
     const session = await signIn(email);
@@ -127,7 +134,14 @@ function world(keys = { ...APNS, ...FCM }) {
         .map(({ name }) => [name, db.prepare(`SELECT * FROM ${name}`).all()]),
     );
   link("globex", HOST, "Globex");
-  return { db, env, call, link, sync, signIn, register, member, push, devices, everything, later: (ms) => (clock += ms), at: () => clock };
+  return { db, env, call, link, sync, signIn, register, own, member, push, devices, everything, later: (ms) => (clock += ms), at: () => clock };
+}
+
+function challengeOf(sent) {
+  const bodies = sent.filter((s) => s.init && typeof s.init.body === "string" && s.init.body.startsWith("{")).map((s) => JSON.parse(s.init.body));
+  const found = bodies.map((b) => (b.type === "prove" ? b.challenge : b.message?.data?.type === "prove" ? b.message.data.challenge : null)).filter(Boolean);
+  assert.equal(found.length, 1, "one challenge is pushed");
+  return found[0];
 }
 
 async function outside(work, answer = () => new Response("", { status: 200 })) {
@@ -329,15 +343,19 @@ test("a space that knows a phone's token cannot reach it by registering it under
   const w = world();
   const mallory = "mallory@example.com";
   await w.sync("globex", [ADA, mallory]);
-  const ada = await w.signIn(ADA);
-  await w.register(ada, phone(1));
   const own = await w.member(mallory);
-  const taken = await w.call("PUT", "/id/api/device", { token: own, body: { platform: "ios", token: phone(1), environment: "production" } });
-  assert.equal(taken.status, 409);
-  assert.deepEqual(w.devices(), [{ token_hash: sha(`door-device:${phone(1)}`), email: ADA, platform: "ios", environment: "sandbox" }]);
+  const asked = await outside(() => w.call("PUT", "/id/api/device", { token: own, body: { platform: "ios", token: phone(1), environment: "production" } }));
+  assert.deepEqual([asked.answer.status, asked.answer.json], [202, { registered: false, proving: true, platform: "ios", environment: "production" }]);
+  assert.deepEqual(w.devices(), [], "a registration nobody proved is no registration");
   const tried = await outside(() => w.push([banner(1, phone(1))]));
   assert.deepEqual(tried.answer.json.results, [{ id: 1, refused: true }]);
-  assert.equal(tried.sent.length, 0, "nothing reaches the phone of a person who did not accept");
+  assert.equal(tried.sent.length, 0, "nothing reaches a phone its registrant does not hold");
+  const ada = await w.signIn(ADA);
+  await w.register(ada, phone(1));
+  assert.deepEqual(w.devices(), [{ token_hash: sha(`door-device:${phone(1)}`), email: ADA, platform: "ios", environment: "sandbox" }], "the owner registers her phone all the same");
+  const after = await outside(() => w.push([banner(1, phone(1))]));
+  assert.deepEqual(after.answer.json.results, [{ id: 1, refused: true }], "and the space she did not accept still reaches nothing");
+  assert.equal(after.sent.length, 0);
 });
 
 test("a banner goes out with the caller's own handle, the fixed bundle, the registered environment and its links on the linked host", async () => {
@@ -449,7 +467,7 @@ test("the 26th banner of a call, the 2,001st of a space's day, the 20,001st over
     const session = await w.member(email);
     for (let n = 0; n < CAPS.devicesPerPerson; n++) {
       phones.push(phone(`${email} ${n}`));
-      await w.register(session, phones.at(-1));
+      w.own(session, phones.at(-1));
     }
   }
   assert.equal(phones.length, 40);
@@ -568,7 +586,9 @@ test("an own space's key, a wrong link key and a held link answer 401, and a sto
 
   const bare = world({});
   await bare.sync("globex", [ADA]);
-  await bare.register(await bare.member(ADA), phone(1));
+  const unkeyed = await bare.call("PUT", "/id/api/device", { token: await bare.member(ADA), body: { platform: "ios", token: phone(1), environment: "sandbox" } });
+  assert.deepEqual([unkeyed.status, unkeyed.json.error], [503, NO_KEYS], "a store with no push key can push no challenge, so it registers no phone");
+  assert.deepEqual(bare.devices(), []);
   const none = await outside(() => bare.push([banner(1, phone(1))]));
   assert.equal(none.answer.status, 503);
   assert.equal(none.answer.json.error, NO_KEYS);
@@ -576,7 +596,7 @@ test("an own space's key, a wrong link key and a held link answer 401, and a sto
   await apple.sync("globex", [ADA]);
   const ada = await apple.member(ADA);
   await apple.register(ada, phone(1));
-  await apple.register(ada, pixel(2), "android");
+  apple.own(ada, pixel(2), "android");
   const half = await outside(() => apple.push([banner(1, phone(1)), banner(2, pixel(2))]));
   assert.deepEqual(half.answer.json.results, [{ id: 1, gone: false }, { id: 2, refused: true }], "a platform the store holds no key for is refused");
   assert.equal(half.sent.length, 1);

@@ -198,3 +198,128 @@ fn the_android_banner_reads_what_the_worker_sends_and_mark_as_read_is_declared()
     assert!(receiver.contains("goAsync()"));
     assert!(receiver.contains("put(\"key\", key).put(\"token\", token).put(\"device\", device)"));
 }
+
+fn between<'a>(text: &'a str, from: &str, to: &str) -> &'a str {
+    let start = text.find(from).unwrap_or_else(|| panic!("no {from}"));
+    let rest = &text[start..];
+    let end = rest[from.len()..]
+        .find(to)
+        .map_or(rest.len(), |at| at + from.len());
+    &rest[..end]
+}
+
+#[test]
+fn a_proof_challenge_is_pushed_with_nothing_to_show_and_both_phones_hand_it_to_the_core() {
+    let apns = read("worker/src/apns.js");
+    let fcm = read("worker/src/fcm.js");
+    let door = read("worker/src/door-id.js");
+    assert!(apns.contains(
+        r#"if (message.prove) return { aps: { "content-available": 1 }, type: "prove", challenge: message.challenge };"#
+    ));
+    assert!(apns.contains(r#""apns-push-type": message.prove ? "background" : "alert""#));
+    let sent = between(&fcm, "if (message.prove) {", "if (message.quiet) {");
+    assert!(sent.contains(r#"data: { type: "prove", challenge: message.challenge }"#));
+    assert!(sent.contains(r#"priority: "NORMAL""#));
+    assert!(
+        !sent.contains("notification"),
+        "the challenge is a data-only message"
+    );
+    assert!(door.contains(r#""POST /id/api/device/prove""#));
+    assert!(read("core/src/door.rs").contains("{base}/id/api/device/prove"));
+
+    let service = read("ui/android-push/firebase/src/com/pitomd/p99/P99Messaging.java");
+    let handled = service
+        .find("if (\"prove\".equals(data.get(\"type\"))) {\n            P99Push.prove(data.get(\"challenge\"));\n            return;\n        }")
+        .expect("the Firebase service does not hand a challenge on");
+    for shows in [
+        "P99Push.show(this, data)",
+        "P99Push.show(this, older)",
+        "P99Push.clear(this, data)",
+    ] {
+        assert!(
+            handled < service.find(shows).unwrap(),
+            "a challenge could reach {shows}"
+        );
+    }
+    let push = read("ui/android/src/com/pitomd/p99/P99Push.java");
+    assert!(push.contains("private static native void challengeArrived(String challenge);"));
+    let prove = between(
+        &push,
+        "public static synchronized void prove(String challenge) {",
+        "\n    public static ",
+    );
+    assert!(prove.contains("challenge.matches(PROOF)"));
+    assert!(prove.contains("challengeArrived(challenge);"));
+    assert!(prove.contains("heldChallenge = challenge;"));
+    for shown in ["Notification", "manager", "notify(", "count(", "channels("] {
+        assert!(!prove.contains(shown), "a challenge reaches {shown}");
+    }
+    assert!(push.contains("private static final String PROOF = \"[A-Za-z0-9_-]{43}\";"));
+    let attach = between(
+        &push,
+        "public static synchronized void attach(Context context) {",
+        "\n    public static ",
+    );
+    assert!(
+        attach.contains("heldChallenge = null;\n            challengeArrived(challenge);"),
+        "a challenge that came before the app attached is not handed on"
+    );
+    let jni = read("ui/app/push_android.cpp");
+    assert!(jni.contains(
+        "{ \"challengeArrived\", \"(Ljava/lang/String;)V\", reinterpret_cast<void*>(p99ChallengeArrived) },"
+    ));
+    assert!(jni.contains("registerNativeMethods(\"com/pitomd/p99/P99Push\", methods, 3)"));
+    assert!(jni.contains("emit thePush->challengeArrived(text);"));
+
+    let ios = read("ui/app/push_ios.mm");
+    let tell = between(
+        &ios,
+        "static BOOL tellChallenge(NSDictionary* info)",
+        "\n@interface ",
+    );
+    assert!(tell.contains("if (![info[@\"type\"] isEqual:@\"prove\"])\n        return NO;"));
+    assert!(tell.contains("info[@\"challenge\"]"));
+    assert!(tell.contains("emit thePush->challengeArrived(text);"));
+    for shown in [
+        "setBadge",
+        "forgetThread",
+        "UNMutableNotificationContent",
+        "addNotificationRequest",
+        "sound",
+    ] {
+        assert!(!tell.contains(shown), "a challenge reaches {shown}");
+    }
+    let present = between(&ios, "willPresentNotification:", "\n}\n");
+    let quiet = present
+        .find("if (tellChallenge(notification.request.content.userInfo)) {\n        completionHandler(UNNotificationPresentationOptionNone);\n        return;\n    }")
+        .expect("a challenge in the foreground is not kept off the screen");
+    assert!(
+        quiet
+            < present
+                .find("UNNotificationPresentationOptionBanner")
+                .unwrap(),
+        "a challenge could show a banner"
+    );
+    let remote = between(
+        &ios,
+        "didReceiveRemoteNotification:(NSDictionary*)info fetchCompletionHandler",
+        "\n}\n",
+    );
+    let told = remote
+        .find("if (tellChallenge(info)) {")
+        .expect("a quiet push never reaches the challenge handler");
+    assert!(told < remote.find("isEqual:@\"read\"").unwrap());
+
+    assert!(read("ui/app/push.h").contains("void challengeArrived(const QString& challenge);"));
+    assert!(
+        read("ui/qml/P99/App.qml")
+            .contains("function onChallengeArrived(challenge) { Backend.pushProof(challenge) }")
+    );
+    assert!(
+        read("ui/qml/P99/Backend.qml")
+            .contains("call(\"pushProof\", { challenge: challenge }, () => {}, () => {})")
+    );
+    let engine = read("ui/bridge/src/engine.rs");
+    assert!(engine.contains("\"pushProof\" => out(core"));
+    assert!(engine.contains(".prove_push(&text(&args, \"challenge\"))"));
+}

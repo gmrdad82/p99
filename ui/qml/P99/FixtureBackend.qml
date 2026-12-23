@@ -785,9 +785,13 @@ QtObject {
         case "pushToken":
             state.pushTokens = (state.pushTokens || []).concat([{ token: a.token, environment: a.environment, name: a.name }])
             return []
+        case "pushProof":
+            state.pushProofs = (state.pushProofs || []).concat([a.challenge])
+            return (state.pushTokens || []).length > 0
         case "signOut":
             state.signedIn = ""
             state.pushTokens = []
+            state.pushProofs = []
             return null
         case "merge": {
             const c = find(a.card)

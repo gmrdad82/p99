@@ -242,6 +242,81 @@ fn a_phone_signed_in_at_the_shared_sign_in_registers_there_once_and_leaves_befor
 }
 
 #[test]
+fn a_challenge_pushed_to_the_phone_goes_back_with_its_token_on_its_own_sign_in() {
+    let home = home("door-proof");
+    let good = format!("{}Zz", "Ab3_-".repeat(8) + "x");
+    let wanted = good.clone();
+    let stub = Stub::new(move |req: &Req| {
+        if let Some(reply) = space_route(req) {
+            return reply;
+        }
+        if req.header("authorization") != Some("Bearer made-up-door-session") {
+            return Reply::problem(401, "sign in again");
+        }
+        match (req.method.as_str(), req.path.as_str()) {
+            ("PUT", "/id/api/device") => Reply::json(
+                202,
+                json!({ "registered": false, "proving": true, "platform": "ios", "environment": "sandbox" }),
+            ),
+            ("POST", "/id/api/device/prove") if req.json()["challenge"] == json!(wanted) => {
+                Reply::ok(
+                    json!({ "registered": true, "platform": "ios", "environment": "sandbox" }),
+                )
+            }
+            ("POST", "/id/api/device/prove") => {
+                Reply::json(403, json!({ "error": "that proof is wrong or expired" }))
+            }
+            ("DELETE", "/id/api/device") => Reply::ok(json!({ "removed": true })),
+            ("POST", "/id/api/signout") => Reply::ok(json!({ "ok": true })),
+            _ => Reply::json(404, json!({ "error": "no such route" })),
+        }
+    });
+    let core = signed_in(&home, &stub);
+    assert_eq!(good.len(), 43);
+    assert!(
+        !core.prove_push(&good).unwrap(),
+        "a phone that holds no token has nothing to prove"
+    );
+    assert!(stub.calls("POST", "/id/api/device/prove").is_empty());
+    let token = "ab".repeat(32);
+    let told = core.set_push_token(&token, "sandbox", "iPhone").unwrap();
+    assert!(
+        told.iter().all(|t| t.error.is_none()),
+        "a registration that waits for its proof is no error: {told:?}"
+    );
+    assert!(core.prove_push(&format!(" {good} ")).unwrap());
+    let proofs = stub.calls("POST", "/id/api/device/prove");
+    assert_eq!(proofs.len(), 1);
+    assert_eq!(
+        proofs[0].json(),
+        json!({ "token": token, "challenge": good }),
+        "the proof carries the token and the challenge and nothing else"
+    );
+    let other = "c".repeat(43);
+    assert!(
+        !core.prove_push(&other).unwrap(),
+        "a challenge the shared sign-in refuses is no error"
+    );
+    assert_eq!(stub.calls("POST", "/id/api/device/prove").len(), 2);
+    assert_eq!(
+        core.prove_push("not a challenge").unwrap_err().kind,
+        p99_core::api::ErrorKind::Invalid
+    );
+    assert_eq!(
+        stub.calls("POST", "/id/api/device/prove").len(),
+        2,
+        "a malformed challenge is never sent"
+    );
+    core.sign_out().unwrap();
+    assert!(!core.prove_push(&good).unwrap());
+    assert_eq!(
+        stub.calls("POST", "/id/api/device/prove").len(),
+        2,
+        "signed out, nothing is sent"
+    );
+}
+
+#[test]
 fn an_older_shared_sign_in_or_one_that_refuses_the_phone_is_no_error_and_is_asked_once() {
     for (name, status) in [("door-404", 404), ("door-409", 409), ("door-429", 429)] {
         let home = home(name);

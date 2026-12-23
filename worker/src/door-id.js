@@ -19,7 +19,12 @@ const PENDING_TRIED = 20;
 const MAX_DEVICE_TOKEN = 4096;
 const MAX_DEVICE_BYTES = 16 * 1024;
 const DEVICES_BUSY = "too many device changes; wait an hour and try again";
-export const DEVICE_HELD = "this phone is registered under another sign-in; sign out there first";
+const PROOF_MS = CAPS.proofMinutes * 60 * 1000;
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
+const NO_RELAY = "the shared sign-in sends no banners";
+const PROOFS_BUSY = "this phone has been asked to prove itself as often as it may today; it goes on tomorrow";
+const PROOF_RULE = "give the device token and the challenge the phone received";
+export const NO_PROOF = "that proof is wrong or expired";
 export const RELAYS = new Map([apns, fcm].map((t) => [t.platform, t]));
 const PLATFORM_RULE = `platform must be ${[...RELAYS.keys()].join(" or ")}`;
 const ADD = `INSERT INTO door_limits (key, slot, n, at) VALUES (?1, ?2, ?4, ?3)
@@ -75,6 +80,10 @@ async function deviceChange(request, env, nowMs) {
   return { email, session, given };
 }
 
+async function proofHash(env, hash, session, challenge) {
+  return keyed(env, `device-proof:${hash}:${session}:${challenge}`);
+}
+
 async function putDevice(request, env, nowMs) {
   const { email, session, given } = await deviceChange(request, env, nowMs);
   const transport = RELAYS.get(given.platform);
@@ -87,26 +96,70 @@ async function putDevice(request, env, nowMs) {
   const hash = await deviceHash(token);
   const replaced = old && old !== token ? await deviceHash(old) : "";
   const at = new Date(nowMs).toISOString();
-  const done = await env.DB.batch([
-    env.DB.prepare("DELETE FROM door_devices WHERE token_hash = ?1 AND email = ?2").bind(replaced, email),
+  const shown = { platform: given.platform, environment: given.environment };
+  const mine = await env.DB.prepare("SELECT 1 AS held FROM door_devices WHERE token_hash = ?1 AND email = ?2").bind(hash, email).first();
+  if (mine) {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM door_devices WHERE token_hash = ?1 AND email = ?2").bind(replaced, email),
+      env.DB.prepare("UPDATE door_devices SET platform = ?3, environment = ?4, at = ?5, session = ?6 WHERE token_hash = ?1 AND email = ?2").bind(hash, email, given.platform, given.environment, at, session),
+      env.DB.prepare("DELETE FROM door_device_proofs WHERE (token_hash = ?1 AND session = ?2) OR expires_at <= ?3").bind(hash, session, at),
+    ]);
+    return json(200, { registered: true, ...shown });
+  }
+  if (!transport.ready(env)) fail(503, NO_RELAY);
+  const waiting = await env.DB.prepare("SELECT platform, environment, replaces, at FROM door_device_proofs WHERE token_hash = ?1 AND session = ?2 AND expires_at > ?3").bind(hash, session, at).first();
+  if (waiting && waiting.platform === given.platform && waiting.environment === given.environment && waiting.replaces === replaced && nowMs - Date.parse(waiting.at) < RESEND_MS) {
+    return json(202, { registered: false, proving: true, ...shown });
+  }
+  const day = Math.floor(nowMs / DAY_MS);
+  if ((await counted(env, `device-proof:${email}`, day, 1, nowMs)) > CAPS.proofsPerPersonDay) fail(429, PROOFS_BUSY);
+  if ((await counted(env, `device-proof-token:${hash}`, day, 1, nowMs)) > CAPS.proofsPerTokenDay) fail(429, PROOFS_BUSY);
+  const challenge = randomToken();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM door_device_proofs WHERE expires_at <= ?1").bind(at),
+    env.DB.prepare(
+      `INSERT INTO door_device_proofs (token_hash, session, email, platform, environment, challenge, replaces, at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+       ON CONFLICT (token_hash, session) DO UPDATE SET email = excluded.email, platform = excluded.platform, environment = excluded.environment, challenge = excluded.challenge, replaces = excluded.replaces, at = excluded.at, expires_at = excluded.expires_at`,
+    ).bind(hash, session, email, given.platform, given.environment, await proofHash(env, hash, session, challenge), replaced, at, new Date(nowMs + PROOF_MS).toISOString()),
+  ]);
+  const device = { id: 0, platform: given.platform, token, environment: given.environment, bundle: transport.bundles[0] };
+  const [outcome] = await transport.send(env, [{ device, prove: true, challenge, seconds: PROOF_MS / 1000 }], nowMs);
+  if (outcome && outcome.gone) await env.DB.prepare("DELETE FROM door_device_proofs WHERE token_hash = ?1 AND session = ?2").bind(hash, session).run();
+  return json(202, { registered: false, proving: true, ...shown });
+}
+
+async function proveDevice(request, env, nowMs) {
+  const { email, session, given } = await deviceChange(request, env, nowMs);
+  const token = deviceToken(given.token);
+  const challenge = typeof given.challenge === "string" ? given.challenge.trim() : "";
+  if (!token || !CHALLENGE.test(challenge)) fail(400, PROOF_RULE);
+  const hash = await deviceHash(token);
+  const at = new Date(nowMs).toISOString();
+  const taken = await env.DB.prepare("DELETE FROM door_device_proofs WHERE token_hash = ?1 AND session = ?2 AND email = ?3 AND challenge = ?4 AND expires_at > ?5 RETURNING platform, environment, replaces")
+    .bind(hash, session, email, await proofHash(env, hash, session, challenge), at)
+    .first();
+  if (!taken) fail(403, NO_PROOF);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM door_devices WHERE token_hash = ?1 AND email = ?2").bind(taken.replaces, email),
     env.DB.prepare(
       `INSERT INTO door_devices (token_hash, email, platform, environment, at, slot, n, session) VALUES (?1, ?2, ?3, ?4, ?5, 0, 0, ?6)
-       ON CONFLICT (token_hash) DO UPDATE SET email = excluded.email, platform = excluded.platform, environment = excluded.environment, at = excluded.at, session = excluded.session
-         WHERE door_devices.email = excluded.email OR NOT EXISTS (SELECT 1 FROM door_sessions s WHERE s.token_hash = door_devices.session AND s.expires_at > excluded.at)
-       RETURNING email`,
-    ).bind(hash, email, given.platform, given.environment, at, session),
+       ON CONFLICT (token_hash) DO UPDATE SET email = excluded.email, platform = excluded.platform, environment = excluded.environment, at = excluded.at, session = excluded.session`,
+    ).bind(hash, email, taken.platform, taken.environment, at, session),
     env.DB.prepare(`DELETE FROM door_devices WHERE email = ?1 AND token_hash NOT IN (SELECT token_hash FROM door_devices WHERE email = ?1 ORDER BY at DESC, token_hash LIMIT ${CAPS.devicesPerPerson})`).bind(email),
   ]);
-  if (done[1].results.length === 0) fail(409, DEVICE_HELD);
-  return json(200, { registered: true, platform: given.platform, environment: given.environment });
+  return json(200, { registered: true, platform: taken.platform, environment: taken.environment });
 }
 
 async function deleteDevice(request, env, nowMs) {
   const { email, given } = await deviceChange(request, env, nowMs);
   const token = deviceToken(given.token);
   if (!token) fail(400, "token must be the device token");
-  const gone = await env.DB.prepare("DELETE FROM door_devices WHERE token_hash = ?1 AND email = ?2").bind(await deviceHash(token), email).run();
-  return json(200, { removed: Number(gone.meta?.changes ?? 0) > 0 });
+  const hash = await deviceHash(token);
+  const done = await env.DB.batch([
+    env.DB.prepare("DELETE FROM door_devices WHERE token_hash = ?1 AND email = ?2").bind(hash, email),
+    env.DB.prepare("DELETE FROM door_device_proofs WHERE token_hash = ?1 AND email = ?2").bind(hash, email),
+  ]);
+  return json(200, { removed: Number(done[0].meta?.changes ?? 0) > 0 });
 }
 
 async function spent(env, key, slot) {
@@ -350,6 +403,7 @@ const ROUTES = {
   "POST /id/api/decline": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => decline(request, env, nowMs, memberOf, own),
   "PUT /id/api/device": (request, env, ctx, nowMs) => putDevice(request, env, nowMs),
   "DELETE /id/api/device": (request, env, ctx, nowMs) => deleteDevice(request, env, nowMs),
+  "POST /id/api/device/prove": (request, env, ctx, nowMs) => proveDevice(request, env, nowMs),
   "GET /id/api/prefs": async (request, env, ctx, nowMs) => {
     const { email } = await signedIn(request, env, nowMs);
     const row = await env.DB.prepare("SELECT value FROM prefs WHERE email = ?1").bind(email).first();
@@ -385,7 +439,7 @@ const ROUTES = {
   },
   "POST /id/api/signout": async (request, env, ctx, nowMs) => {
     const { hash } = await signedIn(request, env, nowMs);
-    await env.DB.batch(["DELETE FROM door_devices WHERE session = ?1", "DELETE FROM door_sessions WHERE token_hash = ?1"].map((sql) => env.DB.prepare(sql).bind(hash)));
+    await env.DB.batch(["DELETE FROM door_devices WHERE session = ?1", "DELETE FROM door_device_proofs WHERE session = ?1", "DELETE FROM door_sessions WHERE token_hash = ?1"].map((sql) => env.DB.prepare(sql).bind(hash)));
     return json(200, { ok: true });
   },
 };

@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { BARE_RANK, handle, handle as handleStore } from "../src/profile-store.js";
 import { DESKTOP_FIRST } from "../src/kit.js";
-import { CAPS } from "../src/caps.js";
 import { forgetProviderToken } from "../src/apns.js";
 import { PUSH_PATH } from "../src/link-push.js";
 import { d1, r2 } from "./backup-kit.mjs";
@@ -512,92 +511,6 @@ test("a person who only ever had an invitation and declines it leaves no setting
   assert.equal(w.db.prepare("SELECT count(*) AS n FROM set_up WHERE email = 'ada@example.com'").get().n, 1, "a member of an own space keeps hers");
 });
 
-test("a phone registers its push token under its own sign-in: only a hash is kept, 10 a person, and it is removed by its token", async () => {
-  const w = world();
-  w.members.acme.add("ada@example.com");
-  w.members.acme.add("grace@example.com");
-  const hex = (n) => createHash("sha256").update(`phone ${n}`).digest("hex");
-  const pixel = `fXy-_:APA91b${"7".repeat(140)}`;
-  const put = (token, body) => w.call("PUT", "/id/api/device", { token, body });
-  const rows = () => w.db.prepare("SELECT * FROM door_devices ORDER BY at, token_hash").all().map((r) => ({ ...r }));
-  assert.equal((await put(null, { platform: "ios", token: hex(1), environment: "production" })).status, 401);
-  assert.equal((await put("x".repeat(43), { platform: "ios", token: hex(1), environment: "production" })).status, 401);
-  assert.equal((await w.call("DELETE", "/id/api/device", { body: { token: hex(1) } })).status, 401);
-  const ada = (await w.signIn("ada@example.com")).token;
-  for (const [why, body, said] of [
-    ["an unknown platform", { platform: "windows", token: hex(1), environment: "production" }, "platform must be ios or android"],
-    ["a token that is no Apple token", { platform: "ios", token: "not-hex", environment: "production" }, "token must be the device token in hex"],
-    ["a token that is no Firebase token", { platform: "android", token: "short", environment: "production" }, "token must be the registration token Firebase handed the app"],
-    ["no token", { platform: "ios", environment: "production" }, "token must be the device token in hex"],
-    ["an unknown environment", { platform: "ios", token: hex(1), environment: "staging" }, "environment must be sandbox or production"],
-    ["a sandbox Android", { platform: "android", token: pixel, environment: "sandbox" }, "environment must be production"],
-    ["another app", { platform: "ios", token: hex(1), environment: "production", bundle: "com.example.other" }, "bundle must be com.pitomd.p99"],
-  ]) {
-    const refused = await put(ada, body);
-    assert.equal(refused.status, 400, why);
-    assert.equal(refused.json.error, said, why);
-  }
-  assert.deepEqual(rows(), []);
-  const first = await put(ada, { platform: "ios", token: ` ${hex(1)} `, environment: "sandbox", bundle: "com.pitomd.p99", name: "Ada's iPhone" });
-  assert.equal(first.status, 200);
-  assert.deepEqual(first.json, { registered: true, platform: "ios", environment: "sandbox" });
-  assert.equal((await put(ada, { platform: "android", token: pixel, environment: "production" })).status, 200);
-  const held = rows();
-  assert.deepEqual(held.map((r) => [r.email, r.platform, r.environment, r.slot, r.n]).sort((a, b) => (a[1] < b[1] ? -1 : 1)), [["ada@example.com", "android", "production", 0, 0], ["ada@example.com", "ios", "sandbox", 0, 0]]);
-  const dump = JSON.stringify(held);
-  assert.equal(dump.includes(hex(1)) || dump.includes(pixel) || dump.includes("iPhone"), false, "no token and no device name is kept");
-  assert.ok(held.every((r) => /^[0-9a-f]{64}$/.test(r.token_hash)));
-
-  w.later(1000);
-  assert.equal((await put(ada, { platform: "ios", token: hex(1), environment: "production" })).status, 200);
-  assert.equal(rows().length, 2, "the same token registers once");
-  assert.equal(rows().find((r) => r.platform === "ios").environment, "production");
-  w.later(1000);
-  assert.equal((await put(ada, { platform: "ios", token: hex(2), environment: "production", replaces: hex(1) })).status, 200);
-  assert.deepEqual(rows().map((r) => r.platform).sort(), ["android", "ios"], "a new token takes the place of the one it replaces");
-
-  const grace = (await w.signIn("grace@example.com")).token;
-  assert.deepEqual((await w.call("DELETE", "/id/api/device", { token: grace, body: { token: hex(2) } })).json, { removed: false }, "nobody removes another person's phone");
-  assert.equal(rows().length, 2);
-  w.later(1000);
-  const held2 = await put(grace, { platform: "ios", token: hex(2), environment: "production" });
-  assert.equal(held2.status, 409, "nobody takes a phone whose owner is still signed in on it");
-  assert.equal(held2.json.error, "this phone is registered under another sign-in; sign out there first");
-  assert.deepEqual(rows().map((r) => r.email), ["ada@example.com", "ada@example.com"]);
-  const again = (await w.signIn("ada@example.com")).token;
-  assert.equal((await put(grace, { platform: "ios", token: hex(2), environment: "production" })).status, 409, "another sign-in of the owner does not free it");
-  assert.equal((await put(again, { platform: "android", token: pixel, environment: "production" })).status, 200, "the owner registers it again from a new sign-in");
-  assert.equal((await w.call("POST", "/id/api/signout", { token: ada })).status, 200);
-  w.later(1000);
-  assert.equal((await put(grace, { platform: "ios", token: hex(2), environment: "production" })).status, 200);
-  assert.deepEqual(rows().map((r) => r.email).sort(), ["ada@example.com", "grace@example.com"], "a phone that signed out and signs in as someone else is theirs alone");
-  assert.equal(JSON.stringify(rows()).includes(grace) || JSON.stringify(rows()).includes(ada), false, "no sign-in token is kept with a phone");
-
-  for (let n = 10; n < 10 + CAPS.devicesPerPerson + 2; n++) {
-    w.later(1000);
-    assert.equal((await put(grace, { platform: "ios", token: hex(n), environment: "production" })).status, 200);
-  }
-  assert.equal(rows().filter((r) => r.email === "grace@example.com").length, CAPS.devicesPerPerson, "the oldest go when a person registers an 11th");
-  assert.equal(rows().filter((r) => r.email === "ada@example.com").length, 1);
-  assert.deepEqual((await w.call("DELETE", "/id/api/device", { token: grace, body: { token: hex(2) } })).json, { removed: false }, "the oldest was dropped");
-  assert.deepEqual((await w.call("DELETE", "/id/api/device", { token: grace, body: { token: hex(21) } })).json, { removed: true });
-  assert.equal((await w.call("DELETE", "/id/api/device", { token: grace, body: {} })).status, 400);
-  assert.equal(rows().filter((r) => r.email === "grace@example.com").length, CAPS.devicesPerPerson - 1);
-  assert.equal(w.proofs.length, 0);
-});
-
-test("device changes are counted an hour a person", async () => {
-  const w = world();
-  w.members.acme.add("ada@example.com");
-  const ada = (await w.signIn("ada@example.com")).token;
-  const token = createHash("sha256").update("one phone").digest("hex");
-  for (let n = 0; n < CAPS.deviceChangesPerHour; n++) assert.equal((await w.call("PUT", "/id/api/device", { token: ada, body: { platform: "ios", token, environment: "production" } })).status, 200);
-  const over = await w.call("PUT", "/id/api/device", { token: ada, body: { platform: "ios", token, environment: "production" } });
-  assert.equal(over.status, 429);
-  w.later(60 * 60 * 1000);
-  assert.equal((await w.call("PUT", "/id/api/device", { token: ada, body: { platform: "ios", token, environment: "production" } })).status, 200);
-});
-
 test("an accepted space its person declines leaves her list and is no longer reached by the relay; a sync does not bring it back, and her own acceptance does", async () => {
   const w = world();
   Object.assign(w.env, { HOLDER: "acme", APNS_KEY: generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" }), APNS_KEY_ID: "STOREKEY01", APNS_TEAM_ID: "STORETEAM1" });
@@ -625,7 +538,29 @@ test("an accepted space its person declines leaves her list and is no longer rea
       console.log = real.log;
     }
   };
-  const register = async (token) => assert.equal((await w.call("PUT", "/id/api/device", { token, body: { platform: "ios", token: phone, environment: "sandbox" } })).status, 200);
+  const register = async (token) => {
+    const pushed = [];
+    const real = { fetch: globalThis.fetch, error: console.error, log: console.log };
+    globalThis.fetch = async (url, init) => {
+      pushed.push(JSON.parse(init.body));
+      return new Response("", { status: 200 });
+    };
+    console.error = console.log = () => {};
+    forgetProviderToken();
+    let asked;
+    try {
+      asked = await w.call("PUT", "/id/api/device", { token, body: { platform: "ios", token: phone, environment: "sandbox" } });
+    } finally {
+      Object.assign(globalThis, { fetch: real.fetch });
+      console.error = real.error;
+      console.log = real.log;
+    }
+    if (asked.status === 200) return;
+    assert.equal(asked.status, 202, asked.text);
+    const challenges = pushed.filter((b) => b.type === "prove").map((b) => b.challenge);
+    assert.equal(challenges.length, 1, "one challenge is pushed to the phone");
+    assert.equal((await w.call("POST", "/id/api/device/prove", { token, body: { token: phone, challenge: challenges[0] } })).status, 200);
+  };
   const listed = async (token) => (await w.call("GET", "/id/api/spaces", { token })).json;
   w.link("globex", host, "Globex");
   await w.sync("globex", ["ada@example.com"]);

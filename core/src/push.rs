@@ -174,6 +174,27 @@ pub fn register_door(config: &Config, held: &Held, replaces: Option<&str>) -> bo
     crate::door::device_at(&door, &session, held, replaces).is_ok()
 }
 
+pub fn challenge(text: &str) -> Result<String, String> {
+    let text = text.trim();
+    if text.len() == 43
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+    {
+        Ok(text.to_owned())
+    } else {
+        Err("the challenge must be the one the shared sign-in pushed to this phone".to_owned())
+    }
+}
+
+pub fn prove_door(config: &Config, held: &Held, challenge: &str) -> bool {
+    let (Some(session), Ok(door)) = (crate::door::token_of(config), crate::door::id_of(config))
+    else {
+        return false;
+    };
+    crate::door::prove_device_at(&door, &session, &held.token, challenge).is_ok()
+}
+
 pub fn forget_door(config: &Config, token: &str) -> bool {
     let (Some(session), Ok(door)) = (crate::door::token_of(config), crate::door::id_of(config))
     else {
@@ -208,6 +229,15 @@ mod tests {
         assert_eq!(device.bundle, BUNDLE);
         assert_eq!(device.replaces.as_deref(), Some("cd".repeat(32).as_str()));
         assert_eq!(device_of(&held, Some(&held.token)).replaces, None);
+    }
+
+    #[test]
+    fn a_challenge_is_43_url_safe_characters_and_nothing_else() {
+        let given = format!(" {}_- ", "aB3".repeat(13) + "aB");
+        assert_eq!(challenge(&given).unwrap(), given.trim());
+        assert!(challenge("short").is_err());
+        assert!(challenge(&"a".repeat(44)).is_err());
+        assert!(challenge(&format!("{}/", "a".repeat(42))).is_err());
     }
 
     #[test]
