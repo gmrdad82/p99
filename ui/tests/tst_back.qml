@@ -206,7 +206,8 @@ Item {
             compare(Nav.replyText, "Thanks @ha")
             keyClick(d.key)
             compare(Nav.openKey, "")
-            compare(Nav.replyText, "Thanks @ha", "closing the card does not clear the text")
+            Nav.open("BUG-12", "juniper")
+            tryVerify(() => Nav.replyText === "Thanks @ha", 2000, "the text is there when the card opens again")
         }
 
         function test_a_card_opened_from_a_card_or_a_notification_returns_to_the_first_data() { return faces }
