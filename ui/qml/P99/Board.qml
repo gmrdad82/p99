@@ -15,18 +15,9 @@ Item {
                 flickDeceleration: Theme.flickDeceleration
                 maximumFlickVelocity: Theme.flickVelocity
                 id: wide
-                property var opens: [1, 1, 1, 1, 1, 1]
-                property real opened: 6
-                readonly property real spare: Math.max(0, width - 5 * Theme.gapMedium - 6 * Theme.ribbon - opened * (Theme.laneMin - Theme.ribbon))
-                function note(i, open) {
-                    opens[i] = open
-                    let sum = 0
-                    for (const o of opens)
-                        sum += o
-                    opened = sum
-                }
+                readonly property int full: Theme.laneFixed(board.width)
                 function laneWidth(open) {
-                    return Theme.ribbon + open * (Theme.laneMin - Theme.ribbon) + spare * open / Math.max(opened, 1)
+                    return Theme.ribbon + open * (full - Theme.ribbon)
                 }
                 contentWidth: lanes.width
                 contentHeight: height
@@ -49,10 +40,8 @@ Item {
                             variant: "wide"
                             folds: !Nav.oneLane
                             visible: !Nav.oneLane || index === Nav.lane
-                            width: Nav.oneLane ? wide.width : wide.laneWidth(1 - fold)
+                            width: wide.laneWidth(Nav.oneLane ? 1 : 1 - fold)
                             height: lanes.height
-                            onFoldChanged: wide.note(index, 1 - fold)
-                            Component.onCompleted: wide.note(index, 1 - fold)
                         }
                     }
                 }
@@ -80,7 +69,7 @@ Item {
             Item {
                 id: medium
                 readonly property int perPage: Math.max(1, Math.min(3, Math.floor(width / Theme.lanePage)))
-                readonly property real pageWidth: pages.width / perPage
+                readonly property real pageWidth: Math.min(pages.width, Theme.lanePage + Theme.gap)
                 readonly property real thinWidth: Theme.ribbon + Theme.gap
                 readonly property var open: {
                     const out = []
