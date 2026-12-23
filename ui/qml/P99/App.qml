@@ -60,7 +60,7 @@ FocusScope {
             } catch (e) {
             }
         }
-        fixture.setup({ cards: Number(args.cards || 0), door: args.door === "1", invites: args.invites === "1", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours) })
+        fixture.setup({ cards: Number(args.cards || 0), door: args.door === "1", invites: args.invites === "1", linked: args.linked || "", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours) })
         return fixture
     }
 

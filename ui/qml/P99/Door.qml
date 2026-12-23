@@ -22,7 +22,7 @@ Rectangle {
     }
 
     function hostOf(address) {
-        return String(address || "").replace(/\\/g, "/").replace(/^https?:\/\//i, "").replace(/[?#].*$/, "").replace(/^[^\/]*@/, "").replace(/\/_p99\/?$/, "").replace(/\/+$/, "")
+        return Backend.hostOf(address)
     }
 
     function toInvites() {

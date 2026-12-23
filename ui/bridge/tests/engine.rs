@@ -563,7 +563,7 @@ fn inviting_door() -> (String, Asked) {
         let mut seats = vec![("harbor", "pending"), ("lab", "pending")];
         let shown = |handle: &str| {
             json!({ "handle": handle, "slug": handle, "name": format!("The {handle} space"),
-                "url": format!("https://p99.{handle}.example.net/_p99/") })
+                "url": format!("https://p99.{handle}.example.net/_p99/"), "linked": true, "version": "1.8.11" })
         };
         for stream in listener.incoming().flatten() {
             use std::io::{BufRead, BufReader, Read, Write};
@@ -662,7 +662,7 @@ fn the_door_list_carries_invitations_apart_and_accept_and_decline_reach_the_door
         .unwrap();
     assert_eq!(
         accepted,
-        json!({ "slug": "harbor", "name": "The harbor space", "address": "https://p99.harbor.example.net/_p99/", "joined": false }),
+        json!({ "slug": "harbor", "name": "The harbor space", "address": "https://p99.harbor.example.net/_p99/", "joined": false, "handle": "harbor", "linked": true }),
         "an accepted space is listed; joining it still takes its code"
     );
     assert_eq!(
@@ -675,6 +675,11 @@ fn the_door_list_carries_invitations_apart_and_accept_and_decline_reach_the_door
     assert_eq!(after["invites"], json!([]));
     assert_eq!(after["spaces"].as_array().unwrap().len(), 1);
     assert_eq!(after["spaces"][0]["slug"], "harbor");
+    assert_eq!(
+        (&after["spaces"][0]["handle"], &after["spaces"][0]["linked"]),
+        (&json!("harbor"), &json!(true)),
+        "an accepted self-linked space says so, with the handle a leave takes"
+    );
     let refused = engine
         .call("acceptInvite", json!({ "handle": "nobody" }))
         .unwrap_err();
@@ -702,5 +707,25 @@ fn the_door_list_carries_invitations_apart_and_accept_and_decline_reach_the_door
             .iter()
             .all(|s| s["slug"] != "harbor"),
         "nothing joins by itself"
+    );
+    drop(asked);
+    assert_eq!(
+        engine
+            .call("declineInvite", json!({ "handle": "harbor" }))
+            .unwrap(),
+        Value::Null,
+        "an accepted space leaves the list the same way"
+    );
+    assert_eq!(
+        engine
+            .call("forgetSpace", json!({ "slug": "harbor" }))
+            .unwrap(),
+        json!(false),
+        "a space this device never joined has nothing to remove"
+    );
+    let left = engine.call("doorSpaces", json!({})).unwrap();
+    assert_eq!(
+        (&left["spaces"], &left["invites"]),
+        (&json!([]), &json!([]))
     );
 }

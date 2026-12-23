@@ -137,6 +137,9 @@ const WORDS = {
   drop_title: "Drop {what}?",
   drop_says: "Moves to Done with the red mark and this reason.",
   cancel: "Cancel",
+  leave: "Leave",
+  leave_name: "Leave {host}",
+  leave_sure: "Leave {host}? It goes off your list here and in the app. Its owner can invite you again.",
   mark_failed: "Couldn't mark {key}; it's back as it was.",
   move_failed: "Couldn't move {card}; it's back where it was.",
   moved_to: "{card} moved to {lane}",
@@ -1541,11 +1544,20 @@ function mePage() {
 
 function spacesSection(w, section) {
   const order = typeof B.ctx.order === "function" && w.spaces.filter((s) => s.joined).length > 1 ? B.ctx.order : null;
+  const leave = typeof B.ctx.leave === "function" ? B.ctx.leave : null;
   const list = h("div", { class: "list" }, w.spaces.map((s) => {
     const movable = order && s.joined;
+    const host = s.host || s.name;
+    if (leave && s.linked && B.leaving === s.handle) return h("div", { class: "srow space-sure", "data-space": s.handle, role: "alert" },
+      h("span", { class: "grow small", text: t("leave_sure", { host }) }),
+      h("span", { class: "space-acts" },
+        h("button", { type: "button", class: "btn small danger", "data-sure": "leave", text: t("leave"), onclick: (e) => pressing(e.currentTarget, () => Promise.resolve(leave(s.handle)).then((gone) => { if (gone) B.leaving = null; paint(); })) }),
+        h("button", { type: "button", class: "btn small ghost", "data-sure": "cancel", text: t("cancel"), onclick: () => { B.leaving = null; paint(); } })));
     return h("div", { class: "srow", "data-space": s.handle, "data-movable": movable ? "" : null, tabindex: movable ? "0" : null, "aria-label": movable ? t("move_space", { name: s.name }) : null },
       h("span", { class: "who-name" }, movable ? h("span", { class: "p99-drag-grip", "aria-hidden": "true" }, glyph("grip", 18)) : null, spaceBadge(s.handle, s.name, 30), h("b", { class: "el", text: s.name }), s.down ? h("span", { class: "pill bad", title: s.down, text: t("unreachable") }) : null),
-      s.joined ? h("span", { class: "faint small", text: s.role ? t("role_" + s.role) : "" }) : h("a", { class: "btn", href: "/" + s.handle, text: t("join") }));
+      h("span", { class: "space-acts" },
+        s.joined ? h("span", { class: "faint small", text: s.role ? t("role_" + s.role) : "" }) : h("a", { class: "btn", href: "/" + s.handle, text: t("join") }),
+        leave && s.linked ? h("button", { type: "button", class: "btn small ghost", "data-leave": s.handle, "aria-label": t("leave_name", { host }), text: t("leave"), onclick: () => { B.leaving = s.handle; paint(); } }) : null));
   }));
   if (order) sortable(list, { rows: ".srow[data-movable]", hold: HOLD_MS, done: () => order([...list.querySelectorAll(".srow[data-movable]")].map((r) => r.dataset.space)) });
   return section(t("spaces"), list, order ? h("p", { class: "shelp small faint", text: t("drag_spaces") }) : null);
@@ -3251,6 +3263,8 @@ li.sorting .prow{background:var(--d-raised);box-shadow:0 4px 14px rgba(0,0,0,.18
 .team-line{display:flex;align-items:center;gap:10px;min-width:0}
 .team-who{flex-direction:row;align-items:baseline;gap:4px}
 .team-acts{display:flex;flex-wrap:wrap;gap:6px;padding-left:42px}
+.space-acts{display:flex;align-items:center;gap:8px;flex:none}
+.srow.space-sure{flex-wrap:wrap;background:color-mix(in srgb,var(--d-bad) 8%,transparent)}
 .team-sure{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px 8px 42px;background:color-mix(in srgb,var(--d-bad) 8%,transparent);border-radius:12px}
 .team-form{display:flex;flex-direction:column;gap:8px;padding:12px;margin:8px 12px;border:1px solid var(--d-hair);border-radius:14px;background:var(--d-ground)}
 .team-two{display:flex;gap:8px;flex-wrap:wrap}.team-two .field{flex:1 1 180px}

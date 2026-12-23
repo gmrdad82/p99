@@ -1172,6 +1172,8 @@ impl Demo {
                 name: s.name.clone(),
                 address: format!("https://p99.{}.example.com/", s.slug),
                 joined: true,
+                handle: s.slug.clone(),
+                linked: false,
             })
             .collect())
     }

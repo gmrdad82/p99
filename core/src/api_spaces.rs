@@ -117,6 +117,35 @@ impl Core {
             .map(drop)
     }
 
+    pub fn forget_space(&self, slug: &str) -> Result<bool, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.refuse_sign_in();
+        }
+        let config = self.config();
+        if !config
+            .accounts
+            .get(slug)
+            .is_some_and(crate::config::Account::only_joined)
+        {
+            return Ok(false);
+        }
+        if !self.offline
+            && let Some(held) = crate::push::held(self.local.dir())
+            && let Ok(client) = crate::client::Client::for_account(&config, slug, &None)
+        {
+            let _ = client.forget_device(&held.token);
+        }
+        let config = self.keep_config(|config| {
+            config.drop_space(slug);
+        })?;
+        self.start();
+        let held: Vec<&str> = config.accounts.keys().map(String::as_str).collect();
+        self.local
+            .keep_only(&held)
+            .map_err(|why| CoreError::new(ErrorKind::Store, why))?;
+        Ok(true)
+    }
+
     pub(super) fn accept_joined(&self, address: &str) {
         if self.offline {
             return;
@@ -153,6 +182,8 @@ pub(super) fn door_spaces_listed(config: &Config, listed: &[crate::door::Space])
             slug: slug.unwrap_or_else(|| s.handle.clone()),
             name: s.name.clone(),
             address: s.url.clone(),
+            handle: s.handle.clone(),
+            linked: s.linked,
         })
         .collect()
 }
@@ -216,6 +247,55 @@ mod tests {
             core.setup_person(),
             ("Ada Lovelace".to_owned(), "ada@example.org".to_owned())
         );
+    }
+
+    #[test]
+    fn a_space_this_device_only_joined_is_forgotten_with_its_local_copy_and_one_it_holds_a_key_for_stays()
+     {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let dir = manifest
+            .join("tmp")
+            .join("api-spaces")
+            .join(format!("{}-forget", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("data").join("files").join("lab")).unwrap();
+        fs::create_dir_all(dir.join("data").join("files").join("shop")).unwrap();
+        let config = dir.join("config.toml");
+        fs::write(
+            &config,
+            "default_space = \"lab\"\n\n[spaces.lab]\nname = \"Lab\"\nhandle = \"lab\"\nurl = \"https://board.example.org/_p99\"\nsession = \"made-up-session\"\n\n[spaces.shop]\nname = \"Example Shop\"\nurl = \"https://p99.example.com\"\nkey = \"made-up-key\"\n\n[hosts.\"lab.example.org\"]\nspace = \"lab\"\n",
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&config, fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let core = Core::open(
+            OpenOptions {
+                config: Some(config.clone()),
+                data: Some(dir.join("data")),
+                offline: true,
+            },
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(core.spaces().len(), 2);
+        assert!(
+            !core.forget_space("shop").unwrap(),
+            "a space with a key stays"
+        );
+        assert!(!core.forget_space("nowhere").unwrap());
+        assert_eq!(core.spaces().len(), 2);
+        assert!(core.forget_space("lab").unwrap());
+        let slugs: Vec<String> = core.spaces().into_iter().map(|s| s.slug).collect();
+        assert_eq!(slugs, ["shop"]);
+        let kept = fs::read_to_string(&config).unwrap();
+        assert!(!kept.contains("lab"), "{kept}");
+        assert!(!kept.contains("made-up-session"), "{kept}");
+        assert!(kept.contains("[spaces.shop]"), "{kept}");
+        assert!(!dir.join("data").join("files").join("lab").exists());
+        assert!(dir.join("data").join("files").join("shop").exists());
     }
 
     #[test]

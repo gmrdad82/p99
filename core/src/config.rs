@@ -375,7 +375,44 @@ impl Config {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Dropped {
+    pub removed: bool,
+    pub forgotten: usize,
+    pub left: Vec<(String, Option<String>)>,
+}
+
 impl Account {
+    pub fn secrets(&self) -> Vec<&Secret> {
+        [Some(&self.token), Some(&self.key)]
+            .into_iter()
+            .chain([
+                self.session.as_ref(),
+                self.code.as_ref(),
+                self.resend_key.as_ref(),
+                self.apns_key.as_ref(),
+                self.fcm_key.as_ref(),
+                self.access_client_secret.as_ref(),
+                self.authenticator.as_ref(),
+            ])
+            .flatten()
+            .collect()
+    }
+
+    pub fn in_keychain(&self) -> Vec<String> {
+        self.secrets()
+            .into_iter()
+            .filter_map(|secret| match secret {
+                Secret::Text(text) => crate::keychain::named(text).map(str::to_owned),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn only_joined(&self) -> bool {
+        self.account_id.trim().is_empty() && self.token.is_blank() && self.key.is_blank()
+    }
+
     pub fn title<'a>(&'a self, slug: &'a str) -> &'a str {
         self.name
             .as_deref()
@@ -595,6 +632,39 @@ impl Config {
     pub fn project_of_host(&self, host: &str) -> Option<&str> {
         let space = self.hosts.get(host).map(|h| h.account.as_str())?;
         self.accounts.get(space)?.project_of(host)
+    }
+
+    pub fn keychain_of_others(&self, slug: &str) -> Vec<String> {
+        self.accounts
+            .iter()
+            .filter(|(name, _)| name.as_str() != slug)
+            .flat_map(|(_, other)| other.in_keychain())
+            .collect()
+    }
+
+    pub fn drop_space(&mut self, slug: &str) -> Dropped {
+        let mut dropped = Dropped::default();
+        let Some(account) = self.accounts.get(slug).cloned() else {
+            return dropped;
+        };
+        let shared = self.keychain_of_others(slug);
+        for name in account.in_keychain() {
+            if shared.contains(&name) {
+                dropped.left.push((name, None));
+                continue;
+            }
+            match crate::keychain::forget(&name) {
+                Ok(_) => dropped.forgotten += 1,
+                Err(why) => dropped.left.push((name, Some(why))),
+            }
+        }
+        self.accounts.remove(slug);
+        self.hosts.retain(|_, host| host.account != slug);
+        if self.default_account.as_deref() == Some(slug) {
+            self.default_account = None;
+        }
+        dropped.removed = true;
+        dropped
     }
 
     pub fn hosts_of(&self, account: &str) -> Vec<&str> {

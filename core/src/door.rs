@@ -22,6 +22,8 @@ pub struct Space {
     pub url: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub direct: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub linked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -434,6 +436,7 @@ pub fn space_at(address: &str) -> Result<Space, String> {
         name: host.clone(),
         url: format!("{scheme}://{host}/_p99"),
         direct: true,
+        linked: false,
     })
 }
 
@@ -718,6 +721,7 @@ mod tests {
             name: format!("The {handle} space"),
             url: url.to_owned(),
             direct: false,
+            linked: false,
         }
     }
 

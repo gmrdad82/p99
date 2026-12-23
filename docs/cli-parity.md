@@ -44,7 +44,8 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `askCode` mails a sign-in code | Sign in | `p99 signin <EMAIL>` | `email` `sent` |
 | `doorSpaces` the spaces an e-mail reaches and the invitations that wait for it | Sign in, after the code | `p99 signin --list` | `spaces` with `joined`, `invites` with `handle` `name` `url` |
 | `acceptInvite` puts an invited space in the person's own list | Sign in, Invitations, Accept | `p99 spaces accept <handle>` | `accepted` `handle` `name` `url` `joined` |
-| `declineInvite` declines an invitation | Sign in, Invitations, Decline | `p99 spaces decline <handle>` | `declined` `handle` |
+| `declineInvite` declines an invitation, or takes an accepted space off the person's list | Sign in, Invitations, Decline; Settings › Spaces, Leave | `p99 spaces decline <handle>` | `declined` `handle` |
+| `forgetSpace` removes a space this device only joined, after Leave: its table in the config, the secrets kept for it and its local copy | Settings › Spaces, Leave | window-only, see below; `p99 sync` drops the local copy of a space that left the config | `left` |
 | `signIn` signs in with the mailed code | Sign in | `p99 signin <EMAIL> --code <code>` | `email` `spaces` |
 | `join` joins a space with a P99 code | Join a space | `p99 join --code <CODE> --url <address> --totp <TOTP>` | `space` `name` `role` |
 | `joinDoor` joins a space the sign-in lists | Sign in, a listed space | `p99 join <HANDLE> --code <CODE>` | `space` `name` `role` |
@@ -114,6 +115,7 @@ These work in QML on what a call above already gave.
 | every space on one board | Every space | `p99 board --all-spaces` | `spaces` `figures` |
 | Projects, Archived and Forgotten folds | the side panel | `p99 projects` | `archived` `forgotten` |
 | Forgotten spaces | the side panel | `p99 spaces` | `forgotten` |
+| Leave: take an accepted space that linked itself off your list | Settings › Spaces | `p99 spaces decline <handle>` | `declined` `handle` |
 | a new project | New project | `p99 projects add <NAME>` | the project |
 | Waiting on you, Seen, Dismiss, Undo | Waiting | `p99 cards --waiting`, `p99 dismiss <KEY>`, `p99 dismiss <KEY> --off` | `cards` `reason` |
 | Pin and Unpin | Waiting | `p99 pin <KEY>`, `p99 pin <KEY> --off` | `pinned` |
@@ -155,6 +157,7 @@ These cannot exist in a terminal. The row names the command that reaches the sam
 - `notify`: a system notification belongs to a running window; `p99 reader wait` and `p99 reader take` read the same pings.
 - `pushToken`: a phone hands its push token to the app at start; a terminal gets no push. `p99 devices` and `p99 devices remove` list and drop the devices.
 - `restartToUpdate` and `restartApp`: they restart the window; `p99 update` installs, and the next `p99` is the new one.
+- `forgetSpace`: Leave in the app also signs this device out of the space it left. `p99 spaces decline <handle>` leaves a space joined on this machine in the config, and `p99 sync` drops the local copy of a space once its table is gone.
 - `dismissCommand`: it hides the window's offer to install `p99`; in a terminal `p99` is already there.
 - Dragging a card, a space or a project: `p99 card move --before`, `p99 profile --space-order` and `p99 projects order` set the same places.
 - Pressing the keys, the tour, full screen and the folded rail: `p99 keys` lists every key from the table the window's keys run on (`core/keys.json`), and `p99 settings window` and `p99 settings rail` keep the two that are settings.
@@ -174,7 +177,7 @@ These cannot exist in a terminal. The row names the command that reaches the sam
 - `p99 merge --off` refuses a card closed as a duplicate, as the Worker does, and says to move it back to a lane first.
 - `p99 signout` forgets this device's push token only when the space is reachable, as the app does.
 - The sample data does not take a card out of a merge (`p99 --demo merge --off` is refused).
-- `p99 spaces decline <handle>` also takes an accepted space off the person's list again; the app and the web board decline only an invitation that still waits. The app accepts, by itself, the invitation of a space the person joins by its address while signed in, as `p99 join` does.
+- `p99 spaces decline <handle>` also takes an accepted space off the person's list again; in the app and on the web board that is Leave, in Settings under Spaces, on a space that linked itself. The app accepts, by itself, the invitation of a space the person joins by its address while signed in, as `p99 join` does.
 - `p99 spaces link <slug>`, `p99 spaces unlink <slug>` and `p99 spaces delete <slug>` have no button in the app or on the web board: they need the space's Cloudflare token, which only the machine that set the space up holds.
 
 ## Open

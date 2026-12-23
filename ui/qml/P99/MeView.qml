@@ -6,6 +6,7 @@ Page {
     id: me
     maxWidth: 640
     readonly property bool narrow: Nav.cls === "narrow"
+    property string leaving: ""
     readonly property bool dirty: Backend.profile !== null && (nameField.text.trim() !== (Backend.profile.name || "") || userField.text.trim() !== (Backend.profile.username || ""))
 
     function save() {
@@ -449,6 +450,74 @@ Page {
                     Btn { look: "ghost"; text: "Link again"; onClicked: { Nav.relinkSpace = model.slug; Nav.view = "door" } Tag { name: "space:relink:" + model.slug } }
                 }
                 Rectangle { visible: !spaceLine.lifted; anchors.bottom: parent.bottom; x: spaceGrip.visible ? 92 : 60; width: parent.width - x; height: 1; color: Theme.hairline }
+            }
+        }
+        Repeater {
+            model: Backend.doorSpaces
+            Item {
+                id: leaveLine
+                required property var model
+                readonly property bool asking: me.leaving === model.handle
+                readonly property string host: Backend.hostOf(model.address)
+                visible: model.linked
+                width: parent.width
+                height: visible ? leaveBody.height + 2 * Theme.gap : 0
+                Column {
+                    id: leaveBody
+                    x: Theme.gapLarge
+                    y: Theme.gap
+                    width: parent.width - 2 * Theme.gapLarge
+                    spacing: Theme.gap
+                    Item {
+                        visible: !leaveLine.asking
+                        width: parent.width
+                        height: Math.max(leaveNames.height, leaveButton.height)
+                        Column {
+                            id: leaveNames
+                            width: parent.width - leaveButton.width - Theme.gap
+                            anchors.verticalCenter: parent.verticalCenter
+                            Words { width: parent.width; text: leaveLine.host; elide: Text.ElideMiddle; Tag { name: "space:accepted:address:" + leaveLine.model.handle } }
+                            Words { width: parent.width; text: leaveLine.model.name + " · on the shared sign-in"; size: Theme.small; tone: "faint"; elide: Text.ElideRight }
+                        }
+                        Btn {
+                            id: leaveButton
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            look: "ghost"
+                            text: "Leave"
+                            Accessible.name: "Leave " + leaveLine.host
+                            onClicked: me.leaving = leaveLine.model.handle
+                            Tag { name: "space:leave:" + leaveLine.model.handle }
+                        }
+                    }
+                    Words {
+                        visible: leaveLine.asking
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Leave " + leaveLine.host + "? It goes off your list here and in the app. Its owner can invite you again."
+                        Tag { name: "space:leave:ask:" + leaveLine.model.handle }
+                    }
+                    Row {
+                        visible: leaveLine.asking
+                        spacing: Theme.gap
+                        Btn {
+                            id: leaveSure
+                            look: "primary"
+                            text: "Leave"
+                            onClicked: leaveSure.track(Backend.leaveSpace(leaveLine.model.handle))
+                            Tag { name: "space:leave:sure:" + leaveLine.model.handle }
+                        }
+                        Btn {
+                            look: "ghost"
+                            text: "Cancel"
+                            enabled: !leaveSure.waiting
+                            onClicked: me.leaving = ""
+                            Tag { name: "space:leave:cancel:" + leaveLine.model.handle }
+                        }
+                    }
+                }
+                Rectangle { anchors.bottom: parent.bottom; x: Theme.gapLarge; width: parent.width - x; height: 1; color: Theme.hairline }
+                Tag { name: "space:accepted:" + leaveLine.model.handle }
             }
         }
         Item {

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{Global, print_json};
 use crate::cloudflare::Cloudflare;
-use crate::config::{Account, Config, Secret};
+use crate::config::{Account, Config};
 use crate::door_link::{LAPSES, OnWorker, SECRET, Unlinked};
 use crate::profiles::{STORE, Unlink};
 use crate::setup::{Snapshot, TAKEN, d1_id, error_of, find_binding, held, sweep};
@@ -114,43 +114,9 @@ pub(super) fn set_up_here(account: &Account) -> bool {
             || std::env::var("P99_TOKEN").is_ok_and(|v| !v.trim().is_empty()))
 }
 
-fn slots(account: &Account) -> Vec<&Secret> {
-    [Some(&account.token), Some(&account.key)]
-        .into_iter()
-        .chain([
-            account.session.as_ref(),
-            account.code.as_ref(),
-            account.resend_key.as_ref(),
-            account.apns_key.as_ref(),
-            account.fcm_key.as_ref(),
-            account.access_client_secret.as_ref(),
-            account.authenticator.as_ref(),
-        ])
-        .flatten()
-        .collect()
-}
-
-fn in_keychain(account: &Account) -> Vec<String> {
-    slots(account)
-        .into_iter()
-        .filter_map(|secret| match secret {
-            Secret::Text(text) => p99::keychain::named(text).map(str::to_owned),
-            _ => None,
-        })
-        .collect()
-}
-
-fn shared_names(config: &Config, slug: &str) -> Vec<String> {
-    config
-        .accounts
-        .iter()
-        .filter(|(name, _)| name.as_str() != slug)
-        .flat_map(|(_, other)| in_keychain(other))
-        .collect()
-}
-
 fn kept_elsewhere(account: &Account) -> usize {
-    slots(account)
+    account
+        .secrets()
         .into_iter()
         .filter(|secret| matches!(secret.kind(), "vault" | "file" | "env" | "command"))
         .count()
@@ -448,8 +414,9 @@ fn delete(config: &mut Config, global: &Global, args: &SpaceDeleteArgs) -> Resul
     let cf = Cloudflare::new(&crate::config::token(&account)?);
     let id = account.account_id.as_str();
     let mut found = survey(&cf, slug, &account, p99::door::address_of(Some(config)))?;
-    let shared = shared_names(config, slug);
-    found.secrets = in_keychain(&account)
+    let shared = config.keychain_of_others(slug);
+    found.secrets = account
+        .in_keychain()
         .into_iter()
         .filter(|name| !shared.contains(name))
         .collect();
@@ -674,25 +641,17 @@ fn delete(config: &mut Config, global: &Global, args: &SpaceDeleteArgs) -> Resul
     }
 
     told.step("config", "start", &format!("[spaces.{slug}]"));
-    let mut forgotten = 0;
-    for name in in_keychain(&account) {
-        if shared.contains(&name) {
-            told.left(
+    let elsewhere = kept_elsewhere(&account);
+    let dropped = config.drop_space(slug);
+    let forgotten = dropped.forgotten;
+    for (name, why) in dropped.left {
+        match why {
+            None => told.left(
                 "config",
                 format!("the secret {name} in the keychain: another space in the config reads it"),
-            );
-            continue;
+            ),
+            Some(why) => told.left("config", format!("a secret in the keychain ({why})")),
         }
-        match p99::keychain::forget(&name) {
-            Ok(_) => forgotten += 1,
-            Err(why) => told.left("config", format!("a secret in the keychain ({why})")),
-        }
-    }
-    let elsewhere = kept_elsewhere(&account);
-    config.accounts.remove(slug);
-    config.hosts.retain(|_, host| host.account != slug);
-    if config.default_account.as_deref() == Some(slug) {
-        config.default_account = None;
     }
     config.save()?;
     told.deleted(

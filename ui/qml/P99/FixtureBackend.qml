@@ -58,6 +58,9 @@ QtObject {
         door = !!o.door
         state.invites = o.invites ? [{ handle: "orchard", name: "Orchard Books", address: "https://99.orchard.example/_p99/" }] : []
         state.shared = o.shared || ""
+        state.linked = o.linked ? String(o.linked).split(",") : []
+        state.unlisted = []
+        state.forgot = []
         if (door) {
             state.signedIn = ""
             state.joined = []
@@ -153,6 +156,7 @@ QtObject {
         case "joinDoor":
         case "acceptInvite":
         case "declineInvite":
+        case "forgetSpace":
         case "relink":
         case "signOut":
             if (sampling)
@@ -687,11 +691,23 @@ QtObject {
         case "doorSpaces":
             if (!state.signedIn)
                 fail("Refused", "Sign in first.")
-            return { spaces: state.spaces.map(s => ({ slug: s.slug, name: s.name, address: "https://99." + s.slug + ".example/", joined: joined(s.slug) })), invites: (state.invites || []).slice() }
+            return { spaces: state.spaces.filter(s => (state.unlisted || []).indexOf(s.slug) < 0).map(s => ({ slug: s.slug, name: s.name, address: "https://99." + s.slug + ".example/", joined: joined(s.slug), handle: s.slug, linked: (state.linked || []).indexOf(s.slug) >= 0 })), invites: (state.invites || []).slice() }
+        case "forgetSpace":
+            if (!joined(a.slug))
+                return false
+            state.joined = state.joined.filter(slug => slug !== a.slug)
+            state.forgot = (state.forgot || []).concat([a.slug])
+            return true
         case "acceptInvite":
         case "declineInvite": {
             if (!state.signedIn)
                 fail("Refused", "Sign in first.")
+            if (what === "declineInvite" && (state.linked || []).indexOf(a.handle) >= 0) {
+                state.linked = state.linked.filter(h => h !== a.handle)
+                state.unlisted = (state.unlisted || []).concat([a.handle])
+                state.answered = (state.answered || []).concat([{ what: what, handle: a.handle }])
+                return null
+            }
             const invite = (state.invites || []).find(i => i.handle === a.handle)
             if (!invite)
                 fail("Refused", "No invitation from that space waits for you.")
@@ -700,7 +716,8 @@ QtObject {
             if (what === "declineInvite")
                 return null
             state.spaces = state.spaces.concat([{ slug: invite.handle, name: invite.name, tint: 7, me: state.spaces[0].me }])
-            return { slug: invite.handle, name: invite.name, address: "https://99." + invite.handle + ".example/", joined: false }
+            state.linked = (state.linked || []).concat([invite.handle])
+            return { slug: invite.handle, name: invite.name, address: "https://99." + invite.handle + ".example/", joined: false, handle: invite.handle, linked: true }
         }
         case "signIn":
             if (!/^\d{6}$/.test(a.code || "") || a.code === "000000")

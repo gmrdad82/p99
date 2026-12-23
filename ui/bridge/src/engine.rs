@@ -49,12 +49,13 @@ impl Failure {
 
 pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
-const SLOW: [&str; 33] = [
+const SLOW: [&str; 34] = [
     "askCode",
     "pushToken",
     "doorSpaces",
     "acceptInvite",
     "declineInvite",
+    "forgetSpace",
     "signIn",
     "join",
     "joinDoor",
@@ -385,6 +386,7 @@ impl CoreEngine {
                 .accept_invite(&text(&args, "handle"))
                 .map_err(failure)?),
             "declineInvite" => done(core.decline_invite(&text(&args, "handle"))),
+            "forgetSpace" => out(core.forget_space(&text(&args, "slug")).map_err(failure)?),
             "signIn" => out(core
                 .sign_in(&text(&args, "email"), &text(&args, "code"))
                 .map_err(failure)?),

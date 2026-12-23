@@ -343,6 +343,7 @@ impl Core {
     pub fn door_list(&self) -> Result<DoorList, CoreError>;             // the listed spaces, and the invitations apart
     pub fn accept_invite(&self, handle: &str) -> Result<DoorSpace, CoreError>;  // the space, now listed; joining it still takes its code
     pub fn decline_invite(&self, handle: &str) -> Result<(), CoreError>;        // also takes an accepted space off the list
+    pub fn forget_space(&self, slug: &str) -> Result<bool, CoreError>;          // removes a space this device only joined: its config table, kept secrets and local copy; false, and nothing changed, for a space this machine set up or holds a key for
     pub fn sign_out(&self) -> Result<(), CoreError>;
     pub fn signed_in(&self) -> Option<String>;                          // the e-mail, when signed in
     pub fn set_push_token(&self, token: &str, environment: &str, name: &str) -> Result<Vec<PushRegistered>, CoreError>; // iOS and Android
@@ -356,6 +357,8 @@ pub struct DoorSpace {
     pub name: String,
     pub address: String,
     pub joined: bool,          // already in the config
+    pub handle: String,        // what decline_invite takes
+    pub linked: bool,          // a space that linked itself and that the person accepted: decline_invite takes it off the list
 }
 
 pub struct DoorList {

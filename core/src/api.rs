@@ -374,6 +374,10 @@ pub struct DoorSpace {
     pub name: String,
     pub address: String,
     pub joined: bool,
+    #[serde(default)]
+    pub handle: String,
+    #[serde(default)]
+    pub linked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

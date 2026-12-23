@@ -378,7 +378,7 @@ QtObject {
         ready = false
     }
 
-    readonly property var network: ["askCode", "pushToken", "doorSpaces", "acceptInvite", "declineInvite", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
+    readonly property var network: ["askCode", "pushToken", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
     readonly property var flightLimits: ({ createSpace: 900000, updateNow: 600000, checkUpdate: 120000, restartToUpdate: 120000, installCommand: 120000, setPicture: 120000, sync: 30000, upload: 180000, file: 90000 })
     readonly property int flightLimit: 45000
     readonly property string tooLong: "P99 heard nothing back in time. Try again."
@@ -1928,7 +1928,28 @@ QtObject {
     }
 
     function doorRow(s) {
-        return { key: s.slug, slug: s.slug, name: s.name, address: s.address, joined: !!s.joined }
+        return { key: s.slug, slug: s.slug, name: s.name, address: s.address, joined: !!s.joined, handle: s.handle || s.slug, linked: !!s.linked }
+    }
+
+    function hostOf(address) {
+        return String(address || "").replace(/\\/g, "/").replace(/^https?:\/\//i, "").replace(/[?#].*$/, "").replace(/^[^\/]*@/, "").replace(/\/_p99\/?$/, "").replace(/\/+$/, "")
+    }
+
+    function leaveSpace(handle) {
+        let row = null
+        for (let i = 0; i < doorSpaces.count; ++i)
+            if (doorSpaces.get(i).handle === handle && doorSpaces.get(i).linked)
+                row = { slug: doorSpaces.get(i).slug, joined: doorSpaces.get(i).joined, address: doorSpaces.get(i).address }
+        if (!row)
+            return 0
+        return call("declineInvite", { handle: handle }, () => {
+            for (let i = doorSpaces.count - 1; i >= 0; --i)
+                if (doorSpaces.get(i).handle === handle)
+                    doorSpaces.remove(i)
+            told("Left " + hostOf(row.address) + ".")
+            if (row.joined)
+                call("forgetSpace", { slug: row.slug }, () => call("spaces", {}, list => applySpaces(list)), err => fail(err))
+        }, err => fail(err))
     }
 
     function applyDoor(list) {

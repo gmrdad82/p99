@@ -93,6 +93,7 @@ async function open(o = {}) {
     }
     if (url.pathname === "/id/api/decline" && req.method() === "POST") {
       st.invites = st.invites.filter((v) => !(body && v.handle === body.handle));
+      st.spaces = st.spaces.filter((v) => !(body && v.linked === true && v.handle === body.handle));
       return json(200, { declined: true, handle: body && body.handle });
     }
     if (url.pathname === "/id/api/prefs") return json(200, { prefs: {} });
@@ -219,6 +220,46 @@ test("Accept posts the handle to /id/api/accept and the space moves into the lis
     assert.deepEqual(joined.map((s) => [s.origin, s.auth]), [["https://p99.initech.example", ""]]);
     assert.deepEqual(await stored(t.page), { initech: bound("fresh-initech", INITECH.url) });
     for (const s of outside(t)) assert.equal(s.origin, "https://p99.initech.example", s.url);
+    assert.deepEqual(t.errors, []);
+  } finally { await t.ctx.close(); }
+});
+
+test("Settings shows Leave only on a self-linked space; Cancel sends nothing, and Leave posts the handle to /id/api/decline and the space, its token and its shelf leave the browser", async () => {
+  const t = await open({ path: "/?view=me", spaces: [NORTH, GLOBEX], tokens: { northwind: bound("token-north", NORTH.url), globex: bound("token-globex", GLOBEX.url) } });
+  const rows = () => t.page.evaluate(() => [...document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll(".srow[data-space]")].map((r) => [r.dataset.space, [...r.querySelectorAll("button")].map((b) => [b.textContent, b.getAttribute("aria-label")])]));
+  const posts = () => t.sent.filter((s) => s.method === "POST" && s.origin === DOOR).map((s) => [new URL(s.url).pathname, s.body, s.auth]);
+  try {
+    await t.page.waitForFunction(() => document.querySelector("p99-root.app-board")?.shadowRoot?.querySelectorAll(".srow[data-space]").length === 2, null, { timeout: 30000 });
+    await until("both boards on the shelf", async () => {
+      const k = await shelfKeys(t.page);
+      return k.some((x) => x.startsWith("globex|")) && k.some((x) => x.startsWith("northwind|"));
+    });
+    assert.deepEqual((await rows()).sort(), [["globex", [["Leave", "Leave board.globex.example"]]], ["northwind", []]]);
+    await t.page.locator('.srow[data-space="globex"] button[data-leave]').click();
+    await t.page.waitForSelector('.srow.space-sure[data-space="globex"]');
+    assert.equal(await t.page.locator(".srow.space-sure .grow").textContent(), "Leave board.globex.example? It goes off your list here and in the app. Its owner can invite you again.");
+    assert.deepEqual((await rows()).find((r) => r[0] === "globex")[1].map((b) => b[0]), ["Leave", "Cancel"]);
+    await t.page.locator('.srow.space-sure button[data-sure="cancel"]').click();
+    await t.page.waitForSelector('.srow[data-space="globex"] button[data-leave]');
+    assert.equal(await t.page.locator(".srow.space-sure").count(), 0);
+    assert.deepEqual(posts(), [], "Cancel sent nothing");
+    assert.deepEqual(await stored(t.page), { northwind: bound("token-north", NORTH.url), globex: bound("token-globex", GLOBEX.url) });
+    await t.page.locator('.srow[data-space="globex"] button[data-leave]').click();
+    await t.page.locator('.srow.space-sure button[data-sure="leave"]').click();
+    await t.page.waitForFunction(() => !document.querySelector("p99-root.app-board").shadowRoot.querySelector('.srow[data-space="globex"]'), null, { timeout: 15000 });
+    assert.deepEqual(posts(), [["/id/api/decline", { handle: "globex" }, "Bearer door-token"]]);
+    assert.deepEqual(await rows(), [["northwind", []]]);
+    await t.page.waitForFunction(() => [...document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll(".toast")].some((n) => n.textContent === "Left board.globex.example."), null, { timeout: 15000 });
+    await until("the shelf to lose globex", async () => !(await shelfKeys(t.page)).some((x) => x === "globex" || x.startsWith("globex|")));
+    await until("the kept people to lose globex's", async () => !((await shelfPeople(t.page)) || []).includes("globex"));
+    assert.deepEqual(await stored(t.page), { northwind: bound("token-north", NORTH.url) });
+    t.sent.length = 0;
+    await t.page.reload();
+    await t.page.waitForFunction(() => document.querySelector("p99-root.app-board")?.shadowRoot?.querySelectorAll(".srow[data-space]").length === 1, null, { timeout: 30000 });
+    for (const s of outside(t)) {
+      assert.equal(s.origin, "https://99.example.com", s.url);
+      assert.doesNotMatch(s.auth + s.url, /token-globex/);
+    }
     assert.deepEqual(t.errors, []);
   } finally { await t.ctx.close(); }
 });

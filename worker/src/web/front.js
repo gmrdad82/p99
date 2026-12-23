@@ -53,6 +53,7 @@ const WORDS = {
   decline_name: "Decline {host}",
   accepted: "{host} is in your list. It asks for the code it sent you.",
   declined: "Declined {host}.",
+  left: "Left {host}.",
   old: "Older P99",
   old_title: "{name}",
   old_note: "This space runs an older P99; its owner runs p99 deploy.",
@@ -262,6 +263,34 @@ function answerInvite(v, how, button, error) {
     calm(error, e);
     error.hidden = false;
   }));
+}
+
+function leaveSpace(handle) {
+  const s = M.find(handle);
+  if (!s || !s.linked) return Promise.resolve(false);
+  const host = s.host;
+  return door("POST", "/id/api/decline", { handle }).then(() => door("GET", "/id/api/spaces").then((d) => listed(d, true), () => {
+    listed({ spaces: S.list.filter((x) => handleOf(x) !== handle) }, false);
+    shelveSpaces(S.list);
+  })).then(() => {
+    colourSpaces();
+    if (S.pick === handle) {
+      S.pick = null;
+      S.proj = "";
+      go("/", false);
+    }
+    if (!M.joined().length) spacesScreen();
+    else {
+      if (S.ctx) S.ctx.me = M.mine();
+      paintWhere();
+      if (S.board) boardModule().then((m) => m.reload(), () => {});
+    }
+    tell(say("left", { host }));
+    return true;
+  }, (e) => {
+    tell(problem(e), true);
+    return false;
+  });
 }
 
 function invitesBox(email) {
@@ -1010,7 +1039,8 @@ function drawBoard() {
     addProject,
     live: liveTell,
     look: { now: lookNow, set: setLook },
-    where: () => ({ pick: S.pick || null, spaces: spacesInOrder().map((s) => ({ handle: s.handle, slug: s.slug, name: s.name, joined: !!s.token, down: s.down || null, role: (s.me && s.me.role) || null })) }),
+    where: () => ({ pick: S.pick || null, spaces: spacesInOrder().map((s) => ({ handle: s.handle, slug: s.slug, name: s.name, joined: !!s.token, down: s.down || null, role: (s.me && s.me.role) || null, linked: s.linked === true, host: s.host })) }),
+    leave: leaveSpace,
     spaceTint: (handle) => { const s = M.find(handle); return s ? tintOf(s) : null; },
     team: (handle, method, path, data) => { const s = M.find(handle); return s && s.token ? M.call(s, method, path, data == null ? undefined : JSON.stringify(data)) : Promise.reject(new Error(say("cant_reach", { name: handle }))); },
     profile: () => (S.me ? Object.assign({ space: (M.joined()[0] || {}).handle }, S.me) : null),
