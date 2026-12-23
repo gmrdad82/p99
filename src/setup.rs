@@ -1175,6 +1175,11 @@ const RETIRED: [&str; 4] = ["SPACES", "LICENSE_STATE", "LICENSE_LINK", "BUILD_DA
 fn merge_bindings(existing: &[Value], ours: Vec<Value>) -> Vec<Value> {
     let names: BTreeSet<String> = ours.iter().map(|b| binding_name(b).to_owned()).collect();
     let mut all = ours;
+    if let Some(door) = crate::door_link::kept_door(existing) {
+        for binding in all.iter_mut().filter(|b| b["name"] == "DOOR") {
+            binding["text"] = json!(door);
+        }
+    }
     all.extend(
         existing
             .iter()
@@ -2635,6 +2640,15 @@ fn share(
         ));
     }
     if let OnWorker::Linked(handle) = &on {
+        let mine = door.clone();
+        let door = crate::door_link::door_on(bindings).or(mine.clone());
+        if let (Some(there), Some(mine)) = (&door, &mine)
+            && !crate::door_link::same_door(there, mine)
+        {
+            note(&format!(
+                "the space is on the shared sign-in {there}, not on {mine}, the one this machine names; p99 spaces link {name} moves it"
+            ));
+        }
         if account.handle_of(name) != handle || !account.linked() {
             account.handle = Some(handle.clone());
             account.link = Some(p99::config::LINK_SELF.to_owned());

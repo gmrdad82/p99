@@ -125,6 +125,21 @@ pub fn door_on(bindings: &[Value]) -> Option<String> {
         .map(str::to_owned)
 }
 
+pub fn kept_door(bindings: &[Value]) -> Option<String> {
+    (text_of(bindings, WISH) == Some(LINK_SELF))
+        .then(|| door_on(bindings))
+        .flatten()
+}
+
+fn toward(bindings: &[Value], door: &str) -> Vec<Value> {
+    let mut all: Vec<Value> = bound(bindings, true)
+        .into_iter()
+        .filter(|b| b["name"] != "DOOR")
+        .collect();
+    all.push(json!({ "type": "plain_text", "name": "DOOR", "text": door.trim_end_matches('/') }));
+    all
+}
+
 pub fn handle_on(bindings: &[Value]) -> Option<String> {
     text_of(bindings, "HANDLE").map(str::to_owned)
 }
@@ -443,7 +458,7 @@ pub fn link_self(
     if let Err(why) = config.save() {
         return Attempt::Broken(why);
     }
-    if let Err(why) = upload(&account, &bound(bindings, true)) {
+    if let Err(why) = upload(&account, &toward(bindings, door)) {
         return Attempt::Broken(why);
     }
     if let Err(why) = cf.put_secret(&account.account_id, &account.worker, SECRET, &held.key) {

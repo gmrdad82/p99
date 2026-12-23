@@ -390,3 +390,22 @@ fn us_space_link_005_p99_itself_the_skill_pages_and_the_parity_pages_name_both_c
     }
     assert!(h.stub.seen().is_empty());
 }
+
+#[test]
+fn us_space_link_006_a_deploy_from_a_machine_that_names_another_shared_sign_in_keeps_the_spaces_own()
+ {
+    let (h, cf) = cloud::spaced("us-space-link-006", space());
+    h.p99(&["spaces", "link", "main"]).ok();
+    let home = cf.lock().unwrap().text("DOOR").unwrap();
+    let other = cloud::door_at(&cf);
+    let out = h.p99_env(&["deploy"], &[("P99_DOOR", other.base.as_str())]);
+    out.ok();
+    assert!(
+        other.seen().iter().all(|r| !r.path.contains("/id/link/")),
+        "the other shared sign-in was called"
+    );
+    let state = cf.lock().unwrap();
+    assert_eq!(state.text("DOOR"), Some(home));
+    assert!(state.self_linked());
+    assert!(state.door.gone.is_empty());
+}
