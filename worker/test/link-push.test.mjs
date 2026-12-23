@@ -260,6 +260,21 @@ test("a banner is refused, with no outside fetch, for a phone that is not regist
   await refused("a token of the wrong shape, an unknown kind and a key that is no card's", [banner(1, "x"), banner(2, phone(2), { kind: "broadcast" }), banner(3, phone(2), { key: "../etc" }), banner(4, phone(2), { key: "ZZZ-1" })]);
 });
 
+test("a space that knows a phone's token cannot reach it by registering it under a sign-in of its own", async () => {
+  const w = world();
+  const mallory = "mallory@example.com";
+  await w.sync("globex", [ADA, mallory]);
+  const ada = await w.signIn(ADA);
+  await w.register(ada, phone(1));
+  const own = await w.member(mallory);
+  const taken = await w.call("PUT", "/id/api/device", { token: own, body: { platform: "ios", token: phone(1), environment: "production" } });
+  assert.equal(taken.status, 409);
+  assert.deepEqual(w.devices(), [{ token_hash: sha(`door-device:${phone(1)}`), email: ADA, platform: "ios", environment: "sandbox" }]);
+  const tried = await outside(() => w.push([banner(1, phone(1))]));
+  assert.deepEqual(tried.answer.json.results, [{ id: 1, refused: true }]);
+  assert.equal(tried.sent.length, 0, "nothing reaches the phone of a person who did not accept");
+});
+
 test("a banner goes out with the caller's own handle, the fixed bundle, the registered environment and its links on the linked host", async () => {
   const w = world();
   await w.sync("globex", [ADA]);
@@ -394,6 +409,10 @@ test("the 26th banner of a call, the 2,001st of a space's day, the 20,001st over
   assert.equal(over.answer.json.code, SPACE_CAP);
   assert.deepEqual(over.answer.json.results, [{ id: 7, refused: true }]);
   assert.equal(over.sent.length, 0, "the 2,001st banner of the day is not sent");
+  const tally = () => w.db.prepare("SELECT n FROM door_devices WHERE token_hash = ?").get(sha(`door-device:${phones[0]}`)).n;
+  const before = tally();
+  await outside(() => w.push([banner(7, phones[0]), banner(8, phones[0])]));
+  assert.equal(tally(), before, "a space over its day takes nothing from a phone's hour");
   w.later(24 * HOUR);
   const next = await outside(() => w.push([banner(7, phones[0])]));
   assert.deepEqual(next.answer.json.results, [{ id: 7, gone: false }], "the next day goes on");
@@ -509,5 +528,5 @@ test("no table holds a token or a banner's words after a registration and a send
   const held = w.everything();
   for (const word of [phone(1), pixel(2), phone(9), "secret words", "Checkout button", "BUG-12", FACE, READ, "ya29"]) assert.equal(held.includes(word), false, `a table holds ${word}`);
   assert.deepEqual(w.devices().map((d) => [d.email, d.platform, d.environment, /^[0-9a-f]{64}$/.test(d.token_hash)]).sort((a, b) => (a[1] < b[1] ? -1 : 1)), [[ADA, "android", "production", true], [ADA, "ios", "sandbox", true]]);
-  assert.deepEqual(Object.keys(w.db.prepare("SELECT * FROM door_devices LIMIT 1").get()).sort(), ["at", "email", "environment", "n", "platform", "slot", "token_hash"]);
+  assert.deepEqual(Object.keys(w.db.prepare("SELECT * FROM door_devices LIMIT 1").get()).sort(), ["at", "email", "environment", "n", "platform", "session", "slot", "token_hash"]);
 });

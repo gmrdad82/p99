@@ -558,8 +558,18 @@ test("a phone registers its push token under its own sign-in: only a hash is kep
   assert.deepEqual((await w.call("DELETE", "/id/api/device", { token: grace, body: { token: hex(2) } })).json, { removed: false }, "nobody removes another person's phone");
   assert.equal(rows().length, 2);
   w.later(1000);
+  const held2 = await put(grace, { platform: "ios", token: hex(2), environment: "production" });
+  assert.equal(held2.status, 409, "nobody takes a phone whose owner is still signed in on it");
+  assert.equal(held2.json.error, "this phone is registered under another sign-in; sign out there first");
+  assert.deepEqual(rows().map((r) => r.email), ["ada@example.com", "ada@example.com"]);
+  const again = (await w.signIn("ada@example.com")).token;
+  assert.equal((await put(grace, { platform: "ios", token: hex(2), environment: "production" })).status, 409, "another sign-in of the owner does not free it");
+  assert.equal((await put(again, { platform: "android", token: pixel, environment: "production" })).status, 200, "the owner registers it again from a new sign-in");
+  assert.equal((await w.call("POST", "/id/api/signout", { token: ada })).status, 200);
+  w.later(1000);
   assert.equal((await put(grace, { platform: "ios", token: hex(2), environment: "production" })).status, 200);
-  assert.deepEqual(rows().map((r) => r.email).sort(), ["ada@example.com", "grace@example.com"], "a phone that signs in as someone else is theirs alone");
+  assert.deepEqual(rows().map((r) => r.email).sort(), ["ada@example.com", "grace@example.com"], "a phone that signed out and signs in as someone else is theirs alone");
+  assert.equal(JSON.stringify(rows()).includes(grace) || JSON.stringify(rows()).includes(ada), false, "no sign-in token is kept with a phone");
 
   for (let n = 10; n < 10 + CAPS.devicesPerPerson + 2; n++) {
     w.later(1000);

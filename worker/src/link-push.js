@@ -152,19 +152,19 @@ async function push(request, env, now) {
   });
   let capped = null;
   if (chosen.length > 0) {
+    let room = await within(env, `link-push:${link.handle}`, day, CAPS.bannersPerSpaceDay, chosen.length, nowMs);
+    if (room > 0) room = await within(env, "link-pushes", day, CAPS.bannersPerDay, room, nowMs);
+    if (room < chosen.length) capped = SPACE_CAP;
+    chosen = chosen.slice(0, room);
+  }
+  if (chosen.length > 0) {
     const hour = Math.floor(nowMs / HOUR_MS);
     const tallies = await env.DB.batch(
       chosen.map((i) => env.DB.prepare("UPDATE door_devices SET n = CASE WHEN slot = ?2 THEN n + 1 ELSE 1 END, slot = ?2 WHERE token_hash = ?1 RETURNING n").bind(hashes[i], hour)),
     );
     const told = chosen.map((_, n) => tallies[n].results[0]?.n ?? null);
-    if (told.some((n) => n !== null && n > CAPS.bannersPerDeviceHour)) capped = DEVICE_CAP;
+    if (told.some((n) => n !== null && n > CAPS.bannersPerDeviceHour)) capped ??= DEVICE_CAP;
     chosen = chosen.filter((_, n) => told[n] !== null && told[n] <= CAPS.bannersPerDeviceHour);
-  }
-  if (chosen.length > 0) {
-    let room = await within(env, `link-push:${link.handle}`, day, CAPS.bannersPerSpaceDay, chosen.length, nowMs);
-    if (room > 0) room = await within(env, "link-pushes", day, CAPS.bannersPerDay, room, nowMs);
-    if (room < chosen.length) capped = SPACE_CAP;
-    chosen = chosen.slice(0, room);
   }
   if (chosen.length === 0 && capped) return json(429, { error: capped === SPACE_CAP ? SPACE_RULE : DEVICE_RULE, code: capped, results, v: LINK_VERSION });
   const byPlatform = new Map();

@@ -19,6 +19,7 @@ const PENDING_TRIED = 20;
 const MAX_DEVICE_TOKEN = 4096;
 const MAX_DEVICE_BYTES = 16 * 1024;
 const DEVICES_BUSY = "too many device changes; wait an hour and try again";
+export const DEVICE_HELD = "this phone is registered under another sign-in; sign out there first";
 export const RELAYS = new Map([apns, fcm].map((t) => [t.platform, t]));
 const PLATFORM_RULE = `platform must be ${[...RELAYS.keys()].join(" or ")}`;
 const ADD = `INSERT INTO door_limits (key, slot, n, at) VALUES (?1, ?2, ?4, ?3)
@@ -68,14 +69,14 @@ function deviceToken(raw) {
 }
 
 async function deviceChange(request, env, nowMs) {
-  const { email } = await signedIn(request, env, nowMs);
+  const { email, hash: session } = await signedIn(request, env, nowMs);
   const given = await storeBody(request, MAX_DEVICE_BYTES);
   if (await tooMany(env, `device:${email}`, Math.floor(nowMs / HOUR_MS), CAPS.deviceChangesPerHour, nowMs, false)) fail(429, DEVICES_BUSY);
-  return { email, given };
+  return { email, session, given };
 }
 
 async function putDevice(request, env, nowMs) {
-  const { email, given } = await deviceChange(request, env, nowMs);
+  const { email, session, given } = await deviceChange(request, env, nowMs);
   const transport = RELAYS.get(given.platform);
   if (!transport) fail(400, PLATFORM_RULE);
   const token = deviceToken(given.token);
@@ -85,14 +86,18 @@ async function putDevice(request, env, nowMs) {
   const old = given.replaces === undefined || given.replaces === null ? null : deviceToken(given.replaces);
   const hash = await deviceHash(token);
   const replaced = old && old !== token ? await deviceHash(old) : "";
-  await env.DB.batch([
+  const at = new Date(nowMs).toISOString();
+  const done = await env.DB.batch([
     env.DB.prepare("DELETE FROM door_devices WHERE token_hash = ?1 AND email = ?2").bind(replaced, email),
     env.DB.prepare(
-      `INSERT INTO door_devices (token_hash, email, platform, environment, at, slot, n) VALUES (?1, ?2, ?3, ?4, ?5, 0, 0)
-       ON CONFLICT (token_hash) DO UPDATE SET email = excluded.email, platform = excluded.platform, environment = excluded.environment, at = excluded.at`,
-    ).bind(hash, email, given.platform, given.environment, new Date(nowMs).toISOString()),
+      `INSERT INTO door_devices (token_hash, email, platform, environment, at, slot, n, session) VALUES (?1, ?2, ?3, ?4, ?5, 0, 0, ?6)
+       ON CONFLICT (token_hash) DO UPDATE SET email = excluded.email, platform = excluded.platform, environment = excluded.environment, at = excluded.at, session = excluded.session
+         WHERE door_devices.email = excluded.email OR NOT EXISTS (SELECT 1 FROM door_sessions s WHERE s.token_hash = door_devices.session AND s.expires_at > excluded.at)
+       RETURNING email`,
+    ).bind(hash, email, given.platform, given.environment, at, session),
     env.DB.prepare(`DELETE FROM door_devices WHERE email = ?1 AND token_hash NOT IN (SELECT token_hash FROM door_devices WHERE email = ?1 ORDER BY at DESC, token_hash LIMIT ${CAPS.devicesPerPerson})`).bind(email),
   ]);
+  if (done[1].results.length === 0) fail(409, DEVICE_HELD);
   return json(200, { registered: true, platform: given.platform, environment: given.environment });
 }
 

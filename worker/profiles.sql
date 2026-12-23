@@ -130,6 +130,7 @@ CREATE TABLE IF NOT EXISTS door_devices (
   environment TEXT NOT NULL,
   at TEXT NOT NULL,
   slot INTEGER NOT NULL DEFAULT 0,
-  n INTEGER NOT NULL DEFAULT 0
+  n INTEGER NOT NULL DEFAULT 0,
+  session TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS door_devices_email ON door_devices (email);
