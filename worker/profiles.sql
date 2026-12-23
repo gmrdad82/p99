@@ -109,6 +109,8 @@ CREATE TABLE IF NOT EXISTS links (
   linked_at TEXT,
   seen_at TEXT
 );
+CREATE INDEX IF NOT EXISTS links_held ON links (held_until) WHERE state = 'held';
+CREATE INDEX IF NOT EXISTS links_seen ON links (coalesce(seen_at, linked_at)) WHERE state = 'live';
 CREATE TABLE IF NOT EXISTS link_seats (
   handle TEXT NOT NULL,
   email TEXT NOT NULL,

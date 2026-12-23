@@ -104,3 +104,33 @@ A write that tells someone's phone also counts that person's waiting cards for t
 | A comment that tells two devices, with both badges | 467 |
 | Mark as read from a banner | 139 |
 | A push picture | 0 |
+
+## The shared sign-in
+
+The shared sign-in has a database of its own (`worker/profiles.sql`), and every space that linked itself and every person who signs in reads it. `worker/test/store-reads.mjs` runs in `npm test` after `reads.mjs`: it starts the store Worker on a local `wrangler dev` through `worker/test/store-entry.js`, which counts D1's `meta.rows_read` the same way, seeds it with made-up data (199 self-linked spaces, one short of the 200 the store takes so that a reservation can be measured; 5,174 seats; 1,501 proven phones; 1,000 sign-ins; 823 profiles; 3,000 rate counters) and fails when a call reads more than its bound. The person measured is seated in 2 own spaces and 12 self-linked ones: 5 accepted, 4 invitations, 3 declined.
+
+| Call | Rows read | Bound |
+| --- | ---: | ---: |
+| List my spaces (`GET /id/api/spaces`) | 49 | 100 |
+| The same with `If-None-Match` (304) | 49 | 100 |
+| Accept an invitation (`POST /id/api/accept`) | 8 | 40 |
+| Decline a space (`POST /id/api/decline`) | 12 | 40 |
+| Decline an only space, and the profile goes | 22 | 80 |
+| Relay 3 banners (`POST /id/link/push`) | 25 | 60 |
+| A member list of 26 (`POST /id/link/seats`) | 215 | 400 |
+| A member list that drops one person | 215 | 400 |
+| Reserve a handle (`POST /id/link/reserve`) | 208 | 400 |
+| Ask for a sign-in code (`POST /id/api/code`) | 3 | 20 |
+| Renew a sign-in (`POST /id/api/renew`) | 1 | 10 |
+| Refresh a proven phone (`PUT /id/api/device`) | 5 | 30 |
+| Cron, a run with nothing to do | 5 | 30 |
+| Cron, the run that takes the daily backup | 8,898 | 20,000 |
+
+What the first measurement showed, and what changed:
+
+- A member list that dropped one person read 6,627 rows: the store looked for profiles no seat holds any more by reading every profile, every own seat and every self-linked seat. It now looks only at the e-mails that list dropped, and asks for each through the seats' own indexes (`NOT EXISTS` in place of `NOT IN` over the whole table), so the call reads what an unchanged list reads. The same rewrite serves a decline, a leave and an unlink.
+- The cron read every link twice in each run, 404 rows every 15 minutes, to find a reservation that ran out and a space silent for 30 days. Two partial indexes answer both: `links_held` on `held_until` for held rows, and `links_seen` on `coalesce(seen_at, linked_at)` for live ones. An idle run now reads 5 rows, and a reservation 208 in place of 406; what it still reads is the count of links, once.
+- The list of a person's spaces needed no index: it goes from the person's seats (`link_seats_email`) to each link by its handle, about 4 rows a seat, and does not grow with the number of links or of other people's seats. A 304 reads the same rows, since the tag is made from them; it saves the answer, not the reads.
+- A member list costs about 8 rows an e-mail, so the largest one a space may send, 200 e-mails, reads about 1,700.
+
+A day at this size: 1,000 people who each read their list 30 times (the app reads it at start, on coming back to the front and every two minutes while open, mostly as a 304) is about 1,470,000 rows; 199 spaces syncing a list of 26 five times is 214,000; 2,000 relayed banners are about 17,000; the cron is 480 idle and one backup of 8,898. About 1,710,000 of the 5,000,000 a day the free plan gives, nearly all of it the list.

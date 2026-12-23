@@ -17,8 +17,10 @@ const FORGOTTEN = "this person deleted their profile";
 export const BARE_RANK = 1000000;
 const SPARE_DIGITS = 8;
 const SPARE_TRIES = 20;
-const UNSEATED = "email NOT IN (SELECT email FROM seats) AND email NOT IN (SELECT email FROM link_seats WHERE state = 'accepted')";
-const UNINVITED = `${UNSEATED} AND email NOT IN (SELECT email FROM link_seats WHERE state = 'pending')`;
+const unseated = (who) => `NOT EXISTS (SELECT 1 FROM seats z WHERE z.email = ${who}) AND NOT EXISTS (SELECT 1 FROM link_seats y WHERE y.email = ${who} AND y.state = 'accepted')`;
+const UNSEATED = unseated("?1");
+const UNINVITED = `${UNSEATED} AND NOT EXISTS (SELECT 1 FROM link_seats x WHERE x.email = ?1 AND x.state = 'pending')`;
+const NO_PROFILE = "NOT EXISTS (SELECT 1 FROM profiles w WHERE w.email = ?1)";
 let signing = { jwk: "", key: null };
 export const ONLY_HOLDER = "only the space that holds the profile store reaches its backups";
 const TYPES = {
@@ -136,8 +138,10 @@ async function dropOrphan(env, row) {
   if (row.avatar && Number(gone[0].meta?.changes ?? 0) > 0) await env.BUCKET.delete(row.avatar);
 }
 
-async function dropOrphans(env) {
-  const { results } = await env.DB.prepare(`SELECT email, avatar FROM profiles WHERE ${UNSEATED}`).all();
+async function dropOrphans(env, emails = null) {
+  const only = Array.isArray(emails) ? "profiles.email IN (SELECT value FROM json_each(?1)) AND " : "";
+  const found = env.DB.prepare(`SELECT email, avatar FROM profiles WHERE ${only}${unseated("profiles.email")}`);
+  const { results } = await (only ? found.bind(JSON.stringify(emails)) : found).all();
   for (const row of results) await dropOrphan(env, row);
 }
 
@@ -325,9 +329,9 @@ export const OWN = {
     await env.DB.batch(["door_devices", "door_device_proofs"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND ${UNSEATED}`).bind(email)));
     const row = await env.DB.prepare(`SELECT email, avatar FROM profiles WHERE email = ?1 AND ${UNSEATED}`).bind(email).first();
     if (row) return dropOrphan(env, row);
-    const loose = await env.DB.prepare(`SELECT 1 AS held FROM (SELECT email FROM prefs UNION SELECT email FROM set_up) WHERE email = ?1 AND email NOT IN (SELECT email FROM profiles) AND ${UNINVITED}`).bind(email).first();
+    const loose = await env.DB.prepare(`SELECT 1 AS held FROM (SELECT email FROM prefs UNION SELECT email FROM set_up) WHERE email = ?1 AND ${NO_PROFILE} AND ${UNINVITED}`).bind(email).first();
     if (!loose || !(await alone())) return;
-    await env.DB.batch(["prefs", "set_up"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND email NOT IN (SELECT email FROM profiles) AND ${UNINVITED}`).bind(email)));
+    await env.DB.batch(["prefs", "set_up"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND ${NO_PROFILE} AND ${UNINVITED}`).bind(email)));
   },
   face: async (env, email) => {
     const row = await held(env, email);
@@ -479,7 +483,7 @@ export async function handle(request, env, now = new Date().toISOString(), ctx =
   const url = new URL(request.url);
   if (url.pathname.startsWith("/id/api/")) return doorId(request, env, ctx, Date.parse(now), memberOf, keepPrefs, OWN, codeIn);
   if (url.pathname === PUSH_PATH) return linkPush(request, env, now);
-  if (url.pathname.startsWith(`${LINK_PATH}/`)) return linkStore(request, env, now, ctx, () => dropOrphans(env));
+  if (url.pathname.startsWith(`${LINK_PATH}/`)) return linkStore(request, env, now, ctx, (emails = null) => dropOrphans(env, emails));
   const path = url.pathname.startsWith(`${STORE_PATH}/`) ? url.pathname.slice(STORE_PATH.length) : url.pathname;
   if (request.method === "GET" && path === "/health") return json(200, { ok: true, version: env.VERSION || "dev" });
   const route = ROUTES[`${request.method} ${path}`];

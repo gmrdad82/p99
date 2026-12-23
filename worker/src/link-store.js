@@ -383,12 +383,13 @@ async function seats(request, env, now, ctx, tidy) {
   const list = JSON.stringify(emails);
   const live = "EXISTS (SELECT 1 FROM links WHERE handle = ?1 AND state = 'live' AND key_hash = ?2)";
   const done = await env.DB.batch([
-    env.DB.prepare(`DELETE FROM link_seats WHERE handle = ?1 AND state <> 'declined' AND ${live} AND email NOT IN (SELECT value FROM json_each(?3))`).bind(link.handle, link.key_hash, list),
+    env.DB.prepare(`DELETE FROM link_seats WHERE handle = ?1 AND state <> 'declined' AND ${live} AND email NOT IN (SELECT value FROM json_each(?3)) RETURNING email`).bind(link.handle, link.key_hash, list),
     env.DB.prepare(`INSERT INTO link_seats (handle, email, state, at) SELECT ?1, value, 'pending', ?4 FROM json_each(?3) WHERE ${live} ON CONFLICT (handle, email) DO NOTHING`).bind(link.handle, link.key_hash, list, now),
     env.DB.prepare("UPDATE links SET name = ?3, version = ?4, seen_at = ?5 WHERE handle = ?1 AND state = 'live' AND key_hash = ?2").bind(link.handle, link.key_hash, name, version, now),
   ]);
   if (Number(done.at(-1).meta?.changes ?? 0) === 0) fail(401, "unknown space or key");
-  if (Number(done[0].meta?.changes ?? 0) > 0) await tidy();
+  const left = (done[0].results ?? []).map((r) => r.email);
+  if (left.length > 0) await tidy(left);
   const spent = await mailsSpent(env, link.handle, Date.parse(now));
   const { results: took } = await env.DB.prepare("SELECT email FROM link_seats WHERE handle = ?1 AND state = 'accepted' AND email IN (SELECT value FROM json_each(?2)) ORDER BY email").bind(link.handle, list).all();
   return json(200, { seats: emails.length, name, accepted: took.map((r) => r.email), v: LINK_VERSION, ...(spent ? { sign_in_mails: "spent" } : {}) });
