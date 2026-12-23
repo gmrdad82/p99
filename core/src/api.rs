@@ -2153,6 +2153,7 @@ impl Core {
                 .err();
         })?;
         self.tell_unkept("your sign-in", unkept);
+        self.push_at_door(&config);
         Ok(spaces::door_spaces_listed(&config, &signed.spaces))
     }
 
@@ -2244,6 +2245,15 @@ impl Core {
                 })
                 .collect(),
         )
+    }
+
+    pub(crate) fn push_at_door(&self, config: &Config) {
+        if self.offline {
+            return;
+        }
+        if let Some(held) = crate::push::held(self.local.dir()) {
+            crate::push::register_door(config, &held, None);
+        }
     }
 
     pub fn push_token(&self) -> Option<String> {

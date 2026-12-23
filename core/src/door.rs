@@ -333,6 +333,40 @@ pub fn sign_out_at(base: &str, token: &str) -> Result<(), String> {
     .map(drop)
 }
 
+pub fn device_at(
+    base: &str,
+    token: &str,
+    held: &crate::push::Held,
+    replaces: Option<&str>,
+) -> Result<(), String> {
+    let mut body = json!({
+        "platform": held.platform,
+        "token": held.token,
+        "environment": held.environment,
+        "bundle": crate::push::BUNDLE,
+    });
+    if let Some(old) = replaces.filter(|old| *old != held.token) {
+        body["replaces"] = json!(old);
+    }
+    call(
+        "PUT",
+        &format!("{base}/id/api/device"),
+        Some(body),
+        Some(token),
+    )
+    .map(drop)
+}
+
+pub fn forget_device_at(base: &str, token: &str, device: &str) -> Result<(), String> {
+    call(
+        "DELETE",
+        &format!("{base}/id/api/device"),
+        Some(json!({ "token": device })),
+        Some(token),
+    )
+    .map(drop)
+}
+
 pub fn profile_at(base: &str, token: &str) -> Result<Mine, String> {
     let url = format!("{base}/id/api/profile");
     let value = call("GET", &url, None, Some(token))?;

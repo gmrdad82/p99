@@ -157,11 +157,29 @@ pub fn register_one(
 }
 
 pub fn register_all(config: &Config, held: &Held, replaces: Option<&str>) -> Vec<Registered> {
-    config
+    let told = config
         .accounts
         .keys()
         .map(|space| register_one(config, space, held, replaces))
-        .collect()
+        .collect();
+    register_door(config, held, replaces);
+    told
+}
+
+pub fn register_door(config: &Config, held: &Held, replaces: Option<&str>) -> bool {
+    let (Some(session), Ok(door)) = (crate::door::token_of(config), crate::door::id_of(config))
+    else {
+        return false;
+    };
+    crate::door::device_at(&door, &session, held, replaces).is_ok()
+}
+
+pub fn forget_door(config: &Config, token: &str) -> bool {
+    let (Some(session), Ok(door)) = (crate::door::token_of(config), crate::door::id_of(config))
+    else {
+        return false;
+    };
+    crate::door::forget_device_at(&door, &session, token).is_ok()
 }
 
 pub fn forget_all(config: &Config, token: &str) {
@@ -170,6 +188,7 @@ pub fn forget_all(config: &Config, token: &str) {
             let _ = client.forget_device(token);
         }
     }
+    forget_door(config, token);
 }
 
 #[cfg(test)]

@@ -21,6 +21,24 @@ Page {
     ]
     readonly property string tokenPage: "https://dash.cloudflare.com/profile/api-tokens"
 
+    readonly property string sharedSaid: sharedOf(Backend.sharedSignIn)
+
+    function sharedOf(shared) {
+        if (!shared || !shared.state)
+            return ""
+        const door = String(shared.door || "").replace(/^https?:\/\//i, "").replace(/[\/?#].*$/, "")
+        const at = door.length ? " " + door : ""
+        if (shared.state === "linked") {
+            const as = shared.handle ? " as " + shared.handle : ""
+            return shared.accepted
+                ? "It is on the shared sign-in" + at + as + " and in your own list there. The people you invite see it there once they accept it."
+                : "It is on the shared sign-in" + at + as + ". Sign in there with your e-mail and accept its invitation to see it in your list; the people you invite do the same."
+        }
+        if (shared.state === "failed")
+            return "It is not on the shared sign-in" + at + " yet" + (shared.why ? ": " + shared.why : "") + ". It works without, and people join it with its own address."
+        return "It is not on the shared sign-in. People join it with its own address."
+    }
+
     function slugOf(name) {
         return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 31)
     }
@@ -293,6 +311,14 @@ Page {
                     text: "It is in your spaces with you as its Owner. Invite people from its menu."
                     tone: "soft"
                     wrapMode: Text.WordWrap
+                }
+                Words {
+                    visible: page.step === "done" && page.sharedSaid.length > 0
+                    width: parent.width
+                    text: page.sharedSaid
+                    tone: Backend.sharedSignIn && Backend.sharedSignIn.state === "failed" ? "warn" : "soft"
+                    wrapMode: Text.WordWrap
+                    Tag { name: "newspace:shared" }
                 }
                 Btn {
                     visible: page.step === "done"

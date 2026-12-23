@@ -133,6 +133,8 @@ To test on a phone: install the APK built with `P99_GOOGLE_SERVICES` (`adb insta
 
 The app asks for permission to notify after the person signs in, never at first launch (on Android 13 and later this is the system's notifications prompt). Once they allow it, the app registers its device with every space they are in, again when the system hands it a new token, and with each space they join later. Signing out removes it from every space.
 
+A phone signed in at the shared sign-in registers its token there too, under that sign-in: at every launch, when it signs in there, and when the person accepts an invitation. That is what lets a space with no keys of its own reach it ([A space with no keys](#a-space-with-no-keys)). Signing out removes the registration before the sign-in ends. A shared sign-in older than this, or one that refuses the phone, changes nothing in the app: the spaces that hold their own keys send as before, and the app asks again at its next launch.
+
 ```sh
 p99 devices                 # your devices that get push from this space
 p99 devices --json          # {"space","devices":[{"id","platform","environment","bundle","name","token_end","created_at","last_seen"}]}

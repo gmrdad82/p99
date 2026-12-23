@@ -56,6 +56,8 @@ QtObject {
         kept = null
         state = fresh(o.cards || 0)
         door = !!o.door
+        state.invites = o.invites ? [{ handle: "orchard", name: "Orchard Books", address: "https://99.orchard.example/_p99/" }] : []
+        state.shared = o.shared || ""
         if (door) {
             state.signedIn = ""
             state.joined = []
@@ -149,6 +151,8 @@ QtObject {
         case "signIn":
         case "join":
         case "joinDoor":
+        case "acceptInvite":
+        case "declineInvite":
         case "relink":
         case "signOut":
             if (sampling)
@@ -683,7 +687,21 @@ QtObject {
         case "doorSpaces":
             if (!state.signedIn)
                 fail("Refused", "Sign in first.")
-            return state.spaces.map(s => ({ slug: s.slug, name: s.name, address: "https://99." + s.slug + ".example/", joined: joined(s.slug) }))
+            return { spaces: state.spaces.map(s => ({ slug: s.slug, name: s.name, address: "https://99." + s.slug + ".example/", joined: joined(s.slug) })), invites: (state.invites || []).slice() }
+        case "acceptInvite":
+        case "declineInvite": {
+            if (!state.signedIn)
+                fail("Refused", "Sign in first.")
+            const invite = (state.invites || []).find(i => i.handle === a.handle)
+            if (!invite)
+                fail("Refused", "No invitation from that space waits for you.")
+            state.invites = state.invites.filter(i => i.handle !== a.handle)
+            state.answered = (state.answered || []).concat([{ what: what, handle: a.handle }])
+            if (what === "declineInvite")
+                return null
+            state.spaces = state.spaces.concat([{ slug: invite.handle, name: invite.name, tint: 7, me: state.spaces[0].me }])
+            return { slug: invite.handle, name: invite.name, address: "https://99." + invite.handle + ".example/", joined: false }
+        }
         case "signIn":
             if (!/^\d{6}$/.test(a.code || "") || a.code === "000000")
                 fail("Refused", "That code is not the one we mailed. Codes are six digits.")
@@ -870,7 +888,12 @@ QtObject {
             state.spaces = state.spaces.concat([space])
             state.joined = (state.joined || []).concat([slug])
             state.createdToken = token.length
-            return { slug: slug, name: space.name }
+            const door = "https://p99.example.com"
+            const shared = state.shared === "none" ? { state: "none", why: "this machine has no shared sign-in address ([door] address is none)" }
+                : state.shared === "failed" ? { state: "failed", door: door, why: "the shared sign-in did not answer" }
+                : state.shared === "waiting" ? { state: "linked", handle: slug, door: door, accepted: false, next: ["p99 signin " + a.email, "p99 spaces accept " + slug] }
+                : { state: "linked", handle: slug, door: door, accepted: true }
+            return { slug: slug, name: space.name, shared_sign_in: shared }
         }
         case "installState": {
             const running = { version: "5.0.0", build: "f1x7ure00000.1766000000" }

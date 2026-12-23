@@ -126,3 +126,243 @@ fn an_android_phone_hands_its_firebase_token_to_every_space() {
     assert_eq!(core.push_token().as_deref(), Some(token.as_str()));
     assert!(core.set_push_token("not a token", "fcm", "Pixel").is_err());
 }
+
+const SESSION: &str = "made-up-door-session";
+
+fn signed_in(home: &Path, stub: &Stub) -> Core {
+    let config = home.join("config.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[me]\nname = \"Ada Lovelace\"\nemail = \"ada@example.com\"\n\n[door]\naddress = \"{0}\"\nemail = \"ada@example.com\"\ntoken = \"{SESSION}\"\n\n[spaces.main]\naccount_id = \"acc1\"\nkey = \"{KEY}\"\nurl = \"{0}/_p99\"\n\n[spaces.shop]\naccount_id = \"acc1\"\nkey = \"{KEY}\"\nurl = \"{0}/shop/_p99\"\n",
+            stub.base
+        ),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    Core::open(
+        OpenOptions {
+            config: Some(config),
+            data: Some(home.join("data")),
+            offline: false,
+        },
+        |_: Event| {},
+    )
+    .unwrap()
+}
+
+fn space_route(req: &Req) -> Option<Reply> {
+    if req.method == "PUT" && req.path.ends_with("/_p99/v1/devices") {
+        Some(Reply::ok(json!({ "device": { "id": 1 } })))
+    } else if req.method == "POST" && req.path.ends_with("/_p99/v1/devices/forget") {
+        Some(Reply::ok(json!({ "removed": true })))
+    } else {
+        None
+    }
+}
+
+#[test]
+fn a_phone_signed_in_at_the_shared_sign_in_registers_there_once_and_leaves_before_it_signs_out() {
+    let home = home("door");
+    let stub = Stub::new(|req: &Req| {
+        if let Some(reply) = space_route(req) {
+            return reply;
+        }
+        if req.path.starts_with("/id/")
+            && req.header("authorization") != Some("Bearer made-up-door-session")
+        {
+            return Reply::problem(401, "sign in again");
+        }
+        match (req.method.as_str(), req.path.as_str()) {
+            ("PUT", "/id/api/device") => Reply::ok(
+                json!({ "registered": true, "platform": "ios", "environment": "sandbox" }),
+            ),
+            ("DELETE", "/id/api/device") => Reply::ok(json!({ "removed": true })),
+            ("POST", "/id/api/accept") => Reply::ok(json!({
+                "accepted": true,
+                "space": { "handle": "harbor", "slug": "harbor", "name": "Harbor", "url": "https://p99.harbor.example.net/_p99/" }
+            })),
+            ("POST", "/id/api/signout") => Reply::ok(json!({ "ok": true })),
+            _ => Reply::json(404, json!({ "error": "no such route" })),
+        }
+    });
+    let core = signed_in(&home, &stub);
+    let first = "ab".repeat(32);
+    let second = "cd".repeat(32);
+    let told = core.set_push_token(&first, "sandbox", "iPhone").unwrap();
+    let mut spaces: Vec<&str> = told.iter().map(|t| t.space.as_str()).collect();
+    spaces.sort_unstable();
+    assert_eq!(spaces, ["main", "shop"], "the door is not a space");
+    assert!(told.iter().all(|t| t.error.is_none()));
+    assert_eq!(stub.calls("PUT", "/_p99/v1/devices").len(), 1);
+    assert_eq!(stub.calls("PUT", "/shop/_p99/v1/devices").len(), 1);
+    let at_door = stub.calls("PUT", "/id/api/device");
+    assert_eq!(at_door.len(), 1);
+    assert_eq!(
+        at_door[0].json(),
+        json!({ "platform": "ios", "token": first, "environment": "sandbox", "bundle": "com.pitomd.p99" }),
+        "the door is told no device name"
+    );
+    core.set_push_token(&second, "sandbox", "iPhone").unwrap();
+    let at_door = stub.calls("PUT", "/id/api/device");
+    assert_eq!(at_door.len(), 2);
+    assert_eq!(at_door[1].json()["replaces"], json!(first));
+    assert_eq!(at_door[1].json()["token"], json!(second));
+    core.accept_invite("harbor").unwrap();
+    let at_door = stub.calls("PUT", "/id/api/device");
+    assert_eq!(
+        at_door.len(),
+        3,
+        "an accepted space finds the phone registered"
+    );
+    assert_eq!(at_door[2].json()["token"], json!(second));
+    assert_eq!(at_door[2].json().get("replaces"), None);
+    core.sign_out().unwrap();
+    let seen = stub.seen();
+    let place = |method: &str, path: &str| {
+        seen.iter()
+            .position(|r| r.is(method, path))
+            .unwrap_or_else(|| panic!("no {method} {path}"))
+    };
+    let removed = stub.calls("DELETE", "/id/api/device");
+    assert_eq!(removed.len(), 1);
+    assert_eq!(removed[0].json(), json!({ "token": second }));
+    assert!(
+        place("DELETE", "/id/api/device") < place("POST", "/id/api/signout"),
+        "the phone leaves while its sign-in still stands"
+    );
+    assert_eq!(stub.calls("POST", "/_p99/v1/devices/forget").len(), 1);
+    assert_eq!(stub.calls("POST", "/shop/_p99/v1/devices/forget").len(), 1);
+    assert_eq!(core.push_token(), None);
+    assert_eq!(core.signed_in(), None);
+}
+
+#[test]
+fn an_older_shared_sign_in_or_one_that_refuses_the_phone_is_no_error_and_is_asked_once() {
+    for (name, status) in [("door-404", 404), ("door-409", 409), ("door-429", 429)] {
+        let home = home(name);
+        let stub = Stub::new(move |req: &Req| {
+            if let Some(reply) = space_route(req) {
+                return reply;
+            }
+            match (req.method.as_str(), req.path.as_str()) {
+                ("POST", "/id/api/signout") => Reply::ok(json!({ "ok": true })),
+                _ => Reply::json(status, json!({ "error": "refused", "message": "not here" })),
+            }
+        });
+        let core = signed_in(&home, &stub);
+        let token = "ef".repeat(32);
+        let told = core.set_push_token(&token, "production", "iPad").unwrap();
+        assert_eq!(told.len(), 2, "{status}");
+        assert!(told.iter().all(|t| t.error.is_none()), "{status}: {told:?}");
+        assert_eq!(
+            stub.calls("PUT", "/id/api/device").len(),
+            1,
+            "{status}: asked once, never again in a loop"
+        );
+        assert_eq!(core.push_token().as_deref(), Some(token.as_str()));
+        assert_eq!(core.signed_in().as_deref(), Some("ada@example.com"));
+        core.sign_out().unwrap();
+        assert_eq!(stub.calls("DELETE", "/id/api/device").len(), 1, "{status}");
+        assert_eq!(stub.calls("POST", "/id/api/signout").len(), 1, "{status}");
+        assert_eq!(core.push_token(), None);
+    }
+}
+
+#[test]
+fn a_phone_with_no_sign_in_at_the_shared_sign_in_tells_it_nothing() {
+    let home = home("no-door");
+    let stub = Stub::new(|req: &Req| {
+        space_route(req).unwrap_or_else(|| Reply::json(404, json!({ "error": "no such route" })))
+    });
+    let config = home.join("config.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[me]\nname = \"Ada Lovelace\"\nemail = \"ada@example.com\"\n\n[door]\naddress = \"{0}\"\n\n[spaces.main]\naccount_id = \"acc1\"\nkey = \"{KEY}\"\nurl = \"{0}/_p99\"\n",
+            stub.base
+        ),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let core = Core::open(
+        OpenOptions {
+            config: Some(config),
+            data: Some(home.join("data")),
+            offline: false,
+        },
+        |_: Event| {},
+    )
+    .unwrap();
+    core.set_push_token(&"ab".repeat(32), "sandbox", "iPhone")
+        .unwrap();
+    core.sign_out().unwrap();
+    assert_eq!(stub.calls("PUT", "/_p99/v1/devices").len(), 1);
+    assert!(
+        stub.seen().iter().all(|r| !r.path.starts_with("/id/")),
+        "no sign-in there, no call there"
+    );
+}
+
+#[test]
+fn a_phone_that_holds_a_token_registers_it_at_the_shared_sign_in_when_it_signs_in() {
+    let home = home("sign-in");
+    unsafe { std::env::set_var(p99_core::keychain::FIXTURE_VAR, home.join("keychain")) };
+    let stub = Stub::new(|req: &Req| {
+        if let Some(reply) = space_route(req) {
+            return reply;
+        }
+        match (req.method.as_str(), req.path.as_str()) {
+            ("POST", "/id/api/check") => Reply::ok(json!({
+                "token": SESSION,
+                "email": "ada@example.com",
+                "expires_at": "2999-01-01T00:00:00Z",
+                "spaces": []
+            })),
+            ("PUT", "/id/api/device") => Reply::ok(json!({ "registered": true })),
+            _ => Reply::json(404, json!({ "error": "no such route" })),
+        }
+    });
+    let config = home.join("config.toml");
+    std::fs::write(&config, format!("[door]\naddress = \"{}\"\n", stub.base)).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let core = Core::open(
+        OpenOptions {
+            config: Some(config),
+            data: Some(home.join("data")),
+            offline: false,
+        },
+        |_: Event| {},
+    )
+    .unwrap();
+    let token = "ab".repeat(32);
+    assert!(
+        core.set_push_token(&token, "production", "iPhone")
+            .unwrap()
+            .is_empty()
+    );
+    assert!(stub.calls("PUT", "/id/api/device").is_empty());
+    core.sign_in("ada@example.com", "123456").unwrap();
+    let at_door = stub.calls("PUT", "/id/api/device");
+    assert_eq!(at_door.len(), 1);
+    assert_eq!(
+        at_door[0].header("authorization"),
+        Some(format!("Bearer {SESSION}").as_str())
+    );
+    assert_eq!(
+        at_door[0].json(),
+        json!({ "platform": "ios", "token": token, "environment": "production", "bundle": "com.pitomd.p99" })
+    );
+}

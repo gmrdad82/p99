@@ -10,6 +10,9 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - A space is told apart by its address, never by its name alone: a space the shared sign-in lists is shown as joined only when the config holds it at that address, a space that shares a name with one already here joins beside it as `<handle>-2` and the older one keeps its address, key and session, and a space joined under one handle and later listed under another at the same address takes the listed handle with no second entry. `p99 signin --list --json` gains `space`, the config's name of a joined space. The order and colours of spaces name each space by its handle, so the desktop and the shared board agree on a space that linked itself.
 - `p99 spaces` lists, under your spaces, the invitations that wait for your e-mail at the shared sign-in, each with the space's address first (`--json`: `invites`), and `p99 signin` and `p99 signin --list` show them too. `p99 spaces accept <handle>` puts such a space in your own list there, on the web board and in the apps; `p99 spaces decline <handle>` declines it or takes an accepted one off again; both take `--json`. `p99 setup` ends with your own list: signed in at the shared sign-in already, it accepts the new space at once; at a terminal it has a 6-digit code mailed to your e-mail, signs this machine in with it and accepts (Enter skips); with `--yes`, `--json` or no terminal it prints `p99 signin <e-mail>` and `p99 spaces accept <handle>` instead and mails nothing. `shared_sign_in` in `--json` gains `accepted` and `next`, in `p99 spaces link --json` as well. A join by a space's address, in the app or with `p99 join`, accepts that space's invitation by itself when you are signed in at the shared sign-in; the address of a space it did not already list for you is never sent there.
 - The deploy that holds the profile store (`P99_PROFILES` without `P99_PROFILES_TOKEN`) puts that space's push keys (`apns_key`, `apns_kid` and `apns_team`, or `fcm_key`) on the store too, so the shared sign-in can forward phone banners for the spaces that linked themselves; with no push key in the config it says in one line that the store forwards none.
+- The app shows the invitations that wait for your e-mail at the shared sign-in: after you sign in they are drawn apart, above your spaces, each with the space's address first and its name under it, with Accept and Decline and no code field. Accept moves the space into your list, where it still takes its own code to join on this device; Decline takes the invitation away. Every listed space shows its address under its name.
+- New space ends by saying where the space stands on the shared sign-in: listed under its handle and in your own list, listed and waiting for you to accept it, not listed yet with the reason, or kept off.
+- The space Worker this `p99` and the app deploy sends phone banners through the shared sign-in when the space linked itself there and holds no Apple or Firebase key: only to phones whose owners accepted the space, 25 a call, and it stops asking for an hour when the shared sign-in says no. A platform the space holds a key for is still sent by the space itself, and a space that is not self-linked sends nothing without keys, as before (`docs/push.md`).
 - Everything in Linux 1.7.12.
 
 ## Linux 1.7.12
@@ -90,6 +93,9 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - A space is told apart by its address, never by its name alone: a space the shared sign-in lists is shown as joined only when the config holds it at that address, a space that shares a name with one already here joins beside it as `<handle>-2` and the older one keeps its address, key and session, and a space joined under one handle and later listed under another at the same address takes the listed handle with no second entry. `p99 signin --list --json` gains `space`, the config's name of a joined space. The order and colours of spaces name each space by its handle, so the desktop and the shared board agree on a space that linked itself.
 - `p99 spaces` lists, under your spaces, the invitations that wait for your e-mail at the shared sign-in, each with the space's address first (`--json`: `invites`), and `p99 signin` and `p99 signin --list` show them too. `p99 spaces accept <handle>` puts such a space in your own list there, on the web board and in the apps; `p99 spaces decline <handle>` declines it or takes an accepted one off again; both take `--json`. `p99 setup` ends with your own list: signed in at the shared sign-in already, it accepts the new space at once; at a terminal it has a 6-digit code mailed to your e-mail, signs this machine in with it and accepts (Enter skips); with `--yes`, `--json` or no terminal it prints `p99 signin <e-mail>` and `p99 spaces accept <handle>` instead and mails nothing. `shared_sign_in` in `--json` gains `accepted` and `next`, in `p99 spaces link --json` as well. A join by a space's address, in the app or with `p99 join`, accepts that space's invitation by itself when you are signed in at the shared sign-in; the address of a space it did not already list for you is never sent there.
 - The deploy that holds the profile store (`P99_PROFILES` without `P99_PROFILES_TOKEN`) puts that space's push keys (`apns_key`, `apns_kid` and `apns_team`, or `fcm_key`) on the store too, so the shared sign-in can forward phone banners for the spaces that linked themselves; with no push key in the config it says in one line that the store forwards none.
+- The app shows the invitations that wait for your e-mail at the shared sign-in: after you sign in they are drawn apart, above your spaces, each with the space's address first and its name under it, with Accept and Decline and no code field. Accept moves the space into your list, where it still takes its own code to join on this device; Decline takes the invitation away. Every listed space shows its address under its name.
+- New space ends by saying where the space stands on the shared sign-in: listed under its handle and in your own list, listed and waiting for you to accept it, not listed yet with the reason, or kept off.
+- The space Worker this `p99` and the app deploy sends phone banners through the shared sign-in when the space linked itself there and holds no Apple or Firebase key: only to phones whose owners accepted the space, 25 a call, and it stops asking for an hour when the shared sign-in says no. A platform the space holds a key for is still sent by the space itself, and a space that is not self-linked sends nothing without keys, as before (`docs/push.md`).
 - Everything in macOS 1.7.12.
 
 ## macOS 1.7.12
@@ -160,6 +166,15 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## Web 1.8.10
+
+- A space can link itself to the shared sign-in with nothing but its own Cloudflare token (`p99 setup`, `p99 spaces link`): the shared sign-in grants it a handle, reads the hash of the space's own link key at the space's address, and keeps only its address, handle, name and the e-mails of its members. Such a space takes no part in the shared profile and can read nothing about a person. At most 200 spaces link themselves, with 200 members each.
+- A person sees a self-linked space only after they accept it once, signed in with their own e-mail: until then it is an invitation, shown apart on the shared board above Your spaces with the space's address first, Accept and Decline, and no code field. Every listed space shows its address under its name. A sign-in code is mailed to an e-mail that only an invitation names at most once a day, 20 a day for one space and 200 a day overall.
+- The shared board keeps each space's session with the address that issued it, sends it only there, and drops it with that space's kept copy when the space leaves the list or is listed at another address.
+- The shared sign-in forwards the phone banners of a self-linked space that holds no Apple or Firebase key: a phone registers its token there under its own sign-in (only a hash is kept, 10 phones a person), and a banner goes out only to a registered phone whose person accepted the space that sends it, rebuilt from a fixed set of fields, never stored, within 2,000 a space a day, 20,000 a day overall and 60 an hour a phone. The space is told only which tokens are dead.
+- A self-linked space's Worker proves itself at `/_p99/link`, keeps the shared sign-in's member list in step with its own, writes invite links on its own address, and sends banners for a platform it holds no key for through the shared sign-in. A space linked with the profile store's token, and a space that is not linked, work as before.
+- Everything in Web 1.8.9.
+
 ## Web 1.8.9
 
 - In a short window only the project list in the web board's sidebar scrolls: the space switcher, Waiting on you with its count, the divider and All projects stay at the top and the avatar at the bottom. An eased fade marks the edge where more projects are hidden, and the selected project is scrolled into view when it changes.
@@ -199,6 +214,13 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `?` opens Keyboard shortcuts in the desktop app's groups, listing every key the board handles, with ✓ and ✗ drawn as marks; `?` or Esc closes it.
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
+
+## Android 1.0.9
+
+- After you sign in, the invitations that wait for your e-mail at the shared sign-in are drawn apart, above your spaces, each with the space's address first and its name under it, with Accept and Decline and no code field. Accept moves the space into your list, where it still takes its own code to join; Decline takes the invitation away. Every listed space shows its address under its name.
+- A phone or tablet signed in at the shared sign-in registers for banners there too, so a space that linked itself and holds no Firebase key of its own reaches it once you accepted that space. Signing out removes the registration.
+- A space joined before it was listed on the shared sign-in, or listed there under another name, is one space in the app, told apart by its address.
+- Everything in Android 1.0.8.
 
 ## Android 1.0.8
 
@@ -252,6 +274,13 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
+
+## iOS 1.0.8
+
+- After you sign in, the invitations that wait for your e-mail at the shared sign-in are drawn apart, above your spaces, each with the space's address first and its name under it, with Accept and Decline and no code field. Accept moves the space into your list, where it still takes its own code to join; Decline takes the invitation away. Every listed space shows its address under its name.
+- A iPhone or iPad signed in at the shared sign-in registers for banners there too, so a space that linked itself and holds no Apple key of its own reaches it once you accepted that space. Signing out removes the registration.
+- A space joined before it was listed on the shared sign-in, or listed there under another name, is one space in the app, told apart by its address.
+- Everything in iOS 1.0.7.
 
 ## iOS 1.0.7
 

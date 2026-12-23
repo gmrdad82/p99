@@ -21,6 +21,10 @@ Rectangle {
         return s ? s.name : slug
     }
 
+    function hostOf(address) {
+        return String(address || "").replace(/^https?:\/\//i, "").replace(/[\/?#].*$/, "")
+    }
+
     function joinNow() {
         const code = joinField.text.trim()
         const second = totp ? totpBoxes.code : ""
@@ -232,6 +236,89 @@ Rectangle {
                 Tag { name: "door:signin" }
             }
 
+            Words {
+                visible: door.step === "spaces" && Backend.doorInvites.count > 0
+                width: parent.width
+                text: "Invitations"
+                strong: true
+                Tag { name: "door:invites" }
+            }
+            Words {
+                visible: door.step === "spaces" && Backend.doorInvites.count > 0
+                width: parent.width
+                wrapMode: Text.Wrap
+                tone: "soft"
+                size: Theme.small
+                text: "These spaces invited " + Backend.signedIn + ". Check the address, then accept the ones you know: only then are they in your list."
+                Tag { name: "door:invites:said" }
+            }
+            Repeater {
+                model: door.step === "spaces" ? Backend.doorInvites : null
+                Rectangle {
+                    id: inviteRow
+                    required property var model
+                    width: box.width
+                    height: inviteBody.height + 2 * Theme.gapMedium
+                    radius: Theme.radius
+                    color: Theme.panel
+                    border.width: 1
+                    border.color: Theme.hairline
+                    Column {
+                        id: inviteBody
+                        x: Theme.gapLarge
+                        y: Theme.gapMedium
+                        width: parent.width - 2 * Theme.gapLarge
+                        spacing: Theme.gap
+                        Column {
+                            width: parent.width
+                            Words {
+                                width: parent.width
+                                text: door.hostOf(inviteRow.model.address)
+                                strong: true
+                                elide: Text.ElideMiddle
+                                Tag { name: "door:invite:address:" + inviteRow.model.handle }
+                            }
+                            Words {
+                                visible: text.length > 0
+                                width: parent.width
+                                text: inviteRow.model.name
+                                size: Theme.small
+                                tone: "faint"
+                                elide: Text.ElideRight
+                                Tag { name: "door:invite:name:" + inviteRow.model.handle }
+                            }
+                        }
+                        Row {
+                            spacing: Theme.gap
+                            Btn {
+                                id: declineButton
+                                look: "ghost"
+                                text: "Decline"
+                                enabled: !acceptButton.waiting
+                                onClicked: { door.error = ""; declineButton.track(Backend.declineInvite(inviteRow.model.handle)) }
+                                Tag { name: "door:decline:" + inviteRow.model.handle }
+                            }
+                            Btn {
+                                id: acceptButton
+                                look: "primary"
+                                text: "Accept"
+                                enabled: !declineButton.waiting
+                                onClicked: { door.error = ""; acceptButton.track(Backend.acceptInvite(inviteRow.model.handle)) }
+                                Tag { name: "door:accept:" + inviteRow.model.handle }
+                            }
+                        }
+                    }
+                    Tag { name: "door:invite:" + inviteRow.model.handle }
+                }
+            }
+            Words {
+                visible: door.step === "spaces" && Backend.doorInvites.count > 0 && Backend.doorSpaces.count > 0
+                width: parent.width
+                text: "Your spaces"
+                strong: true
+                Tag { name: "door:listed" }
+            }
+
             Repeater {
                 model: door.step === "spaces" ? Backend.doorSpaces : null
                 Rectangle {
@@ -244,11 +331,20 @@ Rectangle {
                     border.color: Theme.hairline
                     Column {
                         x: Theme.gapLarge
+                        width: parent.width - 2 * Theme.gapLarge - spaceButton.width - 10
                         anchors.verticalCenter: parent.verticalCenter
-                        Words { text: model.name; strong: true }
-                        Words { text: model.address; size: Theme.small; tone: "faint" }
+                        Words { width: parent.width; text: model.name; strong: true; elide: Text.ElideRight }
+                        Words {
+                            width: parent.width
+                            text: door.hostOf(model.address)
+                            size: Theme.small
+                            tone: "faint"
+                            elide: Text.ElideMiddle
+                            Tag { name: "door:address:" + model.slug }
+                        }
                     }
                     Btn {
+                        id: spaceButton
                         anchors.right: parent.right
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
@@ -261,7 +357,7 @@ Rectangle {
             }
 
             Words {
-                visible: door.step === "spaces" && Backend.doorSpaces.count === 0 || door.step === "start" && Backend.spaces.count === 0
+                visible: door.step === "spaces" && Backend.doorSpaces.count === 0 && Backend.doorInvites.count === 0 || door.step === "start" && Backend.spaces.count === 0
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
@@ -270,7 +366,7 @@ Rectangle {
                 Tag { name: "door:nospace" }
             }
             Btn {
-                visible: Backend.desktop && (door.step === "spaces" && Backend.doorSpaces.count === 0 || door.step === "start" && Backend.spaces.count === 0)
+                visible: Backend.desktop && (door.step === "spaces" && Backend.doorSpaces.count === 0 && Backend.doorInvites.count === 0 || door.step === "start" && Backend.spaces.count === 0)
                 width: parent.width
                 text: "Create a space"
                 onClicked: Nav.go("newspace")

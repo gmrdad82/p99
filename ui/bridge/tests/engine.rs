@@ -551,3 +551,156 @@ fn a_refused_code_or_personal_code_is_held_nowhere_once_its_call_returns() {
         assert!(found.is_empty(), "{code} is kept in {found:?}");
     }
 }
+
+type Asked = Arc<Mutex<Vec<(String, String, Value)>>>;
+
+fn inviting_door() -> (String, Asked) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let asked: Asked = Arc::new(Mutex::new(Vec::new()));
+    let keep = Arc::clone(&asked);
+    std::thread::spawn(move || {
+        let mut seats = vec![("harbor", "pending"), ("lab", "pending")];
+        let shown = |handle: &str| {
+            json!({ "handle": handle, "slug": handle, "name": format!("The {handle} space"),
+                "url": format!("https://p99.{handle}.example.net/_p99/") })
+        };
+        for stream in listener.incoming().flatten() {
+            use std::io::{BufRead, BufReader, Read, Write};
+            let mut reader = BufReader::new(&stream);
+            let mut first = String::new();
+            let _ = reader.read_line(&mut first);
+            let mut words = first.split_whitespace();
+            let method = words.next().unwrap_or_default().to_owned();
+            let path = words.next().unwrap_or_default().to_owned();
+            let mut length = 0;
+            let mut signed = false;
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                    break;
+                }
+                let lower = line.to_ascii_lowercase();
+                if let Some(value) = lower.strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap_or(0);
+                }
+                signed |= lower.starts_with("authorization: bearer ");
+            }
+            let mut body = vec![0; length];
+            let _ = reader.read_exact(&mut body);
+            let given: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            let handle = given["handle"].as_str().unwrap_or_default().to_owned();
+            keep.lock()
+                .unwrap()
+                .push((method.clone(), path.clone(), given));
+            let of = |seats: &[(&str, &str)], state: &str| -> Vec<Value> {
+                seats
+                    .iter()
+                    .filter(|s| s.1 == state)
+                    .map(|s| shown(s.0))
+                    .collect()
+            };
+            let (status, answer) = match (signed, method.as_str(), path.as_str()) {
+                (false, _, _) => (
+                    401,
+                    json!({ "error": "refused", "message": "sign in again" }),
+                ),
+                (true, "GET", "/id/api/spaces") => (
+                    200,
+                    json!({ "email": "ada@example.com", "spaces": of(&seats, "accepted"), "invites": of(&seats, "pending") }),
+                ),
+                (true, "POST", "/id/api/accept") | (true, "POST", "/id/api/decline") => {
+                    let accept = path.ends_with("accept");
+                    match seats.iter_mut().find(|s| s.0 == handle) {
+                        Some(seat) if accept => {
+                            seat.1 = "accepted";
+                            (200, json!({ "accepted": true, "space": shown(&handle) }))
+                        }
+                        Some(seat) => {
+                            seat.1 = "declined";
+                            (200, json!({ "declined": true, "handle": handle }))
+                        }
+                        None => (
+                            404,
+                            json!({ "error": "not_found", "message": "no invitation from that space waits for you" }),
+                        ),
+                    }
+                }
+                _ => (
+                    404,
+                    json!({ "error": "not_found", "message": "no such route" }),
+                ),
+            };
+            let answer = answer.to_string();
+            let mut out = &stream;
+            let _ = write!(
+                out,
+                "HTTP/1.1 {status} Said\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}",
+                answer.len()
+            );
+        }
+    });
+    (base, asked)
+}
+
+#[test]
+fn the_door_list_carries_invitations_apart_and_accept_and_decline_reach_the_door() {
+    let (door, asked) = inviting_door();
+    unsafe { std::env::set_var("P99_DOOR", &door) };
+    let (engine, _) = engine("door-invites");
+    let first = engine.call("doorSpaces", json!({})).unwrap();
+    assert_eq!(first["spaces"], json!([]));
+    assert_eq!(
+        first["invites"],
+        json!([
+            { "handle": "harbor", "name": "The harbor space", "address": "https://p99.harbor.example.net/_p99/" },
+            { "handle": "lab", "name": "The lab space", "address": "https://p99.lab.example.net/_p99/" }
+        ])
+    );
+    let accepted = engine
+        .call("acceptInvite", json!({ "handle": "harbor" }))
+        .unwrap();
+    assert_eq!(
+        accepted,
+        json!({ "slug": "harbor", "name": "The harbor space", "address": "https://p99.harbor.example.net/_p99/", "joined": false }),
+        "an accepted space is listed; joining it still takes its code"
+    );
+    assert_eq!(
+        engine
+            .call("declineInvite", json!({ "handle": "lab" }))
+            .unwrap(),
+        Value::Null
+    );
+    let after = engine.call("doorSpaces", json!({})).unwrap();
+    assert_eq!(after["invites"], json!([]));
+    assert_eq!(after["spaces"].as_array().unwrap().len(), 1);
+    assert_eq!(after["spaces"][0]["slug"], "harbor");
+    let refused = engine
+        .call("acceptInvite", json!({ "handle": "nobody" }))
+        .unwrap_err();
+    assert_eq!(refused.kind, "Refused");
+    let asked = asked.lock().unwrap();
+    let calls: Vec<(&str, &str, &Value)> = asked
+        .iter()
+        .map(|(m, p, b)| (m.as_str(), p.as_str(), b))
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            ("GET", "/id/api/spaces", &Value::Null),
+            ("POST", "/id/api/accept", &json!({ "handle": "harbor" })),
+            ("POST", "/id/api/decline", &json!({ "handle": "lab" })),
+            ("GET", "/id/api/spaces", &Value::Null),
+            ("POST", "/id/api/accept", &json!({ "handle": "nobody" })),
+        ]
+    );
+    let spaces = engine.call("spaces", json!({})).unwrap();
+    assert!(
+        spaces
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["slug"] != "harbor"),
+        "nothing joins by itself"
+    );
+}

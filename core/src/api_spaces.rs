@@ -105,6 +105,7 @@ impl Core {
         let token = self.door_token()?;
         let space = self.door_said(crate::door::accept_at(door, &token, handle))?;
         let config = self.config();
+        self.push_at_door(&config);
         door_spaces_listed(&config, std::slice::from_ref(&space))
             .pop()
             .ok_or_else(|| CoreError::new(ErrorKind::Refused, "the invitation was not accepted"))

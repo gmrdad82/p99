@@ -1,0 +1,194 @@
+import QtQuick
+import QtTest
+import P99
+
+Item {
+    id: top
+    width: 1280
+    height: 1400
+
+    Component { id: appComponent; App {} }
+    SignalSpy { id: failures; target: Backend; signalName: "failed" }
+
+    TestCase {
+        name: "Invitations"
+        when: windowShown
+
+        function init() {
+            Theme.still = true
+            failures.clear()
+        }
+
+        function cleanup() {
+            if (Backend.impl && Backend.impl.held)
+                Backend.impl.held = []
+            Nav.spaceSheet = false
+            Nav.sheet = ""
+            Nav.view = "board"
+            Theme.touch = false
+        }
+
+        function signedIn(argv, w, h) {
+            wait(0)
+            Nav.view = "board"
+            const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "door=1"].concat(argv || []), width: w || 1280, height: h || 1400 })
+            verify(app)
+            tryVerify(() => Backend.ready && app.started, 3000)
+            tryCompare(Nav, "view", "door")
+            Nav.pick("door:email").text = "ada@example.com"
+            mouseClick(Nav.pick("door:send"))
+            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 1000)
+            Nav.pick("door:code").text = "123456"
+            tryVerify(() => Backend.doorSpaces.count === 3, 2000)
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            return app
+        }
+
+        function shown(name) {
+            const item = Nav.pick(name)
+            return item !== null && item.visible
+        }
+
+        function press(name) {
+            const item = Nav.pick(name)
+            verify(item && item.visible, name)
+            wait(0)
+            waitForItemPolished(item)
+            mouseClick(item)
+        }
+
+        function test_an_invitation_is_drawn_apart_with_its_address_first_and_no_code_field_and_accept_moves_it_into_the_list_data() {
+            return [
+                { tag: "desktop", w: 1280, h: 1400, touch: "0" },
+                { tag: "phone", w: 393, h: 1400, touch: "1" }
+            ]
+        }
+
+        function test_an_invitation_is_drawn_apart_with_its_address_first_and_no_code_field_and_accept_moves_it_into_the_list(d) {
+            signedIn(["invites=1", "touch=" + d.touch], d.w, d.h)
+            tryCompare(Backend.doorInvites, "count", 1, 2000)
+            tryVerify(() => shown("door:invite:orchard"), 1000)
+            const row = Nav.pick("door:invite:orchard")
+            const address = Nav.pick("door:invite:address:orchard")
+            const name = Nav.pick("door:invite:name:orchard")
+            compare(address.text, "99.orchard.example")
+            compare(name.text, "Orchard Books")
+            verify(address.font.bold || address.font.weight > Font.Normal, "the address is the headline")
+            verify(address.mapToItem(row, 0, 0).y < name.mapToItem(row, 0, 0).y, "the address comes before the name")
+            verify(shown("door:invites"))
+            verify(Nav.pick("door:invites:said").text.indexOf("ada@example.com") >= 0)
+            verify(shown("door:accept:orchard") && shown("door:decline:orchard"))
+            for (const b of ["door:accept:orchard", "door:decline:orchard"]) {
+                const button = Nav.pick(b)
+                const at = button.mapToItem(row, 0, 0)
+                verify(at.x >= 0 && at.x + button.width <= row.width + 0.5, b + " stays inside its row")
+            }
+            verify(!shown("door:joincode"), "an invitation asks for no code")
+            verify(!shown("door:address"), "an invitation asks for no address")
+            verify(Nav.pick("door:join:orchard") === null, "an invitation is not in the list of spaces")
+            const first = Nav.pick("door:join:juniper")
+            verify(first && first.visible)
+            tryVerify(() => row.mapToItem(top, 0, 0).y + row.height <= first.parent.mapToItem(top, 0, 0).y, 1000, "invitations sit apart, above the spaces")
+            const heading = Nav.pick("door:listed")
+            verify(heading.mapToItem(top, 0, 0).y >= row.mapToItem(top, 0, 0).y + row.height, "the spaces have their own heading under the invitations")
+            verify(shown("door:listed"))
+            compare(Nav.pick("door:address:juniper").text, "99.juniper.example")
+
+            press("door:accept:orchard")
+            tryCompare(Backend.doorInvites, "count", 0, 2000)
+            compare(Backend.doorSpaces.count, 4)
+            tryVerify(() => shown("door:join:orchard"), 1000)
+            compare(Nav.pick("door:join:orchard").text, "Join")
+            compare(Nav.pick("door:address:orchard").text, "99.orchard.example")
+            verify(Nav.pick("door:invite:orchard") === null)
+            verify(!shown("door:invites") && !shown("door:listed"))
+            compare(Backend.impl.state.answered.length, 1)
+            compare(Backend.impl.state.answered[0].what, "acceptInvite")
+            compare(Backend.impl.state.answered[0].handle, "orchard")
+            compare(failures.count, 0)
+            compare(Nav.view, "door")
+            verify(!Backend.spaceInfo("orchard") || !Backend.impl.joined("orchard"), "accepting joins nothing: the space still takes its code")
+
+            press("door:join:orchard")
+            tryVerify(() => shown("door:joincode"), 1000)
+        }
+
+        function test_declining_an_invitation_takes_it_away_and_lists_nothing() {
+            signedIn(["invites=1"])
+            tryVerify(() => shown("door:decline:orchard"), 2000)
+            press("door:decline:orchard")
+            tryCompare(Backend.doorInvites, "count", 0, 2000)
+            compare(Backend.doorSpaces.count, 3)
+            verify(Nav.pick("door:invite:orchard") === null)
+            verify(Nav.pick("door:join:orchard") === null)
+            compare(Backend.impl.state.answered[0].what, "declineInvite")
+            Backend.loadDoorSpaces()
+            wait(50)
+            compare(Backend.doorInvites.count, 0, "a declined invitation does not come back")
+            compare(failures.count, 0)
+        }
+
+        function test_an_answer_waits_on_the_shared_sign_in_and_one_press_sends_one() {
+            signedIn(["invites=1"])
+            tryVerify(() => shown("door:accept:orchard"), 2000)
+            const accept = Nav.pick("door:accept:orchard")
+            Backend.impl.held = ["acceptInvite"]
+            press("door:accept:orchard")
+            tryVerify(() => accept.waiting, 500)
+            mouseClick(accept)
+            verify(!Nav.pick("door:decline:orchard").enabled, "no decline while the accept is on its way")
+            compare(Backend.impl.withheld.filter(c => c.what === "acceptInvite").length, 1)
+            compare(Backend.doorInvites.count, 1)
+            Backend.impl.release()
+            tryCompare(Backend.doorInvites, "count", 0, 2000)
+            compare(Backend.doorSpaces.count, 4)
+        }
+
+        function test_with_no_invitation_the_list_is_as_before_and_signing_out_forgets_them() {
+            signedIn([])
+            compare(Backend.doorInvites.count, 0)
+            verify(!shown("door:invites") && !shown("door:listed"))
+            verify(shown("door:join:juniper"))
+            Backend.impl.state.invites = [{ handle: "orchard", name: "Orchard Books", address: "https://99.orchard.example/_p99/" }]
+            Backend.loadDoorSpaces()
+            tryCompare(Backend.doorInvites, "count", 1, 2000)
+            Backend.signOut()
+            tryCompare(Backend.doorInvites, "count", 0, 2000)
+            compare(Backend.doorSpaces.count, 0)
+        }
+
+        function test_the_new_space_sheet_says_where_the_space_stands_on_the_shared_sign_in_data() {
+            return [
+                { tag: "in the owner's list", shared: "", has: ["on the shared sign-in p99.example.com as lantern-two", "in your own list there"], lacks: ["not on"] },
+                { tag: "waits for the owner", shared: "waiting", has: ["on the shared sign-in p99.example.com as lantern-two", "accept its invitation"], lacks: ["in your own list there", "not on"] },
+                { tag: "link failed", shared: "failed", has: ["not on the shared sign-in p99.example.com yet", "the shared sign-in did not answer", "works without"], lacks: ["as lantern-two"] },
+                { tag: "kept off", shared: "none", has: ["not on the shared sign-in", "its own address"], lacks: ["p99.example.com", "yet"] }
+            ]
+        }
+
+        function test_the_new_space_sheet_says_where_the_space_stands_on_the_shared_sign_in(d) {
+            wait(0)
+            Nav.view = "board"
+            const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(d.shared.length ? ["shared=" + d.shared] : []), width: 1280, height: 1400 })
+            verify(app)
+            tryVerify(() => Backend.ready && app.started, 3000)
+            Nav.go("newspace")
+            tryVerify(() => Nav.pick("newspace:token") !== null, 1000)
+            Nav.pick("newspace:token").text = "fixture-cloudflare-token"
+            Nav.pick("newspace:next").clicked()
+            Nav.pick("newspace:name").text = "Lantern Two"
+            tryCompare(Nav.pick("newspace:person"), "text", "Mira Okafor", 1000)
+            verify(!shown("newspace:shared"))
+            tryVerify(() => Nav.pick("newspace:create").enabled, 1000)
+            Nav.pick("newspace:create").clicked()
+            tryVerify(() => Nav.pick("newspace:open") !== null && Nav.pick("newspace:open").visible, 2000)
+            tryVerify(() => shown("newspace:shared"), 1000)
+            const said = Nav.pick("newspace:shared").text
+            for (const part of d.has)
+                verify(said.indexOf(part) >= 0, part + " in: " + said)
+            for (const part of d.lacks)
+                verify(said.indexOf(part) < 0, "no " + part + " in: " + said)
+            Nav.go("board")
+        }
+    }
+}

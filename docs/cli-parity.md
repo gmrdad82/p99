@@ -42,7 +42,9 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `dropQueued` drops a write waiting to send | Settings › Waiting to send | `p99 queue drop <N>` | `dropped` |
 | `syncNow` reads every space again | pull to refresh, Settings › Spaces | `p99 sync` | `spaces` `left` |
 | `askCode` mails a sign-in code | Sign in | `p99 signin <EMAIL>` | `email` `sent` |
-| `doorSpaces` the spaces an e-mail reaches | Sign in, after the code | `p99 signin --list` | `spaces` with `joined` |
+| `doorSpaces` the spaces an e-mail reaches and the invitations that wait for it | Sign in, after the code | `p99 signin --list` | `spaces` with `joined`, `invites` with `handle` `name` `url` |
+| `acceptInvite` puts an invited space in the person's own list | Sign in, Invitations, Accept | `p99 spaces accept <handle>` | `accepted` `handle` `name` `url` `joined` |
+| `declineInvite` declines an invitation | Sign in, Invitations, Decline | `p99 spaces decline <handle>` | `declined` `handle` |
 | `signIn` signs in with the mailed code | Sign in | `p99 signin <EMAIL> --code <code>` | `email` `spaces` |
 | `join` joins a space with a P99 code | Join a space | `p99 join --code <CODE> --url <address> --totp <TOTP>` | `space` `name` `role` |
 | `joinDoor` joins a space the sign-in lists | Sign in, a listed space | `p99 join <HANDLE> --code <CODE>` | `space` `name` `role` |
@@ -172,7 +174,7 @@ These cannot exist in a terminal. The row names the command that reaches the sam
 - `p99 merge --off` refuses a card closed as a duplicate, as the Worker does, and says to move it back to a lane first.
 - `p99 signout` forgets this device's push token only when the space is reachable, as the app does.
 - The sample data does not take a card out of a merge (`p99 --demo merge --off` is refused).
-- `p99 spaces accept <handle>` and `p99 spaces decline <handle>` answer an invitation the shared sign-in holds for the person, and `p99 spaces` and `p99 signin --list` show the ones that wait (`invites`); the app and the web board do not show them yet. The app does accept, by itself, the invitation of a space the person joins by its address while signed in.
+- `p99 spaces decline <handle>` also takes an accepted space off the person's list again; the app and the web board decline only an invitation that still waits. The app accepts, by itself, the invitation of a space the person joins by its address while signed in, as `p99 join` does.
 - `p99 spaces link <slug>`, `p99 spaces unlink <slug>` and `p99 spaces delete <slug>` have no button in the app or on the web board: they need the space's Cloudflare token, which only the machine that set the space up holds.
 
 ## Open

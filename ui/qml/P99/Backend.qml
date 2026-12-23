@@ -209,6 +209,8 @@ QtObject {
     property ListModel attachments: ListModel {}
     property ListModel queue: ListModel {}
     property ListModel doorSpaces: ListModel {}
+    property ListModel doorInvites: ListModel {}
+    property var sharedSignIn: null
 
     property var peopleBySpace: ({})
     property var projectsBySpace: ({})
@@ -360,7 +362,7 @@ QtObject {
     }
 
     function clearAll() {
-        for (const m of [spaces, projects, archived, forgottenAll, archivedAll, waiting, results, people, thread, attachments, queue, doorSpaces].concat(lanes))
+        for (const m of [spaces, projects, archived, forgottenAll, archivedAll, waiting, results, people, thread, attachments, queue, doorSpaces, doorInvites].concat(lanes))
             m.clear()
         laneTotals = [0, 0, 0, 0, 0, 0]
         card = null
@@ -376,7 +378,7 @@ QtObject {
         ready = false
     }
 
-    readonly property var network: ["askCode", "pushToken", "doorSpaces", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
+    readonly property var network: ["askCode", "pushToken", "doorSpaces", "acceptInvite", "declineInvite", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
     readonly property var flightLimits: ({ createSpace: 900000, updateNow: 600000, checkUpdate: 120000, restartToUpdate: 120000, installCommand: 120000, setPicture: 120000, sync: 30000, upload: 180000, file: 90000 })
     readonly property int flightLimit: 45000
     readonly property string tooLong: "P99 heard nothing back in time. Try again."
@@ -1903,8 +1905,12 @@ QtObject {
 
     function createSpace(token, name, slug, person, email) {
         creating = true
+        sharedSignIn = null
         return call("createSpace", { token: token, name: name, slug: slug, person: person, email: email }, s => {
             creating = false
+            sharedSignIn = s.shared_sign_in || null
+            if (signedIn.length && !demo)
+                loadDoorSpaces()
             loadMe()
             call("spaces", {}, list => {
                 applySpaces(list)
@@ -1921,18 +1927,52 @@ QtObject {
         return call("askCode", { email: email }, () => codeSent(email), err => fail(err))
     }
 
+    function doorRow(s) {
+        return { key: s.slug, slug: s.slug, name: s.name, address: s.address, joined: !!s.joined }
+    }
+
+    function applyDoor(list) {
+        const l = list || {}
+        syncModel(doorSpaces, (l.spaces || []).map(doorRow))
+        syncModel(doorInvites, (l.invites || []).map(i => ({ key: i.handle, handle: i.handle, name: i.name || "", address: i.address || "" })))
+    }
+
+    function dropInvite(handle) {
+        for (let i = doorInvites.count - 1; i >= 0; --i)
+            if (doorInvites.get(i).handle === handle)
+                doorInvites.remove(i)
+    }
+
     function loadDoorSpaces() {
-        call("doorSpaces", {}, list => syncModel(doorSpaces, (list || []).map(s => ({ key: s.slug, slug: s.slug, name: s.name, address: s.address, joined: !!s.joined }))), () => {
+        call("doorSpaces", {}, list => applyDoor(list), () => {
             doorSpaces.clear()
+            doorInvites.clear()
             call("signedIn", {}, e => { signedIn = e || ""; pickMe() }, () => {})
         })
+    }
+
+    function acceptInvite(handle) {
+        return call("acceptInvite", { handle: handle }, s => {
+            dropInvite(handle)
+            let listed = false
+            for (let i = 0; i < doorSpaces.count; ++i)
+                if (doorSpaces.get(i).slug === s.slug)
+                    listed = true
+            if (!listed)
+                doorSpaces.append(doorRow(s))
+        }, err => fail(err))
+    }
+
+    function declineInvite(handle) {
+        return call("declineInvite", { handle: handle }, () => dropInvite(handle), err => fail(err))
     }
 
     function signIn(email, code) {
         return call("signIn", { email: email, code: code }, list => {
             signedIn = email
-            syncModel(doorSpaces, (list || []).map(s => ({ key: s.slug, slug: s.slug, name: s.name, address: s.address, joined: !!s.joined })))
+            syncModel(doorSpaces, (list || []).map(doorRow))
             codeTaken()
+            loadDoorSpaces()
         }, err => fail(err))
     }
 
@@ -1960,6 +2000,7 @@ QtObject {
         return call("signOut", {}, () => {
             signedIn = ""
             doorSpaces.clear()
+            doorInvites.clear()
             pickMe()
             call("spaces", {}, list => applySpaces(list))
         })
