@@ -951,7 +951,8 @@ function cardLink(key) {
 function showKey(key) {
   if (pathKey() === key) return;
   if (!key) return go(HOME, false, null);
-  if (pathKey()) go(HOME + key, false);
+  if (history.state && history.state.p99new) go(HOME + key, false, { p99back: 1 });
+  else if (pathKey()) go(HOME + key, false);
   else go(HOME + key, true, { p99back: 1 });
 }
 

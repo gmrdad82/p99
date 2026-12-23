@@ -1247,7 +1247,8 @@ function onCard() {
 function showKey(handle, key) {
   const path = "/" + handle + (key ? "/" + key : "");
   if (location.pathname === path) return;
-  if (onCard()) go(path, false);
+  if (history.state && history.state.p99new) go(path, false, { p99back: 1 });
+  else if (onCard()) go(path, false);
   else go(path, true, { p99back: 1 });
   ribbon();
 }

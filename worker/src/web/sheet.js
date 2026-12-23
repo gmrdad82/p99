@@ -783,10 +783,11 @@ export function pages(o) {
   }
   function shutCard() {
     if (!S.sheet || !S.sheet.open) return;
-    if (o.card()) go(o.home(), false, null);
     closeSheet();
+    closedCard();
   }
   function closedCard() {
+    if (history.state && history.state.p99new) return history.back();
     if (!o.card()) return;
     if (history.state && history.state.p99back) return history.back();
     go(o.home(), false, null);
@@ -899,7 +900,12 @@ export function pages(o) {
     put(el);
     const base = {
       root: shadow, h, host: null, stay: true, pickWord: "", laid,
-      viewed: (push, seen) => go(location.pathname, push, undefined, seen),
+      viewed: (push, seen, into) => go(location.pathname, push, into ? { p99in: 1 } : undefined, seen),
+      retreat: () => {
+        if (!history.state || !history.state.p99in) return false;
+        history.back();
+        return true;
+      },
       painted: () => busy(false),
       panelOpen: () => !!(S.sheet && S.sheet.open),
       shut: shutCard,
@@ -957,6 +963,7 @@ export function pages(o) {
     s.since = { at: performance.now(), first: !s.open };
     s.clicked = s.since.at;
     s.key = key;
+    if (!key && !(history.state && history.state.p99new)) history.pushState({ p99back: 1, p99new: 1 }, "", here() + location.hash);
     if (!s.open) {
       s.el.toggleAttribute("data-wait", true);
       clearTimeout(s.wait);
@@ -977,7 +984,7 @@ export function pages(o) {
         drawer(false);
         closedCard();
       },
-      shown: (k) => { if (s.open) { show(k); trim(); rise(s); } },
+      shown: (k) => { if (s.open) { s.key = k; show(k); trim(); rise(s); } },
     }, x))).then(() => {
       s.hints.hidden = !s.open;
       const panel = s.shadow.querySelector(".p99-panel");
@@ -988,7 +995,16 @@ export function pages(o) {
       fail(e);
     });
   }
+  addEventListener("popstate", () => {
+    if (S.sheet && S.sheet.open && !S.sheet.key && !(history.state && history.state.p99new)) closeSheet();
+  });
   return { here, go, boardModule, panelModule, avatarModule, readView, tell, untell, drawer, closeSheet, leaveBoard, shutCard, showBoard, card, ahead, taken };
+}
+export function watchBack(shut) {
+  if (typeof CloseWatcher !== "function") return () => {};
+  const w = new CloseWatcher();
+  w.onclose = shut;
+  return () => { w.onclose = null; w.destroy(); };
 }
 const SWEPT = ".p99-board-new, .p99-panel button[type=submit]";
 function swept(e) {

@@ -35,6 +35,11 @@ function answer(space, at, path, extra) {
   if (route === "/board") return { board: { lanes: LANES }, cards: cards(space, at), projects: PROJECTS, tints: [null, null], actives: [true, true], cursor: "c1", ...(extra || {}) };
   if (route === "/people") return { people: [{ ...ADA, role: "owner", avatar: null, projects: null }, { ...GRACE, role: "editor", avatar: null, projects: null }] };
   if (route === "/stream-ticket") return { ticket: "live-ticket" };
+  const card = /^\/issues\/([A-Z]+-\d+)$/.exec(route);
+  if (card) {
+    const c = cards(space, at).find((x) => x.key === card[1]);
+    if (c) return { issue: { ...c, id: c.lane, body: `Also see [the next one](${DOOR}/${space.handle}/${space.prefix}-2).`, stage: c.status, host: "shop.example.com", created_at: AT, updated_at: AT, reporter: ADA, assignee: null, markable: false, editable: true, page: {} }, comments: [], events: [], attachments: [] };
+  }
   if (route === "/space") return { space: { slug: space.handle, name: space.name }, projects: PROJECTS.map((name) => ({ name, open: 3, closed: 0 })) };
   return {};
 }
@@ -69,7 +74,7 @@ export async function openSpaces(browser, { width, height, phone = false, look =
     if (url.pathname === "/id/api/spaces") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ email: ADA.email, spaces: SPACES.map((s) => ({ handle: s.handle, name: s.name, url: s.url, slug: slugs[s.handle] || s.handle })) }) });
     if (url.pathname === "/id/api/prefs") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ prefs: { space_colours: colours, ...prefs } }) });
     if (url.pathname === "/id/api/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ profile: { ...ADA, chosen: true } }) });
-    if (SPACES.some((s) => url.pathname === "/" + s.handle)) return serveFront(route, new URL("/", DOOR));
+    if (SPACES.some((s) => url.pathname === "/" + s.handle || url.pathname.startsWith("/" + s.handle + "/"))) return serveFront(route, new URL("/", DOOR));
     return serveFront(route, url);
   });
   await page.goto(DOOR + path);
