@@ -128,6 +128,24 @@ impl Cloudflare {
         }
     }
 
+    fn remove(&self, path: &str) -> Answer<()> {
+        let response = self
+            .agent
+            .delete(&format!("{}{path}", self.base))
+            .header("Authorization", &self.auth())
+            .call();
+        if let Ok(answer) = &response
+            && answer.status().is_success()
+        {
+            return Ok(());
+        }
+        match whole(response, path) {
+            Ok(_) => Ok(()),
+            Err(error) if error.missing() => Ok(()),
+            Err(error) => Err(error),
+        }
+    }
+
     fn pages(&self, path: &str) -> Answer<Vec<Value>> {
         let mut all = Vec::new();
         let join = if path.contains('?') { '&' } else { '?' };
@@ -186,6 +204,10 @@ impl Cloudflare {
             id: text(&db["uuid"]),
             name: text(&db["name"]),
         })
+    }
+
+    pub fn delete_database(&self, account: &str, id: &str) -> Answer<()> {
+        self.remove(&format!("/accounts/{account}/d1/database/{id}"))
     }
 
     pub fn query(
@@ -284,6 +306,23 @@ impl Cloudflare {
             &json!({ "name": name }),
         )
         .map(drop)
+    }
+
+    pub fn delete_object(&self, account: &str, bucket: &str, key: &str) -> Answer<()> {
+        self.remove(&format!(
+            "/accounts/{account}/r2/buckets/{bucket}/objects/{}",
+            p99::client::encode(key)
+        ))
+    }
+
+    pub fn delete_bucket(&self, account: &str, name: &str) -> Answer<()> {
+        self.remove(&format!("/accounts/{account}/r2/buckets/{name}"))
+    }
+
+    pub fn delete_script(&self, account: &str, script: &str) -> Answer<()> {
+        self.remove(&format!(
+            "/accounts/{account}/workers/scripts/{script}?force=true"
+        ))
     }
 
     pub fn scripts(&self, account: &str) -> Answer<Vec<String>> {

@@ -78,6 +78,8 @@ mod sealed;
 mod settings;
 #[path = "us/setup.rs"]
 mod setup;
+#[path = "us/space_delete.rs"]
+mod space_delete;
 #[path = "us/spaces.rs"]
 mod spaces;
 #[path = "us/sync.rs"]

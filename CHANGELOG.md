@@ -2,6 +2,11 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.13
+
+- `p99 spaces delete <slug>` deletes a space this machine set up, for good: the routes, Custom Domains and placeholder DNS records its Worker holds, the Worker with its Durable Object and secrets, the D1 database, every file in the R2 bucket and the bucket, its link in the shared profile store when a token reaches the store, then its `[spaces.<slug>]` table, the secrets kept for it in the keychain and its local copy. It shows the list and asks for the slug typed back (`--yes` with no terminal, `--dry-run` to only look, `--json` for one line per step), refuses a space that was only joined and a Worker of that name that uses another database, and picks up where it stopped when run again. `p99 export --to <dir> --space <slug>` keeps a copy first: there is no undo.
+- Everything in Linux 1.7.12.
+
 ## Linux 1.7.12
 
 - In a short window only the project list scrolls: the fold toggle, the space switcher, Waiting on you with its count, the divider and All projects stay at the top of the sidebar and the avatar at the bottom, in the folded strip and the open panel. An eased fade marks the edge where more projects are hidden, and the selected project is scrolled into view when it changes.
@@ -71,6 +76,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - Counts past 999 read short (4.97K), with the exact number in the tooltip; the header line reads "<n> spaces · <n> open · <n> bugs" and no longer shows a done total.
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
+
+## macOS 1.7.13
+
+- `p99 spaces delete <slug>` deletes a space this machine set up, for good: the routes, Custom Domains and placeholder DNS records its Worker holds, the Worker with its Durable Object and secrets, the D1 database, every file in the R2 bucket and the bucket, its link in the shared profile store when a token reaches the store, then its `[spaces.<slug>]` table, the secrets kept for it in the keychain and its local copy. It shows the list and asks for the slug typed back (`--yes` with no terminal, `--dry-run` to only look, `--json` for one line per step), refuses a space that was only joined and a Worker of that name that uses another database, and picks up where it stopped when run again. `p99 export --to <dir> --space <slug>` keeps a copy first: there is no undo.
+- Everything in macOS 1.7.12.
 
 ## macOS 1.7.12
 

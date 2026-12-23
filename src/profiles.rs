@@ -323,6 +323,39 @@ fn find_store(cf: &Cloudflare) -> Result<(String, String), String> {
     ))
 }
 
+const UNLINK: [&str; 4] = [
+    "DELETE FROM door_spaces WHERE slug = ?1",
+    "DELETE FROM member_checks WHERE slug = ?1",
+    "DELETE FROM seats WHERE space = ?1",
+    "DELETE FROM spaces WHERE slug = ?1",
+];
+
+pub fn store_token() -> Option<String> {
+    env("P99_PROFILES_TOKEN")
+}
+
+pub fn unlink(space: &str, own: &Cloudflare, account: &str) -> Result<bool, String> {
+    let other = store_token().map(|token| Cloudflare::new(&token));
+    let (cf, store_account, db) = match &other {
+        Some(cf) => {
+            let (id, db) = find_store(cf)?;
+            (cf, id, db)
+        }
+        None => match own
+            .databases(account)?
+            .into_iter()
+            .find(|d| d.name == STORE)
+        {
+            Some(db) => (own, account.to_owned(), db.id),
+            None => return Ok(false),
+        },
+    };
+    for sql in UNLINK {
+        cf.query(&store_account, &db, sql, &[json!(space)])?;
+    }
+    Ok(true)
+}
+
 pub fn deploy_step(space: &str, account: &Account) -> Result<Vec<String>, String> {
     let Some(host) = env("P99_PROFILES") else {
         return Ok(Vec::new());

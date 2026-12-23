@@ -1097,13 +1097,17 @@ fn binding_name(binding: &Value) -> &str {
     binding["name"].as_str().unwrap_or_default()
 }
 
-fn find_binding<'a>(bindings: &'a [Value], kind: &str, name: Option<&str>) -> Option<&'a Value> {
+pub(crate) fn find_binding<'a>(
+    bindings: &'a [Value],
+    kind: &str,
+    name: Option<&str>,
+) -> Option<&'a Value> {
     bindings
         .iter()
         .find(|b| b["type"] == kind && name.is_none_or(|n| binding_name(b) == n))
 }
 
-fn d1_id(binding: &Value) -> String {
+pub(crate) fn d1_id(binding: &Value) -> String {
     binding["database_id"]
         .as_str()
         .or_else(|| binding["id"].as_str())
@@ -1540,7 +1544,26 @@ fn route_host(pattern: &str) -> Option<&str> {
     (!host.contains('*') && !host.is_empty()).then_some(host)
 }
 
-fn sweep(snap: &Snapshot, worker: &str, wanted: &[String], remove: bool) -> Vec<String> {
+pub(crate) fn held(snap: &Snapshot, worker: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    let mut routes = Vec::new();
+    for zone in &snap.zones {
+        routes.extend(
+            snap.routes(&zone.id)?
+                .into_iter()
+                .filter(|r| r.script == worker)
+                .map(|r| r.pattern),
+        );
+    }
+    let domains = snap
+        .domains()?
+        .iter()
+        .filter(|(_, _, service)| service == worker)
+        .map(|(_, host, _)| host.clone())
+        .collect();
+    Ok((routes, domains))
+}
+
+pub(crate) fn sweep(snap: &Snapshot, worker: &str, wanted: &[String], remove: bool) -> Vec<String> {
     let cf = snap.cf;
     let kept = |host: &str| wanted.iter().any(|w| w.eq_ignore_ascii_case(host));
     let mut said = Vec::new();

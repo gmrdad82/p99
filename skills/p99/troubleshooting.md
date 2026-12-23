@@ -15,6 +15,7 @@ A refusal is one line on standard error, `p99: <why>`, with exit code 1; P99 say
 | `say what the code grants: --space for the whole space, or --project <name> (repeat it)` | `p99 invite` needs `--project` or `--space` |
 | `deleting BUG-12 needs --yes when no one is at a terminal to type the key back` | stop: `p99 delete` is the person's call; never add `--yes` yourself |
 | `restoring main needs --yes when no one is at a terminal to type the space back` | stop: `p99 restore` is the person's call; never add `--yes` yourself |
+| `deleting the space main needs --yes when no one is at a terminal to type the slug back` | stop: `p99 spaces delete` is the person's call, at their own terminal; never add `--yes` yourself |
 | `only an Owner of the whole space sees the backups` | the code is not an Owner's of the whole space: tell the person; do not work around it |
 | a password-manager prompt | the key is not in the call: stop and tell the person |
 | an empty list | wrong space, project or status: `p99 cards` hides `done` (`--status done`), `p99 list` shows only open cards (`--status any`), `p99 spaces` |

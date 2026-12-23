@@ -6,6 +6,7 @@ pub(crate) mod demo;
 mod merge;
 pub(crate) mod offline;
 mod react;
+mod space_delete;
 mod waiting;
 
 use std::collections::BTreeMap;
@@ -657,6 +658,9 @@ fn run_one(command: Command, global: &Global) -> Result<(), String> {
             action: Some(SpacesAction::Zone { slug, zone }),
             ..
         }) => spaces_zone(&mut config, global, &slug, zone.as_deref()),
+        Command::Spaces(SpacesArgs {
+            action: Some(SpacesAction::Delete(a)),
+        }) => space_delete::run(&mut config, global, &a),
         Command::Spaces(SpacesArgs { action: None }) => spaces(&config, global),
         Command::Hosts(HostsArgs {
             action: HostsAction::Purge(a),
@@ -982,6 +986,11 @@ pub enum SpacesAction {
         #[arg(help = "an IANA zone name, such as Europe/Madrid or UTC")]
         zone: Option<String>,
     },
+    #[command(
+        about = "delete a space this machine set up, for good: its Worker, database, files, routes and config; asks for the slug typed back",
+        long_about = space_delete::HELP
+    )]
+    Delete(space_delete::SpaceDeleteArgs),
 }
 
 const ZONES: &str = include_str!("zones.txt");

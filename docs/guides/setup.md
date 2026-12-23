@@ -140,7 +140,26 @@ The Worker keeps one backup a day in the space's R2, the last 7. `p99 backups` l
 
 ## Removing a space
 
-P99 has no command that deletes a space. Export it first if you want to keep it, then delete the Worker `p99`, the D1 database `p99` and the R2 bucket `p99` (empty it first) in the Cloudflare dashboard, and remove its `[spaces.<slug>]` table from the config. The next `p99 sync` drops its local copy.
+`p99 spaces delete <slug>` deletes a space for good, from the machine that set it up. There is no undo, so keep a copy first:
+
+```bash
+p99 export --to ~/p99-export --space main
+p99 spaces delete main --dry-run
+p99 spaces delete main
+```
+
+It lists what it will delete and asks for the space's slug typed back; `--dry-run` shows the list and changes nothing, and `--yes` skips the question where no one is at a terminal. Then, in this order:
+
+1. the routes, Custom Domains and placeholder DNS records the space's Worker holds;
+2. the Worker, with its Durable Object and secrets;
+3. the D1 database, with every card, comment and code;
+4. every file in the R2 bucket, backups included, then the bucket;
+5. the space's link in the shared profile store, when the space was linked to one and its token reaches the store (set `P99_PROFILES_TOKEN` for a store on another Cloudflare account); otherwise it says the link stays;
+6. the `[spaces.<slug>]` table and its hosts in the config, the secrets P99 kept for it in the keychain, and its local copy.
+
+It deletes only the Worker, database and bucket the config names, and refuses a Worker of that name that uses another database. Every step checks what exists first, so a run that stopped half-way is finished by running it again. It ends with what was deleted and what was left: the Cloudflare API token stays valid until you delete it in the dashboard, secrets in your own password manager stay there, and a profile store on the same account stays for the other spaces that use it. `--json` prints one line per step and a final `{"done":true,"space","deleted","left"}`.
+
+A space you only joined, by code or by the shared sign-in, is refused: leaving a joined space is not deleting it.
 
 ## Next
 
