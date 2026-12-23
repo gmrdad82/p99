@@ -54,9 +54,14 @@ Rectangle {
         if (shuffling && grow.running) {
             grow.stop()
             pending = true
-        } else if (!shuffling && pending) {
-            pending = false
-            ease()
+        } else if (!shuffling) {
+            if (pending) {
+                pending = false
+                ease()
+            }
+            const list = ListView.view
+            if (list && list.relay)
+                Qt.callLater(list.relay)
         }
     }
     Component.onCompleted: {
