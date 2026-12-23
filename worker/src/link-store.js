@@ -1,7 +1,7 @@
 import { restoreHolds, restoreRecord } from "./backup.js";
 import { CAPS } from "./caps.js";
 import { same, sha256Hex } from "./bytes.js";
-import { counted, mailsSpent, noted, seen, tooMany } from "./door-id.js";
+import { counted, limitOf, mailsSpent, noted, seen, tooMany } from "./door-id.js";
 import { Failure, HANDLE_RULE, emailOf, fail, ipOf, isHostName, json, storeBody } from "./kit.js";
 import { RESERVED, skeleton } from "./usernames.js";
 
@@ -14,6 +14,8 @@ export const RESERVED_HANDLES = Object.freeze([...new Set([...RESERVED, "main", 
 export const NOT_YET = "not_yet";
 export const STILL_LINKED = "still_linked";
 export const ALREADY_LINKED = "already_linked";
+export const BEING_LINKED = "being_linked";
+export const UNFINISHED = "unfinished";
 
 export const MAX_SEATS_BYTES = 64 * 1024;
 export const SEATS_RULE = `a space sends at most ${CAPS.seats} e-mails`;
@@ -24,6 +26,7 @@ const MAX_BODY_BYTES = 4096;
 const SWEEP_ROWS = 50;
 const MAX_VERSION_CHARS = 32;
 const VERSION_RULE = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
+const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const KEY_HASH = /^[0-9a-f]{64}$/;
@@ -220,6 +223,31 @@ export async function dropLink(env, row, now) {
   return Number(done[0].meta?.changes ?? 0);
 }
 
+function minutes(ms) {
+  const n = Math.max(1, Math.ceil(ms / MINUTE_MS));
+  if (n < 120) return n === 1 ? "a minute" : `${n} minutes`;
+  const hours = Math.ceil(n / 60);
+  return hours < 48 ? `${hours} hours` : `${Math.ceil(hours / 24)} days`;
+}
+
+function coolOf(n) {
+  return n < 2 ? 0 : CAPS.holdMs * 2 ** Math.min(n - 2, CAPS.coolDoublings);
+}
+
+async function unfinished(env, request, nowMs) {
+  const key = `link-cool:${ipOf(request)}`;
+  const kept = (await limitOf(env, key)) ?? { slot: 0, n: 0 };
+  return { key, n: kept.n, until: kept.slot * 1000 };
+}
+
+async function finished(env, request, nowMs) {
+  const cool = await unfinished(env, request, nowMs);
+  if (cool.n < 1) return;
+  const n = cool.n - 1;
+  const until = n < 2 ? 0 : cool.until;
+  await noted(env, cool.key, Math.ceil(until / 1000), n, Math.max(nowMs, until));
+}
+
 async function reserve(request, env, now, ctx, tidy) {
   const given = await storeBody(request, MAX_BODY_BYTES);
   versionOf(given);
@@ -234,7 +262,16 @@ async function reserve(request, env, now, ctx, tidy) {
   const named = fold(name);
   if (named === "p99" || mine.folds.has(named)) fail(409, "that name is too close to another space's name; choose another");
   await env.DB.prepare("DELETE FROM links WHERE state = 'held' AND held_until <= ?1").bind(now).run();
-  const was = await env.DB.prepare("SELECT handle, host, key_hash, state, linked_at FROM links WHERE host = ?1").bind(host).first();
+  const was = await env.DB.prepare("SELECT handle, host, key_hash, state, held_until, linked_at FROM links WHERE host = ?1").bind(host).first();
+  const again = Boolean(was) && was.state === "held" && same(was.key_hash, keyHash);
+  if (was && was.state === "held" && !again) {
+    const left = Date.parse(was.held_until) - nowMs;
+    refuse(409, `this address is being linked right now; try again in ${minutes(left)}`, BEING_LINKED, Math.max(1, Math.ceil(left / 1000)));
+  }
+  const cool = await unfinished(env, request, nowMs);
+  if (!again && nowMs < cool.until) {
+    refuse(429, `links started from this address were never finished; try again in ${minutes(cool.until - nowMs)}`, UNFINISHED, Math.max(1, Math.ceil((cool.until - nowMs) / 1000)));
+  }
   const { n } = await env.DB.prepare("SELECT count(*) AS n FROM links WHERE host <> ?1").bind(host).first();
   if (n >= CAPS.links) fail(429, "the shared sign-in holds as many spaces as it takes for now");
   if (was && was.state === "live") {
@@ -249,6 +286,11 @@ async function reserve(request, env, now, ctx, tidy) {
   await env.DB.prepare("INSERT INTO links (handle, host, name, url, key_hash, state, held_until) VALUES (?1, ?2, ?3, ?4, ?5, 'held', ?6)")
     .bind(handle, host, name, `https://${host}/_p99/`, keyHash, until)
     .run();
+  if (!again) {
+    const n = cool.n + 1;
+    const coolUntil = nowMs + coolOf(n);
+    await noted(env, cool.key, coolOf(n) > 0 ? Math.ceil(coolUntil / 1000) : 0, n, coolUntil);
+  }
   return json(201, { handle, held_until: until, v: LINK_VERSION });
 }
 
@@ -273,6 +315,7 @@ async function confirm(request, env, now) {
     env.DB.prepare("UPDATE links SET state = 'live', url = ?2, held_until = NULL, linked_at = ?3, seen_at = ?3 WHERE handle = ?1 AND state = 'held' AND key_hash = ?4").bind(handle, url, now, row.key_hash),
   ]);
   if (Number(done.at(-1).meta?.changes ?? 0) === 0) fail(404, "no such reservation; link the space again");
+  await finished(env, request, nowMs);
   return json(200, { handle, url, state: "live", v: LINK_VERSION });
 }
 

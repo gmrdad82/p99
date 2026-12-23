@@ -84,6 +84,11 @@ export async function noted(env, key, slot, n, nowMs) {
     .run();
 }
 
+export async function limitOf(env, key) {
+  const row = await env.DB.prepare("SELECT slot, n FROM door_limits WHERE key = ?1").bind(await keyed(env, `try:${key}`)).first();
+  return row ? { slot: Number(row.slot), n: Number(row.n) } : null;
+}
+
 export function deviceHash(token) {
   return sha(`door-device:${token}`);
 }

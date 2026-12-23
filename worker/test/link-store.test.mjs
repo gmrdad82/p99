@@ -215,6 +215,9 @@ test("a bad address, a bad key hash, the 201st link and the 6th reserve from one
 
   for (let n = 1; n <= CAPS.reservesPerIpDay; n++) {
     assert.equal((await w.reserve(`s${n}.example.net`, `s${n}`, {}, { ip: "203.0.113.50" })).status, 201, `reserve ${n}`);
+    w.prove(`s${n}.example.net`, `s${n}`);
+    assert.equal((await w.post("/confirm", { handle: `s${n}`, host: `s${n}.example.net`, v: 1 }, { ip: "203.0.113.50" })).status, 200, `confirm ${n}`);
+    w.calls.length = 0;
   }
   assert.equal((await w.reserve("s6.example.net", "s6", {}, { ip: "203.0.113.50" })).status, 429, "the 6th reserve of a day from one address");
   assert.equal((await w.reserve("s6.example.net", "s6", {}, { ip: "203.0.113.51" })).status, 201, "another address is not held back");
@@ -269,10 +272,88 @@ test("an address whose old link no longer proves itself relinks under its handle
   }
   const w = world();
   assert.equal((await w.reserve("board.initech.com", "initech", { key: "first" })).status, 201);
-  const again = await w.reserve("board.initech.com", "initech", { key: "second" });
-  assert.equal(again.status, 201, "an unconfirmed reservation is replaced by the next one");
+  const again = await w.reserve("board.initech.com", "initech", { key: "second" }, { at: later(16) });
+  assert.equal(again.status, 201, "an unconfirmed reservation that ran out is replaced by the next one");
   assert.deepEqual(w.rows().map((r) => [r.handle, r.key_hash, r.state]), [["initech", sha("second"), "held"]]);
   assert.equal(w.calls.length, 0);
+});
+
+test("a stranger who knows a host cannot displace its held reservation, extend it or reset it, and the owner's own key replaces it", async () => {
+  const w = world();
+  const owner = { ip: "203.0.113.10" };
+  const stranger = { ip: "203.0.113.66" };
+  assert.equal((await w.reserve("board.initech.com", "initech", { key: "owner", name: "Initech" }, owner)).status, 201);
+  const before = w.rows();
+  assert.equal(before[0].held_until, later(15));
+  for (const at of [later(1), later(7), later(14)]) {
+    const taken = await w.reserve("board.initech.com", "mine", { key: "stranger", name: "Mine" }, { ...stranger, at });
+    assert.equal(taken.status, 409, at);
+    const said = await taken.json();
+    assert.equal(said.code, "being_linked");
+    assert.equal(said.wait, Math.ceil((Date.parse(later(15)) - Date.parse(at)) / 1000), "the answer says how long the hold still lasts");
+    assert.match(said.error, /^this address is being linked right now; try again in (a minute|\d+ minutes)$/);
+    assert.deepEqual(w.rows(), before, "the held reservation is unchanged: same handle, same key, same end");
+  }
+  const mine = await w.reserve("board.initech.com", "initech", { key: "owner", name: "Initech" }, { ...owner, at: later(5) });
+  assert.equal(mine.status, 201, "the caller with the key hash that reserved it replaces it");
+  assert.deepEqual(await mine.json(), { handle: "initech", held_until: later(20), v: 1 });
+  w.prove("board.initech.com", "initech", "owner");
+  assert.equal((await w.post("/confirm", { handle: "initech", host: "board.initech.com", v: 1 }, { ...owner, at: later(6) })).status, 200, "the owner confirms the reservation the stranger tried to take");
+  assert.deepEqual(w.rows().map((r) => [r.handle, r.key_hash, r.state]), [["initech", sha("owner"), "live"]]);
+  assert.equal(w.calls.length, 1, "only the owner's confirm read the space");
+});
+
+test("a caller whose reservations are never confirmed waits longer each time, whatever host it names, and holds no host for good", async () => {
+  const w = world();
+  const stranger = { ip: "203.0.113.66" };
+  const at = (minutes) => ({ ...stranger, at: later(minutes) });
+  assert.equal((await w.reserve("board.initech.com", "mine", { key: "s1" }, at(0))).status, 201, "the first is free");
+  assert.equal((await w.reserve("board.initech.com", "mine", { key: "s2" }, at(16))).status, 201, "the second too, once the first ran out");
+  assert.equal((await w.reserve("board.initech.com", "mine", { key: "s3" }, at(32))).status, 201, "the third comes when its 15-minute wait is over");
+  const fourth = await w.reserve("board.initech.com", "mine", { key: "s4" }, at(48));
+  assert.equal(fourth.status, 429, "the fourth waits 30 minutes after the third, past the end of the third's hold");
+  const said = await fourth.json();
+  assert.equal(said.code, "unfinished");
+  assert.equal(said.wait, 14 * 60);
+  assert.equal(said.error, "links started from this address were never finished; try again in 14 minutes");
+  assert.equal((await w.reserve("other.initech.com", "other", { key: "s4" }, at(48))).status, 429, "the wait is the caller's, on every host");
+  assert.deepEqual(w.rows(), [], "the host is held by no one while the stranger waits");
+  const owner = await w.reserve("board.initech.com", "initech", { key: "owner" }, { ip: "203.0.113.10", at: later(48) });
+  assert.equal(owner.status, 201, "the owner reserves it from an address no one held back");
+  w.prove("board.initech.com", "initech", "owner");
+  assert.equal((await w.post("/confirm", { handle: "initech", host: "board.initech.com", v: 1 }, { ip: "203.0.113.10", at: later(49) })).status, 200);
+
+  const lone = world();
+  const waits = [];
+  let minute = 0;
+  let host = 0;
+  for (const day of [0, 1, 2]) {
+    minute = Math.max(minute, day * 24 * 60);
+    for (let tries = 0; tries < CAPS.reservesPerIpDay; tries++) {
+      const answer = await lone.reserve(`h${host}.example.net`, `h${host}`, {}, at(minute));
+      if (answer.status === 201) {
+        host += 1;
+        continue;
+      }
+      const told = await answer.json();
+      assert.equal(told.code, "unfinished");
+      waits.push(told.wait / 60);
+      minute += told.wait / 60;
+    }
+  }
+  assert.deepEqual(waits, [15, 30, 60, 120, 480, 960], "each unconfirmed reservation doubles the caller's wait; the 240 minutes ran out overnight");
+  assert.equal(CAPS.holdMs, 15 * 60 * 1000);
+});
+
+test("a confirmed reservation takes one off its caller's count, so an owner who finishes links the next space at once", async () => {
+  const w = world();
+  const owner = { ip: "203.0.113.10" };
+  for (let n = 1; n <= 4; n++) {
+    assert.equal((await w.reserve(`s${n}.example.net`, `s${n}`, {}, owner)).status, 201, `reserve ${n}`);
+    w.prove(`s${n}.example.net`, `s${n}`);
+    assert.equal((await w.post("/confirm", { handle: `s${n}`, host: `s${n}.example.net`, v: 1 }, owner)).status, 200, `confirm ${n}`);
+  }
+  assert.equal(w.rows().filter((r) => r.state === "live").length, 4);
 });
 
 test("unlink needs a proof that is gone, retires the handle to its address, and only that address takes it back", async () => {
