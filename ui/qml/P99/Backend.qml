@@ -35,6 +35,7 @@ QtObject {
     property var cardData: null
     property string assignee: ""
     property var picked: []
+    property bool fromAll: false
     readonly property var figures: {
         boardRev
         const out = { total: 0, done: 0, bugs: 0, kinds: {} }
@@ -281,6 +282,7 @@ QtObject {
     signal desktopFirst()
     signal codeTaken()
     signal noticeClicked(string space, string key, string token)
+    signal cardDeleted(string space, string key)
     signal invited(string email, bool mailed)
     signal setupStep(string step, string status)
     signal spaceCreated(string slug)
@@ -774,6 +776,7 @@ QtObject {
         if (space === slug && ready && !allSpaces)
             return
         allSpaces = false
+        fromAll = false
         assignee = ""
         picked = []
         space = slug
@@ -797,6 +800,7 @@ QtObject {
         if (on && allSpaces && spaces.count > 1)
             return
         allSpaces = on && spaces.count > 1
+        fromAll = false
         applyReading()
         project = ""
         picked = []
@@ -981,6 +985,7 @@ QtObject {
                 lanes[at.lane].remove(at.index)
             if (openKey === r.key && (!openSpace.length || openSpace === r.space))
                 closeCard()
+            cardDeleted(r.space, r.key)
             boardRev++
             Qt.callLater(loadBoard)
             if (then)
@@ -1018,6 +1023,7 @@ QtObject {
 
     function selectProject(name) {
         project = name
+        fromAll = name.length > 0 && (allSpaces || fromAll)
         allSpaces = false
         loadBoard()
     }
@@ -2295,11 +2301,15 @@ QtObject {
         return link && link.space.length && spaceInfo(link.space) ? link.space : ""
     }
 
-    function follow(text, own) {
+    function follow(text, own, over) {
         const link = parseLink(own ? text : localLink(text))
         if (!link)
             return false
         const sp = linkSpace(link)
+        if (over && link.key.length) {
+            openCard(sp.length ? sp : space, link.key)
+            return true
+        }
         if (sp.length && sp !== space)
             selectSpace(sp)
         const projectName = link.project.indexOf("/") >= 0 ? link.project.split("/").slice(1).join("/") : link.project
@@ -2318,6 +2328,30 @@ QtObject {
         if (link.key.length)
             openCard(sp.length ? sp : space, link.key)
         return true
+    }
+
+    function place() {
+        return { card: openKey.length ? openSpace + "/" + openKey : "", all: allSpaces, space: allSpaces ? "" : space, project: project, assignee: assignee, kind: kind, mark: mark }
+    }
+
+    function restore(to) {
+        if (to.all)
+            setAllSpaces(true)
+        else if ((allSpaces || space !== to.space) && spaceInfo(to.space))
+            selectSpace(to.space)
+        if (project !== to.project)
+            selectProject(to.project)
+        if (assignee !== to.assignee)
+            setAssignee(to.assignee)
+        if (kind !== to.kind)
+            setKind(to.kind)
+        if (mark !== to.mark)
+            setMark(to.mark)
+        const at = to.card.indexOf("/")
+        if (at < 0)
+            closeCard()
+        else if (to.card !== openSpace + "/" + openKey)
+            openCard(to.card.slice(0, at), to.card.slice(at + 1))
     }
 
     function viewLink() {

@@ -176,8 +176,17 @@ Page {
                     focus: true
                     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
                     transformOrigin: card.stacked ? Popup.Top : Popup.TopLeft
-                    onOpened: if (byKeys) chooseRow.forceActiveFocus()
-                    onClosed: if (byKeys) avatarButton.forceActiveFocus()
+                    onOpened: {
+                        Nav.menu = pictureMenu
+                        if (byKeys)
+                            chooseRow.forceActiveFocus()
+                    }
+                    onClosed: {
+                        if (Nav.menu === pictureMenu)
+                            Nav.menu = null
+                        if (byKeys)
+                            avatarButton.forceActiveFocus()
+                    }
                     enter: Transition {
                         NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.fast; easing.type: Theme.easing }
                         NumberAnimation { property: "scale"; from: 0.96; to: 1; duration: Theme.fast; easing.type: Theme.easing }

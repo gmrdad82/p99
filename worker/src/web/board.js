@@ -1,6 +1,6 @@
 import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
 import { chipLetters, initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
-import { CHAIN_SVG, FAN_CSS, FAN_OPEN_MS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, pressing, shortNum, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, FAN_CSS, FAN_OPEN_MS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, pressing, shortNum, tintOf as tintFor, watchBack } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { CLAUDE_SVG } from "/_p99/claude.js?v=__P99_VERSION__";
 
@@ -274,7 +274,7 @@ const ICON = {
 const B = {
   ctx: null, root: null, el: null, open: false, data: null, seq: 0, need: DONE_PAGE, ws: null, folk: new Map(), folkSig: "", pics: new Map(),
   view: "board", kind: "", mark: "", who: "", q: "", lane: "", page: 0, marks: {}, span: "week", drawer: false, picked: new Set(),
-  cls: "wide", drag: null, over: null, reload: 0, frame: 0, heard: null, reacts: null, seen: {}, fans: {}, today: null, cursor: 0, scrolls: null,
+  cls: "wide", drag: null, over: null, reload: 0, frame: 0, heard: null, reacts: null, seen: {}, fans: {}, today: null, cursor: 0, scrolls: null, drawn: "", seenAt: {},
 };
 
 const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -607,12 +607,17 @@ export function setView(params) {
   if (get("view") === "me") B.view = "me";
   if (q !== null && q !== undefined) { B.view = "search"; B.q = q; } else if (B.view === "search") B.view = "board";
   if (B.view !== "search") B.q = "";
-  if (B.find && !B.root.activeElement) for (const f of [B.find, B.find2]) if (f.value !== B.q) f.value = B.q;
+  for (const f of [B.find, B.find2]) if (f && f.value !== B.q && (B.view !== "search" || B.root.activeElement !== f)) f.value = B.q;
   if (was !== [B.view, B.kind, B.mark, B.who, B.q, B.lane].join("\u0000") && B.data && B.open) { paint(); if (B.view === "search") hunt(); }
 }
 
-function noteView(push) {
-  if (B.ctx && typeof B.ctx.viewed === "function") B.ctx.viewed(!!push, null);
+function noteView(push, into) {
+  if (B.view !== "search" && B.q) B.q = B.find.value = B.find2.value = "";
+  if (B.ctx && typeof B.ctx.viewed === "function") B.ctx.viewed(!!push, null, !!into);
+}
+
+function leaveView() {
+  if (typeof B.ctx.retreat !== "function" || !B.ctx.retreat()) go("board");
 }
 
 export function scroll(at) {
@@ -705,7 +710,7 @@ function build(root) {
     addEventListener("keydown", hotkeys);
     addEventListener("touchstart", (e) => { B.touching = e.touches.length; }, { capture: true, passive: true });
     for (const k of ["touchend", "touchcancel"]) addEventListener(k, (e) => { B.touching = e.touches.length; if (!B.touching) flush(); }, { capture: true, passive: true });
-    addEventListener("popstate", () => queueMicrotask(markOpen));
+    addEventListener("popstate", () => { shutOver(); queueMicrotask(markOpen); });
     dark.addEventListener("change", () => repaint());
     coarse.addEventListener("change", () => repaint());
     document.addEventListener("visibilitychange", () => { B.touching = 0; flush(); if (!document.hidden && B.open && B.stale) refresh(); });
@@ -824,6 +829,8 @@ function paintNow() {
   if ((B.drag && B.drag.up) || B.touching || B.sliding) { B.later = true; return; }
   B.strip = typeof B.ctx.strip === "function" ? B.ctx.strip(B.data.cards) : null;
   const k = keepScroll();
+  const was = B.drawn;
+  if (was) B.seenAt[was] = k;
   const ease = B.ease && B.view === "board" ? before() : null;
   const wide = B.view === "board" ? lanesWas() : new Map();
   B.ease = false;
@@ -849,7 +856,12 @@ function paintNow() {
   }
   paintTabs();
   paintPickbar();
-  restoreScroll(k);
+  restoreScroll(was === B.view ? k : B.seenAt[B.view] || k);
+  B.drawn = B.view;
+  if (had && (had === B.find || had === B.find2)) {
+    if (was === "search" && B.view !== "search") had.blur();
+    else if (B.root.activeElement !== had && had.isConnected) had.focus({ preventScroll: true });
+  }
   if (ease) after(ease);
   if (B.view === "board") morphLanes(wide);
   if (held) { const back = B.content.querySelector(`.p99-card[data-id="${qs(held)}"]`); if (back) back.focus({ preventScroll: true }); }
@@ -1141,7 +1153,7 @@ function pickProject(id) {
 function go(view) {
   if (view === "search" && B.view !== "search") { B.q = ""; B.find.value = B.find2.value = ""; }
   B.view = view;
-  noteView(true);
+  noteView(true, view !== "board");
   paint();
   if (view === "search") requestAnimationFrame(() => (narrow() ? B.find2 : B.find).focus({ preventScroll: true }));
 }
@@ -1524,8 +1536,9 @@ function typed(e) {
   const v = e.target.value;
   if (e.target === B.find) B.find2.value = v; else B.find.value = v;
   B.q = v;
-  if (v.trim() && B.view !== "search") { B.view = "search"; }
-  noteView(false);
+  const into = !!v.trim() && B.view !== "search";
+  if (into) B.view = "search";
+  noteView(into, into);
   clearTimeout(B.hunting);
   B.hunting = setTimeout(hunt, 220);
   paint();
@@ -1536,7 +1549,7 @@ function findKeys(e) {
     e.preventDefault();
     e.stopPropagation();
     if (B.q) { e.target.value = ""; typed(e); }
-    else { e.target.blur(); if (B.view === "search") go("board"); }
+    else { e.target.blur(); if (B.view === "search") leaveView(); }
   } else if (e.key === "Enter") { e.preventDefault(); e.target.blur(); }
 }
 
@@ -2336,6 +2349,7 @@ function shutOver() {
   const o = over;
   if (!o) return;
   over = null;
+  o.unwatch();
   removeEventListener("keydown", o.keys, true);
   if (o.anchor) o.anchor.setAttribute("aria-expanded", "false");
   o.back.classList.add("out");
@@ -2353,7 +2367,7 @@ function overlay(title, body, focus, o = {}) {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shutOver(); return; }
     if (o.keys) o.keys(e);
   };
-  over = { back, keys, from: deepFocus(B.root) };
+  over = { back, keys, from: deepFocus(B.root), unwatch: watchBack(shutOver) };
   addEventListener("keydown", keys, true);
   B.el.append(back);
   if (at) placeDrop(box, at, o.anchor);
@@ -2927,7 +2941,7 @@ function hotkeys(e) {
   if (opened) return e.key === "Escape" && B.ctx.shut && B.ctx.panelOpen && B.ctx.panelOpen() ? act(B.ctx.shut) : undefined;
   if (e.key === "Escape") {
     if (B.picked.size) return act(() => { B.picked.clear(); paint(); });
-    if (B.view !== "board") return act(() => go("board"));
+    if (B.view !== "board") return act(leaveView);
     if (B.solo) return act(() => { B.solo = ""; paint(); });
     if (B.kind || B.who || B.mark) return act(() => { B.kind = ""; B.who = ""; B.mark = ""; noteView(true); paint(); });
     if (B.strip && B.strip.now && B.ctx.every) return act(B.ctx.every);

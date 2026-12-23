@@ -4,7 +4,7 @@ import look, { dueShown, dueTinted, joinNames, typing, watchFields } from "/_p99
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { claudeMark } from "/_p99/claude.js?v=__P99_VERSION__";
-import { CHAIN_SVG, PEN_SVG, drafts, dropdown, dropStyle, pressed, pressing, stillIn } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, PEN_SVG, drafts, dropdown, dropStyle, pressed, pressing, stillIn, watchBack } from "/_p99/sheet.js?v=__P99_VERSION__";
 
 const V = "__P99_VERSION__";
 const asset = (path) => new URL(path + "?v=" + V, import.meta.url).href;
@@ -485,8 +485,10 @@ function viewer(label, cls, kids, gone) {
   unview();
   const back = root.activeElement;
   const box = h("div", { class: cls, role: "dialog", "aria-modal": "true", "aria-label": label, tabindex: "-1" }, kids);
+  const unwatch = watchBack(unview);
   S.viewer = () => {
     S.viewer = null;
+    unwatch();
     box.remove();
     if (gone) gone();
     if (back && back.focus) back.focus();

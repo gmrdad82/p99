@@ -56,7 +56,10 @@ Item {
             text: Nav.view === "search" ? Backend.query : ""
             onTextEdited: { Backend.search(text); if (text.length) Nav.view = "search" }
             Tag { name: "top:search" }
-            Keys.onEscapePressed: { Backend.search(""); Nav.view = "board"; focus = false }
+            Keys.onEscapePressed: e => {
+                focus = false
+                e.accepted = Nav.view !== "search" && !Nav.openKey.length
+            }
         }
 
         Row {

@@ -164,6 +164,11 @@ ComboBox {
         highlighted: box.highlightedIndex === index
     }
 
+    Connections {
+        target: box.popup
+        function onOpened() { Nav.menu = box.popup }
+        function onClosed() { if (Nav.menu === box.popup) Nav.menu = null }
+    }
     popup.popupType: Popup.Item
     popup.y: box.height + 4
     popup.width: Math.max(box.width, 200)

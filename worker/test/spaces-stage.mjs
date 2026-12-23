@@ -35,6 +35,11 @@ function answer(space, at, path, extra) {
   if (route === "/board") return { board: { lanes: LANES }, cards: cards(space, at), projects: PROJECTS, tints: [null, null], actives: [true, true], cursor: "c1", ...(extra || {}) };
   if (route === "/people") return { people: [{ ...ADA, role: "owner", avatar: null, projects: null }, { ...GRACE, role: "editor", avatar: null, projects: null }] };
   if (route === "/stream-ticket") return { ticket: "live-ticket" };
+  const card = /^\/issues\/([A-Z]+-\d+)$/.exec(route);
+  if (card) {
+    const c = cards(space, at).find((x) => x.key === card[1]);
+    if (c) return { issue: { ...c, id: c.lane, body: `Also see [the next one](${DOOR}/${space.handle}/${space.prefix}-2).`, stage: c.status, host: "shop.example.com", created_at: AT, updated_at: AT, reporter: ADA, assignee: null, markable: false, editable: true, page: {} }, comments: [], events: [], attachments: [] };
+  }
   if (route === "/space") return { space: { slug: space.handle, name: space.name }, projects: PROJECTS.map((name) => ({ name, open: 3, closed: 0 })) };
   return {};
 }

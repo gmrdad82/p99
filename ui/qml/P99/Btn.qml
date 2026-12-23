@@ -36,7 +36,7 @@ Button {
 
     property color fore: look === "primary" ? Theme.accentInk : look === "ghost" ? Theme.soft : Theme.ink
 
-    Keys.onPressed: event => { if (b.waiting) event.accepted = true }
+    Keys.onPressed: event => { event.accepted = b.waiting && event.key !== Qt.Key_Escape && event.key !== Qt.Key_Back }
     Keys.onReleased: event => { if (b.waiting) event.accepted = true }
 
     contentItem: Item {
