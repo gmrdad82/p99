@@ -122,7 +122,7 @@ test("an Editor on a phone-width page adds a project from the project picker", a
   try {
     assert.equal(await box(page, '[data-go="new-project"]'), null, "no rail on a phone");
     await inBoard(page, (r) => r.querySelector(".ntitle .pick").click());
-    await until(page, (r) => !!r.querySelector('.prow[data-value="~new"]'));
+    await until(page, (r) => !!r.querySelector('.prow[data-value="~new"]') && !!r.activeElement && r.activeElement.classList.contains("prow"));
     const entry = await box(page, '.prow[data-value="~new"]');
     const first = await box(page, ".plist .prow");
     assert.equal(entry.x, first.x, "New project lines up with the picker's rows");

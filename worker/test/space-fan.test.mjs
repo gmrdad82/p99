@@ -77,10 +77,26 @@ test("phone: the header's badge is a fan of up to 3 chips with +N", async () => 
   }
 });
 
+const firstFan = () => {
+  const attach = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (init) {
+    const root = attach.call(this, init);
+    new MutationObserver(() => {
+      if (window.__firstFan) return;
+      const i = root.querySelector(".rail .space .sfan i");
+      if (!i) return;
+      const s = getComputedStyle(i);
+      window.__firstFan = { ease: s.transitionTimingFunction, dur: s.transitionDuration, open: s.animationName };
+    }).observe(root, { childList: true, subtree: true });
+    return root;
+  };
+};
+
 test("the fan opens eased from a closed stack, spreads on hover and follows a reorder at once", async () => {
-  const { ctx, page, errors } = await openSpaces(browser, { width: 1400, height: 900, count: 5 });
+  const { ctx, page, errors } = await openSpaces(browser, { width: 1400, height: 900, count: 5, init: firstFan });
   try {
-    const shape = await inBoard(page, (r) => { const i = r.querySelector(".rail .space .sfan i"); const s = getComputedStyle(i); return { ease: s.transitionTimingFunction, dur: s.transitionDuration, open: s.animationName }; });
+    const shape = await page.evaluate(() => window.__firstFan);
+    assert.ok(shape, "the fan was seen the moment All spaces first drew it");
     assert.match(shape.ease, /cubic-bezier/);
     assert.equal(shape.dur, "0.2s");
     assert.equal(shape.open, "sfan-open", "the fan opens from a closed stack the first time All spaces shows");

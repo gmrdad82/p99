@@ -151,33 +151,49 @@ async function bench() {
   return { ctx, page };
 }
 
-const state = (page) => page.evaluate(() => {
+const look = () => {
   const b = document.getElementById("b");
   return { disabled: b.disabled, busy: b.getAttribute("data-busy"), aria: b.getAttribute("aria-busy"), width: b.getBoundingClientRect().width, text: b.textContent, runs: window.runs, shimmer: !!b.querySelector(".p99-press-t") && getComputedStyle(b.querySelector(".p99-press-t")).animationName, bar: !!b.querySelector(".p99-press-t") && getComputedStyle(b.querySelector(".p99-press-t"), "::after").animationName, height: b.getBoundingClientRect().height };
+};
+const state = (page) => page.evaluate(look);
+const watch = (page) => page.evaluate(() => {
+  const b = document.getElementById("b");
+  window.seen = { t0: null, on: null, off: null };
+  new MutationObserver(() => {
+    const at = performance.now();
+    if (b.getAttribute("data-busy") === "on" && window.seen.on === null) {
+      window.seen.on = at;
+      if (window.whenOn) window.whenOn();
+    } else if (!b.hasAttribute("data-busy") && window.seen.off === null) window.seen.off = at;
+  }).observe(b, { attributes: true, attributeFilter: ["data-busy"] });
 });
+const seenOf = (page) => page.evaluate(() => window.seen);
 
 test("a pressed button turns busy at once, shows its shimmer after 150 ms, holds it 300 ms and comes back on success", async () => {
   const { ctx, page } = await bench();
   const before = await state(page);
-  await page.evaluate(() => { window.t0 = performance.now(); window.press(); });
-  const now = await state(page);
+  await watch(page);
+  const now = await page.evaluate((read) => {
+    window.whenOn = () => { window.shown = (0, eval)(read)(); window.settle.ok(); };
+    window.seen.t0 = performance.now();
+    window.press();
+    return (0, eval)(read)();
+  }, "(" + String(look) + ")");
   assert.equal(now.disabled, true);
   assert.equal(now.aria, "true");
   assert.equal(now.busy, "");
   assert.equal(now.width, before.width, "the width stays");
-  await page.waitForTimeout(60);
-  assert.equal((await state(page)).busy, "", "no shimmer before 150 ms");
-  await page.waitForFunction(() => document.getElementById("b").getAttribute("data-busy") === "on");
-  const on = await state(page);
+  await page.waitForFunction(() => window.seen.off !== null, null, { timeout: 5000 });
+  const seen = await seenOf(page);
+  assert.ok(seen.on - seen.t0 >= 149, `no shimmer before 150 ms: it showed after ${seen.on - seen.t0} ms`);
+  const on = await page.evaluate(() => window.shown);
+  assert.equal(on.busy, "on");
   assert.equal(on.shimmer, "p99-press");
   assert.equal(on.bar, "p99-press-bar", "the bar slides under the label");
   assert.equal(on.height, before.height, "the height stays");
   assert.equal(on.text, before.text);
   assert.ok(Math.abs(on.width - before.width) < 0.5, "the width stays while it shimmers");
-  await page.evaluate(() => window.settle.ok());
-  await page.waitForTimeout(120);
-  assert.equal((await state(page)).busy, "on", "held at least 300 ms once shown");
-  await page.waitForFunction(() => !document.getElementById("b").hasAttribute("data-busy"), null, { timeout: 2000 });
+  assert.ok(seen.off - seen.on >= 299, `held at least 300 ms once shown: it held ${seen.off - seen.on} ms after an answer that came at once`);
   const back = await state(page);
   assert.deepEqual([back.disabled, back.aria, back.text, back.shimmer], [false, null, before.text, false]);
   await ctx.close();
@@ -185,10 +201,12 @@ test("a pressed button turns busy at once, shows its shimmer after 150 ms, holds
 
 test("a quick answer never shows the shimmer", async () => {
   const { ctx, page } = await bench();
+  await watch(page);
   await page.evaluate(() => { window.press(); setTimeout(() => window.settle.ok(), 40); });
-  await page.waitForTimeout(260);
+  await page.waitForFunction(() => window.seen.off !== null, null, { timeout: 5000 });
   const s = await state(page);
   assert.deepEqual([s.disabled, s.busy], [false, null]);
+  assert.equal((await seenOf(page)).on, null, "the shimmer never showed");
   await ctx.close();
 });
 
@@ -210,7 +228,7 @@ test("a second press, Enter in the form and a click all wait for the first", asy
 test("a failure brings the button back", async () => {
   const { ctx, page } = await bench();
   await page.evaluate(() => { window.got = null; window.press().catch((e) => { window.got = e.message; }); });
-  await page.waitForTimeout(200);
+  await page.waitForFunction(() => document.getElementById("b").getAttribute("data-busy") === "on");
   await page.evaluate(() => window.settle.no(new Error("refused")));
   await page.waitForFunction(() => !document.getElementById("b").hasAttribute("data-busy"), null, { timeout: 2000 });
   const s = await state(page);
@@ -220,11 +238,14 @@ test("a failure brings the button back", async () => {
 
 test("a request that never answers gives the button back at the limit", async () => {
   const { ctx, page } = await bench();
-  await page.evaluate(() => { window.press(500); });
-  await page.waitForTimeout(300);
-  assert.equal((await state(page)).busy, "on");
-  await page.waitForFunction(() => !document.getElementById("b").disabled, null, { timeout: 2000 });
-  assert.equal((await state(page)).busy, null);
+  await watch(page);
+  await page.evaluate(() => { window.seen.t0 = performance.now(); window.press(500); });
+  await page.waitForFunction(() => window.seen.off !== null, null, { timeout: 5000 });
+  const seen = await seenOf(page);
+  assert.ok(seen.on !== null && seen.on < seen.off, "it shimmers while it waits");
+  assert.ok(seen.off - seen.t0 >= 499, `it comes back at the limit, not before: ${seen.off - seen.t0} ms`);
+  const s = await state(page);
+  assert.deepEqual([s.disabled, s.busy], [false, null]);
   assert.ok(/PRESS_LIMIT = 30000/.test(sheet), "the default limit is 30 s");
   await ctx.close();
 });

@@ -17,6 +17,10 @@ after(() => browser && browser.close());
 async function open(o = {}) {
   const ctx = await browser.newContext({ viewport: { width: o.phone ? 393 : 1280, height: o.phone ? 852 : 900 }, deviceScaleFactor: 1, colorScheme: "light", hasTouch: !!o.phone, isMobile: !!o.phone });
   if (o.door) await ctx.addInitScript(() => { if (!localStorage.getItem("p99:door")) localStorage.setItem("p99:door", JSON.stringify({ token: "door-token", email: "ada@example.com" })); });
+  if (o.peek) await ctx.addInitScript(() => {
+    const attach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (init) { return attach.call(this, { ...init, mode: "open" }); };
+  });
   const page = await ctx.newPage();
   const sent = [];
   const errors = [];
@@ -244,7 +248,7 @@ test("the invite code is a masked secret with a round eye that shows and hides i
 
 test("every join and sign-in form starts empty and keeps no secret after success, failure, cancel, navigation or a back-forward restore", async () => {
   let answer = { status: 200 };
-  const t = await open({ door: true, join: () => answer });
+  const t = await open({ door: true, peek: true, join: () => answer });
   let code = await joinOf(t.page, "Northwind");
   await code.fill(INVITE);
   const old = await code.elementHandle();
@@ -280,6 +284,7 @@ test("every join and sign-in form starts empty and keeps no secret after success
   assert.equal(await handle.evaluate((i) => i.value), "", "success");
   assert.equal(await handle.evaluate((i) => [...i.form.querySelectorAll(".app-digit")].map((c) => c.value).join("")), "", "success, the authenticator boxes");
 
+  await t.page.waitForFunction(() => document.getElementById("app").dataset.screen === "board" && !!document.querySelector("p99-root.app-board")?.shadowRoot?.querySelector(".p99-board"));
   await t.page.evaluate(() => { location.hash = "#spaces"; });
   await t.page.locator(".front-spaces").waitFor();
   code = await joinOf(t.page, "Harbor");

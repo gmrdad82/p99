@@ -44,6 +44,11 @@ async function open(o = {}) {
 }
 
 const inside = (page, fn, arg) => page.evaluate(([src, arg]) => (0, eval)(src)(document.getElementById("host").shadowRoot, arg), [String(fn), arg]);
+const opened = (page) => page.waitForFunction(() => document.getElementById("host").shadowRoot.querySelector(".p99-dd-list").matches(":popover-open"));
+const settled = (page) => page.waitForFunction(() => {
+  const l = document.getElementById("host").shadowRoot.querySelector(".p99-dd-list");
+  return l.matches(":popover-open") && l.getAnimations().every((x) => x.playState !== "running");
+});
 
 test("a select becomes the one drop-down: a rounded panel with a shadow, a tick on the chosen row, marks at the left, and the native select kept for the form", async () => {
   const { ctx, page, errors } = await open();
@@ -54,7 +59,7 @@ test("a select becomes the one drop-down: a rounded panel with a shadow, a tick 
     });
     assert.deepEqual(shut, { label: "Feature", name: "Kind", pop: "listbox", open: "false", radius: "9999px", mark: true, hidden: "true" });
     await inside(page, (r) => r.querySelector(".p99-dd-btn").click());
-    await page.waitForTimeout(250);
+    await settled(page);
     const look = await inside(page, (r) => {
       const l = r.querySelector(".p99-dd-list");
       const c = getComputedStyle(l);
@@ -84,7 +89,7 @@ test("the drop-down answers the keyboard: arrows move, disabled rows are skipped
   try {
     await inside(page, (r) => r.querySelector(".p99-dd-btn").focus());
     await page.keyboard.press("ArrowDown");
-    await page.waitForTimeout(100);
+    await opened(page);
     const at = () => inside(page, (r) => r.activeElement && r.activeElement.querySelector(".p99-dd-lab").textContent);
     assert.equal(await at(), "Feature", "opening starts on the chosen row");
     await page.keyboard.press("ArrowDown");
@@ -97,7 +102,7 @@ test("the drop-down answers the keyboard: arrows move, disabled rows are skipped
     assert.deepEqual(await page.evaluate(() => [window.sel.value, window.changes]), ["task", ["task"]]);
     assert.deepEqual(await inside(page, (r) => [r.querySelector(".p99-dd-btn .p99-dd-lab").textContent, r.activeElement && r.activeElement.className, r.querySelector(".p99-dd-btn").getAttribute("aria-expanded")]), ["Task", "p99-dd-btn", "false"]);
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(50);
+    await opened(page);
     await page.keyboard.press("Escape");
     assert.deepEqual(await inside(page, (r) => [r.querySelector(".p99-dd-list").matches(":popover-open"), r.activeElement && r.activeElement.className]), [false, "p99-dd-btn"]);
     await page.evaluate(() => { window.sel.value = "bug"; });
@@ -112,7 +117,7 @@ test("on touch every row of the drop-down is 44 pixels tall", async () => {
   const { ctx, page } = await open({ w: 390, touch: true });
   try {
     await inside(page, (r) => r.querySelector(".p99-dd-btn").click());
-    await page.waitForTimeout(250);
+    await settled(page);
     const rows = await inside(page, (r) => [...r.querySelectorAll(".p99-dd-opt")].map((x) => Math.round(x.getBoundingClientRect().height)));
     assert.deepEqual(rows, [44, 44, 44, 44]);
   } finally {
