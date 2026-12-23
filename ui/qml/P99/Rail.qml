@@ -291,7 +291,7 @@ Rectangle {
                     id: lookSlot
                     readonly property bool hovers: Backend.desktop && !Theme.touch
                     readonly property bool wanted: cogHover.hovered || switchHover.hovered || cog.activeFocus || themeSwitch.keyed
-                    readonly property bool shown: !hovers || wanted || lookHold.running
+                    readonly property bool shown: !Theme.touch && (!hovers || wanted || lookHold.running)
                     width: shown ? themeSwitch.implicitWidth + Theme.gap : 0
                     height: themeSwitch.implicitHeight
                     anchors.verticalCenter: parent.verticalCenter
@@ -314,8 +314,8 @@ Rectangle {
                     }
                     Tag { name: "rail:look" }
                 }
-                Rectangle { objectName: "separator"; width: 1; height: 18; color: Theme.hairline; anchors.verticalCenter: parent.verticalCenter }
-                Item { width: Theme.gap; height: 1 }
+                Rectangle { objectName: "separator"; visible: !Theme.touch; width: 1; height: 18; color: Theme.hairline; anchors.verticalCenter: parent.verticalCenter }
+                Item { visible: !Theme.touch; width: Theme.gap; height: 1 }
                 Item {
                     id: cog
                     readonly property bool on: Nav.view === "me"

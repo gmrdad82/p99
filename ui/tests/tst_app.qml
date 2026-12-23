@@ -260,15 +260,15 @@ Item {
             tryVerify(() => slot.visible && slot.width > 0)
         }
 
-        function test_rail_look_stays_shown_on_touch() {
+        function test_rail_look_is_left_to_settings_on_touch() {
             make(["touch=1"], 1376, 1032)
             compare(Nav.cls, "wide")
             away()
-            wait(450)
             const slot = lookSlot()
-            verify(slot.visible)
-            verify(slot.width > 0)
-            verify(Nav.pick("rail:theme:dark").visible)
+            tryVerify(() => !slot.visible && slot.width === 0, 2000, "no theme switch in the side panel on a touch screen")
+            Nav.go("me")
+            verify(reach("theme:dark") !== null, "Settings still has it")
+            Theme.touch = false
         }
 
         function test_look_stays_in_settings_on_a_phone() {
