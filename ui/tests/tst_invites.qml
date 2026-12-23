@@ -157,6 +157,51 @@ Item {
             compare(Backend.doorSpaces.count, 0)
         }
 
+        function test_an_invitation_that_arrives_later_is_shown_when_the_door_opens_again() {
+            const app = signedIn([])
+            const d = findChild(app, "door")
+            press("door:join:juniper")
+            tryVerify(() => shown("door:joincode"), 1000)
+            Nav.pick("door:joincode").text = "P99-JUNIPER-CODE"
+            waitForItemPolished(Nav.pick("door:joinbutton").parent)
+            mouseClick(Nav.pick("door:joinbutton"))
+            tryCompare(Nav, "view", "board", 2000)
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            compare(d.step, "start")
+            compare(Backend.doorInvites.count, 0)
+            Backend.impl.state.invites = [{ handle: "orchard", name: "Orchard Books", address: "https://99.orchard.example/_p99/" }]
+            Nav.view = "door"
+            tryCompare(Backend.doorInvites, "count", 1, 2000)
+            tryCompare(d, "step", "spaces", 1000)
+            tryVerify(() => shown("door:invite:orchard") && shown("door:accept:orchard"), 1000)
+            verify(!shown("door:email"), "the invitation is shown in place of the e-mail field")
+            press("door:back")
+            tryCompare(d, "step", "start")
+            verify(shown("door:email"))
+            compare(Backend.doorInvites.count, 1)
+            compare(failures.count, 0)
+        }
+
+        function test_the_address_shown_is_the_place_itself_whatever_the_link_says_data() {
+            return [
+                { tag: "its own host", address: "https://99.orchard.example/_p99/", shown: "99.orchard.example" },
+                { tag: "a path on a shared host", address: "https://p99.example.com/orchard/_p99/", shown: "p99.example.com/orchard" },
+                { tag: "a name before an @", address: "https://p99.example.com@99.orchard.example/_p99/?p99.example.com#p99.example.com", shown: "99.orchard.example" },
+                { tag: "a backslash", address: "https://99.orchard.example\\@p99.example.com/_p99/", shown: "99.orchard.example/@p99.example.com" }
+            ]
+        }
+
+        function test_the_address_shown_is_the_place_itself_whatever_the_link_says(d) {
+            signedIn([])
+            Backend.impl.state.invites = [{ handle: "orchard", name: "<b>Orchard</b>", address: d.address }]
+            Backend.loadDoorSpaces()
+            tryCompare(Backend.doorInvites, "count", 1, 2000)
+            tryVerify(() => shown("door:invite:address:orchard"), 1000)
+            compare(Nav.pick("door:invite:address:orchard").text, d.shown)
+            compare(Nav.pick("door:invite:name:orchard").textFormat, Text.PlainText)
+            compare(Nav.pick("door:invite:name:orchard").text, "<b>Orchard</b>")
+        }
+
         function test_the_new_space_sheet_says_where_the_space_stands_on_the_shared_sign_in_data() {
             return [
                 { tag: "in the owner's list", shared: "", has: ["on the shared sign-in p99.example.com as lantern-two", "in your own list there"], lacks: ["not on"] },

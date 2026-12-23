@@ -2001,6 +2001,7 @@ QtObject {
             signedIn = ""
             doorSpaces.clear()
             doorInvites.clear()
+            sharedSignIn = null
             pickMe()
             call("spaces", {}, list => applySpaces(list))
         })

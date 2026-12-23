@@ -22,7 +22,12 @@ Rectangle {
     }
 
     function hostOf(address) {
-        return String(address || "").replace(/^https?:\/\//i, "").replace(/[\/?#].*$/, "")
+        return String(address || "").replace(/\\/g, "/").replace(/^https?:\/\//i, "").replace(/[?#].*$/, "").replace(/^[^\/]*@/, "").replace(/\/_p99\/?$/, "").replace(/\/+$/, "")
+    }
+
+    function toInvites() {
+        if (visible && step === "start" && !Backend.demo && !Nav.relinkSpace.length && Backend.signedIn.length && Backend.doorInvites.count > 0)
+            go("spaces")
     }
 
     function joinNow() {
@@ -82,7 +87,15 @@ Rectangle {
         if (!visible) {
             target = ""
             Nav.relinkSpace = ""
+        } else if (Backend.signedIn.length && !Backend.demo && !Nav.relinkSpace.length) {
+            toInvites()
+            Backend.loadDoorSpaces()
         }
+    }
+
+    Connections {
+        target: Backend.doorInvites
+        function onCountChanged() { door.toInvites() }
     }
 
     Connections {
