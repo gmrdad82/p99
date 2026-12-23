@@ -22,6 +22,7 @@ export const CAPS = Object.freeze({
   pendingMailsPerEmailDay: 1,
   pendingMailsPerSpaceDay: 20,
   pendingMailsPerDay: 100,
+  newProfilesPerDomainDay: 5,
   holdMs: 15 * MINUTE_MS,
   coolDoublings: 12,
   quietMs: 3 * DAY_MS,

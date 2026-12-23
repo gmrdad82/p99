@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { BARE_RANK, handle, handle as handleStore } from "../src/profile-store.js";
 import { DESKTOP_FIRST } from "../src/kit.js";
 import { CAPS } from "../src/caps.js";
+import { MAIL_PROVIDERS, mailDomain } from "../src/door-id.js";
 import { forgetProviderToken } from "../src/apns.js";
 import { PUSH_PATH } from "../src/link-push.js";
 import { d1, r2 } from "./backup-kit.mjs";
@@ -787,4 +788,38 @@ test("an accepted space its person declines leaves her list and is no longer rea
   assert.deepEqual(await listed(token), { email: "ada@example.com", spaces: [GLOBEX], invites: [] });
   await register(token);
   assert.deepEqual(await relay(), { status: 200, json: { results: [{ id: 1, gone: false }], v: 1 }, sent: 1 }, "and her phone is reached again");
+});
+
+test("accepts that make a new profile stop at 5 a day for one mail domain, whatever its subdomain, and a public mail provider is never counted", async () => {
+  const w = world();
+  w.link("globex", "board.globex.net", "Globex");
+  let n = 0;
+  const session = (email) => {
+    const token = `t${String((n += 1)).padStart(42, "0")}`;
+    w.db.prepare("INSERT INTO door_sessions (token_hash, email, created_at, expires_at) VALUES (?, ?, ?, ?)").run(createHash("sha256").update(`door:${token}`).digest("hex"), email, new Date(w.now()).toISOString(), new Date(w.now() + DAY).toISOString());
+    return token;
+  };
+  const accept = async (email) => {
+    w.seat("globex", email);
+    return w.call("POST", "/id/api/accept", { token: session(email), body: { handle: "globex" } });
+  };
+  const profiles = () => w.db.prepare("SELECT count(*) AS n FROM profiles").get().n;
+  for (let i = 1; i <= CAPS.newProfilesPerDomainDay; i++) assert.equal((await accept(`name${i}@${i % 2 ? "catch.example.org" : "mail.catch.example.org"}`)).status, 200, `accept ${i}`);
+  assert.equal(profiles(), 5);
+  const sixth = await accept("ceo@catch.example.org");
+  assert.deepEqual([sixth.status, sixth.json], [429, { error: "too many new people from this mail domain joined today; try again tomorrow", code: "domain_cap" }]);
+  assert.equal(w.seatOf("globex", "ceo@catch.example.org"), "pending", "the refused accept leaves the invitation as it was");
+  assert.equal((await accept("admin@deep.sub.catch.example.org")).status, 429, "a subdomain is the same domain");
+  assert.equal(profiles(), 5, "no profile, so no username, was made past the cap");
+  assert.equal((await accept("someone@other.example.org")).status, 429, "example.org is the registrable domain here");
+  assert.equal((await accept("someone@initech.co.uk")).status, 200, "another domain has its own count");
+  for (let i = 1; i <= 8; i++) assert.equal((await accept(`person${i}@gmail.com`)).status, 200, `a public mail provider, accept ${i}`);
+  w.db.prepare("UPDATE link_seats SET state = 'pending' WHERE email = 'name1@catch.example.org'").run();
+  assert.equal((await w.call("POST", "/id/api/accept", { token: session("name1@catch.example.org"), body: { handle: "globex" } })).status, 200, "someone who already has a profile accepts as before");
+  w.later(DAY);
+  const morning = await w.call("POST", "/id/api/accept", { token: session("ceo@catch.example.org"), body: { handle: "globex" } });
+  assert.equal(morning.status, 200, "the next day it goes on");
+  assert.deepEqual([mailDomain("a@b.example.org"), mailDomain("a@x.y.initech.co.uk"), mailDomain("a@gmail.com")], ["example.org", "initech.co.uk", "gmail.com"]);
+  assert.equal(CAPS.newProfilesPerDomainDay, 5);
+  assert.equal(MAIL_PROVIDERS.includes("gmail.com"), true);
 });

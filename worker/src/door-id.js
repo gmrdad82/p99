@@ -24,6 +24,10 @@ const MAX_VERSION = 32;
 const MAX_URL = 2048;
 const LINK_URL = /^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\/_p99\/$/;
 export const ACCEPT_HELD = "the shared sign-in is being restored from a backup; try again in a minute";
+export const DOMAIN_CAP = "domain_cap";
+export const DOMAIN_FULL = "too many new people from this mail domain joined today; try again tomorrow";
+export const MAIL_PROVIDERS = Object.freeze(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net", "gmx.de", "web.de", "mail.com", "yandex.com", "zoho.com", "fastmail.com", "hey.com", "tuta.com", "tutanota.com", "duck.com"]);
+const SECOND_LEVELS = ["co", "com", "org", "net", "ac", "gov", "edu", "or", "ne"];
 export const NO_PROFILE = "your profile couldn't be made just now; try again in a minute";
 const MAX_DEVICE_TOKEN = 4096;
 const MAX_DEVICE_BYTES = 16 * 1024;
@@ -449,11 +453,25 @@ async function unheld(env, nowMs) {
   if (restoreHolds(await restoreRecord(env.DB), new Date(nowMs))) fail(503, ACCEPT_HELD);
 }
 
+export function mailDomain(email) {
+  const labels = String(email).slice(String(email).lastIndexOf("@") + 1).toLowerCase().split(".").filter(Boolean);
+  const wide = labels.length >= 3 && labels.at(-1).length === 2 && SECOND_LEVELS.includes(labels.at(-2));
+  return labels.slice(wide ? -3 : -2).join(".");
+}
+
+async function roomFor(env, email, nowMs) {
+  if (await env.DB.prepare("SELECT 1 AS held FROM profiles WHERE email = ?1").bind(email).first()) return;
+  const domain = mailDomain(email);
+  if (MAIL_PROVIDERS.includes(domain)) return;
+  if ((await counted(env, `new-profiles:${domain}`, Math.floor(nowMs / DAY_MS), 1, nowMs)) > CAPS.newProfilesPerDomainDay) fail(429, DOMAIN_FULL, DOMAIN_CAP);
+}
+
 async function accept(request, env, nowMs, own) {
   const { email } = await signedIn(request, env, nowMs);
   await unheld(env, nowMs);
   const seat = await seatOf(env, email, await storeBody(request, 4096));
   const now = new Date(nowMs).toISOString();
+  await roomFor(env, email, nowMs);
   await env.DB.prepare("UPDATE link_seats SET state = 'accepted', at = ?3 WHERE handle = ?1 AND email = ?2 AND state <> 'accepted'").bind(seat.handle, email, now).run();
   if (!(await env.DB.prepare("SELECT 1 AS held FROM link_seats WHERE handle = ?1 AND email = ?2 AND state = 'accepted'").bind(seat.handle, email).first())) fail(404, NO_INVITE);
   if (!(await own.bare(env, email, now))) fail(503, NO_PROFILE);
