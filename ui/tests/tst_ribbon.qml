@@ -169,7 +169,7 @@ Item {
             const app = make(["empty=planned,releasing", "touch=1"], d.w, d.h)
             compare(Nav.cls, "medium")
             for (const i of [0, 2, 3, 5])
-                compare(lane(i).width, 300)
+                compare(lane(i).width, 244)
             for (const i of [1, 4]) {
                 verify(lane(i).ribbon)
                 compare(lane(i).width, 44)
@@ -180,7 +180,55 @@ Item {
             app.width = d.w
             app.height = d.h
             tryCompare(Nav, "cls", "medium")
-            tryVerify(() => lane(1).ribbon && lane(1).width === 44 && lane(0).width === 300, 2000)
+            tryVerify(() => lane(1).ribbon && lane(1).width === 44 && lane(0).width === 244, 2000)
+        }
+
+        function shownLanes(pages) {
+            let out = ""
+            for (let i = 0; i < 6; ++i) {
+                const a = edge(lane(i))
+                const seen = Math.min(edge(pages) + pages.width, a + lane(i).width) - Math.max(edge(pages), a)
+                out += seen >= lane(i).width / 4 ? "1" : "0"
+            }
+            return out
+        }
+
+        function markedTabs() {
+            let out = ""
+            for (let i = 0; i < 6; ++i)
+                out += Nav.pick("lanetab:medium:" + i).selected ? "1" : "0"
+            return out
+        }
+
+        function test_every_lane_on_screen_is_marked_at_the_top_data() {
+            return [
+                { tag: "samsung on its side", w: 900, h: 412, empty: "releasing" },
+                { tag: "iphone on its side", w: 852, h: 393, empty: "releasing" },
+                { tag: "ipad upright", w: 820, h: 1180, empty: "planned,releasing" },
+                { tag: "ipad on its side", w: 1180, h: 820, empty: "" },
+                { tag: "large ipad", w: 1032, h: 1376, empty: "" }
+            ]
+        }
+
+        function test_every_lane_on_screen_is_marked_at_the_top(d) {
+            make(["touch=1", "empty=" + d.empty], d.w, d.h)
+            compare(Nav.cls, "medium")
+            const pages = Nav.pick("board:pages")
+            compare(markedTabs(), shownLanes(pages), "at the start")
+            for (let x = 0; x <= pages.contentWidth - pages.width; x += 37) {
+                pages.contentX = x
+                compare(markedTabs(), shownLanes(pages), "at " + x)
+            }
+            pages.contentX = pages.contentWidth - pages.width
+            compare(markedTabs(), shownLanes(pages), "at the end")
+            compare(markedTabs()[5], "1")
+        }
+
+        function test_three_whole_columns_fit_a_samsung_on_its_side() {
+            make(["touch=1"], 851, 412)
+            const pages = Nav.pick("board:pages")
+            for (const i of [0, 1, 2])
+                verify(edge(lane(i)) >= edge(pages) && edge(lane(i)) + lane(i).width <= edge(pages) + pages.width, "column " + i + " is whole")
         }
 
         function test_an_empty_board_is_six_ribbons() {
@@ -362,13 +410,13 @@ Item {
             verify(edge(lane(3)) < edge(pages) + pages.width && edge(lane(3)) + lane(3).width > edge(pages) + pages.width, "the fourth lane starts on the page")
             for (const i of [0, 1, 2])
                 verify(Nav.pick("lanetab:medium:" + i).selected, "tab " + i)
-            verify(!Nav.pick("lanetab:medium:3").selected)
+            compare(markedTabs(), shownLanes(pages))
             compare(pages.last, 3)
             Nav.page = 5
             tryVerify(() => Math.abs(pages.contentX - (pages.contentWidth - pages.width)) < 0.5, 2000)
             for (const i of [3, 4, 5])
                 verify(Nav.pick("lanetab:medium:" + i).selected, "tab " + i)
-            verify(!Nav.pick("lanetab:medium:2").selected)
+            compare(markedTabs(), shownLanes(pages))
             fuzzyCompare(edge(lane(5)) + lane(5).width + Theme.gap / 2, edge(pages) + pages.width, 0.01)
         }
 

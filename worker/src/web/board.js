@@ -1000,8 +1000,8 @@ function pagedTabs() {
   for (const tab of B.content.querySelectorAll(".lanetabs [data-lane]")) {
     const col = B.lanesEl.querySelector(`.p99-col[data-word="${tab.dataset.lane}"]`);
     if (!col) continue;
-    const mid = col.offsetLeft + col.offsetWidth / 2;
-    tab.setAttribute("aria-pressed", String(mid > L && mid < R));
+    const seen = Math.min(R, col.offsetLeft + col.offsetWidth) - Math.max(L, col.offsetLeft);
+    tab.setAttribute("aria-pressed", String(seen >= col.offsetWidth / 4));
   }
 }
 
@@ -3152,6 +3152,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .lanes.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
 .lanes{--rib:40px;--col:300px}
 @container p99 (min-width:2300px){.lanes{--col:360px}}
+@media (pointer:coarse) and (max-height:599.98px){.lanes{--col:244px}}
 .lane{position:relative;flex:0 0 var(--col);min-width:var(--col);display:flex;flex-direction:column;background:var(--d-lane);border-radius:14px;min-height:0;scroll-snap-align:start;transition:background-color .14s ${EASE}}
 .rib{display:none}
 @media (pointer:coarse){.lanes{--rib:44px}}

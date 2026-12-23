@@ -69,7 +69,7 @@ Item {
             Item {
                 id: medium
                 readonly property int perPage: Math.max(1, Math.min(3, Math.floor(width / Theme.lanePage)))
-                readonly property real pageWidth: Math.min(pages.width, Theme.lanePage + Theme.gap)
+                readonly property real pageWidth: Math.min(pages.width, (Theme.phone ? Theme.lanePhone : Theme.lanePage) + Theme.gap)
                 readonly property real thinWidth: Theme.ribbon + Theme.gap
                 readonly property var open: {
                     const out = []
@@ -104,6 +104,14 @@ Item {
                         ++n
                     return Math.max(1, n)
                 }
+                readonly property string lit: {
+                    const from = pages.contentX
+                    const to = from + pages.width
+                    let out = ""
+                    for (let i = 0; i < 6; ++i)
+                        out += Math.min(to, spots[i + 1]) - Math.max(from, spots[i]) >= (spots[i + 1] - spots[i]) / 4 ? "1" : "0"
+                    return out
+                }
                 function spot(i) {
                     return Math.min(spots[Math.max(0, Math.min(5, i))], most)
                 }
@@ -124,6 +132,7 @@ Item {
                     anchors.rightMargin: Theme.gapLarge
                     first: medium.lead
                     shown: medium.span
+                    lit: medium.lit
                     onPicked: lane => Nav.page = Math.min(lane, medium.last)
                 }
 

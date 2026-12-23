@@ -340,6 +340,33 @@ test("on a medium board ribbons sit among the 300 px lanes and pull the next one
   }
 });
 
+test("on a phone on its side three whole columns fit and every lane in view is marked at the top", async () => {
+  const { ctx, page, errors } = await open(891, 412, { skip: ["releasing"], touch: true });
+  try {
+    const look = () => inBoard(page, (r) => {
+      const L = r.querySelector(".lanes"), box = L.getBoundingClientRect();
+      const cols = [...r.querySelectorAll(".p99-col")].map((c) => ({ word: c.dataset.word, b: c.getBoundingClientRect() }));
+      const seen = cols.filter((c) => Math.min(box.right, c.b.right) - Math.max(box.left, c.b.left) >= c.b.width / 4).map((c) => c.word);
+      const marked = [...r.querySelectorAll('.lanetabs [data-lane][aria-pressed="true"]')].map((t) => t.dataset.lane);
+      const whole = cols.filter((c) => c.b.left >= box.left - 1 && c.b.right <= box.right + 1).map((c) => c.word);
+      return { seen, marked, whole, wide: cols[0].b.width };
+    });
+    const first = await look();
+    assert.equal(first.wide, 244);
+    assert.ok(first.whole.length >= 3, `whole columns: ${first.whole}`);
+    assert.deepEqual(first.marked, first.seen);
+    await inBoard(page, (r) => { const L = r.querySelector(".lanes"); L.scrollLeft = L.scrollWidth; });
+    await until(page, (r) => r.querySelector('.lanetabs [data-lane="done"]').getAttribute("aria-pressed") === "true");
+    await page.waitForTimeout(400);
+    const end = await look();
+    assert.deepEqual(end.marked, end.seen);
+    assert.ok(end.marked.includes("done") && end.marked.includes("releasing"), `${end.marked}`);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
 test("on a touch screen a ribbon is 44 px wide", async () => {
   const { ctx, page, errors } = await open(1024, 1366, { skip: ["releasing"], touch: true });
   try {

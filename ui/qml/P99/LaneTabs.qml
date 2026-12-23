@@ -9,6 +9,7 @@ Flickable {
     property int first: 0
     property string variant: ""
     property int shown: 1
+    property string lit: ""
     property real at: first
     signal picked(int lane)
 
@@ -52,7 +53,7 @@ Flickable {
                 anchors.verticalCenter: parent.verticalCenter
                 text: modelData
                 count: Math.max(Backend.lanes[index].count, Backend.laneTotals[index] || 0)
-                selected: index >= tabs.first && index < tabs.first + tabs.shown
+                selected: tabs.lit.length ? tabs.lit[index] === "1" : index >= tabs.first && index < tabs.first + tabs.shown
                 onClicked: tabs.picked(index)
                 Tag { name: "lanetab:" + tabs.variant + ":" + index }
                 readonly property bool target: Carry.active && Carry.targetTab === index
