@@ -1,4 +1,5 @@
 import { STORE_PATH, handle, scheduled } from "./profile-store.js";
+import { LINK_PATH } from "./link-store.js";
 import { CARD_PATH, toHttps } from "./mount.js";
 import { lookDark } from "./look.js";
 import { CSS_TYPE as CSS, JS_TYPE as JS, SHARED_FILES, TOKENS, fileResponse, stampOf } from "./shell.js";
@@ -101,7 +102,7 @@ export async function door(request, env, ctx, now) {
   if (upgraded) return sealed(upgraded, url);
   const path = url.pathname;
   const method = request.method;
-  if (path.startsWith("/id/api/") || path.startsWith(`${STORE_PATH}/`)) return sealed(await handle(request, env, now, ctx), url);
+  if (path.startsWith("/id/api/") || path.startsWith(`${STORE_PATH}/`) || path.startsWith(`${LINK_PATH}/`)) return sealed(await handle(request, env, now, ctx), url);
   if (method !== "GET" && method !== "HEAD") return sealed(said(404, "no such route"), url);
   if (path.startsWith("/id/web/")) return sealed(file(env, path.slice("/id/web/".length), method, url), url);
   if (path.startsWith("/_p99/")) return sealed(file(env, path.slice("/_p99/".length), method, url), url);

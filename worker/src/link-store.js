@@ -1,0 +1,291 @@
+import { CAPS } from "./caps.js";
+import { same, sha256Hex } from "./bytes.js";
+import { tooMany } from "./door-id.js";
+import { Failure, HANDLE_RULE, fail, ipOf, isHostName, json, storeBody } from "./kit.js";
+import { RESERVED, skeleton } from "./usernames.js";
+
+export const LINK_PATH = "/id/link";
+export const LINK_VERSION = 1;
+export const PROOF_PATH = "/_p99/link";
+export const MAX_LINK_NAME_CHARS = 64;
+export const LINK_NAME_RULE = `a space's name has 1 to ${MAX_LINK_NAME_CHARS} characters`;
+export const RESERVED_HANDLES = Object.freeze([...new Set([...RESERVED, "main", "id", "api", "app", "www", "door", "store", "profiles", "link", "links", "spaces", "space", "join", "new", "none", "self", "pitomd"])]);
+export const NOT_YET = "not_yet";
+export const STILL_LINKED = "still_linked";
+export const ALREADY_LINKED = "already_linked";
+
+const MAX_BODY_BYTES = 4096;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const KEY_HASH = /^[0-9a-f]{64}$/;
+const PRIVATE_TAILS = ["localhost", "local", "internal", "invalid", "test", "example", "lan", "home", "corp", "onion", "arpa"];
+const ALIKE = {
+  а: "a", в: "b", е: "e", к: "k", м: "m", н: "h", о: "o", р: "p", с: "c", т: "t", у: "y", х: "x", і: "i", ј: "j", ѕ: "s", ԁ: "d", ӏ: "l",
+  α: "a", β: "b", ε: "e", ι: "i", κ: "k", ν: "v", ο: "o", ρ: "p", τ: "t", υ: "u", χ: "x",
+};
+const RESERVED_FOLDS = new Set(RESERVED_HANDLES.map(skeleton));
+
+export function fold(text) {
+  const plain = String(text ?? "")
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^\u0000-\u007f]/g, (ch) => ALIKE[ch] ?? ch)
+    .replace(/[^a-z0-9\u0080-￿]/g, "");
+  return skeleton(plain);
+}
+
+function versionOf(given) {
+  if (given.v !== undefined && given.v !== LINK_VERSION) fail(400, "this p99 is newer or older than the shared sign-in; update p99");
+}
+
+export function linkHost(raw, request, env) {
+  let host = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (host.includes("://")) {
+    if (!host.startsWith("https://")) fail(400, "a space links by its https address");
+    host = host.slice("https://".length).replace(/\/$/, "");
+  }
+  if (!host) fail(400, "give the host of the space");
+  if (/[:/?#@\[\]\s]/.test(host)) fail(400, "give the host of the space alone: no port, path or sign-in");
+  const labels = host.split(".");
+  const tail = labels.at(-1);
+  if (!isHostName(host) || labels.length < 2 || !/^[a-z][a-z0-9-]*[a-z0-9]$/.test(tail) || PRIVATE_TAILS.includes(tail)) fail(400, "a space links by a public host name, not an IP address or a private name");
+  const own = [new URL(request.url).hostname.toLowerCase(), typeof env.DOOR_HOST === "string" ? env.DOOR_HOST.trim().toLowerCase() : ""];
+  if (own.includes(host)) fail(400, "the shared sign-in doesn't link to itself");
+  return host;
+}
+
+function nameOf(raw) {
+  const name = typeof raw === "string" ? raw.replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, "").trim() : "";
+  const length = [...name].length;
+  if (length < 1 || length > MAX_LINK_NAME_CHARS) fail(400, LINK_NAME_RULE);
+  return name;
+}
+
+function wantOf(raw) {
+  const want = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (!HANDLE_RULE.test(want)) fail(400, "a handle is 1 to 63 lowercase letters, digits or dashes, starting with a letter or digit");
+  return want;
+}
+
+async function own(env) {
+  const [spaces, doors] = await env.DB.batch([env.DB.prepare("SELECT slug FROM spaces"), env.DB.prepare("SELECT handle, slug, name, url FROM door_spaces")]);
+  const words = new Set();
+  const folds = new Set();
+  const hosts = new Set();
+  const add = (word) => {
+    if (typeof word !== "string" || !word) return;
+    words.add(word.toLowerCase());
+    folds.add(fold(word));
+  };
+  for (const row of spaces.results) add(row.slug);
+  for (const row of doors.results) {
+    add(row.handle);
+    add(row.slug);
+    folds.add(fold(row.name));
+    try {
+      hosts.add(new URL(row.url).hostname.toLowerCase());
+    } catch {}
+  }
+  folds.delete("");
+  return { words, folds, hosts };
+}
+
+function refusedHandle(handle, mine) {
+  if (RESERVED_HANDLES.includes(handle) || RESERVED_FOLDS.has(fold(handle))) return `${handle} is reserved`;
+  if (mine.words.has(handle) || mine.folds.has(fold(handle))) return `${handle} is taken, or too close to another space's name`;
+  return null;
+}
+
+function numbered(want, n) {
+  if (n === 1) return want;
+  const tail = `-${n}`;
+  return `${want.slice(0, 63 - tail.length).replace(/-+$/, "")}${tail}`;
+}
+
+async function granted(env, want, host, mine) {
+  const refused = refusedHandle(want, mine);
+  if (refused) fail(409, refused);
+  const { results: retired } = await env.DB.prepare("SELECT handle FROM link_gone WHERE host = ?1 ORDER BY at DESC, handle").bind(host).all();
+  const back = retired.find((r) => r.handle === want) ?? retired[0];
+  if (back && !(await env.DB.prepare("SELECT 1 AS held FROM links WHERE handle = ?1").bind(back.handle).first()) && !refusedHandle(back.handle, mine)) return back.handle;
+  if (await env.DB.prepare("SELECT 1 AS held FROM link_gone WHERE handle = ?1 AND host <> ?2").bind(want, host).first()) fail(409, `${want} was another space's handle; choose another`);
+  for (let n = 1; n <= CAPS.handleTries; n++) {
+    const handle = numbered(want, n);
+    if (refusedHandle(handle, mine)) continue;
+    const used = await env.DB.prepare("SELECT 1 AS held FROM links WHERE handle = ?1 UNION ALL SELECT 1 FROM link_gone WHERE handle = ?1 AND host <> ?2").bind(handle, host).first();
+    if (!used) return handle;
+  }
+  fail(409, `${want} is taken; choose another handle`);
+}
+
+async function proof(env, host) {
+  const request = new Request(`https://${host}${PROOF_PATH}`, { method: "GET", redirect: "manual", headers: { accept: "application/json" }, signal: AbortSignal.timeout(CAPS.proofMs) });
+  try {
+    const response = await (env.PROOF ? env.PROOF.fetch(request) : fetch(request));
+    if (response.status === 404) return { gone: true };
+    if (response.status !== 200) return {};
+    if (Number(response.headers.get("content-length") || 0) > CAPS.proofBytes) return {};
+    const text = await capped(response, CAPS.proofBytes);
+    const said = text === null ? null : JSON.parse(text);
+    if (!said || typeof said !== "object" || typeof said.handle !== "string" || typeof said.key_hash !== "string" || !KEY_HASH.test(said.key_hash)) return {};
+    return { handle: said.handle, key_hash: said.key_hash };
+  } catch {
+    return {};
+  }
+}
+
+async function capped(response, max) {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.length;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+function proves(said, row) {
+  return typeof said.key_hash === "string" && said.handle === row.handle && same(said.key_hash, row.key_hash);
+}
+
+function disproves(said, row) {
+  return said.gone === true || (typeof said.key_hash === "string" && !proves(said, row));
+}
+
+function retire(env, row, now) {
+  return [
+    env.DB.prepare("DELETE FROM link_seats WHERE handle = ?1").bind(row.handle),
+    env.DB.prepare("DELETE FROM links WHERE handle = ?1").bind(row.handle),
+    ...(row.linked_at
+      ? [env.DB.prepare("INSERT INTO link_gone (handle, host, at) VALUES (?1, ?2, ?3) ON CONFLICT (handle) DO UPDATE SET host = excluded.host, at = excluded.at").bind(row.handle, row.host, now)]
+      : []),
+  ];
+}
+
+export async function dropLink(env, row, now) {
+  await env.DB.batch(retire(env, row, now));
+}
+
+async function reserve(request, env, now) {
+  const given = await storeBody(request, MAX_BODY_BYTES);
+  versionOf(given);
+  const host = linkHost(given.host, request, env);
+  const want = wantOf(given.want);
+  const name = nameOf(given.name);
+  const keyHash = typeof given.key_hash === "string" && KEY_HASH.test(given.key_hash) ? given.key_hash : fail(400, "key_hash is the SHA-256 of the link key, 64 lowercase hex digits");
+  const nowMs = Date.parse(now);
+  if (await tooMany(env, `link-reserve:${ipOf(request)}`, Math.floor(nowMs / DAY_MS), CAPS.reservesPerIpDay, nowMs, false)) fail(429, "too many spaces linked from this address today; try again tomorrow");
+  const mine = await own(env);
+  if (mine.hosts.has(host)) fail(409, "this address already holds a space of the shared sign-in");
+  const named = fold(name);
+  if (named === "p99" || mine.folds.has(named)) fail(409, "that name is too close to another space's name; choose another");
+  await env.DB.prepare("DELETE FROM links WHERE state = 'held' AND held_until <= ?1").bind(now).run();
+  const was = await env.DB.prepare("SELECT handle, host, key_hash, state, linked_at FROM links WHERE host = ?1").bind(host).first();
+  const { n } = await env.DB.prepare("SELECT count(*) AS n FROM links WHERE host <> ?1").bind(host).first();
+  if (n >= CAPS.links) fail(429, "the shared sign-in holds as many spaces as it takes for now");
+  if (was && was.state === "live") {
+    const said = await proof(env, host);
+    if (!disproves(said, was)) fail(409, proves(said, was) ? `this address is already linked as ${was.handle}` : "this address is already linked, and it doesn't answer right now; try again later", ALREADY_LINKED);
+    await dropLink(env, was, now);
+  } else if (was) {
+    await dropLink(env, was, now);
+  }
+  const handle = await granted(env, want, host, mine);
+  const until = new Date(nowMs + CAPS.holdMs).toISOString();
+  await env.DB.prepare("INSERT INTO links (handle, host, name, url, key_hash, state, held_until) VALUES (?1, ?2, ?3, ?4, ?5, 'held', ?6)")
+    .bind(handle, host, name, `https://${host}/_p99/`, keyHash, until)
+    .run();
+  return json(201, { handle, held_until: until, v: LINK_VERSION });
+}
+
+async function confirm(request, env, now) {
+  const given = await storeBody(request, MAX_BODY_BYTES);
+  versionOf(given);
+  const host = linkHost(given.host, request, env);
+  const handle = wantOf(given.handle);
+  const nowMs = Date.parse(now);
+  const row = await env.DB.prepare("SELECT handle, host, url, key_hash, state, held_until FROM links WHERE handle = ?1 AND host = ?2").bind(handle, host).first();
+  if (!row || (row.state === "held" && row.held_until <= now)) fail(404, "no such reservation; link the space again");
+  if (await tooMany(env, `link-confirm:${host}`, Math.floor(nowMs / HOUR_MS), CAPS.confirmsPerHostHour, nowMs, false)) fail(429, "too many tries for this address; try again in an hour");
+  const said = await proof(env, host);
+  if (!proves(said, row)) fail(409, "the space doesn't prove its link yet; try again in a moment", NOT_YET);
+  const url = `https://${host}/_p99/`;
+  if (row.state === "live") return json(200, { handle, url, state: "live", v: LINK_VERSION });
+  const done = await env.DB.batch([
+    env.DB.prepare("UPDATE links SET state = 'live', url = ?2, held_until = NULL, linked_at = ?3, seen_at = ?3 WHERE handle = ?1 AND state = 'held' AND key_hash = ?4").bind(handle, url, now, row.key_hash),
+    env.DB.prepare("DELETE FROM link_seats WHERE handle = ?1").bind(handle),
+    env.DB.prepare("DELETE FROM link_gone WHERE handle = ?1").bind(handle),
+  ]);
+  if (Number(done[0].meta?.changes ?? 0) === 0) fail(404, "no such reservation; link the space again");
+  return json(200, { handle, url, state: "live", v: LINK_VERSION });
+}
+
+async function holderOf(request, env) {
+  const slug = request.headers.get("x-p99-space") || "";
+  const key = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!slug && !key) return false;
+  const row = slug && key ? await env.DB.prepare("SELECT slug, key_hash FROM spaces WHERE slug = ?1").bind(slug).first() : null;
+  if (!row || !same(row.key_hash, await sha256Hex(key))) fail(401, "unknown space or key");
+  if (!env.HOLDER || row.slug !== env.HOLDER) fail(403, "only the space that holds the profile store unlinks another space");
+  return true;
+}
+
+async function unlink(request, env, now) {
+  const given = await storeBody(request, MAX_BODY_BYTES);
+  versionOf(given);
+  const handle = wantOf(given.handle);
+  const holder = await holderOf(request, env);
+  const row = await env.DB.prepare("SELECT handle, host, key_hash, state, linked_at FROM links WHERE handle = ?1").bind(handle).first();
+  if (!row || (row.state !== "live" && !holder)) fail(404, "no such link");
+  if (!holder) {
+    const nowMs = Date.parse(now);
+    if (await tooMany(env, `link-unlink:${row.host}`, Math.floor(nowMs / HOUR_MS), CAPS.confirmsPerHostHour, nowMs, false)) fail(429, "too many tries for this address; try again in an hour");
+    const said = await proof(env, row.host);
+    if (proves(said, row)) fail(409, "the space still proves its link; remove its link key first", STILL_LINKED);
+    if (!disproves(said, row)) fail(503, "the space doesn't answer; its listing lapses by itself", NOT_YET);
+  }
+  await dropLink(env, row, now);
+  return json(200, { unlinked: true, handle, v: LINK_VERSION });
+}
+
+export async function linkOf(request, env) {
+  const handle = request.headers.get("x-p99-link") || "";
+  const key = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  const row = handle && key ? await env.DB.prepare("SELECT handle, host, name, url, key_hash, version, linked_at, seen_at FROM links WHERE handle = ?1 AND state = 'live'").bind(handle).first() : null;
+  if (!row || !same(row.key_hash, await sha256Hex(key))) fail(401, "unknown space or key");
+  return row;
+}
+
+const ROUTES = {
+  "POST /reserve": reserve,
+  "POST /confirm": confirm,
+  "POST /unlink": unlink,
+};
+
+export async function linkStore(request, env, now = new Date().toISOString(), ctx = null) {
+  const url = new URL(request.url);
+  try {
+    const route = ROUTES[`${request.method} ${url.pathname.slice(LINK_PATH.length)}`];
+    if (!route) fail(404, "no such route");
+    return await route(request, env, now, ctx);
+  } catch (error) {
+    if (error instanceof Failure || (error && Number.isInteger(error.status) && error.status < 500)) return json(error.status, error.code ? { error: error.message, code: error.code } : { error: error.message });
+    console.error(error && error.stack ? error.stack : String(error));
+    return json(500, { error: "internal error" });
+  }
+}

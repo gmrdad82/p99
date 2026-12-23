@@ -1,6 +1,7 @@
 import { STORE_BACKUP, backupStep, backupsView, isDate, restoreRun } from "./backup.js";
 import { doorId, forgotHash } from "./door-id.js";
 import { base64Url, memberMessage, randomToken, same, sha256Hex } from "./bytes.js";
+import { LINK_PATH, linkStore } from "./link-store.js";
 import { Failure, emailOf as normalEmail, fail, isUniqueViolation, json, storeBody } from "./kit.js";
 import { prefsMerged, prefsOf, prefsProblem } from "./prefs.js";
 import { MAX_NAME_CHARS, NAME_RULE, taken, usernameProblem } from "./usernames.js";
@@ -406,7 +407,7 @@ export function scheduled(event, env, ctx) {
   ctx.waitUntil(backupStep(env, new Date(event.scheduledTime ?? Date.now()), STORE_BACKUP));
 }
 
-const ROUTES = {
+export const ROUTES = {
   "GET /backups": backups,
   "POST /backups/restore": restore,
   "POST /ticket": ticket,
@@ -427,6 +428,7 @@ export const STORE_PATH = "/id/store";
 export async function handle(request, env, now = new Date().toISOString(), ctx = null) {
   const url = new URL(request.url);
   if (url.pathname.startsWith("/id/api/")) return doorId(request, env, ctx, Date.parse(now), memberOf, keepPrefs, OWN, codeIn);
+  if (url.pathname.startsWith(`${LINK_PATH}/`)) return linkStore(request, env, now, ctx);
   const path = url.pathname.startsWith(`${STORE_PATH}/`) ? url.pathname.slice(STORE_PATH.length) : url.pathname;
   if (request.method === "GET" && path === "/health") return json(200, { ok: true, version: env.VERSION || "dev" });
   const route = ROUTES[`${request.method} ${path}`];

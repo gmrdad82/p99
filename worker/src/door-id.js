@@ -22,7 +22,7 @@ export function forgotHash(env, email) {
   return keyed(env, `forgot:${email}`);
 }
 
-async function tooMany(env, key, slot, limit, nowMs, sweep = true) {
+export async function tooMany(env, key, slot, limit, nowMs, sweep = true) {
   const now = new Date(nowMs).toISOString();
   const swept = sweep
     ? [

@@ -89,6 +89,8 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("usernames.js", ES),
     worker!("profiles.js", ES),
     worker!("profile-store.js", ES),
+    worker!("caps.js", ES),
+    worker!("link-store.js", ES),
     worker!("prefs.js", ES),
     worker!("door-id.js", ES),
     worker!("door.js", ES),
@@ -194,6 +196,8 @@ const DOOR_ONLY: &[&str] = &["door.js", "web/front.js", "web/many.js", "web/fron
 
 const STORE: &[&str] = &[
     "profile-store.js",
+    "caps.js",
+    "link-store.js",
     "kit.js",
     "said.js",
     "bytes.js",
@@ -398,6 +402,30 @@ mod tests {
             }
         }
         assert!(!MODULES.iter().any(|m| m.0.contains("owner")));
+    }
+
+    #[test]
+    fn the_store_uploads_the_caps_and_the_link_routes() {
+        let store: Vec<&str> = store_modules().iter().map(|m| m.name).collect();
+        for name in ["caps.js", "link-store.js"] {
+            assert!(store.contains(&name), "{name} is not in the store's upload");
+        }
+        for (name, _, bytes) in MODULES
+            .iter()
+            .filter(|m| STORE.contains(&m.0) && m.0.ends_with(".js") && !m.0.starts_with("web/"))
+        {
+            for part in std::str::from_utf8(bytes)
+                .unwrap()
+                .split("from \"./")
+                .skip(1)
+            {
+                let path = &part[..part.find('"').unwrap()];
+                assert!(
+                    store.contains(&path),
+                    "{name} imports {path}, which the store never uploads"
+                );
+            }
+        }
     }
 
     #[test]

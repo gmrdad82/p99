@@ -97,3 +97,29 @@ CREATE TABLE IF NOT EXISTS set_up (
 );
 INSERT OR IGNORE INTO set_up (email, at) SELECT email, updated_at FROM profiles WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key = 'set_up_since');
 INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('set_up_since', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+CREATE TABLE IF NOT EXISTS links (
+  handle TEXT PRIMARY KEY,
+  host TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  key_hash TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('held', 'live')),
+  version TEXT,
+  held_until TEXT,
+  linked_at TEXT,
+  seen_at TEXT
+);
+CREATE TABLE IF NOT EXISTS link_seats (
+  handle TEXT NOT NULL,
+  email TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('pending', 'accepted', 'declined')),
+  at TEXT NOT NULL,
+  PRIMARY KEY (handle, email)
+);
+CREATE INDEX IF NOT EXISTS link_seats_email ON link_seats (email);
+CREATE TABLE IF NOT EXISTS link_gone (
+  handle TEXT PRIMARY KEY,
+  host TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS link_gone_host ON link_gone (host);
