@@ -118,6 +118,15 @@ const shelfKeys = (page) => page.evaluate(() => new Promise((ok) => {
     k.onsuccess = () => { r.result.close(); ok(k.result.map(String)); };
   };
 }));
+const shelfPeople = (page) => page.evaluate(() => new Promise((ok) => {
+  const r = indexedDB.open("p99-boards", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("b");
+  r.onerror = () => ok(null);
+  r.onsuccess = () => {
+    const g = r.result.transaction("b", "readonly").objectStore("b").get("~people");
+    g.onsuccess = () => { r.result.close(); ok(g.result && Array.isArray(g.result.people) ? g.result.people.map((p) => p.space) : null); };
+  };
+}));
 async function until(what, check, ms = 15000) {
   const end = Date.now() + ms;
   for (;;) {
@@ -248,12 +257,15 @@ test("a handle that left the list loses its token and its shelf", async () => {
       const k = await shelfKeys(t.page);
       return k.includes("lab") && k.some((x) => x.startsWith("lab|")) && k.some((x) => x.startsWith("northwind|"));
     });
+    await until("the people of both spaces on the shelf", async () => ((await shelfPeople(t.page)) || []).includes("lab"));
     t.st.spaces = [NORTH];
     t.sent.length = 0;
     await t.page.reload();
     await t.page.waitForFunction(() => !localStorage.getItem("p99:door:lab"), null, { timeout: 15000 });
     await onBoard(t.page, 3);
     await until("the shelf to lose lab", async () => !(await shelfKeys(t.page)).some((x) => x === "lab" || x.startsWith("lab|")));
+    await until("the kept people to lose lab's", async () => !((await shelfPeople(t.page)) || []).includes("lab"));
+    assert.ok(((await shelfPeople(t.page)) || []).includes("northwind"), "the people of the space still listed stay");
     assert.deepEqual(await stored(t.page), { northwind: bound("token-north", NORTH.url) });
     const keys = await shelfKeys(t.page);
     assert.ok(keys.includes("northwind") && keys.includes("~spaces"), keys.join(","));
@@ -265,6 +277,12 @@ test("a handle that left the list loses its token and its shelf", async () => {
       assert.doesNotMatch(s.auth + s.url, /token-lab/);
     }
     assert.equal(await t.page.evaluate(() => [...document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll(".p99-card")].some((c) => /^LAB-/.test(c.dataset.key))), false);
+    t.st.spaces = [];
+    await t.page.reload();
+    await screen(t.page, "spaces");
+    await until("the kept people to go with the last space", async () => (await shelfPeople(t.page)) === null);
+    assert.deepEqual(await stored(t.page), {});
+    assert.deepEqual((await shelfKeys(t.page)).filter((k) => k !== "~spaces"), []);
     assert.deepEqual(t.errors, []);
   } finally { await t.ctx.close(); }
 });

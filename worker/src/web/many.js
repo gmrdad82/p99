@@ -111,7 +111,11 @@ function unshelve(handle) {
   shelf("readwrite", (st) => { st.delete(handle); st.delete(shelfSpan(handle)); });
 }
 
-function sweep(keep) {
+function folkOf(r, keep) {
+  return r && Array.isArray(r.people) ? { people: r.people.filter((p) => p && keep.has(p.space)) } : null;
+}
+
+function sweep(keep, joined) {
   const gone = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {
@@ -127,6 +131,13 @@ function sweep(keep) {
         const handle = String(k).split("|")[0];
         if (handle[0] !== "~" && !keep.has(handle)) st.delete(k);
       }
+    };
+    const folk = st.get("~people");
+    folk.onsuccess = () => {
+      const now = folkOf(folk.result, joined);
+      if (!folk.result) return;
+      if (!now || !now.people.length) st.delete("~people");
+      else if (now.people.length !== folk.result.people.length) st.put(now, "~people");
     };
   });
 }
@@ -234,7 +245,9 @@ export function many(o) {
         M.hang(s);
       }
     }
-    if (fresh) sweep(new Set(next.map((s) => s.handle)));
+    const joined = new Set(next.filter((s) => s.token).map((s) => s.handle));
+    if (M.folk) M.folk = folkOf(M.folk, joined);
+    if (fresh) sweep(new Set(next.map((s) => s.handle)), joined);
     M.say();
   };
   M.joined = () => M.spaces.filter((s) => s.token && s.origin && !s.old);
@@ -273,7 +286,7 @@ export function many(o) {
   };
 
   M.warm = (kept) => {
-    if (kept.has("~people")) M.folk = kept.get("~people");
+    if (kept.has("~people")) M.folk = folkOf(kept.get("~people"), new Set(M.joined().map((s) => s.handle)));
     for (const s of M.joined()) {
       const me = kept.get(s.handle);
       if (me && !s.me) { s.me = me; s.meCold = true; }
