@@ -16,6 +16,7 @@ const PEPPER = "reads-pepper";
 const APP_HOST = "app.localhost";
 const CARDS = 3500;
 const COMMENTS = 15000;
+const WAITING = 84;
 const PROJECTS = ["Alpha", "Beta", "Gamma"];
 const PEOPLE = [
   ["ada@example.com", "ada", "Ada Lovelace"],
@@ -131,6 +132,8 @@ export function seed() {
   const pick = (list) => list[Math.floor(r() * list.length)];
   const day = (n) => new Date(Date.UTC(2025, 0, 1) + n * 864e5).toISOString();
   const now = new Date().toISOString();
+  const today = Date.parse(`${now.slice(0, 10)}T00:00:00.000Z`);
+  const dueDay = (n) => new Date(today + (n < 5 ? -1 - n : 3 + n) * 864e5).toISOString().slice(0, 10);
   db.exec("BEGIN");
   const lanes = db.prepare("SELECT id, role FROM labels ORDER BY id").all();
   const done = lanes.find((l) => l.role === "done").id;
@@ -177,7 +180,7 @@ export function seed() {
     item.run(
       `seed-${id}`, pick(kinds), isOpen ? openLane() : done, isOpen ? 1 : 0, title, `Steps for ${title}.`, host, `https://${host}/`, "/",
       who[0], who[2], r() < 0.3 ? 1 : 0, r() < 0.6 ? pick(PEOPLE)[0] : null, title.toLowerCase(), closed ?? created, closed ?? created,
-      created, closed ?? created, closed, isOpen ? null : "fixed", project, isOpen ? null : r() < 0.5 ? "check" : null, isOpen && r() < 0.1 ? day(720 + Math.floor(r() * 30)).slice(0, 10) : null,
+      created, closed ?? created, closed, isOpen ? null : "fixed", project, isOpen ? null : r() < 0.5 ? "check" : null, isOpen && r() < 0.1 ? dueDay(Math.floor(r() * 30)) : null,
     );
     event.run(id, who[0], 0, "created", JSON.stringify({ kind: "bug", title }), created);
     if (!isOpen) event.run(id, pick(PEOPLE)[0], 0, "label", JSON.stringify({ from: "New", to: "Done" }), closed);
@@ -336,6 +339,7 @@ export async function measure(port) {
   await note("search (CLI list q)", () => signed("GET", "/_p99/v1/issues?scope=all&q=kalomi"));
   await note("search (board done q)", () => signed("GET", "/_p99/v1/board?done=50&q=kalomi"));
   const waited = await note("waiting list (CLI)", () => signed("GET", "/_p99/v1/cards/waiting"));
+  if (waited.json?.count !== WAITING || waited.json?.cards?.length !== WAITING) throw new Error(`the seed's waiting list holds ${waited.json?.count} cards, not ${WAITING}: its size must not follow the calendar`);
   await note("waiting list again (CLI, warm)", () => signed("GET", "/_p99/v1/cards/waiting"));
   await note("waiting list again (CLI, 304)", () => signed("GET", "/_p99/v1/cards/waiting", { headers: { "if-none-match": waited.etag ?? "" } }));
   await note("ask the person (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/ask`, { body: { text: "Grace wants a CSV export; I propose --csv" } }));

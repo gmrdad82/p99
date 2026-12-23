@@ -122,12 +122,30 @@ test("an Editor on a phone-width page adds a project from the project picker", a
   try {
     assert.equal(await box(page, '[data-go="new-project"]'), null, "no rail on a phone");
     await inBoard(page, (r) => r.querySelector(".ntitle .pick").click());
-    await until(page, (r) => !!r.querySelector('.prow[data-value="~new"]'));
+    await until(page, (r) => !!r.querySelector('.prow[data-value="~new"]') && !!r.activeElement && r.activeElement.classList.contains("prow"));
     const entry = await box(page, '.prow[data-value="~new"]');
     const first = await box(page, ".plist .prow");
     assert.equal(entry.x, first.x, "New project lines up with the picker's rows");
     assert.equal(entry.w, first.w);
     await inBoard(page, (r) => r.querySelector('.prow[data-value="~new"]').click());
+    await addThroughDialog(page, sent, "Mobile web", true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("New project chosen in the frame the project picker opens keeps the keyboard in its form", async () => {
+  const { ctx, page, errors, sent } = await open(browser, 390, 844, "editor");
+  try {
+    await inBoard(page, (r) => {
+      r.querySelector(".ntitle .pick").click();
+      r.querySelector('.prow[data-value="~new"]').click();
+    });
+    await until(page, (r) => !!r.querySelector(".add-project-form input[name=project]"));
+    await inBoard(page, (r) => r.querySelector(".add-project-form input[name=project]").focus());
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    assert.equal(await inBoard(page, (r) => r.activeElement && r.activeElement.name), "project", "the closed picker takes no focus from the form");
     await addThroughDialog(page, sent, "Mobile web", true);
     assert.deepEqual(errors, []);
   } finally {

@@ -425,6 +425,7 @@ export function h(tag, attrs, ...kids) {
   for (const c of kids.flat(Infinity)) if (c != null && c !== false) e.append(c);
   return e;
 }
+export const FAN_OPEN_MS = 200;
 export function spaceFan(spaces, o = {}) {
   const size = o.size || 32;
   const most = o.most || 3;
@@ -437,7 +438,7 @@ export function spaceFan(spaces, o = {}) {
   const nub = Math.max(10, Math.round(size * 0.36));
   const css = (o) => Object.entries(o).map(([k, v]) => k + ":" + v).join(";");
   return h("span", { class: "sfan" + (o.open ? " opening" : ""), "data-count": String(spaces.length), "data-shown": String(n), "data-more": more ? String(more) : null, "aria-hidden": "true",
-    style: css({ "--w": (n > 1 ? chip + step * (n - 1) : size) + "px", "--h": size + "px", "--c": chip + "px", "--step": step + "px", "--rw": ring + "px", "--n": n, "--cf": Math.max(9, Math.round(chip * 0.3)) + "px", "--nh": nub + "px", "--nf": Math.max(8, Math.round(size * 0.26)) + "px" }) },
+    style: css({ ...(o.open && o.past > 0 ? { "--past": "-" + Math.round(o.past) + "ms" } : {}), "--w": (n > 1 ? chip + step * (n - 1) : size) + "px", "--h": size + "px", "--c": chip + "px", "--step": step + "px", "--rw": ring + "px", "--n": n, "--cf": Math.max(9, Math.round(chip * 0.3)) + "px", "--nh": nub + "px", "--nf": Math.max(8, Math.round(size * 0.26)) + "px" }) },
     list.map((x, i) => h("i", { "data-space": x.handle, style: css({ "--i": i, "--a": i - (n - 1) / 2, "--sa": x.colour, "z-index": n - i }) }, i === 0 || n === 1 ? (o.letters ? o.letters(x.initials) : x.initials) : null)),
     more ? h("b", { text: "+" + more }) : null);
 }
@@ -447,7 +448,7 @@ export const FAN_CSS = (ease) => `.sfan{--sp:1;position:relative;flex:none;displ
 .sfan[data-shown="1"] i{box-shadow:none}
 .sfan b{position:absolute;z-index:9;right:calc(var(--rw) * -1);bottom:calc(var(--rw) * -1);box-sizing:border-box;height:var(--nh);min-width:var(--nh);padding:0 calc(var(--nh) * .25);display:grid;place-items:center;border-radius:999px;background:var(--d-lifted);color:var(--d-ink);font-size:var(--nf);font-weight:700;line-height:1;box-shadow:0 0 0 var(--rw) var(--fan-ring,var(--d-panel));transform:translateX(calc((var(--n) - 1) * var(--step) * (var(--sp) - 1)));transition:transform .2s ${ease}}
 :hover>.sfan,.sfan:hover{--sp:1.3}
-.sfan.opening i,.sfan.opening b{animation:sfan-open .2s ${ease} both}
+.sfan.opening i,.sfan.opening b{animation:sfan-open ${FAN_OPEN_MS}ms ${ease} var(--past,0s) both}
 @keyframes sfan-open{from{transform:none}}
 `;
 
@@ -913,7 +914,7 @@ export function pages(o) {
     return Promise.all([readView(), sheets()]).then(([m, list]) => {
       if (S.board !== el) return;
       shadow.adoptedStyleSheets = list;
-      if (!location.search) go(location.pathname, false);
+      if (!location.search && !(o.keeps && o.keeps(location.hash))) go(location.pathname, false);
       return m.open(ctx);
     }).catch((e) => {
       if (S.board !== el) return;

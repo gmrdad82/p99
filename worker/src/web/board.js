@@ -1,6 +1,6 @@
 import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
 import { chipLetters, initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
-import { CHAIN_SVG, FAN_CSS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, pressing, shortNum, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, FAN_CSS, FAN_OPEN_MS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, pressing, shortNum, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { CLAUDE_SVG } from "/_p99/claude.js?v=__P99_VERSION__";
 
@@ -1039,9 +1039,17 @@ function fanOf(slot, size, most, order, tight) {
   const w = spacesNow();
   const joined = w ? w.spaces.filter((s) => s.joined) : [];
   const list = order ? order.map((x) => joined.find((s) => s.handle === x)).filter(Boolean) : joined;
-  const open = slot ? !B.fans[slot] : true;
-  if (slot) B.fans[slot] = true;
-  return spaceFan(list.map((s) => ({ handle: s.handle, name: s.name, colour: spaceColour(s.handle), initials: initialsOfName(s.name) })), { size, most, open, chip: tight ? 0.66 : 0, step: tight ? 0.24 : 0, letters: chipLetters });
+  const was = slot ? B.fans[slot] : null;
+  const chip = was && was.el.isConnected ? was.el.querySelector("i") : null;
+  const run = chip ? chip.getAnimations().find((a) => a.animationName === "sfan-open") : null;
+  const left = run && run.playState === "running" && run.effect ? FAN_OPEN_MS * (1 - (run.effect.getComputedTiming().progress ?? 1)) : 0;
+  const past = left >= 1 ? FAN_OPEN_MS - left : 0;
+  const open = !was || (run ? left >= 1 : !was.shown);
+  const el = spaceFan(list.map((s) => ({ handle: s.handle, name: s.name, colour: spaceColour(s.handle), initials: initialsOfName(s.name) })), { size, most, open, past, chip: tight ? 0.66 : 0, step: tight ? 0.24 : 0, letters: chipLetters });
+  const rec = { el, shown: !!(run || (was && was.shown)) };
+  if (open) el.addEventListener("animationstart", () => { rec.shown = true; });
+  if (slot) B.fans[slot] = rec;
+  return el;
 }
 
 function inviteCount() {
@@ -2407,7 +2415,8 @@ export function picker(o) {
   const acts = Array.isArray(o.actions) && o.actions.length ? h("div", { class: "pacts" }, o.actions.map((a) => h("button", { type: "button", class: "btn small", "data-act": a.id, onclick: () => { shutOver(); a.run(); } }, a.icon ? icon(a.icon, 16) : null, h("span", { text: a.label })))) : null;
   const box = overlay(o.title || "", h("div", { class: "pbody" }, find, list, help, acts, foot), find || null, { keys, centre: !!o.centre, anchor: o.anchor });
   filter();
-  if (!find) requestAnimationFrame(() => items[at] && items[at].focus({ preventScroll: true }));
+  const mine = over;
+  if (!find) requestAnimationFrame(() => { if (over === mine && items[at]) items[at].focus({ preventScroll: true }); });
   if (o.move) sortable(list, { rows: "li[data-movable]", hold: HOLD_MS, done: () => {
     items.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
     const order = [...list.querySelectorAll("li[data-movable] .prow")].map((b) => b.p99Entry.value);
