@@ -8,6 +8,8 @@ QtObject {
     property bool composing: false
     property bool editing: false
     property bool secret: false
+    property int appState: Qt.application.state
+    property var doorDraft: null
     property int lane: 2
     property int page: 0
     property real safeTop: 0

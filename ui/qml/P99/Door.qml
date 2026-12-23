@@ -11,6 +11,8 @@ Rectangle {
     property bool calm: false
     property bool totp: false
     property string target: ""
+    property bool restoring: false
+    readonly property var asks: ["askCode", "signIn", "join", "joinDoor", "relink", "acceptInvite", "declineInvite"]
     readonly property string targetName: target.length ? nameOf(target) : Nav.relinkSpace.length ? nameOf(Nav.relinkSpace) : ""
 
     function nameOf(slug) {
@@ -26,7 +28,7 @@ Rectangle {
     }
 
     function toInvites() {
-        if (visible && step === "start" && !Backend.demo && !Nav.relinkSpace.length && Backend.signedIn.length && Backend.doorInvites.count > 0)
+        if (visible && step === "start" && !emailField.text.length && !Backend.demo && !Nav.relinkSpace.length && Backend.signedIn.length && Backend.doorInvites.count > 0)
             go("spaces")
     }
 
@@ -77,16 +79,47 @@ Rectangle {
         step = next
     }
 
-    function away(state) {
-        if (state === Qt.ApplicationSuspended || state === Qt.ApplicationHidden || Theme.touch && state !== Qt.ApplicationActive)
-            forget()
+    function keep() {
+        if (restoring)
+            return
+        Nav.doorDraft = visible ? { step: step, email: email, target: target, totp: totp, typed: emailField.text, address: addressField.text, join: joinField.text, shown: joinField.shown, code: codeBoxes.code, second: totpBoxes.code } : null
     }
+
+    function restore() {
+        const kept = Nav.doorDraft
+        if (!visible || !kept) {
+            Nav.doorDraft = null
+            return
+        }
+        restoring = true
+        target = kept.target
+        email = kept.email
+        step = kept.step
+        totp = kept.totp
+        emailField.text = kept.typed
+        addressField.text = kept.address
+        joinField.text = kept.join
+        joinField.shown = kept.shown
+        if (kept.code.length < codeBoxes.count)
+            codeBoxes.settle(kept.code, kept.code.length)
+        if (kept.second.length < totpBoxes.count)
+            totpBoxes.settle(kept.second, kept.second.length)
+        restoring = false
+        keep()
+    }
+
+    Component.onCompleted: restore()
+    onStepChanged: keep()
+    onEmailChanged: keep()
+    onTargetChanged: keep()
+    onTotpChanged: keep()
 
     onVisibleChanged: {
         go(visible && Nav.relinkSpace.length ? "join" : Backend.signedIn.length && step === "spaces" ? "spaces" : "start")
         if (!visible) {
             target = ""
             Nav.relinkSpace = ""
+            keep()
         } else if (Backend.signedIn.length && !Backend.demo && !Nav.relinkSpace.length) {
             toInvites()
             Backend.loadDoorSpaces()
@@ -96,11 +129,6 @@ Rectangle {
     Connections {
         target: Backend.doorInvites
         function onCountChanged() { door.toInvites() }
-    }
-
-    Connections {
-        target: Qt.application
-        function onStateChanged() { door.away(Qt.application.state) }
     }
 
     Connections {
@@ -114,6 +142,8 @@ Rectangle {
                 return
             door.calm = false
             door.error = message
+            if (door.asks.indexOf(Backend.failing) < 0)
+                return
             if (door.step === "code") {
                 codeBoxes.wrong()
             } else if (door.step === "join") {
@@ -213,6 +243,7 @@ Rectangle {
                 placeholderText: "you@example.com"
                 inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
                 Tag { name: "door:email" }
+                onTextChanged: door.keep()
                 onAccepted: sendCode.press()
             }
             Btn {
@@ -238,6 +269,7 @@ Rectangle {
                 visible: door.step === "code"
                 width: parent.width
                 tag: "door:code"
+                onCodeChanged: door.keep()
                 onFilled: door.signInNow()
             }
             Btn {
@@ -394,6 +426,7 @@ Rectangle {
                 placeholderText: "Space address, such as p99.example.com"
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 Tag { name: "door:address" }
+                onTextChanged: door.keep()
                 onAccepted: joinField.forceActiveFocus()
             }
             SecretField {
@@ -401,6 +434,8 @@ Rectangle {
                 visible: door.step === "join"
                 width: parent.width
                 tag: "door:joincode"
+                onTextChanged: door.keep()
+                onShownChanged: door.keep()
                 placeholderText: addressField.visible ? "P99 code or invite link" : "P99 code"
                 onAccepted: door.joinNow()
             }
@@ -416,6 +451,7 @@ Rectangle {
                 visible: door.step === "join" && door.totp
                 width: parent.width
                 tag: "door:totp"
+                onCodeChanged: door.keep()
                 onFilled: door.joinNow()
             }
             Btn {
