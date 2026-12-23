@@ -43,6 +43,14 @@ impl Core {
         self.door_list_at(&door)
     }
 
+    pub fn door_list_calm(&self) -> Result<DoorList, CoreError> {
+        if self.demo.is_some() {
+            return self.door_list();
+        }
+        let door = crate::door::id_of(&self.config()).map_err(from_door)?;
+        self.door_list_read(&door, true)
+    }
+
     pub fn accept_invite(&self, handle: &str) -> Result<DoorSpace, CoreError> {
         if let Some(demo) = &self.demo {
             return demo.refuse_sign_in();
@@ -80,9 +88,13 @@ impl Core {
     }
 
     pub(super) fn door_list_at(&self, door: &str) -> Result<DoorList, CoreError> {
+        self.door_list_read(door, false)
+    }
+
+    pub(super) fn door_list_read(&self, door: &str, calm: bool) -> Result<DoorList, CoreError> {
         let token = self.door_token()?;
         let config = self.config();
-        let listed = self.door_listed(door, &token)?;
+        let listed = self.door_listed(door, &token, calm)?;
         let mut adopted = config.clone();
         let config = if crate::door::adopt(&mut adopted, &listed.spaces) {
             self.keep_config(|config| {
@@ -97,13 +109,18 @@ impl Core {
         })
     }
 
-    fn door_listed(&self, door: &str, token: &str) -> Result<crate::door::Listed, CoreError> {
+    fn door_listed(
+        &self,
+        door: &str,
+        token: &str,
+        calm: bool,
+    ) -> Result<crate::door::Listed, CoreError> {
         let known = self
             .door_kept
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .as_ref()
-            .filter(|kept| kept.door == door && kept.token == token)
+            .filter(|kept| calm && kept.door == door && kept.token == token)
             .map(|kept| (kept.tag.clone(), kept.listed.clone()));
         let tag = known.as_ref().map(|(tag, _)| tag.as_str());
         let fresh = self.door_said(crate::door::listed_since_at(door, token, tag));
@@ -364,25 +381,39 @@ mod tests {
             |_| {},
         )
         .unwrap();
-        assert!(core.door_list_at(&door.base).unwrap().invites.is_empty());
-        assert!(core.door_list_at(&door.base).unwrap().invites.is_empty());
+        let calm = |core: &Core| core.door_list_read(&door.base, true).unwrap();
+        assert!(calm(&core).invites.is_empty());
+        assert!(calm(&core).invites.is_empty());
         assert_eq!(full.load(Ordering::SeqCst), 1, "the second read was a 304");
         let asked = door.seen();
         assert_eq!(asked[0].header("if-none-match"), None);
         assert_eq!(asked[1].header("if-none-match"), Some("\"0-25\""));
         invited.lock().unwrap().push("harbor");
-        let listed = core.door_list_at(&door.base).unwrap();
+        let listed = calm(&core);
         assert_eq!(
             listed.invites.len(),
             1,
             "an invitation that arrived is read"
         );
         assert_eq!(full.load(Ordering::SeqCst), 2);
-        assert_eq!(core.door_list_at(&door.base).unwrap().invites.len(), 1);
+        assert_eq!(calm(&core).invites.len(), 1);
         assert_eq!(full.load(Ordering::SeqCst), 2, "and kept over a 304");
+        assert_eq!(core.door_list_at(&door.base).unwrap().invites.len(), 1);
+        assert_eq!(
+            door.seen().last().unwrap().header("if-none-match"),
+            None,
+            "a read she asked for sends no tag"
+        );
+        assert_eq!(full.load(Ordering::SeqCst), 3, "and is answered in full");
+        assert_eq!(calm(&core).invites.len(), 1);
+        assert_eq!(
+            full.load(Ordering::SeqCst),
+            3,
+            "the calm read after it is a 304 again"
+        );
         write("made-up-door-token-2");
         core.reread_config().unwrap();
-        assert_eq!(core.door_list_at(&door.base).unwrap().invites.len(), 1);
+        assert_eq!(calm(&core).invites.len(), 1);
         assert_eq!(
             door.seen().last().unwrap().header("if-none-match"),
             None,

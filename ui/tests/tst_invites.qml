@@ -148,6 +148,7 @@ Item {
             Backend.doorReadAt = Date.now() - 16000
             verify(app.freshenDoor(true), "coming back a quarter of a minute later reads the list")
             tryCompare(Backend, "waitingInvites", 1, 2000)
+            compare(Backend.impl.state.doorReads.join(), "asked,calm", "a read nobody asked for may be answered from the kept list; hers never is")
             tryVerify(() => shown(d.where), 1000)
             const count = Nav.pick(d.where)
             compare(count.text, "1")

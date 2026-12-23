@@ -126,8 +126,9 @@ export async function linkNow(env, at = Date.now()) {
 }
 
 export async function withMails(env, response, at = Date.now()) {
+  if (!response.ok) return response;
   const told = await linkNow(env, at);
-  if (!told || told.sign_in_mails !== MAILS_SPENT || !response.ok) return response;
+  if (!told || told.sign_in_mails !== MAILS_SPENT) return response;
   const body = await response.clone().json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) return response;
   return new Response(JSON.stringify({ ...body, sign_in_mails: MAILS_SPENT }), { status: response.status, headers: response.headers });

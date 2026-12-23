@@ -353,7 +353,7 @@ test("an invite on a self-linked space sends the list at once, and its answer sa
   assert.deepEqual(await told.json(), { code: { id: 7, email: GRACE }, mail: "sent", sign_in_mails: "spent" });
   const refused = await withMails(env, Response.json({ error: "no" }, { status: 409 }), T0 + 4);
   assert.deepEqual([refused.status, await refused.json()], [409, { error: "no" }], "a refused invite is left alone");
-  assert.equal(asked, 3);
+  assert.equal(asked, 2, "and sends the shared sign-in nothing");
 
   forgetLink();
   let down = 0;
@@ -368,7 +368,7 @@ test("an invite on a self-linked space sends the list at once, and its answer sa
   assert.equal(await linkNow({ ...w.env, LINK_KEY: undefined }, T0), null, "an unlinked space asks nothing");
 
   const run = source("src/worker.js");
-  assert.ok(run.includes('if (c.request.method === "POST" && /\\/codes$/.test(c.url.pathname) && linkOn(c.env)) response = await withMails(c.env, response);'), "the invite routes go through it");
+  assert.ok(run.includes('if (c.request.method === "POST" && /\\/codes$/.test(c.url.pathname) && response.ok && linkOn(c.env)) response = await withMails(c.env, response);'), "the invite routes go through it");
 });
 
 test("a shared sign-in that answers 401, 429 or nothing leaves the space as an unlinked one: a log line, no 503, and the phone rule stays local", async () => {

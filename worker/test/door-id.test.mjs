@@ -451,7 +451,7 @@ test("the list carries an ETag: an unchanged list answers 304 with no body and a
   assert.equal(first.status, 200);
   const tag = first.headers.get("etag");
   assert.match(tag, /^"[0-9a-f]{24}"$/);
-  assert.equal(first.headers.get("cache-control"), "private, no-cache");
+  assert.equal(first.headers.get("cache-control"), "no-store", "a browser keeps no copy: only a read that sends the tag itself is answered 304");
   assert.deepEqual((await first.json()).invites, []);
   w.asked.length = 0;
   w.later(2 * 60 * 1000);
@@ -459,6 +459,7 @@ test("the list carries an ETag: an unchanged list answers 304 with no body and a
   assert.equal(same.status, 304);
   assert.equal(await same.text(), "");
   assert.equal(same.headers.get("etag"), tag);
+  assert.equal(same.headers.get("cache-control"), "no-store");
   assert.deepEqual(w.asked, [], "an unchanged list asks no own space");
   assert.equal((await raw(w, "GET", "/id/api/spaces", { token, tag: `W/${tag}, "other"` })).status, 304, "a weak or listed tag matches too");
   assert.equal((await raw(w, "GET", "/id/api/spaces", { tag })).status, 401, "a tag is no sign-in");

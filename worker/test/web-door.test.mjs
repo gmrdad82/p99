@@ -89,10 +89,10 @@ async function open(o = {}) {
       const tag = `"${createHash("sha256").update(listed).digest("hex").slice(0, 24)}"`;
       if (req.headers()["if-none-match"] === tag) {
         st.lists.same += 1;
-        return route.fulfill({ status: 304, headers: { etag: tag, "cache-control": "private, no-cache" } });
+        return route.fulfill({ status: 304, headers: { etag: tag, "cache-control": "no-store" } });
       }
       st.lists.full += 1;
-      return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json", etag: tag, "cache-control": "private, no-cache" }, body: listed });
+      return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json", etag: tag, "cache-control": "no-store" }, body: listed });
     }
     if (url.pathname === "/id/api/code" && req.method() === "POST") return json(202, st.capped ? { sent: true, capped: true } : { sent: true });
     if (url.pathname === "/id/api/accept" && req.method() === "POST") {

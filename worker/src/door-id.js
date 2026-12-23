@@ -206,7 +206,7 @@ async function list(request, env, nowMs, memberOf) {
   const { email } = await signedIn(request, env, nowMs);
   const [rows, linked] = await Promise.all([ownRows(env, email), linkSeatsOf(env, email, nowMs)]);
   const etag = `"${(await sha(JSON.stringify([email, Math.floor(nowMs / LIST_SLOT_MS), rows, linked]))).slice(0, 24)}"`;
-  const headers = { etag, "cache-control": "private, no-cache" };
+  const headers = { etag, "cache-control": "no-store" };
   if (asksFor(request, etag)) return new Response(null, { status: 304, headers });
   return json(200, { email, ...listedFrom(await ownShown(env, rows, email, memberOf), linked) }, headers);
 }

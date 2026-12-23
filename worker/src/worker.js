@@ -2738,7 +2738,7 @@ async function runHandler(c, handler, args) {
   const name = await named;
   if (name) c.actor.name = name;
   let response = await handler(c, ...args);
-  if (c.request.method === "POST" && /\/codes$/.test(c.url.pathname) && linkOn(c.env)) response = await withMails(c.env, response);
+  if (c.request.method === "POST" && /\/codes$/.test(c.url.pathname) && response.ok && linkOn(c.env)) response = await withMails(c.env, response);
   else c.ctx.waitUntil(linkFreshen(c.env, Date.now(), c.request.method !== "GET" && /\/codes(\/|$)/.test(c.url.pathname)));
   if (c.outbox.length > 0) await flushMail(c);
   if (c.pushes.length > 0) c.ctx.waitUntil(flushPushes(c));

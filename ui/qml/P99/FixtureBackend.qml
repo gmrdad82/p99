@@ -688,6 +688,7 @@ QtObject {
         case "doorSpaces":
             if (!state.signedIn)
                 fail("Refused", "Sign in first.")
+            state.doorReads = (state.doorReads || []).concat([a.calm === true ? "calm" : "asked"])
             return { spaces: state.spaces.map(s => ({ slug: s.slug, name: s.name, address: "https://99." + s.slug + ".example/", joined: joined(s.slug) })), invites: (state.invites || []).slice() }
         case "acceptInvite":
         case "declineInvite": {

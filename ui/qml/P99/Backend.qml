@@ -1965,10 +1965,10 @@ QtObject {
         if (!ready || !signedIn.length || demo || typing)
             return false
         const now = Date.now()
-        if (now - doorReadAt < (nudged ? doorNudge : doorCalm) || flyingAbout("doorSpaces {}"))
+        if (now - doorReadAt < (nudged ? doorNudge : doorCalm) || flyingAbout("doorSpaces {}") || flyingAbout("doorSpaces " + JSON.stringify({ calm: true })))
             return false
         doorReadAt = now
-        call("doorSpaces", {}, list => applyDoor(list), () => {
+        call("doorSpaces", { calm: true }, list => applyDoor(list), () => {
             call("signedIn", {}, e => {
                 signedIn = e || ""
                 if (signedIn.length)

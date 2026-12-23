@@ -382,7 +382,12 @@ impl CoreEngine {
             "askCode" => out(
                 serde_json::json!({ "capped": core.ask_code(&text(&args, "email")).map_err(failure)? }),
             ),
-            "doorSpaces" => out(core.door_list().map_err(failure)?),
+            "doorSpaces" => out(if args.get("calm").and_then(Value::as_bool) == Some(true) {
+                core.door_list_calm()
+            } else {
+                core.door_list()
+            }
+            .map_err(failure)?),
             "acceptInvite" => out(core
                 .accept_invite(&text(&args, "handle"))
                 .map_err(failure)?),
