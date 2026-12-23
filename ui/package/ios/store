@@ -126,6 +126,7 @@ key() { /usr/libexec/PlistBuddy -c "Print :$1" "$info" 2>/dev/null; }
 [ -n "$(key UILaunchStoryboardName)" ] || fail 'Info.plist names no launch screen'
 [ -f "$app/PrivacyInfo.xcprivacy" ] || fail 'the app holds no PrivacyInfo.xcprivacy'
 [ "$(key UIBackgroundModes:0)" = remote-notification ] || fail 'Info.plist lacks the remote-notification background mode'
+[ "$(key CFBundleURLTypes:0:CFBundleURLSchemes:0)" = p99 ] || fail 'Info.plist does not register the p99 link scheme'
 [ "$(key NSUserActivityTypes:0)" = INSendMessageIntent ] || fail 'Info.plist lacks NSUserActivityTypes INSendMessageIntent'
 notice="$app/PlugIns/p99-notifications.appex"
 [ -d "$notice" ] || fail 'the app holds no notification service extension at PlugIns/p99-notifications.appex'

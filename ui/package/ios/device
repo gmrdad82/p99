@@ -124,6 +124,7 @@ notice="$app/PlugIns/p99-notifications.appex"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$notice/Info.plist" 2>/dev/null)" = "$notice_id" ] || fail "the extension's CFBundleIdentifier is not $notice_id"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$notice/Info.plist" 2>/dev/null)" = com.apple.usernotifications.service ] || fail 'the extension is not a notification service'
 [ "$(/usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes:0' "$app/Info.plist" 2>/dev/null)" = remote-notification ] || fail 'Info.plist lacks the remote-notification background mode'
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$app/Info.plist" 2>/dev/null)" = p99 ] || fail 'Info.plist does not register the p99 link scheme'
 
 say "built $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist") for $sdk in $(( $(date +%s) - start )) s"
 

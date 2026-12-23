@@ -257,6 +257,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
 
+## iOS 1.0.9
+
+- The iPhone and iPad build registers the `p99://` link again in a form the build accepts; iOS 1.0.8 did not build.
+- Everything in iOS 1.0.8.
+
 ## iOS 1.0.8
 
 - P99 links open the app on iPhone and iPad: Open in the app on the web board, and a p99.pitomd.com address of a space or a card tapped anywhere, open that board or card in the app when it is installed.
