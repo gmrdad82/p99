@@ -1580,6 +1580,93 @@ fn checked_as(h: &Home, email: &str, client: Option<&str>) -> (u16, serde_json::
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
+fn us_setup_006_a_second_run_at_a_terminal_asks_before_mailing_another_code_and_mails_one_at_most()
+{
+    let (h, cf) = blank("us-setup-006-terminal-again", fresh());
+    let empty = h.dir.join("no-tools");
+    std::fs::create_dir_all(&empty).unwrap();
+    let mut args = vec!["setup"];
+    args.extend(ME);
+    args.extend(["--no-vault"]);
+    args.extend(BOARD);
+    let typed = format!("{TOKEN}\r");
+    let env = [("PATH", empty.to_str().unwrap())];
+    let first = terminal::walk(
+        &h,
+        &args,
+        &env,
+        &[
+            ("Choice [1]: ", b"1\n"),
+            ("Paste the token (hidden): ", typed.as_bytes()),
+            ("Choice [1]: ", b"\n"),
+            ("The 6-digit code (Enter skips): ", b"\n"),
+        ],
+    );
+    first.ok();
+    assert_eq!(door_api(&h, "POST", "code").len(), 1, "the first run mails");
+    assert!(!first.stdout.contains("Mail a code to"), "{}", first.stdout);
+    let question = "Mail a code to ada@example.com now? [y/N]: ";
+
+    let no = terminal::walk(&h, &args, &env, &[(question, b"\n")]);
+    no.ok();
+    assert_eq!(
+        door_api(&h, "POST", "code").len(),
+        1,
+        "a run she answered no to mailed a code:\n{}",
+        no.stdout
+    );
+    assert!(
+        no.stdout
+            .contains("you have not accepted it yet\r\n      under ada@example.com")
+            || no
+                .stdout
+                .contains("you have not accepted it yet\n      under ada@example.com"),
+        "{}",
+        no.stdout
+    );
+    assert!(!no.stdout.contains("is on its way"), "{}", no.stdout);
+    for line in ["p99 signin ada@example.com", "p99 spaces accept acme"] {
+        assert!(no.stdout.contains(line), "{line} missing:\n{}", no.stdout);
+    }
+    assert_eq!(door_api(&h, "POST", "check").len(), 0);
+
+    let yes = terminal::walk(
+        &h,
+        &args,
+        &env,
+        &[
+            (question, b"y\n"),
+            ("The 6-digit code (Enter skips): ", b"135790\n"),
+            ("The 6-digit code (Enter skips): ", b"135790\n"),
+            ("The 6-digit code (Enter skips): ", b"246810\n"),
+        ],
+    );
+    yes.ok();
+    assert_eq!(
+        door_api(&h, "POST", "code").len(),
+        2,
+        "a run mails one code however many she types wrong:\n{}",
+        yes.stdout
+    );
+    assert_eq!(door_api(&h, "POST", "check").len(), 3);
+    assert_eq!(yes.stdout.matches("is on its way").count(), 1);
+    assert_eq!(
+        cf.lock().unwrap().door.state_of("acme", "ada@example.com"),
+        Some("accepted")
+    );
+
+    let after = terminal::walk(&h, &args, &env, &[]);
+    after.ok();
+    assert!(!after.stdout.contains("Mail a code to"), "{}", after.stdout);
+    assert_eq!(
+        door_api(&h, "POST", "code").len(),
+        2,
+        "an accepted space mails nothing"
+    );
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
 fn us_setup_006_at_a_terminal_the_owner_signs_in_at_the_shared_sign_in_and_accepts_the_new_space() {
     let (h, cf) = blank("us-setup-006-terminal", fresh());
     let empty = h.dir.join("no-tools");

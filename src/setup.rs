@@ -2700,7 +2700,9 @@ fn share(
                 if let Some(why) = &linked.note {
                     note(why);
                 }
-                return Ok(Shared::linked(handle, door.as_deref(), linked.note));
+                let mut shared = Shared::linked(handle, door.as_deref(), linked.note);
+                shared.resumed = true;
+                return Ok(shared);
             }
             Resume::Trouble(why) => {
                 send(&account, bindings)?;
@@ -2782,14 +2784,19 @@ fn own_list(s: &Session, config: &mut Config, name: &str, shared: &mut Shared, j
         return;
     }
     let at_terminal = !s.ask.yes && !json && io::stdin().is_terminal();
+    let resumed = shared.resumed;
     let mut asked = false;
     let mut typed = |email: &str| -> Option<String> {
         if !asked {
             asked = true;
-            say!("\nYour own list on the shared sign-in");
-            say!(
-                "      The space shows in your list there, on the web board and in the apps, once you\n      accept it under your own e-mail. A 6-digit code is on its way to {email}."
-            );
+            if resumed {
+                say!("      A 6-digit code is on its way to {email}.");
+            } else {
+                say!("\nYour own list on the shared sign-in");
+                say!(
+                    "      The space shows in your list there, on the web board and in the apps, once you\n      accept it under your own e-mail. A 6-digit code is on its way to {email}."
+                );
+            }
         }
         sayn!("The 6-digit code (Enter skips): ");
         flush().ok()?;
@@ -2808,6 +2815,15 @@ fn own_list(s: &Session, config: &mut Config, name: &str, shared: &mut Shared, j
         shared,
         s.store.as_ref(),
         if at_terminal { Some(&mut typed) } else { None },
+        &mut |email: &str| {
+            say!("\nYour own list on the shared sign-in");
+            say!(
+                "      This space is already on the shared sign-in and you have not accepted it yet\n      under {email}. Accepting it takes a 6-digit code mailed to that address."
+            );
+            s.ask
+                .confirm(&format!("Mail a code to {email} now?"), false)
+                .unwrap_or(false)
+        },
         &mut said,
     );
     if !shared.next.is_empty() {

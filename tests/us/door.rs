@@ -1288,6 +1288,14 @@ fn us_door_008_spaces_still_lists_when_the_shared_sign_in_fails_or_ended_the_sig
         let listed = out.ok().json();
         assert!(listed["spaces"].is_array(), "{listed}");
         assert_eq!(listed["invites"], json!([]));
+        assert_eq!(
+            listed["shared_sign_in"],
+            if status == 500 {
+                "no_answer"
+            } else {
+                "answered"
+            }
+        );
         assert_eq!(h.stub.calls("GET", "/id/api/spaces").len(), 1);
         assert_eq!(
             out.stderr.contains("could not be asked for invitations"),
@@ -1303,6 +1311,84 @@ fn us_door_008_spaces_still_lists_when_the_shared_sign_in_fails_or_ended_the_sig
             "a named space asked the shared sign-in"
         );
     }
+}
+
+#[test]
+fn us_door_008_spaces_waits_three_seconds_for_the_shared_sign_in_then_lists_what_this_machine_knows()
+ {
+    let stub = Stub::new(move |_: &Req| {
+        std::thread::sleep(std::time::Duration::from_secs(8));
+        Reply::ok(json!({ "email": "ada@example.com", "spaces": [], "invites": [] }))
+    });
+    let h = Home::with_config(
+        "us-door-008-door-hangs",
+        stub,
+        &format!(
+            "[door]\ntoken = \"{TOKEN}\"\n\n[spaces.shop]\nname = \"Example Shop\"\nurl = \"https://p99.example.com\"\nkey = \"made-up-key\"\n"
+        ),
+    );
+    let env = [("P99_DOOR", h.stub.base.as_str())];
+    let said = "the shared sign-in did not answer in 3 seconds; the spaces above are the ones this machine knows, and invitations are not shown";
+    let began = std::time::Instant::now();
+    let out = h.p99_env(&["spaces", "--json"], &env);
+    let took = began.elapsed();
+    let listed = out.ok().json();
+    assert!(
+        took >= std::time::Duration::from_secs(3) && took < std::time::Duration::from_secs(6),
+        "p99 spaces --json took {took:?}"
+    );
+    assert!(listed["spaces"].is_array(), "{listed}");
+    assert_eq!(listed["spaces"][0]["slug"], "shop", "{listed}");
+    assert_eq!(listed["invites"], json!([]));
+    assert_eq!(listed["shared_sign_in"], "no_answer");
+    assert_eq!(out.stderr.matches(said).count(), 1, "{}", out.stderr);
+    assert_eq!(out.stderr.trim().lines().count(), 1, "{}", out.stderr);
+
+    let began = std::time::Instant::now();
+    let plain = h.p99_env(&["spaces"], &env);
+    let took = began.elapsed();
+    plain.ok();
+    assert!(
+        took < std::time::Duration::from_secs(6),
+        "p99 spaces took {took:?}"
+    );
+    assert!(
+        plain.stdout.contains("SPACE") && plain.stdout.contains("Example Shop"),
+        "{}",
+        plain.stdout
+    );
+    assert_eq!(plain.stderr.matches(said).count(), 1, "{}", plain.stderr);
+    assert!(!plain.stderr.contains(TOKEN) && !plain.stdout.contains(TOKEN));
+
+    let named = h.p99_env(&["spaces", "--space", "nowhere", "--json"], &env);
+    assert!(!named.stderr.contains(said), "{}", named.stderr);
+
+    let answers = Stub::new(move |_: &Req| {
+        Reply::ok(
+            json!({ "email": "ada@example.com", "spaces": [], "invites": [
+            { "handle": "harbor", "name": "Harbor Bikes", "url": "https://p99.harbor.example.net/_p99/" }
+        ] }),
+        )
+    });
+    let quick = Home::with_config(
+        "us-door-008-door-answers",
+        answers,
+        &format!("[door]\ntoken = \"{TOKEN}\"\n"),
+    );
+    let env = [("P99_DOOR", quick.stub.base.as_str())];
+    let listed = quick.p99_env(&["spaces", "--json"], &env).ok().json();
+    assert_eq!(listed["shared_sign_in"], "answered");
+    assert_eq!(listed["invites"][0]["handle"], "harbor");
+
+    let out_of = Home::with_config(
+        "us-door-008-no-sign-in",
+        Stub::new(move |_: &Req| Reply::json(500, json!({ "error": "never asked" }))),
+        "",
+    );
+    let env = [("P99_DOOR", out_of.stub.base.as_str())];
+    let listed = out_of.p99_env(&["spaces", "--json"], &env).ok().json();
+    assert_eq!(listed["shared_sign_in"], "not_asked");
+    assert!(out_of.stub.seen().is_empty());
 }
 
 #[test]

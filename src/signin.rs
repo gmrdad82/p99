@@ -138,12 +138,51 @@ pub fn waiting(config: &Config) -> Result<Vec<door::Invite>, String> {
     }
 }
 
-pub fn spaces_invites(config: &Config, quiet: bool) -> Vec<serde_json::Value> {
-    let invites = match waiting(config) {
-        Ok(invites) => invites,
-        Err(why) => {
+pub const DOOR_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+pub const NO_ANSWER: &str = "the shared sign-in did not answer in 3 seconds; the spaces above are the ones this machine knows, and invitations are not shown";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    Answered,
+    NoAnswer,
+    Skipped,
+}
+
+impl Asked {
+    pub fn word(self) -> &'static str {
+        match self {
+            Asked::Answered => "answered",
+            Asked::NoAnswer => "no_answer",
+            Asked::Skipped => "not_asked",
+        }
+    }
+}
+
+fn waiting_within(
+    config: &Config,
+    wait: std::time::Duration,
+) -> Option<Result<Vec<door::Invite>, String>> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let asked = config.clone();
+    std::thread::spawn(move || {
+        let _ = sender.send(waiting(&asked));
+    });
+    receiver.recv_timeout(wait).ok()
+}
+
+pub fn spaces_invites(config: &Config, quiet: bool) -> (Vec<serde_json::Value>, Asked) {
+    if session(config).is_err() {
+        return (Vec::new(), Asked::Skipped);
+    }
+    let (invites, asked) = match waiting_within(config, DOOR_WAIT) {
+        Some(Ok(invites)) => (invites, Asked::Answered),
+        Some(Err(why)) => {
             eprintln!("the shared sign-in could not be asked for invitations: {why}");
-            Vec::new()
+            (Vec::new(), Asked::NoAnswer)
+        }
+        None => {
+            eprintln!("{NO_ANSWER}");
+            (Vec::new(), Asked::NoAnswer)
         }
     };
     if !quiet && !invites.is_empty() {
@@ -166,7 +205,7 @@ pub fn spaces_invites(config: &Config, quiet: bool) -> Vec<serde_json::Value> {
             );
         }
     }
-    invited(&invites)
+    (invited(&invites), asked)
 }
 
 #[derive(Debug, clap::Args)]

@@ -974,8 +974,10 @@ fn spaces(config: &Config, global: &Global) -> Result<(), String> {
                 })
             })
             .collect();
-        let invites = invites_shown(config, global, true);
-        return print_json(&json!({"spaces": spaces, "invites": invites}));
+        let (invites, asked) = invites_shown(config, global, true);
+        return print_json(
+            &json!({"spaces": spaces, "invites": invites, "shared_sign_in": asked.word()}),
+        );
     }
     if rows.is_empty() {
         println!("no spaces yet; run p99 setup");
@@ -1009,9 +1011,13 @@ fn spaces(config: &Config, global: &Global) -> Result<(), String> {
     Ok(())
 }
 
-fn invites_shown(config: &Config, global: &Global, quiet: bool) -> Vec<Value> {
+fn invites_shown(
+    config: &Config,
+    global: &Global,
+    quiet: bool,
+) -> (Vec<Value>, crate::signin::Asked) {
     if named(global).is_some() {
-        return Vec::new();
+        return (Vec::new(), crate::signin::Asked::Skipped);
     }
     crate::signin::spaces_invites(config, quiet)
 }

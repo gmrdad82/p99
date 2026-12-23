@@ -122,11 +122,19 @@ fn waits(global: &Global, slug: &str) -> String {
 
 fn own_list(config: &mut Config, slug: &str, shared: &mut Shared, mut line: String) -> String {
     let mut said = Vec::new();
-    door_link::welcome(config, slug, shared, None, None, &mut |one| {
-        said.push(match one {
-            door_link::Line::Done(what) | door_link::Line::Note(what) => what,
-        });
-    });
+    door_link::welcome(
+        config,
+        slug,
+        shared,
+        None,
+        None,
+        &mut |_| false,
+        &mut |one| {
+            said.push(match one {
+                door_link::Line::Done(what) | door_link::Line::Note(what) => what,
+            });
+        },
+    );
     for what in said {
         line.push_str(&format!("\n{what}"));
     }

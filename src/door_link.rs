@@ -38,6 +38,8 @@ pub struct Shared {
     pub accepted: Option<bool>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub next: Vec<String>,
+    #[serde(skip)]
+    pub resumed: bool,
 }
 
 impl Shared {
@@ -584,6 +586,7 @@ pub enum Line {
 
 pub type Typed<'a> = dyn FnMut(&str) -> Option<String> + 'a;
 pub type Say<'a> = dyn FnMut(Line) + 'a;
+pub type MayMail<'a> = dyn FnMut(&str) -> bool + 'a;
 
 const CODE_TRIES: usize = 3;
 
@@ -648,6 +651,7 @@ pub fn welcome(
     shared: &mut Shared,
     store: Option<&p99::keychain::Store>,
     typed: Option<&mut Typed>,
+    may_mail: &mut MayMail,
     say: &mut Say,
 ) {
     let (Some(handle), Some(door)) = (shared.handle.clone(), shared.door.clone()) else {
@@ -682,7 +686,7 @@ pub fn welcome(
     }
     if held.is_none() {
         held = match typed {
-            Some(typed) if email.contains('@') => {
+            Some(typed) if email.contains('@') && (!shared.resumed || may_mail(&email)) => {
                 signed_in(config, &base, &door, &email, store, typed, say)
             }
             _ => None,
