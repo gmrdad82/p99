@@ -19,8 +19,10 @@ export const CARDS_BOARD_SQL = "(SELECT id FROM boards WHERE cards = 1)";
 export const laneMapSql = (most = 0) =>
   `(SELECT ${most ? `CASE WHEN count(*) <= ${most} THEN json_group_object(label, lane) END` : "json_group_object(label, lane)"}
     FROM (SELECT CAST(bc.label_id AS TEXT) AS label, row_number() OVER (ORDER BY bc.position) - 1 AS lane FROM board_columns bc WHERE bc.board_id = ${CARDS_BOARD_SQL}))`;
-export const laneOfSql = (label, most = 0) => `json_extract(${laneMapSql(most)}, '$."' || ${label} || '"')`;
-export const laneLabelsSql = (lanes, most = 0) => `(SELECT CAST(j.key AS INTEGER) FROM json_each(${laneMapSql(most)}) j WHERE j.value IN (${lanes}))`;
+export const laneOfIn = (map, label) => `json_extract(${map}, '$."' || ${label} || '"')`;
+export const laneLabelsIn = (map, lanes) => `(SELECT CAST(j.key AS INTEGER) FROM json_each(${map}) j WHERE j.value IN (${lanes}))`;
+export const laneOfSql = (label, most = 0) => laneOfIn(laneMapSql(most), label);
+export const laneLabelsSql = (lanes, most = 0) => laneLabelsIn(laneMapSql(most), lanes);
 export const LANE_AT_SQL = (item) => `COALESCE(${laneOfSql(`${item}.label_id`)}, 0)`;
 export const SAID_SQL = (item) => `EXISTS (SELECT 1 FROM comments s WHERE s.item_id = ${item}.id AND s.created_at > COALESCE((SELECT max(m.at) FROM events m WHERE m.item_id = ${item}.id AND m.kind = 'mark'), ''))`;
 

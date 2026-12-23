@@ -6,6 +6,8 @@ A space must stay on Cloudflare's free plan: 5,000,000 D1 rows read a day. This 
 
 `worker/test/reads.mjs` seeds a space on a local `wrangler dev` (made-up data: 3 projects, 5 people, 3,500 cards of which about 750 are open, 15,000 comments, their events and reads) and reads D1's `meta.rows_read` for every request through the `x-p99-rows` header that `LOOP_TEST` turns on. It runs in `npm test` and fails when a request reads more than its bound: idle sync, opening the board, opening a card, a search and the waiting list. It then restarts `wrangler dev` with an empty cache, measures every request again against the same bounds, and ends with `PRAGMA foreign_key_check` on the database file.
 
+The seed must not follow the calendar. Its due days are written from the day the test runs: of the open cards with a due day, one in six is 1 to 5 days overdue and the rest are due 8 to 32 days ahead, so the same 3 of Ada's cards wait as due on any day and the waiting list always holds 84 cards (69 in Validating, 12 mentions, 3 due). `reads.mjs` fails when that count moves. Until 2026-12-23 the seed wrote fixed due days from 2026-12-22 to 2027-01-19: before the first of them no card was due, and from then on each passing day put more of Ada's cards on the waiting list, at about 58 rows a card. That alone took "waiting list with 5 pins" from 2,441 rows to 2,615, over its bound of 2,600, with no change to a query: the commit that first measured 2,441 measures 2,613 when run on 2026-12-23.
+
 ## Per request
 
 | Request | Rows read |
@@ -19,17 +21,17 @@ A space must stay on Cloudflare's free plan: 5,000,000 D1 rows read a day. This 
 | Open a card (`GET /v1/cards/{key}`) | 508 |
 | Read a card (`GET /v1/issues/{key}`) | 88 |
 | The same card again with `If-None-Match` | 2 |
-| Card list (`GET /v1/cards`), cold | 8,512 |
+| Card list (`GET /v1/cards`), cold | 8,034 |
 | Card list again, nothing changed | 5 |
 | Search (`GET /v1/issues?q=`) | 683 |
 | Search on the board (`board?done=50&q=`) | 8,295 |
-| Waiting list (`GET /v1/cards/waiting`), cold | 2,206 |
+| Waiting list (`GET /v1/cards/waiting`), cold, 84 cards | 1,957 |
 | Waiting list again, nothing changed | 5 |
 | `GET /v1/space` and `GET /v1/projects` | 26 |
 | `GET /app/spaces` (signed in) | 12 |
-| Web `GET /api/me` | 184 |
+| Web `GET /api/me` | 173 |
 | Web board `done=50`, cold / warm / 304 | 2,684 / 39 / 8 |
-| Web waiting list, cold | 2,209 |
+| Web waiting list, cold | 1,960 |
 | Web card (`GET /api/cards/{key}`) | 523 |
 | Catch-up after a write (`board?since`) | 144 |
 | The changed card read after a write | 82 |
@@ -42,6 +44,7 @@ How it stays low:
 - `board?since=<cursor>` reads the open cards from a kept snapshot plus what changed since (`updated_at`, deletions by seq), and only the Done cards changed after the cursor. The answer is every open card, the changed Done cards, `deleted` and a new cursor.
 - The board's tag follows cards and mentions only; the card list and a card follow cards and reads; the waiting list follows cards, mentions and pins. Repeated answers come from the Cache API by that tag, and `If-None-Match` answers 304. `GET /v1/issues/{key}` carries an ETag.
 - Open counts come from `open_counts`, `done_counts` and `follow_counts`, tables kept by triggers per project, not from counting open cards.
+- A list of cards reads the board's lanes once (`lane_map`, a materialized row every part of the query reads, about 27 rows) in place of once per part, finds each card's last change once and carries it from the pick to the page, and finds links through `events_link`, an index of the link events alone (migration 0053), so a card with no link costs a lookup, not a walk over its events. On the seed these took the waiting list from 2,382 rows to 1,957 and the cold card list from 8,508 to 8,034.
 - Search finds its candidates through `items_find`, an FTS5 trigram index on `search_text`, then checks the exact match; words under 3 characters, and words with a digit or a dash on the board (card keys), still scan.
 
 Still costly: a cold board (every open card with its place), opening a card (its place counts the cards before it in its lane), the cold card list, and search on the board (it answers every open card too). Each of these is read once per change, then answered from the cache.
@@ -76,19 +79,19 @@ A pin is one row per person and card in `pins`, read through its primary key by 
 
 | Request | Rows read |
 | --- | ---: |
-| Waiting list, cold, no pins | 2,208 |
-| Waiting list, cold, 5 pins | 2,441 |
+| Waiting list, cold, no pins | 1,986 |
+| Waiting list, cold, 5 pins | 2,122 |
 | Pin, unpin, take back a seen (each) | 34 to 36 |
 
-Five pinned cards add about 40 rows each, the same as any other card the list answers; the pins themselves cost a lookup each.
+Five pinned cards add about 27 rows each, a little more than any other card the list answers (about 20); the pins themselves cost a lookup each. The bound for the list with 5 pins stays 2,600.
 
 Seen on any waiting card is one row per person and card in `seen`, cleared by triggers when the card moves lane, its due day changes or a new mention, reply or ask arrives; each waiting candidate checks it through the primary key.
 
 | Request | Rows read |
 | --- | ---: |
-| Waiting list, cold, nothing seen | 2,210 |
-| Waiting list, cold, 5 Validating cards seen | 2,143 |
-| Waiting list, cold, 5 pins | 2,443 |
+| Waiting list, cold, nothing seen | 1,986 |
+| Waiting list, cold, 5 Validating cards seen | 1,901 |
+| Waiting list, cold, 5 pins | 2,122 |
 | Seen a Validating card | 67 |
 
 
@@ -98,6 +101,6 @@ A write that tells someone's phone also counts that person's waiting cards for t
 
 | Request | Rows read |
 | --- | ---: |
-| A comment that tells two devices, with both badges | 557 to 563 |
-| Mark as read from a banner | 184 |
+| A comment that tells two devices, with both badges | 467 |
+| Mark as read from a banner | 139 |
 | A push picture | 0 |
