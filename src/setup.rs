@@ -12,6 +12,7 @@ use crate::bundle::{self, ModuleInfo};
 use crate::cli::Global;
 use crate::cloudflare::{Answer, ApiError, CRON, Cloudflare, Named, Route};
 use crate::config::{Account, AccountMe, Config, Secret};
+use crate::door_link::Shared;
 use crate::vault;
 use p99::address::is_hostname;
 pub use p99::random::random;
@@ -267,6 +268,11 @@ pub struct SetupArgs {
     pub space_name: Option<String>,
     #[arg(long, value_name = "where", help = p99::keychain::STORE_HELP)]
     pub store: Option<String>,
+    #[arg(
+        long,
+        help = "keep a new space off the shared sign-in: nobody finds it there, and people join it with its own address"
+    )]
+    pub no_shared_sign_in: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1782,11 +1788,11 @@ fn agent() -> ureq::Agent {
     p99::client::http(Duration::from_secs(10))
 }
 
-fn local_hosts() -> Option<String> {
+pub(crate) fn local_hosts() -> Option<String> {
     from_env("P99_HOST_URL")
 }
 
-fn host_origin(host: &str) -> String {
+pub(crate) fn host_origin(host: &str) -> String {
     match local_hosts() {
         Some(t) => t.replace("{host}", host).trim_end_matches('/').to_owned(),
         None => format!("https://{host}"),
@@ -2034,7 +2040,16 @@ fn set_up(args: &SetupArgs, global: &Global, given: Option<String>) -> Result<()
     );
     let existing = config.accounts.get(&name).cloned();
     let (token, cf, cf_account) = s.token(existing.as_ref())?;
+    let fresh = existing.is_none();
     let mut account = existing.unwrap_or_default();
+    if fresh && args.no_shared_sign_in {
+        account.link = Some(p99::config::LINK_NONE.to_owned());
+    } else if fresh
+        && !crate::door_link::store_path()
+        && p99::door::address_of(Some(&config)).is_some()
+    {
+        account.link = Some(p99::config::LINK_SELF.to_owned());
+    }
     account.me = me;
     if let Some(shown) = &args.space_name {
         account.name = Some(shown.clone());
@@ -2371,21 +2386,47 @@ fn set_up(args: &SetupArgs, global: &Global, given: Option<String>) -> Result<()
                 .map(|host| crate::app::Address::WorkersDev(host.to_owned())),
         },
     };
-    if let Some(page) = page {
-        let bindings = cf.bindings(&id, &account.worker)?.unwrap_or_default();
-        let tag = cf.migration_tag(&id, &account.worker)?;
-        upload(
-            &cf,
-            &name,
-            &account,
-            &bindings,
-            None,
-            Some(&page.binding()),
-            tag.as_deref(),
-            crate::app::switch(&config, &name).as_deref(),
-        )?;
-        done(&format!("the P99 page and its links use {}", page.url()));
-    }
+    let shared = match page {
+        Some(page) => {
+            let bindings = cf.bindings(&id, &account.worker)?.unwrap_or_default();
+            let tag = cf.migration_tag(&id, &account.worker)?;
+            let switch = crate::app::switch(&config, &name);
+            let binding = page.binding();
+            let mut send = |account: &Account, bindings: &[Value]| -> Result<(), String> {
+                upload(
+                    &cf,
+                    &name,
+                    account,
+                    bindings,
+                    None,
+                    Some(&binding),
+                    tag.as_deref(),
+                    switch.as_deref(),
+                )
+                .map(|_| ())
+            };
+            save(&mut config, &account)?;
+            let host = page.host().to_owned();
+            let zone = crate::cloudflare::zone_of(&snap.zones, &host).map(|z| z.name.clone());
+            let shared = share(
+                &mut config,
+                &name,
+                &cf,
+                &host,
+                zone.as_deref(),
+                &bindings,
+                &secrets,
+                args.no_shared_sign_in,
+                &mut send,
+            )?;
+            if let Some(held) = config.accounts.get(&name) {
+                account = held.clone();
+            }
+            done(&format!("the P99 page and its links use {}", page.url()));
+            shared
+        }
+        None => Shared::none("the space has no address yet"),
+    };
 
     let hosts: Vec<&str> = config.hosts_of(&name);
     let mut checked = Vec::new();
@@ -2437,6 +2478,7 @@ fn set_up(args: &SetupArgs, global: &Global, given: Option<String>) -> Result<()
     for host in &hosts {
         say!("  host                {host}");
     }
+    say!("  shared sign-in      {}", shared.line());
     say!("  config              {}", crate::config::path().display());
     if !failed.is_empty() {
         say!(
@@ -2467,6 +2509,7 @@ fn set_up(args: &SetupArgs, global: &Global, given: Option<String>) -> Result<()
                         "mail": mail_on,
                         "hosts": hosts,
                         "sign_in": signed,
+                        "shared_sign_in": shared,
                     },
                 })
             );
@@ -2501,10 +2544,144 @@ fn set_up(args: &SetupArgs, global: &Global, given: Option<String>) -> Result<()
             "config": crate::config::path().display().to_string(),
             "next": invite,
             "sign_in": signed,
+            "shared_sign_in": shared,
             "ok": failed.is_empty() && signed.error.is_none(),
         }))?;
     }
     Ok(())
+}
+
+pub(crate) fn space_client(config: &Config, name: &str) -> Result<crate::client::Client, String> {
+    match (local_hosts(), config.hosts_of(name).first()) {
+        (Some(_), Some(host)) => {
+            crate::client::Client::at(config, name, format!("{}/_p99", host_origin(host)))
+        }
+        _ => crate::client::Client::among(config, name, None, &None),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn share(
+    config: &mut Config,
+    name: &str,
+    cf: &Cloudflare,
+    host: &str,
+    zone: Option<&str>,
+    bindings: &[Value],
+    secrets: &[String],
+    opted_out: bool,
+    send: &mut crate::door_link::Upload,
+) -> Result<Shared, String> {
+    use crate::door_link::{Attempt, OnWorker, Resume};
+    let door = p99::door::address_of(Some(config));
+    let mut account = config
+        .accounts
+        .get(name)
+        .cloned()
+        .ok_or_else(|| format!("no space is called {name}"))?;
+    let on = crate::door_link::on_worker(bindings, secrets, name);
+    if on == OnWorker::Store {
+        send(&account, bindings)?;
+        return Ok(Shared::none(
+            "this space is linked with the profile store's token",
+        ));
+    }
+    if let OnWorker::Linked(handle) = &on {
+        if account.handle_of(name) != handle || !account.linked() {
+            account.handle = Some(handle.clone());
+            account.link = Some(p99::config::LINK_SELF.to_owned());
+            config.accounts.insert(name.to_owned(), account.clone());
+            config.save()?;
+        }
+        if opted_out {
+            send(&account, bindings)?;
+            note(&format!(
+                "the space is on the shared sign-in as {handle}; p99 spaces unlink {name} takes it off"
+            ));
+            return Ok(Shared::linked(handle, door.as_deref(), None));
+        }
+        match crate::door_link::resume(config, name, door.as_deref(), host, handle) {
+            Resume::Live(linked) => {
+                send(&account, bindings)?;
+                done(&format!("the space is on the shared sign-in as {handle}"));
+                if let Some(why) = &linked.note {
+                    note(why);
+                }
+                return Ok(Shared::linked(handle, door.as_deref(), linked.note));
+            }
+            Resume::Trouble(why) => {
+                send(&account, bindings)?;
+                note(&format!(
+                    "the shared sign-in could not be checked for this space: {why}; run p99 setup again"
+                ));
+                return Ok(Shared::failed(door.as_deref(), &why));
+            }
+            Resume::Gone => {}
+        }
+    }
+    let plain = crate::door_link::bound(bindings, false);
+    if opted_out {
+        if !account.unlinked() {
+            account.link = Some(p99::config::LINK_NONE.to_owned());
+            config.accounts.insert(name.to_owned(), account.clone());
+            config.save()?;
+        }
+        send(&account, &plain)?;
+        note("the space stays off the shared sign-in; people join it with its own address");
+        return Ok(Shared::none("--no-shared-sign-in was given"));
+    }
+    if crate::door_link::store_path() {
+        send(&account, &plain)?;
+        return Ok(Shared::none(
+            "P99_PROFILES is set: p99 deploy links this space with the profile store's token",
+        ));
+    }
+    let Some(door) = door else {
+        send(&account, &plain)?;
+        return Ok(Shared::none(
+            "this machine has no shared sign-in address ([door] address is none)",
+        ));
+    };
+    if !account.linked() {
+        send(&account, &plain)?;
+        let why = if account.unlinked() {
+            format!(
+                "this space was kept off the shared sign-in; p99 spaces link {name} lists it there"
+            )
+        } else {
+            let hint = crate::door_link::hint(name, &door);
+            note(&hint);
+            hint
+        };
+        return Ok(Shared::none(&why));
+    }
+    let want = crate::door_link::want(name, &account, host, zone);
+    match crate::door_link::link_self(config, name, &door, host, &want, cf, send, bindings) {
+        Attempt::Linked(linked) => {
+            done(&format!(
+                "the space is on the shared sign-in {door} as {}; the people it invites find it there once they accept it",
+                linked.handle
+            ));
+            if let Some(why) = &linked.note {
+                note(why);
+            }
+            Ok(Shared::linked(&linked.handle, Some(&door), linked.note))
+        }
+        Attempt::Unreserved(why) => {
+            send(&account, &plain)?;
+            note(&format!(
+                "the space is not on the shared sign-in {door}: {why}; it works without, and p99 setup tries again"
+            ));
+            Ok(Shared::failed(Some(&door), &why))
+        }
+        Attempt::Unconfirmed(why) => {
+            note(&format!(
+                "the space is not on the shared sign-in {door} yet: {why}; it works without, and p99 setup tries again"
+            ));
+            Ok(Shared::failed(Some(&door), &why))
+        }
+        Attempt::Broken(why) => Err(why),
+    }
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -2541,12 +2718,7 @@ fn owner_sign_in(
             "the space has no host to reach the Worker through; add one with --host".into(),
         );
     }
-    let client = match (local_hosts(), config.hosts_of(name).first()) {
-        (Some(_), Some(host)) => {
-            crate::client::Client::at(config, name, format!("{}/_p99", host_origin(host)))?
-        }
-        _ => crate::client::Client::among(config, name, None, &None)?,
-    };
+    let client = space_client(config, name)?;
     let me = config.me_for(name);
     let held = client.codes()?;
     let mine = held
@@ -2749,6 +2921,30 @@ fn deploy_into(
     };
     let tag = cf.migration_tag(id, &account.worker)?;
     let secrets = cf.secrets(id, &account.worker)?;
+    let on = crate::door_link::on_worker(&bindings, &secrets, name);
+    let (account, bindings) = &match &on {
+        crate::door_link::OnWorker::Linked(handle) => {
+            let mut held = account.clone();
+            if held.handle_of(name) != handle || !held.linked() {
+                held.handle = Some(handle.clone());
+                held.link = Some(p99::config::LINK_SELF.to_owned());
+            }
+            (held, bindings)
+        }
+        crate::door_link::OnWorker::Stale => {
+            let mut held = account.clone();
+            held.link = Some(p99::config::LINK_NONE.to_owned());
+            (held, crate::door_link::bound(&bindings, false))
+        }
+        _ => (account.clone(), bindings),
+    };
+    if let Some(entry) = config.accounts.get_mut(name)
+        && (entry.handle != account.handle || entry.link != account.link)
+    {
+        entry.handle = account.handle.clone();
+        entry.link = account.link.clone();
+        config.save()?;
+    }
     let snap = Snapshot::take(&cf, id)?;
     let mut placed = Vec::new();
     let mut failed = Vec::new();
@@ -2788,7 +2984,7 @@ fn deploy_into(
         &cf,
         name,
         account,
-        &bindings,
+        bindings,
         rate,
         app.as_ref().map(|a| a.binding()).as_deref(),
         tag.as_deref(),
@@ -2800,6 +2996,25 @@ fn deploy_into(
     fcm_secrets(&cf, id, account)?;
     for line in crate::profiles::deploy_step(name, account)? {
         done(&line);
+    }
+    match &on {
+        crate::door_link::OnWorker::Linked(handle) => {
+            done(&format!(
+                "the space stays on the shared sign-in as {handle}"
+            ));
+        }
+        crate::door_link::OnWorker::Stale => note(&format!(
+            "the space is no longer on the shared sign-in: its link key is gone; p99 spaces link {name} lists it again"
+        )),
+        crate::door_link::OnWorker::Never => {
+            if let Some(door) = p99::door::address_of(Some(&config))
+                && !crate::door_link::store_path()
+                && !account.unlinked()
+            {
+                note(&crate::door_link::hint(name, &door));
+            }
+        }
+        crate::door_link::OnWorker::Store => {}
     }
     if crate::email::adopt_legacy(&cf, account)? {
         done("the mail sender moved from the config to the database");

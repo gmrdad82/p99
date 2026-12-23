@@ -32,6 +32,8 @@ A wrapper that puts values in the environment works the same way: `P99_TOKEN`, `
 4. Then each linked space, one at a time, with the same `P99_PROFILES` and `P99_DOOR_HOST`, and `P99_PROFILES_TOKEN` when the space is on another account. Each gets a new key of its own for the store.
 5. A space whose plan listed migrations deploys with `p99 deploy --space <slug> --accept-plan <hash>`, the hash its own plan printed. A plan that changed meanwhile is refused: read it again.
 
+A space that linked itself to the shared sign-in when `p99 setup` made it needs none of those variables. Its deploy keeps the link as the Worker holds it (the binding `PROFILES_LINK` and the secret `LINK_KEY`, which a deploy never changes), sends nothing to the shared sign-in, and writes the Worker's handle into a config that lacks it, so a second machine deploys the same space the same way. A space that was never linked stays unlinked: the deploy says so in one line and goes on.
+
 `p99 deploy` migrates before it uploads, so a Worker still on the old version keeps working while the database moves on. A deploy that stops half-way keeps what it applied: run the same command again and it goes on from there. Additive migrations (a new table, index or trigger, filled from rows already there) are not gated and need no plan.
 
 ## Check a deploy, read-only

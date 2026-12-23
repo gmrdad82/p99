@@ -1,8 +1,8 @@
 use serde_json::json;
 
 use super::cloudflare::{
-    Cloud, SIGN_CODE, SIGN_TOTP, Shared, TOKEN, UPLOAD, all, blank, cf_calls, configured, fresh,
-    inserted, is_hex, metadata, never_shows, shipped, since, sqls, writes_in,
+    Cloud, SIGN_CODE, SIGN_TOTP, Shared, TOKEN, UPLOAD, all, blank, cf_calls, configured, door_at,
+    fresh, inserted, is_hex, metadata, never_shows, sha256_hex, shipped, since, sqls, writes_in,
 };
 use crate::home::{Home, Out};
 
@@ -1089,4 +1089,351 @@ fn us_setup_004_a_refusal_ends_in_one_error_line_with_its_code() {
         TOKEN,
     );
     assert_eq!(taken["code"], "name-taken");
+}
+
+const DOOR: &str = "https://p99.pitomd.com";
+const RESERVE: &str = "/health/p99.pitomd.com/id/link/reserve";
+const CONFIRM: &str = "/health/p99.pitomd.com/id/link/confirm";
+const SYNC: &str = "/health/board.example.com/_p99/v1/link/sync";
+const BOARD: [&str; 5] = ["--slug", "acme", "--host", "board.example.com", "--no-mail"];
+
+fn door_calls(h: &Home) -> Vec<crate::stub::Req> {
+    h.stub
+        .seen()
+        .into_iter()
+        .filter(|r| r.path.contains("/id/link/"))
+        .collect()
+}
+
+fn at(h: &Home, method: &str, path: &str) -> Vec<usize> {
+    h.stub
+        .seen()
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.is(method, path))
+        .map(|(n, _)| n)
+        .collect()
+}
+
+fn text_bound(sent: &serde_json::Value, name: &str) -> Option<String> {
+    sent["bindings"]
+        .as_array()?
+        .iter()
+        .find(|b| b["name"] == name)?["text"]
+        .as_str()
+        .map(str::to_owned)
+}
+
+fn link_key_puts(h: &Home) -> Vec<usize> {
+    h.stub
+        .seen()
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| {
+            r.method == "PUT" && r.path.ends_with("/secrets") && r.json()["name"] == "LINK_KEY"
+        })
+        .map(|(n, _)| n)
+        .collect()
+}
+
+#[test]
+fn us_setup_005_a_new_space_ends_on_the_shared_sign_in_with_only_its_own_token() {
+    let (h, cf) = blank("us-setup-005-linked", fresh());
+    let first = setup(&h, &BOARD);
+    first.ok();
+
+    let reserves = h.stub.calls("POST", RESERVE);
+    assert_eq!(reserves.len(), 1);
+    let asked = reserves[0].json();
+    let key_hash = asked["key_hash"].as_str().unwrap().to_owned();
+    assert!(is_hex(&key_hash), "{asked}");
+    assert_eq!(
+        asked,
+        json!({ "host": "board.example.com", "want": "acme", "name": "acme", "key_hash": key_hash, "v": 1 })
+    );
+
+    let (reserved, uploads) = (at(&h, "POST", RESERVE)[0], at(&h, "PUT", UPLOAD));
+    assert_eq!(uploads.len(), 2, "setup uploaded more than twice");
+    assert!(uploads[0] < reserved && reserved < uploads[1]);
+    let seen = h.stub.seen();
+    let before = metadata(&seen[uploads[0]].text());
+    assert_eq!(text_bound(&before, "PROFILES_LINK"), None);
+    let sent = metadata(&seen[uploads[1]].text());
+    assert_eq!(text_bound(&sent, "HANDLE").as_deref(), Some("acme"));
+    assert_eq!(text_bound(&sent, "PROFILES_LINK").as_deref(), Some("self"));
+    assert_eq!(text_bound(&sent, "DOOR").as_deref(), Some(DOOR));
+
+    let put = link_key_puts(&h);
+    assert_eq!(put.len(), 1);
+    let confirms = at(&h, "POST", CONFIRM);
+    assert_eq!(confirms.len(), 1);
+    assert_eq!(
+        seen[confirms[0]].json(),
+        json!({ "handle": "acme", "host": "board.example.com", "v": 1 })
+    );
+    let syncs = at(&h, "POST", SYNC);
+    assert_eq!(syncs.len(), 1);
+    assert!(seen[syncs[0]].body.is_empty());
+    assert!(uploads[1] < put[0] && put[0] < confirms[0] && confirms[0] < syncs[0]);
+
+    let link_key = {
+        let state = cf.lock().unwrap();
+        assert_eq!(state.synced, 1);
+        assert_eq!(state.text("HANDLE").as_deref(), Some("acme"));
+        assert_eq!(state.text("PROFILES_LINK").as_deref(), Some("self"));
+        assert!(state.secret("PROFILES_KEY").is_none());
+        assert!(state.secret("PROFILES_URL").is_none());
+        assert!(state.door.rows[0].live);
+        state.secret("LINK_KEY").expect("no LINK_KEY")
+    };
+    assert_eq!(sha256_hex(&link_key), key_hash);
+    assert!(is_hex(&link_key));
+
+    every_cloudflare_call_carried_the_token(&h);
+    for call in door_calls(&h) {
+        assert_eq!(call.header("authorization"), None, "{}", call.path);
+        let body = call.text();
+        assert!(!body.contains(TOKEN) && !body.contains(&link_key), "{body}");
+    }
+
+    let config = h.toml();
+    let acme = &config["spaces"]["acme"];
+    assert_eq!(acme["handle"].as_str(), Some("acme"));
+    assert_eq!(acme["link"].as_str(), Some("self"));
+    assert!(!h.config().contains(&link_key));
+    for line in [
+        "  ok  the space is on the shared sign-in https://p99.pitomd.com as acme",
+        "  shared sign-in      acme at https://p99.pitomd.com",
+    ] {
+        assert!(
+            first.stdout.contains(line),
+            "{line} missing:\n{}",
+            first.stdout
+        );
+    }
+    never_shows(&[&first], &[link_key.as_str()]);
+
+    let text = h.config();
+    let again = h.p99_env(
+        &[
+            "setup",
+            "--yes",
+            "--space",
+            "acme",
+            "--host",
+            "board.example.com",
+            "--no-mail",
+            "--json",
+        ],
+        &[("P99_TOKEN", TOKEN)],
+    );
+    assert_eq!(
+        again.ok().json()["shared_sign_in"],
+        json!({ "state": "linked", "handle": "acme", "door": DOOR })
+    );
+    assert_eq!(h.config(), text, "the second run rewrote the config");
+    assert_eq!(h.stub.calls("POST", RESERVE).len(), 1);
+    assert_eq!(h.stub.calls("POST", CONFIRM).len(), 1);
+    assert_eq!(link_key_puts(&h).len(), 1);
+    let state = cf.lock().unwrap();
+    assert_eq!(state.secret("LINK_KEY"), Some(link_key));
+    assert_eq!(state.text("PROFILES_LINK").as_deref(), Some("self"));
+    assert_eq!(state.text("HANDLE").as_deref(), Some("acme"));
+    assert_eq!(state.synced, 2);
+}
+
+#[test]
+fn us_setup_005_a_handle_that_is_taken_comes_back_numbered_and_is_the_one_kept() {
+    let mut cloud = fresh();
+    cloud.door.taken = vec!["acme".into()];
+    let (h, cf) = blank("us-setup-005-numbered", cloud);
+    let mut args = BOARD.to_vec();
+    args.push("--json");
+    let out = setup(&h, &args);
+    assert_eq!(
+        out.ok().json()["shared_sign_in"],
+        json!({ "state": "linked", "handle": "acme-2", "door": DOOR })
+    );
+    assert_eq!(h.stub.calls("POST", RESERVE)[0].json()["want"], "acme");
+    assert_eq!(
+        h.toml()["spaces"]["acme"]["handle"].as_str(),
+        Some("acme-2")
+    );
+    let uploads = h.stub.calls("PUT", UPLOAD);
+    assert_eq!(uploads.len(), 2, "the numbered handle cost an upload");
+    assert_eq!(
+        text_bound(&metadata(&uploads[1].text()), "HANDLE").as_deref(),
+        Some("acme-2")
+    );
+    assert_eq!(h.stub.calls("POST", CONFIRM)[0].json()["handle"], "acme-2");
+    let state = cf.lock().unwrap();
+    assert_eq!(state.text("HANDLE").as_deref(), Some("acme-2"));
+    assert_eq!(state.text("SPACE").as_deref(), Some("acme"));
+    assert_eq!(state.synced, 1);
+}
+
+#[test]
+fn us_setup_005_the_first_space_of_a_person_asks_for_the_name_of_its_address() {
+    let (h, cf) = blank("us-setup-005-main", fresh());
+    setup(&h, &["--host", "board.example.com", "--no-mail"]).ok();
+    assert_eq!(h.stub.calls("POST", RESERVE)[0].json()["want"], "example");
+    assert_eq!(
+        h.toml()["spaces"]["main"]["handle"].as_str(),
+        Some("example")
+    );
+    assert_eq!(
+        cf.lock().unwrap().text("HANDLE").as_deref(),
+        Some("example")
+    );
+}
+
+#[test]
+fn us_setup_005_no_shared_sign_in_and_a_door_of_none_call_no_door() {
+    let (h, cf) = blank("us-setup-005-off", fresh());
+    let mut args = BOARD.to_vec();
+    args.extend(["--no-shared-sign-in", "--json"]);
+    let out = setup(&h, &args);
+    let shared = out.ok().json()["shared_sign_in"].clone();
+    assert_eq!(shared["state"], "none");
+    assert_eq!(shared["why"], "--no-shared-sign-in was given");
+    assert!(door_calls(&h).is_empty(), "the door was called");
+    assert!(h.stub.calls("POST", SYNC).is_empty());
+    assert_eq!(h.toml()["spaces"]["acme"]["link"].as_str(), Some("none"));
+    assert!(h.toml()["spaces"]["acme"].get("handle").is_none());
+    {
+        let state = cf.lock().unwrap();
+        assert_eq!(state.text("PROFILES_LINK"), None);
+        assert!(state.secret("LINK_KEY").is_none());
+        assert_eq!(state.text("HANDLE").as_deref(), Some("acme"));
+    }
+    let n = h.stub.seen().len();
+    let again = setup(&h, &["--space", "acme", "--no-mail", "--json"]);
+    assert_eq!(again.ok().json()["shared_sign_in"]["state"], "none");
+    assert!(
+        !h.stub.seen()[n..]
+            .iter()
+            .any(|r| r.path.contains("/id/link/")),
+        "a later setup linked a space that was kept off"
+    );
+
+    let (h, cf) = blank("us-setup-005-no-door", fresh());
+    let mut args = vec!["setup", "--yes", "--json"];
+    args.extend(ME);
+    args.extend(BOARD);
+    let out = h.p99_env(&args, &[("P99_TOKEN", TOKEN), ("P99_DOOR", "none")]);
+    let shared = out.ok().json()["shared_sign_in"].clone();
+    assert_eq!(shared["state"], "none");
+    assert!(shared.get("door").is_none(), "{shared}");
+    assert!(door_calls(&h).is_empty(), "the door was called");
+    assert!(h.toml()["spaces"]["acme"].get("link").is_none());
+    let state = cf.lock().unwrap();
+    assert_eq!(state.text("PROFILES_LINK"), None);
+    assert!(state.secret("LINK_KEY").is_none());
+}
+
+#[test]
+fn us_setup_005_a_door_address_of_its_own_is_the_one_the_space_links_to() {
+    let (h, cf) = blank("us-setup-005-elsewhere", fresh());
+    let other = door_at(&cf);
+    let mut args = vec!["setup", "--yes", "--json"];
+    args.extend(ME);
+    args.extend(BOARD);
+    let out = h.p99_env(
+        &args,
+        &[("P99_TOKEN", TOKEN), ("P99_DOOR", other.base.as_str())],
+    );
+    assert_eq!(
+        out.ok().json()["shared_sign_in"],
+        json!({ "state": "linked", "handle": "acme", "door": other.base })
+    );
+    assert!(door_calls(&h).is_empty(), "the default door was called");
+    assert_eq!(other.calls("POST", "/id/link/reserve").len(), 1);
+    assert_eq!(other.calls("POST", "/id/link/confirm").len(), 1);
+    let state = cf.lock().unwrap();
+    assert_eq!(state.text("DOOR"), Some(other.base.clone()));
+    assert_eq!(state.text("PROFILES_LINK").as_deref(), Some("self"));
+    assert_eq!(state.synced, 1);
+}
+
+#[test]
+fn us_setup_005_a_link_the_door_cannot_confirm_leaves_the_space_set_up_and_the_next_run_finishes_it()
+ {
+    let mut cloud = fresh();
+    cloud.door.not_yet = true;
+    let (h, cf) = blank("us-setup-005-unconfirmed", cloud);
+    let mut args = BOARD.to_vec();
+    args.push("--json");
+    let out = setup(&h, &args);
+    let answer = out.ok().json();
+    assert_eq!(answer["ok"], true);
+    assert_eq!(answer["sign_in"]["state"], "made");
+    let shared = &answer["shared_sign_in"];
+    assert_eq!(shared["state"], "failed");
+    assert_eq!(shared["door"], DOOR);
+    assert_eq!(
+        shared["why"],
+        "the space doesn't prove its link yet; try again in a moment"
+    );
+    assert!(shared.get("handle").is_none(), "{shared}");
+    assert_eq!(h.stub.calls("POST", CONFIRM).len(), 3);
+    assert!(h.stub.calls("POST", SYNC).is_empty());
+    assert!(
+        out.stderr
+            .contains("  --  the space is not on the shared sign-in https://p99.pitomd.com yet: "),
+        "{}",
+        out.stderr
+    );
+    {
+        let mut state = cf.lock().unwrap();
+        assert!(state.secret("PROFILES_KEY").is_none());
+        assert!(state.secret("PROFILES_URL").is_none());
+        assert!(!state.door.rows[0].live);
+        assert_eq!(state.synced, 0);
+        state.door.not_yet = false;
+    }
+
+    let again = setup(&h, &["--space", "acme", "--no-mail", "--json"]);
+    assert_eq!(
+        again.ok().json()["shared_sign_in"],
+        json!({ "state": "linked", "handle": "acme", "door": DOOR })
+    );
+    assert_eq!(h.stub.calls("POST", RESERVE).len(), 1);
+    assert_eq!(h.stub.calls("POST", CONFIRM).len(), 4);
+    assert_eq!(link_key_puts(&h).len(), 1);
+    let state = cf.lock().unwrap();
+    assert!(state.door.rows[0].live);
+    assert_eq!(state.synced, 1);
+}
+
+#[test]
+fn us_setup_005_a_door_that_refuses_the_space_is_a_note_and_setup_still_ends() {
+    let mut cloud = fresh();
+    cloud.door.closed = Some((
+        429,
+        "the shared sign-in holds as many spaces as it takes for now",
+    ));
+    let (h, cf) = blank("us-setup-005-refused", cloud);
+    let mut args = BOARD.to_vec();
+    args.push("--json");
+    let out = setup(&h, &args);
+    let answer = out.ok().json();
+    assert_eq!(answer["ok"], true);
+    assert_eq!(
+        answer["shared_sign_in"],
+        json!({
+            "state": "failed",
+            "door": DOOR,
+            "why": "the shared sign-in holds as many spaces as it takes for now",
+        })
+    );
+    assert_eq!(h.stub.calls("PUT", UPLOAD).len(), 2);
+    assert!(h.stub.calls("POST", CONFIRM).is_empty());
+    assert!(link_key_puts(&h).is_empty());
+    let state = cf.lock().unwrap();
+    assert_eq!(state.text("PROFILES_LINK"), None);
+    assert_eq!(state.text("HANDLE").as_deref(), Some("acme"));
+    assert_eq!(
+        state.text("APP_HOST").as_deref(),
+        Some("board.example.com/_p99")
+    );
 }

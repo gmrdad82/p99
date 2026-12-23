@@ -17,7 +17,7 @@ The owner can export a space with its backups, delete any card with its files (`
 
 ## The shared sign-in
 
-The app and `p99` point at a shared sign-in, by default `https://p99.pitomd.com`, run by the author of P99. It is a Worker with its own D1 and R2 (the profile store) that signs a person in by e-mail, lists the spaces they belong to, finds the space a pasted code belongs to, and serves the shared board. It knows only the spaces whose owners linked them to it when they deployed (`P99_PROFILES`); a space you set up yourself is not linked to it unless you do that.
+The app and `p99` point at a shared sign-in, by default `https://p99.pitomd.com`, run by the author of P99. It is a Worker with its own D1 and R2 (the profile store) that signs a person in by e-mail, lists the spaces they belong to, finds the space a pasted code belongs to, and serves the shared board. It knows the spaces whose owners linked them to it with a token of its own account when they deployed (`P99_PROFILES`), and the spaces that linked themselves: `p99 setup` links a new space by itself, unless you pass `--no-shared-sign-in` or the shared sign-in address is `none`.
 
 What reaches it:
 
@@ -30,7 +30,7 @@ What it stores, for the e-mails seated in a linked space:
 - which linked spaces the e-mail has a seat in, and for each linked space its handle, name and address; a space is asked before a seat is added, and a seat goes when the person's last code in that space is revoked;
 - mailed sign-in codes, sessions and the short-lived hand-offs from the shared board to a space, only as keyed hashes; codes are deleted when they expire and tries after a day.
 
-A space can also link itself to the shared sign-in with no key of its author (a self-linked space). Of such a space the shared sign-in stores:
+A space can also link itself to the shared sign-in with no key of its author (a self-linked space). `p99 setup` does it for a new space: it sends the space's address, its name, the handle it asks for and the hash of a link key it made, and then asks the shared sign-in to read that hash at the space's own address. The link key itself goes only to the space's Worker, as its secret `LINK_KEY`; the Cloudflare token never leaves your machine but for Cloudflare. Of such a space the shared sign-in stores:
 
 - its address, the handle it was granted, its name, its P99 version and when it was last heard from, with a hash of the link key it proved at that address;
 - the e-mails of its members, which the space sends, each as a seat that is pending, accepted or declined, with the time of that state.

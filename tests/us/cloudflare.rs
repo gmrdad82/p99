@@ -45,6 +45,8 @@ pub struct Cloud {
     pub objects: Vec<(String, String, Vec<u8>)>,
     pub codes: Vec<Value>,
     pub domains: Vec<(String, String)>,
+    pub door: super::door::Links,
+    pub synced: usize,
 }
 
 impl Cloud {
@@ -61,6 +63,26 @@ impl Cloud {
             .find(|b| b["name"] == name)
             .cloned()
             .unwrap_or(Value::Null)
+    }
+
+    pub fn text(&self, name: &str) -> Option<String> {
+        self.binding(name)["text"].as_str().map(str::to_owned)
+    }
+
+    pub fn self_linked(&self) -> bool {
+        self.text("PROFILES_LINK").as_deref() == Some("self")
+            && self.secret("LINK_KEY").is_some()
+            && self.secret("PROFILES_KEY").is_none()
+    }
+
+    pub fn proof(&self) -> Option<super::door::Proof> {
+        if !self.worker || !self.self_linked() {
+            return None;
+        }
+        Some(super::door::Proof {
+            handle: self.text("HANDLE")?,
+            key_hash: sha256_hex(&self.secret("LINK_KEY")?),
+        })
     }
 
     pub fn state(&self) -> Value {
@@ -80,6 +102,47 @@ impl Cloud {
 }
 
 pub type Shared = Arc<Mutex<Cloud>>;
+
+pub fn sha256_hex(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    crate::stub::hex(&Sha256::digest(text.as_bytes()))
+}
+
+fn link_sync(cf: &mut Cloud, req: &Req) -> Reply {
+    if !cf.secret("KEY_P99").is_some_and(|key| req.signed_by(&key)) {
+        return Reply::problem(401, "the signature does not match");
+    }
+    if !cf.self_linked() {
+        return Reply::problem(
+            404,
+            "this space is not on the shared sign-in; run p99 spaces link",
+        );
+    }
+    let known = cf.proof().is_some_and(|proof| {
+        cf.door
+            .rows
+            .iter()
+            .any(|r| r.live && r.handle == proof.handle && r.key_hash == proof.key_hash)
+    });
+    if !known {
+        return Reply::problem(
+            409,
+            "the shared sign-in refused this space's member list: unknown space or key",
+        );
+    }
+    cf.synced += 1;
+    Reply::ok(json!({ "handle": cf.text("HANDLE"), "seats": 1 }))
+}
+
+pub fn door_at(state: &Shared) -> Stub {
+    let cloud = state.clone();
+    Stub::new(move |req: &Req| {
+        let mut cf = cloud.lock().unwrap();
+        let proof = cf.proof();
+        super::door::link_routes(&mut cf.door, proof, req)
+            .unwrap_or_else(|| Reply::json(404, json!({ "error": "no such route" })))
+    })
+}
 
 pub fn shipped() -> Vec<String> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("worker/migrations");
@@ -415,6 +478,22 @@ fn route_id(pattern: &str) -> String {
 fn answer(state: &Shared, req: &Req) -> Reply {
     if req.path.starts_with("/cf/") {
         return cloud(&mut state.lock().unwrap(), req);
+    }
+    if req.path.contains("/id/link/") {
+        let mut cf = state.lock().unwrap();
+        let proof = cf.proof();
+        if let Some(reply) = super::door::link_routes(&mut cf.door, proof, req) {
+            return reply;
+        }
+    }
+    if req.path.starts_with("/health/") && req.path.ends_with("/_p99/v1/link/sync") {
+        return link_sync(&mut state.lock().unwrap(), req);
+    }
+    if req.method == "GET" && req.path.starts_with("/health/") && req.path.ends_with("/_p99/link") {
+        return match state.lock().unwrap().proof() {
+            Some(proof) => Reply::ok(json!({ "handle": proof.handle, "key_hash": proof.key_hash })),
+            None => Reply::problem(404, "not found"),
+        };
     }
     if let Some((_, route)) = req.path.split_once("/_p99/v1/codes")
         && req.path.starts_with("/health/")

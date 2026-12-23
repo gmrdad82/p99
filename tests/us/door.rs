@@ -9,6 +9,173 @@ const MISSED: &str = "no space knows that P99 code; check it against your invite
 const NEEDS_TOTP: &str = "this code also needs the 6-digit code from your authenticator";
 const SESSION: &str = "space-token-0123456789abcdefghijklmnopqrstu";
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Link {
+    pub handle: String,
+    pub host: String,
+    pub name: String,
+    pub key_hash: String,
+    pub live: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Links {
+    pub taken: Vec<String>,
+    pub rows: Vec<Link>,
+    pub not_yet: bool,
+    pub closed: Option<(u16, &'static str)>,
+}
+
+pub struct Proof {
+    pub handle: String,
+    pub key_hash: String,
+}
+
+fn refused(status: u16, error: &str, code: Option<&str>) -> Reply {
+    let mut body = json!({ "error": error });
+    if let Some(code) = code {
+        body["code"] = json!(code);
+    }
+    Reply::json(status, body)
+}
+
+fn handle_fits(text: &str) -> bool {
+    let mut bytes = text.bytes();
+    text.len() <= 63
+        && bytes
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+pub fn link_routes(links: &mut Links, proof: Option<Proof>, req: &Req) -> Option<Reply> {
+    let at = req.path.find("/id/link/")?;
+    let route = &req.path[at + "/id/link/".len()..];
+    let given = req.json();
+    if req.method != "POST" {
+        return Some(refused(404, "no such route", None));
+    }
+    if given["v"] != 1 {
+        return Some(refused(
+            400,
+            "this p99 is newer or older than the shared sign-in; update p99",
+            None,
+        ));
+    }
+    let host = given["host"].as_str().unwrap_or_default().to_owned();
+    if host.is_empty() || host.contains([':', '/']) || !host.contains('.') {
+        return Some(refused(
+            400,
+            "a space links by a public host name, not an IP address or a private name",
+            None,
+        ));
+    }
+    let proves = |row: &Link| {
+        proof
+            .as_ref()
+            .is_some_and(|p| p.handle == row.handle && p.key_hash == row.key_hash)
+    };
+    Some(match route {
+        "reserve" => {
+            let want = given["want"].as_str().unwrap_or_default().to_owned();
+            let name = given["name"].as_str().unwrap_or_default().to_owned();
+            let key_hash = given["key_hash"].as_str().unwrap_or_default().to_owned();
+            if !handle_fits(&want) {
+                return Some(refused(
+                    400,
+                    "a handle is 1 to 63 lowercase letters, digits or dashes, starting with a letter or digit",
+                    None,
+                ));
+            }
+            if name.trim().is_empty() {
+                return Some(refused(400, "a space's name has 1 to 64 characters", None));
+            }
+            if key_hash.len() != 64
+                || !key_hash
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                return Some(refused(
+                    400,
+                    "key_hash is the SHA-256 of the link key, 64 lowercase hex digits",
+                    None,
+                ));
+            }
+            if let Some((status, why)) = links.closed {
+                return Some(refused(status, why, None));
+            }
+            if ["main", "p99", "admin"].contains(&want.as_str()) {
+                return Some(refused(409, &format!("{want} is reserved"), None));
+            }
+            if let Some(was) = links.rows.iter().find(|r| r.host == host && r.live)
+                && proves(was)
+            {
+                return Some(refused(
+                    409,
+                    &format!("this address is already linked as {}", was.handle),
+                    Some("already_linked"),
+                ));
+            }
+            links.rows.retain(|r| r.host != host);
+            let used = |handle: &str| {
+                links.taken.iter().any(|t| t == handle)
+                    || links.rows.iter().any(|r| r.handle == handle)
+            };
+            let handle = (1..=99)
+                .map(|n| {
+                    if n == 1 {
+                        want.clone()
+                    } else {
+                        format!("{want}-{n}")
+                    }
+                })
+                .find(|h| !used(h))
+                .unwrap_or_else(|| want.clone());
+            links.rows.push(Link {
+                handle: handle.clone(),
+                host,
+                name,
+                key_hash,
+                live: false,
+            });
+            Reply::json(
+                201,
+                json!({ "handle": handle, "held_until": "2027-01-03T09:15:00.000Z", "v": 1 }),
+            )
+        }
+        "confirm" => {
+            let handle = given["handle"].as_str().unwrap_or_default();
+            let not_yet = links.not_yet;
+            let Some(row) = links
+                .rows
+                .iter_mut()
+                .find(|r| r.handle == handle && r.host == host)
+            else {
+                return Some(refused(
+                    404,
+                    "no such reservation; link the space again",
+                    None,
+                ));
+            };
+            let proved = proof
+                .as_ref()
+                .is_some_and(|p| p.handle == row.handle && p.key_hash == row.key_hash);
+            if not_yet || !proved {
+                return Some(refused(
+                    409,
+                    "the space doesn't prove its link yet; try again in a moment",
+                    Some("not_yet"),
+                ));
+            }
+            row.live = true;
+            Reply::ok(
+                json!({ "handle": handle, "url": format!("https://{host}/_p99/"), "state": "live", "v": 1 }),
+            )
+        }
+        _ => refused(404, "no such route", None),
+    })
+}
+
 fn stand_in() -> Stub {
     Stub::new(move |req: &Req| {
         let base = format!("http://{}", req.header("host").unwrap_or(""));

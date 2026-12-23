@@ -276,3 +276,37 @@ fn waiting_is_the_spaces_own_answer_kept_in_the_copy_and_read_offline() {
     assert!(waiting[1].card.queued);
     assert_eq!(waiting[2].card.title, "Only on the server");
 }
+
+#[test]
+fn a_config_written_before_the_link_wish_loads_and_saves_without_one() {
+    use p99_core::config::Config;
+    let home = old_home();
+    let file = home.join(".config/p99/config.toml");
+    let before = fs::read_to_string(&file).unwrap();
+    assert!(!before.contains("link"), "{before}");
+    let config = Config::load_from(&file).unwrap();
+    assert_eq!(config.accounts.len(), 2);
+    for account in config.accounts.values() {
+        assert_eq!(account.link, None);
+        assert!(!account.linked() && !account.unlinked());
+    }
+    assert_eq!(config.accounts["acme"].handle.as_deref(), Some("acme"));
+    config.save_to(&file).unwrap();
+    let saved = fs::read_to_string(&file).unwrap();
+    assert!(!saved.contains("link"), "{saved}");
+    let mut again = Config::load_from(&file).unwrap();
+    assert_eq!(again.accounts["acme"].handle.as_deref(), Some("acme"));
+    again.accounts.get_mut("acme").unwrap().link = Some("self".into());
+    again.accounts.get_mut("lab").unwrap().link = Some("none".into());
+    again.save_to(&file).unwrap();
+    let wished = Config::load_from(&file).unwrap();
+    assert!(wished.accounts["acme"].linked());
+    assert!(wished.accounts["lab"].unlinked());
+    assert_eq!(
+        wished.accounts["acme"].session,
+        config.accounts["acme"].session
+    );
+    let core = open(&home);
+    let slugs: Vec<String> = core.spaces().into_iter().map(|s| s.slug).collect();
+    assert_eq!(slugs, ["acme", "lab"]);
+}

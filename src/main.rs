@@ -8,6 +8,7 @@ mod cli;
 mod cloudflare;
 mod devices;
 mod docs;
+mod door_link;
 mod email;
 mod export;
 mod github;

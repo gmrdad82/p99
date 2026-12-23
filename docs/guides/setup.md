@@ -66,7 +66,21 @@ Nothing here needs the shared sign-in or anything of the author's: the space run
 
 ## The shared sign-in
 
-The app and `p99` also know a shared sign-in, by default `https://p99.pitomd.com`, run by the author of P99. It signs a person in by e-mail, lists the spaces linked to it that they belong to, and serves a shared board for those spaces. It knows only the spaces linked to its profile store, and linking a space to it takes a Cloudflare token of the account that runs it, so a space you set up yourself is not linked to it and never needs it. A space joined by its address is never asked about there: the app and `p99` talk only to that space. A person can use both at once: spaces from the shared sign-in and spaces joined by address sit side by side, in one space list, one order, one set of colours, All spaces and one Waiting list.
+The app and `p99` also know a shared sign-in, by default `https://p99.pitomd.com`, run by the author of P99. It signs a person in by e-mail, lists the spaces linked to it that they belong to, and serves a shared board for those spaces. A space joined by its address is never asked about there: the app and `p99` talk only to that space. A person can use both at once: spaces from the shared sign-in and spaces joined by address sit side by side, in one space list, one order, one set of colours, All spaces and one Waiting list.
+
+`p99 setup` of a new space links it there by itself, with your own Cloudflare token and nothing of anyone else's:
+
+1. once the space has its address, setup asks the shared sign-in for a handle: the space's slug, or, for a space called `main`, the name of its address; when another space holds it, the shared sign-in adds a number (`acme-2`) and that is the handle the config keeps;
+2. it uploads the Worker with that handle and gives it a link key of its own, the secret `LINK_KEY`, which is kept nowhere else;
+3. the shared sign-in reads the hash of that key at the space's own address, which is all it trusts, and the space sends it the e-mails of its members, its name and its version ([privacy.md](../privacy.md)).
+
+A person finds the space in their list there only after they accept it once, signed in with their own e-mail; until then it is an invitation shown apart, with the space's address. Everyone still joins the space once on each device with the code the space gave them, and its invites and links stay on its own address.
+
+- `--no-shared-sign-in` keeps a new space off it and writes `link = "none"` for the space in the config.
+- The link goes to the address `[door] address` or `P99_DOOR` names; `none` there links nothing.
+- When the shared sign-in can't be reached, refuses the space or can't confirm it yet, setup says so in one line and ends as it always does. The space works without it, and running `p99 setup` again tries again.
+- Only a new space is linked this way. A space that existed before is left as it is by `p99 setup` and by `p99 deploy`, which says so in one line; a deploy keeps the link of a space that has one, never changes its link key, and reads the handle from the Worker into a config that lacks it.
+- With `--json`, `shared_sign_in` says how it went: `state` is `linked` (with `handle` and `door`), `none` or `failed` (each with `why`).
 
 To run your own shared sign-in, deploy a space with `P99_PROFILES=<profiles host>` and `P99_DOOR_HOST=<sign-in host>` (both hostnames on the account's zones): the deploy puts the profile store, a small Worker `p99-profiles` with its own D1 and R2, on your account and links the space to it ([deploy.md](deploy.md#one-profile-for-every-space)). Everyone who uses the space then sets `address = "https://<sign-in host>"` under `[door]` in their config, or `P99_DOOR`. `none` there turns the shared sign-in off; joining by address works either way. The app on iPhone, iPad and Android has no setting for this address and uses the default only for signing in by e-mail.
 
@@ -101,7 +115,7 @@ p99 setup --yes --name "Ada Lovelace" --email ada@example.com \
   --account-id 0123456789abcdef0123456789abcdef --no-mail
 ```
 
-`--host <hostname>` adds a custom address and repeats. `--token`, `--resend-key` and `--key-from` also take a source: `env:NAME`, `file:PATH` or `command:WORDS`. `--json` prints the summary as one JSON document and the step lines on standard error.
+`--host <hostname>` adds a custom address and repeats. `--no-shared-sign-in` keeps the new space off the shared sign-in. `--token`, `--resend-key` and `--key-from` also take a source: `env:NAME`, `file:PATH` or `command:WORDS`. `--json` prints the summary as one JSON document and the step lines on standard error.
 
 ## Mail later
 

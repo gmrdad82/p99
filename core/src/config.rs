@@ -286,6 +286,8 @@ pub struct Account {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handle: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zone: Option<String>,
     #[serde(default, skip_serializing_if = "AccountMe::is_empty")]
     pub me: AccountMe,
@@ -321,6 +323,7 @@ impl Default for Account {
             authenticator: None,
             session: None,
             handle: None,
+            link: None,
             zone: None,
             me: AccountMe::default(),
             colour: None,
@@ -328,6 +331,9 @@ impl Default for Account {
         }
     }
 }
+
+pub const LINK_SELF: &str = "self";
+pub const LINK_NONE: &str = "none";
 
 pub fn host_key(raw: &str) -> String {
     raw.trim().to_ascii_lowercase()
@@ -392,6 +398,14 @@ impl Account {
             .map(str::trim)
             .filter(|h| !h.is_empty())
             .unwrap_or(slug)
+    }
+
+    pub fn linked(&self) -> bool {
+        self.link.as_deref().map(str::trim) == Some(LINK_SELF)
+    }
+
+    pub fn unlinked(&self) -> bool {
+        self.link.as_deref().map(str::trim) == Some(LINK_NONE)
     }
 
     pub fn project_of(&self, host: &str) -> Option<&str> {
@@ -677,13 +691,14 @@ const SECRET_KEYS: [&str; 9] = [
     "authenticator",
 ];
 
-const KNOWN_KEYS: [&str; 44] = [
+const KNOWN_KEYS: [&str; 45] = [
     "auto_update",
     "rail",
     "colour",
     "door",
     "session",
     "handle",
+    "link",
     "zone",
     "window",
     "oldest",
@@ -1147,6 +1162,7 @@ mod tests {
                 fcm_key: full("/run/p99/fcm.json").map(Secret::File),
                 session: full("s").map(Secret::Text),
                 handle: full("acme"),
+                link: full("self"),
                 zone: full("Europe/Madrid"),
                 access_client_id: full("c"),
                 access_client_secret: Some(Secret::Command(vec![

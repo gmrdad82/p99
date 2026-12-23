@@ -780,3 +780,130 @@ fn us_push_003_deploy_hands_the_worker_the_firebase_key_and_refuses_a_file_that_
     h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN), ("P99_FCM_FIXTURE", wrong.as_str())])
         .refused("fcm_key must give the service account's JSON key from the Firebase console (Project settings > Service accounts > Generate new private key)");
 }
+
+const HINT: &str = "  --  this space is not on the shared sign-in https://p99.pitomd.com; p99 spaces link main lists it there for the people it invites";
+
+fn door_calls(h: &crate::home::Home) -> usize {
+    h.stub
+        .seen()
+        .iter()
+        .filter(|r| r.path.contains("/id/link/") || r.path.ends_with("/link/sync"))
+        .count()
+}
+
+fn linked() -> Cloud {
+    let mut cloud = current();
+    cloud
+        .secrets
+        .push(("LINK_KEY".into(), "link-key-Us5Tn1".into()));
+    cloud.bindings.extend([
+        json!({"type": "plain_text", "name": "PROFILES_LINK", "text": "self"}),
+        json!({"type": "plain_text", "name": "HANDLE", "text": "acme-2"}),
+    ]);
+    cloud
+}
+
+#[test]
+fn us_deploy_002_a_space_set_up_before_the_shared_sign_in_is_not_linked_and_is_told_how() {
+    let (h, cf) = spaced("us-deploy-002-unlinked", current());
+    let out = h.p99(&["deploy"]);
+    out.ok();
+    assert_eq!(door_calls(&h), 0, "deploy called the shared sign-in");
+    assert_eq!(out.stdout.matches("p99 spaces link").count(), 1);
+    assert!(out.stdout.lines().any(|l| l == HINT), "{}", out.stdout);
+    let main = h.toml()["spaces"]["main"].clone();
+    assert!(main.get("link").is_none() && main.get("handle").is_none());
+    {
+        let state = cf.lock().unwrap();
+        assert_eq!(state.text("PROFILES_LINK"), None);
+        assert!(state.secret("LINK_KEY").is_none());
+        assert_eq!(state.text("HANDLE").as_deref(), Some("main"));
+    }
+
+    for (door, wish) in [(Some("none"), ""), (None, "link = \"none\"\n")] {
+        let (h, _cf) = with("us-deploy-002-quiet", current(), |base| {
+            space_config(base).replace("[hosts.", &format!("{wish}\n[hosts."))
+        });
+        let envs: Vec<(&str, &str)> = door.map(|d| ("P99_DOOR", d)).into_iter().collect();
+        let out = h.p99_env(&["deploy"], &envs);
+        out.ok();
+        assert!(!all(&out).contains("p99 spaces link"), "{}", all(&out));
+        assert_eq!(door_calls(&h), 0);
+    }
+}
+
+#[test]
+fn us_deploy_002_a_self_linked_worker_keeps_its_link_and_the_config_learns_its_handle() {
+    let (h, cf) = spaced("us-deploy-002-adopts", linked());
+    assert!(!h.config().contains("handle"));
+    let out = h.p99(&["deploy"]);
+    out.ok();
+    assert_eq!(door_calls(&h), 0, "deploy called the shared sign-in");
+    assert!(
+        !cf_calls(&h)
+            .iter()
+            .any(|r| r.method == "PUT" && r.path.ends_with("/secrets")),
+        "deploy put a secret"
+    );
+    let uploads = uploads_in(&cf_calls(&h));
+    assert_eq!(uploads.len(), 1);
+    let sent = metadata(&uploads[0].text());
+    let bound = |name: &str| {
+        sent["bindings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["name"] == name)
+            .map(|b| b["text"].clone())
+    };
+    assert_eq!(bound("PROFILES_LINK"), Some(json!("self")));
+    assert_eq!(bound("HANDLE"), Some(json!("acme-2")));
+    assert_eq!(bound("SPACE"), Some(json!("main")));
+    {
+        let state = cf.lock().unwrap();
+        assert_eq!(state.secret("LINK_KEY").as_deref(), Some("link-key-Us5Tn1"));
+        assert_eq!(state.text("PROFILES_LINK").as_deref(), Some("self"));
+        assert_eq!(state.text("HANDLE").as_deref(), Some("acme-2"));
+    }
+    let config = h.toml();
+    assert_eq!(config["spaces"]["main"]["handle"].as_str(), Some("acme-2"));
+    assert_eq!(config["spaces"]["main"]["link"].as_str(), Some("self"));
+    assert!(
+        out.stdout
+            .contains("  ok  the space stays on the shared sign-in as acme-2"),
+        "{}",
+        out.stdout
+    );
+    assert!(!out.stdout.contains("p99 spaces link"), "{}", out.stdout);
+    never_shows(&[&out], &["link-key-Us5Tn1"]);
+
+    let text = h.config();
+    h.p99(&["deploy"]).ok();
+    assert_eq!(h.config(), text);
+    assert_eq!(door_calls(&h), 0);
+}
+
+#[test]
+fn us_deploy_002_a_worker_whose_link_key_is_gone_is_recorded_as_off_the_shared_sign_in() {
+    let mut cloud = linked();
+    cloud.secrets.retain(|(name, _)| name != "LINK_KEY");
+    let (h, cf) = with("us-deploy-002-gone", cloud, |base| {
+        space_config(base).replace("[hosts.", "handle = \"acme-2\"\nlink = \"self\"\n\n[hosts.")
+    });
+    let out = h.p99(&["deploy"]);
+    out.ok();
+    assert_eq!(door_calls(&h), 0, "deploy called the shared sign-in");
+    let config = h.toml();
+    assert_eq!(config["spaces"]["main"]["link"].as_str(), Some("none"));
+    assert_eq!(config["spaces"]["main"]["handle"].as_str(), Some("acme-2"));
+    assert!(
+        out.stdout.contains(
+            "  --  the space is no longer on the shared sign-in: its link key is gone; p99 spaces link main lists it again"
+        ),
+        "{}",
+        out.stdout
+    );
+    let state = cf.lock().unwrap();
+    assert_eq!(state.text("PROFILES_LINK"), None);
+    assert!(state.secret("LINK_KEY").is_none());
+}
