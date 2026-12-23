@@ -52,6 +52,26 @@ test("the shared board's page answers at /, /<handle> and /<handle>/<KEY> under 
   }
 });
 
+test("the shared board's host names the P99 apps that may open its links, for Android and for Apple", async () => {
+  const env = envOf();
+  const android = await get(`https://${DOOR}/.well-known/assetlinks.json`, env);
+  assert.equal(android.status, 200);
+  assert.match(android.headers.get("content-type"), /^application\/json/);
+  const [link] = await android.json();
+  assert.deepEqual(link.relation, ["delegate_permission/common.handle_all_urls"]);
+  assert.equal(link.target.package_name, "com.pitomd.p99");
+  assert.ok(link.target.sha256_cert_fingerprints.length >= 1);
+  for (const print of link.target.sha256_cert_fingerprints) assert.match(print, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+  const apple = await get(`https://${DOOR}/.well-known/apple-app-site-association`, env);
+  assert.equal(apple.status, 200);
+  assert.match(apple.headers.get("content-type"), /^application\/json/);
+  const [detail] = (await apple.json()).applinks.details;
+  assert.match(detail.appIDs[0], /^[A-Z0-9]{10}\.com\.pitomd\.p99$/);
+  assert.deepEqual(detail.components.at(-1), { "/": "/?*" });
+  assert.equal((await get(`https://${DOOR}/.well-known/other`, env)).status, 404);
+  assert.equal((await get("https://p99-profiles.example.com/.well-known/assetlinks.json", env)).status, 404, "only the shared board's host answers");
+});
+
 test("a bare card address goes to the Acme Co space", async () => {
   const env = envOf();
   for (const [path, to] of [["/BUG-12", "/acme/BUG-12"], ["/bug-7", "/acme/BUG-7"]]) {

@@ -2,7 +2,7 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
-## Linux 1.7.13
+## Linux 1.7.14
 
 - `p99 spaces delete <slug>` deletes a space this machine set up, for good: the routes, Custom Domains and placeholder DNS records its Worker holds, the Worker with its Durable Object and secrets, the D1 database, every file in the R2 bucket and the bucket, its link in the shared profile store when a token reaches the store, then its `[spaces.<slug>]` table, the secrets kept for it in the keychain and its local copy. It shows the list and asks for the slug typed back (`--yes` with no terminal, `--dry-run` to only look, `--json` for one line per step), refuses a space that was only joined and a Worker of that name that uses another database, and picks up where it stopped when run again. `p99 export --to <dir> --space <slug>` keeps a copy first: there is no undo.
 - `p99 setup` links a new space to the shared sign-in (`[door] address`, by default `https://p99.pitomd.com`) with your own Cloudflare token alone: it asks for a handle, uploads the Worker with it, gives the Worker a link key of its own and has the shared sign-in read that key's hash at the space's address. The people the space invites find it there once they accept it. `--no-shared-sign-in` keeps a space off it, an address of `none` links nothing, and a link that fails is one line: the space works without it and `p99 setup` tries again. `--json` gains `shared_sign_in`. `p99 deploy` never links a space: it keeps the link a Worker holds, reads its handle into a config that lacks it, and says in one line when a space has none.
@@ -13,6 +13,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The app shows the invitations that wait for your e-mail at the shared sign-in: after you sign in they are drawn apart, above your spaces, each with the space's address first and its name under it, with Accept and Decline and no code field. Accept moves the space into your list, where it still takes its own code to join on this device; Decline takes the invitation away. Opened again later while you are signed in, the sign-in screen asks the shared sign-in anew and opens on the invitations that wait. Every listed space shows its address under its name, with its path when it shares a host.
 - New space ends by saying where the space stands on the shared sign-in: listed under its handle and in your own list, listed and waiting for you to accept it, not listed yet with the reason, or kept off.
 - The space Worker this `p99` and the app deploy sends phone banners through the shared sign-in when the space linked itself there and holds no Apple or Firebase key: only to phones whose owners accepted the space, 25 a call, and it stops asking for an hour when the shared sign-in says no. A platform the space holds a key for is still sent by the space itself, and a space that is not self-linked sends nothing without keys, as before (`docs/push.md`).
+- Everything in Linux 1.7.13.
+
+## Linux 1.7.13
+
+- A card's comments are headed by their count alone, "3 comments", in place of "Activity" and the count.
 - Everything in Linux 1.7.12.
 
 ## Linux 1.7.12
@@ -85,7 +90,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
-## macOS 1.7.13
+## macOS 1.7.14
 
 - `p99 spaces delete <slug>` deletes a space this machine set up, for good: the routes, Custom Domains and placeholder DNS records its Worker holds, the Worker with its Durable Object and secrets, the D1 database, every file in the R2 bucket and the bucket, its link in the shared profile store when a token reaches the store, then its `[spaces.<slug>]` table, the secrets kept for it in the keychain and its local copy. It shows the list and asks for the slug typed back (`--yes` with no terminal, `--dry-run` to only look, `--json` for one line per step), refuses a space that was only joined and a Worker of that name that uses another database, and picks up where it stopped when run again. `p99 export --to <dir> --space <slug>` keeps a copy first: there is no undo.
 - `p99 setup` links a new space to the shared sign-in (`[door] address`, by default `https://p99.pitomd.com`) with your own Cloudflare token alone: it asks for a handle, uploads the Worker with it, gives the Worker a link key of its own and has the shared sign-in read that key's hash at the space's address. The people the space invites find it there once they accept it. `--no-shared-sign-in` keeps a space off it, an address of `none` links nothing, and a link that fails is one line: the space works without it and `p99 setup` tries again. `--json` gains `shared_sign_in`. `p99 deploy` never links a space: it keeps the link a Worker holds, reads its handle into a config that lacks it, and says in one line when a space has none.
@@ -96,6 +101,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The app shows the invitations that wait for your e-mail at the shared sign-in: after you sign in they are drawn apart, above your spaces, each with the space's address first and its name under it, with Accept and Decline and no code field. Accept moves the space into your list, where it still takes its own code to join on this device; Decline takes the invitation away. Opened again later while you are signed in, the sign-in screen asks the shared sign-in anew and opens on the invitations that wait. Every listed space shows its address under its name, with its path when it shares a host.
 - New space ends by saying where the space stands on the shared sign-in: listed under its handle and in your own list, listed and waiting for you to accept it, not listed yet with the reason, or kept off.
 - The space Worker this `p99` and the app deploy sends phone banners through the shared sign-in when the space linked itself there and holds no Apple or Firebase key: only to phones whose owners accepted the space, 25 a call, and it stops asking for an hour when the shared sign-in says no. A platform the space holds a key for is still sent by the space itself, and a space that is not self-linked sends nothing without keys, as before (`docs/push.md`).
+- Everything in macOS 1.7.13.
+
+## macOS 1.7.13
+
+- A card's comments are headed by their count alone, "3 comments", in place of "Activity" and the count.
 - Everything in macOS 1.7.12.
 
 ## macOS 1.7.12
@@ -166,13 +176,20 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
-## Web 1.8.10
+## Web 1.8.11
 
 - A space can link itself to the shared sign-in with nothing but its own Cloudflare token (`p99 setup`, `p99 spaces link`): the shared sign-in grants it a handle, reads the hash of the space's own link key at the space's address, and keeps only its address, handle, name and the e-mails of its members. Such a space takes no part in the shared profile and can read nothing about a person. At most 200 spaces link themselves, with 200 members each.
 - A person sees a self-linked space only after they accept it once, signed in with their own e-mail: until then it is an invitation, shown apart on the shared board above Your spaces with the space's address first, Accept and Decline, and no code field. Every listed space shows its address under its name. A sign-in code is mailed to an e-mail that only an invitation names at most once a day, 20 a day for one space and 200 a day overall.
 - The shared board keeps each space's session with the address that issued it, sends it only there, and drops it with that space's kept copy when the space leaves the list or is listed at another address.
 - The shared sign-in forwards the phone banners of a self-linked space that holds no Apple or Firebase key: a phone registers its token there under its own sign-in (only a hash is kept, 10 phones a person), and a banner goes out only to a registered phone whose person accepted the space that sends it, rebuilt from a fixed set of fields, never stored, within 2,000 a space a day, 20,000 a day overall and 60 an hour a phone. The space is told only which tokens are dead.
 - A self-linked space's Worker proves itself at `/_p99/link`, keeps the shared sign-in's member list in step with its own, writes invite links on its own address, and sends banners for a platform it holds no key for through the shared sign-in. A space linked with the profile store's token, and a space that is not linked, work as before.
+- Everything in Web 1.8.10.
+
+## Web 1.8.10
+
+- The blue strip with Open in the app stays over the shared board and over an open card, at every width; the card starts under it. Its × still hides it for good.
+- A card's comments are headed by their count alone, "3 comments", in place of "Discussion" and the count.
+- The shared board's host names the P99 apps for Android and for Apple devices, so the installed app can open a p99.pitomd.com link.
 - Everything in Web 1.8.9.
 
 ## Web 1.8.9
@@ -215,11 +232,18 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
 
-## Android 1.0.9
+## Android 1.0.10
 
 - After you sign in, the invitations that wait for your e-mail at the shared sign-in are drawn apart, above your spaces, each with the space's address first and its name under it, with Accept and Decline and no code field. Accept moves the space into your list, where it still takes its own code to join; Decline takes the invitation away. Opened again later while you are signed in, the sign-in screen asks the shared sign-in anew and opens on the invitations that wait. Every listed space shows its address under its name, with its path when it shares a host.
 - A phone or tablet signed in at the shared sign-in registers for banners there too, so a space that linked itself and holds no Firebase key of its own reaches it once you accepted that space. Signing out removes the registration.
 - A space joined before it was listed on the shared sign-in, or listed there under another name, is one space in the app, told apart by its address.
+- Everything in Android 1.0.9.
+
+## Android 1.0.9
+
+- P99 links open the app: Open in the app on the web board, and a p99.pitomd.com address of a space or a card tapped anywhere on the phone or tablet, open that board or card in the app when it is installed.
+- A banner tapped before the app knows its spaces waits for them, then opens its card, instead of saying the space is not yours.
+- A card's comments are headed by their count alone, "3 comments", in place of "Activity" and the count.
 - Everything in Android 1.0.8.
 
 ## Android 1.0.8
@@ -275,11 +299,23 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
 
-## iOS 1.0.8
+## iOS 1.0.10
 
 - After you sign in, the invitations that wait for your e-mail at the shared sign-in are drawn apart, above your spaces, each with the space's address first and its name under it, with Accept and Decline and no code field. Accept moves the space into your list, where it still takes its own code to join; Decline takes the invitation away. Opened again later while you are signed in, the sign-in screen asks the shared sign-in anew and opens on the invitations that wait. Every listed space shows its address under its name, with its path when it shares a host.
 - An iPhone or iPad signed in at the shared sign-in registers for banners there too, so a space that linked itself and holds no Apple key of its own reaches it once you accepted that space. Signing out removes the registration.
 - A space joined before it was listed on the shared sign-in, or listed there under another name, is one space in the app, told apart by its address.
+- Everything in iOS 1.0.9.
+
+## iOS 1.0.9
+
+- The iPhone and iPad build registers the `p99://` link again in a form the build accepts; iOS 1.0.8 did not build.
+- Everything in iOS 1.0.8.
+
+## iOS 1.0.8
+
+- P99 links open the app on iPhone and iPad: Open in the app on the web board, and a p99.pitomd.com address of a space or a card tapped anywhere, open that board or card in the app when it is installed.
+- A banner tapped before the app knows its spaces waits for them, then opens its card, instead of saying the space is not yours.
+- A card's comments are headed by their count alone, "3 comments", in place of "Activity" and the count.
 - Everything in iOS 1.0.7.
 
 ## iOS 1.0.7

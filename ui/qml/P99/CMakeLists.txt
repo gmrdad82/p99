@@ -120,6 +120,8 @@ if(IOS)
         COMMAND plutil -replace NSPhotoLibraryUsageDescription -string "P99 opens the pictures you choose, to attach them to a card or to use one as your profile picture." "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         COMMAND plutil -replace UIBackgroundModes -json "[\"remote-notification\"]" "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         COMMAND plutil -replace NSUserActivityTypes -json "[\"INSendMessageIntent\"]" "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
+        COMMAND plutil -replace CFBundleURLTypes -json "[{}]" "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
+        COMMAND plutil -replace CFBundleURLTypes.0.CFBundleURLSchemes -json "[\"p99\"]" "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         VERBATIM)
     include(${PROJECT_SOURCE_DIR}/ios-notifications/notifications.cmake)
 endif()

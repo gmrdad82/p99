@@ -7,6 +7,14 @@ repo="$(cd "$ui/.." && pwd)"
 
 fail() { printf 'package ios: %s\n' "$1" >&2; exit 1; }
 say() { printf 'package ios: %s\n' "$1"; }
+links() {
+  if /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.associated-domains' "$1" >/dev/null 2>&1; then
+    /usr/libexec/PlistBuddy -c 'Delete :com.apple.developer.associated-domains' -c 'Add :com.apple.developer.associated-domains array' -c 'Add :com.apple.developer.associated-domains:0 string applinks:p99.pitomd.com' "$1"
+  else
+    say "Associated Domains is off for $2, so this build goes without it (a p99.pitomd.com link opens the browser, and Open in the app still opens the app): in the Apple developer portal, Certificates, Identifiers & Profiles > Identifiers > $2 > Capabilities, tick Associated Domains, save, then build again"
+  fi
+}
+
 optional() {
   [ "$(/usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null)" = true ] && return 0
   say "$3 is off for $4, so this build goes without it ($5): in the Apple developer portal, Certificates, Identifiers & Profiles > Identifiers > $4 > Capabilities, tick $3, save, then build again"
@@ -72,7 +80,7 @@ if security find-certificate -c "Apple Development:" -p "$keychain" >"$cert" 2>/
     cp "$P99_PROFILE_FILE" "$provision"
     say "profile from $P99_PROFILE_FILE"
   else
-    asc bundle "$identifier" P99 PUSH_NOTIFICATIONS ?USERNOTIFICATIONS_TIMESENSITIVE ?USERNOTIFICATIONS_COMMUNICATION
+    asc bundle "$identifier" P99 PUSH_NOTIFICATIONS ?USERNOTIFICATIONS_TIMESENSITIVE ?USERNOTIFICATIONS_COMMUNICATION ?ASSOCIATED_DOMAINS
     asc profile "$identifier" "$cert" "$profile_name" "$provision"
   fi
   notice_provision="$out/notifications.mobileprovision"
@@ -116,6 +124,7 @@ notice="$app/PlugIns/p99-notifications.appex"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$notice/Info.plist" 2>/dev/null)" = "$notice_id" ] || fail "the extension's CFBundleIdentifier is not $notice_id"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$notice/Info.plist" 2>/dev/null)" = com.apple.usernotifications.service ] || fail 'the extension is not a notification service'
 [ "$(/usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes:0' "$app/Info.plist" 2>/dev/null)" = remote-notification ] || fail 'Info.plist lacks the remote-notification background mode'
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$app/Info.plist" 2>/dev/null)" = p99 ] || fail 'Info.plist does not register the p99 link scheme'
 
 say "built $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist") for $sdk in $(( $(date +%s) - start )) s"
 
@@ -126,6 +135,7 @@ if [ -n "$provision" ] && [ "$dry" = 0 ]; then
   /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$plist" >"$entitlements"
   /usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$entitlements" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c 'Add :keychain-access-groups array' -c "Add :keychain-access-groups:0 string $team.$identifier" "$entitlements"
+  links "$entitlements" "$identifier"
   optional "$entitlements" com.apple.developer.usernotifications.time-sensitive "Time Sensitive Notifications" "$identifier" "mentions, replies and assignments arrive as active"
   optional "$entitlements" com.apple.developer.usernotifications.communication "Communication Notifications" "$identifier" "a picture shows as the banner's thumbnail, not in place of the app icon"
   cp "$provision" "$app/embedded.mobileprovision"

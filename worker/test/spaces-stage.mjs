@@ -39,7 +39,7 @@ function answer(space, at, path, extra) {
   return {};
 }
 
-export async function openSpaces(browser, { width, height, phone = false, look = "light", path = "/", scale = 1, colours = { northwind: 0, lab: 2, docs: 5, harbor: 7, moss: 3, pine: 9, quarry: 1 }, boards = {}, prefs = {}, folds = false, count = 3 }) {
+export async function openSpaces(browser, { width, height, phone = false, look = "light", path = "/", scale = 1, colours = { northwind: 0, lab: 2, docs: 5, harbor: 7, moss: 3, pine: 9, quarry: 1 }, boards = {}, prefs = {}, folds = false, count = 3, ribbon = false }) {
   const SPACES = ALL.slice(0, count);
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: look, hasTouch: phone, isMobile: phone });
   await ctx.addInitScript(([look, handles]) => {
@@ -49,6 +49,7 @@ export async function openSpaces(browser, { width, height, phone = false, look =
     localStorage.setItem("p99:door", JSON.stringify({ token: "door-token", email: "ada@example.com" }));
     for (const h of handles) localStorage.setItem("p99:door:" + h, "space-token-" + h);
   }, [look, SPACES.map((s) => s.handle)]);
+  if (!ribbon) await ctx.addInitScript(() => localStorage.setItem("p99:ribbon", "off"));
   if (folds) await ctx.addInitScript(() => { localStorage.setItem("p99:forgotten", "open"); localStorage.setItem("p99:archived", "open"); });
   const page = await ctx.newPage();
   const errors = [];

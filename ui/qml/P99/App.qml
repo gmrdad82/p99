@@ -341,8 +341,8 @@ FocusScope {
     function followPush() {
         if (!heldPush.length)
             return
-        const m = /^p99:\/\/card\/([^/]+)\//.exec(heldPush)
-        if (m && !Backend.spaceFor(m[1]).length)
+        const to = Backend.parseLink(heldPush)
+        if (to && to.space.length && !Backend.spaceFor(to.space).length)
             return
         const link = heldPush
         heldPush = ""

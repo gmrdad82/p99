@@ -29,6 +29,7 @@ after(() => browser && browser.close());
 
 async function open(o = {}) {
   const ctx = await browser.newContext({ viewport: { width: o.w || 1024, height: 700 }, colorScheme: o.dark ? "dark" : "light", hasTouch: !!o.touch, isMobile: !!o.touch });
+  await ctx.addInitScript(() => localStorage.setItem("p99:ribbon", "off"));
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));

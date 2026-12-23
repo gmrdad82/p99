@@ -17,7 +17,7 @@ function store(name, value) {
   } catch (x) {}
 }
 
-export const OLDEST_SPACE = "1.8.9";
+export const OLDEST_SPACE = "1.8.11";
 const HANDLE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 export function originOf(url, plain = typeof location === "object" && location.protocol === "http:") {

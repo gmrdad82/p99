@@ -41,6 +41,7 @@ export const DRAWER = `:host .p99-panel.p99-panel{position:fixed;inset:0 0 0 aut
 :host .p99-scrim{position:fixed;inset:0;background:var(--d-scrim,rgba(0,0,0,.35));opacity:0;transition:opacity 200ms cubic-bezier(.22,.61,.36,1);pointer-events:none}
 @media (min-width:700px) and (max-width:1199.98px){:host .p99-panel.p99-panel{width:max(420px,60vw)}:host .p99-scrim:not([hidden]){opacity:1;pointer-events:auto}}
 @media (max-width:699.98px){:host .p99-panel.p99-panel{width:100vw;box-shadow:none;--in:16px;padding-left:env(safe-area-inset-left)}:host .p99-panel.p99-panel{height:calc(100dvh - var(--kb,0px))}}
+:host(.front-host) .p99-panel.p99-panel.p99-panel{top:var(--ribbon-at,0px);height:calc(100dvh - var(--ribbon-at,0px) - var(--kb,0px))}
 @media (pointer:coarse){:host .p99-panel.p99-panel :is(button,summary,[role=button]){min-height:44px}:host .p99-panel.p99-panel .p99-head .p99-x{min-width:44px}}
 `;
 export function digits(input, done) {

@@ -7,9 +7,9 @@ const ADA = { name: "Ada Lovelace", email: "ada@example.com", username: "ada.lov
 const GRACE = { name: "Grace Hopper", email: "grace@example.com", username: "grace.hopper" };
 const NORTH = { handle: "northwind", slug: "northwind", name: "Northwind", url: "https://99.example.com/_p99/" };
 const LAB = { handle: "lab", slug: "lab", name: "Ada Lab", url: "https://lab.example.com/_p99/" };
-const GLOBEX = { handle: "globex", slug: "globex", name: "Globex", url: "https://board.globex.example/_p99/", linked: true, version: "1.8.9" };
+const GLOBEX = { handle: "globex", slug: "globex", name: "Globex", url: "https://board.globex.example/_p99/", linked: true, version: "1.8.11" };
 const INITECH = { handle: "initech", name: "Initech", url: "https://p99.initech.example/_p99/" };
-const INITECH_LISTED = { ...INITECH, slug: "initech", linked: true, version: "1.8.9" };
+const INITECH_LISTED = { ...INITECH, slug: "initech", linked: true, version: "1.8.11" };
 const LANES = [["new", "New"], ["planned", "Planned"], ["in-progress", "In progress"], ["validating", "Validating"], ["releasing", "Releasing"], ["done", "Done", true]].map(([word, label, closes = false]) => ({ word, label, closes }));
 const PROJECTS = ["Checkout", "Catalog"];
 const AT = "2026-12-01T09:00:00.000Z";
@@ -87,7 +87,7 @@ async function open(o = {}) {
       const at = st.invites.findIndex((v) => body && v.handle === body.handle);
       if (at < 0) return json(404, { error: "no invitation from that space waits for you" });
       const [taken] = st.invites.splice(at, 1);
-      const space = { ...taken, slug: taken.handle, linked: true, version: "1.8.9" };
+      const space = { ...taken, slug: taken.handle, linked: true, version: "1.8.11" };
       st.spaces.push(space);
       return json(200, { accepted: true, space });
     }
@@ -224,7 +224,7 @@ test("Accept posts the handle to /id/api/accept and the space moves into the lis
 });
 
 test("a token kept for acme at one origin is not sent when the list gives acme at another, and is removed", async () => {
-  const there = { handle: "acme", slug: "acme", name: "Acme", url: "https://b.example.com/_p99/", linked: true, version: "1.8.9" };
+  const there = { handle: "acme", slug: "acme", name: "Acme", url: "https://b.example.com/_p99/", linked: true, version: "1.8.11" };
   const t = await open({ spaces: [there], tokens: { acme: bound("token-from-a", "https://a.example.com/_p99/") } });
   try {
     await screen(t.page, "spaces");
@@ -340,7 +340,7 @@ function hostile(path) {
 }
 
 test("a hostile space that answers script, javascript: links, HTML names and oversized fields in every list the board draws never receives another space's token", async () => {
-  const EVIL = { handle: "evil", slug: "evil", name: "Evil Corp", url: "https://p99.evil.example/_p99/", linked: true, version: "1.8.9" };
+  const EVIL = { handle: "evil", slug: "evil", name: "Evil Corp", url: "https://p99.evil.example/_p99/", linked: true, version: "1.8.11" };
   const evilOrigin = new URL(EVIL.url).origin;
   const t = await open({
     spaces: [NORTH, EVIL],
@@ -406,7 +406,7 @@ test("a listed address that is http, has a port, a sign-in, a query or a path ot
     ["script", "javascript:alert(1)//example.com/_p99/"],
     ["slash", "https://slash.example.com\\@99.example.com/_p99/x"],
     ["none", null],
-  ].map(([handle, url]) => ({ handle, slug: handle, name: "Bad " + handle, url, linked: true, version: "1.8.9" }));
+  ].map(([handle, url]) => ({ handle, slug: handle, name: "Bad " + handle, url, linked: true, version: "1.8.11" }));
   const tokens = Object.fromEntries(bad.map((s) => [s.handle, "token-" + s.handle]));
   const t = await open({
     spaces: [NORTH, ...bad, { handle: "Bad Handle", name: "Bad handle", url: "https://handle.example.com/_p99/" }, null, "text"],
@@ -461,8 +461,8 @@ test("a self-linked space on a P99 older than the board supports shows the older
     for (const s of outside(t)) assert.equal(s.origin, "https://99.example.com", s.url);
     assert.deepEqual(await stored(t.page), { northwind: bound("token-north", NORTH.url), relic: bound("token-relic", OLD.url) });
     const rule = await t.page.evaluate(() => import("/id/web/many.js?v=draft").then((x) => ({ floor: x.OLDEST_SPACE, at: x.olderThan(x.OLDEST_SPACE), below: x.olderThan("1.8.8"), minor: x.olderThan("1.7.99"), above: x.olderThan("1.10.0"), next: x.olderThan("2.0.0"), dev: x.olderThan("dev"), none: x.olderThan(null), tail: x.olderThan("1.7.3-rc.1") })));
-    assert.deepEqual(rule, { floor: "1.8.9", at: false, below: true, minor: true, above: false, next: false, dev: false, none: false, tail: true });
-    t.st.spaces = [NORTH, { ...OLD, version: "1.8.9" }];
+    assert.deepEqual(rule, { floor: "1.8.11", at: false, below: true, minor: true, above: false, next: false, dev: false, none: false, tail: true });
+    t.st.spaces = [NORTH, { ...OLD, version: "1.8.11" }];
     t.sent.length = 0;
     await t.page.goto(DOOR + "/");
     await onBoard(t.page, 6);

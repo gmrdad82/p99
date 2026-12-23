@@ -106,14 +106,11 @@ p99-root > .front-order .front-seg button { min-height: 30px; padding: 0 14px; f
 .front-ribbon-x:hover, .front-ribbon-x:focus-visible { background: rgb(255 255 255 / 0.18); }
 @media (max-width: 599px), (max-height: 499px) {
   .front-ribbon { gap: 16px; padding-left: 16px; font-size: 14px; }
-  :root.has-ribbon .app[data-screen="board"] { height: calc(100dvh - var(--ribbon-at)); }
 }
 .app[data-screen="board"] > .app-bar { display: none; }
 .app[data-screen="board"] { padding: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; align-items: stretch; }
 .app[data-screen="board"] .app-wide { flex: 1; height: auto; min-height: 0; }
-:root.has-ribbon:has(.app[data-screen="board"]) { --ribbon-at: 0px; }
-:root:has(.app[data-screen="board"]) .front-ribbon { display: none; }
-:root.has-ribbon:has(.app[data-screen="board"]) .app[data-screen="board"] { height: 100dvh; }
+:root.has-ribbon .app[data-screen="board"] { height: calc(100dvh - var(--ribbon-at)); }
 .app[data-screen="board"] .app-in { animation-name: app-fade; }
 .front-invites { display: grid; gap: 10px; margin: 0; padding: 16px; border-radius: 20px; background: var(--w-hover); }
 .front-invites h2 { margin: 0; font: 600 17px/1.2 var(--p99-font-text); }

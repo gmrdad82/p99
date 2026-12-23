@@ -129,6 +129,12 @@ Then:
 
 To test on a phone: install the APK built with `P99_GOOGLE_SERVICES` (`adb install -r …`), sign in, and allow notifications when Android asks. `p99 devices` then lists the phone as `android`. Have someone else in the space mention you in a comment on a card, with the app closed and again with it open: a silent banner shows each time, with the card, the space and project and the comment, and tapping it opens the card. `p99 devices remove <id>` stops it.
 
+## Links that open the app
+
+The web board's blue strip, Open in the app, opens the installed app at the board or card on screen through a `p99://` link: `p99://card/<space>/<KEY>` or `p99://board?space=<space>`. The Linux and Mac apps, the Android app and the iPhone and iPad app all register `p99://`.
+
+On a phone or tablet an address of the shared board, `https://p99.pitomd.com/<space>` or `https://p99.pitomd.com/<space>/<KEY>`, tapped in mail, chat or another app opens the P99 app when it is installed, and the browser when it is not. The shared board's host answers for that: `/.well-known/assetlinks.json` names the Android app and the certificates its builds are signed with, and `/.well-known/apple-app-site-association` names the Apple app. The Android app declares the host with `autoVerify`; the iPhone and iPad builds carry the Associated Domains entitlement `applinks:p99.pitomd.com`, which the build steps add when the capability is on for the app's identifier and say so when it is off. A desktop browser cannot tell whether the app is installed, so there the strip is the way in.
+
 ## Devices
 
 The app asks for permission to notify after the person signs in, never at first launch (on Android 13 and later this is the system's notifications prompt). Once they allow it, the app registers its device with every space they are in, again when the system hands it a new token, and with each space they join later. Signing out removes it from every space.
