@@ -135,6 +135,24 @@ test("an Editor on a phone-width page adds a project from the project picker", a
   }
 });
 
+test("New project chosen in the frame the project picker opens keeps the keyboard in its form", async () => {
+  const { ctx, page, errors, sent } = await open(browser, 390, 844, "editor");
+  try {
+    await inBoard(page, (r) => {
+      r.querySelector(".ntitle .pick").click();
+      r.querySelector('.prow[data-value="~new"]').click();
+    });
+    await until(page, (r) => !!r.querySelector(".add-project-form input[name=project]"));
+    await inBoard(page, (r) => r.querySelector(".add-project-form input[name=project]").focus());
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    assert.equal(await inBoard(page, (r) => r.activeElement && r.activeElement.name), "project", "the closed picker takes no focus from the form");
+    await addThroughDialog(page, sent, "Mobile web", true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
 test("an Editor on a medium window finds New project in the icon rail", async () => {
   const { ctx, page, errors } = await open(browser, 1032, 900, "editor");
   try {

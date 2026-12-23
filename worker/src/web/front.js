@@ -130,6 +130,7 @@ const K = pages({
   dismiss: WORDS.dismiss,
   project: projectParam,
   home: () => (S.pick ? "/" + S.pick : "/"),
+  keeps: (hash) => hash === "#spaces",
   card: onCard,
   hints: () => {
     const rows = HINTS.filter((id) => look.keys[id]).map((id) => [look.keys[id][2], look.keys[id][1]]);

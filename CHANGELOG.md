@@ -187,6 +187,9 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The shared sign-in forwards the phone banners of a self-linked space that holds no Apple or Firebase key: a phone registers its token there under its own sign-in (only a hash is kept, 10 phones a person), and a banner goes out only to a registered phone whose person accepted the space that sends it, rebuilt from a fixed set of fields, never stored, within 2,000 a space a day, 20,000 a day overall and 60 an hour a phone. A phone is reached only while the sign-in that registered it stands: signing out removes it, and one whose sign-in ran out gets nothing until it signs in again. The space is told only which tokens are dead.
 - A self-linked space's Worker proves itself at `/_p99/link`, keeps the shared sign-in's member list in step with its own, writes invite links on its own address, and sends banners for a platform it holds no key for through the shared sign-in. A space linked with the profile store's token, and a space that is not linked, work as before.
 - The Waiting list and the card list read fewer rows of the space's database: the board's lanes are read once per list, each card's last change is looked up once, and a card's links are found through an index of their own (migration `0053_events_link.sql`). On a space of 3,500 cards the Waiting list reads about a fifth fewer rows.
+- The fan of spaces on the web board goes on opening from where it was when the panel is drawn again while it opens; before, such a draw cut the opening short.
+- A row chosen in the web board's picker in the moment the picker opens no longer loses the keyboard to the closed picker: New project keeps the cursor in its name field.
+- `#spaces` put in the shared board's address while a board is still opening shows your spaces; before, the opening board could wipe it.
 - Everything in Web 1.8.10.
 
 ## Web 1.8.10

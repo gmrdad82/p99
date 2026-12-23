@@ -130,6 +130,67 @@ test("the fan opens eased from a closed stack, spreads on hover and follows a re
   }
 });
 
+const redrawnFan = () => {
+  const attach = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (init) {
+    const root = attach.call(this, init);
+    window.__fans = [];
+    window.__began = null;
+    let last = null;
+    let pressed = false;
+    const follow = () => {
+      const i = root.querySelector(".rail .space .sfan i");
+      const a = i && i.getAnimations().find((x) => x.animationName === "sfan-open");
+      const into = a ? (a.effect.getComputedTiming().progress || 0) * 200 : 0;
+      if (a && window.__began === null) window.__began = performance.now() - into;
+      if (into >= 60 && !pressed) {
+        pressed = true;
+        root.querySelector('.rail .rrow[data-project=""]').click();
+      }
+      if (!pressed) requestAnimationFrame(follow);
+    };
+    new MutationObserver(() => {
+      const f = root.querySelector(".rail .space .sfan");
+      if (!f || f === last) return;
+      if (!last) follow();
+      last = f;
+      const s = getComputedStyle(f.querySelector("i"));
+      window.__fans.push({ at: performance.now(), opening: f.classList.contains("opening"), name: s.animationName, delay: parseFloat(s.animationDelay) * 1000, dur: parseFloat(s.animationDuration) * 1000 });
+    }).observe(root, { childList: true, subtree: true });
+    return root;
+  };
+};
+
+test("a rail drawn again while the fan opens leaves it opening from where it was, and one drawn after it opened does not open it again", async () => {
+  const { ctx, page, errors } = await openSpaces(browser, { width: 1400, height: 900, count: 5, init: redrawnFan });
+  try {
+    await page.waitForFunction(() => window.__began !== null && window.__fans.some((f, i) => i > 0 && f.delay <= -60));
+    const began = await page.evaluate(() => window.__began);
+    const drawn = (await page.evaluate(() => window.__fans)).map((f) => ({ ...f, age: f.at - began }));
+    assert.deepEqual([drawn[0].opening, drawn[0].name, drawn[0].delay, drawn[0].dur], [true, "sfan-open", 0, 200]);
+    let before = 0;
+    for (const f of drawn.slice(1)) {
+      if (!f.opening) {
+        assert.ok(f.age >= 190, `a fan is drawn open only once it has opened: ${f.age} ms in`);
+        continue;
+      }
+      assert.deepEqual([f.name, f.dur], ["sfan-open", 200], `the fan drawn again ${f.age} ms in is still opening`);
+      assert.ok(-f.delay >= before && -f.delay <= f.age + 40, `it goes on from where it was: drawn again ${f.age} ms in after one that started ${before} ms in, it starts ${-f.delay} ms in`);
+      before = -f.delay;
+    }
+    assert.ok(before >= 60 && before < 200, `a draw 60 ms or more into the opening went on from there: ${before}`);
+    await page.waitForFunction((t) => performance.now() - t > 250, began);
+    const n = await page.evaluate(() => window.__fans.length);
+    await inBoard(page, (r) => r.querySelector('.rail .rrow[data-project=""]').click());
+    await page.waitForFunction((n) => window.__fans.length > n, n);
+    const settled = (await page.evaluate(() => window.__fans)).at(-1);
+    assert.deepEqual([settled.opening, settled.name], [false, "none"], "a fan that has opened is drawn open");
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
 const chipShapes = (page) => inBoard(page, (r) => [...r.querySelectorAll(".sbadge, .sfan i")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => {
   const s = getComputedStyle(e);
   const b = e.getBoundingClientRect();
