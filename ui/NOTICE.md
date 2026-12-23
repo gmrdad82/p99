@@ -51,4 +51,4 @@ Qt for iOS is linked statically, so the app and Qt are one binary. LGPL-3.0 §4(
 
 ## Marks
 
-The Claude mark (`qml/P99/marks/claude-code.svg`) is the Claude Code logo, a mark of Anthropic, shown beside work done through Claude Code; the drawing is traced from Wikimedia Commons' "File:Claude_Code_loGO.png", dedicated to the public domain under CC0 1.0. The P99 logo is © Catalin Ilinca and outside the MIT licence (`TRADEMARKS.md`).
+The Claude mark (`qml/P99/marks/claude-code.svg`) is the Claude Code logo, a mark of Anthropic, shown beside work done through Claude Code; the drawing is traced from Wikimedia Commons' "File:Claude_Code_loGO.png", dedicated to the public domain under CC0 1.0. The OpenAI mark (`qml/P99/marks/openai.svg`, drawn from `qml/P99/Agents.js`) is OpenAI's blossom, a trademark of OpenAI, shown beside work done through an OpenAI agent; the path is Wikimedia Commons' "File:OpenAI logo 2025 (symbol).svg", marked there as in the public domain. The P99 logo is © Catalin Ilinca and outside the MIT licence (`TRADEMARKS.md`).

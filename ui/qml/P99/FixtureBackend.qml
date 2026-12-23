@@ -246,9 +246,9 @@ QtObject {
         return p ? Fx.face(p) : null
     }
 
-    function personOf(username, agent) {
+    function personOf(username, agent, via) {
         const p = Fx.person(username)
-        return p ? { username: p.username, name: p.name, avatar: avatar(p.username), agent: !!agent } : { username: null, name: "Someone", avatar: null, agent: !!agent }
+        return p ? { username: p.username, name: p.name, avatar: avatar(p.username), agent: !!agent, via: via || "" } : { username: null, name: "Someone", avatar: null, agent: !!agent, via: via || "" }
     }
 
     function project(spaceSlug, name) {
@@ -261,7 +261,7 @@ QtObject {
             space: c.space, key: c.key, kind: c.kind, title: c.title, lane: c.lane, project: c.project,
             tint: p ? p.tint : null, assignee: c.assignee || null, assignee_avatar: c.assignee ? avatar(c.assignee) : null,
             due: c.due || null, overdue: !!c.due && c.due < Fx.TODAY && c.lane !== "done", mark: c.mark || null,
-            last: c.last ? { at: c.last.at, username: c.last.who, name: (Fx.person(c.last.who) || { name: c.last.who }).name, agent: c.last.agent, what: c.last.what } : null,
+            last: c.last ? { at: c.last.at, username: c.last.who, name: (Fx.person(c.last.who) || { name: c.last.who }).name, agent: c.last.agent, via: c.last.via || "", what: c.last.what } : null,
             queued: !!c.queued,
             handling: Fx.HANDLING[c.key] || null
         }
@@ -523,11 +523,11 @@ QtObject {
             const c = find(a)
             return {
                 summary: summary(c), page: c.page || null,
-                filed_by: personOf(c.reporter, c.agent), assignee: c.assignee ? personOf(c.assignee, false) : null,
+                filed_by: personOf(c.reporter, c.agent, c.via), assignee: c.assignee ? personOf(c.assignee, false) : null,
                 body: c.body, body_html: "", mark_note: c.markNote || null,
-                comments: c.comments.map(m => ({ id: m.id, parent: m.parent, author: personOf(m.who, m.agent), body: m.body, body_html: "", internal: m.internal, created_at: m.at, reactions: m.reactions, attachments: m.attachments })),
+                comments: c.comments.map(m => ({ id: m.id, parent: m.parent, author: personOf(m.who, m.agent, m.via), body: m.body, body_html: "", internal: m.internal, created_at: m.at, reactions: m.reactions, attachments: m.attachments })),
                 attachments: c.attachments.map(x => ({ id: x.id, name: x.name, content_type: x.content_type, bytes: x.bytes, role: x.role, comment: x.comment, created_at: x.created_at, path: Fx.file(x.file) })),
-                events: c.events.map(e => ({ kind: e.kind, actor: personOf(e.who, e.agent), at: e.at, said: e.said, detail: {} })),
+                events: c.events.map(e => ({ kind: e.kind, actor: personOf(e.who, e.agent, e.via), at: e.at, said: e.said, detail: {} })),
                 created_at: c.created, updated_at: stamp(), fresh: true
             }
         }

@@ -709,6 +709,7 @@ impl Demo {
             name: Demo::name_of(state, username),
             avatar: self.face_of(state, username),
             agent,
+            via: None,
         }
     }
 
@@ -768,6 +769,7 @@ impl Demo {
                 username: Some(who.clone()),
                 name: Demo::name_of(state, who),
                 agent: *agent,
+                via: None,
             }),
             queued: false,
             handling: card.handling.clone(),
@@ -961,7 +963,10 @@ impl Demo {
         Ok(CardDetail {
             summary: self.summary(&state, c),
             page: c.page.clone(),
-            filed_by: Some(self.person(&state, &c.reporter, c.agent)),
+            filed_by: Some(
+                self.person(&state, &c.reporter, c.agent)
+                    .through(c.via.as_deref()),
+            ),
             assignee: c.assignee.as_deref().map(|a| self.person(&state, a, false)),
             body: c.body.clone(),
             body_html: crate::api::html(&c.body),

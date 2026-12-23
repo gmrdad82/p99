@@ -528,7 +528,7 @@ fn render_sites(sites: &Value, out: &mut String) {
 }
 
 fn agent_shown(username: &str) -> String {
-    format!("@{username} {}", crate::card::SPARK)
+    format!("@{username} {}", p99::agents::known(None).said)
 }
 
 #[cfg(test)]

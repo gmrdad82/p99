@@ -567,7 +567,7 @@ function mailOn(c) {
 
 function sendMail(c, row, detail, internal = false) {
   if (!mailOn(c)) return;
-  const actor = c.actor && detail.what !== "landed" ? { email: c.actor.email, name: c.actor.name, agent: Boolean(c.actor.agent) } : null;
+  const actor = c.actor && detail.what !== "landed" ? { email: c.actor.email, name: c.actor.name, agent: Boolean(c.actor.agent), ...(c.actor.agent && c.actor.via ? { via: c.actor.via } : {}) } : null;
   c.outbox.push({ item_id: row.id, project: row.project_id ?? null, internal, detail: { ...detail, actor } });
 }
 

@@ -81,7 +81,7 @@ p99 edit BUG-12 --project Catalog
 - `p99 edit --project` files a card under a project, or moves it to another; the card keeps its lane.
 - `p99 board` prints the one board: each lane as `Name (count)`, then its cards with their project. [Work your cards](inbox.md#the-one-board) has the rest.
 
-In text, an agent's action reads as the person's name marked with the Claude spark ✻ (`Ada Lovelace ✻`), with its label after `via` in `p99 card show`. Mark an agent as [the agents guide](agents.md) says.
+In text, an agent's action reads as the person's name marked with the Claude spark ✻ (`Ada Lovelace ✻`), or with ⬡ and the name of an OpenAI agent (`Ada Lovelace ⬡ Astra`), with the rest of its label after `via` in `p99 card show`. Mark an agent as [the agents guide](agents.md) says.
 
 ## While a space is out of reach
 

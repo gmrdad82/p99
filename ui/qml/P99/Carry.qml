@@ -37,7 +37,7 @@ QtObject {
 
     function snapshot(c) {
         const out = {}
-        for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastAt", "lastWhat", "queued"])
+        for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastVia", "lastAt", "lastWhat", "queued"])
             out[k] = c[k]
         return out
     }

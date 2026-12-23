@@ -2,7 +2,7 @@ import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, w
 import { chipLetters, initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { CHAIN_SVG, FAN_CSS, FAN_OPEN_MS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, pressing, shortNum, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
-import { CLAUDE_SVG } from "/_p99/claude.js?v=__P99_VERSION__";
+import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
 
 const SAID = look.words;
 const EASE = "cubic-bezier(.22,.61,.36,1)";
@@ -201,7 +201,7 @@ const WORDS = {
   mark_unmarked: "No mark",
   all_short: "All",
   lanes: "Lanes",
-  agent: "Claude acted for this person",
+  agent_someone: "someone",
   lift_help: "Hold a card to lift it, or use ⋯ to move it",
   find_project: "Type to find",
   filter_project: "Projects",
@@ -311,9 +311,9 @@ function icon(name, size = 20) {
   return s;
 }
 
-function spark() {
-  const e = h("span", { class: "spark", title: t("agent"), html: CLAUDE_SVG });
-  return e;
+function spark(by) {
+  const said = agentFor(by && by.via, (by && (by.username || by.name)) || t("agent_someone"));
+  return h("span", { class: "spark", role: "img", "aria-label": said, title: said, "data-agent": agentOf(by && by.via).id, html: agentSvg(by && by.via) });
 }
 
 function idOf(c) { return c.space ? c.space + "/" + c.key : c.key; }
@@ -449,7 +449,7 @@ function who(p, size = 24, o = {}) {
   const full = shown && k.name && k.name !== k.username ? k.name : "";
   const tip = full ? full + " · @" + k.username : shown ? "@" + k.username : name;
   const e = h("span", { class: "who" + (o.quiet ? " quiet" : "") + (shown ? "" : " nobody"), style: { "--a": size + "px" }, title: o.bare ? tip : full ? tip : null, role: o.bare ? "img" : null, "aria-label": o.bare ? tip : null, "data-user": shown ? k.username : null },
-    disc(k, size), o.bare ? null : h("b", { text: name }), o.agent ? spark() : null);
+    disc(k, size), o.bare ? null : h("b", { text: name }), o.agent ? spark(p) : null);
   return e;
 }
 
@@ -1457,11 +1457,11 @@ function shimmer(text, seed) {
 
 function sayOf(id, c, state) {
   const was = B.said ? B.said.get(id) : undefined;
-  if (B.sayNext) B.sayNext.set(id, state ? { s: c.handling.state, text: state } : null);
-  const now = state ? { s: c.handling.state, text: state } : was;
+  if (B.sayNext) B.sayNext.set(id, state ? { s: c.handling.state, text: state, by: c.changed_by && c.changed_by.agent ? c.changed_by : null } : null);
+  const now = state ? { s: c.handling.state, text: state, by: c.changed_by && c.changed_by.agent ? c.changed_by : null } : was;
   if (!now) return null;
   const how = !state ? "out" : B.said && B.said.has(id) && !was ? "in" : "on";
-  return h("div", { class: "say", "data-handling": now.s, "data-said": how, "aria-hidden": state ? null : "true" }, spark(), shimmer(now.text, c.key));
+  return h("div", { class: "say", "data-handling": now.s, "data-said": how, "aria-hidden": state ? null : "true" }, spark(now.by), shimmer(now.text, c.key));
 }
 
 function tile(c) {
@@ -3013,7 +3013,7 @@ ${FAN_CSS(EASE)}.rail,.irail{--fan-ring:var(--d-rail)}
 .av{flex:none;position:relative;display:inline-block;width:var(--a,24px);height:var(--a,24px);border-radius:50%;overflow:hidden;background:var(--d-raised) center/cover no-repeat}
 .av>svg{position:absolute;inset:0;width:100%;height:100%}
 .av.none{background:none;border:1.5px solid var(--d-faint)}
-.spark{flex:none;display:inline-flex;width:13px;height:13px}
+.spark{flex:none;display:inline-flex;width:13px;height:13px;color:var(--d-ink)}
 .spark svg{width:100%;height:100%}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--ctl);height:var(--ctl);padding:0 12px;font-size:13px;border-radius:8px;border:1px solid var(--d-hair);background:var(--d-raised);font-weight:600;white-space:nowrap;text-decoration:none;transition:background-color .14s ${EASE}}
 .btn:hover{background:var(--d-lifted)}

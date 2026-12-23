@@ -242,13 +242,14 @@ Rectangle {
                 width: parent.width
                 spacing: 6
                 Words { text: "Filed by"; size: Theme.small + 1; tone: "faint"; height: 22 }
-                Who { person: detail.card ? detail.card.reporter : ""; space: detail.card ? detail.card.space : ""; fallback: detail.card ? detail.card.reporterName : ""; agent: detail.card ? detail.card.reporterAgent : false; size: 22; textSize: Theme.small + 1; tone: "soft" }
+                Who { person: detail.card ? detail.card.reporter : ""; space: detail.card ? detail.card.space : ""; fallback: detail.card ? detail.card.reporterName : ""; agent: detail.card ? detail.card.reporterAgent : false; via: detail.card ? detail.card.reporterVia || "" : ""; size: 22; textSize: Theme.small + 1; tone: "soft" }
                 Words { text: detail.card ? "· " + Backend.shortDay(detail.card.created) : ""; size: Theme.small + 1; tone: "faint"; height: 22 }
                 Words { visible: detail.card !== null && detail.card.page.length > 0; text: detail.card ? "· " + detail.card.page : ""; size: Theme.small + 1; tone: "faint"; height: 22; width: Math.min(implicitWidth, content.width); elide: Text.ElideMiddle }
                 Handling {
                     readonly property var h: detail.card ? Backend.handlingOf(detail.card.space, detail.card.key) : null
                     mode: h ? h.mode : ""
                     waitingOn: h ? h.on : ""
+                    via: h ? h.via || "" : ""
                     seed: detail.card ? detail.card.key : ""
                     textSize: Theme.small + 1
                     height: 22
@@ -525,7 +526,7 @@ Rectangle {
                         x: 8
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 8
-                        Who { person: entry.model.who; fallback: entry.model.name; url: entry.model.avatar; agent: entry.model.agent; size: 20; textSize: Theme.small + 1; tone: "soft" }
+                        Who { person: entry.model.who; fallback: entry.model.name; url: entry.model.avatar; agent: entry.model.agent; via: entry.model.via; size: 20; textSize: Theme.small + 1; tone: "soft" }
                         Words { text: entry.model.said + " · " + Backend.ago(entry.model.at); size: Theme.small + 1; tone: "faint"; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, content.width - 160) }
                     }
 
@@ -552,7 +553,7 @@ Rectangle {
                             spacing: 6
                             height: 22
                             Words { text: entry.model.who.length ? entry.model.who : entry.model.name; strong: true; anchors.verticalCenter: parent.verticalCenter }
-                            Spark { visible: entry.model.agent; size: 14; anchors.verticalCenter: parent.verticalCenter }
+                            Spark { visible: entry.model.agent; via: entry.model.via; person: entry.model.who.length ? entry.model.who : entry.model.name; size: 14; anchors.verticalCenter: parent.verticalCenter }
                             Words { text: "· " + Backend.ago(entry.model.at); size: Theme.small; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
                             Pill { visible: entry.model.internal; text: "Internal"; tone: "warn"; anchors.verticalCenter: parent.verticalCenter }
                         }

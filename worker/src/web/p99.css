@@ -493,7 +493,7 @@ form.p99-pick .p99-empty { margin: 0; font-size: var(--p99-text-sm); }
 .p99-new .p99-drop.is-over { border-color: var(--p99-accent-line); }
 .p99-new :is(.p99-marks, .p99-file-list) { gap: 0; }
 .p99-new :is(.p99-marks, .p99-file-list) li { padding-left: 0; border: 0; border-bottom: 1px solid var(--p99-rule); border-radius: 0; background: none; }
-.p99-ai { display: inline-block; width: 0.9em; height: 0.9em; margin: 0 0.3em; vertical-align: -0.1em; cursor: help; }
+.p99-ai { display: inline-block; width: 0.9em; height: 0.9em; margin: 0 0.3em; vertical-align: -0.1em; color: var(--p99-ink); cursor: help; }
 .p99-ai svg { display: block; width: 100%; height: 100%; }
 .p99-via { margin-left: var(--p99-space-xxs); color: var(--p99-muted); font-weight: normal; }
 .p99-status[data-lane="validating"] { color: var(--p99-red); border-color: color-mix(in srgb, var(--p99-red) 40%, var(--p99-rule)); }

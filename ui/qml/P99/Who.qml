@@ -8,6 +8,7 @@ Row {
     property string fallback: ""
     property string url: ""
     property bool agent: false
+    property string via: ""
     property real size: 24
     property int textSize: Theme.body
     property bool strong: true
@@ -29,5 +30,5 @@ Row {
         width: Math.min(implicitWidth, Math.max(24, who.maxWidth - who.size - who.spacing - (spark.visible ? spark.width + who.spacing : 0)))
     }
 
-    Spark { id: spark; visible: who.agent; size: who.textSize; anchors.verticalCenter: parent.verticalCenter }
+    Spark { id: spark; visible: who.agent; via: who.via; person: name.text; size: who.textSize; anchors.verticalCenter: parent.verticalCenter }
 }

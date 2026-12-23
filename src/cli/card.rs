@@ -694,14 +694,11 @@ fn changer(person: &Option<Person>) -> String {
 }
 
 fn detail(person: &Person) -> String {
-    match person
-        .via
-        .as_deref()
-        .filter(|v| person.agent && !v.is_empty())
-    {
-        Some(via) => format!(" via {via}"),
-        None => String::new(),
-    }
+    p99::agents::known(person.via.as_deref())
+        .rest
+        .filter(|_| person.agent)
+        .map(|label| format!(" via {label}"))
+        .unwrap_or_default()
 }
 
 fn event_line(event: &CardEvent) -> String {

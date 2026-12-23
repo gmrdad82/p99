@@ -231,6 +231,8 @@ impl Home {
             .env_remove("P99_KEY")
             .env_remove("P99_KEY_SPACE")
             .env_remove("P99_AGENT")
+            .env_remove("CODEX_THREAD_ID")
+            .env_remove("CODEX_SESSION_ID")
             .env_remove("P99_PROFILES")
             .env_remove("P99_PROFILES_TOKEN")
             .env_remove("P99_DOOR_HOST")

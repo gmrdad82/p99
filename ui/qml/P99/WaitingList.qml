@@ -110,7 +110,7 @@ Item {
                     spacing: Theme.gap
                     Row {
                         spacing: 6
-                        Spark { size: Theme.small + 2; anchors.verticalCenter: parent.verticalCenter }
+                        Spark { via: item.model.lastAgent ? item.model.lastVia || "" : ""; size: Theme.small + 2; anchors.verticalCenter: parent.verticalCenter }
                         Words { text: "Your reader asks"; strong: true; size: Theme.small + 1; anchors.verticalCenter: parent.verticalCenter }
                     }
                     Words { width: parent.width; text: item.model.ask; wrapMode: Text.WordWrap; Tag { name: "ask:text:" + item.model.cardKey } }

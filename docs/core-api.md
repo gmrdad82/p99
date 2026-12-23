@@ -138,7 +138,8 @@ pub struct Activity {
     pub at: String,
     pub username: Option<String>,
     pub name: String,
-    pub agent: bool,          // done by an agent on the person's behalf (the ✻ spark)
+    pub agent: bool,          // done by an agent on the person's behalf (the agent's mark)
+    pub via: Option<String>,  // the agent's label, which names the agent (`docs/guides/agents.md`)
 }
 
 pub struct CardDetail {
@@ -161,6 +162,7 @@ pub struct Person {
     pub name: String,
     pub avatar: Option<PathBuf>,
     pub agent: bool,
+    pub via: Option<String>,
 }
 
 pub struct CommentView {

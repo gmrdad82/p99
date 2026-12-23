@@ -1,5 +1,5 @@
 import { EVENT_INSERT, K, actorBinds, byOf } from "./kit.js";
-import { SPARK } from "./cards.js";
+import { agentSaid } from "./agents.js";
 import { BACKUP_TABLES } from "./backup.js";
 
 const R2_BATCH = 1000;
@@ -12,7 +12,7 @@ async function dropObjects(env, keys) {
 
 export function actorWord(c) {
   if (!c.actor) return "P99";
-  return c.actor.agent ? `${c.actor.name} ${SPARK}` : c.actor.name;
+  return agentSaid(c.actor.name, c.actor);
 }
 
 export async function deleteIssue(c, rawKey) {

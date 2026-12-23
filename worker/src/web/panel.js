@@ -3,7 +3,7 @@ import { appLabel, appLink } from "/_p99/html.js?v=__P99_VERSION__";
 import look, { dueShown, dueTinted, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
-import { claudeMark } from "/_p99/claude.js?v=__P99_VERSION__";
+import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
 import { CHAIN_SVG, PEN_SVG, dropdown, dropStyle, pressed, pressing } from "/_p99/sheet.js?v=__P99_VERSION__";
 
 const V = "__P99_VERSION__";
@@ -90,7 +90,6 @@ const WORDS = {
   projects_none: "No projects yet.",
   cards_empty: "No cards here.",
   needs_empty: "Nothing is waiting on ✓ or ✗.",
-  through: "{who}, through Claude",
   tab_mine: "Mine",
   tab_all: "All",
   filter_status: "Status",
@@ -373,11 +372,12 @@ function viaOf(p, via) {
 }
 function person(p, agent, via) {
   if (ghost(p)) return [];
-  const mark = claudeMark(p, agent);
-  if (!mark) return [nameOf(p)];
-  const label = viaOf(p, via);
-  const ai = h("span", { class: "p99-ai", title: say("through", { who: nameOf(p) }) + (label ? " · " + label : "") });
-  ai.innerHTML = mark;
+  if (agent !== true && !(p && typeof p === "object" && p.agent === true)) return [nameOf(p)];
+  const by = agentOf(viaOf(p, via));
+  const label = by.rest;
+  const said = agentFor(viaOf(p, via), nameOf(p));
+  const ai = h("span", { class: "p99-ai", role: "img", "aria-label": said, title: said + (label ? " · " + label : ""), "data-agent": by.id });
+  ai.innerHTML = agentSvg(viaOf(p, via));
   return [nameOf(p), ai, label ? h("small", { class: "p99-via", text: label }) : null];
 }
 function sayWho(key, args, p) {

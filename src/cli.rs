@@ -45,7 +45,7 @@ pub struct Global {
         value_name = "label",
         num_args = 0..=1,
         require_equals = true,
-        help = "act as an agent of the configured person, shown as their name marked with the Claude spark ✻; --agent=<label> says which (or P99_AGENT=<label>)"
+        help = "act as an agent of the configured person, shown as their name marked with the Claude spark ✻, or with the mark of the agent the label names (--agent=astra); --agent=<label> says which (or P99_AGENT=<label>)"
     )]
     pub agent: Option<Option<String>>,
     #[arg(
@@ -836,26 +836,18 @@ pub(crate) fn when(stamp: &str) -> String {
     stamp.replace('T', " ").chars().take(16).collect()
 }
 
-fn who(username: &str, name: &str, agent: bool) -> String {
+fn who_via(username: &str, name: &str, agent: bool, via: Option<&str>) -> String {
     let base = [name.trim(), username.trim()]
         .into_iter()
         .find(|s| !s.is_empty())
         .unwrap_or("someone");
-    if agent {
-        format!("{base} {}", crate::card::SPARK)
-    } else {
-        base.to_owned()
+    if !agent {
+        return base.to_owned();
     }
-}
-
-fn who_via(username: &str, name: &str, agent: bool, via: Option<&str>) -> String {
-    let base = who(username, name, agent);
-    match via
-        .map(str::trim)
-        .filter(|label| agent && !label.is_empty())
-    {
-        Some(label) => format!("{base} ({label})"),
-        None => base,
+    let by = p99::agents::known(via);
+    match by.rest {
+        Some(label) => format!("{base} {} ({label})", by.said),
+        None => format!("{base} {}", by.said),
     }
 }
 
