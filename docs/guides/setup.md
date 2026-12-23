@@ -66,7 +66,7 @@ Nothing here needs the shared sign-in or anything of the author's: the space run
 
 ## The shared sign-in
 
-The app and `p99` also know a shared sign-in, by default `https://p99.pitomd.com`, run by the author of P99. It signs a person in by e-mail, lists the spaces linked to it that they belong to, and serves a shared board for those spaces. A space joined by its address is never asked about there: the app and `p99` talk only to that space. A person can use both at once: spaces from the shared sign-in and spaces joined by address sit side by side, in one space list, one order, one set of colours, All spaces and one Waiting list.
+The app and `p99` also know a shared sign-in, by default `https://p99.pitomd.com`, run by the author of P99. It signs a person in by e-mail, lists the spaces linked to it that they belong to, and serves a shared board for those spaces. A space joined by its address is never asked about there: its code and its address go only to that space. A person can use both at once: spaces from the shared sign-in and spaces joined by address sit side by side, in one space list, one order, one set of colours, All spaces and one Waiting list.
 
 `p99 setup` of a new space links it there by itself, with your own Cloudflare token and nothing of anyone else's:
 
@@ -76,15 +76,25 @@ The app and `p99` also know a shared sign-in, by default `https://p99.pitomd.com
 
 A person finds the space in their list there only after they accept it once, signed in with their own e-mail; until then it is an invitation shown apart, with the space's address. Everyone still joins the space once on each device with the code the space gave them, and its invites and links stay on its own address.
 
+That goes for you, the owner, too, so setup ends with your own list:
+
+- Signed in at the shared sign-in already (`p99 signin`, or the app), setup accepts the new space for you at once.
+- Otherwise, at a terminal, it has the shared sign-in mail a 6-digit code to your e-mail and asks for it: typed, it signs this machine in there and accepts the space; Enter skips it. A wrong code is asked again, three times at most.
+- With `--yes`, `--json` or no terminal it mails nothing and prints the two commands instead: `p99 signin <your e-mail>`, then `p99 spaces accept <handle>`.
+
+Signing in this way is a sign-in from a computer, so the phone app and the web board then let you in with the same e-mail.
+
+`p99 spaces` lists, under your spaces, the invitations that wait for your e-mail at the shared sign-in, each with the space's address, its name and the command that accepts it (`--json`: `invites`, each `{"handle","name","url"}`; none when you are not signed in there). `p99 spaces accept <handle>` puts that space in your list, and `p99 spaces decline <handle>` declines an invitation or takes a space you accepted off your list again; the space is told neither. Accepting joins nothing: a device still joins with the space's own code, and when you join a space by its address while signed in, P99 accepts its invitation for you.
+
 - `--no-shared-sign-in` keeps a new space off it and writes `link = "none"` for the space in the config.
 - The link goes to the address `[door] address` or `P99_DOOR` names; `none` there links nothing.
 - Before it asks for the confirmation, setup waits up to half a minute for the space's own address to show the link, since a new address can take that long to answer. An address behind Cloudflare Access can't be read by the shared sign-in, so such a space is not linked, and setup says so.
 - When the shared sign-in can't be reached, refuses the space or can't confirm it yet, setup says so in one line and ends as it always does. The space works without it, and running `p99 setup` again tries again.
 - Only a new space is linked by `p99 setup`. A space that existed before is left as it is by `p99 setup` and by `p99 deploy`, which says so in one line; a deploy keeps the link of a space that has one, never changes its link key, and reads the handle from the Worker into a config that lacks it.
-- `p99 spaces link <slug>` links a space that exists, from any machine that holds its Cloudflare token, in the same four steps; it uploads the Worker once, so a space whose database waits for a deploy is refused until `p99 deploy` ran. Run again on a linked space it only checks the link and says `already linked as <handle>`. When `[door] address` changed since the space was linked, it takes the space off the old shared sign-in and links it to the new one, where its members accept it again. It is also how a link that stopped half-way is finished.
+- `p99 spaces link <slug>` links a space that exists, from any machine that holds its Cloudflare token, in the same four steps; it uploads the Worker once, so a space whose database waits for a deploy is refused until `p99 deploy` ran. It accepts the space for you when this machine is signed in at the shared sign-in, and names `p99 signin` and `p99 spaces accept` otherwise; it mails no code. Run again on a linked space it only checks the link and says `already linked as <handle>`. When `[door] address` changed since the space was linked, it takes the space off the old shared sign-in and links it to the new one, where its members accept it again. It is also how a link that stopped half-way is finished.
 - `p99 spaces unlink <slug>` takes a space off the shared sign-in: it deletes the Worker's `LINK_KEY`, so the space no longer proves the link, then tells the shared sign-in, which reads the space's address, drops the listing and every seat it held and keeps the handle for that address alone. It writes `link = "none"`. The space, its people and their codes are untouched. If the shared sign-in can't be told, the listing stops being shown after 3 days without word from the space and is removed within 30.
 - A space linked with the profile store's token (below) is neither linked nor unlinked this way: both commands refuse it.
-- With `--json`, `shared_sign_in` says how it went: `state` is `linked` (with `handle` and `door`), `none` or `failed` (each with `why`).
+- With `--json`, `shared_sign_in` says how it went: `state` is `linked` (with `handle` and `door`), `none` or `failed` (each with `why`). A linked one also carries `accepted`, true once the space is in your own list there, and, while it is not, `next`: the commands that put it there. `p99 spaces link --json` carries the same two.
 
 To run your own shared sign-in, deploy a space with `P99_PROFILES=<profiles host>` and `P99_DOOR_HOST=<sign-in host>` (both hostnames on the account's zones): the deploy puts the profile store, a small Worker `p99-profiles` with its own D1 and R2, on your account and links the space to it ([deploy.md](deploy.md#one-profile-for-every-space)). Everyone who uses the space then sets `address = "https://<sign-in host>"` under `[door]` in their config, or `P99_DOOR`. `none` there turns the shared sign-in off; joining by address works either way. The app on iPhone, iPad and Android has no setting for this address and uses the default only for signing in by e-mail.
 

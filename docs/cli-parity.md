@@ -14,7 +14,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `notify` shows a system notification | a ping while the app runs | window-only, see below; `p99 reader wait` reads the same pings | `{"pings"}` |
 | `settings` reads the app's settings | Settings › Appearance, Notifications, Updates | `p99 settings` | one field per setting |
 | `setSettings` changes a setting | Settings › Appearance, Notifications, Updates, the rail | `p99 settings <NAME> <TO>` | the setting |
-| `signedIn` says who is signed in | Settings › Account | `p99 signin --list` | `{"email","spaces"}` |
+| `signedIn` says who is signed in | Settings › Account | `p99 signin --list` | `{"email","spaces","invites"}` |
 | `me` the person on this device | the top bar, Settings › Profile | `p99 profile` | `name` `username` `email` `avatar` |
 | `spaces` the spaces of this device | the rail, Settings › Spaces | `p99 spaces` | `slug` `name` `colour` `active` `forgotten` |
 | `projects` a space's projects | the rail, Settings › Projects | `p99 projects` | `name` `open` `closed` `tint` `active` `archived` `forgotten` |
@@ -172,6 +172,7 @@ These cannot exist in a terminal. The row names the command that reaches the sam
 - `p99 merge --off` refuses a card closed as a duplicate, as the Worker does, and says to move it back to a lane first.
 - `p99 signout` forgets this device's push token only when the space is reachable, as the app does.
 - The sample data does not take a card out of a merge (`p99 --demo merge --off` is refused).
+- `p99 spaces accept <handle>` and `p99 spaces decline <handle>` answer an invitation the shared sign-in holds for the person, and `p99 spaces` and `p99 signin --list` show the ones that wait (`invites`); the app and the web board do not show them yet. The app does accept, by itself, the invitation of a space the person joins by its address while signed in.
 - `p99 spaces link <slug>`, `p99 spaces unlink <slug>` and `p99 spaces delete <slug>` have no button in the app or on the web board: they need the space's Cloudflare token, which only the machine that set the space up holds.
 
 ## Open

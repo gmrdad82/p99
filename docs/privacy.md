@@ -21,7 +21,7 @@ The app and `p99` point at a shared sign-in, by default `https://p99.pitomd.com`
 
 What reaches it:
 
-- the e-mail you type to sign in by e-mail, and a code you paste to join a linked space (it asks each linked space whether the code is theirs; it keeps neither); a space joined by its address, or by an invite link on its own address, is never asked about there, and nothing about it reaches it;
+- the e-mail you type to sign in by e-mail, and a code you paste to join a linked space (it asks each linked space whether the code is theirs; it keeps neither); a space joined by its address, or by an invite link on its own address, is never asked about there, and neither its code nor its address is sent; after such a join the app and `p99`, when signed in there, read your own list of invitations and accept the one that names that address, if there is one, so the only space ever named is one the shared sign-in already listed for you;
 - your IP address, as the key of rate-limit counters on tries, deleted after a day.
 
 What it stores, for the e-mails seated in a linked space:

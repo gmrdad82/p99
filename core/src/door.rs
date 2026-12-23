@@ -24,12 +24,42 @@ pub struct Space {
     pub direct: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Invite {
+    pub handle: String,
+    #[serde(default)]
+    pub name: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listed {
+    pub spaces: Vec<Space>,
+    #[serde(default, deserialize_with = "invites_of")]
+    pub invites: Vec<Invite>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Signed {
     pub token: String,
     pub email: String,
     pub expires_at: String,
     pub spaces: Vec<Space>,
+    #[serde(default, deserialize_with = "invites_of")]
+    pub invites: Vec<Invite>,
+}
+
+fn invites_of<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<Invite>, D::Error> {
+    let given = Value::deserialize(from)?;
+    Ok(given
+        .as_array()
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| serde_json::from_value::<Invite>(row.clone()).ok())
+                .filter(|invite| !invite.handle.trim().is_empty() && place(&invite.url).is_some())
+                .collect()
+        })
+        .unwrap_or_default())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,9 +264,63 @@ pub fn check_at(base: &str, email: &str, code: &str) -> Result<Signed, String> {
 }
 
 pub fn spaces_at(base: &str, token: &str) -> Result<Vec<Space>, String> {
+    listed_at(base, token).map(|listed| listed.spaces)
+}
+
+pub fn listed_at(base: &str, token: &str) -> Result<Listed, String> {
     let url = format!("{base}/id/api/spaces");
-    let value = call("GET", &url, None, Some(token))?;
-    parsed(value["spaces"].clone(), &url)
+    parsed(call("GET", &url, None, Some(token))?, &url)
+}
+
+pub fn accept_at(base: &str, token: &str, handle: &str) -> Result<Space, String> {
+    accepted(base, token, json!({ "handle": handle.trim() }))
+}
+
+pub fn accept_url_at(base: &str, token: &str, address: &str) -> Result<Space, String> {
+    accepted(base, token, json!({ "url": address.trim() }))
+}
+
+fn accepted(base: &str, token: &str, body: Value) -> Result<Space, String> {
+    let url = format!("{base}/id/api/accept");
+    let value = call("POST", &url, Some(body), Some(token))?;
+    parsed(value["space"].clone(), &url)
+}
+
+pub fn decline_at(base: &str, token: &str, handle: &str) -> Result<String, String> {
+    let url = format!("{base}/id/api/decline");
+    let value = call(
+        "POST",
+        &url,
+        Some(json!({ "handle": handle.trim() })),
+        Some(token),
+    )?;
+    Ok(value["handle"]
+        .as_str()
+        .map_or_else(|| handle.trim().to_owned(), str::to_owned))
+}
+
+pub fn same_place(one: &str, other: &str) -> bool {
+    matches!((place(one), place(other)), (Some(a), Some(b)) if a == b)
+}
+
+pub fn invited<'a>(invites: &'a [Invite], address: &str) -> Option<&'a Invite> {
+    invites
+        .iter()
+        .find(|invite| same_place(&invite.url, address))
+}
+
+pub fn accept_joined_at(base: &str, token: &str, address: &str) -> Result<Option<Space>, String> {
+    let listed = listed_at(base, token)?;
+    match invited(&listed.invites, address) {
+        Some(invite) => accept_url_at(base, token, &invite.url).map(Some),
+        None => Ok(None),
+    }
+}
+
+pub fn accept_joined(config: &Config, address: &str) -> Option<Space> {
+    let token = token_of(config)?;
+    let base = id_of(config).ok()?;
+    accept_joined_at(&base, &token, address).ok().flatten()
 }
 
 pub fn sign_out_at(base: &str, token: &str) -> Result<(), String> {
@@ -583,7 +667,8 @@ mod stub;
 mod tests {
     use super::stub::{Reply, Stub};
     use super::{
-        Joined, Mine, Named, Space, adopt, direct, joined_slug, joined_slugs, keep_joined, name_at,
+        Invite, Joined, Listed, Mine, Named, Signed, Space, accept_at, accept_joined_at, adopt,
+        decline_at, direct, invited, joined_slug, joined_slugs, keep_joined, listed_at, name_at,
         pasted_code, profile_at, space_at, unjoined,
     };
     use crate::config::Config;
@@ -827,6 +912,115 @@ mod tests {
                 _ => Reply::problem(404, "no such page"),
             }
         })
+    }
+
+    #[test]
+    fn a_list_with_invitations_parses_and_an_older_door_s_list_has_none() {
+        let newer: Listed = serde_json::from_value(json!({
+            "email": "ada@example.com",
+            "spaces": [{"handle": "acme", "slug": "acme", "name": "Acme", "url": "https://p99.example.com/acme/"},
+                       {"handle": "lab", "slug": "lab", "name": "Lab", "url": "https://board.example.org/_p99/", "linked": true, "version": "5.1.0"}],
+            "invites": [{"handle": "harbor", "name": "Harbor Bikes", "url": "https://p99.harbor.example.net/_p99/"},
+                        {"handle": "", "name": "No handle", "url": "https://x.example.net/_p99/"},
+                        {"handle": "odd"}, 7],
+        }))
+        .unwrap();
+        assert_eq!(newer.spaces.len(), 2);
+        assert_eq!(
+            newer.invites,
+            [Invite {
+                handle: "harbor".to_owned(),
+                name: "Harbor Bikes".to_owned(),
+                url: "https://p99.harbor.example.net/_p99/".to_owned(),
+            }]
+        );
+        let older: Listed = serde_json::from_value(json!({
+            "email": "ada@example.com",
+            "spaces": [{"handle": "acme", "slug": "acme", "name": "Acme", "url": "https://p99.example.com/acme/"}],
+        }))
+        .unwrap();
+        assert_eq!(older.spaces.len(), 1);
+        assert!(older.invites.is_empty());
+        let signed: Signed = serde_json::from_value(json!({
+            "token": "t", "email": "ada@example.com", "expires_at": "2027-01-01T00:00:00Z", "spaces": [],
+            "invites": [{"handle": "harbor", "name": "Harbor Bikes", "url": "https://p99.harbor.example.net/_p99/"}],
+        }))
+        .unwrap();
+        assert_eq!(signed.invites.len(), 1);
+        let before: Signed = serde_json::from_value(json!({
+            "token": "t", "email": "ada@example.com", "expires_at": "2027-01-01T00:00:00Z", "spaces": [],
+        }))
+        .unwrap();
+        assert!(before.invites.is_empty());
+        assert!(invited(&newer.invites, "HTTPS://P99.Harbor.example.net").is_some());
+        assert!(invited(&newer.invites, "https://harbor.example.net/_p99").is_none());
+    }
+
+    #[test]
+    fn an_invitation_is_accepted_by_its_handle_or_its_address_and_declined_by_its_handle() {
+        let door = Stub::new(|req| {
+            if req.header("authorization") != Some("Bearer door-token") {
+                return Reply::problem(401, "sign in again");
+            }
+            let harbor = json!({"handle": "harbor", "slug": "harbor", "name": "Harbor Bikes",
+                "url": "https://p99.harbor.example.net/_p99/", "linked": true, "version": null});
+            match (req.method.as_str(), req.path.as_str()) {
+                ("GET", "/id/api/spaces") => {
+                    Reply::ok(json!({"email": "ada@example.com", "spaces": [],
+                    "invites": [{"handle": "harbor", "name": "Harbor Bikes", "url": "https://p99.harbor.example.net/_p99/"}]}))
+                }
+                ("POST", "/id/api/accept")
+                    if req.json()["handle"] == "harbor"
+                        || req.json()["url"] == "https://p99.harbor.example.net/_p99/" =>
+                {
+                    Reply::ok(json!({"accepted": true, "space": harbor}))
+                }
+                ("POST", "/id/api/decline") if req.json()["handle"] == "harbor" => {
+                    Reply::ok(json!({"declined": true, "handle": "harbor"}))
+                }
+                _ => Reply::problem(404, "no invitation from that space waits for you"),
+            }
+        });
+        let listed = listed_at(&door.base, "door-token").unwrap();
+        assert_eq!(listed.invites[0].handle, "harbor");
+        let space = accept_at(&door.base, "door-token", " harbor ").unwrap();
+        assert_eq!(
+            (space.handle.as_str(), space.slug.as_str()),
+            ("harbor", "harbor")
+        );
+        assert_eq!(
+            accept_at(&door.base, "door-token", "nobody"),
+            Err("no invitation from that space waits for you".to_owned())
+        );
+        assert_eq!(
+            decline_at(&door.base, "door-token", "harbor"),
+            Ok("harbor".to_owned())
+        );
+        assert_eq!(
+            accept_at(&door.base, "stale", "harbor"),
+            Err("sign in again".to_owned())
+        );
+        let by_address = accept_joined_at(
+            &door.base,
+            "door-token",
+            "https://p99.harbor.example.net/_p99",
+        )
+        .unwrap();
+        assert_eq!(by_address.map(|s| s.handle), Some("harbor".to_owned()));
+        assert_eq!(
+            door.calls("POST", "/id/api/accept").last().unwrap().json(),
+            json!({"url": "https://p99.harbor.example.net/_p99/"})
+        );
+        let before = door.calls("POST", "/id/api/accept").len();
+        assert_eq!(
+            accept_joined_at(&door.base, "door-token", "https://p99.example.org/_p99"),
+            Ok(None)
+        );
+        assert_eq!(
+            door.calls("POST", "/id/api/accept").len(),
+            before,
+            "an address no invitation names is never sent"
+        );
     }
 
     #[test]

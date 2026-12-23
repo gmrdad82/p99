@@ -8,7 +8,7 @@ description: >
   p99 hooks, webhook, Slack, Discord, p99 github, GitHub issue, Fixes trailer, p99 bundle, P99 reader,
   p99 reader claim, claim the P99 mailbox, a P99 ping. Excludes
   developing P99 itself.
-allowed-tools: Bash(p99 --help), Bash(p99 * --help), Bash(p99 spaces*), Bash(p99 cards*), Bash(p99 list*), Bash(p99 show*), Bash(p99 card show*), Bash(p99 board*), Bash(p99 queue), Bash(p99 queue --json), Bash(p99 labels), Bash(p99 labels --json), Bash(p99 projects), Bash(p99 projects --json), Bash(p99 invites), Bash(p99 invites --json), Bash(p99 app), Bash(p99 skill status), Bash(p99 reader status*), Bash(p99 email show*), Bash(p99 hooks), Bash(p99 hooks --json), Bash(p99 github show*), Bash(p99 bundle*)
+allowed-tools: Bash(p99 --help), Bash(p99 * --help), Bash(p99 spaces), Bash(p99 spaces --json), Bash(p99 spaces zone*), Bash(p99 cards*), Bash(p99 list*), Bash(p99 show*), Bash(p99 card show*), Bash(p99 board*), Bash(p99 queue), Bash(p99 queue --json), Bash(p99 labels), Bash(p99 labels --json), Bash(p99 projects), Bash(p99 projects --json), Bash(p99 invites), Bash(p99 invites --json), Bash(p99 app), Bash(p99 skill status), Bash(p99 reader status*), Bash(p99 email show*), Bash(p99 hooks), Bash(p99 hooks --json), Bash(p99 github show*), Bash(p99 bundle*)
 ---
 
 # P99 Skill
@@ -65,7 +65,8 @@ p99 card status --help
 | `p99 invite`, `p99 invites`, `p99 relink`, `p99 revoke` | personal codes and their roles: Owner, Editor, Viewer |
 | `p99 people` | the people of each space, each with its space: who a card of that space can mention or be assigned to |
 | `p99 people picture <username>` | a person's uploaded picture, as the app shows it, from the cache once fetched |
-| `p99 spaces`, `p99 spaces zone`, `p99 projects`, `p99 labels`, `p99 app` | where cards live and the time zone its due days follow |
+| `p99 spaces`, `p99 spaces zone`, `p99 projects`, `p99 labels`, `p99 app` | where cards live and the time zone its due days follow; `p99 spaces` also lists the invitations that wait at the shared sign-in |
+| `p99 spaces accept <handle>`, `p99 spaces decline <handle>` | answer an invitation, only when the person asks for that very space (`spaces-and-projects.md`) |
 | `p99 join --url <address> --code <code>`, `p99 signin <email>`, `p99 signin --list`, `p99 signout` | join a space by its address with the person's P99 code (no sign-in needed; an invite link carries the address); sign in with a mailed code to list every space that holds their e-mail, list them again, or sign this device out; `--store keychain` keeps the new secret in the system keychain |
 | `p99 devices`, `p99 devices remove <id>` | the person's phones and tablets (iPhone, iPad, Android) that get push notifications from a space; remove one only when they ask (`connections.md`) |
 | `p99 secrets move <name> --to keychain\|command[:<name>]` | only when the person asks: move one secret of the config to the system keychain or their password manager's command; never prints it (`spaces-and-projects.md`) |

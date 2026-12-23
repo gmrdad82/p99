@@ -668,6 +668,12 @@ fn run_one(command: Command, global: &Global) -> Result<(), String> {
         Command::Spaces(SpacesArgs {
             action: Some(SpacesAction::Unlink(a)),
         }) => space_link::unlink(&mut config, global, &a),
+        Command::Spaces(SpacesArgs {
+            action: Some(SpacesAction::Accept(a)),
+        }) => crate::signin::accept(&mut config, global, &a),
+        Command::Spaces(SpacesArgs {
+            action: Some(SpacesAction::Decline(a)),
+        }) => crate::signin::decline(&mut config, global, &a),
         Command::Spaces(SpacesArgs { action: None }) => spaces(&config, global),
         Command::Hosts(HostsArgs {
             action: HostsAction::Purge(a),
@@ -944,10 +950,12 @@ fn spaces(config: &Config, global: &Global) -> Result<(), String> {
                 })
             })
             .collect();
-        return print_json(&json!({"spaces": spaces}));
+        let invites = invites_shown(config, global, true);
+        return print_json(&json!({"spaces": spaces, "invites": invites}));
     }
     if rows.is_empty() {
         println!("no spaces yet; run p99 setup");
+        invites_shown(config, global, false);
         return Ok(());
     }
     let width = |f: &dyn Fn(&(&String, &crate::config::Account)) -> usize, least: usize| {
@@ -973,7 +981,15 @@ fn spaces(config: &Config, global: &Global) -> Result<(), String> {
             }
         );
     }
+    invites_shown(config, global, false);
     Ok(())
+}
+
+fn invites_shown(config: &Config, global: &Global, quiet: bool) -> Vec<Value> {
+    if named(global).is_some() {
+        return Vec::new();
+    }
+    crate::signin::spaces_invites(config, quiet)
 }
 
 #[derive(Debug, clap::Args)]
@@ -1008,6 +1024,14 @@ pub enum SpacesAction {
         long_about = space_link::UNLINK_HELP
     )]
     Unlink(space_link::SpaceLinkArgs),
+    #[command(
+        about = "accept an invitation the shared sign-in holds for your e-mail: the space then shows in your own list there; joining it still takes the code it gave you"
+    )]
+    Accept(crate::signin::InviteArgs),
+    #[command(
+        about = "decline an invitation, or take a space you accepted off your own list on the shared sign-in; the space itself is not told and nothing in it changes"
+    )]
+    Decline(crate::signin::InviteArgs),
 }
 
 const ZONES: &str = include_str!("zones.txt");

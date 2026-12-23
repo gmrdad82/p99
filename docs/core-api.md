@@ -338,7 +338,11 @@ impl Core {
     pub fn ask_code(&self, email: &str) -> Result<(), CoreError>;      // mails a sign-in code
     pub fn sign_in(&self, email: &str, code: &str) -> Result<Vec<DoorSpace>, CoreError>;
     pub fn join(&self, code: &str, totp: Option<&str>) -> Result<Space, CoreError>;     // an invite link on a space's own address joins there; a bare code asks the shared sign-in
-    pub fn join_at(&self, address: &str, code: &str, totp: Option<&str>) -> Result<Space, CoreError>; // joins the space at that address, asking nothing else
+    pub fn join_at(&self, address: &str, code: &str, totp: Option<&str>) -> Result<Space, CoreError>; // joins the space at that address; the code and the address go nowhere else
+    pub fn door_spaces(&self) -> Result<Vec<DoorSpace>, CoreError>;     // door_list().spaces
+    pub fn door_list(&self) -> Result<DoorList, CoreError>;             // the listed spaces, and the invitations apart
+    pub fn accept_invite(&self, handle: &str) -> Result<DoorSpace, CoreError>;  // the space, now listed; joining it still takes its code
+    pub fn decline_invite(&self, handle: &str) -> Result<(), CoreError>;        // also takes an accepted space off the list
     pub fn sign_out(&self) -> Result<(), CoreError>;
     pub fn signed_in(&self) -> Option<String>;                          // the e-mail, when signed in
     pub fn set_push_token(&self, token: &str, environment: &str, name: &str) -> Result<Vec<PushRegistered>, CoreError>; // iOS and Android
@@ -353,7 +357,22 @@ pub struct DoorSpace {
     pub address: String,
     pub joined: bool,          // already in the config
 }
+
+pub struct DoorList {
+    pub spaces: Vec<DoorSpace>,
+    pub invites: Vec<DoorInvite>,  // empty from a shared sign-in older than invitations
+}
+
+pub struct DoorInvite {
+    pub handle: String,        // what accept_invite and decline_invite take
+    pub name: String,
+    pub address: String,       // the space's own address: show it first, the name second
+}
 ```
+
+An invitation is a space that linked itself to the shared sign-in and holds the person's e-mail, before the person said yes: it is no space of theirs, has no code field and joins nothing. `door_list` reads both lists in one call (`door::listed_at`); `door::Signed`, the answer of a sign-in, carries `invites` too, and a list without the field reads as none. `accept_invite` and `decline_invite` send the handle under the person's sign-in and refuse (`Refused`) a space that never invited them; a sign-in the shared sign-in ended is forgotten, as `door_spaces` does. `sign_in` answers the spaces alone: call `door_list` after it for the invitations.
+
+After `join` and `join_at` kept the new space, core accepts its invitation by itself: with a sign-in at the shared sign-in and not offline, a thread reads the person's list and, when an invitation names the joined space's address (same host and path), posts `{"url": <that invitation's url>}` to `/id/api/accept`. No invitation there, nothing is sent: the address of a space the shared sign-in did not already list for the person never reaches it, and the code never does. A failure is silent and the join stands. `p99 join` does the same before it ends (`door::accept_joined`).
 
 A listed space is the config's own when both are at the same address (the host and path of the entry's `url` or `board`, or a host of its own under `[hosts]`), whatever each is called. A handle or a name decides only for an entry on the same host, or for one with no address that holds no key, Cloudflare token or account, so a space that shares a name with one in the config but lives elsewhere is never taken for it. One entry stands for one listed space. `sign_in` and `door_spaces` write the listed handle on a joined entry that was kept under another one (never on a space this machine set up). A join keeps a space whose name the config already holds for another address under `<handle>-2`, `-3` and so on, with its handle, and leaves the older entry as it was; the `Space` it answers carries that slug. `join_door` finds the listed space by its handle, then by the config's name of a joined one, then by its slug.
 

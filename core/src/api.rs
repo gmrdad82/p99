@@ -376,6 +376,19 @@ pub struct DoorSpace {
     pub joined: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoorInvite {
+    pub handle: String,
+    pub name: String,
+    pub address: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoorList {
+    pub spaces: Vec<DoorSpace>,
+    pub invites: Vec<DoorInvite>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
@@ -2195,6 +2208,7 @@ impl Core {
         {
             let _ = crate::push::register_one(&self.config(), &slug, &held, None);
         }
+        self.accept_joined(&space.url);
         self.start();
         (self.listener)(Event::BoardChanged {
             space: slug.clone(),

@@ -818,7 +818,7 @@ fn spaces(demo: &Demo, global: &Global) -> Result<(), String> {
         })
         .collect();
     if global.json {
-        return print_json(&json!({"spaces": rows}));
+        return print_json(&json!({"spaces": rows, "invites": []}));
     }
     let widest = spaces
         .iter()

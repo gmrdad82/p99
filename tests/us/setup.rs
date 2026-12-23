@@ -337,6 +337,7 @@ fn us_setup_001_the_walk_at_a_terminal_explains_each_permission_and_hides_the_to
             ("Choice [1]: ", b"1\n"),
             ("Paste the token (hidden): ", typed.as_bytes()),
             ("Choice [1]: ", b"\n"),
+            ("The 6-digit code (Enter skips): ", b"\n"),
         ],
     );
     out.ok();
@@ -1229,7 +1230,7 @@ fn us_setup_005_a_new_space_ends_on_the_shared_sign_in_with_only_its_own_token()
     );
     assert_eq!(
         again.ok().json()["shared_sign_in"],
-        json!({ "state": "linked", "handle": "acme", "door": DOOR })
+        super::door::linked_unaccepted("acme", DOOR)
     );
     assert_eq!(h.config(), text, "the second run rewrote the config");
     assert_eq!(h.stub.calls("POST", RESERVE).len(), 1);
@@ -1252,7 +1253,7 @@ fn us_setup_005_a_handle_that_is_taken_comes_back_numbered_and_is_the_one_kept()
     let out = setup(&h, &args);
     assert_eq!(
         out.ok().json()["shared_sign_in"],
-        json!({ "state": "linked", "handle": "acme-2", "door": DOOR })
+        super::door::linked_unaccepted("acme-2", DOOR)
     );
     assert_eq!(h.stub.calls("POST", RESERVE)[0].json()["want"], "acme");
     assert_eq!(
@@ -1344,7 +1345,7 @@ fn us_setup_005_a_door_address_of_its_own_is_the_one_the_space_links_to() {
     );
     assert_eq!(
         out.ok().json()["shared_sign_in"],
-        json!({ "state": "linked", "handle": "acme", "door": other.base })
+        super::door::linked_unaccepted("acme", &other.base)
     );
     assert!(door_calls(&h).is_empty(), "the default door was called");
     assert_eq!(other.calls("POST", "/id/link/reserve").len(), 1);
@@ -1395,7 +1396,7 @@ fn us_setup_005_a_link_the_door_cannot_confirm_leaves_the_space_set_up_and_the_n
     let again = setup(&h, &["--space", "acme", "--no-mail", "--json"]);
     assert_eq!(
         again.ok().json()["shared_sign_in"],
-        json!({ "state": "linked", "handle": "acme", "door": DOOR })
+        super::door::linked_unaccepted("acme", DOOR)
     );
     assert_eq!(h.stub.calls("POST", RESERVE).len(), 1);
     assert_eq!(h.stub.calls("POST", CONFIRM).len(), 4);
@@ -1450,7 +1451,7 @@ fn us_setup_005_setup_waits_for_the_space_to_show_its_link_before_it_asks_for_th
     let out = setup(&h, &args);
     assert_eq!(
         out.ok().json()["shared_sign_in"],
-        json!({ "state": "linked", "handle": "acme", "door": DOOR })
+        super::door::linked_unaccepted("acme", DOOR)
     );
     let (looks, confirms) = (at(&h, "GET", PROOF), at(&h, "POST", CONFIRM));
     assert_eq!(looks.len(), 2);
@@ -1530,4 +1531,275 @@ fn us_setup_005_the_profile_store_path_links_nothing_by_itself() {
         Some("store-key-Qm4Zr8")
     );
     never_shows(&[&out], &["store-key-Qm4Zr8"]);
+}
+
+const DOOR_API: &str = "/health/p99.pitomd.com/id/api";
+
+fn door_api(h: &Home, method: &str, route: &str) -> Vec<crate::stub::Req> {
+    h.stub.calls(method, &format!("{DOOR_API}/{route}"))
+}
+
+fn checked_as(h: &Home, email: &str, client: Option<&str>) -> (u16, serde_json::Value) {
+    let agent = p99::client::http(std::time::Duration::from_secs(10));
+    let post = |route: &str, body: serde_json::Value| {
+        let mut request = ureq::http::Request::builder()
+            .method("POST")
+            .uri(format!("{}{DOOR_API}/{route}", h.stub.base))
+            .header("Content-Type", "application/json");
+        if let Some(client) = client {
+            request = request.header("X-P99-Client", client);
+        }
+        let mut response = agent
+            .run(request.body(body.to_string().into_bytes()).unwrap())
+            .unwrap();
+        let status = response.status().as_u16();
+        let said: serde_json::Value = response
+            .body_mut()
+            .read_json()
+            .unwrap_or(serde_json::Value::Null);
+        (status, said)
+    };
+    assert_eq!(post("code", json!({ "email": email })).0, 202);
+    post("check", json!({ "email": email, "code": "246810" }))
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn us_setup_006_at_a_terminal_the_owner_signs_in_at_the_shared_sign_in_and_accepts_the_new_space() {
+    let (h, cf) = blank("us-setup-006-terminal", fresh());
+    let empty = h.dir.join("no-tools");
+    std::fs::create_dir_all(&empty).unwrap();
+    let mut args = vec!["setup"];
+    args.extend(ME);
+    args.extend(["--no-vault"]);
+    args.extend(BOARD);
+    let typed = format!("{TOKEN}\r");
+    let out = terminal::walk(
+        &h,
+        &args,
+        &[("PATH", empty.to_str().unwrap())],
+        &[
+            ("Choice [1]: ", b"1\n"),
+            ("Paste the token (hidden): ", typed.as_bytes()),
+            ("Choice [1]: ", b"\n"),
+            ("The 6-digit code (Enter skips): ", b"135790\n"),
+            ("The 6-digit code (Enter skips): ", b"246810\n"),
+        ],
+    );
+    out.ok();
+
+    let asked = door_api(&h, "POST", "code");
+    assert_eq!(asked.len(), 1, "one code was mailed");
+    assert_eq!(asked[0].json(), json!({ "email": "ada@example.com" }));
+    let checks = door_api(&h, "POST", "check");
+    assert_eq!(checks.len(), 2, "the wrong code and the right one");
+    for check in &checks {
+        assert!(
+            matches!(check.header("x-p99-client"), None | Some("desktop")),
+            "the check said it came from {:?}",
+            check.header("x-p99-client")
+        );
+        assert_eq!(check.header("origin"), None);
+        assert_eq!(check.header("authorization"), None);
+    }
+    assert_eq!(
+        checks[1].json(),
+        json!({ "email": "ada@example.com", "code": "246810" })
+    );
+    let accepts = door_api(&h, "POST", "accept");
+    assert_eq!(accepts.len(), 1);
+    assert_eq!(accepts[0].json(), json!({ "handle": "acme" }));
+    let seen = h.stub.seen();
+    let order = |method: &str, route: &str| {
+        seen.iter()
+            .position(|r| r.is(method, &format!("{DOOR_API}/{route}")))
+            .unwrap()
+    };
+    let synced = seen.iter().position(|r| r.is("POST", SYNC)).unwrap();
+    assert!(
+        synced < order("POST", "code")
+            && order("POST", "code") < order("POST", "check")
+            && order("POST", "check") < order("POST", "accept")
+    );
+    for call in seen.iter().filter(|r| r.path.contains("/id/api/")) {
+        let body = call.text();
+        assert!(!body.contains(TOKEN), "the Cloudflare token left: {body}");
+    }
+    assert_eq!(
+        cf.lock().unwrap().door.state_of("acme", "ada@example.com"),
+        Some("accepted")
+    );
+
+    let text = &out.stdout;
+    for line in [
+        "A 6-digit code is on its way to ada@example.com.",
+        "  --  that code is wrong or expired",
+        "  ok  signed in at the shared sign-in https://p99.pitomd.com as ada@example.com",
+        "  ok  you accepted acme on the shared sign-in https://p99.pitomd.com",
+    ] {
+        assert!(text.contains(line), "{line} missing:\n{text}");
+    }
+    assert!(!text.contains("p99 spaces accept acme"), "{text}");
+    let config = h.toml();
+    assert_eq!(config["door"]["email"].as_str(), Some("ada@example.com"));
+    let token = config["door"]["token"].as_str().unwrap().to_owned();
+    assert!(!text.contains(&token), "the sign-in token showed");
+
+    let door = format!("{}/health/p99.pitomd.com", h.stub.base);
+    let listed = h
+        .p99_env(&["signin", "--list", "--json"], &[("P99_DOOR", &door)])
+        .ok()
+        .json();
+    assert_eq!(listed["invites"], json!([]));
+    assert_eq!(listed["spaces"].as_array().unwrap().len(), 1);
+    let space = &listed["spaces"][0];
+    assert_eq!(space["handle"], "acme");
+    assert_eq!(space["url"], "https://board.example.com/_p99/");
+    assert_eq!(space["joined"], json!(true));
+    assert_eq!(space["space"], "acme");
+
+    let (status, said) = checked_as(&h, "ada@example.com", Some("ios"));
+    assert_eq!(status, 200, "{said}");
+    assert_eq!(said["spaces"][0]["handle"], "acme");
+    let (status, said) = checked_as(&h, "grace@example.com", Some("ios"));
+    assert_eq!(status, 403, "the stand-in lets any phone in: {said}");
+    assert_eq!(said["code"], "desktop_first");
+
+    let again = h.p99_env(
+        &[
+            "setup",
+            "--yes",
+            "--space",
+            "acme",
+            "--host",
+            "board.example.com",
+            "--no-mail",
+            "--json",
+        ],
+        &[("P99_TOKEN", TOKEN)],
+    );
+    assert_eq!(
+        again.ok().json()["shared_sign_in"],
+        json!({ "state": "linked", "handle": "acme", "door": DOOR, "accepted": true })
+    );
+    assert_eq!(door_api(&h, "POST", "accept").len(), 1);
+    assert_eq!(door_api(&h, "POST", "code").len(), 3);
+}
+
+#[test]
+fn us_setup_006_off_a_terminal_setup_names_the_two_commands_and_mails_no_code() {
+    let (h, cf) = blank("us-setup-006-json", fresh());
+    let mut args = BOARD.to_vec();
+    args.push("--json");
+    let out = setup(&h, &args);
+    let said = out.ok().json();
+    assert_eq!(
+        said["shared_sign_in"],
+        json!({
+            "state": "linked", "handle": "acme", "door": DOOR, "accepted": false,
+            "next": ["p99 signin ada@example.com", "p99 spaces accept acme"],
+        })
+    );
+    assert!(
+        h.stub.seen().iter().all(|r| !r.path.contains("/id/api/")),
+        "setup asked the shared sign-in for a code or a list"
+    );
+    for line in ["  p99 signin ada@example.com", "  p99 spaces accept acme"] {
+        assert!(out.stderr.contains(line), "{line} missing:\n{}", out.stderr);
+    }
+    assert_eq!(
+        cf.lock().unwrap().door.state_of("acme", "ada@example.com"),
+        Some("pending"),
+        "the owner's seat waits for the owner"
+    );
+    assert!(
+        h.toml()
+            .get("door")
+            .is_none_or(|d| d.get("token").is_none())
+    );
+
+    let plain = h.p99_env(
+        &[
+            "setup",
+            "--yes",
+            "--space",
+            "acme",
+            "--host",
+            "board.example.com",
+            "--no-mail",
+        ],
+        &[("P99_TOKEN", TOKEN)],
+    );
+    let text = &plain.ok().stdout;
+    let at = text
+        .find("See the space in your own list on the shared sign-in:")
+        .unwrap_or_else(|| panic!("no next lines:\n{text}"));
+    assert!(
+        text[at..].contains("  p99 signin ada@example.com\n  p99 spaces accept acme"),
+        "{text}"
+    );
+    assert!(door_api(&h, "POST", "code").is_empty());
+
+    let door = format!("{}/health/p99.pitomd.com", h.stub.base);
+    let env = [("P99_DOOR", door.as_str())];
+    h.p99_env(&["signin", "ada@example.com"], &env).ok();
+    let signed = h
+        .p99_env(
+            &["signin", "ada@example.com", "--code", "246810", "--json"],
+            &env,
+        )
+        .ok()
+        .json();
+    assert_eq!(signed["spaces"], json!([]));
+    assert_eq!(
+        signed["invites"],
+        json!([{ "handle": "acme", "name": "acme", "url": "https://board.example.com/_p99/" }])
+    );
+    let accepted = h
+        .p99_env(&["spaces", "accept", "acme", "--json"], &env)
+        .ok()
+        .json();
+    assert_eq!(accepted["joined"], json!(true));
+    assert_eq!(accepted["space"], "acme");
+    assert_eq!(
+        cf.lock().unwrap().door.state_of("acme", "ada@example.com"),
+        Some("accepted")
+    );
+}
+
+#[test]
+fn us_setup_006_setup_accepts_at_once_for_an_owner_already_signed_in_at_the_shared_sign_in() {
+    let (h, cf) = blank("us-setup-006-signed-in", fresh());
+    let door = format!("{}/health/p99.pitomd.com", h.stub.base);
+    let env = [("P99_DOOR", door.as_str())];
+    h.p99_env(&["signin", "ada@example.com"], &env).ok();
+    h.p99_env(&["signin", "ada@example.com", "--code", "246810"], &env)
+        .ok();
+    let codes = door_api(&h, "POST", "code").len();
+    let mut args = BOARD.to_vec();
+    args.push("--json");
+    let out = setup(&h, &args);
+    assert_eq!(
+        out.ok().json()["shared_sign_in"],
+        json!({ "state": "linked", "handle": "acme", "door": DOOR, "accepted": true })
+    );
+    assert_eq!(
+        door_api(&h, "POST", "code").len(),
+        codes,
+        "a code was mailed"
+    );
+    assert_eq!(door_api(&h, "POST", "check").len(), 1);
+    let accepts = door_api(&h, "POST", "accept");
+    assert_eq!(accepts.len(), 1);
+    assert_eq!(accepts[0].json(), json!({ "handle": "acme" }));
+    assert_eq!(
+        cf.lock().unwrap().door.state_of("acme", "ada@example.com"),
+        Some("accepted")
+    );
+    assert!(
+        out.stderr
+            .contains("  ok  you accepted acme on the shared sign-in https://p99.pitomd.com"),
+        "{}",
+        out.stderr
+    );
 }

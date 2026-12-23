@@ -132,7 +132,23 @@ fn link_sync(cf: &mut Cloud, req: &Req) -> Reply {
         );
     }
     cf.synced += 1;
-    Reply::ok(json!({ "handle": cf.text("HANDLE"), "seats": 1 }))
+    let handle = cf.text("HANDLE").unwrap_or_default();
+    let mut emails: Vec<String> = cf
+        .secret("MANAGERS")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::to_owned)
+        .collect();
+    emails.extend(
+        cf.codes
+            .iter()
+            .filter(|c| c.get("revoked_at").is_none())
+            .filter_map(|c| c["email"].as_str().map(str::to_owned)),
+    );
+    for email in &emails {
+        cf.door.seat(&handle, email);
+    }
+    Reply::ok(json!({ "handle": handle, "seats": emails.len().max(1) }))
 }
 
 pub fn door_at(state: &Shared) -> Stub {
@@ -494,6 +510,11 @@ fn answer(state: &Shared, req: &Req) -> Reply {
         if let Some(reply) = super::door::link_routes(&mut cf.door, proof, req) {
             return reply;
         }
+    }
+    if req.path.contains("/id/api/")
+        && let Some(reply) = super::door::api_routes(&mut state.lock().unwrap().door, req)
+    {
+        return reply;
     }
     if req.path.starts_with("/health/") && req.path.ends_with("/_p99/v1/link/sync") {
         return link_sync(&mut state.lock().unwrap(), req);

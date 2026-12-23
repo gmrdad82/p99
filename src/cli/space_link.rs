@@ -81,6 +81,25 @@ fn told(
     Ok(())
 }
 
+fn own_list(config: &mut Config, slug: &str, shared: &mut Shared, mut line: String) -> String {
+    let mut said = Vec::new();
+    door_link::welcome(config, slug, shared, None, None, &mut |one| {
+        said.push(match one {
+            door_link::Line::Done(what) | door_link::Line::Note(what) => what,
+        });
+    });
+    for what in said {
+        line.push_str(&format!("\n{what}"));
+    }
+    if !shared.next.is_empty() {
+        line.push_str("\nSee the space in your own list on the shared sign-in:");
+        for next in &shared.next {
+            line.push_str(&format!("\n  {next}"));
+        }
+    }
+    line
+}
+
 pub fn link(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Result<(), String> {
     let slug = args.slug.as_str();
     let account = own(config, slug, "linking")?;
@@ -144,7 +163,8 @@ pub fn link(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Resul
                 if let Some(why) = &why {
                     line.push_str(&format!("\n{why}"));
                 }
-                let shared = Shared::linked(handle, Some(&door), why);
+                let mut shared = Shared::linked(handle, Some(&door), why);
+                let line = own_list(config, slug, &mut shared, line);
                 return told(global, slug, &shared, ("already", true), &line);
             }
         } else if let Some(there) = there {
@@ -195,7 +215,8 @@ pub fn link(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Resul
                 (Some(moved), Some(note)) => Some(format!("{moved}; {note}")),
                 (moved, note) => moved.or(note),
             };
-            let shared = Shared::linked(&linked.handle, Some(&door), why);
+            let mut shared = Shared::linked(&linked.handle, Some(&door), why);
+            let line = own_list(config, slug, &mut shared, line);
             told(global, slug, &shared, ("already", false), &line)
         }
         Attempt::Unreserved(why) => Err(format!(

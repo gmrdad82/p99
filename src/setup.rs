@@ -2471,7 +2471,11 @@ fn set_up(args: &SetupArgs, global: &Global, given: Option<String>) -> Result<()
         Some(why) => mark("sign-in", "failed", why),
         None => mark("sign-in", "done", "your sign-in is kept"),
     }
-    let hosts: Vec<&str> = config.hosts_of(&name);
+    let hosts: Vec<String> = config
+        .hosts_of(&name)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
     say!("\nThe space {name} is set up:");
     say!("  Cloudflare account  {}", account.account_id);
     say!("  Worker              {} ({VERSION})", account.worker);
@@ -2501,6 +2505,8 @@ fn set_up(args: &SetupArgs, global: &Global, given: Option<String>) -> Result<()
     say!("\nInvite people:");
     let invite = "p99 invite --space --name \"Grace Hopper\" --email grace@example.com".to_owned();
     say!("  {invite}");
+    let mut shared = shared;
+    own_list(&s, &mut config, &name, &mut shared, global.json);
     if stepped {
         mark("done", "done", &format!("the space {name} is set up"));
         if STEPS.load(Ordering::Relaxed) {
@@ -2698,6 +2704,47 @@ fn share(
             Ok(Shared::failed(Some(&door), &why))
         }
         Attempt::Broken(why) => Err(why),
+    }
+}
+
+fn own_list(s: &Session, config: &mut Config, name: &str, shared: &mut Shared, json: bool) {
+    if shared.state != "linked" {
+        return;
+    }
+    let at_terminal = !s.ask.yes && !json && io::stdin().is_terminal();
+    let mut asked = false;
+    let mut typed = |email: &str| -> Option<String> {
+        if !asked {
+            asked = true;
+            say!("\nYour own list on the shared sign-in");
+            say!(
+                "      The space shows in your list there, on the web board and in the apps, once you\n      accept it under your own e-mail. A 6-digit code is on its way to {email}."
+            );
+        }
+        sayn!("The 6-digit code (Enter skips): ");
+        flush().ok()?;
+        let mut line = String::new();
+        io::stdin().lock().read_line(&mut line).ok()?;
+        let code = line.trim().to_owned();
+        (!code.is_empty()).then_some(code)
+    };
+    let mut said = |line: crate::door_link::Line| match line {
+        crate::door_link::Line::Done(what) => done(&what),
+        crate::door_link::Line::Note(what) => note(&what),
+    };
+    crate::door_link::welcome(
+        config,
+        name,
+        shared,
+        s.store.as_ref(),
+        if at_terminal { Some(&mut typed) } else { None },
+        &mut said,
+    );
+    if !shared.next.is_empty() {
+        say!("\nSee the space in your own list on the shared sign-in:");
+        for line in &shared.next {
+            say!("  {line}");
+        }
     }
 }
 

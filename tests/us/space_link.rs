@@ -170,12 +170,13 @@ fn us_space_link_001_an_unlinked_space_ends_on_the_shared_sign_in_and_a_second_r
     again.ok();
     assert_eq!(
         again.stdout.trim(),
-        "main is already linked as example on the shared sign-in https://p99.pitomd.com."
+        "main is already linked as example on the shared sign-in https://p99.pitomd.com.\nSee the space in your own list on the shared sign-in:\n  p99 signin ada@example.com\n  p99 spaces accept example"
     );
     let json = h.p99(&["spaces", "link", "main", "--json"]);
     assert_eq!(
         json.ok().json(),
-        json!({ "space": "main", "state": "linked", "handle": "example", "door": DOOR, "already": true })
+        json!({ "space": "main", "state": "linked", "handle": "example", "door": DOOR, "already": true,
+            "accepted": false, "next": ["p99 signin ada@example.com", "p99 spaces accept example"] })
     );
     assert_eq!(h.stub.calls("POST", RESERVE).len(), 1);
     assert_eq!(h.stub.calls("POST", CONFIRM).len(), 1);
@@ -237,7 +238,8 @@ fn us_space_link_002_unlink_deletes_the_link_key_before_it_tells_the_shared_sign
     let back = h.p99(&["spaces", "link", "main", "--json"]);
     assert_eq!(
         back.ok().json(),
-        json!({ "space": "main", "state": "linked", "handle": "example", "door": DOOR, "already": false })
+        json!({ "space": "main", "state": "linked", "handle": "example", "door": DOOR, "already": false,
+            "accepted": false, "next": ["p99 signin ada@example.com", "p99 spaces accept example"] })
     );
     let state = cf.lock().unwrap();
     assert!(state.self_linked());

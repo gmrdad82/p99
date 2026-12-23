@@ -18,6 +18,13 @@ pub struct Link {
     pub live: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seat {
+    pub handle: String,
+    pub email: String,
+    pub state: &'static str,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Links {
     pub taken: Vec<String>,
@@ -26,6 +33,173 @@ pub struct Links {
     pub closed: Option<(u16, &'static str)>,
     pub gone: Vec<String>,
     pub deaf: Option<(u16, &'static str)>,
+    pub seats: Vec<Seat>,
+    pub mailed: Vec<String>,
+    pub sessions: Vec<(String, String)>,
+    pub set_up: Vec<String>,
+}
+
+pub const DESKTOP_FIRST: &str = "Set up P99 on your computer first, then sign in here.";
+const NO_INVITE: &str = "no invitation from that space waits for you";
+
+impl Links {
+    pub fn seat(&mut self, handle: &str, email: &str) {
+        let email = email.trim().to_lowercase();
+        if email.is_empty()
+            || self
+                .seats
+                .iter()
+                .any(|s| s.handle == handle && s.email == email)
+        {
+            return;
+        }
+        self.seats.push(Seat {
+            handle: handle.to_owned(),
+            email,
+            state: "pending",
+        });
+    }
+
+    pub fn state_of(&self, handle: &str, email: &str) -> Option<&'static str> {
+        self.seats
+            .iter()
+            .find(|s| s.handle == handle && s.email == email)
+            .map(|s| s.state)
+    }
+
+    fn listed(&self, email: &str) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+        let of = |state: &str| -> Vec<&Link> {
+            self.rows
+                .iter()
+                .filter(|r| r.live && self.state_of(&r.handle, email) == Some(state))
+                .collect()
+        };
+        let url = |r: &Link| format!("https://{}/_p99/", r.host);
+        (
+            of("accepted")
+                .into_iter()
+                .map(|r| json!({ "handle": r.handle, "slug": r.handle, "name": r.name, "url": url(r), "linked": true, "version": null }))
+                .collect(),
+            of("pending")
+                .into_iter()
+                .map(|r| json!({ "handle": r.handle, "name": r.name, "url": url(r) }))
+                .collect(),
+        )
+    }
+}
+
+pub fn linked_unaccepted(handle: &str, door: &str) -> serde_json::Value {
+    json!({
+        "state": "linked", "handle": handle, "door": door, "accepted": false,
+        "next": ["p99 signin ada@example.com", format!("p99 spaces accept {handle}")],
+    })
+}
+
+fn companion(req: &Req) -> bool {
+    let said = req
+        .header("x-p99-client")
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    req.header("origin").is_some() || !(said.is_empty() || said == "desktop")
+}
+
+pub fn api_routes(links: &mut Links, req: &Req) -> Option<Reply> {
+    let at = req.path.find("/id/api/")?;
+    let route = &req.path[at + "/id/api/".len()..];
+    let given = req.json();
+    let text = |name: &str| {
+        given[name]
+            .as_str()
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase()
+    };
+    if req.method == "POST" && route == "code" {
+        links.mailed.push(text("email"));
+        return Some(Reply::json(202, json!({ "sent": true })));
+    }
+    if req.method == "POST" && route == "check" {
+        let email = text("email");
+        if given["code"] != CODE || !links.mailed.contains(&email) {
+            return Some(refused(401, "that code is wrong or expired", None));
+        }
+        let phone = companion(req);
+        if phone && !links.set_up.contains(&email) {
+            return Some(refused(403, DESKTOP_FIRST, Some("desktop_first")));
+        }
+        if !phone && !links.set_up.contains(&email) {
+            links.set_up.push(email.clone());
+        }
+        links.mailed.retain(|e| *e != email);
+        let token = format!("{}{:03}", &TOKEN[..40], links.sessions.len());
+        links.sessions.push((token.clone(), email.clone()));
+        let (spaces, invites) = links.listed(&email);
+        return Some(Reply::ok(
+            json!({ "token": token, "email": email, "expires_at": "2027-01-03T09:00:00Z", "spaces": spaces, "invites": invites }),
+        ));
+    }
+    let bearer = req
+        .header("authorization")
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or_default();
+    let Some(email) = links
+        .sessions
+        .iter()
+        .find(|(token, _)| token == bearer)
+        .map(|(_, email)| email.clone())
+    else {
+        return Some(refused(401, "sign in again", None));
+    };
+    if req.method == "GET" && route == "spaces" {
+        let (spaces, invites) = links.listed(&email);
+        return Some(Reply::ok(
+            json!({ "email": email, "spaces": spaces, "invites": invites }),
+        ));
+    }
+    if req.method == "POST" && (route == "accept" || route == "decline") {
+        let handle = text("handle");
+        let host = given["url"]
+            .as_str()
+            .and_then(|url| url.trim().strip_prefix("https://"))
+            .map(|rest| {
+                rest.split(['/', ':'])
+                    .next()
+                    .unwrap_or_default()
+                    .to_lowercase()
+            })
+            .unwrap_or_default();
+        let Some(row) = links
+            .rows
+            .iter()
+            .find(|r| {
+                r.live
+                    && ((!handle.is_empty() && r.handle == handle)
+                        || (handle.is_empty() && !host.is_empty() && r.host == host))
+            })
+            .cloned()
+        else {
+            return Some(refused(404, NO_INVITE, None));
+        };
+        let Some(seat) = links
+            .seats
+            .iter_mut()
+            .find(|s| s.handle == row.handle && s.email == email)
+        else {
+            return Some(refused(404, NO_INVITE, None));
+        };
+        if route == "decline" {
+            seat.state = "declined";
+            return Some(Reply::ok(json!({ "declined": true, "handle": row.handle })));
+        }
+        seat.state = "accepted";
+        return Some(Reply::ok(json!({
+            "accepted": true,
+            "space": { "handle": row.handle, "slug": row.handle, "name": row.name,
+                "url": format!("https://{}/_p99/", row.host), "linked": true, "version": null },
+        })));
+    }
+    Some(refused(404, "no such route", None))
 }
 
 pub struct Proof {
@@ -830,4 +1004,214 @@ fn us_door_007_a_space_joined_as_main_and_later_listed_as_acme_is_the_same_space
     let lines = h.p99_env(&["signin", "--list"], &door).ok().stdout.clone();
     assert!(lines.contains("acme  Acme Co  joined as main"), "{lines}");
     assert_eq!(h.toml()["spaces"].as_table().unwrap().len(), 1);
+}
+
+fn inviting() -> (Stub, std::sync::Arc<std::sync::Mutex<Links>>) {
+    let mut links = Links::default();
+    for (handle, host, name) in [
+        ("harbor", "p99.harbor.example.net", "Harbor Bikes"),
+        ("lab", "board.lab.example.org", "The Lab"),
+        ("vault", "p99.vault.example.org", "Vault"),
+    ] {
+        links.rows.push(Link {
+            handle: handle.to_owned(),
+            host: host.to_owned(),
+            name: name.to_owned(),
+            key_hash: "0".repeat(64),
+            live: true,
+        });
+    }
+    links.seat("harbor", "ada@example.com");
+    links.seat("lab", "ada@example.com");
+    links.seat("vault", "grace@example.com");
+    let state = std::sync::Arc::new(std::sync::Mutex::new(links));
+    let held = state.clone();
+    let stub = Stub::new(move |req: &Req| {
+        api_routes(&mut held.lock().unwrap(), req)
+            .unwrap_or_else(|| Reply::json(404, json!({ "error": "no such route" })))
+    });
+    (stub, state)
+}
+
+#[test]
+fn us_door_008_an_invitation_shows_apart_with_its_address_until_she_accepts_or_declines_it() {
+    let (stub, state) = inviting();
+    let h = Home::with_config(
+        "us-door-008-invitations",
+        stub,
+        "[me]\nname = \"Ada Lovelace\"\nemail = \"ada@example.com\"\n",
+    );
+    let door = [("P99_DOOR", h.stub.base.as_str())];
+    let before = h.p99_env(&["spaces", "--json"], &door).ok().json();
+    assert_eq!(before["invites"], json!([]));
+    assert!(
+        h.stub.seen().is_empty(),
+        "the door was asked with no sign-in"
+    );
+    h.p99_env(&["spaces", "accept", "harbor"], &door)
+        .refused("you're not signed in on this device; run p99 signin <your e-mail>");
+    assert!(h.stub.seen().is_empty());
+
+    h.p99_env(&["signin", "ada@example.com"], &door).ok();
+    let signed = h
+        .p99_env(
+            &["signin", "ada@example.com", "--code", CODE, "--json"],
+            &door,
+        )
+        .ok()
+        .json();
+    assert_eq!(signed["spaces"], json!([]), "a pending space is not listed");
+    let harbor = json!({ "handle": "harbor", "name": "Harbor Bikes", "url": "https://p99.harbor.example.net/_p99/" });
+    let lab =
+        json!({ "handle": "lab", "name": "The Lab", "url": "https://board.lab.example.org/_p99/" });
+    assert_eq!(signed["invites"], json!([harbor, lab]));
+
+    let listed = h.p99_env(&["spaces", "--json"], &door).ok().json();
+    assert_eq!(listed["spaces"], json!([]));
+    assert_eq!(listed["invites"], json!([harbor, lab]));
+    let text = h.p99_env(&["spaces"], &door).ok().stdout.clone();
+    let line = text
+        .lines()
+        .find(|l| l.contains("Harbor Bikes"))
+        .unwrap_or_else(|| panic!("no invitation line:\n{text}"));
+    assert!(
+        line.starts_with("https://p99.harbor.example.net/_p99/")
+            && line.ends_with("p99 spaces accept harbor"),
+        "{text}"
+    );
+    let lines = h.p99_env(&["signin", "--list"], &door).ok().stdout.clone();
+    assert!(
+        lines.contains("https://board.lab.example.org/_p99/  The Lab  p99 spaces accept lab"),
+        "{lines}"
+    );
+
+    let accepted = h
+        .p99_env(&["spaces", "accept", "harbor", "--json"], &door)
+        .ok()
+        .json();
+    assert_eq!(
+        accepted,
+        json!({ "accepted": true, "handle": "harbor", "name": "Harbor Bikes",
+            "url": "https://p99.harbor.example.net/_p99/", "joined": false })
+    );
+    let after = h
+        .p99_env(&["signin", "--list", "--json"], &door)
+        .ok()
+        .json();
+    assert_eq!(after["spaces"][0]["handle"], "harbor");
+    assert_eq!(after["spaces"][0]["joined"], json!(false));
+    assert_eq!(after["invites"], json!([lab]));
+    assert!(
+        h.toml()
+            .get("spaces")
+            .is_none_or(|t| t.as_table().is_some_and(toml::map::Map::is_empty)),
+        "accepting joined a space by itself"
+    );
+
+    let declined = h
+        .p99_env(&["spaces", "decline", "lab", "--json"], &door)
+        .ok()
+        .json();
+    assert_eq!(declined, json!({ "declined": true, "handle": "lab" }));
+    let listed = h.p99_env(&["spaces", "--json"], &door).ok().json();
+    assert_eq!(listed["invites"], json!([]));
+    assert_eq!(
+        state.lock().unwrap().state_of("lab", "ada@example.com"),
+        Some("declined")
+    );
+
+    h.p99_env(&["spaces", "accept", "vault"], &door)
+        .refused("no invitation from that space waits for you");
+    assert_eq!(
+        state.lock().unwrap().state_of("vault", "grace@example.com"),
+        Some("pending"),
+        "another person's invitation was touched"
+    );
+
+    let text = h
+        .p99_env(&["spaces", "decline", "harbor"], &door)
+        .ok()
+        .stdout
+        .clone();
+    assert!(text.starts_with("Declined harbor"), "{text}");
+    let last = h
+        .p99_env(&["signin", "--list", "--json"], &door)
+        .ok()
+        .json();
+    assert_eq!(last["spaces"], json!([]));
+    assert_eq!(last["invites"], json!([]));
+}
+
+#[test]
+fn us_door_008_joining_a_space_by_its_address_accepts_its_invitation_only_when_she_is_signed_in() {
+    let space = named("harbor", "harbor", "Harbor Bikes");
+    let host = space.base.trim_start_matches("http://").to_owned();
+    let seats = std::sync::Arc::new(std::sync::Mutex::new("pending"));
+    let held = seats.clone();
+    let invite_url = format!("{}/_p99/", space.base);
+    let door = Stub::new(move |req: &Req| {
+        if req.header("authorization") != Some(&format!("Bearer {TOKEN}")) {
+            return Reply::json(401, json!({ "error": "sign in again" }));
+        }
+        let mut state = held.lock().unwrap();
+        let shown = json!({ "handle": "harbor", "name": "Harbor Bikes", "url": invite_url });
+        if req.is("GET", "/id/api/spaces") {
+            let invites = if *state == "pending" {
+                json!([shown])
+            } else {
+                json!([])
+            };
+            Reply::ok(json!({ "email": "ada@example.com", "spaces": [], "invites": invites }))
+        } else if req.is("POST", "/id/api/accept") {
+            *state = "accepted";
+            Reply::ok(
+                json!({ "accepted": true, "space": { "handle": "harbor", "slug": "harbor",
+                "name": "Harbor Bikes", "url": invite_url, "linked": true, "version": null } }),
+            )
+        } else {
+            Reply::json(404, json!({ "error": "no such route" }))
+        }
+    });
+    let h = Home::with_config("us-door-008-join-accepts", door, "");
+    let env = [("P99_DOOR", h.stub.base.as_str())];
+    let join = [
+        "join",
+        "--url",
+        space.base.as_str(),
+        "--code",
+        "k7m2-q9x4-ab3d",
+        "--json",
+    ];
+    let joined = h.p99_env(&join, &env).ok().json();
+    assert_eq!(joined["space"], "harbor");
+    assert!(
+        h.stub.seen().is_empty(),
+        "with no sign-in the shared sign-in was asked"
+    );
+    assert_eq!(*seats.lock().unwrap(), "pending");
+
+    let text = h.config();
+    assert!(text.contains("[door]\n"), "{text}");
+    let text = text.replace("[door]\n", &format!("[door]\ntoken = \"{TOKEN}\"\n"));
+    h.write(&text);
+    h.p99_env(&join, &env).ok();
+    let accepts = h.stub.calls("POST", "/id/api/accept");
+    assert_eq!(accepts.len(), 1);
+    assert_eq!(
+        accepts[0].json(),
+        json!({ "url": format!("{}/_p99/", space.base) })
+    );
+    assert_eq!(*seats.lock().unwrap(), "accepted");
+    h.p99_env(&join, &env).ok();
+    assert_eq!(
+        h.stub.calls("POST", "/id/api/accept").len(),
+        1,
+        "a space with no pending invitation is never named to the shared sign-in"
+    );
+    for call in h.stub.seen() {
+        assert!(!call.text().contains("k7m2"), "the code left for the door");
+        if call.method == "GET" {
+            assert!(!call.path.contains(&host));
+        }
+    }
 }

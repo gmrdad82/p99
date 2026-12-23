@@ -33,6 +33,10 @@ pub struct Shared {
     pub door: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted: Option<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub next: Vec<String>,
 }
 
 impl Shared {
@@ -42,6 +46,7 @@ impl Shared {
             handle: Some(handle.to_owned()),
             door: door.map(str::to_owned),
             why,
+            ..Shared::default()
         }
     }
 
@@ -59,6 +64,7 @@ impl Shared {
             handle: handle.map(str::to_owned),
             door: door.map(str::to_owned),
             why,
+            ..Shared::default()
         }
     }
 
@@ -68,6 +74,7 @@ impl Shared {
             handle: None,
             door: door.map(str::to_owned),
             why: Some(why.to_owned()),
+            ..Shared::default()
         }
     }
 
@@ -483,6 +490,152 @@ pub fn resume(
         Confirm::Live => Resume::Live(synced(config, space, handle.to_owned())),
         Confirm::Gone(_) => Resume::Gone,
         Confirm::Trouble(why) => Resume::Trouble(why),
+    }
+}
+
+pub enum Line {
+    Done(String),
+    Note(String),
+}
+
+pub type Typed<'a> = dyn FnMut(&str) -> Option<String> + 'a;
+pub type Say<'a> = dyn FnMut(Line) + 'a;
+
+const CODE_TRIES: usize = 3;
+
+fn signed_in(
+    config: &mut Config,
+    base: &str,
+    door: &str,
+    email: &str,
+    store: Option<&p99::keychain::Store>,
+    typed: &mut Typed,
+    say: &mut Say,
+) -> Option<(String, p99::door::Listed)> {
+    if let Err(why) = p99::door::ask_code_at(base, email) {
+        say(Line::Note(format!(
+            "the shared sign-in {door} sent no code to {email}: {why}"
+        )));
+        return None;
+    }
+    for _ in 0..CODE_TRIES {
+        let code = typed(email)?;
+        match p99::door::check_at(base, email, &code) {
+            Ok(signed) => {
+                p99::door::keep_signed(config, &signed);
+                p99::door::adopt(config, &signed.spaces);
+                let store = store
+                    .cloned()
+                    .unwrap_or_else(|| p99::keychain::Store::default_of(config));
+                let unkept = config.keep_secret("door.token", &store).err();
+                if let Err(why) = config.save() {
+                    say(Line::Note(format!("your sign-in was not kept: {why}")));
+                } else if let Some(why) = unkept {
+                    say(Line::Note(format!(
+                        "your sign-in is kept in the config file (mode 0600): {why}"
+                    )));
+                }
+                say(Line::Done(format!(
+                    "signed in at the shared sign-in {door} as {}",
+                    signed.email
+                )));
+                return Some((
+                    signed.token,
+                    p99::door::Listed {
+                        spaces: signed.spaces,
+                        invites: signed.invites,
+                    },
+                ));
+            }
+            Err(why) => say(Line::Note(crate::wire::cut(&why, MAX_WHY_CHARS))),
+        }
+    }
+    None
+}
+
+pub fn welcome(
+    config: &mut Config,
+    space: &str,
+    shared: &mut Shared,
+    store: Option<&p99::keychain::Store>,
+    typed: Option<&mut Typed>,
+    say: &mut Say,
+) {
+    let (Some(handle), Some(door)) = (shared.handle.clone(), shared.door.clone()) else {
+        return;
+    };
+    let mine = p99::door::address_of(Some(config));
+    if shared.state != "linked" || !mine.is_some_and(|mine| same_door(&mine, &door)) {
+        return;
+    }
+    let email = config.me_for(space).email.trim().to_lowercase();
+    let base = origin(&door);
+    let signin = format!("p99 signin {email}");
+    let accept = format!("p99 spaces accept {handle}");
+    shared.accepted = Some(false);
+    let mut held = None;
+    if let Some(token) = p99::door::token_of(config) {
+        match p99::door::listed_at(&base, &token) {
+            Ok(listed) => held = Some((token, listed)),
+            Err(why) if why == p99::door::SIGNED_OUT => {
+                p99::door::forget(config);
+                let _ = config.save();
+            }
+            Err(why) => {
+                say(Line::Note(format!(
+                    "the shared sign-in {door} could not be asked for your invitation: {}",
+                    crate::wire::cut(&why, MAX_WHY_CHARS)
+                )));
+                shared.next = vec![accept];
+                return;
+            }
+        }
+    }
+    if held.is_none() {
+        held = match typed {
+            Some(typed) if email.contains('@') => {
+                signed_in(config, &base, &door, &email, store, typed, say)
+            }
+            _ => None,
+        };
+    }
+    let Some((token, listed)) = held else {
+        shared.next = vec![signin, accept];
+        return;
+    };
+    if listed.spaces.iter().any(|s| s.handle == handle) {
+        shared.accepted = Some(true);
+        say(Line::Done(format!(
+            "{handle} is in your list on the shared sign-in {door}"
+        )));
+        return;
+    }
+    if !listed.invites.iter().any(|i| i.handle == handle) {
+        let who = config.door.email.trim().to_lowercase();
+        say(Line::Note(format!(
+            "the shared sign-in {door} holds no invitation to {handle} for {who} yet"
+        )));
+        shared.next = if who == email {
+            vec![accept]
+        } else {
+            vec![signin, accept]
+        };
+        return;
+    }
+    match p99::door::accept_at(&base, &token, &handle) {
+        Ok(_) => {
+            shared.accepted = Some(true);
+            say(Line::Done(format!(
+                "you accepted {handle} on the shared sign-in {door}: it is in your own list there, on the web board and in the apps"
+            )));
+        }
+        Err(why) => {
+            say(Line::Note(format!(
+                "the shared sign-in {door} did not take your acceptance of {handle}: {}",
+                crate::wire::cut(&why, MAX_WHY_CHARS)
+            )));
+            shared.next = vec![accept];
+        }
     }
 }
 

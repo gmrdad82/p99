@@ -1504,7 +1504,7 @@ mod tests {
     }
 
     #[test]
-    fn join_at_joins_a_space_by_its_own_address_and_never_asks_the_shared_sign_in() {
+    fn join_at_joins_a_space_by_its_own_address_and_asks_the_shared_sign_in_nothing_to_find_it() {
         let door = Stub::new(|_| Reply::problem(500, "the shared sign-in must not be asked"));
         let space = harbor();
         let address = space.base.trim_start_matches("http://").to_owned();
@@ -1554,6 +1554,108 @@ mod tests {
                 .kind,
             ErrorKind::Invalid
         );
+    }
+
+    fn seen_soon(door: &Stub, method: &str, path: &str) -> Vec<Req> {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let calls = door.calls(method, path);
+            if !calls.is_empty() || std::time::Instant::now() > until {
+                return calls;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    fn inviting(address: String) -> Stub {
+        Stub::new(move |req| {
+            if req.header("authorization") != Some("Bearer made-up-door-token") {
+                return Reply::problem(401, "sign in again");
+            }
+            let url = format!("{address}/_p99/");
+            if req.is("GET", "/id/api/spaces") {
+                Reply::ok(json!({"email": "ada@example.com", "spaces": [],
+                    "invites": [{"handle": "harbor", "name": "Harbor Bikes", "url": url}]}))
+            } else if req.is("POST", "/id/api/accept") {
+                Reply::ok(
+                    json!({"accepted": true, "space": {"handle": "harbor", "slug": "harbor",
+                    "name": "Harbor Bikes", "url": url, "linked": true, "version": null}}),
+                )
+            } else {
+                Reply::problem(404, "no such route")
+            }
+        })
+    }
+
+    #[test]
+    fn a_join_by_code_and_address_accepts_the_invitation_of_that_address_when_signed_in() {
+        let space = harbor();
+        let door = inviting(space.base.clone());
+        let h = two(
+            "https://p99.example.com",
+            "https://p99.lab.example.com",
+            Some(&door.base),
+            true,
+        );
+        h.core
+            .join_at(&space.base, "harborcode12", Some("123456"))
+            .unwrap();
+        let accepts = seen_soon(&door, "POST", "/id/api/accept");
+        assert_eq!(accepts.len(), 1);
+        assert_eq!(
+            accepts[0].json(),
+            json!({"url": format!("{}/_p99/", space.base)})
+        );
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let seen = door.seen();
+        let paths: Vec<String> = seen
+            .iter()
+            .map(|r| format!("{} {}", r.method, r.path))
+            .collect();
+        assert_eq!(paths, ["GET /id/api/spaces", "POST /id/api/accept"]);
+        for call in &seen {
+            assert!(!call.text().contains("harborcode12"), "the code left");
+        }
+
+        let elsewhere = inviting("https://p99.other.example.net".to_owned());
+        let other = two(
+            "https://p99.example.com",
+            "https://p99.lab.example.com",
+            Some(&elsewhere.base),
+            true,
+        );
+        other
+            .core
+            .join(&format!("{}/#p99=harborcode12", space.base), Some("123456"))
+            .unwrap();
+        assert_eq!(seen_soon(&elsewhere, "GET", "/id/api/spaces").len(), 1);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let seen = elsewhere.seen();
+        assert_eq!(seen.len(), 1, "an address no invitation names is not sent");
+        let host = space.base.trim_start_matches("http://");
+        assert!(!seen[0].text().contains(host) && !seen[0].path.contains(host));
+    }
+
+    #[test]
+    fn a_join_with_no_sign_in_at_the_door_sends_it_nothing() {
+        let space = harbor();
+        let door = inviting(space.base.clone());
+        let door_base = door.base.clone();
+        let h = home_edited(
+            move |text| {
+                text.replace(
+                    "token = \"made-up-door-token\"\naddress = \"none\"",
+                    &format!("address = \"{door_base}\""),
+                )
+            },
+            true,
+        );
+        assert!(crate::door::token_of(&h.config()).is_none());
+        h.core
+            .join_at(&space.base, "harborcode12", Some("123456"))
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(door.seen().is_empty(), "the shared sign-in was asked");
     }
 
     #[test]
