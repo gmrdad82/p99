@@ -1,5 +1,6 @@
 import { prefsAsked, prefsOf } from "./prefs.js";
 import { derived, encoder, hex, randomToken, same, sha256Hex as sha } from "./bytes.js";
+import { CAPS } from "./caps.js";
 import { Failure, companionOf, desktopFirst, emailOf, fail, ipOf, json, storeBody } from "./kit.js";
 
 const CODE_MS = 10 * 60 * 1000;
@@ -11,6 +12,11 @@ const SLOT_MS = 15 * 60 * 1000;
 const LIMITS = { mailsPerHour: 5, codesPerIp: 10, checksPerIp: 30, wrong: 5 };
 const WRONG = "that code is wrong or expired";
 const NO_SECRET = "the profile store has no secret yet; deploy it again";
+const NO_INVITE = "no such invitation";
+const PENDING_TRIED = 20;
+const BUMP = `INSERT INTO door_limits (key, slot, n, at) VALUES (?1, ?2, 1, ?3)
+       ON CONFLICT (key) DO UPDATE SET n = CASE WHEN slot = excluded.slot THEN n + 1 ELSE 1 END, at = CASE WHEN slot = excluded.slot THEN at ELSE excluded.at END, slot = excluded.slot
+       RETURNING n`;
 
 async function keyed(env, text) {
   if (!env.CODE_PEPPER) fail(503, NO_SECRET);
@@ -32,13 +38,14 @@ export async function tooMany(env, key, slot, limit, nowMs, sweep = true) {
     : [];
   const done = await env.DB.batch([
     ...swept,
-    env.DB.prepare(
-      `INSERT INTO door_limits (key, slot, n, at) VALUES (?1, ?2, 1, ?3)
-       ON CONFLICT (key) DO UPDATE SET n = CASE WHEN slot = excluded.slot THEN n + 1 ELSE 1 END, at = CASE WHEN slot = excluded.slot THEN at ELSE excluded.at END, slot = excluded.slot
-       RETURNING n`,
-    ).bind(await keyed(env, `try:${key}`), slot, now),
+    env.DB.prepare(BUMP).bind(await keyed(env, `try:${key}`), slot, now),
   ]);
   return done.at(-1).results[0].n > limit;
+}
+
+async function spent(env, key, slot) {
+  const row = await env.DB.prepare("SELECT n FROM door_limits WHERE key = ?1 AND slot = ?2").bind(await keyed(env, `try:${key}`), slot).first();
+  return row ? row.n : 0;
 }
 
 function codeHash(env, email, code) {
@@ -67,6 +74,68 @@ function shown({ handle, slug, name, url }) {
   return { handle, slug, name: Array.from(String(name ?? "")).slice(0, 64).join("").trim(), url };
 }
 
+function linkShown(row) {
+  return { ...shown({ ...row, slug: row.handle }), linked: true, version: row.version ?? null };
+}
+
+function inviteShown({ handle, name, url }) {
+  const { name: cut } = shown({ name });
+  return { handle, name: cut, url };
+}
+
+async function linkSeatsOf(env, email, nowMs) {
+  const { results } = await env.DB.prepare(
+    `SELECT l.handle, l.name, l.url, l.version, s.state, s.at
+       FROM link_seats s JOIN links l ON l.handle = s.handle
+      WHERE s.email = ?1 AND s.state IN ('pending', 'accepted') AND l.state = 'live' AND coalesce(l.seen_at, l.linked_at) > ?2
+        AND NOT EXISTS (SELECT 1 FROM door_spaces d WHERE d.handle = l.handle OR d.slug = l.handle)
+        AND NOT EXISTS (SELECT 1 FROM spaces p WHERE p.slug = l.handle)
+      ORDER BY l.name COLLATE NOCASE, l.handle`,
+  )
+    .bind(email, new Date(nowMs - CAPS.quietMs).toISOString())
+    .all();
+  return { accepted: results.filter((r) => r.state === "accepted"), pending: results.filter((r) => r.state === "pending") };
+}
+
+export async function listedOf(env, email, nowMs, memberOf) {
+  const [own, linked] = await Promise.all([spacesOf(env, email, memberOf), linkSeatsOf(env, email, nowMs)]);
+  return { spaces: [...own, ...linked.accepted.map(linkShown)], invites: linked.pending.map(inviteShown) };
+}
+
+async function pendingMail(env, email, pending, nowMs) {
+  const day = Math.floor(nowMs / DAY_MS);
+  const mine = `link-mail:${email}`;
+  const every = "link-mails";
+  if ((await spent(env, mine, day)) >= CAPS.pendingMailsPerEmailDay) return false;
+  if ((await spent(env, every, day)) >= CAPS.pendingMailsPerDay) return false;
+  const oldest = [...pending].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).slice(0, PENDING_TRIED);
+  let from = null;
+  for (const seat of oldest) {
+    if ((await spent(env, `link-mail-space:${seat.handle}`, day)) >= CAPS.pendingMailsPerSpaceDay) continue;
+    from = `link-mail-space:${seat.handle}`;
+    break;
+  }
+  if (!from) return false;
+  const now = new Date(nowMs).toISOString();
+  const limits = [
+    [mine, CAPS.pendingMailsPerEmailDay],
+    [from, CAPS.pendingMailsPerSpaceDay],
+    [every, CAPS.pendingMailsPerDay],
+  ];
+  const statements = [];
+  for (const [key] of limits) statements.push(env.DB.prepare(BUMP).bind(await keyed(env, `try:${key}`), day, now));
+  const done = await env.DB.batch(statements);
+  return done.every((one, i) => one.results[0].n <= limits[i][1]);
+}
+
+async function mayMail(env, email, nowMs, memberOf) {
+  const linked = await linkSeatsOf(env, email, nowMs);
+  if (linked.accepted.length > 0) return true;
+  if ((await spacesOf(env, email, memberOf)).length > 0) return true;
+  if (linked.pending.length === 0) return false;
+  return pendingMail(env, email, linked.pending, nowMs);
+}
+
 async function mail(env, email, code) {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM) return false;
   const request = new Request(`${env.RESEND_API_URL || "https://api.resend.com"}/emails`, {
@@ -88,7 +157,7 @@ async function sendCode(env, email, nowMs, memberOf) {
   const held = await env.DB.prepare("SELECT sent_at FROM door_codes WHERE email = ?1").bind(email).first();
   if (held && nowMs - Date.parse(held.sent_at) < RESEND_MS) return;
   if (await tooMany(env, `mail:${email}`, Math.floor(nowMs / HOUR_MS), LIMITS.mailsPerHour, nowMs, false)) return;
-  if ((await spacesOf(env, email, memberOf)).length === 0) return;
+  if (!(await mayMail(env, email, nowMs, memberOf))) return;
   const code = newCode();
   await env.DB.prepare(
     `INSERT INTO door_codes (email, hash, expires_at, tries, sent_at) VALUES (?1, ?2, ?3, 0, ?4)
@@ -135,7 +204,7 @@ async function check(request, env, nowMs, memberOf) {
     env.DB.prepare("DELETE FROM forgotten WHERE hash = ?1").bind(await forgotHash(env, email)),
     ...(companion ? [] : [env.DB.prepare("INSERT INTO set_up (email, at) VALUES (?1, ?2) ON CONFLICT (email) DO NOTHING").bind(email, now)]),
   ]);
-  return json(200, { token, email, expires_at: expires, spaces: await spacesOf(env, email, memberOf) });
+  return json(200, { token, email, expires_at: expires, ...(await listedOf(env, email, nowMs, memberOf)) });
 }
 
 async function signedIn(request, env, nowMs) {
@@ -161,14 +230,54 @@ async function find(request, env, nowMs, codeIn) {
   return json(200, { spaces });
 }
 
+async function seatOf(env, email, given) {
+  const handle = typeof given.handle === "string" ? given.handle.trim().toLowerCase().slice(0, 63) : "";
+  let host = "";
+  if (!handle && typeof given.url === "string" && given.url.length <= 2048) {
+    try {
+      const url = new URL(given.url.trim());
+      if (url.protocol === "https:" && !url.port) host = url.hostname.toLowerCase();
+    } catch {}
+  }
+  if (!handle && !host) fail(400, "give the handle or the address of the space");
+  const row = await env.DB.prepare(
+    `SELECT l.handle, l.name, l.url, l.version, s.state FROM link_seats s JOIN links l ON l.handle = s.handle AND l.state = 'live'
+      WHERE s.email = ?1 AND ((?2 <> '' AND l.handle = ?2) OR (?3 <> '' AND l.host = ?3))`,
+  )
+    .bind(email, handle, host)
+    .first();
+  if (!row) fail(404, NO_INVITE);
+  return row;
+}
+
+async function accept(request, env, nowMs, own) {
+  const { email } = await signedIn(request, env, nowMs);
+  const seat = await seatOf(env, email, await storeBody(request, 4096));
+  const now = new Date(nowMs).toISOString();
+  await env.DB.prepare("UPDATE link_seats SET state = 'accepted', at = ?3 WHERE handle = ?1 AND email = ?2 AND state <> 'accepted'").bind(seat.handle, email, now).run();
+  if (!(await env.DB.prepare("SELECT 1 AS held FROM link_seats WHERE handle = ?1 AND email = ?2 AND state = 'accepted'").bind(seat.handle, email).first())) fail(404, NO_INVITE);
+  await own.bare(env, email, now);
+  return json(200, { accepted: true, space: linkShown(seat) });
+}
+
+async function decline(request, env, nowMs, own) {
+  const { email } = await signedIn(request, env, nowMs);
+  const seat = await seatOf(env, email, await storeBody(request, 4096));
+  await env.DB.prepare("UPDATE link_seats SET state = 'declined', at = ?3 WHERE handle = ?1 AND email = ?2 AND state <> 'declined'").bind(seat.handle, email, new Date(nowMs).toISOString()).run();
+  await own.unseated(env, email);
+  return json(200, { declined: true, handle: seat.handle });
+}
+
 const ROUTES = {
   "POST /id/api/find": (request, env, ctx, nowMs, memberOf, keepPrefs, own, codeIn) => find(request, env, nowMs, codeIn),
   "POST /id/api/code": (request, env, ctx, nowMs, memberOf) => askCode(request, env, ctx, nowMs, memberOf),
   "POST /id/api/check": (request, env, ctx, nowMs, memberOf) => check(request, env, nowMs, memberOf),
   "GET /id/api/spaces": async (request, env, ctx, nowMs, memberOf) => {
     const { email } = await signedIn(request, env, nowMs);
-    return json(200, { email, spaces: await spacesOf(env, email, memberOf) });
+    return json(200, { email, ...(await listedOf(env, email, nowMs, memberOf)) });
   },
+  "POST /id/api/accept": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => accept(request, env, nowMs, own),
+  "POST /id/api/decline": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => decline(request, env, nowMs, own),
   "GET /id/api/prefs": async (request, env, ctx, nowMs) => {
     const { email } = await signedIn(request, env, nowMs);
     const row = await env.DB.prepare("SELECT value FROM prefs WHERE email = ?1").bind(email).first();

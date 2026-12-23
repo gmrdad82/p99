@@ -30,6 +30,15 @@ What it stores, for the e-mails seated in a linked space:
 - which linked spaces the e-mail has a seat in, and for each linked space its handle, name and address; a space is asked before a seat is added, and a seat goes when the person's last code in that space is revoked;
 - mailed sign-in codes, sessions and the short-lived hand-offs from the shared board to a space, only as keyed hashes; codes are deleted when they expire and tries after a day.
 
+A space can also link itself to the shared sign-in with no key of its author (a self-linked space). Of such a space the shared sign-in stores:
+
+- its address, the handle it was granted, its name, its P99 version and when it was last heard from, with a hash of the link key it proved at that address;
+- the e-mails of its members, which the space sends, each as a seat that is pending, accepted or declined, with the time of that state.
+
+A self-linked space is told nothing back: not who accepted, who declined, or anything else about a person. It cannot create, read or change a profile, and the shared sign-in never calls it when someone signs in or lists their spaces. A seat a space sends is only an invitation: it is shown apart, with the space's address, to the person signed in with that e-mail, and the space is listed among their spaces only after they accept it themselves. Accepting the first one makes a profile with an empty name and a username the shared sign-in picks from the e-mail; declining removes the space from the list and stays declined whatever the space sends later, and the profile goes with the last accepted space when no other linked space seats the e-mail. A space that is not heard from for 3 days is not listed, and after 30 days its link, its seats and those profiles are deleted; its handle is kept so no other address can take it.
+
+An e-mail whose only seat is a pending invitation is mailed a sign-in code at most once a day, within 20 such mails a day for the inviting space and 200 a day overall; a declined seat, or none, gets no mail.
+
 It does not store cards, comments or files: those stay in each space. It runs without Workers Logs, mails its sign-in codes through Resend, and keeps a daily backup in its own R2.
 
 A linked space's card and board links (in mail, in `--json` and the app's Copy link) point at the shared board address, so opening one sends its space handle and card key to that address. A space that is not linked links to its own address instead.

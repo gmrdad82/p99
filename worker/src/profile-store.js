@@ -13,6 +13,8 @@ const ASK_MS = 2500;
 const HOP_MS = 60 * 1000;
 const NO_TICKET = "no such ticket";
 const FORGOTTEN = "this person deleted their profile";
+export const BARE_RANK = 1000000;
+const UNSEATED = "email NOT IN (SELECT email FROM seats) AND email NOT IN (SELECT email FROM link_seats WHERE state = 'accepted')";
 let signing = { jwk: "", key: null };
 export const ONLY_HOLDER = "only the space that holds the profile store reaches its backups";
 const TYPES = {
@@ -125,14 +127,35 @@ async function proven(env, space, email, signedIn = false) {
   if (!member) fail(404, "no such person");
 }
 
+async function dropOrphan(env, row) {
+  const gone = await env.DB.batch(["profiles", "prefs", "set_up"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND ${UNSEATED}`).bind(row.email)));
+  if (row.avatar && Number(gone[0].meta?.changes ?? 0) > 0) await env.BUCKET.delete(row.avatar);
+}
+
 async function dropOrphans(env) {
-  const { results } = await env.DB.prepare("SELECT email, avatar FROM profiles WHERE email NOT IN (SELECT email FROM seats)").all();
-  for (const row of results) {
-    await env.DB.prepare("DELETE FROM profiles WHERE email = ?1 AND email NOT IN (SELECT email FROM seats)").bind(row.email).run();
-    await env.DB.prepare("DELETE FROM prefs WHERE email = ?1 AND email NOT IN (SELECT email FROM seats)").bind(row.email).run();
-    await env.DB.prepare("DELETE FROM set_up WHERE email = ?1 AND email NOT IN (SELECT email FROM seats)").bind(row.email).run();
-    if (row.avatar) await env.BUCKET.delete(row.avatar);
+  const { results } = await env.DB.prepare(`SELECT email, avatar FROM profiles WHERE ${UNSEATED}`).all();
+  for (const row of results) await dropOrphan(env, row);
+}
+
+function usernameOf(email) {
+  const local = email.split("@")[0].split("+")[0].normalize("NFKD").toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 30).replace(/^[._-]+|[._-]+$/g, "");
+  return usernameProblem(local).username ?? "member";
+}
+
+async function seeded(env, email, name, wanted, rank, now) {
+  for (let n = 1; n < 100; n++) {
+    const username = n === 1 ? wanted : `${wanted.slice(0, 27)}${n}`;
+    try {
+      await env.DB.prepare("INSERT INTO profiles (email, name, username, source_rank, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(email, name, username, rank, now).run();
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      const row = await profile(env, email);
+      if (row) return { row, wins: false };
+      continue;
+    }
+    return { row: await profile(env, email), wins: true };
   }
+  return { row: null, wins: false };
 }
 
 async function storeAvatar(env, row, type, bytes) {
@@ -180,20 +203,7 @@ async function claim(env, space, request, now) {
   let row = await profile(env, email);
   let wins = false;
   if (!row) {
-    for (let n = 1; n < 100 && !row; n++) {
-      const username = n === 1 ? wanted : `${wanted.slice(0, 27)}${n}`;
-      try {
-        await env.DB.prepare("INSERT INTO profiles (email, name, username, source_rank, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)")
-          .bind(email, name, username, space.rank, now)
-          .run();
-      } catch (error) {
-        if (!isUniqueViolation(error)) throw error;
-        row = await profile(env, email);
-        continue;
-      }
-      row = await profile(env, email);
-      wins = true;
-    }
+    ({ row, wins } = await seeded(env, email, name, wanted, space.rank, now));
     if (!row) fail(409, taken(wanted));
   } else if (row.source_rank !== null && space.rank < row.source_rank) {
     wins = true;
@@ -290,6 +300,14 @@ export const OWN = {
     if (row.avatar) await env.BUCKET.delete(row.avatar);
     await announce(env, email, ctx);
     return { profile: shown(await profile(env, email)) };
+  },
+  bare: async (env, email, now) => {
+    if (await profile(env, email)) return;
+    await seeded(env, email, "", usernameOf(email), BARE_RANK, now);
+  },
+  unseated: async (env, email) => {
+    const row = await env.DB.prepare(`SELECT email, avatar FROM profiles WHERE email = ?1 AND ${UNSEATED}`).bind(email).first();
+    if (row) await dropOrphan(env, row);
   },
   face: async (env, email) => {
     const row = await held(env, email);
@@ -406,7 +424,10 @@ async function restore(env, space, request, now) {
 async function sweep(env, nowDate) {
   if (restoreHolds(await restoreRecord(env.DB), nowDate)) return;
   const lapsed = await sweepLinks(env, nowDate.toISOString());
-  if (lapsed > 0) console.log(`links lapsed: ${lapsed}`);
+  if (lapsed > 0) {
+    console.log(`links lapsed: ${lapsed}`);
+    await dropOrphans(env);
+  }
 }
 
 export function scheduled(event, env, ctx) {

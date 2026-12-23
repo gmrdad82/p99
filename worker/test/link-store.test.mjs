@@ -645,3 +645,20 @@ test("no link route writes while the store is being restored from a backup", asy
   assert.equal((await w.sync(handle, ["grace@example.com"], { at: later(3) })).status, 200);
   assert.deepEqual(w.seats(handle), [{ email: "grace@example.com", state: "pending" }]);
 });
+
+test("a link that lapses takes the profile of a person whose only seat was that space, and no one else's", async () => {
+  const w = world();
+  const gone = await w.link("board.initech.com", "initech");
+  w.seat(gone, "eve@example.net");
+  w.seat(gone, "ada@example.com");
+  const profile = w.db.prepare("INSERT INTO profiles (email, name, username, source_rank, updated_at) VALUES (?, '', ?, ?, ?)");
+  profile.run("eve@example.net", "eve", 1000000, NOW);
+  profile.run("ada@example.com", "ada", 0, NOW);
+  w.db.prepare("INSERT INTO seats (space, email) VALUES ('acme', 'ada@example.com')").run();
+  w.db.prepare("INSERT INTO set_up (email, at) VALUES ('eve@example.net', ?)").run(NOW);
+  await w.cron(later(29 * 24 * 60));
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM profiles").get().n, 2, "nothing goes while the link is live");
+  await w.cron(later(31 * 24 * 60));
+  assert.deepEqual(w.db.prepare("SELECT email FROM profiles").all().map((r) => r.email), ["ada@example.com"]);
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM set_up").get().n, 0);
+});
