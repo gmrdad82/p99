@@ -54,7 +54,7 @@ function world({ answer = null } = {}) {
       fetch: async (request) => {
         const url = new URL(request.url);
         const text = await request.clone().text();
-        calls.push({ method: request.method, url: request.url, path: url.pathname, handle: request.headers.get("x-p99-link"), auth: request.headers.get("authorization"), body: JSON.parse(text) });
+        calls.push({ method: request.method, url: request.url, path: url.pathname, handle: request.headers.get("x-p99-link"), redirect: request.redirect, auth: request.headers.get("authorization"), body: JSON.parse(text) });
         if (world.answer === "nothing") throw new Error("connection refused");
         if (typeof world.answer === "number") return Response.json({ error: "refused here" }, { status: world.answer });
         return store(request, storeEnv, NOW);
@@ -114,7 +114,8 @@ test("a space is self-linked only with PROFILES_LINK=self, a link key, a door ad
   const on = { PROFILES_LINK: "self", LINK_KEY: KEY, DOOR };
   assert.equal(linkOn(on), true);
   assert.equal(linkOn({ ...on, DOOR: "http://127.0.0.1:8787" }), true);
-  for (const off of [{}, { ...on, PROFILES_LINK: "" }, { ...on, PROFILES_LINK: "token" }, { ...on, LINK_KEY: "" }, { ...on, LINK_KEY: undefined }, { ...on, DOOR: "" }, { ...on, DOOR: "none" }, { ...on, DOOR: undefined }, { ...on, PROFILES_KEY: "k" }]) {
+  assert.equal(linkOn({ ...on, DOOR: "http://localhost:8787" }), true);
+  for (const off of [{}, { ...on, DOOR: "http://door.example.org" }, { ...on, DOOR: "http://127.0.0.1.example.org" }, { ...on, PROFILES_LINK: "" }, { ...on, PROFILES_LINK: "token" }, { ...on, LINK_KEY: "" }, { ...on, LINK_KEY: undefined }, { ...on, DOOR: "" }, { ...on, DOOR: "none" }, { ...on, DOOR: undefined }, { ...on, PROFILES_KEY: "k" }]) {
     assert.equal(linkOn(off), false, JSON.stringify(off));
   }
   assert.equal(profilesOn({ ...on, PROFILES_URL: "https://door.example.org" }), false);
@@ -205,7 +206,7 @@ test("a member invited or revoked makes the next freshen post the new list once,
   await linkFreshen(w.env, T0);
   assert.equal(w.calls.length, 1);
   const first = w.calls[0];
-  assert.deepEqual({ method: first.method, url: first.url, handle: first.handle, auth: first.auth }, { method: "POST", url: `${DOOR}${LINK_PATH}/seats`, handle: "acme", auth: `Bearer ${KEY}` });
+  assert.deepEqual({ method: first.method, url: first.url, handle: first.handle, auth: first.auth, redirect: first.redirect }, { method: "POST", url: `${DOOR}${LINK_PATH}/seats`, handle: "acme", auth: `Bearer ${KEY}`, redirect: "manual" });
   assert.deepEqual(first.body, { emails: [OWNER, ADA], name: "Acme Works", version: "5.3.0", v: LINK_VERSION });
   assert.deepEqual(w.seats(), [`${ADA} pending`, `${OWNER} pending`]);
   assert.deepEqual(w.link(), { name: "Acme Works", version: "5.3.0", seen_at: NOW });
@@ -235,7 +236,34 @@ test("a member invited or revoked makes the next freshen post the new list once,
   forgetLink();
   await linkFreshen(w.env, T0 + 21 * LINK_FRESH_MS);
   await linkFreshen(w.env, T0 + 23 * LINK_FRESH_MS);
-  assert.equal(w.calls.length, 4, "a new isolate sends its list once");
+  assert.equal(w.calls.length, 3, "a new isolate sends nothing when the space already sent this list");
+
+  forgetLink();
+  const newer = { ...w.env, VERSION: "5.3.1" };
+  await linkFreshen(newer, T0 + 25 * LINK_FRESH_MS);
+  await linkFreshen(newer, T0 + 27 * LINK_FRESH_MS);
+  assert.equal(w.calls.length, 4, "a new version is sent once");
+  assert.equal(w.link().version, "5.3.1");
+  forgetLink();
+  await linkFreshen({ ...newer, SPACE_NAME: "Acme Tools" }, T0 + 29 * LINK_FRESH_MS);
+  assert.equal(w.calls.length, 5, "a new name is sent once");
+  forgetLink();
+  await quiet(() => linkFreshen({ ...newer, SPACE_NAME: "Acme Tools", LINK_KEY: `${KEY}-next` }, T0 + 31 * LINK_FRESH_MS));
+  assert.equal(w.calls.length, 6, "a new link key sends the list again");
+
+  const fresh = world();
+  fresh.member(ADA);
+  await linkFreshen(fresh.env, T0);
+  assert.equal(fresh.calls.length, 1);
+  assert.equal(fresh.db.prepare("SELECT count(*) AS n FROM settings WHERE key = 'link_sent'").get().n, 1);
+  assert.equal(/example\.com|acme/i.test(fresh.db.prepare("SELECT value FROM settings WHERE key = 'link_sent'").get().value), false);
+  fresh.db.prepare("DELETE FROM settings WHERE key = 'link_sent'").run();
+  await linkFreshen(fresh.env, T0 + 2 * LINK_FRESH_MS);
+  assert.equal(fresh.calls.length, 1, "the isolate that sent the list knows it did");
+  forgetLink();
+  await linkFreshen(fresh.env, T0 + 4 * LINK_FRESH_MS);
+  assert.equal(fresh.calls.length, 2, "after a restore, which drops the mark, the list is sent again");
+  assert.ok(source("src/backup.js").includes(`only: "key NOT IN ('restore', 'link_sent')"`));
 
   const run = source("src/worker.js");
   assert.ok(run.includes('c.ctx.waitUntil(linkFreshen(c.env, Date.now(), c.request.method !== "GET" && /\\/codes(\\/|$)/.test(c.url.pathname)));'));

@@ -150,6 +150,7 @@ test("a restore puts back the backup's rows, never lowers a key and keeps sign-i
   comment(db, kept, "comment-kept");
   const ada = code(db, "ada");
   db.prepare("INSERT INTO app_sessions (token_hash, code_id, created_at, expires_at) VALUES ('s-ada', ?, ?, '2099-01-01T00:00:00.000Z')").run(ada, AT);
+  db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('link_sent', 'a list sent before the backup', ?)").run(AT);
   await backUp(env, db, day("2026-11-01"));
   const later = fileItem(db, "filed after the backup");
   deleteItem(db, kept);
@@ -165,7 +166,7 @@ test("a restore puts back the backup's rows, never lowers a key and keeps sign-i
   assert.equal(db.prepare("SELECT count(*) AS n FROM comments WHERE item_id = ?").get(kept).n, 1);
   assert.deepEqual(db.prepare("SELECT id FROM codes ORDER BY id").all().map((r) => r.id), [ada]);
   assert.deepEqual(db.prepare("SELECT token_hash FROM app_sessions").all().map((r) => r.token_hash), ["s-ada"]);
-  assert.equal(db.prepare("SELECT count(*) AS n FROM settings WHERE key IN ('other', ?)").get(RESTORE_KEY).n, 0);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM settings WHERE key IN ('other', 'link_sent', ?)").get(RESTORE_KEY).n, 0);
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
   db.exec("INSERT INTO items_find (items_find) VALUES ('integrity-check')");
   assert.deepEqual(db.prepare("SELECT rowid AS id FROM items_find WHERE items_find MATCH 'kept'").all().map((r) => r.id), [kept]);

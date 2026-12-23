@@ -35,7 +35,7 @@ export const BACKUP_TABLES = [
   { name: "blocks", size: "length(email) + length(blocked) + 60", cut: true },
   { name: "set_up", size: "length(email) + 60", cut: true },
   { name: "people", size: "length(email) + length(username) + coalesce(length(avatar), 0) + coalesce(length(prefs), 0) + 100", cut: true },
-  { name: "settings", size: "length(value) + 100", cut: true, only: "key <> 'restore'" },
+  { name: "settings", size: "length(value) + 100", cut: true, only: "key NOT IN ('restore', 'link_sent')" },
   { name: "deletions", size: "length(r2_key) + 100", cut: true },
   { name: "sqlite_sequence", size: "length(name) + 50" },
 ];

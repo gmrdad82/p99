@@ -13,6 +13,9 @@ const SLOT_MS = 15 * 60 * 1000;
 const SLOTS = (24 * 60 * 60 * 1000) / SLOT_MS;
 const VERSION_RULE = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
 const DOWN = "the shared sign-in doesn't answer; try again in a moment";
+const SENT_KEY = "link_sent";
+const LOCAL_DOOR = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$/;
+const MAX_WHY_CHARS = 200;
 
 let lookedAt = -Infinity;
 let heldUntil = -Infinity;
@@ -24,8 +27,13 @@ export function forgetLink() {
   sent = null;
 }
 
+export function linkDoor(env) {
+  const door = doorUrl(env);
+  return door && (door.startsWith("https://") || LOCAL_DOOR.test(door)) ? door : null;
+}
+
 export function linkOn(env) {
-  return env.PROFILES_LINK === "self" && typeof env.LINK_KEY === "string" && env.LINK_KEY.length > 0 && !env.PROFILES_KEY && doorUrl(env) !== null;
+  return env.PROFILES_LINK === "self" && typeof env.LINK_KEY === "string" && env.LINK_KEY.length > 0 && !env.PROFILES_KEY && linkDoor(env) !== null;
 }
 
 export async function linkProof(request, env) {
@@ -44,8 +52,23 @@ export async function seatList(env) {
   return [...emails].slice(0, CAPS.seats);
 }
 
-function listHash(emails) {
-  return sha256Hex(JSON.stringify([...emails].sort()));
+function versionOf(env) {
+  return typeof env.VERSION === "string" && VERSION_RULE.test(env.VERSION) ? env.VERSION : undefined;
+}
+
+async function stampOf(env, emails) {
+  return sha256Hex(JSON.stringify([[...emails].sort(), named(env) ?? null, versionOf(env) ?? null, boardHandle(env), linkDoor(env), await sha256Hex(env.LINK_KEY)]));
+}
+
+async function remembered(env) {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?1").bind(SENT_KEY).first();
+  return row ? row.value : null;
+}
+
+async function remember(env, stamp) {
+  await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
+    .bind(SENT_KEY, stamp, new Date().toISOString())
+    .run();
 }
 
 function named(env) {
@@ -54,11 +77,11 @@ function named(env) {
 }
 
 async function post(env, handle, emails, timeout) {
-  const version = typeof env.VERSION === "string" && VERSION_RULE.test(env.VERSION) ? env.VERSION : undefined;
-  const request = new Request(`${doorUrl(env)}/id/link/seats`, {
+  const request = new Request(`${linkDoor(env)}/id/link/seats`, {
     method: "POST",
+    redirect: "manual",
     headers: { authorization: `Bearer ${env.LINK_KEY}`, "x-p99-link": handle, "content-type": "application/json" },
-    body: JSON.stringify({ emails, name: named(env), version, v: LINK_WIRE }),
+    body: JSON.stringify({ emails, name: named(env), version: versionOf(env), v: LINK_WIRE }),
     signal: AbortSignal.timeout(timeout),
   });
   return env.LINK ? env.LINK.fetch(request) : fetch(request);
@@ -74,13 +97,14 @@ export async function syncSeats(env, { emails = null, timeout = TIMEOUT_MS } = {
   } catch {
     K.fail(503, DOWN);
   }
-  const answer = await response.json().catch(() => ({}));
+  const answer = (await response.json().catch(() => null)) ?? {};
   if (!response.ok) {
     if (response.status >= 500) K.fail(503, DOWN);
-    const why = typeof answer.error === "string" && answer.error ? answer.error : `it answered ${response.status}`;
+    const why = typeof answer.error === "string" && answer.error ? Array.from(answer.error).slice(0, MAX_WHY_CHARS).join("") : `it answered ${response.status}`;
     K.fail(response.status === 429 ? 429 : 409, `the shared sign-in refused this space's member list: ${why}`);
   }
-  sent = await listHash(list);
+  sent = await stampOf(env, list);
+  await remember(env, sent).catch(() => {});
   return { handle, seats: Number.isInteger(answer.seats) ? answer.seats : list.length };
 }
 
@@ -93,7 +117,12 @@ export async function linkFreshen(env, at = Date.now(), changed = false) {
   lookedAt = at;
   try {
     const emails = await seatList(env);
-    if ((await listHash(emails)) === sent || at < heldUntil) return;
+    const stamp = await stampOf(env, emails);
+    if (stamp === sent || at < heldUntil) return;
+    if ((await remembered(env)) === stamp) {
+      sent = stamp;
+      return;
+    }
     heldUntil = at + LINK_RETRY_MS;
     await syncSeats(env, { emails });
     heldUntil = -Infinity;
