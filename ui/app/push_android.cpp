@@ -38,6 +38,15 @@ static void p99LinkOpened(JNIEnv* env, jclass, jstring link)
     }, Qt::QueuedConnection);
 }
 
+static void p99ChallengeArrived(JNIEnv* env, jclass, jstring challenge)
+{
+    const QString text = textOf(env, challenge);
+    QMetaObject::invokeMethod(QCoreApplication::instance(), [text] {
+        if (thePush && !text.isEmpty())
+            emit thePush->challengeArrived(text);
+    }, Qt::QueuedConnection);
+}
+
 Push::Push(QObject* parent)
     : QObject(parent)
 {
@@ -46,8 +55,9 @@ Push::Push(QObject* parent)
     const JNINativeMethod methods[] = {
         { "tokenArrived", "(Ljava/lang/String;Ljava/lang/String;)V", reinterpret_cast<void*>(p99TokenArrived) },
         { "linkOpened", "(Ljava/lang/String;)V", reinterpret_cast<void*>(p99LinkOpened) },
+        { "challengeArrived", "(Ljava/lang/String;)V", reinterpret_cast<void*>(p99ChallengeArrived) },
     };
-    theMethods = env.registerNativeMethods("com/pitomd/p99/P99Push", methods, 2);
+    theMethods = env.registerNativeMethods("com/pitomd/p99/P99Push", methods, 3);
     if (!theMethods)
         qWarning("push: the Android side of push is missing");
 }

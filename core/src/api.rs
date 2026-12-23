@@ -2256,6 +2256,18 @@ impl Core {
         }
     }
 
+    pub fn prove_push(&self, challenge: &str) -> Result<bool, CoreError> {
+        if self.demo.is_some() {
+            return Ok(false);
+        }
+        let challenge = crate::push::challenge(challenge).map_err(invalid)?;
+        if self.offline {
+            return Ok(false);
+        }
+        Ok(crate::push::held(self.local.dir())
+            .is_some_and(|held| crate::push::prove_door(&self.config(), &held, &challenge)))
+    }
+
     pub fn push_token(&self) -> Option<String> {
         if self.demo.is_some() {
             return None;

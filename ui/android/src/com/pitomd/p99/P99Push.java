@@ -63,9 +63,11 @@ public final class P99Push {
     private static final int FACE_MS = 4000;
     private static final int FACE_BYTES = 512 * 1024;
     private static final String PICTURE = "https://";
+    private static final String PROOF = "[A-Za-z0-9_-]{43}";
 
     private static native void tokenArrived(String token, String name);
     private static native void linkOpened(String link);
+    private static native void challengeArrived(String challenge);
 
     private static boolean attached;
     private static boolean asked;
@@ -74,6 +76,7 @@ public final class P99Push {
     private static String heldToken;
     private static String heldLink;
     private static String heardToken;
+    private static String heldChallenge;
 
     public static synchronized void attach(Context context) {
         attached = true;
@@ -93,6 +96,20 @@ public final class P99Push {
             heldToken = null;
             tokenArrived(token, Build.MODEL);
         }
+        if (heldChallenge != null) {
+            final String challenge = heldChallenge;
+            heldChallenge = null;
+            challengeArrived(challenge);
+        }
+    }
+
+    public static synchronized void prove(String challenge) {
+        if (challenge == null || !challenge.matches(PROOF))
+            return;
+        if (attached)
+            challengeArrived(challenge);
+        else
+            heldChallenge = challenge;
     }
 
     public static synchronized void ask(Context context) {

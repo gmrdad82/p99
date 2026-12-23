@@ -85,6 +85,18 @@ static void tellOpened(NSDictionary* info)
     QMetaObject::invokeMethod(thePush, [text] { if (thePush) emit thePush->opened(text); }, Qt::QueuedConnection);
 }
 
+static BOOL tellChallenge(NSDictionary* info)
+{
+    if (![info[@"type"] isEqual:@"prove"])
+        return NO;
+    id challenge = info[@"challenge"];
+    if (thePush && [challenge isKindOfClass:[NSString class]] && ((NSString*)challenge).length == 43) {
+        const QString text = QString::fromNSString((NSString*)challenge);
+        QMetaObject::invokeMethod(thePush, [text] { if (thePush) emit thePush->challengeArrived(text); }, Qt::QueuedConnection);
+    }
+    return YES;
+}
+
 @interface P99NoticeDelegate : NSObject <UNUserNotificationCenterDelegate>
 @end
 
@@ -93,6 +105,10 @@ static void tellOpened(NSDictionary* info)
        willPresentNotification:(UNNotification*)notification
          withCompletionHandler:(void (^)(UNNotificationPresentationOptions))completionHandler
 {
+    if (tellChallenge(notification.request.content.userInfo)) {
+        completionHandler(UNNotificationPresentationOptionNone);
+        return;
+    }
     completionHandler(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList | UNNotificationPresentationOptionBadge);
 }
 
@@ -133,6 +149,10 @@ static void tellOpened(NSDictionary* info)
 
 - (void)application:(UIApplication*)application didReceiveRemoteNotification:(NSDictionary*)info fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler
 {
+    if (tellChallenge(info)) {
+        completionHandler(UIBackgroundFetchResultNewData);
+        return;
+    }
     if (![info[@"type"] isEqual:@"read"]) {
         completionHandler(UIBackgroundFetchResultNoData);
         return;

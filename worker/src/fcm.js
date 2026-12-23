@@ -96,6 +96,15 @@ function fitted(p, size) {
 }
 
 export function payloadOf(message) {
+  if (message.prove) {
+    return {
+      message: {
+        token: message.device.token,
+        data: { type: "prove", challenge: message.challenge },
+        android: { priority: "NORMAL", ttl: `${message.seconds}s` },
+      },
+    };
+  }
   if (message.quiet) {
     return {
       message: {

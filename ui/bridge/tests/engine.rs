@@ -465,6 +465,19 @@ fn an_android_token_registers_through_the_engine() {
     assert_eq!(refused.kind, "Invalid");
 }
 
+#[test]
+fn a_push_challenge_reaches_the_core_and_a_malformed_one_is_refused() {
+    let (engine, _) = engine("push-proof");
+    let proved = engine
+        .call("pushProof", json!({ "challenge": "c".repeat(43) }))
+        .unwrap();
+    assert_eq!(proved, json!(false), "no token is held, so nothing is proved");
+    let refused = engine
+        .call("pushProof", json!({ "challenge": "short" }))
+        .unwrap_err();
+    assert_eq!(refused.kind, "Invalid");
+}
+
 fn echoing_door() -> String {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());

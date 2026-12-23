@@ -135,3 +135,18 @@ CREATE TABLE IF NOT EXISTS door_devices (
 );
 CREATE INDEX IF NOT EXISTS door_devices_email ON door_devices (email);
 CREATE INDEX IF NOT EXISTS door_devices_session ON door_devices (session);
+CREATE TABLE IF NOT EXISTS door_device_proofs (
+  token_hash TEXT NOT NULL,
+  session TEXT NOT NULL,
+  email TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  environment TEXT NOT NULL,
+  challenge TEXT NOT NULL,
+  replaces TEXT NOT NULL DEFAULT '',
+  at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  PRIMARY KEY (token_hash, session)
+);
+CREATE INDEX IF NOT EXISTS door_device_proofs_expires ON door_device_proofs (expires_at);
+CREATE INDEX IF NOT EXISTS door_device_proofs_session ON door_device_proofs (session);
+CREATE INDEX IF NOT EXISTS door_device_proofs_email ON door_device_proofs (email);

@@ -49,9 +49,10 @@ impl Failure {
 
 pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
-const SLOW: [&str; 33] = [
+const SLOW: [&str; 34] = [
     "askCode",
     "pushToken",
+    "pushProof",
     "doorSpaces",
     "acceptInvite",
     "declineInvite",
@@ -503,6 +504,9 @@ impl CoreEngine {
                     &text(&args, "environment"),
                     &text(&args, "name"),
                 )
+                .map_err(failure)?),
+            "pushProof" => out(core
+                .prove_push(&text(&args, "challenge"))
                 .map_err(failure)?),
             "signOut" => done(core.sign_out()),
             "setAutoUpdate" => {

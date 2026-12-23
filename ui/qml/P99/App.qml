@@ -215,6 +215,7 @@ FocusScope {
         target: typeof p99Push !== "undefined" ? p99Push : null
         ignoreUnknownSignals: true
         function onTokenArrived(token, environment, name) { Backend.pushToken(token, environment, name) }
+        function onChallengeArrived(challenge) { Backend.pushProof(challenge) }
         function onOpened(link) {
             const m = /^p99:\/\/card\/([^/]+)\/([^/?#]+)/.exec(link)
             if (m)

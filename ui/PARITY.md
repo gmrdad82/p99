@@ -49,6 +49,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Every space the shared sign-in lists shows its address under its name: the host, and the path of a space that shares a host | Door › spaces step | done |
 | New space says where the space stands on the shared sign-in: listed under its handle and in your own list, listed and waiting for you to accept it, not listed yet with the reason, or kept off | New space › Your space is ready (`shared_sign_in` of `p99 setup --json`) | done |
 | A phone or tablet signed in at the shared sign-in registers its push token there, so a space with no Apple or Firebase key of its own reaches it; signing out removes it first | `set_push_token`, `sign_in`, `accept_invite`, `sign_out` | done |
+| The phone proves it holds its push token: it sends back the one-time challenge the shared sign-in pushed to it, with nothing shown | `prove_push` (`pushProof`), no screen | done |
 | Put a space of yours on the shared sign-in, or take it off | none: the command line alone, `p99 spaces link <slug>` and `p99 spaces unlink <slug>`; a new space is linked by New space itself | command line only |
 | Delete a space of yours for good | none: the command line alone, `p99 spaces delete <slug>` | command line only |
 

@@ -1,0 +1,425 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { DatabaseSync } from "node:sqlite";
+import { handle, scheduled } from "../src/profile-store.js";
+import { NO_PROOF } from "../src/door-id.js";
+import { CAPS } from "../src/caps.js";
+import { forgetProviderToken } from "../src/apns.js";
+import { forgetAccessToken } from "../src/fcm.js";
+import { NO_KEYS, PUSH_PATH } from "../src/link-push.js";
+import { d1, r2 } from "./backup-kit.mjs";
+import { STORE_PEPPER, signKeys } from "./store-keys.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const START = Date.parse("2026-12-23T09:00:00.000Z");
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const EC = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const RSA = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const APNS = { APNS_KEY: EC.privateKey.export({ type: "pkcs8", format: "pem" }), APNS_KEY_ID: "STOREKEY01", APNS_TEAM_ID: "STORETEAM1" };
+const FCM = { FCM_KEY: RSA.privateKey.export({ type: "pkcs8", format: "pem" }), FCM_PROJECT_ID: "store-example", FCM_CLIENT_EMAIL: "push@store-example.iam.gserviceaccount.com" };
+const sha = (value) => createHash("sha256").update(value).digest("hex");
+const phone = (n) => sha(`phone ${n}`);
+const pixel = (n) => `f${n}Xy-_:APA91b${String(n).repeat(140)}`.slice(0, 160);
+const HOST = "board.globex.com";
+const KEY = `link-key-${HOST}`;
+const ADA = "ada@example.com";
+const GRACE = "grace@example.com";
+const MALLORY = "mallory@example.com";
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
+const BUSY = "this phone has been asked to prove itself as often as it may today; it goes on tomorrow";
+const WAITING = (platform, environment) => ({ registered: false, proving: true, platform, environment });
+
+function banner(id, token) {
+  return { id, token, kind: "mention", key: "BUG-12", title: "BUG-12 · Checkout button does nothing", subtitle: "Globex · Checkout", body: "Grace mentioned you", who: "Grace", initials: "GH", badge: 1 };
+}
+
+function challengesOf(sent) {
+  const bodies = sent.filter((s) => s.init && typeof s.init.body === "string" && s.init.body.startsWith("{")).map((s) => JSON.parse(s.init.body));
+  return bodies.map((b) => (b.type === "prove" ? b.challenge : b.message?.data?.type === "prove" ? b.message.data.challenge : null)).filter(Boolean);
+}
+
+async function outside(work, answer = () => new Response("", { status: 200 })) {
+  const sent = [];
+  const logs = [];
+  const real = { fetch: globalThis.fetch, error: console.error, log: console.log };
+  globalThis.fetch = async (url, init) => {
+    const at = String(url);
+    sent.push({ url: at, init });
+    if (at === "https://oauth2.googleapis.com/token") return new Response(JSON.stringify({ access_token: "ya29.store", expires_in: 3599, token_type: "Bearer" }), { status: 200 });
+    return answer(at, init);
+  };
+  console.error = (text) => logs.push(String(text));
+  console.log = (text) => logs.push(String(text));
+  forgetProviderToken();
+  forgetAccessToken();
+  try {
+    return { answer: await work(), sent, logs };
+  } finally {
+    globalThis.fetch = real.fetch;
+    console.error = real.error;
+    console.log = real.log;
+  }
+}
+
+function world(keys = { ...APNS, ...FCM }) {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(join(root, "profiles.sql"), "utf8"));
+  const mails = [];
+  const env = {
+    DB: d1(db),
+    BUCKET: r2(),
+    CODE_PEPPER: STORE_PEPPER,
+    SIGN_KEY: signKeys().SIGN_KEY,
+    MAIL_FROM: "P99 <p99@example.com>",
+    RESEND_API_KEY: "re_test",
+    HOLDER: "acme",
+    ...keys,
+    PROOF: { fetch: async () => new Response("not found", { status: 404 }) },
+    ASK: { fetch: async () => new Response(JSON.stringify({ member: false }), { headers: { "content-type": "application/json" } }) },
+    RESEND: {
+      fetch: async (request) => {
+        mails.push(await request.json());
+        return new Response("{}", { status: 200 });
+      },
+    },
+  };
+  db.prepare("INSERT INTO spaces (slug, key_hash, rank) VALUES (?, ?, ?)").run("acme", sha("key-acme"), 0);
+  db.prepare("INSERT INTO door_spaces (handle, slug, name, url, updated_at) VALUES (?, ?, ?, ?, ?)").run("acme", "acme", "Acme Co", "https://p99.acme.example.com/_p99/", "2026-12-04T00:00:00Z");
+  let clock = START;
+  const now = () => new Date(clock).toISOString();
+  const call = async (method, path, { body, token, headers = {}, ip = "203.0.113.7" } = {}) => {
+    const all = { "cf-connecting-ip": ip, ...headers };
+    if (body !== undefined) all["content-type"] = "application/json";
+    if (token) all.authorization = `Bearer ${token}`;
+    const response = await handle(new Request(`https://p99.example.com${path}`, { method, headers: all, body: body === undefined ? undefined : JSON.stringify(body) }), env, now());
+    const text = await response.text();
+    return { status: response.status, text, json: JSON.parse(text) };
+  };
+  db.prepare("INSERT INTO links (handle, host, name, url, key_hash, state, version, linked_at, seen_at) VALUES ('globex', ?, 'Globex', ?, ?, 'live', '1.9.0', ?, ?)").run(HOST, `https://${HOST}/_p99/`, sha(KEY), now(), now());
+  const sync = async (emails) => {
+    const done = await call("POST", "/id/link/seats", { body: { emails, v: 1 }, token: KEY, headers: { "x-p99-link": "globex" } });
+    assert.equal(done.status, 200, done.text);
+  };
+  let people = 0;
+  const signIn = async (email) => {
+    people += 1;
+    const ip = `203.0.113.${people}`;
+    const before = mails.length;
+    await call("POST", "/id/api/code", { body: { email }, ip });
+    assert.equal(mails.length, before + 1, `a code is mailed to ${email}`);
+    const signed = await call("POST", "/id/api/check", { body: { email, code: /code is (\d{6})\./.exec(mails.at(-1).text)[1] }, ip });
+    assert.equal(signed.status, 200, signed.text);
+    return signed.json.token;
+  };
+  const member = async (email) => {
+    const session = await signIn(email);
+    assert.equal((await call("POST", "/id/api/accept", { token: session, body: { handle: "globex" } })).status, 200);
+    return session;
+  };
+  const put = (session, token, extra = {}) => {
+    const android = !/^[0-9a-f]{64}$/.test(token.trim());
+    return outside(() => call("PUT", "/id/api/device", { token: session, body: { platform: android ? "android" : "ios", token, environment: android ? "production" : "sandbox", ...extra } }));
+  };
+  const prove = (session, token, challenge) => call("POST", "/id/api/device/prove", { token: session, body: { token, challenge } });
+  const register = async (session, token, extra = {}) => {
+    const asked = await put(session, token, extra);
+    assert.equal(asked.answer.status, 202, asked.answer.text);
+    const [challenge] = challengesOf(asked.sent);
+    const done = await prove(session, token, challenge);
+    assert.equal(done.status, 200, done.text);
+    return challenge;
+  };
+  const push = (messages) => outside(() => call("POST", PUSH_PATH, { body: { messages, v: 1 }, token: KEY, headers: { "x-p99-link": "globex" } }));
+  const devices = () => db.prepare("SELECT token_hash, email, platform, environment FROM door_devices ORDER BY email, token_hash").all().map((r) => ({ ...r }));
+  const proofs = () => db.prepare("SELECT * FROM door_device_proofs ORDER BY at, email").all().map((r) => ({ ...r }));
+  const everything = () =>
+    JSON.stringify(
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all()
+        .map(({ name }) => [name, db.prepare(`SELECT * FROM ${name}`).all()]),
+    );
+  return { db, env, call, sync, signIn, member, put, prove, register, push, devices, proofs, everything, later: (ms) => (clock += ms), at: () => clock };
+}
+
+test("a phone is registered only after it sends back the challenge pushed to it, once, on the sign-in that asked", async () => {
+  const w = world();
+  await w.sync([ADA, GRACE]);
+  assert.equal((await w.call("PUT", "/id/api/device", { body: { platform: "ios", token: phone(1), environment: "production" } })).status, 401);
+  assert.equal((await w.call("PUT", "/id/api/device", { token: "x".repeat(43), body: { platform: "ios", token: phone(1), environment: "production" } })).status, 401);
+  assert.equal((await w.call("POST", "/id/api/device/prove", { body: { token: phone(1), challenge: "c".repeat(43) } })).status, 401);
+  assert.equal((await w.call("DELETE", "/id/api/device", { body: { token: phone(1) } })).status, 401);
+  const ada = await w.member(ADA);
+  const grace = await w.member(GRACE);
+  for (const [why, body, said] of [
+    ["an unknown platform", { platform: "windows", token: phone(1), environment: "production" }, "platform must be ios or android"],
+    ["a token that is no Apple token", { platform: "ios", token: "not-hex", environment: "production" }, "token must be the device token in hex"],
+    ["a token that is no Firebase token", { platform: "android", token: "short", environment: "production" }, "token must be the registration token Firebase handed the app"],
+    ["no token", { platform: "ios", environment: "production" }, "token must be the device token in hex"],
+    ["an unknown environment", { platform: "ios", token: phone(1), environment: "staging" }, "environment must be sandbox or production"],
+    ["a sandbox Android", { platform: "android", token: pixel(2), environment: "sandbox" }, "environment must be production"],
+    ["another app", { platform: "ios", token: phone(1), environment: "production", bundle: "com.example.other" }, "bundle must be com.pitomd.p99"],
+  ]) {
+    const refused = await outside(() => w.call("PUT", "/id/api/device", { token: ada, body }));
+    assert.deepEqual([refused.answer.status, refused.answer.json.error, refused.sent.length], [400, said, 0], why);
+  }
+  assert.deepEqual([w.devices(), w.proofs()], [[], []]);
+
+  const asked = await w.put(ada, ` ${phone(1)} `, { bundle: "com.pitomd.p99", name: "Ada's iPhone" });
+  assert.deepEqual([asked.answer.status, asked.answer.json], [202, WAITING("ios", "sandbox")]);
+  assert.equal(asked.sent.length, 1, "one push, to the phone itself");
+  const apple = asked.sent[0];
+  assert.equal(apple.url, `https://api.sandbox.push.apple.com/3/device/${phone(1)}`);
+  assert.equal(apple.init.headers["apns-push-type"], "background");
+  assert.equal(apple.init.headers["apns-priority"], "5");
+  assert.equal(apple.init.headers["apns-topic"], "com.pitomd.p99");
+  assert.equal(apple.init.headers["apns-expiration"], String(Math.floor(w.at() / 1000) + CAPS.proofMinutes * 60));
+  assert.equal("apns-collapse-id" in apple.init.headers, false);
+  const shown = JSON.parse(apple.init.body);
+  const challenge = shown.challenge;
+  assert.match(challenge, CHALLENGE);
+  assert.deepEqual(shown, { aps: { "content-available": 1 }, type: "prove", challenge }, "no alert, no sound, no badge");
+  assert.deepEqual(w.devices(), [], "nothing is registered yet");
+  const early = await w.push([banner(1, phone(1))]);
+  assert.deepEqual([early.answer.json.results, early.sent.length], [[{ id: 1, refused: true }], 0], "an app that never proves gets no banner");
+
+  for (const [why, session, token, given, status] of [
+    ["a made-up challenge", ada, phone(1), "c".repeat(43), 403],
+    ["the challenge on another person's sign-in", grace, phone(1), challenge, 403],
+    ["the challenge for another token", ada, phone(3), challenge, 403],
+    ["a challenge of the wrong shape", ada, phone(1), "short", 400],
+    ["no token", ada, "", challenge, 400],
+  ]) {
+    const refused = await w.prove(session, token, given);
+    assert.equal(refused.status, status, why);
+    if (status === 403) assert.equal(refused.json.error, NO_PROOF, why);
+  }
+  assert.deepEqual(w.devices(), []);
+  const done = await w.prove(ada, phone(1), challenge);
+  assert.deepEqual([done.status, done.json], [200, { registered: true, platform: "ios", environment: "sandbox" }]);
+  assert.deepEqual(w.devices(), [{ token_hash: sha(`door-device:${phone(1)}`), email: ADA, platform: "ios", environment: "sandbox" }]);
+  assert.deepEqual(w.proofs(), []);
+  assert.equal((await w.prove(ada, phone(1), challenge)).status, 403, "a challenge works once");
+  const reached = await w.push([banner(1, phone(1))]);
+  assert.deepEqual([reached.answer.json.results, reached.sent.length], [[{ id: 1, gone: false }], 1]);
+
+  w.later(1000);
+  const again = await outside(() => w.call("PUT", "/id/api/device", { token: ada, body: { platform: "ios", token: phone(1), environment: "production" } }));
+  assert.deepEqual([again.answer.status, again.answer.json, again.sent.length], [200, { registered: true, platform: "ios", environment: "production" }, 0], "a phone its person already proved is refreshed with no push");
+  assert.equal(w.devices()[0].environment, "production");
+  const second = await w.signIn(ADA);
+  const other = await outside(() => w.call("PUT", "/id/api/device", { token: second, body: { platform: "ios", token: phone(1), environment: "production" } }));
+  assert.deepEqual([other.answer.status, other.sent.length], [200, 0], "another sign-in of the same person needs no new proof");
+
+  const google = await w.put(grace, pixel(2));
+  assert.deepEqual([google.answer.status, google.answer.json], [202, WAITING("android", "production")]);
+  const sends = google.sent.filter((s) => s.url.startsWith("https://fcm.googleapis.com/"));
+  assert.equal(sends.length, 1);
+  const message = JSON.parse(sends[0].init.body).message;
+  assert.match(message.data.challenge, CHALLENGE);
+  assert.deepEqual(message, { token: pixel(2), data: { type: "prove", challenge: message.data.challenge }, android: { priority: "NORMAL", ttl: `${CAPS.proofMinutes * 60}s` } }, "a data-only message with no notification part");
+  assert.deepEqual((await w.prove(grace, pixel(2), message.data.challenge)).json, { registered: true, platform: "android", environment: "production" });
+
+  w.later(1000);
+  const moved = await w.put(second, phone(4), { replaces: phone(1) });
+  assert.equal(moved.answer.status, 202);
+  assert.deepEqual(w.devices().map((d) => d.email), [ADA, GRACE], "the old token stays until the new one is proved");
+  assert.equal((await w.prove(second, phone(4), challengesOf(moved.sent)[0])).status, 200);
+  assert.deepEqual(w.devices().filter((d) => d.email === ADA).map((d) => d.token_hash), [sha(`door-device:${phone(4)}`)], "a new token takes the place of the one it replaces");
+
+  assert.deepEqual((await w.call("DELETE", "/id/api/device", { token: grace, body: { token: phone(4) } })).json, { removed: false }, "nobody removes another person's phone");
+  assert.equal((await w.call("DELETE", "/id/api/device", { token: grace, body: {} })).status, 400);
+  const pending = await w.put(grace, phone(5));
+  assert.equal(pending.answer.status, 202);
+  assert.equal(w.proofs().length, 1);
+  assert.deepEqual((await w.call("DELETE", "/id/api/device", { token: grace, body: { token: phone(5) } })).json, { removed: false });
+  assert.deepEqual(w.proofs(), [], "removing a phone drops its waiting proof");
+  assert.equal((await w.prove(grace, phone(5), challengesOf(pending.sent)[0])).status, 403);
+  assert.deepEqual((await w.call("DELETE", "/id/api/device", { token: grace, body: { token: pixel(2) } })).json, { removed: true });
+  w.later(2 * MINUTE);
+  assert.equal((await w.put(grace, phone(5))).answer.status, 202);
+  assert.equal((await w.call("POST", "/id/api/signout", { token: grace })).status, 200);
+  assert.deepEqual(w.proofs(), [], "signing out drops the proofs that sign-in waited for");
+});
+
+test("a second person who registers a token she knows gets nothing delivered, cannot prove it and cannot block the owner", async () => {
+  const w = world();
+  await w.sync([ADA, MALLORY]);
+  const mallory = await w.member(MALLORY);
+  const taken = await w.put(mallory, phone(1));
+  assert.deepEqual([taken.answer.status, taken.answer.json], [202, WAITING("ios", "sandbox")]);
+  const [hers] = challengesOf(taken.sent);
+  assert.deepEqual(w.devices(), []);
+  const tried = await w.push([banner(1, phone(1))]);
+  assert.deepEqual([tried.answer.json.results, tried.sent.length], [[{ id: 1, refused: true }], 0], "her space reaches nothing");
+  assert.equal((await w.prove(mallory, phone(1), "g".repeat(43))).status, 403, "she never sees the challenge, so she cannot prove");
+
+  const ada = await w.signIn(ADA);
+  assert.equal((await w.prove(ada, phone(1), hers)).status, 403, "the challenge she caused, sent back by the owner's app, registers nobody");
+  assert.deepEqual(w.devices(), []);
+  const owner = await w.put(ada, phone(1));
+  assert.deepEqual([owner.answer.status, owner.answer.json], [202, WAITING("ios", "sandbox")], "her waiting registration does not block the owner");
+  assert.equal(w.proofs().length, 2);
+  assert.equal((await w.prove(ada, phone(1), challengesOf(owner.sent)[0])).status, 200);
+  assert.deepEqual(w.devices(), [{ token_hash: sha(`door-device:${phone(1)}`), email: ADA, platform: "ios", environment: "sandbox" }]);
+  assert.equal((await w.prove(mallory, phone(1), challengesOf(owner.sent)[0])).status, 403, "the owner's challenge is no use on another sign-in");
+
+  w.later(2 * MINUTE);
+  const later = await w.put(mallory, phone(1));
+  assert.equal(later.answer.status, 202, "asking again never takes a proved phone");
+  assert.deepEqual(w.devices().map((d) => d.email), [ADA]);
+  const still = await w.push([banner(1, phone(1))]);
+  assert.deepEqual([still.answer.json.results, still.sent.length], [[{ id: 1, refused: true }], 0], "the owner accepted no space of hers, so nothing is delivered");
+});
+
+test("a later proof of a token takes it from its older owner", async () => {
+  const w = world();
+  await w.sync([ADA, GRACE]);
+  const ada = await w.member(ADA);
+  const grace = await w.member(GRACE);
+  await w.register(ada, phone(1));
+  assert.deepEqual(w.devices().map((d) => d.email), [ADA]);
+  const asked = await w.put(grace, phone(1));
+  assert.equal(asked.answer.status, 202, "no 409 while the older owner is signed in");
+  assert.deepEqual(w.devices().map((d) => d.email), [ADA], "until the proof the phone stays hers");
+  assert.equal((await w.prove(grace, phone(1), challengesOf(asked.sent)[0])).status, 200);
+  assert.deepEqual(w.devices(), [{ token_hash: sha(`door-device:${phone(1)}`), email: GRACE, platform: "ios", environment: "sandbox" }]);
+});
+
+test("an unproved registration expires by itself, and a token Apple calls dead is dropped without a word", async () => {
+  const w = world();
+  await w.sync([ADA, GRACE]);
+  const ada = await w.member(ADA);
+  const grace = await w.member(GRACE);
+  const asked = await w.put(ada, phone(1));
+  const [challenge] = challengesOf(asked.sent);
+  assert.equal(w.proofs().length, 1);
+  assert.equal(Date.parse(w.proofs()[0].expires_at) - w.at(), CAPS.proofMinutes * MINUTE);
+  w.later(CAPS.proofMinutes * MINUTE);
+  const late = await w.prove(ada, phone(1), challenge);
+  assert.deepEqual([late.status, late.json.error], [403, NO_PROOF]);
+  assert.deepEqual(w.devices(), []);
+  assert.equal(w.proofs().length, 1, "the row is still there, and counts for nothing");
+  assert.equal((await w.put(grace, phone(2))).answer.status, 202);
+  assert.deepEqual(w.proofs().map((p) => p.email), [GRACE], "the next registration sweeps what ran out");
+  w.later(CAPS.proofMinutes * MINUTE);
+  const waiting = [];
+  scheduled({ cron: "*/15 * * * *", scheduledTime: w.at() }, w.env, { waitUntil: (p) => waiting.push(p) });
+  await Promise.all(waiting);
+  assert.deepEqual(w.proofs(), [], "the store's cron sweeps them too");
+
+  const dead = await outside(() => w.call("PUT", "/id/api/device", { token: grace, body: { platform: "ios", token: phone(3), environment: "production" } }), () => new Response(JSON.stringify({ reason: "Unregistered" }), { status: 410 }));
+  assert.deepEqual([dead.answer.status, dead.answer.json], [202, WAITING("ios", "production")], "the answer tells nothing of Apple's");
+  assert.deepEqual(w.proofs(), []);
+  assert.equal(dead.logs.some((l) => l.includes(phone(3)) || l.includes(GRACE)), false);
+});
+
+test("a person causes 4 challenges a day and a token takes 8, asking again within a minute sends nothing, and device changes are counted an hour", async () => {
+  const w = world();
+  const people = ["a", "b", "c"].map((n) => `${n}@example.com`);
+  await w.sync([ADA, ...people]);
+  const ada = await w.member(ADA);
+  for (let n = 0; n < CAPS.proofsPerPersonDay; n++) {
+    const asked = await w.put(ada, phone(n));
+    assert.deepEqual([asked.answer.status, challengesOf(asked.sent).length], [202, 1], `challenge ${n + 1}`);
+  }
+  const same = await w.put(ada, phone(0));
+  assert.deepEqual([same.answer.status, same.answer.json, same.sent.length], [202, WAITING("ios", "sandbox"), 0], "the same phone asked again within a minute gets no second push");
+  const over = await w.put(ada, phone(9));
+  assert.deepEqual([over.answer.status, over.answer.json.error, over.sent.length], [429, BUSY, 0]);
+  assert.equal(w.proofs().length, CAPS.proofsPerPersonDay, "a refused challenge leaves no row");
+  w.later(2 * MINUTE);
+  const stale = await w.put(ada, phone(0));
+  assert.deepEqual([stale.answer.status, stale.sent.length], [429, 0], "past the minute it would be a new challenge, and the day is used up");
+  w.later(DAY);
+  assert.equal((await w.put(ada, phone(9))).answer.status, 202, "the next day it goes on");
+
+  const sessions = [];
+  for (const email of people) sessions.push(await w.member(email));
+  let pushed = 0;
+  for (const session of sessions.slice(0, 2)) {
+    for (let n = 0; n < CAPS.proofsPerPersonDay; n++) {
+      w.later(2 * MINUTE);
+      const asked = await w.put(session, phone("target"));
+      assert.equal(asked.answer.status, 202);
+      pushed += challengesOf(asked.sent).length;
+    }
+  }
+  assert.equal(pushed, CAPS.proofsPerTokenDay);
+  const ninth = await w.put(sessions[2], phone("target"));
+  assert.deepEqual([ninth.answer.status, ninth.answer.json.error, ninth.sent.length], [429, BUSY, 0], "the 9th challenge of a token's day is not pushed");
+  assert.equal((await w.put(sessions[2], phone("another"))).answer.status, 202, "another phone is not held back");
+  w.later(DAY);
+  const morning = await w.put(sessions[2], phone("target"));
+  assert.deepEqual([morning.answer.status, challengesOf(morning.sent).length], [202, 1]);
+
+  const one = world();
+  await one.sync([ADA]);
+  const session = await one.member(ADA);
+  await one.register(session, phone(1));
+  const spent = 2;
+  for (let n = spent; n < CAPS.deviceChangesPerHour; n++) assert.equal((await one.put(session, phone(1))).answer.status, 200);
+  assert.equal((await one.put(session, phone(1))).answer.status, 429);
+  assert.equal((await one.prove(session, phone(1), "c".repeat(43))).status, 429, "a proof is a device change too");
+  one.later(HOUR);
+  assert.equal((await one.put(session, phone(1))).answer.status, 200);
+});
+
+test("a person keeps 10 proved phones, and a store with no push key registers none", async () => {
+  const w = world();
+  await w.sync([ADA]);
+  const ada = await w.member(ADA);
+  for (let n = 0; n < CAPS.devicesPerPerson + 2; n++) {
+    if (n % CAPS.proofsPerPersonDay === 0) w.later(DAY);
+    w.later(1000);
+    await w.register(ada, phone(n));
+  }
+  assert.equal(w.devices().length, CAPS.devicesPerPerson, "the oldest go when a person proves an 11th");
+  assert.equal(w.devices().some((d) => d.token_hash === sha(`door-device:${phone(0)}`)), false);
+
+  const bare = world({});
+  await bare.sync([ADA]);
+  const session = await bare.member(ADA);
+  const refused = await bare.put(session, phone(1));
+  assert.deepEqual([refused.answer.status, refused.answer.json.error, refused.sent.length], [503, NO_KEYS, 0]);
+  assert.deepEqual([bare.devices(), bare.proofs()], [[], []]);
+  const apple = world(APNS);
+  await apple.sync([ADA]);
+  assert.equal((await apple.put(await apple.member(ADA), pixel(2))).answer.status, 503, "a platform the store holds no key for");
+});
+
+test("no table and no log line holds a raw token, a challenge or a sign-in while a proof waits and after it is given", async () => {
+  const w = world();
+  await w.sync([ADA]);
+  const ada = await w.member(ADA);
+  const first = await w.put(ada, phone(1));
+  const second = await w.put(ada, pixel(2));
+  const third = await w.put(ada, phone(4), { replaces: phone(3) });
+  const challenges = [first, second, third].flatMap((one) => challengesOf(one.sent));
+  assert.equal(challenges.length, 3);
+  const secrets = [phone(1), pixel(2), phone(3), phone(4), ada, ...challenges, "ya29"];
+  const clean = (when) => {
+    const held = w.everything();
+    for (const word of secrets) assert.equal(held.includes(word), false, `${when}: a table holds ${word}`);
+  };
+  clean("while the proofs wait");
+  assert.deepEqual(Object.keys(w.proofs()[0]).sort(), ["at", "challenge", "email", "environment", "expires_at", "platform", "replaces", "session", "token_hash"]);
+  for (const row of w.proofs()) {
+    assert.match(row.token_hash, /^[0-9a-f]{64}$/);
+    assert.match(row.challenge, /^[0-9a-f]{64}$/);
+    assert.match(row.session, /^[0-9a-f]{64}$/);
+    assert.match(row.replaces, /^([0-9a-f]{64})?$/);
+  }
+  assert.equal(new Set(w.proofs().map((p) => p.challenge)).size, 3);
+  assert.equal((await w.prove(ada, phone(1), challenges[0])).status, 200);
+  assert.equal((await w.prove(ada, pixel(2), challenges[1])).status, 200);
+  clean("after the proofs");
+  const logs = [first, second, third].flatMap((one) => one.logs).join("\n");
+  for (const word of secrets) assert.equal(logs.includes(word), false, `a log line holds ${word}`);
+});

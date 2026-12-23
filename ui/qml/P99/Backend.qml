@@ -378,7 +378,7 @@ QtObject {
         ready = false
     }
 
-    readonly property var network: ["askCode", "pushToken", "doorSpaces", "acceptInvite", "declineInvite", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
+    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
     readonly property var flightLimits: ({ createSpace: 900000, updateNow: 600000, checkUpdate: 120000, restartToUpdate: 120000, installCommand: 120000, setPicture: 120000, sync: 30000, upload: 180000, file: 90000 })
     readonly property int flightLimit: 45000
     readonly property string tooLong: "P99 heard nothing back in time. Try again."
@@ -1994,6 +1994,10 @@ QtObject {
 
     function pushToken(token, environment, name) {
         call("pushToken", { token: token, environment: environment, name: name || "" }, () => {}, () => {})
+    }
+
+    function pushProof(challenge) {
+        call("pushProof", { challenge: challenge }, () => {}, () => {})
     }
 
     function signOut() {

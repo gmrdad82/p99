@@ -15,6 +15,10 @@ public final class P99Messaging extends FirebaseMessagingService {
     @Override
     public void onMessageReceived(RemoteMessage message) {
         final Map<String, String> data = message.getData();
+        if ("prove".equals(data.get("type"))) {
+            P99Push.prove(data.get("challenge"));
+            return;
+        }
         if ("read".equals(data.get("type"))) {
             P99Push.clear(this, data);
             return;

@@ -71,6 +71,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `merge` folds duplicates into one card | the card's Duplicate of | `p99 merge --into <KEY> <KEYS>` | `into` `merged` `unchanged` |
 | `deleteCard` deletes a card for good | the card's Delete | `p99 delete <KEY>` | `key` `comments` `files` |
 | `pushToken` registers this device for push | the app's start on a phone | window-only, see below; `p99 devices` lists and removes them | `devices` |
+| `pushProof` sends back the challenge the shared sign-in pushed to this phone | a quiet push while the app is open | window-only, see below; `p99 devices` lists and removes them | `devices` |
 | `signOut` signs out of the shared sign-in | Settings › Account | `p99 signout` | `email` `signed_out` `push` |
 | `setAutoUpdate` turns automatic updates on or off | Settings › Updates | `p99 update auto <on>` | `auto_update` |
 | `setupPerson` the name and e-mail a new space starts with | Create a space | `p99 profile`, `p99 setup --name <name>` | `name` `email` |
@@ -154,6 +155,7 @@ These cannot exist in a terminal. The row names the command that reaches the sam
 - `keepView`: a window reopens at its last screen; a terminal has no screen to reopen.
 - `notify`: a system notification belongs to a running window; `p99 reader wait` and `p99 reader take` read the same pings.
 - `pushToken`: a phone hands its push token to the app at start; a terminal gets no push. `p99 devices` and `p99 devices remove` list and drop the devices.
+- `pushProof`: the shared sign-in pushes a one-time challenge to a phone that registers there, and the app sends it back to prove it holds the token ([push.md](push.md#proof-that-the-phone-holds-its-token)); a terminal holds no push token.
 - `restartToUpdate` and `restartApp`: they restart the window; `p99 update` installs, and the next `p99` is the new one.
 - `dismissCommand`: it hides the window's offer to install `p99`; in a terminal `p99` is already there.
 - Dragging a card, a space or a project: `p99 card move --before`, `p99 profile --space-order` and `p99 projects order` set the same places.

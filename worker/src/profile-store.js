@@ -130,7 +130,7 @@ async function proven(env, space, email, signedIn = false) {
 }
 
 async function dropOrphan(env, row) {
-  const gone = await env.DB.batch(["profiles", "prefs", "set_up", "door_devices"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND ${UNSEATED}`).bind(row.email)));
+  const gone = await env.DB.batch(["profiles", "prefs", "set_up", "door_devices", "door_device_proofs"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND ${UNSEATED}`).bind(row.email)));
   if (row.avatar && Number(gone[0].meta?.changes ?? 0) > 0) await env.BUCKET.delete(row.avatar);
 }
 
@@ -308,7 +308,7 @@ export const OWN = {
     await seeded(env, email, "", usernameOf(email), BARE_RANK, now);
   },
   unseated: async (env, email, alone) => {
-    await env.DB.prepare(`DELETE FROM door_devices WHERE email = ?1 AND ${UNSEATED}`).bind(email).run();
+    await env.DB.batch(["door_devices", "door_device_proofs"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND ${UNSEATED}`).bind(email)));
     const row = await env.DB.prepare(`SELECT email, avatar FROM profiles WHERE email = ?1 AND ${UNSEATED}`).bind(email).first();
     if (row) return dropOrphan(env, row);
     const loose = await env.DB.prepare(`SELECT 1 AS held FROM (SELECT email FROM prefs UNION SELECT email FROM set_up) WHERE email = ?1 AND email NOT IN (SELECT email FROM profiles) AND ${UNINVITED}`).bind(email).first();
@@ -429,6 +429,7 @@ async function restore(env, space, request, now) {
 
 async function sweep(env, nowDate) {
   if (restoreHolds(await restoreRecord(env.DB), nowDate)) return;
+  await env.DB.prepare("DELETE FROM door_device_proofs WHERE expires_at <= ?1").bind(nowDate.toISOString()).run();
   const lapsed = await sweepLinks(env, nowDate.toISOString());
   if (lapsed > 0) {
     console.log(`links lapsed: ${lapsed}`);

@@ -38,5 +38,6 @@ public:
 
 signals:
     void tokenArrived(const QString& token, const QString& environment, const QString& name);
+    void challengeArrived(const QString& challenge);
     void opened(const QString& link);
 };
