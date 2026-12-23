@@ -369,6 +369,54 @@ test("a 503 from the shared sign-in stops further calls for an hour and deletes 
   forgetRelay();
 });
 
+test("a shared sign-in that does not answer loses that call only, and an answer naming a device that was not asked about deletes nothing; no key or token is logged", async () => {
+  forgetRelay();
+  const { DB, db } = world();
+  for (let n = 0; n < 30; n += 1) db.prepare("INSERT INTO devices (email, platform, token, environment, bundle, name, created_at, last_seen) VALUES (?, 'ios', ?, 'production', 'com.pitomd.p99', '', ?, ?)").run(ADA.email, String(n).padStart(2, "0").repeat(32), AT, AT);
+  await register(DB, ALAN, 3);
+  const bystander = db.prepare("SELECT id FROM devices WHERE token = ?").get(token(3)).id;
+  const start = Date.parse(AT);
+  let mode = "throw";
+  const { env, calls } = relayStand((body) => {
+    if (mode === "throw") throw new Error(`could not reach the door with ${LINK_KEY}`);
+    if (mode === "stranger") return Response.json({ results: [...body.messages.map((m) => ({ id: m.id, gone: false })), { id: bystander, gone: true }, null, "x"], v: 1 });
+    return new Response("<html>", { status: 200 });
+  });
+  const c = context(DB, GRACE, env);
+  const told = (await planPushes(c, [{ type: "label", key: "BUG-1", to: "Done" }])).filter((m) => m.device.id !== bystander);
+  assert.equal(told.length, 30);
+  const logged = [];
+  const real = { error: console.error, warn: console.warn, log: console.log };
+  for (const name of Object.keys(real)) console[name] = (...parts) => logged.push(parts.join(" "));
+  try {
+    await noOutside(async () => {
+      const outcomes = await deliver(c.env, told, start);
+      assert.deepEqual([...new Set(outcomes.map((o) => o.status))].sort(), ["error", "off"]);
+      assert.equal(calls.length, 1, "the rest of the call is not posted");
+      assert.equal(pushReady(env, start + 1000), true, "the next change asks again");
+
+      mode = "stranger";
+      const second = await deliver(c.env, told, start + 1000);
+      assert.equal(calls.length, 3);
+      assert.equal(second.every((o) => o.status === "relayed" && o.gone === false), true);
+
+      mode = "page";
+      const third = await deliver(c.env, told, start + 2000);
+      assert.deepEqual([...new Set(third.map((o) => o.status))], ["200"]);
+      assert.equal(pushReady(env, start + 3000), true);
+    });
+  } finally {
+    Object.assign(console, real);
+    forgetRelay();
+  }
+  assert.equal(tokensOf(db).length, 31);
+  assert.equal(logged.length > 0, true);
+  for (const line of logged) {
+    assert.equal(line.includes(LINK_KEY), false, line);
+    assert.equal(/[0-9a-f]{64}/.test(line), false, line);
+  }
+});
+
 test("APNs gets a signed, silent, collapsed alert, and a dead token is removed", async () => {
   const { DB } = world();
   await register(DB, ADA, 1);
