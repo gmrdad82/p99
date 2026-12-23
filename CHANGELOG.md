@@ -2,6 +2,14 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.18
+
+- What you type or choose stays when you leave P99 and come back, and when a change by someone else arrives meanwhile: a card's title, details, kind and project, a comment, a new card, your profile and a search. It is emptied only by you, by a successful send or by a sign-out.
+- A half-written comment or edit is still there when you close its card and open it again.
+- Back returns to the page you came from, with its lane and filter: from Settings, search, a notification and a card opened from another card. It closes one thing at a time.
+- Board columns have one fixed width and never stretch; empty space stays after the last lane.
+- What an agent did shows that agent's own mark beside the person: the Claude spark for Claude and the OpenAI mark for Astra, Codex and GPT. `p99 --agent=astra` or `P99_AGENT=astra` says it is Astra.
+
 ## Linux 1.7.17
 
 - In the Show sheet on a phone, the No mark choice is the empty circle alone, without the words.
@@ -122,6 +130,14 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## macOS 1.7.18
+
+- What you type or choose stays when you leave P99 and come back, and when a change by someone else arrives meanwhile: a card's title, details, kind and project, a comment, a new card, your profile and a search. It is emptied only by you, by a successful send or by a sign-out.
+- A half-written comment or edit is still there when you close its card and open it again.
+- Back returns to the page you came from, with its lane and filter: from Settings, search, a notification and a card opened from another card. It closes one thing at a time.
+- Board columns have one fixed width and never stretch; empty space stays after the last lane.
+- What an agent did shows that agent's own mark beside the person: the Claude spark for Claude and the OpenAI mark for Astra, Codex and GPT. `p99 --agent=astra` or `P99_AGENT=astra` says it is Astra.
+
 ## macOS 1.7.17
 
 - In the Show sheet on a phone, the No mark choice is the empty circle alone, without the words.
@@ -240,6 +256,14 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## Web 1.8.13
+
+- What you type or choose stays when you leave P99 and come back, and when a change by someone else arrives meanwhile: a card's title, details, kind and project, a comment, a new card, your profile and a search. It is emptied only by you, by a successful send or by a sign-out.
+- Back returns to the page you came from, with its lane and filter: from Settings, search, a notification and a card opened from another card. It closes one thing at a time.
+- Board columns have one fixed width and never stretch; empty space stays after the last lane.
+- On a tablet or a phone on its side, every lane on the screen is marked at the top.
+- What an agent did shows that agent's own mark beside the person: the Claude spark for Claude and the OpenAI mark for Astra, Codex and GPT.
+
 ## Web 1.8.12
 
 - A lane with no cards is drawn as a narrow ribbon, 40 px wide (44 on a touch screen), with its name written down it and its count at the top, and the lanes after it move closer, on the wide and the medium board. It is still a lane: a card dragged over it opens it and can be dropped there, it grows to a whole lane with its first card and shrinks back when its last one leaves, both eased, a filter that empties a lane folds it too, and a click on a ribbon shows that lane alone. On a phone an empty lane keeps its page.
@@ -321,6 +345,15 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `?` opens Keyboard shortcuts in the desktop app's groups, listing every key the board handles, with ✓ and ✗ drawn as marks; `?` or Esc closes it.
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
+
+## Android 1.0.14
+
+- What you type or choose stays when you leave P99 and come back, and when a change by someone else arrives meanwhile: a card's title, details, kind and project, a comment, a new card, your profile and a search. It is emptied only by you, by a successful send or by a sign-out.
+- A half-written comment or edit is still there when you close its card and open it again.
+- Back returns to the page you came from, with its lane and filter: from Settings, search, a notification and a card opened from another card. It closes one thing at a time.
+- Board columns have one fixed width and never stretch; empty space stays after the last lane. On a phone on its side the columns are narrower, so more of them fit.
+- Every lane on the screen is marked at the top.
+- What an agent did shows that agent's own mark beside the person: the Claude spark for Claude and the OpenAI mark for Astra, Codex and GPT.
 
 ## Android 1.0.13
 
@@ -409,6 +442,16 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
+
+## iOS 1.0.14
+
+- What you type or choose stays when you leave P99 and come back, and when a change by someone else arrives meanwhile: a card's title, details, kind and project, a comment, a new card, your profile and a search. It is emptied only by you, by a successful send or by a sign-out.
+- A half-written comment or edit is still there when you close its card and open it again.
+- Back returns to the page you came from, with its lane and filter: from Settings, search, a notification and a card opened from another card. It closes one thing at a time.
+- Board columns have one fixed width and never stretch; empty space stays after the last lane. On a phone on its side the columns are narrower, so more of them fit.
+- Every lane on the screen is marked at the top.
+- What an agent did shows that agent's own mark beside the person: the Claude spark for Claude and the OpenAI mark for Astra, Codex and GPT.
+- A swipe from the left edge goes back on iPhone.
 
 ## iOS 1.0.13
 
