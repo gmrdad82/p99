@@ -823,3 +823,25 @@ test("accepts that make a new profile stop at 5 a day for one mail domain, whate
   assert.equal(CAPS.newProfilesPerDomainDay, 5);
   assert.equal(MAIL_PROVIDERS.includes("gmail.com"), true);
 });
+
+test("a person who accepted a space that has been quiet for more than 3 days still gets a sign-in mail and signs in; the quiet space is only left out of the list", async () => {
+  const w = world();
+  w.link("quiet", "quiet.example.net", "Quiet", { seen: START - 3 * DAY - 1000 });
+  w.seat("quiet", "ada@example.net", "accepted");
+  w.seat("quiet", "grace@example.net", "pending");
+  w.seat("quiet", "linus@example.net", "declined");
+  const signed = await w.signIn("ada@example.net");
+  assert.equal(w.mails.length, 1, "her only space is quiet, and her code is still mailed");
+  assert.deepEqual(w.mails[0].to, ["ada@example.net"]);
+  assert.deepEqual([signed.spaces, signed.invites], [[], []], "the quiet space is not listed");
+  assert.deepEqual((await w.call("GET", "/id/api/spaces", { token: signed.token })).json, { email: "ada@example.net", spaces: [], invites: [] });
+  for (const email of ["grace@example.net", "linus@example.net", "nobody@example.net"]) {
+    w.later(61 * 1000);
+    assert.deepEqual((await w.call("POST", "/id/api/code", { body: { email }, ip: "198.51.100.9" })).json, { sent: true });
+  }
+  assert.equal(w.mails.length, 1, "a pending or declined seat of a quiet space, and a stranger, get no mail");
+  w.db.prepare("UPDATE links SET state = 'held', held_until = ? WHERE handle = 'quiet'").run(new Date(w.now() + DAY).toISOString());
+  w.later(61 * 1000);
+  await w.call("POST", "/id/api/code", { body: { email: "ada@example.net" }, ip: "198.51.100.10" });
+  assert.equal(w.mails.length, 1, "a link that is no longer live mails no one");
+});

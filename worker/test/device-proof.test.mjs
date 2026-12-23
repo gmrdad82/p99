@@ -521,3 +521,40 @@ test("every table of the store is in its backup or is named as left out, with th
   const docs = readFileSync(join(root, "..", "docs", "api.md"), "utf8");
   for (const name of [...backed, ...Object.keys(STORE_LEFT_OUT)]) assert.ok(docs.includes(`\`${name}\``), `docs/api.md names ${name}`);
 });
+
+test("a sign-in in its last 7 days is renewed for 30 more and its phone goes on getting banners; one that ran out is not renewed", async () => {
+  const w = world();
+  await w.sync([ADA, GRACE]);
+  const ada = await w.member(ADA);
+  const grace = await w.member(GRACE);
+  await w.register(ada, phone(1));
+  await w.register(grace, phone(2));
+  const first = new Date(START + 30 * DAY).toISOString();
+  const renew = (token) => w.call("POST", "/id/api/renew", { token, body: {} });
+  const expiry = (email) => w.db.prepare("SELECT expires_at FROM door_sessions WHERE email = ?").get(email).expires_at;
+  assert.equal(expiry(ADA), first);
+
+  w.later(10 * DAY);
+  const early = await renew(ada);
+  assert.deepEqual([early.status, early.json], [200, { renewed: false, expires_at: first }], "with more than 7 days left nothing changes");
+  assert.equal(expiry(ADA), first);
+
+  w.later(14 * DAY);
+  const due = await renew(ada);
+  const second = new Date(START + 24 * DAY + 30 * DAY).toISOString();
+  assert.deepEqual([due.status, due.json], [200, { renewed: true, expires_at: second }], "in its last 7 days it is renewed for 30 days from now");
+  assert.equal(expiry(ADA), second);
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM door_sessions WHERE email = ?").get(ADA).n, 1, "the same sign-in, so the phone stays registered under it");
+  assert.deepEqual((await renew(ada)).json, { renewed: false, expires_at: second }, "asking again does nothing");
+  assert.equal((await renew("x".repeat(43))).status, 401);
+  assert.equal((await w.call("POST", "/id/api/renew", { body: {} })).status, 401);
+
+  w.later(10 * DAY);
+  w.db.prepare("UPDATE links SET seen_at = ? WHERE handle = 'globex'").run(new Date(w.at()).toISOString());
+  const sent = await w.push([banner(1, phone(1)), banner(2, phone(2))]);
+  assert.equal(sent.answer.status, 200, sent.answer.text);
+  assert.deepEqual(sent.answer.json.results, [{ id: 1, gone: false }, { id: 2, refused: true }], "day 34: the renewed sign-in's phone gets its banner, and the one never renewed gets none");
+  const late = await renew(grace);
+  assert.deepEqual([late.status, late.json], [401, { error: "sign in again" }], "a sign-in that ran out is not renewed");
+  assert.equal((await w.call("GET", "/id/api/spaces", { token: ada })).status, 200);
+});

@@ -3,6 +3,9 @@ use super::{
 };
 use crate::config::Config;
 
+pub(super) const DOOR_RENEW_EVERY: std::time::Duration =
+    std::time::Duration::from_secs(6 * 60 * 60);
+
 impl Core {
     pub fn reread_config(&self) -> Result<(), CoreError> {
         if self.demo.is_some() {
@@ -42,7 +45,7 @@ impl Core {
             });
         }
         let door = crate::door::id_of(&self.config()).map_err(from_door)?;
-        self.door_list_at(&door)
+        self.door_list_renewing(&door, false)
     }
 
     pub fn door_list_calm(&self) -> Result<DoorList, CoreError> {
@@ -50,7 +53,31 @@ impl Core {
             return self.door_list();
         }
         let door = crate::door::id_of(&self.config()).map_err(from_door)?;
-        self.door_list_read(&door, true)
+        self.door_list_renewing(&door, true)
+    }
+
+    pub(super) fn door_list_renewing(&self, door: &str, calm: bool) -> Result<DoorList, CoreError> {
+        let listed = self.door_list_read(door, calm)?;
+        self.door_renew_at(door);
+        Ok(listed)
+    }
+
+    pub(super) fn door_renew_at(&self, door: &str) -> Option<crate::door::Renewed> {
+        let token = self.door_token().ok()?;
+        {
+            let mut asked = self
+                .door_renewed
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if asked
+                .as_ref()
+                .is_some_and(|(held, at)| *held == token && at.elapsed() < DOOR_RENEW_EVERY)
+            {
+                return None;
+            }
+            *asked = Some((token.clone(), std::time::Instant::now()));
+        }
+        crate::door::renew_at(door, &token).ok()
     }
 
     pub fn accept_invite(&self, handle: &str) -> Result<DoorSpace, CoreError> {
@@ -89,6 +116,7 @@ impl Core {
         self.door_list_at(door).map(|list| list.spaces)
     }
 
+    #[cfg(test)]
     pub(super) fn door_list_at(&self, door: &str) -> Result<DoorList, CoreError> {
         self.door_list_read(door, false)
     }
@@ -610,5 +638,117 @@ mod tests {
             ErrorKind::Refused
         );
         assert!(core.spaces().is_empty(), "nothing joins by itself");
+    }
+
+    #[test]
+    fn the_sign_in_at_the_door_is_renewed_when_the_list_is_read_at_most_once_in_six_hours_a_sign_in()
+     {
+        use super::stub::{Reply, Stub};
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let old = Arc::new(AtomicBool::new(false));
+        let older = Arc::clone(&old);
+        let door = Stub::new(move |req| {
+            let token = req.header("authorization").unwrap_or_default().to_owned();
+            if !token.starts_with("Bearer made-up-door-token") {
+                return Reply::problem(401, "sign in again");
+            }
+            match (req.method.as_str(), req.path.as_str()) {
+                ("GET", "/id/api/spaces") => Reply::ok(
+                    serde_json::json!({"email": "ada@example.com", "spaces": [], "invites": []}),
+                ),
+                ("POST", "/id/api/renew") if !older.load(Ordering::SeqCst) => Reply::ok(
+                    serde_json::json!({"renewed": true, "expires_at": "2027-01-22T09:00:00.000Z"}),
+                ),
+                _ => Reply::problem(404, "no such route"),
+            }
+        });
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let dir = manifest
+            .join("tmp")
+            .join("api-spaces")
+            .join(format!("{}-renew", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("data")).unwrap();
+        let config = dir.join("config.toml");
+        let write = |token: &str| {
+            fs::write(
+                &config,
+                format!("[door]\nemail = \"ada@example.com\"\ntoken = \"{token}\"\n"),
+            )
+            .unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&config, fs::Permissions::from_mode(0o600)).unwrap();
+            }
+        };
+        write("made-up-door-token");
+        let core = Core::open(
+            OpenOptions {
+                config: Some(config.clone()),
+                data: Some(dir.join("data")),
+                offline: true,
+            },
+            |_| {},
+        )
+        .unwrap();
+        let renews = || {
+            door.seen()
+                .iter()
+                .filter(|r| r.method == "POST" && r.path == "/id/api/renew")
+                .count()
+        };
+        assert!(core.door_list_renewing(&door.base, false).is_ok());
+        assert_eq!(renews(), 1, "the read at start renews the sign-in");
+        let asked = door.seen();
+        let renew = asked.last().unwrap();
+        assert_eq!(
+            renew.header("authorization"),
+            Some("Bearer made-up-door-token"),
+            "on the sign-in it already holds"
+        );
+        assert!(core.door_list_renewing(&door.base, true).is_ok());
+        assert!(core.door_list_renewing(&door.base, true).is_ok());
+        assert_eq!(renews(), 1, "a read soon after asks for no renewal");
+        let earlier = std::time::Instant::now()
+            .checked_sub(super::DOOR_RENEW_EVERY)
+            .unwrap();
+        *core.door_renewed.lock().unwrap() = Some(("made-up-door-token".to_owned(), earlier));
+        assert!(core.door_list_renewing(&door.base, true).is_ok());
+        assert_eq!(renews(), 2, "six hours later the next read renews again");
+        write("made-up-door-token-2");
+        core.reread_config().unwrap();
+        assert!(core.door_list_renewing(&door.base, true).is_ok());
+        assert_eq!(renews(), 3, "another sign-in is renewed on its own");
+        assert_eq!(
+            door.seen().last().unwrap().header("authorization"),
+            Some("Bearer made-up-door-token-2")
+        );
+        old.store(true, Ordering::SeqCst);
+        *core.door_renewed.lock().unwrap() = None;
+        let listed = core.door_list_renewing(&door.base, true);
+        assert!(
+            listed.is_ok(),
+            "a shared sign-in too old to renew still lists, and nothing is said"
+        );
+        assert_eq!(renews(), 4);
+        assert_eq!(
+            core.config().door.email,
+            "ada@example.com",
+            "and the sign-in is kept"
+        );
+        assert_eq!(
+            crate::door::renew_at(&door.base, "made-up-door-token").unwrap_err(),
+            "no such route"
+        );
+        old.store(false, Ordering::SeqCst);
+        assert_eq!(
+            crate::door::renew_at(&door.base, "made-up-door-token").unwrap(),
+            crate::door::Renewed {
+                renewed: true,
+                expires_at: "2027-01-22T09:00:00.000Z".to_owned()
+            }
+        );
     }
 }

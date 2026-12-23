@@ -376,6 +376,18 @@ pub fn sign_out_at(base: &str, token: &str) -> Result<(), String> {
     .map(drop)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Renewed {
+    #[serde(default)]
+    pub renewed: bool,
+    pub expires_at: String,
+}
+
+pub fn renew_at(base: &str, token: &str) -> Result<Renewed, String> {
+    let url = format!("{base}/id/api/renew");
+    parsed(call("POST", &url, Some(json!({})), Some(token))?, &url)
+}
+
 pub fn device_at(
     base: &str,
     token: &str,

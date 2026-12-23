@@ -578,6 +578,7 @@ pub struct Core {
     mailbox: crate::mailbox::Mailbox,
     demo: Option<crate::demo::Demo>,
     door_kept: Mutex<Option<DoorKept>>,
+    door_renewed: Mutex<Option<(String, std::time::Instant)>>,
 }
 
 struct DoorKept {
@@ -863,6 +864,7 @@ impl Core {
         let core = Core {
             mailbox,
             door_kept: Mutex::new(None),
+            door_renewed: Mutex::new(None),
             notifications,
             config_file,
             config: RwLock::new(config),
@@ -983,6 +985,7 @@ impl Core {
         Core {
             mailbox: crate::mailbox::Mailbox::at(PathBuf::new()),
             door_kept: Mutex::new(None),
+            door_renewed: Mutex::new(None),
             notifications: Arc::new(AtomicBool::new(false)),
             config_file: PathBuf::new(),
             config: RwLock::new(Config::default()),

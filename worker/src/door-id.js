@@ -8,6 +8,7 @@ import { Failure, companionOf, desktopFirst, emailOf, fail, ipOf, json, storeBod
 
 const CODE_MS = 10 * 60 * 1000;
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+const RENEW_MS = 7 * 24 * 60 * 60 * 1000;
 const RESEND_MS = 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -324,9 +325,22 @@ async function pendingMail(env, email, pending, nowMs) {
   return (await bumped(env, every, day, now)) <= CAPS.pendingMailsPerDay;
 }
 
+async function acceptedAnywhere(env, email) {
+  const row = await env.DB.prepare(
+    `SELECT 1 AS held FROM link_seats s JOIN links l ON l.handle = s.handle AND l.state = 'live'
+      WHERE s.email = ?1 AND s.state = 'accepted'
+        AND NOT EXISTS (SELECT 1 FROM door_spaces d WHERE d.handle = l.handle OR d.slug = l.handle)
+        AND NOT EXISTS (SELECT 1 FROM spaces p WHERE p.slug = l.handle)
+      LIMIT 1`,
+  )
+    .bind(email)
+    .first();
+  return Boolean(row);
+}
+
 async function mayMail(env, email, nowMs, memberOf) {
+  if (await acceptedAnywhere(env, email)) return true;
   const linked = await linkSeatsOf(env, email, nowMs);
-  if (linked.accepted.length > 0) return true;
   if ((await spacesOf(env, email, memberOf)).length > 0) return true;
   if (linked.pending.length === 0) return false;
   return pendingMail(env, email, linked.pending, nowMs);
@@ -408,9 +422,19 @@ async function signedIn(request, env, nowMs) {
   const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get("authorization") || "");
   if (!m) fail(401, "sign in again");
   const hash = await sha(`door:${m[1]}`);
-  const row = await env.DB.prepare("SELECT email FROM door_sessions WHERE token_hash = ?1 AND expires_at > ?2").bind(hash, new Date(nowMs).toISOString()).first();
+  const row = await env.DB.prepare("SELECT email, expires_at FROM door_sessions WHERE token_hash = ?1 AND expires_at > ?2").bind(hash, new Date(nowMs).toISOString()).first();
   if (!row) fail(401, "sign in again");
-  return { email: row.email, hash };
+  return { email: row.email, hash, expires: row.expires_at };
+}
+
+async function renew(request, env, nowMs) {
+  const { hash, expires } = await signedIn(request, env, nowMs);
+  if (Date.parse(expires) - nowMs > RENEW_MS) return json(200, { renewed: false, expires_at: expires });
+  const now = new Date(nowMs).toISOString();
+  const until = new Date(nowMs + SESSION_MS).toISOString();
+  const kept = await env.DB.prepare("UPDATE door_sessions SET expires_at = ?3 WHERE token_hash = ?1 AND expires_at > ?2 RETURNING expires_at").bind(hash, now, until).first();
+  if (!kept) fail(401, "sign in again");
+  return json(200, { renewed: true, expires_at: kept.expires_at });
 }
 
 async function find(request, env, nowMs, codeIn) {
@@ -492,6 +516,7 @@ const ROUTES = {
   "POST /id/api/code": (request, env, ctx, nowMs, memberOf) => askCode(request, env, ctx, nowMs, memberOf),
   "POST /id/api/check": (request, env, ctx, nowMs, memberOf) => check(request, env, nowMs, memberOf),
   "GET /id/api/spaces": (request, env, ctx, nowMs, memberOf) => list(request, env, nowMs, memberOf),
+  "POST /id/api/renew": (request, env, ctx, nowMs) => renew(request, env, nowMs),
   "POST /id/api/accept": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => accept(request, env, nowMs, own),
   "POST /id/api/decline": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => decline(request, env, nowMs, memberOf, own),
   "PUT /id/api/device": (request, env, ctx, nowMs) => putDevice(request, env, nowMs),
