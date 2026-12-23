@@ -12,7 +12,7 @@ export const CAPS = Object.freeze({
   devicesPerPerson: 10,
   deviceChangesPerHour: 60,
   proofsPerPersonDay: 4,
-  proofsPerTokenDay: 8,
+  proofsPerPairDay: 3,
   proofMinutes: 10,
   reservesPerIpDay: 5,
   proofFailsPerIpHour: 6,

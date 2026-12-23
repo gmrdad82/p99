@@ -137,8 +137,8 @@ async function putDevice(request, env, nowMs) {
     return json(202, { registered: false, proving: true, ...shown });
   }
   const day = Math.floor(nowMs / DAY_MS);
+  if ((await counted(env, `device-proof-pair:${email}:${hash}`, day, 1, nowMs)) > CAPS.proofsPerPairDay) fail(429, PROOFS_BUSY);
   if ((await counted(env, `device-proof:${email}`, day, 1, nowMs)) > CAPS.proofsPerPersonDay) fail(429, PROOFS_BUSY);
-  if ((await counted(env, `device-proof-token:${hash}`, day, 1, nowMs)) > CAPS.proofsPerTokenDay) fail(429, PROOFS_BUSY);
   const challenge = randomToken();
   await env.DB.batch([
     env.DB.prepare("DELETE FROM door_device_proofs WHERE expires_at <= ?1").bind(at),

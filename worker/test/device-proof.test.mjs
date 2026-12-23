@@ -320,10 +320,9 @@ test("an unproved registration expires by itself, and a token Apple calls dead i
   assert.equal(dead.logs.some((l) => l.includes(phone(3)) || l.includes(GRACE)), false);
 });
 
-test("a person causes 4 challenges a day and a token takes 8, asking again within a minute sends nothing, and device changes are counted an hour", async () => {
+test("a person causes 4 challenges a day and 3 for one phone, asking again within a minute sends nothing, and device changes are counted an hour", async () => {
   const w = world();
-  const people = ["a", "b", "c"].map((n) => `${n}@example.com`);
-  await w.sync([ADA, ...people]);
+  await w.sync([ADA]);
   const ada = await w.member(ADA);
   for (let n = 0; n < CAPS.proofsPerPersonDay; n++) {
     const asked = await w.put(ada, phone(n));
@@ -340,24 +339,20 @@ test("a person causes 4 challenges a day and a token takes 8, asking again withi
   w.later(DAY);
   assert.equal((await w.put(ada, phone(9))).answer.status, 202, "the next day it goes on");
 
-  const sessions = [];
-  for (const email of people) sessions.push(await w.member(email));
-  let pushed = 0;
-  for (const session of sessions.slice(0, 2)) {
-    for (let n = 0; n < CAPS.proofsPerPersonDay; n++) {
-      w.later(2 * MINUTE);
-      const asked = await w.put(session, phone("target"));
-      assert.equal(asked.answer.status, 202);
-      pushed += challengesOf(asked.sent).length;
-    }
+  const pair = world();
+  await pair.sync([ADA]);
+  const again = await pair.member(ADA);
+  for (let n = 0; n < CAPS.proofsPerPairDay; n++) {
+    pair.later(2 * MINUTE);
+    const asked = await pair.put(again, phone("one"));
+    assert.deepEqual([asked.answer.status, challengesOf(asked.sent).length], [202, 1], `challenge ${n + 1} of one phone`);
   }
-  assert.equal(pushed, CAPS.proofsPerTokenDay);
-  const ninth = await w.put(sessions[2], phone("target"));
-  assert.deepEqual([ninth.answer.status, ninth.answer.json.error, ninth.sent.length], [429, BUSY, 0], "the 9th challenge of a token's day is not pushed");
-  assert.equal((await w.put(sessions[2], phone("another"))).answer.status, 202, "another phone is not held back");
-  w.later(DAY);
-  const morning = await w.put(sessions[2], phone("target"));
-  assert.deepEqual([morning.answer.status, challengesOf(morning.sent).length], [202, 1]);
+  pair.later(2 * MINUTE);
+  const fourth = await pair.put(again, phone("one"));
+  assert.deepEqual([fourth.answer.status, fourth.answer.json.error, fourth.sent.length], [429, BUSY, 0], "the 4th challenge of one phone in a person's day is not pushed");
+  const other = await pair.put(again, phone("two"));
+  assert.deepEqual([other.answer.status, challengesOf(other.sent).length], [202, 1], "her other phone still has a challenge left that day");
+  assert.equal(CAPS.proofsPerPairDay < CAPS.proofsPerPersonDay, true);
 
   const one = world();
   await one.sync([ADA]);
@@ -455,4 +450,31 @@ test("a challenge Apple or Firebase does not take registers nothing, and a space
     assert.equal(one.init.body.includes(made), false, "a banner carries no challenge a space wrote");
     assert.notEqual(one.init.headers["apns-push-type"], "background");
   }
+});
+
+test("people who know a phone's token and ask for its challenge all day spend only their own share: the owner's phone still registers that day", async () => {
+  const w = world();
+  const others = ["a", "b", "c", "d", "e", "f"].map((n) => `${n}@example.com`);
+  await w.sync([ADA, ...others]);
+  let pushed = 0;
+  for (const email of others) {
+    const session = await w.member(email);
+    for (let n = 0; n < CAPS.proofsPerPersonDay + 2; n++) {
+      w.later(2 * MINUTE);
+      const asked = await w.put(session, phone("target"));
+      pushed += challengesOf(asked.sent).length;
+      assert.equal(asked.answer.status, n < CAPS.proofsPerPairDay ? 202 : 429, `${email} try ${n + 1}`);
+    }
+    w.later(2 * MINUTE);
+    assert.equal((await w.put(session, phone(`own ${email}`))).answer.status, 202, "one challenge of the day is left for a phone of their own");
+  }
+  assert.equal(pushed, others.length * CAPS.proofsPerPairDay, "each of them caused 3 challenges for that phone and no more");
+  assert.deepEqual(w.devices(), [], "none of them registered it");
+  const ada = await w.member(ADA);
+  w.later(2 * MINUTE);
+  const asked = await w.put(ada, phone("target"));
+  assert.deepEqual([asked.answer.status, challengesOf(asked.sent).length], [202, 1], "the owner is still pushed a challenge the same day");
+  const proved = await w.prove(ada, phone("target"), challengesOf(asked.sent)[0]);
+  assert.deepEqual([proved.status, proved.json.registered], [200, true]);
+  assert.deepEqual(w.devices().map((d) => d.email), [ADA], "and her phone is registered under her e-mail alone");
 });
