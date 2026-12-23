@@ -118,7 +118,7 @@ test("the holder lists the store's backups and restores one in steps: people com
   const done = await call(env, "POST", "/backups/restore", "acme", { date: "2026-11-04" });
   assert.equal(done.status, 200);
   const { restore } = await done.json();
-  assert.deepEqual(restore, { date: "2026-11-04", done: true, table: 4, tables: 4, rows: { profiles: 2, seats: 2, prefs: 2, set_up: 2 } });
+  assert.deepEqual(restore, { date: "2026-11-04", done: true, table: 8, tables: 8, rows: { profiles: 2, seats: 2, prefs: 2, set_up: 2, links: 0, link_seats: 0, link_gone: 0, door_devices: 0 } });
   for (const t of STORE_TABLES) assert.deepEqual(table(db, t.name), before[t.name], t.name);
   assert.equal(db.prepare("SELECT key_hash FROM spaces WHERE slug = 'abbey'").get().key_hash, "rotated");
   assert.equal(db.prepare("SELECT count(*) AS n FROM door_sessions").get().n, 1);
@@ -172,6 +172,92 @@ test("a store of thousands of people backs up every row across paged files", asy
   for (; ticks < 20 && !runs(db)[0]?.finished_at; ticks++) await backupStep(env, minutes(day("2026-11-04"), ticks * 15), STORE_BACKUP);
   assert.ok(runs(db)[0].finished_at);
   const rows = JSON.parse(db.prepare("SELECT rows_json FROM backup_runs").get().rows_json);
-  assert.deepEqual(rows, { profiles: 2500, seats: 2500, prefs: 2500, set_up: 2500 });
+  assert.deepEqual(rows, { profiles: 2500, seats: 2500, prefs: 2500, set_up: 2500, links: 0, link_seats: 0, link_gone: 0, door_devices: 0 });
   assert.ok(env.BUCKET.objects.has("backups/2026-11-04/profiles-0002.json"));
+});
+
+function linkRow(db, handle, host, seen, state = "live") {
+  db.prepare("INSERT INTO links (handle, host, name, url, key_hash, state, version, held_until, linked_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, '5.1.0', ?, ?, ?)").run(
+    handle,
+    host,
+    `Space ${handle}`,
+    `https://${host}/_p99/`,
+    sha(`link-key-${host}`),
+    state,
+    state === "held" ? seen : null,
+    state === "held" ? null : "2026-09-01T00:00:00.000Z",
+    state === "held" ? null : seen,
+  );
+}
+const linkSeat = (db, handle, email, state) => db.prepare("INSERT INTO link_seats (handle, email, state, at) VALUES (?, ?, ?, '2026-11-01T00:00:00.000Z')").run(handle, email, state);
+const retired = (db, handle, host) => db.prepare("INSERT INTO link_gone (handle, host, at) VALUES (?, ?, '2026-11-01T00:00:00.000Z')").run(handle, host);
+const plain = (rows) => rows.map(({ _rowid, ...rest }) => rest);
+
+test("a store restore brings the self-linked spaces back with their seats, drops a seat whose link is gone and keeps every retired handle", async () => {
+  const { db, env } = store();
+  person(db, "ada@example.com", "Ada Lovelace", "ada");
+  linkRow(db, "initech", "board.initech.com", "2026-11-03T22:00:00.000Z");
+  linkRow(db, "initrode", "x.example.net", "2026-09-20T00:00:00.000Z");
+  linkSeat(db, "initech", "ada@example.com", "accepted");
+  linkSeat(db, "initech", "grace@example.com", "pending");
+  linkSeat(db, "initrode", "ada@example.com", "accepted");
+  linkRow(db, "sleeper", "sleeper.example.net", "2026-09-20T00:00:00.000Z");
+  linkSeat(db, "sleeper", "ada@example.com", "declined");
+  linkRow(db, "comeback", "back.example.net", "2026-11-04T00:00:00.000Z", "held");
+  retired(db, "comeback", "back.example.net");
+  linkSeat(db, "ghost", "ada@example.com", "accepted");
+  retired(db, "oldtimer", "old.example.net");
+  await backupStep(env, day("2026-11-04"), STORE_BACKUP);
+  const before = Object.fromEntries(["links", "link_seats", "link_gone"].map((name) => [name, plain(table(db, name))]));
+
+  db.prepare("DELETE FROM link_seats WHERE handle = 'initech' AND email = 'grace@example.com'").run();
+  db.prepare("UPDATE link_seats SET state = 'pending'").run();
+  db.prepare("DELETE FROM links WHERE handle = 'initrode'").run();
+  db.prepare("DELETE FROM link_seats WHERE handle = 'initrode'").run();
+  db.prepare("DELETE FROM link_gone").run();
+  retired(db, "initrode", "x.example.net");
+  retired(db, "sincegone", "since.example.net");
+  linkRow(db, "newcomer", "new.example.net", "2026-11-09T00:00:00.000Z");
+  linkSeat(db, "newcomer", "ada@example.com", "accepted");
+  db.prepare("UPDATE links SET name = 'Renamed since', key_hash = 'rotated' WHERE handle = 'initech'").run();
+
+  const done = await call(env, "POST", "/backups/restore", "acme", { date: "2026-11-04" });
+  assert.equal(done.status, 200);
+  const { restore } = await done.json();
+  assert.deepEqual(restore, { date: "2026-11-04", done: true, table: 8, tables: 8, rows: { profiles: 1, seats: 1, prefs: 1, set_up: 1, links: 4, link_seats: 5, link_gone: 2, door_devices: 0 } });
+  const grace = "2026-10-12T12:00:00.000Z";
+  assert.deepEqual(
+    plain(table(db, "links")),
+    before.links.filter((r) => r.handle !== "initrode").map((r) => (r.handle === "sleeper" ? { ...r, seen_at: grace } : r)),
+    "a space unlinked since the backup stays unlinked, and one long silent in the backup gets a day before it lapses",
+  );
+  assert.deepEqual(plain(table(db, "link_seats")), before.link_seats.filter((r) => r.handle !== "ghost" && r.handle !== "initrode"));
+  assert.deepEqual(
+    db.prepare("SELECT handle, host FROM link_gone ORDER BY handle").all().map((r) => ({ ...r })),
+    [
+      { handle: "comeback", host: "back.example.net" },
+      { handle: "initrode", host: "x.example.net" },
+      { handle: "oldtimer", host: "old.example.net" },
+      { handle: "sincegone", host: "since.example.net" },
+    ],
+  );
+  await cron(env, new Date("2026-11-10T12:15:00.000Z"));
+  assert.deepEqual(db.prepare("SELECT handle FROM links ORDER BY handle").all().map((r) => r.handle), ["initech", "sleeper"]);
+  await cron(env, new Date("2026-11-11T12:15:00.000Z"));
+  assert.deepEqual(db.prepare("SELECT handle FROM links ORDER BY handle").all().map((r) => r.handle), ["initech"]);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM link_seats WHERE handle IN ('initrode', 'sleeper')").get().n, 0);
+});
+
+test("the cron sweeps no link while a store restore is under way", async () => {
+  const { db, env } = store();
+  linkRow(db, "initech", "board.initech.com", "2026-09-20T00:00:00.000Z");
+  linkRow(db, "heldspace", "held.example.net", "2026-11-01T00:00:00.000Z", "held");
+  db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('restore', ?, 'x')").run(JSON.stringify({ date: "2026-11-04", at: "2026-11-10T12:00:00.000Z" }));
+  await cron(env, new Date("2026-11-10T12:15:00.000Z"));
+  assert.equal(db.prepare("SELECT count(*) AS n FROM links").get().n, 2);
+  assert.equal(runs(db).length, 0);
+  db.prepare("DELETE FROM settings WHERE key = 'restore'").run();
+  await cron(env, new Date("2026-11-10T12:30:00.000Z"));
+  assert.equal(db.prepare("SELECT count(*) AS n FROM links").get().n, 0);
+  assert.deepEqual(db.prepare("SELECT handle, host FROM link_gone").all().map((r) => ({ ...r })), [{ handle: "initech", host: "board.initech.com" }]);
 });

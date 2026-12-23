@@ -780,3 +780,389 @@ fn us_push_003_deploy_hands_the_worker_the_firebase_key_and_refuses_a_file_that_
     h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN), ("P99_FCM_FIXTURE", wrong.as_str())])
         .refused("fcm_key must give the service account's JSON key from the Firebase console (Project settings > Service accounts > Generate new private key)");
 }
+
+#[test]
+fn us_push_004_the_deploy_that_holds_the_profile_store_hands_it_the_push_keys() {
+    const P8: &str =
+        "-----BEGIN PRIVATE KEY-----\nnot-a-real-key-fixture\n-----END PRIVATE KEY-----";
+    let firebase = serde_json::json!({
+        "type": "service_account",
+        "project_id": "p99-example",
+        "private_key_id": "0123456789abcdef",
+        "private_key": P8,
+        "client_email": "push@p99-example.iam.gserviceaccount.com",
+        "token_uri": "https://oauth2.googleapis.com/token"
+    })
+    .to_string();
+    let store = || {
+        let mut cloud = current();
+        cloud.rows = vec![(
+            "SELECT value FROM settings WHERE key = 'sign_public'",
+            json!([{ "value": "public-half" }]),
+        )];
+        cloud
+    };
+    let (h, _cf) = with("us-push-004-store", store(), |base| {
+        space_config(base).replace(
+            "\n[hosts.",
+            "apns_kid = \"ABC123DEFG\"\napns_team = \"TEAM123456\"\napns_key = { env = \"P99_APNS_FIXTURE\" }\nfcm_key = { env = \"P99_FCM_FIXTURE\" }\n\n[hosts.",
+        )
+    });
+    let out = h.p99_env(
+        &["deploy"],
+        &[
+            ("P99_TOKEN", TOKEN),
+            ("P99_APNS_FIXTURE", P8),
+            ("P99_FCM_FIXTURE", firebase.as_str()),
+            ("P99_PROFILES", "profiles.example.com"),
+        ],
+    );
+    out.ok();
+    let told = all(&out);
+    for line in [
+        "the profile store forwards the banners of the spaces that linked themselves: secrets APNS_KEY, APNS_KEY_ID and APNS_TEAM_ID: push to Apple devices is on",
+        "the profile store forwards the banners of the spaces that linked themselves: secrets FCM_KEY, FCM_PROJECT_ID and FCM_CLIENT_EMAIL: push to Android devices is on, through Firebase project p99-example",
+    ] {
+        assert!(told.contains(line), "{told}");
+    }
+    assert!(!told.contains("not-a-real-key-fixture"));
+    let put = |worker: &str| -> Vec<String> {
+        cf_calls(&h)
+            .iter()
+            .filter(|r| {
+                r.method == "PUT"
+                    && r.path
+                        .ends_with(&format!("/workers/scripts/{worker}/secrets"))
+            })
+            .map(|r| r.json()["name"].as_str().unwrap_or_default().to_owned())
+            .filter(|n| n.starts_with("APNS_") || n.starts_with("FCM_"))
+            .collect()
+    };
+    let names = [
+        "APNS_KEY",
+        "APNS_KEY_ID",
+        "APNS_TEAM_ID",
+        "FCM_KEY",
+        "FCM_PROJECT_ID",
+        "FCM_CLIENT_EMAIL",
+    ];
+    assert_eq!(put("p99"), names);
+    assert_eq!(put("p99-profiles"), names);
+    let upload = cf_calls(&h)
+        .into_iter()
+        .find(|r| r.method == "PUT" && r.path.ends_with("/workers/scripts/p99-profiles"))
+        .expect("the profile store was not uploaded");
+    let body = String::from_utf8_lossy(&upload.body).into_owned();
+    for module in ["link-push.js", "apns.js", "fcm.js"] {
+        assert!(
+            body.contains(&format!("\"{module}\"")),
+            "{module} is not uploaded"
+        );
+    }
+
+    let (h, _cf) = spaced("us-push-004-none", store());
+    let out = h.p99_env(
+        &["deploy"],
+        &[
+            ("P99_TOKEN", TOKEN),
+            ("P99_PROFILES", "profiles.example.com"),
+        ],
+    );
+    out.ok();
+    assert!(
+        all(&out).contains("the profile store holds no push key, so it forwards no banners for the spaces that linked themselves: set apns_key, apns_kid and apns_team, or fcm_key, under this space in the config and deploy again"),
+        "{}",
+        all(&out)
+    );
+    assert!(cf_calls(&h).iter().all(|r| {
+        !r.json()["name"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("APNS_")
+    }));
+}
+
+const HINT: &str = "  --  this space is not on the shared sign-in https://p99.pitomd.com; p99 spaces link main lists it there for the people it invites";
+
+fn door_calls(h: &crate::home::Home) -> usize {
+    h.stub
+        .seen()
+        .iter()
+        .filter(|r| r.path.contains("/id/link/") || r.path.ends_with("/link/sync"))
+        .count()
+}
+
+fn linked() -> Cloud {
+    let mut cloud = current();
+    cloud
+        .secrets
+        .push(("LINK_KEY".into(), "link-key-Us5Tn1".into()));
+    cloud.bindings.extend([
+        json!({"type": "plain_text", "name": "PROFILES_LINK", "text": "self"}),
+        json!({"type": "plain_text", "name": "HANDLE", "text": "acme-2"}),
+    ]);
+    cloud
+}
+
+#[test]
+fn us_deploy_002_a_space_set_up_before_the_shared_sign_in_is_not_linked_and_is_told_how() {
+    let (h, cf) = spaced("us-deploy-002-unlinked", current());
+    let out = h.p99(&["deploy"]);
+    out.ok();
+    assert_eq!(door_calls(&h), 0, "deploy called the shared sign-in");
+    assert_eq!(out.stdout.matches("p99 spaces link").count(), 1);
+    assert!(out.stdout.lines().any(|l| l == HINT), "{}", out.stdout);
+    let main = h.toml()["spaces"]["main"].clone();
+    assert!(main.get("link").is_none() && main.get("handle").is_none());
+    {
+        let state = cf.lock().unwrap();
+        assert_eq!(state.text("PROFILES_LINK"), None);
+        assert!(state.secret("LINK_KEY").is_none());
+        assert_eq!(state.text("HANDLE").as_deref(), Some("main"));
+    }
+
+    for (door, wish) in [(Some("none"), ""), (None, "link = \"none\"\n")] {
+        let (h, _cf) = with("us-deploy-002-quiet", current(), |base| {
+            space_config(base).replace("[hosts.", &format!("{wish}\n[hosts."))
+        });
+        let envs: Vec<(&str, &str)> = door.map(|d| ("P99_DOOR", d)).into_iter().collect();
+        let out = h.p99_env(&["deploy"], &envs);
+        out.ok();
+        assert!(!all(&out).contains("p99 spaces link"), "{}", all(&out));
+        assert_eq!(door_calls(&h), 0);
+    }
+}
+
+#[test]
+fn us_deploy_002_a_self_linked_worker_keeps_its_link_and_the_config_learns_its_handle() {
+    let (h, cf) = spaced("us-deploy-002-adopts", linked());
+    assert!(!h.config().contains("handle"));
+    let out = h.p99(&["deploy"]);
+    out.ok();
+    assert_eq!(door_calls(&h), 0, "deploy called the shared sign-in");
+    assert!(
+        !cf_calls(&h)
+            .iter()
+            .any(|r| r.method == "PUT" && r.path.ends_with("/secrets")),
+        "deploy put a secret"
+    );
+    let uploads = uploads_in(&cf_calls(&h));
+    assert_eq!(uploads.len(), 1);
+    let sent = metadata(&uploads[0].text());
+    let bound = |name: &str| {
+        sent["bindings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["name"] == name)
+            .map(|b| b["text"].clone())
+    };
+    assert_eq!(bound("PROFILES_LINK"), Some(json!("self")));
+    assert_eq!(bound("HANDLE"), Some(json!("acme-2")));
+    assert_eq!(bound("SPACE"), Some(json!("main")));
+    {
+        let state = cf.lock().unwrap();
+        assert_eq!(state.secret("LINK_KEY").as_deref(), Some("link-key-Us5Tn1"));
+        assert_eq!(state.text("PROFILES_LINK").as_deref(), Some("self"));
+        assert_eq!(state.text("HANDLE").as_deref(), Some("acme-2"));
+    }
+    let config = h.toml();
+    assert_eq!(config["spaces"]["main"]["handle"].as_str(), Some("acme-2"));
+    assert_eq!(config["spaces"]["main"]["link"].as_str(), Some("self"));
+    assert!(
+        out.stdout
+            .contains("  ok  the space stays on the shared sign-in as acme-2"),
+        "{}",
+        out.stdout
+    );
+    assert!(!out.stdout.contains("p99 spaces link"), "{}", out.stdout);
+    never_shows(&[&out], &["link-key-Us5Tn1"]);
+
+    let text = h.config();
+    h.p99(&["deploy"]).ok();
+    assert_eq!(h.config(), text);
+    assert_eq!(door_calls(&h), 0);
+}
+
+#[test]
+fn us_deploy_002_a_worker_whose_link_key_is_gone_is_recorded_as_off_the_shared_sign_in() {
+    let mut cloud = linked();
+    cloud.secrets.retain(|(name, _)| name != "LINK_KEY");
+    let (h, cf) = with("us-deploy-002-gone", cloud, |base| {
+        space_config(base).replace("[hosts.", "handle = \"acme-2\"\nlink = \"self\"\n\n[hosts.")
+    });
+    let out = h.p99(&["deploy"]);
+    out.ok();
+    assert_eq!(door_calls(&h), 0, "deploy called the shared sign-in");
+    let config = h.toml();
+    assert_eq!(config["spaces"]["main"]["link"].as_str(), Some("none"));
+    assert_eq!(config["spaces"]["main"]["handle"].as_str(), Some("acme-2"));
+    assert!(
+        out.stdout.contains(
+            "  --  the space is no longer on the shared sign-in: its link key is gone; p99 spaces link main lists it again"
+        ),
+        "{}",
+        out.stdout
+    );
+    let state = cf.lock().unwrap();
+    assert_eq!(state.text("PROFILES_LINK"), None);
+    assert!(state.secret("LINK_KEY").is_none());
+}
+
+fn refused_before_any_write(h: &crate::home::Home, cf: &super::cloudflare::Shared, why: &str) {
+    let (before, config) = (cf.lock().unwrap().state(), h.config());
+    let out = h.p99_env(&["deploy"], &[("P99_PROFILES", "profiles.example.com")]);
+    assert_eq!(out.code, Some(1), "{}", all(&out));
+    assert!(out.stderr.contains(why), "{}", out.stderr);
+    let calls = cf_calls(h);
+    assert!(writes_in(&calls).is_empty(), "{:?}", writes_in(&calls));
+    assert!(uploads_in(&calls).is_empty());
+    assert_eq!(door_calls(h), 0);
+    assert_eq!(cf.lock().unwrap().state(), before);
+    assert_eq!(h.config(), config);
+}
+
+#[test]
+fn us_deploy_003_the_stores_token_never_links_a_name_a_self_linked_space_holds_or_held() {
+    for (name, handle, row) in [
+        ("us-deploy-003-slug", "", "main"),
+        ("us-deploy-003-handle", "handle = \"acme\"\n", "acme"),
+    ] {
+        let mut cloud = current();
+        cloud.databases.push(("dbp".into(), "p99-profiles".into()));
+        cloud.rows = vec![(
+            "FROM links WHERE handle IN (?1, ?2) UNION SELECT handle FROM link_gone",
+            json!([{ "handle": row }]),
+        )];
+        let (h, cf) = with(name, cloud, |base| {
+            space_config(base).replace("[hosts.", &format!("{handle}\n[hosts."))
+        });
+        refused_before_any_write(
+            &h,
+            &cf,
+            &format!(
+                "the shared sign-in already knows {row} as a space that linked itself, so main cannot be linked under it with the profile store's token; set handle = \"<another name>\" under [spaces.main] in the config and deploy again"
+            ),
+        );
+        let asked = sqls(&h)
+            .into_iter()
+            .find(|(sql, _)| sql.contains("FROM links"))
+            .expect("the store was not asked");
+        assert_eq!(
+            asked.1,
+            json!(["main", if handle.is_empty() { "main" } else { "acme" }])
+        );
+    }
+}
+
+#[test]
+fn us_deploy_003_a_self_linked_space_is_not_linked_a_second_time_with_the_stores_token() {
+    let (h, cf) = spaced("us-deploy-003-self", linked());
+    refused_before_any_write(
+        &h,
+        &cf,
+        "the space main linked itself to the shared sign-in as acme-2, and P99_PROFILES would link it a second time with the profile store's token; unlink it first with p99 spaces unlink main, or deploy without P99_PROFILES",
+    );
+}
+
+fn store() -> Cloud {
+    let mut cloud = current();
+    cloud.rows = vec![(
+        "SELECT value FROM settings WHERE key = 'sign_public'",
+        json!([{ "value": "public-half" }]),
+    )];
+    cloud
+}
+
+pub(crate) fn deploy_json(name: &str, how: &str) -> Value {
+    let (cloud, envs): (Cloud, Vec<(&str, &str)>) = match how {
+        "self" => (linked(), vec![]),
+        "token" => (
+            store(),
+            vec![
+                ("P99_TOKEN", TOKEN),
+                ("P99_PROFILES", "profiles.example.com"),
+            ],
+        ),
+        _ => (current(), vec![]),
+    };
+    let (h, _cf) = spaced(name, cloud);
+    h.p99_env(&["deploy", "--json"], &envs).ok().json()
+}
+
+#[test]
+fn us_deploy_004_deploy_json_says_how_the_space_stands_on_the_shared_sign_in() {
+    const DOOR: &str = "https://p99.pitomd.com";
+    assert_eq!(
+        deploy_json("us-deploy-004-self", "self")["shared_sign_in"],
+        json!({ "linked": true, "handle": "acme-2", "door": DOOR, "how": "self" })
+    );
+    assert_eq!(
+        deploy_json("us-deploy-004-token", "token")["shared_sign_in"],
+        json!({ "linked": true, "handle": "main", "door": DOOR, "how": "token" })
+    );
+    assert_eq!(
+        deploy_json("us-deploy-004-none", "none")["shared_sign_in"],
+        json!({ "linked": false, "handle": null, "door": null, "how": "none" })
+    );
+
+    let mut held = current();
+    held.secrets
+        .push(("PROFILES_KEY".into(), "store-key-Us4Rd7".into()));
+    held.bindings
+        .push(json!({"type": "plain_text", "name": "DOOR", "text": "https://door.example.com/"}));
+    let (h, _cf) = with("us-deploy-004-held", held, |base| {
+        space_config(base).replace("[hosts.", "handle = \"acme\"\n\n[hosts.")
+    });
+    assert_eq!(
+        h.p99(&["deploy", "--json"]).ok().json()["shared_sign_in"],
+        json!({ "linked": true, "handle": "acme", "door": "https://door.example.com", "how": "token" })
+    );
+
+    let mut gone = linked();
+    gone.secrets.retain(|(name, _)| name != "LINK_KEY");
+    let (h, _cf) = spaced("us-deploy-004-stale", gone);
+    assert_eq!(
+        h.p99(&["deploy", "--json"]).ok().json()["shared_sign_in"],
+        json!({ "linked": false, "handle": null, "door": null, "how": "none" })
+    );
+}
+
+#[test]
+fn us_deploy_003_a_handle_another_space_holds_on_the_store_is_refused_in_one_sentence() {
+    let mut cloud = store();
+    cloud.errors = vec![(
+        "INSERT INTO door_spaces",
+        "UNIQUE constraint failed: door_spaces.handle: SQLITE_CONSTRAINT",
+    )];
+    let (h, cf) = with("us-deploy-003-clash", cloud, |base| {
+        space_config(base).replace("[hosts.", "handle = \"acme\"\n\n[hosts.")
+    });
+    let envs = [
+        ("P99_TOKEN", TOKEN),
+        ("P99_PROFILES", "profiles.example.com"),
+    ];
+    let why = "the handle acme is already another space's on the shared sign-in; set handle = \"<another name>\" under [spaces.main] in the config and deploy again";
+    let out = h.p99_env(&["deploy"], &envs);
+    out.refused(why);
+    assert!(
+        !out.stderr.contains("UNIQUE constraint"),
+        "the database's own words were shown: {}",
+        out.stderr
+    );
+    {
+        let state = cf.lock().unwrap();
+        assert!(state.secret("PROFILES_KEY").is_none());
+        assert!(state.secret("PROFILES_URL").is_none());
+    }
+    let out = h.p99_env(&["deploy", "--json"], &envs);
+    assert_eq!(out.code, Some(1), "{}", all(&out));
+    let said = out.json();
+    assert_eq!(said["ok"], false);
+    assert_eq!(said["error"], why);
+    assert_eq!(
+        said["shared_sign_in"],
+        json!({ "linked": false, "handle": null, "door": null, "how": "none" })
+    );
+    never_shows(&[&out], &[]);
+}

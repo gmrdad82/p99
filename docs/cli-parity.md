@@ -11,10 +11,11 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `start` opens the core and its events | the app's start | `p99 sync` | `spaces` `left` |
 | `call` runs one of the calls below by name | every screen | each row below | each row below |
 | `keepView` keeps the last view for the next start | every screen | window-only, see below | - |
+| `localLink` names the space a link opens by this device's own slug | a link followed from outside | window-only, see below | - |
 | `notify` shows a system notification | a ping while the app runs | window-only, see below; `p99 reader wait` reads the same pings | `{"pings"}` |
 | `settings` reads the app's settings | Settings › Appearance, Notifications, Updates | `p99 settings` | one field per setting |
 | `setSettings` changes a setting | Settings › Appearance, Notifications, Updates, the rail | `p99 settings <NAME> <TO>` | the setting |
-| `signedIn` says who is signed in | Settings › Account | `p99 signin --list` | `{"email","spaces"}` |
+| `signedIn` says who is signed in | Settings › Account | `p99 signin --list` | `{"email","spaces","invites"}` |
 | `me` the person on this device | the top bar, Settings › Profile | `p99 profile` | `name` `username` `email` `avatar` |
 | `spaces` the spaces of this device | the rail, Settings › Spaces | `p99 spaces` | `slug` `name` `colour` `active` `forgotten` |
 | `projects` a space's projects | the rail, Settings › Projects | `p99 projects` | `name` `open` `closed` `tint` `active` `archived` `forgotten` |
@@ -42,7 +43,10 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `dropQueued` drops a write waiting to send | Settings › Waiting to send | `p99 queue drop <N>` | `dropped` |
 | `syncNow` reads every space again | pull to refresh, Settings › Spaces | `p99 sync` | `spaces` `left` |
 | `askCode` mails a sign-in code | Sign in | `p99 signin <EMAIL>` | `email` `sent` |
-| `doorSpaces` the spaces an e-mail reaches | Sign in, after the code | `p99 signin --list` | `spaces` with `joined` |
+| `doorSpaces` the spaces an e-mail reaches and the invitations that wait for it | Sign in, after the code | `p99 signin --list` | `spaces` with `joined`, `invites` with `handle` `name` `url` |
+| `acceptInvite` puts an invited space in the person's own list | Sign in, Invitations, Accept | `p99 spaces accept <handle>` | `accepted` `handle` `name` `url` `joined` |
+| `declineInvite` declines an invitation, or takes an accepted space off the person's list | Sign in, Invitations, Decline; Settings › Spaces, Leave | `p99 spaces decline <handle>` | `declined` `handle` |
+| `forgetSpace` removes a space this device only joined, after Leave: it takes this device's push token back there, ends the session there, then removes its table in the config, the secrets kept for it and its local copy | Settings › Spaces, Leave | `p99 spaces decline <handle>` | `removed` `kept` |
 | `signIn` signs in with the mailed code | Sign in | `p99 signin <EMAIL> --code <code>` | `email` `spaces` |
 | `join` joins a space with a P99 code | Join a space | `p99 join --code <CODE> --url <address> --totp <TOTP>` | `space` `name` `role` |
 | `joinDoor` joins a space the sign-in lists | Sign in, a listed space | `p99 join <HANDLE> --code <CODE>` | `space` `name` `role` |
@@ -69,6 +73,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `merge` folds duplicates into one card | the card's Duplicate of | `p99 merge --into <KEY> <KEYS>` | `into` `merged` `unchanged` |
 | `deleteCard` deletes a card for good | the card's Delete | `p99 delete <KEY>` | `key` `comments` `files` |
 | `pushToken` registers this device for push | the app's start on a phone | window-only, see below; `p99 devices` lists and removes them | `devices` |
+| `pushProof` sends back the challenge the shared sign-in pushed to this phone | a quiet push while the app is open | window-only, see below; `p99 devices` lists and removes them | `devices` |
 | `signOut` signs out of the shared sign-in | Settings › Account | `p99 signout` | `email` `signed_out` `push` |
 | `setAutoUpdate` turns automatic updates on or off | Settings › Updates | `p99 update auto <on>` | `auto_update` |
 | `setupPerson` the name and e-mail a new space starts with | Create a space | `p99 profile`, `p99 setup --name <name>` | `name` `email` |
@@ -112,6 +117,7 @@ These work in QML on what a call above already gave.
 | every space on one board | Every space | `p99 board --all-spaces` | `spaces` `figures` |
 | Projects, Archived and Forgotten folds | the side panel | `p99 projects` | `archived` `forgotten` |
 | Forgotten spaces | the side panel | `p99 spaces` | `forgotten` |
+| Leave: take an accepted space that linked itself off your list and end the session there; opening its link again accepts it again and joins it | Settings › Spaces; the space's link | `p99 spaces decline <handle>`, `p99 join --url <address>` | `declined` `handle` `removed`, `space` |
 | a new project | New project | `p99 projects add <NAME>` | the project |
 | Waiting on you, Seen, Dismiss, Undo | Waiting | `p99 cards --waiting`, `p99 dismiss <KEY>`, `p99 dismiss <KEY> --off` | `cards` `reason` |
 | Pin and Unpin | Waiting | `p99 pin <KEY>`, `p99 pin <KEY> --off` | `pinned` |
@@ -150,8 +156,10 @@ These work in QML on what a call above already gave.
 These cannot exist in a terminal. The row names the command that reaches the same result.
 
 - `keepView`: a window reopens at its last screen; a terminal has no screen to reopen.
+- `localLink`: a window follows a link to a space of its own list; a terminal names the space with `--space`.
 - `notify`: a system notification belongs to a running window; `p99 reader wait` and `p99 reader take` read the same pings.
 - `pushToken`: a phone hands its push token to the app at start; a terminal gets no push. `p99 devices` and `p99 devices remove` list and drop the devices.
+- `pushProof`: the shared sign-in pushes a one-time challenge to a phone that registers there, and the app sends it back to prove it holds the token ([push.md](push.md#proof-that-the-phone-holds-its-token)); a terminal holds no push token.
 - `restartToUpdate` and `restartApp`: they restart the window; `p99 update` installs, and the next `p99` is the new one.
 - `dismissCommand`: it hides the window's offer to install `p99`; in a terminal `p99` is already there.
 - Dragging a card, a space or a project: `p99 card move --before`, `p99 profile --space-order` and `p99 projects order` set the same places.
@@ -172,6 +180,8 @@ These cannot exist in a terminal. The row names the command that reaches the sam
 - `p99 merge --off` refuses a card closed as a duplicate, as the Worker does, and says to move it back to a lane first.
 - `p99 signout` forgets this device's push token only when the space is reachable, as the app does.
 - The sample data does not take a card out of a merge (`p99 --demo merge --off` is refused).
+- `p99 spaces decline <handle>` also takes an accepted space off the person's list again; in the app and on the web board that is Leave, in Settings under Spaces, on a space that linked itself. All three also sign out of the space: the command and the app remove a space the machine only joined (`removed`) and keep one it set up or holds a key for (`kept`), and the web board ends its session there and drops what the browser kept. The app accepts, by itself, the invitation of a space the person joins by its address while signed in, as `p99 join` does.
+- `p99 spaces link <slug>`, `p99 spaces unlink <slug>` and `p99 spaces delete <slug>` have no button in the app or on the web board: they need the space's Cloudflare token, which only the machine that set the space up holds.
 
 ## Open
 

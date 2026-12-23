@@ -56,6 +56,12 @@ QtObject {
         kept = null
         state = fresh(o.cards || 0)
         door = !!o.door
+        state.invites = o.invites ? [{ handle: "orchard", name: "Orchard Books", address: "https://99.orchard.example/_p99/" }] : []
+        state.shared = o.shared || ""
+        state.linked = o.linked ? String(o.linked).split(",") : []
+        state.unlisted = []
+        state.forgot = []
+        state.capped = !!o.capped
         if (door) {
             state.signedIn = ""
             state.joined = []
@@ -149,6 +155,9 @@ QtObject {
         case "signIn":
         case "join":
         case "joinDoor":
+        case "acceptInvite":
+        case "declineInvite":
+        case "forgetSpace":
         case "relink":
         case "signOut":
             if (sampling)
@@ -177,6 +186,12 @@ QtObject {
     function emit(e) {
         const text = JSON.stringify(e)
         Qt.callLater(() => { if (fx) fx.happened(text) })
+    }
+
+    function localLink(link) {
+        const told = state.localLinks || {}
+        state.localAsked = (state.localAsked || []).concat([link])
+        return told[link] || link
     }
 
     function call(id, what, json) {
@@ -679,11 +694,39 @@ QtObject {
         case "askCode":
             if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email || ""))
                 fail("Invalid", "That is not an e-mail address.")
-            return null
+            return { capped: !!state.capped }
         case "doorSpaces":
             if (!state.signedIn)
                 fail("Refused", "Sign in first.")
-            return state.spaces.map(s => ({ slug: s.slug, name: s.name, address: "https://99." + s.slug + ".example/", joined: joined(s.slug) }))
+            state.doorReads = (state.doorReads || []).concat([a.calm === true ? "calm" : "asked"])
+            return { spaces: state.spaces.filter(s => (state.unlisted || []).indexOf(s.slug) < 0).map(s => ({ slug: s.slug, name: s.name, address: "https://99." + s.slug + ".example/", joined: joined(s.slug), handle: s.slug, linked: (state.linked || []).indexOf(s.slug) >= 0 })), invites: (state.invites || []).slice() }
+        case "forgetSpace":
+            if (!joined(a.slug))
+                return false
+            state.joined = state.joined.filter(slug => slug !== a.slug)
+            state.forgot = (state.forgot || []).concat([a.slug])
+            return true
+        case "acceptInvite":
+        case "declineInvite": {
+            if (!state.signedIn)
+                fail("Refused", "Sign in first.")
+            if (what === "declineInvite" && (state.linked || []).indexOf(a.handle) >= 0) {
+                state.linked = state.linked.filter(h => h !== a.handle)
+                state.unlisted = (state.unlisted || []).concat([a.handle])
+                state.answered = (state.answered || []).concat([{ what: what, handle: a.handle }])
+                return null
+            }
+            const invite = (state.invites || []).find(i => i.handle === a.handle)
+            if (!invite)
+                fail("Refused", "No invitation from that space waits for you.")
+            state.invites = state.invites.filter(i => i.handle !== a.handle)
+            state.answered = (state.answered || []).concat([{ what: what, handle: a.handle }])
+            if (what === "declineInvite")
+                return null
+            state.spaces = state.spaces.concat([{ slug: invite.handle, name: invite.name, tint: 7, me: state.spaces[0].me }])
+            state.linked = (state.linked || []).concat([invite.handle])
+            return { slug: invite.handle, name: invite.name, address: "https://99." + invite.handle + ".example/", joined: false, handle: invite.handle, linked: true }
+        }
         case "signIn":
             if (!/^\d{6}$/.test(a.code || "") || a.code === "000000")
                 fail("Refused", "That code is not the one we mailed. Codes are six digits.")
@@ -718,6 +761,19 @@ QtObject {
                 const host = address.replace(/^https?:\/\//i, "").split(/[\/#?]/)[0].toLowerCase()
                 if (!/^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$/.test(host))
                     fail("Invalid", "enter the space's address, such as p99.example.com, or paste the invite link that carries it")
+                const left = state.spaces.find(x => host === "99." + x.slug + ".example")
+                if (left) {
+                    if (!joined(left.slug))
+                        state.joined.push(left.slug)
+                    if ((state.unlisted || []).indexOf(left.slug) >= 0) {
+                        state.unlisted = state.unlisted.filter(h => h !== left.slug)
+                        state.linked = (state.linked || []).concat([left.slug])
+                        state.answered = (state.answered || []).concat([{ what: "acceptJoined", handle: left.slug }])
+                        emit({ event: "spaces-changed" })
+                    }
+                    state.directJoins = (state.directJoins || []).concat([{ address: host, code: code }])
+                    return { slug: left.slug, name: left.name, tint: left.tint, me: left.me, sync: "live", read_at: stamp() }
+                }
                 let d = state.spaces.find(x => x.slug === "harbor")
                 if (!d) {
                     d = { slug: "harbor", name: "Harbor Bikes", tint: 2, me: "mira" }
@@ -737,9 +793,13 @@ QtObject {
         case "pushToken":
             state.pushTokens = (state.pushTokens || []).concat([{ token: a.token, environment: a.environment, name: a.name }])
             return []
+        case "pushProof":
+            state.pushProofs = (state.pushProofs || []).concat([a.challenge])
+            return (state.pushTokens || []).length > 0
         case "signOut":
             state.signedIn = ""
             state.pushTokens = []
+            state.pushProofs = []
             return null
         case "merge": {
             const c = find(a.card)
@@ -870,7 +930,12 @@ QtObject {
             state.spaces = state.spaces.concat([space])
             state.joined = (state.joined || []).concat([slug])
             state.createdToken = token.length
-            return { slug: slug, name: space.name }
+            const door = "https://p99.example.com"
+            const shared = state.shared === "none" ? { state: "none", why: "this machine has no shared sign-in address ([door] address is none)" }
+                : state.shared === "failed" ? { state: "failed", door: door, why: "the shared sign-in did not answer" }
+                : state.shared === "waiting" ? { state: "linked", handle: slug, door: door, accepted: false, next: ["p99 signin " + a.email, "p99 spaces accept " + slug] }
+                : { state: "linked", handle: slug, door: door, accepted: true }
+            return { slug: slug, name: space.name, shared_sign_in: shared }
         }
         case "installState": {
             const running = { version: "5.0.0", build: "f1x7ure00000.1766000000" }

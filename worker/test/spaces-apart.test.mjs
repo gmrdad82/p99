@@ -184,6 +184,7 @@ test("every way into the Worker is one this file accounts for", () => {
     "/_p99/test/digest",
     "/_p99/v1/github",
     "/_p99/profiles/member",
+    "/_p99/link",
     "/_p99/v1/",
     "/_p99/media/",
     "/_p99/view/",
@@ -197,4 +198,6 @@ test("every browser and signed request is authorised before its route runs", () 
   assert.match(body("src/standalone.js", "api"), /const codes = await signedIn\(request, env, url, now\);[\s\S]*return K\.browserRun\(/);
   assert.match(body("src/standalone.js", "spaces"), /const codes = await signedIn\(/);
   assert.match(body("src/standalone.js", "ticket"), /const codes = await signedIn\(/);
+  assert.match(body("src/link.js", "postLinkSync"), /if \(!c\.signed\) K\.requireManager\(c\);\n  return K\.json\(200, await syncSeats\(/);
+  assert.deepEqual([...source("src/link.js").matchAll(/^export const \w+_ROUTES = \[\[([^\]]+)\]\];$/gm)].map((m) => m[1]), ['"POST", /^\\/link\\/sync$/, postLinkSync']);
 });

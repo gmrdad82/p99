@@ -221,7 +221,7 @@ mod tests {
                 "read token\necho \"$@\" > '{0}'\necho \"$token\" >> '{0}'\nenv | grep -c made-up >> '{0}'\n\
                  echo '{{\"step\":\"token\",\"state\":\"start\"}}'\necho 'not json'\n\
                  echo '{{\"step\":\"token\",\"state\":\"done\"}}'\necho '{{\"step\":\"account\",\"state\":\"done\"}}'\necho '{{\"step\":\"database\",\"state\":\"done\",\"message\":\"p99-example\"}}'\necho '{{\"step\":\"done\",\"state\":\"done\"}}'\n\
-                 echo '{{\"done\":true,\"space\":{{\"slug\":\"example-shop\",\"name\":\"Example Shop\"}}}}'",
+                 echo '{{\"done\":true,\"space\":{{\"slug\":\"example-shop\",\"name\":\"Example Shop\",\"shared_sign_in\":{{\"state\":\"linked\",\"handle\":\"example-shop\",\"door\":\"https://p99.example.com\",\"accepted\":false,\"next\":[\"p99 signin ada@example.com\",\"p99 spaces accept example-shop\"]}}}}}}'",
                 said.display()
             ),
         );
@@ -232,6 +232,17 @@ mod tests {
         })
         .unwrap();
         assert_eq!(space["slug"], "example-shop");
+        assert_eq!(
+            space["shared_sign_in"],
+            json!({
+                "state": "linked",
+                "handle": "example-shop",
+                "door": "https://p99.example.com",
+                "accepted": false,
+                "next": ["p99 signin ada@example.com", "p99 spaces accept example-shop"]
+            }),
+            "the sheet is told where the space stands on the shared sign-in"
+        );
         let steps: Vec<String> = heard
             .lock()
             .unwrap()

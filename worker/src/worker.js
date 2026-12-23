@@ -37,6 +37,7 @@ import { SIGNED_BACKUP_ROUTES } from "./restore.js";
 import { inviteLink, mailLink, mailTotp, relinkCode } from "./links.js";
 import { assigneeColumn, assigneeEmail, assigneeOf, avatarsFrom, meOf, nameOf, peopleFor, peopleOf, peopleRoutes, personRow, personStatement, shownNameSql, signedPeopleRoutes } from "./people.js";
 import { freshen, leave as leaveProfiles, memberCheck } from "./profiles.js";
+import { LINK_ROUTES, linkDaily, linkFreshen, linkOn, linkProof, withMails } from "./link.js";
 import { rootHop, toHttps } from "./mount.js";
 import { appRequest, isApp } from "./standalone.js";
 import { chars, isChars, searchMatch, spaceNamed } from "./text.js";
@@ -2634,6 +2635,7 @@ const BROWSER_ROUTES = [
   ...AVATAR_ROUTES,
   ...AVATAR_READS,
   ...DEVICE_ROUTES,
+  ...LINK_ROUTES,
 ];
 
 function withOptions(routes, options) {
@@ -2670,6 +2672,7 @@ const SIGNED_ROUTES = [
   ["PUT", /^\/import\/attachments\/([^/]+)$/, putImportAttachment, {}],
   ...hookRoutes(),
   ...withOptions(DEVICE_ROUTES, {}),
+  ...withOptions(LINK_ROUTES, { actor: false }),
   ["GET", /^\/github$/, listGithub, {}],
   ["PUT", /^\/github\/([^/]+)$/, putGithub, {}],
   ["DELETE", /^\/github\/([^/]+)$/, deleteGithub, {}],
@@ -2734,7 +2737,9 @@ async function runHandler(c, handler, args) {
   c.ctx.waitUntil(freshen(c.env, c.now));
   const name = await named;
   if (name) c.actor.name = name;
-  const response = await handler(c, ...args);
+  let response = await handler(c, ...args);
+  if (c.request.method === "POST" && /\/codes$/.test(c.url.pathname) && response.ok && linkOn(c.env)) response = await withMails(c.env, response);
+  else c.ctx.waitUntil(linkFreshen(c.env, Date.now(), c.request.method !== "GET" && /\/codes(\/|$)/.test(c.url.pathname)));
   if (c.outbox.length > 0) await flushMail(c);
   if (c.pushes.length > 0) c.ctx.waitUntil(flushPushes(c));
   if (c.hooked && c.hooked.length > 0) {
@@ -2848,7 +2853,7 @@ async function chore(name, job) {
 }
 
 async function scheduled(event, env, ctx) {
-  ctx.waitUntil(Promise.allSettled([runDigests(env), chore("the backup", backupStep(env)), chore("the file sweep", sweepDeletions(env)), chore("the due turn", dueStep(env, event.scheduledTime))]));
+  ctx.waitUntil(Promise.allSettled([runDigests(env), chore("the backup", backupStep(env)), chore("the file sweep", sweepDeletions(env)), chore("the due turn", dueStep(env, event.scheduledTime)), linkDaily(env, event.scheduledTime)]));
 }
 
 async function handle(request, env, ctx) {
@@ -2863,6 +2868,7 @@ async function handle(request, env, ctx) {
   if (request.method === "POST" && path === "/_p99/test/digest" && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(env.RESEND_API_URL || "") && isLocal(url)) return json(200, { sent: await runDigests(env, true) });
   if (request.method === "POST" && path === "/_p99/v1/github") return githubDelivery(request, env, ctx, url);
   if (path === "/_p99/profiles/member") return memberCheck(request, env, ctx);
+  if (path === "/_p99/link") return linkProof(request, env);
   if (path.startsWith("/_p99/v1/")) return signedRequest(request, env, ctx, url, path.slice("/_p99/v1".length));
   if (path.startsWith("/_p99/media/")) return serveSigned(request, env, path, SIGNED_MEDIA);
   if (path.startsWith("/_p99/view/")) return serveSigned(request, env, path, SIGNED_VIEW);

@@ -87,6 +87,7 @@ Rectangle {
             ToolTip.delay: 500
             SpaceBadge { visible: !Backend.allSpaces; anchors.centerIn: parent; size: 36 }
             SpaceFan { visible: Backend.allSpaces; anchors.centerIn: parent; size: 36; lift: spaceHover.hovered; ring: Theme.rail }
+            InviteCount { where: "icons"; anchors.right: parent.right; anchors.top: parent.top }
             HoverHandler { id: spaceHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: Nav.spaceSheet = !Nav.spaceSheet }
             Tag { name: "rail:space" }

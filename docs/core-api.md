@@ -69,14 +69,14 @@ impl Core {
 - `agent_activity` is `p99 reader log` for the app: what the person's reader handled on this machine since `30m`, `12h`, `7d` or a date, oldest first. An `AgentEntry` has `at`, `what` (`ping`, `asked`, `answer`, `did`), `space`, `key`, `text`, and for a ping its `reason` and `by`.
 - A `CardSummary` carries `handling: Option<Handling>` when the person's reader is on the card: `Handling { state: "working" | "waiting", on: Option<String>, at: String }`, shown "working on it" (for 30 minutes from `at`, or until the reader's next comment or move) or "waiting on @<on>" (until he answers, comments or dismisses). Core drops a working state older than 30 minutes, so a `Some` is always one to show.
 - `search` matches words in titles, bodies and comments across every space, from the local copy's full-text index, newest first, at most 200.
-- `spaces` lists the spaces in the person's own order when `sort_spaces` is `manual` (`space_order`, by each space's own slug; `set_sorts` writes it so, and `p99 profile --space-order` reads and writes the same list), else by slug. The switcher, the sidebar's groups and All spaces all list them in this order.
+- `spaces` lists the spaces in the person's own order when `sort_spaces` is `manual` (`space_order`, which names each space by its handle, the one the shared sign-in lists it under, and by the space's own slug when the config holds no handle; `set_sorts` takes the config's names and writes it so, an order written under a space's own slug is still read, and `p99 profile --space-order` reads and writes the same list), else by slug. The switcher, the sidebar's groups and All spaces all list them in this order.
 - `attachment` gives the file's path in the local copy when it is there, else `None` and asks for it: `Event::AttachmentReady` follows.
 
 ```rust
 pub struct Space {
     pub slug: String,          // "acme"
     pub name: String,          // "Acme Co": the space's own name, as GET /v1/space last said it, kept in space-names.json; the config's name until then
-    pub tint: Option<usize>,   // the space's colour slot 0..=11, from the profile's space_colours (the web board's), keyed by the space's own slug; a space without one takes the slot its slug hashes to (the next free one past it), saved by profile()
+    pub tint: Option<usize>,   // the space's colour slot 0..=11, from the profile's space_colours (the web board's), keyed as space_order is: by the space's handle, else its own slug; a space without one takes the slot its slug hashes to (the next free one past it), saved by profile()
     pub me: Option<String>,    // the signed-in person's username in this space
     pub sync: SyncState,
     pub read_at: Option<String>,   // when the local copy last heard from the Worker
@@ -305,7 +305,7 @@ pub enum Event {
     AttachmentReady { space: String, id: i64, path: PathBuf },
     PeopleChanged { space: String },
     WaitingChanged { space: String },            // read waiting() again
-    SpacesChanged,                               // a space's own name or slug changed: read spaces() again
+    SpacesChanged,                               // a space's own name or slug changed, or a join accepted a space at the shared sign-in: read spaces() and door_list() again
     Notice(Notice),                              // only while notifications are on
     UpdateAvailable { version: String },         // auto-update off: a newer P99 is out
     UpdateStaged { version: String },            // auto-update on: it is downloaded; restart to use it
@@ -335,29 +335,60 @@ pub struct Notice {
 
 ```rust
 impl Core {
-    pub fn ask_code(&self, email: &str) -> Result<(), CoreError>;      // mails a sign-in code
+    pub fn ask_code(&self, email: &str) -> Result<bool, CoreError>;    // mails a sign-in code; true when the day's mail limit may have stopped it (door::MAILS_CAPPED)
     pub fn sign_in(&self, email: &str, code: &str) -> Result<Vec<DoorSpace>, CoreError>;
     pub fn join(&self, code: &str, totp: Option<&str>) -> Result<Space, CoreError>;     // an invite link on a space's own address joins there; a bare code asks the shared sign-in
-    pub fn join_at(&self, address: &str, code: &str, totp: Option<&str>) -> Result<Space, CoreError>; // joins the space at that address, asking nothing else
+    pub fn join_at(&self, address: &str, code: &str, totp: Option<&str>) -> Result<Space, CoreError>; // joins the space at that address; the code and the address go nowhere else
+    pub fn door_spaces(&self) -> Result<Vec<DoorSpace>, CoreError>;     // door_list().spaces
+    pub fn door_list(&self) -> Result<DoorList, CoreError>;             // the listed spaces, and the invitations apart
+    pub fn door_list_calm(&self) -> Result<DoorList, CoreError>;        // the same for a read nobody asked for: sends the last answer's ETag, and a 304 gives the kept list
+    pub fn local_link(&self, link: &str) -> String;                     // a p99:// or web link with its space named by this config's slug (card_link::local_link)
+    pub fn accept_invite(&self, handle: &str) -> Result<DoorSpace, CoreError>;  // the space, now listed; joining it still takes its code
+    pub fn decline_invite(&self, handle: &str) -> Result<(), CoreError>;        // also takes an accepted space off the list
+    pub fn forget_space(&self, slug: &str) -> Result<bool, CoreError>;          // a space this device only joined: takes its push token back there and ends the session there (online, failure tolerated), then removes its config table, kept secrets and local copy (`door::forget_joined`, which `p99 spaces decline` runs too); false, and nothing changed, for a space this machine set up or holds a key for
     pub fn sign_out(&self) -> Result<(), CoreError>;
     pub fn signed_in(&self) -> Option<String>;                          // the e-mail, when signed in
     pub fn set_push_token(&self, token: &str, environment: &str, name: &str) -> Result<Vec<PushRegistered>, CoreError>; // iOS and Android
+    pub fn prove_push(&self, challenge: &str) -> Result<bool, CoreError>; // iOS and Android: whether the shared sign-in took the proof
     pub fn push_token(&self) -> Option<String>;
     pub fn store_secret(&self, name: &str, value: &str) -> Result<String, CoreError>; // keychain:<name>
     pub fn forget_secret(&self, name: &str) -> Result<bool, CoreError>;
 }
 
 pub struct DoorSpace {
-    pub slug: String,
+    pub slug: String,          // the config's name for a joined space, else the handle the sign-in lists, which join_door takes
     pub name: String,
     pub address: String,
     pub joined: bool,          // already in the config
+    pub handle: String,        // what decline_invite takes
+    pub linked: bool,          // a space that linked itself and that the person accepted: decline_invite takes it off the list
+}
+
+pub struct DoorList {
+    pub spaces: Vec<DoorSpace>,
+    pub invites: Vec<DoorInvite>,  // empty from a shared sign-in older than invitations
+}
+
+pub struct DoorInvite {
+    pub handle: String,        // what accept_invite and decline_invite take
+    pub name: String,
+    pub address: String,       // the space's own address: show it first, the name second
 }
 ```
+
+A join by a space's address or link, signed in and online, accepts that space at the shared sign-in when it waits as an invitation or the person declined or left it, then sends `SpacesChanged`; a space's own sync never brings a declined one back. An invitation is a space that linked itself to the shared sign-in and holds the person's e-mail, before the person said yes: it is no space of theirs, has no code field and joins nothing. `door_list` reads both lists in one call, in full, and keeps the answer's ETag for that sign-in; `door_list_calm`, which the app calls when its window comes back and at its calm interval, sends that tag as `If-None-Match`, and a 304 gives the kept list again (`door::listed_since_at`). A read the person asked for is never answered from the kept list; `door::Signed`, the answer of a sign-in, carries `invites` too, and a list without the field reads as none. `accept_invite` and `decline_invite` send the handle under the person's sign-in and refuse (`Refused`) a space that never invited them; a sign-in the shared sign-in ended is forgotten, as `door_spaces` does. `sign_in` answers the spaces alone: call `door_list` after it for the invitations. After each successful `door_list` or `door_list_calm`, at most once in six hours for a sign-in, the library asks the shared sign-in to renew that sign-in (`door::renew_at`, `POST /id/api/renew`): one in its last 7 days gets 30 more, any other is left as it is, and a refusal or a shared sign-in too old to know the call is ignored. The app reads the list at start and when it comes back to the front, so a person who uses the app stays signed in there and the phone it registered goes on getting relayed banners.
+
+After `join` and `join_at` kept the new space, core accepts its invitation by itself: with a sign-in at the shared sign-in and not offline, a thread reads the person's list and, when an invitation names the joined space's address (same host and path), posts `{"url": <that invitation's url>}` to `/id/api/accept`. No invitation there, nothing is sent: the address of a space the shared sign-in did not already list for the person never reaches it, and the code never does. A failure is silent and the join stands. `p99 join` does the same before it ends (`door::accept_joined`).
+
+`local_link` is the one rule for which space a link opens, and the app follows it: the bridge's `localLink` hands every link that comes from outside (a deep link, a banner, a link in a card's text) to it before the window reads the space, and the window keeps no lookup of its own. A web link opens the entry at the link's own address; a handle two entries share opens the one at that address, else the one joined, named so and numbered highest; a link the app kept itself (its last view, its back list) already names its space by slug and is not asked about.
+
+A listed space is the config's own when both are at the same address (the host and path of the entry's `url` or `board`, or a host of its own under `[hosts]`), whatever each is called. A handle or a name decides only for an entry on the same host, or for one with no address that holds no key, Cloudflare token or account, so a space that shares a name with one in the config but lives elsewhere is never taken for it. One more case folds across addresses: a listed space that did not link itself, whose handle is the entry's own `handle` line, when the entry holds the space's `key`. That is a space of your own that moved, so it shows as joined, and `sign_in`, `door_spaces` and a join write the listed address into the entry's `url` (and `board` when it had one), unless this machine set the space up, where `p99 deploy` writes it. `card_link::local_link` turns a `p99://` link or a card's web address into the link of the config's entry: among entries that share a handle it takes the one at the link's host, else a joined one named by that handle, the highest numbered first. One entry stands for one listed space. `sign_in` and `door_spaces` write the listed handle on a joined entry that was kept under another one (never on a space this machine set up). A join keeps a space whose name the config already holds for another address under `<handle>-2`, `-3` and so on, with its handle, and leaves the older entry as it was; the `Space` it answers carries that slug. `join_door` finds the listed space by its handle, then by the config's name of a joined one, then by its slug.
 
 These call the network on the calling thread (a few hundred milliseconds): the bridge runs them off the UI thread. They are the same code as `p99 signin` and `p99 join` and write the same config; joining starts the new space's sync and sends `BoardChanged`. A personal code that also needs an authenticator answers `CoreError { kind: NeedsTotp, .. }`. On a phone or tablet, a newcomer's first sign-in or join answers `CoreError { kind: DesktopFirst, .. }` with "Set up P99 on your computer first, then sign in here." ([companions.md](companions.md)); every call says which client it is in `X-P99-Client`, from `platform::CLIENT`.
 
 `set_push_token` takes the device token the system hands the app (hex), with `sandbox` or `production` and a name such as "iPhone"; on Android it takes the registration token Firebase hands the app, with the environment `fcm`, and registers it as platform `android`, environment `production`; it keeps it in the data folder and registers it with every space in the config, answering one `PushRegistered { space, error }` each (a failure there is retried at the next call; the app calls it at every launch). A later join registers it with the new space, and `sign_out` removes it from every space and forgets it (`docs/push.md`).
+
+With a sign-in at the shared sign-in, `set_push_token` also registers the token there, once, with `PUT <shared sign-in>/id/api/device` (`{"platform","token","environment","bundle"}`, and `replaces` when the token changed; no device name is sent), so a space that linked itself and holds no Apple or Firebase key reaches the phone through it (`docs/push.md`, A space with no keys). `sign_in` and `accept_invite` register a held token the same way. The shared sign-in is no space: it adds no `PushRegistered`, and whatever it answers is ignored and never retried in a loop, so an older shared sign-in (404 or 409), a registration that waits for its proof (202), a store with no push key (503) and a limit (429) change nothing the caller sees; the next launch asks again. The shared sign-in then pushes the phone a one-time challenge; the app hands it to `prove_push`, which posts `{"token","challenge"}` to `<shared sign-in>/id/api/device/prove` on the same sign-in and answers whether the token is now registered. A challenge that is not 43 URL-safe characters is `Invalid` and is never sent; with no held token, no sign-in there, offline or a refusal it answers `false` (`push::prove_door`; `docs/push.md`, Proof that the phone holds its token). `sign_out` sends `DELETE <shared sign-in>/id/api/device` with `{"token"}` before it ends the sign-in there. Offline, and with `[door] address = "none"`, nothing is sent (`push::register_door`, `push::forget_door`).
 
 A sign-in keeps its token as `keychain:door.token`, and a join its session as `keychain:<slug>.session`, in the system keychain (`docs/secrets.md`). With no keychain the secret stays in the config (mode 0600) and an `Event::Said` names why. `store_secret` keeps any value in the keychain under the service `p99` and answers the reference to write; `forget_secret` removes it and answers whether there was one; reads go through the config as every secret does. On Android the app initialises `ndk_context` with its JavaVM and Context and ships `com.pitomd.p99.P99Keystore` with `@JvmStatic seal(ByteArray): ByteArray` and `open(ByteArray): ByteArray`, an AES-GCM key in the AndroidKeyStore.
 

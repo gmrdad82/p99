@@ -1,6 +1,6 @@
 import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
 import { chipLetters, initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
-import { CHAIN_SVG, FAN_CSS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, pressing, shortNum, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, FAN_CSS, FAN_OPEN_MS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, pressing, shortNum, tintOf as tintFor } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { CLAUDE_SVG } from "/_p99/claude.js?v=__P99_VERSION__";
 
@@ -66,6 +66,8 @@ const WORDS = {
   one_bug: "1 bug",
   space_n: "Space · {i} of {n}",
   every_space: "Every space · {n}",
+  invite_one: "1 invitation waits",
+  invite_n: "{n} invitations wait",
   light: "Light",
   dark: "Dark",
   auto: "Auto",
@@ -137,6 +139,9 @@ const WORDS = {
   drop_title: "Drop {what}?",
   drop_says: "Moves to Done with the red mark and this reason.",
   cancel: "Cancel",
+  leave: "Leave",
+  leave_name: "Leave {host}",
+  leave_sure: "Leave {host}? It goes off your list here and in the app. To come back, open its link again, here or in the app.",
   mark_failed: "Couldn't mark {key}; it's back as it was.",
   move_failed: "Couldn't move {card}; it's back where it was.",
   moved_to: "{card} moved to {lane}",
@@ -1034,9 +1039,29 @@ function fanOf(slot, size, most, order, tight) {
   const w = spacesNow();
   const joined = w ? w.spaces.filter((s) => s.joined) : [];
   const list = order ? order.map((x) => joined.find((s) => s.handle === x)).filter(Boolean) : joined;
-  const open = slot ? !B.fans[slot] : true;
-  if (slot) B.fans[slot] = true;
-  return spaceFan(list.map((s) => ({ handle: s.handle, name: s.name, colour: spaceColour(s.handle), initials: initialsOfName(s.name) })), { size, most, open, chip: tight ? 0.66 : 0, step: tight ? 0.24 : 0, letters: chipLetters });
+  const was = slot ? B.fans[slot] : null;
+  const chip = was && was.el.isConnected ? was.el.querySelector("i") : null;
+  const run = chip ? chip.getAnimations().find((a) => a.animationName === "sfan-open") : null;
+  const left = run && run.playState === "running" && run.effect ? FAN_OPEN_MS * (1 - (run.effect.getComputedTiming().progress ?? 1)) : 0;
+  const past = left >= 1 ? FAN_OPEN_MS - left : 0;
+  const open = !was || (run ? left >= 1 : !was.shown);
+  const el = spaceFan(list.map((s) => ({ handle: s.handle, name: s.name, colour: spaceColour(s.handle), initials: initialsOfName(s.name) })), { size, most, open, past, chip: tight ? 0.66 : 0, step: tight ? 0.24 : 0, letters: chipLetters });
+  const rec = { el, shown: !!(run || (was && was.shown)) };
+  if (open) el.addEventListener("animationstart", () => { rec.shown = true; });
+  if (slot) B.fans[slot] = rec;
+  return el;
+}
+
+function inviteCount() {
+  const w = spacesNow();
+  return w && Number.isInteger(w.invites) && w.invites > 0 ? w.invites : 0;
+}
+
+function inviteBadge(cls) {
+  const n = inviteCount();
+  if (!n) return null;
+  const said = t(n === 1 ? "invite_one" : "invite_n", { n });
+  return h("span", { class: cls + " invites", "data-invites": String(n), role: "status", title: said, "aria-label": said, text: n > 99 ? "99+" : String(n) });
 }
 
 function spaceButton(big) {
@@ -1048,9 +1073,10 @@ function spaceButton(big) {
   if (cur) B.fans[big ? "strip" : "panel"] = false;
   const badge = cur ? spaceBadge(cur.handle, cur.name, big ? 36 : 32) : fanOf(big ? "strip" : "panel", big ? 36 : 32, big ? 3 : 5, null, !big);
   const go = (e) => (B.ctx.pick || B.ctx.spaces || (() => {}))(e && e.currentTarget);
-  if (big) return h("button", { type: "button", class: "spot space-spot app-space-pick", title: name, "aria-label": name, onclick: go }, badge);
+  if (big) return h("button", { type: "button", class: "spot space-spot app-space-pick", title: name, "aria-label": name, onclick: go }, badge, inviteBadge("badge"));
   return h("button", { type: "button", class: "space app-space-pick", "aria-haspopup": "listbox", "aria-expanded": "false", title: cur && cur.down ? cur.down : name, onclick: go }, badge,
     h("span", { class: "grow" }, h("span", { class: "n el", text: name }), h("span", { class: "small faint el", text: cur ? t("space_n", { i, n: joined.length }) : t("every_space", { n: joined.length }) })),
+    inviteBadge("pill filled"),
     h("span", { class: "faint" }, icon("down", 16)));
 }
 
@@ -1282,7 +1308,7 @@ function paintNtitle() {
   const p = s && s.now ? [...s.list, ...(s.forgotten || []), ...(s.archived || [])].find((x) => x.name === s.now) : null;
   put(B.ntitle, 
     h("button", { type: "button", class: "spot sbtn p99-bar-space", "aria-haspopup": "dialog", "aria-label": cur ? cur.name : t("all_spaces"), title: cur ? cur.name : t("all_spaces"), onclick: () => (B.ctx.pick || B.ctx.spaces || (() => {}))() },
-      cur ? spaceBadge(cur.handle, cur.name, 30) : fanOf("title", 30, 3)),
+      cur ? spaceBadge(cur.handle, cur.name, 30) : fanOf("title", 30, 3), inviteBadge("badge")),
     h("button", { type: "button", class: "pick", "aria-haspopup": "listbox", "aria-expanded": "false", onclick: (e) => projects(e.currentTarget) },
       h("span", { class: "grow" }, h("span", { class: "small faint el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "t" }, p ? h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }) : null, h("span", { class: "el", text: title }), icon("down", 16)))),
     B.liveBox,
@@ -1541,11 +1567,20 @@ function mePage() {
 
 function spacesSection(w, section) {
   const order = typeof B.ctx.order === "function" && w.spaces.filter((s) => s.joined).length > 1 ? B.ctx.order : null;
+  const leave = typeof B.ctx.leave === "function" ? B.ctx.leave : null;
   const list = h("div", { class: "list" }, w.spaces.map((s) => {
     const movable = order && s.joined;
+    const host = s.host || s.name;
+    if (leave && s.linked && B.leaving === s.handle) return h("div", { class: "srow space-sure", "data-space": s.handle, role: "alert" },
+      h("span", { class: "grow small", text: t("leave_sure", { host }) }),
+      h("span", { class: "space-acts" },
+        h("button", { type: "button", class: "btn small danger", "data-sure": "leave", text: t("leave"), onclick: (e) => pressing(e.currentTarget, () => Promise.resolve(leave(s.handle)).then((gone) => { if (gone) B.leaving = null; paint(); })) }),
+        h("button", { type: "button", class: "btn small ghost", "data-sure": "cancel", text: t("cancel"), onclick: () => { B.leaving = null; paint(); } })));
     return h("div", { class: "srow", "data-space": s.handle, "data-movable": movable ? "" : null, tabindex: movable ? "0" : null, "aria-label": movable ? t("move_space", { name: s.name }) : null },
       h("span", { class: "who-name" }, movable ? h("span", { class: "p99-drag-grip", "aria-hidden": "true" }, glyph("grip", 18)) : null, spaceBadge(s.handle, s.name, 30), h("b", { class: "el", text: s.name }), s.down ? h("span", { class: "pill bad", title: s.down, text: t("unreachable") }) : null),
-      s.joined ? h("span", { class: "faint small", text: s.role ? t("role_" + s.role) : "" }) : h("a", { class: "btn", href: "/" + s.handle, text: t("join") }));
+      h("span", { class: "space-acts" },
+        s.joined ? h("span", { class: "faint small", text: s.role ? t("role_" + s.role) : "" }) : h("a", { class: "btn", href: "/" + s.handle, text: t("join") }),
+        leave && s.linked ? h("button", { type: "button", class: "btn small ghost", "data-leave": s.handle, "aria-label": t("leave_name", { host }), text: t("leave"), onclick: () => { B.leaving = s.handle; paint(); } }) : null));
   }));
   if (order) sortable(list, { rows: ".srow[data-movable]", hold: HOLD_MS, done: () => order([...list.querySelectorAll(".srow[data-movable]")].map((r) => r.dataset.space)) });
   return section(t("spaces"), list, order ? h("p", { class: "shelp small faint", text: t("drag_spaces") }) : null);
@@ -2380,7 +2415,8 @@ export function picker(o) {
   const acts = Array.isArray(o.actions) && o.actions.length ? h("div", { class: "pacts" }, o.actions.map((a) => h("button", { type: "button", class: "btn small", "data-act": a.id, onclick: () => { shutOver(); a.run(); } }, a.icon ? icon(a.icon, 16) : null, h("span", { text: a.label })))) : null;
   const box = overlay(o.title || "", h("div", { class: "pbody" }, find, list, help, acts, foot), find || null, { keys, centre: !!o.centre, anchor: o.anchor });
   filter();
-  if (!find) requestAnimationFrame(() => items[at] && items[at].focus({ preventScroll: true }));
+  const mine = over;
+  if (!find) requestAnimationFrame(() => { if (over === mine && items[at]) items[at].focus({ preventScroll: true }); });
   if (o.move) sortable(list, { rows: "li[data-movable]", hold: HOLD_MS, done: () => {
     items.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
     const order = [...list.querySelectorAll("li[data-movable] .prow")].map((b) => b.p99Entry.value);
@@ -2419,7 +2455,7 @@ export function people(handle) {
   const done = (said, bad) => { note(said, bad); st.sure = null; return load(); };
   const act = (c, method, path, data, said, by) => pressing(by, () => call(method, path, data).then((d) => done(said(d || {}), false), (e) => { note(t("team_failed", { why: why(e) }), true); draw(); }));
   const ask = (c, verb) => { st.sure = { id: c.id, verb }; draw(); };
-  const face = (c) => disc({ username: c.username || null, name: c.name || "", avatar: c.avatar === undefined ? undefined : c.avatar }, 32);
+  const face = (c) => disc({ username: c.username || null, name: c.name || "", avatar: c.avatar === undefined ? undefined : c.avatar, space: sp.handle }, 32);
   const row = (c) => {
     const who = c.username || c.name;
     const sure = st.sure && st.sure.id === c.id ? st.sure.verb : null;
@@ -2444,7 +2480,7 @@ export function people(handle) {
       verbs.length && !sure ? h("div", { class: "team-acts" }, verbs.map(button)) : null,
       confirm);
   };
-  const seen = (p) => h("li", { class: "team-row" }, h("div", { class: "team-line" }, disc(p, 32), h("span", { class: "grow team-who" }, h("b", { class: "el", text: p.username })), h("span", { class: "pill", text: t("role_" + (p.role || "viewer")) })));
+  const seen = (p) => h("li", { class: "team-row" }, h("div", { class: "team-line" }, disc({ ...p, space: sp.handle }, 32), h("span", { class: "grow team-who" }, h("b", { class: "el", text: p.username })), h("span", { class: "pill", text: t("role_" + (p.role || "viewer")) })));
   const form = () => {
     if (st.form) return st.form;
     const f = { role: "editor", all: st.space, picked: new Set() };
@@ -3031,6 +3067,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .spot .sbadge{width:var(--ctl);height:var(--ctl);font-size:11px}.spot .pi{width:var(--ctl);height:var(--ctl);border-radius:50%;font-size:11px;display:grid;place-items:center;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--pi) 18%,transparent);color:color-mix(in srgb,var(--pi) 80%,var(--d-ink))}
 .spot[aria-current=true] .pi{background:color-mix(in srgb,var(--pi) 34%,transparent)}
 .spot .badge{position:absolute;right:-8px;top:-7px;min-width:18px;height:18px;box-sizing:border-box;padding:0 4px;border-radius:9px;background:var(--d-accent);color:var(--d-on-accent);font-size:11px;font-weight:700;display:grid;place-items:center}
+.spot .badge.invites{right:-4px;top:-4px;box-shadow:0 0 0 2px var(--d-panel)}
 .ilist{display:flex;flex-direction:column;gap:6px;align-items:center}
 .rhead{display:flex;align-items:center;gap:4px;margin-bottom:8px;flex:none}
 .rhead .space{flex:1;min-width:0;margin-bottom:0}
@@ -3251,6 +3288,8 @@ li.sorting .prow{background:var(--d-raised);box-shadow:0 4px 14px rgba(0,0,0,.18
 .team-line{display:flex;align-items:center;gap:10px;min-width:0}
 .team-who{flex-direction:row;align-items:baseline;gap:4px}
 .team-acts{display:flex;flex-wrap:wrap;gap:6px;padding-left:42px}
+.space-acts{display:flex;align-items:center;gap:8px;flex:none}
+.srow.space-sure{flex-wrap:wrap;background:color-mix(in srgb,var(--d-bad) 8%,transparent)}
 .team-sure{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px 8px 42px;background:color-mix(in srgb,var(--d-bad) 8%,transparent);border-radius:12px}
 .team-form{display:flex;flex-direction:column;gap:8px;padding:12px;margin:8px 12px;border:1px solid var(--d-hair);border-radius:14px;background:var(--d-ground)}
 .team-two{display:flex;gap:8px;flex-wrap:wrap}.team-two .field{flex:1 1 180px}

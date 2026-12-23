@@ -45,6 +45,12 @@ pub struct Cloud {
     pub objects: Vec<(String, String, Vec<u8>)>,
     pub codes: Vec<Value>,
     pub domains: Vec<(String, String)>,
+    pub door: super::door::Links,
+    pub other: super::door::Links,
+    pub errors: Vec<(&'static str, &'static str)>,
+    pub synced: usize,
+    pub proof_late: usize,
+    pub mails_spent: bool,
 }
 
 impl Cloud {
@@ -61,6 +67,26 @@ impl Cloud {
             .find(|b| b["name"] == name)
             .cloned()
             .unwrap_or(Value::Null)
+    }
+
+    pub fn text(&self, name: &str) -> Option<String> {
+        self.binding(name)["text"].as_str().map(str::to_owned)
+    }
+
+    pub fn self_linked(&self) -> bool {
+        self.text("PROFILES_LINK").as_deref() == Some("self")
+            && self.secret("LINK_KEY").is_some()
+            && self.secret("PROFILES_KEY").is_none()
+    }
+
+    pub fn proof(&self) -> Option<super::door::Proof> {
+        if !self.worker || !self.self_linked() {
+            return None;
+        }
+        Some(super::door::Proof {
+            handle: self.text("HANDLE")?,
+            key_hash: sha256_hex(&self.secret("LINK_KEY")?),
+        })
     }
 
     pub fn state(&self) -> Value {
@@ -80,6 +106,75 @@ impl Cloud {
 }
 
 pub type Shared = Arc<Mutex<Cloud>>;
+
+pub fn sha256_hex(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    crate::stub::hex(&Sha256::digest(text.as_bytes()))
+}
+
+fn link_sync(cf: &mut Cloud, req: &Req) -> Reply {
+    if !cf.secret("KEY_P99").is_some_and(|key| req.signed_by(&key)) {
+        return Reply::problem(401, "the signature does not match");
+    }
+    if !cf.self_linked() {
+        return Reply::problem(
+            404,
+            "this space is not on the shared sign-in; run p99 spaces link",
+        );
+    }
+    let proves = |links: &super::door::Links, proof: &super::door::Proof| {
+        links
+            .rows
+            .iter()
+            .any(|r| r.live && r.handle == proof.handle && r.key_hash == proof.key_hash)
+    };
+    let away = cf
+        .proof()
+        .is_some_and(|proof| !proves(&cf.door, &proof) && proves(&cf.other, &proof));
+    let known = away || cf.proof().is_some_and(|proof| proves(&cf.door, &proof));
+    if !known {
+        return Reply::problem(
+            409,
+            "the shared sign-in refused this space's member list: unknown space or key",
+        );
+    }
+    cf.synced += 1;
+    let handle = cf.text("HANDLE").unwrap_or_default();
+    let mut emails: Vec<String> = cf
+        .secret("MANAGERS")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::to_owned)
+        .collect();
+    emails.extend(
+        cf.codes
+            .iter()
+            .filter(|c| c.get("revoked_at").is_none())
+            .filter_map(|c| c["email"].as_str().map(str::to_owned)),
+    );
+    for email in &emails {
+        if away {
+            cf.other.seat(&handle, email);
+        } else {
+            cf.door.seat(&handle, email);
+        }
+    }
+    let mut said = json!({ "handle": handle, "seats": emails.len().max(1) });
+    if cf.mails_spent {
+        said["sign_in_mails"] = json!("spent");
+    }
+    Reply::ok(said)
+}
+
+pub fn door_at(state: &Shared) -> Stub {
+    let cloud = state.clone();
+    Stub::new(move |req: &Req| {
+        let mut cf = cloud.lock().unwrap();
+        let proof = cf.proof();
+        super::door::link_routes(&mut cf.other, proof, req)
+            .unwrap_or_else(|| Reply::json(404, json!({ "error": "no such route" })))
+    })
+}
 
 pub fn shipped() -> Vec<String> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("worker/migrations");
@@ -132,6 +227,9 @@ fn d1(cf: &mut Cloud, req: &Req) -> Reply {
     let body = req.json();
     let sql = body["sql"].as_str().unwrap_or_default().to_owned();
     let rows = |r: Value| Reply::cf(json!([{"success": true, "results": r, "meta": {}}]));
+    if let Some((_, why)) = cf.errors.iter().find(|(part, _)| sql.contains(part)) {
+        return Reply::cf_error(400, 7500, why);
+    }
     if sql == "SELECT name FROM d1_migrations ORDER BY id" {
         if !cf.table {
             return Reply::cf_error(400, 7500, "no such table: d1_migrations: SQLITE_ERROR");
@@ -259,6 +357,14 @@ fn cloud(cf: &mut Cloud, req: &Req) -> Reply {
             cf.secrets.push((name, text));
             Reply::cf(json!({}))
         }
+        ("DELETE", ["accounts", _, "workers", "scripts", _, "secrets", name]) => {
+            if cf.secrets.iter().any(|(n, _)| n == name) {
+                cf.secrets.retain(|(n, _)| n != name);
+                Reply::cf(Value::Null)
+            } else {
+                Reply::cf_error(404, 10056, "Binding not found.")
+            }
+        }
         ("PUT", ["accounts", _, "workers", "scripts", _, "schedules"]) => Reply::cf(json!({})),
         ("PUT", ["accounts", _, "workers", "scripts", name]) => {
             let meta = metadata(&req.text());
@@ -332,6 +438,34 @@ fn cloud(cf: &mut Cloud, req: &Req) -> Reply {
                 .push(body["name"].as_str().unwrap_or_default().to_owned());
             Reply::cf(json!({}))
         }
+        ("DELETE", ["accounts", _, "workers", "scripts", name]) => {
+            if *name == "p99" {
+                cf.worker = false;
+                cf.bindings.clear();
+                cf.secrets.clear();
+                cf.tag = None;
+            } else {
+                cf.others.retain(|(n, _)| n != name);
+            }
+            Reply::cf(Value::Null)
+        }
+        ("DELETE", ["accounts", _, "d1", "database", id]) => {
+            cf.databases.retain(|(i, _)| i != id);
+            Reply::cf(Value::Null)
+        }
+        ("DELETE", ["accounts", _, "r2", "buckets", _, "objects", key]) => {
+            let key = crate::stub::decode(key);
+            cf.objects.retain(|(k, _, _)| *k != key);
+            Reply::cf(json!({}))
+        }
+        ("DELETE", ["accounts", _, "r2", "buckets", name]) => {
+            if cf.objects.is_empty() {
+                cf.buckets.retain(|b| b != name);
+                Reply::cf(json!({}))
+            } else {
+                Reply::cf_error(409, 10008, "The bucket you tried to delete is not empty.")
+            }
+        }
         ("GET", ["zones"]) if cf.zoneless => listed(Vec::new()),
         ("GET", ["zones"]) => listed(vec![json!({"id": "z1", "name": "example.com"})]),
         ("GET", ["zones", _, "dns_records"]) => Reply::cf(Value::Array(cf.dns.clone())),
@@ -387,6 +521,32 @@ fn route_id(pattern: &str) -> String {
 fn answer(state: &Shared, req: &Req) -> Reply {
     if req.path.starts_with("/cf/") {
         return cloud(&mut state.lock().unwrap(), req);
+    }
+    if req.path.contains("/id/link/") {
+        let mut cf = state.lock().unwrap();
+        let proof = cf.proof();
+        if let Some(reply) = super::door::link_routes(&mut cf.door, proof, req) {
+            return reply;
+        }
+    }
+    if req.path.contains("/id/api/")
+        && let Some(reply) = super::door::api_routes(&mut state.lock().unwrap().door, req)
+    {
+        return reply;
+    }
+    if req.path.starts_with("/health/") && req.path.ends_with("/_p99/v1/link/sync") {
+        return link_sync(&mut state.lock().unwrap(), req);
+    }
+    if req.method == "GET" && req.path.starts_with("/health/") && req.path.ends_with("/_p99/link") {
+        let mut cf = state.lock().unwrap();
+        if cf.proof_late > 0 && cf.self_linked() {
+            cf.proof_late -= 1;
+            return Reply::problem(404, "not found");
+        }
+        return match cf.proof() {
+            Some(proof) => Reply::ok(json!({ "handle": proof.handle, "key_hash": proof.key_hash })),
+            None => Reply::problem(404, "not found"),
+        };
     }
     if let Some((_, route)) = req.path.split_once("/_p99/v1/codes")
         && req.path.starts_with("/health/")

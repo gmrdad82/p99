@@ -374,6 +374,23 @@ pub struct DoorSpace {
     pub name: String,
     pub address: String,
     pub joined: bool,
+    #[serde(default)]
+    pub handle: String,
+    #[serde(default)]
+    pub linked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoorInvite {
+    pub handle: String,
+    pub name: String,
+    pub address: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoorList {
+    pub spaces: Vec<DoorSpace>,
+    pub invites: Vec<DoorInvite>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -560,6 +577,15 @@ pub struct Core {
     notifications: Arc<AtomicBool>,
     mailbox: crate::mailbox::Mailbox,
     demo: Option<crate::demo::Demo>,
+    door_kept: Mutex<Option<DoorKept>>,
+    door_renewed: Mutex<Option<(String, std::time::Instant)>>,
+}
+
+struct DoorKept {
+    door: String,
+    token: String,
+    tag: String,
+    listed: crate::door::Listed,
 }
 
 pub(crate) fn lane_of(word: &str) -> Result<Lane, CoreError> {
@@ -837,6 +863,8 @@ impl Core {
         let notifications = Arc::new(AtomicBool::new(config.window.notifications));
         let core = Core {
             mailbox,
+            door_kept: Mutex::new(None),
+            door_renewed: Mutex::new(None),
             notifications,
             config_file,
             config: RwLock::new(config),
@@ -858,6 +886,10 @@ impl Core {
             .read()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
+    }
+
+    pub fn local_link(&self, link: &str) -> String {
+        crate::card_link::local_link(&self.config(), link)
     }
 
     fn heard(&self) -> std::sync::MutexGuard<'_, Heard> {
@@ -956,6 +988,8 @@ impl Core {
     pub fn sample(demo: crate::demo::Demo) -> Core {
         Core {
             mailbox: crate::mailbox::Mailbox::at(PathBuf::new()),
+            door_kept: Mutex::new(None),
+            door_renewed: Mutex::new(None),
             notifications: Arc::new(AtomicBool::new(false)),
             config_file: PathBuf::new(),
             config: RwLock::new(Config::default()),
@@ -1166,11 +1200,9 @@ impl Core {
             .map(|p| p.space_order)
             .unwrap_or_default();
         let place = |slug: &str| {
-            let server = crate::colours::server_slug(&names, slug);
-            order
-                .iter()
-                .position(|o| o == server)
-                .or_else(|| order.iter().position(|o| o == slug))
+            crate::colours::known_as(&config, &names, slug)
+                .into_iter()
+                .find_map(|word| order.iter().position(|o| *o == word))
                 .unwrap_or(usize::MAX)
         };
         let mut listed: Vec<(&String, &crate::config::Account)> = config.accounts.iter().collect();
@@ -1184,7 +1216,7 @@ impl Core {
                     .map(|(_, name)| name.clone())
                     .unwrap_or_else(|| account.title(slug).to_owned()),
                 tint: slots
-                    .get(crate::colours::server_slug(&names, slug))
+                    .get(crate::colours::server_slug(&config, &names, slug))
                     .copied(),
                 me: heard.usernames.get(slug).cloned(),
                 sync: heard.sync.get(slug).cloned().unwrap_or(if self.offline {
@@ -2075,7 +2107,7 @@ impl Core {
         Ok(())
     }
 
-    pub fn ask_code(&self, email: &str) -> Result<(), CoreError> {
+    pub fn ask_code(&self, email: &str) -> Result<bool, CoreError> {
         if let Some(demo) = &self.demo {
             return demo.refuse_sign_in();
         }
@@ -2136,21 +2168,14 @@ impl Core {
         let mut unkept = None;
         let config = self.keep_config(|config| {
             crate::door::keep_signed(config, &signed);
+            crate::door::adopt(config, &signed.spaces);
             unkept = config
                 .keep_secret("door.token", &crate::keychain::Store::Keychain)
                 .err();
         })?;
         self.tell_unkept("your sign-in", unkept);
-        Ok(signed
-            .spaces
-            .iter()
-            .map(|s| DoorSpace {
-                slug: crate::door::joined_slug(&config, s).unwrap_or_else(|| s.handle.clone()),
-                name: s.name.clone(),
-                address: s.url.clone(),
-                joined: crate::door::joined_slug(&config, s).is_some(),
-            })
-            .collect())
+        self.push_at_door(&config);
+        Ok(spaces::door_spaces_listed(&config, &signed.spaces))
     }
 
     pub fn join(&self, code: &str, totp: Option<&str>) -> Result<Space, CoreError> {
@@ -2205,6 +2230,7 @@ impl Core {
         {
             let _ = crate::push::register_one(&self.config(), &slug, &held, None);
         }
+        self.accept_joined(&space.url);
         self.start();
         (self.listener)(Event::BoardChanged {
             space: slug.clone(),
@@ -2240,6 +2266,27 @@ impl Core {
                 })
                 .collect(),
         )
+    }
+
+    pub(crate) fn push_at_door(&self, config: &Config) {
+        if self.offline {
+            return;
+        }
+        if let Some(held) = crate::push::held(self.local.dir()) {
+            crate::push::register_door(config, &held, None);
+        }
+    }
+
+    pub fn prove_push(&self, challenge: &str) -> Result<bool, CoreError> {
+        if self.demo.is_some() {
+            return Ok(false);
+        }
+        let challenge = crate::push::challenge(challenge).map_err(invalid)?;
+        if self.offline {
+            return Ok(false);
+        }
+        Ok(crate::push::held(self.local.dir())
+            .is_some_and(|held| crate::push::prove_door(&self.config(), &held, &challenge)))
     }
 
     pub fn push_token(&self) -> Option<String> {

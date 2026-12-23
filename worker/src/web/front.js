@@ -1,6 +1,6 @@
 import look, { APP_DOWNLOAD, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
 import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, gear, h, liveTell, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
-import { ask, forgetAll, idOf, many, shelved, shelveSpaces, splitId } from "/id/web/many.js?v=__P99_VERSION__";
+import { ask, forgetAll, handleOf, hostOf, idOf, many, shelved, shelveSpaces, splitId } from "/id/web/many.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 tips(document);
 
@@ -18,6 +18,10 @@ const SPACE_KEYS = [["s", "next space"], ["shift S", "previous space"], ["s a", 
 const BOARD = ":host{color-scheme:light;display:flex;flex-direction:column;min-height:0}.p99-auto{display:none!important}";
 const ROUTE = /^\/([a-z0-9][a-z0-9-]{0,62})(?:\/([A-Za-z]{1,10}-\d{1,15}))?\/?$/;
 const LINK = /^#p99=([\w-]+)/i;
+const FRESH_MS = 120000;
+const FRESH_FOCUS_MS = 15000;
+const FRESH_TICK_MS = 30000;
+const FRESH_WAIT_MS = 12000;
 const WORDS = {
   failed: "Something went wrong; try again.",
   offline: "You're offline; try again when you're back.",
@@ -28,6 +32,8 @@ const WORDS = {
   code: "Code",
   signin_note: "Enter your e-mail and P99 mails you a 6‑digit code.",
   code_note: "We mailed a 6‑digit code to {email}. It works once, for 10 minutes.",
+  mails_capped: "Too many sign-in mails went out today. Try again tomorrow.",
+  capped_note: "If a code still reached {email}, enter it here.",
   pick_title: "Your username",
   pick_note: "People see your name; your username is how they @mention you. P99 made this one for you: keep it or pick your own.",
   keep_name: "Keep",
@@ -42,8 +48,24 @@ const WORDS = {
   open_board: "Open the board",
   joined: "Open",
   join: "Enter its code",
+  invites: "Invitations",
+  invites_note: "These spaces invited {email}. Check the address, then accept the ones you know: only then are they in your list.",
+  invites_one: "A space invited you. See Invitations under your spaces.",
+  invites_many: "{n} spaces invited you. See Invitations under your spaces.",
+  invites_count: "Invitations ({n})",
+  accept: "Accept",
+  decline: "Decline",
+  accept_name: "Accept {host}",
+  decline_name: "Decline {host}",
+  accepted: "{host} is in your list. It asks for the code it sent you.",
+  declined: "Declined {host}.",
+  left: "Left {host}.",
+  old: "Older P99",
+  old_title: "{name}",
+  old_note: "This space runs an older P99; its owner runs p99 deploy.",
   join_title: "Open {name}",
   join_note: "Paste the P99 link you were sent, or its code. {name} checks it itself.",
+  join_note_linked: "Paste the P99 link or the code that {host} sent you. {host} checks it itself.",
   join_code: "Code or link",
   join_totp: "Authenticator code",
   join_totp_note: "This code has an authenticator: enter the 6‑digit code your authenticator app shows for P99.",
@@ -105,7 +127,7 @@ const WORDS = {
 };
 
 const root = document.getElementById("app");
-const S = { me: null, proj: "", sheetSpace: null, door: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, path: null, boardMod: null, panel: null, css: null, avatar: null, mine: null, toast: null };
+const S = { list: [], invites: [], declined: [], known: false, me: null, proj: "", sheetSpace: null, door: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, path: null, boardMod: null, panel: null, css: null, avatar: null, mine: null, toast: null, fresh: { at: 0, tag: null, busy: false } };
 const SORTED = { sort_spaces: "manual", sort_projects: "manual", space_order: [] };
 S.prefs = { ...SORTED };
 const K = pages({
@@ -115,6 +137,7 @@ const K = pages({
   dismiss: WORDS.dismiss,
   project: projectParam,
   home: () => (S.pick ? "/" + S.pick : "/"),
+  keeps: (hash) => hash === "#spaces",
   card: onCard,
   hints: () => {
     const rows = HINTS.filter((id) => look.keys[id]).map((id) => [look.keys[id][2], look.keys[id][1]]);
@@ -205,6 +228,165 @@ function door(method, path, body) {
   return ask(path, method, body, S.door && S.door.token);
 }
 
+function invitesOf(list) {
+  const out = [];
+  for (const v of Array.isArray(list) ? list : []) {
+    const handle = handleOf(v);
+    const host = handle ? hostOf(v.url) : null;
+    if (!host || M.find(handle) || out.some((x) => x.handle === handle)) continue;
+    out.push({ handle, host, name: Array.from(typeof v.name === "string" ? v.name : "").slice(0, 64).join("").trim() });
+  }
+  return out;
+}
+
+function listed(d, fresh) {
+  S.list = (d && Array.isArray(d.spaces) ? d.spaces : []).filter((s) => s && typeof s === "object");
+  if (fresh) shelveSpaces(S.list);
+  M.set(S.list, fresh);
+  if (!fresh) return;
+  S.known = true;
+  S.invites = invitesOf(d && d.invites);
+  S.declined = invitesOf(d && d.declined);
+}
+
+function listSign(list) {
+  return JSON.stringify((Array.isArray(list) ? list : []).filter((s) => s && typeof s === "object").map((s) => [s.handle, s.name, s.url, s.slug, s.linked === true, typeof s.version === "string" ? s.version : null]));
+}
+
+function typing() {
+  let at = document.activeElement;
+  while (at && at.shadowRoot && at.shadowRoot.activeElement) at = at.shadowRoot.activeElement;
+  return !!at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName));
+}
+
+function pressingNow() {
+  if (root.querySelector("[aria-busy=true]")) return true;
+  const host = root.querySelector("p99-root");
+  return !!(host && host.shadowRoot && host.shadowRoot.querySelector("[aria-busy=true]"));
+}
+
+function freshened(d) {
+  const moved = listSign(d.spaces) !== listSign(S.list);
+  const had = S.invites.map((v) => v.handle);
+  S.door.email = (typeof d.email === "string" && d.email) || S.door.email;
+  listed(d, true);
+  const now = S.invites.map((v) => v.handle);
+  const more = now.some((x) => !had.includes(x));
+  const screen = root.dataset.screen;
+  if (moved) {
+    colourSpaces();
+    if (screen === "spaces") spacesScreen();
+    else if (screen === "board" && S.pick && !(M.find(S.pick) && M.find(S.pick).token)) route();
+    else if (screen === "board") reopen();
+  } else if (screen === "spaces" && had.join() !== now.join()) spacesScreen();
+  paintWhere();
+  if (more) inviteHint();
+}
+
+function refresh(nudged) {
+  const at = Date.now();
+  if (!S.door || S.fresh.busy || document.visibilityState === "hidden" || at - S.fresh.at < (nudged ? FRESH_FOCUS_MS : FRESH_MS)) return null;
+  if (typing() || pressingNow() || root.dataset.screen === "wait" || root.dataset.screen === "signin") return null;
+  const token = S.door.token;
+  const headers = { "X-P99-App": "1", Accept: "application/json", Authorization: "Bearer " + token };
+  if (S.fresh.tag) headers["If-None-Match"] = S.fresh.tag;
+  S.fresh.busy = true;
+  S.fresh.at = at;
+  let tag = null;
+  return fetch("/id/api/spaces", { method: "GET", headers, credentials: "omit", cache: "no-store", signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(FRESH_WAIT_MS) : undefined }).then((r) => {
+    if (r.status === 304) return null;
+    if (!r.ok) throw Object.assign(new Error("refused"), { status: r.status });
+    tag = r.headers.get("etag");
+    return r.json();
+  }).then((d) => {
+    S.fresh.busy = false;
+    if (!d || typeof d !== "object" || !S.door || S.door.token !== token) return;
+    S.fresh.tag = tag || null;
+    if (typing() || pressingNow()) {
+      S.fresh.tag = null;
+      S.fresh.at = 0;
+      return;
+    }
+    freshened(d);
+  }, (e) => {
+    S.fresh.busy = false;
+    if (e && e.status === 401 && S.door && S.door.token === token) signedOut();
+  });
+}
+
+function inviteHint() {
+  const n = S.invites.length;
+  if (n && (root.dataset.screen === "board" || root.dataset.screen === "join")) tell(say(n === 1 ? "invites_one" : "invites_many", { n }));
+}
+
+function answerInvite(v, how, button, error) {
+  error.hidden = true;
+  return pressing(button, () => door("POST", "/id/api/" + how, { handle: v.handle }).then((d) => {
+    S.invites = S.invites.filter((x) => x.handle !== v.handle);
+    if (how !== "accept") return null;
+    const got = d && d.space && handleOf(d.space) === v.handle ? d.space : null;
+    if (!got) return door("GET", "/id/api/spaces").then((r) => listed(r, true));
+    listed({ spaces: S.list.filter((s) => s.handle !== v.handle).concat(got) }, false);
+    shelveSpaces(S.list);
+    return null;
+  }).then(() => {
+    colourSpaces();
+    spacesScreen();
+    tell(say(how === "accept" ? "accepted" : "declined", { host: v.host }));
+  }, (e) => {
+    error.textContent = problem(e);
+    calm(error, e);
+    error.hidden = false;
+  }));
+}
+
+function leaveSpace(handle) {
+  const s = M.find(handle);
+  if (!s || !s.linked) return Promise.resolve(false);
+  const host = s.host;
+  return door("POST", "/id/api/decline", { handle }).then(() => (s.token ? ask(s.url + "app/signout", "POST", null, s.token).catch(() => null) : null)).then(() => door("GET", "/id/api/spaces").then((d) => listed(d, true), () => {
+    listed({ spaces: S.list.filter((x) => handleOf(x) !== handle) }, false);
+    shelveSpaces(S.list);
+  })).then(() => {
+    colourSpaces();
+    if (S.pick === handle) {
+      S.pick = null;
+      S.proj = "";
+      go("/", false);
+    }
+    if (!M.joined().length) spacesScreen();
+    else {
+      if (S.ctx) S.ctx.me = M.mine();
+      paintWhere();
+      if (S.board) boardModule().then((m) => m.reload(), () => {});
+    }
+    tell(say("left", { host }));
+    return true;
+  }, (e) => {
+    tell(problem(e), true);
+    return false;
+  });
+}
+
+function invitesBox(email) {
+  if (!S.invites.length) return null;
+  const error = h("p", { class: "app-error", role: "alert", hidden: true });
+  const rows = S.invites.map((v) => {
+    const accept = h("button", { type: "button", class: "front-accept", "data-act": "accept", "aria-label": say("accept_name", { host: v.host }), text: say("accept") });
+    const decline = h("button", { type: "button", class: "front-decline", "data-act": "decline", "aria-label": say("decline_name", { host: v.host }), text: say("decline") });
+    accept.onclick = () => answerInvite(v, "accept", accept, error);
+    decline.onclick = () => answerInvite(v, "decline", decline, error);
+    return h("li", { class: "front-invite", "data-handle": v.handle },
+      h("span", { class: "front-invite-at" }, h("b", { text: v.host }), v.name ? h("small", { text: v.name }) : null),
+      h("span", { class: "front-invite-acts" }, decline, accept));
+  });
+  return h("section", { class: "front-invites", "aria-labelledby": "front-invites-title" },
+    h("h2", { id: "front-invites-title", text: say("invites") }),
+    h("p", { class: "app-note", text: say("invites_note", { email }) }),
+    h("ul", { class: "front-invite-list" }, rows),
+    error);
+}
+
 function lockup(cls) {
   return h("picture", {}, h("img", { class: cls, src: "/_p99/art/p99.svg?v=" + V, alt: "P99", width: 269.5, height: 124 }));
 }
@@ -260,7 +442,7 @@ function spaceName() {
 }
 
 function paintWhere() {
-  const key = spaceName() + "|" + M.joined().map((s) => s.handle + ":" + (s.down || "")).join(",") + "|" + root.dataset.screen;
+  const key = spaceName() + "|" + M.joined().map((s) => s.handle + ":" + (s.down || "")).join(",") + "|" + root.dataset.screen + "|" + S.invites.length;
   if (S.whereKey === key) return;
   S.whereKey = key;
   if (root.dataset.screen === "board" && S.bm) S.bm.repaint();
@@ -268,7 +450,7 @@ function paintWhere() {
 
 function colourSpaces() {
   const list = M.joined();
-  return syncColours(S.prefs.space_colours || {}, list.map((s) => s.slug || s.handle), (S.prefs.space_order || []).find((slug) => list.some((s) => s.slug === slug)), list.map((s) => [s.handle, s.slug]), S.prefsRead && list.length > 0 && ((all) => door("PATCH", "/id/api/prefs", { space_colours: all }).then((d) => {
+  return syncColours(S.prefs.space_colours || {}, list.map((s) => s.slug || s.handle), ((S.prefs.space_order || []).map((word) => list.find((s) => s.slug === word || s.handle === word)).find(Boolean) || {}).slug, list.map((s) => [s.handle, s.slug]), S.prefsRead && list.length > 0 && ((all) => door("PATCH", "/id/api/prefs", { space_colours: all }).then((d) => {
     if (d && d.prefs) S.prefs = { ...SORTED, ...d.prefs };
     if (colourSpaces()) repaint();
   })));
@@ -294,7 +476,7 @@ function savePrefs(change) {
 
 function spaceGroups(cards) {
   const order = S.prefs.space_order || [];
-  const place = (s) => { const i = order.indexOf(s.slug); return i < 0 ? 1e6 + (s.at || 0) : i; };
+  const place = (s) => { const i = order.findIndex((word) => word === s.slug || word === s.handle); return i < 0 ? 1e6 + (s.at || 0) : i; };
   const manual = (a, b) => place(a) - place(b);
   const joined = M.joined().slice().sort(manual), rest = M.spaces.filter((s) => !s.token).sort(manual);
   if (S.prefs.sort_spaces !== "activity") return { ...smart(joined, false), rest };
@@ -472,7 +654,7 @@ function signIn() {
       return field.focus();
     }
     error.hidden = true;
-    pressing(send, () => door("POST", "/id/api/code", { email: to }).then(() => codeStep(to), (err) => {
+    pressing(send, () => door("POST", "/id/api/code", { email: to }).then((d) => codeStep(to, !!(d && d.capped === true)), (err) => {
       error.textContent = problem(err);
       error.hidden = false;
     }));
@@ -480,13 +662,14 @@ function signIn() {
   mount("signin", form, field);
 }
 
-function codeStep(email) {
+function codeStep(email, capped) {
   const field = h("input", { name: "code", autocomplete: "one-time-code", inputmode: "numeric", maxlength: "7", pattern: "[0-9 ]*", required: true });
   const error = h("p", { class: "app-error", role: "alert", hidden: true });
   const send = h("button", { class: "app-primary", type: "submit", text: say("sign_in") });
   const form = h("form", { class: "app-card app-signin front-signin", id: "signin", novalidate: true },
     h("h1", { class: "app-brand" }, lockup("app-logo"), h("span", { text: say("sign_in") })),
-    h("p", { class: "app-note", text: say("code_note", { email }) }),
+    capped ? h("p", { class: "app-error app-pause front-capped", role: "status", text: say("mails_capped") }) : null,
+    h("p", { class: "app-note", text: say(capped ? "capped_note" : "code_note", { email }) }),
     h("label", { class: "app-field" }, h("span", { text: say("code") }), field),
     error,
     send,
@@ -505,8 +688,9 @@ function codeStep(email) {
     pressing(send, () => ask("/id/api/check", "POST", { email, code }, null).then((d) => {
       boxes.clear();
       S.door = { token: d.token, email: d.email || email };
+      S.fresh = { at: Date.now(), tag: null, busy: false };
       write(DOOR_KEY, JSON.stringify(S.door));
-      M.set(d.spaces);
+      listed(d, true);
       loadPrefs();
       return door("GET", "/id/api/profile").then((r) => (r && r.profile && r.profile.chosen === false ? nameStep(r.profile) : route()), () => route());
     }, (err) => {
@@ -585,18 +769,31 @@ function spacesScreen() {
   const rows = list.map((s) => {
     const dot = h("i", { class: "front-dot", "aria-hidden": "true" });
     dot.style.background = tintOf(s);
-    return h("li", null, h("a", { class: "front-space", href: "/" + s.handle, "data-handle": s.handle, "data-joined": s.token ? "" : null, onclick: (e) => follow(e, "/" + s.handle) },
+    return h("li", null, h("a", { class: "front-space", href: "/" + s.handle, "data-handle": s.handle, "data-joined": s.token ? "" : null, "data-old": s.old ? "" : null, onclick: (e) => follow(e, "/" + s.handle) },
       dot,
-      h("span", { class: "front-space-name" }, h("b", { text: s.name })),
-      h("span", { class: "front-space-state", text: say(s.token ? "joined" : "join") })));
+      h("span", { class: "front-space-name" }, h("b", { text: s.name }), h("small", { text: s.host })),
+      h("span", { class: "front-space-state", text: say(s.old ? "old" : s.token ? "joined" : "join") })));
   });
   const joined = M.joined().length > 0;
   const card = h("section", { class: "app-card front-spaces", "aria-labelledby": "front-spaces-title" },
     h("h1", { id: "front-spaces-title", text: say("spaces") }),
-    h("p", { class: "app-note", text: say(list.length ? "spaces_note" : "spaces_none", { email }) }),
+    h("p", { class: "app-note", text: say(list.length || S.invites.length ? "spaces_note" : "spaces_none", { email }) }),
+    invitesBox(email),
     list.length ? h("ul", { class: "front-list" }, rows) : null,
     joined ? h("div", { class: "app-actions" }, h("a", { class: "app-primary front-go", href: "/", text: say("open_board"), onclick: (e) => follow(e, "/") })) : null);
-  mount("spaces", h("div", { class: "app-screen app-narrow" }, card), card.querySelector("a"));
+  mount("spaces", h("div", { class: "app-screen app-narrow" }, card), card.querySelector("a.front-space") || card.querySelector("a"));
+}
+
+function oldScreen(s) {
+  const dot = h("i", { class: "front-dot", "aria-hidden": "true" });
+  dot.style.background = tintOf(s);
+  const back = h("a", { class: "front-link", href: "#spaces", text: say("back") });
+  const card = h("section", { class: "app-card front-join front-old", "data-handle": s.handle },
+    h("h1", { class: "front-join-title" }, dot, h("span", { text: say("old_title", { name: s.name }) })),
+    h("p", { class: "front-join-at", text: s.host }),
+    h("p", { class: "app-note", role: "status", text: say("old_note") }),
+    h("div", { class: "app-actions" }, back));
+  mount("old", h("div", { class: "app-screen app-narrow" }, card), back);
 }
 
 function joinScreen(s, given) {
@@ -612,7 +809,8 @@ function joinScreen(s, given) {
   dot.style.background = tintOf(s);
   const form = h("form", { class: "app-card front-join", novalidate: true, "data-handle": s.handle },
     h("h1", { class: "front-join-title" }, dot, h("span", { text: say("join_title", { name: s.name }) })),
-    h("p", { class: "app-note", text: say("join_note", { name: s.name }) }),
+    h("p", { class: "front-join-at", text: s.host }),
+    h("p", { class: "app-note", text: say(s.linked ? "join_note_linked" : "join_note", { name: s.name, host: s.host }) }),
     h("label", { class: "app-field" }, h("span", { text: say("join_code") }), hidden),
     note,
     second,
@@ -903,7 +1101,7 @@ function drawBoard() {
     projectTint: projectColour,
     phone: () => ({ space: spaceName(), project: (projectNow() || {}).label || "", switchable: true, homeTitle: say("home"), spaceTitle: say("filter_space"), settingsTitle: say("settings") }),
     gear,
-    blob: (path, p) => M.blob(M.find(p && p.space) || M.joined()[0], path),
+    blob: (path, p) => M.blob(M.from(p), path),
     version: "v" + V.split("-")[0],
     projects: () => boardModule().then((m) => m.projects(), () => {}),
     spaces: pickSpace,
@@ -918,7 +1116,8 @@ function drawBoard() {
     addProject,
     live: liveTell,
     look: { now: lookNow, set: setLook },
-    where: () => ({ pick: S.pick || null, spaces: spacesInOrder().map((s) => ({ handle: s.handle, slug: s.slug, name: s.name, joined: !!s.token, down: s.down || null, role: (s.me && s.me.role) || null })) }),
+    where: () => ({ pick: S.pick || null, invites: S.invites.length, spaces: spacesInOrder().map((s) => ({ handle: s.handle, slug: s.slug, name: s.name, joined: !!s.token, down: s.down || null, role: (s.me && s.me.role) || null, linked: s.linked === true, host: s.host })) }),
+    leave: leaveSpace,
     spaceTint: (handle) => { const s = M.find(handle); return s ? tintOf(s) : null; },
     team: (handle, method, path, data) => { const s = M.find(handle); return s && s.token ? M.call(s, method, path, data == null ? undefined : JSON.stringify(data)) : Promise.reject(new Error(say("cant_reach", { name: handle }))); },
     profile: () => (S.me ? Object.assign({ space: (M.joined()[0] || {}).handle }, S.me) : null),
@@ -968,9 +1167,9 @@ function pickSpace(anchor) {
     foot: ["a " + SPACE_KEYS[2][1], "1–9 " + SPACE_KEYS[4][1]],
     help: say("drag_help"),
     move: list.length > 1 ? keepSpaces : null,
-    entries: [{ value: "", label: say("all_spaces"), current: !S.pick, key: "a", counts: sum, spot: "" }].concat(list.map((s, i) => ({ value: s.handle, label: s.name, counts: counts.get(s), spot: s.slug || s.handle, current: S.pick === s.handle, key: i < 9 ? String(i + 1) : "", quiet: s.token ? "" : say("join"), note: s.token && s.down ? say("unreachable") : "", why: s.token && s.down ? s.down : "", joined: !!s.token, movable: true, forgot: gone.has(s) }))),
+    entries: [{ value: "", label: say("all_spaces"), current: !S.pick, key: "a", counts: sum, spot: "" }].concat(list.map((s, i) => ({ value: s.handle, label: s.name, counts: counts.get(s), spot: s.slug || s.handle, current: S.pick === s.handle, key: i < 9 ? String(i + 1) : "", quiet: s.token ? "" : say(s.old ? "old" : "join"), note: s.token && s.down ? say("unreachable") : "", why: s.token && s.down ? s.down : "", joined: !!s.token, movable: true, forgot: gone.has(s) }))),
     pick: (entry) => (entry.value && !entry.joined ? follow(null, "/" + entry.value) : narrow(null, entry.value || null)),
-    actions: M.joined().length ? [{ id: "people", label: say("people"), icon: "people", run: () => m.people(S.pick || null) }] : [],
+    actions: (M.joined().length ? [{ id: "people", label: say("people"), icon: "people", run: () => m.people(S.pick || null) }] : []).concat(S.invites.length ? [{ id: "invites", label: say("invites_count", { n: S.invites.length }), icon: "plus", run: () => follow(null, "/#spaces") }] : []),
   }));
 }
 
@@ -1061,6 +1260,11 @@ function signedOut() {
   S.me = null;
   S.mine = null;
   S.link = null;
+  S.list = [];
+  S.invites = [];
+  S.declined = [];
+  S.known = false;
+  S.fresh = { at: 0, tag: null, busy: false };
   S.prefs = { ...SORTED };
   S.prefsRead = false;
   forgetColours();
@@ -1085,6 +1289,18 @@ function route() {
   const s = m && M.find(m[1]);
   const link = S.link && m && !m[2] && S.link.handle === m[1] ? S.link : null;
   if (link) S.link = null;
+  if (!s && link && !S.known) {
+    S.link = link;
+    return waiting();
+  }
+  if (!s && link && S.declined.some((v) => v.handle === link.handle)) {
+    waiting();
+    return door("POST", "/id/api/accept", { handle: link.handle }).then(() => door("GET", "/id/api/spaces")).then((d) => {
+      listed(d, true);
+      S.link = link;
+      route();
+    }, failed);
+  }
   if (!s) {
     const params = new URLSearchParams(location.search);
     params.delete("project");
@@ -1094,6 +1310,7 @@ function route() {
     tell(link ? say("link_elsewhere", { email: S.door.email }) : say("away_space"), true);
     return;
   }
+  if (s.old) return oldScreen(s);
   if (link) return s.token ? relinked(s, link.code) : joinScreen(s, link.code);
   if (!s.token) return joinScreen(s);
   return board(s.handle, m[2] ? m[2].toUpperCase() : null);
@@ -1108,25 +1325,29 @@ function start() {
   waiting();
   loadPrefs();
   const kept = shelved();
-  const sign = (list) => JSON.stringify((list || []).map((s) => [s.handle, s.name, s.url, s.slug]));
+  const sign = listSign;
   let early = null;
   kept.then((k) => {
     const list = k.get("~spaces");
     if (early !== null || !Array.isArray(list) || !list.length) return;
     early = sign(list);
-    M.set(list);
+    listed({ spaces: list }, false);
     M.warm(k);
     route();
   });
   door("GET", "/id/api/spaces").then((d) => kept.then((k) => {
+    if (!S.door) return;
+    S.fresh.at = Date.now();
     S.door.email = (d && d.email) || S.door.email;
-    const list = (d && d.spaces) || [];
-    shelveSpaces(list);
-    if (early === sign(list)) return;
-    early = sign(list);
-    M.set(list);
-    M.warm(k);
-    route();
+    const same = early === sign(d && d.spaces);
+    early = sign(d && d.spaces);
+    listed(d, true);
+    if (!same) {
+      M.warm(k);
+      route();
+    } else if (S.link) route();
+    else if (S.invites.length && root.dataset.screen === "spaces") spacesScreen();
+    inviteHint();
   }), (e) => {
     if (e && e.status === 401) {
       forgetAll();
@@ -1144,5 +1365,8 @@ addEventListener("hashchange", () => {
 });
 addEventListener("popstate", () => { if (S.door && here() !== S.path) route(); });
 addEventListener("pageshow", (e) => { if (e.persisted && S.door && !doorOf()) signedOut(); });
+addEventListener("focus", () => { refresh(true); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(true); });
+setInterval(() => { refresh(false); }, FRESH_TICK_MS);
 addEventListener("storage", (e) => { if ((e.key === DOOR_KEY || e.key === null) && S.door && !doorOf()) signedOut(); });
 start();

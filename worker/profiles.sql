@@ -97,3 +97,58 @@ CREATE TABLE IF NOT EXISTS set_up (
 );
 INSERT OR IGNORE INTO set_up (email, at) SELECT email, updated_at FROM profiles WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key = 'set_up_since');
 INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('set_up_since', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+CREATE TABLE IF NOT EXISTS links (
+  handle TEXT PRIMARY KEY,
+  host TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  key_hash TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('held', 'live')),
+  version TEXT,
+  held_until TEXT,
+  linked_at TEXT,
+  seen_at TEXT
+);
+CREATE INDEX IF NOT EXISTS links_held ON links (held_until) WHERE state = 'held';
+CREATE INDEX IF NOT EXISTS links_seen ON links (coalesce(seen_at, linked_at)) WHERE state = 'live';
+CREATE TABLE IF NOT EXISTS link_seats (
+  handle TEXT NOT NULL,
+  email TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('pending', 'accepted', 'declined')),
+  at TEXT NOT NULL,
+  PRIMARY KEY (handle, email)
+);
+CREATE INDEX IF NOT EXISTS link_seats_email ON link_seats (email);
+CREATE TABLE IF NOT EXISTS link_gone (
+  handle TEXT PRIMARY KEY,
+  host TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS link_gone_host ON link_gone (host);
+CREATE TABLE IF NOT EXISTS door_devices (
+  token_hash TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  environment TEXT NOT NULL,
+  at TEXT NOT NULL,
+  slot INTEGER NOT NULL DEFAULT 0,
+  n INTEGER NOT NULL DEFAULT 0,
+  session TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS door_devices_email ON door_devices (email);
+CREATE INDEX IF NOT EXISTS door_devices_session ON door_devices (session);
+CREATE TABLE IF NOT EXISTS door_device_proofs (
+  token_hash TEXT NOT NULL,
+  session TEXT NOT NULL,
+  email TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  environment TEXT NOT NULL,
+  challenge TEXT NOT NULL,
+  replaces TEXT NOT NULL DEFAULT '',
+  at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  PRIMARY KEY (token_hash, session)
+);
+CREATE INDEX IF NOT EXISTS door_device_proofs_expires ON door_device_proofs (expires_at);
+CREATE INDEX IF NOT EXISTS door_device_proofs_session ON door_device_proofs (session);
+CREATE INDEX IF NOT EXISTS door_device_proofs_email ON door_device_proofs (email);

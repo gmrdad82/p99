@@ -2,13 +2,15 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const BACKGROUND: [&str; 6] = [
+const BACKGROUND: [&str; 8] = [
     "loadProfile",
     "loadCommandState",
     "refreshCommand",
     "loadCodes",
     "loadDoorSpaces",
+    "freshenDoor",
     "pushToken",
+    "pushProof",
 ];
 
 const BOUND: [(&str, &str); 2] = [

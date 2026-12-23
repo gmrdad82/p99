@@ -6,6 +6,8 @@ pub(crate) mod demo;
 mod merge;
 pub(crate) mod offline;
 mod react;
+mod space_delete;
+mod space_link;
 mod waiting;
 
 use std::collections::BTreeMap;
@@ -650,13 +652,52 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
     })
 }
 
+fn names_its_space(command: &Command, global: &Global) -> Result<(), String> {
+    let Command::Spaces(SpacesArgs {
+        action: Some(action),
+    }) = command
+    else {
+        return Ok(());
+    };
+    let (word, takes) = match action {
+        SpacesAction::Delete(_) => ("delete", "slug"),
+        SpacesAction::Link(_) => ("link", "slug"),
+        SpacesAction::Unlink(_) => ("unlink", "slug"),
+        SpacesAction::Accept(_) => ("accept", "handle"),
+        SpacesAction::Decline(_) => ("decline", "handle"),
+        SpacesAction::Zone { .. } => return Ok(()),
+    };
+    if global.account.is_none() {
+        return Ok(());
+    }
+    Err(format!(
+        "p99 spaces {word} names its space itself, as p99 spaces {word} <{takes}>: leave out --space"
+    ))
+}
+
 fn run_one(command: Command, global: &Global) -> Result<(), String> {
+    names_its_space(&command, global)?;
     let mut config = Config::load()?;
     match command {
         Command::Spaces(SpacesArgs {
             action: Some(SpacesAction::Zone { slug, zone }),
             ..
         }) => spaces_zone(&mut config, global, &slug, zone.as_deref()),
+        Command::Spaces(SpacesArgs {
+            action: Some(SpacesAction::Delete(a)),
+        }) => space_delete::run(&mut config, global, &a),
+        Command::Spaces(SpacesArgs {
+            action: Some(SpacesAction::Link(a)),
+        }) => space_link::link(&mut config, global, &a),
+        Command::Spaces(SpacesArgs {
+            action: Some(SpacesAction::Unlink(a)),
+        }) => space_link::unlink(&mut config, global, &a),
+        Command::Spaces(SpacesArgs {
+            action: Some(SpacesAction::Accept(a)),
+        }) => crate::signin::accept(&mut config, global, &a),
+        Command::Spaces(SpacesArgs {
+            action: Some(SpacesAction::Decline(a)),
+        }) => crate::signin::decline(&mut config, global, &a),
         Command::Spaces(SpacesArgs { action: None }) => spaces(&config, global),
         Command::Hosts(HostsArgs {
             action: HostsAction::Purge(a),
@@ -876,7 +917,7 @@ fn colours_of(config: &Config) -> BTreeMap<String, usize> {
         .accounts
         .keys()
         .filter_map(|slug| {
-            let slot = slots.get(p99::colours::server_slug(&names, slug))?;
+            let slot = slots.get(p99::colours::server_slug(config, &names, slug))?;
             Some((slug.clone(), *slot))
         })
         .collect()
@@ -933,10 +974,14 @@ fn spaces(config: &Config, global: &Global) -> Result<(), String> {
                 })
             })
             .collect();
-        return print_json(&json!({"spaces": spaces}));
+        let (invites, asked) = invites_shown(config, global, true);
+        return print_json(
+            &json!({"spaces": spaces, "invites": invites, "shared_sign_in": asked.word()}),
+        );
     }
     if rows.is_empty() {
         println!("no spaces yet; run p99 setup");
+        invites_shown(config, global, false);
         return Ok(());
     }
     let width = |f: &dyn Fn(&(&String, &crate::config::Account)) -> usize, least: usize| {
@@ -962,7 +1007,19 @@ fn spaces(config: &Config, global: &Global) -> Result<(), String> {
             }
         );
     }
+    invites_shown(config, global, false);
     Ok(())
+}
+
+fn invites_shown(
+    config: &Config,
+    global: &Global,
+    quiet: bool,
+) -> (Vec<Value>, crate::signin::Asked) {
+    if named(global).is_some() {
+        return (Vec::new(), crate::signin::Asked::Skipped);
+    }
+    crate::signin::spaces_invites(config, quiet)
 }
 
 #[derive(Debug, clap::Args)]
@@ -982,6 +1039,29 @@ pub enum SpacesAction {
         #[arg(help = "an IANA zone name, such as Europe/Madrid or UTC")]
         zone: Option<String>,
     },
+    #[command(
+        about = "delete a space this machine set up, for good: its Worker, database, files, routes and config; asks for the slug typed back",
+        long_about = space_delete::HELP
+    )]
+    Delete(space_delete::SpaceDeleteArgs),
+    #[command(
+        about = "list a space this machine set up on the shared sign-in, with its own Cloudflare token; people see it there once they accept it",
+        long_about = space_link::LINK_HELP
+    )]
+    Link(space_link::SpaceLinkArgs),
+    #[command(
+        about = "take a space this machine set up off the shared sign-in; the space and its people stay as they are",
+        long_about = space_link::UNLINK_HELP
+    )]
+    Unlink(space_link::SpaceLinkArgs),
+    #[command(
+        about = "accept an invitation the shared sign-in holds for your e-mail: the space then shows in your own list there; joining it still takes the code it gave you"
+    )]
+    Accept(crate::signin::InviteArgs),
+    #[command(
+        about = "decline an invitation, or take a space you accepted off your own list on the shared sign-in; a space this machine only joined is also signed out of and removed from it, and one it set up or holds a key for stays"
+    )]
+    Decline(crate::signin::InviteArgs),
 }
 
 const ZONES: &str = include_str!("zones.txt");

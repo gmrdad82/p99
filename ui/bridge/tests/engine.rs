@@ -465,6 +465,23 @@ fn an_android_token_registers_through_the_engine() {
     assert_eq!(refused.kind, "Invalid");
 }
 
+#[test]
+fn a_push_challenge_reaches_the_core_and_a_malformed_one_is_refused() {
+    let (engine, _) = engine("push-proof");
+    let proved = engine
+        .call("pushProof", json!({ "challenge": "c".repeat(43) }))
+        .unwrap();
+    assert_eq!(
+        proved,
+        json!(false),
+        "no token is held, so nothing is proved"
+    );
+    let refused = engine
+        .call("pushProof", json!({ "challenge": "short" }))
+        .unwrap_err();
+    assert_eq!(refused.kind, "Invalid");
+}
+
 fn echoing_door() -> String {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -549,5 +566,361 @@ fn a_refused_code_or_personal_code_is_held_nowhere_once_its_call_returns() {
         let mut found = Vec::new();
         kept_in(&home, code, &mut found);
         assert!(found.is_empty(), "{code} is kept in {found:?}");
+    }
+}
+
+type Asked = Arc<Mutex<Vec<(String, String, Value)>>>;
+
+fn inviting_door() -> (String, Asked) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let asked: Asked = Arc::new(Mutex::new(Vec::new()));
+    let keep = Arc::clone(&asked);
+    std::thread::spawn(move || {
+        let mut seats = vec![("harbor", "pending"), ("lab", "pending")];
+        let shown = |handle: &str| {
+            json!({ "handle": handle, "slug": handle, "name": format!("The {handle} space"),
+                "url": format!("https://p99.{handle}.example.net/_p99/"), "linked": true, "version": "1.8.11" })
+        };
+        for stream in listener.incoming().flatten() {
+            use std::io::{BufRead, BufReader, Read, Write};
+            let mut reader = BufReader::new(&stream);
+            let mut first = String::new();
+            let _ = reader.read_line(&mut first);
+            let mut words = first.split_whitespace();
+            let method = words.next().unwrap_or_default().to_owned();
+            let path = words.next().unwrap_or_default().to_owned();
+            let mut length = 0;
+            let mut signed = false;
+            let mut tag = String::new();
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                    break;
+                }
+                let lower = line.to_ascii_lowercase();
+                if let Some(value) = lower.strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap_or(0);
+                }
+                signed |= lower.starts_with("authorization: bearer ");
+                if lower.starts_with("if-none-match:") {
+                    tag = line["if-none-match:".len()..].trim().to_owned();
+                }
+            }
+            let mut body = vec![0; length];
+            let _ = reader.read_exact(&mut body);
+            let given: Value = if tag.is_empty() {
+                serde_json::from_slice(&body).unwrap_or(Value::Null)
+            } else {
+                json!({ "if-none-match": tag })
+            };
+            let handle = given["handle"].as_str().unwrap_or_default().to_owned();
+            keep.lock()
+                .unwrap()
+                .push((method.clone(), path.clone(), given.clone()));
+            let of = |seats: &[(&str, &str)], state: &str| -> Vec<Value> {
+                seats
+                    .iter()
+                    .filter(|s| s.1 == state)
+                    .map(|s| shown(s.0))
+                    .collect()
+            };
+            let etag = format!(
+                "\"{}\"",
+                seats.iter().map(|s| &s.1[..1]).collect::<String>()
+            );
+            let (status, answer) = match (signed, method.as_str(), path.as_str()) {
+                (false, "POST", "/id/api/code") => (
+                    202,
+                    if given["email"] == "late@example.net" {
+                        json!({ "sent": true, "capped": true })
+                    } else {
+                        json!({ "sent": true })
+                    },
+                ),
+                (false, _, _) => (
+                    401,
+                    json!({ "error": "refused", "message": "sign in again" }),
+                ),
+                (true, "GET", "/id/api/spaces") if tag == etag => (304, Value::Null),
+                (true, "GET", "/id/api/spaces") => (
+                    200,
+                    json!({ "email": "ada@example.com", "spaces": of(&seats, "accepted"), "invites": of(&seats, "pending") }),
+                ),
+                (true, "POST", "/id/api/accept") | (true, "POST", "/id/api/decline") => {
+                    let accept = path.ends_with("accept");
+                    match seats.iter_mut().find(|s| s.0 == handle) {
+                        Some(seat) if accept => {
+                            seat.1 = "accepted";
+                            (200, json!({ "accepted": true, "space": shown(&handle) }))
+                        }
+                        Some(seat) => {
+                            seat.1 = "declined";
+                            (200, json!({ "declined": true, "handle": handle }))
+                        }
+                        None => (
+                            404,
+                            json!({ "error": "not_found", "message": "no invitation from that space waits for you" }),
+                        ),
+                    }
+                }
+                _ => (
+                    404,
+                    json!({ "error": "not_found", "message": "no such route" }),
+                ),
+            };
+            let answer = if status == 304 {
+                String::new()
+            } else {
+                answer.to_string()
+            };
+            let mut out = &stream;
+            let _ = write!(
+                out,
+                "HTTP/1.1 {status} Said\r\ncontent-type: application/json\r\netag: {etag}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}",
+                answer.len()
+            );
+        }
+    });
+    (base, asked)
+}
+
+#[test]
+fn a_code_request_tells_the_window_when_the_days_mail_limit_was_reached() {
+    let (door, _) = inviting_door();
+    unsafe { std::env::set_var("P99_DOOR", &door) };
+    let (engine, _) = engine("door-capped");
+    assert_eq!(
+        engine
+            .call("askCode", json!({ "email": "late@example.net" }))
+            .unwrap(),
+        json!({ "capped": true })
+    );
+    assert_eq!(
+        engine
+            .call("askCode", json!({ "email": "ada@example.com" }))
+            .unwrap(),
+        json!({ "capped": false })
+    );
+}
+
+#[test]
+fn a_read_nobody_asked_for_sends_the_lists_tag_and_a_read_she_asked_for_never_does() {
+    let (door, asked) = inviting_door();
+    unsafe { std::env::set_var("P99_DOOR", &door) };
+    let (engine, _) = engine("door-calm");
+    let first = engine.call("doorSpaces", json!({})).unwrap();
+    assert_eq!(first["invites"].as_array().unwrap().len(), 2);
+    let calm = engine.call("doorSpaces", json!({ "calm": true })).unwrap();
+    assert_eq!(calm, first, "a 304 gives the list that was kept");
+    engine
+        .call("acceptInvite", json!({ "handle": "harbor" }))
+        .unwrap();
+    let moved = engine.call("doorSpaces", json!({ "calm": true })).unwrap();
+    assert_eq!(moved["invites"].as_array().unwrap().len(), 1);
+    assert_eq!(moved["spaces"][0]["slug"], "harbor");
+    let asked_for = engine.call("doorSpaces", json!({})).unwrap();
+    assert_eq!(asked_for, moved);
+    let asked = asked.lock().unwrap();
+    let tags: Vec<&Value> = asked
+        .iter()
+        .filter(|(m, p, _)| m == "GET" && p == "/id/api/spaces")
+        .map(|(_, _, given)| given)
+        .collect();
+    assert_eq!(
+        tags,
+        [
+            &Value::Null,
+            &json!({ "if-none-match": "\"pp\"" }),
+            &json!({ "if-none-match": "\"pp\"" }),
+            &Value::Null,
+        ]
+    );
+}
+
+#[test]
+fn the_door_list_carries_invitations_apart_and_accept_and_decline_reach_the_door() {
+    let (door, asked) = inviting_door();
+    unsafe { std::env::set_var("P99_DOOR", &door) };
+    let (engine, _) = engine("door-invites");
+    let first = engine.call("doorSpaces", json!({})).unwrap();
+    assert_eq!(first["spaces"], json!([]));
+    assert_eq!(
+        first["invites"],
+        json!([
+            { "handle": "harbor", "name": "The harbor space", "address": "https://p99.harbor.example.net/_p99/" },
+            { "handle": "lab", "name": "The lab space", "address": "https://p99.lab.example.net/_p99/" }
+        ])
+    );
+    let accepted = engine
+        .call("acceptInvite", json!({ "handle": "harbor" }))
+        .unwrap();
+    assert_eq!(
+        accepted,
+        json!({ "slug": "harbor", "name": "The harbor space", "address": "https://p99.harbor.example.net/_p99/", "joined": false, "handle": "harbor", "linked": true }),
+        "an accepted space is listed; joining it still takes its code"
+    );
+    assert_eq!(
+        engine
+            .call("declineInvite", json!({ "handle": "lab" }))
+            .unwrap(),
+        Value::Null
+    );
+    let after = engine.call("doorSpaces", json!({})).unwrap();
+    assert_eq!(after["invites"], json!([]));
+    assert_eq!(after["spaces"].as_array().unwrap().len(), 1);
+    assert_eq!(after["spaces"][0]["slug"], "harbor");
+    assert_eq!(
+        (&after["spaces"][0]["handle"], &after["spaces"][0]["linked"]),
+        (&json!("harbor"), &json!(true)),
+        "an accepted self-linked space says so, with the handle a leave takes"
+    );
+    let refused = engine
+        .call("acceptInvite", json!({ "handle": "nobody" }))
+        .unwrap_err();
+    assert_eq!(refused.kind, "Refused");
+    let asked = asked.lock().unwrap();
+    let calls: Vec<(&str, &str, &Value)> = asked
+        .iter()
+        .map(|(m, p, b)| (m.as_str(), p.as_str(), b))
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            ("GET", "/id/api/spaces", &Value::Null),
+            ("POST", "/id/api/renew", &json!({})),
+            ("POST", "/id/api/accept", &json!({ "handle": "harbor" })),
+            ("POST", "/id/api/decline", &json!({ "handle": "lab" })),
+            ("GET", "/id/api/spaces", &Value::Null),
+            ("POST", "/id/api/accept", &json!({ "handle": "nobody" })),
+        ]
+    );
+    let spaces = engine.call("spaces", json!({})).unwrap();
+    assert!(
+        spaces
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["slug"] != "harbor"),
+        "nothing joins by itself"
+    );
+    drop(asked);
+    assert_eq!(
+        engine
+            .call("declineInvite", json!({ "handle": "harbor" }))
+            .unwrap(),
+        Value::Null,
+        "an accepted space leaves the list the same way"
+    );
+    assert_eq!(
+        engine
+            .call("forgetSpace", json!({ "slug": "harbor" }))
+            .unwrap(),
+        json!(false),
+        "a space this device never joined has nothing to remove"
+    );
+    let left = engine.call("doorSpaces", json!({})).unwrap();
+    assert_eq!(
+        (&left["spaces"], &left["invites"]),
+        (&json!([]), &json!([]))
+    );
+}
+
+#[test]
+fn forgetting_a_space_this_device_only_joined_removes_it_and_its_kept_copy() {
+    let home = many_spaces("forget");
+    let engine = engine_at(&home);
+    assert_eq!(
+        engine
+            .call("forgetSpace", json!({ "slug": "lab" }))
+            .unwrap(),
+        json!(true)
+    );
+    let spaces = engine.call("spaces", json!({})).unwrap();
+    let slugs: Vec<&str> = spaces
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|s| s["slug"].as_str())
+        .collect();
+    assert_eq!(slugs, ["acme", "attic"]);
+    let config = std::fs::read_to_string(home.join(".config/p99/config.toml")).unwrap();
+    assert!(!config.contains("[spaces.lab]"), "{config}");
+    assert!(config.contains("[spaces.acme]") && config.contains("[spaces.attic]"));
+    let gone = engine
+        .call(
+            "board",
+            json!({ "space": "lab", "projects": [], "kinds": [], "marks": [], "assignee": null }),
+        )
+        .unwrap_err();
+    assert_eq!(gone.kind, "NoSpace", "{}", gone.message);
+    let waiting = engine.call("waiting", json!({})).unwrap();
+    assert!(
+        waiting
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|w| w["card"]["space"] != "lab"),
+        "{waiting}"
+    );
+    assert_eq!(
+        engine
+            .call("forgetSpace", json!({ "slug": "lab" }))
+            .unwrap(),
+        json!(false)
+    );
+}
+
+#[test]
+fn a_link_is_made_local_by_the_library_and_two_entries_that_share_a_handle_open_by_the_links_address()
+ {
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("local-link");
+    let _ = std::fs::remove_dir_all(&home);
+    let dir = home.join(".config/p99");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(home.join(".local/share/p99")).unwrap();
+    let config = dir.join("config.toml");
+    std::fs::write(
+        &config,
+        "default_space = \"main\"\n\n[spaces.main]\nname = \"Main\"\nurl = \"https://p99.example.com/_p99\"\nsession = \"made-up-session\"\n\n[spaces.main-2]\nname = \"Main\"\nhandle = \"main\"\nurl = \"https://p99.example.org/_p99\"\nsession = \"made-up-session\"\n",
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let engine = engine_at(&home);
+    for (link, local) in [
+        (
+            "https://p99.example.com/main/BUG-1",
+            "p99://card/main/BUG-1",
+        ),
+        (
+            "https://p99.example.org/main/BUG-1",
+            "p99://card/main-2/BUG-1",
+        ),
+        (
+            "https://p99.example.org/_p99/BUG-1",
+            "p99://card/main-2/BUG-1",
+        ),
+        ("https://p99.example.org/main", "p99://board?space=main-2"),
+        ("p99://card/main-2/BUG-1", "p99://card/main-2/BUG-1"),
+        ("p99://card/main/BUG-1", "p99://card/main-2/BUG-1"),
+        ("p99://card/BUG-1", "p99://card/BUG-1"),
+        (
+            "https://elsewhere.example.net/other/BUG-1",
+            "https://elsewhere.example.net/other/BUG-1",
+        ),
+    ] {
+        assert_eq!(engine.local_link(link), local, "{link}");
+        assert_eq!(
+            engine.local_link(link),
+            p99_core::card_link::local_link(
+                &p99_core::config::Config::load_from(&config).unwrap(),
+                link
+            ),
+            "the engine answers what the library answers for {link}"
+        );
     }
 }

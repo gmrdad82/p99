@@ -209,6 +209,14 @@ QtObject {
     property ListModel attachments: ListModel {}
     property ListModel queue: ListModel {}
     property ListModel doorSpaces: ListModel {}
+    property ListModel doorInvites: ListModel {}
+    readonly property int waitingInvites: signedIn.length > 0 && !demo ? doorInvites.count : 0
+    property bool mailsCapped: false
+    readonly property string mailsCappedSaid: "Too many sign-in mails went out today. Try again tomorrow."
+    property double doorReadAt: 0
+    readonly property int doorCalm: 120000
+    readonly property int doorNudge: 15000
+    property var sharedSignIn: null
 
     property var peopleBySpace: ({})
     property var projectsBySpace: ({})
@@ -360,7 +368,7 @@ QtObject {
     }
 
     function clearAll() {
-        for (const m of [spaces, projects, archived, forgottenAll, archivedAll, waiting, results, people, thread, attachments, queue, doorSpaces].concat(lanes))
+        for (const m of [spaces, projects, archived, forgottenAll, archivedAll, waiting, results, people, thread, attachments, queue, doorSpaces, doorInvites].concat(lanes))
             m.clear()
         laneTotals = [0, 0, 0, 0, 0, 0]
         card = null
@@ -376,7 +384,7 @@ QtObject {
         ready = false
     }
 
-    readonly property var network: ["askCode", "pushToken", "doorSpaces", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
+    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
     readonly property var flightLimits: ({ createSpace: 900000, updateNow: 600000, checkUpdate: 120000, restartToUpdate: 120000, installCommand: 120000, setPicture: 120000, sync: 30000, upload: 180000, file: 90000 })
     readonly property int flightLimit: 45000
     readonly property string tooLong: "P99 heard nothing back in time. Try again."
@@ -583,6 +591,8 @@ QtObject {
             break
         case "spaces-changed":
             call("spaces", {}, list => applySpaces(list))
+            if (signedIn.length)
+                loadDoorSpaces()
             break
         case "notice":
             if (notifications)
@@ -1903,8 +1913,12 @@ QtObject {
 
     function createSpace(token, name, slug, person, email) {
         creating = true
+        sharedSignIn = null
         return call("createSpace", { token: token, name: name, slug: slug, person: person, email: email }, s => {
             creating = false
+            sharedSignIn = s.shared_sign_in || null
+            if (signedIn.length && !demo)
+                loadDoorSpaces()
             loadMe()
             call("spaces", {}, list => {
                 applySpaces(list)
@@ -1918,21 +1932,117 @@ QtObject {
     }
 
     function askCode(email) {
-        return call("askCode", { email: email }, () => codeSent(email), err => fail(err))
+        return call("askCode", { email: email }, r => {
+            mailsCapped = !!(r && r.capped === true)
+            codeSent(email)
+        }, err => fail(err))
+    }
+
+    function doorRow(s) {
+        return { key: s.slug, slug: s.slug, name: s.name, address: s.address, joined: !!s.joined, handle: s.handle || s.slug, linked: !!s.linked }
+    }
+
+    function hostOf(address) {
+        return String(address || "").replace(/\\/g, "/").replace(/^https?:\/\//i, "").replace(/[?#].*$/, "").replace(/^[^\/]*@/, "").replace(/\/_p99\/?$/, "").replace(/\/+$/, "")
+    }
+
+    function leaveSpace(handle) {
+        const about = "leaveSpace " + handle
+        if (flyingAbout(about))
+            return lift(about)
+        const flight = lift(about, 3 * flightLimit)
+        const stop = err => {
+            land(flight)
+            if (err)
+                fail(err)
+        }
+        call("doorSpaces", { leaving: handle }, list => {
+            applyDoor(list)
+            let row = null
+            for (let i = 0; i < doorSpaces.count; ++i)
+                if (doorSpaces.get(i).handle === handle && doorSpaces.get(i).linked)
+                    row = { slug: doorSpaces.get(i).slug, joined: doorSpaces.get(i).joined, address: doorSpaces.get(i).address }
+            if (!row)
+                return stop(null)
+            call("declineInvite", { handle: handle }, () => {
+                for (let i = doorSpaces.count - 1; i >= 0; --i)
+                    if (doorSpaces.get(i).handle === handle)
+                        doorSpaces.remove(i)
+                told("Left " + hostOf(row.address) + ".")
+                if (!row.joined)
+                    return stop(null)
+                call("forgetSpace", { slug: row.slug }, () => {
+                    stop(null)
+                    call("spaces", {}, spaces => applySpaces(spaces))
+                }, stop)
+            }, stop)
+        }, stop)
+        return flight
+    }
+
+    function applyDoor(list) {
+        const l = list || {}
+        doorReadAt = Date.now()
+        syncModel(doorSpaces, (l.spaces || []).map(doorRow))
+        syncModel(doorInvites, (l.invites || []).map(i => ({ key: i.handle, handle: i.handle, name: i.name || "", address: i.address || "" })))
+    }
+
+    function dropInvite(handle) {
+        for (let i = doorInvites.count - 1; i >= 0; --i)
+            if (doorInvites.get(i).handle === handle)
+                doorInvites.remove(i)
     }
 
     function loadDoorSpaces() {
-        call("doorSpaces", {}, list => syncModel(doorSpaces, (list || []).map(s => ({ key: s.slug, slug: s.slug, name: s.name, address: s.address, joined: !!s.joined }))), () => {
+        call("doorSpaces", {}, list => applyDoor(list), () => {
             doorSpaces.clear()
+            doorInvites.clear()
             call("signedIn", {}, e => { signedIn = e || ""; pickMe() }, () => {})
         })
+    }
+
+    function freshenDoor(nudged, typing) {
+        if (!ready || !signedIn.length || demo || typing)
+            return false
+        const now = Date.now()
+        if (now - doorReadAt < (nudged ? doorNudge : doorCalm) || flyingAbout("doorSpaces {}") || flyingAbout("doorSpaces " + JSON.stringify({ calm: true })))
+            return false
+        doorReadAt = now
+        call("doorSpaces", { calm: true }, list => applyDoor(list), () => {
+            call("signedIn", {}, e => {
+                signedIn = e || ""
+                if (signedIn.length)
+                    return
+                doorSpaces.clear()
+                doorInvites.clear()
+                pickMe()
+            }, () => {})
+        })
+        return true
+    }
+
+    function acceptInvite(handle) {
+        return call("acceptInvite", { handle: handle }, s => {
+            dropInvite(handle)
+            let listed = false
+            for (let i = 0; i < doorSpaces.count; ++i)
+                if (doorSpaces.get(i).slug === s.slug)
+                    listed = true
+            if (!listed)
+                doorSpaces.append(doorRow(s))
+        }, err => fail(err))
+    }
+
+    function declineInvite(handle) {
+        return call("declineInvite", { handle: handle }, () => dropInvite(handle), err => fail(err))
     }
 
     function signIn(email, code) {
         return call("signIn", { email: email, code: code }, list => {
             signedIn = email
-            syncModel(doorSpaces, (list || []).map(s => ({ key: s.slug, slug: s.slug, name: s.name, address: s.address, joined: !!s.joined })))
+            syncModel(doorSpaces, (list || []).map(doorRow))
             codeTaken()
+            loadDoorSpaces()
         }, err => fail(err))
     }
 
@@ -1956,10 +2066,16 @@ QtObject {
         call("pushToken", { token: token, environment: environment, name: name || "" }, () => {}, () => {})
     }
 
+    function pushProof(challenge) {
+        call("pushProof", { challenge: challenge }, () => {}, () => {})
+    }
+
     function signOut() {
         return call("signOut", {}, () => {
             signedIn = ""
             doorSpaces.clear()
+            doorInvites.clear()
+            sharedSignIn = null
             pickMe()
             call("spaces", {}, list => applySpaces(list))
         })
@@ -2123,24 +2239,20 @@ QtObject {
         return null
     }
 
-    function spaceFor(handle) {
-        if (!handle)
-            return ""
-        if (spaceInfo(handle))
-            return handle
-        for (let i = 0; i < spaces.count; ++i) {
-            const s = spaces.get(i)
-            if (s.slug.toLowerCase() === handle.toLowerCase() || s.name.toLowerCase() === handle.toLowerCase())
-                return s.slug
-        }
-        return ""
+    function localLink(text) {
+        const s = String(text || "").trim()
+        return impl && impl.localLink ? String(impl.localLink(s)) : s
     }
 
-    function follow(text) {
-        const link = parseLink(text)
+    function linkSpace(link) {
+        return link && link.space.length && spaceInfo(link.space) ? link.space : ""
+    }
+
+    function follow(text, own) {
+        const link = parseLink(own ? text : localLink(text))
         if (!link)
             return false
-        const sp = spaceFor(link.space)
+        const sp = linkSpace(link)
         if (sp.length && sp !== space)
             selectSpace(sp)
         const projectName = link.project.indexOf("/") >= 0 ? link.project.split("/").slice(1).join("/") : link.project

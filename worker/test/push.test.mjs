@@ -7,7 +7,9 @@ import { K, useKit } from "../src/kit.js";
 import { forgetProviderToken, payloadOf } from "../src/apns.js";
 import { forgetAccessToken, payloadOf as fcmPayloadOf } from "../src/fcm.js";
 import { deleteDevice, forgetDevice, listDevices, putDevice } from "../src/devices.js";
-import { CHANNELS, PUSH_KINDS, deliver, faceOf, gistOf, planPushes, plainText, pushContent } from "../src/notify.js";
+import { CHANNELS, PUSH_KINDS, deliver, faceOf, gistOf, planPushes, plainText, pushContent, pushReady } from "../src/notify.js";
+import { RELAY_OFF_MS, forgetRelay } from "../src/push-links.js";
+import { ACCEPTED_ASKS_PER_DAY, ACCEPTED_FRESH_MS, forgetLink, linkAccepted, syncSeats } from "../src/link.js";
 import { d1, migrated } from "./backup-kit.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -27,6 +29,44 @@ const FCM = {
   FCM_CLIENT_EMAIL: "push@p99-example.iam.gserviceaccount.com",
 };
 const fcmToken = (n) => `f${n}Xy-_:APA91b${String(n).repeat(140)}`;
+const DOOR = "https://door.example.org";
+const LINK_KEY = "a-link-key-of-this-space-0123456789abcdef";
+
+function relayStand(answer = null) {
+  const calls = [];
+  const env = {
+    HANDLE: "acme",
+    DOOR,
+    PROFILES_LINK: "self",
+    LINK_KEY,
+    LINK: {
+      fetch: async (request) => {
+        const body = await request.json();
+        calls.push({ method: request.method, url: request.url, auth: request.headers.get("authorization"), handle: request.headers.get("x-p99-link"), redirect: request.redirect, body });
+        const made = answer ? await answer(body, calls.length) : null;
+        return made ?? Response.json({ results: body.messages.map((m) => ({ id: m.id, gone: false })), v: 1 });
+      },
+    },
+  };
+  return { env, calls };
+}
+
+async function noOutside(work) {
+  const real = globalThis.fetch;
+  const outside = [];
+  globalThis.fetch = async (url) => {
+    outside.push(String(url));
+    return new Response("", { status: 500 });
+  };
+  try {
+    await work();
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(outside, [], "nothing goes anywhere but the shared sign-in");
+}
+
+const tokensOf = (db) => db.prepare("SELECT token FROM devices ORDER BY id").all().map((r) => r.token);
 
 useKit({ push: () => {} });
 
@@ -161,6 +201,221 @@ test("with no push key set nothing is read and nothing is sent", async () => {
   const DB = d1(db, { seen });
   assert.deepEqual(await planPushes(context(DB, GRACE, {}), [{ type: "comment", key: "BUG-1", mentions: ["ada"] }]), []);
   assert.equal(calls, 0);
+});
+
+test("a space linked with a profile store key and an unlinked space, both with no push key, plan nothing and call no one", async () => {
+  forgetRelay();
+  const { DB } = world();
+  await register(DB, ADA, 1);
+  const { env, calls } = relayStand();
+  const events = [{ type: "comment", key: "BUG-1", mentions: ["ada"] }];
+  const cases = [
+    ["linked with a profile store key", { ...env, PROFILES_KEY: "a-store-key" }],
+    ["linked the older way", { ...env, PROFILES_LINK: undefined, PROFILES_KEY: "a-store-key" }],
+    ["unlinked", { ...env, PROFILES_LINK: undefined, LINK_KEY: undefined }],
+    ["no shared sign-in", { ...env, DOOR: "none" }],
+    ["no link key", { ...env, LINK_KEY: "" }],
+  ];
+  for (const [name, off] of cases) {
+    assert.equal(pushReady(off, Date.parse(AT)), false, name);
+    assert.deepEqual(await planPushes(context(DB, GRACE, off), events), [], name);
+  }
+  assert.equal(calls.length, 0);
+  assert.equal(pushReady(env, Date.parse(AT)), true);
+});
+
+test("a self-linked space with no push key posts its banners to the shared sign-in; a device answered gone is deleted, a refused one stays", async () => {
+  forgetRelay();
+  const { DB, db } = world();
+  await register(DB, ADA, 1);
+  await register(DB, ALAN, 3);
+  await register(DB, ALAN, 4, { platform: "android", token: fcmToken(4), environment: "production" });
+  const ids = new Map(db.prepare("SELECT id, token FROM devices").all().map((r) => [r.token, r.id]));
+  const { env, calls } = relayStand((body) =>
+    Response.json({ results: body.messages.map((m) => (m.token === token(3) ? { id: m.id, gone: true } : m.token === fcmToken(4) ? { id: m.id, refused: true } : { id: m.id, gone: false })), v: 1 }),
+  );
+  const c = { ...context(DB, GRACE, { ...env, CODE_PEPPER: "a-test-pepper-that-is-long-enough-0123456789" }), url: new URL("https://acme.example.com/_p99/cards") };
+  const told = await planPushes(c, [{ type: "comment", key: "BUG-1", internal: false, comment: 11, mentions: ["alan"], reply_to: null }]);
+  assert.deepEqual(told.map((m) => m.device.token).sort(), [token(1), token(3), fcmToken(4)].sort());
+  let outcomes;
+  await noOutside(async () => {
+    outcomes = await deliver(c.env, told, Date.parse(AT));
+  });
+  assert.equal(calls.length, 1);
+  const [call] = calls;
+  assert.deepEqual([call.method, call.url, call.auth, call.handle, call.redirect], ["POST", `${DOOR}/id/link/push`, `Bearer ${LINK_KEY}`, "acme", "manual"]);
+  assert.equal(call.body.v, 1);
+  assert.equal(call.body.messages.length, 3);
+  const mine = call.body.messages.find((m) => m.token === token(3));
+  assert.deepEqual(Object.keys(mine).sort(), ["badge", "body", "face", "id", "initials", "key", "kind", "person", "picture", "read", "read_url", "subtitle", "title", "token", "who"]);
+  assert.deepEqual(
+    [mine.id, mine.kind, mine.key, mine.title, mine.subtitle, mine.body, mine.who, mine.initials, mine.person, mine.picture, mine.read_url],
+    [ids.get(token(3)), "mention", "BUG-1", "BUG-1 · Card 1 title", "Acme Studio · Checkout", "Grace mentioned you", "Grace", "GH", "grace", null, "https://acme.example.com/_p99/push/read"],
+  );
+  assert.match(mine.read, /^1\.\d{1,12}\.[A-Za-z0-9_-]{43}$/);
+  assert.match(mine.face, /^#[0-9a-f]{6}$/);
+  assert.deepEqual(
+    outcomes.map((o) => [o.id, o.gone, o.status]).sort((a, b) => a[0] - b[0]),
+    [
+      [ids.get(token(1)), false, "relayed"],
+      [ids.get(token(3)), true, "relayed"],
+      [ids.get(fcmToken(4)), false, "refused"],
+    ],
+  );
+  assert.deepEqual(tokensOf(db), [token(1), fcmToken(4)]);
+});
+
+test("a space with one platform's key sends that platform itself and only the other through the shared sign-in", async () => {
+  forgetRelay();
+  const { DB, db } = world();
+  await register(DB, ADA, 1);
+  await register(DB, ADA, 2, { platform: "android", token: fcmToken(2), environment: "production" });
+  const { env, calls } = relayStand();
+  const told = await planPushes(context(DB, GRACE, { ...env, ...SECRETS }), [{ type: "label", key: "BUG-1", to: "Done" }]);
+  assert.equal(told.length, 2);
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    sent.push(String(url));
+    return new Response("", { status: 200 });
+  };
+  forgetProviderToken();
+  try {
+    await deliver({ DB, HANDLE: "acme", ...env, ...SECRETS }, told, Date.parse(AT));
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(sent, [`https://api.sandbox.push.apple.com/3/device/${token(1)}`]);
+  assert.deepEqual(calls.map((call) => call.body.messages.map((m) => m.token)), [[fcmToken(2)]]);
+  assert.equal(tokensOf(db).length, 2);
+});
+
+test("a space with its own keys never calls the shared sign-in, self-linked or not", async () => {
+  forgetRelay();
+  const { DB } = world();
+  await register(DB, ADA, 1);
+  await register(DB, ADA, 2, { platform: "android", token: fcmToken(2), environment: "production" });
+  const { env, calls } = relayStand();
+  const keys = { ...env, ...SECRETS, ...FCM };
+  const told = await planPushes(context(DB, GRACE, keys), [{ type: "label", key: "BUG-1", to: "Done" }]);
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => (String(url).includes("oauth2") ? Response.json({ access_token: "ya29.1", expires_in: 3600 }) : new Response("{}", { status: 200 }));
+  forgetProviderToken();
+  forgetAccessToken();
+  try {
+    assert.equal((await deliver({ DB, HANDLE: "acme", ...keys }, told, Date.parse(AT))).length, 2);
+  } finally {
+    globalThis.fetch = real;
+    forgetAccessToken();
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("a 503 from the shared sign-in stops further calls for an hour and deletes no device; a phone over its hour does not", async () => {
+  forgetRelay();
+  const { DB, db } = world();
+  for (let n = 0; n < 30; n += 1) db.prepare("INSERT INTO devices (email, platform, token, environment, bundle, name, created_at, last_seen) VALUES (?, 'ios', ?, 'production', 'com.pitomd.p99', '', ?, ?)").run(ADA.email, String(n).padStart(2, "0").repeat(32), AT, AT);
+  const start = Date.parse(AT);
+  const events = [{ type: "label", key: "BUG-1", to: "Done" }];
+  let status = 503;
+  const { env, calls } = relayStand((body) => {
+    if (status === 200) return null;
+    if (status === "device") return Response.json({ error: "these phones", code: "device_cap", results: body.messages.map((m) => ({ id: m.id, refused: true })), v: 1 }, { status: 429 });
+    return Response.json(status === 429 ? { error: "over", code: "space_cap", results: body.messages.map((m) => ({ id: m.id, refused: true })), v: 1 } : { error: "the shared sign-in sends no banners" }, { status });
+  });
+  const at = (ms) => ({ ...context(DB, GRACE, env), now: new Date(ms).toISOString() });
+  const told = await planPushes(at(start), events);
+  assert.equal(told.length, 30);
+  await noOutside(async () => {
+    const outcomes = await deliver(at(start).env, told, start);
+    assert.deepEqual([...new Set(outcomes.map((o) => o.status))].sort(), ["503", "off"]);
+    assert.equal(outcomes.some((o) => o.gone), false);
+  });
+  assert.equal(calls.length, 1, "the second chunk of 25 is not posted");
+  assert.equal(calls[0].body.messages.length, 25);
+  assert.equal(tokensOf(db).length, 30);
+  assert.equal(pushReady(env, start + RELAY_OFF_MS - 1), false);
+  assert.deepEqual(await planPushes(at(start + RELAY_OFF_MS - 1), events), []);
+  await deliver(at(start).env, told, start + RELAY_OFF_MS - 1);
+  assert.equal(calls.length, 1);
+
+  status = 200;
+  const later = start + RELAY_OFF_MS;
+  assert.equal(pushReady(env, later), true);
+  const again = await planPushes(at(later), events);
+  assert.equal(again.length, 30);
+  await deliver(at(later).env, again, later);
+  assert.deepEqual(calls.slice(1).map((call) => call.body.messages.length), [25, 5]);
+
+  status = "device";
+  await deliver(at(later).env, again, later + 1000);
+  assert.equal(calls.length, 5, "a phone over its hour leaves the relay on for the next chunk");
+  assert.equal(pushReady(env, later + 2000), true);
+
+  for (const stop of [401, 404, 429]) {
+    forgetRelay();
+    status = stop;
+    const before = calls.length;
+    await deliver(at(later).env, again, later);
+    assert.equal(calls.length, before + 1, String(stop));
+    assert.equal(pushReady(env, later + 1000), false, String(stop));
+  }
+  forgetRelay();
+  status = 500;
+  const before = calls.length;
+  await deliver(at(later).env, again, later);
+  assert.equal(calls.length, before + 2, "an error that is not a refusal skips its chunk only");
+  assert.equal(pushReady(env, later + 1000), true);
+  assert.equal(tokensOf(db).length, 30);
+  forgetRelay();
+});
+
+test("a shared sign-in that does not answer loses that call only, and an answer naming a device that was not asked about deletes nothing; no key or token is logged", async () => {
+  forgetRelay();
+  const { DB, db } = world();
+  for (let n = 0; n < 30; n += 1) db.prepare("INSERT INTO devices (email, platform, token, environment, bundle, name, created_at, last_seen) VALUES (?, 'ios', ?, 'production', 'com.pitomd.p99', '', ?, ?)").run(ADA.email, String(n).padStart(2, "0").repeat(32), AT, AT);
+  await register(DB, ALAN, 3);
+  const bystander = db.prepare("SELECT id FROM devices WHERE token = ?").get(token(3)).id;
+  const start = Date.parse(AT);
+  let mode = "throw";
+  const { env, calls } = relayStand((body) => {
+    if (mode === "throw") throw new Error(`could not reach the door with ${LINK_KEY}`);
+    if (mode === "stranger") return Response.json({ results: [...body.messages.map((m) => ({ id: m.id, gone: false })), { id: bystander, gone: true }, null, "x"], v: 1 });
+    return new Response("<html>", { status: 200 });
+  });
+  const c = context(DB, GRACE, env);
+  const told = (await planPushes(c, [{ type: "label", key: "BUG-1", to: "Done" }])).filter((m) => m.device.id !== bystander);
+  assert.equal(told.length, 30);
+  const logged = [];
+  const real = { error: console.error, warn: console.warn, log: console.log };
+  for (const name of Object.keys(real)) console[name] = (...parts) => logged.push(parts.join(" "));
+  try {
+    await noOutside(async () => {
+      const outcomes = await deliver(c.env, told, start);
+      assert.deepEqual([...new Set(outcomes.map((o) => o.status))].sort(), ["error", "off"]);
+      assert.equal(calls.length, 1, "the rest of the call is not posted");
+      assert.equal(pushReady(env, start + 1000), true, "the next change asks again");
+
+      mode = "stranger";
+      const second = await deliver(c.env, told, start + 1000);
+      assert.equal(calls.length, 3);
+      assert.equal(second.every((o) => o.status === "relayed" && o.gone === false), true);
+
+      mode = "page";
+      const third = await deliver(c.env, told, start + 2000);
+      assert.deepEqual([...new Set(third.map((o) => o.status))], ["200"]);
+      assert.equal(pushReady(env, start + 3000), true);
+    });
+  } finally {
+    Object.assign(console, real);
+    forgetRelay();
+  }
+  assert.equal(tokensOf(db).length, 31);
+  assert.equal(logged.length > 0, true);
+  for (const line of logged) {
+    assert.equal(line.includes(LINK_KEY), false, line);
+    assert.equal(/[0-9a-f]{64}/.test(line), false, line);
+  }
 });
 
 test("APNs gets a signed, silent, collapsed alert, and a dead token is removed", async () => {
@@ -587,4 +842,121 @@ test("the apps know every channel and category the Worker sends", async () => {
   assert.ok(messaging.includes(`"read".equals(data.get("type"))`), "the Android messaging service does not clear a card read elsewhere");
   const service = await readFile(join(root, "..", "ui", "ios-notifications", "NotificationService.m"), "utf8");
   for (const field of ["picture", "picture_v", "person", "who", "initials", "face"]) assert.ok(service.includes(`@"${field}"`), `the iOS notification service does not read ${field}`);
+});
+
+function doorStand(accepted, { silent = false } = {}) {
+  const calls = [];
+  const env = {
+    HANDLE: "acme",
+    SPACE_NAME: "Acme Studio",
+    DOOR,
+    PROFILES_LINK: "self",
+    LINK_KEY,
+    LINK: {
+      fetch: async (request) => {
+        const body = await request.json();
+        const path = new URL(request.url).pathname;
+        calls.push({ path, auth: request.headers.get("authorization"), handle: request.headers.get("x-p99-link"), body });
+        if (path === "/id/link/seats") return Response.json({ seats: body.emails.length, name: "Acme Studio", v: 1, ...(silent ? {} : { accepted: accepted() }) });
+        return Response.json({ results: body.messages.map((m) => ({ id: m.id, gone: false })), v: 1 });
+      },
+    },
+  };
+  return { env, calls };
+}
+
+const posted = (calls) => calls.filter((c) => c.path === "/id/link/push").map((c) => c.body.messages.map((m) => m.token));
+const asks = (calls) => calls.filter((c) => c.path === "/id/link/seats").length;
+
+test("a self-linked space with no push key posts only the phones of people the shared sign-in says accepted, and asks again when someone is not among them", async () => {
+  forgetRelay();
+  forgetLink();
+  const { DB, db } = world();
+  await register(DB, ADA, 1);
+  await register(DB, ALAN, 3);
+  await register(DB, ALAN, 4, { platform: "android", token: fcmToken(4), environment: "production" });
+  const ids = new Map(db.prepare("SELECT id, token FROM devices").all().map((r) => [r.token, r.id]));
+  let accepted = [ADA.email, "stranger@elsewhere.example"];
+  const { env, calls } = doorStand(() => accepted);
+  const c = context(DB, GRACE, env);
+  const start = Date.parse(AT);
+  await noOutside(async () => {
+    await syncSeats(c.env, { at: start });
+    assert.equal(calls.length, 1);
+    assert.deepEqual([calls[0].path, calls[0].auth, calls[0].handle], ["/id/link/seats", `Bearer ${LINK_KEY}`, "acme"], "the list of who accepted comes with the member-list call, signed with the link key");
+    assert.deepEqual([...(await linkAccepted(c.env)).emails], [ADA.email], "only e-mails the space itself sent are kept");
+
+    const told = await planPushes(c, [{ type: "comment", key: "BUG-1", internal: false, comment: 11, mentions: ["alan"], reply_to: null }]);
+    assert.deepEqual(told.map((m) => m.device.token).sort(), [token(1), token(3), fcmToken(4)].sort());
+    const first = await deliver(c.env, told, start + 1000);
+    assert.equal(asks(calls), 2, "Alan is not among them, so the space asks once more");
+    assert.deepEqual(posted(calls), [[token(1)]], "Alan's two tokens never leave the space");
+    assert.deepEqual(
+      first.map((o) => [o.id, o.gone, o.status]).sort((a, b) => a[0] - b[0]),
+      [
+        [ids.get(token(1)), false, "relayed"],
+        [ids.get(token(3)), false, "unaccepted"],
+        [ids.get(fcmToken(4)), false, "unaccepted"],
+      ],
+    );
+    assert.equal(tokensOf(db).length, 3, "a phone that was not posted stays registered with the space");
+    for (const call of calls) assert.equal(JSON.stringify(call.body).includes(token(3)) || JSON.stringify(call.body).includes(fcmToken(4)), false);
+
+    accepted = [ADA.email, ALAN.email];
+    calls.length = 0;
+    const second = await deliver(c.env, told, start + 2000);
+    assert.equal(asks(calls), 1, "the next banner asks again");
+    assert.deepEqual(posted(calls).map((list) => list.sort()), [[token(1), token(3), fcmToken(4)].sort()], "and Alan, who accepted since, gets his banner on both phones");
+    assert.equal(second.every((o) => o.status === "relayed"), true);
+
+    calls.length = 0;
+    await deliver(c.env, told, start + 3000);
+    assert.equal(asks(calls), 0, "with everyone accepted the space asks nothing more");
+    assert.equal(posted(calls)[0].length, 3);
+  });
+  forgetRelay();
+  forgetLink();
+});
+
+test("a space that asked who accepted 200 times in a day asks once in 15 minutes after that, and a shared sign-in that does not say who accepted is posted every phone as before", async () => {
+  forgetRelay();
+  forgetLink();
+  const { DB, db } = world();
+  await register(DB, ADA, 1);
+  await register(DB, ALAN, 3);
+  const { env, calls } = doorStand(() => [ADA.email]);
+  const c = context(DB, GRACE, env);
+  const start = Date.parse(AT);
+  await noOutside(async () => {
+    await syncSeats(c.env, { at: start });
+    const told = await planPushes(c, [{ type: "comment", key: "BUG-1", internal: false, comment: 11, mentions: ["alan"], reply_to: null }]);
+    assert.equal(told.length, 2);
+    calls.length = 0;
+    for (let n = 1; n <= ACCEPTED_ASKS_PER_DAY + 5; n++) await deliver(c.env, told, start + n * 1000);
+    assert.equal(asks(calls), ACCEPTED_ASKS_PER_DAY, "200 asks in a day");
+    assert.equal(posted(calls).every((list) => list.length === 1 && list[0] === token(1)), true);
+    const last = start + (ACCEPTED_ASKS_PER_DAY + 5) * 1000;
+    calls.length = 0;
+    await deliver(c.env, told, last + ACCEPTED_FRESH_MS - 10000);
+    assert.equal(asks(calls), 0);
+    await deliver(c.env, told, last + ACCEPTED_FRESH_MS);
+    assert.equal(asks(calls), 1, "then once in 15 minutes");
+    await deliver(c.env, told, last + ACCEPTED_FRESH_MS + 1000);
+    assert.equal(asks(calls), 1);
+    await deliver(c.env, told, start + 24 * 60 * 60 * 1000);
+    assert.equal(asks(calls), 2, "and the next day it asks freely again");
+
+    const old = doorStand(() => [], { silent: true });
+    const before = context(DB, GRACE, old.env);
+    await syncSeats(before.env, { at: start + 1000 });
+    assert.equal(await linkAccepted(before.env), null, "an answer that does not say who accepted leaves nothing kept");
+    assert.equal(db.prepare("SELECT count(*) AS n FROM settings WHERE key = 'link_accepted'").get().n, 0);
+    old.calls.length = 0;
+    const outcomes = await deliver(before.env, told, start + 2000);
+    assert.deepEqual(posted(old.calls).map((list) => list.sort()), [[token(1), token(3)].sort()], "every phone is posted, and the shared sign-in refuses the ones that did not accept");
+    assert.equal(asks(old.calls), 0);
+    assert.equal(outcomes.every((o) => o.status === "relayed"), true);
+  });
+  forgetRelay();
+  forgetLink();
 });

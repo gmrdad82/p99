@@ -49,10 +49,14 @@ impl Failure {
 
 pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
-const SLOW: [&str; 31] = [
+const SLOW: [&str; 35] = [
     "askCode",
     "pushToken",
+    "pushProof",
     "doorSpaces",
+    "acceptInvite",
+    "declineInvite",
+    "forgetSpace",
     "signIn",
     "join",
     "joinDoor",
@@ -377,8 +381,20 @@ impl CoreEngine {
                 core.sync_now();
                 Ok(Value::Null)
             }
-            "askCode" => done(core.ask_code(&text(&args, "email"))),
-            "doorSpaces" => out(core.door_spaces().map_err(failure)?),
+            "askCode" => out(
+                serde_json::json!({ "capped": core.ask_code(&text(&args, "email")).map_err(failure)? }),
+            ),
+            "doorSpaces" => out(if args.get("calm").and_then(Value::as_bool) == Some(true) {
+                core.door_list_calm()
+            } else {
+                core.door_list()
+            }
+            .map_err(failure)?),
+            "acceptInvite" => out(core
+                .accept_invite(&text(&args, "handle"))
+                .map_err(failure)?),
+            "declineInvite" => done(core.decline_invite(&text(&args, "handle"))),
+            "forgetSpace" => out(core.forget_space(&text(&args, "slug")).map_err(failure)?),
             "signIn" => out(core
                 .sign_in(&text(&args, "email"), &text(&args, "code"))
                 .map_err(failure)?),
@@ -498,6 +514,9 @@ impl CoreEngine {
                     &text(&args, "name"),
                 )
                 .map_err(failure)?),
+            "pushProof" => out(core
+                .prove_push(&text(&args, "challenge"))
+                .map_err(failure)?),
             "signOut" => done(core.sign_out()),
             "setAutoUpdate" => {
                 let on: bool = take(&args, "on")?;
@@ -587,6 +606,14 @@ impl CoreEngine {
 
     pub fn notify(&self, space: &str, key: &str, title: &str, text: &str) {
         self.notices.send(space, key, title, text);
+    }
+
+    pub fn local_link(&self, link: &str) -> String {
+        let held = self
+            .sample
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        held.as_ref().unwrap_or(&self.core).local_link(link)
     }
 
     pub fn keep_view(&self, link: &str) {

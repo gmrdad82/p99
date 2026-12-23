@@ -24,6 +24,10 @@ pub mod qobject {
         fn keep_view(self: Pin<&mut Self>, link: &QString);
 
         #[qinvokable]
+        #[cxx_name = "localLink"]
+        fn local_link(self: &Self, link: &QString) -> QString;
+
+        #[qinvokable]
         fn notify(
             self: Pin<&mut Self>,
             space: &QString,
@@ -166,6 +170,14 @@ impl qobject::CoreBackend {
             engine.keep_view(&text);
         }
         self.as_mut().set_last_view(QString::from(&text));
+    }
+
+    pub fn local_link(&self, link: &QString) -> QString {
+        let text = link.to_string();
+        match &self.engine {
+            Some(engine) => QString::from(&engine.local_link(&text)),
+            None => QString::from(&text),
+        }
     }
 
     pub fn notify(

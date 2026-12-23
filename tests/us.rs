@@ -9,13 +9,13 @@ mod board;
 #[path = "us/bulk.rs"]
 mod bulk;
 #[path = "us/cloudflare.rs"]
-mod cloudflare;
+pub(crate) mod cloudflare;
 #[path = "us/delete.rs"]
 mod delete;
 #[path = "us/demo.rs"]
 mod demo;
 #[path = "us/deploy.rs"]
-mod deploy;
+pub(crate) mod deploy;
 #[path = "us/devices.rs"]
 mod devices;
 #[path = "us/door.rs"]
@@ -78,6 +78,10 @@ mod sealed;
 mod settings;
 #[path = "us/setup.rs"]
 mod setup;
+#[path = "us/space_delete.rs"]
+mod space_delete;
+#[path = "us/space_link.rs"]
+mod space_link;
 #[path = "us/spaces.rs"]
 mod spaces;
 #[path = "us/sync.rs"]

@@ -300,6 +300,35 @@ fn named_in(text: &str, phrase: &str) -> bool {
         .any(|(at, _)| word_end(text[at + phrase.len()..].chars().next()))
 }
 
+#[cfg(unix)]
+#[test]
+fn the_skill_names_every_key_and_word_of_deploys_shared_sign_in() {
+    let page = skill("spaces-and-projects.md");
+    let at = page
+        .find("`p99 deploy --json` says where the space stands in `shared_sign_in`")
+        .expect("the page does not document p99 deploy --json's shared_sign_in");
+    let told = &page[at..page[at..].find('\n').map_or(page.len(), |end| at + end)];
+    for how in ["self", "token", "none"] {
+        let said = crate::us::deploy::deploy_json(&format!("skill-deploy-shared-{how}"), how);
+        let shared = said["shared_sign_in"]
+            .as_object()
+            .unwrap_or_else(|| panic!("deploy --json has no shared_sign_in: {said}"));
+        let keys: Vec<String> = shared.keys().map(|k| format!("\"{k}\"")).collect();
+        let mut named: Vec<&str> = keys.iter().map(String::as_str).collect();
+        named.sort_by_key(|k| told.find(k).unwrap_or(usize::MAX));
+        assert!(
+            told.contains(&format!("{{{}}}", named.join(","))),
+            "the page's shape is not {keys:?}"
+        );
+        assert_eq!(shared["how"], how);
+        assert_eq!(shared["linked"], how != "none");
+        assert!(
+            told.contains(&format!("`{how}`")),
+            "the page does not name {how}"
+        );
+    }
+}
+
 const KEPT_UNTAUGHT: [&str; 3] = ["p99 gui", "p99 hosts", "p99 hosts purge"];
 
 #[test]

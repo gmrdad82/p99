@@ -56,11 +56,52 @@ A push never carries a key, a session or an e-mail address. What it carries inst
 - **The picture** is a link to `/_p99/push/face/<person>/<version>/<until>/<signature>`. The signature is an HMAC-SHA256 over the person's picture and its version and the end of the day it is good for, with a key the Worker derives from its own `CODE_PEPPER` secret (the one `p99 deploy` already manages) under the label `p99 push face`. The route checks the signature and the time and nothing else: it reads no D1 row and serves that one stored picture (at most 256 KB; the web board and the apps store 256 × 256) with `nosniff` and a sandboxing CSP. A changed picture has a new version, so an old link finds nothing, and the phone falls back to the initials.
 - **Mark as read** carries `read`, `<card>.<until>.<signature>`, an HMAC under the label `p99 push read` over the person's e-mail, the card and the end of its day, and `read_url`, `/_p99/push/read`. The phone posts `{"key","token","device"}` there, `device` being its own push token. The Worker finds the device by its token (only a signed-in device is in the list), checks the signature against that device's person, the card against the key and the time, and that the person's code still reaches the card. An expired token is refused with 410, any other mismatch with 403. It marks only that card, only for that person.
 
-The space's Worker sends each banner straight to Apple's push service for an iPhone or iPad, and to Firebase Cloud Messaging for an Android device. Nothing else sits in between, and nothing reaches the space that the person's code does not already reach: a card in a project their code doesn't reach never notifies them.
+A space that holds its own push keys sends each banner straight to Apple's push service for an iPhone or iPad, and to Firebase Cloud Messaging for an Android device, with nothing in between. A space with no key of its own sends through the shared sign-in ([below](#a-space-with-no-keys)). Either way nothing reaches a person that their code does not already reach: a card in a project their code doesn't reach never notifies them.
+
+## A space with no keys
+
+The published P99 apps take banners only from the Apple and Firebase keys of their publisher, which no one else holds. So a space set up with `p99 setup` on your own Cloudflare account, with no key of its own, sends its banners through the shared sign-in it linked itself to (`p99 spaces link`; [privacy.md](privacy.md#the-shared-sign-in)). There is nothing to set up.
+
+**Who gets a banner.** A person gets one from such a space when all of these hold:
+
+- the space is linked to the shared sign-in by itself, as a new `p99 setup` does. A space linked with `P99_PROFILES`, and a space that is not linked, send nothing without keys of their own;
+- the person signed in to the P99 app on that phone at the shared sign-in, with their own e-mail, and allowed notifications. The app registers the phone there, under that sign-in, and proves it holds the phone's push token ([below](#proof-that-the-phone-holds-its-token)). Android 1.0.10 and iOS 1.0.10 are the first apps that do; an older app gets no banner from a space with no keys;
+- the person accepted the space's invitation at the shared sign-in. An invitation that still waits, or was declined, gets nothing;
+- the phone is signed in to the space too, with the code that space issued, as for any banner.
+
+**What passes through.** For each banner the space's Worker posts to the shared sign-in: the phone's push token, the card's key, the banner's title, context and body (the card's title, the space and project names and the first lines of the comment, as [above](#what-a-banner-says)), the first name, initials, colour and username of the person who did it, the signed link to their picture, the Mark as read token and address, and the badge number. The quiet message that clears a card on a person's other devices carries the token, the card's key and the badge number only. No e-mail address, code or session is sent.
+
+**Only accepted phones are posted.** The shared sign-in's answer to the space's member-list call (`POST /id/link/seats`, signed with the link key) carries `accepted`: the e-mails, among those the space sent, that accepted it. The space keeps them in its `settings` (`link_accepted`, outside its backups) and posts a banner only for a phone whose person is among them; the others get the outcome `unaccepted` and their tokens stay in the space. When a banner is due for someone not among them the space sends its member list again first, up to 200 times a day and then once in 15 minutes, so a person who has just accepted is reached. An answer without `accepted` (an older shared sign-in) makes the space post every phone, and an older space Worker does that anyway; the shared sign-in still refuses a phone whose person did not accept.
+
+**Nothing is kept.** The shared sign-in's Worker checks that the token is a phone registered there by someone who accepted this space, rebuilds the banner from those fields with the space's handle, name and address as it holds them, signs it with its own keys and hands it to Apple or Google. The words are in its memory for that one call. It writes no token and no text to its database or its log; it keeps counts only. It tells the space which tokens Apple or Google call dead, and which banners it did not send, with no reason.
+
+**Limits.** 2,000 banners a day for a space, 60 an hour for one phone, 25 a call. Past them banners are dropped, not queued.
+
+**When it stops.** A person who declines the space or is taken off its member list gets no more. If the shared sign-in refuses the space (its link is held or gone, it has no keys, or the space is over its day), the space's Worker stops asking for an hour and then tries again; cards, comments and mail go on as before. A phone over its hour does not stop the others.
+
+### Proof that the phone holds its token
+
+A push token is no secret to a space: every space a phone signed in to holds it. So the shared sign-in registers a token for a person only after the phone itself answers for it.
+
+1. The app sends its token on its sign-in (`PUT /id/api/device`). The shared sign-in holds that as unproved, answers `202 {"registered":false,"proving":true,"platform","environment"}` and pushes one message to that token: a challenge, 43 random characters, good once and for 10 minutes. It keeps a keyed hash of the challenge, never the challenge.
+2. The message shows nothing: no banner, no sound, no badge. On iPhone and iPad it is a background push (`{"aps":{"content-available":1},"type":"prove","challenge"}`, push type `background`, priority 5), read while the app is open. On Android it is a data-only message (`{"type":"prove","challenge"}`, normal priority, 10 minutes to live) that the app's messaging service hands on without building a banner; one that arrives before the app's window is up waits in memory for it.
+3. The app posts the challenge back with its token on the same sign-in (`POST /id/api/device/prove`). Only then is the token registered for that e-mail, and only from then does a banner reach it.
+
+What follows from it:
+
+- someone who knows a phone's token and registers it under their own e-mail never sees the challenge, so nothing is registered and nothing is delivered. The challenge they caused reaches the owner's phone, whose app sends it back on the owner's own sign-in, where it matches nothing;
+- an unproved registration is kept apart, per sign-in, so it never stands in the way of anyone else registering the same token, and it is gone after its 10 minutes;
+- a proof always wins: a token proved under a new e-mail leaves the e-mail that held it (the phone changed hands). No registration answers 409 any more;
+- a phone its person already proved is refreshed at each launch with no new challenge, from any sign-in of that person;
+- a challenge is pushed at most 4 times a day for one person, and at most 3 of them for one token, and asking again for the same phone within a minute pushes nothing. Past that the answer is 429 and the app asks again at a later launch. Challenges are counted per person and per person and token together, never per token alone, so nobody else's tries use up the owner's share: whoever else knows the token spends only their own 3, and the owner's phone still registers the same day;
+- a shared sign-in with no push key for the phone's platform can push no challenge: it answers 503 and registers nothing;
+- an app older than Android 1.0.10 or iOS 1.0.10 does not register at the shared sign-in at all, and a build that registers but cannot answer a challenge stays unproved. Neither gets a banner from a space with no keys. A space with keys of its own is untouched: its devices are registered with the space, under the code the space issued.
+
+**To send without the shared sign-in**, give the space keys of its own, below. That needs an app built under your own Apple team and Firebase project: the published apps take banners from their publisher's keys only. A platform the space holds a key for is sent by the space itself and never through the shared sign-in; the other platform still is.
 
 ## What the owner of a space sets up
 
-Each platform is set up on its own: a space with only Apple's key pushes to iPhones and iPads, one with only Firebase's key to Android devices.
+Each platform is set up on its own: a space with only Apple's key pushes to iPhones and iPads itself, one with only Firebase's key to Android devices.
 
 ### iPhone and iPad
 
@@ -78,7 +119,7 @@ Push needs a key from Apple's developer account for the app's team, once per spa
 
 3. Run `p99 deploy --space main`. It hands the Worker the secrets `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID` and says so. Set all three or none: two of them alone is refused.
 
-Without them a space works as before and sends nothing. One key serves every space of the same app.
+Without them a space works as before, and sends nothing to iPhones and iPads unless it is linked to the shared sign-in by itself ([above](#a-space-with-no-keys)). One key serves every space of the same app.
 
 ### Android
 
@@ -118,13 +159,15 @@ On a phone or tablet an address of the shared board, `https://p99.pitomd.com/<sp
 
 The app asks for permission to notify after the person signs in, never at first launch (on Android 13 and later this is the system's notifications prompt). Once they allow it, the app registers its device with every space they are in, again when the system hands it a new token, and with each space they join later. Signing out removes it from every space.
 
+A phone signed in at the shared sign-in registers its token there too, under that sign-in: at every launch, when it signs in there, and when the person accepts an invitation. That sign-in lasts 30 days, and a phone is reached only while it stands; the app renews it by itself, at start and when it comes back to the foreground, once it is in its last 7 days (`POST /id/api/renew` answers `{"renewed","expires_at"}` and keeps the same sign-in, so the registration stays). Someone who does not open the app for 30 days signs in again. The first time, and after a sign-out, the shared sign-in pushes it a quiet challenge that the open app sends back, and the registration counts from that answer ([Proof that the phone holds its token](#proof-that-the-phone-holds-its-token)). That is what lets a space with no keys of its own reach it ([A space with no keys](#a-space-with-no-keys)). Signing out removes the registration before the sign-in ends, and the shared sign-in removes it too when that sign-in signs out; a phone whose sign-in there has run out gets no forwarded banner until it signs in again. A shared sign-in older than this, one that asks for no proof, or one that refuses the phone, changes nothing in the app: the spaces that hold their own keys send as before, and the app asks again at its next launch.
+
 ```sh
 p99 devices                 # your devices that get push from this space
 p99 devices --json          # {"space","devices":[{"id","platform","environment","bundle","name","token_end","created_at","last_seen"}]}
 p99 devices remove 3        # stop push to device 3 (--json: {"space","id","removed"})
 ```
 
-The list shows only the last six characters of a device's token. A device Apple says is gone (410), or Firebase says is unregistered (404, `UNREGISTERED`), is removed by itself. Each person keeps at most ten devices per space; registering an eleventh drops the one seen longest ago.
+The list shows only the last six characters of a device's token. A device Apple says is gone (410), or Firebase says is unregistered (404, `UNREGISTERED`), is removed by itself, also when the shared sign-in passes that answer on. A device the shared sign-in did not send to stays in the list. Each person keeps at most ten devices per space; registering an eleventh drops the one seen longest ago.
 
 ## The Worker's side
 
@@ -135,5 +178,7 @@ The list shows only the last six characters of a device's token. A device Apple 
 - A body that would take a message past 4,000 bytes is shortened at its end, so a message always fits the 4 KB that APNs and FCM allow.
 - `POST /_p99/push/read` `{"key","token","device"}` answers `{"key","read","badge","cleared"}`: `read` is whether the card was waiting and is now read, `badge` the person's new count, `cleared` how many of their other devices are told. Those get `{"aps":{"badge":<n>,"content-available":1},"type":"read","tag","space","key"}` (push type `alert`, priority 5, no collapse id) on iPhone and iPad, and a normal-priority FCM data message `{"type":"read","tag","badge","space","key"}` on Android.
 - `GET /_p99/push/face/<person>/<version>/<until>/<signature>` serves the picture (`private, max-age` until the link ends).
+- A platform with no key on a self-linked space (`PROFILES_LINK=self`, a link key, a shared sign-in address and no profile store key) goes to the shared sign-in instead: `POST <shared sign-in>/id/link/push` with the space's link key and handle, `{"messages":[{"id","token","kind","key","title","subtitle","body","who","initials","face","person","picture","read","read_url","badge"}],"v":1}`, at most 25 messages and 256 KB a call, in turn. `id` is the device's id in the space; a quiet clear is `{"id","token","kind":"read","key","badge"}`. The answer is `{"results":[{"id","gone":true|false}|{"id","refused":true}],"v":1}`: a gone device is deleted, a refused one is kept. On 401, 404, 503, or 429 for anything but phones over their hour (`code` `device_cap`), the Worker posts nothing more for an hour, held in memory, and plans no banner for that platform meanwhile (`sendAll` in `worker/src/push-links.js`).
+- At the shared sign-in (`worker/src/door-id.js`, tables `door_devices` and `door_device_proofs` in `worker/profiles.sql`), all on the person's sign-in there: `PUT /id/api/device` `{"platform","token","environment","bundle","replaces"}` answers `200 {"registered":true,"platform","environment"}` for a token that person already proved, else `202 {"registered":false,"proving":true,"platform","environment"}` after pushing the challenge; `POST /id/api/device/prove` `{"token","challenge"}` answers `200 {"registered":true,"platform","environment"}`, or 403 for a challenge that is wrong, used, expired or another sign-in's; `DELETE /id/api/device` `{"token"}` removes the registration and any waiting proof. 60 of these an hour a person, 4 challenges a day a person, 8 a day a token (`worker/src/caps.js`).
 
 Each transport is one module (`worker/src/apns.js` for Apple, `worker/src/fcm.js` for Firebase); the rules of who hears what (`worker/src/notify.js`) and the device registry (`worker/src/devices.js`) are the same for every platform.

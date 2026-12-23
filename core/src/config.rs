@@ -286,7 +286,11 @@ pub struct Account {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handle: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zone: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leaving: Vec<Leaving>,
     #[serde(default, skip_serializing_if = "AccountMe::is_empty")]
     pub me: AccountMe,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -321,13 +325,18 @@ impl Default for Account {
             authenticator: None,
             session: None,
             handle: None,
+            link: None,
             zone: None,
+            leaving: Vec::new(),
             me: AccountMe::default(),
             colour: None,
             projects: BTreeMap::new(),
         }
     }
 }
+
+pub const LINK_SELF: &str = "self";
+pub const LINK_NONE: &str = "none";
 
 pub fn host_key(raw: &str) -> String {
     raw.trim().to_ascii_lowercase()
@@ -369,7 +378,44 @@ impl Config {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Dropped {
+    pub removed: bool,
+    pub forgotten: usize,
+    pub left: Vec<(String, Option<String>)>,
+}
+
 impl Account {
+    pub fn secrets(&self) -> Vec<&Secret> {
+        [Some(&self.token), Some(&self.key)]
+            .into_iter()
+            .chain([
+                self.session.as_ref(),
+                self.code.as_ref(),
+                self.resend_key.as_ref(),
+                self.apns_key.as_ref(),
+                self.fcm_key.as_ref(),
+                self.access_client_secret.as_ref(),
+                self.authenticator.as_ref(),
+            ])
+            .flatten()
+            .collect()
+    }
+
+    pub fn in_keychain(&self) -> Vec<String> {
+        self.secrets()
+            .into_iter()
+            .filter_map(|secret| match secret {
+                Secret::Text(text) => crate::keychain::named(text).map(str::to_owned),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn only_joined(&self) -> bool {
+        self.account_id.trim().is_empty() && self.token.is_blank() && self.key.is_blank()
+    }
+
     pub fn title<'a>(&'a self, slug: &'a str) -> &'a str {
         self.name
             .as_deref()
@@ -392,6 +438,14 @@ impl Account {
             .map(str::trim)
             .filter(|h| !h.is_empty())
             .unwrap_or(slug)
+    }
+
+    pub fn linked(&self) -> bool {
+        self.link.as_deref().map(str::trim) == Some(LINK_SELF)
+    }
+
+    pub fn unlinked(&self) -> bool {
+        self.link.as_deref().map(str::trim) == Some(LINK_NONE)
     }
 
     pub fn project_of(&self, host: &str) -> Option<&str> {
@@ -453,6 +507,12 @@ impl AccountMe {
     pub fn is_empty(&self) -> bool {
         self.name.is_none() && self.email.is_none() && self.agent.is_none()
     }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Leaving {
+    pub door: String,
+    pub handle: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -583,6 +643,39 @@ impl Config {
         self.accounts.get(space)?.project_of(host)
     }
 
+    pub fn keychain_of_others(&self, slug: &str) -> Vec<String> {
+        self.accounts
+            .iter()
+            .filter(|(name, _)| name.as_str() != slug)
+            .flat_map(|(_, other)| other.in_keychain())
+            .collect()
+    }
+
+    pub fn drop_space(&mut self, slug: &str) -> Dropped {
+        let mut dropped = Dropped::default();
+        let Some(account) = self.accounts.get(slug).cloned() else {
+            return dropped;
+        };
+        let shared = self.keychain_of_others(slug);
+        for name in account.in_keychain() {
+            if shared.contains(&name) {
+                dropped.left.push((name, None));
+                continue;
+            }
+            match crate::keychain::forget(&name) {
+                Ok(_) => dropped.forgotten += 1,
+                Err(why) => dropped.left.push((name, Some(why))),
+            }
+        }
+        self.accounts.remove(slug);
+        self.hosts.retain(|_, host| host.account != slug);
+        if self.default_account.as_deref() == Some(slug) {
+            self.default_account = None;
+        }
+        dropped.removed = true;
+        dropped
+    }
+
     pub fn hosts_of(&self, account: &str) -> Vec<&str> {
         self.hosts
             .iter()
@@ -677,13 +770,15 @@ const SECRET_KEYS: [&str; 9] = [
     "authenticator",
 ];
 
-const KNOWN_KEYS: [&str; 44] = [
+const KNOWN_KEYS: [&str; 46] = [
     "auto_update",
     "rail",
     "colour",
     "door",
     "session",
     "handle",
+    "link",
+    "leaving",
     "zone",
     "window",
     "oldest",
@@ -1147,6 +1242,7 @@ mod tests {
                 fcm_key: full("/run/p99/fcm.json").map(Secret::File),
                 session: full("s").map(Secret::Text),
                 handle: full("acme"),
+                link: full("self"),
                 zone: full("Europe/Madrid"),
                 access_client_id: full("c"),
                 access_client_secret: Some(Secret::Command(vec![
@@ -1156,6 +1252,10 @@ mod tests {
                 ])),
                 code: full("P99_CODE").map(Secret::Env),
                 authenticator: full("P99_AUTHENTICATOR").map(Secret::Env),
+                leaving: vec![Leaving {
+                    door: "https://door.example.com".into(),
+                    handle: "acme".into(),
+                }],
                 me: AccountMe {
                     name: full("Grace Hopper"),
                     email: full("grace@example.com"),

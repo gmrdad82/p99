@@ -1,6 +1,8 @@
-import { STORE_BACKUP, backupStep, backupsView, isDate, restoreRun } from "./backup.js";
+import { STORE_BACKUP, backupStep, backupsView, isDate, restoreHolds, restoreRecord, restoreRun } from "./backup.js";
 import { doorId, forgotHash } from "./door-id.js";
 import { base64Url, memberMessage, randomToken, same, sha256Hex } from "./bytes.js";
+import { LINK_PATH, linkStore, mendLinks, sweepLinks } from "./link-store.js";
+import { PUSH_PATH, linkPush } from "./link-push.js";
 import { Failure, emailOf as normalEmail, fail, isUniqueViolation, json, storeBody } from "./kit.js";
 import { prefsMerged, prefsOf, prefsProblem } from "./prefs.js";
 import { MAX_NAME_CHARS, NAME_RULE, taken, usernameProblem } from "./usernames.js";
@@ -12,6 +14,13 @@ const ASK_MS = 2500;
 const HOP_MS = 60 * 1000;
 const NO_TICKET = "no such ticket";
 const FORGOTTEN = "this person deleted their profile";
+export const BARE_RANK = 1000000;
+const SPARE_DIGITS = 8;
+const SPARE_TRIES = 20;
+const unseated = (who) => `NOT EXISTS (SELECT 1 FROM seats z WHERE z.email = ${who}) AND NOT EXISTS (SELECT 1 FROM link_seats y WHERE y.email = ${who} AND y.state = 'accepted')`;
+const UNSEATED = unseated("?1");
+const UNINVITED = `${UNSEATED} AND NOT EXISTS (SELECT 1 FROM link_seats x WHERE x.email = ?1 AND x.state = 'pending')`;
+const NO_PROFILE = "NOT EXISTS (SELECT 1 FROM profiles w WHERE w.email = ?1)";
 let signing = { jwk: "", key: null };
 export const ONLY_HOLDER = "only the space that holds the profile store reaches its backups";
 const TYPES = {
@@ -124,14 +133,49 @@ async function proven(env, space, email, signedIn = false) {
   if (!member) fail(404, "no such person");
 }
 
-async function dropOrphans(env) {
-  const { results } = await env.DB.prepare("SELECT email, avatar FROM profiles WHERE email NOT IN (SELECT email FROM seats)").all();
-  for (const row of results) {
-    await env.DB.prepare("DELETE FROM profiles WHERE email = ?1 AND email NOT IN (SELECT email FROM seats)").bind(row.email).run();
-    await env.DB.prepare("DELETE FROM prefs WHERE email = ?1 AND email NOT IN (SELECT email FROM seats)").bind(row.email).run();
-    await env.DB.prepare("DELETE FROM set_up WHERE email = ?1 AND email NOT IN (SELECT email FROM seats)").bind(row.email).run();
-    if (row.avatar) await env.BUCKET.delete(row.avatar);
+async function dropOrphan(env, row) {
+  const gone = await env.DB.batch(["profiles", "prefs", "set_up", "door_devices", "door_device_proofs"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND ${UNSEATED}`).bind(row.email)));
+  if (row.avatar && Number(gone[0].meta?.changes ?? 0) > 0) await env.BUCKET.delete(row.avatar);
+}
+
+async function dropOrphans(env, emails = null) {
+  const only = Array.isArray(emails) ? "profiles.email IN (SELECT value FROM json_each(?1)) AND " : "";
+  const found = env.DB.prepare(`SELECT email, avatar FROM profiles WHERE ${only}${unseated("profiles.email")}`);
+  const { results } = await (only ? found.bind(JSON.stringify(emails)) : found).all();
+  for (const row of results) await dropOrphan(env, row);
+}
+
+function usernameOf(email) {
+  const local = email.split("@")[0].split("+")[0].normalize("NFKD").toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 30).replace(/^[._-]+|[._-]+$/g, "");
+  return usernameProblem(local).username ?? "member";
+}
+
+async function seeded(env, email, name, wanted, rank, now) {
+  for (let n = 1; n < 100; n++) {
+    const username = n === 1 ? wanted : `${wanted.slice(0, 27)}${n}`;
+    try {
+      await env.DB.prepare("INSERT INTO profiles (email, name, username, source_rank, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(email, name, username, rank, now).run();
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      const row = await profile(env, email);
+      if (row) return { row, wins: false };
+      continue;
+    }
+    return { row: await profile(env, email), wins: true };
   }
+  for (let n = 0; n < SPARE_TRIES; n++) {
+    const digits = Array.from(crypto.getRandomValues(new Uint8Array(SPARE_DIGITS)), (b) => String(b % 10)).join("");
+    try {
+      await env.DB.prepare("INSERT INTO profiles (email, name, username, source_rank, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(email, name, `${wanted.slice(0, 30 - SPARE_DIGITS)}${digits}`, rank, now).run();
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      const row = await profile(env, email);
+      if (row) return { row, wins: false };
+      continue;
+    }
+    return { row: await profile(env, email), wins: true };
+  }
+  return { row: null, wins: false };
 }
 
 async function storeAvatar(env, row, type, bytes) {
@@ -179,20 +223,7 @@ async function claim(env, space, request, now) {
   let row = await profile(env, email);
   let wins = false;
   if (!row) {
-    for (let n = 1; n < 100 && !row; n++) {
-      const username = n === 1 ? wanted : `${wanted.slice(0, 27)}${n}`;
-      try {
-        await env.DB.prepare("INSERT INTO profiles (email, name, username, source_rank, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)")
-          .bind(email, name, username, space.rank, now)
-          .run();
-      } catch (error) {
-        if (!isUniqueViolation(error)) throw error;
-        row = await profile(env, email);
-        continue;
-      }
-      row = await profile(env, email);
-      wins = true;
-    }
+    ({ row, wins } = await seeded(env, email, name, wanted, space.rank, now));
     if (!row) fail(409, taken(wanted));
   } else if (row.source_rank !== null && space.rank < row.source_rank) {
     wins = true;
@@ -290,6 +321,18 @@ export const OWN = {
     await announce(env, email, ctx);
     return { profile: shown(await profile(env, email)) };
   },
+  bare: async (env, email, now) => {
+    if (await profile(env, email)) return true;
+    return (await seeded(env, email, "", usernameOf(email), BARE_RANK, now)).row !== null;
+  },
+  unseated: async (env, email, alone) => {
+    await env.DB.batch(["door_devices", "door_device_proofs"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND ${UNSEATED}`).bind(email)));
+    const row = await env.DB.prepare(`SELECT email, avatar FROM profiles WHERE email = ?1 AND ${UNSEATED}`).bind(email).first();
+    if (row) return dropOrphan(env, row);
+    const loose = await env.DB.prepare(`SELECT 1 AS held FROM (SELECT email FROM prefs UNION SELECT email FROM set_up) WHERE email = ?1 AND ${NO_PROFILE} AND ${UNINVITED}`).bind(email).first();
+    if (!loose || !(await alone())) return;
+    await env.DB.batch(["prefs", "set_up"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE email = ?1 AND ${NO_PROFILE} AND ${UNINVITED}`).bind(email)));
+  },
   face: async (env, email) => {
     const row = await held(env, email);
     const object = row.avatar ? await env.BUCKET.get(row.avatar) : null;
@@ -382,7 +425,7 @@ async function redeem(env, space, request, now) {
   return json(200, { email: row.email });
 }
 
-const STORE_RESTORE = { ...STORE_BACKUP, lists: "p99 backups --store", again: "p99 restore --store", fail };
+const STORE_RESTORE = { ...STORE_BACKUP, lists: "p99 backups --store", again: "p99 restore --store", fail, finish: (DB, state) => mendLinks(DB, state.at) };
 
 function holder(env, space) {
   if (!env.HOLDER || space.slug !== env.HOLDER) fail(403, ONLY_HOLDER);
@@ -402,11 +445,23 @@ async function restore(env, space, request, now) {
   return json(200, { restore: await restoreRun(env, given.date, new Date(now), STORE_RESTORE) });
 }
 
-export function scheduled(event, env, ctx) {
-  ctx.waitUntil(backupStep(env, new Date(event.scheduledTime ?? Date.now()), STORE_BACKUP));
+async function sweep(env, nowDate) {
+  if (restoreHolds(await restoreRecord(env.DB), nowDate)) return;
+  await env.DB.prepare("DELETE FROM door_device_proofs WHERE expires_at <= ?1").bind(nowDate.toISOString()).run();
+  const lapsed = await sweepLinks(env, nowDate.toISOString());
+  if (lapsed > 0) {
+    console.log(`links lapsed: ${lapsed}`);
+    await dropOrphans(env);
+  }
 }
 
-const ROUTES = {
+export function scheduled(event, env, ctx) {
+  const nowDate = new Date(event.scheduledTime ?? Date.now());
+  const swept = sweep(env, nowDate).catch((error) => console.error(error && error.stack ? error.stack : String(error)));
+  ctx.waitUntil(Promise.all([backupStep(env, nowDate, STORE_BACKUP), swept]));
+}
+
+export const ROUTES = {
   "GET /backups": backups,
   "POST /backups/restore": restore,
   "POST /ticket": ticket,
@@ -427,6 +482,8 @@ export const STORE_PATH = "/id/store";
 export async function handle(request, env, now = new Date().toISOString(), ctx = null) {
   const url = new URL(request.url);
   if (url.pathname.startsWith("/id/api/")) return doorId(request, env, ctx, Date.parse(now), memberOf, keepPrefs, OWN, codeIn);
+  if (url.pathname === PUSH_PATH) return linkPush(request, env, now);
+  if (url.pathname.startsWith(`${LINK_PATH}/`)) return linkStore(request, env, now, ctx, (emails = null) => dropOrphans(env, emails));
   const path = url.pathname.startsWith(`${STORE_PATH}/`) ? url.pathname.slice(STORE_PATH.length) : url.pathname;
   if (request.method === "GET" && path === "/health") return json(200, { ok: true, version: env.VERSION || "dev" });
   const route = ROUTES[`${request.method} ${path}`];

@@ -33,7 +33,7 @@ pub struct JoinArgs {
     #[arg(
         long,
         value_name = "address",
-        help = "the space's own address, such as p99.example.com (its web board); P99 then talks only to that space. An invite link that carries the address needs no --url"
+        help = "the space's own address, such as p99.example.com (its web board); the code goes only to that space. An invite link that carries the address needs no --url"
     )]
     pub url: Option<String>,
     #[arg(
@@ -60,20 +60,28 @@ fn print_json(value: &serde_json::Value) -> Result<(), String> {
 fn listed(config: &Config, spaces: &[door::Space]) -> Vec<serde_json::Value> {
     spaces
         .iter()
-        .map(|s| {
-            json!({
+        .zip(door::joined_slugs(config, spaces))
+        .map(|(s, slug)| {
+            let mut row = json!({
                 "handle": s.handle,
                 "name": s.name,
                 "url": s.url,
-                "joined": door::joined_slug(config, s).is_some(),
-            })
+                "joined": slug.is_some(),
+            });
+            if let Some(slug) = slug {
+                row["space"] = json!(slug);
+            }
+            row
         })
         .collect()
 }
 
 fn space_lines(config: &Config, spaces: &[door::Space]) {
-    for s in spaces {
-        match door::joined_slug(config, s) {
+    for (s, slug) in spaces.iter().zip(door::joined_slugs(config, spaces)) {
+        match slug {
+            Some(slug) if slug != s.handle => {
+                out!("{}  {}  joined as {slug}", s.handle, s.name);
+            }
             Some(_) => out!("{}  {}  joined", s.handle, s.name),
             None => out!(
                 "{}  {}  p99 join {} --code <your code>",
@@ -85,31 +93,235 @@ fn space_lines(config: &Config, spaces: &[door::Space]) {
     }
 }
 
-fn list(global: &Global) -> Result<(), String> {
-    let config = Config::load()?;
-    let token = door::token_of(&config)
-        .ok_or("you're not signed in on this device; run p99 signin <your e-mail>")?;
-    let spaces = match door::spaces_at(&door::id_of(&config)?, &token) {
-        Err(why) if why == door::SIGNED_OUT => {
-            let mut config = config;
-            door::forget(&mut config);
-            config.save()?;
-            return Err(format!(
-                "{why}: your sign-in on this device ended; run p99 signin <your e-mail>"
-            ));
+pub const NOT_SIGNED_IN: &str = "you're not signed in on this device; run p99 signin <your e-mail>";
+
+fn ended(mut config: Config, why: &str) -> String {
+    door::forget(&mut config);
+    match config.save() {
+        Ok(()) => {
+            format!("{why}: your sign-in on this device ended; run p99 signin <your e-mail>")
         }
+        Err(unsaved) => unsaved,
+    }
+}
+
+fn session(config: &Config) -> Result<(String, String), String> {
+    let token = door::token_of(config).ok_or(NOT_SIGNED_IN)?;
+    Ok((door::id_of(config)?, token))
+}
+
+fn invited(invites: &[door::Invite]) -> Vec<serde_json::Value> {
+    invites
+        .iter()
+        .map(|i| json!({ "handle": i.handle, "name": i.name, "url": i.url }))
+        .collect()
+}
+
+fn invite_lines(invites: &[door::Invite]) {
+    if invites.is_empty() {
+        return;
+    }
+    out!("Invitations, each listed only once you accept it:");
+    for i in invites {
+        out!("{}  {}  p99 spaces accept {}", i.url, i.name, i.handle);
+    }
+}
+
+pub fn waiting(config: &Config) -> Result<Vec<door::Invite>, String> {
+    let Ok((base, token)) = session(config) else {
+        return Ok(Vec::new());
+    };
+    match door::listed_at(&base, &token) {
+        Ok(listed) => Ok(listed.invites),
+        Err(why) if why == door::SIGNED_OUT => Ok(Vec::new()),
+        Err(why) => Err(why),
+    }
+}
+
+pub const DOOR_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+pub const NO_ANSWER: &str = "the shared sign-in did not answer in 3 seconds; the spaces above are the ones this machine knows, and invitations are not shown";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    Answered,
+    NoAnswer,
+    Skipped,
+}
+
+impl Asked {
+    pub fn word(self) -> &'static str {
+        match self {
+            Asked::Answered => "answered",
+            Asked::NoAnswer => "no_answer",
+            Asked::Skipped => "not_asked",
+        }
+    }
+}
+
+fn waiting_within(
+    config: &Config,
+    wait: std::time::Duration,
+) -> Option<Result<Vec<door::Invite>, String>> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let asked = config.clone();
+    std::thread::spawn(move || {
+        let _ = sender.send(waiting(&asked));
+    });
+    receiver.recv_timeout(wait).ok()
+}
+
+pub fn spaces_invites(config: &Config, quiet: bool) -> (Vec<serde_json::Value>, Asked) {
+    if session(config).is_err() {
+        return (Vec::new(), Asked::Skipped);
+    }
+    let (invites, asked) = match waiting_within(config, DOOR_WAIT) {
+        Some(Ok(invites)) => (invites, Asked::Answered),
+        Some(Err(why)) => {
+            eprintln!("the shared sign-in could not be asked for invitations: {why}");
+            (Vec::new(), Asked::NoAnswer)
+        }
+        None => {
+            eprintln!("{NO_ANSWER}");
+            (Vec::new(), Asked::NoAnswer)
+        }
+    };
+    if !quiet && !invites.is_empty() {
+        out!("\nInvitations on the shared sign-in, each listed only once you accept it:");
+        let urls = invites
+            .iter()
+            .map(|i| i.url.chars().count())
+            .fold(7, usize::max);
+        let names = invites
+            .iter()
+            .map(|i| i.name.chars().count())
+            .fold(4, usize::max);
+        out!("{:<urls$}  {:<names$}  ACCEPT", "ADDRESS", "NAME");
+        for i in &invites {
+            out!(
+                "{:<urls$}  {:<names$}  p99 spaces accept {}",
+                i.url,
+                i.name,
+                i.handle
+            );
+        }
+    }
+    (invited(&invites), asked)
+}
+
+#[derive(Debug, clap::Args)]
+pub struct InviteArgs {
+    #[arg(help = "the space's handle, as p99 spaces lists the invitation")]
+    pub handle: String,
+}
+
+pub fn accept(config: &mut Config, global: &Global, args: &InviteArgs) -> Result<(), String> {
+    let (base, token) = session(config)?;
+    let space = match door::accept_at(&base, &token, &args.handle) {
+        Err(why) if why == door::SIGNED_OUT => return Err(ended(config.clone(), &why)),
+        said => said?,
+    };
+    if door::adopt(config, std::slice::from_ref(&space)) {
+        config.save()?;
+    }
+    let slug = door::joined_slug(config, &space);
+    if global.json {
+        let mut said = json!({
+            "accepted": true,
+            "handle": space.handle,
+            "name": space.name,
+            "url": space.url,
+            "joined": slug.is_some(),
+        });
+        if let Some(slug) = slug {
+            said["space"] = json!(slug);
+        }
+        return print_json(&said);
+    }
+    match slug {
+        Some(slug) => out!(
+            "Accepted {} ({}) at {}: it is in your list on the shared sign-in, and --space {slug} reaches it here",
+            space.name,
+            space.handle,
+            space.url
+        ),
+        None => out!(
+            "Accepted {} ({}) at {}: it is in your list on the shared sign-in; join it on this device with p99 join --url {} --code <your code>",
+            space.name,
+            space.handle,
+            space.url,
+            space.url
+        ),
+    }
+    Ok(())
+}
+
+pub fn decline(config: &mut Config, global: &Global, args: &InviteArgs) -> Result<(), String> {
+    let (base, token) = session(config)?;
+    let listed = match door::listed_at(&base, &token) {
+        Err(why) if why == door::SIGNED_OUT => return Err(ended(config.clone(), &why)),
         listed => listed?,
+    };
+    let handle = match door::decline_at(&base, &token, &args.handle) {
+        Err(why) if why == door::SIGNED_OUT => return Err(ended(config.clone(), &why)),
+        said => said?,
+    };
+    let joined = listed
+        .spaces
+        .iter()
+        .find(|space| space.handle == handle)
+        .and_then(|space| door::joined_slug(config, space));
+    let removed = match &joined {
+        Some(slug) => {
+            door::forget_joined(config, Config::save, &p99::local::Local::open(), slug, true)?
+        }
+        None => false,
+    };
+    let (gone, kept) = match (joined, removed) {
+        (Some(slug), true) => (Some(slug), None),
+        (slug, _) => (None, slug),
     };
     if global.json {
         return print_json(
-            &json!({ "email": config.door.email, "spaces": listed(&config, &spaces) }),
+            &json!({ "declined": true, "handle": handle, "removed": gone, "kept": kept }),
         );
+    }
+    match (gone, kept) {
+        (Some(slug), _) => out!(
+            "Declined {handle}: it is off your list on the shared sign-in, and {slug} is removed from this machine: signed out there, with the secrets kept for it and its local copy"
+        ),
+        (_, Some(slug)) => out!(
+            "Declined {handle}: it is off your list on the shared sign-in; {slug} stays on this machine, which set it up or holds a key for it"
+        ),
+        _ => out!("Declined {handle}: it is off your list on the shared sign-in"),
+    }
+    Ok(())
+}
+
+fn list(global: &Global) -> Result<(), String> {
+    let config = Config::load()?;
+    let (base, token) = session(&config)?;
+    let listed = match door::listed_at(&base, &token) {
+        Err(why) if why == door::SIGNED_OUT => return Err(ended(config, &why)),
+        listed => listed?,
+    };
+    let (spaces, invites) = (listed.spaces, listed.invites);
+    let mut config = config;
+    if door::adopt(&mut config, &spaces) {
+        config.save()?;
+    }
+    if global.json {
+        return print_json(&json!({
+            "email": config.door.email,
+            "spaces": self::listed(&config, &spaces),
+            "invites": invited(&invites),
+        }));
     }
     out!("Signed in as {}", config.door.email);
     if spaces.is_empty() {
         out!("No space holds this e-mail yet");
     }
     space_lines(&config, &spaces);
+    invite_lines(&invites);
     Ok(())
 }
 
@@ -147,9 +359,19 @@ pub fn signin(args: &SigninArgs, global: &Global) -> Result<(), String> {
         .trim()
         .to_lowercase();
     let Some(code) = args.code.as_deref() else {
-        door::ask_code(&email)?;
+        let capped = door::ask_code(&email)?;
         if global.json {
-            return print_json(&json!({ "email": email, "sent": true }));
+            let mut said = json!({ "email": email, "sent": true });
+            if capped {
+                said["capped"] = json!(true);
+                said["said"] = json!(door::MAILS_CAPPED);
+            }
+            return print_json(&said);
+        }
+        if capped {
+            out!("{}", door::MAILS_CAPPED);
+            out!("If a code still reached {email}, run p99 signin {email} --code <code>");
+            return Ok(());
         }
         out!(
             "If a space holds {email}, a 6-digit code is on its way; run p99 signin {email} --code <code>"
@@ -160,18 +382,22 @@ pub fn signin(args: &SigninArgs, global: &Global) -> Result<(), String> {
     let store = store_of(&config, args.store.as_deref())?;
     let signed = door::check(&email, code.trim())?;
     door::keep_signed(&mut config, &signed);
+    door::adopt(&mut config, &signed.spaces);
     config.keep_secret("door.token", &store)?;
     config.save()?;
     if global.json {
-        return print_json(
-            &json!({ "email": signed.email, "spaces": listed(&config, &signed.spaces) }),
-        );
+        return print_json(&json!({
+            "email": signed.email,
+            "spaces": listed(&config, &signed.spaces),
+            "invites": invited(&signed.invites),
+        }));
     }
     out!("Signed in as {}", signed.email);
     if signed.spaces.is_empty() {
         out!("No space holds this e-mail yet");
     }
     space_lines(&config, &signed.spaces);
+    invite_lines(&signed.invites);
     Ok(())
 }
 
@@ -206,6 +432,7 @@ pub fn join(args: &JoinArgs, global: &Global) -> Result<(), String> {
     let slug = door::keep_joined(&mut config, &space, &joined);
     config.keep_secret(&format!("{slug}.session"), &store)?;
     config.save()?;
+    door::accept_joined(&config, &space.url);
     if global.json {
         return print_json(&json!({
             "space": slug,

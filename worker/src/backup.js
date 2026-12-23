@@ -35,7 +35,7 @@ export const BACKUP_TABLES = [
   { name: "blocks", size: "length(email) + length(blocked) + 60", cut: true },
   { name: "set_up", size: "length(email) + 60", cut: true },
   { name: "people", size: "length(email) + length(username) + coalesce(length(avatar), 0) + coalesce(length(prefs), 0) + 100", cut: true },
-  { name: "settings", size: "length(value) + 100", cut: true, only: "key <> 'restore'" },
+  { name: "settings", size: "length(value) + 100", cut: true, only: "key NOT IN ('restore', 'link_sent', 'link_accepted')" },
   { name: "deletions", size: "length(r2_key) + 100", cut: true },
   { name: "sqlite_sequence", size: "length(name) + 50" },
 ];
@@ -44,12 +44,30 @@ export const STORE_TABLES = [
   { name: "seats", size: "length(space) + length(email) + 50" },
   { name: "prefs", size: "length(email) + length(value) + 100" },
   { name: "set_up", size: "length(email) + 60" },
+  { name: "links", size: "length(handle) + length(host) + length(name) + length(url) + length(key_hash) + 200" },
+  { name: "link_seats", size: "length(handle) + length(email) + 80" },
+  { name: "link_gone", size: "length(handle) + length(host) + 60", merge: true },
+  { name: "door_devices", size: "length(token_hash) + length(email) + length(session) + 120" },
 ];
+export const STORE_LEFT_OUT = Object.freeze({
+  spaces: "each deploy writes a space's link again",
+  member_checks: "each deploy writes a space's link again",
+  door_spaces: "each deploy writes the shared board's list again",
+  hops: "a hand-off to a space lives one minute",
+  door_codes: "a mailed code lives ten minutes",
+  door_sessions: "sign-ins stay as they are through a restore",
+  door_limits: "rate counters are deleted after a day",
+  door_device_proofs: "a challenge hash lives ten minutes, and the app asks for a new one",
+  forgotten: "a forgotten e-mail stays forgotten through a restore",
+  settings: "it holds the restore's own record",
+  backup_runs: "it is the list of backups itself",
+});
 const BACKUP_PAGE_ROWS = 1000;
 const BACKUP_PAGE_BYTES = 128 * 1024;
 const BACKUP_STEP_PAGES = 24;
 const BACKUP_STEP_BYTES = 3 * 1024 * 1024;
 const RESTORE_STEP_PAGES = 6;
+const STORE_RESTORE_STEP_PAGES = 12;
 const RESTORE_STEP_BYTES = 512 * 1024;
 const LIST_LIMIT = 1000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -90,7 +108,7 @@ async function legacyClears(DB) {
 }
 
 export const SPACE_BACKUP = { tables: BACKUP_TABLES, marks: marksOf(BACKUP_TABLES), chores: spaceChores, legacy: legacyClears, kept: BACKUPS_KEPT, ...STEP };
-export const STORE_BACKUP = { tables: STORE_TABLES, marks: marksOf(STORE_TABLES), chores: () => [], kept: STORE_BACKUPS_KEPT, ...STEP };
+export const STORE_BACKUP = { tables: STORE_TABLES, marks: marksOf(STORE_TABLES), chores: () => [], kept: STORE_BACKUPS_KEPT, restorePages: STORE_RESTORE_STEP_PAGES, ...STEP };
 
 function parseJson(text, fallback) {
   try {
@@ -420,7 +438,7 @@ async function beginRestore(env, date, now, kind) {
   const legacy = kind.legacy ? await kind.legacy(DB) : [];
   const clears = [...kind.tables]
     .reverse()
-    .filter((t) => t.name !== "sqlite_sequence")
+    .filter((t) => t.name !== "sqlite_sequence" && !t.merge)
     .map((t) =>
       t.name === "settings" ? DB.prepare("DELETE FROM settings WHERE key <> ?1").bind(RESTORE_KEY) : DB.prepare(`DELETE FROM "${t.name}"`),
     );
@@ -470,7 +488,7 @@ export async function putRows(DB, table, rows, state) {
     names.unshift("rowid");
     values.unshift(field("_rowid"));
   }
-  await DB.prepare(`INSERT INTO "${table.name}" (${names.join(", ")}) SELECT ${values.join(", ")} FROM json_each(?1)`)
+  await DB.prepare(`INSERT${table.merge ? " OR IGNORE" : ""} INTO "${table.name}" (${names.join(", ")}) SELECT ${values.join(", ")} FROM json_each(?1)`)
     .bind(json)
     .run();
   return kept.length;
@@ -490,7 +508,7 @@ export async function restoreRun(env, date, nowDate, kind) {
   state.rows ??= {};
   let pages = 0;
   let read = 0;
-  while (pages < RESTORE_STEP_PAGES && read < RESTORE_STEP_BYTES && state.table < tables.length) {
+  while (pages < (kind.restorePages ?? RESTORE_STEP_PAGES) && read < RESTORE_STEP_BYTES && state.table < tables.length) {
     const table = tables[state.table];
     const object = await env.BUCKET.get(pageKey(date, table.name, state.page + 1));
     if (!object) {

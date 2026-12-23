@@ -419,12 +419,19 @@ impl Core {
         &self,
         space: crate::door::Space,
         joined: &crate::door::Joined,
+        held: Option<&str>,
     ) -> Result<Space, CoreError> {
         let space = crate::door::named(space, joined);
         let mut slug = String::new();
         let mut unkept = None;
         self.keep_config(|config| {
-            slug = crate::door::keep_joined(config, &space, joined);
+            slug = match held.filter(|held| config.accounts.contains_key(*held)) {
+                Some(held) => {
+                    crate::door::keep_joined_as(config, held, &space, joined);
+                    held.to_owned()
+                }
+                None => crate::door::keep_joined(config, &space, joined),
+            };
             unkept = config
                 .keep_secret(
                     &format!("{slug}.session"),
@@ -470,9 +477,14 @@ impl Core {
             )
         })?;
         let listed = crate::door::spaces_at(door, &token).map_err(from_door)?;
-        let space = listed
-            .into_iter()
-            .find(|s| s.handle == slug || s.slug == slug)
+        let held = crate::door::joined_slugs(&self.config(), &listed);
+        let at = listed
+            .iter()
+            .position(|s| s.handle == slug)
+            .or_else(|| held.iter().position(|h| h.as_deref() == Some(slug)))
+            .or_else(|| listed.iter().position(|s| s.slug == slug));
+        let space = at
+            .and_then(|at| listed.into_iter().nth(at))
             .ok_or_else(|| {
                 CoreError::new(
                     ErrorKind::NoSpace,
@@ -480,7 +492,7 @@ impl Core {
                 )
             })?;
         let joined = crate::door::join(&space.url, code, totp).map_err(from_door)?;
-        self.kept_space(space, &joined)
+        self.kept_space(space, &joined, None)
     }
 
     pub fn relink(&self, space: &str, code: &str, totp: Option<&str>) -> Result<Space, CoreError> {
@@ -495,14 +507,25 @@ impl Core {
             .clone()
             .ok_or_else(|| config_error(format!("{space} has no address in the config")))?;
         let joined = crate::door::join(&url, code, totp).map_err(from_door)?;
-        let found = crate::door::Space {
-            handle: account.handle_of(space).to_owned(),
-            slug: space.to_owned(),
-            name: account.title(space).to_owned(),
-            url,
-            direct: account.board.is_some(),
+        let found = match account.handle.as_deref().map(str::trim) {
+            Some(handle) if !handle.is_empty() => crate::door::Space {
+                handle: handle.to_owned(),
+                slug: space.to_owned(),
+                name: account.title(space).to_owned(),
+                url,
+                direct: account.board.is_some(),
+                linked: false,
+            },
+            _ => crate::door::Space {
+                handle: String::new(),
+                slug: String::new(),
+                name: String::new(),
+                url,
+                direct: account.board.is_some(),
+                linked: false,
+            },
         };
-        self.kept_space(found, &joined)
+        self.kept_space(found, &joined, Some(space))
     }
 
     pub fn profile(&self) -> Result<ProfileView, CoreError> {
@@ -600,15 +623,11 @@ impl Core {
             ));
         }
         let names = self.local.space_names();
+        let config = self.config();
         let order: Option<Vec<String>> = prefs.space_order.as_ref().map(|order| {
             order
                 .iter()
-                .map(|slug| {
-                    names
-                        .get(slug)
-                        .map(|(server, _)| server.clone())
-                        .unwrap_or_else(|| slug.clone())
-                })
+                .map(|slug| crate::colours::server_slug(&config, &names, slug).to_owned())
                 .collect()
         });
         self.ask_profile(&crate::profile::Change {
@@ -1235,6 +1254,194 @@ mod tests {
         assert_eq!(err.kind, ErrorKind::Refused);
     }
 
+    #[test]
+    fn join_door_picks_the_listed_space_whose_handle_was_asked() {
+        let space = Stub::new(|req| {
+            let named = |handle: &str| {
+                Reply::ok(json!({
+                    "token": format!("{handle}-session"), "expires_at": "2027-01-01T00:00:00Z",
+                    "email": "ada@example.com", "name": "Ada Lovelace", "role": "member",
+                    "space": {"slug": "two", "name": handle, "handle": handle},
+                }))
+            };
+            if req.is("POST", "/one/app/session") {
+                named("one")
+            } else if req.is("POST", "/two/app/session") {
+                named("two")
+            } else {
+                Reply::problem(401, "that code is not known")
+            }
+        });
+        let listing = Stub::new({
+            let base = space.base.clone();
+            move |_| {
+                Reply::ok(json!({"email": "ada@example.com", "spaces": [
+                    {"handle": "one", "slug": "two", "name": "One", "url": format!("{base}/one/")},
+                    {"handle": "two", "slug": "two", "name": "Two", "url": format!("{base}/two/")},
+                ]}))
+            }
+        });
+        let h = home(None, false);
+        let joined = h
+            .core
+            .join_door_at(&listing.base, "two", "abcdefghjkmn", None)
+            .unwrap();
+        assert_eq!((joined.slug.as_str(), joined.name.as_str()), ("two", "Two"));
+        assert_eq!(space.calls("POST", "/two/app/session").len(), 1);
+        assert!(space.calls("POST", "/one/app/session").is_empty());
+        let config = h.config();
+        assert_eq!(
+            config.accounts["two"].url.as_deref(),
+            Some(format!("{}/two", space.base).as_str())
+        );
+        let joined = h
+            .core
+            .join_door_at(&listing.base, "one", "abcdefghjkmn", None)
+            .unwrap();
+        assert_eq!(joined.slug, "one");
+        assert_eq!(h.config().accounts.len(), 4);
+        let listed = h.core.door_spaces_at(&listing.base).unwrap();
+        assert_eq!(
+            listed
+                .iter()
+                .map(|s| (s.slug.as_str(), s.joined))
+                .collect::<Vec<_>>(),
+            [("one", true), ("two", true)]
+        );
+    }
+
+    #[test]
+    fn a_space_with_the_name_of_one_held_here_on_another_address_joins_under_its_own_entry() {
+        let space = Stub::new(|req| {
+            if req.is("POST", "/_p99/app/session") {
+                Reply::ok(json!({
+                    "token": "their-session", "expires_at": "2027-01-01T00:00:00Z",
+                    "email": "ada@example.com", "name": "Ada Lovelace", "role": "viewer",
+                    "space": {"slug": "main", "name": "Their Acme", "handle": "acme"},
+                }))
+            } else {
+                Reply::problem(404, "no such route")
+            }
+        });
+        let listing = Stub::new({
+            let base = space.base.clone();
+            move |_| {
+                Reply::ok(json!({"email": "ada@example.com", "spaces": [
+                    {"handle": "acme", "slug": "acme", "name": "Their Acme", "url": format!("{base}/_p99/")},
+                ]}))
+            }
+        });
+        let h = home(None, false);
+        let before = h.config().accounts["acme"].clone();
+        let listed = h.core.door_spaces_at(&listing.base).unwrap();
+        assert_eq!((listed[0].slug.as_str(), listed[0].joined), ("acme", false));
+        let joined = h
+            .core
+            .join_door_at(&listing.base, "acme", "abcdefghjkmn", None)
+            .unwrap();
+        assert_eq!(joined.slug, "acme-2");
+        let config = h.config();
+        let mine = &config.accounts["acme"];
+        assert_eq!(mine.url, before.url);
+        assert_eq!(mine.board, before.board);
+        assert_eq!(
+            mine.session.as_ref().map(crate::config::secret),
+            before.session.as_ref().map(crate::config::secret)
+        );
+        let theirs = &config.accounts["acme-2"];
+        assert_eq!(theirs.handle.as_deref(), Some("acme"));
+        assert_eq!(
+            theirs.url.as_deref(),
+            Some(format!("{}/_p99", space.base).as_str())
+        );
+        assert_eq!(
+            theirs.session.as_ref().map(crate::config::secret),
+            Some(Ok("their-session".to_owned()))
+        );
+        let listed = h.core.door_spaces_at(&listing.base).unwrap();
+        assert_eq!(
+            (listed[0].slug.as_str(), listed[0].joined),
+            ("acme-2", true)
+        );
+        let again = h.core.join_at(&space.base, "abcdefghjkmn", None).unwrap();
+        assert_eq!(again.slug, "acme-2");
+        assert_eq!(h.config().accounts.len(), 3);
+    }
+
+    #[test]
+    fn a_listing_under_another_handle_on_a_joined_space_s_address_is_adopted_and_adds_no_entry() {
+        let listing = Stub::new(|_| {
+            Reply::ok(json!({"email": "ada@example.com", "spaces": [
+                {"handle": "shop", "slug": "shop", "name": "Shop Co", "url": "https://p99.example.com/"},
+            ]}))
+        });
+        let h = home(None, false);
+        let listed = h.core.door_spaces_at(&listing.base).unwrap();
+        assert_eq!((listed[0].slug.as_str(), listed[0].joined), ("acme", true));
+        let config = h.config();
+        assert_eq!(config.accounts["acme"].handle.as_deref(), Some("shop"));
+        assert_eq!(config.accounts.len(), 2);
+    }
+
+    #[test]
+    fn the_space_order_written_here_names_each_space_by_the_handle_the_sign_in_lists() {
+        let stub = Stub::new(|req| {
+            let mut profile = json!({
+                "email": "ada@example.com", "name": "Ada Lovelace", "username": "ada",
+                "avatar": "v1", "sort_spaces": "manual", "sort_projects": "manual",
+                "space_order": ["main", "lab"], "space_colours": {"main": 9},
+            });
+            if req.method == "PATCH" {
+                for (field, value) in req.json().as_object().unwrap() {
+                    profile[field] = value.clone();
+                }
+            }
+            Reply::ok(profile)
+        });
+        let url = stub.base.clone();
+        let h = home_edited(
+            move |text| {
+                text.replace(
+                    "url = \"https://p99.example.com\"",
+                    &format!("url = \"{url}\""),
+                )
+                .replace("handle = \"acme\"", "handle = \"shop\"")
+            },
+            true,
+        );
+        h.core
+            .local
+            .keep_space_name("acme", "main", "Shop Co")
+            .unwrap();
+        h.core
+            .local
+            .keep_profile(
+                &json!({"email": "ada@example.com", "name": "Ada Lovelace", "username": "ada",
+                        "sort_spaces": "manual", "sort_projects": "manual",
+                        "space_order": ["main", "lab"], "space_colours": {"main": 9}}),
+                "door",
+                "2026-12-20T00:00:00Z",
+            )
+            .unwrap();
+        assert_eq!(listed(&h.core), ["acme", "lab"]);
+        assert_eq!(
+            tints(&h.core)[0],
+            ("acme".into(), Some(9)),
+            "a colour kept under the space's own slug is still its colour"
+        );
+        h.core
+            .set_sorts(&SortPrefs {
+                space_order: Some(vec!["lab".into(), "acme".into()]),
+                ..SortPrefs::default()
+            })
+            .unwrap();
+        assert_eq!(
+            stub.call("PATCH", "/api/me/profile").json()["space_order"],
+            json!(["lab", "shop"])
+        );
+        assert_eq!(listed(&h.core), ["lab", "acme"]);
+    }
+
     fn harbor() -> Stub {
         Stub::new(|req| {
             if req.is("POST", "/_p99/app/session") && req.json()["code"] == "harborcode12" {
@@ -1299,7 +1506,7 @@ mod tests {
     }
 
     #[test]
-    fn join_at_joins_a_space_by_its_own_address_and_never_asks_the_shared_sign_in() {
+    fn join_at_joins_a_space_by_its_own_address_and_asks_the_shared_sign_in_nothing_to_find_it() {
         let door = Stub::new(|_| Reply::problem(500, "the shared sign-in must not be asked"));
         let space = harbor();
         let address = space.base.trim_start_matches("http://").to_owned();
@@ -1349,6 +1556,108 @@ mod tests {
                 .kind,
             ErrorKind::Invalid
         );
+    }
+
+    fn seen_soon(door: &Stub, method: &str, path: &str) -> Vec<Req> {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let calls = door.calls(method, path);
+            if !calls.is_empty() || std::time::Instant::now() > until {
+                return calls;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    fn inviting(address: String) -> Stub {
+        Stub::new(move |req| {
+            if req.header("authorization") != Some("Bearer made-up-door-token") {
+                return Reply::problem(401, "sign in again");
+            }
+            let url = format!("{address}/_p99/");
+            if req.is("GET", "/id/api/spaces") {
+                Reply::ok(json!({"email": "ada@example.com", "spaces": [],
+                    "invites": [{"handle": "harbor", "name": "Harbor Bikes", "url": url}]}))
+            } else if req.is("POST", "/id/api/accept") {
+                Reply::ok(
+                    json!({"accepted": true, "space": {"handle": "harbor", "slug": "harbor",
+                    "name": "Harbor Bikes", "url": url, "linked": true, "version": null}}),
+                )
+            } else {
+                Reply::problem(404, "no such route")
+            }
+        })
+    }
+
+    #[test]
+    fn a_join_by_code_and_address_accepts_the_invitation_of_that_address_when_signed_in() {
+        let space = harbor();
+        let door = inviting(space.base.clone());
+        let h = two(
+            "https://p99.example.com",
+            "https://p99.lab.example.com",
+            Some(&door.base),
+            true,
+        );
+        h.core
+            .join_at(&space.base, "harborcode12", Some("123456"))
+            .unwrap();
+        let accepts = seen_soon(&door, "POST", "/id/api/accept");
+        assert_eq!(accepts.len(), 1);
+        assert_eq!(
+            accepts[0].json(),
+            json!({"url": format!("{}/_p99/", space.base)})
+        );
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let seen = door.seen();
+        let paths: Vec<String> = seen
+            .iter()
+            .map(|r| format!("{} {}", r.method, r.path))
+            .collect();
+        assert_eq!(paths, ["GET /id/api/spaces", "POST /id/api/accept"]);
+        for call in &seen {
+            assert!(!call.text().contains("harborcode12"), "the code left");
+        }
+
+        let elsewhere = inviting("https://p99.other.example.net".to_owned());
+        let other = two(
+            "https://p99.example.com",
+            "https://p99.lab.example.com",
+            Some(&elsewhere.base),
+            true,
+        );
+        other
+            .core
+            .join(&format!("{}/#p99=harborcode12", space.base), Some("123456"))
+            .unwrap();
+        assert_eq!(seen_soon(&elsewhere, "GET", "/id/api/spaces").len(), 1);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let seen = elsewhere.seen();
+        assert_eq!(seen.len(), 1, "an address no invitation names is not sent");
+        let host = space.base.trim_start_matches("http://");
+        assert!(!seen[0].text().contains(host) && !seen[0].path.contains(host));
+    }
+
+    #[test]
+    fn a_join_with_no_sign_in_at_the_door_sends_it_nothing() {
+        let space = harbor();
+        let door = inviting(space.base.clone());
+        let door_base = door.base.clone();
+        let h = home_edited(
+            move |text| {
+                text.replace(
+                    "token = \"made-up-door-token\"\naddress = \"none\"",
+                    &format!("address = \"{door_base}\""),
+                )
+            },
+            true,
+        );
+        assert!(crate::door::token_of(&h.config()).is_none());
+        h.core
+            .join_at(&space.base, "harborcode12", Some("123456"))
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(door.seen().is_empty(), "the shared sign-in was asked");
     }
 
     #[test]
@@ -1618,7 +1927,10 @@ mod tests {
 
     #[test]
     fn a_space_shows_the_servers_name_and_its_server_slugs_colour_on_every_device() {
-        let plain = |text: String| text.replace("colour = 3\n", "");
+        let plain = |text: String| {
+            text.replace("colour = 3\n", "")
+                .replace("handle = \"acme\"\n", "")
+        };
         let linux = home_edited(plain, false);
         let mac = home_edited(plain, false);
         linux

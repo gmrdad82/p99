@@ -496,3 +496,49 @@ test("0052 counts every e-mail with a live code as set up, once, and no revoked 
   db.exec(readFileSync(join(root, "migrations", "0052_set_up.sql"), "utf8"));
   assert.deepEqual(db.prepare("SELECT email, at FROM set_up").all().map((r) => ({ ...r })), [{ email: "ada@example.com", at: "2026-01-01" }]);
 });
+
+test("a profile made by accepting a self-linked space is taken over by an own space's claim, and outlives an own space's full read", async () => {
+  const w = world();
+  const acme = w.space("acme");
+  const abbey = w.space("abbey");
+  const EVE = "eve@example.net";
+  const BOB = "bob@example.net";
+  w.db.prepare("INSERT INTO links (handle, host, name, url, key_hash, state, linked_at, seen_at) VALUES ('globex', 'board.globex.net', 'Globex', 'https://board.globex.net/_p99/', ?, 'live', ?, ?)").run(sha("link-key"), NOW, NOW);
+  const accept = async (email, token) => {
+    w.db.prepare("INSERT INTO link_seats (handle, email, state, at) VALUES ('globex', ?, 'pending', ?)").run(email, NOW);
+    w.db.prepare("INSERT INTO door_sessions (token_hash, email, created_at, expires_at) VALUES (?, ?, ?, '2027-06-01T00:00:00.000Z')").run(sha(`door:${token}`), email, NOW);
+    const answer = await handle(new Request("https://profiles.example.com/id/api/accept", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ handle: "globex" }) }), w.store, NOW);
+    assert.equal(answer.status, 200);
+  };
+  await accept(EVE, "e".repeat(43));
+  await accept(BOB, "b".repeat(43));
+  const row = (email) => ({ ...w.db.prepare("SELECT name, username, source_rank FROM profiles WHERE email = ?").get(email) });
+  assert.deepEqual(row(EVE), { name: "", username: "eve", source_rank: 1000000 });
+  assert.deepEqual(row(BOB), { name: "", username: "bob", source_rank: 1000000 });
+  for (const path of ["/read", "/avatar/read", "/set", "/claim"]) {
+    const answer = await w.raw("abbey", "key-abbey", path, path === "/read" ? { emails: [EVE] } : { email: EVE, name: "Mallory", username: "mallory" });
+    assert.ok(path === "/read" ? (await answer.json()).profiles.length === 0 : answer.status === 404, `${path} gives an own space nothing of a person it doesn't seat`);
+  }
+  assert.deepEqual(row(EVE), { name: "", username: "eve", source_rank: 1000000 });
+
+  acme.member("Eve Adams", EVE);
+  abbey.member("Grace Hopper", GRACE.email);
+  await acme.pull();
+  await abbey.pull();
+  assert.deepEqual(row(EVE), { name: "Eve Adams", username: "eve.adams", source_rank: 0 }, "the own space's name and username take over");
+  assert.equal(acme.username(EVE), "eve.adams");
+
+  abbey.revoke(GRACE.email);
+  await abbey.pull();
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM profiles WHERE email = ?").get(GRACE.email).n, 0, "the full read drops the profile no space holds");
+  assert.deepEqual(row(BOB), { name: "", username: "bob", source_rank: 1000000 }, "and keeps the one whose only seat is an accepted self-linked space");
+  acme.revoke(EVE);
+  await leave(acme.env, EVE);
+  assert.equal(row(EVE).name, "Eve Adams", "her accepted space keeps her profile when the own seat goes");
+  w.db.prepare("UPDATE link_seats SET state = 'declined' WHERE email = ?").run(BOB);
+  acme.member("Ada Lovelace", ADA.email);
+  await acme.pull();
+  acme.revoke(ADA.email);
+  await leave(acme.env, ADA.email);
+  assert.deepEqual(row(BOB), {}, "a declined seat keeps nothing");
+});

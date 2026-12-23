@@ -84,12 +84,19 @@ pub fn run(args: &ProfileArgs, global: &Global) -> Result<(), String> {
         w.as_deref()
             .map(|w| p99::profile::Sort::from_word(w).word())
     };
+    let names = local.space_names();
+    let asked: Option<Vec<String>> = args.space_order.as_ref().map(|order| {
+        order
+            .iter()
+            .map(|slug| p99::colours::server_slug(&config, &names, slug).to_owned())
+            .collect()
+    });
     let change = p99::profile::Change {
         name: args.name.as_deref(),
         username: args.username.as_deref(),
         sort_spaces: word(&args.sort_spaces),
         sort_projects: word(&args.sort_projects),
-        space_order: args.space_order.as_deref(),
+        space_order: asked.as_deref(),
         space_colours: None,
         picture: bytes
             .as_ref()
@@ -286,6 +293,17 @@ fn put_store(
         cf.put_secret(account, STORE, "RESEND_API_KEY", &key)?;
         notes.push("the sign-in at the profile store mails its codes through Resend".to_owned());
     }
+    let relayed = crate::setup::push_keys(cf, account, STORE, space)?;
+    if relayed.is_empty() {
+        notes.push(
+            "the profile store holds no push key, so it forwards no banners for the spaces that linked themselves: set apns_key, apns_kid and apns_team, or fcm_key, under this space in the config and deploy again".to_owned(),
+        );
+    }
+    for line in relayed {
+        notes.push(format!(
+            "the profile store forwards the banners of the spaces that linked themselves: {line}"
+        ));
+    }
     let domains = cf.domains(account)?;
     let unserved: Vec<&str> = [Some(host), front.as_deref()]
         .into_iter()
@@ -321,6 +339,136 @@ fn find_store(cf: &Cloudflare) -> Result<(String, String), String> {
     Err(format!(
         "P99_PROFILES_TOKEN reaches no D1 called {STORE}; deploy the space that holds the profile store first"
     ))
+}
+
+const UNLINK: [&str; 4] = [
+    "DELETE FROM door_spaces WHERE slug = ?1",
+    "DELETE FROM member_checks WHERE slug = ?1",
+    "DELETE FROM seats WHERE space = ?1",
+    "DELETE FROM spaces WHERE slug = ?1",
+];
+
+pub fn store_token() -> Option<String> {
+    env("P99_PROFILES_TOKEN")
+}
+
+const LISTED_AT: [&str; 2] = [
+    "SELECT url FROM door_spaces WHERE slug = ?1",
+    "SELECT url FROM member_checks WHERE slug = ?1",
+];
+
+pub enum Unlink {
+    Removed,
+    NoStore,
+    Other(String),
+}
+
+fn host_of(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split(['/', '?', '#'])
+        .next()
+        .unwrap_or(rest)
+        .to_ascii_lowercase()
+}
+
+pub fn unlink(
+    space: &str,
+    own: &Cloudflare,
+    account: &str,
+    at: Option<&[&str]>,
+) -> Result<Unlink, String> {
+    let other = store_token().map(|token| Cloudflare::new(&token));
+    let (cf, store_account, db) = match &other {
+        Some(cf) => {
+            let (id, db) = find_store(cf)?;
+            (cf, id, db)
+        }
+        None => match own
+            .databases(account)?
+            .into_iter()
+            .find(|d| d.name == STORE)
+        {
+            Some(db) => (own, account.to_owned(), db.id),
+            None => return Ok(Unlink::NoStore),
+        },
+    };
+    if let Some(at) = at.filter(|at| !at.is_empty()) {
+        let ours: Vec<String> = at.iter().map(|url| host_of(url)).collect();
+        let mut listed = Vec::new();
+        for sql in LISTED_AT {
+            match cf.query(&store_account, &db, sql, &[json!(space)]) {
+                Ok(rows) => listed.extend(
+                    rows.iter()
+                        .filter_map(|row| row["url"].as_str().map(str::to_owned)),
+                ),
+                Err(e) if e.message.contains("no such table") => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        if let Some(theirs) = listed.first()
+            && !listed.iter().any(|url| ours.contains(&host_of(url)))
+        {
+            return Ok(Unlink::Other(host_of(theirs)));
+        }
+    }
+    for sql in UNLINK {
+        cf.query(&store_account, &db, sql, &[json!(space)])?;
+    }
+    Ok(Unlink::Removed)
+}
+
+const SELF_LINKED: &str = "SELECT handle FROM links WHERE handle IN (?1, ?2) UNION SELECT handle FROM link_gone WHERE handle IN (?1, ?2)";
+
+pub fn guard(
+    space: &str,
+    account: &Account,
+    own: &Cloudflare,
+    on: &crate::door_link::OnWorker,
+) -> Result<(), String> {
+    if env("P99_PROFILES").is_none() {
+        return Ok(());
+    }
+    if let crate::door_link::OnWorker::Linked(handle) = on {
+        return Err(format!(
+            "the space {space} linked itself to the shared sign-in as {handle}, and P99_PROFILES would link it a second time with the profile store's token; unlink it first with p99 spaces unlink {space}, or deploy without P99_PROFILES"
+        ));
+    }
+    let other = store_token().map(|token| Cloudflare::new(&token));
+    let (cf, store_account, db) = match &other {
+        Some(cf) => {
+            let (id, db) = find_store(cf)?;
+            (cf, id, db)
+        }
+        None => match own
+            .databases(&account.account_id)?
+            .into_iter()
+            .find(|d| d.name == STORE)
+        {
+            Some(db) => (own, account.account_id.clone(), db.id),
+            None => return Ok(()),
+        },
+    };
+    let handle = account.handle_of(space);
+    let rows = match cf.query(
+        &store_account,
+        &db,
+        SELF_LINKED,
+        &[json!(space), json!(handle)],
+    ) {
+        Ok(rows) => rows,
+        Err(e) if e.message.contains("no such table") => return Ok(()),
+        Err(e) => return Err(e.message),
+    };
+    match rows.first().and_then(|r| r["handle"].as_str()) {
+        Some(taken) => Err(clash(space, taken)),
+        None => Ok(()),
+    }
+}
+
+fn clash(space: &str, taken: &str) -> String {
+    format!(
+        "the shared sign-in already knows {taken} as a space that linked itself, so {space} cannot be linked under it with the profile store's token; set handle = \"<another name>\" under [spaces.{space}] in the config and deploy again"
+    )
 }
 
 pub fn deploy_step(space: &str, account: &Account) -> Result<Vec<String>, String> {
@@ -377,7 +525,17 @@ pub fn deploy_step(space: &str, account: &Account) -> Result<Vec<String>, String
             json!(account.title(space)),
             json!(format!("{base}/")),
         ],
-    )?;
+    )
+    .map_err(|e| {
+        if e.message.contains("door_spaces.handle") {
+            format!(
+                "the handle {} is already another space's on the shared sign-in; set handle = \"<another name>\" under [spaces.{space}] in the config and deploy again",
+                account.handle_of(space)
+            )
+        } else {
+            e.message
+        }
+    })?;
     notes.push(format!(
         "listed as {} on the shared sign-in",
         account.handle_of(space)

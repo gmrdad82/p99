@@ -8,7 +8,7 @@ import { payloadOf } from "../src/apns.js";
 import { payloadOf as fcmPayloadOf } from "../src/fcm.js";
 import { putDevice } from "../src/devices.js";
 import { planPushes } from "../src/notify.js";
-import { LINK_S, faceLink, markRead, pushLinkRoute, readToken, serveFace } from "../src/push-links.js";
+import { LINK_S, RELAY_OFF_MS, faceLink, forgetRelay, markRead, pushLinkRoute, readToken, serveFace } from "../src/push-links.js";
 import { d1, migrated } from "./backup-kit.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -220,6 +220,69 @@ test("Mark as read marks that one card read for that one person, refuses anythin
   assert.deepEqual(await notWaiting.json(), { key: "BUG-3", read: false, badge: 1, cleared: 1 });
   assert.deepEqual(waits(ADA.email), [1], "a card that does not wait for Ada is left as it was");
   assert.equal(phone.platform, "ios");
+});
+
+test("Mark as read on a self-linked space with no push key sends its quiet clears through the shared sign-in", async () => {
+  forgetRelay();
+  const w = world();
+  const calls = [];
+  let status = 200;
+  const env = {
+    ...w.env,
+    ...Object.fromEntries(Object.keys({ ...APNS, ...FCM }).map((name) => [name, undefined])),
+    DOOR: "https://door.example.org",
+    PROFILES_LINK: "self",
+    LINK_KEY: "a-link-key-of-this-space-0123456789abcdef",
+    LINK: {
+      fetch: async (request) => {
+        const body = await request.json();
+        calls.push({ url: request.url, handle: request.headers.get("x-p99-link"), body });
+        if (status !== 200) return Response.json({ error: "the shared sign-in sends no banners" }, { status });
+        return Response.json({ results: body.messages.map((m) => ({ id: m.id, gone: m.token === fcmToken(2) })), v: 1 });
+      },
+    },
+  };
+  await register(env, ADA, ios(1));
+  const pixel = await register(env, ADA, android(2));
+  const tablet = await register(env, ADA, ios(5));
+  await register(env, GRACE, android(4));
+  const waiting = [];
+  const ctx = { waitUntil: (p) => waiting.push(p) };
+  const real = globalThis.fetch;
+  const outside = [];
+  globalThis.fetch = async (url) => {
+    outside.push(String(url));
+    return new Response("", { status: 500 });
+  };
+  try {
+    const answer = await markRead(asking({ key: "BUG-1", token: await readToken(env, ADA.email, 1, NOW), device: iosToken(1) }), env, ctx, NOW + 1000);
+    assert.deepEqual(await answer.json(), { key: "BUG-1", read: true, badge: 1, cleared: 2 });
+    await Promise.all(waiting);
+    assert.equal(calls.length, 1);
+    assert.deepEqual([calls[0].url, calls[0].handle, calls[0].body.v], ["https://door.example.org/id/link/push", "acme", 1]);
+    assert.deepEqual(calls[0].body.messages, [
+      { id: pixel.id, token: fcmToken(2), kind: "read", key: "BUG-1", badge: 1 },
+      { id: tablet.id, token: iosToken(5), kind: "read", key: "BUG-1", badge: 1 },
+    ]);
+    assert.deepEqual(w.db.prepare("SELECT token FROM devices WHERE email = ? ORDER BY id").all(ADA.email).map((r) => r.token), [iosToken(1), iosToken(5)], "the phone the shared sign-in says is gone is removed");
+
+    status = 503;
+    const second = await markRead(asking({ key: "BUG-2", token: await readToken(env, ADA.email, 2, NOW), device: iosToken(1) }), env, ctx, NOW + 2000);
+    assert.deepEqual(await second.json(), { key: "BUG-2", read: true, badge: 0, cleared: 1 });
+    await Promise.all(waiting);
+    assert.equal(calls.length, 2);
+    const third = await markRead(asking({ key: "BUG-1", token: await readToken(env, ADA.email, 1, NOW), device: iosToken(1) }), env, ctx, NOW + 3000);
+    assert.deepEqual(await third.json(), { key: "BUG-1", read: false, badge: 0, cleared: 0 }, "with the relay off for an hour no other device is told");
+    status = 200;
+    const fourth = await markRead(asking({ key: "BUG-1", token: await readToken(env, ADA.email, 1, NOW + RELAY_OFF_MS), device: iosToken(1) }), env, ctx, NOW + 2000 + RELAY_OFF_MS);
+    assert.equal((await fourth.json()).cleared, 1);
+    await Promise.all(waiting);
+    assert.equal(calls.length, 3);
+  } finally {
+    globalThis.fetch = real;
+    forgetRelay();
+  }
+  assert.deepEqual(outside, []);
 });
 
 test("the iOS read message only sets the badge and wakes the app; it never shows a banner", () => {

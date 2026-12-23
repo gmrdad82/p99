@@ -71,6 +71,7 @@ function fitted(p, size) {
 }
 
 export function payloadOf(message) {
+  if (message.prove) return { aps: { "content-available": 1 }, type: "prove", challenge: message.challenge };
   if (message.quiet) return { aps: { badge: message.badge, "content-available": 1 }, type: message.kind, tag: message.collapse, space: message.space, key: message.key };
   return fitted({
     aps: {
@@ -113,10 +114,10 @@ async function sendOne(env, jwt, message, nowMs) {
       headers: {
         authorization: `bearer ${jwt}`,
         "apns-topic": device.bundle,
-        "apns-push-type": "alert",
-        "apns-priority": message.quiet ? "5" : "10",
-        "apns-expiration": String(Math.floor(nowMs / 1000) + DAY_S),
-        ...(message.quiet ? {} : { "apns-collapse-id": message.collapse }),
+        "apns-push-type": message.prove ? "background" : "alert",
+        "apns-priority": message.quiet || message.prove ? "5" : "10",
+        "apns-expiration": String(Math.floor(nowMs / 1000) + (message.prove ? message.seconds : DAY_S)),
+        ...(message.quiet || message.prove ? {} : { "apns-collapse-id": message.collapse }),
         "content-type": "application/json",
       },
       body: JSON.stringify(payloadOf(message)),
