@@ -59,6 +59,12 @@ export async function counted(env, key, slot, by, nowMs) {
   return row.n;
 }
 
+export async function noted(env, key, slot, n, nowMs) {
+  await env.DB.prepare("INSERT INTO door_limits (key, slot, n, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (key) DO UPDATE SET slot = excluded.slot, n = excluded.n, at = excluded.at")
+    .bind(await keyed(env, `try:${key}`), slot, n, new Date(nowMs).toISOString())
+    .run();
+}
+
 export function deviceHash(token) {
   return sha(`door-device:${token}`);
 }

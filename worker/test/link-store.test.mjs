@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { ROUTES, STORE_PATH, handle, scheduled } from "../src/profile-store.js";
-import { CALLS_RULE, RESTORING_RULE, LINK_PATH, PROOF_PATH, RESERVED_HANDLES, SEATS_RULE, fold, linkOf } from "../src/link-store.js";
+import { CALLER_RULE, CALLS_RULE, RESTORING_RULE, LINK_PATH, PROOF_PATH, RESERVED_HANDLES, SEATS_RULE, fold, linkOf } from "../src/link-store.js";
 import { CAPS } from "../src/caps.js";
 import { doorModule } from "./web-text.mjs";
 import { d1, r2 } from "./backup-kit.mjs";
@@ -397,16 +397,94 @@ test("a confirm that finds its reservation already taken live leaves that link's
   assert.deepEqual(w.rows().map((r) => [r.handle, r.state]), [["initech", "live"]]);
 });
 
-test("a host is asked for its proof at most six times an hour", async () => {
+test("a caller whose tries fail six times in an hour is refused with no fetch, and another caller's correct proof still passes", async () => {
   const w = world();
   assert.equal((await w.reserve("board.initech.com", "initech")).status, 201);
-  for (let n = 1; n <= CAPS.confirmsPerHostHour; n++) {
-    assert.equal((await w.post("/confirm", { handle: "initech", host: "board.initech.com" })).status, 409, `try ${n}`);
+  const stranger = { ip: "203.0.113.7" };
+  for (let n = 1; n <= CAPS.proofFailsPerIpHour; n++) {
+    const early = await w.post("/confirm", { handle: "initech", host: "board.initech.com" }, stranger);
+    assert.equal(early.status, 409, `try ${n}`);
+    assert.equal((await early.json()).code, "not_yet");
   }
+  assert.equal(w.calls.length, CAPS.proofFailsPerIpHour);
+  const shut = await w.post("/confirm", { handle: "initech", host: "board.initech.com" }, stranger);
+  assert.equal(shut.status, 429);
+  assert.deepEqual(await shut.json(), { error: CALLER_RULE });
+  assert.equal(w.calls.length, CAPS.proofFailsPerIpHour, "a refused caller costs the space no fetch");
   w.prove("board.initech.com", "initech");
-  assert.equal((await w.post("/confirm", { handle: "initech", host: "board.initech.com" })).status, 429);
-  assert.equal(w.calls.length, CAPS.confirmsPerHostHour);
-  assert.equal(w.rows()[0].state, "held");
+  assert.equal((await w.post("/confirm", { handle: "initech", host: "board.initech.com" }, stranger)).status, 429, "the caller stays refused for the hour");
+  const owner = await w.post("/confirm", { handle: "initech", host: "board.initech.com" }, { ip: "198.51.100.200", at: later(1) });
+  assert.equal(owner.status, 200, "the owner's own correct proof passes");
+  assert.equal(w.rows()[0].state, "live");
+  assert.equal((await w.post("/confirm", { handle: "initech", host: "board.initech.com" }, { ...stranger, at: later(61) })).status, 200, "the next hour starts a caller again");
+});
+
+test("strangers who fill a host's failed tries never shut out a correct proof: the host is then read once every ten seconds for everyone", async () => {
+  const w = world();
+  assert.equal((await w.reserve("board.initech.com", "initech")).status, 201);
+  const confirm = (options) => w.post("/confirm", { handle: "initech", host: "board.initech.com" }, options);
+  for (let n = 1; n <= CAPS.proofFailsPerHostHour * 3; n++) {
+    const early = await confirm({ ip: `203.0.113.${n}` });
+    assert.equal(early.status, 409, `stranger ${n}`);
+  }
+  assert.equal(w.calls.length, CAPS.proofFailsPerHostHour + 1, "past its failed tries the host is read once in a ten-second window");
+  w.prove("board.initech.com", "initech");
+  const soon = await confirm({ ip: "198.51.100.200" });
+  assert.equal(soon.status, 409, "inside the window the last reading answers");
+  assert.equal((await soon.json()).code, "not_yet");
+  assert.equal(w.calls.length, CAPS.proofFailsPerHostHour + 1);
+  const at = new Date(Date.parse(NOW) + CAPS.proofPaceMs).toISOString();
+  const owner = await confirm({ ip: "198.51.100.200", at });
+  assert.equal(owner.status, 200, "the next window reads the space again and the correct proof passes");
+  assert.equal(w.calls.length, CAPS.proofFailsPerHostHour + 2);
+  assert.equal(w.rows()[0].state, "live");
+  const others = await Promise.all([1, 2, 3].map((n) => confirm({ ip: `198.51.100.${210 + n}`, at })));
+  assert.deepEqual(others.map((r) => r.status), [200, 200, 200], "a reading that proves the link answers everyone in its window");
+  assert.equal(w.calls.length, CAPS.proofFailsPerHostHour + 2);
+});
+
+test("strangers who keep asking to unlink a linked space never shut out its owner's own unlink", async () => {
+  const w = world();
+  await w.link("board.initech.com", "initech");
+  w.seat("initech", "ada@example.com");
+  const calls = w.calls.length;
+  const unlink = (options) => w.post("/unlink", { handle: "initech", v: 1 }, options);
+  const stranger = { ip: "203.0.113.7" };
+  for (let n = 1; n <= CAPS.proofFailsPerIpHour; n++) {
+    const still = await unlink(stranger);
+    assert.equal(still.status, 409, `try ${n}`);
+    assert.equal((await still.json()).code, "still_linked");
+  }
+  const shut = await unlink(stranger);
+  assert.equal(shut.status, 429);
+  assert.deepEqual(await shut.json(), { error: CALLER_RULE });
+  for (let n = 1; n <= CAPS.proofFailsPerHostHour; n++) assert.equal((await unlink({ ip: `203.0.113.${100 + n}` })).status, 409);
+  assert.equal(w.calls.length, calls + CAPS.proofFailsPerHostHour + 1);
+  assert.deepEqual(w.rows().map((r) => r.state), ["live"], "no stranger unlinked it");
+  assert.equal(w.seats("initech").length, 1);
+  w.proofs.set("board.initech.com", null);
+  const at = new Date(Date.parse(NOW) + CAPS.proofPaceMs).toISOString();
+  const owner = await unlink({ ip: "198.51.100.200", at });
+  assert.equal(owner.status, 200, "the owner removed the link key, and the unlink passes");
+  assert.deepEqual(w.rows(), []);
+  assert.deepEqual(w.gone(), [{ handle: "initech", host: "board.initech.com" }]);
+});
+
+test("a caller's failed tries on one space count against that caller on every space, and a host's against that host alone", async () => {
+  const w = world();
+  assert.equal((await w.reserve("board.initech.com", "initech")).status, 201);
+  assert.equal((await w.reserve("board.globex.com", "globex")).status, 201);
+  const stranger = { ip: "203.0.113.7" };
+  for (let n = 1; n <= CAPS.proofFailsPerIpHour; n++) assert.equal((await w.post("/confirm", { handle: "initech", host: "board.initech.com" }, stranger)).status, 409);
+  assert.equal((await w.post("/confirm", { handle: "globex", host: "board.globex.com" }, stranger)).status, 429);
+  w.prove("board.globex.com", "globex");
+  const calls = w.calls.length;
+  assert.equal((await w.post("/confirm", { handle: "globex", host: "board.globex.com" })).status, 200, "another space's host is read at once");
+  assert.equal(w.calls.length, calls + 1);
+  assert.equal((await w.post("/confirm", { handle: "nobody", host: "board.initech.com" }, { ip: "203.0.113.9" })).status, 404, "a try for no reservation reads nothing and counts for no one");
+  const rows = w.db.prepare("SELECT count(*) AS n FROM door_limits").get().n;
+  assert.equal((await w.post("/confirm", { handle: "nobody", host: "board.initech.com" }, { ip: "203.0.113.9" })).status, 404);
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM door_limits").get().n, rows);
 });
 
 test("a space's member list lands as pending seats, and a later list drops who left and keeps what a person answered", async () => {

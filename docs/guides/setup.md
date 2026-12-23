@@ -74,6 +74,8 @@ The app and `p99` also know a shared sign-in, by default `https://p99.pitomd.com
 2. it uploads the Worker with that handle and gives it a link key of its own, the secret `LINK_KEY`, which is kept nowhere else;
 3. the shared sign-in reads the hash of that key at the space's own address, which is all it trusts, and the space sends it the e-mails of its members, its name and its version ([privacy.md](../privacy.md)).
 
+Anyone may ask the shared sign-in to read a space's address again, so the tries that fail are counted twice over: a caller whose tries failed 6 times in an hour is refused for the rest of it, and an address whose tries failed 6 times in an hour is read at most once every 10 seconds, each reading answering everyone who asks in that time. A stranger who knows an address can therefore not lock its owner out: once the space shows its key's hash, the next reading confirms the link, whoever asked for it.
+
 A person finds the space in their list there only after they accept it once, signed in with their own e-mail; until then it is an invitation shown apart, with the space's address. Everyone still joins the space once on each device with the code the space gave them, and its invites and links stay on its own address.
 
 A linked space also needs no Apple or Firebase key for phone banners: the P99 app on a member's iPhone, iPad or Android phone shows them once that member accepted the space, and they pass through the shared sign-in, which keeps none of them ([push.md](../push.md#a-space-with-no-keys)).
