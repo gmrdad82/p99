@@ -30,6 +30,7 @@ pub struct Links {
     pub taken: Vec<String>,
     pub rows: Vec<Link>,
     pub not_yet: bool,
+    pub standing: Option<(usize, u64)>,
     pub closed: Option<(u16, &'static str)>,
     pub gone: Vec<String>,
     pub deaf: Option<(u16, &'static str)>,
@@ -43,6 +44,12 @@ pub const DESKTOP_FIRST: &str = "Set up P99 on your computer first, then sign in
 const NO_INVITE: &str = "no invitation from that space waits for you";
 
 impl Links {
+    fn stands(&mut self) -> Option<u64> {
+        let (left, wait) = self.standing?;
+        self.standing = (left > 1).then_some((left - 1, wait));
+        Some(wait)
+    }
+
     pub fn seat(&mut self, handle: &str, email: &str) {
         let email = email.trim().to_lowercase();
         if email.is_empty()
@@ -243,6 +250,11 @@ pub fn link_routes(links: &mut Links, proof: Option<Proof>, req: &Req) -> Option
         if let Some((status, why)) = links.deaf {
             return Some(refused(status, why, None));
         }
+        if let Some(wait) = links.stands() {
+            let mut reply = json!({ "error": "the space doesn't answer; its listing lapses by itself", "code": "not_yet" });
+            reply["wait"] = json!(wait);
+            return Some(Reply::json(503, reply));
+        }
         let Some(at) = links.rows.iter().position(|r| r.handle == handle && r.live) else {
             return Some(refused(404, "no such link", None));
         };
@@ -345,6 +357,12 @@ pub fn link_routes(links: &mut Links, proof: Option<Proof>, req: &Req) -> Option
         }
         "confirm" => {
             let handle = given["handle"].as_str().unwrap_or_default();
+            if let Some(wait) = links.stands() {
+                return Some(Reply::json(
+                    409,
+                    json!({ "error": "the space doesn't prove its link yet; try again in a moment", "code": "not_yet", "wait": wait }),
+                ));
+            }
             let not_yet = links.not_yet;
             let Some(row) = links
                 .rows

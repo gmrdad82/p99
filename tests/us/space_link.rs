@@ -502,6 +502,31 @@ fn us_space_link_004_a_move_the_new_shared_sign_in_cannot_confirm_keeps_the_old_
     assert!(state.self_linked());
 }
 
+#[test]
+fn us_space_link_008_a_shared_sign_in_that_answers_from_its_last_reading_is_asked_again_when_it_says()
+ {
+    let (h, cf) = cloud::spaced("us-space-link-008", space());
+    cf.lock().unwrap().door.standing = Some((1, 3));
+    let started = std::time::Instant::now();
+    let said = h.p99(&["spaces", "link", "main", "--json"]).ok().json();
+    assert!(
+        started.elapsed() >= std::time::Duration::from_secs(3),
+        "the next try came before the reading ran out"
+    );
+    assert_eq!(said["state"], "linked");
+    assert_eq!(at(&h, "POST", CONFIRM).len(), 2);
+    assert!(cf.lock().unwrap().door.rows[0].live);
+
+    cf.lock().unwrap().door.standing = Some((1, 1));
+    let out = h.p99(&["spaces", "unlink", "main", "--json"]);
+    let said = out.ok().json();
+    assert_eq!(said["unlinked"], true, "{said}");
+    assert_eq!(at(&h, "POST", UNLINK).len(), 2);
+    let state = cf.lock().unwrap();
+    assert!(state.door.rows.is_empty());
+    assert_eq!(state.door.gone, ["example"]);
+}
+
 fn left_behind(name: &str) -> (Home, Shared) {
     let mut cloud = space();
     cloud.door.rows.push(super::door::Link {

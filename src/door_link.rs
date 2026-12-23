@@ -17,6 +17,7 @@ const STILL_LINKED: &str = "still_linked";
 pub const LAPSES: &str = "it lapses by itself within 30 days";
 const TRIES: usize = 3;
 const WAIT: Duration = Duration::from_secs(2);
+const LONGEST_WAIT: u64 = 15;
 const TIMEOUT: Duration = Duration::from_secs(15);
 const PROOF_WAITS: [u64; 5] = [2, 4, 6, 8, 10];
 const MAX_WHY_CHARS: usize = 200;
@@ -231,6 +232,12 @@ struct Said {
 }
 
 impl Said {
+    fn wait(&self) -> Option<Duration> {
+        self.body["wait"]
+            .as_u64()
+            .map(|seconds| Duration::from_secs(seconds.clamp(1, LONGEST_WAIT)))
+    }
+
     fn why(&self, door: &str) -> String {
         match self.body["error"].as_str().filter(|e| !e.is_empty()) {
             Some(said) => crate::wire::cut(said, MAX_WHY_CHARS),
@@ -342,9 +349,10 @@ pub enum Confirm {
 pub fn confirm(door: &str, handle: &str, host: &str) -> Confirm {
     let body = json!({ "handle": handle, "host": host, "v": VERSION });
     let mut last = String::new();
+    let mut wait = WAIT;
     for n in 0..TRIES {
         if n > 0 {
-            std::thread::sleep(WAIT);
+            std::thread::sleep(wait);
         }
         let said = match post(door, "confirm", &body) {
             Ok(said) => said,
@@ -366,6 +374,7 @@ pub fn confirm(door: &str, handle: &str, host: &str) -> Confirm {
         if said.body["code"] != NOT_YET {
             return Confirm::Trouble(last);
         }
+        wait = said.wait().unwrap_or(WAIT);
     }
     Confirm::Trouble(last)
 }
@@ -380,9 +389,10 @@ pub enum Unlinked {
 pub fn unlink(door: &str, handle: &str) -> Unlinked {
     let body = json!({ "handle": handle, "v": VERSION });
     let mut last = String::new();
+    let mut wait = WAIT;
     for n in 0..TRIES {
         if n > 0 {
-            std::thread::sleep(WAIT);
+            std::thread::sleep(wait);
         }
         let said = match post(door, "unlink", &body) {
             Ok(said) => said,
@@ -395,9 +405,10 @@ pub fn unlink(door: &str, handle: &str) -> Unlinked {
             return Unlinked::Absent;
         }
         last = said.why(door);
-        if said.body["code"] != STILL_LINKED {
+        if said.body["code"] != STILL_LINKED && said.wait().is_none() {
             return Unlinked::Kept(last);
         }
+        wait = said.wait().unwrap_or(WAIT);
     }
     Unlinked::Kept(last)
 }

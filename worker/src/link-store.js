@@ -1,7 +1,7 @@
 import { restoreHolds, restoreRecord } from "./backup.js";
 import { CAPS } from "./caps.js";
 import { same, sha256Hex } from "./bytes.js";
-import { counted, noted, tooMany } from "./door-id.js";
+import { counted, noted, seen, tooMany } from "./door-id.js";
 import { Failure, HANDLE_RULE, emailOf, fail, ipOf, isHostName, json, storeBody } from "./kit.js";
 import { RESERVED, skeleton } from "./usernames.js";
 
@@ -183,22 +183,25 @@ export const CALLER_RULE = "too many tries from this address; try again in an ho
 async function reading(request, env, row, nowMs) {
   const hour = Math.floor(nowMs / HOUR_MS);
   const who = `link-miss:${ipOf(request)}`;
-  const where = `link-miss-host:${row.host}`;
-  if ((await counted(env, who, hour, 0, nowMs)) >= CAPS.proofFailsPerIpHour) fail(429, CALLER_RULE);
-  const paced = (await counted(env, where, hour, 0, nowMs)) >= CAPS.proofFailsPerHostHour;
-  const memo = `link-read:${row.host}:${row.handle}:${row.key_hash}`;
+  const where = `link-reads:${row.host}`;
+  if ((await seen(env, who, hour)) >= CAPS.proofFailsPerIpHour) fail(429, CALLER_RULE);
+  const memo = `link-said:${row.host}:${row.handle}:${row.key_hash}`;
   const slot = Math.floor(nowMs / CAPS.proofPaceMs);
-  let verdict = paced ? await counted(env, memo, slot, 0, nowMs) : 0;
-  if (![SILENT, PROVES, DISPROVES].includes(verdict)) {
-    const said = await proof(env, row.host);
-    verdict = proves(said, row) ? PROVES : disproves(said, row) ? DISPROVES : SILENT;
-    if (paced) await noted(env, memo, slot, verdict, nowMs);
+  const kept = (await seen(env, where, hour)) >= CAPS.proofReadsPerHostHour ? await seen(env, memo, slot) : 0;
+  if ([SILENT, PROVES, DISPROVES].includes(kept)) {
+    const wait = Math.max(1, Math.ceil(((slot + 1) * CAPS.proofPaceMs - nowMs) / 1000));
+    return { verdict: kept, wait, missed: async () => {} };
   }
-  const missed = async () => {
-    await counted(env, who, hour, 1, nowMs);
-    await counted(env, where, hour, 1, nowMs);
-  };
-  return { verdict, missed };
+  const said = await proof(env, row.host);
+  const verdict = proves(said, row) ? PROVES : disproves(said, row) ? DISPROVES : SILENT;
+  if ((await counted(env, where, hour, 1, nowMs)) >= CAPS.proofReadsPerHostHour) await noted(env, memo, slot, verdict, nowMs);
+  return { verdict, wait: 0, missed: () => counted(env, who, hour, 1, nowMs) };
+}
+
+function refuse(status, message, code, wait) {
+  const failure = new Failure(status, message, code);
+  if (wait > 0) failure.wait = wait;
+  throw failure;
 }
 
 function retire(env, row, now) {
@@ -259,7 +262,7 @@ async function confirm(request, env, now) {
   const read = await reading(request, env, row, nowMs);
   if (read.verdict !== PROVES) {
     await read.missed();
-    fail(409, "the space doesn't prove its link yet; try again in a moment", NOT_YET);
+    refuse(409, "the space doesn't prove its link yet; try again in a moment", NOT_YET, read.wait);
   }
   const url = `https://${host}/_p99/`;
   if (row.state === "live") return json(200, { handle, url, state: "live", v: LINK_VERSION });
@@ -292,8 +295,8 @@ async function unlink(request, env, now, ctx, tidy) {
   if (!holder) {
     const read = await reading(request, env, row, Date.parse(now));
     if (read.verdict !== DISPROVES) await read.missed();
-    if (read.verdict === PROVES) fail(409, "the space still proves its link; remove its link key first", STILL_LINKED);
-    if (read.verdict !== DISPROVES) fail(503, "the space doesn't answer; its listing lapses by itself", NOT_YET);
+    if (read.verdict === PROVES) refuse(409, "the space still proves its link; remove its link key first", STILL_LINKED, read.wait);
+    if (read.verdict !== DISPROVES) refuse(503, "the space doesn't answer; its listing lapses by itself", NOT_YET, read.wait);
   }
   if ((await dropLink(env, row, now)) > 0) await tidy();
   return json(200, { unlinked: true, handle, v: LINK_VERSION });
@@ -378,7 +381,7 @@ export async function linkStore(request, env, now = new Date().toISOString(), ct
     if (restoreHolds(await restoreRecord(env.DB), new Date(now))) fail(503, RESTORING_RULE);
     return await route(request, env, now, ctx, tidy);
   } catch (error) {
-    if (error instanceof Failure || (error && Number.isInteger(error.status) && error.status < 500)) return json(error.status, error.code ? { error: error.message, code: error.code } : { error: error.message });
+    if (error instanceof Failure || (error && Number.isInteger(error.status) && error.status < 500)) return json(error.status, { error: error.message, ...(error.code ? { code: error.code } : {}), ...(error.wait ? { wait: error.wait } : {}) });
     console.error(error && error.stack ? error.stack : String(error));
     return json(500, { error: "internal error" });
   }
