@@ -115,6 +115,16 @@ function folkOf(r, keep) {
   return r && Array.isArray(r.people) ? { people: r.people.filter((p) => p && keep.has(p.space)) } : null;
 }
 
+function trimFolk(st, joined) {
+  const folk = st.get("~people");
+  folk.onsuccess = () => {
+    const now = folkOf(folk.result, joined);
+    if (!folk.result) return;
+    if (!now || !now.people.length) st.delete("~people");
+    else if (now.people.length !== folk.result.people.length) st.put(now, "~people");
+  };
+}
+
 function sweep(keep, joined) {
   const gone = [];
   try {
@@ -132,13 +142,7 @@ function sweep(keep, joined) {
         if (handle[0] !== "~" && !keep.has(handle)) st.delete(k);
       }
     };
-    const folk = st.get("~people");
-    folk.onsuccess = () => {
-      const now = folkOf(folk.result, joined);
-      if (!folk.result) return;
-      if (!now || !now.people.length) st.delete("~people");
-      else if (now.people.length !== folk.result.people.length) st.put(now, "~people");
-    };
+    trimFolk(st, joined);
   });
 }
 
@@ -267,6 +271,9 @@ export function many(o) {
     s.kept = null;
     keepToken(s.handle, null, null);
     unshelve(s.handle);
+    const joined = new Set(M.joined().map((x) => x.handle));
+    if (M.folk) M.folk = folkOf(M.folk, joined);
+    shelf("readwrite", (st) => trimFolk(st, joined));
     M.hang(s);
     if (o.dropped) o.dropped(s);
   };

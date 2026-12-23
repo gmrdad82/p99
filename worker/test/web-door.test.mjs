@@ -43,7 +43,7 @@ before(async () => { browser = await launch(); });
 after(() => browser && browser.close());
 
 async function open(o = {}) {
-  const st = { spaces: o.spaces || [], invites: o.invites || [], answers: o.answers || {}, sockets: o.sockets || {} };
+  const st = { spaces: o.spaces || [], invites: o.invites || [], answers: o.answers || {}, sockets: o.sockets || {}, refused: new Set() };
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, colorScheme: "light" });
   await ctx.addInitScript(([tokens]) => {
     const s = Element.prototype.attachShadow;
@@ -76,6 +76,7 @@ async function open(o = {}) {
       if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
       const space = st.spaces.find((s) => { try { return new URL(s.url).origin === url.origin; } catch (e) { return false; } });
       if (!space || url.protocol !== "https:") return route.fulfill({ status: 404, body: "" });
+      if (st.refused.has(url.origin)) return json(401, { error: "sign in again" });
       if (url.pathname === "/_p99/app/session") return json(200, { token: "fresh-" + space.handle, email: ADA.email, name: ADA.name, role: "editor" });
       const answer = st.answers[url.origin];
       return json(200, req.method() === "GET" || url.pathname.endsWith("/stream-ticket") ? (answer ? answer(url.pathname + url.search) : plain(space, url.pathname + url.search)) : { ok: true });
@@ -283,6 +284,24 @@ test("a handle that left the list loses its token and its shelf", async () => {
     await until("the kept people to go with the last space", async () => (await shelfPeople(t.page)) === null);
     assert.deepEqual(await stored(t.page), {});
     assert.deepEqual((await shelfKeys(t.page)).filter((k) => k !== "~spaces"), []);
+    assert.deepEqual(t.errors, []);
+  } finally { await t.ctx.close(); }
+});
+
+test("a space that ends the session loses its token, its shelf and its kept people, and the other space keeps its own", async () => {
+  const t = await open({ spaces: [NORTH, LAB], tokens: { northwind: bound("token-north", NORTH.url), lab: bound("token-lab", LAB.url) } });
+  try {
+    await onBoard(t.page, 6);
+    await until("both boards and their people on the shelf", async () => {
+      const k = await shelfKeys(t.page), p = (await shelfPeople(t.page)) || [];
+      return k.some((x) => x.startsWith("lab|")) && k.some((x) => x.startsWith("northwind|")) && p.includes("lab") && p.includes("northwind");
+    });
+    t.st.refused.add(new URL(LAB.url).origin);
+    await t.page.reload();
+    await t.page.waitForFunction(() => !localStorage.getItem("p99:door:lab"), null, { timeout: 15000 });
+    await until("the shelf to lose lab and its people", async () => !(await shelfKeys(t.page)).some((x) => x === "lab" || x.startsWith("lab|")) && !((await shelfPeople(t.page)) || []).includes("lab"));
+    assert.deepEqual(await stored(t.page), { northwind: bound("token-north", NORTH.url) });
+    assert.ok(((await shelfPeople(t.page)) || []).includes("northwind"));
     assert.deepEqual(t.errors, []);
   } finally { await t.ctx.close(); }
 });
