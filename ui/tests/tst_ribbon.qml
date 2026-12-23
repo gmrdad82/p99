@@ -1,0 +1,382 @@
+import QtQuick
+import QtTest
+import P99
+
+Item {
+    id: top
+    width: 2560
+    height: 1440
+
+    Component { id: appComponent; App {} }
+
+    TestCase {
+        name: "Ribbon"
+        when: windowShown
+
+        function cleanup() {
+            if (Carry.active)
+                Carry.cancel()
+            Backend.picked = []
+            Theme.touch = false
+            Theme.still = true
+            Nav.oneLane = false
+        }
+
+        function initTestCase() {
+            Theme.still = true
+        }
+
+        function make(argv, w, h) {
+            wait(0)
+            Nav.composing = false
+            Nav.sheet = ""
+            Nav.view = "board"
+            Nav.oneLane = false
+            Nav.lane = 2
+            Nav.page = 0
+            const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w, height: h })
+            verify(app)
+            tryVerify(() => Backend.ready && app.started, 3000)
+            Backend.picked = []
+            wait(50)
+            return app
+        }
+
+        function keys(lane) {
+            const out = []
+            for (let i = 0; i < Backend.lanes[lane].count; ++i)
+                out.push(Backend.lanes[lane].get(i).key)
+            return out
+        }
+
+        function lane(i) {
+            const it = Nav.pick("lane:" + Nav.cls + ":" + i)
+            verify(it, "lane " + i)
+            return it
+        }
+
+        function edge(item) {
+            return item.mapToItem(top, 0, 0).x
+        }
+
+        function centre(item, fx, fy) {
+            return item.mapToItem(top, item.width * (fx === undefined ? 0.5 : fx), item.height * (fy === undefined ? 0.5 : fy))
+        }
+
+        function tile(key) {
+            const it = Nav.pick("tile:" + key)
+            verify(it, "tile " + key)
+            return it
+        }
+
+        function drag(from, to) {
+            mousePress(top, from.x, from.y)
+            for (let i = 1; i <= 12; ++i)
+                mouseMove(top, from.x + (to.x - from.x) * i / 12, from.y + (to.y - from.y) * i / 12, 0, Qt.LeftButton)
+        }
+
+        function test_an_empty_lane_is_a_narrow_ribbon_and_the_next_lane_sits_right_after_it() {
+            make(["empty=releasing"], 2560, 1440)
+            compare(Nav.cls, "wide")
+            compare(Backend.lanes[4].count, 0)
+            const board = Nav.pick("board:wide")
+            const thin = lane(4)
+            verify(thin.ribbon)
+            compare(thin.fold, 1)
+            compare(thin.width, 40)
+            compare(thin.height, lane(3).height)
+            compare(thin.radius, lane(3).radius)
+            compare(String(thin.color), String(lane(3).color))
+            compare(Math.round(edge(lane(5)) - edge(thin)), 40 + Theme.gapMedium)
+            const full = (board.width - 5 * Theme.gapMedium - 40) / 5
+            for (const i of [0, 1, 2, 3, 5])
+                fuzzyCompare(lane(i).width, full, 0.01)
+            fuzzyCompare(edge(lane(5)) + lane(5).width, edge(board) + board.width, 0.01)
+            const name = findChild(thin, "ribbon-name")
+            const count = findChild(thin, "ribbon-count")
+            const rib = findChild(thin, "lane-ribbon")
+            verify(rib.visible && rib.opacity === 1)
+            compare(name.text, "Releasing")
+            compare(name.rotation, 90)
+            verify(!name.truncated)
+            const a = name.mapToItem(thin, 0, 0)
+            const b = name.mapToItem(thin, name.width, name.height)
+            verify(Math.min(a.x, b.x) >= 0 && Math.max(a.x, b.x) <= 40, "the name stays inside the ribbon: " + a.x + " " + b.x)
+            verify(b.y - a.y > Math.abs(b.x - a.x), "the name runs down the ribbon")
+            verify(b.y > a.y, "top to bottom")
+            compare(count.text, "0")
+            const c = count.mapToItem(thin, 0, 0)
+            verify(c.x >= 0 && c.x + count.width <= 40 && c.y + count.height <= a.y, "the count sits above the name")
+            compare(thin.Accessible.name, "Releasing, 0 cards")
+            compare(thin.Accessible.role, Accessible.Grouping)
+            compare(lane(3).Accessible.name, "Validating, " + Backend.lanes[3].count + " cards")
+            compare(findChild(lane(3), "lane-ribbon").visible, false)
+        }
+
+        function test_a_ribbon_is_44_wide_on_a_touch_screen() {
+            make(["empty=releasing", "touch=1"], 2560, 1440)
+            compare(lane(4).width, 44)
+            compare(Math.round(edge(lane(5)) - edge(lane(4))), 44 + Theme.gapMedium)
+        }
+
+        function test_three_empty_lanes_leave_their_room_to_the_others() {
+            make(["empty=planned,validating,releasing"], 1600, 1000)
+            const board = Nav.pick("board:wide")
+            const full = (board.width - 5 * Theme.gapMedium - 3 * 40) / 3
+            for (const i of [1, 3, 4])
+                compare(lane(i).width, 40)
+            for (const i of [0, 2, 5])
+                fuzzyCompare(lane(i).width, full, 0.01)
+            compare(Math.round(edge(lane(5)) - edge(lane(3))), 2 * (40 + Theme.gapMedium))
+            compare(board.contentWidth <= board.width + 0.5, true)
+        }
+
+        function test_an_empty_board_is_six_ribbons() {
+            make(["empty=new,planned,in-progress,validating,releasing,done"], 1600, 1000)
+            const board = Nav.pick("board:wide")
+            for (let i = 0; i < 6; ++i) {
+                compare(lane(i).width, 40)
+                compare(Math.round(edge(lane(i)) - edge(board)), i * (40 + Theme.gapMedium))
+                compare(lane(i).height, lane(0).height)
+                compare(findChild(lane(i), "ribbon-name").text, Backend.laneLabels[i])
+            }
+            verify(lane(0).height > 600)
+            compare(Math.round(board.contentWidth), 6 * 40 + 5 * Theme.gapMedium)
+        }
+
+        function test_a_first_card_grows_the_lane_and_losing_the_last_shrinks_it_eased() {
+            make(["empty=releasing"], 2560, 1440)
+            const board = Nav.pick("board:wide")
+            const thin = lane(4)
+            const wide5 = (board.width - 5 * Theme.gapMedium - 40) / 5
+            const wide6 = (board.width - 5 * Theme.gapMedium) / 6
+            compare(thin.width, 40)
+            Theme.still = false
+            const key = keys(3)[0]
+            Backend.move(key, "releasing", 0)
+            compare(keys(4), [key])
+            const seen = []
+            for (let i = 0; i < 40 && thin.fold > 0; ++i) {
+                seen.push(thin.width)
+                wait(8)
+            }
+            verify(seen.some(w => w > 41 && w < wide6 - 1), "the width passes between the two: " + seen)
+            for (let i = 1; i < seen.length; ++i)
+                verify(seen[i] >= seen[i - 1] - 0.01, "it only grows: " + seen)
+            tryVerify(() => thin.fold === 0, 2000)
+            for (let i = 0; i < 6; ++i)
+                fuzzyCompare(lane(i).width, wide6, 0.01)
+            const rib = findChild(thin, "lane-ribbon")
+            verify(!rib.visible)
+            Backend.move(key, "validating", 0)
+            compare(keys(4).length, 0)
+            let mid = false
+            for (let i = 0; i < 40 && thin.fold < 1; ++i) {
+                const f = thin.fold
+                if (f > 0.05 && f < 0.95) {
+                    mid = true
+                    fuzzyCompare(rib.opacity, f, 0.001)
+                    verify(rib.visible)
+                    let sum = 0
+                    for (let k = 0; k < 6; ++k)
+                        sum += lane(k).width
+                    verify(Math.abs(sum - (board.width - 5 * Theme.gapMedium)) < 1.5, "the lanes fill the board all the way: " + sum)
+                }
+                wait(8)
+            }
+            verify(mid, "the fold passes through the middle")
+            tryVerify(() => thin.fold === 1, 2000)
+            compare(thin.width, 40)
+            for (const i of [0, 1, 2, 3, 5])
+                fuzzyCompare(lane(i).width, wide5, 0.01)
+        }
+
+        function test_a_card_dragged_over_a_ribbon_opens_it_and_drops_into_it() {
+            make(["empty=releasing"], 2560, 1440)
+            const thin = lane(4)
+            const key = keys(3)[0]
+            const from = centre(tile(key))
+            const to = thin.mapToItem(top, 20, 300)
+            drag(from, to)
+            verify(Carry.active)
+            compare(Carry.targetLane, 4)
+            verify(thin.target)
+            verify(thin.border.width > 0, "it lights like a lane")
+            compare(thin.fold, 0)
+            verify(thin.width > Theme.laneMin, "it opens under the card: " + thin.width)
+            const at = thin.mapFromItem(top, to.x, to.y)
+            verify(at.x >= 0 && at.x <= thin.width, "the pointer is still over it")
+            mouseRelease(top, to.x, to.y)
+            verify(!Carry.active)
+            compare(keys(4), [key])
+            compare(thin.fold, 0)
+            verify(!thin.ribbon)
+        }
+
+        function test_a_lane_keeps_its_width_while_its_last_card_is_carried_out() {
+            make(["empty=releasing"], 2560, 1440)
+            const key = keys(3)[0]
+            Backend.move(key, "releasing", 0)
+            const home = lane(4)
+            compare(home.fold, 0)
+            const was = home.width
+            const list = Nav.pick("lanelist:wide:4")
+            tryVerify(() => list.itemAtIndex(0) && list.itemAtIndex(0).key === key, 2000)
+            const from = centre(list.itemAtIndex(0))
+            const to = centre(lane(2), 0.5, 0.5)
+            drag(from, to)
+            verify(Carry.active)
+            compare(Carry.key, key)
+            compare(Carry.targetLane, 2)
+            compare(home.fold, 0)
+            compare(home.width, was)
+            mouseRelease(top, to.x, to.y)
+            compare(keys(4).length, 0)
+            compare(home.fold, 1)
+            compare(home.width, 40)
+        }
+
+        function test_a_filter_that_empties_a_lane_folds_it() {
+            make([], 2560, 1440)
+            for (let i = 0; i < 6; ++i)
+                verify(Backend.lanes[i].count > 0, "lane " + i + " starts with cards")
+            const kinds = ["bug", "feature", "improvement", "question", "task"]
+            let pick = null
+            for (const k of kinds) {
+                Backend.setKind(k)
+                wait(20)
+                const none = []
+                for (let i = 0; i < 6; ++i)
+                    if (Math.max(Backend.lanes[i].count, Backend.laneTotals[i] || 0) === 0)
+                        none.push(i)
+                if (none.length && none.length < 6) {
+                    pick = none
+                    break
+                }
+            }
+            verify(pick, "one kind empties a lane of the sample board")
+            for (let i = 0; i < 6; ++i) {
+                compare(lane(i).ribbon, pick.indexOf(i) >= 0)
+                if (pick.indexOf(i) >= 0) {
+                    compare(lane(i).width, 40)
+                    compare(findChild(lane(i), "ribbon-count").text, "0")
+                }
+            }
+            Backend.setKind("")
+            wait(20)
+            for (let i = 0; i < 6; ++i)
+                compare(lane(i).fold, 0)
+        }
+
+        function test_one_lane_alone_is_never_a_ribbon() {
+            make(["empty=releasing"], 2560, 1440)
+            const board = Nav.pick("board:wide")
+            Nav.lane = 4
+            Nav.oneLane = true
+            const only = lane(4)
+            compare(only.fold, 0)
+            compare(only.width, board.width)
+            Nav.oneLane = false
+            compare(only.width, 40)
+        }
+
+        function test_a_tap_on_the_done_ribbon_opens_its_period() {
+            make(["empty=done"], 2560, 1440)
+            const done = lane(5)
+            compare(done.width, 40)
+            const pick = findChild(done, "lane-period")
+            mouseClick(done, 20, 400)
+            tryVerify(() => pick.popup.visible, 2000)
+            compare(done.fold, 0)
+            verify(done.width > Theme.laneMin)
+            pick.popup.close()
+            tryVerify(() => !pick.popup.visible, 2000)
+            compare(done.fold, 1)
+            compare(done.width, 40)
+            mouseClick(lane(4), 20, 400)
+            compare(lane(4).fold, 0)
+        }
+
+        function test_on_a_tablet_ribbons_pull_the_next_lanes_closer() {
+            make(["empty=planned,releasing", "touch=1"], 1032, 1376)
+            compare(Nav.cls, "medium")
+            const pages = Nav.pick("board:pages")
+            compare(pages.perPage, 3)
+            const page = pages.width / 3
+            compare(lane(1).width, 44)
+            compare(lane(4).width, 44)
+            for (const i of [0, 2, 3, 5])
+                fuzzyCompare(lane(i).width, page - Theme.gap, 0.01)
+            compare(Math.round(edge(lane(2)) - edge(lane(1))), 44 + Theme.gap)
+            fuzzyCompare(edge(lane(3)) - edge(lane(2)), page, 0.01)
+            verify(edge(lane(3)) < edge(pages) + pages.width && edge(lane(3)) + lane(3).width > edge(pages) + pages.width, "the fourth lane starts on the page")
+            for (const i of [0, 1, 2])
+                verify(Nav.pick("lanetab:medium:" + i).selected, "tab " + i)
+            verify(!Nav.pick("lanetab:medium:3").selected)
+            compare(pages.last, 3)
+            Nav.page = 5
+            tryVerify(() => Math.abs(pages.contentX - (pages.contentWidth - pages.width)) < 0.5, 2000)
+            for (const i of [3, 4, 5])
+                verify(Nav.pick("lanetab:medium:" + i).selected, "tab " + i)
+            verify(!Nav.pick("lanetab:medium:2").selected)
+            fuzzyCompare(edge(lane(5)) + lane(5).width + Theme.gap / 2, edge(pages) + pages.width, 0.01)
+        }
+
+        function test_on_a_tablet_a_ribbon_takes_a_long_press_drop_and_grows() {
+            make(["empty=planned", "touch=1"], 1032, 1376)
+            const pages = Nav.pick("board:pages")
+            const thin = lane(1)
+            compare(thin.width, 44)
+            const key = keys(0)[0]
+            const from = centre(tile(key))
+            const t = touchEvent(top)
+            t.press(0, top, from.x, from.y).commit()
+            wait(Carry.hold + 150)
+            verify(Carry.active)
+            const to = thin.mapToItem(top, 22, 300)
+            for (let i = 1; i <= 10; ++i) {
+                t.move(0, top, from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10).commit()
+                wait(16)
+            }
+            compare(Carry.targetLane, 1)
+            compare(thin.fold, 0)
+            t.release(0, top, to.x, to.y).commit()
+            wait(30)
+            compare(keys(1), [key])
+            fuzzyCompare(thin.width, pages.width / 3 - Theme.gap, 0.01)
+        }
+
+        function test_on_a_tablet_the_ribbon_grows_and_shrinks_eased() {
+            make(["empty=planned", "touch=1"], 1032, 1376)
+            const pages = Nav.pick("board:pages")
+            const thin = lane(1)
+            const full = pages.width / 3 - Theme.gap
+            Theme.still = false
+            const key = keys(0)[0]
+            Backend.move(key, "planned", 0)
+            let mid = false
+            for (let i = 0; i < 40 && thin.fold > 0; ++i) {
+                if (thin.width > 45 && thin.width < full - 1)
+                    mid = true
+                wait(8)
+            }
+            verify(mid, "the width passes between the two")
+            tryVerify(() => thin.fold === 0, 2000)
+            fuzzyCompare(thin.width, full, 0.01)
+            Backend.move(key, "new", 0)
+            tryVerify(() => thin.fold === 1, 2000)
+            compare(thin.width, 44)
+        }
+
+        function test_on_a_phone_an_empty_lane_keeps_its_page() {
+            make(["empty=releasing", "touch=1"], 393, 852)
+            compare(Nav.cls, "narrow")
+            const strip = Nav.pick("board:strip")
+            compare(strip.contentWidth, strip.width * 6)
+            const list = Nav.pick("lanelist:narrow:4")
+            verify(list)
+            compare(list.width, strip.width - 2 * Theme.gapMedium)
+            verify(!Nav.pick("lane:narrow:4"))
+        }
+    }
+}

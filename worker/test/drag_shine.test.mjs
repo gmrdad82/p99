@@ -155,7 +155,8 @@ test("a card dropped on a lane's head or empty space moves to that lane, as in t
     const lanes = await laneSpots(page);
     const id = await firstIn(page, lanes[0].word);
     const from = lanes[0].card;
-    const head = await inBoard(page, (r, word) => { const b = r.querySelector(`.p99-col[data-word="${word}"] .p99-col-head`).getBoundingClientRect(); return [b.left + b.width - 20, b.top + b.height / 2]; }, lanes[5].word);
+    const head = await inBoard(page, (r, word) => { const col = r.querySelector(`.p99-col[data-word="${word}"]`); const c = col.getBoundingClientRect(), b = col.querySelector(".p99-col-head").getBoundingClientRect(); return [c.left + Math.min(c.width, b.width) - 20, b.top + b.height / 2]; }, lanes[5].word);
+    assert.ok(await inBoard(page, (r, word) => r.querySelector(`.p99-col[data-word="${word}"]`).classList.contains("thin"), lanes[5].word), "the empty last lane is a ribbon, and takes the drop at its head");
     await page.mouse.move(from[0], from[1]);
     await page.mouse.down();
     for (let i = 1; i <= 10; i++) await page.mouse.move(from[0] + ((head[0] - from[0]) * i) / 10, from[1] + ((head[1] - from[1]) * i) / 10);

@@ -199,12 +199,13 @@ test("medium: a 64 px icon rail, lanes at a fixed 300 px with lane tabs, and the
     const got = await inBoard(page, (r) => ({
       irail: Math.round(r.querySelector(".irail").getBoundingClientRect().width),
       rail: getComputedStyle(r.querySelector(".rail")).display,
-      lanes: [...r.querySelectorAll(".p99-col")].map((c) => Math.round(c.getBoundingClientRect().width)),
+      lanes: [...r.querySelectorAll(".p99-col")].map((c) => [Math.round(c.getBoundingClientRect().width), c.querySelectorAll(".p99-card").length]),
       tabs: [...r.querySelectorAll(".lanetabs [data-lane]")].map((b) => b.textContent),
     }));
     assert.equal(got.irail, 64);
     assert.equal(got.rail, "none");
-    assert.ok(got.lanes.every((w) => Math.abs(w - 300) <= 1), `every lane is 300 px: ${got.lanes}`);
+    assert.ok(got.lanes.every(([w, n]) => (n ? Math.abs(w - 300) <= 1 : w === 40)), `every lane with cards is 300 px and the empty Done lane a 40 px ribbon: ${got.lanes}`);
+    assert.deepEqual(got.lanes.map(([, n]) => n > 0), [true, true, true, true, true, false]);
     assert.equal(got.tabs.length, 6, "six lane tabs with counts");
     const tall = await inBoard(page, (r) => [...r.querySelectorAll(".lanetabs .chip")].map((c) => Math.round(c.getBoundingClientRect().height)));
     assert.ok(tall.every((h) => h === 28), `lane tabs are 28 px tall: ${tall}`);

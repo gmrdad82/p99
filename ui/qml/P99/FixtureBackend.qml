@@ -81,6 +81,10 @@ QtObject {
             for (let i = 0; i < Number(o.projects); ++i)
                 state.projects.push({ space: "juniper", name: words[i % words.length] + (i >= words.length ? " " + (Math.floor(i / words.length) + 1) : ""), tint: (i + 5) % 16, archived: false, quiet: false })
         }
+        if (o.empty) {
+            const gone = String(o.empty).split(",")
+            state.cards = state.cards.filter(c => gone.indexOf(c.lane) < 0)
+        }
         if (o.theme)
             state.settings.theme = o.theme
         if (o.rail)
