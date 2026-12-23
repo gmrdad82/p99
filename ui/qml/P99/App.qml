@@ -31,6 +31,7 @@ FocusScope {
     property bool tour: args.tour === "1"
     property bool started: false
     property string pendingLink: ""
+    property string heldPush: ""
 
     focus: true
 
@@ -218,8 +219,14 @@ FocusScope {
             const m = /^p99:\/\/card\/([^/]+)\/([^/?#]+)/.exec(link)
             if (m)
                 p99Push.seen(m[1], m[2])
-            Backend.follow(link)
+            win.heldPush = link
+            win.followPush()
         }
+    }
+
+    Connections {
+        target: Backend.spaces
+        function onCountChanged() { win.followPush() }
     }
 
     Connections {
@@ -329,6 +336,17 @@ FocusScope {
             Nav.close()
         Backend.follow(link)
         travelling = false
+    }
+
+    function followPush() {
+        if (!heldPush.length)
+            return
+        const m = /^p99:\/\/card\/([^/]+)\//.exec(heldPush)
+        if (m && !Backend.spaceFor(m[1]).length)
+            return
+        const link = heldPush
+        heldPush = ""
+        Backend.follow(link)
     }
 
     function applyStart() {
