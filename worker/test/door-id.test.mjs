@@ -298,7 +298,7 @@ test("a self-linked space that seats an e-mail is only an invitation until the p
   await w.sync("globex", ["grace@example.com"]);
   await w.sync("globex", ["ada@example.com", "grace@example.com"]);
   const third = await w.call("GET", "/id/api/spaces", { token });
-  assert.deepEqual(third.json, { email: "ada@example.com", spaces: signed.spaces, invites: [] }, "declined, it is in neither list whatever the space sends");
+  assert.deepEqual(third.json, { email: "ada@example.com", spaces: signed.spaces, invites: [], declined: [INVITE] }, "declined, it is in neither list whatever the space sends, and is named apart as one she declined");
   const back = await w.call("POST", "/id/api/accept", { token, body: { url: "https://board.globex.net/_p99/" } });
   assert.equal(back.status, 200, "her own acceptance by its address is the way back");
   assert.deepEqual((await w.call("GET", "/id/api/spaces", { token })).json.spaces.at(-1), GLOBEX);
@@ -638,7 +638,7 @@ test("an accepted space its person declines leaves her list and is no longer rea
   const declined = await w.call("POST", "/id/api/decline", { token, body: { handle: "globex" } });
   assert.deepEqual([declined.status, declined.json], [200, { declined: true, handle: "globex" }]);
   assert.equal(w.seatOf("globex", "ada@example.com"), "declined");
-  assert.deepEqual(await listed(token), { email: "ada@example.com", spaces: [], invites: [] }, "the accepted space left the list and is no invitation either");
+  assert.deepEqual(await listed(token), { email: "ada@example.com", spaces: [], invites: [], declined: [INVITE] }, "the accepted space left the list and is no invitation either; it is named apart as one she declined");
   assert.equal(w.db.prepare("SELECT count(*) AS n FROM door_devices").get().n, 0, "leaving her last space removes her phone's registration");
   assert.deepEqual(await relay(), { status: 200, json: { results: [{ id: 1, refused: true }], v: 1 }, sent: 0 }, "the relay reaches no phone of someone who left");
   await register(token);
@@ -646,11 +646,16 @@ test("an accepted space its person declines leaves her list and is no longer rea
 
   await w.sync("globex", []);
   await w.sync("globex", ["ada@example.com"]);
-  assert.deepEqual(await listed(token), { email: "ada@example.com", spaces: [], invites: [] }, "the space sending her e-mail again is no new invitation");
+  assert.deepEqual(await listed(token), { email: "ada@example.com", spaces: [], invites: [], declined: [INVITE] }, "the space sending her e-mail again is no new invitation");
+  const mailed = w.mails.length;
+  await w.call("POST", "/id/api/code", { body: { email: "ada@example.com" } });
+  assert.equal(w.mails.length, mailed, "an e-mail whose only seat is declined is mailed no sign-in code");
+  w.members.acme.add("alan@example.com");
+  assert.equal("declined" in (await w.signIn("alan@example.com")), false, "a person who declined nothing gets no such list");
   assert.deepEqual((await relay()).json.results, [{ id: 1, refused: true }]);
 
-  const back = await w.call("POST", "/id/api/accept", { token, body: { handle: "globex" } });
-  assert.deepEqual([back.status, back.json], [200, { accepted: true, space: GLOBEX }], "she accepts it again herself, by its handle");
+  const back = await w.call("POST", "/id/api/accept", { token, body: { url: INVITE.url } });
+  assert.deepEqual([back.status, back.json], [200, { accepted: true, space: GLOBEX }], "she accepts it again herself, by the address a join names");
   assert.deepEqual(await listed(token), { email: "ada@example.com", spaces: [GLOBEX], invites: [] });
   await register(token);
   assert.deepEqual(await relay(), { status: 200, json: { results: [{ id: 1, gone: false }], v: 1 }, sent: 1 }, "and her phone is reached again");

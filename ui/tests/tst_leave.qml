@@ -100,7 +100,7 @@ Item {
             press("space:leave:juniper")
             tryVerify(() => shown("space:leave:ask:juniper"), 1000)
             const ask = Nav.pick("space:leave:ask:juniper")
-            compare(ask.text, "Leave 99.juniper.example? It goes off your list here and in the app. To come back, join it again in the app with its link.")
+            compare(ask.text, "Leave 99.juniper.example? It goes off your list here and in the app. To come back, join it again with its link.")
             verify(ask.mapToItem(row, 0, 0).x + ask.width <= row.width + 0.5, "the question wraps inside its row")
             verify(!shown("space:leave:juniper"), "the question takes the place of the button")
             verify(shown("space:leave:sure:juniper") && shown("space:leave:cancel:juniper"))
@@ -160,6 +160,44 @@ Item {
             compare(Backend.impl.state.forgot.length, 0)
             compare(joined(), before)
             compare(said.signalArguments[said.count - 1][0], "Left 99.orchard.example.")
+            compare(failures.count, 0)
+        }
+
+        function test_a_person_who_left_a_space_joins_it_again_with_its_link_and_it_is_back_in_her_list_and_on_this_device_data() {
+            return sizes()
+        }
+
+        function test_a_person_who_left_a_space_joins_it_again_with_its_link_and_it_is_back_in_her_list_and_on_this_device(d) {
+            started(["--demo", "linked=juniper", "touch=" + d.touch], d.w, d.h)
+            tryVerify(() => Backend.doorSpaces.count === 3, 2000)
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            Nav.go("me")
+            press("space:leave:juniper")
+            tryVerify(() => shown("space:leave:sure:juniper"), 1000)
+            press("space:leave:sure:juniper")
+            tryVerify(() => joined().indexOf("juniper") < 0 && listed().indexOf("juniper") < 0, 2000)
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            compare(Backend.impl.state.unlisted, ["juniper"])
+
+            Nav.view = "door"
+            tryVerify(() => shown("door:tojoin"), 2000)
+            press("door:tojoin")
+            tryVerify(() => shown("door:joincode"), 2000)
+            compare(Nav.pick("door:address").text, "")
+            Nav.pick("door:joincode").text = "https://99.juniper.example/#p99=P99-JUNIPER-CODE"
+            press("door:joinbutton")
+            tryVerify(() => joined().indexOf("juniper") >= 0, 2000, "the space is on this device again")
+            tryVerify(() => listed().indexOf("juniper") >= 0, 2000, "the space is in her list again")
+            compare(Backend.impl.state.unlisted, [])
+            const sent = Backend.impl.state.answered.map(x => x.what + " " + x.handle)
+            compare(sent, ["declineInvite juniper", "acceptJoined juniper"])
+            compare(Backend.impl.state.directJoins[Backend.impl.state.directJoins.length - 1].address, "99.juniper.example")
+            tryCompare(Nav, "view", "board", 2000)
+            compare(Backend.space, "juniper")
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            Nav.go("me")
+            tryVerify(() => shown("space:leave:juniper"), 2000)
+            compare(Nav.pick("space:accepted:address:juniper").text, "99.juniper.example")
             compare(failures.count, 0)
         }
 

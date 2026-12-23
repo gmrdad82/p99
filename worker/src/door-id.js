@@ -153,19 +153,21 @@ async function linkSeatsOf(env, email, nowMs) {
   const { results } = await env.DB.prepare(
     `SELECT l.handle, l.name, l.url, l.version, s.state, s.at
        FROM link_seats s JOIN links l ON l.handle = s.handle
-      WHERE s.email = ?1 AND s.state IN ('pending', 'accepted') AND l.state = 'live' AND coalesce(l.seen_at, l.linked_at) > ?2
+      WHERE s.email = ?1 AND s.state IN ('pending', 'accepted', 'declined') AND l.state = 'live' AND coalesce(l.seen_at, l.linked_at) > ?2
         AND NOT EXISTS (SELECT 1 FROM door_spaces d WHERE d.handle = l.handle OR d.slug = l.handle)
         AND NOT EXISTS (SELECT 1 FROM spaces p WHERE p.slug = l.handle)
       ORDER BY l.name COLLATE NOCASE, l.handle`,
   )
     .bind(email, new Date(nowMs - CAPS.quietMs).toISOString())
     .all();
-  return { accepted: results.filter((r) => r.state === "accepted"), pending: results.filter((r) => r.state === "pending") };
+  return { accepted: results.filter((r) => r.state === "accepted"), pending: results.filter((r) => r.state === "pending"), declined: results.filter((r) => r.state === "declined") };
 }
 
 export async function listedOf(env, email, nowMs, memberOf) {
   const [own, linked] = await Promise.all([spacesOf(env, email, memberOf), linkSeatsOf(env, email, nowMs)]);
-  return { spaces: [...own, ...linked.accepted.map(linkShown)], invites: linked.pending.map(inviteShown) };
+  const out = { spaces: [...own, ...linked.accepted.map(linkShown)], invites: linked.pending.map(inviteShown) };
+  if (linked.declined.length > 0) out.declined = linked.declined.map(inviteShown);
+  return out;
 }
 
 async function pendingMail(env, email, pending, nowMs) {

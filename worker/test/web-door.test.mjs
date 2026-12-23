@@ -43,7 +43,7 @@ before(async () => { browser = await launch(); });
 after(() => browser && browser.close());
 
 async function open(o = {}) {
-  const st = { spaces: o.spaces || [], invites: o.invites || [], answers: o.answers || {}, sockets: o.sockets || {}, refused: new Set() };
+  const st = { spaces: o.spaces || [], invites: o.invites || [], declined: o.declined || [], answers: o.answers || {}, sockets: o.sockets || {}, refused: new Set() };
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, colorScheme: "light" });
   await ctx.addInitScript(([tokens]) => {
     const s = Element.prototype.attachShadow;
@@ -82,17 +82,19 @@ async function open(o = {}) {
       return json(200, req.method() === "GET" || url.pathname.endsWith("/stream-ticket") ? (answer ? answer(url.pathname + url.search) : plain(space, url.pathname + url.search)) : { ok: true });
     }
     if (url.pathname.startsWith("/id/api/")) sent.push({ method: req.method(), url: req.url(), origin: url.origin, auth: req.headers().authorization || "", body });
-    if (url.pathname === "/id/api/spaces") return json(200, { email: ADA.email, spaces: st.spaces, invites: st.invites });
+    if (url.pathname === "/id/api/spaces") return json(200, { email: ADA.email, spaces: st.spaces, invites: st.invites, ...(st.declined.length ? { declined: st.declined } : {}) });
     if (url.pathname === "/id/api/accept" && req.method() === "POST") {
-      const at = st.invites.findIndex((v) => body && v.handle === body.handle);
+      const from = st.invites.some((v) => body && v.handle === body.handle) ? st.invites : st.declined;
+      const at = from.findIndex((v) => body && v.handle === body.handle);
       if (at < 0) return json(404, { error: "no invitation from that space waits for you" });
-      const [taken] = st.invites.splice(at, 1);
+      const [taken] = from.splice(at, 1);
       const space = { ...taken, slug: taken.handle, linked: true, version: "1.8.11" };
       st.spaces.push(space);
       return json(200, { accepted: true, space });
     }
     if (url.pathname === "/id/api/decline" && req.method() === "POST") {
       st.invites = st.invites.filter((v) => !(body && v.handle === body.handle));
+      for (const v of st.spaces) if (body && v.linked === true && v.handle === body.handle) st.declined.push({ handle: v.handle, name: v.name, url: v.url });
       st.spaces = st.spaces.filter((v) => !(body && v.linked === true && v.handle === body.handle));
       return json(200, { declined: true, handle: body && body.handle });
     }
@@ -237,7 +239,7 @@ test("Settings shows Leave only on a self-linked space; Cancel sends nothing, an
     assert.deepEqual((await rows()).sort(), [["globex", [["Leave", "Leave board.globex.example"]]], ["northwind", []]]);
     await t.page.locator('.srow[data-space="globex"] button[data-leave]').click();
     await t.page.waitForSelector('.srow.space-sure[data-space="globex"]');
-    assert.equal(await t.page.locator(".srow.space-sure .grow").textContent(), "Leave board.globex.example? It goes off your list here and in the app. To come back, join it again in the app with its link.");
+    assert.equal(await t.page.locator(".srow.space-sure .grow").textContent(), "Leave board.globex.example? It goes off your list here and in the app. To come back, open its link again, here or in the app.");
     assert.deepEqual((await rows()).find((r) => r[0] === "globex")[1].map((b) => b[0]), ["Leave", "Cancel"]);
     await t.page.locator('.srow.space-sure button[data-sure="cancel"]').click();
     await t.page.waitForSelector('.srow[data-space="globex"] button[data-leave]');
@@ -294,6 +296,44 @@ test("Leave still takes the space off the list when the space refuses or cannot 
     await t.page.waitForFunction(() => !document.querySelector("p99-root.app-board").shadowRoot.querySelector('.srow[data-space="globex"]'), null, { timeout: 15000 });
     assert.deepEqual(outside(t).filter((x) => x.origin === "https://board.globex.example"), [], "a space this browser never joined is not called");
     assert.deepEqual(outside(t).filter((x) => x.url.endsWith("/app/signout")), []);
+    assert.deepEqual(t.errors, []);
+  } finally { await t.ctx.close(); }
+});
+
+test("a person who left a space comes back on the board by opening its link: the space is accepted again, the link's code joins it, and its board opens; a link to a space that never seated her accepts nothing", async () => {
+  const t = await open({ path: "/?view=me", spaces: [NORTH, GLOBEX], tokens: { northwind: bound("token-north", NORTH.url), globex: bound("token-globex", GLOBEX.url) } });
+  const accepts = () => t.sent.filter((s) => s.method === "POST" && s.origin === DOOR && new URL(s.url).pathname === "/id/api/accept").map((s) => s.body);
+  try {
+    await t.page.waitForFunction(() => document.querySelector("p99-root.app-board")?.shadowRoot?.querySelectorAll(".srow[data-space]").length === 2, null, { timeout: 30000 });
+    await t.page.locator('.srow[data-space="globex"] button[data-leave]').click();
+    await t.page.locator('.srow.space-sure button[data-sure="leave"]').click();
+    await t.page.waitForFunction(() => !localStorage.getItem("p99:door:globex"), null, { timeout: 15000 });
+    await until("the kept list to lose globex", async () => (await shelfKeys(t.page)).includes("~spaces") && !(await shelfKeys(t.page)).some((x) => x === "globex" || x.startsWith("globex|")));
+    assert.deepEqual(t.st.declined.map((v) => v.handle), ["globex"]);
+    assert.deepEqual(accepts(), []);
+
+    await t.page.goto(DOOR + "/initech#p99=example-code-for-ada");
+    await onBoard(t.page, 3);
+    assert.deepEqual(accepts(), [], "a link to a space she never left accepts nothing");
+    assert.equal(new URL(t.page.url()).pathname, "/");
+
+    t.sent.length = 0;
+    await t.page.goto(DOOR + "/globex#p99=example-code-for-ada");
+    await onBoard(t.page, 3);
+    assert.deepEqual(accepts(), [{ handle: "globex" }], "opening its link accepts the space she left, once");
+    assert.equal(new URL(t.page.url()).hash, "", "the code leaves the address bar");
+    const order = t.sent.filter((x) => x.method === "POST").map((x) => new URL(x.url).pathname).filter((x) => x === "/id/api/accept" || x === "/_p99/app/session");
+    assert.deepEqual(order, ["/id/api/accept", "/_p99/app/session"], "the space is joined only after the shared sign-in lists it again");
+    assert.deepEqual(outside(t).filter((x) => x.url.endsWith("/app/session")).map((x) => x.body), [{ code: "example-code-for-ada" }], "the code goes to the space alone");
+    for (const x of t.sent.filter((x) => x.origin === DOOR)) assert.doesNotMatch(x.url + JSON.stringify(x.body), /example-code-for-ada/, "the code never goes to the shared sign-in");
+    assert.deepEqual(await stored(t.page), { northwind: bound("token-north", NORTH.url), globex: bound("fresh-globex", GLOBEX.url) });
+    assert.deepEqual(outside(t).filter((s) => s.url.endsWith("/app/session")).map((s) => [s.origin, s.auth]), [["https://board.globex.example", ""]]);
+    assert.deepEqual(t.st.spaces.map((s) => s.handle), ["northwind", "globex"]);
+    assert.deepEqual(t.st.declined, []);
+    await t.page.goto(DOOR + "/?view=me");
+    await t.page.waitForFunction(() => document.querySelector("p99-root.app-board")?.shadowRoot?.querySelectorAll(".srow[data-space]").length === 2, null, { timeout: 30000 });
+    assert.ok(await t.page.locator('.srow[data-space="globex"] button[data-leave]').count(), "the space is back in her list, with Leave");
+    assert.deepEqual(accepts(), [{ handle: "globex" }]);
     assert.deepEqual(t.errors, []);
   } finally { await t.ctx.close(); }
 });

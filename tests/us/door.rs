@@ -1372,3 +1372,111 @@ fn us_door_009_declining_an_accepted_space_she_only_joined_removes_it_from_this_
     h.p99_env(&["spaces", "decline", "harbor"], &door)
         .refused("no invitation from that space waits for you");
 }
+
+#[test]
+fn us_door_010_after_declining_a_space_she_joined_joining_it_again_by_its_address_brings_it_back() {
+    let seat = std::sync::Arc::new(std::sync::Mutex::new("accepted"));
+    let held = seat.clone();
+    let stub = Stub::new(move |req: &Req| {
+        let base = format!("http://{}", req.header("host").unwrap_or(""));
+        if req.is("POST", "/_p99/app/session") {
+            return Reply::ok(json!({
+                "token": SESSION, "expires_at": "2027-01-03T09:00:00Z", "email": "ada@example.com",
+                "name": "Ada Lovelace", "role": "viewer",
+                "space": { "slug": "harbor", "name": "Harbor Bikes", "handle": "harbor" },
+            }));
+        }
+        if req.is("POST", "/_p99/app/signout") {
+            return Reply::ok(json!({ "ok": true }));
+        }
+        if !req.path.starts_with("/id/") {
+            return Reply::json(404, json!({ "error": "no such route" }));
+        }
+        if req.header("authorization") != Some(&format!("Bearer {TOKEN}")) {
+            return Reply::json(401, json!({ "error": "sign in again" }));
+        }
+        let mut seat = held.lock().unwrap();
+        let url = format!("{base}/_p99/");
+        let shown = json!({ "handle": "harbor", "name": "Harbor Bikes", "url": url });
+        let full = json!({ "handle": "harbor", "slug": "harbor", "name": "Harbor Bikes", "url": url, "linked": true, "version": null });
+        if req.is("GET", "/id/api/spaces") {
+            Reply::ok(match *seat {
+                "accepted" => {
+                    json!({ "email": "ada@example.com", "spaces": [full], "invites": [] })
+                }
+                _ => {
+                    json!({ "email": "ada@example.com", "spaces": [], "invites": [], "declined": [shown] })
+                }
+            })
+        } else if req.is("POST", "/id/api/decline") && req.json()["handle"] == "harbor" {
+            *seat = "declined";
+            Reply::ok(json!({ "declined": true, "handle": "harbor" }))
+        } else if req.is("POST", "/id/api/accept") && req.json()["url"] == url.as_str() {
+            *seat = "accepted";
+            Reply::ok(json!({ "accepted": true, "space": full }))
+        } else {
+            Reply::json(404, json!({ "error": "no such route" }))
+        }
+    });
+    let h = Home::with_config(
+        "us-door-010-back",
+        stub,
+        &format!("[door]\ntoken = \"{TOKEN}\"\n"),
+    );
+    let door = [("P99_DOOR", h.stub.base.as_str())];
+    let join = [
+        "join",
+        "--url",
+        h.stub.base.as_str(),
+        "--code",
+        "k7m2-q9x4-ab3d",
+        "--json",
+    ];
+    assert_eq!(h.p99_env(&join, &door).ok().json()["space"], "harbor");
+    assert!(
+        h.stub.calls("POST", "/id/api/accept").is_empty(),
+        "a space already in her list is not accepted again"
+    );
+    let declined = h
+        .p99_env(&["spaces", "decline", "harbor", "--json"], &door)
+        .ok()
+        .json();
+    assert_eq!(declined["removed"], "harbor");
+    assert_eq!(*seat.lock().unwrap(), "declined");
+    let gone = h.p99_env(&["spaces", "--json"], &door).ok().json();
+    assert_eq!(gone["spaces"], json!([]));
+    assert_eq!(
+        gone["invites"],
+        json!([]),
+        "a space she left is no invitation"
+    );
+    assert!(
+        h.toml()
+            .get("spaces")
+            .is_none_or(|t| t.as_table().is_some_and(toml::map::Map::is_empty))
+    );
+
+    assert_eq!(h.p99_env(&join, &door).ok().json()["space"], "harbor");
+    let accepts = h.stub.calls("POST", "/id/api/accept");
+    assert_eq!(accepts.len(), 1, "joining it again accepts it again");
+    assert_eq!(
+        accepts[0].json(),
+        json!({ "url": format!("{}/_p99/", h.stub.base) })
+    );
+    assert_eq!(*seat.lock().unwrap(), "accepted");
+    let back = h
+        .p99_env(&["signin", "--list", "--json"], &door)
+        .ok()
+        .json();
+    assert_eq!(back["spaces"][0]["handle"], "harbor");
+    assert_eq!(back["spaces"][0]["joined"], json!(true));
+    assert_eq!(
+        h.toml()["spaces"]["harbor"]["handle"].as_str(),
+        Some("harbor")
+    );
+    for call in h.stub.seen() {
+        if call.path.starts_with("/id/") {
+            assert!(!call.text().contains("k7m2"), "the code left for the door");
+        }
+    }
+}

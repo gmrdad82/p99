@@ -559,6 +559,7 @@ fn signed_in(
                     p99::door::Listed {
                         spaces: signed.spaces,
                         invites: signed.invites,
+                        declined: Vec::new(),
                     },
                 ));
             }

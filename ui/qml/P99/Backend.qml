@@ -585,6 +585,8 @@ QtObject {
             break
         case "spaces-changed":
             call("spaces", {}, list => applySpaces(list))
+            if (signedIn.length)
+                loadDoorSpaces()
             break
         case "notice":
             if (notifications)

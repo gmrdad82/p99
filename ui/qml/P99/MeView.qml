@@ -458,6 +458,8 @@ Page {
                 id: leaveLine
                 required property var model
                 readonly property bool asking: me.leaving === model.handle
+                readonly property string handle: model.handle
+                Component.onDestruction: if (me.leaving === handle) me.leaving = ""
                 readonly property string host: Backend.hostOf(model.address)
                 visible: model.linked
                 width: parent.width
@@ -494,7 +496,7 @@ Page {
                         visible: leaveLine.asking
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: "Leave " + leaveLine.host + "? It goes off your list here and in the app. To come back, join it again in the app with its link."
+                        text: "Leave " + leaveLine.host + "? It goes off your list here and in the app. To come back, join it again with its link."
                         Tag { name: "space:leave:ask:" + leaveLine.model.handle }
                     }
                     Row {

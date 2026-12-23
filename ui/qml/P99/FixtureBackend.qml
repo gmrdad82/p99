@@ -753,6 +753,19 @@ QtObject {
                 const host = address.replace(/^https?:\/\//i, "").split(/[\/#?]/)[0].toLowerCase()
                 if (!/^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$/.test(host))
                     fail("Invalid", "enter the space's address, such as p99.example.com, or paste the invite link that carries it")
+                const left = state.spaces.find(x => host === "99." + x.slug + ".example")
+                if (left) {
+                    if (!joined(left.slug))
+                        state.joined.push(left.slug)
+                    if ((state.unlisted || []).indexOf(left.slug) >= 0) {
+                        state.unlisted = state.unlisted.filter(h => h !== left.slug)
+                        state.linked = (state.linked || []).concat([left.slug])
+                        state.answered = (state.answered || []).concat([{ what: "acceptJoined", handle: left.slug }])
+                        emit({ event: "spaces-changed" })
+                    }
+                    state.directJoins = (state.directJoins || []).concat([{ address: host, code: code }])
+                    return { slug: left.slug, name: left.name, tint: left.tint, me: left.me, sync: "live", read_at: stamp() }
+                }
                 let d = state.spaces.find(x => x.slug === "harbor")
                 if (!d) {
                     d = { slug: "harbor", name: "Harbor Bikes", tint: 2, me: "mira" }

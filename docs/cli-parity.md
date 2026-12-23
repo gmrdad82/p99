@@ -115,7 +115,7 @@ These work in QML on what a call above already gave.
 | every space on one board | Every space | `p99 board --all-spaces` | `spaces` `figures` |
 | Projects, Archived and Forgotten folds | the side panel | `p99 projects` | `archived` `forgotten` |
 | Forgotten spaces | the side panel | `p99 spaces` | `forgotten` |
-| Leave: take an accepted space that linked itself off your list and end the session there | Settings › Spaces | `p99 spaces decline <handle>` | `declined` `handle` `removed` |
+| Leave: take an accepted space that linked itself off your list and end the session there; opening its link again accepts it again and joins it | Settings › Spaces; the space's link | `p99 spaces decline <handle>`, `p99 join --url <address>` | `declined` `handle` `removed`, `space` |
 | a new project | New project | `p99 projects add <NAME>` | the project |
 | Waiting on you, Seen, Dismiss, Undo | Waiting | `p99 cards --waiting`, `p99 dismiss <KEY>`, `p99 dismiss <KEY> --off` | `cards` `reason` |
 | Pin and Unpin | Waiting | `p99 pin <KEY>`, `p99 pin <KEY> --off` | `pinned` |

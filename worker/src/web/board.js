@@ -139,7 +139,7 @@ const WORDS = {
   cancel: "Cancel",
   leave: "Leave",
   leave_name: "Leave {host}",
-  leave_sure: "Leave {host}? It goes off your list here and in the app. To come back, join it again in the app with its link.",
+  leave_sure: "Leave {host}? It goes off your list here and in the app. To come back, open its link again, here or in the app.",
   mark_failed: "Couldn't mark {key}; it's back as it was.",
   move_failed: "Couldn't move {card}; it's back where it was.",
   moved_to: "{card} moved to {lane}",

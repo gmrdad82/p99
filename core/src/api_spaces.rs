@@ -1,4 +1,6 @@
-use super::{Core, CoreError, DoorInvite, DoorList, DoorSpace, ErrorKind, config_error, from_door};
+use super::{
+    Core, CoreError, DoorInvite, DoorList, DoorSpace, ErrorKind, Event, config_error, from_door,
+};
 use crate::config::Config;
 
 impl Core {
@@ -150,8 +152,11 @@ impl Core {
             return;
         };
         let address = address.to_owned();
+        let listener = self.listener.clone();
         std::thread::spawn(move || {
-            let _ = crate::door::accept_joined_at(&door, &token, &address);
+            if let Ok(Some(_)) = crate::door::accept_joined_at(&door, &token, &address) {
+                listener(Event::SpacesChanged);
+            }
         });
     }
 }

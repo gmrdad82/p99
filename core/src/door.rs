@@ -39,6 +39,8 @@ pub struct Listed {
     pub spaces: Vec<Space>,
     #[serde(default, deserialize_with = "invites_of")]
     pub invites: Vec<Invite>,
+    #[serde(default, deserialize_with = "invites_of")]
+    pub declined: Vec<Invite>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -313,7 +315,7 @@ pub fn invited<'a>(invites: &'a [Invite], address: &str) -> Option<&'a Invite> {
 
 pub fn accept_joined_at(base: &str, token: &str, address: &str) -> Result<Option<Space>, String> {
     let listed = listed_at(base, token)?;
-    match invited(&listed.invites, address) {
+    match invited(&listed.invites, address).or_else(|| invited(&listed.declined, address)) {
         Some(invite) => accept_url_at(base, token, &invite.url).map(Some),
         None => Ok(None),
     }

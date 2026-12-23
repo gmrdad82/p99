@@ -121,7 +121,7 @@ const WORDS = {
 };
 
 const root = document.getElementById("app");
-const S = { list: [], invites: [], me: null, proj: "", sheetSpace: null, door: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, path: null, boardMod: null, panel: null, css: null, avatar: null, mine: null, toast: null };
+const S = { list: [], invites: [], declined: [], fresh: false, me: null, proj: "", sheetSpace: null, door: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, path: null, boardMod: null, panel: null, css: null, avatar: null, mine: null, toast: null };
 const SORTED = { sort_spaces: "manual", sort_projects: "manual", space_order: [] };
 S.prefs = { ...SORTED };
 const K = pages({
@@ -236,7 +236,10 @@ function listed(d, fresh) {
   S.list = (d && Array.isArray(d.spaces) ? d.spaces : []).filter((s) => s && typeof s === "object");
   if (fresh) shelveSpaces(S.list);
   M.set(S.list, fresh);
-  if (fresh) S.invites = invitesOf(d && d.invites);
+  if (!fresh) return;
+  S.fresh = true;
+  S.invites = invitesOf(d && d.invites);
+  S.declined = invitesOf(d && d.declined);
 }
 
 function inviteHint() {
@@ -1185,6 +1188,8 @@ function signedOut() {
   S.link = null;
   S.list = [];
   S.invites = [];
+  S.declined = [];
+  S.fresh = false;
   S.prefs = { ...SORTED };
   S.prefsRead = false;
   forgetColours();
@@ -1209,6 +1214,18 @@ function route() {
   const s = m && M.find(m[1]);
   const link = S.link && m && !m[2] && S.link.handle === m[1] ? S.link : null;
   if (link) S.link = null;
+  if (!s && link && !S.fresh) {
+    S.link = link;
+    return waiting();
+  }
+  if (!s && link && S.declined.some((v) => v.handle === link.handle)) {
+    waiting();
+    return door("POST", "/id/api/accept", { handle: link.handle }).then(() => door("GET", "/id/api/spaces")).then((d) => {
+      listed(d, true);
+      S.link = link;
+      route();
+    }, failed);
+  }
   if (!s) {
     const params = new URLSearchParams(location.search);
     params.delete("project");
@@ -1252,7 +1269,8 @@ function start() {
     if (!same) {
       M.warm(k);
       route();
-    } else if (S.invites.length && root.dataset.screen === "spaces") spacesScreen();
+    } else if (S.link) route();
+    else if (S.invites.length && root.dataset.screen === "spaces") spacesScreen();
     inviteHint();
   }), (e) => {
     if (e && e.status === 401) {
