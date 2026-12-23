@@ -11,6 +11,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `start` opens the core and its events | the app's start | `p99 sync` | `spaces` `left` |
 | `call` runs one of the calls below by name | every screen | each row below | each row below |
 | `keepView` keeps the last view for the next start | every screen | window-only, see below | - |
+| `localLink` names the space a link opens by this device's own slug | a link followed from outside | window-only, see below | - |
 | `notify` shows a system notification | a ping while the app runs | window-only, see below; `p99 reader wait` reads the same pings | `{"pings"}` |
 | `settings` reads the app's settings | Settings › Appearance, Notifications, Updates | `p99 settings` | one field per setting |
 | `setSettings` changes a setting | Settings › Appearance, Notifications, Updates, the rail | `p99 settings <NAME> <TO>` | the setting |
@@ -155,6 +156,7 @@ These work in QML on what a call above already gave.
 These cannot exist in a terminal. The row names the command that reaches the same result.
 
 - `keepView`: a window reopens at its last screen; a terminal has no screen to reopen.
+- `localLink`: a window follows a link to a space of its own list; a terminal names the space with `--space`.
 - `notify`: a system notification belongs to a running window; `p99 reader wait` and `p99 reader take` read the same pings.
 - `pushToken`: a phone hands its push token to the app at start; a terminal gets no push. `p99 devices` and `p99 devices remove` list and drop the devices.
 - `pushProof`: the shared sign-in pushes a one-time challenge to a phone that registers there, and the app sends it back to prove it holds the token ([push.md](push.md#proof-that-the-phone-holds-its-token)); a terminal holds no push token.
