@@ -345,6 +345,10 @@ Item {
             const kinds = Nav.pick("top:kinds")
             if (kinds)
                 compare(kinds.row, box.row, "the same row height as the kind drop-down")
+            const search = Nav.pick("top:search")
+            compare(box.face, search.face, "the mark drop-down is as tall as the search field")
+            if (kinds)
+                compare(kinds.face, search.face, "the kind drop-down is as tall as the search field")
             box.popup.close()
             for (const m of ["check", "cross", "none"]) {
                 Backend.setMark(m)

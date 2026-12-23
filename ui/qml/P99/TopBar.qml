@@ -81,6 +81,7 @@ Item {
             textRole: "name"
             currentIndex: Math.max(0, bar.kindOptions.findIndex(k => k.id === Backend.kind))
             kinds: true
+            face: Theme.controlLarge
             Tag { name: "top:kinds" }
             onActivated: i => Backend.setKind(bar.kindOptions[i].id)
         }
@@ -92,6 +93,7 @@ Item {
             textRole: "name"
             currentIndex: Math.max(0, bar.markOptions.findIndex(k => k.id === Backend.mark))
             marks: true
+            face: Theme.controlLarge
             onActivated: i => Backend.setMark(bar.markOptions[i].id)
             Tag { name: "top:mark" }
         }

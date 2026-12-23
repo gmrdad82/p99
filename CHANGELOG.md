@@ -2,6 +2,10 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.15
+
+- The kind and mark drop-downs in the top bar are as tall as the search field beside them.
+
 ## Linux 1.7.14
 
 - `p99 spaces delete <slug>` deletes a space this machine set up, for good: the routes, Custom Domains and placeholder DNS records its Worker holds, the Worker with its Durable Object and secrets, the D1 database, every file in the R2 bucket and the bucket, its link in the shared profile store when a token reaches the store, then its `[spaces.<slug>]` table, the secrets kept for it in the keychain and its local copy. It shows the list and asks for the slug typed back (`--yes` with no terminal, `--dry-run` to only look, `--json` for one line per step), refuses a space that was only joined and a Worker of that name that uses another database, and picks up where it stopped when run again. `p99 export --to <dir> --space <slug>` keeps a copy first: there is no undo.
@@ -108,6 +112,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - Counts past 999 read short (4.97K), with the exact number in the tooltip; the header line reads "<n> spaces · <n> open · <n> bugs" and no longer shows a done total.
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
+
+## macOS 1.7.15
+
+- The kind and mark drop-downs in the top bar are as tall as the search field beside them.
 
 ## macOS 1.7.14
 
@@ -292,6 +300,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
 
+## Android 1.0.11
+
+- The kind and mark drop-downs in the top bar are as tall as the search field beside them.
+
 ## Android 1.0.10
 
 - After you sign in, the invitations that wait for your e-mail at the shared sign-in are drawn apart, above your spaces, each with the space's address first and its name under it, with Accept and Decline and no code field. Accept moves the space into your list, where it still takes its own code to join; Decline takes the invitation away. Opened again later while you are signed in, the sign-in screen asks the shared sign-in anew and opens on the invitations that wait. Every listed space shows its address under its name, with its path when it shares a host.
@@ -365,6 +377,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
+
+## iOS 1.0.11
+
+- The kind and mark drop-downs in the top bar are as tall as the search field beside them.
+- A newly installed app on iPhone or iPad keeps its files in its own Library folder. Before, a first start after installing showed "Operation not permitted" under the sign-in and could not sign in, join a space or open the sample data.
 
 ## iOS 1.0.10
 

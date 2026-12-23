@@ -147,6 +147,22 @@ int main(int argc, char* argv[])
 #if !defined(Q_OS_MACOS)
     QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/P99/marks/p99-icon.png")));
 #endif
+#if defined(Q_OS_IOS)
+    if (!QDir(QDir::homePath() + QStringLiteral("/.local")).exists()) {
+        const QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        const char* names[][2] = {
+            { "XDG_CONFIG_HOME", "config" },
+            { "XDG_DATA_HOME", "data" },
+            { "XDG_CACHE_HOME", "cache" },
+            { "XDG_STATE_HOME", "state" },
+        };
+        for (const auto& pair : names) {
+            const QString dir = base + QLatin1Char('/') + QLatin1String(pair[1]);
+            QDir().mkpath(dir);
+            qputenv(pair[0], dir.toLocal8Bit());
+        }
+    }
+#endif
 #if defined(Q_OS_ANDROID)
     if (qgetenv("HOME").isEmpty())
         qputenv("HOME", QStandardPaths::writableLocation(QStandardPaths::AppDataLocation).toLocal8Bit());
