@@ -613,15 +613,15 @@ test("a seat sync tells the space when its day's sign-in mails, or everyone's, a
     return response.json();
   };
   const people = Array.from({ length: 20 }, (_, i) => `p${i}@example.net`);
-  assert.deepEqual(await sync("globex", "board.globex.net", people), { seats: 20, name: "Globex", v: 1 });
+  assert.deepEqual(await sync("globex", "board.globex.net", people), { seats: 20, name: "Globex", accepted: [], v: 1 });
   for (let i = 0; i < 20; i++) await w.call("POST", "/id/api/code", { body: { email: people[i] }, ip: `198.51.${i}.5` });
   assert.equal(w.mails.length, 20);
-  assert.deepEqual(await sync("globex", "board.globex.net", [...people, "late@example.net"]), { seats: 21, name: "Globex", v: 1, sign_in_mails: "spent" });
+  assert.deepEqual(await sync("globex", "board.globex.net", [...people, "late@example.net"]), { seats: 21, name: "Globex", accepted: [], v: 1, sign_in_mails: "spent" });
   w.link("hooli", "hooli.example.net", "Hooli");
-  assert.deepEqual(await sync("hooli", "hooli.example.net", ["x@example.net"]), { seats: 1, name: "Hooli", v: 1 }, "another space is told nothing");
+  assert.deepEqual(await sync("hooli", "hooli.example.net", ["x@example.net"]), { seats: 1, name: "Hooli", accepted: [], v: 1 }, "another space is told nothing");
   w.later(DAY);
   w.db.prepare("UPDATE links SET seen_at = ?").run(new Date(START + DAY).toISOString());
-  assert.deepEqual(await sync("globex", "board.globex.net", people), { seats: 20, name: "Globex", v: 1 }, "the next day it is said no more");
+  assert.deepEqual(await sync("globex", "board.globex.net", people), { seats: 20, name: "Globex", accepted: [], v: 1 }, "the next day it is said no more");
 });
 
 test("the first acceptance makes a bare profile the space had no say in, and declining the last space removes it", async () => {

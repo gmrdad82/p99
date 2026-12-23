@@ -16,6 +16,10 @@ const SLOTS = (24 * 60 * 60 * 1000) / SLOT_MS;
 const VERSION_RULE = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
 const DOWN = "the shared sign-in doesn't answer; try again in a moment";
 const SENT_KEY = "link_sent";
+export const ACCEPTED_KEY = "link_accepted";
+export const ACCEPTED_FRESH_MS = 15 * 60 * 1000;
+export const ACCEPTED_ASKS_PER_DAY = 200;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const LOCAL_DOOR = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$/;
 const MAX_WHY_CHARS = 200;
 export const MAILS_SPENT = "spent";
@@ -28,6 +32,50 @@ export function forgetLink() {
   lookedAt = -Infinity;
   heldUntil = -Infinity;
   sent = null;
+}
+
+function keptAccepted(env, value, at) {
+  return env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
+    .bind(ACCEPTED_KEY, JSON.stringify(value), new Date(at).toISOString())
+    .run();
+}
+
+async function keepAccepted(env, list, told, at) {
+  if (!Array.isArray(told)) {
+    await env.DB.prepare("DELETE FROM settings WHERE key = ?1").bind(ACCEPTED_KEY).run();
+    return;
+  }
+  const mine = new Set(list);
+  const emails = [...new Set(told.map(emailOf).filter((email) => email && mine.has(email)))];
+  const was = await linkAccepted(env);
+  await keptAccepted(env, { at, emails, day: was ? was.day : 0, asks: was ? was.asks : 0, asked: was ? was.asked : 0 }, at);
+}
+
+export async function linkAccepted(env) {
+  try {
+    const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?1").bind(ACCEPTED_KEY).first();
+    const kept = row ? JSON.parse(row.value) : null;
+    if (!kept || !Array.isArray(kept.emails) || !Number.isFinite(kept.at)) return null;
+    const whole = (n) => (Number.isFinite(n) ? n : 0);
+    return { at: kept.at, emails: new Set(kept.emails.filter((email) => typeof email === "string")), day: whole(kept.day), asks: whole(kept.asks), asked: whole(kept.asked) };
+  } catch {
+    return null;
+  }
+}
+
+export async function acceptedAgain(env, nowMs) {
+  const known = await linkAccepted(env);
+  if (!known) return null;
+  const day = Math.floor(nowMs / DAY_MS);
+  const asks = known.day === day ? known.asks : 0;
+  if (asks >= ACCEPTED_ASKS_PER_DAY && nowMs - Math.max(known.at, known.asked) < ACCEPTED_FRESH_MS) return known;
+  try {
+    await keptAccepted(env, { at: known.at, emails: [...known.emails], day, asks: asks + 1, asked: nowMs }, nowMs);
+    await syncSeats(env, { at: nowMs });
+  } catch (error) {
+    kept(error);
+  }
+  return linkAccepted(env);
 }
 
 export function linkDoor(env) {
@@ -90,7 +138,7 @@ export function linkPost(env, path, body, timeout) {
   return env.LINK ? env.LINK.fetch(request) : fetch(request);
 }
 
-export async function syncSeats(env, { emails = null, timeout = TIMEOUT_MS } = {}) {
+export async function syncSeats(env, { emails = null, timeout = TIMEOUT_MS, at = Date.now() } = {}) {
   const handle = boardHandle(env);
   if (!linkOn(env) || !handle) K.fail(404, NOT_LINKED);
   const list = emails ?? (await seatList(env));
@@ -108,6 +156,7 @@ export async function syncSeats(env, { emails = null, timeout = TIMEOUT_MS } = {
   }
   sent = await stampOf(env, list);
   await remember(env, sent).catch(() => {});
+  await keepAccepted(env, list, answer.accepted, at).catch(() => {});
   return { handle, seats: Number.isInteger(answer.seats) ? answer.seats : list.length, ...(answer.sign_in_mails === MAILS_SPENT ? { sign_in_mails: MAILS_SPENT } : {}) };
 }
 

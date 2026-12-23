@@ -5,7 +5,7 @@ import { memberClause } from "./people.js";
 import { TRANSPORTS } from "./devices.js";
 import { AVATAR_TYPES } from "./avatars.js";
 import { CAPS } from "./caps.js";
-import { LINK_PUSH, linkOn, linkPost } from "./link.js";
+import { LINK_PUSH, acceptedAgain, linkAccepted, linkOn, linkPost } from "./link.js";
 
 export const LINK_S = 24 * 60 * 60;
 export const FACE_PREFIX = "/_p99/push/face/";
@@ -68,10 +68,32 @@ function chunksOf(banners) {
   return chunks;
 }
 
-async function relay(env, messages, nowMs) {
+async function unaccepted(env, messages, nowMs) {
+  let known = await linkAccepted(env);
+  if (!known) return new Set();
+  let holders;
+  try {
+    const { results } = await env.DB.prepare("SELECT id, lower(email) AS email FROM devices WHERE id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(messages.map((m) => m.device.id))).all();
+    holders = new Map(results.map((r) => [r.id, r.email]));
+  } catch {
+    return new Set();
+  }
+  const out = (list) => new Set(messages.map((m) => m.device.id).filter((id) => holders.has(id) && !list.emails.has(holders.get(id))));
+  let off = out(known);
+  if (off.size > 0) {
+    known = await acceptedAgain(env, nowMs);
+    off = known ? out(known) : new Set();
+  }
+  return off;
+}
+
+async function relay(env, all, nowMs) {
   const outcomes = [];
   const left = (chunk, status) => outcomes.push(...chunk.map((b) => ({ id: b.id, gone: false, status })));
   let open = relayOn(env, nowMs);
+  const off = open ? await unaccepted(env, all, nowMs) : new Set();
+  const messages = all.filter((m) => !off.has(m.device.id));
+  left(all.filter((m) => off.has(m.device.id)).map((m) => m.device), "unaccepted");
   for (const chunk of chunksOf(messages.map(relayed))) {
     if (!open) {
       left(chunk, "off");

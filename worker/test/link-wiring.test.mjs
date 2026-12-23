@@ -230,7 +230,7 @@ test("a space Worker and the shared sign-in, wired to each other through their o
     w.crossed.length = 0;
     const before = await file("Sent before Ada accepted");
     assert.equal(before.status, 201, before.text);
-    assert.deepEqual(w.crossed.map((c) => [c.to, c.method, c.path, c.link]), [["door", "POST", "/id/link/push", "globex"]], "the space has no push key of its own, so it hands the banner to the shared sign-in");
+    assert.deepEqual(w.crossed.map((c) => [c.to, c.method, c.path, c.link]), [["door", "POST", "/id/link/seats", "globex"]], "Ada has not accepted, so the space asks who accepted and posts her phone's token nowhere");
     assert.deepEqual(apple(), [], "a person who has not accepted the space gets no banner through the shared sign-in");
 
     const accepted = await w.atDoor("POST", "/id/api/accept", { token: ada, body: { handle: "globex" } });
@@ -254,7 +254,14 @@ test("a space Worker and the shared sign-in, wired to each other through their o
     const card = await file("Checkout button does nothing");
     assert.equal(card.status, 201, card.text);
     const key = card.json.card.key;
-    assert.deepEqual(w.crossed.map((c) => [c.to, c.method, c.path, c.host, c.link]), [["door", "POST", "/id/link/push", DOOR_HOST, "globex"]]);
+    assert.deepEqual(
+      w.crossed.map((c) => [c.to, c.method, c.path, c.host, c.link]),
+      [
+        ["door", "POST", "/id/link/seats", DOOR_HOST, "globex"],
+        ["door", "POST", "/id/link/push", DOOR_HOST, "globex"],
+      ],
+      "the space learns that Ada accepted from its member-list call, then posts her phone's banner",
+    );
     const banners = apple();
     assert.equal(banners.length, 1, "one banner reached Apple, signed by the shared sign-in");
     assert.equal(banners[0].url, `https://api.sandbox.push.apple.com/3/device/${PHONE}`);

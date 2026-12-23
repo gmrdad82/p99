@@ -624,7 +624,7 @@ test("a space's member list lands as pending seats, and a later list drops who l
   const handle = await w.link("board.initech.com", "initech", { name: "Initech" });
   const first = await w.sync(handle, ["ada@example.com", " Grace@Example.com ", "linus@example.com", "ada@example.com"], { body: { name: "Initech", version: "5.1.0" }, at: later(5) });
   assert.equal(first.status, 200);
-  assert.deepEqual(await first.json(), { seats: 3, name: "Initech", v: 1 });
+  assert.deepEqual(await first.json(), { seats: 3, name: "Initech", accepted: [], v: 1 });
   assert.deepEqual(w.seats(handle), [
     { email: "ada@example.com", state: "pending" },
     { email: "grace@example.com", state: "pending" },
@@ -635,7 +635,7 @@ test("a space's member list lands as pending seats, and a later list drops who l
   w.db.prepare("UPDATE link_seats SET state = 'declined' WHERE handle = ? AND email = 'grace@example.com'").run(handle);
   const second = await w.sync(handle, ["ada@example.com", "grace@example.com", "tim@example.com"], { body: { name: "  Initech\u200b  Boards ", version: "5.1.1" }, at: later(70) });
   assert.equal(second.status, 200);
-  assert.deepEqual(await second.json(), { seats: 3, name: "Initech Boards", v: 1 });
+  assert.deepEqual(await second.json(), { seats: 3, name: "Initech Boards", accepted: ["ada@example.com"], v: 1 }, "the space is told which of the e-mails it sent accepted, and not who declined");
   assert.deepEqual(w.seats(handle), [
     { email: "ada@example.com", state: "accepted" },
     { email: "grace@example.com", state: "declined" },
@@ -644,7 +644,7 @@ test("a space's member list lands as pending seats, and a later list drops who l
   assert.deepEqual({ ...w.db.prepare("SELECT name, version, seen_at FROM links WHERE handle = ?").get(handle) }, { name: "Initech Boards", version: "5.1.1", seen_at: later(70) });
   const close = await w.sync(handle, ["ada@example.com"], { body: { name: "Acme Co" }, at: later(80) });
   assert.equal(close.status, 200);
-  assert.deepEqual(await close.json(), { seats: 1, name: "Initech Boards", v: 1 }, "a name too close to an own space's is not taken, and the list still lands");
+  assert.deepEqual(await close.json(), { seats: 1, name: "Initech Boards", accepted: ["ada@example.com"], v: 1 }, "a name too close to an own space's is not taken, and the list still lands");
   assert.deepEqual(
     w.seats(handle),
     [
@@ -672,7 +672,7 @@ test("a space's member list lands as pending seats, and a later list drops who l
   assert.equal(w.calls.length, 2, "only the two confirms fetched anything");
 });
 
-test("more than 200 e-mails answer 413 and change nothing, and no answer names an e-mail or a state", async () => {
+test("more than 200 e-mails answer 413 and change nothing, and an answer names only the accepted e-mails the space itself sent", async () => {
   const w = world();
   const handle = await w.link("board.initech.com", "initech", { name: "Initech" });
   assert.equal((await w.sync(handle, ["ada@example.com", "grace@example.com"], { body: { version: "5.1.0" }, at: later(1) })).status, 200);
@@ -686,11 +686,11 @@ test("more than 200 e-mails answer 413 and change nothing, and no answer names a
   const full = await w.sync(handle, many.slice(1), { at: later(3) });
   assert.equal(full.status, 200);
   const fullText = await full.text();
-  assert.deepEqual(JSON.parse(fullText), { seats: CAPS.seats, name: "Initech", v: 1 });
+  assert.deepEqual(JSON.parse(fullText), { seats: CAPS.seats, name: "Initech", accepted: [], v: 1 }, "ada accepted, but this list did not send her, so she is not named");
   assert.equal(w.seats(handle).length, CAPS.seats);
   const back = await w.sync(handle, ["ada@example.com", "grace@example.com"], { at: later(4) });
   const backText = await back.text();
-  assert.deepEqual(JSON.parse(backText), { seats: 2, name: "Initech", v: 1 }, "an accepted seat and a pending one read the same");
+  assert.deepEqual(JSON.parse(backText), { seats: 2, name: "Initech", accepted: [], v: 1 }, "a seat sent again after it left the list is pending again");
   const bad = [
     [{ emails: "ada@example.com" }, 400],
     [{ emails: ["ada@example.com", "not an address"] }, 400],
@@ -712,7 +712,7 @@ test("more than 200 e-mails answer 413 and change nothing, and no answer names a
     assert.deepEqual(w.seats(handle), held.seats);
     assert.deepEqual(w.rows().map((r) => ({ ...r, seen_at: null })), held.rows);
   }
-  for (const said of texts) assert.doesNotMatch(said, /@|example\.com|ada|grace|person|pending|accepted|declined/);
+  for (const said of texts) assert.doesNotMatch(said, /@|example\.com|ada|grace|person|pending|declined/);
   assert.deepEqual(before.rows.map((r) => r.name), ["Initech"]);
   assert.equal(before.seats.length, 2);
 });
@@ -870,4 +870,27 @@ test("a link that lapses takes the profile of a person whose only seat was that 
   await w.cron(later(31 * 24 * 60));
   assert.deepEqual(w.db.prepare("SELECT email FROM profiles").all().map((r) => r.email), ["ada@example.com"]);
   assert.equal(w.db.prepare("SELECT count(*) AS n FROM set_up").get().n, 0);
+});
+
+test("the member-list answer names the accepted e-mails of that space among the ones it sent, and never another space's people or a pending or declined seat", async () => {
+  const w = world();
+  const initech = await w.link("board.initech.com", "initech", { name: "Initech" });
+  const hooli = await w.link("board.hooli.net", "hooli", { name: "Hooli" });
+  const people = ["ada@example.com", "grace@example.com", "linus@example.com", "tim@example.com"];
+  assert.equal((await w.sync(initech, people, { at: later(1) })).status, 200);
+  assert.equal((await w.sync(hooli, ["ada@example.com", "eve@example.net"], { at: later(1) })).status, 200);
+  const set = (handle, email, state) => w.db.prepare("UPDATE link_seats SET state = ? WHERE handle = ? AND email = ?").run(state, handle, email);
+  set(initech, "ada@example.com", "accepted");
+  set(initech, "linus@example.com", "accepted");
+  set(initech, "grace@example.com", "declined");
+  set(hooli, "eve@example.net", "accepted");
+  const mine = await (await w.sync(initech, people, { at: later(2) })).json();
+  assert.deepEqual(mine, { seats: 4, name: "Initech", accepted: ["ada@example.com", "linus@example.com"], v: 1 });
+  const theirs = await (await w.sync(hooli, ["ada@example.com", "eve@example.net"], { at: later(2) })).json();
+  assert.deepEqual(theirs.accepted, ["eve@example.net"], "ada accepted Initech, not Hooli, and Hooli is not told she accepted anything");
+  const fewer = await (await w.sync(initech, ["ada@example.com", "tim@example.com"], { at: later(3) })).json();
+  assert.deepEqual(fewer.accepted, ["ada@example.com"], "an e-mail the space no longer sends is not named");
+  const asked = await (await w.sync(hooli, ["ada@example.com", "eve@example.net", "linus@example.com"], { at: later(4) })).json();
+  assert.deepEqual(asked.accepted, ["eve@example.net"], "naming someone else's member tells a space nothing about them");
+  assert.equal((await w.sync(initech, people, { key: "not the link key", at: later(5) })).status, 401, "only the link key reads it");
 });

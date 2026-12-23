@@ -263,7 +263,7 @@ test("a member invited or revoked makes the next freshen post the new list once,
   forgetLink();
   await linkFreshen(fresh.env, T0 + 4 * LINK_FRESH_MS);
   assert.equal(fresh.calls.length, 2, "after a restore, which drops the mark, the list is sent again");
-  assert.ok(source("src/backup.js").includes(`only: "key NOT IN ('restore', 'link_sent')"`));
+  assert.ok(source("src/backup.js").includes(`only: "key NOT IN ('restore', 'link_sent', 'link_accepted')"`));
 
   const run = source("src/worker.js");
   assert.ok(run.includes('c.ctx.waitUntil(linkFreshen(c.env, Date.now(), c.request.method !== "GET" && /\\/codes(\\/|$)/.test(c.url.pathname)));'));

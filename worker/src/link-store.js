@@ -390,7 +390,8 @@ async function seats(request, env, now, ctx, tidy) {
   if (Number(done.at(-1).meta?.changes ?? 0) === 0) fail(401, "unknown space or key");
   if (Number(done[0].meta?.changes ?? 0) > 0) await tidy();
   const spent = await mailsSpent(env, link.handle, Date.parse(now));
-  return json(200, { seats: emails.length, name, v: LINK_VERSION, ...(spent ? { sign_in_mails: "spent" } : {}) });
+  const { results: took } = await env.DB.prepare("SELECT email FROM link_seats WHERE handle = ?1 AND state = 'accepted' AND email IN (SELECT value FROM json_each(?2)) ORDER BY email").bind(link.handle, list).all();
+  return json(200, { seats: emails.length, name, accepted: took.map((r) => r.email), v: LINK_VERSION, ...(spent ? { sign_in_mails: "spent" } : {}) });
 }
 
 export async function sweepLinks(env, now) {

@@ -9,6 +9,7 @@ import { forgetAccessToken, payloadOf as fcmPayloadOf } from "../src/fcm.js";
 import { deleteDevice, forgetDevice, listDevices, putDevice } from "../src/devices.js";
 import { CHANNELS, PUSH_KINDS, deliver, faceOf, gistOf, planPushes, plainText, pushContent, pushReady } from "../src/notify.js";
 import { RELAY_OFF_MS, forgetRelay } from "../src/push-links.js";
+import { ACCEPTED_ASKS_PER_DAY, ACCEPTED_FRESH_MS, forgetLink, linkAccepted, syncSeats } from "../src/link.js";
 import { d1, migrated } from "./backup-kit.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -841,4 +842,121 @@ test("the apps know every channel and category the Worker sends", async () => {
   assert.ok(messaging.includes(`"read".equals(data.get("type"))`), "the Android messaging service does not clear a card read elsewhere");
   const service = await readFile(join(root, "..", "ui", "ios-notifications", "NotificationService.m"), "utf8");
   for (const field of ["picture", "picture_v", "person", "who", "initials", "face"]) assert.ok(service.includes(`@"${field}"`), `the iOS notification service does not read ${field}`);
+});
+
+function doorStand(accepted, { silent = false } = {}) {
+  const calls = [];
+  const env = {
+    HANDLE: "acme",
+    SPACE_NAME: "Acme Studio",
+    DOOR,
+    PROFILES_LINK: "self",
+    LINK_KEY,
+    LINK: {
+      fetch: async (request) => {
+        const body = await request.json();
+        const path = new URL(request.url).pathname;
+        calls.push({ path, auth: request.headers.get("authorization"), handle: request.headers.get("x-p99-link"), body });
+        if (path === "/id/link/seats") return Response.json({ seats: body.emails.length, name: "Acme Studio", v: 1, ...(silent ? {} : { accepted: accepted() }) });
+        return Response.json({ results: body.messages.map((m) => ({ id: m.id, gone: false })), v: 1 });
+      },
+    },
+  };
+  return { env, calls };
+}
+
+const posted = (calls) => calls.filter((c) => c.path === "/id/link/push").map((c) => c.body.messages.map((m) => m.token));
+const asks = (calls) => calls.filter((c) => c.path === "/id/link/seats").length;
+
+test("a self-linked space with no push key posts only the phones of people the shared sign-in says accepted, and asks again when someone is not among them", async () => {
+  forgetRelay();
+  forgetLink();
+  const { DB, db } = world();
+  await register(DB, ADA, 1);
+  await register(DB, ALAN, 3);
+  await register(DB, ALAN, 4, { platform: "android", token: fcmToken(4), environment: "production" });
+  const ids = new Map(db.prepare("SELECT id, token FROM devices").all().map((r) => [r.token, r.id]));
+  let accepted = [ADA.email, "stranger@elsewhere.example"];
+  const { env, calls } = doorStand(() => accepted);
+  const c = context(DB, GRACE, env);
+  const start = Date.parse(AT);
+  await noOutside(async () => {
+    await syncSeats(c.env, { at: start });
+    assert.equal(calls.length, 1);
+    assert.deepEqual([calls[0].path, calls[0].auth, calls[0].handle], ["/id/link/seats", `Bearer ${LINK_KEY}`, "acme"], "the list of who accepted comes with the member-list call, signed with the link key");
+    assert.deepEqual([...(await linkAccepted(c.env)).emails], [ADA.email], "only e-mails the space itself sent are kept");
+
+    const told = await planPushes(c, [{ type: "comment", key: "BUG-1", internal: false, comment: 11, mentions: ["alan"], reply_to: null }]);
+    assert.deepEqual(told.map((m) => m.device.token).sort(), [token(1), token(3), fcmToken(4)].sort());
+    const first = await deliver(c.env, told, start + 1000);
+    assert.equal(asks(calls), 2, "Alan is not among them, so the space asks once more");
+    assert.deepEqual(posted(calls), [[token(1)]], "Alan's two tokens never leave the space");
+    assert.deepEqual(
+      first.map((o) => [o.id, o.gone, o.status]).sort((a, b) => a[0] - b[0]),
+      [
+        [ids.get(token(1)), false, "relayed"],
+        [ids.get(token(3)), false, "unaccepted"],
+        [ids.get(fcmToken(4)), false, "unaccepted"],
+      ],
+    );
+    assert.equal(tokensOf(db).length, 3, "a phone that was not posted stays registered with the space");
+    for (const call of calls) assert.equal(JSON.stringify(call.body).includes(token(3)) || JSON.stringify(call.body).includes(fcmToken(4)), false);
+
+    accepted = [ADA.email, ALAN.email];
+    calls.length = 0;
+    const second = await deliver(c.env, told, start + 2000);
+    assert.equal(asks(calls), 1, "the next banner asks again");
+    assert.deepEqual(posted(calls).map((list) => list.sort()), [[token(1), token(3), fcmToken(4)].sort()], "and Alan, who accepted since, gets his banner on both phones");
+    assert.equal(second.every((o) => o.status === "relayed"), true);
+
+    calls.length = 0;
+    await deliver(c.env, told, start + 3000);
+    assert.equal(asks(calls), 0, "with everyone accepted the space asks nothing more");
+    assert.equal(posted(calls)[0].length, 3);
+  });
+  forgetRelay();
+  forgetLink();
+});
+
+test("a space that asked who accepted 200 times in a day asks once in 15 minutes after that, and a shared sign-in that does not say who accepted is posted every phone as before", async () => {
+  forgetRelay();
+  forgetLink();
+  const { DB, db } = world();
+  await register(DB, ADA, 1);
+  await register(DB, ALAN, 3);
+  const { env, calls } = doorStand(() => [ADA.email]);
+  const c = context(DB, GRACE, env);
+  const start = Date.parse(AT);
+  await noOutside(async () => {
+    await syncSeats(c.env, { at: start });
+    const told = await planPushes(c, [{ type: "comment", key: "BUG-1", internal: false, comment: 11, mentions: ["alan"], reply_to: null }]);
+    assert.equal(told.length, 2);
+    calls.length = 0;
+    for (let n = 1; n <= ACCEPTED_ASKS_PER_DAY + 5; n++) await deliver(c.env, told, start + n * 1000);
+    assert.equal(asks(calls), ACCEPTED_ASKS_PER_DAY, "200 asks in a day");
+    assert.equal(posted(calls).every((list) => list.length === 1 && list[0] === token(1)), true);
+    const last = start + (ACCEPTED_ASKS_PER_DAY + 5) * 1000;
+    calls.length = 0;
+    await deliver(c.env, told, last + ACCEPTED_FRESH_MS - 10000);
+    assert.equal(asks(calls), 0);
+    await deliver(c.env, told, last + ACCEPTED_FRESH_MS);
+    assert.equal(asks(calls), 1, "then once in 15 minutes");
+    await deliver(c.env, told, last + ACCEPTED_FRESH_MS + 1000);
+    assert.equal(asks(calls), 1);
+    await deliver(c.env, told, start + 24 * 60 * 60 * 1000);
+    assert.equal(asks(calls), 2, "and the next day it asks freely again");
+
+    const old = doorStand(() => [], { silent: true });
+    const before = context(DB, GRACE, old.env);
+    await syncSeats(before.env, { at: start + 1000 });
+    assert.equal(await linkAccepted(before.env), null, "an answer that does not say who accepted leaves nothing kept");
+    assert.equal(db.prepare("SELECT count(*) AS n FROM settings WHERE key = 'link_accepted'").get().n, 0);
+    old.calls.length = 0;
+    const outcomes = await deliver(before.env, told, start + 2000);
+    assert.deepEqual(posted(old.calls).map((list) => list.sort()), [[token(1), token(3)].sort()], "every phone is posted, and the shared sign-in refuses the ones that did not accept");
+    assert.equal(asks(old.calls), 0);
+    assert.equal(outcomes.every((o) => o.status === "relayed"), true);
+  });
+  forgetRelay();
+  forgetLink();
 });
