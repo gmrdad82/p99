@@ -188,6 +188,12 @@ QtObject {
         Qt.callLater(() => { if (fx) fx.happened(text) })
     }
 
+    function localLink(link) {
+        const told = state.localLinks || {}
+        state.localAsked = (state.localAsked || []).concat([link])
+        return told[link] || link
+    }
+
     function call(id, what, json) {
         if (held.indexOf(what) >= 0) {
             withheld = withheld.concat([{ id: id, what: what, json: json }])

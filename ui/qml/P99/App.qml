@@ -354,15 +354,15 @@ FocusScope {
         const link = Nav.history[to]
         if (link.indexOf("p99://card/") !== 0 && Nav.openKey.length)
             Nav.close()
-        Backend.follow(link)
+        Backend.follow(link, true)
         travelling = false
     }
 
     function followPush() {
         if (!heldPush.length)
             return
-        const to = Backend.parseLink(heldPush)
-        if (to && to.space.length && !Backend.spaceFor(to.space).length)
+        const to = Backend.parseLink(Backend.localLink(heldPush))
+        if (to && to.space.length && !Backend.linkSpace(to).length)
             return
         const link = heldPush
         heldPush = ""
@@ -435,7 +435,7 @@ FocusScope {
             Qt.callLater(() => Backend.openAttachment(1))
         }
         if (screen.length === 0 && pendingLink.length && Backend.spaces.count > 0)
-            Backend.follow(pendingLink)
+            Backend.follow(pendingLink, !Backend.startLink.length)
         if (tour)
             Qt.callLater(guide.start)
         if (args.sample === "1")

@@ -788,6 +788,7 @@ fn the_door_list_carries_invitations_apart_and_accept_and_decline_reach_the_door
         calls,
         [
             ("GET", "/id/api/spaces", &Value::Null),
+            ("POST", "/id/api/renew", &json!({})),
             ("POST", "/id/api/accept", &json!({ "handle": "harbor" })),
             ("POST", "/id/api/decline", &json!({ "handle": "lab" })),
             ("GET", "/id/api/spaces", &Value::Null),
@@ -868,4 +869,58 @@ fn forgetting_a_space_this_device_only_joined_removes_it_and_its_kept_copy() {
             .unwrap(),
         json!(false)
     );
+}
+
+#[test]
+fn a_link_is_made_local_by_the_library_and_two_entries_that_share_a_handle_open_by_the_links_address()
+ {
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("local-link");
+    let _ = std::fs::remove_dir_all(&home);
+    let dir = home.join(".config/p99");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(home.join(".local/share/p99")).unwrap();
+    let config = dir.join("config.toml");
+    std::fs::write(
+        &config,
+        "default_space = \"main\"\n\n[spaces.main]\nname = \"Main\"\nurl = \"https://p99.example.com/_p99\"\nsession = \"made-up-session\"\n\n[spaces.main-2]\nname = \"Main\"\nhandle = \"main\"\nurl = \"https://p99.example.org/_p99\"\nsession = \"made-up-session\"\n",
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let engine = engine_at(&home);
+    for (link, local) in [
+        (
+            "https://p99.example.com/main/BUG-1",
+            "p99://card/main/BUG-1",
+        ),
+        (
+            "https://p99.example.org/main/BUG-1",
+            "p99://card/main-2/BUG-1",
+        ),
+        (
+            "https://p99.example.org/_p99/BUG-1",
+            "p99://card/main-2/BUG-1",
+        ),
+        ("https://p99.example.org/main", "p99://board?space=main-2"),
+        ("p99://card/main-2/BUG-1", "p99://card/main-2/BUG-1"),
+        ("p99://card/main/BUG-1", "p99://card/main-2/BUG-1"),
+        ("p99://card/BUG-1", "p99://card/BUG-1"),
+        (
+            "https://elsewhere.example.net/other/BUG-1",
+            "https://elsewhere.example.net/other/BUG-1",
+        ),
+    ] {
+        assert_eq!(engine.local_link(link), local, "{link}");
+        assert_eq!(
+            engine.local_link(link),
+            p99_core::card_link::local_link(
+                &p99_core::config::Config::load_from(&config).unwrap(),
+                link
+            ),
+            "the engine answers what the library answers for {link}"
+        );
+    }
 }

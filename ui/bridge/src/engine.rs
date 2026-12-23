@@ -608,6 +608,14 @@ impl CoreEngine {
         self.notices.send(space, key, title, text);
     }
 
+    pub fn local_link(&self, link: &str) -> String {
+        let held = self
+            .sample
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        held.as_ref().unwrap_or(&self.core).local_link(link)
+    }
+
     pub fn keep_view(&self, link: &str) {
         if !link.starts_with("p99://") || self.in_sample() {
             return;

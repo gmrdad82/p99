@@ -467,6 +467,43 @@ Item {
             tryVerify(() => drawer.x < top.width, 1000)
         }
 
+        function test_a_link_whose_handle_two_entries_share_opens_the_entry_the_backend_names_data() {
+            return [
+                { tag: "web link at the second entry's address", link: "https://board.example.org/juniper/TSK-5", local: "p99://card/studio/TSK-5", key: "TSK-5", space: "studio" },
+                { tag: "app link by the shared handle", link: "p99://card/juniper/TSK-5", local: "p99://card/studio/TSK-5", key: "TSK-5", space: "studio" },
+                { tag: "web link at the first entry's address", link: "https://p99.pitomd.com/juniper/BUG-12", local: "p99://card/juniper/BUG-12", key: "BUG-12", space: "juniper" }
+            ]
+        }
+
+        function test_a_link_whose_handle_two_entries_share_opens_the_entry_the_backend_names(d) {
+            make([])
+            tryVerify(() => Backend.spaces.count > 1, 1000)
+            const told = {}
+            told[d.link] = d.local
+            Backend.impl.state.localLinks = told
+            Backend.impl.state.localAsked = []
+            verify(Backend.follow(d.link))
+            compare(Backend.impl.state.localAsked.length, 1)
+            compare(Backend.impl.state.localAsked[0], d.link)
+            tryCompare(Backend, "openKey", d.key)
+            compare(Backend.openSpace, d.space)
+            compare(Backend.space, d.space)
+        }
+
+        function test_a_link_the_app_kept_itself_names_its_space_by_slug_and_asks_no_one() {
+            make([])
+            tryVerify(() => Backend.spaces.count > 1, 1000)
+            Backend.impl.state.localLinks = { "p99://card/juniper/BUG-12": "p99://card/studio/BUG-12" }
+            Backend.impl.state.localAsked = []
+            verify(Backend.follow("p99://card/juniper/BUG-12", true))
+            tryCompare(Backend, "openKey", "BUG-12")
+            compare(Backend.openSpace, "juniper")
+            compare(Backend.impl.state.localAsked.length, 0)
+            verify(!Backend.follow("not a link"))
+            verify(Backend.follow("p99://card/nowhere/BUG-12"))
+            compare(Backend.space, "juniper")
+        }
+
         function test_push_waits_for_a_sign_in_then_hands_its_token_and_its_link_opens_the_card() {
             make([])
             verify(Backend.wantsPush)

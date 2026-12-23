@@ -888,6 +888,10 @@ impl Core {
             .clone()
     }
 
+    pub fn local_link(&self, link: &str) -> String {
+        crate::card_link::local_link(&self.config(), link)
+    }
+
     fn heard(&self) -> std::sync::MutexGuard<'_, Heard> {
         self.heard
             .lock()

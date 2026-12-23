@@ -2239,24 +2239,20 @@ QtObject {
         return null
     }
 
-    function spaceFor(handle) {
-        if (!handle)
-            return ""
-        if (spaceInfo(handle))
-            return handle
-        for (let i = 0; i < spaces.count; ++i) {
-            const s = spaces.get(i)
-            if (s.slug.toLowerCase() === handle.toLowerCase() || s.name.toLowerCase() === handle.toLowerCase())
-                return s.slug
-        }
-        return ""
+    function localLink(text) {
+        const s = String(text || "").trim()
+        return impl && impl.localLink ? String(impl.localLink(s)) : s
     }
 
-    function follow(text) {
-        const link = parseLink(text)
+    function linkSpace(link) {
+        return link && link.space.length && spaceInfo(link.space) ? link.space : ""
+    }
+
+    function follow(text, own) {
+        const link = parseLink(own ? text : localLink(text))
         if (!link)
             return false
-        const sp = spaceFor(link.space)
+        const sp = linkSpace(link)
         if (sp.length && sp !== space)
             selectSpace(sp)
         const projectName = link.project.indexOf("/") >= 0 ? link.project.split("/").slice(1).join("/") : link.project
