@@ -120,10 +120,14 @@ export async function board({ own = [], linked = [], more = {}, people = PEOPLE,
     connections: () => b.all("SELECT * FROM connections ORDER BY id"),
     rows: () => b.all("SELECT * FROM connection_spaces ORDER BY rowid"),
   };
-  b.send = async (path, init = {}) => {
+  b.raw = async (path, init = {}) => {
     const response = await door.fetch(new Request(`${BOARD}${path}`, { redirect: "manual", ...init }), env, ctx);
-    const text = await response.text();
     await settle();
+    return response;
+  };
+  b.send = async (path, init = {}) => {
+    const response = await b.raw(path, init);
+    const text = await response.text();
     let json = null;
     try {
       json = JSON.parse(text);
