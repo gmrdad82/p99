@@ -298,6 +298,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## Web 1.8.18
+
+- The shared sign-in and link Worker carries the file its notifications need, so it updates with the spaces again.
+
 ## Web 1.8.17
 
 - A notification names the person, the space and project, the card and what happened, once each, and carries the Claude or Codex mark on the face when an agent acted.

@@ -202,6 +202,7 @@ const DOOR_ONLY: &[&str] = &["door.js", "web/front.js", "web/many.js", "web/fron
 
 const STORE: &[&str] = &[
     "profile-store.js",
+    "agents.js",
     "caps.js",
     "link-store.js",
     "link-push.js",
