@@ -133,17 +133,24 @@ The shared sign-in has a database of its own (`worker/profiles.sql`), and every 
 | List my spaces (`GET /id/api/spaces`) | 49 | 100 |
 | The same with `If-None-Match` (304) | 49 | 100 |
 | Accept an invitation (`POST /id/api/accept`) | 8 | 40 |
-| Decline a space (`POST /id/api/decline`) | 12 | 40 |
-| Decline an only space, and the profile goes | 22 | 80 |
+| Decline a space (`POST /id/api/decline`) | 18 | 40 |
+| Decline an only space, and the profile goes | 30 | 80 |
 | Relay 3 banners (`POST /id/link/push`) | 25 | 60 |
 | A member list of 26 (`POST /id/link/seats`) | 215 | 400 |
-| A member list that drops one person | 215 | 400 |
+| A member list that drops one person | 221 | 400 |
 | Reserve a handle (`POST /id/link/reserve`) | 208 | 400 |
 | Ask for a sign-in code (`POST /id/api/code`) | 3 | 20 |
 | Renew a sign-in (`POST /id/api/renew`) | 1 | 10 |
 | Refresh a proven phone (`PUT /id/api/device`) | 5 | 30 |
 | Cron, a run with nothing to do | 5 | 30 |
-| Cron, the run that takes the daily backup | 8,898 | 20,000 |
+| Cron, the run that takes the daily backup | 13,907 | 20,000 |
+| List my connections (`GET /id/api/connections`) | 70 | 160 |
+| A call of an assistant to 5 spaces, or to 1 (`POST /mcp`), beside what each space reads | 22 | 60 |
+| Take a space off a connection | 18 | 60 |
+| End a connection | 30 | 60 |
+| An assistant renews its token (`POST /connect/token`) | 2 | 10 |
+| Cron, the hourly look at 1,000 connections | 5,014 | 9,000 |
+| Cron, the daily look at 1,000 connections | 25,909 | 30,000 |
 
 What the first measurement showed, and what changed:
 

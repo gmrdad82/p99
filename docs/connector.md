@@ -4,7 +4,7 @@ This page is the design of the P99 connector: an MCP server that lets a person r
 
 ## What it is
 
-- **One connector, called P99**, at the shared board: `https://p99.pitomd.com/mcp`. A person adds it once, signs in once and ticks which of their spaces it may use. All of theirs are ticked at first. They add or take off a space later, or end it all, in Settings, Connections, or with `p99 connections`.
+- **One connector, called P99**, at the shared board: `https://p99.pitomd.com/mcp`. A person adds it once, signs in once and ticks which of their spaces it may use. All of theirs are ticked at first. They add or take off a space later, or end it all, in Settings, Agents, or with `p99 connections`.
 - **Cards stay where they are.** Each space keeps its cards in its own database and stays the one that decides. On every call it checks the person's role and projects as they are now, its daily limits, and that the connection still stands. The shared board passes a question on and the answer back. It stores no card text and logs none.
 - **A space that is not linked to the shared sign-in keeps a connector of its own**, at its own address: [A space's own connector](#a-spaces-own-connector). Both use the same modules for the clients, the tokens, the messages and the tools.
 - **It adds a door, not a power.** Every tool equals one command of `p99`, and the connector has nothing the command line lacks. It has no way to delete a card, invite, relink or revoke a person, change projects or settings, or to deploy, import or export.
@@ -89,7 +89,7 @@ Being signed in at the shared board is by itself not enough to open a space. So 
    - Cancel and Allow. Allow needs at least one tick.
 5. **Allow.** For each ticked space the script sends `POST S/_p99/api/connections/grant` with that space's session and `{"client"}`. The space answers a one-time grant, good for 2 minutes. Then the script sends the signed request and the grants to `D/connect/allow` with the shared board's session.
 6. **The shared board** checks the `Origin`, its session, the request and its end, and writes the connection under the request's `tag`, which is unique, so one page is good for one Allow. It redeems the grants, all at once, by [signed calls](#the-signed-call). Each space checks that the grant is its own, unused and in time, and that **the e-mail of the code behind it is the e-mail signed in at the shared board**, and starts its row.
-7. **Back to the client.** The answer has the return address with `code`, `state` and `iss=D`, and the spaces that said no, each with its reason. With none of those the script goes there. With some it names them first, says they can be added later in Settings, Connections, and offers to go on. When no space said yes, nothing is connected and the page says why. Cancel goes back with `error=access_denied`.
+7. **Back to the client.** The answer has the return address with `code`, `state` and `iss=D`, and the spaces that said no, each with its reason. With none of those the script goes there. With some it names them first, says they can be added later in Settings, Agents, and offers to go on. When no space said yes, nothing is connected and the page says why. Cancel goes back with `error=access_denied`.
 
 ```
 POST D/connect/allow
@@ -260,7 +260,7 @@ Each needs the person signed in at the shared board (in the app, on the web, or 
 
 The first is in `BROWSER_ROUTES` and `SIGNED_ROUTES` with the other two, so the browser uses it with its session and the app and `p99` with the person's code.
 
-**In Settings, Connections** the one connector comes first: "Connect to Claude or ChatGPT", then each connection with its client, start, last use, its spaces, Add and Take off, and Disconnect. Under it, an Owner of a whole space sees the connections of the others there, and a space that is not linked has its own list. A person's own `shared` rows are not shown twice. `p99 connections` has the same, and `add <ID> --space`, `remove <ID> --space` and `end <ID>`. An agent can list and cannot change any of it.
+**In Settings, Agents** the one connector comes first: "Use P99 in Claude and ChatGPT" with its address and the steps, then each connection with its client, start, last use, its spaces, Add and Take off, and Disconnect. Under it, an Owner of a whole space sees the connections of the others there, and a space that is not linked has its own list. A person's own `shared` rows are not shown twice. A space's own board shows the one address and who is connected to that space, and sends the person to the shared board to choose spaces. `p99 connections` has the same, and `add <ID> --space`, `remove <ID> --space` and `end <ID>`. An agent can list and cannot change any of it.
 
 ## A linked space's own address
 

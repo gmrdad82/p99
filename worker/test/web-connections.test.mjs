@@ -1,10 +1,13 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { launch, stage } from "./sheet-stage.mjs";
 import { SPACES, inBoard, openSpaces } from "./spaces-stage.mjs";
 import { DOOR } from "./front-stage.mjs";
 import { connectHelp, sharedAt } from "../src/connector-help.js";
+import { BOARD, board, mail } from "./connector-board.mjs";
+import { world } from "./connector-world.mjs";
 
 let browser;
 before(async () => { browser = await launch(); });
@@ -278,6 +281,60 @@ test("a space's own board lists who is connected there, with the one address, an
     assert.deepEqual(asked, [["GET", "/_p99/api/connections"], ["POST", "/_p99/api/connections/7/end"], ["GET", "/_p99/api/connections"]]);
   } finally {
     await context.close();
+  }
+});
+
+test("against the real shared board and two real spaces, Settings lists, adds, takes off and ends", async () => {
+  let b = null;
+  const link = { fetch: (request) => b.raw(new URL(request.url).pathname, { method: request.method, headers: request.headers, body: request.body, duplex: "half" }) };
+  const worlds = [];
+  for (const s of [SPACES[0], SPACES[1]]) {
+    const key = randomBytes(24).toString("hex");
+    const w = await world({ handle: s.handle, name: s.name, host: new URL(s.url).host, more: { DOOR: BOARD, PROFILES_LINK: "self", LINK_KEY: key, LINK: link }, people: { ada: { name: "Ada Lovelace", grant: { space: true }, role: "owner" }, grace: { name: "Grace Hopper", grant: { space: true }, role: "editor" } } });
+    worlds.push({ w, space: { handle: s.handle, name: s.name, host: new URL(s.url).host, url: s.url, key, serve: (request) => w.send(request) } });
+  }
+  b = await board({ linked: worlds.map((x) => x.space) });
+  const ask = (at, method, path, body, who = "ada") => worlds[at].w.signed(method, "/_p99/v1" + path, { ...(body ? { body } : {}), actor: { email: mail(who), name: who } });
+  const grant = async (at, who) => ({ space: SPACES[at].handle, grant: (await ask(at, "POST", "/connections/grant", { client: "claude" }, who)).json.grant });
+  await b.visit({ client: "claude" }).connect("ada", [await grant(0, "ada")]);
+  await b.visit({ client: "claude" }).connect("grace", [await grant(0, "grace")]);
+  const { ctx, page, errors } = await openSpaces(browser, { width: 1200, height: 1000, count: 2 });
+  try {
+    const cors = { "access-control-allow-origin": DOOR, "access-control-allow-headers": "authorization, content-type, x-p99-app, accept" };
+    const pass = async (route, run) => {
+      const req = route.request();
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+      const done = await run(req.method(), new URL(req.url()).pathname, req.postData() ? JSON.parse(req.postData()) : undefined);
+      return route.fulfill({ status: done.status, contentType: "application/json", headers: cors, body: JSON.stringify(done.json) });
+    };
+    await page.route("**/id/api/connections**", (route) => pass(route, (method, path, body) => b.api(method, path.slice("/id/api".length), "ada", body)));
+    for (const at of [0, 1]) await page.route(SPACES[at].url + "api/connections**", (route) => pass(route, (method, path, body) => ask(at, method, path.slice("/_p99/api".length), body)));
+    await inBoard(page, (r) => r.querySelector(".rail .lookbar .cog").click());
+    await until(page, (r) => r.querySelector('[data-conns="northwind"]') && r.querySelector("[data-choose]"));
+    const rows = await shown(page);
+    assert.match(rows.p99.rows.join("|"), /^Claude since \w{3} \d+ · \S.* Northwind$/);
+    assert.match(rows.northwind.rows.join("|"), /^Claude · Grace Hopper(?: @\S+)? since/);
+    assert.equal(await page.locator('[data-ways="p99"] .connaddr code').innerText(), BOARD + "/mcp");
+    const live = () => b.rows().filter((x) => !x.ended_at).length;
+    assert.equal(live(), 2);
+    await page.locator("[data-choose]").click();
+    await page.locator('[data-place="lab"] [data-turn]').click();
+    await until(page, (r) => r.querySelector('[data-place="lab"][data-on]'));
+    assert.equal(live(), 3);
+    await page.locator('[data-place="northwind"] [data-turn]').click();
+    await until(page, (r) => r.querySelector('[data-place="northwind"]:not([data-on])'));
+    assert.equal(live(), 2);
+    await page.locator('[data-place="lab"] [data-turn]').click();
+    await page.locator('[data-conns="p99"] [data-sure="end"]').click();
+    await until(page, (r) => /Nothing is connected yet/.test(r.querySelector('[data-conns="p99"]').innerText));
+    assert.equal(live(), 1, "someone else's stays");
+    await page.locator('[data-conns="northwind"] [data-end]').click();
+    await page.locator('[data-conns="northwind"] [data-sure="end"]').click();
+    await until(page, (r) => !r.querySelector('[data-conns="northwind"]'));
+    assert.deepEqual(worlds.map(({ w }) => w.connections().filter((x) => x.started_at && !x.ended_at).length), [0, 0]);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
   }
 });
 
