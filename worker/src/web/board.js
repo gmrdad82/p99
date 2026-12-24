@@ -3429,6 +3429,7 @@ ${FAN_CSS(EASE)}.rail,.irail{--fan-ring:var(--d-rail)}
 .spark{flex:none;display:inline-flex;width:calc(13*var(--u));height:calc(13*var(--u));color:var(--d-ink)}
 .spark svg{width:100%;height:100%}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:calc(6*var(--u));min-height:var(--ctl);height:var(--ctl);padding:0 calc(12*var(--u));font-size:calc(13*var(--u));border-radius:calc(8*var(--u));border:1px solid var(--d-hair);background:var(--d-raised);font-weight:600;white-space:nowrap;text-decoration:none;transition:background-color .14s ${EASE}}
+a.btn{color:var(--d-ink)}
 .btn:hover{background:var(--d-lifted)}
 .btn.primary{height:var(--tap);min-height:var(--tap);padding:0 calc(14*var(--u));background:var(--d-accent);color:var(--d-on-accent);border-color:transparent}
 .btn.primary:hover{background:color-mix(in srgb,var(--d-accent) 88%,var(--d-ink))}
@@ -3783,15 +3784,14 @@ li.sorting .prow{background:var(--d-raised);box-shadow:0 4px 14px rgba(0,0,0,.18
 .connspace>.connhead{min-height:calc(44*var(--u));background:color-mix(in srgb,var(--d-raised) 45%,transparent)}
 .srow.conn .small,.srow.connsaid,.connplace .small{white-space:normal}
 .srow.conn .el{white-space:normal}
-.conns a.btn{color:inherit;text-decoration:none}
 .srow.conn{align-items:flex-start;padding-block:calc(10*var(--u))}
 .srow.conn>.connmark{margin-top:calc(1*var(--u))}
 .srow.conn>.btn,.srow.conn>.space-acts{align-self:center}
 .connuses{display:flex;flex-wrap:wrap;gap:calc(6*var(--u));padding-top:calc(6*var(--u))}
 .connuse{display:inline-flex;align-items:center;gap:calc(6*var(--u));min-width:0;max-width:100%;padding:calc(3*var(--u)) calc(9*var(--u)) calc(3*var(--u)) calc(5*var(--u));border-radius:999px;background:var(--d-raised);color:var(--d-soft)}
 .connone>.srow:last-child{border-bottom:1px solid var(--d-hair)}
-.connplaces{padding-left:calc(30*var(--u));border-bottom:1px solid var(--d-hair)}
-.srow.connplace{justify-content:flex-start;flex-wrap:nowrap}
+.connplaces{padding-left:calc(46*var(--u));border-bottom:1px solid var(--d-hair)}
+.srow.connplace{justify-content:flex-start;flex-wrap:nowrap;padding-left:0}
 .srow.connplace>.btn{margin-left:auto}
 .connplace:not([data-on])>:first-child{opacity:.55}
 .connone:has(.connplaces)>.srow.conn{border-bottom:0}
@@ -3894,6 +3894,7 @@ select.team-role{--sh:calc(28*var(--u));flex:none;height:calc(28*var(--u));borde
   .section>.lbl{padding:0 calc(16*var(--u))}
   .section.actions{padding:0 calc(16*var(--u))}
   .shelp{margin:calc(6*var(--u)) calc(16*var(--u)) 0}
+  .ver{margin-inline:calc(16*var(--u))}
   .profile{padding:0 calc(16*var(--u))}
   .pickbar{bottom:calc(58*var(--u) + var(--sb) + 12*var(--u))}
   .notes{bottom:calc(58*var(--u) + var(--sb) + 16*var(--u))}

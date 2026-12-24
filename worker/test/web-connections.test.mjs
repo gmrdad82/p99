@@ -208,6 +208,10 @@ test("the one address is there to copy, with the steps for each, from a small ph
       assert.deepEqual(await page.evaluate(() => window.__copied), ["https://p99.example.com/mcp", "claude mcp add --transport http p99 https://p99.example.com/mcp"]);
       await page.locator('[data-choose="p99/4"]').click();
       await page.locator('[data-end="p99/5"]').click();
+      const lines = await inBoard(page, (r) => [...r.querySelectorAll(".connplace")].map((e) => [Math.round(e.getBoundingClientRect().left), Math.round(e.querySelector(".sbadge").getBoundingClientRect().left)]));
+      assert.ok(lines.length > 1 && lines.every(([line, badge]) => line === badge), `each line starts at its badge at ${size.width}: ${lines}`);
+      const plain = await inBoard(page, (r) => { const left = (e) => { const range = document.createRange(); range.selectNodeContents(e); return Math.round(range.getBoundingClientRect().left); }; const [keys, open] = r.querySelectorAll(".actions .btn"); return { inks: [getComputedStyle(keys).color, getComputedStyle(open).color], tag: open.tagName, ver: r.querySelector(".ver") && left(r.querySelector(".ver")), help: left(r.querySelector("#sign-out-help")) }; });
+      assert.deepEqual([plain.tag, plain.inks[0] === plain.inks[1], plain.ver === plain.help], ["A", true, true], JSON.stringify(plain));
       await fits();
       await shot("open");
       assert.deepEqual(errors, []);
@@ -301,6 +305,8 @@ test("a space's own board lists who is connected there, with the one address, an
     await page.waitForSelector('[data-conns="here"] [data-end="here/7"]');
     assert.equal(await page.locator('[data-ways="p99"] .connaddr code').innerText(), "https://p99.example.com/mcp");
     assert.equal(await page.locator('[data-conns="here"] a').getAttribute("href"), "https://p99.example.com/");
+    const [ink, open] = await page.evaluate(() => { const r = [...document.querySelectorAll("p99-root")].map((x) => x.shadowRoot).find((x) => x?.querySelector(".conns")); return [getComputedStyle(r.querySelector('[data-end="here/7"]').closest(".conn").querySelector("b, .strong, .el") || r.querySelector(".p99-board")).color, getComputedStyle(r.querySelector('[data-conns="here"] a')).color]; });
+    assert.equal(open, ink, "Open it is in the page's ink");
     assert.equal(await page.locator("[data-choose]").count(), 0);
     assert.equal(await page.locator(".connhow").count(), 0, "the steps start closed");
     await page.locator('[data-end="here/7"]').dispatchEvent("click");
