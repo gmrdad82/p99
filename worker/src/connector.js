@@ -47,7 +47,7 @@ export function connectorAt(env, url) {
   const origin = local ? url.origin : new URL(board).origin;
   if (url.origin !== origin) return null;
   const space = spaceOf(env).name;
-  return { origin, host: new URL(origin).host, issuer: `${origin}/_p99`, resource: origin + MCP, path: CONNECT, board: local ? `${origin}/_p99` : board, space, title: `P99 ${space}`, version: env.VERSION || "dev" };
+  return { origin, handle: boardHandle(env), host: new URL(origin).host, issuer: `${origin}/_p99`, resource: origin + MCP, path: CONNECT, board: local ? `${origin}/_p99` : board, space, title: `P99 ${space}`, version: env.VERSION || "dev" };
 }
 
 export async function connectorRequest(request, env, ctx, url) {
@@ -119,8 +119,10 @@ async function mcp(request, env, at, url, ctx) {
   if (!held) return signInFirst(request, at);
   const turn = `${held.tag}.${held.turn}`;
   if (!(await rated(env, `connector:${turn}`))) return K.json(429, { error: "rate_limited", message: "too many calls with this connection; try again in a minute" }, { "retry-after": "60" });
-  const over = stillSpent(turn);
-  if (over) return answered(await messageOf(request), at, async () => plainResult(over));
+  const message = await messageOf(request);
+  const writes = Boolean(message.tool?.writes);
+  const over = stillSpent(turn, writes);
+  if (over) return answered(message, at, over.edit, async () => plainResult(over.said));
   const tally = { reads: 0, writes: 0 };
   const counted = { ...env, DB: K.countedRows(env.DB, tally) };
   const now = new Date().toISOString();
@@ -130,21 +132,31 @@ async function mcp(request, env, at, url, ctx) {
   const code = admittedCode(trustedCodes(found.results), dir);
   if (!code) return K.json(403, { error: "forbidden", message: `your access to ${at.title} is parked` });
   const { connection_id: id, connection_client: client } = found.results[0];
-  const message = await messageOf(request);
-  const said = pastLimit(used.results[0], at, Boolean(message.tool?.writes));
-  if (said) {
-    remember(spent, turn, { said, until: Date.now() + SPENT_MS }, MOST_SPENT);
-    return answered(message, at, async () => plainResult(said));
-  }
   const context = (asked, to) =>
     K.personContext(asked, counted, ctx, to, dir, code, now, {
       connector: true,
       actor: { email: code.email.toLowerCase(), name: code.name, agent: true, via: CLIENTS[client]?.via ?? null },
     });
+  const { edit } = context(new Request(at.resource), new URL(at.resource));
+  const past = pastLimit(used.results[0], at, writes);
+  if (past) {
+    remember(spent, turn, { ...past, edit, until: Date.now() + SPENT_MS }, MOST_SPENT);
+    return answered(message, at, edit, async () => plainResult(past.said));
+  }
+  let reserved = false;
+  const reserve = async () => {
+    if (reserved) return;
+    if (!(await reserveWrite(counted.DB, id, now))) {
+      const [{ results }] = await counted.DB.batch([usedToday(counted.DB, held.tag, now)]);
+      K.fail(429, (pastLimit(results[0], at, true) ?? { said: "Something went wrong here. Try again in a minute." }).said);
+    }
+    reserved = true;
+  };
+  const how = { env: counted, context, reserve, now, tag: held.tag, hash: (text) => K.codeHash(env, text) };
   try {
-    return await answered(message, at, (tool, given) => runTool(tool, given, at, context));
+    return await answered(message, at, edit, (tool, given) => runTool(tool, given, at, how));
   } finally {
-    await countCall(env.DB, id, now, tally.reads, message.tool?.writes ? 1 : 0).catch((error) => logged("count", error));
+    await countCall(env.DB, id, now, tally.reads).catch((error) => logged("count", error));
   }
 }
 
@@ -154,10 +166,10 @@ export function forgetSpent() {
   spent.clear();
 }
 
-function stillSpent(turn) {
+function stillSpent(turn, writes) {
   const hit = spent.get(turn);
-  if (!hit) return null;
-  if (hit.until > Date.now() && new Date(hit.until - SPENT_MS).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10)) return hit.said;
+  if (!hit || (hit.changes && !writes)) return null;
+  if (hit.until > Date.now() && new Date(hit.until - SPENT_MS).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10)) return hit;
   spent.delete(turn);
   return null;
 }
@@ -174,18 +186,37 @@ function usedToday(DB, tag, now) {
 }
 
 function pastLimit(used, at, writes) {
-  const past = (calls, rows, wrote, most) => calls >= most.calls || rows >= most.rows || (writes && wrote >= most.writes);
-  const rest = "It starts again at midnight UTC. The board, the apps and p99 go on.";
-  if (past(used.my_calls, used.my_rows, used.my_writes, DAILY.person)) return `You reached today's limit for assistants in ${at.title}. ${rest}`;
-  if (past(used.calls, used.rows, used.writes, DAILY.space)) return `${at.title} reached today's limit for assistants. ${rest}`;
+  const { person, space } = DAILY;
+  const again = "It starts again at midnight UTC.";
+  const rest = `${again} The board, the apps and p99 go on.`;
+  if (used.my_calls >= person.calls || used.my_rows >= person.rows) return { said: `You reached today's limit for assistants in ${at.title}. ${rest}` };
+  if (used.calls >= space.calls || used.rows >= space.rows) return { said: `${at.title} reached today's limit for assistants. ${rest}` };
+  if (!writes) return null;
+  const reading = `${again} Reading here, the board, the apps and p99 go on.`;
+  if (used.my_writes >= person.writes) return { changes: true, said: `You reached today's limit of ${person.writes} changes by assistants in ${at.title}. ${reading}` };
+  if (used.writes >= space.writes) return { changes: true, said: `${at.title} reached today's limit of ${space.writes} changes by assistants. ${reading}` };
   return null;
 }
 
-function countCall(DB, id, now, rows, writes) {
+async function reserveWrite(DB, id, now) {
+  const { meta } = await DB.prepare(
+    `UPDATE connections SET day = ?2, writes = CASE WHEN day IS ?2 THEN writes ELSE 0 END + 1,
+        calls = CASE WHEN day IS ?2 THEN calls ELSE 0 END, rows_read = CASE WHEN day IS ?2 THEN rows_read ELSE 0 END
+      WHERE id = ?1
+        AND (SELECT COALESCE(sum(c.writes), 0) FROM connections c WHERE c.day = ?2) < ?4
+        AND (SELECT COALESCE(sum(c.writes), 0) FROM connections c JOIN codes o ON o.id = c.code_id
+              WHERE c.day = ?2 AND o.email = (SELECT k.email FROM codes k WHERE k.id = connections.code_id)) < ?3`,
+  )
+    .bind(id, now.slice(0, 10), DAILY.person.writes, DAILY.space.writes)
+    .run();
+  return meta.changes > 0;
+}
+
+function countCall(DB, id, now, rows) {
   const day = now.slice(0, 10);
   return DB.batch([
     DB.prepare("UPDATE connections SET day = ?2, calls = 0, rows_read = 0, writes = 0 WHERE id = ?1 AND day IS NOT ?2").bind(id, day),
-    DB.prepare("UPDATE connections SET last_used_at = ?2, calls = calls + 1, rows_read = rows_read + ?3, writes = writes + ?4 WHERE id = ?1").bind(id, now, rows, writes),
+    DB.prepare("UPDATE connections SET last_used_at = ?2, calls = calls + 1, rows_read = rows_read + ?3 WHERE id = ?1").bind(id, now, rows),
   ]);
 }
 
@@ -239,13 +270,13 @@ function sent(reply) {
   return K.json(reply.status, reply.body, { "x-content-type-options": "nosniff" });
 }
 
-async function answered(message, at, call) {
+async function answered(message, at, edit, call) {
   if (message.silent) return new Response(null, { status: 202, headers: { "cache-control": "no-store" } });
   if (message.wrong) return sent(message.wrong);
   const { id, modern } = message;
   let result;
   try {
-    result = await resultOf(message, at, call);
+    result = await resultOf(message, at, edit, call);
   } catch (error) {
     logged(message.tool?.name ?? message.method, error);
     return sent(wrong(500, INTERNAL, limitOf(error)?.said ?? "Something went wrong here. Try again in a minute.", id));
@@ -260,12 +291,12 @@ function serverInfo(at) {
 }
 
 function instructions(at) {
-  return `${at.title} is the P99 space ${at.space} at ${at.board}: its projects and cards, seen with the rights of the person who signed in. ${NOTE}`;
+  return `${at.title} is the P99 space ${at.space} at ${at.board}: its projects and cards, seen and changed with the rights and in the name of the person who signed in, shown with your mark. Cards are written like ${at.handle}/BUG-12. Change something only when the person asks for it here. ${NOTE}`;
 }
 
-async function resultOf({ method, params, modern, tool, given }, at, call) {
+async function resultOf({ method, params, modern, tool, given }, at, edit, call) {
   if (method === "tools/call") return call(tool, given);
-  if (method === "tools/list") return { tools: toolList(at.space), ...(modern ? { ttlMs: TOOLS_FRESH_MS, cacheScope: "private" } : {}) };
+  if (method === "tools/list") return { tools: toolList(at, edit), ...(modern ? { ttlMs: TOOLS_FRESH_MS, cacheScope: "private" } : {}) };
   if (method === "ping") return {};
   if (method === "initialize") return { protocolVersion: EARLIER.includes(params.protocolVersion) ? params.protocolVersion : EARLIER[0], capabilities: { tools: {} }, serverInfo: serverInfo(at), instructions: instructions(at) };
   if (method === "server/discover" && modern) return { supportedVersions: SERVED, capabilities: { tools: {} }, instructions: instructions(at), ttlMs: TOOLS_FRESH_MS, cacheScope: "private" };

@@ -132,7 +132,7 @@ export async function knownProject(c, raw) {
   const { DB } = c.env;
   let project = projectNamed(c.dir, name) ?? (await DB.prepare(PROJECT_BY_NAME).bind(name).first());
   if (!project) {
-    if (!c.reach.all || !c.manager) K.fail(404, `no project is called ${name}`);
+    if (!c.reach.all || !c.manager || c.connector) K.fail(404, `no project is called ${name}`);
     const [, made] = await DB.batch([
       DB.prepare("INSERT INTO projects (name, created_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING").bind(name, c.now),
       DB.prepare(PROJECT_BY_NAME).bind(name),
@@ -173,9 +173,20 @@ export function markAsked(body, note) {
   return body.mark;
 }
 
-export async function writeNote(c, row, note) {
-  const uid = crypto.randomUUID();
-  await c.env.DB.batch(noteStatements(c, row, uid, { body: note }));
+async function noteThere(c, row, uid) {
+  const seen = await commentByUid(c, uid);
+  if (seen && (seen.author_email !== c.actor.email || seen.item_id !== row.id)) K.fail(409, "client_uid is already used");
+  return Boolean(seen);
+}
+
+export async function writeNote(c, row, note, given) {
+  const uid = given ?? crypto.randomUUID();
+  try {
+    await c.env.DB.batch(noteStatements(c, row, uid, { body: note }));
+  } catch (error) {
+    if (!K.isUniqueViolation(error) || !given || !(await noteThere(c, row, uid))) throw error;
+    return;
+  }
   const said = await commentByUid(c, uid);
   K.push(c, "comment", row, commentEvent(said ? commentJson(said) : null));
 }
@@ -237,7 +248,7 @@ export async function postCard(c) {
         project.id,
         page.path,
         page.title,
-        c.actor.agent ? c.actor.email : null,
+        c.actor.agent && !c.connector ? c.actor.email : null,
       ),
       DB.prepare(
         `${EVENT_INSERT}
