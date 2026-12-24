@@ -48,8 +48,19 @@ export ASC_KEY ASC_KEY_ID ASC_ISSUER
 asc() { node "$here/asc.mjs" "$@"; }
 
 if [ -n "$password" ]; then
+  signers="$HOME/.pito-signing"
+  mkdir -p "$signers"
+  : > "$signers/$$"
+  let_go() {
+    rm -f "$signers/$$"
+    local one
+    for one in "$signers"/*; do
+      if [ -e "$one" ] && kill -0 "${one##*/}" 2>/dev/null; then return 0; fi
+    done
+    security lock-keychain "$keychain"
+  }
   printf 'unlock-keychain -p %s %s\n' "$password" "$keychain" | security -i >/dev/null
-  trap 'security lock-keychain "$keychain"' EXIT
+  trap let_go EXIT
 fi
 unset password asc_key
 

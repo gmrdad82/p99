@@ -25,9 +25,20 @@ git -C "$repo" ls-files --others --ignored --exclude-standard --directory | sed 
   cat <<'REMOTE'
 set -euo pipefail
 [ -z "$P99_MAC_ENV" ] || . "$P99_MAC_ENV"
+signers="$HOME/.pito-signing"
+mkdir -p "$signers"
+: > "$signers/$$"
+let_go() {
+  rm -f "$signers/$$"
+  local one
+  for one in "$signers"/*; do
+    if [ -e "$one" ] && kill -0 "${one##*/}" 2>/dev/null; then return 0; fi
+  done
+  security lock-keychain "$P99_SIGN_KEYCHAIN"
+}
 printf 'unlock-keychain -p %s %s\n' "$P99_KC_PASSWORD" "$P99_SIGN_KEYCHAIN" | security -i >/dev/null
 unset P99_KC_PASSWORD
-trap 'security lock-keychain "$P99_SIGN_KEYCHAIN"' EXIT
+trap let_go EXIT
 cd "$P99_MAC_DIR"
 P99_SIGN_KEYCHAIN="$P99_SIGN_KEYCHAIN" P99_SIGN_IDENTITY="${P99_SIGN_IDENTITY:-}" P99_NOTARY_PROFILE="${P99_NOTARY_PROFILE:-}" ui/bin/package macos
 REMOTE
