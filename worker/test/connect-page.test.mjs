@@ -171,13 +171,15 @@ test("someone not signed in gets a mailed code, by keyboard alone, and a wrong c
 
 test("someone whose e-mail strangers used up signs in with the longer code, and their browser is known from then on", async () => {
   for (const [width, font, scheme] of [[1100, 16, "light"], [360, 32, "dark"]]) {
+    const hour = 60 * 60 * 1000;
+    const fresh = hour - (Date.now() % hour) + 60 * 1000;
     const strangers = async ({ b }) => {
       b.db.prepare("INSERT INTO set_up (email, at) VALUES (?, ?)").run(mail("ada"), new Date().toISOString());
       for (let i = 0; i < 5; i++) {
-        shiftClock(i * 2 * 60 * 1000);
+        shiftClock(fresh + i * 2 * 60 * 1000);
         await b.send("/id/api/code", { method: "POST", headers: { "cf-connecting-ip": `198.51.100.${i}`, "content-type": "application/json" }, body: JSON.stringify({ email: mail("ada") }) });
       }
-      shiftClock(12 * 60 * 1000);
+      shiftClock(fresh + 12 * 60 * 1000);
     };
     const w = await opened({ door: false, joined: ["example"], size: { width, height: 780 }, font, scheme, prepare: strangers });
     const { page } = w;
