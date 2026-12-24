@@ -29,7 +29,7 @@
   {"id": "card.scroll", "group": "Cards", "on": "card", "caps": [["Space"], ["PgDn"], ["PgUp"]], "says": "scroll a page", "match": [{"key": "Space"}, {"key": "PageDown"}, {"key": "PageUp"}]},
   {"id": "card.pick", "group": "Cards", "on": "card", "caps": [["Tab"]], "says": "pick a link or file", "match": [{"key": "Tab"}]},
   {"id": "card.follow", "group": "Cards", "on": "card", "caps": [["Enter"]], "says": "open the picked link or file", "match": [{"key": "Return"}, {"key": "Enter"}]},
-  {"id": "waiting.step", "group": "Cards", "on": "waiting", "caps": [["↑", "↓"], ["j", "k"]], "says": "choose a card", "match": [{"key": "Up"}, {"key": "Down"}, {"text": "j"}, {"text": "k"}]},
+  {"id": "waiting.step", "group": "Cards", "on": "waiting", "caps": [["←", "→", "↑", "↓"], ["j", "k"]], "says": "choose a card", "match": [{"key": "Left"}, {"key": "Right"}, {"key": "Up"}, {"key": "Down"}, {"text": "j"}, {"text": "k"}]},
   {"id": "waiting.open", "group": "Cards", "on": "waiting", "caps": [["Enter"]], "says": "open the card", "match": [{"key": "Return"}, {"key": "Enter"}]},
   {"id": "waiting.seen", "group": "Cards", "on": "waiting", "caps": [["e"]], "says": "seen: off your list", "match": [{"text": "e"}]},
   {"id": "waiting.pin", "group": "Cards", "on": "waiting", "caps": [["Shift", "P"]], "says": "pin or unpin", "match": [{"text": "P"}, {"key": "P", "shift": true}]},

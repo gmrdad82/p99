@@ -1471,6 +1471,31 @@ mod tests {
     }
 
     #[test]
+    fn a_waiting_card_carries_when_it_began_to_wait_from_the_board() {
+        let space = Stub::new(|req| {
+            if req.is("GET", "/api/board") {
+                return Reply::ok(json!({
+                    "board": {"lanes": [{"word": "new", "label": "New"}, {"word": "done", "label": "Done", "closes": true}]},
+                    "cards": [{"key": "BUG-1", "kind": "bug", "status": "new", "label": "New", "title": "One",
+                        "order": "a0", "changed_at": "2026-12-01T00:00:00.000Z", "created_at": "2026-11-01T00:00:00.000Z"}],
+                    "projects": ["Shop"], "waits": {"BUG-1": {"reason": "mention", "at": "2026-11-20T08:00:00.000Z"}},
+                    "cursor": "2026-12-01T00:00:00.000Z|1",
+                }));
+            }
+            Reply::problem(404, "no such route")
+        });
+        let h = home(Some(&space.base), false);
+        h.core.local.keep_waiting("acme", &waits("BUG-1")).unwrap();
+        assert_eq!(h.core.waiting().unwrap()[0].waits_at, None);
+        let client = Client::for_account(&h.config(), "acme", &None).unwrap();
+        h.core.local.catch_up(&client, "acme", "Acme").unwrap();
+        assert_eq!(
+            h.core.waiting().unwrap()[0].waits_at.as_deref(),
+            Some("2026-11-20T08:00:00.000Z")
+        );
+    }
+
+    #[test]
     fn a_companion_refusal_is_its_own_kind_and_every_call_says_which_client_asks() {
         let space = Stub::new(|req| {
             if req.header("x-p99-client") == Some(crate::platform::CLIENT) {
