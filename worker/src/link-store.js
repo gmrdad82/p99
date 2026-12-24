@@ -1,5 +1,7 @@
 import { restoreHolds, restoreRecord } from "./backup.js";
 import { CAPS } from "./caps.js";
+import { droppedRows, unlinkedRows } from "./connector-spaces.js";
+import { doorPublic } from "./connector-wire.js";
 import { same, sha256Hex } from "./bytes.js";
 import { counted, limitOf, mailsSpent, noted, seen, tooMany } from "./door-id.js";
 import { Failure, HANDLE_RULE, emailOf, fail, ipOf, isHostName, json, storeBody } from "./kit.js";
@@ -10,7 +12,7 @@ export const LINK_VERSION = 1;
 export const PROOF_PATH = "/_p99/link";
 export const MAX_LINK_NAME_CHARS = 64;
 export const LINK_NAME_RULE = `a space's name has 1 to ${MAX_LINK_NAME_CHARS} characters, with a letter or a digit among them`;
-export const RESERVED_HANDLES = Object.freeze([...new Set([...RESERVED, "main", "id", "api", "app", "www", "door", "store", "profiles", "link", "links", "spaces", "space", "join", "new", "none", "self", "pitomd"])]);
+export const RESERVED_HANDLES = Object.freeze([...new Set([...RESERVED, "main", "id", "api", "app", "www", "door", "store", "profiles", "link", "links", "spaces", "space", "join", "mcp", "connect", "new", "none", "self", "pitomd"])]);
 export const NOT_YET = "not_yet";
 export const STILL_LINKED = "still_linked";
 export const ALREADY_LINKED = "already_linked";
@@ -211,6 +213,7 @@ function refuse(status, message, code, wait) {
 function retire(env, row, now) {
   return [
     env.DB.prepare("DELETE FROM link_seats WHERE handle = ?1").bind(row.handle),
+    unlinkedRows(env.DB, row.handle, now),
     env.DB.prepare("DELETE FROM links WHERE handle = ?1").bind(row.handle),
     ...(row.linked_at
       ? [env.DB.prepare("INSERT INTO link_gone (handle, host, at) VALUES (?1, ?2, ?3) ON CONFLICT (handle) DO UPDATE SET host = excluded.host, at = excluded.at").bind(row.handle, row.host, now)]
@@ -389,10 +392,14 @@ async function seats(request, env, now, ctx, tidy) {
   ]);
   if (Number(done.at(-1).meta?.changes ?? 0) === 0) fail(401, "unknown space or key");
   const left = (done[0].results ?? []).map((r) => r.email);
-  if (left.length > 0) await tidy(left);
+  if (left.length > 0) {
+    await droppedRows(env.DB, link.handle, left, now).run();
+    await tidy(left);
+  }
+  const sign = doorPublic(env);
   const spent = await mailsSpent(env, link.handle, Date.parse(now));
   const { results: took } = await env.DB.prepare("SELECT email FROM link_seats WHERE handle = ?1 AND state = 'accepted' AND email IN (SELECT value FROM json_each(?2)) ORDER BY email").bind(link.handle, list).all();
-  return json(200, { seats: emails.length, name, accepted: took.map((r) => r.email), v: LINK_VERSION, ...(spent ? { sign_in_mails: "spent" } : {}) });
+  return json(200, { seats: emails.length, name, accepted: took.map((r) => r.email), v: LINK_VERSION, ...(sign ? { sign } : {}), ...(spent ? { sign_in_mails: "spent" } : {}) });
 }
 
 export async function sweepLinks(env, now) {

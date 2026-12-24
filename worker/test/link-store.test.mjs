@@ -161,6 +161,7 @@ test("a taken handle is granted with a number, and reserved words, own spaces an
   assert.equal(stranger.status, 409, "a retired handle never goes to another host");
   assert.equal(w.rows().some((r) => r.host === "stranger.example.net"), false);
   assert.ok(RESERVED_HANDLES.includes("main") && RESERVED_HANDLES.includes("p99"));
+  for (const handle of ["mcp", "connect"]) assert.equal((await w.reserve(`${handle}.example.net`, handle, { name: "Another" })).status, 409, `${handle} is an address of the shared board`);
 });
 
 test("a name that folds onto an own space's name or handle, or onto P99, is refused", async () => {
@@ -893,4 +894,24 @@ test("the member-list answer names the accepted e-mails of that space among the 
   const asked = await (await w.sync(hooli, ["ada@example.com", "eve@example.net", "linus@example.com"], { at: later(4) })).json();
   assert.deepEqual(asked.accepted, ["eve@example.net"], "naming someone else's member tells a space nothing about them");
   assert.equal((await w.sync(initech, people, { key: "not the link key", at: later(5) })).status, 401, "only the link key reads it");
+});
+
+test("the connector's rows of a space end with its link, and those of a member with their seat", async () => {
+  const w = world();
+  const joined = (id, email, handle) => {
+    w.db.prepare("INSERT OR IGNORE INTO connections (id, tag, email, client, client_id, return_to, resource, challenge, grant_hash, grant_until, until) VALUES (?, ?, ?, 'claude', '', '', '', '', '', ?, ?)").run(id, `tag-${id}`, email, NOW, later(1000));
+    w.db.prepare("INSERT INTO connection_spaces (handle, ref, connection_id, link, added_at) VALUES (?, ?, ?, 'x', ?)").run(handle, `ref-${id}`, id, NOW);
+  };
+  const ended = () => w.db.prepare("SELECT handle, connection_id AS id, ended_by AS by FROM connection_spaces ORDER BY connection_id, handle").all().map((r) => [r.id, r.handle, r.by]);
+  await w.link("board.initech.com", "initech");
+  await w.link("board.globex.com", "globex");
+  await w.sync("initech", ["ada@example.com", "grace@example.com"]);
+  joined(1, "ada@example.com", "initech");
+  joined(1, "ada@example.com", "globex");
+  joined(2, "grace@example.com", "initech");
+  await w.sync("initech", ["ada@example.com"]);
+  assert.deepEqual(ended(), [[1, "globex", null], [1, "initech", null], [2, "initech", "removed"]]);
+  w.proofs.set("board.initech.com", null);
+  assert.equal((await w.post("/unlink", { handle: "initech", v: 1 })).status, 200);
+  assert.deepEqual(ended(), [[1, "globex", null], [1, "initech", "unlinked"], [2, "initech", "removed"]]);
 });

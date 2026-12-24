@@ -1,9 +1,12 @@
-import { STORE_PATH, handle, scheduled } from "./profile-store.js";
+import { STORE_PATH, handle, memberOf, scheduled } from "./profile-store.js";
 import { LINK_PATH } from "./link-store.js";
+import { connectionsApi, doorHost, isConnections, isSharedConnector, sharedConnector } from "./connector-door.js";
 import { CARD_PATH, toHttps } from "./mount.js";
 import { EARLY } from "./look.js";
 import { CSS_TYPE as CSS, DARK_CSS, JS_TYPE as JS, SHARED_FILES, TOKENS, fileResponse, stampOf } from "./shell.js";
 import { json } from "./kit.js";
+import connectSource from "./web/connect.js";
+import connectStyle from "./web/connect.css";
 import frontSource from "./web/front.js";
 import manySource from "./web/many.js";
 import frontStyle from "./web/front.css";
@@ -14,6 +17,8 @@ const HANDLE = /^\/([a-z0-9][a-z0-9-]{0,62})(?:\/([A-Za-z]{1,10}-\d{1,15}))?\/?$
 
 const FILES = {
   "front.js": { source: frontSource, type: JS },
+  "connect.js": { source: connectSource, type: JS },
+  "connect.css": { source: connectStyle, type: CSS },
   "many.js": { source: manySource, type: JS },
   "early.js": { source: EARLY, type: JS },
   "first.css": { source: TOKENS + firstStyle + DARK_CSS, type: CSS },
@@ -35,10 +40,6 @@ export function doorCsp(url) {
   const pictures = `'self' https: blob: data:${plain ? " http:" : ""}`;
   const reach = `'self' https: wss:${plain ? " http: ws:" : ""}`;
   return `default-src 'none'; script-src 'self'; style-src 'self'; img-src ${pictures}; media-src ${pictures}; font-src 'self'; connect-src ${reach}; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'`;
-}
-
-export function doorHost(env) {
-  return typeof env.DOOR_HOST === "string" && env.DOOR_HOST.trim() ? env.DOOR_HOST.trim().toLowerCase() : null;
 }
 
 function sealed(response, url) {
@@ -100,7 +101,7 @@ function appLinks(path) {
     return json(200, [{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: APP_ID, sha256_cert_fingerprints: ANDROID_CERTS } }]);
   }
   if (path !== "/.well-known/apple-app-site-association") return said(404, "no such page");
-  return json(200, { applinks: { details: [{ appIDs: [`${APPLE_TEAM}.${APP_ID}`], components: [{ "/": "/id/*", exclude: true }, { "/": "/_p99/*", exclude: true }, { "/": "/.well-known/*", exclude: true }, { "/": "/?*" }] }] } });
+  return json(200, { applinks: { details: [{ appIDs: [`${APPLE_TEAM}.${APP_ID}`], components: [{ "/": "/mcp", exclude: true }, { "/": "/connect/*", exclude: true }, { "/": "/id/*", exclude: true }, { "/": "/_p99/*", exclude: true }, { "/": "/.well-known/*", exclude: true }, { "/": "/?*" }] }] } });
 }
 
 function file(env, name, method, url) {
@@ -114,6 +115,8 @@ export async function door(request, env, ctx, now) {
   if (upgraded) return sealed(upgraded, url);
   const path = url.pathname;
   const method = request.method;
+  if (isSharedConnector(path)) return sharedConnector(request, env, ctx, url);
+  if (isConnections(path)) return sealed(await connectionsApi(request, env, ctx, url, Date.parse(now), memberOf), url);
   if (path.startsWith("/id/api/") || path.startsWith(`${STORE_PATH}/`) || path.startsWith(`${LINK_PATH}/`)) return sealed(await handle(request, env, now, ctx), url);
   if (method !== "GET" && method !== "HEAD") return sealed(said(404, "no such route"), url);
   if (path.startsWith("/id/web/")) return sealed(file(env, path.slice("/id/web/".length), method, url), url);

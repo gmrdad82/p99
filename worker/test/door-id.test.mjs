@@ -610,7 +610,9 @@ test("a seat sync tells the space when its day's sign-in mails, or everyone's, a
       new Date(w.now()).toISOString(),
     );
     assert.equal(response.status, 200);
-    return response.json();
+    const { sign, ...answer } = await response.json();
+    assert.equal(sign, JSON.parse(w.env.SIGN_KEY).x);
+    return answer;
   };
   const people = Array.from({ length: 20 }, (_, i) => `p${i}@example.net`);
   assert.deepEqual(await sync("globex", "board.globex.net", people), { seats: 20, name: "Globex", accepted: [], v: 1 });

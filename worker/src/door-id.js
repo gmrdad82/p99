@@ -418,7 +418,7 @@ async function check(request, env, nowMs, memberOf) {
   return json(200, { token, email, expires_at: expires, ...(await listedOf(env, email, nowMs, memberOf)) });
 }
 
-async function signedIn(request, env, nowMs) {
+export async function signedIn(request, env, nowMs) {
   const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get("authorization") || "");
   if (!m) fail(401, "sign in again");
   const hash = await sha(`door:${m[1]}`);
@@ -502,11 +502,12 @@ async function accept(request, env, nowMs, own) {
   return json(200, { accepted: true, space: linkShown(seat) });
 }
 
-async function decline(request, env, nowMs, memberOf, own) {
+async function decline(request, env, ctx, nowMs, memberOf, own) {
   const { email } = await signedIn(request, env, nowMs);
   await unheld(env, nowMs);
   const seat = await seatOf(env, email, await storeBody(request, 4096));
   await env.DB.prepare("UPDATE link_seats SET state = 'declined', at = ?3 WHERE handle = ?1 AND email = ?2 AND state <> 'declined'").bind(seat.handle, email, new Date(nowMs).toISOString()).run();
+  await own.left(env, ctx, email, seat.handle, nowMs);
   await own.unseated(env, email, async () => (await spacesOf(env, email, memberOf)).length === 0);
   return json(200, { declined: true, handle: seat.handle });
 }
@@ -518,7 +519,7 @@ const ROUTES = {
   "GET /id/api/spaces": (request, env, ctx, nowMs, memberOf) => list(request, env, nowMs, memberOf),
   "POST /id/api/renew": (request, env, ctx, nowMs) => renew(request, env, nowMs),
   "POST /id/api/accept": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => accept(request, env, nowMs, own),
-  "POST /id/api/decline": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => decline(request, env, nowMs, memberOf, own),
+  "POST /id/api/decline": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => decline(request, env, ctx, nowMs, memberOf, own),
   "PUT /id/api/device": (request, env, ctx, nowMs) => putDevice(request, env, nowMs),
   "DELETE /id/api/device": (request, env, ctx, nowMs) => deleteDevice(request, env, nowMs),
   "POST /id/api/device/prove": (request, env, ctx, nowMs) => proveDevice(request, env, nowMs),

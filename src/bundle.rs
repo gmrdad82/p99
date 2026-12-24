@@ -90,6 +90,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("connector-wire.js", ES),
     worker!("connector-link.js", ES),
     worker!("connector-door.js", ES),
+    worker!("connector-spaces.js", ES),
     worker!("connector.js", ES),
     worker!("connector-auth.js", ES),
     worker!("connector-tools.js", ES),
@@ -224,6 +225,7 @@ pub const STORE_MAIN: &str = "door.js";
 const DOOR_ONLY: &[&str] = &[
     "door.js",
     "connector-door.js",
+    "connector-spaces.js",
     "web/front.js",
     "web/many.js",
     "web/front.css",
@@ -521,6 +523,7 @@ mod tests {
         for name in [
             "door.js",
             "connector-door.js",
+            "connector-spaces.js",
             "web/front.js",
             "web/many.js",
             "web/connect.js",
