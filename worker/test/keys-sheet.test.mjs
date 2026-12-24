@@ -64,7 +64,7 @@ for (const scheme of ["light", "dark"]) {
         return {
           groups: [...s.querySelectorAll(".keygroup")].map((g) => g.dataset.group),
           ids: [...s.querySelectorAll("[data-key-id]")].map((x) => x.dataset.keyId),
-          marks: s.querySelectorAll(".says .mark.check, .says .mark.cross").length,
+          marks: s.querySelectorAll(".says .p99-tick.check, .says .p99-tick.cross").length,
           text: s.textContent,
           bg: getComputedStyle(d).backgroundColor,
           panel: getComputedStyle(d).getPropertyValue("--d-panel"),

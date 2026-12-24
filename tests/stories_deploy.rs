@@ -15,7 +15,7 @@ const RESEND: &str = "re_Fw6Yp2Jc9Ga7Mu3";
 const ACCESS: &str = "access-secret-Ub4Ne8Rk2Xo6";
 const HOOK: &str = "https://hooks.slack.com/services/T0EXAMPLE/B0EXAMPLE/Xy7Kp3Wm9QrTe2";
 
-const SHIPPED: [&str; 54] = [
+const SHIPPED: [&str; 55] = [
     "0001_p99.sql",
     "0002_code_uid.sql",
     "0003_code_totp.sql",
@@ -70,6 +70,7 @@ const SHIPPED: [&str; 54] = [
     "0052_set_up.sql",
     "0053_events_link.sql",
     "0054_reaction_agent.sql",
+    "0055_card_people.sql",
 ];
 
 #[derive(Debug, Clone)]
@@ -949,7 +950,7 @@ fn deploy_on_1_8_without_the_hash_refuses_cleanly_and_changes_nothing() {
     let out = h.run(&["deploy"]);
     assert_eq!(out.code, Some(1));
     assert!(
-        out.stderr.ends_with("p99: 0025_digest.sql, 0028_done_marked.sql, 0029_marks_test_and_done.sql, 0033_lean_reads.sql, 0036_board_snapshot.sql, 0042_video_kind.sql, 0047_cards_by_project.sql change this space's data: read `p99 migrate --plan`, answer its decisions, then run again with --accept-plan <hash>\n"),
+        out.stderr.ends_with("p99: 0025_digest.sql, 0028_done_marked.sql, 0029_marks_test_and_done.sql, 0033_lean_reads.sql, 0036_board_snapshot.sql, 0042_video_kind.sql, 0047_cards_by_project.sql, 0055_card_people.sql change this space's data: read `p99 migrate --plan`, answer its decisions, then run again with --accept-plan <hash>\n"),
         "{}",
         out.stderr
     );

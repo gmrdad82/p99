@@ -47,6 +47,10 @@ How it stays low:
 - A list of cards reads the board's lanes once (`lane_map`, a materialized row every part of the query reads, about 27 rows) in place of once per part, finds each card's last change once and carries it from the pick to the page, and finds links through `events_link`, an index of the link events alone (migration 0053), so a card with no link costs a lookup, not a walk over its events. On the seed these took the waiting list from 2,382 rows to 1,957 and the cold card list from 8,508 to 8,034.
 - Search finds its candidates through `items_find`, an FTS5 trigram index on `search_text`, then checks the exact match; words under 3 characters, and words with a digit or a dash on the board (card keys), still scan.
 
+- Who took part in a card is a column of the card (`items.people`, migration 0055), so the board, the card list, a card and the waiting list read no row more for it. The trigger that keeps it adds 3 to 5 rows read and 2 written to each activity: a comment went from 126 rows to 131, an ask from 54 to 57, an answer from 57 to 61.
+
+Migration 0055 fills that column once, for every card. Measured on a local D1: 66,507 rows read and 3,004 written on 3,000 cards with 12,000 events and 12,000 comments; 120,507 read and 5,004 written on 5,000 cards with 25,000 events and 20,000 comments, in about 50 ms. That is under 3% of a day's 5,000,000 reads and about 5% of its 100,000 writes.
+
 Still costly: a cold board (every open card with its place), opening a card (its place counts the cards before it in its lane), the cold card list, and search on the board (it answers every open card too). Each of these is read once per change, then answered from the cache.
 
 ## A day

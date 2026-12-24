@@ -9,6 +9,8 @@ Item {
     property real size: 14
     property string via: ""
     property string person: ""
+    property bool hushed: false
+    property color ink: Theme.ink
     readonly property var known: Agents.agentOf(via)
     readonly property var view: known.agent.view.split(" ").map(Number)
     readonly property string said: person.length ? known.name + " for " + person : known.name
@@ -16,8 +18,8 @@ Item {
     height: size
     Accessible.role: Accessible.Graphic
     Accessible.name: said
-    HoverHandler { id: over; enabled: spark.person.length > 0 }
-    ToolTip.visible: over.hovered && spark.person.length > 0
+    HoverHandler { id: over; enabled: spark.person.length > 0 && !spark.hushed }
+    ToolTip.visible: over.hovered && spark.person.length > 0 && !spark.hushed
     ToolTip.delay: 400
     ToolTip.text: said
 
@@ -49,7 +51,7 @@ Item {
                 transformOrigin: Item.TopLeft
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
-                    fillColor: Theme.ink
+                    fillColor: spark.ink
                     fillRule: spark.known.agent.rule === "evenodd" ? ShapePath.OddEvenFill : ShapePath.WindingFill
                     strokeColor: "transparent"
                     strokeWidth: 0

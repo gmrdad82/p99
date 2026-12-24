@@ -4,7 +4,7 @@ import look, { dueShown, dueTinted, joinNames, typing, watchFields } from "/_p99
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
-import { CHAIN_SVG, PEN_SVG, drafts, dropdown, dropStyle, pressed, pressing, stillIn, watchBack } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, PEN_SVG, composed, drafts, markDisc, dropdown, dropStyle, pressed, pressing, stillIn, watchBack, len, motion, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 
 const V = "__P99_VERSION__";
 const asset = (path) => new URL(path + "?v=" + V, import.meta.url).href;
@@ -236,9 +236,9 @@ let me = null;
 const S = { open: false, view: null, key: null, list: null, draft: null, assets: null, files: new Map(), seq: 0, ws: null, soon: 0, link: "connecting", news: null };
 let root, panel, scroller, scrim;
 
-const phone = matchMedia("(max-width: 599px)");
-const small = matchMedia("(max-width: 599px), (max-height: 499px)");
-const mid = matchMedia("(min-width: 700px) and (max-width: 1199.98px)");
+const phone = matchMedia("(max-width: 37.4375em)");
+const small = matchMedia("(max-width: 37.4375em), (max-height: 31.1875em)");
+const mid = matchMedia("(min-width: 43.75em) and (max-width: 74.9988em)");
 
 export function open(opts) {
   const v = opts.view;
@@ -395,11 +395,18 @@ function person(p, agent, via) {
   ai.innerHTML = agentSvg(viaOf(p, via));
   return [nameOf(p), ai, label ? h("small", { class: "p99-via", text: label }) : null];
 }
+function faced(box, p, agent, via) {
+  if (ghost(p) || (agent !== true && !(p && typeof p === "object" && p.agent === true))) return box;
+  const label = viaOf(p, via);
+  const by = agentOf(label);
+  return composed(box, agentFor(label, nameOf(p)) + (by.rest ? " · " + by.rest : ""), by.id, agentSvg(label));
+}
+function named(p, agent, via) { return person(p, agent, via).filter((x) => !x || !x.classList || !x.classList.contains("p99-ai")); }
 function sayWho(key, args, p) {
   if (ghost(p) && key === "filed_by") return [say("filed", args)];
   const [a, b] = say(key, Object.assign({}, args, { who: "\u0000" })).split("\u0000");
-  const face = key === "filed_by" && p && p.username ? [disc(p, 16)] : [];
-  return b === undefined ? [a] : [a, ...face, ...person(p), b];
+  const face = key === "filed_by" && p && p.username ? [faced(disc(p, 20), p), " "] : [];
+  return b === undefined ? [a] : [a, ...face, ...(face.length ? named(p) : person(p)), b];
 }
 
 function api(path) {
@@ -1188,7 +1195,7 @@ function slideOut(li, then) {
   if (!li) return then();
   const r = li.getBoundingClientRect();
   li.style.overflow = "hidden";
-  li.animate([{ opacity: 1, transform: "none", height: r.height + "px" }, { opacity: 0, transform: "translateX(48px)", height: r.height + "px", offset: 0.6 }, { opacity: 0, transform: "translateX(48px)", height: "0px", marginBlock: "0px", paddingBlock: "0px" }], { duration: 420, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }).finished.then(then, then);
+  motion(li, [{ opacity: 1, transform: "none", height: r.height + "px" }, { opacity: 0, transform: "translateX(48px)", height: r.height + "px", offset: 0.6 }, { opacity: 0, transform: "translateX(48px)", height: "0px", marginBlock: "0px", paddingBlock: "0px" }], { duration: 420, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }).finished.then(then, then);
 }
 function dismiss(key, li) {
   if (li) li.dataset.going = "";
@@ -1265,7 +1272,7 @@ function shutFive(box) {
   if (add) add.setAttribute("aria-expanded", "false");
   if (!row) return;
   row.dataset.out = "";
-  row.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.85)" }], { duration: 140, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }).finished.then(() => row.remove(), () => row.remove());
+  motion(row, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.85)" }], { duration: 140, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }).finished.then(() => row.remove(), () => row.remove());
 }
 function toggleReact(box, i, c, emoji) {
   const list = (c.reactions || []).map((r) => Object.assign({}, r, { by: giversOf(r) }));
@@ -1280,7 +1287,7 @@ function toggleReact(box, i, c, emoji) {
   c.reactions = list.filter((x) => x.count > 0).sort((a, b) => FIVE.indexOf(a.emoji) - FIVE.indexOf(b.emoji));
   drawReacts(box, i, c);
   const pill = box.querySelector('.p99-react[data-emoji="' + emoji + '"]');
-  if (pill && on) pill.animate([{ transform: "scale(.6)" }, { transform: "scale(1.12)", offset: 0.6 }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+  if (pill && on) motion(pill, [{ transform: "scale(.6)" }, { transform: "scale(1.12)", offset: 0.6 }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
   return call(on ? "PUT" : "DELETE", "/issues/" + enc(i.key) + "/comments/" + c.id + "/reactions/" + enc(emoji)).then((res) => {
     if (!res || !Array.isArray(res.reactions)) return;
     const givers = new Map(c.reactions.map((x) => [x.emoji, x.by]));
@@ -1336,7 +1343,7 @@ function dueBox(i) {
       day.hidden = true;
       input.hidden = false;
       input.focus({ preventScroll: true });
-      input.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      input.scrollIntoView({ block: "nearest", behavior: scrolling() });
       try { input.showPicker(); } catch (x) {}
     };
     box.replaceChildren(day, input, clear || "");
@@ -1557,7 +1564,7 @@ function tidings(where, to) {
     if (r.top < v.bottom && r.bottom > v.top) done();
   };
   pill.addEventListener("click", () => {
-    if (to && to.isConnected) to.scrollIntoView({ block: where === "above" ? "start" : "end", behavior: "smooth" });
+    if (to && to.isConnected) to.scrollIntoView({ block: where === "above" ? "start" : "end", behavior: scrolling() });
     done();
   });
   scroller.addEventListener("scroll", seen, { passive: true });
@@ -1633,7 +1640,7 @@ function fields(i, w, t) {
     part(w.due || say("due"), dueBox(i), { class: "p99-field-due" }),
     part(w.created, day),
     part(w.updated, ago(i.updated_at)),
-    now ? part(say("agent_now"), [disc(now.by, 16), h("b", null, person(now.by, now.agent, now.via)), h("span", { class: "p99-pill p99-handling", "data-tone": "handling", "data-handling": now.state, text: now.text })], { class: "p99-field-handling" }) : null);
+    now ? part(say("agent_now"), [faced(disc(now.by, 20), now.by, now.agent, now.via), h("b", null, named(now.by, now.agent, now.via)), h("span", { class: "p99-pill p99-handling", "data-tone": "handling", "data-handling": now.state, text: now.text })], { class: "p99-field-handling" }) : null);
 }
 function thread(t) {
   const i = t.issue;
@@ -1730,6 +1737,7 @@ function markSeats(i) {
   const shut = !i.markable;
   return h("span", { class: "p99-marks", role: "group", "aria-label": say("mark_label") }, MARKS.map((v) => h("button", {
     type: "button",
+    class: "p99-seat",
     "data-mark": v || "none",
     "aria-pressed": String(shown === v),
     "aria-disabled": shut && v ? "true" : null,
@@ -1758,7 +1766,7 @@ function markSeats(i) {
       if (v !== "cross") return markTo(i, v || null, "");
       if (why) why.elements.why.focus();
     },
-  }, h("i", { "aria-hidden": "true" }))));
+  }, markDisc(v))));
 }
 function markFirst(i) {
   const box = h("p", { class: "p99-mark-first", hidden: true, role: "status" });
@@ -1999,7 +2007,7 @@ function folded(card) {
   const talk = card.querySelector(".p99-discussion");
   const strip = card.querySelector(".p99-fold");
   if (!head || !talk || !strip) return;
-  const under = talk.getBoundingClientRect().top <= head.getBoundingClientRect().bottom + FOLD_HIGH + 8;
+  const under = talk.getBoundingClientRect().top <= head.getBoundingClientRect().bottom + (FOLD_HIGH + 8) * unit();
   if (strip.hidden === !under) return;
   strip.hidden = !under;
   card.toggleAttribute("data-folded", under);
@@ -2020,9 +2028,9 @@ export function leap() {
   if (!to || !head) return;
   const last = head.querySelector(":scope > .p99-fields") || head.querySelector("#p99-title");
   const at = scroller.getBoundingClientRect().top;
-  const lid = last.getBoundingClientRect().bottom - at + parseFloat(getComputedStyle(head).paddingBottom) + (to.matches(".p99-details") ? 6 : FOLD_HIGH + 4);
+  const lid = last.getBoundingClientRect().bottom - at + parseFloat(getComputedStyle(head).paddingBottom) + (to.matches(".p99-details") ? 6 : FOLD_HIGH + 4) * unit();
   const top = scroller.scrollTop + to.getBoundingClientRect().top - at - lid;
-  scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  scroller.scrollTo({ top: Math.max(0, top), behavior: scrolling() });
 }
 function pdfChip(a) {
   if (a.type !== "application/pdf") return null;
@@ -2085,7 +2093,7 @@ function entries(t, byId, mine) {
       const files = (c.attachments || []).map((id) => byId.get(id)).filter(Boolean);
       const parent = c.parent_id == null ? null : said.get(c.parent_id) || false;
       return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-sum": files.map((a) => a.id).join(",") + (parent === null ? "" : parent ? "|q" : "|x"), "data-internal": !!c.internal, "data-mine": self, "data-owner": ownerSaid(c.author) },
-        h("p", { class: "p99-meta" }, o.fields ? faceOf(c.author) : disc(c.author, 22), h("b", null, person(c.author)), h("time", { text: o.fields ? ago(c.created_at) : when(c.created_at) }), c.internal ? h("span", { class: "p99-internal", text: say("internal") }) : null, h("button", { type: "button", class: "p99-reply", text: say("reply"), onclick: () => replyTo(c) })),
+        h("p", { class: "p99-meta" }, faced(o.fields ? faceOf(c.author) : disc(c.author, 22), c.author), h("b", null, named(c.author)), h("time", { text: o.fields ? ago(c.created_at) : when(c.created_at) }), c.internal ? h("span", { class: "p99-internal", text: say("internal") }) : null, h("button", { type: "button", class: "p99-reply", text: say("reply"), onclick: () => replyTo(c) })),
         parent === null ? null : quoted(parent, c.parent_id),
         c.body ? h("div", { class: "p99-body", onclick: zoom }, chips(markdown(c.body, document, byId), c.mentions)) : null,
         files.length ? fileList(files) : null,
@@ -2097,7 +2105,7 @@ function entries(t, byId, mine) {
     seen.set(id, n);
     const who = actorOf(ev);
     return h("li", { class: "p99-event", "data-entry": id + "#" + n, "data-sum": String(x.run.length), "data-event-kind": x.run.map((y) => y.ev.kind).join(" ") },
-      h("p", { class: "p99-event-head" }, ghost(ev.actor) || !who ? null : [disc(ev.by, 18), h("b", null, person(who, ev.agent, ev.via))], h("time", { text: o.fields ? ago(x.run[x.run.length - 1].ev.at) : when(x.run[x.run.length - 1].ev.at) })),
+      h("p", { class: "p99-event-head" }, ghost(ev.actor) || !who ? null : [faced(disc(ev.by, 20), who, ev.agent, ev.via), h("b", null, named(who, ev.agent, ev.via))], h("time", { text: o.fields ? ago(x.run[x.run.length - 1].ev.at) : when(x.run[x.run.length - 1].ev.at) })),
       h("p", { class: "p99-pills" }, x.run.map((y) => h("span", { class: "p99-pill", "data-tone": y.pill.tone, "data-event-kind": y.ev.kind, text: y.pill.text }))));
   });
 }
@@ -2123,7 +2131,7 @@ function reorder(v) {
   list.append(...kids.reverse());
   for (const e of kids) {
     const dy = top.get(e) - e.getBoundingClientRect().top;
-    if (dy) e.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+    if (dy) motion(e, [{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
   }
 }
 function excerpt(body) {
@@ -2134,12 +2142,12 @@ function quoted(p, id) {
   if (!p) return h("p", { class: "p99-quote", "data-gone": "" }, say("reply_gone"));
   const link = h("i", { class: "p99-quote-i", "aria-hidden": "true" });
   link.innerHTML = LINK;
-  return h("a", { class: "p99-quote", href: "#", "aria-label": say("replying_to", { who: nameOf(p.author) }), onclick: (e) => { e.preventDefault(); flash(id); } }, link, disc(p.author, 16), h("b", { text: nameOf(p.author) + ": " }), excerpt(p.body));
+  return h("a", { class: "p99-quote", href: "#", "aria-label": say("replying_to", { who: nameOf(p.author) }), onclick: (e) => { e.preventDefault(); flash(id); } }, link, faced(disc(p.author, 20), p.author), h("b", { text: nameOf(p.author) + ": " }), excerpt(p.body));
 }
 function flash(id) {
   const li = scroller && scroller.querySelector('[data-view="item"] [data-entry="c' + id + '"]');
   if (!li) return;
-  li.scrollIntoView({ block: "center", behavior: "smooth" });
+  li.scrollIntoView({ block: "center", behavior: scrolling() });
   li.classList.remove("p99-flash");
   void li.offsetWidth;
   li.classList.add("p99-flash");
@@ -2160,7 +2168,7 @@ function aimed() {
   const box = card.querySelector(".p99-comment-form textarea");
   if (!box) return;
   box.focus({ preventScroll: true });
-  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  box.scrollIntoView({ block: "nearest", behavior: scrolling() });
 }
 const TOOL = { manage: ".p99-labels .p99-more", assign: ".p99-field-owner input[role=combobox]", attach: ".p99-details-attach input[type=file]", replay: ".p99-shots a" };
 export function tool(name) {
@@ -2174,7 +2182,7 @@ export function tool(name) {
   const el = TOOL[name] && card.querySelector(TOOL[name]);
   if (!el) return;
   if (name !== "assign") return el.click();
-  el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  el.scrollIntoView({ block: "nearest", behavior: scrolling() });
   el.focus({ preventScroll: true });
 }
 function replyTo(c) {
@@ -2184,7 +2192,7 @@ function replyTo(c) {
   if (form.p99Keep) form.p99Keep();
   const box = form.elements.body;
   box.focus({ preventScroll: true });
-  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  box.scrollIntoView({ block: "nearest", behavior: scrolling() });
 }
 function replying(form, c) {
   form.p99Reply = c || null;
@@ -2488,7 +2496,7 @@ function avatarModule() {
 function disc(p, size, cls) {
   const person = typeof p === "string" ? { username: p } : p || {};
   const box = h("span", { class: cls ? "p99-disc " + cls : "p99-disc", "aria-hidden": "true" });
-  if (!cls) box.style.width = box.style.height = size + "px";
+  if (!cls) box.style.width = box.style.height = len(size);
   avatarModule().then((m) => {
     box.replaceChildren(m.avatarNode(person, size));
     return m.face(person, blob, size).then((c) => { if (c) box.replaceChildren(c); });
@@ -2522,7 +2530,7 @@ function duplicatePick(i) {
 }
 function markBadge(m) {
   if (m !== "check" && m !== "cross") return null;
-  return [" ", h("span", { class: "p99-verdict", "data-mark": m, role: "img", "aria-label": say("mark_" + m), title: say("mark_" + m), text: m === "check" ? "✓" : "✗" })];
+  return [" ", markDisc(m, say("mark_" + m))];
 }
 function markPick(i) {
   if (!i.markable) return null;
@@ -2530,7 +2538,7 @@ function markPick(i) {
   return [h("fieldset", { class: "p99-verdicts" }, h("legend", { text: say("mark_label") }),
     MARKS.map((v) => h("label", { title: say("mark_" + (v || "none")) },
       h("input", { type: "radio", name: "mark", value: v, checked: now === v, "aria-label": say("mark_" + (v || "none")) }),
-      h("span", { "data-mark": v || "none", "aria-hidden": "true" }, h("i"))))),
+      h("span", { class: "p99-seat", "data-mark": v || "none", "aria-hidden": "true" }, markDisc(v))))),
     h("label", null, h("span", { text: say("mark_why_label") }), h("input", { type: "text", name: "why", maxlength: 2000, placeholder: say("mark_why") }))];
 }
 function markBy(t) {

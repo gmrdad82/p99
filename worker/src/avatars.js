@@ -16,12 +16,14 @@ export function avatarUrl(username, key) {
   return key && username ? `/_p99/api/avatars/${encodeURIComponent(username)}?v=${encodeURIComponent(avatarVersion(key))}` : null;
 }
 
-export async function withAvatars(DB, people) {
+export async function withAvatars(DB, people, known = []) {
+  const urls = new Map(known.filter((p) => p.username).map((p) => [p.username, p.avatar ?? null]));
   const named = [];
   for (const p of people) {
     if (!p || typeof p !== "object") continue;
     p.avatar = null;
-    if (typeof p.username === "string" && p.username.length > 0) named.push(p);
+    if (urls.has(p.username)) p.avatar = urls.get(p.username);
+    else if (typeof p.username === "string" && p.username.length > 0) named.push(p);
   }
   if (named.length === 0) return people;
   const { results } = await DB.prepare("SELECT username, avatar FROM people WHERE avatar IS NOT NULL AND username IN (SELECT value FROM json_each(?1))")

@@ -4,7 +4,8 @@ import appStyle from "./web/app.css";
 import firstStyle from "./web/app-first.css";
 import { base64, randomToken } from "./bytes.js";
 import { K, TOO_OLD, clientTooOld, companionOf, doorUrl, ipOf, overLimit } from "./kit.js";
-import { JS_TYPE, SHARED_FILES, TOKENS, fileResponse, stampOf } from "./shell.js";
+import { EARLY } from "./look.js";
+import { DARK_CSS, JS_TYPE, SHARED_FILES, TOKENS, fileResponse, stampOf } from "./shell.js";
 import { combinedCode, grantOf, parked, reachOf, reachesProject } from "./grants.js";
 import { listedSpaces, spaceOf, switchFor } from "./spaces.js";
 import { rankOf, roleOf } from "./roles.js";
@@ -87,7 +88,7 @@ export async function crossOrigin(request, origin, run) {
   return allowed(await answered(run), origin);
 }
 
-const HOP_SCRIPT = 'if(/^#hop=/.test(location.hash))document.documentElement.classList.add("p99-hand")';
+const HOP_SCRIPT = EARLY + 'if(/^#hop=/.test(location.hash))document.documentElement.classList.add("p99-hand")';
 
 function siblings(env) {
   return [...new Set(listedSpaces(env).map((s) => s.url.origin))].map((o) => " " + o).join("");
@@ -102,7 +103,7 @@ let first = null;
 async function inlineStyle(env) {
   const v = stampOf(env);
   if (!first || first.v !== v) {
-    const css = (TOKENS + firstStyle).split("__P99_VERSION__").join(v).replace(/\r\n?/g, "\n");
+    const css = (TOKENS + firstStyle + DARK_CSS).split("__P99_VERSION__").join(v).replace(/\r\n?/g, "\n");
     first = { v, css, csp: csp(await sha(css), await sha(HOP_SCRIPT), siblings(env)) };
   }
   return first;
@@ -149,11 +150,12 @@ function page(request, env, method, style) {
   const known = cookieToken(request) !== null;
   const body = known ? '<div class="app-wait" role="status" aria-busy="true" aria-label="Loading…"></div>' : signInMarkup(v);
   const html = `<!doctype html>
-<html lang="en">
+<html lang="en" data-look="auto" data-font="default">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light">
+<meta name="text-scale" content="scale">
+<meta name="color-scheme" content="light dark">
 <title>P99</title>
 <link rel="icon" type="image/png" sizes="32x32" href="/_p99/art/p99-32.png?v=${v}">
 <link rel="icon" type="image/png" sizes="64x64" href="/_p99/art/p99-64.png?v=${v}">

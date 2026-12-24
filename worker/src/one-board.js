@@ -4,6 +4,7 @@ import { LABEL_COLUMNS, LABEL_JOIN, LANE_ROWS, MOVED, RESOLUTIONS, boardView, in
 import { cardsBoard, noteText, writeNote } from "./cards-write.js";
 import { peopleOf } from "./people.js";
 import { UNKNOWN, usernameSql } from "./usernames.js";
+import { peopleOut, tookPart } from "./took-part.js";
 import { findIds, findPhrase, namedBy, sameFolded } from "./text.js";
 import { viewSql } from "./grants.js";
 import { avatarUrl } from "./avatars.js";
@@ -96,7 +97,7 @@ function findSql(words, bind) {
   }).join(" AND ");
 }
 
-const POOL_COLUMNS = "i.id, i.kind, i.project_id, i.title, i.created_at, i.assignee, i.mark, i.label_id, i.open, i.closed_at, i.reporter_email, i.reporter_name, i.reporter_agent, i.reporter_via, i.updated_at, i.due, i.due_set";
+const POOL_COLUMNS = "i.id, i.kind, i.project_id, i.title, i.created_at, i.assignee, i.mark, i.label_id, i.open, i.closed_at, i.reporter_email, i.reporter_name, i.reporter_agent, i.reporter_via, i.updated_at, i.due, i.due_set, i.people";
 
 const LIVE_PROJECT = "(i.project_id IS NULL OR i.project_id NOT IN (SELECT id FROM projects WHERE archived_at IS NOT NULL))";
 
@@ -144,7 +145,7 @@ function keepSql(items, found) {
 const LABEL_NAMES = "(SELECT json_group_object(CAST(id AS TEXT), name) FROM labels)";
 const BOARD_COLUMNS = `COALESCE(r.laned, CASE WHEN r.open THEN 0 ELSE ${DONE} END) AS lane, r.ord, r.keep, r.id, r.kind, r.project_id, r.title, r.created_at,
       r.assignee, r.mark, json_extract(${LABEL_NAMES}, '$."' || r.label_id || '"') AS label_name,
-      r.open, r.closed_at, r.reporter_email, r.reporter_name, r.reporter_agent, r.reporter_via, r.updated_at, r.due, r.due_set, r.change`;
+      r.open, r.closed_at, r.reporter_email, r.reporter_name, r.reporter_agent, r.reporter_via, r.updated_at, r.due, r.due_set, r.people, r.change`;
 
 export function oneBoardSql(v, filter, cut = null, since = null) {
   const binds = [];
@@ -308,7 +309,9 @@ function changed(row) {
   row.changed_kind = change ? (change[4] ?? null) : null;
   row.handled_at = change && (change[4] === "ask" || change[4] === "handling") ? change[0] : null;
   row.activity_at = change ? (change[5] ?? null) : null;
+  row.people = tookPart(row);
   row.kept_name = email === row.reporter_email ? row.reporter_name : null;
+  row.filed_name = row.reporter_name;
   for (const key of ["change", "open", "closed_at", "reporter_name", "reporter_agent", "reporter_via"]) delete row[key];
   return row;
 }
@@ -327,6 +330,11 @@ export function nameRows(rows, people, projects) {
     row.project = row.project_id === null || row.project_id === undefined ? null : (projects.get(row.project_id)?.name ?? null);
     row.changed_name = row.changed_email === UNKNOWN.email ? UNKNOWN.name : people.get(row.changed_email)?.name || row.kept_name || null;
     row.changed_username = username(row.changed_email);
+    for (const p of row.people) {
+      p.name = people.get(p.email)?.name || (p.email === row.reporter_email ? row.filed_name : null) || null;
+      p.username = username(p.email);
+      p.avatar = avatarUrl(p.username, people.get(p.email)?.avatar ?? null);
+    }
     row.assignee_username = row.assignee ? username(row.assignee) : null;
     row.reporter_username = row.reporter_email ? username(row.reporter_email) : null;
   }
@@ -335,7 +343,7 @@ export function nameRows(rows, people, projects) {
 
 async function boardRows(c, rows, people) {
   const kept = placeRows(rows);
-  const emails = [...new Set(kept.flatMap((row) => [row.changed_email, row.assignee, row.reporter_email]).filter((email) => email && email !== UNKNOWN.email))];
+  const emails = [...new Set(kept.flatMap((row) => [row.changed_email, row.assignee, row.reporter_email, ...row.people.map((p) => p.email)]).filter((email) => email && email !== UNKNOWN.email))];
   if (emails.length > 0) {
     const { results } = await c.env.DB.prepare("SELECT email, username, name, avatar FROM people WHERE email IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(emails)).all();
     for (const p of results) people.set(p.email, p);
@@ -372,6 +380,7 @@ export function boardCardOf(row) {
     created_at: row.created_at ?? null,
     done_at: row.done_at ?? null,
     changed_by: row.changed_email === UNKNOWN.email ? null : personOf(row.changed_name, row.changed_username, row.changed_agent, row.changed_via),
+    people: row.people.map(peopleOut),
     ...handled(handlingOf(row.changed_kind, row.handled_at, row.activity_at, row.changed_username)),
   };
 }
@@ -382,6 +391,10 @@ async function settle(c, rows) {
     if (!row.changed_name && c.actor && row.changed_email === c.actor.email) row.changed_name = c.actor.name || null;
     if (row.changed_email && row.changed_username == null) wanted.push({ email: row.changed_email, name: row.changed_name });
     if (row.assignee && row.assignee_username == null) wanted.push({ email: row.assignee, name: "" });
+    for (const p of row.people) {
+      if (!p.name && c.actor && p.email === c.actor.email) p.name = c.actor.name || null;
+      if (p.username == null) wanted.push({ email: p.email, name: p.name });
+    }
   }
   if (wanted.length === 0) return;
   const handles = await peopleOf(c.env.DB, wanted, c.now);
@@ -390,6 +403,7 @@ async function settle(c, rows) {
     if (!row.changed_name && c.actor && row.changed_email === c.actor.email) row.changed_name = c.actor.name || null;
     if (row.changed_email && row.changed_username == null) row.changed_username = handle(row.changed_email);
     if (row.assignee && row.assignee_username == null) row.assignee_username = handle(row.assignee);
+    for (const p of row.people) p.username ??= handle(p.email);
   }
 }
 
@@ -501,7 +515,7 @@ async function oneBoard(c) {
     if (card.changed_by) card.changed_by.avatar = avatarUrl(card.changed_by.username, people.get(row.changed_email)?.avatar ?? null);
     return card;
   });
-  const out = { board: { lanes: lanesOf(lanes) }, cards };
+  const out = { board: { lanes: lanesOf(lanes) }, cards, took_part: true };
   if (cut) out.done = doneOf(cut, groups);
   out.cursor = `${cursor.at ?? ""}|${cursor.id ?? 0}|${cursor.seq ?? 0}`;
   if (gone) out.gone = gone;

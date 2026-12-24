@@ -1644,6 +1644,9 @@ impl Local {
         if !fresh["cursor"].is_string() || !dated(&fresh) {
             return self.read_whole(client, slug, name, &old.issues);
         }
+        if fresh["took_part"] == json!(true) && old.board["took_part"] != json!(true) {
+            return self.read_whole(client, slug, name, &old.issues);
+        }
         let board = caught_up(&old.board, fresh);
         let issues = summaries(&board, &old.issues);
         self.store(slug, name, board, issues)
@@ -2022,6 +2025,7 @@ impl Local {
         let (mut card, mut issue) = (card, issue);
         if let Some(card) = card.as_mut() {
             applied(card, &entry.write, &lanes, false);
+            took_part(card, entry);
         }
         if let Some(issue) = issue.as_mut() {
             applied(issue, &entry.write, &lanes, true);
@@ -2390,6 +2394,26 @@ fn applied(value: &mut Value, write: &Pending, lanes: &[LaneInfo], summary: bool
     value["sending"] = json!(true);
 }
 
+fn took_part(card: &mut Value, entry: &Queued) {
+    let quiet = match &entry.write {
+        Pending::Move { from, to, .. } => from == to,
+        Pending::React { .. } | Pending::Dismiss | Pending::Undismiss | Pending::Pin { .. } => true,
+        _ => false,
+    };
+    if quiet || !card.is_object() {
+        return;
+    }
+    if !card["sent"].is_array() {
+        card["sent"] = json!([]);
+    }
+    if let Some(sent) = card["sent"].as_array_mut() {
+        sent.insert(
+            0,
+            json!({"at": entry.at, "agent": entry.agent, "via": entry.via}),
+        );
+    }
+}
+
 fn reacted(thread: &mut Value, comment: i64, emoji: &str, on: bool) {
     let Some(comments) = thread["comments"].as_array_mut() else {
         return;
@@ -2438,7 +2462,7 @@ fn temp_card(entry: &Queued, lanes: &[LaneInfo]) -> (Value, Value) {
         _ => ("", "", ""),
     };
     let lane = lanes.iter().find(|lane| !lane.closes);
-    let card = json!({
+    let mut card = json!({
         "key": entry.key,
         "id": -(entry.n as i64),
         "kind": kind,
@@ -2450,6 +2474,7 @@ fn temp_card(entry: &Queued, lanes: &[LaneInfo]) -> (Value, Value) {
         "changed_at": entry.at,
         "sending": true,
     });
+    took_part(&mut card, entry);
     let issue = crate::store::summary_from(&card, None);
     (card, issue)
 }
@@ -2476,6 +2501,7 @@ fn overlay(board: &mut Value, issues: &mut Vec<Value>, waiting: &[Queued]) {
         if let Some(cards) = board["cards"].as_array_mut() {
             for card in cards.iter_mut().filter(ours) {
                 applied(card, &entry.write, &lanes, false);
+                took_part(card, entry);
             }
         }
         for issue in issues.iter_mut().filter(ours) {

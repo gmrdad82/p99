@@ -119,13 +119,16 @@ test("the scan fails a new button that posts without pressing()", () => {
   assert.ok(!wrong.some((w) => w.startsWith("ok.js")), wrong.join("\n"));
 });
 
-test("the busy look is eased, never stepped, and has no reduced-motion switch", () => {
+test("the busy look is eased, never stepped, and stands still when the device asks for less motion", () => {
   const css = /export const PRESS_CSS = `([^`]*)`/.exec(sheet)[1];
   assert.match(css, /animation:p99-press 1\.2s cubic-bezier/);
   assert.match(css, /animation:p99-breathe \.6s cubic-bezier[^;]*alternate/);
-  assert.match(css, /\.p99-press-t::after\{[^}]*width:max\(10px,30%\);height:2px;border-radius:1px;[^}]*opacity:\.85;[^}]*animation:p99-press-bar \.6s ease-in-out infinite alternate/);
-  assert.match(css, /@keyframes p99-press-bar\{from\{left:0\}to\{left:calc\(100% - max\(10px,30%\)\)\}\}/);
-  assert.doesNotMatch(css, /steps\(|prefers-reduced-motion/);
+  assert.match(css, /\.p99-press-t::after\{[^}]*width:max\(10\*var\(--u\),30%\);height:calc\(2\*var\(--u\)\);border-radius:1px;[^}]*opacity:\.85;[^}]*animation:p99-press-bar \.6s ease-in-out infinite alternate/);
+  assert.match(css, /@keyframes p99-press-bar\{from\{left:0\}to\{left:calc\(100% - max\(10\*var\(--u\),30%\)\)\}\}/);
+  assert.doesNotMatch(css, /steps\(/);
+  const calm = /@media \(prefers-reduced-motion:reduce\)\{(.*)\}/.exec(css)[1];
+  assert.equal((calm.match(/animation:none/g) || []).length, 3, "the shimmer, the bar and the breathing stop");
+  assert.doesNotMatch(calm, /transform|translate|scale/);
 });
 
 let browser;
@@ -247,5 +250,24 @@ test("a request that never answers gives the button back at the limit", async ()
   const s = await state(page);
   assert.deepEqual([s.disabled, s.busy], [false, null]);
   assert.ok(/PRESS_LIMIT = 30000/.test(sheet), "the default limit is 30 s");
+  await ctx.close();
+});
+
+test("with less motion a busy button shows its bar under the label without moving, and moves again when the setting goes", async () => {
+  const { ctx, page } = await bench();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => { window.press(); });
+  await page.waitForFunction(() => document.getElementById("b").getAttribute("data-busy") === "on");
+  const still = await state(page);
+  assert.deepEqual([still.shimmer, still.bar, still.disabled], ["none", "none", true]);
+  const seen = await page.evaluate(() => {
+    const t = document.querySelector("#b .p99-press-t"), bar = getComputedStyle(t, "::after");
+    return [parseFloat(bar.width) / t.getBoundingClientRect().width, getComputedStyle(t).webkitTextFillColor];
+  });
+  assert.ok(seen[0] > 0.98, "the bar runs the whole label");
+  assert.notEqual(seen[1], "rgba(0, 0, 0, 0)", "the label is drawn");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  assert.equal((await state(page)).shimmer, "p99-press");
+  await page.evaluate(() => window.settle.ok());
   await ctx.close();
 });

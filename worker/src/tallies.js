@@ -1,9 +1,10 @@
 import { EVENT_INSERT, actorBinds, managersOf, readStatement } from "./kit.js";
 import { avatarUrl } from "./avatars.js";
 import { memberClause } from "./people.js";
+import { TOOK_PART_SQL } from "./took-part.js";
 
 const STORED = "a.item_id = items.id AND a.stored_at IS NOT NULL";
-const RECOUNT = `UPDATE items SET
+const RECOUNT = `UPDATE items SET people = ${TOOK_PART_SQL},
     comment_count = (SELECT count(*) FROM comments c WHERE c.item_id = items.id),
     public_comment_count = (SELECT count(*) FROM comments c WHERE c.item_id = items.id AND c.internal = 0),
     attachment_count = (SELECT count(*) FROM attachments a WHERE ${STORED}),

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { hex, lookCss, lookDark, lookModule } from "../src/look.js";
+import { EARLY, darkCss, hex, lookCss, lookDark, lookModule } from "../src/look.js";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (path) => readFileSync(join(repo, path), "utf8");
@@ -26,11 +26,19 @@ test("the board, the card sheet and the panel follow the Look setting: Light, Da
   for (const [name, colour] of Object.entries(look.dark)) assert.equal(valueIn(darkVars, name), hex(colour), `dark ${name}`);
 
   const door = read("worker/src/door.js").replace(/\s+/g, "");
-  assert.match(door, /constLOOK_KEY="p99:look";/);
-  assert.match(door, /returnv==="light"\|\|v==="dark"\?v:"auto"/, "the saved Look is light, dark or auto");
-  assert.ok(door.includes(":root[data-look=dark],:root[data-look=dark].front-host{${dark}color-scheme:dark}"), "Dark sets the dark colours and the dark scheme");
-  assert.ok(door.includes("@media(prefers-color-scheme:dark){:root[data-look=auto],:root[data-look=auto].front-host{${dark}color-scheme:dark}}"), "Auto follows the system");
-  assert.match(door, /"first.css":\{source:TOKENS\+firstStyle\+darkCss/);
+  const kept = (stored) => {
+    const data = {};
+    new Function("document", "localStorage", "addEventListener", EARLY)({ documentElement: { dataset: data } }, { getItem: (k) => stored[k] ?? null }, () => {});
+    return [data.look, data.font];
+  };
+  assert.deepEqual(kept({}), ["auto", "default"], "nothing saved is the system's look and the app's own font");
+  assert.deepEqual(kept({ "p99:look": "dark", "p99:font": "system" }), ["dark", "system"]);
+  assert.deepEqual(kept({ "p99:look": "blue", "p99:font": "Papyrus" }), ["auto", "default"], "a word it does not know is nothing");
+  const rules = darkCss(raw);
+  assert.ok(rules.startsWith(":root[data-look=dark],:root[data-look=dark] p99-root{" + darkVars), "Dark sets the dark colours on the page, the board and the card sheet");
+  assert.ok(rules.includes("@media (prefers-color-scheme:dark){:root[data-look=auto],:root[data-look=auto] p99-root{" + darkVars), "Match system follows the system");
+  assert.equal(rules.split("color-scheme:dark}").length, 3, "with the dark scheme");
+  assert.match(door, /"first.css":\{source:TOKENS\+firstStyle\+DARK_CSS/);
 
   const front = read("worker/src/web/front.js");
   assert.match(front, /showBoard\("app-board front-host"/, "the board host takes the Look");
@@ -76,7 +84,7 @@ test("the board page, the card panel and sign-in all take their colours from the
   const panel = read("worker/src/web/p99.css");
   for (const name of ["base", "ink", "rule", "control", "blue", "red"]) assert.match(panel, new RegExp(`--p99-${name}: var\\(--w-[a-z]+\\);`), name);
   const standalone = read("worker/src/standalone.js");
-  assert.match(standalone, /TOKENS \+ firstStyle/, "sign-in is styled from the panel's tokens, which carry the shared variables");
+  assert.match(standalone, /TOKENS \+ firstStyle \+ DARK_CSS/, "sign-in is styled from the panel's tokens, which carry the shared variables");
   assert.match(read("worker/src/shell.js"), /lookCss\(lookSource\) \+ cssSource/);
 });
 

@@ -66,7 +66,7 @@ Rectangle {
     Item {
         y: Nav.safeTop
         width: parent.width
-        height: 56
+        height: Theme.fit(56)
         Words { x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: viewer.name; color: "#ffffff"; strong: true; width: parent.width - 140 }
         Words { anchors.right: shut.left; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: viewer.zoomed ? "Fit" : "Full size"; color: "#c8cbd2"; size: Theme.small + 1; TapHandler { onTapped: viewer.zoomed = !viewer.zoomed } }
         Btn { id: shut; look: "ghost"; glyph: "close"; text: ""; fore: "#ffffff"; anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; onClicked: viewer.close(); Tag { name: "viewer:close" } }

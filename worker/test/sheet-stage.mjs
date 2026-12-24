@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { lookCss, lookModule } from "../src/look.js";
+import { EARLY, darkCss, lookCss, lookModule } from "../src/look.js";
 
 export const repo = fileURLToPath(new URL("../..", import.meta.url));
 export const ORIGIN = "https://p99.example.com";
@@ -38,7 +38,7 @@ function files(root) {
   const css = lookCss(look) + read("p99.css");
   const tokens = css.slice(0, css.indexOf("[hidden]")).split(":host").join(":root");
   const stamp = (s) => s.split("__P99_VERSION__").join("4.1.0");
-  const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P99</title><style>${stamp(tokens + read("app-first.css"))}</style><link rel="stylesheet" id="app-css" href="/_p99/app.css?v=4.1.0" media="print"><script type="module" src="/_p99/app.js?v=4.1.0"></script></head><body><main id="app" class="app" data-screen="spaces"><div class="app-wait"></div></main></body></html>`;
+  const page = `<!doctype html><html lang="en" data-look="auto" data-font="default"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="text-scale" content="scale"><title>P99</title><style>${stamp(tokens + read("app-first.css") + darkCss(look))}</style><script>${EARLY}</script><link rel="stylesheet" id="app-css" href="/_p99/app.css?v=4.1.0" media="print"><script type="module" src="/_p99/app.js?v=4.1.0"></script></head><body><main id="app" class="app" data-screen="spaces"><div class="app-wait"></div></main></body></html>`;
   return {
     page,
     text: (name) => {

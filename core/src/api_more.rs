@@ -1495,6 +1495,159 @@ mod tests {
         );
     }
 
+    fn took(card: &crate::api::CardSummary) -> Vec<(String, bool, Option<String>)> {
+        card.people
+            .iter()
+            .map(|p| (p.username.clone().unwrap(), p.agent, p.via.clone()))
+            .collect()
+    }
+
+    fn shown(core: &Core, key: &str) -> crate::api::CardSummary {
+        let board = core
+            .board(&crate::api::BoardQuery {
+                space: "acme".into(),
+                ..crate::api::BoardQuery::default()
+            })
+            .unwrap();
+        board
+            .lanes
+            .into_iter()
+            .flat_map(|l| l.cards)
+            .find(|c| c.key == key)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_cards_people_come_with_the_board_and_your_own_waiting_comment_puts_you_first() {
+        let grace =
+            json!({"name": "Grace Hopper", "username": "grace", "agent": false, "via": null});
+        let ada =
+            json!({"name": "Ada Lovelace", "username": "ada", "agent": true, "via": "claude-code"});
+        let at = |who: &Value, at: &str| {
+            let mut who = who.clone();
+            who["at"] = json!(at);
+            who["avatar"] = Value::Null;
+            who
+        };
+        let (g, a) = (grace.clone(), ada.clone());
+        let space = Stub::new(move |req| {
+            if req.is("GET", "/api/board") {
+                return Reply::ok(json!({
+                    "board": {"lanes": [{"word": "new", "label": "New"}, {"word": "done", "label": "Done", "closes": true}]},
+                    "cards": [
+                        {"key": "BUG-11", "kind": "bug", "status": "new", "label": "New", "title": "One", "order": "a0",
+                         "changed_at": "2026-12-01T00:00:00.000Z", "created_at": "2026-11-01T00:00:00.000Z", "changed_by": g,
+                         "people": [at(&g, "2026-12-01T00:00:00.000Z"), at(&a, "2026-11-20T00:00:00.000Z")]},
+                        {"key": "BUG-12", "kind": "bug", "status": "new", "label": "New", "title": "Two", "order": "a1",
+                         "changed_at": "2026-12-01T00:00:00.000Z", "created_at": "2026-11-01T00:00:00.000Z", "changed_by": a}],
+                    "projects": ["Shop"], "cursor": "2026-12-01T00:00:00.000Z|1", "took_part": true,
+                }));
+            }
+            Reply::problem(503, "away")
+        });
+        let h = home(Some(&space.base), false);
+        h.core
+            .local
+            .keep_profile(
+                &json!({"email": "ada@example.com", "name": "Ada Lovelace", "username": "ada"}),
+                "door",
+                "2026-12-20T00:00:00Z",
+            )
+            .unwrap();
+        let client = Client::for_account(&h.config(), "acme", &None).unwrap();
+        h.core.local.catch_up(&client, "acme", "Acme").unwrap();
+        let claude = Some("claude-code".to_owned());
+        let one = shown(&h.core, "BUG-11");
+        assert_eq!(
+            took(&one),
+            [
+                ("grace".to_owned(), false, None),
+                ("ada".to_owned(), true, claude.clone())
+            ]
+        );
+        assert_eq!(one.last.as_ref(), one.people.first());
+        let two = shown(&h.core, "BUG-12");
+        assert_eq!(
+            took(&two),
+            [("ada".to_owned(), true, claude.clone())],
+            "a card from a Worker that knows only the last one shows that one"
+        );
+        h.core
+            .local
+            .push(
+                &client,
+                crate::local::Draft {
+                    space: "acme".into(),
+                    key: "BUG-11".into(),
+                    write: crate::local::Pending::Comment {
+                        client_uid: "made-up-uid".into(),
+                        body: "On it.".into(),
+                        internal: false,
+                        parent: None,
+                    },
+                },
+            )
+            .unwrap();
+        let one = shown(&h.core, "BUG-11");
+        assert!(one.queued);
+        assert_eq!(
+            took(&one),
+            [
+                ("ada".to_owned(), false, None),
+                ("grace".to_owned(), false, None),
+                ("ada".to_owned(), true, claude)
+            ],
+            "yourself and yourself with an agent are two"
+        );
+        assert_eq!(one.last.as_ref(), one.people.first());
+        assert_eq!(one.people[0].name, "Ada Lovelace");
+    }
+
+    #[test]
+    fn a_copy_kept_before_cards_had_people_is_read_whole_once_for_its_done_cards() {
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<bool>::new()));
+        let knows = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (log, new) = (asked.clone(), knows.clone());
+        let space = Stub::new(move |req| {
+            if !req.is("GET", "/api/board") {
+                return Reply::problem(404, "no such route");
+            }
+            let since = req.target.contains("since=");
+            log.lock().unwrap().push(since);
+            let new = new.load(std::sync::atomic::Ordering::SeqCst);
+            let mut old = json!({"key": "BUG-11", "kind": "bug", "status": "done", "label": "Done", "title": "One",
+                "changed_at": "2026-12-01T00:00:00.000Z", "done_at": "2026-12-01T00:00:00.000Z", "created_at": "2026-11-01T00:00:00.000Z",
+                "changed_by": {"name": "Ada Lovelace", "username": "ada", "agent": false, "via": null}});
+            if new {
+                old["people"] = json!([
+                    {"name": "Ada Lovelace", "username": "ada", "agent": false, "via": null, "avatar": null, "at": "2026-12-01T00:00:00.000Z"},
+                    {"name": "Grace Hopper", "username": "grace", "agent": false, "via": null, "avatar": null, "at": "2026-11-01T00:00:00.000Z"}]);
+            }
+            let mut answer = json!({
+                "board": {"lanes": [{"word": "new", "label": "New"}, {"word": "done", "label": "Done", "closes": true}]},
+                "cards": if since { json!([]) } else { json!([old]) },
+                "projects": ["Shop"], "cursor": "2026-12-01T00:00:00.000Z|1",
+            });
+            if new {
+                answer["took_part"] = json!(true);
+            }
+            Reply::ok(answer)
+        });
+        let h = home(Some(&space.base), false);
+        let client = Client::for_account(&h.config(), "acme", &None).unwrap();
+        let catch_up = || h.core.local.catch_up(&client, "acme", "Acme").unwrap();
+        catch_up();
+        catch_up();
+        assert_eq!(took(&shown(&h.core, "BUG-11")).len(), 1);
+        knows.store(true, std::sync::atomic::Ordering::SeqCst);
+        catch_up();
+        assert_eq!(took(&shown(&h.core, "BUG-11")).len(), 2);
+        catch_up();
+        assert_eq!(took(&shown(&h.core, "BUG-11")).len(), 2);
+        let asked = asked.lock().unwrap().clone();
+        assert_eq!(asked[asked.len() - 3..], [true, false, true], "{asked:?}");
+    }
+
     #[test]
     fn a_companion_refusal_is_its_own_kind_and_every_call_says_which_client_asks() {
         let space = Stub::new(|req| {

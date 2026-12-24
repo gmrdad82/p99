@@ -313,7 +313,7 @@ Item {
                     }
                 }
 
-                Words { text: "Members · " + sheet.members.length; caps: true; size: Theme.small - 1; strong: true; tone: "faint"; height: 28; verticalAlignment: Text.AlignBottom }
+                Words { text: "Members · " + sheet.members.length; caps: true; size: Theme.small - 1; strong: true; tone: "faint"; height: Theme.fit(28); verticalAlignment: Text.AlignBottom }
 
                 Repeater {
                     model: sheet.members
@@ -331,7 +331,7 @@ Item {
                     size: Theme.small - 1
                     strong: true
                     tone: "faint"
-                    height: 28
+                    height: Theme.fit(28)
                     verticalAlignment: Text.AlignBottom
                 }
 
@@ -372,7 +372,7 @@ Item {
             spacing: Theme.gap
             Item {
                 width: parent.width
-                height: 36
+                height: Theme.fit(36)
                 TapHandler { enabled: sheet.owner; onTapped: { sheet.confirming = ""; sheet.expanded = person.open ? "" : person.mark } }
                 Avatar {
                     id: face

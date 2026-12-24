@@ -300,7 +300,7 @@ Page {
                         required property var modelData
                         readonly property string status: page.progress[modelData.id] || ""
                         spacing: Theme.gapMedium
-                        height: 32
+                        height: Theme.fit(32)
                         Rectangle {
                             objectName: "circle"
                             width: 22

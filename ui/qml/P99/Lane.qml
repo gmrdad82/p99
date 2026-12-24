@@ -38,7 +38,7 @@ Rectangle {
         id: head
         x: Theme.gapMedium
         width: Math.max(parent.width, Theme.laneMin) - Theme.gapMedium * 2
-        height: 44
+        height: Theme.fit(44)
         opacity: 1 - col.fold
         enabled: col.fold < 0.5
         Row {
@@ -160,7 +160,7 @@ Rectangle {
         anchors.left: list.left
         anchors.right: list.right
         anchors.bottom: list.bottom
-        height: 36
+        height: Theme.fit(36)
         gradient: Gradient {
             GradientStop { position: 0; color: Theme.tint(col.color, 0) }
             GradientStop { position: 1; color: col.color }

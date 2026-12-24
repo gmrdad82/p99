@@ -91,6 +91,7 @@ fn old_keys(text: &str) -> Vec<String> {
 pub struct Window {
     pub notifications: bool,
     pub look: Look,
+    pub font: Font,
     pub mode: WindowMode,
     pub oldest: bool,
     pub rail: Rail,
@@ -112,6 +113,25 @@ impl Order {
         match self {
             Order::Oldest => "oldest",
             Order::Newest => "newest",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Font {
+    #[default]
+    Default,
+    System,
+}
+
+impl Font {
+    pub const ALL: [Font; 2] = [Font::Default, Font::System];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Font::Default => "default",
+            Font::System => "system",
         }
     }
 }
@@ -228,6 +248,7 @@ impl Default for Window {
         Window {
             notifications: true,
             look: Look::Auto,
+            font: Font::Default,
             mode: WindowMode::Window,
             oldest: false,
             rail: Rail::Open,
@@ -791,7 +812,8 @@ const SECRET_KEYS: [&str; 9] = [
     "authenticator",
 ];
 
-const KNOWN_KEYS: [&str; 47] = [
+const KNOWN_KEYS: [&str; 48] = [
+    "font",
     "waiting",
     "auto_update",
     "rail",
@@ -1236,6 +1258,7 @@ mod tests {
             window: Window {
                 notifications: false,
                 look: Look::Dark,
+                font: Font::System,
                 mode: WindowMode::Borderless,
                 oldest: false,
                 rail: Rail::Folded,

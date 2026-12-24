@@ -380,6 +380,7 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
     let _ = core.answer_ask(&card(space, "FTR-17"), true, None);
     let _ = core.set_settings(&Settings {
         theme: Theme::Dark,
+        font: crate::config::Font::System,
         notifications: true,
         auto_update: true,
         rail: crate::config::Rail::Folded,
@@ -429,5 +430,97 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
     assert!(
         listener.accept().is_ok(),
         "the listener hears a real connection"
+    );
+}
+
+#[test]
+fn a_sample_card_shows_everyone_who_took_part_newest_first() {
+    let demo = Demo::bare();
+    let cards: Vec<_> = demo
+        .spaces()
+        .iter()
+        .flat_map(|s| board(&demo, &s.slug).lanes)
+        .flat_map(|l| l.cards)
+        .collect();
+    assert!(cards.len() > 20);
+    for card in &cards {
+        assert_eq!(card.last.as_ref(), card.people.first(), "{}", card.key);
+        let mut once = std::collections::HashSet::new();
+        for p in &card.people {
+            assert!(
+                once.insert((
+                    p.username.clone(),
+                    p.agent.then(|| crate::agents::known(p.via.as_deref()).id)
+                )),
+                "{}: {} is there twice",
+                card.key,
+                p.name
+            );
+        }
+    }
+    let of = |key: &str| {
+        cards
+            .iter()
+            .find(|c| c.key == key)
+            .unwrap()
+            .people
+            .iter()
+            .map(|p| {
+                (
+                    p.username.as_deref().unwrap_or(""),
+                    p.agent,
+                    p.via.as_deref(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        of("FTR-17"),
+        [
+            ("mira", true, Some("claude")),
+            ("mira", true, Some("astra")),
+            ("mira", false, None)
+        ]
+    );
+    assert_eq!(
+        of("BUG-24"),
+        [
+            ("tomas.r", false, None),
+            ("mira", true, Some("claude")),
+            ("lena.b", false, None),
+            ("jun", true, Some("codex")),
+            ("mira", false, None)
+        ]
+    );
+    let bug = CardRef {
+        space: cards
+            .iter()
+            .find(|c| c.key == "BUG-24")
+            .unwrap()
+            .space
+            .clone(),
+        key: "BUG-24".into(),
+    };
+    demo.move_card(
+        &bug,
+        &MoveTo {
+            lane: "in-progress".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let after = demo.card(&bug).unwrap().summary.people;
+    assert_eq!(
+        after
+            .iter()
+            .map(|p| (p.username.as_deref().unwrap_or(""), p.agent))
+            .collect::<Vec<_>>(),
+        [
+            ("mira", false),
+            ("tomas.r", false),
+            ("mira", true),
+            ("lena.b", false),
+            ("jun", true)
+        ]
     );
 }

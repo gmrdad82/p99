@@ -109,6 +109,11 @@ fn the_board_reads_from_the_old_copy_with_queued_writes_shown() {
     assert_eq!(bug.assignee.as_deref(), Some("grace"));
     assert_eq!(bug.due.as_deref(), Some("2026-12-20"));
     assert!(bug.last.as_ref().unwrap().agent);
+    assert_eq!(
+        bug.people,
+        [bug.last.clone().unwrap()],
+        "a copy kept before cards had people shows the last one"
+    );
     let done = &board.lanes[5].cards;
     assert_eq!(done[0].key, "TSK-3");
     assert_eq!(done[0].mark.as_deref(), Some("check"));
@@ -218,6 +223,7 @@ fn writes_and_settings_answer_plainly_when_opened_offline() {
     assert_eq!(core.settings().theme, Theme::System);
     core.set_settings(&Settings {
         theme: Theme::Dark,
+        font: p99_core::config::Font::System,
         notifications: false,
         auto_update: true,
         rail: p99_core::config::Rail::Folded,
@@ -228,6 +234,7 @@ fn writes_and_settings_answer_plainly_when_opened_offline() {
     assert_eq!(again.settings().rail, p99_core::config::Rail::Folded);
     assert_eq!(again.settings().waiting, p99_core::config::Order::Newest);
     assert_eq!(again.settings().theme, Theme::Dark);
+    assert_eq!(again.settings().font, p99_core::config::Font::System);
     assert!(!again.settings().notifications);
     assert!(again.settings().auto_update);
     again.set_auto_update(false).unwrap();

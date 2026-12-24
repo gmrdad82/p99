@@ -1,5 +1,6 @@
 import QtQuick
 import "FixtureData.js" as Fx
+import "Agents.js" as Agents
 
 QtObject {
     id: fx
@@ -87,6 +88,8 @@ QtObject {
         }
         if (o.theme)
             state.settings.theme = o.theme
+        if (o.font)
+            state.settings.font = o.font
         if (o.rail)
             state.settings.rail = o.rail
         if (o.look) {
@@ -255,13 +258,25 @@ QtObject {
         return state.projects.find(p => p.space === spaceSlug && p.name === name) || null
     }
 
+    function tookPart(c) {
+        const did = p => ({ at: p.at, username: p.who, name: (Fx.person(p.who) || { name: p.who }).name, agent: !!p.agent, via: p.via || "", what: p.what || "" })
+        const rest = (c.people || []).concat(c.comments || [], c.events || [], [{ who: c.reporter, at: c.created, agent: c.agent, via: c.via }])
+        rest.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+        const seen = {}
+        return (c.last ? [c.last] : []).concat(rest).map(did).filter(p => {
+            const id = p.username + "/" + (p.agent ? Agents.agentOf(p.via).id : "")
+            return seen[id] ? false : (seen[id] = true)
+        })
+    }
+
     function summary(c) {
         const p = project(c.space, c.project)
+        const people = tookPart(c)
         return {
             space: c.space, key: c.key, kind: c.kind, title: c.title, lane: c.lane, project: c.project,
             tint: p ? p.tint : null, assignee: c.assignee || null, assignee_avatar: c.assignee ? avatar(c.assignee) : null,
             due: c.due || null, overdue: !!c.due && c.due < Fx.TODAY && c.lane !== "done", mark: c.mark || null,
-            last: c.last ? { at: c.last.at, username: c.last.who, name: (Fx.person(c.last.who) || { name: c.last.who }).name, agent: c.last.agent, via: c.last.via || "", what: c.last.what } : null,
+            last: people[0], people: people,
             queued: !!c.queued,
             handling: Fx.HANDLING[c.key] || null
         }
@@ -288,6 +303,7 @@ QtObject {
     }
 
     function touched(c, what) {
+        c.people = (c.last ? [c.last] : []).concat(c.people || [])
         c.last = { who: "mira", at: stamp(), agent: false, what: what }
         if (offline) {
             c.queued = true

@@ -2,6 +2,7 @@ import { sha256Hex } from "./bytes.js";
 import { spaceDay } from "./due.js";
 
 const SHARED_HOURS = 24;
+const SHAPE = "people";
 
 export async function hashOf(text) {
   return (await sha256Hex(text)).slice(0, 24);
@@ -26,7 +27,7 @@ export function viewer(c) {
 export async function answerTag(c, counters, extra = null) {
   const gen = await generation(c.env.DB, counters);
   const day = spaceDay(c);
-  const etag = `"${gen}-${day}-${await hashOf(`${c.url.pathname}${c.url.search}|${viewer(c)}|${extra ?? ""}`)}"`;
+  const etag = `"${gen}-${day}-${await hashOf(`${c.url.pathname}${c.url.search}|${viewer(c)}|${extra ?? ""}|${SHAPE}`)}"`;
   return { gen, day, etag };
 }
 
@@ -54,7 +55,7 @@ function store() {
 
 async function sharedKey(c, part) {
   const host = c.url.hostname;
-  return new Request(`https://${host}/_p99/shared/${await hashOf(`${c.tag.gen}|${c.tag.day}|${c.url.pathname}${c.url.search}|${part}`)}`);
+  return new Request(`https://${host}/_p99/shared/${await hashOf(`${c.tag.gen}|${c.tag.day}|${c.url.pathname}${c.url.search}|${part}|${SHAPE}`)}`);
 }
 
 export async function shared(c, part, compute) {

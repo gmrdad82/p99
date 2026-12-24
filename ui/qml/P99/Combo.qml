@@ -11,7 +11,7 @@ ComboBox {
     property bool squareDots: false
     readonly property string shownKind: kinds && currentIndex >= 0 && model && model[currentIndex] ? model[currentIndex].id || "" : ""
     readonly property real inset: face / 2
-    readonly property int row: Theme.touch ? 44 : 34
+    readonly property int row: Theme.touch ? Math.max(44, Theme.fit(34)) : Theme.fit(34)
     implicitHeight: Theme.reach(face)
     font.family: Theme.sans
     font.pixelSize: Theme.controlText
@@ -156,7 +156,7 @@ ComboBox {
     }
     popup.popupType: Popup.Item
     popup.y: box.height + 4
-    popup.width: Math.max(box.width, 200)
+    popup.width: Math.min(Math.max(box.width, Theme.span(200)), (box.Window.width || 400) - 16)
     popup.margins: 8
     popup.padding: 6
     popup.height: Math.min(box.count * (box.row + 2) - 2 + 12, (box.Window.height || 600) - 16)

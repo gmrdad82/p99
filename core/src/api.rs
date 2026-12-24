@@ -205,6 +205,8 @@ pub struct CardSummary {
     pub overdue: bool,
     pub mark: Option<String>,
     pub last: Option<Activity>,
+    #[serde(default)]
+    pub people: Vec<Activity>,
     pub queued: bool,
     pub handling: Option<crate::card::Handling>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -419,6 +421,8 @@ pub enum Theme {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub theme: Theme,
+    #[serde(default)]
+    pub font: crate::config::Font,
     pub notifications: bool,
     #[serde(default)]
     pub auto_update: bool,
@@ -825,6 +829,18 @@ impl Folks {
     }
 }
 
+pub(crate) fn once_each(all: Vec<Activity>) -> Vec<Activity> {
+    let mut seen = std::collections::HashSet::new();
+    all.into_iter()
+        .filter(|by| {
+            seen.insert((
+                by.username.clone().unwrap_or_else(|| by.name.clone()),
+                by.agent.then(|| crate::agents::known(by.via.as_deref()).id),
+            ))
+        })
+        .collect()
+}
+
 fn people_of(board: &Value) -> Vec<Value> {
     board["people"].as_array().cloned().unwrap_or_default()
 }
@@ -1139,6 +1155,57 @@ impl Core {
             .collect()
     }
 
+    fn sender(&self, space: &str) -> Option<(Option<String>, String)> {
+        if let Some(me) = self.person().filter(|p| !p.username.is_empty()) {
+            let name = if me.name.is_empty() {
+                me.username.clone()
+            } else {
+                me.name
+            };
+            return Some((Some(me.username), name));
+        }
+        let username = self.heard().usernames.get(space).cloned();
+        let name = self.config().me_for(space).name;
+        match (username, name.is_empty()) {
+            (Some(username), true) => Some((Some(username.clone()), username)),
+            (None, true) => None,
+            (username, false) => Some((username, name)),
+        }
+    }
+
+    fn took_part(&self, space: &str, card: &BoardCard) -> Vec<Activity> {
+        let mut all: Vec<Activity> = Vec::new();
+        if !card.sent.is_empty()
+            && let Some((username, name)) = self.sender(space)
+        {
+            all.extend(card.sent.iter().map(|sent| Activity {
+                at: sent.at.clone(),
+                username: username.clone(),
+                name: name.clone(),
+                agent: sent.agent,
+                via: sent.via.clone().filter(|_| sent.agent),
+            }));
+        }
+        if card.people.is_empty() {
+            all.extend(card.changed_by.iter().map(|by| Activity {
+                at: card.changed_at.clone(),
+                username: by.username.clone(),
+                name: by.name.clone().or(by.username.clone()).unwrap_or_default(),
+                agent: by.agent,
+                via: by.via.clone().filter(|_| by.agent),
+            }));
+        } else {
+            all.extend(card.people.iter().map(|by| Activity {
+                at: by.at.clone(),
+                username: by.username.clone(),
+                name: by.name.clone().or(by.username.clone()).unwrap_or_default(),
+                agent: by.agent,
+                via: by.via.clone().filter(|_| by.agent),
+            }));
+        }
+        once_each(all)
+    }
+
     fn summary(
         &self,
         space: &str,
@@ -1154,6 +1221,7 @@ impl Core {
                 (Some(due), Some(today)) => due.as_str() < today,
                 _ => false,
             };
+        let people = self.took_part(space, card);
         CardSummary {
             space: space.to_owned(),
             key: card.key.clone(),
@@ -1167,15 +1235,16 @@ impl Core {
             due,
             overdue,
             mark: card.mark.clone(),
-            last: Some(match &card.changed_by {
-                Some(by) => Activity {
+            last: Some(match (people.first(), &card.changed_by) {
+                (Some(first), _) if !card.sent.is_empty() => first.clone(),
+                (_, Some(by)) => Activity {
                     at: card.changed_at.clone(),
                     username: by.username.clone(),
                     name: by.name.clone().or(by.username.clone()).unwrap_or_default(),
                     agent: by.agent,
                     via: by.via.clone().filter(|_| by.agent),
                 },
-                None => Activity {
+                _ => Activity {
                     at: card.changed_at.clone(),
                     username: None,
                     name: String::new(),
@@ -1183,6 +1252,7 @@ impl Core {
                     via: None,
                 },
             }),
+            people,
             queued: queued.iter().any(|key| same_card(key, &card.key)),
             handling: card
                 .handling
@@ -1447,6 +1517,7 @@ impl Core {
                     overdue: issue.overdue,
                     mark: issue.mark.clone(),
                     last: None,
+                    people: Vec::new(),
                     queued: queued.iter().any(|k| same_card(k, &issue.key)),
                     handling: None,
                     done_at: None,
@@ -2363,6 +2434,7 @@ impl Core {
                 Look::Dark => Theme::Dark,
                 Look::Auto => Theme::System,
             },
+            font: window.font,
             notifications: window.notifications,
             auto_update: self.config().auto_update,
             rail: window.rail,
@@ -2474,6 +2546,7 @@ impl Core {
                 Theme::Dark => Look::Dark,
                 Theme::System => Look::Auto,
             };
+            config.window.font = settings.font;
             config.window.notifications = settings.notifications;
             config.window.rail = settings.rail;
             config.window.waiting = settings.waiting;

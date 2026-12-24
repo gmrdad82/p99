@@ -1,5 +1,5 @@
 import look, { APP_DOWNLOAD, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
-import { PICTURE_BYTES, busy, desktopFirst, digits, drafts, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, gear, h, liveTell, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { PICTURE_BYTES, busy, desktopFirst, digits, drafts, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, fontPref, gear, h, liveTell, lookPref, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { ask, forgetAll, handleOf, hostOf, idOf, many, shelved, shelveSpaces, splitId } from "/id/web/many.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 tips(document);
@@ -7,11 +7,9 @@ tips(document);
 const V = "__P99_VERSION__";
 const SAID = look.words;
 const DOOR_KEY = "p99:door";
-const LOOK_KEY = "p99:look";
 const PLACES_KEY = "p99:door-places";
 const RIBBON_KEY = "p99:ribbon";
 const INSTALL = "https://pitomd.com/p99/install/";
-const LOOKS = ["light", "dark", "auto"];
 const SORTS = ["manual", "activity"];
 const HINTS = ["close", "help", "move", "search", "scroll", "copy"];
 const SPACE_KEYS = [["s", "next space"], ["shift S", "previous space"], ["s a", "all spaces"], ["s s", "space picker"], ["s 1–9", "a space"]];
@@ -212,15 +210,6 @@ function calm(el, e) {
   el.classList.toggle("app-pause", over);
   el.setAttribute("role", over ? "status" : "alert");
   return el;
-}
-
-function lookNow() {
-  const v = read(LOOK_KEY);
-  return LOOKS.includes(v) ? v : "auto";
-}
-function setLook(v) {
-  write(LOOK_KEY, v === "auto" ? null : v);
-  document.documentElement.dataset.look = v;
 }
 
 
@@ -1134,7 +1123,8 @@ function drawBoard() {
     every: () => (projectNow() ? pickProject("") : narrow(null, null)),
     addProject,
     live: liveTell,
-    look: { now: lookNow, set: setLook },
+    look: lookPref,
+    font: fontPref,
     where: () => ({ pick: S.pick || null, invites: S.invites.length, spaces: spacesInOrder().map((s) => ({ handle: s.handle, slug: s.slug, name: s.name, joined: !!s.token, down: s.down || null, role: (s.me && s.me.role) || null, linked: s.linked === true, host: s.host })) }),
     leave: leaveSpace,
     spaceTint: (handle) => { const s = M.find(handle); return s ? tintOf(s) : null; },
@@ -1339,7 +1329,8 @@ function route() {
 }
 
 function start() {
-  setLook(lookNow());
+  lookPref.set(lookPref.now());
+  fontPref.set(fontPref.now());
   ribbon();
   intake();
   S.door = doorOf();

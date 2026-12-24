@@ -5,7 +5,7 @@ import { launch } from "./sheet-stage.mjs";
 
 const ORIGIN = "https://drop.example.com";
 const SHEET = readFileSync(new URL("../src/web/sheet.js", import.meta.url), "utf8").split("__P99_VERSION__").join("1");
-const PAGE = `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:40px;font:14px sans-serif">
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--touch:max(44px,calc(44*var(--u)))}</style></head><body style="margin:40px;font:14px sans-serif">
 <div id="host"></div>
 <script type="module">
 import { dropdown } from "/sheet.js";

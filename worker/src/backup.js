@@ -7,7 +7,7 @@ export const BACKUP_TABLES = [
   { name: "project_order", size: "length(email) + 60", cut: true },
   {
     name: "items",
-    size: "length(title) + length(body) + length(search_text) + length(context_json) + length(marks_json) + length(reporter_json) + length(page_url) + 500",
+    size: "length(title) + length(body) + length(search_text) + length(context_json) + length(marks_json) + length(reporter_json) + length(page_url) + coalesce(length(people), 0) + 500",
     cut: true,
     forward: "duplicate_of",
     refs: { label_id: "labels" },

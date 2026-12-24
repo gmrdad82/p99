@@ -130,6 +130,7 @@ pub struct CardSummary {
     pub overdue: bool,
     pub mark: Option<String>,              // "check" | "cross"
     pub last: Option<Activity>,
+    pub people: Vec<Activity>,             // everyone who took part, newest first, each person once alone and once per agent; the first is `last`. Empty from an older Worker: show `last`
     pub queued: bool,                      // a write of ours on it waits in the queue
     pub done_at: Option<String>,           // when it reached Done (Done cards only)
 }
@@ -406,6 +407,7 @@ impl Core {
 
 pub struct Settings {
     pub theme: Theme,          // [window] look in the config, the key `p99 settings look` sets
+    pub font: Font,            // [window] font, the key `p99 settings font` sets; missing reads as default
     pub notifications: bool,   // [window] notifications
     pub auto_update: bool,     // auto_update, the key `p99 update auto` sets
     pub rail: Rail,            // [window] rail, the key `p99 settings rail` sets; missing reads as open
@@ -413,6 +415,7 @@ pub struct Settings {
 }
 
 pub enum Theme { Light, Dark, System }   // serialized "light" | "dark" | "system"
+pub enum Font { Default, System }        // serialized "default" | "system"
 pub enum Rail { Open, Folded }           // serialized "open" | "folded"
 pub enum Order { Oldest, Newest }        // serialized "oldest" | "newest"
 ```
