@@ -37,10 +37,13 @@ Rectangle {
     readonly property int pad: row ? Theme.gapLarge : Theme.gapMedium
 
     readonly property real face: row ? Theme.faceLarge : Theme.face
+    readonly property int lines: Theme.share >= 1.6 ? 3 : 2
     readonly property string assigneeName: card && card.assignee ? (Backend.person(card.assignee, card.space) ? Backend.person(card.assignee, card.space).name : card.assignee) : ""
 
-    readonly property real foot: pad - (row ? 1 : 0)
-    readonly property real natural: upper.y + head.height + body.spacing + titleLine.height * title.lineHeight * 2 + body.spacing + face + foot
+    readonly property real rest: pad - (row ? 1 : 0)
+    readonly property real strip: Math.max(Math.round(rest + face * 0.36), Math.round(Theme.dense * 1.36) + 2)
+    readonly property real foot: rest + strip - Math.round(rest + face * 0.36)
+    readonly property real natural: upper.y + head.height + body.spacing + titleLine.height * title.lineHeight * tile.lines + body.spacing + face + foot
     property bool settled: false
     implicitHeight: natural + apron
     FontMetrics { id: titleLine; font: title.font }
@@ -139,12 +142,12 @@ Rectangle {
             Item {
                 id: head
                 width: parent.width
-                height: 22
+                height: Theme.snug(22)
                 Row {
                     id: lead
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 7
-                    Words { id: keyText; text: tile.cardKey; size: Theme.small; strong: true; tone: "faint"; numbers: true; anchors.verticalCenter: parent.verticalCenter }
+                    Words { id: keyText; text: tile.cardKey; size: Theme.dense; strong: true; tone: "faint"; numbers: true; anchors.verticalCenter: parent.verticalCenter }
                     ProjectChip {
                         id: label
                         objectName: "card-label"
@@ -153,6 +156,8 @@ Rectangle {
                         width: Math.max(0, Math.min(implicitWidth, room))
                         project: tile.card ? tile.card.project : ""
                         tint: tile.card ? tile.card.tint : -1
+                        textSize: Theme.dense
+                        implicitHeight: Theme.snug(20)
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
@@ -167,6 +172,8 @@ Rectangle {
                     Mark { value: tile.card ? tile.card.mark : ""; anchors.verticalCenter: parent.verticalCenter }
                     Pill {
                         objectName: "card-due"
+                        textSize: Theme.dense
+                        implicitHeight: Theme.snug(22)
                         visible: tile.card !== null && tile.card.due.length > 0
                         text: tile.card ? Backend.dueLabel(tile.card.due, tile.card.lane) : ""
                         tone: tile.card ? Backend.dueTone(tile.card.due, tile.card.lane) : "soft"
@@ -180,7 +187,7 @@ Rectangle {
                 width: parent.width
                 text: tile.card ? tile.card.title : ""
                 wrapMode: Text.WordWrap
-                maximumLineCount: 2
+                maximumLineCount: tile.lines
                 size: tile.row ? Theme.medium : Theme.body
                 font.weight: tile.row ? Font.DemiBold : Font.Medium
                 lineHeight: 1.15
@@ -234,7 +241,7 @@ Rectangle {
         x: tile.stripe
         y: tile.height - (tile.apron > 0 ? tile.apron : tile.line) - height
         width: tile.width - tile.stripe - tile.line
-        height: Math.round(tile.foot + tile.face * 0.36)
+        height: tile.strip
         visible: shown > 0.001
         opacity: shown
         onNowChanged: follow(false)
@@ -275,6 +282,7 @@ Rectangle {
         }
         Handling {
             id: work
+            textSize: Theme.dense
             x: upper.x - status.x
             y: Math.round((status.height - height) / 2 + 1) + (1 - status.shown) * 4
             room: status.width - work.x - tile.pad
@@ -388,7 +396,7 @@ Rectangle {
     Rectangle {
         visible: tile.ghost && Carry.keys.length > 1
         width: Math.max(28, many.implicitWidth + 14)
-        height: 28
+        height: Theme.fit(28)
         radius: 14
         x: tile.width - width / 2 - 4
         y: -10

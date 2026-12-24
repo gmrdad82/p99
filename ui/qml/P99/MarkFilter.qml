@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import P99
 
 Item {
@@ -30,29 +29,15 @@ Item {
         spacing: filter.gap
         Repeater {
             model: [{ id: "check", name: "Worked" }, { id: "cross", name: "Did not work" }, { id: "none", name: "Unmarked" }]
-            Rectangle {
-                id: one
+            MarkSeat {
                 required property var modelData
-                readonly property bool on: filter.value === modelData.id
-                objectName: "mark-seat"
-                width: filter.seat
-                height: filter.seat
-                radius: Theme.pill(height)
-                color: on ? Theme.tint(Theme.accent, Theme.dark ? 0.36 : 0.22) : hover.hovered ? Theme.panel : "transparent"
-                Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
-                Accessible.role: Accessible.Button
-                Accessible.name: modelData.name
-                Accessible.checkable: true
-                Accessible.checked: on
-                Accessible.onPressAction: press()
-                function press() { filter.chose(on ? "" : modelData.id) }
-                ToolTip.visible: hover.hovered && !Theme.touch
-                ToolTip.text: modelData.name
-                ToolTip.delay: 400
-                Mark { objectName: "seat-mark"; anchors.centerIn: parent; value: one.modelData.id; size: 18; ring: one.on ? Theme.ink : Theme.faint }
-                HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { gesturePolicy: TapHandler.WithinBounds; margin: filter.gap / 2; onTapped: one.press() }
-                Tag { name: "top:mark:" + one.modelData.id }
+                mark: modelData.id
+                name: modelData.name
+                on: filter.value === modelData.id
+                side: filter.seat
+                around: filter.gap / 2
+                tag: "top:mark:" + modelData.id
+                onPressed: filter.chose(on ? "" : modelData.id)
             }
         }
     }

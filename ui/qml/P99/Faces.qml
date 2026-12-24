@@ -92,7 +92,7 @@ Item {
             id: plusText
             anchors.centerIn: parent
             text: "+" + faces.hidden
-            size: Math.max(8, faces.textSize - 1)
+            size: Math.max(8, Math.min(faces.textSize, Theme.dense) - 1)
             strong: true
             tone: "soft"
         }

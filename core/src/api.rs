@@ -421,6 +421,8 @@ pub enum Theme {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub theme: Theme,
+    #[serde(default)]
+    pub font: crate::config::Font,
     pub notifications: bool,
     #[serde(default)]
     pub auto_update: bool,
@@ -2432,6 +2434,7 @@ impl Core {
                 Look::Dark => Theme::Dark,
                 Look::Auto => Theme::System,
             },
+            font: window.font,
             notifications: window.notifications,
             auto_update: self.config().auto_update,
             rail: window.rail,
@@ -2543,6 +2546,7 @@ impl Core {
                 Theme::Dark => Look::Dark,
                 Theme::System => Look::Auto,
             };
+            config.window.font = settings.font;
             config.window.notifications = settings.notifications;
             config.window.rail = settings.rail;
             config.window.waiting = settings.waiting;

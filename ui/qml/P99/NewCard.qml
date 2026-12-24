@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import P99
 
@@ -77,12 +78,15 @@ Rectangle {
         id: head
         y: form.full ? Nav.safeTop : 0
         width: parent.width
-        height: 60
-        Btn { visible: form.full; look: "ghost"; text: "Cancel"; x: 4; anchors.verticalCenter: parent.verticalCenter; onClicked: Nav.composing = false; Tag { name: "new:cancel" } }
+        height: Theme.fit(60)
+        Btn { id: cancel; visible: form.full; look: "ghost"; text: "Cancel"; x: 4; anchors.verticalCenter: parent.verticalCenter; onClicked: Nav.composing = false; Tag { name: "new:cancel" } }
         Words {
             x: form.full ? (parent.width - width) / 2 : Theme.gapWide
             anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, form.full ? parent.width - (cancel.width + 12) * 2 : parent.width - 80)
             text: "New card"
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: Math.min(size, 12)
             size: Theme.large - (form.full ? 3 : 0)
             strong: true
         }
@@ -90,77 +94,87 @@ Rectangle {
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hairline }
     }
 
-    ColumnLayout {
-        id: fields
+    Flickable {
+        id: page
         anchors.top: head.bottom
-        anchors.topMargin: Theme.gapLarge
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: form.full ? Theme.gapLarge : Theme.gapWide
-        anchors.rightMargin: form.full ? Theme.gapLarge : Theme.gapWide
-        spacing: Theme.gap
+        anchors.bottom: foot.top
+        width: parent.width
+        contentHeight: fields.height + Theme.gapLarge + Theme.gap
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        flickDeceleration: Theme.flickDeceleration
+        maximumFlickVelocity: Theme.flickVelocity
+        ScrollBar.vertical: Bar {}
 
-        Words { text: "Kind"; tone: "faint"; size: Theme.small + 1 }
-        Flow {
-            Layout.fillWidth: true
-            spacing: 6
-            Repeater {
-                model: Theme.kinds
-                Chip { required property var modelData; text: Theme.kindName(modelData); kind: modelData; selected: form.kind === modelData; onClicked: form.kind = modelData; Tag { name: "new:kind:" + modelData } }
+        ColumnLayout {
+            id: fields
+            x: form.full ? Theme.gapLarge : Theme.gapWide
+            y: Theme.gapLarge
+            width: page.width - x * 2
+            spacing: Theme.gap
+
+            Words { text: "Kind"; tone: "faint"; size: Theme.small + 1 }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 6
+                Repeater {
+                    model: Theme.kinds
+                    Chip { required property var modelData; text: Theme.kindName(modelData); kind: modelData; selected: form.kind === modelData; onClicked: form.kind = modelData; Tag { name: "new:kind:" + modelData } }
+                }
             }
-        }
 
-        Words { text: "Project"; tone: "faint"; size: Theme.small + 1; Layout.topMargin: 6 }
-        Combo {
-            Layout.fillWidth: true
-            model: form.choices.map(p => p.name)
-            squareDots: true
-            dots: Backend.spaces.count > 1 ? form.choices.map(p => Theme.spaceAccent(Backend.spaceTint(p.space))) : []
-            at: form.where
-            onActivated: i => form.place = { space: form.choices[i].space, name: form.choices[i].name }
-            Tag { name: "new:project" }
-        }
-
-        Words { text: "Title"; tone: "faint"; size: Theme.small + 1; Layout.topMargin: 6 }
-        Field { Layout.fillWidth: true; text: Nav.newTitle; onTextEdited: Nav.newTitle = text; placeholderText: "What is wrong, or what is wanted"; Tag { name: "new:title" } }
-
-        Words { text: "Details"; tone: "faint"; size: Theme.small + 1; Layout.topMargin: 6 }
-        Area {
-            id: details
-            Layout.fillWidth: true
-            Layout.preferredHeight: 120
-            placeholderText: "What happened, and what done means. Markdown works."
-            sends: createButton
-            verb: "create"
-            Tag { name: "new:details" }
-        }
-
-        GridLayout {
-            Layout.fillWidth: true
-            Layout.topMargin: 6
-            columns: 2
-            columnSpacing: Theme.gapMedium
-            rowSpacing: Theme.gap
-            Words { text: "Assignee"; tone: "faint"; size: Theme.small + 1 }
-            Words { text: "Due day"; tone: "faint"; size: Theme.small + 1 }
+            Words { text: "Project"; tone: "faint"; size: Theme.small + 1; Layout.topMargin: 6 }
             Combo {
                 Layout.fillWidth: true
-                model: ["No one"].concat(form.people.map(p => p.username))
-                at: Math.max(0, form.people.findIndex(p => p.username === form.assignee) + 1)
-                onActivated: i => form.assignee = i === 0 ? "" : form.people[i - 1].username
-                Tag { name: "new:assignee" }
+                model: form.choices.map(p => p.name)
+                squareDots: true
+                dots: Backend.spaces.count > 1 ? form.choices.map(p => Theme.spaceAccent(Backend.spaceTint(p.space))) : []
+                at: form.where
+                onActivated: i => form.place = { space: form.choices[i].space, name: form.choices[i].name }
+                Tag { name: "new:project" }
             }
-            Field { id: due; Layout.fillWidth: true; placeholderText: "YYYY-MM-DD"; inputMethodHints: Qt.ImhDate; Tag { name: "new:due" } }
-        }
 
-        Row {
-            Layout.topMargin: 6
-            spacing: Theme.gap
-            Btn { look: "plain"; glyph: "clip"; text: "Attach files"; onClicked: picker.open() }
-            Words { text: form.files.length ? form.files.length + (form.files.length === 1 ? " file" : " files") : ""; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
-        }
+            Words { text: "Title"; tone: "faint"; size: Theme.small + 1; Layout.topMargin: 6 }
+            Field { Layout.fillWidth: true; text: Nav.newTitle; onTextEdited: Nav.newTitle = text; placeholderText: "What is wrong, or what is wanted"; Tag { name: "new:title" } }
 
-        Words { visible: form.error.length > 0; text: form.error; tone: "bad" }
+            Words { text: "Details"; tone: "faint"; size: Theme.small + 1; Layout.topMargin: 6 }
+            Area {
+                id: details
+                Layout.fillWidth: true
+                Layout.preferredHeight: Theme.fit(120, 3)
+                placeholderText: "What happened, and what done means. Markdown works."
+                sends: createButton
+                verb: "create"
+                Tag { name: "new:details" }
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                columns: 2
+                columnSpacing: Theme.gapMedium
+                rowSpacing: Theme.gap
+                Words { text: "Assignee"; tone: "faint"; size: Theme.small + 1 }
+                Words { text: "Due day"; tone: "faint"; size: Theme.small + 1 }
+                Combo {
+                    Layout.fillWidth: true
+                    model: ["No one"].concat(form.people.map(p => p.username))
+                    at: Math.max(0, form.people.findIndex(p => p.username === form.assignee) + 1)
+                    onActivated: i => form.assignee = i === 0 ? "" : form.people[i - 1].username
+                    Tag { name: "new:assignee" }
+                }
+                Field { id: due; Layout.fillWidth: true; placeholderText: "YYYY-MM-DD"; inputMethodHints: Qt.ImhDate; Tag { name: "new:due" } }
+            }
+
+            Row {
+                Layout.topMargin: 6
+                spacing: Theme.gap
+                Btn { look: "plain"; glyph: "clip"; text: "Attach files"; onClicked: picker.open() }
+                Words { text: form.files.length ? form.files.length + (form.files.length === 1 ? " file" : " files") : ""; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+            }
+
+            Words { visible: form.error.length > 0; text: form.error; tone: "bad"; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+        }
     }
 
     FilePicker {
@@ -173,7 +187,7 @@ Rectangle {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: form.full ? Nav.lift : 0
         width: parent.width
-        height: 76
+        height: Theme.fit(76)
         Rectangle { width: parent.width; height: 1; color: Theme.hairline }
         Row {
             anchors.right: parent.right

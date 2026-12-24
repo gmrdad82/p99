@@ -8,7 +8,7 @@ Item {
     visible: shown && opacity > 0
     opacity: Carry.active || (Nav.cls === "narrow" && Nav.sheet.length > 0) ? 0 : 1
     Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
-    height: shown ? 56 : 0
+    height: shown ? Theme.fit(56) : 0
     Tag { name: "select-bar" }
 
     function markAll(value) {

@@ -9,8 +9,9 @@ QtObject {
     property bool phone: false
     property string platform: Qt.platform.os
     readonly property bool apple: platform === "osx" || platform === "macos" || platform === "ios"
-    property int portal: 0
-    readonly property bool systemDark: portal === 1 || (portal === 0 && Qt.styleHints.colorScheme === Qt.ColorScheme.Dark)
+    property QtObject device: typeof p99Device !== "undefined" ? p99Device : null
+    readonly property bool systemDark: device ? device.dark : Qt.styleHints.colorScheme === Qt.ColorScheme.Dark
+    property real textScale: device ? device.textScale : 1
     readonly property bool dark: mode === "dark" || (mode === "system" && systemDark)
     property real shade: dark ? 1 : 0
     property bool turning: false
@@ -22,8 +23,9 @@ QtObject {
     property FontLoader fontItalic: FontLoader { source: "fonts/sans-italic.ttf" }
     property FontLoader fontCode: FontLoader { source: "fonts/mono.ttf" }
 
-    readonly property string sans: "P99 Sans"
-    readonly property string mono: "P99 Mono"
+    property string font: "default"
+    readonly property string sans: font !== "system" ? "P99 Sans" : device && device.systemFont.length ? device.systemFont : Qt.application.font.family
+    readonly property string mono: font !== "system" ? "P99 Mono" : device && device.systemMono.length ? device.systemMono : "monospace"
 
     function mix(light, darkColour) {
         const a = Qt.color(light)
@@ -143,37 +145,58 @@ QtObject {
     readonly property real flickDeceleration: fling ? fling.deceleration : stockFlick.flickDeceleration
     readonly property real flickVelocity: fling ? fling.velocity : stockFlick.maximumFlickVelocity
 
-    readonly property int tap: touch ? 44 : 34
-    readonly property int control: 28
-    readonly property int controlText: phone ? 12 : 13
-    readonly property int controlLarge: 34
+    readonly property real phoneBase: phone ? 1.25 : 1
+    function sp(size) {
+        const base = size * phoneBase
+        if (textScale <= 1)
+            return Math.max(8, Math.round(base * textScale))
+        if (base <= 14)
+            return Math.round(base * textScale)
+        return Math.round(14 * textScale + (base - 14) * Math.max(0.3, 1 - (textScale - 1) * 0.35))
+    }
+    readonly property real share: sp(phone ? 12 : 14) / (phone ? 12 : 14)
+    readonly property int line: Math.round((sp(phone ? 12 : 14) - (phone ? 12 : 14)) * 1.36)
+    function fit(height, lines) {
+        const grown = height + line * (lines === undefined ? 1 : lines)
+        return touch && height >= hit ? Math.max(hit, grown) : grown
+    }
+    function span(width) { return Math.round(width * Math.max(1, share)) }
+    function glyph(size) { return Math.round(size * Math.max(1, Math.min(1.5, share))) }
+
+    readonly property int tap: touch ? hit : fit(34)
+    readonly property int control: fit(28)
+    readonly property int knob: Math.min(control, 36)
+    readonly property int controlText: sp(phone ? 12 : 13)
+    readonly property int controlLarge: fit(34)
     readonly property int fab: 48
-    readonly property int face: 24
-    readonly property int faceLarge: 28
+    readonly property int face: glyph(24)
+    readonly property int faceLarge: glyph(28)
     readonly property int hit: 44
     function reach(face) { return touch ? Math.max(hit, face) : face }
     function shape(kind, face) { return face > controlLarge + 2 ? "circle-fab" : face > control + 2 ? kind + "-large" : kind }
-    readonly property int railWidth: 240
+    readonly property int railWidth: Math.round(240 * Math.max(1, Math.min(1.5, share)))
     readonly property int iconRail: 64
-    readonly property int drawerWidth: 560
-    readonly property int laneMin: 300
-    readonly property int lanePage: 300
-    readonly property int lanePhone: 244
-    readonly property int laneLarge: 360
+    readonly property int drawerWidth: Math.round(560 * Math.max(1, Math.min(1.5, share)))
+    readonly property int laneMin: span(300)
+    readonly property int lanePage: span(300)
+    readonly property int lanePhone: span(244)
+    readonly property int laneLarge: span(360)
     readonly property int laneLargeFrom: 2300
     function laneFixed(room) { return room >= laneLargeFrom ? laneLarge : lanePage }
-    readonly property int ribbon: touch ? 44 : 40
+    readonly property int ribbon: fit(touch ? 44 : 40)
 
-    readonly property int small: phone ? 11 : 12
+    readonly property int small: sp(phone ? 11 : 12)
+    readonly property int dense: Math.min(small, Math.round((phone ? 11 : 12) * phoneBase * 1.5))
+    function snug(height) { return height + Math.round((dense - (phone ? 11 : 12)) * 1.36) }
     readonly property int chip: control
     readonly property int chipPad: 11
-    readonly property int chipText: phone ? 12 : 13
-    readonly property int body: phone ? 12 : 14
-    readonly property int medium: phone ? 13 : 16
-    readonly property int large: phone ? 18 : 20
-    readonly property int title: phone ? 23 : 26
+    readonly property int chipText: sp(phone ? 12 : 13)
+    readonly property int body: sp(phone ? 12 : 14)
+    readonly property int medium: sp(phone ? 13 : 16)
+    readonly property int large: sp(phone ? 18 : 20)
+    readonly property int title: sp(phone ? 23 : 26)
 
-    property bool still: false
+    property bool still: device ? device.stillMotion : false
     readonly property int fast: still ? 0 : 140
     readonly property int normal: still ? 0 : 200
     readonly property int easing: Easing.OutCubic

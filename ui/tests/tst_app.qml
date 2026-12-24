@@ -32,6 +32,11 @@ Item {
         name: "App"
         when: windowShown
 
+        function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
+            Theme.touch = false
+        }
+
         function cleanup() {
             Theme.still = true
             Nav.keyboardRect = null
@@ -1456,10 +1461,16 @@ Item {
         }
 
         function test_the_card_header_buttons_stand_evenly_after_the_mark_data() {
-            return [{ tag: "phone", w: 411, h: 891, touch: "1" }, { tag: "sideways", w: 891, h: 411, touch: "1" }, { tag: "tablet", w: 1032, h: 1376, touch: "1" }, { tag: "desktop", w: 1440, h: 900, touch: "0" }]
+            const faces = [{ tag: "phone", w: 411, h: 891, touch: "1" }, { tag: "sideways", w: 891, h: 411, touch: "1" }, { tag: "tablet", w: 1032, h: 1376, touch: "1" }, { tag: "desktop", w: 1440, h: 900, touch: "0" }]
+            const rows = []
+            for (const scale of [0.8, 1, 1.3, 2])
+                for (const f of faces)
+                    rows.push(Object.assign({}, f, { tag: f.tag + " " + scale, scale: scale }))
+            return rows
         }
 
         function test_the_card_header_buttons_stand_evenly_after_the_mark(d) {
+            Theme.textScale = d.scale
             const app = make(["touch=" + d.touch], d.w, d.h)
             Nav.open("BUG-12", "juniper")
             tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12", 2000)
@@ -1790,19 +1801,58 @@ Item {
             }
         }
 
-        function test_auto_follows_the_portal_before_qts_hint() {
+        QtObject {
+            id: handset
+            property bool dark: false
+            property real textScale: 1
+            property bool stillMotion: false
+            property string systemFont: "Handset Sans"
+            property string systemMono: "Handset Mono"
+            property bool barsDark: false
+            function bars(dark) { barsDark = dark }
+        }
+
+        function test_match_system_follows_the_device_after_a_hand_choice() {
             make([])
             const mode = Theme.mode
+            const device = Theme.device
+            Theme.device = handset
             Theme.mode = "system"
-            Theme.portal = 1
-            verify(Theme.dark)
-            Theme.portal = 2
-            verify(!Theme.dark)
-            Theme.portal = 1
-            verify(Theme.dark)
-            Theme.mode = "light"
-            verify(!Theme.dark)
-            Theme.portal = 0
+            for (const night of [true, false, true, false]) {
+                handset.dark = night
+                compare(Theme.dark, night, "live")
+                compare(Theme.shade, night ? 1 : 0)
+                compare(handset.barsDark, night, "the bars of the phone follow")
+            }
+            for (const hand of ["dark", "light"]) {
+                Theme.mode = hand
+                handset.dark = hand !== "dark"
+                compare(Theme.dark, hand === "dark", "a hand choice stays")
+                Theme.mode = "system"
+                compare(Theme.dark, hand !== "dark", "back to the device, which changed in between")
+                compare(handset.barsDark, hand !== "dark")
+            }
+            Theme.device = device
+            Theme.mode = mode
+        }
+
+        QtObject {
+            id: ownLook
+            property int colorScheme: Qt.ColorScheme.Unknown
+        }
+
+        function test_match_system_lets_go_of_qts_own_look() {
+            const app = make([])
+            const mode = Theme.mode
+            Theme.mode = "system"
+            app.hints = ownLook
+            for (const hand of ["dark", "light"]) {
+                Theme.mode = hand
+                compare(ownLook.colorScheme, hand === "dark" ? Qt.ColorScheme.Dark : Qt.ColorScheme.Light)
+                Theme.mode = "system"
+                compare(ownLook.colorScheme, Qt.ColorScheme.Unknown, "no look of our own stays behind")
+            }
+            compare(typeof Qt.styleHints.unsetColorScheme, "undefined", "Qt gives QML no such call")
             Theme.mode = mode
         }
 

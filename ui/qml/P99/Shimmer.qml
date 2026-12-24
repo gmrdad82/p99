@@ -40,6 +40,10 @@ Item {
         return c * c
     }
 
+    function spot(index, font) {
+        return metrics.advanceWidth(text.slice(0, index))
+    }
+
     function tone(x) {
         if (low < 1)
             return Qt.rgba(colour.r, colour.g, colour.b, colour.a * (low + (1 - low) * lift(x)))
@@ -61,7 +65,7 @@ Item {
         model: shimmer.text.length
         delegate: Words {
             required property int index
-            readonly property real lead: metrics.advanceWidth(shimmer.text.slice(0, index))
+            readonly property real lead: shimmer.spot(index, metrics.font)
             x: lead
             height: shimmer.height
             text: shimmer.text.charAt(index)

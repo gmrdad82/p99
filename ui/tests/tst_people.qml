@@ -10,11 +10,33 @@ Item {
     Component { id: appComponent; App {} }
     Component { id: facesComponent; Faces {} }
 
+    QtObject {
+        id: handset
+        property bool dark: false
+        property real textScale: 1
+        property bool stillMotion: false
+        property string systemFont: "Handset Sans"
+        property string systemMono: "Handset Mono"
+    }
+
     TestCase {
         name: "People"
         when: windowShown
 
-        function initTestCase() { Theme.still = true }
+        property var device: null
+
+        function initTestCase() {
+            Theme.still = true
+            device = Theme.device
+            Theme.device = handset
+        }
+
+        function cleanup() { handset.textScale = 1 }
+
+        function cleanupTestCase() {
+            Theme.device = device
+            Theme.touch = false
+        }
 
         function make(args, w, h) {
             Nav.view = "board"
@@ -48,10 +70,11 @@ Item {
         }
 
         function test_a_card_shows_everyone_who_took_part_newest_first_then_one_time_data() {
-            return [{ tag: "phone", w: 411, h: 900, args: ["touch=1"], size: 28 }, { tag: "tablet", w: 1032, h: 1376, args: ["touch=1"], size: 24 }, { tag: "desktop", w: 1440, h: 1100, args: [], size: 24 }]
+            return [{ tag: "phone", w: 411, h: 900, args: ["touch=1"], scale: 0.8, size: 28 }, { tag: "tablet", w: 1032, h: 1376, args: ["touch=1"], scale: 1, size: 24 }, { tag: "desktop", w: 1440, h: 1100, args: [], scale: 1, size: 24 }]
         }
 
         function test_a_card_shows_everyone_who_took_part_newest_first_then_one_time(d) {
+            handset.textScale = d.scale
             const app = make(d.args, d.w, d.h)
             const at = Backend.findCard("BUG-24")
             const people = JSON.parse(Backend.lanes[at.lane].get(at.index).people)
@@ -113,6 +136,36 @@ Item {
             compare(faces(row(list.slice(0, 4), 200)).length, 4)
         }
 
+        function test_the_faces_grow_with_the_text_to_half_again_and_keep_the_time_and_the_owner_clear_data() {
+            return [{ tag: "phone 0.8", w: 411, scale: 0.8, face: 28 }, { tag: "phone 1.0", w: 411, scale: 1, face: 35 }, { tag: "phone 1.3", w: 411, scale: 1.3, face: 42 }, { tag: "phone 2.0", w: 411, scale: 2, face: 42 },
+                    { tag: "small phone 1.3", w: 320, scale: 1.3, face: 42 }, { tag: "small phone 2.0", w: 320, scale: 2, face: 42 },
+                    { tag: "desktop 0.8", w: 1440, scale: 0.8, face: 24 }, { tag: "desktop 1.3", w: 1440, scale: 1.3, face: 31 }, { tag: "desktop 2.0", w: 1440, scale: 2, face: 36 }]
+        }
+
+        function test_the_faces_grow_with_the_text_to_half_again_and_keep_the_time_and_the_owner_clear(d) {
+            handset.textScale = d.scale
+            make(d.w < 600 ? ["touch=1"] : [], d.w, 1000)
+            const at = Backend.findCard("BUG-24")
+            if (Nav.cls === "narrow")
+                Nav.lane = at.lane
+            let tile = null
+            tryVerify(() => { if (Nav.pick("lanelist:" + Nav.cls + ":" + at.lane)) Nav.pick("lanelist:" + Nav.cls + ":" + at.lane).positionViewAtIndex(at.index, ListView.Beginning); return (tile = Nav.pick("tile:BUG-24")) !== null && tile.width > 0 }, 3000)
+            const shown = faces(tile)
+            verify(shown.length >= 1)
+            for (const f of shown) {
+                compare(f.width, d.face)
+                for (const b of all(f, "face-badge", []))
+                    verify(Math.abs(b.width / f.width - 17 / 28) < 0.01)
+            }
+            const more = all(tile, "card-more", [])
+            compare(shown.length + (more.length ? Number(more[0].children[0].text.slice(1)) : 0), 5)
+            const time = all(tile, "card-ago", [])[0]
+            const owner = all(tile, "card-assignee", [])[0]
+            verify(time.mapToItem(tile, time.width, 0).x <= owner.mapToItem(tile, 0, 0).x, "the time ends before the owner")
+            const last = more.length ? more[0] : shown[shown.length - 1]
+            verify(last.mapToItem(tile, last.width, 0).x <= time.mapToItem(tile, 0, 0).x, "the faces end before the time")
+        }
+
         function test_a_face_says_who_and_when_and_the_row_reads_the_whole_list() {
             const r = row([p("tomas.r", null, 3), p("mira", "claude", 60), p("lena.b", null, 240), p("jun", "codex", 900), p("mira", null, 2900)], 400)
             compare(faces(r)[1].said, "Claude for Mira Okafor, 1h")
@@ -137,7 +190,7 @@ Item {
             const named = () => marks(app, []).filter(m => m.person.length > 0)
             tryVerify(() => named().some(m => m.said === d.said), 3000, JSON.stringify(named().map(m => m.said)))
             for (const m of named())
-                compare(m.parent.objectName, "face-badge", m.said)
+                compare(m.parent.parent.objectName, "face-badge", m.said)
             for (const b of all(app, "face-badge", []))
                 verify(b.parent.width >= 20, "a face of " + b.parent.width + " is large enough to read its mark")
         }

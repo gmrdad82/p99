@@ -57,11 +57,11 @@ Rectangle {
             anchors.top: parent.top
             anchors.margins: 4
             objectName: "pill"
-            width: Math.max(16, badgeWords.implicitWidth + 8)
-            height: 16
+            width: Math.max(height, badgeWords.implicitWidth + 8)
+            height: Math.max(12, Math.round(badgeWords.size * 1.4) + 1)
             radius: Theme.pill(height)
             color: Theme.accent
-            Words { id: badgeWords; anchors.centerIn: parent; text: Theme.short(spot.badge); Accessible.name: spot.badge; size: 11; strong: true; color: Theme.accentInk }
+            Words { id: badgeWords; anchors.centerIn: parent; text: Theme.short(spot.badge); Accessible.name: spot.badge; size: Math.min(Theme.sp(11), 13); strong: true; color: Theme.accentInk }
         }
         HoverHandler { id: spotHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: spot.clicked() }
@@ -128,7 +128,7 @@ Rectangle {
                     spacing: 6
                     Item {
                         width: 44
-                        height: 50
+                        height: Theme.fit(50)
                         anchors.horizontalCenter: parent.horizontalCenter
                         readonly property string tip: group.model.name
                         ToolTip.visible: groupHover.hovered

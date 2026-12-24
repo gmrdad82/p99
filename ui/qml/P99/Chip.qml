@@ -33,8 +33,8 @@ AbstractButton {
             id: row
             anchors.centerIn: parent
             spacing: 5
-            KindDot { visible: c.kind.length > 0; kind: c.kind; size: 14; anchors.verticalCenter: parent.verticalCenter }
-            Mark { objectName: "chip-mark"; value: c.mark; size: 18; anchors.verticalCenter: parent.verticalCenter }
+            KindDot { visible: c.kind.length > 0; kind: c.kind; size: Theme.glyph(14); anchors.verticalCenter: parent.verticalCenter }
+            Mark { objectName: "chip-mark"; value: c.mark; size: Theme.glyph(18); anchors.verticalCenter: parent.verticalCenter }
             Words { objectName: "chip-text"; visible: c.text.length > 0; text: c.text; size: Theme.chipText; font.weight: Font.DemiBold; color: c.selected ? Theme.accent : Theme.soft; anchors.verticalCenter: parent.verticalCenter }
             Words { visible: c.count >= 0; text: Theme.short(c.count); Accessible.name: c.count; numbers: true; size: Theme.chipText - 1; color: c.selected ? Theme.accent : Theme.faint; anchors.verticalCenter: parent.verticalCenter }
         }

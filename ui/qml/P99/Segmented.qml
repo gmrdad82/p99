@@ -18,7 +18,7 @@ Rectangle {
 
     property int face: Theme.control
     implicitHeight: Theme.reach(face)
-    implicitWidth: row.implicitWidth + 4
+    implicitWidth: need + 4
     color: "transparent"
 
     Rectangle {
@@ -30,6 +30,24 @@ Rectangle {
         color: Theme.raised
     }
 
+    readonly property real need: {
+        let sum = 0
+        for (let i = 0; i < seats.count; ++i) {
+            const seat = seats.itemAt(i)
+            sum += seat ? seat.need : 0
+        }
+        return sum
+    }
+    readonly property real widest: {
+        let most = 0
+        for (let i = 0; i < seats.count; ++i) {
+            const seat = seats.itemAt(i)
+            most = Math.max(most, seat ? seat.need : 0)
+        }
+        return most
+    }
+    readonly property bool tight: width > 0 && widest * seats.count > width - 4 + 0.5
+
     Row {
         id: row
         anchors.fill: parent
@@ -38,13 +56,15 @@ Rectangle {
         anchors.topMargin: (seg.height - seg.face) / 2 + 2
         anchors.bottomMargin: (seg.height - seg.face) / 2 + 2
         Repeater {
+            id: seats
             model: seg.options
             delegate: Rectangle {
                 id: opt
                 required property var modelData
                 readonly property bool on: seg.value === modelData.id
                 objectName: "pill"
-                width: Math.max(height, label.implicitWidth + 20, (seg.width - 4) / seg.options.length)
+                readonly property real need: Math.max(seg.face - 4, label.implicitWidth + 20 + (modelData.kind !== undefined ? 22 : 0) + (modelData.glyph !== undefined ? 20 : 0))
+                width: seg.tight ? (seg.width - 4) * need / seg.need : (seg.width - 4) / seg.options.length
                 height: row.height
                 radius: Theme.pill(height)
                 color: on ? Theme.panel : "transparent"
@@ -52,6 +72,7 @@ Rectangle {
                 border.color: Theme.hairline
                 Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
                 Row {
+                    id: marks
                     anchors.centerIn: parent
                     spacing: 6
                     KindDot { visible: opt.modelData.kind !== undefined; kind: opt.modelData.kind || ""; anchors.verticalCenter: parent.verticalCenter }
@@ -59,8 +80,9 @@ Rectangle {
                     Item {
                         implicitWidth: label.implicitWidth
                         implicitHeight: label.implicitHeight
+                        width: Math.min(implicitWidth, opt.width - 12)
                         anchors.verticalCenter: parent.verticalCenter
-                        Words { id: label; text: opt.modelData.name; size: Theme.controlText; strong: opt.on; tone: opt.on ? "ink" : "soft"; opacity: opt.busy ? 0 : 1 }
+                        Words { id: label; width: parent.width; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8; text: opt.modelData.name; size: Theme.controlText; strong: opt.on; tone: opt.on ? "ink" : "soft"; opacity: opt.busy ? 0 : 1 }
                         Shimmer { objectName: "seg-busy"; visible: opt.busy; anchors.fill: parent; text: opt.modelData.name; size: label.size; strong: opt.on; colour: label.color; low: 0.45; period: work.period; offset: 0 }
                     }
                 }
