@@ -47,7 +47,7 @@ Accounts and first setup happen on a computer: the desktop app and `p99`. The ph
 The page and its files are served with:
 
 ```text
-Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'sha256-…'; img-src 'self' data: blob: https:; object-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'sha256-…'; img-src 'self' data: blob:; media-src 'self'; object-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
 X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer
 X-Frame-Options: DENY
@@ -60,7 +60,7 @@ The page has no inline script and one inline `<style>` block: the small style it
 
 ## HTML in cards and comments
 
-A card's text and its comments may hold Markdown and HTML. The text is stored exactly as written; only what the web board and the app draw is cleaned. The browser's own parser reads the HTML into a detached document, and only these elements are rebuilt on the page: paragraphs, breaks, rules, headings, bold, italic, underline, strike, code, preformatted text, quotes, lists, tables, links and pictures. Any other element is dropped and its text kept; scripts, styles, frames, objects, embeds, forms, inputs, SVG, MathML, `base`, `meta` and `link` are dropped with what they hold. Every attribute goes but a link's address, a picture's address and alt text, a title, and a table cell's `colspan` and `rowspan`. A link opens in a new tab with `rel="noopener noreferrer"` and only for `http`, `https` and `mailto` addresses. A picture loads only from an `https` address, lazily and without a referrer, which is why the page's policy allows `https:` images.
+A card's text and its comments may hold Markdown and HTML. The text is stored exactly as written; only what the web board and the app draw is cleaned. The browser's own parser reads the HTML into a detached document, and only these elements are rebuilt on the page: paragraphs, breaks, rules, headings, bold, italic, underline, strike, code, preformatted text, quotes, lists, tables, links, and the card's own pictures, clips and sounds. Any other element is dropped and its text kept; scripts, styles, frames, objects, embeds, forms, inputs, SVG, MathML, `base`, `meta` and `link` are dropped with what they hold. Every attribute goes but a link's address, a picture's address and alt text, a title, and a table cell's `colspan` and `rowspan`. A link opens in a new tab with `rel="noopener noreferrer"` and only for `http`, `https` and `mailto` addresses. The page loads nothing from another site: a picture, a clip or a sound shows only when it is one of the card's own files (`p99:<id>`), lazily and without a referrer. One at an outside `https` address is drawn as a link that shows its words and its site, such as `Shot (img.example.com)`, and is asked for only when someone opens the link, so what the address carries reaches nobody because a card was read. The page's policy allows no other site either. The shared board shows files that come from each space's own address, so its policy allows `https:` for pictures and media, and there the drawing rule above alone keeps outside ones out.
 
 ## Same host as the CLI
 

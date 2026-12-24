@@ -151,7 +151,7 @@ pub struct CardDetail {
     pub filed_by: Option<Person>,
     pub assignee: Option<Person>,
     pub body: String,                   // markdown, as written
-    pub body_html: String,              // the same, rendered to safe HTML (no script, no raw HTML)
+    pub body_html: String,              // the same, rendered to safe HTML (no script, no raw HTML, an outside picture as a link)
     pub comments: Vec<CommentView>,
     pub attachments: Vec<AttachmentView>,
     pub events: Vec<EventView>,

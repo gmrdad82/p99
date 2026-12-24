@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 
 const POLICY = (hash, script) =>
-  `default-src 'none'; script-src 'self' 'sha256-${script}'; style-src 'self' 'sha256-${hash}'; img-src 'self' data: blob: https:; media-src 'self' https:; font-src 'self'; object-src 'none'; frame-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
+  `default-src 'none'; script-src 'self' 'sha256-${script}'; style-src 'self' 'sha256-${hash}'; img-src 'self' data: blob:; media-src 'self'; font-src 'self'; object-src 'none'; frame-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
 
 export async function cspChecks({ check, get }) {
   await check("the app page's CSP allows exactly its one inline critical style and its one hand-off script, by the sha256 of each block as served", async () => {

@@ -95,7 +95,7 @@ function siblings(env) {
 }
 
 function csp(hash, script, others) {
-  return `default-src 'none'; script-src 'self' 'sha256-${script}'; style-src 'self' 'sha256-${hash}'; img-src 'self' data: blob: https:; media-src 'self' https:; font-src 'self'; object-src 'none'; frame-src 'self'; connect-src 'self'${others}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
+  return `default-src 'none'; script-src 'self' 'sha256-${script}'; style-src 'self' 'sha256-${hash}'; img-src 'self' data: blob:; media-src 'self'; font-src 'self'; object-src 'none'; frame-src 'self'; connect-src 'self'${others}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
 }
 
 let first = null;

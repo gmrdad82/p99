@@ -649,6 +649,12 @@ fn escape(text: &str, out: &mut String) {
     }
 }
 
+fn site_of(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let site = rest.split(['/', '?', '#', '\\']).next().unwrap_or(rest);
+    site.rsplit_once('@').map_or(site, |(_, host)| host)
+}
+
 fn inline_html(nodes: &[Inline], out: &mut String) {
     for node in nodes {
         match node {
@@ -667,11 +673,14 @@ fn inline_html(nodes: &[Inline], out: &mut String) {
             }
             Inline::Link(_, kids) => inline_html(kids, out),
             Inline::Image(url, alt) if crate::markdown::safe(url) => {
-                out.push_str("<img src=\"");
+                out.push_str("<a href=\"");
                 escape(url, out);
-                out.push_str("\" alt=\"");
-                escape(alt, out);
                 out.push_str("\">");
+                let said = Some(alt.trim())
+                    .filter(|a| !a.is_empty())
+                    .unwrap_or("Picture");
+                escape(&format!("{said} ({})", site_of(url)), out);
+                out.push_str("</a>");
             }
             Inline::Image(_, alt) => escape(alt, out),
             Inline::Bold(kids) => {
@@ -764,7 +773,10 @@ pub fn html(markdown: &str) -> String {
 fn said_of(kind: &str, detail: &Value) -> String {
     let text = |name: &str| detail.get(name).and_then(Value::as_str).unwrap_or("-");
     match kind {
-        "project" => format!("moved it to the project {}", text("to")),
+        "project" => match detail.get("to").and_then(Value::as_str) {
+            Some(project) => format!("moved it to the project {project}"),
+            None => "moved it to another project".to_owned(),
+        },
         "label" | "status" => format!("moved it to {}", text("to")),
         "mark" => match detail.get("to").and_then(Value::as_str) {
             Some(mark) => format!("marked it {mark}"),
@@ -2723,6 +2735,37 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
         }
         News::Named(_) => vec![Event::SpacesChanged],
         News::Me(_, Err(_)) | News::Busy => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod shown_tests {
+    use super::*;
+
+    #[test]
+    fn an_outside_picture_is_a_link_that_names_its_site_and_is_never_loaded() {
+        assert_eq!(
+            html("![Shot](https://ada@img.example.com/p.png?said=4200)"),
+            "<p><a href=\"https://ada@img.example.com/p.png?said=4200\">Shot (img.example.com)</a></p>"
+        );
+        assert_eq!(
+            html("![](https://img.example.com/p.png)"),
+            "<p><a href=\"https://img.example.com/p.png\">Picture (img.example.com)</a></p>"
+        );
+        assert_eq!(html("![Shot](p99:12)"), "<p>Shot</p>");
+    }
+
+    #[test]
+    fn a_move_to_a_project_the_person_cannot_see_names_no_project() {
+        let said = |detail| said_of("project", &detail);
+        assert_eq!(
+            said(serde_json::json!({"from": null, "to": "Checkout"})),
+            "moved it to the project Checkout"
+        );
+        assert_eq!(
+            said(serde_json::json!({"from": "Checkout", "to": null})),
+            "moved it to another project"
+        );
     }
 }
 

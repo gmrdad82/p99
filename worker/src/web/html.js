@@ -31,20 +31,50 @@ function own(path) {
   return typeof path === "string" && OWN.test(path) ? path : "";
 }
 
-export function safeUrl(value, img, files) {
+function written(value) {
   const raw = String(value == null ? "" : value).trim();
-  if (!raw || raw.length > 2048 || /[\u0000-\u001f\u007f-\u009f\s]/.test(raw)) return "";
+  return raw.length > 2048 || /[\u0000-\u001f\u007f-\u009f\s]/.test(raw) ? "" : raw;
+}
+
+export function safeUrl(value, img, files) {
+  const raw = written(value);
+  if (!raw) return "";
   const f = cited(raw, files);
   if (f) return own(img ? f.src : f.view || f.src);
-  if (!img && appLink(raw)) return raw;
+  if (img) return "";
+  if (appLink(raw)) return raw;
+  return webUrl(raw, ["http:", "https:", "mailto:"]);
+}
+
+function webUrl(raw, protocols) {
   let url;
   try {
     url = new URL(raw);
   } catch {
     return "";
   }
-  const ok = img ? url.protocol === "https:" : ["http:", "https:", "mailto:"].includes(url.protocol);
-  return ok ? url.href : "";
+  return protocols.includes(url.protocol) ? url.href : "";
+}
+
+function outside(node) {
+  return webUrl(written(node.getAttribute("src")), ["https:"]);
+}
+
+function anchor(doc, href) {
+  const e = doc.createElement("a");
+  e.setAttribute("href", href);
+  e.setAttribute("rel", "noopener noreferrer");
+  if (!appLink(href)) e.setAttribute("target", "_blank");
+  return e;
+}
+
+function pointer(node, url, as, doc, linked) {
+  const said = (node.getAttribute("alt") || "").trim() || { video: "Video", audio: "Sound" }[as] || "Picture";
+  const text = doc.createTextNode(`${said} (${new URL(url).host})`);
+  if (linked) return text;
+  const e = anchor(doc, url);
+  e.append(text);
+  return e;
 }
 
 function span(value) {
@@ -75,7 +105,7 @@ function kindOf(node, src, files) {
   return CLIP.test(path) ? "video" : SOUND.test(path) ? "audio" : "";
 }
 
-function copy(src, doc, out, depth, files) {
+function copy(src, doc, out, depth, files, linked = false) {
   for (const node of Array.from(src.childNodes)) {
     if (node.nodeType === 3) {
       out.append(doc.createTextNode(node.data));
@@ -85,7 +115,12 @@ function copy(src, doc, out, depth, files) {
     const tag = node.localName;
     if (GONE.has(tag) || node.namespaceURI !== "http://www.w3.org/1999/xhtml") continue;
     if (!KEEP.has(tag) || depth >= MAX_DEPTH) {
-      copy(node, doc, out, depth, files);
+      copy(node, doc, out, depth, files, linked);
+      continue;
+    }
+    const away = tag === "img" || tag === "video" || tag === "audio" ? outside(node) : "";
+    if (away) {
+      out.append(pointer(node, away, tag === "img" ? kindOf(node, away, files) : tag, doc, linked));
       continue;
     }
     if (tag === "video" || tag === "audio") {
@@ -118,20 +153,14 @@ function copy(src, doc, out, depth, files) {
     if (tag === "a") {
       const href = safeUrl(node.getAttribute("href"), false, files);
       if (!href) {
-        copy(node, doc, out, depth + 1, files);
+        copy(node, doc, out, depth + 1, files, linked);
         continue;
       }
     }
     const level = SHIFT[tag];
-    const e = doc.createElement(level || tag);
+    const e = tag === "a" ? anchor(doc, safeUrl(node.getAttribute("href"), false, files)) : doc.createElement(level || tag);
     if (level) e.setAttribute("data-level", tag[1]);
     if (node.hasAttribute("title")) e.setAttribute("title", node.getAttribute("title"));
-    if (tag === "a") {
-      const href = safeUrl(node.getAttribute("href"), false, files);
-      e.setAttribute("href", href);
-      e.setAttribute("rel", "noopener noreferrer");
-      if (!appLink(href)) e.setAttribute("target", "_blank");
-    }
     if (tag === "td" || tag === "th") {
       for (const k of ["colspan", "rowspan"]) {
         const n = span(node.getAttribute(k));
@@ -139,7 +168,7 @@ function copy(src, doc, out, depth, files) {
       }
     }
     if (tag === "pre") e.setAttribute("tabindex", "0");
-    copy(node, doc, e, depth + 1, files);
+    copy(node, doc, e, depth + 1, files, linked || tag === "a");
     if (tag === "table") {
       const wrap = doc.createElement("div");
       wrap.setAttribute("class", "p99-table");
