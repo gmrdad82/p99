@@ -94,10 +94,15 @@ fn us_profile_001_p99_profile_sets_name_username_and_picture_and_reads_them_back
     assert_eq!(read["name"], "Ada Lovelace");
     assert_eq!(read["username"], "ada.lovelace");
     assert_eq!(read["avatar"], "/_p99/v1/avatars/ada.lovelace?v=1");
+    assert_eq!(
+        read["signed_in"],
+        json!({"shared": null, "spaces": ["main"]})
+    );
     assert_eq!(*held.lock().unwrap(), {
         let mut want = read.clone();
         let want_map = want.as_object_mut().unwrap();
         for key in [
+            "signed_in",
             "space",
             "sort_spaces",
             "sort_projects",
@@ -194,4 +199,70 @@ fn us_profile_003_p99_profile_space_order_is_the_order_the_app_lists_and_reads_b
     read.ok();
     assert_eq!(read.json()["space_order"], json!(["lab", "acme"]));
     assert_eq!(held.lock().unwrap()["space_order"], json!(["lab", "acme"]));
+}
+
+#[test]
+fn us_profile_004_a_person_her_space_knows_is_signed_in_without_the_shared_sign_in() {
+    let h = Home::new("us-profile-signed-in", |req: &Req| {
+        if req.is("GET", "/_p99/v1/me/profile") {
+            Reply::ok(json!({
+                "email": "ada@example.com", "name": "Ada Lovelace", "username": "ada.lovelace",
+                "avatar": null, "sort_spaces": "smart", "sort_projects": "smart", "space_order": [],
+            }))
+        } else {
+            crate::fake::any(req)
+        }
+    });
+    let door = [("P99_DOOR", h.stub.base.as_str())];
+    let said = h.p99_env(&["signin", "--list"], &door);
+    assert_eq!(
+        said.ok().lines(),
+        [
+            "Signed in as Ada Lovelace @ada.lovelace through your space on this device: Acme Co",
+            "The shared sign-in is not set up here: p99 signin <your e-mail> finds your spaces on another device",
+        ]
+    );
+    let json = h
+        .p99_env(&["signin", "--list", "--json"], &door)
+        .ok()
+        .json();
+    assert_eq!(
+        (&json["shared"], &json["email"]),
+        (&json!(false), &Value::Null)
+    );
+    assert_eq!(json["person"]["username"], "ada.lovelace");
+    assert_eq!(json["spaces"][0]["space"], "main");
+    let profile = h.p99_env(&["profile"], &door);
+    assert!(
+        profile
+            .ok()
+            .stdout
+            .contains("signed in: through your space on this device: Acme Co"),
+        "{}",
+        profile.stdout
+    );
+    let before = h.config();
+    let out = h.p99_env(&["signout"], &door);
+    assert_eq!(
+        out.ok().stdout,
+        "You weren't signed in by e-mail on this device; your spaces stay as they are\n"
+    );
+    h.write(&format!(
+        "{before}\n[door]\nemail = \"ada@example.com\"\ntoken = \"a-door-token\"\n"
+    ));
+    let out = h.p99_env(&["signout"], &door);
+    assert!(
+        out.ok().stdout.starts_with("Signed out of the shared sign-in (ada@example.com) on this device; your spaces stay here with their keys and codes"),
+        "{}",
+        out.stdout
+    );
+    for word in ["key", "token"] {
+        let before = before.parse::<toml::Table>().unwrap();
+        assert_eq!(
+            h.toml()["spaces"]["main"][word],
+            before["spaces"]["main"][word],
+            "a sign-out never takes an owner's key"
+        );
+    }
+    h.p99_env(&["profile"], &door).ok();
 }

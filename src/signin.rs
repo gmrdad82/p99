@@ -93,20 +93,25 @@ fn space_lines(config: &Config, spaces: &[door::Space]) {
     }
 }
 
-pub const NOT_SIGNED_IN: &str = "you're not signed in on this device; run p99 signin <your e-mail>";
+pub const NO_SHARED: &str =
+    "the shared sign-in is not set up on this device; run p99 signin <your e-mail>";
+pub const NOT_SIGNED_IN: &str = "you're not signed in on this device; run p99 signin <your e-mail>, or join a space with p99 join";
+const SHARED_FOR: &str = "The shared sign-in is not set up here: p99 signin <your e-mail> finds your spaces on another device";
 
 fn ended(mut config: Config, why: &str) -> String {
     door::forget(&mut config);
     match config.save() {
         Ok(()) => {
-            format!("{why}: your sign-in on this device ended; run p99 signin <your e-mail>")
+            format!(
+                "{why}: the shared sign-in ended on this device and your spaces here stay; run p99 signin <your e-mail>"
+            )
         }
         Err(unsaved) => unsaved,
     }
 }
 
 fn session(config: &Config) -> Result<(String, String), String> {
-    let token = door::token_of(config).ok_or(NOT_SIGNED_IN)?;
+    let token = door::token_of(config).ok_or(NO_SHARED)?;
     Ok((door::id_of(config)?, token))
 }
 
@@ -297,8 +302,76 @@ pub fn decline(config: &mut Config, global: &Global, args: &InviteArgs) -> Resul
     Ok(())
 }
 
+fn person_json(profile: &p99::profile::Profile) -> serde_json::Value {
+    json!({ "name": profile.name, "username": profile.username, "email": profile.email })
+}
+
+fn known(config: &Config) -> Option<p99::profile::Profile> {
+    let local = p99::local::Local::open();
+    let places = p99::profile::places(config, None, &[]).ok()?;
+    let asked = p99::profile::ask(
+        config,
+        Some(&local),
+        &places,
+        &p99::profile::Change::default(),
+        &None,
+    );
+    let value = match asked {
+        Ok(mine) => mine.value,
+        Err(_) => local.kept_profile()?["profile"].take(),
+    };
+    Some(p99::profile::Profile::read(&value)).filter(|p| !p.username.is_empty())
+}
+
+pub fn through(config: &Config) -> String {
+    let names: Vec<&str> = config
+        .accounts
+        .iter()
+        .map(|(slug, space)| space.title(slug))
+        .collect();
+    let word = if names.len() == 1 { "space" } else { "spaces" };
+    format!("through your {word} on this device: {}", names.join(", "))
+}
+
+fn list_spaces(config: &Config, global: &Global) -> Result<(), String> {
+    let person = known(config).ok_or(NOT_SIGNED_IN)?;
+    if global.json {
+        let spaces: Vec<_> = config
+            .accounts
+            .iter()
+            .map(|(slug, space)| {
+                json!({
+                    "handle": space.handle_of(slug),
+                    "name": space.title(slug),
+                    "url": space.url,
+                    "joined": true,
+                    "space": slug,
+                })
+            })
+            .collect();
+        return print_json(&json!({
+            "email": null,
+            "shared": false,
+            "person": person_json(&person),
+            "spaces": spaces,
+            "invites": [],
+        }));
+    }
+    out!(
+        "Signed in as {} @{} {}",
+        person.name,
+        person.username,
+        through(config)
+    );
+    out!("{SHARED_FOR}");
+    Ok(())
+}
+
 fn list(global: &Global) -> Result<(), String> {
     let config = Config::load()?;
+    if door::token_of(&config).is_none() {
+        return list_spaces(&config, global);
+    }
     let (base, token) = session(&config)?;
     let listed = match door::listed_at(&base, &token) {
         Err(why) if why == door::SIGNED_OUT => return Err(ended(config, &why)),
@@ -312,11 +385,15 @@ fn list(global: &Global) -> Result<(), String> {
     if global.json {
         return print_json(&json!({
             "email": config.door.email,
+            "shared": true,
+            "person": p99::local::Local::open()
+                .kept_profile()
+                .map(|kept| person_json(&p99::profile::Profile::read(&kept["profile"]))),
             "spaces": self::listed(&config, &spaces),
             "invites": invited(&invites),
         }));
     }
-    out!("Signed in as {}", config.door.email);
+    out!("Signed in as {} at the shared sign-in", config.door.email);
     if spaces.is_empty() {
         out!("No space holds this e-mail yet");
     }
@@ -338,12 +415,15 @@ pub fn signout(global: &Global) -> Result<(), String> {
         }));
     }
     if !left.signed_in {
-        out!("You weren't signed in by e-mail on this device; your joined spaces stay as they are");
+        out!("You weren't signed in by e-mail on this device; your spaces stay as they are");
         return Ok(());
     }
     out!(
-        "Signed out {} on this device; your joined spaces stay, p99 signin signs in again",
-        left.email.as_deref().unwrap_or("of the shared sign-in")
+        "Signed out of the shared sign-in{} on this device; your spaces stay here with their keys and codes, and p99 signin signs in again",
+        left.email
+            .as_deref()
+            .map(|email| format!(" ({email})"))
+            .unwrap_or_default()
     );
     Ok(())
 }
@@ -392,7 +472,7 @@ pub fn signin(args: &SigninArgs, global: &Global) -> Result<(), String> {
             "invites": invited(&signed.invites),
         }));
     }
-    out!("Signed in as {}", signed.email);
+    out!("Signed in as {} at the shared sign-in", signed.email);
     if signed.spaces.is_empty() {
         out!("No space holds this e-mail yet");
     }

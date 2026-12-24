@@ -124,7 +124,7 @@ enum Command {
     )]
     Secrets(secrets::Args),
     #[command(
-        about = "install the P99 skill for Claude Code and other agents, or show whether it is installed",
+        about = "install the P99 skill for every agent on this computer, or show for which ones it is installed",
         subcommand_required = true,
         arg_required_else_help = false
     )]

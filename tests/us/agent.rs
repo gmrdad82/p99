@@ -211,7 +211,7 @@ fn us_agent_003_no_robot_is_left_in_anything_people_read() {
     let help = h.p99(&["--help"]);
     help.ok();
     assert!(
-        help.stdout.contains("marked with the Claude spark ✻"),
+        help.stdout.contains("the Claude spark ✻, or ⬡ Codex"),
         "{}",
         help.stdout
     );

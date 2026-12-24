@@ -15,7 +15,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `notify` shows a system notification | a ping while the app runs | window-only, see below; `p99 reader wait` reads the same pings | `{"pings"}` |
 | `settings` reads the app's settings | Settings › Appearance, Notifications, Updates | `p99 settings` | one field per setting |
 | `setSettings` changes a setting | Settings › Appearance, Notifications, Updates, the rail | `p99 settings <NAME> <TO>` | the setting |
-| `signedIn` says who is signed in | Settings › Account | `p99 signin --list` | `{"email","spaces","invites"}` |
+| `signedIn` says who is signed in at the shared sign-in; Account also shows whom the person's spaces know | Settings › Account | `p99 signin --list` | `{"email","shared","person","spaces","invites"}` |
 | `me` the person on this device | the top bar, Settings › Profile | `p99 profile` | `name` `username` `email` `avatar` |
 | `spaces` the spaces of this device | the rail, Settings › Spaces | `p99 spaces` | `slug` `name` `colour` `active` `forgotten` |
 | `projects` a space's projects | the rail, Settings › Projects | `p99 projects` | `name` `open` `closed` `tint` `active` `archived` `forgotten` |
@@ -61,8 +61,8 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `addProject` adds a project | Settings › Projects | `p99 projects add <NAME>` | the project |
 | `archiveProject` archives or brings back a project | Settings › Projects | `p99 projects archive <NAME>`, `p99 projects unarchive <NAME>` | `projects` |
 | `codes` the people and invites of a space | Settings › People | `p99 invites` | `codes` with `role` `projects` `resend` |
-| `connections` who is connected through Claude or ChatGPT in a space, and how to connect one | Settings › Connections | `p99 connections`, `p99 connections add` | `spaces` with `everyone` `address` `connections`, `connect` |
-| `endConnection` disconnects one | Settings › Connections, Disconnect | `p99 connections end <ID>` | `space` `id` `ended` |
+| `connections` who is connected through Claude or ChatGPT in a space, and how to connect one | Settings › Agents | `p99 connections`, `p99 connections add` | `spaces` with `everyone` `address` `connections`, `connect` |
+| `endConnection` disconnects one | Settings › Agents, Disconnect | `p99 connections end <ID>` | `space` `id` `ended` |
 | `invite` invites a person | Settings › People, Invite | `p99 invite --name <NAME> --email <EMAIL> --role <ROLE> --project <name>` | `code` `mail` |
 | `relinkCode` mails a person a new link | Settings › People, New link | `p99 relink <ID>` | `code` `mail` |
 | `setCodeRole` changes a person's role | Settings › People, Role | `p99 invites set <ID> --role <ROLE>` | the invite: `id` `role` `space` |
@@ -80,17 +80,17 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `setAutoUpdate` turns automatic updates on or off | Settings › Updates | `p99 update auto <on>` | `auto_update` |
 | `setupPerson` the name and e-mail a new space starts with | Create a space | `p99 profile`, `p99 setup --name <name>` | `name` `email` |
 | `createSpace` sets up a new space | Create a space | `p99 setup` | the space |
-| `agentActivity` what the reader did | Settings › Claude › What Claude did | `p99 reader log --since <when>` | `log` |
+| `agentActivity` what the person's agents did | Settings › Agents › What your agents did | `p99 reader log --since <when>` | `log` |
 | `updateState` whether a newer P99 is out | Settings › Updates | `p99 update --check` | `status` `version` `notes` |
 | `checkUpdate` looks for a newer P99 now | Settings › Updates | `p99 update --check` | `status` `version` `notes` |
 | `installState` what is installed, and where | Settings › Updates, About | `p99 update status` | `app` `cli` `installed` |
 | `updateNow` installs the newer P99 | Settings › Updates | `p99 update` | `status` `version` |
 | `restartToUpdate` restarts the app into the update | Settings › Updates | window-only, see below; `p99 update` installs it | - |
 | `restartApp` restarts the app | Settings › About | window-only, see below | - |
-| `commandState` whether `p99` and its skill are installed | Settings › Claude › Install p99 and its skill for Claude | `p99 command status` | `version` `older` `skill` `other` |
-| `installCommand` installs `p99` and its skill | Settings › Claude › Install p99 and its skill for Claude | `p99 command install` | `version` `older` `skill` `said` |
+| `commandState` whether `p99` and its skill are installed | Settings › Agents › Install p99 and its skill | `p99 command status` | `version` `older` `skill` `agents` `other` |
+| `installCommand` installs `p99` and its skill | Settings › Agents › Install p99 and its skill | `p99 command install` | `version` `older` `skill` `said` |
 | `refreshCommand` refreshes an older `p99` | the app's start after an update | `p99 command install` | `version` `older` `skill` `said` |
-| `dismissCommand` hides the install offer | Settings › Claude, Later | window-only, see below | - |
+| `dismissCommand` hides the install offer | Settings › Agents, Later | window-only, see below | - |
 | `demo` whether the sample data is open | Settings › Sample data | `p99 --demo` | `sample` |
 | `demoStart` opens the sample data | Settings › Sample data, the first start | `p99 --demo` | `sample` |
 | `demoReset` starts the sample data over | Settings › Sample data | `p99 --demo`, fresh on each run | `sample` |
@@ -107,7 +107,7 @@ These work in QML on what a call above already gave.
 | the Forgotten fold of spaces and projects | the rail in Smart order | `p99 spaces`, `p99 projects` | `forgotten` |
 | Newest first and Oldest first | the card's discussion | `p99 show <KEY> --order <ORDER>`, `p99 card show <KEY> --order <ORDER>` | `comments` `events` |
 | Copy link and the app link | the card's menu | `p99 show <KEY>` | `url` `app_url` |
-| Copy the space's address, or the Claude Code command, for Claude and ChatGPT | Settings › Connections, Connect to Claude or ChatGPT | `p99 connections add` | `connect` with `address` `ways` |
+| Copy the space's address, or the Claude Code command, for Claude and ChatGPT | Settings › Agents, Connect to Claude or ChatGPT | `p99 connections add` | `connect` with `address` `ways` |
 | Licences | Settings › About › Licences | `p99 licences` | `licence` `text` `notices` |
 | Version | Settings › About | `p99 update status` | `app` `cli` |
 
@@ -121,8 +121,8 @@ These work in QML on what a call above already gave.
 | Projects, Archived and Forgotten folds | the side panel | `p99 projects` | `archived` `forgotten` |
 | Forgotten spaces | the side panel | `p99 spaces` | `forgotten` |
 | Leave: take an accepted space that linked itself off your list and end the session there; opening its link again accepts it again and joins it | Settings › Spaces; the space's link | `p99 spaces decline <handle>`, `p99 join --url <address>` | `declined` `handle` `removed`, `space` |
-| Connections: who is connected through Claude or ChatGPT in each space, since when and last used, and Disconnect | Settings › Connections | `p99 connections`, `p99 connections end <ID>` | `spaces` with `connections`, `ended` |
-| Connect to Claude or ChatGPT: copy the space's address or the Claude Code command, and the steps for each | Settings › Connections | `p99 connections add` | `connect` with `address` `ways` |
+| Connections: who is connected through Claude or ChatGPT in each space, since when and last used, and Disconnect | Settings › Agents | `p99 connections`, `p99 connections end <ID>` | `spaces` with `connections`, `ended` |
+| Connect to Claude or ChatGPT: copy the space's address or the Claude Code command, and the steps for each | Settings › Agents | `p99 connections add` | `connect` with `address` `ways` |
 | a new project | New project | `p99 projects add <NAME>` | the project |
 | Waiting on you, Seen, Undo | Waiting | `p99 cards --waiting`, `p99 dismiss <KEY>`, `p99 dismiss <KEY> --off` | `cards` `reason` |
 | ✓ and ✗ on a waiting card | Waiting | `p99 mark <KEY> check`, `p99 mark <KEY> cross --note <WHY>` | `mark` |

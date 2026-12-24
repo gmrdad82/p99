@@ -193,6 +193,10 @@ impl Client {
         &self.account
     }
 
+    pub fn acts(&self) -> Option<Option<String>> {
+        self.actor.agent.then(|| self.actor.via.clone())
+    }
+
     pub fn aimed(mut self, host: Option<&str>) -> Client {
         if let Some(host) = host {
             let base = format!("https://{host}/_p99");

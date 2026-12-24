@@ -127,12 +127,22 @@ fn shown(
 ) -> serde_json::Value {
     let (file, line) = line_for(&shell());
     let skill = p99::command::Skill::from_word(p99::skill::standing(home).word());
+    let search = search(login);
+    let agents = p99::tools::here(home, &search)
+        .into_iter()
+        .map(|tool| p99::command::AgentSkill {
+            name: tool.name,
+            via: tool.via,
+            skill: p99::command::Skill::from_word(p99::skill::for_tool(home, tool).word()),
+        })
+        .collect();
     let state = p99::command::judge(&p99::command::look(&p99::command::Look {
         app: p99::VERSION,
         home,
         exe,
-        search: &search(login),
+        search: &search,
         skill,
+        agents,
         mark: &p99::command::mark_path(),
         stamp: &p99::command::refreshed_path(),
     }));

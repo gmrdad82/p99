@@ -257,6 +257,8 @@ struct LogRow {
     reason: Option<String>,
     #[serde(default)]
     by: Option<String>,
+    #[serde(default)]
+    agent: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -638,6 +640,7 @@ impl State {
                     text: l.text,
                     reason: l.reason,
                     by: l.by,
+                    agent: l.agent,
                 })
                 .collect(),
             next_id: next_id + pins,

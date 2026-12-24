@@ -120,7 +120,8 @@
  "agent_log": [
   {"ago":10,"what":"did","space":"juniper","key":"BUG-26","text":"Started on the phone search filter."},
   {"ago":40,"what":"ping","space":"juniper","key":"ASK-9","text":"Noor asked whether gift cards show in search.","reason":"mention","by":"noor"},
-  {"ago":120,"what":"asked","space":"juniper","key":"FTR-17","text":"Proposed pay-later at checkout behind a flag."},
+  {"ago":120,"what":"asked","space":"juniper","key":"FTR-17","text":"Proposed pay-later at checkout behind a flag.","agent":"codex"},
+  {"ago":300,"what":"did","space":"juniper","key":"FTR-17","text":"Read the payment provider's limits and commented.","agent":"codex"},
   {"ago":990,"what":"did","space":"juniper","key":"BUG-12","text":"Reproduced the coupon total on the phone and commented."}
  ]
 }
