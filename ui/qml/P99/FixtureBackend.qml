@@ -885,6 +885,18 @@ QtObject {
             if (offline)
                 fail("Offline", "P99 is offline, so nothing can be sent. Try again when you are back online.")
             return state.codes
+        case "connections":
+        case "endConnection": {
+            if (offline)
+                fail("Offline", "P99 is offline, so nothing can be sent. Try again when you are back online.")
+            const held = state.connected[a.space] || { everyone: true, connect: null, connections: [] }
+            if (what === "connections")
+                return held
+            if (!held.connections.some(c => c.id === a.id && !c.ended_at))
+                fail("Refused", "no such connection, or it has ended")
+            held.connections = held.connections.filter(c => c.id !== a.id)
+            return null
+        }
         case "invite": {
             const i = a.invite || {}
             if (!String(i.name || "").trim().length)

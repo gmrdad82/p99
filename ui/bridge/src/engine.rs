@@ -49,7 +49,7 @@ impl Failure {
 
 pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
-const SLOW: [&str; 35] = [
+const SLOW: [&str; 37] = [
     "askCode",
     "pushToken",
     "pushProof",
@@ -78,6 +78,8 @@ const SLOW: [&str; 35] = [
     "setCodeRole",
     "revokeCode",
     "deleteCode",
+    "connections",
+    "endConnection",
     "checkUpdate",
     "restartToUpdate",
     "updateNow",
@@ -479,6 +481,11 @@ impl CoreEngine {
             "deleteCode" => {
                 let id: i64 = take(&args, "id")?;
                 done(core.delete_code(&text(&args, "space"), id))
+            }
+            "connections" => out(core.connections(&text(&args, "space")).map_err(failure)?),
+            "endConnection" => {
+                let id: i64 = take(&args, "id")?;
+                done(core.end_connection(&text(&args, "space"), id))
             }
             "done" => {
                 let query: DoneQuery = whole(&args)?;

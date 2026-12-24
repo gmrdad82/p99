@@ -54,6 +54,7 @@ Reorder 1.0 Reorder.qml
 SearchView 1.0 SearchView.qml
 ScrollFade 1.0 ScrollFade.qml
 Section 1.0 Section.qml
+ConnectedList 1.0 ConnectedList.qml
 Segmented 1.0 Segmented.qml
 Sheet 1.0 Sheet.qml
 SpaceBadge 1.0 SpaceBadge.qml

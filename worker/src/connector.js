@@ -1,11 +1,9 @@
-import { K, boardHandle, isLocal, ownBoard, readJsonValue, remember } from "./kit.js";
+import { K, readJsonValue, remember } from "./kit.js";
 import { limitOf } from "./limits.js";
-import { spaceOf } from "./spaces.js";
 import { admittedCode, trustedCodes } from "./standalone.js";
-import { CLIENTS, SCOPE, allow, authorize, connectionRows, genuine, plainPage, rated, register, revoke, signIn, token } from "./connector-auth.js";
+import { CLIENTS, MCP, SCOPE, allow, authorize, connectionRows, connectorHome, genuine, plainPage, rated, register, revoke, signIn, token } from "./connector-auth.js";
 import { NOTE, plainResult, runTool, toolList, toolNamed } from "./connector-tools.js";
 
-const MCP = "/_p99/mcp";
 const CONNECT = "/_p99/connect";
 const RESOURCE_PAGE = `/.well-known/oauth-protected-resource${MCP}`;
 const ISSUER_PAGE = "/.well-known/oauth-authorization-server/_p99";
@@ -41,13 +39,9 @@ export function isConnector(path) {
 }
 
 export function connectorAt(env, url) {
-  const board = ownBoard(env);
-  if (!board || !boardHandle(env)) return null;
-  const local = env.LOOP_TEST === "1" && isLocal(url);
-  const origin = local ? url.origin : new URL(board).origin;
-  if (url.origin !== origin) return null;
-  const space = spaceOf(env).name;
-  return { origin, host: new URL(origin).host, issuer: `${origin}/_p99`, resource: origin + MCP, path: CONNECT, board: local ? `${origin}/_p99` : board, space, title: `P99 ${space}`, version: env.VERSION || "dev" };
+  const at = connectorHome(env, url);
+  if (!at || url.origin !== at.origin) return null;
+  return { ...at, host: new URL(at.origin).host, issuer: `${at.origin}/_p99`, path: CONNECT, version: env.VERSION || "dev" };
 }
 
 export async function connectorRequest(request, env, ctx, url) {

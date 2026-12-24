@@ -96,6 +96,8 @@ export const BOUNDS = {
   "remove a device (CLI)": 10,
   "an assistant lists the projects (connector)": 80,
   "an assistant renews its token (connector)": 10,
+  "list the connections (web Owner)": 20,
+  "list my connections (web Editor)": 20,
 };
 
 function rng(seed) {
@@ -415,6 +417,8 @@ export async function measure(port) {
     await assistant.call();
     await note("an assistant lists the projects (connector)", async () => counted(await assistant.call()));
     await note("an assistant renews its token (connector)", async () => counted(await assistant.renew()));
+    await note("list the connections (web Owner)", () => web("GET", "/_p99/api/connections"));
+    await note("list my connections (web Editor)", () => web("GET", "/_p99/api/connections", { token: EDITOR_SESSION }));
   }
   return out;
 }

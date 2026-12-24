@@ -6,6 +6,7 @@ mod bundle;
 mod channel;
 mod cli;
 mod cloudflare;
+mod connections;
 mod devices;
 mod docs;
 mod door_link;
@@ -112,6 +113,11 @@ enum Command {
     )]
     Devices(devices::Args),
     #[command(
+        about = "list who is connected through Claude or ChatGPT in each space, how to connect them, or disconnect one",
+        arg_required_else_help = false
+    )]
+    Connections(connections::Args),
+    #[command(
         about = "move a secret of the config to the system keychain or your secret command",
         subcommand_required = true,
         arg_required_else_help = false
@@ -179,6 +185,7 @@ fn main() -> ExitCode {
         Command::Signout => signin::signout(&p99.global),
         Command::Join(args) => signin::join(&args, &p99.global),
         Command::Devices(args) => devices::run(&args, &p99.global),
+        Command::Connections(args) => connections::run(&args, &p99.global),
         Command::Secrets(args) => secrets::run(&args, &p99.global),
         Command::Reader(args) => reader::run(&args, &p99.global),
         Command::Work(command) => cli::run(command, &p99.global),
@@ -248,6 +255,7 @@ fn sample(command: Command, global: &cli::Global) -> Result<(), String> {
     match command {
         Command::Work(command) => cli::demo::run(command, global),
         Command::Profile(args) if args.unchanged() => profiles::sample(global),
+        Command::Connections(args) => connections::sample(&args, global),
         Command::Signin(_)
         | Command::Signout
         | Command::Join(_)

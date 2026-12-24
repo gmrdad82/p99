@@ -135,6 +135,15 @@ function seed(extra) {
             return { id: c.id, name: c.name, email: c.email, role: c.role, state: c.state, projects: c.projects, created_at: minutesAgo(c.created),
                 last_used_at: c.used === undefined ? null : minutesAgo(c.used), username: c.username || null, avatar: who ? face(who) : null }
         }),
+        connected: s.connections.reduce(function (all, held) {
+            all[held.space] = { everyone: true, connect: held.connect, connections: held.rows.map(function (c) {
+                var who = person(c.username)
+                var at = function (m) { return m === undefined || m === null ? null : minutesAgo(m) }
+                return { id: c.id, client: c.client, via: c.via, person: { name: who ? who.name : c.username, username: c.username }, yours: c.username === s.me,
+                    started_at: minutesAgo(c.started), last_used_at: at(c.used), ended_at: at(c.ended) }
+            }) }
+            return all
+        }, {}),
         nextCode: s.codes.reduce(function (n, c) { return Math.max(n, c.id + 1) }, 1),
         agentLog: s.agent_log.map(function (e) {
             var out = { at: minutesAgo(e.ago), what: e.what, space: e.space, key: e.key, text: e.text }

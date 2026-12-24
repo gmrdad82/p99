@@ -56,6 +56,8 @@ impl Core {
     pub fn waiting(&self) -> Result<Vec<WaitingCard>, CoreError>;
     pub fn search(&self, query: &str) -> Result<Vec<CardSummary>, CoreError>;
     pub fn people(&self, space: &str) -> Result<Vec<PersonEntry>, CoreError>;
+    pub fn connections(&self, space: &str) -> Result<Connected, CoreError>;  // who is connected through Claude or ChatGPT, asked from that space, never kept: Offline without a connection
+    pub fn end_connection(&self, space: &str, id: i64) -> Result<(), CoreError>; // its next call is refused; never queued
     pub fn me(&self) -> Vec<MeEntry>;
     pub fn queued(&self) -> Result<Vec<QueuedWrite>, CoreError>;
     pub fn attachment(&self, card: &CardRef, id: i64) -> Result<Option<PathBuf>, CoreError>;

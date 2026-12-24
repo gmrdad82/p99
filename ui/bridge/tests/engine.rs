@@ -137,6 +137,8 @@ fn the_facade_additions_read_through_the_engine() {
     assert_eq!(refused.kind, "Offline");
     for (what, args) in [
         ("codes", json!({ "space": "acme" })),
+        ("connections", json!({ "space": "acme" })),
+        ("endConnection", json!({ "space": "acme", "id": 2 })),
         (
             "invite",
             json!({ "space": "acme", "invite": { "name": "Mary Somerville", "email": "mary@example.com", "role": "viewer", "projects": [] } }),

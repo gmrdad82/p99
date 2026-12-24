@@ -649,6 +649,8 @@ Page {
         }
     }
 
+    ConnectedList {}
+
     Section {
         title: "Due"
         visible: Backend.dueCards.count > 0

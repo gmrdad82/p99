@@ -768,7 +768,7 @@ pub(crate) fn account_of(config: &Config, global: &Global) -> Result<String, Str
     config.account(None).map(|(n, _)| n.to_owned())
 }
 
-fn away_line(name: &str, why: &str, reason: &str) -> String {
+pub(crate) fn away_line(name: &str, why: &str, reason: &str) -> String {
     match p99::reach::paused(why) {
         Some(calm) => format!("{name}: {calm} Showing the others."),
         None => format!("{name} is out of reach: {reason}; showing the others"),
@@ -880,7 +880,7 @@ fn without_whole(global: &Global) -> Global {
     }
 }
 
-fn chosen<'a>(
+pub(crate) fn chosen<'a>(
     config: &'a Config,
     global: &Global,
 ) -> Result<Vec<(&'a String, &'a crate::config::Account)>, String> {

@@ -39,6 +39,7 @@ The seed must not follow the calendar. Its due days are written from the day the
 | Cron, first four runs of the daily backup | 43,556 |
 | An assistant lists the projects ([the connector](connector.md)) | 38 |
 | An assistant renews its token | 4 |
+| Settings' list of connections, an Owner's or one's own, with one connection | 8 |
 
 How it stays low:
 

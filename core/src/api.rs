@@ -2722,6 +2722,8 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
     }
 }
 
+#[path = "api_connections.rs"]
+pub mod connections;
 #[path = "api_more.rs"]
 pub mod more;
 #[path = "api_people.rs"]
