@@ -377,7 +377,7 @@ test("a space that goes from the shared board, or a deleted profile, leaves no w
   const { b, example, shop, lab } = await three();
   const v = await b.connect("ada", [example, shop, lab]);
   b.db.prepare("DELETE FROM links WHERE handle = 'shop'").run();
-  await b.sweep(topHour(Date.now()));
+  await b.sweep(Math.ceil(Date.now() / DAY) * DAY + 4 * HOUR);
   assert.deepEqual(b.rows().filter((x) => x.ended_at).map((x) => [x.handle, x.ended_by]), [["shop", "unlinked"]]);
   assert.equal((await b.api("POST", "/decline", "ada", { handle: "lab" })).status, 200);
   assert.deepEqual([...lab.rows.values()].map((r) => r.ended), ["removed"]);

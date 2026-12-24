@@ -6,6 +6,7 @@ import { K } from "./kit.js";
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 const MOST_SWEPT = 200;
+const DAILY_HOUR = 4;
 const MOST_TOLD = 40;
 const NAME_CHARS = 64;
 
@@ -109,12 +110,28 @@ export async function sweepConnections(env, nowDate) {
   if (nowDate.getUTCMinutes() >= 15) return;
   const nowMs = nowDate.getTime();
   const now = iso(nowMs);
+  const past = iso(nowMs - 90 * DAY);
   const { DB } = env;
+  const daily = nowDate.getUTCHours() === DAILY_HOUR;
   await DB.batch([
     DB.prepare(
       `UPDATE connections SET ended_at = ?1, ended_by = CASE WHEN started_at IS NULL THEN 'unfinished' ELSE 'idle' END
         WHERE id IN (SELECT id FROM connections WHERE ended_at IS NULL AND (until <= ?1 OR (started_at IS NULL AND grant_until <= ?2) OR (started_at IS NOT NULL AND refresh_until <= ?1)) LIMIT ${MOST_SWEPT})`,
     ).bind(now, iso(nowMs - 15 * MINUTE)),
+    ...(daily ? dailyRows(DB, now) : []),
+    DB.prepare(
+      `UPDATE connection_spaces SET ended_at = ?1, ended_by = (SELECT CASE WHEN c.ended_by IN ('idle', 'unfinished') THEN c.ended_by ELSE 'person' END FROM connections c WHERE c.id = connection_id)
+        WHERE ended_at IS NULL AND connection_id IN (SELECT id FROM connections WHERE ended_at IS NOT NULL)`,
+    ).bind(now),
+    DB.prepare("UPDATE connection_spaces SET told_at = ?1 WHERE ended_at IS NOT NULL AND told_at IS NULL AND connection_id IN (SELECT id FROM connections WHERE until <= ?1)").bind(now),
+    DB.prepare("DELETE FROM connection_spaces WHERE told_at IS NOT NULL AND connection_id IN (SELECT id FROM connections WHERE ended_at <= ?1 OR email = '')").bind(past),
+    DB.prepare("DELETE FROM connections WHERE (ended_at <= ?1 OR email = '') AND NOT EXISTS (SELECT 1 FROM connection_spaces x WHERE x.connection_id = connections.id)").bind(past),
+  ]);
+  await tell(env, "(x.ended_at = ?1 OR x.ended_at <= ?2) ORDER BY random()", [now, iso(nowMs - 10 * MINUTE)]);
+}
+
+function dailyRows(DB, now) {
+  return [
     DB.prepare(
       `UPDATE connection_spaces SET ended_at = ?1, ended_by = 'unlinked', told_at = ?1
         WHERE ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM door_spaces d JOIN spaces p ON p.slug = d.slug WHERE d.handle = connection_spaces.handle)
@@ -124,13 +141,5 @@ export async function sweepConnections(env, nowDate) {
       `UPDATE connections SET ended_at = ?1, ended_by = 'removed'
         WHERE ended_at IS NULL AND started_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM connection_spaces x WHERE x.connection_id = connections.id AND x.ended_at IS NULL)`,
     ).bind(now),
-    DB.prepare(
-      `UPDATE connection_spaces SET ended_at = ?1, ended_by = (SELECT CASE WHEN c.ended_by IN ('idle', 'unfinished') THEN c.ended_by ELSE 'person' END FROM connections c WHERE c.id = connection_id)
-        WHERE ended_at IS NULL AND connection_id IN (SELECT id FROM connections WHERE ended_at IS NOT NULL)`,
-    ).bind(now),
-    DB.prepare("UPDATE connection_spaces SET told_at = ?1 WHERE ended_at IS NOT NULL AND told_at IS NULL AND connection_id IN (SELECT id FROM connections WHERE until <= ?1)").bind(now),
-    DB.prepare("DELETE FROM connection_spaces WHERE told_at IS NOT NULL AND connection_id IN (SELECT id FROM connections WHERE ended_at <= ?1 OR email = '')").bind(iso(nowMs - 90 * DAY)),
-    DB.prepare("DELETE FROM connections WHERE (ended_at <= ?1 OR email = '') AND NOT EXISTS (SELECT 1 FROM connection_spaces x WHERE x.connection_id = connections.id)").bind(iso(nowMs - 90 * DAY)),
-  ]);
-  await tell(env, "(x.ended_at = ?1 OR x.ended_at <= ?2) ORDER BY random()", [now, iso(nowMs - 10 * MINUTE)]);
+  ];
 }
