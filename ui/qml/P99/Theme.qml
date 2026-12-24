@@ -47,6 +47,8 @@ QtObject {
     readonly property color warn: mix("#a46b00", "#e6b04a")
     readonly property color bad: mix("#c8323c", "#f0717a")
     readonly property color claude: "#d97757"
+    readonly property color badge: "#ffffff"
+    readonly property color badgeInk: "#0b0c10"
     readonly property color scrim: dark ? "#99000000" : "#59000000"
     readonly property color shadow: dark ? "#66000000" : "#1f000000"
 
@@ -146,6 +148,8 @@ QtObject {
     readonly property int controlText: phone ? 12 : 13
     readonly property int controlLarge: 34
     readonly property int fab: 48
+    readonly property int face: 24
+    readonly property int faceLarge: 28
     readonly property int hit: 44
     function reach(face) { return touch ? Math.max(hit, face) : face }
     function shape(kind, face) { return face > controlLarge + 2 ? "circle-fab" : face > control + 2 ? kind + "-large" : kind }

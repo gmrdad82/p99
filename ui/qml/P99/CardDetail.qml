@@ -648,13 +648,12 @@ Rectangle {
                             color: Theme.tint(Theme.warn, Theme.dark ? 0.1 : 0.07)
                         }
 
-                        Avatar { who: entry.model.who; url: entry.model.avatar; name: entry.model.name; size: entry.model.depth > 0 ? 30 : 38 }
+                        Face { who: entry.model.who; url: entry.model.avatar; name: entry.model.name; person: entry.model.who.length ? entry.model.who : entry.model.name; agent: entry.model.agent; via: entry.model.via; size: entry.model.depth > 0 ? 30 : 38; ground: entry.model.internal ? Qt.tint(Theme.panel, Theme.tint(Theme.warn, Theme.dark ? 0.1 : 0.07)) : Theme.panel }
                         Row {
                             x: entry.model.depth > 0 ? 40 : 50
                             spacing: 6
                             height: 22
                             Words { text: entry.model.who.length ? entry.model.who : entry.model.name; strong: true; anchors.verticalCenter: parent.verticalCenter }
-                            Spark { visible: entry.model.agent; via: entry.model.via; person: entry.model.who.length ? entry.model.who : entry.model.name; size: 14; anchors.verticalCenter: parent.verticalCenter }
                             Words { text: "· " + Backend.ago(entry.model.at); size: Theme.small; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
                             Pill { visible: entry.model.internal; text: "Internal"; tone: "warn"; anchors.verticalCenter: parent.verticalCenter }
                         }

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::card::{Card, Lane, Mark, Person, Source};
+use crate::card::{Card, Lane, Mark, Person, Source, TookPart};
 use crate::client::Client;
 use crate::local::Standing;
 use crate::wire::Issue;
@@ -53,10 +53,22 @@ pub struct BoardCard {
     pub done_at: Option<String>,
     #[serde(default)]
     pub changed_by: Option<Person>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<TookPart>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sent: Vec<Sent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handling: Option<crate::card::Handling>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sent {
+    pub at: String,
+    pub agent: bool,
+    #[serde(default)]
+    pub via: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -524,6 +536,8 @@ mod tests {
             updated_at: None,
             done_at: None,
             changed_by: None,
+            people: Vec::new(),
+            sent: Vec::new(),
             created_at: None,
             handling: None,
         }

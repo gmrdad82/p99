@@ -93,7 +93,9 @@ Item {
             tryVerify(() => Backend.ready && app.started, 3000)
             tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
             const at = Backend.findCard("BUG-31")
-            Backend.lanes[at.lane].setProperty(at.index, "lastVia", "astra·cards")
+            const people = JSON.parse(Backend.lanes[at.lane].get(at.index).people)
+            people[0].via = "astra·cards"
+            Backend.lanes[at.lane].setProperty(at.index, "people", JSON.stringify(people))
             tryVerify(() => marks(app, []).some(m => m.said.indexOf("Astra for ") === 0), 2000)
             verify(marks(app, []).some(m => m.said.indexOf("Claude for ") === 0))
             Nav.open("BUG-12", "juniper")

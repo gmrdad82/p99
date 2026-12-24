@@ -495,6 +495,19 @@ form.p99-pick .p99-empty { margin: 0; font-size: var(--p99-text-sm); }
 .p99-new :is(.p99-marks, .p99-file-list) li { padding-left: 0; border: 0; border-bottom: 1px solid var(--p99-rule); border-radius: 0; background: none; }
 .p99-ai { display: inline-block; width: 0.9em; height: 0.9em; margin: 0 0.3em; vertical-align: -0.1em; color: var(--p99-ink); cursor: help; }
 .p99-ai svg { display: block; width: 100%; height: 100%; }
+.p99-face { --face-under: var(--face-ground, var(--d-panel, var(--w-white, var(--p99-base)))); position: relative; isolation: isolate; display: inline-grid; flex: none; }
+:not(.faces) > .p99-face[data-agent] { margin-right: calc(4*var(--u)); }
+.p99-badge { position: absolute; right: -17.86%; bottom: -14.29%; isolation: isolate; display: grid; place-items: center; width: max(60.72%, calc(13*var(--u))); aspect-ratio: 1; color: #0B0C10; }
+.p99-badge::before, .p99-badge::after { content: ""; position: absolute; z-index: -1; border-radius: 50%; }
+.p99-badge::before { inset: -11.76%; background: var(--face-under); }
+.p99-badge::after { inset: 0; background: #fff; }
+.p99-badge svg { display: block; width: 70.59%; height: 70.59%; }
+.p99-tick { --tick-good: var(--d-good, var(--w-green)); --tick-bad: var(--d-bad, var(--w-red)); flex: none; display: inline-grid; place-items: center; box-sizing: border-box; width: calc(20*var(--u)); height: calc(20*var(--u)); border-radius: 50%; font: 700 calc(12*var(--u))/1 var(--p99-font-text); vertical-align: middle; }
+.p99-tick.check { color: var(--tick-good); background: color-mix(in srgb, var(--tick-good) 16%, transparent); }
+.p99-tick.cross { color: var(--tick-bad); background: color-mix(in srgb, var(--tick-bad) 16%, transparent); }
+.p99-tick.none { color: var(--d-faint, var(--w-muted)); box-shadow: inset 0 0 0 1.5px currentColor; }
+.p99-seat.p99-seat.p99-seat:is([aria-pressed="true"], .on), input:checked + .p99-seat.p99-seat, .prow[aria-selected="true"]:has(> .p99-tick) { background-color: color-mix(in srgb, var(--d-accent, var(--w-blue)) 30%, transparent); }
+:is(.p99-seat:is([aria-pressed="true"], .on), input:checked + .p99-seat, .prow[aria-selected="true"]) > .p99-tick.none { color: var(--d-ink, var(--w-ink)); }
 .p99-via { margin-left: var(--p99-space-xxs); color: var(--p99-muted); font-weight: normal; }
 .p99-status[data-lane="validating"] { color: var(--p99-red); border-color: color-mix(in srgb, var(--p99-red) 40%, var(--p99-rule)); }
 .p99-status[data-lane="releasing"] { color: var(--p99-status-releasing); border-color: color-mix(in srgb, var(--p99-status-releasing) 40%, var(--p99-rule)); }
@@ -792,22 +805,6 @@ fieldset.p99-verdicts label > span {
 }
 @media (hover: hover) { fieldset.p99-verdicts label:hover > span { color: var(--w-blue); } }
 fieldset.p99-verdicts input:focus-visible + span { outline: none; background-image: var(--p99-aim); }
-fieldset.p99-verdicts span i { display: inline-block; width: calc(14*var(--u)); height: calc(10*var(--u)); font-style: normal; }
-fieldset.p99-verdicts span i::before { content: ""; display: block; }
-fieldset.p99-verdicts span[data-mark="check"] i { color: var(--w-green); }
-fieldset.p99-verdicts span[data-mark="check"] i::before { width: calc(15*var(--u)); height: calc(8*var(--u)); margin-top: calc(-1*var(--u)); border: solid currentColor; border-width: 0 0 calc(3*var(--u)) calc(3*var(--u)); transform: rotate(-45deg); }
-fieldset.p99-verdicts span[data-mark="cross"] i { position: relative; width: calc(14*var(--u)); height: calc(14*var(--u)); color: var(--w-red); }
-fieldset.p99-verdicts span[data-mark="cross"] i::before,
-fieldset.p99-verdicts span[data-mark="cross"] i::after { content: ""; position: absolute; left: calc(-1.5*var(--u)); top: calc(5.5*var(--u)); width: calc(17*var(--u)); height: calc(3*var(--u)); border-radius: calc(2*var(--u)); background: currentColor; transform: rotate(45deg); }
-fieldset.p99-verdicts span[data-mark="cross"] i::after { transform: rotate(-45deg); }
-fieldset.p99-verdicts span[data-mark="none"] i { width: calc(13*var(--u)); height: calc(13*var(--u)); border: calc(2*var(--u)) solid currentColor; border-radius: 50%; box-sizing: border-box; }
-fieldset.p99-verdicts input:checked + span { background: var(--w-ink); box-shadow: none; color: var(--w-white); transition-timing-function: var(--p99-ease-enter); }
-fieldset.p99-verdicts input:checked + span[data-mark="check"] { background: var(--w-green); }
-fieldset.p99-verdicts input:checked + span[data-mark="cross"] { background: var(--w-red); }
-fieldset.p99-verdicts input:checked + span:is([data-mark="check"], [data-mark="cross"]) i { color: #fff; }
-.p99-verdict { display: inline-grid; place-items: center; width: calc(20*var(--u)); height: calc(20*var(--u)); border-radius: 50%; color: #ffffff; font: var(--p99-weight-bold) calc(12*var(--u))/1 var(--p99-font-text); vertical-align: middle; }
-.p99-verdict[data-mark="check"] { background: #1a7f37; }
-.p99-verdict[data-mark="cross"] { background: var(--p99-danger-solid); }
 .p99-save { position: relative; --p99-ok: #1a7f37; }
 .p99-save::after {
   content: "";
@@ -976,7 +973,7 @@ fieldset.p99-verdicts input:checked + span:is([data-mark="check"], [data-mark="c
 .p99-panel button:focus-visible,
 .p99-panel a:focus-visible,
 .p99-panel label:has(> input:is([type="checkbox"], [type="file"]):focus-visible) { background-image: var(--p99-aim); }
-.p99-marks button[aria-disabled="true"] { opacity: .35; cursor: help; }
+.p99-marks button[aria-disabled="true"] { cursor: help; }
 .p99-mark-first { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8*var(--u)); margin: calc(6*var(--u)) 0 0; font-size: var(--p99-text-sm, calc(13*var(--u))); color: var(--p99-muted); }
 .p99-mark-first[hidden] { display: none; }
 .p99-actions { align-items: center; }

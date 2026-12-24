@@ -75,6 +75,7 @@ Rectangle {
                 width: parent.width
                 anchors.verticalCenter: parent.verticalCenter
                 Who {
+                    id: lineWho
                     visible: line.card !== null && (line.card.lastWho.length > 0 || line.card.assignee.length > 0)
                     person: line.card ? (line.reason.length && line.card.lastWho.length ? line.card.lastWho : line.card.assignee) : ""
                     space: line.card ? line.card.space : ""
@@ -83,6 +84,7 @@ Rectangle {
                     size: line.narrow ? 30 : 28
                     textSize: Theme.body
                     maxWidth: parent.width * 0.5
+                    ground: hover.hovered ? Qt.tint(Theme.panel, Theme.tint(Theme.raised, 0.5)) : Theme.panel
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Words {
@@ -93,7 +95,7 @@ Rectangle {
                     width: Math.min(implicitWidth, parent.width * 0.45)
                     anchors.verticalCenter: parent.verticalCenter
                 }
-                Handling { via: line.card && line.card.lastAgent ? line.card.lastVia || "" : ""; mode: line.card && line.card.handling ? line.card.handling : ""; waitingOn: line.card && line.card.handlingOn ? line.card.handlingOn : ""; seed: line.card ? line.card.cardKey : ""; anchors.verticalCenter: parent.verticalCenter }
+                Handling { marked: !lineWho.agent; via: line.card && line.card.lastAgent ? line.card.lastVia || "" : ""; mode: line.card && line.card.handling ? line.card.handling : ""; waitingOn: line.card && line.card.handlingOn ? line.card.handlingOn : ""; seed: line.card ? line.card.cardKey : ""; anchors.verticalCenter: parent.verticalCenter }
                 Pill { visible: line.card !== null && line.card.due.length > 0; text: line.card ? Backend.dueLabel(line.card.due, line.card.lane) : ""; tone: line.card ? Backend.dueTone(line.card.due, line.card.lane) : "soft"; anchors.verticalCenter: parent.verticalCenter }
             }
         }

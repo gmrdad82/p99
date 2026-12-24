@@ -246,6 +246,18 @@ pub struct Person {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TookPart {
+    pub name: Option<String>,
+    pub username: Option<String>,
+    #[serde(default)]
+    pub agent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
+    #[serde(default)]
+    pub at: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Link {
     #[serde(rename = "ref")]
     pub reference: String,
@@ -281,6 +293,8 @@ pub struct Card {
     pub created_at: String,
     pub changed_at: String,
     pub changed_by: Option<Person>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<TookPart>,
     pub comments: u64,
     #[serde(default)]
     pub links: Vec<Link>,

@@ -96,7 +96,7 @@ impl Demo {
         let updated = card
             .last
             .as_ref()
-            .map_or_else(|| card.created_at.clone(), |l| l.1.clone());
+            .map_or_else(|| card.created_at.clone(), |l| l.at.clone());
         Issue {
             id,
             key: card.key.clone(),
@@ -328,7 +328,8 @@ impl Demo {
             "reporter": {"name": detail.filed_by.as_ref().map(|p| p.name.clone()), "username": detail.filed_by.as_ref().and_then(|p| p.username.clone()), "agent": detail.filed_by.as_ref().is_some_and(|p| p.agent)},
             "created_at": detail.created_at,
             "changed_at": detail.updated_at,
-            "changed_by": summary.last.as_ref().map_or_else(|| json!({"name": detail.filed_by.as_ref().map(|p| p.name.clone()), "username": detail.filed_by.as_ref().and_then(|p| p.username.clone())}), |l| json!({"name": l.name, "username": l.username, "agent": l.agent})),
+            "changed_by": summary.last.as_ref().map_or_else(|| json!({"name": detail.filed_by.as_ref().map(|p| p.name.clone()), "username": detail.filed_by.as_ref().and_then(|p| p.username.clone())}), |l| json!({"name": l.name, "username": l.username, "agent": l.agent, "via": l.via})),
+            "people": summary.people,
             "comments": detail.comments.len(),
             "due": summary.due,
             "overdue": summary.overdue,

@@ -3,7 +3,7 @@ import { SLOTS, lowestFree, repaired, sameColours, settled } from "./space-colou
 export const APP_DOWNLOAD = false;
 export const LOOK_KEY = "p99:look";
 export const FONT_KEY = "p99:font";
-export const EARLY = `(function(d){function g(k,a,o){try{var v=localStorage.getItem(k);return a.indexOf(v)<0?o:v}catch(e){return o}}function s(){d.look=g("${LOOK_KEY}",["light","dark"],"auto");d.font=g("${FONT_KEY}",["system"],"p99")}s();addEventListener("storage",s);addEventListener("pageshow",s)})(document.documentElement.dataset);`;
+export const EARLY = `(function(d){function g(k,a,o){try{var v=localStorage.getItem(k);return a.indexOf(v)<0?o:v}catch(e){return o}}function s(){d.look=g("${LOOK_KEY}",["light","dark"],"auto");d.font=g("${FONT_KEY}",["system"],"default")}s();addEventListener("storage",s);addEventListener("pageshow",s)})(document.documentElement.dataset);`;
 
 export function parsed(raw) {
   return typeof raw === "string" ? JSON.parse(raw) : raw;

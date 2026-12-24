@@ -89,7 +89,7 @@ for (const [name, host] of [["the shared board", DOOR], ["a space's own address"
       });
       const seen = async () => { await page.waitForFunction(() => window.frames1.length > 5); return page.evaluate(() => [...new Set(window.frames1)]); };
       await open();
-      assert.deepEqual(await seen(), ['"P99 Verb"/p99']);
+      assert.deepEqual(await seen(), ['"P99 Verb"/default']);
       await page.evaluate(() => localStorage.setItem("p99:font", "system"));
       await open();
       assert.deepEqual(await seen(), ["system-ui/system"]);
@@ -212,7 +212,7 @@ test("on a phone the board and the card keep every header control apart, on scre
   }
 });
 
-test("Settings, Appearance: the font is P99 or System, applied at once on the board and the card, kept for the next load; code stays mono and figures tabular", async () => {
+test("Settings, Appearance: the font is Default or System, applied at once on the board and the card, kept for the next load; code stays mono and figures tabular", async () => {
   const { ctx, page } = await openSpaces(browser, { width: 1680, height: 1000 });
   const fontOf = (sel) => page.evaluate((sel) => {
     const find = (r) => { for (const e of r.querySelectorAll("*")) { if (e.matches(sel)) return e; const x = e.shadowRoot && find(e.shadowRoot); if (x) return x; } return null; };
@@ -224,10 +224,10 @@ test("Settings, Appearance: the font is P99 or System, applied at once on the bo
     await inBoard(page, (r) => r.querySelector(".cog").click());
     await page.waitForTimeout(300);
     const radios = () => inBoard(page, (r) => [...r.querySelectorAll(".fonts [role=radio]")].map((b) => [b.textContent, b.getAttribute("aria-checked")]));
-    assert.deepEqual(await radios(), [["P99", "true"], ["System", "false"]]);
+    assert.deepEqual(await radios(), [["Default", "true"], ["System", "false"]]);
     await inBoard(page, (r) => r.querySelector(".fonts [data-font=system]").click());
     await page.waitForTimeout(100);
-    assert.deepEqual(await radios(), [["P99", "false"], ["System", "true"]]);
+    assert.deepEqual(await radios(), [["Default", "false"], ["System", "true"]]);
     assert.equal(await fontOf(".page .lbl"), "system-ui");
     assert.equal(await page.evaluate(() => localStorage.getItem("p99:font")), "system");
     await page.goto(`https://${DOOR}/northwind/TSK-2`);

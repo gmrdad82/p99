@@ -5,6 +5,7 @@ import { CARDS_BOARD_SQL, DEFAULT_CARDS_LIMIT, LANES, MAX_CARDS_LIMIT, WAITING_L
 import { peopleOf, shownNameSql } from "./people.js";
 import { usernameColumnSql, usernameSql } from "./usernames.js";
 import { withAvatars } from "./avatars.js";
+import { peopleOut, readPeople, tookPart } from "./took-part.js";
 import { lastChangeSql, markSql, marksOf, sourceOf, statusesOf } from "./lanes.js";
 import { mentionPeople, mentionsIn } from "./tallies.js";
 import { reactionsByComment, reactionsStatement } from "./reactions.js";
@@ -22,6 +23,7 @@ const HANDLES = [
   ["by_email", "by_username", "by_name"],
   ["author_email", "author_username", "author_name"],
   ["mark_email", "mark_username", "mark_name"],
+  ["email", "username", "name"],
 ];
 const MOST = LANES.length;
 const LANE_MAP = laneMapSql(MOST);
@@ -69,7 +71,7 @@ function columnsSql(body) {
       ${CHANGED_AGENT} AS changed_agent,
       CASE WHEN e.id IS NULL THEN i.reporter_via ELSE e.actor_via END AS changed_via,
       ${shownNameSql("COALESCE(e.actor_email, i.reporter_email)", "CASE WHEN COALESCE(e.actor_email, i.reporter_email) = i.reporter_email THEN i.reporter_name END")} AS changed_name,
-      e.kind AS changed_kind, i.activity_at AS activity_at,
+      e.kind AS changed_kind, i.activity_at AS activity_at, i.people,
       mk.actor_email AS mark_email, mk.actor_agent AS mark_agent, mk.actor_via AS mark_via, json_extract(mk.detail_json, '$.auto') AS mark_auto,
       ${shownNameSql("mk.actor_email", "NULL")} AS mark_name`;
 }
@@ -292,6 +294,7 @@ export function cardOf(row, links = [], today = null) {
     created_at: row.created_at,
     changed_at: row.changed_at,
     changed_by: personOf(row.changed_name, row.changed_username, row.changed_agent, row.changed_via),
+    people: row.people.map(peopleOut),
     ...handled(handlingOf(row.changed_kind, row.changed_event ? row.changed_at : null, row.activity_at, row.changed_username)),
     comments: row.comment_count,
     links,
@@ -300,11 +303,18 @@ export function cardOf(row, links = [], today = null) {
   };
 }
 
+async function tookPartIn(c, rows) {
+  for (const row of rows) row.people = tookPart(row);
+  const all = rows.flatMap((row) => row.people);
+  await readPeople(c.env.DB, all);
+  return all;
+}
+
 async function settledCards(c, rows) {
   const today = spaceDay(c);
   const ids = rows.map((row) => row.id);
   const linked = ids.length === 0 ? [] : (await c.env.DB.prepare(linksSql()).bind(JSON.stringify(ids)).all()).results;
-  await settle(c, [...rows, ...linked], ids);
+  await settle(c, [...rows, ...linked, ...(await tookPartIn(c, rows))], ids);
   const byItem = new Map(ids.map((id) => [id, []]));
   for (const row of linked) {
     const link = linkOf(row);
@@ -331,7 +341,7 @@ function cardPeople(card) {
 
 export async function loadCard(c, raw) {
   const [card] = await settledCards(c, [await cardRow(c, raw)]);
-  await withAvatars(c.env.DB, cardPeople(card));
+  await withAvatars(c.env.DB, cardPeople(card), card.people);
   return card;
 }
 
@@ -432,7 +442,7 @@ export async function getCard(c, rawKey) {
   ]);
   const [links, comments, events] = [linked.results, said.results, happened.results];
   const reacted = reactionsByComment(reactedRows.results);
-  await settle(c, [row, ...links, ...comments, ...events], [row.id]);
+  await settle(c, [row, ...links, ...comments, ...events, ...(await tookPartIn(c, [row]))], [row.id]);
   const details = events.map((ev) => K.detailToday(ev.kind, detailOf(ev.detail_json)));
   const mentioned = [...events.reduce((out, ev, at) => emailsIn(ev.kind, details[at], out), new Set())];
   const handles = new Map();
@@ -460,7 +470,7 @@ export async function getCard(c, rawKey) {
       at: ev.at,
     })),
   };
-  await withAvatars(DB, [...cardPeople(answer.card), ...answer.comments.map((cm) => cm.author), ...answer.events.map((ev) => ev.by)]);
+  await withAvatars(DB, [...cardPeople(answer.card), ...answer.comments.map((cm) => cm.author), ...answer.events.map((ev) => ev.by)], answer.card.people);
   return K.json(200, answer);
 }
 
@@ -508,7 +518,7 @@ export function waitReasonStatement(c, row) {
 
 export async function cardsOf(c, rows) {
   const cards = await settledCards(c, rows);
-  await withAvatars(c.env.DB, cards.flatMap(cardPeople));
+  await withAvatars(c.env.DB, cards.flatMap(cardPeople), cards.flatMap((card) => card.people));
   return cards;
 }
 

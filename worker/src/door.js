@@ -55,7 +55,7 @@ function said(status, message) {
 function page(env, method) {
   const v = stampOf(env);
   const html = `<!doctype html>
-<html lang="en" data-look="auto" data-font="p99">
+<html lang="en" data-look="auto" data-font="default">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">

@@ -357,7 +357,7 @@ Item {
                 for (let i = 0; i < Backend.waiting.count; ++i) {
                     const r = Backend.waiting.get(i)
                     if (!r.pinned)
-                        out.push(Date.parse(r.waitsAt || r.lastAt) || 0)
+                        out.push(Date.parse(r.waitsAt) || (r.reason === "due" && r.due ? Date.parse(r.due) - 86400000 : 0) || Date.parse(r.lastAt) || 0)
                 }
                 return out
             }

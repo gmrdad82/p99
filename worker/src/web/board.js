@@ -1,6 +1,6 @@
 import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
 import { chipLetters, initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
-import { CHAIN_SVG, FAN_CSS, FAN_OPEN_MS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, pressing, shortNum, tintOf as tintFor, watchBack, len, motion, onUnit, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, FAN_CSS, composed, markDisc, FAN_OPEN_MS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, pressing, shortNum, tintOf as tintFor, watchBack, len, motion, onUnit, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
 
@@ -73,7 +73,7 @@ const WORDS = {
   dark: "Dark",
   auto: "Auto",
   font: "Font",
-  font_p99: "P99",
+  font_default: "Default",
   font_system: "System",
   system: "Match system",
   appearance: "Appearance",
@@ -188,9 +188,6 @@ const WORDS = {
   from: "From",
   to: "To",
   mark_all: "All",
-  mark_check: "✓",
-  mark_cross: "✕",
-  mark_none: "○",
   mark_tip_all: "Every card",
   mark_tip_check: "Cards that worked",
   mark_tip_cross: "Cards that did not work",
@@ -205,6 +202,7 @@ const WORDS = {
   all_short: "All",
   lanes: "Lanes",
   agent_someone: "someone",
+  took_part: "Took part: {who}",
   lift_help: "Hold a card to lift it, or use ⋯ to move it",
   find_project: "Type to find",
   filter_project: "Projects",
@@ -451,7 +449,7 @@ function who(p, size = 24, o = {}) {
   const full = shown && k.name && k.name !== k.username ? k.name : "";
   const tip = full ? full + " · @" + k.username : shown ? "@" + k.username : name;
   const e = h("span", { class: "who" + (o.quiet ? " quiet" : "") + (shown ? "" : " nobody"), style: { "--a": len(size) }, title: o.bare ? tip : full ? tip : null, role: o.bare ? "img" : null, "aria-label": o.bare ? tip : null, "data-user": shown ? k.username : null },
-    disc(k, size), o.bare ? null : h("b", { text: name }), o.agent ? spark(p) : null);
+    o.agent && shown ? composed(disc(k, size), agentFor(p.via, k.name || k.username), agentOf(p.via).id, agentSvg(p.via)) : disc(k, size), o.bare ? null : h("b", { text: name }));
   return e;
 }
 
@@ -461,11 +459,11 @@ function kindDot(c) {
 }
 function markDot(m) {
   if (m !== "check" && m !== "cross") return null;
-  return h("span", { class: "mark " + m, "aria-label": m === "check" ? t("check") : t("cross"), title: m === "check" ? t("check") : t("cross"), text: m === "check" ? "✓" : "✕" });
+  return markDisc(m, m === "check" ? t("check") : t("cross"));
 }
 function markGlyph(m) {
-  if (m === "none") return h("span", { class: "mark none", "aria-hidden": "true" });
-  return m ? markDot(m) : h("span", { class: "mark spacer-m", "aria-hidden": "true" });
+  if (m === "none") return markDisc("");
+  return m ? markDot(m) : h("span", { class: "p99-tick spacer-m", "aria-hidden": "true" });
 }
 const MARK_FILTER = [["check", "mark_checked"], ["cross", "mark_crossed"], ["none", "mark_unmarked"]];
 function projectChip(c, long) {
@@ -1053,7 +1051,7 @@ function fontSeg() {
   const f = B.ctx.font;
   if (!f) return null;
   return h("div", { class: "fontpick" }, h("span", { class: "soft", "aria-hidden": "true", text: t("font") }),
-    lookRadios({ cls: "looks fonts", attr: "data-font", values: ["p99", "system"], now: f.now(), set: (v) => { f.set(v); paint(); }, words: { group: t("font"), p99: t("font_p99"), system: t("font_system") } }));
+    lookRadios({ cls: "looks fonts", attr: "data-font", values: ["default", "system"], now: f.now(), set: (v) => { f.set(v); paint(); }, words: { group: t("font"), default: t("font_default"), system: t("font_system") } }));
 }
 
 function cogButton() {
@@ -1300,7 +1298,7 @@ function kindMenu(kinds, anchor) {
 }
 
 function markSeats() {
-  return MARK_FILTER.map(([m, word]) => h("button", { type: "button", class: "mseat", "data-mark": m, "aria-pressed": String(B.mark === m), "aria-label": t(word), title: t(word), onclick: () => setMarkFilter(B.mark === m ? "" : m) }, markGlyph(m)));
+  return MARK_FILTER.map(([m, word]) => h("button", { type: "button", class: "mseat p99-seat", "data-mark": m, "aria-pressed": String(B.mark === m), "aria-label": t(word), title: t(word), onclick: () => setMarkFilter(B.mark === m ? "" : m) }, markGlyph(m)));
 }
 
 function markMenu() {
@@ -1364,7 +1362,7 @@ function paintNtitle() {
     h("button", { type: "button", class: "pick", "aria-haspopup": "listbox", "aria-expanded": "false", onclick: (e) => projects(e.currentTarget) },
       h("span", { class: "grow" }, h("span", { class: "small faint el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "t" }, p ? h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }) : null, h("span", { class: "el", text: title }), icon("down", 16)))),
     B.liveBox,
-    h("button", { type: "button", class: "btn ghost icon round markf-n" + (B.mark ? " on" : ""), "data-mark": B.mark, "aria-haspopup": "dialog", "aria-label": t("mark_filter") + (B.mark ? ": " + t(MARK_FILTER.find(([m]) => m === B.mark)[1]) : ""), onclick: () => markMenu() }, B.mark ? markGlyph(B.mark) : icon("tick", 18)),
+    h("button", { type: "button", class: "btn ghost icon round markf-n p99-seat" + (B.mark ? " on" : ""), "data-mark": B.mark, "aria-haspopup": "dialog", "aria-label": t("mark_filter") + (B.mark ? ": " + t(MARK_FILTER.find(([m]) => m === B.mark)[1]) : ""), onclick: () => markMenu() }, B.mark ? markGlyph(B.mark) : icon("tick", 18)),
     h("button", { type: "button", class: "btn ghost icon round", "aria-label": t("me"), onclick: () => go("me") }, disc(me, 32)));
 }
 
@@ -1449,7 +1447,7 @@ function column(l, i, list, solo) {
   const n = closes(l) ? doneCount(list) : list.length;
   const thin = !narrow() && !solo && !list.length && n === 0;
   const head = h("h2", { class: "p99-col-head" }, h("button", { type: "button", class: "lname el", title: l.label, onclick: () => { if (narrow()) return; B.solo = B.solo === l.word ? "" : l.word; paint(); } }, l.label), h("span", { class: "pill p99-count", title: String(n), "aria-label": String(n), text: shortNum(n) }),
-    markable(l) ? h("span", { class: "marks", role: "group", "aria-label": l.label }, MARKS.map((m) => h("button", { type: "button", "data-f": m, "aria-pressed": String(f === m), title: t("mark_tip_" + m), onclick: () => { B.marks[l.word] = m; paint(); } }, t("mark_" + m)))) : null);
+    markable(l) ? h("span", { class: "marks", role: "group", "aria-label": l.label }, MARKS.map((m) => h("button", { type: "button", class: m === "all" ? null : "p99-seat", "data-f": m, "aria-pressed": String(f === m), title: t("mark_tip_" + m), "aria-label": t("mark_tip_" + m), onclick: () => { B.marks[l.word] = m; paint(); } }, m === "all" ? t("mark_all") : markGlyph(m)))) : null);
   const cards = h("div", { class: "p99-cards cards", "data-word": l.word }, list.map((c) => tile(c)));
   if (!list.length) cards.append(h("p", { class: "empty", text: closes(l) ? emptyDone() : t("no_cards") }));
   const extra = [];
@@ -1512,12 +1510,49 @@ function sayOf(id, c, state) {
   return h("div", { class: "say", "data-handling": now.s, "data-said": how, "aria-hidden": state ? null : "true" }, spark(now.by), shimmer(now.text, c.key));
 }
 
+const ROOMS = "abcde";
+const ROOM_FACES = [4, 3, 2, 1, 1];
+
+function roomFor(n, room) {
+  if (room === 0) return Math.min(n, ROOM_FACES[0]);
+  return room < ROOM_FACES.length - 1 && n <= ROOM_FACES[room] + 1 ? n : ROOM_FACES[room];
+}
+
+function tookPart(c) {
+  const all = Array.isArray(c.people) && c.people.length ? c.people : c.changed_by ? [{ ...c.changed_by, at: c.changed_at }] : [];
+  return all.filter(real);
+}
+
+function peopleRow(c) {
+  const all = tookPart(c);
+  if (!all.length) return null;
+  const said = all.map((p) => {
+    const k = known({ ...p, space: c.space });
+    const name = k.name || k.username;
+    return (p.agent ? agentFor(p.via, name) : name) + ", " + ago(p.at || c.changed_at);
+  });
+  const rooms = [...ROOMS];
+  const faces = all.slice(0, ROOM_FACES[0]).map((p, i) => {
+    const e = composed(disc({ ...p, space: c.space }, 24), said[i], p.agent && agentOf(p.via).id, agentSvg(p.via));
+    e.dataset.room = rooms.filter((r, n) => i < roomFor(all.length, n)).join(" ");
+    e.dataset.user = p.username;
+    e.style.zIndex = ROOM_FACES[0] - i;
+    return e;
+  });
+  const left = new Map();
+  rooms.slice(0, -1).forEach((r, n) => {
+    const rest = all.length - roomFor(all.length, n);
+    if (rest > 0) left.set(rest, [...(left.get(rest) || []), r]);
+  });
+  const more = [...left].map(([rest, at]) => h("span", { class: "plus", "data-room": at.join(" "), title: said.slice(-rest).join("; "), text: "+" + rest }));
+  return h("div", { class: "act" }, h("span", { class: "faces", role: "img", "aria-label": t("took_part", { who: said.join("; ") }) }, faces, more), h("span", { class: "faint ago", text: ago(c.changed_at) }));
+}
+
 function tile(c, plain) {
   const id = idOf(c);
   const l = lanes()[laneAt(c)];
-  const ch = c.changed_by;
   const say = plain ? null : sayOf(id, c, handling(c));
-  const act = ch && real(ch) ? h("div", { class: "act" }, who({ ...ch, space: c.space }, 24, { quiet: true, agent: !!ch.agent, bare: true }), h("span", { class: "faint el ago", text: ago(c.changed_at) })) : null;
+  const act = peopleRow(c);
   const edged = mixed() && !!c.space;
   const more = h("button", { type: "button", class: "more", "aria-label": t("card_menu", { key: c.key }), "aria-haspopup": "menu", "aria-expanded": "false", title: t("card_menu", { key: c.key }), onclick: (e) => { e.stopPropagation(); cardMenu(c, e.currentTarget); } }, icon("more", 18));
   const e = h("article", {
@@ -1599,7 +1634,7 @@ function readAsk(c) {
 
 function waitTile(c) {
   const e = tile(c, true);
-  const seat = (act, label, glyph, press) => h("button", { type: "button", class: "mseat", "data-act": act, "aria-label": label, title: label, onclick: press }, glyph);
+  const seat = (act, label, glyph, press) => h("button", { type: "button", class: "mseat p99-seat", "data-act": act, "aria-label": label, title: label, onclick: press }, glyph);
   const acts = awaitsMark(c) && marksHere(c) ? [
     seat("check", t("check") + ": " + c.key, markGlyph("check"), () => setMark(c, "check", "")),
     seat("cross", t("cross") + ": " + c.key, markGlyph("cross"), () => askWhy([c], false)),
@@ -1760,7 +1795,7 @@ function paintPickbar() {
   if (!n) return put(B.pickbar, );
   put(B.pickbar, h("span", { class: "strong", text: t("selected", { n }) }),
     h("button", { type: "button", class: "btn primary", text: t("move_picked"), onclick: () => lanePicker([...B.picked]) }),
-    mine() ? h("span", { class: "pickmarks", role: "group" }, ["check", "cross", "none"].map((m) => h("button", { type: "button", class: "btn ghost icon pickmark", "data-mark": m, "aria-label": t(m === "none" ? "clear_mark" : m), onclick: () => markPicked(m === "none" ? null : m) }, markGlyph(m)))) : null,
+    mine() ? h("span", { class: "pickmarks", role: "group" }, ["check", "cross", "none"].map((m) => h("button", { type: "button", class: "btn ghost icon pickmark p99-seat", "data-mark": m, "aria-label": t(m === "none" ? "clear_mark" : m), onclick: () => markPicked(m === "none" ? null : m) }, markGlyph(m)))) : null,
     mine() ? h("button", { type: "button", class: "btn ghost", text: t("drop"), onclick: () => markPicked("drop") }) : null,
     h("button", { type: "button", class: "btn ghost", text: t("clear_pick"), onclick: () => { B.picked.clear(); paint(); } }));
 }
@@ -3084,7 +3119,7 @@ export const TALL = [".btn.primary", ".field", ".search", "input"];
 export const ROWS = [".rrow", ".space", ".me-row", ".prow", ".ntitle .pick"];
 export const PICTURES = [".av", ".sbadge", ".spot .pi"];
 export const SQUARES = [".sbadge", ".sfan i"];
-export const ROUNDS = [".btn.icon", ".btn.round", ".tile .more", ".line .more", ".mark", ".spot", ".spot .pi", ".av", ".fab", ".kind", ".p99-live .ldot", ".rrow .dot", ".pdot", ".prow .dot"];
+export const ROUNDS = [".btn.icon", ".btn.round", ".tile .more", ".line .more", ".p99-tick", ".spot", ".spot .pi", ".av", ".fab", ".kind", ".p99-live .ldot", ".rrow .dot", ".pdot", ".prow .dot"];
 
 const CSS = `
 :host{all:initial;color-scheme:inherit;display:block;position:relative;flex:1 1 auto;min-height:0;height:100%}
@@ -3117,12 +3152,7 @@ ${FAN_CSS(EASE)}.rail,.irail{--fan-ring:var(--d-rail)}
 .pill.warn{background:color-mix(in srgb,var(--d-warn) 16%,transparent);color:var(--d-warn)}
 .pill.bad{background:color-mix(in srgb,var(--d-bad) 15%,transparent);color:var(--d-bad)}
 .pill.filled{background:var(--d-accent);color:var(--d-on-accent)}
-.mark{flex:none;display:inline-grid;place-items:center;width:calc(20*var(--u));height:calc(20*var(--u));border-radius:50%;font-size:calc(12*var(--u));font-weight:700}
-.mark.check{color:var(--d-good);background:color-mix(in srgb,var(--d-good) 16%,transparent)}
-.mark.cross{color:var(--d-bad);background:color-mix(in srgb,var(--d-bad) 16%,transparent)}
-.mark.none{box-shadow:inset 0 0 0 1.5px var(--d-faint)}
-.mark.spacer-m{visibility:hidden}
-.ntitle .markf-n.on{background:color-mix(in srgb,var(--d-accent) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--d-accent) 50%,transparent)}
+.p99-tick.spacer-m{visibility:hidden}
 .ntitle .markf-n .i{color:var(--d-faint)}
 .who{display:inline-flex;align-items:center;gap:calc(var(--a,calc(24*var(--u)))*.3);min-width:0;max-width:100%}
 .who b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3173,7 +3203,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .looks-list{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(10*var(--u)) calc(20*var(--u))}
 .fontpick{display:inline-flex;align-items:center;gap:calc(10*var(--u))}
 .looks.fonts button{width:auto;min-width:calc(64*var(--u));padding:0 calc(14*var(--u));font-size:calc(13*var(--u));font-weight:600}
-.looks.fonts [data-font=p99]{font-family:"P99 Sans",Inter,sans-serif}
+.looks.fonts [data-font=default]{font-family:"P99 Sans",Inter,sans-serif}
 .looks.fonts [data-font=system]{font-family:system-ui,sans-serif}
 .vsep{flex:none;width:1px;height:calc(20*var(--u));background:var(--d-hair)}
 .btn.cog{flex:none;color:var(--d-soft)}
@@ -3260,7 +3290,6 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .top .markf{flex:none;display:inline-flex;align-items:center;gap:calc(4*var(--u));height:var(--ctl);padding:0 calc(3*var(--u));border:1px solid var(--d-hair);border-radius:9999px;background:var(--d-raised)}
 :is(.top,.wact) .mseat{display:grid;place-items:center;width:calc(var(--ctl) - 8*var(--u));height:calc(var(--ctl) - 8*var(--u));min-height:0;padding:0;border:0;border-radius:9999px;background:transparent;transition:background-color .14s cubic-bezier(.33,1,.68,1)}
 :is(.top,.wact) .mseat:hover{background-color:var(--d-panel)}
-:is(.top,.wact) .mseat[aria-pressed=true]{background-color:color-mix(in srgb,var(--d-accent) 30%,transparent)}
 .ntitle{flex:none;display:none;align-items:center;gap:calc(4*var(--u));min-height:calc(56*var(--u));padding:0 calc(12*var(--u)) 0 calc(6*var(--u));background:var(--d-panel)}
 .ntitle.ruled{border-bottom:1px solid var(--d-hair);padding-left:calc(16*var(--u))}
 .ntitle h1{font-size:calc(20*var(--u));margin:0}
@@ -3288,7 +3317,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .lane .marks{margin-left:auto;display:flex;gap:calc(2*var(--u))}
 .lane .marks button{border:0;background:transparent;color:var(--d-soft);min-width:calc(26*var(--u));height:calc(26*var(--u));border-radius:calc(6*var(--u));font-size:calc(12*var(--u));font-weight:600;padding:0 calc(5*var(--u))}
 
-.lane .marks button[aria-pressed=true]{background:var(--d-accent);color:var(--d-on-accent)}
+.lane .marks button[aria-pressed=true]:not(.p99-seat){background:var(--d-accent);color:var(--d-on-accent)}
 .spans{flex:none;display:flex;flex-wrap:wrap;gap:calc(6*var(--u));padding:0 calc(8*var(--u)) calc(8*var(--u))}
 .p99-board,.over{--ddh:calc(28*var(--u));--ddh-touch:calc(28*var(--u))}
 .spans .p99-dd-btn{font-size:calc(12*var(--u));background:var(--d-panel)}
@@ -3298,13 +3327,13 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .cards{flex:1;min-height:0;overflow-y:auto;padding:0 calc(8*var(--u)) calc(8*var(--u));display:flex;flex-direction:column;gap:calc(8*var(--u));scrollbar-width:thin;overscroll-behavior:auto contain}
 .empty{margin:calc(4*var(--u)) calc(6*var(--u));color:var(--d-faint);font-size:calc(13*var(--u))}
 .cards .more{flex:none}
-.tile{position:relative;display:flex;flex-direction:column;gap:calc(8*var(--u));padding:calc(12*var(--u)) calc(10*var(--u)) calc(12*var(--u)) calc(12*var(--u));border-radius:calc(10*var(--u));background:var(--d-panel);border:1px solid var(--d-hair);border-left-width:calc(4*var(--u));cursor:pointer;text-align:left;flex:none;outline:none;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:box-shadow .14s ${EASE},border-color .14s ${EASE}}
+.tile{position:relative;display:flex;flex-direction:column;gap:calc(8*var(--u));padding:calc(12*var(--u)) calc(10*var(--u)) calc(12*var(--u)) calc(12*var(--u));border-radius:calc(10*var(--u));--face-ground:var(--d-panel);background:var(--face-ground);border:1px solid var(--d-hair);border-left-width:calc(4*var(--u));cursor:pointer;text-align:left;flex:none;outline:none;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:box-shadow .14s ${EASE},border-color .14s ${EASE}}
 .tile[data-space]{border-color:var(--se)}
 .tile:hover{border-color:color-mix(in srgb,var(--d-soft) 40%,var(--d-hair))}
 .tile[data-space]:where(:hover){border-color:color-mix(in srgb,var(--d-soft) 25%,var(--se))}
-.tile:focus-visible{border-color:color-mix(in srgb,var(--d-accent) 60%,var(--d-hair));background:color-mix(in srgb,var(--d-accent) 6%,var(--d-panel))}
-.tile[aria-current=true]{border-color:var(--d-accent);background:color-mix(in srgb,var(--d-accent) 9%,var(--d-panel))}
-.tile[data-picked]{background:color-mix(in srgb,var(--d-accent) 10%,var(--d-panel));border-color:var(--d-accent)}
+.tile:focus-visible{border-color:color-mix(in srgb,var(--d-accent) 60%,var(--d-hair));--face-ground:color-mix(in srgb,var(--d-accent) 6%,var(--d-panel))}
+.tile[aria-current=true]{border-color:var(--d-accent);--face-ground:color-mix(in srgb,var(--d-accent) 9%,var(--d-panel))}
+.tile[data-picked]{--face-ground:color-mix(in srgb,var(--d-accent) 10%,var(--d-panel));border-color:var(--d-accent)}
 .tile[data-kind]{border-left-color:var(--k)}
 .tile[data-away]{opacity:.75}
 .tile .h{display:flex;align-items:center;gap:calc(7*var(--u));min-height:calc(20*var(--u));min-width:0}
@@ -3313,8 +3342,18 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .tile .more:hover{background:var(--d-raised);color:var(--d-ink)}
 
 .tile .t{font-weight:500;line-height:1.3;min-height:2.6em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.tile .act{display:flex;align-items:center;gap:calc(6*var(--u));font-size:calc(12*var(--u));min-width:0;flex:0 1 auto}
-.tile .f{display:flex;align-items:center;gap:calc(8*var(--u));font-size:calc(13*var(--u));min-width:0;min-height:var(--fa,calc(24*var(--u)))}
+.tile .act{display:flex;align-items:center;gap:calc(12*var(--u));font-size:calc(12*var(--u));flex:none}
+.faces{display:flex;align-items:center;isolation:isolate}
+.faces .p99-face::before{content:"";position:absolute;inset:-7.15%;z-index:-1;border-radius:50%;background:var(--face-under)}
+.faces .p99-face+.p99-face{margin-left:calc(-1*var(--u))}
+.faces .plus{box-sizing:border-box;display:grid;place-items:center;height:var(--fa,calc(24*var(--u)));min-width:var(--fa,calc(24*var(--u)));margin-left:calc(7*var(--u));padding:0 calc(4*var(--u));border-radius:999px;background:var(--d-hair);color:var(--d-soft);font-size:calc(11*var(--u));font-weight:600;line-height:1;white-space:nowrap}
+.tile .ago{white-space:nowrap}
+@container foot (min-width:16.6em){.faces>:not([data-room~=a]){display:none!important}}
+@container foot (min-width:14.7em) and (max-width:16.599em){.faces>:not([data-room~=b]){display:none!important}}
+@container foot (min-width:12.8em) and (max-width:14.699em){.faces>:not([data-room~=c]){display:none!important}}
+@container foot (min-width:10.9em) and (max-width:12.799em){.faces>:not([data-room~=d]){display:none!important}}
+@container foot (max-width:10.899em){.faces>:not([data-room~=e]){display:none!important}}
+.tile .f{container:foot/inline-size;display:flex;align-items:center;gap:calc(8*var(--u));font-size:calc(13*var(--u));min-width:0;min-height:var(--fa,calc(24*var(--u)))}
 .tile .f>.who{margin-left:auto}
 .tile .f .av{--a:var(--fa,calc(24*var(--u)))!important}
 .tile .h .pill{line-height:calc(20*var(--u))}
@@ -3379,9 +3418,9 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .tile .say .shim{min-width:0;overflow:hidden;text-overflow:ellipsis;padding:calc(2*var(--u)) 0;color:transparent;-webkit-background-clip:text;background-clip:text;background-image:linear-gradient(90deg,var(--sc) 38.9%,color-mix(in srgb,var(--d-ink) 10%,var(--sc)) 41.7%,color-mix(in srgb,var(--d-ink) 33%,var(--sc)) 44.4%,color-mix(in srgb,var(--d-ink) 56%,var(--sc)) 47.2%,color-mix(in srgb,var(--d-ink) 66%,var(--sc)) 50%,color-mix(in srgb,var(--d-ink) 56%,var(--sc)) 52.8%,color-mix(in srgb,var(--d-ink) 33%,var(--sc)) 55.6%,color-mix(in srgb,var(--d-ink) 10%,var(--sc)) 58.3%,var(--sc) 61.1%);background-size:300% 100%;background-repeat:no-repeat;background-position:100% 0;animation:shim var(--sp,2300ms) cubic-bezier(.37,0,.63,1) var(--sd,0ms) infinite}
 .tile .say[data-said=in]{animation:say-in .28s ${EASE} both}
 .tile .say[data-said=out]{animation:say-out .28s ${EASE} both}
-.tile[data-said=on] .f .ago,.tile[data-said=on] .f .act .spark{opacity:0}
-.tile[data-said=in] .f .ago,.tile[data-said=in] .f .act .spark{animation:say-out .28s ${EASE} both}
-.tile[data-said=out] .f .ago,.tile[data-said=out] .f .act .spark{animation:say-in .28s ${EASE} both}
+.tile[data-said=on] .f .ago,.tile[data-said=on] .f .act .p99-badge{opacity:0}
+.tile[data-said=in] .f .ago,.tile[data-said=in] .f .act .p99-badge{animation:say-out .28s ${EASE} both}
+.tile[data-said=out] .f .ago,.tile[data-said=out] .f .act .p99-badge{animation:say-in .28s ${EASE} both}
 @keyframes shim{from{background-position:100% 0}to{background-position:0 0}}
 @keyframes say-in{from{opacity:0}}
 @keyframes say-out{to{opacity:0}}
@@ -3414,7 +3453,7 @@ kbd{display:inline-grid;place-items:center;min-width:calc(22*var(--u));height:ca
 .pickbar{position:absolute;left:50%;bottom:calc(20*var(--u));transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:calc(10*var(--u));padding:calc(8*var(--u)) calc(8*var(--u)) calc(8*var(--u)) calc(16*var(--u));border-radius:calc(12*var(--u));background:var(--d-panel);border:1px solid var(--d-hair);box-shadow:0 8px 28px rgba(0,0,0,.2);color:var(--d-ink);max-width:calc(100% - 24*var(--u));box-sizing:border-box;white-space:nowrap}
 .pickmarks{display:flex;gap:calc(2*var(--u))}
 .pickbar .pickmark{width:var(--tap);height:var(--tap);min-width:var(--tap);min-height:var(--tap)}
-.pickbar .pickmark .mark{width:calc(22*var(--u));height:calc(22*var(--u));font-size:calc(13*var(--u))}
+.pickbar .pickmark .p99-tick{width:calc(22*var(--u));height:calc(22*var(--u));font-size:calc(13*var(--u))}
 @media (pointer:coarse){.pickbar .pickmark{width:var(--touch);height:var(--touch);min-width:var(--touch);min-height:var(--touch)}}
 .notes{position:absolute;left:50%;bottom:calc(24*var(--u) + var(--sb));transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;gap:calc(8*var(--u));align-items:center;pointer-events:none;width:min(560*var(--u),calc(100% - 32*var(--u)))}
 .toast{pointer-events:auto;margin:0;padding:calc(10*var(--u)) calc(14*var(--u));border-radius:calc(10*var(--u));background:var(--d-toast);color:var(--d-on-toast);box-shadow:0 8px 28px rgba(0,0,0,.25);font-size:calc(13*var(--u));line-height:1.35;display:flex;align-items:center;gap:calc(10*var(--u));animation:toast-in .18s ${EASE};transition:opacity .2s ${EASE},transform .2s ${EASE}}
@@ -3499,7 +3538,7 @@ select.team-role{--sh:calc(28*var(--u));flex:none;height:calc(28*var(--u));borde
 .keysheet .srow{display:grid;grid-template-columns:calc(128*var(--u)) 1fr;gap:calc(12*var(--u));align-items:center;padding:calc(3*var(--u)) 0;min-height:0;border:0}
 .keysheet .keys{display:flex;flex-wrap:wrap;gap:calc(4*var(--u))}
 .keysheet .says{color:var(--d-soft);display:block;line-height:1.5}
-.keysheet .says .mark{display:inline-grid;vertical-align:calc(-3*var(--u));margin:0 calc(2*var(--u))}
+.keysheet .says .p99-tick{display:inline-grid;vertical-align:calc(-3*var(--u));margin:0 calc(2*var(--u))}
 .nsearch{padding:calc(12*var(--u)) calc(12*var(--u)) calc(4*var(--u))}
 
 @container p99 (min-width:85.7142em){

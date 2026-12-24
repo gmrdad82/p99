@@ -1,6 +1,7 @@
 import { K } from "./kit.js";
 import { SPACE_BACKUP, backupsView, isDate, restoreRun } from "./backup.js";
 import { storeCall } from "./profiles.js";
+import { TOOK_PART_SQL } from "./took-part.js";
 
 export const WHOLE_OWNER = "only an Owner of the whole space sees the backups";
 export const SPACE_KEY_ONLY = "restoring a backup needs the space's key: run p99 restore where p99 setup ran";
@@ -15,6 +16,7 @@ const SPACE_RESTORE = {
   keep: async (DB, now) => ({ sessions: (await DB.prepare("SELECT * FROM app_sessions WHERE expires_at > ?1").bind(now).all()).results }),
   wipe: (DB) => [DB.prepare("DELETE FROM app_sessions")],
   finish: (DB, state) => [
+    DB.prepare(`UPDATE items SET people = ${TOOK_PART_SQL}`),
     DB.prepare(
       `UPDATE items SET duplicate_of = f.target
        FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS target FROM json_each(?1)) f

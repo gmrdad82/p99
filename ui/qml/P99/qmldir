@@ -21,6 +21,8 @@ Chip 1.0 Chip.qml
 Combo 1.0 Combo.qml
 Door 1.0 Door.qml
 EdgeSwipe 1.0 EdgeSwipe.qml
+Face 1.0 Face.qml
+Faces 1.0 Faces.qml
 Field 1.0 Field.qml
 FixtureBackend 1.0 FixtureBackend.qml
 Grip 1.0 Grip.qml

@@ -1353,6 +1353,11 @@ QtObject {
         return handlingBy[slug + "/" + key] || null
     }
 
+    function peopleOf(list) {
+        const out = list.filter(p => p.username || p.name).map(p => ({ who: p.username || "", name: p.name || "", agent: !!p.agent, via: p.agent ? p.via || "" : "", at: p.at || "" }))
+        return out.length ? JSON.stringify(out) : ""
+    }
+
     function row(c) {
         const last = c.last || null
         const seenKey = (c.space || space) + "/" + c.key
@@ -1383,6 +1388,7 @@ QtObject {
             lastVia: last ? (last.via || "") : "",
             lastAt: last ? (last.at || "") : "",
             lastWhat: last ? (last.what || "") : "",
+            people: peopleOf(c.people && c.people.length ? c.people : last ? [last] : []),
             queued: !!c.queued,
             handling: c.handling ? c.handling.state || "" : "",
             handlingOn: c.handling && c.handling.on ? c.handling.on : "",
@@ -1617,7 +1623,7 @@ QtObject {
         if (at && to >= 0) {
             const item = lanes[at.lane].get(at.index)
             const copy = {}
-            for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastVia", "lastAt", "lastWhat", "queued", "reason"])
+            for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastVia", "lastAt", "lastWhat", "people", "queued", "reason"])
                 copy[k] = item[k]
             copy.lane = laneId
             if (extra && extra.mark)

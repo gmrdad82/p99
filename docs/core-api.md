@@ -130,6 +130,7 @@ pub struct CardSummary {
     pub overdue: bool,
     pub mark: Option<String>,              // "check" | "cross"
     pub last: Option<Activity>,
+    pub people: Vec<Activity>,             // everyone who took part, newest first, each person once alone and once per agent; the first is `last`. Empty from an older Worker: show `last`
     pub queued: bool,                      // a write of ours on it waits in the queue
     pub done_at: Option<String>,           // when it reached Done (Done cards only)
 }

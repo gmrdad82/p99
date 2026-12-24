@@ -109,6 +109,11 @@ fn the_board_reads_from_the_old_copy_with_queued_writes_shown() {
     assert_eq!(bug.assignee.as_deref(), Some("grace"));
     assert_eq!(bug.due.as_deref(), Some("2026-12-20"));
     assert!(bug.last.as_ref().unwrap().agent);
+    assert_eq!(
+        bug.people,
+        [bug.last.clone().unwrap()],
+        "a copy kept before cards had people shows the last one"
+    );
     let done = &board.lanes[5].cards;
     assert_eq!(done[0].key, "TSK-3");
     assert_eq!(done[0].mark.as_deref(), Some("check"));

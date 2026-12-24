@@ -150,7 +150,7 @@ function page(request, env, method, style) {
   const known = cookieToken(request) !== null;
   const body = known ? '<div class="app-wait" role="status" aria-busy="true" aria-label="Loading…"></div>' : signInMarkup(v);
   const html = `<!doctype html>
-<html lang="en" data-look="auto" data-font="p99">
+<html lang="en" data-look="auto" data-font="default">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">

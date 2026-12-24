@@ -69,6 +69,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("one-board.js", ES),
     worker!("snapshot.js", ES),
     worker!("tallies.js", ES),
+    worker!("took-part.js", ES),
     worker!("etag.js", ES),
     worker!("limits.js", ES),
     worker!("needs-you.js", ES),
@@ -189,11 +190,12 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("0052_set_up.sql"),
     migration!("0053_events_link.sql"),
     migration!("0054_reaction_agent.sql"),
+    migration!("0055_card_people.sql"),
 ];
 
 pub const GATED: &[&str] = &[
     "0004", "0011", "0012", "0013", "0016", "0017", "0018", "0020", "0023", "0024", "0025", "0028",
-    "0029", "0033", "0036", "0042", "0047",
+    "0029", "0033", "0036", "0042", "0047", "0055",
 ];
 
 pub const STORE_MAIN: &str = "door.js";

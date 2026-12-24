@@ -14,11 +14,12 @@ Row {
     property bool strong: true
     property string tone: "ink"
     property real maxWidth: 1000
+    property color ground: Theme.panel
     readonly property var p: person.length ? Backend.person(person, space) : null
 
-    spacing: Math.round(size * 0.3)
+    spacing: Math.round(size * 0.3 + (agent ? size * 5 / 28 : 0))
 
-    Avatar { who: who.person; space: who.space; url: who.url; name: who.p ? who.p.name : who.fallback; size: who.size; anchors.verticalCenter: parent.verticalCenter }
+    Face { who: who.person; space: who.space; url: who.url; name: who.p ? who.p.name : who.fallback; size: who.size; agent: who.agent; via: who.via; person: name.text; ground: who.ground; anchors.verticalCenter: parent.verticalCenter }
 
     Words {
         id: name
@@ -27,8 +28,6 @@ Row {
         size: who.textSize
         strong: who.strong && (who.p !== null || who.person.length > 0)
         tone: who.p || who.person.length || who.fallback.length ? who.tone : "faint"
-        width: Math.min(implicitWidth, Math.max(24, who.maxWidth - who.size - who.spacing - (spark.visible ? spark.width + who.spacing : 0)))
+        width: Math.min(implicitWidth, Math.max(24, who.maxWidth - who.size - who.spacing))
     }
-
-    Spark { id: spark; visible: who.agent; via: who.via; person: name.text; size: who.textSize; anchors.verticalCenter: parent.verticalCenter }
 }

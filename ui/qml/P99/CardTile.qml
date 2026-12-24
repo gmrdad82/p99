@@ -36,9 +36,8 @@ Rectangle {
     Tag { name: tile.ghost || tile.fixed || !tile.card ? "" : "tile:" + tile.key }
     readonly property int pad: row ? Theme.gapLarge : Theme.gapMedium
 
-    readonly property real face: row ? 26 : 22
+    readonly property real face: row ? Theme.faceLarge : Theme.face
     readonly property string assigneeName: card && card.assignee ? (Backend.person(card.assignee, card.space) ? Backend.person(card.assignee, card.space).name : card.assignee) : ""
-    readonly property string lastName: card && card.lastWho ? (card.lastName || (Backend.person(card.lastWho, card.space) ? Backend.person(card.lastWho, card.space).name : card.lastWho)) : ""
 
     readonly property real foot: pad - (row ? 1 : 0)
     readonly property real natural: upper.y + head.height + body.spacing + titleLine.height * title.lineHeight * 2 + body.spacing + face + foot
@@ -195,32 +194,15 @@ Rectangle {
         y: tile.height - tile.apron - tile.foot - tile.face
         width: upper.width
         height: tile.face
-        Row {
-            spacing: 6
-            anchors.verticalCenter: parent.verticalCenter
-            visible: tile.card !== null && tile.card.lastWho.length > 0
-            Avatar {
-                objectName: "card-last"
-                who: tile.card ? tile.card.lastWho : ""
-                space: tile.card ? tile.card.space : ""
-                size: tile.face
-                anchors.verticalCenter: parent.verticalCenter
-                Accessible.role: Accessible.Graphic
-                Accessible.name: tile.lastName
-                HoverHandler { id: lastHover }
-                ToolTip.visible: lastHover.hovered && tile.lastName.length > 0 && !tile.ghost
-                ToolTip.delay: 400
-                ToolTip.text: tile.lastName
-            }
-            Spark { visible: tile.card !== null && tile.card.lastAgent; via: tile.card && tile.card.lastVia ? tile.card.lastVia : ""; person: tile.lastName; opacity: 1 - status.shown; size: Theme.small + 2; anchors.verticalCenter: parent.verticalCenter }
-            Words {
-                objectName: "card-ago"
-                opacity: 1 - status.shown
-                text: tile.card ? Backend.ago(tile.card.lastAt) : ""
-                size: Theme.small
-                tone: "faint"
-                anchors.verticalCenter: parent.verticalCenter
-            }
+        Faces {
+            people: tile.card && tile.card.people ? tile.card.people : ""
+            space: tile.card ? tile.card.space : ""
+            time: tile.card ? Backend.ago(tile.card.lastAt) : ""
+            size: tile.face
+            room: parent.width - tile.face - Theme.gap
+            ground: tile.surface
+            covered: status.shown
+            hushed: tile.ghost
         }
         Avatar {
             objectName: "card-assignee"

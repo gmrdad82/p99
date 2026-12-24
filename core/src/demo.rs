@@ -99,7 +99,10 @@ struct ProjectRow {
 struct LastRow {
     who: String,
     ago: i64,
+    #[serde(default)]
     agent: bool,
+    #[serde(default)]
+    via: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -171,6 +174,8 @@ struct CardRow {
     mark_note: Option<String>,
     #[serde(default)]
     last: Option<LastRow>,
+    #[serde(default)]
+    people: Vec<LastRow>,
     reporter: String,
     #[serde(default)]
     agent: bool,
@@ -320,6 +325,25 @@ pub struct Landed {
 }
 
 #[derive(Debug, Clone)]
+pub struct Did {
+    pub who: String,
+    pub at: String,
+    pub agent: bool,
+    pub via: Option<String>,
+}
+
+impl Did {
+    fn of(row: &LastRow, clock: &Clock) -> Did {
+        Did {
+            who: row.who.clone(),
+            at: clock.ago(row.ago),
+            agent: row.agent,
+            via: row.via.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct Card {
     pub space: String,
     pub key: String,
@@ -331,7 +355,8 @@ pub struct Card {
     pub due: Option<String>,
     pub mark: Option<String>,
     pub mark_note: Option<String>,
-    pub last: Option<(String, String, bool)>,
+    pub last: Option<Did>,
+    pub people: Vec<Did>,
     pub reporter: String,
     pub agent: bool,
     pub via: Option<String>,
@@ -436,10 +461,8 @@ impl State {
                     due: row.due.map(|d| clock.in_days(d)),
                     mark: row.mark.clone(),
                     mark_note: row.mark_note.clone(),
-                    last: row
-                        .last
-                        .as_ref()
-                        .map(|l| (l.who.clone(), clock.ago(l.ago), l.agent)),
+                    last: row.last.as_ref().map(|l| Did::of(l, clock)),
+                    people: row.people.iter().map(|l| Did::of(l, clock)).collect(),
                     reporter: row.reporter.clone(),
                     agent: row.agent,
                     via: row.via.clone(),
@@ -774,6 +797,7 @@ impl Demo {
             .iter()
             .find(|p| p.space == card.space && p.name == card.project);
         let today = self.clock.today();
+        let people = Demo::took_part(state, card);
         CardSummary {
             space: card.space.clone(),
             key: card.key.clone(),
@@ -793,17 +817,47 @@ impl Demo {
                 .as_deref()
                 .is_some_and(|d| d < today.as_str() && card.lane != "done"),
             mark: card.mark.clone(),
-            last: card.last.as_ref().map(|(who, at, agent)| Activity {
-                at: at.clone(),
-                username: Some(who.clone()),
-                name: Demo::name_of(state, who),
-                agent: *agent,
-                via: None,
-            }),
+            last: people.first().cloned(),
+            people,
             queued: false,
             handling: card.handling.clone(),
             done_at: card.done_at.clone().filter(|_| card.lane == "done"),
         }
+    }
+
+    fn activity(state: &State, did: &Did) -> Activity {
+        Activity {
+            at: did.at.clone(),
+            username: Some(did.who.clone()),
+            name: Demo::name_of(state, &did.who),
+            agent: did.agent,
+            via: did.via.clone(),
+        }
+    }
+
+    fn took_part(state: &State, card: &Card) -> Vec<Activity> {
+        let mut rest: Vec<Did> = card.people.clone();
+        rest.extend(card.comments.iter().map(|c| Did {
+            who: c.who.clone(),
+            at: c.at.clone(),
+            agent: c.agent,
+            via: None,
+        }));
+        rest.extend(card.events.iter().map(|e| Did {
+            who: e.who.clone(),
+            at: e.at.clone(),
+            agent: e.agent,
+            via: None,
+        }));
+        rest.push(Did {
+            who: card.reporter.clone(),
+            at: card.created_at.clone(),
+            agent: card.agent,
+            via: card.via.clone(),
+        });
+        rest.sort_by(|a, b| b.at.cmp(&a.at));
+        let all = card.last.iter().chain(rest.iter());
+        crate::api::once_each(all.map(|did| Demo::activity(state, did)).collect())
     }
 
     fn archived(state: &State, space: &str, project: &str) -> bool {
@@ -817,7 +871,15 @@ impl Demo {
         let stamp = self.clock.stamp();
         let me = state.me.username.clone();
         let card = &mut state.cards[at];
-        card.last = Some((me, stamp, false));
+        if let Some(was) = card.last.take() {
+            card.people.insert(0, was);
+        }
+        card.last = Some(Did {
+            who: me,
+            at: stamp,
+            agent: false,
+            via: None,
+        });
         vec![
             Event::BoardChanged {
                 space: card.space.clone(),
@@ -1043,7 +1105,7 @@ impl Demo {
             updated_at: c
                 .last
                 .as_ref()
-                .map_or_else(|| c.created_at.clone(), |(_, at, _)| at.clone()),
+                .map_or_else(|| c.created_at.clone(), |l| l.at.clone()),
             fresh: true,
         })
     }
@@ -1276,7 +1338,8 @@ impl Demo {
                 for who in [&mut card.reporter]
                     .into_iter()
                     .chain(card.assignee.as_mut())
-                    .chain(card.last.as_mut().map(|l| &mut l.0))
+                    .chain(card.last.as_mut().map(|l| &mut l.who))
+                    .chain(card.people.iter_mut().map(|l| &mut l.who))
                     .chain(card.comments.iter_mut().map(|c| &mut c.who))
                     .chain(card.events.iter_mut().map(|e| &mut e.who))
                 {
@@ -1385,7 +1448,7 @@ impl Demo {
                         .flat_map(|c| {
                             [
                                 Some(c.created_at.clone()),
-                                c.last.as_ref().map(|l| l.1.clone()),
+                                c.last.as_ref().map(|l| l.at.clone()),
                             ]
                         })
                         .flatten()
@@ -1547,7 +1610,7 @@ impl Demo {
                 at: c
                     .last
                     .as_ref()
-                    .map_or_else(|| c.created_at.clone(), |l| l.1.clone()),
+                    .map_or_else(|| c.created_at.clone(), |l| l.at.clone()),
                 note: c.mark_note.clone(),
                 comment: None,
             }),
@@ -1645,7 +1708,13 @@ impl Demo {
                     due: None,
                     mark: None,
                     mark_note: None,
-                    last: Some((me.clone(), stamp.clone(), false)),
+                    last: Some(Did {
+                        who: me.clone(),
+                        at: stamp.clone(),
+                        agent: false,
+                        via: None,
+                    }),
+                    people: Vec::new(),
                     reporter: me,
                     agent: false,
                     via: None,

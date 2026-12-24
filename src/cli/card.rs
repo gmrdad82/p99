@@ -457,6 +457,7 @@ fn copied_cards(account: &str, why: &str) -> Result<(Vec<Card>, String), String>
             created_at: card.created_at.unwrap_or_default(),
             changed_at: card.changed_at,
             changed_by: card.changed_by,
+            people: card.people,
             comments: 0,
             links: Vec::new(),
             due: card.due,

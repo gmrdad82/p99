@@ -54,6 +54,7 @@ import { REACTION_ROUTES, reactionsByComment, reactionsStatement } from "./react
 import { deleteCode } from "./codes-delete.js";
 import { authorRole, rights, roleFromBody, roleOf } from "./roles.js";
 import { writePatch } from "./patch.js";
+import { RENAME_PEOPLE_SQL } from "./took-part.js";
 import { MEDIA_PATH, SEAL, VIEW_PATH, contentDisposition, downloadHeaders, expiry, fileKind, pageCounter, playable, previews, served, viewable } from "./media.js";
 import { UNKNOWN, UNKNOWN_REFUSED, knownOrUnknown, placeholder, usernameSql } from "./usernames.js";
 
@@ -2038,6 +2039,7 @@ async function renamePerson(c) {
     run("DELETE FROM pins WHERE email = ?1 AND ?2 = ?2"),
     run("UPDATE OR IGNORE seen SET email = ?2 WHERE email = ?1"),
     run("DELETE FROM seen WHERE email = ?1 AND ?2 = ?2"),
+    run(RENAME_PEOPLE_SQL),
   ])).slice(placeholderNames.length);
   forgetCodes();
   const n = (i) => results[i].results.length;

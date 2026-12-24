@@ -176,7 +176,7 @@ Item {
             const spaces = {}
             for (const t of laneCards()) {
                 for (const name of ["card-assignee", "card-last"]) {
-                    const a = one(t, name)
+                    const a = name === "card-last" ? one(one(t, name), "avatar") : one(t, name)
                     if (!a || !a.visible || !a.person || !a.person.avatar)
                         continue
                     const img = one(a, "avatar-picture")
