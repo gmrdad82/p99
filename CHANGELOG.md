@@ -300,6 +300,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## Web 1.8.17
 
+- A notification names the person, the space and project, the card and what happened, once each, and carries the Claude or Codex mark on the face when an agent acted.
 - Waiting on you shows the board's own cards in a grid, the oldest first, with a switch for the newest first; on a phone held upright they stand one under another.
 - ✓, ✗ and Drop… stand on each card in Validating and act without opening it; a card you marked leaves the list, and Undo brings it back.
 - A card in Validating that carries ✓ or ✗ no longer waits on anyone.
@@ -409,6 +410,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## Android 1.0.18
 
+- A notification names the person, the space and project, the card and what happened, once each, and carries the Claude or Codex mark on the face when an agent acted.
 - Waiting on you shows the board's own cards in a grid, the oldest first, with a switch for the newest first; on a phone held upright they stand one under another.
 - ✓, ✗ and Drop… stand on each card in Validating and act without opening it; a card you marked leaves the list, and Undo brings it back.
 - A card in Validating that carries ✓ or ✗ no longer waits on anyone.
@@ -528,6 +530,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## iOS 1.0.18
 
+- A notification names the person, the space and project, the card and what happened, once each, and carries the Claude or Codex mark on the face when an agent acted.
 - Waiting on you shows the board's own cards in a grid, the oldest first, with a switch for the newest first; on a phone held upright they stand one under another.
 - ✓, ✗ and Drop… stand on each card in Validating and act without opening it; a card you marked leaves the list, and Undo brings it back.
 - A card in Validating that carries ✓ or ✗ no longer waits on anyone.
