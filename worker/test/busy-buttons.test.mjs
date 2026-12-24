@@ -19,7 +19,7 @@ const QUIET = [
   ["apply();", "the list's search shows its own spinner while it reads"],
   ["carry(e, x.url, x.name)", "a space switch fades to the next space under the page's own glow"],
   ["pinCard(c, !c.pinned)", "a pin paints at once and undoes itself on failure"],
-  ["seenCard(c, e)", "seen paints at once with its undo"],
+  ["seenCard(c)", "seen paints at once with its undo"],
   ["toggleReact(", "a reaction paints at once and undoes itself on failure"],
   ["send(null)", "clearing a due day paints at once and undoes itself on failure"],
   ['dropCard(c, said) : setMark(c, "cross", said)', "a mark paints at once and the sheet closes"],

@@ -514,7 +514,7 @@ export async function getOneBoard(c) {
   const body = await shared(c, JSON.stringify([boardView(c)]), () => oneBoard(c));
   const today = spaceDay(c);
   const [projects, actives, mentioned, due, pins, seen] = await Promise.all([orderedProjects(c), projectActives(c, reachedProjects(c).map((p) => p.id)), mentionedKeys(c), dueKeys(c, today), pinnedKeys(c), seenKeys(c)]);
-  return K.json(200, { ...body, projects: projects.map((p) => p.name), tints: projects.map((p) => p.tint ?? 0), actives: projects.map((p) => actives.get(p.id) ?? null), archived: projects.filter((p) => p.archived).map((p) => p.name), mentioned: mentioned.keys, asks: mentioned.asks, today, due, pins, seen });
+  return K.json(200, { ...body, projects: projects.map((p) => p.name), tints: projects.map((p) => p.tint ?? 0), actives: projects.map((p) => actives.get(p.id) ?? null), archived: projects.filter((p) => p.archived).map((p) => p.name), mentioned: mentioned.keys, asks: mentioned.asks, waits: mentioned.waits, today, due, pins, seen });
 }
 
 async function dueKeys(c, today) {
@@ -540,11 +540,12 @@ export async function seenKeys(c) {
 
 export async function mentionedKeys(c) {
   const email = c.actor && c.actor.email ? String(c.actor.email).toLowerCase() : "";
-  if (!email) return { keys: [], asks: {} };
-  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id, m.reason, m.ask FROM mentions m CROSS JOIN items i ON i.id = m.item_id WHERE m.email = ?1 AND m.dismissed_at IS NULL AND ${unseenSql("?1")}`).bind(email).all();
+  if (!email) return { keys: [], asks: {}, waits: {} };
+  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id, m.reason, m.ask, m.at FROM mentions m CROSS JOIN items i ON i.id = m.item_id WHERE m.email = ?1 AND m.dismissed_at IS NULL AND ${unseenSql("?1")}`).bind(email).all();
   const asks = {};
   for (const row of results) if (row.reason === "ask") asks[K.keyOf(row.kind, row.id)] = row.ask ?? "";
-  return { keys: results.map((row) => K.keyOf(row.kind, row.id)), asks };
+  const waits = Object.fromEntries(results.map((row) => [K.keyOf(row.kind, row.id), { reason: row.reason, at: row.at }]));
+  return { keys: Object.keys(waits), asks, waits };
 }
 
 export async function goneBoards(c) {

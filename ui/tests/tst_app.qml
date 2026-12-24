@@ -823,8 +823,11 @@ Item {
         function test_the_claude_spark_sits_beside_the_claude_session_on_an_ask() {
             make([], 2560, 1440)
             Nav.go("waiting")
-            tryVerify(() => Nav.pick("ask:answer:FTR-17") !== null, 2000)
-            sparked(Nav.pick("ask:answer:FTR-17"), "Answer it in your Claude session.")
+            tryVerify(() => Nav.pick("ask:FTR-17") !== null, 2000)
+            Nav.ask("ask", "juniper/FTR-17")
+            tryVerify(() => Nav.pick("ask:answer") !== null, 2000)
+            sparked(Nav.pick("ask:answer"), "Answer it in your Claude session.")
+            Nav.sheet = ""
             Nav.view = "board"
         }
 
@@ -3051,7 +3054,7 @@ Item {
 
         function swipeRow(key, dx, dy, fromX) {
             const list = Nav.pick("waiting:list")
-            list.positionViewAtIndex(waitingKeys().indexOf(key), ListView.Center)
+            list.positionViewAtIndex(waitingKeys().indexOf(key), GridView.Center)
             wait(0)
             const row = Nav.pick("waiting:row:" + key)
             verify(row, key)
@@ -3143,15 +3146,14 @@ Item {
         function test_waiting_desktop_hover_buttons_and_keys() {
             Theme.touch = false
             const app = openWaiting(2560, 1440)
-            Nav.pick("waiting:list").positionViewAtIndex(waitingKeys().indexOf("ASK-8"), ListView.Center)
+            Nav.pick("waiting:list").positionViewAtIndex(waitingKeys().indexOf("ASK-8"), GridView.Center)
             wait(0)
-            const line = Nav.pick("line:ASK-8")
+            const line = Nav.pick("waiting:row:ASK-8")
             mouseMove(top, 1, 1)
             mouseMove(line, line.width / 2, line.height / 2)
             mouseMove(line, line.width / 2 + 4, line.height / 2)
-            tryVerify(() => Nav.pick("seen:ASK-8") !== null, 1000)
-            verify(Nav.pick("pin:ASK-8"))
-            mouseClick(Nav.pick("seen:ASK-8"))
+            tryVerify(() => Nav.pick("pin:ASK-8") !== null, 1000)
+            mouseClick(Nav.pick("wait:ASK-8:seen"))
             tryVerify(() => waitingRow("ASK-8") === null, 2000)
             mouseMove(top, 1, 1)
             app.forceActiveFocus()
@@ -3173,13 +3175,15 @@ Item {
             tryVerify(() => waitingRow("ASK-8") === null, 2000, waitingKeys().join(","))
         }
 
-        function test_reader_asks_read_only_at_the_top() {
+        function test_reader_asks_read_only_and_open_whole() {
             make([], 2560, 1440)
             Nav.go("waiting")
             tryVerify(() => Nav.pick("ask:FTR-17") !== null, 2000)
-            compare(waitingKeys().filter((k, i) => !Backend.waiting.get(i).pinned)[0], "FTR-17")
-            verify(Nav.pick("ask:text:FTR-17").text.indexOf("pay-later") > 0)
+            Nav.ask("ask", "juniper/FTR-17")
+            tryVerify(() => Nav.pick("ask:text") !== null, 2000)
+            verify(Nav.pick("ask:text").text.indexOf("pay-later") > 0)
             verify(!Nav.pick("ask:go:FTR-17") && !Nav.pick("ask:no:FTR-17") && !Nav.pick("ask:note:FTR-17"))
+            Nav.sheet = ""
         }
 
         function test_reader_state_on_tiles_and_in_the_drawer() {

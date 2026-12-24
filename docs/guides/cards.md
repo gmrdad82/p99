@@ -50,7 +50,9 @@ A cross holds a card in Validating: moving it on, to Releasing or Done, needs a 
 
 `p99 board --mark cross` and `p99 cards --mark check` list only the cards with that mark, `--mark none` the cards without one, and `--mark` repeats. `p99 cards` still leaves `done` out unless `--status done` names it. On the web board and in the app, the Validating and Done lane heads filter their lane alone: Validating by ✓, ✗ and no mark, Done by ✓ and ✗. The three marks beside the kind filter (on a phone, behind the filter button by your picture) filter the whole board the same way as `--mark`: press ✓, ✗ or the empty circle to see only those cards, and press it again to see every card.
 
-`p99 cards --waiting` lists the cards in `validating`, newest change first; its text output starts with the count (`3 cards wait on you`, or `nothing waits on you`). `--waiting` takes no other filter. A Worker deployed before this answers `p99: this Worker has no cards yet; run p99 deploy`.
+On the web board, a card in Validating also carries ✓, ✗ and Drop on its own foot in [Waiting on you](inbox.md#waiting-on-you).
+
+`p99 cards --waiting` lists the cards that wait on you, newest change first: the ones in `validating` with no mark yet, and the ones that wait for a mention, a reply, an ask or a due day; its text output starts with the count (`3 cards wait on you`, or `nothing waits on you`). `--waiting` takes no other filter. A Worker deployed before this answers `p99: this Worker has no cards yet; run p99 deploy`.
 
 ## Commands
 

@@ -119,7 +119,10 @@ These work in QML on what a call above already gave.
 | Forgotten spaces | the side panel | `p99 spaces` | `forgotten` |
 | Leave: take an accepted space that linked itself off your list and end the session there; opening its link again accepts it again and joins it | Settings › Spaces; the space's link | `p99 spaces decline <handle>`, `p99 join --url <address>` | `declined` `handle` `removed`, `space` |
 | a new project | New project | `p99 projects add <NAME>` | the project |
-| Waiting on you, Seen, Dismiss, Undo | Waiting | `p99 cards --waiting`, `p99 dismiss <KEY>`, `p99 dismiss <KEY> --off` | `cards` `reason` |
+| Waiting on you, Seen, Undo | Waiting | `p99 cards --waiting`, `p99 dismiss <KEY>`, `p99 dismiss <KEY> --off` | `cards` `reason` |
+| ✓ and ✗ on a waiting card | Waiting | `p99 mark <KEY> check`, `p99 mark <KEY> cross --note <WHY>` | `mark` |
+| Drop… on a waiting card | Waiting | `p99 card drop <KEY> --note <text>` | the card |
+| Oldest or Newest first | Waiting | `p99 settings waiting oldest`, `p99 settings waiting newest` | `waiting` |
 | Pin and Unpin | Waiting | `p99 pin <KEY>`, `p99 pin <KEY> --off` | `pinned` |
 | search every card | Search | `p99 list --all --status any --query <words>` | `issues` |
 | the card list: Mine, All, status, kind, last change by | Cards | `p99 list --mine --status any --kind <kind>`, `p99 cards --source human` | `issues`, `cards` |

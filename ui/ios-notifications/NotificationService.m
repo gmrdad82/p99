@@ -6,6 +6,7 @@
 static const NSTimeInterval P99FaceSeconds = 8;
 static const NSUInteger P99FaceBytes = 512 * 1024;
 static const CGFloat P99FaceSide = 256;
+static const CGFloat P99MarkSide = 112;
 
 @interface P99NotificationService : UNNotificationServiceExtension
 @property (nonatomic, copy) void (^deliver)(UNNotificationContent*);
@@ -85,6 +86,41 @@ static NSData* roundFace(NSData* bytes)
     }];
 }
 
+static UIImage* agentMark(NSString* agent)
+{
+    NSString* file = [agent isEqual:@"claude"] ? @"claude-code-64" : [agent isEqual:@"openai"] ? @"openai-64" : nil;
+    NSString* path = file ? [[NSBundle bundleForClass:P99NotificationService.class] pathForResource:file ofType:@"png"] : nil;
+    return path ? [UIImage imageWithContentsOfFile:path] : nil;
+}
+
+static NSData* marked(NSData* face, UIImage* mark)
+{
+    UIImage* person = mark ? [UIImage imageWithData:face] : nil;
+    if (!person)
+        return face;
+    UIGraphicsImageRendererFormat* format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1;
+    UIGraphicsImageRenderer* renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(P99FaceSide, P99FaceSide) format:format];
+    return [renderer PNGDataWithActions:^(UIGraphicsImageRendererContext* context) {
+        [person drawInRect:CGRectMake(0, 0, P99FaceSide, P99FaceSide)];
+        CGFloat reach = (P99FaceSide - P99MarkSide) / 2 * M_SQRT1_2;
+        CGRect disc = CGRectMake(P99FaceSide / 2 - reach - P99MarkSide / 2, P99FaceSide / 2 + reach - P99MarkSide / 2, P99MarkSide, P99MarkSide);
+        [UIColor.whiteColor setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:disc] fill];
+        [mark drawInRect:CGRectInset(disc, P99MarkSide * 0.17, P99MarkSide * 0.17)];
+    }];
+}
+
+static NSString* spoken(NSString* who, NSString* body)
+{
+    NSString* name = [who stringByAppendingString:@" "];
+    NSString* rest = who.length > 0 && [body hasPrefix:name] ? [body substringFromIndex:name.length] : body;
+    if (rest.length == 0)
+        return body;
+    NSRange first = [rest rangeOfComposedCharacterSequenceAtIndex:0];
+    return [rest stringByReplacingCharactersInRange:first withString:[rest substringWithRange:first].uppercaseString];
+}
+
 static NSURL* facesFolder(void)
 {
     NSURL* caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
@@ -148,25 +184,38 @@ static NSData* keptFace(NSString* person, NSString* version)
     [self.fetching resume];
 }
 
-- (void)finishWith:(NSData*)face
+- (void)finishWith:(NSData*)plain
 {
     NSDictionary* info = self.content.userInfo;
+    NSData* face = marked(plain, agentMark(text(info, @"agent")));
     NSString* who = text(info, @"who") ?: @"P99";
     NSString* person = text(info, @"person") ?: who;
+    NSString* place = self.content.subtitle;
+    NSString* shown = place.length > 0 ? [NSString stringWithFormat:@"%@ · %@", who, place] : who;
+    UNMutableNotificationContent* talk = [self.content mutableCopy];
+    talk.body = spoken(who, self.content.body);
     INImage* image = [INImage imageWithImageData:face];
     NSPersonNameComponents* names = [NSPersonNameComponents new];
-    names.givenName = who;
+    names.givenName = shown;
     INPerson* sender = [[INPerson alloc] initWithPersonHandle:[[INPersonHandle alloc] initWithValue:person type:INPersonHandleTypeUnknown]
                                               nameComponents:names
-                                                 displayName:who
+                                                 displayName:shown
                                                        image:image
                                            contactIdentifier:nil
                                             customIdentifier:person
                                                         isMe:NO
                                               suggestionType:INPersonSuggestionTypeNone];
-    INSendMessageIntent* intent = [[INSendMessageIntent alloc] initWithRecipients:nil
+    INPerson* reader = [[INPerson alloc] initWithPersonHandle:[[INPersonHandle alloc] initWithValue:@"p99-reader" type:INPersonHandleTypeUnknown]
+                                               nameComponents:nil
+                                                  displayName:nil
+                                                        image:nil
+                                            contactIdentifier:nil
+                                             customIdentifier:@"p99-reader"
+                                                         isMe:YES
+                                               suggestionType:INPersonSuggestionTypeNone];
+    INSendMessageIntent* intent = [[INSendMessageIntent alloc] initWithRecipients:@[ sender, reader ]
                                                               outgoingMessageType:INOutgoingMessageTypeOutgoingMessageText
-                                                                          content:self.content.body
+                                                                          content:talk.body
                                                                speakableGroupName:[[INSpeakableString alloc] initWithSpokenPhrase:self.content.title]
                                                            conversationIdentifier:self.content.threadIdentifier
                                                                       serviceName:nil
@@ -181,7 +230,7 @@ static NSData* keptFace(NSString* person, NSString* version)
         if (!me)
             return;
         NSError* failed = nil;
-        UNNotificationContent* talking = donated ? nil : [me.content contentByUpdatingWithProvider:intent error:&failed];
+        UNNotificationContent* talking = donated ? nil : [talk contentByUpdatingWithProvider:intent error:&failed];
         if (talking) {
             [me hand:talking];
             return;

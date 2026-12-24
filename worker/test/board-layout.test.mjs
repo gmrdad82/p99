@@ -545,19 +545,20 @@ function askedBoard(mine) {
     : c.key === "TSK-7" ? { ...c, changed_by: by, changed_at: new Date(Date.now() - 60000).toISOString(), handling: { state: "working", at: new Date(Date.now() - 60000).toISOString() } } : c);
   return { board: { lanes: LANES }, cards, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1", mentioned: mine ? ["TSK-6", "TSK-2"] : ["TSK-2"], asks: mine ? { "TSK-6": PROPOSAL } : {} };
 }
-const waitingRows = (page) => inBoard(page, (r) => [...r.querySelectorAll('[data-view="waiting"] .p99-card')].map((x) => ({ key: x.dataset.key, ask: (x.querySelector(".asktext") || {}).textContent || null, by: (x.querySelector(".askby b") || {}).textContent || null, mark: !!x.querySelector(".askby .spark"), buttons: [...x.querySelectorAll("button")].map((b) => b.textContent.trim()) })));
+const waitingRows = (page) => inBoard(page, (r) => [...r.querySelectorAll('[data-view="waiting"] .p99-card')].map((x) => ({ key: x.dataset.key, ask: (x.querySelector(".asktext") || {}).textContent || null, mark: !!x.querySelector(".askline .spark"), buttons: [...x.querySelectorAll(".wact button")].map((b) => b.dataset.act) })));
 const chips = (page) => inBoard(page, (r) => Object.fromEntries([...r.querySelectorAll(".tile .say .shim")].map((x) => [x.closest(".tile").dataset.key, x.textContent])));
 
 for (const [w, hgt, phone, tab] of [[1440, 900, false, '.rail [data-go="waiting"]'], [393, 852, true, '.tabs [data-go="waiting"]']]) {
-  test(`an ask for the person sits at the top of Waiting on you with the agent-marked proposal, and no buttons to answer it, at ${w}x${hgt}`, async () => {
+  test(`an ask for the person shows its agent-marked proposal on its card in Waiting on you and whole when pressed, and no buttons to answer it, at ${w}x${hgt}`, async () => {
     const { ctx, page, errors } = await open(w, hgt, phone, { board: askedBoard(true) });
     try {
       await inBoard(page, (r, sel) => r.querySelector(sel).click(), tab);
       await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector('[data-view="waiting"] .askline'));
       const rows = await waitingRows(page);
-      assert.deepEqual(rows[0], { key: "TSK-6", ask: PROPOSAL, by: ADA.username, mark: true, buttons: ["Dismiss", "Pin"] });
-      assert.ok(rows.slice(1).every((x) => x.ask === null), "only the ask carries a proposal");
-      assert.ok(!rows.some((x) => x.buttons.some((b) => /^(Go|No)$/.test(b))), "no Go or No anywhere");
+      assert.deepEqual(rows.filter((x) => x.ask !== null), [{ key: "TSK-6", ask: PROPOSAL, mark: true, buttons: ["ask", "seen"] }], "only the ask carries a proposal, and nothing answers it");
+      await inBoard(page, (r) => r.querySelector(".askline").click());
+      const whole = await inBoard(page, (r) => { const x = r.querySelector(".dialog .askfull"); return { text: x.querySelector("p").textContent, by: x.querySelector(".askby b").textContent, mark: !!x.querySelector(".spark"), buttons: x.querySelectorAll("button").length }; });
+      assert.deepEqual(whole, { text: PROPOSAL, by: ADA.username, mark: true, buttons: 0 });
       assert.deepEqual(errors, []);
     } finally {
       await ctx.close();

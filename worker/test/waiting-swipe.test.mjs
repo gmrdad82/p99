@@ -70,7 +70,7 @@ async function open(width, height, phone) {
     return document.getElementById("app").dataset.screen === "board" && r && r.querySelectorAll(".p99-board.is-open .p99-card").length >= 3;
   }, null, { timeout: 30000 });
   await inBoard(page, (r) => r.querySelector('[data-go="waiting"]').click());
-  await page.waitForFunction(() => document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll('.page[data-view="waiting"] .line').length >= 4, null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll('.page[data-view="waiting"] .tile').length >= 4, null, { timeout: 10000 });
   await settle(page);
   const touch = phone ? await ctx.newCDPSession(page) : null;
   const finger = (type, at) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: at[0], y: at[1] }] : [] });
@@ -79,8 +79,8 @@ async function open(width, height, phone) {
 
 const settle = (page) => page.evaluate(() => Promise.all(document.querySelector("p99-root.app-board").shadowRoot.querySelector(".p99-board").getAnimations({ subtree: true }).filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))));
 const inBoard = (page, fn, arg) => page.evaluate(([src, arg]) => (0, eval)(src)(document.querySelector("p99-root.app-board").shadowRoot, arg), [String(fn), arg]);
-const order = (page) => inBoard(page, (r) => Array.from(r.querySelectorAll('.page[data-view="waiting"] .line'), (e) => e.dataset.key + (e.hasAttribute("data-pinned") ? "*" : "")));
-const rowAt = (page, key, x) => inBoard(page, (r, [key, x]) => { const b = r.querySelector(`.page[data-view="waiting"] .line[data-key="${key}"]`).getBoundingClientRect(); return [b.left + (x < 0 ? b.width + x : x), b.top + 18]; }, [key, x]);
+const order = (page) => inBoard(page, (r) => Array.from(r.querySelectorAll('.page[data-view="waiting"] .tile'), (e) => e.dataset.key + (e.hasAttribute("data-pinned") ? "*" : "")));
+const rowAt = (page, key, x) => inBoard(page, (r, [key, x]) => { const e = r.querySelector(`.page[data-view="waiting"] .tile[data-key="${key}"]`); e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return [b.left + (x < 0 ? b.width + x : x), b.top + 18]; }, [key, x]);
 const until = (page, fn, arg) => page.waitForFunction(([src, arg]) => (0, eval)(src)(document.querySelector("p99-root.app-board").shadowRoot, arg), [String(fn), arg], { timeout: 5000 });
 
 async function sentAre(sent, want) {
@@ -94,13 +94,12 @@ async function swipe(finger, from, dx, dy = 0, steps = 8) {
   await finger("touchEnd");
 }
 
-test("Waiting shows pinned cards first, oldest pin first, each with a pin mark, then the rest newest first", async () => {
+test("Waiting shows pinned cards first, oldest pin first, each with a pin mark, then the rest oldest first", async () => {
   const { ctx, page, errors } = await open(390, 844, true);
   try {
-    assert.deepEqual(await order(page), ["TSK-4*", "TSK-5*", "TSK-3", "TSK-2", "TSK-1"]);
-    assert.equal(await inBoard(page, (r) => r.querySelectorAll(".line[data-pinned] .pinmark").length), 2);
+    assert.deepEqual(await order(page), ["TSK-4*", "TSK-5*", "TSK-1", "TSK-2", "TSK-3"]);
+    assert.equal(await inBoard(page, (r) => r.querySelectorAll(".tile[data-pinned] .pinmark").length), 2);
     assert.equal(await inBoard(page, (r) => r.querySelector('[data-go="waiting"] .badge')?.textContent), "5", "the badge counts pinned cards");
-    assert.equal(await inBoard(page, (r) => getComputedStyle(r.querySelector(".line .pinbtn")).display), "none", "a touch screen swipes instead of showing the pin button");
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
@@ -120,12 +119,12 @@ test("a swipe right on a mention reveals the blue Seen block, takes the card off
     assert.ok(block.icon && block.text === "");
     for (let i = 5; i <= 10; i++) await finger("touchMove", [from[0] + 15 * i, from[1]]);
     await finger("touchEnd");
-    await until(page, (r) => !r.querySelector('.line[data-key="TSK-2"]'));
+    await until(page, (r) => !r.querySelector('.tile[data-key="TSK-2"]'));
     await sentAre(sent, ["POST /cards/TSK-2/dismiss"]);
     await until(page, (r) => !!r.querySelector(".toast.undo"));
     assert.match(await inBoard(page, (r) => r.querySelector(".toast.undo span").textContent), /^Seen · TSK-2$/);
     await inBoard(page, (r) => r.querySelector(".toast.undo button").click());
-    await until(page, (r) => !!r.querySelector('.line[data-key="TSK-2"]'));
+    await until(page, (r) => !!r.querySelector('.tile[data-key="TSK-2"]'));
     await sentAre(sent, ["POST /cards/TSK-2/dismiss", "DELETE /cards/TSK-2/dismiss"]);
     assert.deepEqual(errors, []);
   } finally {
@@ -138,14 +137,14 @@ test("a short swipe springs back, and a vertical drag and a start at the left ed
   try {
     await swipe(finger, await rowAt(page, "TSK-3", -60), -40);
     await settle(page);
-    await until(page, (r) => !r.querySelector(".swipeact") && !r.querySelector(".line.swiping"));
-    assert.equal(await inBoard(page, (r) => r.querySelector('.line[data-key="TSK-3"] .t').style.transform), "");
+    await until(page, (r) => !r.querySelector(".swipeact") && !r.querySelector(".tile.swiping"));
+    assert.equal(await inBoard(page, (r) => r.querySelector('.tile[data-key="TSK-3"] .t').style.transform), "");
     await swipe(finger, await rowAt(page, "TSK-3", 120), 30, 160);
     await swipe(finger, await rowAt(page, "TSK-3", 8), 220);
     await settle(page);
     assert.equal(await inBoard(page, (r) => r.querySelectorAll(".swipeact").length), 0);
     assert.deepEqual(sent, []);
-    assert.deepEqual(await order(page), ["TSK-4*", "TSK-5*", "TSK-3", "TSK-2", "TSK-1"]);
+    assert.deepEqual(await order(page), ["TSK-4*", "TSK-5*", "TSK-1", "TSK-2", "TSK-3"]);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
@@ -159,33 +158,33 @@ test("a swipe left reveals the violet Pin block and pins the card under the olde
     await finger("touchStart", from);
     for (let i = 1; i <= 4; i++) await finger("touchMove", [from[0] - 15 * i, from[1]]);
     const block = await inBoard(page, (r) => { const b = r.querySelector(".swipeact.pin"); const row = b.parentElement.getBoundingClientRect(); return { right: Math.round(row.right - b.getBoundingClientRect().right), colour: getComputedStyle(b).backgroundColor }; });
-    assert.equal(block.right, 0, "the block sits at the row's right end");
+    assert.equal(block.right, 1, "the block sits at the card's right end, inside its outline");
     assert.equal(block.colour, "rgb(75, 68, 214)");
     for (let i = 5; i <= 12; i++) await finger("touchMove", [from[0] - 15 * i, from[1]]);
     await finger("touchEnd");
-    await until(page, (r) => r.querySelector('.line[data-key="TSK-3"]')?.hasAttribute("data-pinned"));
+    await until(page, (r) => r.querySelector('.tile[data-key="TSK-3"]')?.hasAttribute("data-pinned"));
     await sentAre(sent, ["PUT /cards/TSK-3/pin"]);
-    assert.deepEqual(await order(page), ["TSK-4*", "TSK-5*", "TSK-3*", "TSK-2", "TSK-1"]);
+    assert.deepEqual(await order(page), ["TSK-4*", "TSK-5*", "TSK-3*", "TSK-1", "TSK-2"]);
     await swipe(finger, await rowAt(page, "TSK-4", -40), -220);
-    await until(page, (r) => !r.querySelector('.line[data-key="TSK-4"]'));
+    await until(page, (r) => !r.querySelector('.tile[data-key="TSK-4"]'));
     await sentAre(sent, ["PUT /cards/TSK-3/pin", "DELETE /cards/TSK-4/pin"]);
-    assert.deepEqual(await order(page), ["TSK-5*", "TSK-3*", "TSK-2", "TSK-1"], "a done card with nothing else waiting leaves once unpinned");
+    assert.deepEqual(await order(page), ["TSK-5*", "TSK-3*", "TSK-1", "TSK-2"], "a done card with nothing else waiting leaves once unpinned");
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
   }
 });
 
-test("with a mouse each waiting row has a Pin or Unpin button that pins and unpins", async () => {
+test("with a mouse the card's menu pins, and a pinned card has an Unpin button in the place of Seen", async () => {
   const { ctx, page, errors, sent } = await open(1440, 900, false);
   try {
-    assert.equal(await inBoard(page, (r) => r.querySelector('.line[data-key="TSK-5"] .pinbtn').textContent), "Unpin");
-    await inBoard(page, (r) => r.querySelector('.line[data-key="TSK-2"] .pinbtn').click());
-    await until(page, (r) => r.querySelector('.line[data-key="TSK-2"]')?.hasAttribute("data-pinned"));
-    await inBoard(page, (r) => r.querySelector('.line[data-key="TSK-5"] .pinbtn').click());
-    await until(page, (r) => !r.querySelector('.line[data-key="TSK-5"]')?.hasAttribute("data-pinned"));
+    await inBoard(page, (r) => r.querySelector('.tile[data-key="TSK-2"] .more').click());
+    await inBoard(page, (r) => [...r.querySelectorAll(".over [role=option]")].find((x) => x.textContent.trim() === "Pin").click());
+    await until(page, (r) => r.querySelector('.tile[data-key="TSK-2"]')?.hasAttribute("data-pinned"));
+    await inBoard(page, (r) => r.querySelector('.tile[data-key="TSK-5"] [data-act="unpin"]').click());
+    await until(page, (r) => !r.querySelector('.tile[data-key="TSK-5"]')?.hasAttribute("data-pinned"));
     await sentAre(sent, ["PUT /cards/TSK-2/pin", "DELETE /cards/TSK-5/pin"]);
-    assert.deepEqual(await order(page), ["TSK-4*", "TSK-2*", "TSK-3", "TSK-1"], "an unpinned card that waits on nothing else leaves");
+    assert.deepEqual(await order(page), ["TSK-4*", "TSK-2*", "TSK-1", "TSK-3"], "an unpinned card that waits on nothing else leaves");
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
@@ -196,23 +195,23 @@ test("Seen works on every waiting row: a swipe right on a card waiting on a chec
   const { ctx, page, errors, sent, finger } = await open(390, 844, true);
   try {
     await swipe(finger, await rowAt(page, "TSK-1", 60), 220);
-    await until(page, (r) => !r.querySelector('.line[data-key="TSK-1"]'));
+    await until(page, (r) => !r.querySelector('.tile[data-key="TSK-1"]'));
     await sentAre(sent, ["POST /cards/TSK-1/dismiss"]);
-    assert.deepEqual(await order(page), ["TSK-4*", "TSK-5*", "TSK-3", "TSK-2"]);
+    assert.deepEqual(await order(page), ["TSK-4*", "TSK-5*", "TSK-2", "TSK-3"]);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
   }
 });
 
-test("with a mouse every unpinned waiting row has a Dismiss button, and it takes the card off", async () => {
+test("with a mouse every unpinned waiting card outside Validating has a Seen button, and it takes the card off", async () => {
   const { ctx, page, errors, sent } = await open(1440, 900, false);
   try {
-    assert.equal(await inBoard(page, (r) => r.querySelectorAll('.page[data-view="waiting"] .line .dismiss').length), 3);
-    assert.equal(await inBoard(page, (r) => r.querySelectorAll('.page[data-view="waiting"] .line[data-pinned] .dismiss').length), 0);
-    await inBoard(page, (r) => r.querySelector('.line[data-key="TSK-1"] .dismiss').click());
-    await until(page, (r) => !r.querySelector('.line[data-key="TSK-1"]'));
-    await sentAre(sent, ["POST /cards/TSK-1/dismiss"]);
+    assert.equal(await inBoard(page, (r) => r.querySelectorAll('.page[data-view="waiting"] .tile [data-act="seen"]').length), 2);
+    assert.equal(await inBoard(page, (r) => r.querySelectorAll('.page[data-view="waiting"] .tile[data-pinned] [data-act="seen"]').length), 0);
+    await inBoard(page, (r) => r.querySelector('.tile[data-key="TSK-2"] [data-act="seen"]').click());
+    await until(page, (r) => !r.querySelector('.tile[data-key="TSK-2"]'));
+    await sentAre(sent, ["POST /cards/TSK-2/dismiss"]);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

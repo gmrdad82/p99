@@ -112,6 +112,20 @@ fn the_ios_notification_extension_is_built_embedded_and_named_the_same_everywher
 }
 
 #[test]
+fn the_ios_banner_names_the_person_then_the_card_and_keeps_the_whole_text_for_the_fallback() {
+    let source = read("ui/ios-notifications/NotificationService.m");
+    assert!(
+        source.contains("initWithRecipients:@[ sender, reader ]"),
+        "iOS shows the card's name only for a conversation of more than one person"
+    );
+    assert!(source.contains("initWithSpokenPhrase:self.content.title"));
+    assert!(source.contains("talk.body = spoken(who, self.content.body);"));
+    assert!(source.contains("[talk contentByUpdatingWithProvider:intent"));
+    assert!(source.contains("[me hand:me.content];"));
+    assert!(!source.contains("self.content.body ="));
+}
+
+#[test]
 fn the_ios_app_asks_for_badges_carries_the_entitlements_and_handles_mark_as_read() {
     let entitlements = read("ui/app/p99-ios.entitlements.in");
     assert!(entitlements.contains(&format!("<key>{TIME_SENSITIVE}</key><true/>")));
@@ -172,6 +186,7 @@ fn the_android_banner_reads_what_the_worker_sends_and_mark_as_read_is_declared()
     let fcm = read("worker/src/fcm.js");
     for field in [
         "badge",
+        "agent",
         "person",
         "picture",
         "picture_v",
@@ -190,7 +205,15 @@ fn the_android_banner_reads_what_the_worker_sends_and_mark_as_read_is_declared()
     assert!(manifest.contains("android:name=\\\"com.pitomd.p99.P99Read\\\""));
     assert!(manifest.contains("android:exported=\\\"false\\\" />"));
     assert!(push.contains("SEMANTIC_ACTION_MARK_AS_READ"));
-    assert!(push.contains("new Notification.MessagingStyle("));
+    assert!(push.contains("new Notification.BigTextStyle()"));
+    assert!(
+        !push.contains("MessagingStyle"),
+        "Android leaves the face out of a collapsed MessagingStyle banner"
+    );
+    assert!(
+        !push.contains(".setSubText(subtitle)") && !push.contains("setSummaryText(subtitle)"),
+        "the space takes the room of the card's title in a collapsed banner"
+    );
     assert!(push.contains(".setAllowSystemGeneratedContextualActions(false)"));
     assert!(push.contains("if (count == 1)\n            summary.setContentIntent(card);"));
     assert!(push.contains(".setNumber(badge)"));

@@ -6,8 +6,6 @@ Rectangle {
     property var card: null
     property string reason: ""
     property string highlight: ""
-    property bool dismissable: false
-    property bool pinned: false
     readonly property bool narrow: Nav.cls === "narrow"
     readonly property int pad: narrow ? Theme.gapLarge : Theme.gapLarge + 4
     readonly property var space: card && Backend.spacesRev >= 0 ? Backend.spaceInfo(card.space) : null
@@ -50,7 +48,6 @@ Rectangle {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
-                Icon { visible: line.pinned; name: "pin"; size: 16; colour: Theme.accent; anchors.verticalCenter: parent.verticalCenter; Tag { name: line.pinned && line.card ? "pinned:" + line.card.cardKey : "" } }
                 Mark { value: line.card ? line.card.mark : ""; size: 18; anchors.verticalCenter: parent.verticalCenter }
                 Words { text: line.card ? Backend.ago(line.card.lastAt) : ""; size: Theme.small; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
             }
@@ -75,7 +72,7 @@ Rectangle {
             Row {
                 id: whyRow
                 spacing: 8
-                width: parent.width - (dismiss.visible ? dismiss.width + 8 : 0)
+                width: parent.width
                 anchors.verticalCenter: parent.verticalCenter
                 Who {
                     visible: line.card !== null && (line.card.lastWho.length > 0 || line.card.assignee.length > 0)
@@ -98,17 +95,6 @@ Rectangle {
                 }
                 Handling { via: line.card && line.card.lastAgent ? line.card.lastVia || "" : ""; mode: line.card && line.card.handling ? line.card.handling : ""; waitingOn: line.card && line.card.handlingOn ? line.card.handlingOn : ""; seed: line.card ? line.card.cardKey : ""; anchors.verticalCenter: parent.verticalCenter }
                 Pill { visible: line.card !== null && line.card.due.length > 0; text: line.card ? Backend.dueLabel(line.card.due, line.card.lane) : ""; tone: line.card ? Backend.dueTone(line.card.due, line.card.lane) : "soft"; anchors.verticalCenter: parent.verticalCenter }
-            }
-            Words {
-                id: dismiss
-                visible: line.dismissable && (line.reason === "mention" || line.reason === "reply")
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Dismiss"
-                size: Theme.small + 1
-                tone: "faint"
-                TapHandler { onTapped: Backend.dismiss(line.card.space, line.card.cardKey) }
-                Tag { name: line.card ? "dismiss:" + line.card.cardKey : "" }
             }
         }
     }

@@ -47,7 +47,7 @@ export function collapseOf(handle, key) {
 function relayed(m) {
   const { id, token } = m.device;
   if (m.quiet) return { id, token, kind: m.kind, key: m.key, badge: m.badge };
-  return { id, token, kind: m.kind, key: m.key, title: m.title, subtitle: m.subtitle, body: m.body, who: m.who, initials: m.initials, face: m.face, person: m.person, picture: m.picture, read: m.read, read_url: m.readUrl, badge: m.badge };
+  return { id, token, kind: m.kind, key: m.key, title: m.title, subtitle: m.subtitle, body: m.body, who: m.who, agent: m.agent, initials: m.initials, face: m.face, person: m.person, picture: m.picture, read: m.read, read_url: m.readUrl, badge: m.badge };
 }
 
 function chunksOf(banners) {

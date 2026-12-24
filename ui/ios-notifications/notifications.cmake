@@ -1,6 +1,9 @@
 set(P99_NOTICE_ID com.pitomd.p99.notifications)
 configure_file(${PROJECT_SOURCE_DIR}/ios-notifications/Info.plist.in ${CMAKE_CURRENT_BINARY_DIR}/p99-notifications-Info.plist @ONLY)
-add_executable(p99notifications MACOSX_BUNDLE ${PROJECT_SOURCE_DIR}/ios-notifications/NotificationService.m)
+set(P99_MARKS ${PROJECT_SOURCE_DIR}/../assets/marks/icons)
+set(P99_AGENT_MARKS ${P99_MARKS}/claude-code-64.png ${P99_MARKS}/openai-64.png)
+add_executable(p99notifications MACOSX_BUNDLE ${PROJECT_SOURCE_DIR}/ios-notifications/NotificationService.m ${P99_AGENT_MARKS})
+set_source_files_properties(${P99_AGENT_MARKS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 set_target_properties(p99notifications PROPERTIES
     OUTPUT_NAME p99-notifications
     BUNDLE_EXTENSION appex

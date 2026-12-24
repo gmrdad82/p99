@@ -7,7 +7,7 @@ The P99 app on iPhone, iPad and Android phones and tablets can show a banner whe
 Every banner has three parts, built once for every platform (`pushContent` in `worker/src/notify.js`):
 
 - **Title:** the card, `KEY · card title`, shortened at a word to 80 characters: `BUG-214 · Checkout button does nothing on the second tap`.
-- **Context:** where it lives, `Space · Project`: `Harbor Studio · Checkout` (the space's name, else its handle; a card with no project shows the space alone). Android shows it in the banner's header, iPhone as the subtitle.
+- **Context:** where it lives, `Space · Project`: `Harbor Studio · Checkout` (the space's name, else its handle; a card with no project shows the space alone). Android shows it on the last line of a banner pulled open, iPhone and iPad beside the person's name.
 - **Body:** who did what, by first name, then the gist:
 
 | Kind | Body |
@@ -19,7 +19,7 @@ Every banner has three parts, built once for every platform (`pushContent` in `w
 | reaction | `Ada reacted 🎉 to your comment: Fixed in the build from this morning.`, or `Ada ⬡ Codex reacted 🎉 …` when an agent reacted for them |
 | comment | `Grace commented: Done for api and web; the mail relay is next.` |
 | lane change | `Ada moved it from In progress to Validating`; closing: `… to Done as fixed` |
-| mark | `Ada marked it ✓: Works on the tablet and both phones.` (the note), `✗: …`, `Ada cleared the mark` |
+| mark | `Ada marked it ✅: Works on the tablet and both phones.` (the note), `❌: …`, `Ada cleared the mark` |
 | reassigned | `Grace assigned it to Ada`, `… unassigned it` |
 | edits | `renamed it`, `changed the details`, `made it an improvement`, `attached a file` |
 | due | `Grace set it due tomorrow` (today, tomorrow, yesterday, else `Fri 25 Dec`), `cleared the due day` |
@@ -31,13 +31,17 @@ When one request does several things to a card, each person gets the one that ma
 
 ### Android
 
-The banner is P99 blue (`#114AFF`), with P99's mark as its status-bar icon, the actor's profile picture as its picture (cut to a circle; their initials on their own colour, the colour of their marble on the web board, when they have no picture or it does not arrive within four seconds), and the body in full when it is pulled open. Mentions, replies and comments show as a conversation (Android's messaging style): the actor with their picture, what they said, and the card as the conversation's title. Every banner has **Mark as read** and **Open**, and no others: Android's own suggested actions, such as "Open link" for an address in the text, are turned off. Banners group per space under a summary that lists the latest cards; a tap anywhere on a banner opens its card, and a tap on the summary opens the card when it holds one and the app when it holds several; a card's newer banner replaces its older one. They come in four channels, each tunable in Android's settings for P99: **Mentions and replies**, **Assigned to you**, **Card updates** (comments, moves, marks, reactions, edits and flags; it keeps the id of the old "Cards" channel, so a choice made there stays) and **Due**.
+The banner is P99 blue (`#114AFF`), with P99's mark as its status-bar icon, the actor's profile picture as its picture (cut to a circle; their initials on their own colour, the colour of their marble on the web board, when they have no picture or it does not arrive within four seconds), and the body in full when it is pulled open. Closed, a banner shows the card's title, then who did what; pulled open it shows the person, the whole card title, what they did and the space and project. Every banner has **Mark as read** and **Open**, and no others: Android's own suggested actions, such as "Open link" for an address in the text, are turned off. Banners group per space under a summary that lists the latest cards; a tap anywhere on a banner opens its card, and a tap on the summary opens the card when it holds one and the app when it holds several; a card's newer banner replaces its older one. They come in four channels, each tunable in Android's settings for P99: **Mentions and replies**, **Assigned to you**, **Card updates** (comments, moves, marks, reactions, edits and flags; it keeps the id of the old "Cards" channel, so a choice made there stays) and **Due**.
 
 The picture is kept on the phone by person and picture version (the app's cache folder, `p99-faces/`), so a person's picture is fetched once until they change it. The launcher shows the number of waiting cards where it can (the banner's number; launchers that show dots show a dot). A phone that had the Cards channel from an earlier P99 keeps that channel's badge setting as it was (off); Android lets only the person turn it on there.
 
 ### iPhone and iPad
 
-The banner shows the title, the context as its subtitle and the body (iOS shows about four lines, all of it when pressed). Each card is its own thread. P99 sends it as a communication notification: a notification service extension inside the app (`P99 Notifications`, `com.pitomd.p99.notifications`) fetches the actor's picture, or draws their initials on their colour, and iOS shows it in place of the app icon, with the card as the conversation's name, the way messaging apps do. Where iOS refuses that, the picture is attached as the banner's thumbnail instead. Mentions, replies and assignments are time-sensitive (the app carries Apple's Time Sensitive Notifications entitlement), everything else active. Each kind has its category (`p99.mention`, `p99.reply`, `p99.assigned`, `p99.reaction`, `p99.update`, `p99.due`, `p99.report`) with **Mark as read** and **Open**. The app icon's badge is the number of waiting cards.
+iOS shows about four lines of the text, all of it when pressed. Each card is its own thread. P99 sends it as a communication notification: a notification service extension inside the app (`P99 Notifications`, `com.pitomd.p99.notifications`) fetches the actor's picture, or draws their initials on their colour, and iOS shows it in place of the app icon, the way messaging apps do: the person with the space and project on the first line, the card as the conversation's name on the second, then the text without the name repeated. Where iOS refuses that, the picture is attached as the banner's thumbnail instead. Mentions, replies and assignments are time-sensitive (the app carries Apple's Time Sensitive Notifications entitlement), everything else active. Each kind has its category (`p99.mention`, `p99.reply`, `p99.assigned`, `p99.reaction`, `p99.update`, `p99.due`, `p99.report`) with **Mark as read** and **Open**. The app icon's badge is the number of waiting cards.
+
+### When an agent acted
+
+The name carries the agent's sign (`Ada ✻`, `Ada ⬡ Codex`), the push names the agent (`agent`, `claude` or `openai`), and both apps draw that agent's own mark on a white disc over the person's face. A space or a shared sign-in on an older version sends no `agent`: the sign in the name stays and the face has no mark.
 
 ### Mark as read
 
@@ -47,7 +51,7 @@ Reading a card on one device clears it on the person's others: the Worker sends 
 
 ### The badge
 
-The badge is the number of cards waiting for the person, counted by the Worker with the same rule as `p99 cards --waiting` and the app's waiting list: cards in Validating, cards that mention them, ask them or are due today or tomorrow for them, and the cards they pinned, less the ones they marked read. Each push carries the count for its space. On Android the app keeps the count of each of the person's spaces and shows their sum; on iPhone and iPad a push sets the count of its own space, so a person in several spaces sees that space's count until they open P99. When P99 opens, and whenever its waiting list changes (a card read, pinned, answered), it sets the badge to the whole waiting list across every space; when nothing waits it clears the banners too.
+The badge is the number of cards waiting for the person, counted by the Worker with the same rule as `p99 cards --waiting` and the app's waiting list: cards in Validating with no ✓ or ✗ yet, cards that mention them, ask them or are due today or tomorrow for them, and the cards they pinned, less the ones they marked read. Each push carries the count for its space. On Android the app keeps the count of each of the person's spaces and shows their sum; on iPhone and iPad a push sets the count of its own space, so a person in several spaces sees that space's count until they open P99. When P99 opens, and whenever its waiting list changes (a card read, pinned, answered), it sets the badge to the whole waiting list across every space; when nothing waits it clears the banners too.
 
 ### Pictures and Mark as read without a key
 

@@ -3,11 +3,13 @@ use crate::local::{Pending, Queued, same_card};
 
 pub const PINNED: &str = "pinned";
 pub const ASKED: &str = "ask";
+pub const VALIDATING: &str = "validating";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Held {
     pub dismissed: bool,
     pub pin: Option<(bool, String)>,
+    pub marked: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +37,8 @@ pub fn held(queue: &[Queued], space: &str) -> Vec<(String, Held)> {
             Pending::Dismiss => held[at].1.dismissed = true,
             Pending::Undismiss => held[at].1.dismissed = false,
             Pending::Pin { on } => held[at].1.pin = Some((on, w.at.clone())),
+            Pending::Mark { ref mark, .. } => held[at].1.marked = Some(mark.is_some()),
+            Pending::Status { mark: Some(_), .. } => held[at].1.marked = Some(true),
             _ => {}
         }
     }
@@ -57,7 +61,8 @@ pub fn waits(cards: &[Card], held: &[(String, Held)]) -> Vec<Wait> {
         if !pinned && reason == PINNED {
             continue;
         }
-        if hold.is_some_and(|h| h.dismissed) {
+        let answered = reason == VALIDATING && hold.and_then(|h| h.marked) == Some(true);
+        if answered || hold.is_some_and(|h| h.dismissed) {
             if !pinned {
                 continue;
             }
@@ -190,6 +195,39 @@ mod tests {
         assert_eq!(
             shown(&cards[..1], &back),
             [("BUG-1".into(), "reply".into(), false)]
+        );
+    }
+
+    #[test]
+    fn a_queued_mark_ends_the_wait_for_one_and_clearing_it_first_brings_the_card_back() {
+        let marked = |mark: Option<&str>| Pending::Mark {
+            mark: mark.map(str::to_owned),
+            note: None,
+        };
+        let cards = [
+            card("BUG-1", VALIDATING, None),
+            card("BUG-2", "mention", None),
+            card("BUG-3", VALIDATING, Some("2026-10-01T09:00:00Z")),
+        ];
+        let queue = [
+            queued(1, "BUG-1", marked(Some("check"))),
+            queued(2, "BUG-2", marked(Some("check"))),
+            queued(3, "BUG-3", marked(Some("cross"))),
+        ];
+        assert_eq!(
+            shown(&cards, &queue),
+            [
+                ("BUG-2".into(), "mention".into(), false),
+                ("BUG-3".into(), PINNED.into(), true)
+            ]
+        );
+        let back = [
+            queued(1, "BUG-1", marked(Some("check"))),
+            queued(2, "BUG-1", marked(None)),
+        ];
+        assert_eq!(
+            shown(&cards[..1], &back),
+            [("BUG-1".into(), VALIDATING.into(), false)]
         );
     }
 

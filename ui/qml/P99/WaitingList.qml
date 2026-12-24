@@ -5,117 +5,155 @@ import P99
 Item {
     id: page
     readonly property bool narrow: Nav.cls === "narrow"
-    readonly property real inner: Math.min(width - (narrow ? 0 : Theme.gapWide * 2), 760)
-    property int selected: -1
-    property var lastSeen: null
+    readonly property int side: narrow ? Theme.gapMedium : Theme.gapLarge
+    readonly property int least: Theme.laneFixed(width) - Theme.gap * 2
+    readonly property int columns: Math.max(1, Math.floor(list.width / (least + Theme.gap)))
+    readonly property bool eased: Theme.normal > 0 && !Backend.waitingTurning
+    property string chosen: ""
 
     Tag { name: "waiting:page" }
 
-    function rowAt(i) {
-        return i >= 0 && i < Backend.waiting.count ? Backend.waiting.get(i) : null
+    function indexOf(key) {
+        for (let i = 0; i < Backend.waiting.count; ++i)
+            if (Backend.waiting.get(i).key === key)
+                return i
+        return -1
     }
 
-    function swipeAt(i) {
-        const d = list.itemAtIndex(i)
-        return d ? d.swipe : null
+    function rowAt(i) {
+        return i >= 0 && i < Backend.waiting.count ? Backend.waiting.get(i) : null
     }
 
     function pose(p) {
         let first = -1
         for (let i = 0; i < Backend.waiting.count; ++i)
             if (!Backend.waiting.get(i).pinned) { first = i; break }
-        const w = swipeAt(first)
+        const w = list.itemAtIndex(first)
         if (!w)
             return
         if (p === "seen")
             w.offset = w.block * 1.4
         else if (p === "pin")
             w.offset = -w.block * 1.4
-        else if (p === "undo") {
-            const r = rowAt(first)
-            Backend.pin(r.space, r.cardKey, true)
-            const n = swipeAt(first + 1)
-            if (n)
-                n.seen()
-        }
+        else if (p === "undo")
+            w.seen()
+        else if (p === "chosen")
+            chosen = rowAt(first).key
+    }
+
+    function stepTo(at, t, k) {
+        const n = Backend.waiting.count
+        if (at < 0)
+            return 0
+        if (k === Qt.Key_Left || t === "k")
+            return Math.max(0, at - 1)
+        if (k === Qt.Key_Right || t === "j")
+            return Math.min(n - 1, at + 1)
+        if (k === Qt.Key_Up)
+            return at < columns ? at : at - columns
+        const lastRow = Math.floor((n - 1) / columns)
+        return Math.floor(at / columns) === lastRow ? at : Math.min(n - 1, at + columns)
     }
 
     function act(id, t, k) {
-        const n = Backend.waiting.count
         if (id === "waiting.step") {
-            selected = k === Qt.Key_Down || t === "j" ? Math.min(n - 1, selected + 1) : Math.max(0, selected - 1)
-            list.positionViewAtIndex(selected, ListView.Contain)
+            if (!Backend.waiting.count)
+                return true
+            const to = stepTo(indexOf(chosen), t, k)
+            chosen = rowAt(to).key
+            list.positionViewAtIndex(to, GridView.Contain)
             return true
         }
         if (id === "waiting.undo") {
-            if (lastSeen)
-                Backend.undismiss(lastSeen.space, lastSeen.key)
-            lastSeen = null
+            Backend.undoSeen()
             return true
         }
-        const r = rowAt(selected)
+        const r = rowAt(indexOf(chosen))
         if (!r)
             return false
         if (id === "waiting.open") { Nav.open(r.cardKey, r.space); return true }
-        const w = swipeAt(selected)
-        if (id === "waiting.seen") { if (w) w.seen(); return true }
-        if (id === "waiting.pin") { if (w) w.togglePin(); return true }
+        if (id === "waiting.seen") {
+            if (!r.pinned) {
+                chosen = ""
+                Backend.seen(r.space, r.cardKey)
+            }
+            return true
+        }
+        if (id === "waiting.pin") {
+            chosen = ""
+            Backend.pin(r.space, r.cardKey, !r.pinned)
+            return true
+        }
         return false
     }
 
-    ListView {
+    CardTile {
+        id: ruler
+        visible: false
+        ghost: true
+        row: page.narrow
+        apron: Theme.reach(Theme.control) + (Theme.touch ? 4 : 12)
+    }
+
+    GridView {
+        id: list
         flickDeceleration: Theme.flickDeceleration
         maximumFlickVelocity: Theme.flickVelocity
-        id: list
-        anchors.fill: parent
-        anchors.leftMargin: (page.width - page.inner) / 2
-        anchors.rightMargin: (page.width - page.inner) / 2
-        topMargin: page.narrow ? 0 : Theme.gapWide
-        bottomMargin: Theme.gapWide
+        x: page.side
+        width: page.width - page.side * 2 + Theme.gap
+        height: page.height
+        bottomMargin: Theme.gap * 9
+        cellWidth: Math.max(1, Math.floor(width / page.columns))
+        cellHeight: Math.ceil(ruler.implicitHeight) + Theme.gap
         clip: true
         reuseItems: true
+        cacheBuffer: 400
         boundsBehavior: Flickable.StopAtBounds
         model: Backend.waiting
         Tag { name: "waiting:list" }
-        move: Transition { NumberAnimation { property: "y"; duration: Theme.normal; easing.type: Theme.easing } }
-        displaced: Transition { NumberAnimation { property: "y"; duration: Theme.normal; easing.type: Theme.easing } }
-        delegate: Column {
-            id: item
-            required property var model
-            required property int index
-            width: list.width
-            readonly property Item swipe: row
-            ListView.onReused: row.reset()
-            ListView.onPooled: row.reset()
-            WaitingSwipe {
-                id: row
-                width: item.width
-                card: item.model
-                selected: page.selected === item.index
-                onActed: page.selected = -1
-                onWasSeen: (space, key) => page.lastSeen = { space: space, key: key }
-            }
-            Rectangle {
-                visible: item.model.reason === "ask" && item.model.ask.length > 0
-                width: item.width
-                height: visible ? askCol.implicitHeight + Theme.gapLarge * 2 : 0
-                color: Theme.tint(Theme.accent, 0.07)
-                Tag { name: "ask:" + item.model.cardKey }
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hairline }
-                Column {
-                    id: askCol
-                    x: page.narrow ? Theme.gapLarge : Theme.gapLarge + 4
-                    y: Theme.gapLarge
-                    width: parent.width - x * 2
-                    spacing: Theme.gap
-                    Row {
-                        spacing: 6
-                        Spark { via: item.model.lastAgent ? item.model.lastVia || "" : ""; size: Theme.small + 2; anchors.verticalCenter: parent.verticalCenter }
-                        Words { text: "Your reader asks"; strong: true; size: Theme.small + 1; anchors.verticalCenter: parent.verticalCenter }
-                    }
-                    Words { width: parent.width; text: item.model.ask; wrapMode: Text.WordWrap; Tag { name: "ask:text:" + item.model.cardKey } }
-                    SparkWords { said: "Answer it in your Claude session."; tone: "faint"; size: Theme.small; Tag { name: "ask:answer:" + item.model.cardKey } }
+        header: Item {
+            width: list.width - Theme.gap
+            height: Theme.reach(Theme.control) + (Theme.touch ? 0 : Theme.gap)
+            Item {
+                visible: Backend.waiting.count > 0
+                anchors.right: parent.right
+                width: Math.max(Theme.hit, order.implicitWidth)
+                height: parent.height
+                Words {
+                    id: order
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Backend.waitingNewest ? "Newest first" : "Oldest first"
+                    size: Theme.small + 1
+                    tone: "faint"
                 }
+                Accessible.role: Accessible.Button
+                Accessible.name: order.text
+                Accessible.onPressAction: Backend.setWaitingNewest(!Backend.waitingNewest)
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: Backend.setWaitingNewest(!Backend.waitingNewest) }
+                Tag { name: "waiting:order" }
+            }
+        }
+        delegate: WaitingSwipe {
+            required property var model
+            width: list.cellWidth - Theme.gap
+            card: model
+            still: Backend.waitingTurning
+            selected: model.key === page.chosen
+            onActed: page.chosen = ""
+            GridView.onReused: reuse()
+            GridView.onPooled: pool()
+            GridView.onAdd: arrive()
+        }
+        move: Transition { enabled: page.eased; NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing } }
+        moveDisplaced: Transition { enabled: page.eased; NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing } }
+        displaced: Transition { enabled: page.eased; NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing } }
+        Connections {
+            target: Backend
+            function onWaitingLaid() {
+                list.forceLayout()
+                list.positionViewAtBeginning()
             }
         }
         ScrollBar.vertical: Bar {}

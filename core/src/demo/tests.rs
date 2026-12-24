@@ -249,6 +249,32 @@ fn every_write_lands_in_memory_and_reset_brings_the_sample_back() {
 }
 
 #[test]
+fn a_mark_ends_the_wait_for_one_and_clearing_it_brings_the_card_back() {
+    let (demo, _) = demo("marked");
+    let reason = |key: &str| {
+        demo.waiting()
+            .unwrap()
+            .into_iter()
+            .find(|w| w.card.key == key)
+            .map(|w| w.reason)
+    };
+    let checked = card("juniper", "FTR-14");
+    assert_eq!(reason("FTR-14").as_deref(), Some("check"));
+    demo.set_mark(&checked, Some("check"), None).unwrap();
+    assert_eq!(reason("FTR-14"), None);
+    demo.pin(&checked, true).unwrap();
+    assert_eq!(reason("FTR-14").as_deref(), Some("pinned"));
+    demo.pin(&checked, false).unwrap();
+    demo.set_mark(&checked, None, None).unwrap();
+    assert_eq!(reason("FTR-14").as_deref(), Some("check"));
+    assert_eq!(
+        reason("BUG-24").as_deref(),
+        Some("reply"),
+        "a marked card still waits for a reply"
+    );
+}
+
+#[test]
 fn what_needs_the_world_says_so_in_one_sentence() {
     let core = Core::sample(Demo::with(day(), Some(folder("refused")), |_| {}));
     for refused in [
@@ -357,6 +383,7 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
         notifications: true,
         auto_update: true,
         rail: crate::config::Rail::Folded,
+        waiting: crate::config::Order::Newest,
     });
     let _ = core.set_profile(&ProfileEdit {
         name: Some("Ada Lovelace".into()),

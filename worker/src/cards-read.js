@@ -85,6 +85,10 @@ const PAGE_ORDER = "ORDER BY lane, keyed, COALESCE(ord, ''), id DESC";
 const LANE_ORDER = "r.lane, r.keyed, COALESCE(r.ord, ''), r.id DESC";
 const NEWEST_ORDER = "ORDER BY changed_at DESC, changed_event DESC, id DESC";
 
+function awaitsMarkSql(lanes) {
+  return `(i.label_id IN ${lanes} AND i.mark IS NULL)`;
+}
+
 function poolSql(scope, wanted, q, mention = null, tomorrow = null) {
   const asked = wanted.map((lane) => q.bind(lane)).join(", ");
   const lanes = laneLabelsIn(KEPT_MAP, asked);
@@ -93,16 +97,16 @@ function poolSql(scope, wanted, q, mention = null, tomorrow = null) {
   const columns = `i.id, ${laneSql("i", KEPT_MAP)} AS lane, bp.key AS ord`;
   const pick = `SELECT ${columns}${mention === null ? "" : ", NULL AS why"} FROM items i ${join}`;
   const unseen = mention === null ? "" : ` AND ${unseenSql(q.bind(String(mention).toLowerCase()))}`;
-  const parts = [`${pick} WHERE i.label_id IN ${lanes} AND ${scope("i")}${unseen}`];
+  const parts = [`${pick} WHERE i.label_id IN ${lanes}${mention === null ? "" : " AND i.mark IS NULL"} AND ${scope("i")}${unseen}`];
   if (wanted.includes(0)) parts.push(`${pick} WHERE +i.open = 1 AND i.label_id IN ${unlaned} AND ${scope("i")}`);
   if (wanted.includes(DONE_LANE)) parts.push(`${pick} WHERE +i.open = 0 AND i.label_id IN ${unlaned} AND ${scope("i")}`);
   if (mention !== null) {
     parts.push(`SELECT ${columns}, m.reason AS why FROM mentions m CROSS JOIN items i ON i.id = m.item_id ${join}
-      WHERE m.email = ${q.bind(mention)} AND m.dismissed_at IS NULL AND i.label_id NOT IN ${lanes} AND ${scope("i")}${unseen}`);
+      WHERE m.email = ${q.bind(mention)} AND m.dismissed_at IS NULL AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")}${unseen}`);
     parts.push(`SELECT ${columns}, '${PINNED}' AS why FROM pins p CROSS JOIN items i ON i.id = p.item_id ${join}
       WHERE p.email = ${q.bind(String(mention).toLowerCase())} AND ${scope("i")}`);
     if (tomorrow !== null) parts.push(`SELECT ${columns}, 'due' AS why FROM ${DUE_ITEMS} ${join}
-      WHERE ${dueWaitingSql(q.bind(mention), q.bind(tomorrow), true)} AND i.label_id NOT IN ${lanes} AND ${scope("i")}${unseen}`);
+      WHERE ${dueWaitingSql(q.bind(mention), q.bind(tomorrow), true)} AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")}${unseen}`);
   }
   return parts.join("\n      UNION ALL ");
 }
@@ -478,11 +482,11 @@ export function waitingCountStatement(c, words = WAITING_LANES) {
   const unseen = unseenSql(mine);
   return c.env.DB.prepare(
     `WITH ${LANE_MAP_CTE}
-     SELECT (SELECT count(*) FROM items i WHERE i.label_id IN ${lanes} AND ${scope("i")} AND ${unseen})
-      + (SELECT count(*) FROM mentions m CROSS JOIN items i ON i.id = m.item_id WHERE m.email = ${email} AND m.dismissed_at IS NULL AND i.label_id NOT IN ${lanes} AND ${scope("i")} AND ${unseen})
-      + (SELECT count(*) FROM ${DUE_ITEMS} WHERE ${dueWaitingSql(email, tomorrow, true)} AND i.label_id NOT IN ${lanes} AND ${scope("i")} AND ${unseen})
+     SELECT (SELECT count(*) FROM items i WHERE i.label_id IN ${lanes} AND i.mark IS NULL AND ${scope("i")} AND ${unseen})
+      + (SELECT count(*) FROM mentions m CROSS JOIN items i ON i.id = m.item_id WHERE m.email = ${email} AND m.dismissed_at IS NULL AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")} AND ${unseen})
+      + (SELECT count(*) FROM ${DUE_ITEMS} WHERE ${dueWaitingSql(email, tomorrow, true)} AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")} AND ${unseen})
       + (SELECT count(*) FROM pins p CROSS JOIN items i ON i.id = p.item_id WHERE p.email = ${mine} AND ${scope("i")}
-        AND (NOT ${unseen} OR (i.label_id NOT IN ${lanes}
+        AND (NOT ${unseen} OR (NOT ${awaitsMarkSql(lanes)}
           AND NOT EXISTS (SELECT 1 FROM mentions m WHERE m.email = ${email} AND m.item_id = i.id AND m.dismissed_at IS NULL)
           AND NOT COALESCE(${dueWaitingSql(email, tomorrow)}, 0)))) AS n`,
   ).bind(...q.binds);
@@ -496,7 +500,7 @@ export function waitReasonStatement(c, row) {
   const tomorrow = q.bind(addDays(spaceDay(c), 1));
   return c.env.DB.prepare(
     `SELECT COALESCE((SELECT m.reason FROM mentions m WHERE m.email = ${email} AND m.item_id = i.id AND m.dismissed_at IS NULL),
-        CASE WHEN i.label_id IN ${lanes} THEN 'validating' WHEN COALESCE(${dueWaitingSql(email, tomorrow)}, 0) THEN 'due' END) AS reason,
+        CASE WHEN ${awaitsMarkSql(lanes)} THEN 'validating' WHEN COALESCE(${dueWaitingSql(email, tomorrow)}, 0) THEN 'due' END) AS reason,
       NOT ${unseenSql(email)} AS seen
      FROM items i WHERE i.id = ${id}`,
   ).bind(...q.binds);

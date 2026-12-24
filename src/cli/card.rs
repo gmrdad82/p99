@@ -69,7 +69,7 @@ pub struct CardsArgs {
     #[arg(
         long,
         conflicts_with_all = ["project", "status", "since", "source", "mark", "limit", "cursor"],
-        help = "only the cards waiting on you, newest change first: in Validating, mentioning or answering you since you last opened them, or yours and due by tomorrow"
+        help = "only the cards waiting on you, newest change first: in Validating with no mark yet, mentioning or answering you since you last opened them, or yours and due by tomorrow"
     )]
     pub waiting: bool,
 }

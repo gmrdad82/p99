@@ -6,32 +6,57 @@ Item {
     id: swipe
     property var card: null
     property bool selected: false
+    property bool still: false
     readonly property string cardKey: card && card.cardKey ? card.cardKey : ""
+    readonly property string reason: card && card.reason ? card.reason : ""
     readonly property bool pinned: card !== null && !!card.pinned
     readonly property bool seenable: card !== null && !pinned
+    readonly property bool checks: reason === "check" || reason === "validating"
+    readonly property bool marks: checks && Backend.canWrite(card.space)
     readonly property real block: Math.round(width / 5)
     readonly property real edge: 20
     property real offset: 0
     property real base: 0
     property bool locked: false
-    property real shown: 1
-    property bool leaving: false
+    property var leaving: null
 
     signal acted()
-    signal wasSeen(string space, string key)
 
-    implicitHeight: line.implicitHeight
-    height: implicitHeight * shown
-    clip: true
+    implicitHeight: tile.implicitHeight
+    height: implicitHeight
+    clip: offset !== 0
+    visible: false
+    Component.onCompleted: visible = true
+
+    function arrive() {
+        if (!still)
+            tile.arrive()
+    }
+
+    function reuse() {
+        reset()
+        visible = true
+        tile.reuse()
+    }
+
+    function pool() {
+        reset()
+        visible = false
+        tile.pool()
+    }
 
     function reset() {
         settle.stop()
-        collapse.stop()
+        settle.then = null
         offset = 0
-        shown = 1
-        leaving = false
         locked = false
+        const gone = leaving
+        leaving = null
+        if (gone)
+            Qt.callLater(() => Backend.seen(gone.space, gone.key))
     }
+
+    Component.onDestruction: if (leaving) Backend.seen(leaving.space, leaving.key)
 
     function settleTo(x, then) {
         settle.stop()
@@ -43,10 +68,17 @@ Item {
     function seen() {
         if (!seenable || leaving)
             return
-        leaving = true
+        const space = card.space, key = card.cardKey
         acted()
-        wasSeen(card.space, card.cardKey)
-        settleTo(width, () => collapse.start())
+        if (offset === 0) {
+            Backend.seen(space, key)
+            return
+        }
+        leaving = { space: space, key: key }
+        settleTo(width, () => {
+            leaving = null
+            Backend.seen(space, key)
+        })
     }
 
     function togglePin() {
@@ -55,7 +87,21 @@ Item {
         const on = !pinned
         const space = card.space, key = card.cardKey
         acted()
-        settleTo(0, () => Backend.pin(space, key, on))
+        if (offset === 0)
+            Backend.pin(space, key, on)
+        else
+            settleTo(0, () => Backend.pin(space, key, on))
+    }
+
+    function press(id) {
+        if (id === "seen")
+            seen()
+        else if (id === "unpin")
+            togglePin()
+        else if (id === "check")
+            Backend.markAnswer(card.key, "check", "")
+        else
+            Nav.ask(id, card.key)
     }
 
     function release() {
@@ -81,24 +127,11 @@ Item {
         onFinished: { const f = settle.then; settle.then = null; if (f) f() }
     }
 
-    NumberAnimation {
-        id: collapse
-        target: swipe
-        property: "shown"
-        to: 0
-        duration: Theme.normal
-        easing.type: Theme.easing
-        onFinished: {
-            const space = swipe.card.space, key = swipe.card.cardKey
-            Backend.dismiss(space, key)
-            Backend.offered("Seen ·", "Undo", () => Backend.undismiss(space, key))
-        }
-    }
-
     Rectangle {
         id: seenBlock
         width: Math.max(swipe.block, swipe.offset)
-        height: line.height
+        height: swipe.height
+        radius: Theme.radius
         visible: swipe.offset > 0
         color: Theme.kind("task")
         Icon { anchors.centerIn: parent; name: "eye"; size: 34; colour: "#1b1c1f"; bg: seenBlock.color }
@@ -110,7 +143,8 @@ Item {
         id: pinBlock
         anchors.right: parent.right
         width: Math.max(swipe.block, -swipe.offset)
-        height: line.height
+        height: swipe.height
+        radius: Theme.radius
         visible: swipe.offset < 0
         color: Theme.accent
         Icon { anchors.centerIn: parent; name: swipe.pinned ? "unpin" : "pin"; size: 28; colour: "#1b1c1f"; bg: pinBlock.color }
@@ -118,51 +152,102 @@ Item {
         Tag { name: swipe.cardKey.length ? "swipe:pin:" + swipe.cardKey : "" }
     }
 
-    CardLine {
-        id: line
+    CardTile {
+        id: tile
+        objectName: "waiting-card"
         x: swipe.offset
         width: swipe.width
         card: swipe.card
-        reason: swipe.card ? swipe.card.reason : ""
+        row: Nav.cls === "narrow"
+        fixed: true
+        chosen: swipe.selected
         pinned: swipe.pinned
-        dismissable: false
-    }
+        apron: Theme.reach(Theme.control) + (Theme.touch ? 4 : 12)
 
-    Rectangle {
-        x: line.x
-        width: line.width
-        height: line.height
-        color: "transparent"
-        border.width: 2
-        border.color: Theme.accent
-        visible: swipe.selected
-    }
+        Item {
+            id: strip
+            objectName: "waiting-strip"
+            readonly property color colour: swipe.reason === "due" ? Theme.warn : swipe.checks || swipe.reason === "pinned" ? Theme.soft : Theme.accent
+            x: tile.stripe
+            y: tile.height - tile.apron
+            width: tile.width - tile.stripe - tile.line
+            height: tile.apron - tile.line
 
-    Row {
-        id: tools
-        x: line.x + line.width - width - line.pad
-        anchors.bottom: line.bottom
-        anchors.bottomMargin: 10
-        spacing: 4
-        visible: !Theme.touch && (hover.hovered || swipe.selected) && swipe.offset === 0 && !swipe.leaving
-        Btn {
-            visible: swipe.seenable
-            glyph: "eye"
-            look: "ghost"
-            Accessible.name: "Seen"
-            ToolTip.visible: hovered
-            ToolTip.text: "Seen · e"
-            onClicked: swipe.seen()
-            Tag { name: swipe.cardKey.length ? "seen:" + swipe.cardKey : "" }
-        }
-        Btn {
-            glyph: swipe.pinned ? "unpin" : "pin"
-            look: "ghost"
-            Accessible.name: swipe.pinned ? "Unpin" : "Pin"
-            ToolTip.visible: hovered
-            ToolTip.text: (swipe.pinned ? "Unpin" : "Pin") + " · Shift P"
-            onClicked: swipe.togglePin()
-            Tag { name: swipe.cardKey.length ? "pin:" + swipe.cardKey : "" }
+            Rectangle {
+                anchors.fill: parent
+                bottomLeftRadius: Math.max(0, tile.radius - tile.stripe - tile.line)
+                bottomRightRadius: Math.max(0, tile.radius - tile.line)
+                color: Qt.tint(tile.surface, Theme.tint(strip.colour, (Theme.dark ? 0.12 : 0.06) * (strip.colour === Theme.soft ? 0.6 : 1)))
+            }
+            Rectangle {
+                width: parent.width
+                height: Theme.px(1)
+                color: Theme.tint(strip.colour, Theme.dark ? 0.3 : 0.2)
+            }
+            Spark {
+                id: asker
+                visible: swipe.reason === "ask"
+                x: tile.pad + 2 - tile.stripe
+                anchors.verticalCenter: parent.verticalCenter
+                size: Theme.small + 2
+                via: swipe.card && swipe.card.lastAgent ? swipe.card.lastVia : ""
+            }
+            Words {
+                id: why
+                objectName: "waiting-why"
+                x: tile.pad + 2 - tile.stripe + (asker.visible ? asker.width + 6 : 0)
+                width: Math.max(0, (pinTool.visible ? pinTool.x : tools.x) - x - Theme.gap)
+                anchors.verticalCenter: parent.verticalCenter
+                text: swipe.card && swipe.reason.length ? Backend.whyWaits(swipe.card).replace(/\s+/g, " ") : ""
+                size: Theme.small
+                strong: true
+                color: strip.colour
+                Tag { name: swipe.cardKey.length ? "why:" + swipe.cardKey : "" }
+            }
+            MouseArea {
+                visible: swipe.reason === "ask"
+                width: why.x + why.width
+                height: parent.height
+                cursorShape: Qt.PointingHandCursor
+                Accessible.role: Accessible.Button
+                Accessible.name: why.text
+                Accessible.onPressAction: Nav.ask("ask", swipe.card.key)
+                onClicked: Nav.ask("ask", swipe.card.key)
+                Tag { name: swipe.reason === "ask" ? "ask:" + swipe.cardKey : "" }
+            }
+            Btn {
+                id: pinTool
+                visible: !Theme.touch && (swipe.marks || !swipe.pinned) && (hover.hovered || swipe.selected)
+                anchors.right: tools.left
+                anchors.rightMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: swipe.pinned ? "unpin" : "pin"
+                look: "ghost"
+                Accessible.name: swipe.pinned ? "Unpin" : "Pin"
+                ToolTip.visible: hovered
+                ToolTip.text: (swipe.pinned ? "Unpin" : "Pin") + " · Shift P"
+                onClicked: swipe.togglePin()
+                Tag { name: swipe.cardKey.length ? "pin:" + swipe.cardKey : "" }
+            }
+            MouseArea {
+                anchors.fill: tools
+                acceptedButtons: Qt.AllButtons
+            }
+            MarkSwitch {
+                id: tools
+                objectName: "waiting-tools"
+                readonly property var last: swipe.pinned
+                    ? { id: "unpin", glyph: "unpin", name: "Unpin", act: true }
+                    : { id: "seen", glyph: "eye", name: "Seen: off your list" + (Theme.touch ? "" : " · e"), act: true }
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.touch ? Theme.gap : tile.pad - tile.line
+                anchors.verticalCenter: parent.verticalCenter
+                lively: true
+                pitch: Theme.touch ? Theme.hit : dot + 4
+                tag: "wait:" + swipe.cardKey + ":"
+                seats: swipe.marks ? [{ id: "check", glyph: "check", name: "Worked" }, { id: "cross", glyph: "cross", name: "Did not work" }, { id: "drop", glyph: "archive", name: "Drop…", act: true }] : [last]
+                onChose: id => swipe.press(id)
+            }
         }
     }
 
@@ -195,4 +280,5 @@ Item {
     }
 
     Tag { name: swipe.cardKey.length ? "waiting:row:" + swipe.cardKey : "" }
+    Tag { name: swipe.pinned && swipe.cardKey.length ? "pinned:" + swipe.cardKey : "" }
 }

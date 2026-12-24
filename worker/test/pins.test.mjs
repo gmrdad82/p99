@@ -214,3 +214,26 @@ test("pin wins over seen on a Validating card, and the count holds it once", asy
   assert.deepEqual(keys(after), []);
   assert.equal(after.count, 0);
 });
+
+test("a mark on a Validating card ends the wait for one everywhere, and clearing it makes the card wait again", async () => {
+  const { db, DB } = world(8);
+  db.prepare(`UPDATE items SET label_id = ${VALIDATING} WHERE id <= 7`).run();
+  db.prepare("UPDATE items SET assignee = ?, due = '2026-12-07' WHERE id = 5").run(ADA.email);
+  mention(db, ADA.email, 3);
+  mention(db, ADA.email, 4, "ask");
+  await putPin(context(DB, ADA), "BUG-6");
+  const mark = (value, ids) => db.prepare("UPDATE items SET mark = ? WHERE id IN (SELECT value FROM json_each(?))").run(value, JSON.stringify(ids));
+  const agree = async () => {
+    const body = await waiting(DB);
+    assert.equal(body.count, body.cards.length, "the count, which is also the badge, holds what the list shows");
+    return body.cards.map((c) => [c.key, c.reason]).sort();
+  };
+  assert.equal((await agree()).length, 7);
+  mark("check", [1, 3, 4, 5, 6]);
+  mark("cross", [2]);
+  assert.deepEqual(await agree(), [["BUG-3", "mention"], ["BUG-4", "ask"], ["BUG-5", "due"], ["BUG-6", "pinned"], ["BUG-7", "validating"]]);
+  assert.deepEqual((await postDismiss(context(DB, ADA), "BUG-1")).body, { key: "BUG-1", dismissed: false, reason: null });
+  mark(null, [1, 2]);
+  assert.deepEqual((await agree()).filter(([key]) => /-[12]$/.test(key)), [["BUG-1", "validating"], ["BUG-2", "validating"]]);
+  assert.deepEqual((await postDismiss(context(DB, ADA), "BUG-1")).body, { key: "BUG-1", dismissed: true, reason: "validating" });
+});
