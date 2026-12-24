@@ -4,7 +4,40 @@ set -euo pipefail
 ui="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repo="$(cd "$ui/.." && pwd)"
 runner="${P99_QMLTESTRUNNER:-$(command -v qmltestrunner6 || { [ -x /usr/lib/qt6/bin/qmltestrunner ] && echo /usr/lib/qt6/bin/qmltestrunner; } || command -v qmltestrunner)}"
-home="$repo/tmp/ui-home"
+if [ $# -eq 0 ]; then
+  log="$repo/tmp/ui-tests"
+  mkdir -p "$log"
+  start=$(date +%s)
+  status=0
+  rm -f "$log"/*.log
+  parts() {
+    local f base n
+    for f in "$ui"/tests/tst_*.qml; do
+      base="$(basename "$f" .qml)"
+      case "$base" in tst_app) n=8 ;; tst_ribbon|tst_textsize|tst_keepinput|tst_waiting) n=4 ;; tst_jump|tst_cardlook|tst_back) n=3 ;; *) n=1 ;; esac
+      if [ "$n" -eq 1 ]; then printf '%s %s\n' "$base" "$f"; continue; fi
+      awk -v n="$n" -v base="$base" -v f="$f" '
+        /^ *TestCase/ { inside = 1 }
+        inside && /^ *name: "/ { split($0, q, "\""); suite = q[2]; inside = 0 }
+        /^ *function test_/ { name = $2; sub(/\(.*/, "", name); if (name !~ /_data$/) { k = count++ % n; list[k] = list[k] " " suite "::" name } }
+        END { for (k = 0; k < n; k++) if (list[k]) print base "." k + 1, f list[k] }' "$f"
+    done
+  }
+  parts | awk '{ print ($1 ~ /^tst_app|\./ ? 0 : 1), $0 }' | sort -s -n -k1,1 | cut -d' ' -f2- \
+    | xargs -P "${P99_UI_JOBS:-16}" -L1 sh -c 'log="$1"; test="$2"; key="$3"; shift 3; P99_UI_KEY="$key" "$test" -input "$@" > "$log/$key.log" 2>&1' sh "$log" "$0" || status=1
+  for one in "$log"/*.log; do
+    grep -E '^FAIL' -A 4 "$one" || true
+    grep -q '^Totals: .* 0 failed' "$one" || { echo "not green: $(basename "$one" .log)"; status=1; }
+  done
+  asked=$(parts | wc -l)
+  [ "$(ls "$log"/*.log | wc -l)" -eq "$asked" ] || { echo "not every part ran"; status=1; }
+  cat "$log"/*.log | awk '/^Totals/ { p += $2; f += $4 } END { printf "ui tests: %d passed, %d failed", p, f }'
+  printf ' in %d s\n' $(( $(date +%s) - start ))
+  exit "$status"
+fi
+key=all
+for arg in "$@"; do case "$arg" in *.qml) key="$(basename "$arg" .qml)" ;; esac; done
+home="$repo/tmp/ui-home/${P99_UI_KEY:-$key}"
 mkdir -p "$home/config" "$home/state" "$home/data"
 limit=()
 if command -v prlimit >/dev/null; then limit+=(prlimit --core=1:1 --); else ulimit -c 0; fi
