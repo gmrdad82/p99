@@ -297,6 +297,8 @@ pub struct WaitingCard {
     pub pinned: bool,
     #[serde(default)]
     pub pinned_at: Option<String>,
+    #[serde(default)]
+    pub waits_at: Option<String>,
 }
 
 pub const PINNED: &str = crate::waits::PINNED;
@@ -422,6 +424,8 @@ pub struct Settings {
     pub auto_update: bool,
     #[serde(default)]
     pub rail: crate::config::Rail,
+    #[serde(default)]
+    pub waiting: crate::config::Order,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1645,6 +1649,10 @@ impl Core {
                     card: self.summary(slug, &shown, &tints, &folks, &queued, Some(&today)),
                     reason: wait.reason,
                     ask: kept.and_then(|c| c.ask.clone()),
+                    waits_at: copy
+                        .as_ref()
+                        .and_then(|c| c.board["waits"][&wait.key]["at"].as_str())
+                        .map(str::to_owned),
                     pinned: wait.pinned,
                     pinned_at: wait.pinned_at,
                 });
@@ -2358,6 +2366,7 @@ impl Core {
             notifications: window.notifications,
             auto_update: self.config().auto_update,
             rail: window.rail,
+            waiting: window.waiting,
         }
     }
 
@@ -2467,6 +2476,7 @@ impl Core {
             };
             config.window.notifications = settings.notifications;
             config.window.rail = settings.rail;
+            config.window.waiting = settings.waiting;
             config.auto_update = settings.auto_update;
         })?;
         self.notifications

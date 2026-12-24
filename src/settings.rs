@@ -1,7 +1,7 @@
 use serde_json::json;
 
 pub use crate::ASK;
-use crate::config::{self, Config, Look, Rail, Window, WindowMode};
+use crate::config::{self, Config, Look, Order, Rail, Window, WindowMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Switch {
@@ -36,21 +36,23 @@ pub enum Name {
     AutoUpdate,
     Look,
     Rail,
+    Waiting,
 }
 
 impl Name {
-    const ALL: [Name; 5] = [
+    const ALL: [Name; 6] = [
         Name::Notifications,
         Name::Window,
         Name::AutoUpdate,
         Name::Look,
         Name::Rail,
+        Name::Waiting,
     ];
 
     fn switch(self) -> Option<Switch> {
         match self {
             Name::Notifications => Some(Switch::Notifications),
-            Name::Window | Name::AutoUpdate | Name::Look | Name::Rail => None,
+            Name::Window | Name::AutoUpdate | Name::Look | Name::Rail | Name::Waiting => None,
         }
     }
 
@@ -60,6 +62,7 @@ impl Name {
             Name::AutoUpdate => "auto-update",
             Name::Look => "look",
             Name::Rail => "rail",
+            Name::Waiting => "waiting",
             _ => self.switch().map_or("", Switch::word),
         }
     }
@@ -76,13 +79,14 @@ impl Name {
             Name::Look => config.window.look.word(),
             Name::Window => config.window.mode.word(),
             Name::Rail => config.window.rail.word(),
+            Name::Waiting => config.window.waiting.word(),
             _ => on_off(self.of(config)),
         }
     }
 
     fn value(self, config: &Config) -> serde_json::Value {
         match self {
-            Name::Look | Name::Window | Name::Rail => json!(self.shown(config)),
+            Name::Look | Name::Window | Name::Rail | Name::Waiting => json!(self.shown(config)),
             _ => json!(self.of(config)),
         }
     }
@@ -108,6 +112,13 @@ impl Name {
                 .into_iter()
                 .find(|rail| rail.word() == to)
                 .ok_or("rail is open or folded")?;
+            return Ok(());
+        }
+        if self == Name::Waiting {
+            config.window.waiting = Order::ALL
+                .into_iter()
+                .find(|order| order.word() == to)
+                .ok_or("waiting is oldest or newest")?;
             return Ok(());
         }
         if self == Name::Window {
@@ -139,8 +150,8 @@ pub struct Args {
     #[arg(help = "the setting to read or change; all show without it")]
     pub name: Option<Name>,
     #[arg(
-        value_parser = ["on", "off", "light", "dark", "auto", "fullscreen", "borderless", "window", "open", "folded"],
-        help = "on or off (look: light, dark or auto; rail: open or folded); without this p99 shows it"
+        value_parser = ["on", "off", "light", "dark", "auto", "fullscreen", "borderless", "window", "open", "folded", "oldest", "newest"],
+        help = "on or off (look: light, dark or auto; rail: open or folded; waiting: oldest or newest); without this p99 shows it"
     )]
     pub to: Option<String>,
 }

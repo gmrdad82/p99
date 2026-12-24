@@ -36,7 +36,7 @@ Rectangle {
 
     Timer { id: hide; interval: 4200; onTriggered: { toast.text = ""; toast.action = ""; toast.run = null } }
 
-    TapHandler { onTapped: toast.text = "" }
+    MouseArea { anchors.fill: parent; enabled: toast.text.length > 0; onClicked: toast.text = "" }
 
     Row {
         anchors.centerIn: parent
@@ -56,8 +56,11 @@ Rectangle {
             strong: true
             color: Theme.dark ? Theme.accent : "#a9a5ff"
             anchors.verticalCenter: parent.verticalCenter
-            TapHandler {
-                onTapped: {
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -Math.max(0, (Theme.reach(toast.height) - act.height) / 2)
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
                     const then = toast.run
                     toast.text = ""
                     toast.action = ""

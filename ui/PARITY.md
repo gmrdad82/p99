@@ -104,8 +104,8 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 
 | Feature | Where in the app | State |
 |---|---|---|
-| Waiting on you across spaces, with reasons; seen (swipe right, the eye on hover, e) with Undo (u), pin and unpin (swipe left, the pin on hover, Shift P), pinned first | Waiting | done |
-| The reader's ask first, with its proposal, read-only (answered in the Claude session) | Waiting | done |
+| Waiting on you across spaces: the board's own card (`CardTile`) in one grid at the lanes' card width, one column on an upright phone, the reason at each card's foot; ✓, ✗ and Drop… there on a card in Validating (✗ and Drop ask why; a mark takes the card off, with Undo); seen (the eye at the foot of the others, swipe right, e, the card's ⋯ menu) with Undo (u), pin and unpin (swipe left, the pin on hover, Shift P); pinned first, then by when each began to wait, oldest or newest first, remembered (`p99 settings waiting`); arrows in both directions | Waiting | done |
+| The reader's ask on one line with its agent's mark, opened whole on press, read-only (answered in the Claude session) | Waiting | done |
 | What Claude did | Settings › Claude › What Claude did | done |
 | Due list | Settings › Due | done |
 | Claude mark after agent work | | done |

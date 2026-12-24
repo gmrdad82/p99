@@ -210,6 +210,7 @@ pub struct WaitingCard {
     pub card: CardSummary,
     pub reason: String,        // "ask" | "mention" | "reply" | "due" | a lane
     pub ask: Option<String>,   // the reader's question, when reason is "ask"
+    pub waits_at: Option<String>, // when a mention, reply or ask began to wait, from the board's `waits`; None when the Worker doesn't say
 }
 
 pub struct PersonEntry {
@@ -408,13 +409,15 @@ pub struct Settings {
     pub notifications: bool,   // [window] notifications
     pub auto_update: bool,     // auto_update, the key `p99 update auto` sets
     pub rail: Rail,            // [window] rail, the key `p99 settings rail` sets; missing reads as open
+    pub waiting: Order,        // [window] waiting, the key `p99 settings waiting` sets; missing reads as oldest
 }
 
 pub enum Theme { Light, Dark, System }   // serialized "light" | "dark" | "system"
 pub enum Rail { Open, Folded }           // serialized "open" | "folded"
+pub enum Order { Oldest, Newest }        // serialized "oldest" | "newest"
 ```
 
-`rail` is whether a wide window's side panel is folded to its icon strip. The app sets it from its fold control and its `[` key; it stays in this machine's config and is never sent to a space.
+`rail` is whether a wide window's side panel is folded to its icon strip. The app sets it from its fold control and its `[` key; it stays in this machine's config and is never sent to a space. `waiting` is which card comes first in Waiting on you, set from its Oldest first / Newest first control and kept the same way; pinned cards stay above the rest either way, and the rest go by `waits_at`, else by their last change.
 
 ## Updates (desktop)
 
