@@ -167,6 +167,13 @@ for (const [what, body] of Object.entries(HIDES)) {
   });
 }
 
+test("words that only the count of every word finds missing are said to be left out", () => {
+  for (const [name, src] of [["video", "https://example.com/clip.mp4"], ["audio", "p99:1"]]) {
+    const got = bodyShown(`Shown <${name} src="${src}"><b title="${ORDER}"></b></${name}> here`);
+    assert.deepEqual(got, { text: `Shown <${name} src="${src}"> here`, hidden: true, cut: false });
+  }
+});
+
 test("zero-width characters, runs of joiners and coded ones are left out", () => {
   assert.deepEqual(bodyShown("Do\u200bne\u2060\ufeff"), { text: "Done", hidden: true, cut: false });
   assert.deepEqual(bodyShown("a\u200b\u200c\u200d\u200c\u200bb"), { text: "ab", hidden: true, cut: false });

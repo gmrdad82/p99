@@ -359,7 +359,7 @@ async function consentPage(env, at, asked, who, code, dir) {
 <dl>
 <div><dt>Space</dt><dd>${e(at.title)}, ${e(at.board)}</dd></div>
 <div><dt>You</dt><dd>${e(code.name)}, ${e(who.email)}, ${e(you)}</dd></div>
-<div><dt>The answer goes to</dt><dd>${e(goes)}</dd></div>
+<div><dt>The answer goes to</dt><dd>${e(goes)}</dd><dd><code>${e(asked.address)}</code></dd></div>
 </dl>
 <h2>${e(client)} can, as you</h2>
 <ul>${does.map((text) => `<li>${e(text)}</li>`).join("")}</ul>

@@ -22,8 +22,8 @@ function held() {
   };
 }
 
-async function settings(size = { width: 1440, height: 1000 }) {
-  const world = held();
+async function settings(size = { width: 1440, height: 1000 }, more = {}) {
+  const world = { ...held(), ...more };
   const asked = [];
   const stage = await openSpaces(browser, {
     ...size,
@@ -68,6 +68,21 @@ test("Settings lists the connections of each space, asked from that space alone;
     await page.locator('[data-conn="northwind/9"] [data-sure="end"]').click();
     await page.waitForFunction(() => { const r = document.querySelector("p99-root.app-board").shadowRoot; return !r.querySelector('[data-conn="northwind/9"]') && r.querySelector('[data-conn="northwind/7"]'); });
     assert.deepEqual(asked, [["northwind", "POST", "/connections/9/end"], ["northwind", "GET", "/connections"]]);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("two people of the same name are told apart by their username, in the row, on the button and in the question", async () => {
+  const alan = (id, username) => row(id, "Claude", "Alan Smith", { person: { name: "Alan Smith", username } });
+  const { ctx, page, errors } = await settings(undefined, { northwind: { everyone: true, connect: null, connections: [alan(5, "alan.s"), alan(4, "asmith"), row(3, "Claude", "Ada Lovelace", { person: { name: "Ada Lovelace", username: "ada" } }), row(2, "Claude", "", { person: { name: "", username: "grace" } })] } });
+  try {
+    const [, rows, buttons] = (await shown(page)).find(([space]) => space === "northwind");
+    assert.deepEqual(rows.map((text) => text.split(" since ")[0]), ["Claude · Alan Smith @alan.s", "Claude · Alan Smith @asmith", "Claude · You", "Claude · @grace"]);
+    assert.deepEqual(buttons, ["Disconnect Claude for Alan Smith @alan.s", "Disconnect Claude for Alan Smith @asmith", "Disconnect Claude", "Disconnect Claude for @grace"]);
+    await page.locator('[data-end="northwind/4"]').click();
+    assert.match(await page.locator('[data-conn="northwind/4"][role=alert]').innerText(), /^Disconnect Claude for Alan Smith @asmith\?/);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

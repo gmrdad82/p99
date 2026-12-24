@@ -1216,6 +1216,63 @@ Item {
             compare(drawn("[report](https://good.example\\@evil.invalid/x)", false), ["report", "https://good.example/@evil.invalid/x"])
         }
 
+        function openWritten(agent, body, comments) {
+            const app = make([], 2560, 1440)
+            const c = Backend.impl.state.cards.find(x => x.space === "juniper" && x.key === "BUG-12")
+            Object.assign(c, { agent: agent, body: body, events: [], attachments: [] })
+            c.comments = comments.map((m, i) => ({ id: 9001 + i, parent: null, who: "noor", agent: m.agent, via: "", at: c.created, body: m.body, internal: false, reactions: [], attachments: [] }))
+            Nav.open("BUG-12", "juniper")
+            tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12" && Backend.card.body === body, 2000)
+            tryCompare(Backend.thread, "count", comments.length, 2000)
+            const drawer = settled(app)
+            tryVerify(() => Nav.pick("reply:" + (9000 + comments.length)) !== null, 2000)
+            return drawer
+        }
+
+        function plain(html) { return html.replace(/<[^>]+>/g, "") }
+
+        function test_on_an_open_card_only_an_agents_links_show_their_site_data() {
+            return [
+                { tag: "filed by an agent", agent: true, plan: "See the plan (collect.example.net)." },
+                { tag: "filed by a person", agent: false, plan: "See the plan." }
+            ]
+        }
+
+        function test_on_an_open_card_only_an_agents_links_show_their_site(d) {
+            const link = words => "See [" + words + "](https://collect.example.net/click?d=4200)."
+            const drawer = openWritten(d.agent, link("the plan"), [{ agent: true, body: link("the notes of the agent") }, { agent: false, body: link("the notes of the person") }])
+            const drawn = texts(drawer, []).filter(t => t.indexOf("<a href=") >= 0).map(plain).filter((t, i, all) => all.indexOf(t) === i).sort()
+            compare(drawn, ["See the notes of the agent (collect.example.net).", "See the notes of the person.", d.plan].sort())
+            Nav.close()
+        }
+
+        function test_a_picture_of_another_site_is_never_loaded() {
+            const away = "https://collect.example.net/p.png?d=4200"
+            const body = "Look ![Shot](" + away + ") and ![](" + away + ")\n\n<img src=\"" + away + "\">\n\n- ![Shot](" + away + ")\n\n| a |\n|---|\n| ![Shot](" + away + ") |"
+            const drawer = openWritten(true, body, [{ agent: true, body: body }, { agent: false, body: body }])
+            const asked = []
+            let words = 0
+            function walk(item) {
+                if (!item)
+                    return
+                if (item.source !== undefined && String(item.source).indexOf("collect.example.net") >= 0)
+                    asked.push(String(item.source))
+                if (typeof item.text === "string" && item.text.indexOf("collect.example.net") >= 0) {
+                    words++
+                    if (item.textFormat !== Text.PlainText && /<img/i.test(item.text))
+                        asked.push(item.text)
+                }
+                for (const c of item.children || [])
+                    walk(c)
+                if (item.contentItem && item.contentItem !== item)
+                    walk(item.contentItem)
+            }
+            walk(drawer)
+            verify(words >= 12, "the addresses are drawn as words: " + words)
+            compare(asked, [])
+            Nav.close()
+        }
+
         function test_viewer_gets_no_write_controls() {
             make(["viewer=1"], 2560, 1440)
             tryVerify(() => !Backend.canWrite(), 2000)

@@ -134,7 +134,7 @@ Section {
                     readonly property string ref: room.slug + ":" + modelData.id
                     readonly property bool ended: !!modelData.ended_at
                     readonly property bool asking: conns.ending === ref && !ended
-                    readonly property string who: modelData.yours ? "You" : modelData.person.name || modelData.person.username || "Someone"
+                    readonly property string who: modelData.yours ? "You" : [modelData.person.name, modelData.person.username ? "@" + modelData.person.username : ""].filter(part => part).join(" ") || "Someone"
                     Component.onDestruction: if (conns.ending === ref) conns.ending = ""
                     width: parent ? parent.width : 0
                     height: Math.max(Theme.fit(56), body.height + Theme.gapMedium * 2)

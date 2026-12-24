@@ -43,8 +43,8 @@ Four rounds of attacks on [the P99 connector](connector.md), on local copies wit
 
 | Hole | Closed by | Test |
 | --- | --- | --- |
-| **Serious.** A misled assistant could put another card's text in a picture's address; opening the card sent it to a stranger's server | the picture is a link that names its site; a space's page policy allows no other | `html`: "asks no other server"; `worker/test/csp.mjs` |
-| An agent's link hid where it goes: `mailto:` and app links, a direction mark that turned the name round, a backslash that made the app name another site | every link names the address that opens, drawn apart | `html`: "names the site", "direction mark"; `ui/tests/tst_app.qml`: `test_a_link_opens_the_site_it_names` |
+| **Serious.** A misled assistant could put another card's text in a picture's address; opening the card sent it to a stranger's server | the picture is a link that names its site. A space's own page policy allows no other as a second lock; the shared board relies on the first lock only | `html`: "asks no other server"; `worker/test/csp.mjs` |
+| An agent's link hid where it goes: `mailto:` and app links, a direction mark that turned the name round, a backslash that made the app name another site | every link names the address that opens, drawn apart | `html`: "names the site", "direction mark"; `agent-links`; `ui/tests/tst_app.qml`: `test_a_link_opens_the_site_it_names` |
 
 ## Copy this
 

@@ -634,6 +634,33 @@ test("an unknown e-mail, no authenticator, a locked one and wrong digits give th
   assert.equal(answers[0][0], 401);
 });
 
+test("an unknown e-mail, no authenticator and a locked one open a sealed key and work out digits, as wrong digits do", async () => {
+  const w = await world();
+  w.db.prepare("UPDATE codes SET totp_fails = 10 WHERE email = 'grace@example.com'").run();
+  const v = w.visit();
+  await v.register();
+  await v.open();
+  const { decrypt, sign } = SubtleCrypto.prototype;
+  let work = {};
+  SubtleCrypto.prototype.decrypt = function (...given) {
+    work.opened += 1;
+    return decrypt.apply(this, given);
+  };
+  SubtleCrypto.prototype.sign = function (how, key, bytes) {
+    if (key.algorithm.hash?.name === "SHA-1") work.digits += 1;
+    return sign.call(this, how, key, bytes);
+  };
+  try {
+    for (const email of ["ada@example.com", "nobody@example.com", "donald@example.com", "grace@example.com"]) {
+      work = { opened: 0, digits: 0 };
+      assert.equal((await v.signIn(email, "000000")).status, 401);
+      assert.deepEqual(work, { opened: 1, digits: 3 }, email);
+    }
+  } finally {
+    Object.assign(SubtleCrypto.prototype, { decrypt, sign });
+  }
+});
+
 test("the same 30-second step signs in once, on either page", async () => {
   const w = await world();
   const digits = w.digits("ada");
@@ -668,9 +695,10 @@ test("the pages name the space, the person, the role, the client and what it may
   for (const text of ["Claude Code wants to connect to P99 Example", "https://board.example.com", "The 6-digit code your authenticator shows for P99 Example (board.example.com)"]) assert.ok(first.includes(text), text);
   const consent = plain(await v.signIn("ada@example.com", w.digits("ada")));
   for (const text of ["Let Claude Code into P99 Example?", "Ada Lovelace, ada@example.com, Owner", "a program on this computer that says it is Claude Code", "file, move, assign and mark cards", "delete anything or invite anyone", "Allow this only if you started it yourself, just now.", "do not use the connectors of two spaces in one chat"]) assert.ok(consent.includes(text), text);
+  assert.ok(consent.includes(`<dd><code>${v.address}</code></dd>`) && /^http:\/\/localhost:\d+\/callback$/.test(v.address), "the whole return address");
   assert.equal(consent.includes("You already have"), false);
   const alan = plain((await until(w, "alan", { client: "chatgpt" })).page);
-  assert.ok(alan.includes("<dd>chatgpt.com</dd>") && alan.includes("Viewer"));
+  assert.ok(alan.includes(`<dd>chatgpt.com</dd><dd><code>${RETURNS.chatgpt}</code></dd>`) && alan.includes("Viewer"));
   assert.equal(alan.includes("file, move, assign"), false);
 });
 

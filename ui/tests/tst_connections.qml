@@ -66,6 +66,19 @@ Item {
             compare(Backend.connectionsBySpace.studio.list.length, 1, "the other spaces keep theirs")
         }
 
+        function test_two_people_of_the_same_name_are_told_apart_by_their_username() {
+            make()
+            tryVerify(() => Object.keys(Backend.connectionsBySpace).length === 3, 3000)
+            const row = (id, name, username, yours) => ({ id: id, client: "Claude", via: null, person: { name: name, username: username }, yours: yours, started_at: "2026-12-01T09:00:00Z", last_used_at: null, ended_at: null })
+            Backend.keepConnections("juniper", { read: true, error: "", everyone: true, connect: null, list: [row(15, "Alan Smith", "alan.s", false), row(14, "Alan Smith", "asmith", false), row(13, "Ada Lovelace", "ada", true), row(12, "", "grace", false), row(11, "Mary Shaw", null, false)] })
+            tryVerify(() => Nav.pick("connection:who:juniper:11") !== null, 3000)
+            compare([15, 14, 13, 12, 11].map(id => Nav.pick("connection:who:juniper:" + id).text), ["Claude · Alan Smith @alan.s", "Claude · Alan Smith @asmith", "Claude · You", "Claude · @grace", "Claude · Mary Shaw"])
+            compare([15, 14, 13].map(id => Nav.pick("connection:end:juniper:" + id).Accessible.name), ["Disconnect Claude for Alan Smith @alan.s", "Disconnect Claude for Alan Smith @asmith", "Disconnect Claude"])
+            Nav.pick("connection:end:juniper:14").press()
+            tryVerify(() => Nav.pick("connection:ask:juniper:14") !== null)
+            compare(Nav.pick("connection:ask:juniper:14").text.split("?")[0], "Disconnect Claude for Alan Smith @asmith")
+        }
+
         function test_the_help_shows_the_address_and_the_steps_of_that_space_data() {
             return [{ tag: "wide", w: 1200 }, { tag: "phone", w: 390 }]
         }

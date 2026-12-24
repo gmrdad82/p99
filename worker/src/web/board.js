@@ -1911,7 +1911,7 @@ function usedWord(iso) {
 
 function connRow(s, c) {
   const id = s.handle + "/" + c.id;
-  const who = c.yours ? t("conn_you") : c.person.name || c.person.username || t("someone");
+  const who = c.yours ? t("conn_you") : [c.person.name, c.person.username && "@" + c.person.username].filter(Boolean).join(" ") || t("someone");
   if (B.ending === id && !c.ended_at) return h("div", { class: "srow space-sure", "data-conn": id, role: "alert" },
     h("span", { class: "grow small", text: t(c.yours ? "disconnect_sure_you" : "disconnect_sure", { client: c.client, who }) }),
     h("span", { class: "space-acts" },
@@ -3684,7 +3684,7 @@ li.sorting .prow{background:var(--d-raised);box-shadow:0 4px 14px rgba(0,0,0,.18
 .connmark{width:calc(18*var(--u));height:calc(18*var(--u))}
 .connhow{display:flex;flex-direction:column;gap:calc(8*var(--u));padding:calc(12*var(--u)) calc(16*var(--u)) calc(16*var(--u))}
 .connline{display:flex;align-items:center;gap:calc(8*var(--u));min-width:0}
-.connline code{flex:1;min-width:0;padding:calc(6*var(--u)) calc(10*var(--u));border-radius:calc(8*var(--u));background:var(--d-raised);font-family:ui-monospace,monospace;font-size:calc(12*var(--u));overflow-wrap:anywhere;user-select:all}
+.connline code{flex:1;min-width:0;padding:calc(6*var(--u)) calc(10*var(--u));border-radius:calc(8*var(--u));background:var(--d-raised);font-family:var(--font-mono,"P99 Mono",ui-monospace,monospace);font-size:calc(12*var(--u));overflow-wrap:anywhere;user-select:all}
 .connhow h3{display:flex;align-items:center;gap:calc(8*var(--u));margin:calc(8*var(--u)) 0 calc(4*var(--u));font-size:calc(14*var(--u));font-weight:600}
 .connhow p{margin:0 0 calc(4*var(--u))}
 .connhow ol{margin:0;padding-left:calc(22*var(--u));display:flex;flex-direction:column;gap:calc(4*var(--u))}

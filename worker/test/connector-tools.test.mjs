@@ -685,6 +685,7 @@ test("what people do not see on the board is left out of what an assistant reads
   await w.ask("POST", "/cards/1/comments", { client_uid: "plain", body: "As written: `<template>`" });
   await w.ask("POST", "/cards/1/links", { ref: `v1${tag(order)}`, note: `Out\u200b${tag(order)}` });
   w.db.prepare("UPDATE people SET name = ? WHERE username = 'grace'").run(`Grace${tag(order)} Hopper`);
+  w.db.prepare("UPDATE projects SET name = ? WHERE id = 1").run(`Check\u200bout${tag(order)}`);
   w.db.prepare("UPDATE projects SET name = ? WHERE id = 2").run(`Catalog${tag(order)}`);
   const v = await w.connect("ada");
   const read = await use(v, "read_card", { key: "example/BUG-1" });
@@ -696,6 +697,7 @@ test("what people do not see on the board is left out of what an assistant reads
   for (const answer of answers) assert.doesNotMatch(answer.raw, /[\u{e0000}-\u{e007f}\u200b]|every card/u);
   assert.ok(answers[5].people.some((p) => p.name === "Grace Hopper"));
   assert.ok(answers[4].projects.some((p) => p.name === "Catalog"));
+  assert.deepEqual([read.card.project, answers[1].cards.map((c) => c.project), answers[3].cards.map((c) => c.project)], ["Checkout", ["Checkout"], ["Checkout"]]);
 });
 
 test("a drawn picture's description and a link with no words are left out, and a link's address is said to be hidden from people", async () => {
@@ -948,6 +950,32 @@ test("the limit on changes is exact however many come at once, reading goes on, 
     assert.equal(JSON.stringify([w.connections(), w.rows()]), before);
     assert.ok((await use(ada, "list_cards")).cards, "reading goes on");
     if (who === "person") assert.equal((await use(grace, "comment_on_card", { key: "example/BUG-1", text: "Me too." })).refused, undefined);
+  }
+});
+
+test("each writing tool takes the last change of the day and is refused the next time", async () => {
+  const key = "example/BUG-1";
+  const twice = {
+    create_card: [{ project: "Checkout", title: "The last one" }, { project: "Checkout", title: "One too many" }],
+    comment_on_card: [{ key, text: "The last one." }, { key, text: "One too many." }],
+    move_card: [{ key, lane: "releasing" }, { key, lane: "planned" }],
+    assign_card: [{ key, person: "grace" }, { key, person: "me" }],
+    mark_card: [{ key, mark: "check" }, { key, mark: "none" }],
+  };
+  assert.deepEqual(Object.keys(twice), WRITING);
+  for (const [name, [last, over]] of Object.entries(twice)) {
+    const w = await stage();
+    await w.file("Checkout", "One");
+    await w.ask("POST", "/cards/1/status", { status: "validating" });
+    const v = await w.connect("ada");
+    await use(v, "list_projects");
+    w.db.prepare("UPDATE connections SET writes = ?").run(DAILY.person.writes - 1);
+    assert.equal((await use(v, name, last)).refused, undefined, name);
+    assert.equal(w.connections()[0].writes, 100, name);
+    const before = w.rows();
+    assert.match(await refusal(v, name, over), /^You reached today's limit of 100 changes by assistants in P99 Example\./, name);
+    assert.equal(w.rows(), before, name);
+    assert.equal(w.connections()[0].writes, 100, name);
   }
 });
 
