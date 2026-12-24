@@ -50,8 +50,16 @@ asc() { node "$here/asc.mjs" "$@"; }
 p8="$keys/AuthKey_$ASC_KEY_ID.p8"
 cleanup() {
   rm -f "$p8"
+  rm -f "$signers/$$"
+  local one
+  for one in "$signers"/*; do
+    if [ -e "$one" ] && kill -0 "${one##*/}" 2>/dev/null; then return 0; fi
+  done
   security lock-keychain "$keychain"
 }
+signers="$HOME/.pito-signing"
+mkdir -p "$signers"
+: > "$signers/$$"
 trap cleanup EXIT
 [ -n "$password" ] || fail 'the signing keychain password is the first line on stdin'
 printf 'unlock-keychain -p %s %s\n' "$password" "$keychain" | security -i >/dev/null
