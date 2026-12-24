@@ -43,7 +43,17 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="p99.pitomd.com" android:pathPattern="/..*" />
+                <data android:scheme="https" />
+                <data android:host="p99.pitomd.com" />
+                <uri-relative-filter-group android:allow="false">
+                    <data android:pathPrefix="/connect/" />
+                </uri-relative-filter-group>
+                <uri-relative-filter-group android:allow="false">
+                    <data android:path="/mcp" />
+                </uri-relative-filter-group>
+                <uri-relative-filter-group android:allow="true">
+                    <data android:pathPattern="/..*" />
+                </uri-relative-filter-group>
             </intent-filter>
 
             <meta-data

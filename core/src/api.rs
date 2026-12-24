@@ -125,6 +125,8 @@ pub enum SyncState {
     Offline {
         reason: String,
         back_at: Option<String>,
+        #[serde(default)]
+        refused: bool,
     },
 }
 
@@ -1020,6 +1022,7 @@ impl Core {
                         state: SyncState::Offline {
                             reason: why.clone(),
                             back_at: None,
+                            refused: false,
                         },
                     });
                 }
@@ -1341,6 +1344,7 @@ impl Core {
                     SyncState::Offline {
                         reason: "opened offline".to_owned(),
                         back_at: None,
+                        refused: false,
                     }
                 } else {
                     SyncState::Connecting
@@ -2245,7 +2249,7 @@ impl Core {
         Ok(())
     }
 
-    pub fn ask_code(&self, email: &str) -> Result<bool, CoreError> {
+    pub fn ask_code(&self, email: &str) -> Result<crate::door::Asked, CoreError> {
         if let Some(demo) = &self.demo {
             return demo.refuse_sign_in();
         }
@@ -2256,6 +2260,7 @@ impl Core {
         crate::door::ask_code_at(
             &crate::door::id_of(&self.config()).map_err(from_door)?,
             &email,
+            crate::door::device_key(self.local.dir()).as_deref(),
         )
         .map_err(from_door)
     }
@@ -2302,7 +2307,13 @@ impl Core {
         }
         let email = email.trim().to_lowercase();
         let door = crate::door::id_of(&self.config()).map_err(from_door)?;
-        let signed = crate::door::check_at(&door, &email, code.trim()).map_err(from_door)?;
+        let signed = crate::door::check_at(
+            &door,
+            &email,
+            code.trim(),
+            crate::door::device_key(self.local.dir()).as_deref(),
+        )
+        .map_err(from_door)?;
         let mut unkept = None;
         let config = self.keep_config(|config| {
             crate::door::keep_signed(config, &signed);
@@ -2650,6 +2661,7 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
             let state = SyncState::Offline {
                 back_at: crate::reach::pause_of(&why)
                     .then(|| crate::card::iso(crate::reach::next_midnight(now))),
+                refused: crate::reach::refused(&why),
                 reason: crate::reach::paused(&why).unwrap_or_else(|| crate::reach::reason(&why)),
             };
             heard.sync.insert(slug(at), state.clone());
@@ -2808,5 +2820,7 @@ pub mod connections;
 pub mod more;
 #[path = "api_people.rs"]
 pub mod people;
+#[path = "api_signins.rs"]
+pub mod signins;
 #[path = "api_spaces.rs"]
 pub mod spaces;

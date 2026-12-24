@@ -688,7 +688,7 @@ Item {
         function test_settings_row_says_the_command_and_skill_are_installed() {
             make([], 1440, 900)
             commandRow()
-            compare(Nav.pick("settings:command-said").text, "p99 5.0.5 and its skill are installed")
+            compare(Nav.pick("settings:command-said").text, "p99 5.0.5 and its skill are installed for Claude Code and Codex")
             verify(Nav.pick("settings:command-install") === null)
             verify(!Backend.commandOffer)
             Nav.view = "board"
@@ -704,7 +704,7 @@ Item {
             verify(button.focusPolicy & Qt.TabFocus)
             button.forceActiveFocus()
             keyClick(Qt.Key_Space)
-            tryCompare(Backend, "commandSaid", "p99 5.0.5 and its skill are installed")
+            tryCompare(Backend, "commandSaid", "p99 5.0.5 and its skill are installed for Claude Code and Codex")
             verify(!Backend.commandOffer)
             verify(Nav.pick("settings:command-install") === null)
             Nav.view = "board"
@@ -715,7 +715,7 @@ Item {
             tryCompare(Backend.impl, "commandRefreshed", true)
             tryVerify(() => findChild(app, "toast").text === "p99 4.0.99 and its skill were updated to 5.0.5.", 1000)
             commandRow()
-            compare(Nav.pick("settings:command-said").text, "p99 5.0.5 and its skill are installed")
+            compare(Nav.pick("settings:command-said").text, "p99 5.0.5 and its skill are installed for Claude Code and Codex")
             Backend.impl.commandRefreshed = false
             Backend.loadCommandState()
             wait(50)
@@ -733,7 +733,7 @@ Item {
             compare(Nav.pick("settings:command-said").text, "p99 4.0.99 is older than this app")
             compare(Nav.pick("settings:command-install").text, "Update")
             Nav.pick("settings:command-install").clicked()
-            tryCompare(Backend, "commandSaid", "p99 5.0.5 and its skill are installed")
+            tryCompare(Backend, "commandSaid", "p99 5.0.5 and its skill are installed for Claude Code and Codex")
             verify(!Backend.commandOffer)
             Nav.view = "board"
         }
@@ -765,74 +765,175 @@ Item {
             Nav.view = "board"
         }
 
-        function test_the_install_row_sits_under_what_claude_did_in_one_claude_group() {
+        function test_one_agents_section_holds_what_they_did_the_install_row_and_the_connections_last() {
             make(["install=1"], 1440, 900)
             const command = commandRow()
-            const reader = Nav.pick("settings:claude")
-            verify(reader && reader.visible)
-            compare(command.parent, reader.parent, "one group")
-            tryVerify(() => Math.abs(command.mapToItem(null, 0, 0).y - (reader.mapToItem(null, 0, 0).y + reader.height)) < 0.5, 1000, "right under What Claude did")
-            const section = findChild(top, "claude")
+            const did = Nav.pick("settings:agents")
+            verify(did && did.visible)
+            compare(command.parent, did.parent, "one group")
+            tryVerify(() => Math.abs(command.mapToItem(null, 0, 0).y - (did.mapToItem(null, 0, 0).y + did.height)) < 0.5, 1000, "right under What your agents did")
+            const section = findChild(top, "agents")
             verify(section)
-            compare(section.title, "Claude")
+            compare(section.title, "Agents")
+            const connected = findChild(section, "settings:connections")
+            verify(connected && connected.visible, "the connections stand inside the section")
+            compare(connected.parent, did.parent)
+            compare(did.parent.children[did.parent.children.length - 1], connected, "and come last")
+            verify(connected.mapToItem(null, 0, 0).y >= command.mapToItem(null, 0, 0).y + command.height - 0.5)
             const left = p => p.mapToItem(null, 0, 0).x
-            compare(left(Nav.pick("settings:command-title")), left(Nav.pick("settings:claude-title")), "both rows' words share one left edge")
-            compare(left(Nav.pick("settings:command-said")), left(Nav.pick("settings:claude-title")))
+            compare(left(Nav.pick("settings:command-title")), left(Nav.pick("settings:agents-title")), "both rows' words share one left edge")
+            compare(left(Nav.pick("settings:command-said")), left(Nav.pick("settings:agents-title")))
             Nav.view = "board"
         }
 
-        function sparked(item, said) {
-            verify(item, said)
-            compare(item.textFormat, Text.StyledText, said)
-            compare(item.Accessible.name, said)
-            const at = item.text.indexOf("Claude\ufeff<img src=")
-            verify(at >= 0, item.text)
-            verify(item.text.indexOf("marks/claude-code-inline.svg", at) > at, item.text)
-            verify(item.markHeight >= 10 && item.markWidth > 0)
+        function test_on_a_phone_the_agents_section_holds_the_connections_alone() {
+            make(["touch=1", "os=ios"], 393, 852)
+            Nav.view = "me"
+            tryVerify(() => Nav.pick("account:who") !== null, 2000)
+            const section = findChild(top, "agents")
+            verify(section && section.visible, "the section shows")
+            verify(findChild(section, "settings:connections").visible)
+            verify(Nav.pick("settings:agents") === null)
+            verify(Nav.pick("settings:command") === null)
+            Theme.touch = false
+            Nav.view = "board"
         }
 
-        function test_the_claude_spark_sits_beside_the_word_claude_in_settings() {
+        function test_the_agents_rows_serve_every_agent() {
             make(["install=1"], 1440, 900)
             commandRow()
-            sparked(Nav.pick("settings:command-title"), "Install p99 and its skill for Claude")
-            sparked(findChild(top, "claude").children[0], "Claude")
-            compare(Nav.pick("settings:claude-title").text, "What Claude did")
-            tryVerify(() => Nav.pick("command:say") && Nav.pick("command:say").said.length > 0, 1000)
-            sparked(Nav.pick("command:say"), "Install the p99 command and the Claude skill")
+            compare(Nav.pick("settings:agents-title").text, "What your agents did")
+            compare(Nav.pick("settings:command-title").text, "Install p99 and its skill for your agents")
+            tryVerify(() => Nav.pick("command:say") && Nav.pick("command:say").said === "Install the p99 command and its skill for your agents", 1000)
+            Nav.pick("settings:command-install").clicked()
+            tryCompare(Nav.pick("settings:command-said"), "text", "p99 5.0.5 and its skill are installed for Claude Code and Codex")
             Nav.view = "board"
         }
 
-        function test_the_claude_spark_follows_the_word_onto_its_line() {
-            make(["install=1"], 1440, 900)
+        function test_the_install_row_names_the_agent_without_the_skill() {
+            make(["install=codex"], 1440, 900)
             commandRow()
-            const title = Nav.pick("settings:command-title")
-            const full = title.contentWidth
-            title.wrapMode = Text.Wrap
-            title.width = full - 2
-            tryVerify(() => title.lineCount === 2, 1000)
-            verify(title.contentWidth < full - title.markWidth * 3, "the spark moves to the next line with Claude: " + title.contentWidth + " of " + full)
+            compare(Nav.pick("settings:command-said").text, "p99 5.0.5 is installed; its skill needs an update for Codex")
+            compare(Nav.pick("settings:command-install").text, "Update")
             Nav.view = "board"
         }
 
-        function test_the_claude_spark_titles_what_claude_did_and_nothing_else() {
-            make([], 1440, 900)
-            Nav.go("claude")
-            tryVerify(() => Nav.pick("top:title") && Nav.pick("top:title").said === "What Claude did", 1000)
-            sparked(Nav.pick("top:title"), "What Claude did")
+        function test_what_your_agents_did_marks_and_names_the_agent_of_each_entry_data() {
+            return [{ tag: "desktop", w: 1440, h: 900 }, { tag: "narrow", w: 393, h: 852 }]
+        }
+
+        function test_what_your_agents_did_marks_and_names_the_agent_of_each_entry(data) {
+            make([], data.w, data.h)
+            Nav.go("agents")
+            if (data.tag === "desktop")
+                tryVerify(() => Nav.pick("top:title") && Nav.pick("top:title").said === "What your agents did", 1000)
+            tryVerify(() => Backend.agentLog.length > 0 && Nav.pick("agents:entry:0") !== null, 2000)
+            const seen = {}
+            for (let i = 0; i < Backend.agentLog.length; ++i) {
+                const row = Nav.pick("agents:entry:" + i)
+                const codex = Backend.agentLog[i].agent === "codex"
+                const name = codex ? "Codex" : "Claude"
+                seen[name] = true
+                compare(findChild(row, "entry:mark").Accessible.name, name)
+                compare(findChild(row, "entry:said").text.split(" ")[0], name)
+                const when = findChild(row, "entry:when")
+                verify(when.mapToItem(row, when.width, 0).x <= row.width, "the line fits its row")
+            }
+            verify(seen.Codex && seen.Claude, "both agents worked in the sample")
             Nav.go("me")
-            tryVerify(() => Nav.pick("top:title").said === "Settings", 1000)
-            verify(Nav.pick("top:title").text.indexOf("<img") < 0)
             Nav.view = "board"
         }
 
-        function test_the_claude_spark_sits_beside_the_claude_session_on_an_ask() {
+        function test_an_ask_is_answered_in_the_session_of_the_agent_that_asked() {
             make([], 2560, 1440)
             Nav.go("waiting")
             tryVerify(() => Nav.pick("ask:FTR-17") !== null, 2000)
             Nav.ask("ask", "juniper/FTR-17")
             tryVerify(() => Nav.pick("ask:answer") !== null, 2000)
-            sparked(Nav.pick("ask:answer"), "Answer it in your Claude session.")
+            const row = Backend.waitingRow("juniper/FTR-17")
+            const name = row.lastAgent && row.lastVia === "codex" ? "Codex" : "Claude"
+            compare(Nav.pick("ask:answer").said, "Answer it in your " + name + " session.")
             Nav.sheet = ""
+            Nav.view = "board"
+        }
+
+        function test_what_your_agents_did_keeps_its_title_and_line_whole_data() {
+            return [{ tag: "820", w: 820 }, { tag: "1000", w: 1000 }, { tag: "1440", w: 1440 }, { tag: "393", w: 393 }, { tag: "360", w: 360 }, { tag: "360 large text", w: 360, scale: 1.8 }]
+        }
+
+        function test_what_your_agents_did_keeps_its_title_and_line_whole(data) {
+            Theme.textScale = data.scale || 1
+            const app = make([], data.w, 1000)
+            Nav.go("agents")
+            tryVerify(() => Backend.agentLog.length > 0 && Nav.pick("agents:entry:0") !== null, 2000)
+            const title = Nav.pick("top:title")
+            verify(!title || title.visible === false || !title.truncated, "the title is whole")
+            const from = findChild(app, "agents:from"), spans = findChild(app, "agents:spans")
+            const a = from.mapToItem(app, 0, 0), b = spans.mapToItem(app, 0, 0)
+            verify(!from.truncated && from.lineCount === 1, "the line is whole")
+            verify(a.x + from.implicitWidth <= b.x || a.y + from.height <= b.y, "the line and the periods stand apart")
+            verify(b.x >= 0 && b.x + spans.width <= app.width, "the periods fit")
+            const said = findChild(Nav.pick("agents:entry:0"), "entry:said")
+            verify(!said.truncated, "an entry's words are whole")
+            Theme.textScale = 1
+            Nav.go("me")
+            Nav.view = "board"
+        }
+
+        function account() {
+            tryVerify(() => Backend.ready && Backend.me.username.length > 0, 2000)
+            Nav.view = "me"
+            tryVerify(() => Nav.pick("account:who") !== null, 2000)
+        }
+
+        function test_a_person_her_spaces_know_is_signed_in_without_the_shared_sign_in_data() {
+            return [{ tag: "desktop", w: 1440, h: 900 }, { tag: "phone", w: 393, h: 852 }]
+        }
+
+        function test_a_person_her_spaces_know_is_signed_in_without_the_shared_sign_in(data) {
+            make(["unshared=1"], data.w, data.h)
+            account()
+            compare(Nav.pick("account:who").text, "Mira Okafor @mira")
+            verify(Nav.pick("account:face"), "with the picture")
+            compare(Nav.pick("account:through").text, "Signed in through your spaces on this device: Juniper Goods, Side Studio and Lantern Books.")
+            compare(Nav.pick("account:shared").text, "Find your spaces on another device")
+            compare(Nav.pick("settings:sign").text, "Add e-mail")
+            verify(Nav.pick("account:signin") === null)
+            Nav.view = "board"
+        }
+
+        function test_a_space_that_refuses_the_code_is_not_what_a_person_is_signed_in_through() {
+            make(["unshared=1"], 1440, 900)
+            account()
+            const heard = (slug, state) => Backend.heard(JSON.stringify({ event: "sync", space: slug, state: state }))
+            const gone = { state: "offline", reason: "the signature does not verify (401)", back_at: null, refused: true }
+            heard("juniper", { state: "offline", reason: "no answer from p99.example.com", back_at: null, refused: false })
+            compare(Nav.pick("account:through").text, "Signed in through your spaces on this device: Juniper Goods, Side Studio and Lantern Books.", "a lost connection changes nothing")
+            heard("juniper", gone)
+            tryVerify(() => Nav.pick("account:through").text === "Signed in through your spaces on this device: Side Studio and Lantern Books. Juniper Goods no longer accepts your code. Link it again.", 2000)
+            compare(Nav.pick("account:who").text, "Mira Okafor @mira")
+            for (let i = 0; i < Backend.spaces.count; ++i)
+                heard(Backend.spaces.get(i).slug, gone)
+            tryVerify(() => Nav.pick("account:who").text === "Not signed in", 2000)
+            compare(Nav.pick("account:through").text, "Juniper Goods, Side Studio and Lantern Books no longer accept your code. Link them again.")
+            compare(Nav.pick("account:signin").text, "Sign in")
+            heard("juniper", { state: "live" })
+            tryVerify(() => Nav.pick("account:who").text === "Mira Okafor @mira", 2000)
+            Nav.view = "board"
+        }
+
+        function test_sign_out_says_it_ends_only_the_shared_sign_in_and_the_spaces_stay() {
+            make([], 1440, 900)
+            account()
+            const mail = Backend.signedIn
+            verify(mail.length > 0)
+            verify(Nav.pick("account:through").text.indexOf("Signed in through the shared sign-in, " + mail + ", and your spaces on this device: ") === 0, Nav.pick("account:through").text)
+            compare(Nav.pick("account:shared-said").text, "Sign out ends only the shared sign-in on this device. Your spaces stay here with their keys and codes.")
+            const before = Backend.spaces.count
+            Nav.pick("settings:sign").clicked()
+            tryCompare(Backend, "signedIn", "", 2000)
+            compare(Backend.spaces.count, before)
+            compare(Nav.pick("account:who").text, "Mira Okafor @mira", "still signed in through her spaces")
             Nav.view = "board"
         }
 
@@ -1475,8 +1576,8 @@ Item {
             Nav.peopleSheet = false
             Nav.go("newspace")
             shapes(app, d.tag + " new space")
-            Nav.go("claude")
-            shapes(app, d.tag + " claude")
+            Nav.go("agents")
+            shapes(app, d.tag + " agents")
             Nav.go("board")
             Theme.touch = false
         }
@@ -1509,13 +1610,13 @@ Item {
             make([], 1280, 900)
             Theme.touch = false
             Nav.go("me")
-            tryVerify(() => Nav.pick("settings:claude") !== null, 1000, "the reader shows on a desktop")
+            tryVerify(() => Nav.pick("settings:agents") !== null, 1000, "the reader shows on a desktop")
             Nav.go("board")
             make(["touch=1"], 412, 923)
             verify(Theme.touch)
             Nav.go("me")
             wait(50)
-            verify(Nav.pick("settings:claude") === null, "a phone never runs a reader")
+            verify(Nav.pick("settings:agents") === null, "a phone never runs a reader")
             Nav.go("board")
             Theme.touch = false
         }
@@ -2903,6 +3004,117 @@ Item {
                 verify(Backend.dueCards.get(i - 1).due <= Backend.dueCards.get(i).due)
         }
 
+        function gridCards(item, out) {
+            for (const kid of item.children) {
+                if (kid.objectName === "grid-card" && kid.visible)
+                    out.push(kid)
+                else
+                    gridCards(kid, out)
+            }
+            return out
+        }
+
+        function test_the_due_list_is_made_of_the_boards_cards_data() {
+            return [
+                { tag: "desktop light", argv: ["theme=light"], w: 2560, h: 1440, columns: 2, row: false },
+                { tag: "desktop dark", argv: ["theme=dark"], w: 1440, h: 900, columns: 2, row: false },
+                { tag: "tablet", argv: ["touch=1", "theme=light"], w: 1032, h: 1376, columns: 2, row: false },
+                { tag: "phone", argv: ["touch=1", "theme=dark"], w: 393, h: 852, columns: 1, row: true }
+            ]
+        }
+
+        function test_the_due_list_is_made_of_the_boards_cards(d) {
+            make(d.argv, d.w, d.h)
+            Nav.view = "me"
+            tryVerify(() => Backend.dueCards.count > 2, 2000)
+            const section = findChild(top, "due")
+            tryVerify(() => gridCards(section, []).length === Backend.dueCards.count, 2000)
+            const cards = gridCards(section, []).sort((a, b) => a.index - b.index)
+            const at = c => c.mapToItem(section, 0, 0)
+            compare(new Set(cards.map(c => Math.round(at(c).x))).size, d.columns)
+            compare(new Set(cards.map(c => c.height)).size, 1)
+            for (const c of cards) {
+                const want = Backend.dueCards.get(c.index)
+                compare(c.key, want.key)
+                compare(c.row, d.row)
+                compare(c.radius, Theme.radius)
+                const due = findChild(c, "card-due")
+                verify(due.visible)
+                compare(due.text, Backend.dueLabel(want.due, want.lane))
+                verify(Qt.colorEqual(findChild(c, "card-edge").color, Theme.spaceEdge(Backend.spaceInfo(want.space).tint)), "the card shows its space as Waiting does")
+            }
+            if (d.columns > 1) {
+                compare(at(cards[1]).y, at(cards[0]).y)
+                compare(at(cards[1]).x - at(cards[0]).x - cards[0].width, Theme.gap)
+            }
+            compare(at(cards[d.columns]).y - at(cards[0]).y - cards[0].height, Theme.gap)
+            verify(at(cards[d.columns - 1]).x + cards[0].width <= section.width)
+            tryVerify(() => {
+                if (!Nav.openKey.length)
+                    mouseClick(reach("due:" + cards[0].key))
+                return Nav.openKey === cards[0].cardKey
+            }, 2000)
+            Nav.close()
+            Nav.view = "board"
+        }
+
+        function test_the_due_cards_are_walked_and_opened_from_the_keyboard() {
+            make([], 1440, 900)
+            Nav.view = "me"
+            tryVerify(() => Backend.dueCards.count > 3, 2000)
+            const section = findChild(top, "due")
+            tryVerify(() => gridCards(section, []).length === Backend.dueCards.count, 2000)
+            const cards = gridCards(section, []).sort((a, b) => a.index - b.index)
+            const grid = cards[0].parent.parent
+            verify(grid.activeFocusOnTab)
+            grid.forceActiveFocus()
+            verify(cards[0].chosen)
+            const seen = c => { const y = c.mapToItem(top, 0, 0).y; return y >= 0 && y + c.height <= top.height }
+            verify(seen(cards[0]), "the page scrolls to the card")
+            keyClick(Qt.Key_Right)
+            verify(cards[1].chosen && !cards[0].chosen)
+            keyClick(Qt.Key_Down)
+            verify(cards[3].chosen)
+            verify(seen(cards[3]))
+            keyClick(Qt.Key_K)
+            verify(cards[2].chosen)
+            keyClick(Qt.Key_Return)
+            compare(Nav.openKey, cards[2].cardKey)
+            Nav.close()
+            Nav.view = "board"
+        }
+
+        function test_found_cards_are_the_boards_cards_in_waitings_grid_data() {
+            return [
+                { tag: "desktop", argv: ["theme=light"], w: 1440, h: 900 },
+                { tag: "tablet", argv: ["touch=1", "theme=dark"], w: 1032, h: 1376 },
+                { tag: "phone", argv: ["touch=1"], w: 393, h: 852 }
+            ]
+        }
+
+        function test_found_cards_are_the_boards_cards_in_waitings_grid(d) {
+            make(d.argv, d.w, d.h)
+            Nav.view = "waiting"
+            tryVerify(() => Backend.waiting.count > 1 && findChild(top, "waiting-card"), 2000)
+            const box = c => { const p = c.mapToItem(top, 0, 0); return p.x + " " + c.width }
+            const like = box(findChild(top, "waiting-card"))
+            Nav.view = "search"
+            Backend.search("coupon")
+            tryVerify(() => Backend.results.count === 2, 2000)
+            tryVerify(() => gridCards(top, []).length === 2, 2000)
+            const cards = gridCards(top, []).sort((a, b) => a.index - b.index)
+            compare(box(cards[0]), like, "the first found card sits where Waiting's does")
+            for (const c of cards) {
+                const want = Backend.results.get(c.index)
+                compare(findChild(c, "grid-lane").text, Backend.laneLabel(want.lane))
+                verify(c.lit(want.title).toLowerCase().indexOf(">coupon</font>") > 0)
+            }
+            mouseClick(cards[1])
+            compare(Nav.openKey, cards[1].cardKey)
+            Nav.close()
+            Nav.view = "board"
+        }
+
         function test_lane_tabs_are_short_pills_data() {
             return [
                 { tag: "desktop", argv: [], w: 1032, h: 1376, hit: 28 },
@@ -2979,7 +3191,7 @@ Item {
             const item = Nav.pick(name)
             verify(item, name)
             let f = item.parent
-            while (f && !(f.contentItem && f.contentHeight !== undefined && f.contentY !== undefined))
+            while (f && !(f.contentItem && f.contentHeight !== undefined && f.contentY !== undefined && f.interactive))
                 f = f.parent
             if (f) {
                 const y = item.mapToItem(f.contentItem, 0, 0).y
@@ -3396,16 +3608,16 @@ Item {
             Nav.close()
         }
 
-        function test_what_claude_did() {
+        function test_what_your_agents_did_opens_from_settings_and_a_card_from_it() {
             make([], 1032, 1376)
             Nav.go("me")
-            mouseClick(reach("settings:claude"))
-            tryCompare(Nav, "view", "claude")
-            tryVerify(() => Backend.agentLog.length === 4, 2000)
+            mouseClick(reach("settings:agents"))
+            tryCompare(Nav, "view", "agents")
+            tryVerify(() => Backend.agentLog.length === 5, 2000)
             compare(Backend.agentLog[0].key, "BUG-26")
-            mouseClick(reach("claude:since:30d"))
+            mouseClick(reach("agents:since:30d"))
             compare(Backend.agentSince, "30d")
-            mouseClick(reach("claude:entry:0"))
+            mouseClick(reach("agents:entry:0"))
             tryVerify(() => Backend.card && Backend.card.key === "BUG-26", 2000)
             Nav.close()
         }

@@ -16,6 +16,9 @@ const SLOTS = (24 * 60 * 60 * 1000) / SLOT_MS;
 const VERSION_RULE = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
 const DOWN = "the shared sign-in doesn't answer; try again in a moment";
 const SENT_KEY = "link_sent";
+export const SIGN_SETTING = "link_sign";
+const SIGN_RULE = /^[A-Za-z0-9_-]{43}$/;
+const SIGN_HELD_MS = 60 * 1000;
 export const ACCEPTED_KEY = "link_accepted";
 export const ACCEPTED_FRESH_MS = 15 * 60 * 1000;
 export const ACCEPTED_ASKS_PER_DAY = 200;
@@ -27,8 +30,10 @@ export const MAILS_SPENT = "spent";
 let lookedAt = -Infinity;
 let heldUntil = -Infinity;
 let sent = null;
+let signer = null;
 
 export function forgetLink() {
+  signer = null;
   lookedAt = -Infinity;
   heldUntil = -Infinity;
   sent = null;
@@ -85,6 +90,36 @@ export function linkDoor(env) {
 
 export function linkOn(env) {
   return env.PROFILES_LINK === "self" && typeof env.LINK_KEY === "string" && env.LINK_KEY.length > 0 && !env.PROFILES_KEY && linkDoor(env) !== null;
+}
+
+export function sharedLink(env) {
+  const handle = boardHandle(env);
+  const door = linkDoor(env);
+  if (!handle || !door) return null;
+  if (env.PROFILES_KEY) return env.PROFILES_SIGN_PUBLIC ? { handle, door, key: env.PROFILES_KEY, publicKey: env.PROFILES_SIGN_PUBLIC } : null;
+  return linkOn(env) ? { handle, door, key: env.LINK_KEY } : null;
+}
+
+export async function linkMark(link) {
+  if (!link) return "";
+  return link.publicKey ? link.door : sha256Hex(link.key);
+}
+
+export async function doorSigner(env, link) {
+  if (link.publicKey) return link.publicKey;
+  if (signer?.key === link.key && signer.until > Date.now()) return signer.sign;
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?1").bind(SIGN_SETTING).first();
+  const sign = SIGN_RULE.test(row?.value ?? "") ? row.value : null;
+  signer = sign ? { key: link.key, sign, until: Date.now() + SIGN_HELD_MS } : null;
+  return sign;
+}
+
+async function keepSigner(env, sign) {
+  if (typeof sign !== "string" || !SIGN_RULE.test(sign)) return;
+  await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at WHERE value IS NOT excluded.value")
+    .bind(SIGN_SETTING, sign, new Date().toISOString())
+    .run();
+  signer = { key: env.LINK_KEY, sign, until: Date.now() + SIGN_HELD_MS };
 }
 
 export async function linkProof(request, env) {
@@ -157,6 +192,7 @@ export async function syncSeats(env, { emails = null, timeout = TIMEOUT_MS, at =
   sent = await stampOf(env, list);
   await remember(env, sent).catch(() => {});
   await keepAccepted(env, list, answer.accepted, at).catch(() => {});
+  await keepSigner(env, answer.sign).catch(() => {});
   return { handle, seats: Number.isInteger(answer.seats) ? answer.seats : list.length, ...(answer.sign_in_mails === MAILS_SPENT ? { sign_in_mails: MAILS_SPENT } : {}) };
 }
 

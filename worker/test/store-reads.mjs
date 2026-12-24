@@ -5,6 +5,8 @@ import { existsSync, mkdirSync, openSync, readdirSync, rmSync, writeFileSync } f
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import { minted } from "../src/connector-oauth.js";
+import { signKeys } from "./store-keys.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const wrangler = join(root, "node_modules", ".bin", "wrangler");
@@ -24,6 +26,10 @@ const ADA = "ada@example.com";
 const SESSION = "a".repeat(43);
 const LONE = "lone@example.org";
 const LONE_SESSION = "b".repeat(43);
+const TAG = "a".repeat(22);
+const CLIENT = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+const CONNECTED = 5;
+const resourceAt = (port) => `http://127.0.0.1:${port}/mcp`;
 const linkKey = (n) => `link-key-of-space-${n}`;
 const handleOf = (n) => `space${String(n).padStart(3, "0")}`;
 const person = (n) => (n === 0 ? ADA : `person${n}@example${n % 40}.org`);
@@ -44,6 +50,15 @@ export const BOUNDS = {
   "cron, a run with nothing to do": 30,
   "renew a sign-in (POST /id/api/renew)": 10,
   "refresh a proven phone (PUT /id/api/device)": 30,
+  "list my connections (GET /id/api/connections)": 160,
+  "a connector call to 5 spaces, the first in an hour (POST /mcp)": 60,
+  "a connector call to 5 spaces (POST /mcp)": 60,
+  "a connector call to 1 space (POST /mcp)": 60,
+  "renew a connection (POST /connect/token)": 10,
+  "take a space off a connection (POST /id/api/connections/1/spaces/space000/end)": 60,
+  "end a connection (POST /id/api/connections/1/end)": 60,
+  "cron, the hourly look at 1,000 connections": 9000,
+  "cron, the daily look at 1,000 connections": 30000,
 };
 
 function wranglerSync(args) {
@@ -57,7 +72,7 @@ function dbFile() {
   return join(dir, file);
 }
 
-export function seed() {
+export async function seed(port) {
   rmSync(work, { recursive: true, force: true });
   mkdirSync(persist, { recursive: true });
   writeFileSync(
@@ -67,6 +82,16 @@ export function seed() {
       `main = ${JSON.stringify(join(root, "test", "store-entry.js"))}`,
       'compatibility_date = "2026-09-15"',
       "workers_dev = false",
+      "",
+      "[[rules]]",
+      'type = "Text"',
+      'globs = ["**/web/*.js", "**/web/*.css", "**/web/*.svg"]',
+      "fallthrough = false",
+      "",
+      "[[rules]]",
+      'type = "Data"',
+      'globs = ["**/web/art/*.webp", "**/web/art/*.png", "**/web/art/*.woff2"]',
+      "fallthrough = false",
       "",
       "[[d1_databases]]",
       'binding = "DB"',
@@ -119,10 +144,17 @@ export function seed() {
   for (let n = 3; n < DEVICES; n++) device.run(sha(`door-device:${phone(n)}`), person(1 + (n % (PEOPLE - 1))), now, sha(`door:session ${1 + (n % (PEOPLE - 1))}`));
   const limit = db.prepare("INSERT INTO door_limits (key, slot, n, at) VALUES (?, 1, 1, ?)");
   for (let n = 0; n < 3000; n++) limit.run(sha(`limit ${n}`), now);
+  const connection = db.prepare("INSERT INTO connections (id, tag, email, client, client_id, return_to, resource, challenge, grant_hash, grant_until, started_at, until, turned_at, access_hash, access_until, refresh_hash, refresh_until) VALUES (?, ?, ?, 'claude', ?, '', ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?)");
+  const part = db.prepare("INSERT INTO connection_spaces (handle, ref, connection_id, link, added_at) VALUES (?, ?, ?, ?, ?)");
+  const [access, refresh] = await Promise.all(["p99a", "p99r"].map((kind) => minted({ CODE_PEPPER: PEPPER }, kind, TAG, 0)));
+  for (let n = 0; n < PEOPLE; n++) {
+    connection.run(n + 1, n === 0 ? TAG : `tag-${n}`, person(n), CLIENT, resourceAt(port), now, now, far, now, n === 0 ? access.hash : "", far, n === 0 ? refresh.hash : "", far);
+    for (let k = 0; k < CONNECTED; k++) part.run(handleOf(n === 0 ? k : (n + k) % LINKS), `ref-${n}-${k}`, n + 1, sha(linkKey(n === 0 ? k : (n + k) % LINKS)), now);
+  }
   db.exec("COMMIT");
   const counts = Object.fromEntries(["links", "link_seats", "door_devices", "door_sessions", "profiles", "seats", "door_limits"].map((t) => [t, db.prepare(`SELECT count(*) AS n FROM ${t}`).get().n]));
   db.close();
-  return { ...counts, placed: seats };
+  return { ...counts, placed: seats, access: access.token, refresh: refresh.token };
 }
 
 async function freePort() {
@@ -151,7 +183,7 @@ async function startPushStub() {
 
 async function startDev(port, pushOrigin) {
   const log = openSync(join(work, "dev.log"), "w");
-  const vars = [`CODE_PEPPER:${PEPPER}`, "LOOP_TEST:1", "HOLDER:acme", `APNS_KEY:${PUSH_KEY}`, "APNS_KEY_ID:READSKEY01", "APNS_TEAM_ID:READSTEAM1", `PUSH_TEST_ORIGIN:${pushOrigin}`];
+  const vars = [`CODE_PEPPER:${PEPPER}`, "LOOP_TEST:1", "HOLDER:acme", `APNS_KEY:${PUSH_KEY}`, "APNS_KEY_ID:READSKEY01", "APNS_TEAM_ID:READSTEAM1", `PUSH_TEST_ORIGIN:${pushOrigin}`, "DOOR_HOST:p99.localhost", `SIGN_KEY_64:${btoa(signKeys().SIGN_KEY)}`];
   const child = spawn(wrangler, ["dev", "-c", config, "--local", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", persist, "--show-interactive-dev-session=false", "--var", ...vars], {
     cwd: root,
     env: { ...process.env, CI: "1" },
@@ -187,13 +219,13 @@ function rowsOf(header) {
   return { reads: reads || 0, writes: writes || 0 };
 }
 
-export async function measure(port, pushed) {
-  const call = async (method, path, { body, token, link, headers = {} } = {}) => {
+export async function measure(port, pushed, { access, refresh }) {
+  const call = async (method, path, { body, form, token, link, headers = {} } = {}) => {
     const sent = { "cf-connecting-ip": "203.0.113.7", ...headers };
     if (body !== undefined) sent["content-type"] = "application/json";
     if (token) sent.authorization = `Bearer ${token}`;
     if (link !== undefined) Object.assign(sent, { authorization: `Bearer ${linkKey(link)}`, "x-p99-link": handleOf(link) });
-    const res = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: sent, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: sent, body: form ?? (body === undefined ? undefined : JSON.stringify(body)) });
     const text = await res.text();
     let json = null;
     try {
@@ -235,22 +267,37 @@ export async function measure(port, pushed) {
   await note("cron, a run with nothing to do", () => call("GET", `/__reads/cron?at=${noon + 15 * 60 * 1000}`));
   await note("renew a sign-in (POST /id/api/renew)", () => call("POST", "/id/api/renew", { token: SESSION, body: {} }));
   await note("refresh a proven phone (PUT /id/api/device)", () => call("PUT", "/id/api/device", { token: SESSION, body: { platform: "ios", token: phone(0), environment: "sandbox" } }));
+  const mine = await note("list my connections (GET /id/api/connections)", () => call("GET", "/id/api/connections", { token: SESSION }));
+  check("the list holds her connection with its 5 spaces", mine.json.connections.length === 1 && mine.json.connections[0].spaces.length === CONNECTED, mine.text.slice(0, 300));
+  const ask = (given) => call("POST", "/mcp", { token: access, body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_cards", arguments: given } } });
+  const first = await note("a connector call to 5 spaces, the first in an hour (POST /mcp)", () => ask({}));
+  check("5 spaces answered", JSON.parse(first.json.result.content[0].text).spaces.length === CONNECTED, first.text.slice(0, 300));
+  const again = await note("a connector call to 5 spaces (POST /mcp)", () => ask({}));
+  check("the time of use is written once an hour", again.rows.writes === 0, String(again.rows.writes));
+  await note("a connector call to 1 space (POST /mcp)", () => ask({ space: handleOf(1) }));
+  await note("cron, the hourly look at 1,000 connections", () => call("GET", `/__reads/cron?at=${noon + 60 * 60 * 1000}`));
+  await note("cron, the daily look at 1,000 connections", () => call("GET", `/__reads/cron?at=${noon + 16 * 60 * 60 * 1000}`));
+  const off = await note("take a space off a connection (POST /id/api/connections/1/spaces/space000/end)", () => call("POST", "/id/api/connections/1/spaces/space000/end", { token: SESSION, body: {} }));
+  check("4 spaces are left", off.json.left === CONNECTED - 1, off.text.slice(0, 200));
+  const form = new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh, client_id: CLIENT, resource: resourceAt(port) });
+  await note("renew a connection (POST /connect/token)", () => call("POST", "/connect/token", { form }));
+  await note("end a connection (POST /id/api/connections/1/end)", () => call("POST", "/id/api/connections/1/end", { token: SESSION, body: {} }));
   return { out, checks };
 }
 
 async function main() {
   const report = process.env.P99_READS_REPORT === "1";
   if (!existsSync(wrangler)) throw new Error("run npm ci first");
-  const seeded = seed();
-  const stub = await startPushStub();
   const port = Number(process.env.P99_STORE_READS_PORT) || (await freePort());
+  const seeded = await seed(port);
+  const stub = await startPushStub();
   const dev = await startDev(port, stub.origin);
   let failed = 0;
   try {
     const enough = seeded.links === LINKS && seeded.link_seats >= SEATS && seeded.door_devices === DEVICES + 1;
     if (!enough) failed++;
     console.log(`${enough ? "ok" : "not ok"} - the store is seeded with ${seeded.links} links, ${seeded.link_seats} seats, ${seeded.door_devices} phones, ${seeded.door_sessions} sign-ins and ${seeded.profiles} profiles`);
-    const { out, checks } = await measure(port, stub.pushed);
+    const { out, checks } = await measure(port, stub.pushed, seeded);
     for (const c of checks) {
       if (!c.ok) failed++;
       console.log(`${c.ok ? "ok" : "not ok"} - ${c.name}${c.ok ? "" : `: ${c.detail}`}`);

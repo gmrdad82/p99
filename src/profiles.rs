@@ -121,6 +121,7 @@ pub fn run(args: &ProfileArgs, global: &Global) -> Result<(), String> {
                 .collect()
         })
         .unwrap_or_default();
+    let shared = p99::door::token_of(&config).map(|_| config.door.email.clone());
     if global.json {
         return crate::cli::print_json(&json!({
             "space": space,
@@ -132,6 +133,10 @@ pub fn run(args: &ProfileArgs, global: &Global) -> Result<(), String> {
             "sort_projects": sort("sort_projects"),
             "space_order": order,
             "space_colours": p99::profile::Profile::read(&profile).space_colours,
+            "signed_in": {
+                "shared": shared,
+                "spaces": config.accounts.keys().collect::<Vec<_>>(),
+            },
         }));
     }
     let whence = if space == p99::profile::SHARED {
@@ -144,6 +149,18 @@ pub fn run(args: &ProfileArgs, global: &Global) -> Result<(), String> {
         profile["name"].as_str().unwrap_or(""),
         profile["username"].as_str().unwrap_or(""),
         profile["email"].as_str().unwrap_or("")
+    );
+    out!(
+        "signed in: {}",
+        match &shared {
+            Some(email) if config.accounts.is_empty() =>
+                format!("at the shared sign-in as {email}"),
+            Some(email) => format!(
+                "at the shared sign-in as {email}, and {}",
+                crate::signin::through(&config)
+            ),
+            None => crate::signin::through(&config),
+        }
     );
     out!(
         "picture: {}",
@@ -247,6 +264,10 @@ fn put_store(
         json!({ "type": "plain_text", "name": "BUNDLE", "text": crate::bundle::stamp() }),
         json!({ "type": "plain_text", "name": "HOLDER", "text": slug }),
     ];
+    let held = cf.bindings(account, &space.worker)?.unwrap_or_default();
+    if let Some(rate) = crate::setup::find_binding(&held, "ratelimit", Some("RATE")) {
+        bindings.push(rate.clone());
+    }
     let sender = match &space.mail_from {
         Some(from) => Some(from.clone()),
         None => cf

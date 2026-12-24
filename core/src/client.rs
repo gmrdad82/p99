@@ -28,6 +28,7 @@ pub const NO_PINS: &str =
     "this space's Worker has no pins yet; it needs its Worker updated: run p99 deploy";
 pub const NO_SEEN_BACK: &str =
     "this space's Worker can't take back a seen yet; it needs its Worker updated: run p99 deploy";
+pub const NO_GRANT: &str = "this space's Worker can't be added to the P99 connector yet; it needs its Worker updated: run p99 deploy";
 pub const NO_CONNECTIONS: &str = "this space's Worker can't connect Claude or ChatGPT yet; it needs its Worker updated: run p99 deploy";
 
 fn newer(why: String, said: &str) -> String {
@@ -191,6 +192,10 @@ impl Client {
 
     pub fn slug(&self) -> &str {
         &self.account
+    }
+
+    pub fn acts(&self) -> Option<Option<String>> {
+        self.actor.agent.then(|| self.actor.via.clone())
     }
 
     pub fn aimed(mut self, host: Option<&str>) -> Client {
@@ -510,6 +515,12 @@ impl Client {
             .map_err(|why| newer(why, NO_CONNECTIONS))
     }
 
+    pub fn connection_grant(&self, kind: &str) -> Result<crate::connections::Granted, String> {
+        let body = serde_json::json!({ "client": kind });
+        self.json("POST", "/v1/connections/grant", Some(body))
+            .map_err(|why| newer(why, NO_GRANT))
+    }
+
     pub fn devices(&self) -> Result<Value, String> {
         self.json("GET", "/v1/devices", None)
     }
@@ -594,6 +605,21 @@ impl Client {
         let mut answer: Value = self.json("POST", pq, Some(json!({"date": date})))?;
         serde_json::from_value(answer["restore"].take())
             .map_err(|e| format!("unexpected answer: {e}"))
+    }
+
+    pub fn shared(
+        &self,
+        shut: Option<bool>,
+        email: Option<&str>,
+    ) -> Result<crate::wire::Shared, String> {
+        let mut body = json!({});
+        if let Some(shut) = shut {
+            body["shut"] = json!(shut);
+        }
+        if let Some(email) = email {
+            body["email"] = json!(email);
+        }
+        self.json("POST", "/v1/shared", Some(body))
     }
 
     pub fn codes(&self) -> Result<Vec<Code>, String> {

@@ -357,6 +357,10 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
     let _ = core.codes(space);
     let _ = core.connections(space);
     let _ = core.end_connection(space, 4);
+    let _ = core.shared_connections();
+    let _ = core.add_to_connection(9, "lantern");
+    let _ = core.remove_from_connection(9, "lantern");
+    let _ = core.end_shared_connection(9);
     let _ = core.due_cards();
     let _ = core.project_activity(space);
     let _ = core.attachment(&bug, 1);
@@ -543,7 +547,8 @@ fn the_sample_lists_connections_per_space_and_ends_only_a_live_one() {
         .unwrap();
     assert_eq!(old.ended_by.as_deref(), Some("old_token"));
     let connect = juniper.connect.unwrap();
-    assert!(connect.address.ends_with("/_p99/mcp"));
+    assert!(connect.shared);
+    assert_eq!(connect.address, "https://p99.example.com/mcp");
     assert_eq!(connect.ways.len(), 3);
     assert!(demo.connections("lantern").unwrap().connections.is_empty());
     assert!(demo.connections("nope").is_err());
@@ -553,4 +558,41 @@ fn the_sample_lists_connections_per_space_and_ends_only_a_live_one() {
     assert!(demo.end_connection("juniper", 4).is_err());
     assert_eq!(demo.connections("juniper").unwrap().connections.len(), 3);
     assert_eq!(demo.connections("studio").unwrap().connections.len(), 1);
+}
+
+#[test]
+fn the_samples_one_connector_takes_a_space_on_and_off_and_ends_everywhere() {
+    let (demo, _) = demo("one-connector");
+    let mine = |space: &str| {
+        demo.connections(space)
+            .unwrap()
+            .connections
+            .iter()
+            .filter(|c| c.yours && c.client == "Claude")
+            .count()
+    };
+    let reach = |id: i64| -> Vec<String> {
+        demo.shared_connections()
+            .one(id)
+            .map(|one| one.live().map(|s| s.space.clone()).collect())
+            .unwrap_or_default()
+    };
+    assert_eq!(reach(9), ["juniper", "studio"]);
+    assert_eq!(
+        (mine("juniper"), mine("studio"), mine("lantern")),
+        (1, 1, 0)
+    );
+    assert!(demo.add_to_connection(9, "studio").is_err());
+    demo.add_to_connection(9, "lantern").unwrap();
+    assert_eq!((reach(9).len(), mine("lantern")), (3, 1));
+    assert_eq!(demo.remove_from_connection(9, "studio").unwrap().left, 2);
+    assert!(demo.remove_from_connection(9, "studio").is_err());
+    assert_eq!(mine("studio"), 0);
+    demo.end_connection("juniper", 4).unwrap();
+    assert_eq!(reach(9), ["lantern"]);
+    assert!(demo.end_shared_connection(5).is_err(), "it ended before");
+    demo.end_shared_connection(9).unwrap();
+    assert_eq!((reach(9).len(), mine("lantern")), (0, 0));
+    assert_eq!(demo.remove_from_connection(8, "juniper").unwrap().left, 0);
+    assert!(demo.shared_connections().one(8).is_err());
 }

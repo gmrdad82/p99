@@ -19,6 +19,7 @@ QtObject {
             return
         const left = signedWas.length > 0
         signedWas = signedIn
+        signIns = ({ read: false, error: "", list: [] })
         if (left)
             forgetPerson()
     }
@@ -234,6 +235,7 @@ QtObject {
     property ListModel doorInvites: ListModel {}
     readonly property int waitingInvites: signedIn.length > 0 && !demo ? doorInvites.count : 0
     property bool mailsCapped: false
+    property bool codeLonger: false
     readonly property string mailsCappedSaid: "Too many sign-in mails went out today. Try again tomorrow."
     property double doorReadAt: 0
     readonly property int doorCalm: 120000
@@ -308,6 +310,8 @@ QtObject {
 
     property bool demo: false
     property string demoSaid: "This is sample data. Nothing is saved. Sign in to use your own space."
+    property bool ownSpaces: false
+    readonly property string demoNote: ownSpaces ? "This is sample data. Nothing is saved. Your own spaces stay as you left them." : demoSaid
     readonly property string demoNoSpace: "Sample data has no Cloudflare account. Leave it to create your own space."
     readonly property string desktopFirstSaid: "Set up P99 on your computer first, then sign in here."
     readonly property var desktopDownloads: [
@@ -381,6 +385,7 @@ QtObject {
         call("demoStart", {}, r => {
             if (r && r.said)
                 demoSaid = r.said
+            ownSpaces = spaces.count > 0
             demo = true
             reread(() => demoOpened())
         })
@@ -414,6 +419,7 @@ QtObject {
         whenBySpace = {}
         frontBySpace = {}
         connectionsBySpace = {}
+        sharedConnections = noShared
         openKey = ""
         openSpace = ""
         openRef = ""
@@ -422,7 +428,7 @@ QtObject {
         ready = false
     }
 
-    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "connections", "endConnection", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
+    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "signIns", "endSignIn", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "connections", "endConnection", "sharedConnections", "endSharedConnection", "addToConnection", "removeFromConnection", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
     readonly property var flightLimits: ({ createSpace: 900000, updateNow: 600000, checkUpdate: 120000, restartToUpdate: 120000, installCommand: 120000, setPicture: 120000, sync: 30000, upload: 180000, file: 90000 })
     readonly property int flightLimit: 45000
     readonly property string tooLong: "P99 heard nothing back in time. Try again."
@@ -716,6 +722,12 @@ QtObject {
         resting = offline && restingIn(space)
     }
 
+    function refusedAt(slug) {
+        const s = syncBySpace[slug]
+        const inner = s && (s.offline || s.Offline || s)
+        return syncName(s) === "offline" && !!inner && inner.refused === true
+    }
+
     function restingIn(slug) {
         const s = syncBySpace[slug]
         const inner = s && (s.offline || s.Offline || s)
@@ -783,6 +795,36 @@ QtObject {
         const m = all.find(x => x.username || x.name) || all.find(x => x.email) || {}
         const p = profile || {}
         me = { username: m.username || p.username || "", name: m.name || p.name || "", email: m.email || p.email || signedIn || "", avatar: fileUrl(m.avatar) }
+    }
+
+    function listed(names) {
+        return names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names.join("")
+    }
+
+    readonly property var knownIn: {
+        const names = []
+        for (let i = 0; i < spaces.count; ++i) {
+            const s = spaces.get(i)
+            const m = meBySpace[s.slug]
+            if (m && (m.username || m.name || m.email) && !refusedAt(s.slug))
+                names.push(s.name)
+        }
+        return names
+    }
+    readonly property var refusedIn: {
+        const names = []
+        for (let i = 0; i < spaces.count; ++i)
+            if (refusedAt(spaces.get(i).slug))
+                names.push(spaces.get(i).name)
+        return names
+    }
+    readonly property bool known: spaces.count > refusedIn.length || signedIn.length > 0
+    readonly property string refusedSaid: !refusedIn.length ? "" : listed(refusedIn) + (refusedIn.length === 1 ? " no longer accepts your code. Link it again." : " no longer accept your code. Link them again.")
+    readonly property string knownThrough: {
+        const n = knownIn.length
+        const here = n === 1 ? "your space on this device, " + knownIn[0] : n > 3 ? "your " + n + " spaces on this device" : "your spaces on this device: " + listed(knownIn)
+        const through = signedIn.length ? "Signed in through the shared sign-in, " + signedIn + (n ? ", and " + here : "") + "." : n ? "Signed in through " + here + "." : known ? "Your spaces here have not said who you are yet." : ""
+        return [through, refusedSaid].filter(part => part.length).join(" ")
     }
 
     function fileUrl(p) {
@@ -875,6 +917,7 @@ QtObject {
                 if (doorSpaces.get(i).slug === slug)
                     doorSpaces.setProperty(i, "joined", true)
             joined(s.slug)
+            loadMe()
             call("spaces", {}, list => {
                 applySpaces(list)
                 selectSpace(s.slug)
@@ -885,6 +928,7 @@ QtObject {
     function relink(slug, code, totp) {
         return call("relink", { space: slug, code: code, totp: totp || null }, s => {
             joined(s.slug)
+            loadMe()
             call("spaces", {}, list => {
                 applySpaces(list)
                 selectSpace(s.slug)
@@ -1955,7 +1999,8 @@ QtObject {
             if (r && r.said)
                 command = r
             commandOffer = commandAdd !== null
-            told("The p99 command is at " + ((r && r.path) || "~/.local/bin/p99") + ", and the P99 skill is installed.")
+            const served = r && r.agents ? r.agents.map(a => a.name) : []
+            told("The p99 command is at " + ((r && r.path) || "~/.local/bin/p99") + ", and its skill is installed" + (served.length ? " for " + listed(served) : "") + ".")
         }, err => {
             commandBusy = false
             fail(err)
@@ -2113,13 +2158,96 @@ QtObject {
             told(client + " is disconnected.")
             if (then)
                 then()
-            loadConnections(slug)
+            rereadConnections()
         }, err => {
             fail(err)
             if (then)
                 then()
-            loadConnections(slug)
+            rereadConnections()
         })
+    }
+
+    readonly property var noShared: ({ state: "reading", error: "", connect: null, spaces: [], list: [] })
+    property var sharedConnections: noShared
+
+    function loadSharedConnections() {
+        return call("sharedConnections", {}, got => {
+            sharedConnections = got ? { state: "read", error: "", connect: got.connect, spaces: got.spaces || [], list: got.connections || [] } : Object.assign({}, noShared, { state: "out" })
+        }, err => {
+            sharedConnections = Object.assign({}, noShared, { state: "failed", error: err.message, connect: sharedConnections.connect })
+        })
+    }
+
+    function rereadConnections() {
+        loadSharedConnections()
+        for (const slug in connectionsBySpace)
+            loadConnections(slug)
+    }
+
+    function endSharedConnection(id, client, then) {
+        return call("endSharedConnection", { id: id }, () => {
+            told(client + " is disconnected.")
+            then()
+            rereadConnections()
+        }, err => {
+            fail(err)
+            then()
+            rereadConnections()
+        })
+    }
+
+    function addToConnection(id, slug, name, client, then) {
+        return call("addToConnection", { id: id, space: slug }, () => {
+            told(client + " may use " + name + ".")
+            then(true)
+            rereadConnections()
+        }, err => {
+            fail(err)
+            then(false)
+        })
+    }
+
+    function removeFromConnection(id, space, client, then) {
+        return call("removeFromConnection", { id: id, handle: space.space }, () => {
+            told(client + " can no longer use " + space.name + ".")
+            then(true)
+            rereadConnections()
+        }, err => {
+            fail(err)
+            then(false)
+            rereadConnections()
+        })
+    }
+
+    property var signIns: ({ read: false, error: "", list: [] })
+    readonly property string endedSaid: "Ended. That device has to sign in again."
+
+    function loadSignIns() {
+        const who = signedIn
+        return call("signIns", {}, list => { if (who === signedIn) signIns = { read: true, error: "", list: list || [] } }, err => { if (who === signedIn) signIns = { read: false, error: err.message, list: [] } })
+    }
+
+    function endSignIn(id, then) {
+        return call("endSignIn", id ? { id: id } : {}, n => {
+            told(id ? endedSaid : n === 1 ? "Ended 1 sign-in." : "Ended " + n + " sign-ins.")
+            if (then)
+                then()
+            loadSignIns()
+        }, err => {
+            fail(err)
+            if (then)
+                then()
+            loadSignIns()
+        })
+    }
+
+    function signInSaid(s) {
+        const day = at => {
+            const d = new Date(Date.parse(at))
+            return monthNames[d.getMonth()] + " " + d.getDate()
+        }
+        const used = s.seen_at ? ago(s.seen_at) : ""
+        return "Signed in " + day(s.at) + (!used.length ? "" : used === "now" ? ", used just now" : /^\d/.test(used) ? ", last used " + used + " ago" : ", last used " + used)
     }
 
     function connectionSaid(c) {
@@ -2184,6 +2312,7 @@ QtObject {
     function askCode(email) {
         return call("askCode", { email: email }, r => {
             mailsCapped = !!(r && r.capped === true)
+            codeLonger = !!(r && r.longer === true)
             codeSent(email)
         }, err => fail(err))
     }
@@ -2299,6 +2428,7 @@ QtObject {
     function join(code, totp, address) {
         return call("join", { code: code, totp: totp || null, address: address || null }, s => {
             joined(s.slug)
+            loadMe()
             call("spaces", {}, list => {
                 applySpaces(list)
                 selectSpace(s.slug)

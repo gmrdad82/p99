@@ -57,7 +57,11 @@ impl Core {
     pub fn search(&self, query: &str) -> Result<Vec<CardSummary>, CoreError>;
     pub fn people(&self, space: &str) -> Result<Vec<PersonEntry>, CoreError>;
     pub fn connections(&self, space: &str) -> Result<Connected, CoreError>;  // who is connected through Claude or ChatGPT, asked from that space, never kept: Offline without a connection
-    pub fn end_connection(&self, space: &str, id: i64) -> Result<(), CoreError>; // its next call is refused; never queued
+    pub fn end_connection(&self, space: &str, id: i64) -> Result<(), CoreError>; // ends it in that space alone; never queued
+    pub fn shared_connections(&self) -> Result<Option<Shared>, CoreError>; // the person's connections of the one connector with their spaces, asked from the shared board; None when not signed in there
+    pub fn add_to_connection(&self, id: i64, space: &str) -> Result<Added, CoreError>; // asks the space for a one-time grant and hands it to the shared board
+    pub fn remove_from_connection(&self, id: i64, handle: &str) -> Result<TakenOff, CoreError>; // `left` 0: it was the last space, so the connection ended
+    pub fn end_shared_connection(&self, id: i64) -> Result<(), CoreError>; // ends it in every space
     pub fn me(&self) -> Vec<MeEntry>;
     pub fn queued(&self) -> Result<Vec<QueuedWrite>, CoreError>;
     pub fn attachment(&self, card: &CardRef, id: i64) -> Result<Option<PathBuf>, CoreError>;
@@ -68,7 +72,7 @@ impl Core {
 
 - `card` answers from the local copy when the card has been read before (`CardDetail::fresh == false`) and asks the space to read it again; `Event::CardChanged` follows when the read lands. A card never read before comes back with what the board knows (title, lane, people) and an empty thread, then the event.
 - `waiting` is the space's own answer to `GET /v1/cards/waiting`, kept in the local copy: cards in Validating that carry no mark, cards whose comments mention or reply to the signed-in person, and their cards due by tomorrow, minus what they dismissed (any of these, until something new happens to the card). The sync process reads it again after every change it reads (an ETag makes an unchanged answer a 304), so it is instant and works offline; a dismiss still waiting in the queue already hides its card, and so does a mark for a card that waits as `validating`. `reason` is the server's: `ask`, `mention`, `reply`, `due`, or the lane (`validating`). There is no second definition in the client. Pinned cards come first, oldest pin first (`pinned: true`, `pinned_at`), then cards whose `reason` is `ask`: the person's reader asks for his go, and `ask` holds its text (who wants what, and what the reader proposes); `answer_ask` answers it. A pin is the person's own and keeps its card here until it is unpinned, with `reason` `pinned` once nothing else holds it; it wins over a dismissal. A pin, unpin or taken-back dismissal still waiting in the queue already shows.
-- `agent_activity` is `p99 reader log` for the app: what the person's reader handled on this machine since `30m`, `12h`, `7d` or a date, oldest first. An `AgentEntry` has `at`, `what` (`ping`, `asked`, `answer`, `did`), `space`, `key`, `text`, and for a ping its `reason` and `by`.
+- `agent_activity` is `p99 reader log` for the app: what the person's agents did on this computer since `30m`, `12h`, `7d` or a date, oldest first. An `AgentEntry` has `at`, `what` (`ping`, `asked`, `answer`, `did`), `space`, `key`, `text`, for a ping its `reason` and `by`, and `agent`, the label of the agent that did it (absent for Claude).
 - A `CardSummary` carries `handling: Option<Handling>` when the person's reader is on the card: `Handling { state: "working" | "waiting", on: Option<String>, at: String }`, shown "working on it" (for 30 minutes from `at`, or until the reader's next comment or move) or "waiting on @<on>" (until he answers, comments or dismisses). Core drops a working state older than 30 minutes, so a `Some` is always one to show.
 - `search` matches words in titles, bodies and comments across every space, from the local copy's full-text index, newest first, at most 200.
 - `spaces` lists the spaces in the person's own order when `sort_spaces` is `manual` (`space_order`, which names each space by its handle, the one the shared sign-in lists it under, and by the space's own slug when the config holds no handle; `set_sorts` takes the config's names and writes it so, an order written under a space's own slug is still read, and `p99 profile --space-order` reads and writes the same list), else by slug. The switcher, the sidebar's groups and All spaces all list them in this order.
@@ -329,7 +333,7 @@ pub enum SyncState {
     Connecting,
     Live,                      // the hub's live link is up: changes arrive at once
     Polling,                   // no live link; reading on a timer
-    Offline { reason: String, back_at: Option<String> },   // a daily limit sets back_at to the next 00:00 UTC, and the reason is reach::PAUSE
+    Offline { reason: String, back_at: Option<String>, refused: bool },   // a daily limit sets back_at to the next 00:00 UTC, and the reason is reach::PAUSE; refused: the space no longer accepts this device's key or code
 }
 
 pub struct Notice {
@@ -348,7 +352,9 @@ pub struct Notice {
 
 ```rust
 impl Core {
-    pub fn ask_code(&self, email: &str) -> Result<bool, CoreError>;    // mails a sign-in code; true when the day's mail limit may have stopped it (door::MAILS_CAPPED)
+    pub fn ask_code(&self, email: &str) -> Result<Asked, CoreError>;   // mails a sign-in code; `capped` when the day's mail limit may have stopped it (door::MAILS_CAPPED), `longer` when it was asked for more than once today, so the mail may hold a longer code
+    pub fn sign_ins(&self) -> Result<Vec<SignIn>, CoreError>;           // every sign-in of this e-mail at the shared board, this device's marked `current`
+    pub fn end_sign_in(&self, id: Option<&str>) -> Result<u64, CoreError>; // ends one, or with None every one but this device's; how many ended
     pub fn sign_in(&self, email: &str, code: &str) -> Result<Vec<DoorSpace>, CoreError>;
     pub fn join(&self, code: &str, totp: Option<&str>) -> Result<Space, CoreError>;     // an invite link on a space's own address joins there; a bare code asks the shared sign-in
     pub fn join_at(&self, address: &str, code: &str, totp: Option<&str>) -> Result<Space, CoreError>; // joins the space at that address; the code and the address go nowhere else
@@ -454,7 +460,7 @@ The sync process checks at its start and every 6 hours. With auto-update on it d
 
 ## The p99 command and its skill (desktop)
 
-`p99_core::command` decides what the app and `p99 command status` say of `~/.local/bin/p99` and the skill: `look` reads what is there (a link to this `p99`, another `p99` and its `--version`, nothing), the first `p99` elsewhere on PATH, and the offer and refresh marks; `judge` turns that into a `State` (`version`, `older`, `newer`, `skill`, `other`, `fix_command`, `fix_skill`, `action`, `offer`, `refresh`, `said`, `toast`). `install` links `~/.local/bin/p99` to the given `p99`, replacing an older `p99` there and never a newer one or a file that is not a `p99`. `refresh` is true once per app version when the `p99` there is older or the skill no longer matches; a missing `p99` is only offered, and a `p99` elsewhere on PATH is never touched. The bridge runs the app's own `p99` (`command status`, `command install`, `skill install`) and shows `said` in Settings › Claude › Install p99 and its skill.
+`p99_core::command` decides what the app and `p99 command status` say of `~/.local/bin/p99` and the skill: `look` reads what is there (a link to this `p99`, another `p99` and its `--version`, nothing), the first `p99` elsewhere on PATH, and the offer and refresh marks; `judge` turns that into a `State` (`version`, `older`, `newer`, `skill`, `agents`, `other`, `fix_command`, `fix_skill`, `action`, `offer`, `refresh`, `said`, `toast`). `install` links `~/.local/bin/p99` to the given `p99`, replacing an older `p99` there and never a newer one or a file that is not a `p99`. `refresh` is true once per app version when the `p99` there is older or the skill no longer matches; a missing `p99` is only offered, and a `p99` elsewhere on PATH is never touched. The bridge runs the app's own `p99` (`command status`, `command install`, `skill install`) and shows `said` in Settings › Agents › Install p99 and its skill. `agents` are the coding agents found on this computer (`p99_core::tools`), each with whether the skill is installed for it.
 ## Errors
 
 ```rust

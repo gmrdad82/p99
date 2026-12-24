@@ -2,12 +2,15 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const BACKGROUND: [&str; 9] = [
+const BACKGROUND: [&str; 12] = [
     "loadProfile",
     "loadCommandState",
     "refreshCommand",
     "loadCodes",
     "loadConnections",
+    "loadSharedConnections",
+    "rereadConnections",
+    "loadSignIns",
     "loadDoorSpaces",
     "freshenDoor",
     "pushToken",

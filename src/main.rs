@@ -27,6 +27,7 @@ mod secrets;
 mod service;
 mod setup;
 mod signin;
+mod signins;
 mod summary;
 mod trailers;
 
@@ -105,6 +106,11 @@ enum Command {
         about = "sign out of the shared sign-in on this device: forget its token and stop push to this device; joined spaces stay"
     )]
     Signout,
+    #[command(
+        about = "list the devices signed in to the shared board with your e-mail, or end one",
+        arg_required_else_help = false
+    )]
+    Signins(signins::Args),
     #[command(about = "join a space with your P99 code alone, so p99 reaches it")]
     Join(signin::JoinArgs),
     #[command(
@@ -124,7 +130,7 @@ enum Command {
     )]
     Secrets(secrets::Args),
     #[command(
-        about = "install the P99 skill for Claude Code and other agents, or show whether it is installed",
+        about = "install the P99 skill for every agent on this computer, or show for which ones it is installed",
         subcommand_required = true,
         arg_required_else_help = false
     )]
@@ -183,6 +189,7 @@ fn main() -> ExitCode {
         Command::Profile(args) => profiles::run(&args, &p99.global),
         Command::Signin(args) => signin::signin(&args, &p99.global),
         Command::Signout => signin::signout(&p99.global),
+        Command::Signins(args) => signins::run(&args, &p99.global),
         Command::Join(args) => signin::join(&args, &p99.global),
         Command::Devices(args) => devices::run(&args, &p99.global),
         Command::Connections(args) => connections::run(&args, &p99.global),
@@ -258,6 +265,7 @@ fn sample(command: Command, global: &cli::Global) -> Result<(), String> {
         Command::Connections(args) => connections::sample(&args, global),
         Command::Signin(_)
         | Command::Signout
+        | Command::Signins(_)
         | Command::Join(_)
         | Command::Devices(_)
         | Command::Secrets(_) => Err(p99::demo::NO_SIGN_IN.to_owned()),

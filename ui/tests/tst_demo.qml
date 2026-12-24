@@ -94,13 +94,45 @@ Item {
             compare(Backend.demo, true)
         }
 
+        function test_only_a_person_no_space_knows_reads_as_not_signed_in() {
+            make(["door=1"])
+            compare(Backend.spaces.count, 0)
+            Nav.view = "me"
+            tryVerify(() => Nav.pick("account:who") !== null, 2000)
+            compare(Nav.pick("account:who").text, "Not signed in")
+            compare(Nav.pick("account:signin").text, "Sign in")
+            verify(Nav.pick("settings:sign") === null)
+            Nav.pick("account:signin").clicked()
+            compare(Nav.view, "door")
+        }
+
+        function test_a_person_with_spaces_is_never_asked_to_sign_in_from_the_sample() {
+            make([])
+            tryVerify(() => Backend.ready && Backend.spaces.count > 0, 2000)
+            Backend.startDemo()
+            sampleOpen()
+            mouseClick(Nav.pick("sample:pill"))
+            tryVerify(() => Nav.pick("sample:said") !== null, 1000)
+            compare(Nav.pick("sample:said").text, "This is sample data. Nothing is saved. Your own spaces stay as you left them.")
+            verify(Nav.pick("sample:signin") === null)
+            compare(Nav.pick("sample:leave").text, "Back to your spaces")
+            Nav.demoSheet = false
+            Nav.go("me")
+            tryVerify(() => Nav.pick("settings:sample-said") !== null, 2000)
+            verify(Nav.pick("settings:sample-signin") === null)
+            verify(Nav.pick("account:who") === null, "the sample says nothing about who is signed in")
+            Nav.pick("settings:sample-leave").clicked()
+            tryCompare(Backend, "demo", false, 2000)
+            tryCompare(Nav, "view", "board", 2000)
+        }
+
         function test_what_needs_a_real_space_says_so() {
             make(["door=1"], 1280, 3200)
             Backend.startDemo()
             sampleOpen()
             Backend.inviteSomeone("juniper", { name: "Grace Hopper", email: "grace@example.com", role: "editor", projects: [] })
             tryVerify(() => failures.count > 0, 1000)
-            compare(failures.signalArguments[0][0], "Sample data sends no invites. Sign in to invite people to your own space.")
+            compare(failures.signalArguments[0][0], "Sample data sends no invites. Leave it to invite people to your own space.")
             Nav.go("me")
             tryVerify(() => Nav.pick("settings:newspace") !== null, 2000)
             mouseClick(Nav.pick("settings:newspace"))
@@ -144,7 +176,7 @@ Item {
             const view = Backend.impl.lastView
             Nav.go("me")
             tryVerify(() => Nav.pick("settings:sample-try") !== null, 2000)
-            mouseClick(Nav.pick("settings:sample-try"))
+            Nav.pick("settings:sample-try").clicked()
             sampleOpen()
             verify(Backend.impl.state !== own, "the sample is not the person's state")
             compare(Backend.laneOf("BUG-31"), "new")

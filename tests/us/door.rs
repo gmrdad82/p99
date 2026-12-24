@@ -474,9 +474,10 @@ fn us_door_002_signin_mails_a_code_and_the_code_lists_her_spaces() {
         "{}",
         asked.stdout
     );
+    let sent = h.stub.call("POST", "/id/api/code").json();
     assert_eq!(
-        h.stub.call("POST", "/id/api/code").json(),
-        json!({ "email": "ada@example.com" })
+        sent,
+        json!({ "email": "ada@example.com", "browser": sent["browser"] })
     );
     h.p99_env(&["signin", "ada@example.com", "--code", "000000"], &door)
         .refused("that code is wrong or expired");
@@ -540,6 +541,36 @@ fn us_door_002_a_sign_in_on_a_day_the_mail_limit_was_reached_says_so_for_every_e
         );
     }
     assert_eq!(said[0], said[1], "the same words for every e-mail");
+}
+
+#[test]
+fn us_door_002_a_code_asked_for_again_names_the_longer_code_and_sends_this_machines_mark() {
+    let marks = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = marks.clone();
+    let h = Home::with_config(
+        "us-door-002-longer",
+        Stub::new(move |req: &Req| {
+            kept.lock().unwrap().push(req.json()["browser"].clone());
+            Reply::json(202, json!({ "sent": true, "longer": true }))
+        }),
+        "[me]\nname = \"Ada Lovelace\"\nemail = \"ada@example.com\"\n",
+    );
+    let door = [("P99_DOOR", h.stub.base.as_str())];
+    let asked = h.p99_env(&["signin", "ada@example.com"], &door);
+    asked.ok();
+    assert_eq!(
+        asked.lines()[1],
+        "Codes were asked for more than once today, so P99 may have mailed a longer code instead; give it after --code the same way"
+    );
+    let told = h.p99_env(&["signin", "ada@example.com", "--json"], &door);
+    assert_eq!(
+        told.ok().json(),
+        json!({ "email": "ada@example.com", "sent": true, "longer": true })
+    );
+    let marks = marks.lock().unwrap();
+    assert_eq!(marks.len(), 2);
+    assert_eq!(marks[0], marks[1], "one mark a machine");
+    assert_eq!(marks[0].as_str().map(str::len), Some(43));
 }
 
 #[test]
@@ -841,8 +872,7 @@ fn us_keys_002_secrets_move_takes_a_secret_out_of_the_config_and_never_prints_it
 fn us_door_005_signin_list_reads_her_spaces_again_and_signout_forgets_the_sign_in() {
     let h = home("us-door-005-signout");
     let door = [("P99_DOOR", h.stub.base.as_str())];
-    h.p99_env(&["signin", "--list"], &door)
-        .refused("you're not signed in on this device; run p99 signin <your e-mail>");
+    h.p99_env(&["signin", "--list"], &door).refused("you're not signed in on this device; run p99 signin <your e-mail>, or join a space with p99 join");
     h.p99_env(&["signin", "ada@example.com", "--code", CODE], &door)
         .ok();
     let listed = h.p99_env(&["signin", "--list", "--json"], &door);
@@ -887,8 +917,7 @@ fn us_door_005_signin_list_reads_her_spaces_again_and_signout_forgets_the_sign_i
             .stdout
             .starts_with("You weren't signed in by e-mail")
     );
-    h.p99_env(&["signin", "--list"], &door)
-        .refused("you're not signed in on this device; run p99 signin <your e-mail>");
+    h.p99_env(&["signin", "--list"], &door).refused("you're not signed in on this device; run p99 signin <your e-mail>, or join a space with p99 join");
 }
 
 #[test]
@@ -900,7 +929,7 @@ fn us_door_005_a_sign_in_the_shared_board_ended_is_forgotten_at_the_next_list() 
     );
     let door = [("P99_DOOR", h.stub.base.as_str())];
     h.p99_env(&["signin", "--list"], &door)
-        .refused("sign in again: your sign-in on this device ended; run p99 signin <your e-mail>");
+        .refused("sign in again: the shared sign-in ended on this device and your spaces here stay; run p99 signin <your e-mail>");
     let config = h.toml();
     assert!(
         config
@@ -914,8 +943,7 @@ fn us_door_005_a_sign_in_the_shared_board_ended_is_forgotten_at_the_next_list() 
             .and_then(|d| d.get("email"))
             .is_none_or(|e| e.as_str() == Some(""))
     );
-    h.p99_env(&["signin", "--list"], &door)
-        .refused("you're not signed in on this device; run p99 signin <your e-mail>");
+    h.p99_env(&["signin", "--list"], &door).refused("you're not signed in on this device; run p99 signin <your e-mail>, or join a space with p99 join");
 }
 
 fn named(handle: &'static str, worker: &'static str, name: &'static str) -> Stub {
@@ -1105,7 +1133,7 @@ fn us_door_008_an_invitation_shows_apart_with_its_address_until_she_accepts_or_d
         "the door was asked with no sign-in"
     );
     h.p99_env(&["spaces", "accept", "harbor"], &door)
-        .refused("you're not signed in on this device; run p99 signin <your e-mail>");
+        .refused("the shared sign-in is not set up on this device; run p99 signin <your e-mail>");
     assert!(h.stub.seen().is_empty());
 
     h.p99_env(&["signin", "ada@example.com"], &door).ok();

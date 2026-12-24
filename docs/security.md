@@ -9,7 +9,8 @@ The P99 page is the space's web board at its own address (`p99 app` prints it), 
 - **Telling people apart.** An unknown e-mail, a code without an authenticator, a locked one and a wrong code get the same 401 with the same words. Each runs the same steps (one lookup, the authenticator check against a stand-in key when there is none, one update), so their timing is alike.
 - **Replay.** A 30-second step that has signed in once can't sign in again: the step is claimed in the same statement that opens the session.
 - **Compares.** The 6-digit code is compared in constant time. Session tokens are looked up by their keyed hash, never compared as text.
-- **Assistants sign in apart.** Claude, Claude Code and ChatGPT connect through pages of their own, with the same e-mail, authenticator and counted tries, and get tokens that open nothing here. [The P99 connector](connector.md) holds the rules.
+- **Assistants sign in apart.** Claude, Claude Code and ChatGPT connect once, at the shared board, and get tokens that open nothing here. A person allows it there with their mailed code, and each space they tick gives a one-time grant, good for 2 minutes, on that person's own sign-in to it, so the shared board's sign-in alone opens no space. The shared board keeps hashes of the tokens it gave out, who they are for, which spaces and dates, and nothing a space would accept as a sign-in. Every call it makes to a space is signed with its own Ed25519 key for that one space and link, and the space checks its own row, the person's rights as they are now and its daily limits each time. An assistant can't delete, invite, or change people, projects or settings.
+- **A space on its own.** A space that is not linked to the shared sign-in has a connector at its own address, with the same e-mail, authenticator and counted tries as this page. [The P99 connector](connector.md) holds the rules of both.
 
 ## Session
 
@@ -62,6 +63,51 @@ The page has no inline script and one inline `<style>` block: the small style it
 ## HTML in cards and comments
 
 A card's text and its comments may hold Markdown and HTML. The text is stored exactly as written; only what the web board and the app draw is cleaned. The browser's own parser reads the HTML into a detached document, and only these elements are rebuilt on the page: paragraphs, breaks, rules, headings, bold, italic, underline, strike, code, preformatted text, quotes, lists, tables, links, and the card's own pictures, clips and sounds. Any other element is dropped and its text kept; scripts, styles, frames, objects, embeds, forms, inputs, SVG, MathML, `base`, `meta` and `link` are dropped with what they hold. Every attribute goes but a link's address, a picture's address and alt text, a title, and a table cell's `colspan` and `rowspan`. A link opens in a new tab with `rel="noopener noreferrer"` and only for `http`, `https` and `mailto` addresses. The page loads nothing from another site: a picture, a clip or a sound shows only when it is one of the card's own files (`p99:<id>`), lazily and without a referrer. One at an outside `https` address is drawn as a link that shows its words and its site, such as `Shot (img.example.com)`, and is asked for only when someone opens the link, so what the address carries reaches nobody because a card was read. A link in a text that an agent wrote shows its site after its words in the same way, such as `the plan (example.com)`, on the board and in the app, so its address can't hide behind them. The page's policy allows no other site either. The shared board shows files that come from each space's own address, so its policy allows `https:` for pictures and media, and there the drawing rule above alone keeps outside ones out.
+
+## The shared board
+
+The shared board (`p99.pitomd.com`, or your own address) signs a person in by e-mail, lists their spaces and forwards phone banners. It holds no card. This is what guards it.
+
+**Signing in.** A 6-digit code is mailed, works once and lives 10 minutes.
+
+- Whoever asked for a code has five tries at it, and a fifth wrong one burns it. Everyone else together has three, which burn nothing: they only stop working for others. A try is taken in the same statement that reads the code, so guesses sent all at once from many places get no more.
+- Codes that strangers ask for are kept apart from yours. A code belongs to the client address that asked for it, and a new request from elsewhere leaves it valid. One client address gets 3 mails an hour and 6 a day for one e-mail, all of them together 5 an hour and 15 a day; one client address also gets 10 code requests and 30 tries in 15 minutes, and 60 code requests a day.
+- A browser, app or `p99` that signed in with that e-mail before has its own share of 5 mails an hour and 15 a day, which nobody else can use up.
+- When the shared share is used up, P99 mails one longer code of 16 letters and digits. It lives 12 hours, works once, is not replaced by a later request and is not burned by guesses. So someone who only knows your e-mail can cause at most 15 short mails and 2 or 3 longer ones in a day, and can't keep you out, on a new device either. An e-mail that is only invited gets one short code and one longer one a day; once that longer one has ended, the next comes the day after.
+- An unknown e-mail and a wrong code get the same words after the same steps.
+- Whoever can read your mailbox can sign in as you. Protect the mailbox first.
+
+**The sign-in.** A random 256-bit token, stored at the shared board only as a hash.
+
+- It ends after 30 days without use. The app and `p99` renew it in its last 7 days, for a year at most from the day you signed in. In a browser it ends after 30 days.
+- It is not swapped for a new token at each renewal: an app that lost the answer would be signed out for nothing.
+- Settings, Signed in on, and `p99 signins` list every one with its device and dates, and end one or all others. Its phone gets no more banners from that moment.
+- A sign-in on a device not seen before is mailed to you, with the device, the time and how to end it.
+- A browser keeps the token where the page's own script can read it, so the page's policy is what protects it.
+
+**The page.** Its policy allows scripts and styles from the shared board only, no inline script, no form post and no worker. No page can frame it, and it can frame only the signed address of a file on a space (`/_p99/view/`), which is how the viewer opens a PDF or an HTML page from a card. Camera, microphone, place and USB are off. It may talk to any `https` address, because a space can live on any; that is the widest part of the policy. Requests that another site's page makes to the sign-in are refused.
+
+**A file in the viewer.** A space lets its own board and the one shared board it is linked to frame such a file, and no other site. The file opens in a sandbox with no origin of its own: it can read neither board, send nothing and post no form.
+
+**Between spaces.** A space can invite an e-mail, and nothing more until that person accepts. It is told which of its own members accepted, and nothing about other spaces. It cannot sign anyone in elsewhere, read another space's cards, or send a banner to a phone whose person did not accept it. A space that the owner linked with `P99_PROFILES` can change the name and picture of the people it seats, and can learn which of the owner's other linked spaces hold an e-mail.
+
+**What a break-in could still reach.** Someone who controls the shared board's Worker, its database or its page could:
+
+- read the e-mails, names, usernames and pictures it holds, and which spaces each person belongs to;
+- sign in there as anyone, and mail in its name;
+- serve a changed page, which would run in the browser of everyone who opens it, with their open spaces: it could read and change cards as them until it is taken down;
+- send a false banner to registered phones, and read the words of banners passing through;
+- use whatever the [P99 connector](connector.md) lets the shared board ask of a space, within the rights of the people who connected.
+
+They could not read cards from its database or backups, since none are there, nor use a stolen copy of the database to sign in: it holds hashes of random tokens, and the short mailed codes are hashed with a key kept outside it. They could not delete a space or reach its Cloudflare account.
+
+**How to shut it.** On the machine where `p99 setup` ran, for the space that holds the profile store:
+
+1. `p99 shared shut` stops every relayed banner, every phone registration and every connector at once, with no deploy. The board, signing in and the apps go on working.
+2. `p99 shared` shows the last 90 days: sign-ins and their ends, spaces linked and unlinked, connections. `--email` shows one person's.
+3. `p99 shared open` starts it again. Linked spaces send banners again within an hour.
+
+If the page or the Worker itself was changed, the switch is not enough: take the address off the Worker in the Cloudflare dashboard, change the token, then deploy again from a clean copy. An Owner's new code for a person (`p99 relink`) ends that person's sign-ins to the space.
 
 ## Same host as the CLI
 

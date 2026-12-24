@@ -9,7 +9,7 @@ QtObject {
     property var state: fresh(0)
     property var kept: null
     readonly property bool sampling: kept !== null
-    readonly property string noInvite: "Sample data sends no invites. Sign in to invite people to your own space."
+    readonly property string noInvite: "Sample data sends no invites. Leave it to invite people to your own space."
     readonly property string noSignIn: "Leave the sample data first, then sign in or join your own space."
     readonly property string desktopFirst: "Set up P99 on your computer first, then sign in here."
     property bool companion: false
@@ -35,7 +35,8 @@ QtObject {
 
     function commandState() {
         const app = "5.0.5"
-        const base = { app: app, path: "/home/ada/.local/bin/p99", installed: true, version: app, older: false, newer: false, skill: "installed", other: null, fix_command: false, fix_skill: false, action: "", offer: false, refresh: false, toast: "", linked: true }
+        const agents = skill => [{ name: "Claude Code", via: "claude", skill: "installed" }, { name: "Codex", via: "codex", skill: skill }]
+        const base = { agents: agents("installed"), app: app, path: "/home/ada/.local/bin/p99", installed: true, version: app, older: false, newer: false, skill: "installed", other: null, fix_command: false, fix_skill: false, action: "", offer: false, refresh: false, toast: "", linked: true }
         switch (commandMode) {
         case "missing":
             return Object.assign(base, { installed: false, version: null, skill: "missing", fix_command: true, fix_skill: true, action: "install", offer: commandOffer, linked: false, said: "p99 and its skill are not installed" })
@@ -45,10 +46,12 @@ QtObject {
             return Object.assign(base, { version: "4.0.99", older: true, fix_command: true, action: "update", offer: commandOffer, linked: false, said: "p99 4.0.99 is older than this app" })
         case "skill":
             return Object.assign(base, { skill: "missing", fix_skill: true, action: "update", said: "p99 " + app + " is installed, without its skill" })
+        case "codex":
+            return Object.assign(base, { agents: agents("missing"), skill: "outdated", fix_skill: true, action: "update", said: "p99 " + app + " is installed; its skill needs an update for Codex" })
         case "hand":
             return Object.assign(base, { installed: false, version: null, fix_command: true, action: "install", linked: false, other: { path: "/usr/local/bin/p99", version: "4.0.99" }, said: "p99 is not installed. Your PATH also has p99 4.0.99 at /usr/local/bin/p99, installed by hand, which is left as it is; this app installs its own at ~/.local/bin/p99" })
         default:
-            return Object.assign(base, { said: "p99 " + app + " and its skill are installed" })
+            return Object.assign(base, { said: "p99 " + app + " and its skill are installed for Claude Code and Codex" })
         }
     }
 
@@ -63,6 +66,14 @@ QtObject {
         state.unlisted = []
         state.forgot = []
         state.capped = !!o.capped
+        state.longer = !!o.longer
+        const ago = hours => Fx.minutesAgo(hours * 60)
+        state.signIns = [
+            { id: "a1", device: "P99 on Linux", at: ago(700), seen_at: ago(0), expires_at: ago(-700), current: true },
+            { id: "b2", device: "P99 on an iPhone or iPad", at: ago(500), seen_at: ago(3), expires_at: ago(-600), current: false },
+            { id: "c3", device: "Chrome on Windows", at: ago(900), seen_at: ago(200), expires_at: ago(-200), current: false },
+            { id: "d4", device: null, at: ago(650), seen_at: null, expires_at: ago(-100), current: false }
+        ]
         if (door) {
             state.signedIn = ""
             state.joined = []
@@ -86,6 +97,8 @@ QtObject {
             const gone = String(o.empty).split(",")
             state.cards = state.cards.filter(c => gone.indexOf(c.lane) < 0)
         }
+        if (o.unshared)
+            state.signedIn = ""
         if (o.theme)
             state.settings.theme = o.theme
         if (o.font)
@@ -219,6 +232,13 @@ QtObject {
             return
         }
         reply(id, true, out)
+    }
+
+    function dropShared(is, space) {
+        for (const c of state.connector.connections)
+            if (is(c) && !c.ended_at)
+                c.spaces = space.length ? c.spaces.filter(s => s.space !== space) : []
+        state.connector.connections = state.connector.connections.filter(c => c.ended_at || c.spaces.length)
     }
 
     function release() {
@@ -719,7 +739,7 @@ QtObject {
         case "askCode":
             if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email || ""))
                 fail("Invalid", "That is not an e-mail address.")
-            return { capped: !!state.capped }
+            return { capped: !!state.capped, longer: !!state.longer }
         case "doorSpaces":
             if (!state.signedIn)
                 fail("Refused", "Sign in first.")
@@ -753,7 +773,7 @@ QtObject {
             return { slug: invite.handle, name: invite.name, address: "https://99." + invite.handle + ".example/", joined: false, handle: invite.handle, linked: true }
         }
         case "signIn":
-            if (!/^\d{6}$/.test(a.code || "") || a.code === "000000")
+            if (!/^(\d{6}|[0-9A-Za-z]{4}(-?[0-9A-Za-z]{4}){3})$/.test(a.code || "") || a.code === "000000")
                 fail("Refused", "That code is not the one we mailed. Codes are six digits.")
             if (companion && /newcomer/i.test(a.email || ""))
                 fail("DesktopFirst", desktopFirst)
@@ -821,6 +841,21 @@ QtObject {
         case "pushProof":
             state.pushProofs = (state.pushProofs || []).concat([a.challenge])
             return (state.pushTokens || []).length > 0
+        case "signIns":
+        case "endSignIn": {
+            if (offline)
+                fail("Offline", "P99 is offline, so nothing can be sent. Try again when you are back online.")
+            if (!state.signedIn)
+                fail("Refused", "sign in again")
+            const rows = state.signIns || []
+            if (what === "signIns")
+                return rows.slice()
+            const gone = rows.filter(s => a.id ? s.id === a.id : !s.current)
+            if (!gone.length && a.id)
+                fail("Refused", "that sign-in has already ended")
+            state.signIns = rows.filter(s => gone.indexOf(s) < 0)
+            return gone.length
+        }
         case "signOut":
             state.signedIn = ""
             state.pushTokens = []
@@ -896,8 +931,35 @@ QtObject {
                 return held
             if (!held.connections.some(c => c.id === a.id && !c.ended_at))
                 fail("Refused", "no such connection, or it has ended")
+            const mine = held.connections.find(c => c.id === a.id && c.yours)
             held.connections = held.connections.filter(c => c.id !== a.id)
+            if (mine)
+                dropShared(c => c.client === mine.client, a.space)
             return null
+        }
+        case "sharedConnections":
+        case "endSharedConnection":
+        case "addToConnection":
+        case "removeFromConnection": {
+            if (offline)
+                fail("Offline", "P99 is offline, so nothing can be sent. Try again when you are back online.")
+            if (what === "sharedConnections")
+                return state.signedIn.length ? state.connector : null
+            const one = state.connector.connections.find(c => c.id === a.id && !c.ended_at)
+            if (!one)
+                fail("Refused", "no such connection, or it has ended")
+            const space = a.space || a.handle || ""
+            if (what === "addToConnection") {
+                one.spaces = one.spaces.concat([Object.assign({ added_at: stamp(), ended_at: null }, state.connector.spaces.find(s => s.space === space))])
+                const there = state.connected[space]
+                there.connections = [{ id: there.connections.reduce((n, c) => Math.max(n, c.id), 0) + 1, client: one.client, via: one.via, person: { name: state.people.find(p => p.username === "mira").name, username: "mira" }, yours: true, started_at: stamp(), last_used_at: null, ended_at: null, shared: true }].concat(there.connections)
+                return { id: a.id, space: space, added: true }
+            }
+            for (const slug in state.connected)
+                if (what === "endSharedConnection" || slug === space)
+                    state.connected[slug].connections = state.connected[slug].connections.filter(c => !(c.yours && c.client === one.client && !c.ended_at))
+            dropShared(c => c.id === a.id, space)
+            return what === "endSharedConnection" ? null : { id: a.id, space: space, ended: true, left: one.spaces.length }
         }
         case "invite": {
             const i = a.invite || {}

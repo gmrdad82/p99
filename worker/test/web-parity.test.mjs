@@ -144,7 +144,7 @@ test("the look switch is three icons in a radio group with names and tips, a thi
     assert.deepEqual(me.looks, [["Light", ""], ["Dark", ""], ["Match system", ""]], "the Settings page's Appearance is the same three icons");
     assert.deepEqual(me.labels.slice(0, 3), ["Profile", "Appearance", "Notifications"], "the profile is on top, the settings below");
     assert.ok(me.labels.indexOf("Order") > me.labels.indexOf("Spaces"), "Order follows Spaces " + JSON.stringify(me.labels));
-    assert.deepEqual(me.slots, [["me-profile", "front-profile"], ["me-order", "front-order"]], "the profile and the sort rows live on the Settings page");
+    assert.deepEqual(me.slots, [["me-profile", "front-profile"], ["me-order", "front-order"], ["me-more", "front-held"]], "the profile, the sort rows and the sign-ins live on the Settings page");
     assert.equal(me.cog, "true", "the cogwheel marks the Settings page as where you are");
     await inBoard(page, (r) => r.querySelector(".me-row").click());
     assert.equal(await inBoard(page, (r) => !!r.querySelector('.page[data-view="me"]')), true, "the avatar opens the same page");

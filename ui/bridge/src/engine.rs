@@ -49,7 +49,7 @@ impl Failure {
 
 pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
-const SLOW: [&str; 37] = [
+const SLOW: [&str; 43] = [
     "askCode",
     "pushToken",
     "pushProof",
@@ -80,6 +80,12 @@ const SLOW: [&str; 37] = [
     "deleteCode",
     "connections",
     "endConnection",
+    "sharedConnections",
+    "endSharedConnection",
+    "addToConnection",
+    "removeFromConnection",
+    "signIns",
+    "endSignIn",
     "checkUpdate",
     "restartToUpdate",
     "updateNow",
@@ -383,9 +389,7 @@ impl CoreEngine {
                 core.sync_now();
                 Ok(Value::Null)
             }
-            "askCode" => out(
-                serde_json::json!({ "capped": core.ask_code(&text(&args, "email")).map_err(failure)? }),
-            ),
+            "askCode" => out(core.ask_code(&text(&args, "email")).map_err(failure)?),
             "doorSpaces" => out(if args.get("calm").and_then(Value::as_bool) == Some(true) {
                 core.door_list_calm()
             } else {
@@ -487,6 +491,23 @@ impl CoreEngine {
                 let id: i64 = take(&args, "id")?;
                 done(core.end_connection(&text(&args, "space"), id))
             }
+            "sharedConnections" => out(core.shared_connections().map_err(failure)?),
+            "endSharedConnection" => {
+                let id: i64 = take(&args, "id")?;
+                done(core.end_shared_connection(id))
+            }
+            "addToConnection" => {
+                let id: i64 = take(&args, "id")?;
+                out(core
+                    .add_to_connection(id, &text(&args, "space"))
+                    .map_err(failure)?)
+            }
+            "removeFromConnection" => {
+                let id: i64 = take(&args, "id")?;
+                out(core
+                    .remove_from_connection(id, &text(&args, "handle"))
+                    .map_err(failure)?)
+            }
             "done" => {
                 let query: DoneQuery = whole(&args)?;
                 out(core.done(&query).map_err(failure)?)
@@ -525,6 +546,10 @@ impl CoreEngine {
                 .prove_push(&text(&args, "challenge"))
                 .map_err(failure)?),
             "signOut" => done(core.sign_out()),
+            "signIns" => out(core.sign_ins().map_err(failure)?),
+            "endSignIn" => out(core
+                .end_sign_in(some_text(&args, "id").as_deref())
+                .map_err(failure)?),
             "setAutoUpdate" => {
                 let on: bool = take(&args, "on")?;
                 done(core.set_auto_update(on))

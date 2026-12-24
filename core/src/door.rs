@@ -257,35 +257,87 @@ fn parsed<T: for<'de> Deserialize<'de>>(value: Value, url: &str) -> Result<T, St
         .map_err(|e| format!("{url} answered in a shape p99 doesn't know: {e}"))
 }
 
-pub fn ask_code(email: &str) -> Result<bool, String> {
-    ask_code_at(&id()?, email)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Asked {
+    pub capped: bool,
+    pub longer: bool,
+}
+
+const DEVICE_KEY: &str = "door-device";
+
+pub fn device_key(dir: &std::path::Path) -> Option<String> {
+    use base64::Engine;
+    let file = dir.join(DEVICE_KEY);
+    let kept = std::fs::read_to_string(&file).unwrap_or_default();
+    let kept = kept.trim();
+    if kept.len() == 43
+        && kept
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Some(kept.to_owned());
+    }
+    let mut bytes = [0u8; 32];
+    crate::random::random(&mut bytes).ok()?;
+    let key = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
+    crate::local::private_dir(dir).ok()?;
+    crate::paths::write_private(&file, key.as_bytes()).ok()?;
+    Some(key)
+}
+
+fn with_device(mut body: Value, device: Option<&str>) -> Value {
+    if let Some(key) = device {
+        body["browser"] = json!(key);
+    }
+    body
+}
+
+pub fn ask_code(email: &str) -> Result<Asked, String> {
+    ask_code_at(
+        &id()?,
+        email,
+        device_key(&crate::local::data_dir()).as_deref(),
+    )
 }
 
 pub fn check(email: &str, code: &str) -> Result<Signed, String> {
-    check_at(&id()?, email, code)
+    check_at(
+        &id()?,
+        email,
+        code,
+        device_key(&crate::local::data_dir()).as_deref(),
+    )
 }
 
 pub fn spaces(token: &str) -> Result<Vec<Space>, String> {
     spaces_at(&id()?, token)
 }
 
-pub fn ask_code_at(base: &str, email: &str) -> Result<bool, String> {
+pub fn ask_code_at(base: &str, email: &str, device: Option<&str>) -> Result<Asked, String> {
     call(
         "POST",
         &format!("{base}/id/api/code"),
-        Some(json!({ "email": email })),
+        Some(with_device(json!({ "email": email }), device)),
         None,
     )
-    .map(|said| said["capped"] == true)
+    .map(|said| Asked {
+        capped: said["capped"] == true,
+        longer: said["longer"] == true,
+    })
 }
 
-pub fn check_at(base: &str, email: &str, code: &str) -> Result<Signed, String> {
+pub fn check_at(
+    base: &str,
+    email: &str,
+    code: &str,
+    device: Option<&str>,
+) -> Result<Signed, String> {
     let url = format!("{base}/id/api/check");
     parsed(
         call(
             "POST",
             &url,
-            Some(json!({ "email": email, "code": code })),
+            Some(with_device(json!({ "email": email, "code": code }), device)),
             None,
         )?,
         &url,
@@ -376,6 +428,41 @@ pub fn sign_out_at(base: &str, token: &str) -> Result<(), String> {
     .map(drop)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignIn {
+    pub id: String,
+    #[serde(default)]
+    pub device: Option<String>,
+    pub at: String,
+    #[serde(default)]
+    pub seen_at: Option<String>,
+    pub expires_at: String,
+    #[serde(default)]
+    pub current: bool,
+}
+
+pub fn sign_ins_at(base: &str, token: &str) -> Result<Vec<SignIn>, String> {
+    #[derive(Deserialize)]
+    struct Said {
+        signins: Vec<SignIn>,
+    }
+    let url = format!("{base}/id/api/signins");
+    parsed::<Said>(call("GET", &url, None, Some(token))?, &url).map(|said| said.signins)
+}
+
+pub fn end_sign_in_at(base: &str, token: &str, id: Option<&str>) -> Result<u64, String> {
+    #[derive(Deserialize)]
+    struct Said {
+        ended: u64,
+    }
+    let url = format!("{base}/id/api/signins/end");
+    let body = match id {
+        Some(id) => json!({ "id": id }),
+        None => json!({ "others": true }),
+    };
+    parsed::<Said>(call("POST", &url, Some(body), Some(token))?, &url).map(|said| said.ended)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Renewed {
     #[serde(default)]
@@ -452,6 +539,61 @@ pub fn name_at(base: &str, token: &str, username: &str) -> Result<String, String
         Some(token),
     )?;
     parsed(value["profile"]["username"].clone(), &url)
+}
+
+fn of_connector(why: String) -> String {
+    if why == "no such route" {
+        crate::connections::NO_SHARED.to_owned()
+    } else {
+        why
+    }
+}
+
+fn connector<T: for<'de> Deserialize<'de>>(
+    method: &str,
+    url: &str,
+    body: Option<Value>,
+    token: &str,
+) -> Result<T, String> {
+    parsed(
+        call(method, url, body, Some(token)).map_err(of_connector)?,
+        url,
+    )
+}
+
+pub fn connections_at(base: &str, token: &str) -> Result<crate::connections::Shared, String> {
+    connector("GET", &format!("{base}/id/api/connections"), None, token)
+}
+
+pub fn end_connection_at(base: &str, token: &str, id: i64) -> Result<(), String> {
+    let url = format!("{base}/id/api/connections/{id}/end");
+    connector::<Value>("POST", &url, Some(json!({})), token).map(drop)
+}
+
+pub fn add_connection_space_at(
+    base: &str,
+    token: &str,
+    id: i64,
+    handle: &str,
+    grant: &str,
+) -> Result<crate::connections::Added, String> {
+    let url = format!("{base}/id/api/connections/{id}/spaces");
+    let body = json!({ "space": handle, "grant": grant });
+    connector("POST", &url, Some(body), token)
+}
+
+pub fn drop_connection_space_at(
+    base: &str,
+    token: &str,
+    id: i64,
+    handle: &str,
+) -> Result<crate::connections::TakenOff, String> {
+    let plain = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    if handle.is_empty() || !handle.chars().all(plain) {
+        return Err(format!("no space is called {handle}"));
+    }
+    let url = format!("{base}/id/api/connections/{id}/spaces/{handle}/end");
+    connector("POST", &url, Some(json!({})), token)
 }
 
 pub fn pasted_code(pasted: &str) -> String {
@@ -879,16 +1021,66 @@ mod tests {
     }
 
     #[test]
+    fn a_device_keeps_one_private_key_and_sends_it_with_every_sign_in() {
+        let dir = std::env::temp_dir().join(format!(
+            "p99-door-device-{}",
+            crate::random::hex_of(6).unwrap()
+        ));
+        let key = super::device_key(&dir).unwrap();
+        assert_eq!(key.len(), 43);
+        assert_eq!(super::device_key(&dir), Some(key.clone()), "it is kept");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(dir.join(super::DEVICE_KEY))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        std::fs::write(dir.join(super::DEVICE_KEY), "broken").unwrap();
+        let next = super::device_key(&dir).unwrap();
+        assert!(next.len() == 43 && next != key);
+        let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let kept = sent.clone();
+        let door = Stub::new(move |req| {
+            kept.lock().unwrap().push(req.json()["browser"].clone());
+            Reply::json(202, serde_json::json!({"sent": true}))
+        });
+        super::ask_code_at(&door.base, "ada@example.com", Some(&next)).unwrap();
+        let _ = super::check_at(&door.base, "ada@example.com", "123456", Some(&next));
+        assert_eq!(
+            *sent.lock().unwrap(),
+            [serde_json::json!(next), serde_json::json!(next)]
+        );
+        std::fs::remove_file(dir.join(super::DEVICE_KEY)).unwrap();
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[test]
     fn a_code_request_says_when_the_days_mail_limit_was_reached_and_an_older_door_says_nothing() {
         let door = Stub::new(|req| {
             if req.json()["email"] == "late@example.net" {
                 Reply::json(202, serde_json::json!({"sent": true, "capped": true}))
+            } else if req.json()["email"] == "twice@example.com" {
+                Reply::json(202, serde_json::json!({"sent": true, "longer": true}))
             } else {
                 Reply::json(202, serde_json::json!({"sent": true}))
             }
         });
-        assert_eq!(super::ask_code_at(&door.base, "late@example.net"), Ok(true));
-        assert_eq!(super::ask_code_at(&door.base, "ada@example.com"), Ok(false));
+        let asked = |capped, longer| Ok(super::Asked { capped, longer });
+        assert_eq!(
+            super::ask_code_at(&door.base, "late@example.net", None),
+            asked(true, false)
+        );
+        assert_eq!(
+            super::ask_code_at(&door.base, "twice@example.com", None),
+            asked(false, true)
+        );
+        assert_eq!(
+            super::ask_code_at(&door.base, "ada@example.com", None),
+            asked(false, false)
+        );
         assert_eq!(
             super::MAILS_CAPPED,
             "Too many sign-in mails went out today. Try again tomorrow."

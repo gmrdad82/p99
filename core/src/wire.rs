@@ -1970,6 +1970,27 @@ pub struct Backups {
     pub restoring: Option<Restoring>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Happened {
+    pub at: String,
+    pub kind: String,
+    #[serde(default)]
+    pub who: Option<String>,
+    #[serde(default)]
+    pub what: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Shared {
+    pub shut: bool,
+    #[serde(default)]
+    pub since: Option<String>,
+    #[serde(default)]
+    pub sign_ins: u64,
+    #[serde(default)]
+    pub record: Vec<Happened>,
+}
+
 impl Backups {
     pub fn done(&self, date: &str) -> Option<&Backup> {
         self.backups.iter().find(|b| b.done && b.date == date)

@@ -4,7 +4,12 @@ const VIEWS = /^(text\/html|application\/pdf)$/;
 const KIND = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/;
 const LIFE_SECONDS = 3600;
 
-export const SEAL = "sandbox allow-scripts allow-popups; default-src 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
+const LINKED_BOARD = /^(https:\/\/[a-z0-9.-]+(:\d{1,5})?|http:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?)$/;
+
+export function sealFor(board) {
+  const from = LINKED_BOARD.test(board || "") ? ` ${board}` : "";
+  return `sandbox allow-scripts allow-popups; default-src 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'${from}`;
+}
 
 export function viewable(type) {
   return VIEWS.test(type || "");

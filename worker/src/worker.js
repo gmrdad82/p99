@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { encoder, fromBase64Url, hex, hexBytes, joinChunks, open, same, seal, sha256Hex } from "./bytes.js";
-import { EVENT_INSERT, Failure, KIND_PREFIXES, TOO_OLD, clientTooOld, KIND_RULE, MAX_BODY_CHARS, MAX_JSON_BYTES, MAX_TITLE_CHARS, actorBinds, byOf, cardLinks, clean, codeCache, decodeURIComponentSafe, detailToday, errorResponse, eventStatement, fail, firstRows, forgetCodes, hubOf, isEmail, isHostName, isLocal, isObject, isText, isUniqueViolation, json, keyOf, managersOf, parseJson, kindOfPrefix, parseKey, query, readJson, readJsonValue, readStatement, requireEditor, requireEmptyBody, requireManager, requireUid, searchText, useKit, viaOf } from "./kit.js";
+import { EVENT_INSERT, Failure, KIND_PREFIXES, TOO_OLD, clientTooOld, KIND_RULE, MAX_BODY_CHARS, MAX_JSON_BYTES, MAX_TITLE_CHARS, actorBinds, byOf, cardLinks, clean, codeCache, decodeURIComponentSafe, detailToday, doorUrl, errorResponse, eventStatement, fail, firstRows, forgetCodes, hubOf, isEmail, isHostName, isLocal, isObject, isText, isUniqueViolation, json, keyOf, managersOf, parseJson, kindOfPrefix, parseKey, query, readJson, readJsonValue, readStatement, requireEditor, requireEmptyBody, requireManager, requireUid, searchText, useKit, viaOf } from "./kit.js";
 import { deliverDigests, nextDue, queueDigest } from "./digest.js";
 import { imageToken, mailPage, mailSettings, offToken, openCode, sealCode } from "./mailer.js";
 import {
@@ -52,12 +52,14 @@ import { NEEDS_ROUTES, getWaiting } from "./needs-you.js";
 import { dueAsked, dueFields, dueTurn, spaceDay } from "./due.js";
 import { REACTION_ROUTES, reactionsByComment, reactionsStatement } from "./reactions.js";
 import { deleteCode } from "./codes-delete.js";
-import { connectorRequest, isConnector } from "./connector.js";
+import { connectorFont, connectorRequest, isConnector } from "./connector.js";
 import { CONNECTION_ROUTES, endOfCode } from "./connector-auth.js";
+import { GRANT_ROUTES, connectorCall } from "./connector-link.js";
+import { WIRE_ROUTE } from "./connector-wire.js";
 import { authorRole, rights, roleFromBody, roleOf } from "./roles.js";
 import { writePatch } from "./patch.js";
 import { RENAME_PEOPLE_SQL } from "./took-part.js";
-import { MEDIA_PATH, SEAL, VIEW_PATH, contentDisposition, downloadHeaders, expiry, fileKind, pageCounter, playable, previews, served, viewable } from "./media.js";
+import { MEDIA_PATH, VIEW_PATH, contentDisposition, downloadHeaders, expiry, fileKind, pageCounter, playable, previews, sealFor, served, viewable } from "./media.js";
 import { UNKNOWN, UNKNOWN_REFUSED, knownOrUnknown, placeholder, usernameSql } from "./usernames.js";
 
 const KEY_IDS = { p99: ["KEY_P99", "KEY_P99_NEXT"], test: ["KEY_TEST"] };
@@ -1826,11 +1828,11 @@ const SIGNED_VIEW = {
   kind: "view",
   session: false,
   ok: viewable,
-  headers: (row) => ({
+  headers: (row, request, env) => ({
     "content-type": row.type === "text/html" ? "text/html; charset=utf-8" : row.type,
     "content-disposition": contentDisposition(row.name).replace(/^attachment/, "inline"),
     "x-content-type-options": "nosniff",
-    "content-security-policy": SEAL,
+    "content-security-policy": sealFor(doorUrl(env)),
     "referrer-policy": "no-referrer",
     "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
     "cache-control": "private, max-age=3600",
@@ -1857,7 +1859,7 @@ async function serveSigned(request, env, path, { pattern, kind, session, ok, hea
   if (request.method !== "GET" && request.method !== "HEAD") fail(404, "no such route");
   const row = await signedFile(env, pattern, kind, path, session ? request : null);
   if (!ok(row.type)) fail(404, "no such file");
-  const response = await served(env.BUCKET, row, request, headers(row, request));
+  const response = await served(env.BUCKET, row, request, headers(row, request, env));
   if (!response) fail(404, "no such file");
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
@@ -2651,6 +2653,7 @@ const BROWSER_ROUTES = [
   ...DEVICE_ROUTES,
   ...LINK_ROUTES,
   ...CONNECTION_ROUTES,
+  ...GRANT_ROUTES,
 ];
 
 function withOptions(routes, options) {
@@ -2687,7 +2690,7 @@ const SIGNED_ROUTES = [
   ["PUT", /^\/import\/attachments\/([^/]+)$/, putImportAttachment, {}],
   ...hookRoutes(),
   ...withOptions(DEVICE_ROUTES, {}),
-  ...withOptions(CONNECTION_ROUTES, {}),
+  ...withOptions([...CONNECTION_ROUTES, ...GRANT_ROUTES], {}),
   ...withOptions(LINK_ROUTES, { actor: false }),
   ["GET", /^\/github$/, listGithub, {}],
   ["PUT", /^\/github\/([^/]+)$/, putGithub, {}],
@@ -2896,11 +2899,14 @@ async function handle(request, env, ctx) {
   if (request.method === "POST" && path === "/_p99/v1/github") return githubDelivery(request, env, ctx, url);
   if (path === "/_p99/profiles/member") return memberCheck(request, env, ctx);
   if (path === "/_p99/link") return linkProof(request, env);
+  if (path === WIRE_ROUTE) return connectorCall(request, env, ctx, url);
   if (path.startsWith("/_p99/v1/")) return signedRequest(request, env, ctx, url, path.slice("/_p99/v1".length));
   if (path.startsWith("/_p99/media/")) return serveSigned(request, env, path, SIGNED_MEDIA);
   if (path.startsWith("/_p99/view/")) return serveSigned(request, env, path, SIGNED_VIEW);
   if (path.startsWith("/_p99/push/")) return (await pushLinkRoute(request, env, ctx, path)) ?? fail(404, "no such route");
   if (isApp(env, url, request)) return appRequest(request, env, ctx, url);
+  const font = connectorFont(request, env, url);
+  if (font) return font;
   const hop = rootHop(env, url, request);
   if (hop) return new Response(null, { status: 302, headers: { location: hop, "cache-control": "no-store" } });
   if (path === "/_p99/mail") return mailPage(request, env, url, keyOf, (email, row) => personReads(env, email, row));

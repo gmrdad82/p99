@@ -168,12 +168,12 @@ fn us_demo_003_what_needs_a_real_space_says_so_in_one_sentence() {
         "--email",
         "grace@example.com",
     ])
-    .refused("Sample data sends no invites. Sign in to invite people to your own space.");
+    .refused("Sample data sends no invites. Leave it to invite people to your own space.");
     h.p99(&["--demo", "signin", "grace@example.com"])
         .refused("Leave the sample data first, then sign in or join your own space.");
     h.p99(&["--demo", "deploy"])
         .refused("Sample data has no Cloudflare account. Leave it to create your own space.");
     h.p99(&["--demo", "hooks"])
-        .refused("Sample data reaches no other service. Sign in to connect your own space.");
+        .refused("Sample data reaches no other service. Leave it to connect your own space.");
     assert!(h.stub.seen().is_empty());
 }

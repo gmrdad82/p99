@@ -10,6 +10,7 @@ Rectangle {
     property string error: ""
     property bool calm: false
     property bool totp: false
+    property bool longer: false
     property string target: ""
     property bool restoring: false
     readonly property var asks: ["askCode", "signIn", "join", "joinDoor", "relink", "acceptInvite", "declineInvite"]
@@ -47,10 +48,11 @@ Rectangle {
     }
 
     function signInNow() {
-        if (codeBoxes.code.length !== 6 || signInButton.waiting)
+        const code = longer ? longField.text.replace(/[\s-]/g, "") : codeBoxes.code
+        if (code.length !== (longer ? 16 : 6) || signInButton.waiting)
             return
         error = ""
-        signInButton.track(Backend.signIn(email, codeBoxes.code))
+        signInButton.track(Backend.signIn(email, code))
     }
 
     function sendNow() {
@@ -67,6 +69,8 @@ Rectangle {
         addressField.clear()
         joinField.shown = false
         codeBoxes.clear()
+        longField.clear()
+        longer = false
         totpBoxes.clear()
         totp = false
     }
@@ -82,7 +86,7 @@ Rectangle {
     function keep() {
         if (restoring)
             return
-        Nav.doorDraft = visible ? { step: step, email: email, target: target, totp: totp, typed: emailField.text, address: addressField.text, join: joinField.text, shown: joinField.shown, code: codeBoxes.code, second: totpBoxes.code } : null
+        Nav.doorDraft = visible ? { step: step, email: email, target: target, totp: totp, typed: emailField.text, address: addressField.text, join: joinField.text, shown: joinField.shown, code: codeBoxes.code, longer: longer, long: longField.text, second: totpBoxes.code } : null
     }
 
     function restore() {
@@ -96,6 +100,8 @@ Rectangle {
         email = kept.email
         step = kept.step
         totp = kept.totp
+        longer = !!kept.longer
+        longField.text = kept.long || ""
         emailField.text = kept.typed
         addressField.text = kept.address
         joinField.text = kept.join
@@ -113,6 +119,7 @@ Rectangle {
     onEmailChanged: keep()
     onTargetChanged: keep()
     onTotpChanged: keep()
+    onLongerChanged: keep()
 
     onVisibleChanged: {
         go(visible && Nav.relinkSpace.length ? "join" : Backend.signedIn.length && step === "spaces" ? "spaces" : "start")
@@ -201,6 +208,7 @@ Rectangle {
                 wrapMode: Text.Wrap
                 tone: "soft"
                 text: door.step === "desktop" ? Backend.desktopFirstSaid
+                    : door.step === "code" && door.longer ? "When codes are asked for many times, P99 mails one longer code to " + door.email + ", maybe earlier today. It works once, for 12 hours."
                     : door.step === "code" && Backend.mailsCapped ? Backend.mailsCappedSaid + " If a code still reached " + door.email + ", enter it here."
                     : door.step === "code" ? "We mailed a six-digit code to " + door.email + "."
                     : door.step === "spaces" ? "Join the spaces you work in. A space you join stays on this device."
@@ -266,11 +274,21 @@ Rectangle {
 
             CodeBoxes {
                 id: codeBoxes
-                visible: door.step === "code"
+                visible: door.step === "code" && !door.longer
                 width: parent.width
                 tag: "door:code"
                 onCodeChanged: door.keep()
                 onFilled: door.signInNow()
+            }
+            Field {
+                id: longField
+                visible: door.step === "code" && door.longer
+                width: parent.width
+                placeholderText: "Longer code"
+                inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhPreferUppercase
+                Tag { name: "door:long" }
+                onTextChanged: door.keep()
+                onAccepted: signInButton.press()
             }
             Btn {
                 id: signInButton
@@ -280,6 +298,14 @@ Rectangle {
                 text: "Sign in"
                 onClicked: door.signInNow()
                 Tag { name: "door:signin" }
+            }
+            Btn {
+                visible: door.step === "code" && (Backend.codeLonger || door.longer)
+                width: parent.width
+                look: "plain"
+                text: door.longer ? "I have a 6-digit code" : "I have a longer code"
+                onClicked: { door.error = ""; door.longer = !door.longer; if (door.longer) longField.forceActiveFocus(); else codeBoxes.take() }
+                Tag { name: "door:longer" }
             }
 
             Words {

@@ -7,6 +7,7 @@ Item {
     readonly property bool wide: Nav.cls === "wide"
     readonly property bool roomy: wide && width >= 1560
     readonly property bool tight: wide && width < 940
+    readonly property bool whole: Nav.view === "agents"
     readonly property var kindOptions: [{ id: "", name: "All kinds" }].concat(Theme.kinds.map(k => ({ id: k, name: Theme.kindName(k) })))
     readonly property var info: Backend.projectInfo(Backend.project)
     implicitHeight: wide ? Theme.fit(68) : Theme.fit(60)
@@ -20,13 +21,14 @@ Item {
         spacing: Theme.gapMedium
 
         Column {
-            Layout.maximumWidth: bar.wide ? 260 : 200
+            Layout.maximumWidth: bar.wide ? 260 : bar.whole ? -1 : 200
+            Layout.minimumWidth: bar.whole ? implicitWidth : -1
             Row {
                 spacing: 8
                 SparkWords {
-                    width: Math.min(implicitWidth, bar.wide ? 230 : 180)
-                    said: Nav.view === "waiting" ? "Waiting on you" : Nav.view === "me" ? "Settings" : Nav.view === "newspace" ? "New space" : Nav.view === "claude" ? "What Claude did" : Nav.view === "licences" ? "Licences" : Nav.view === "search" ? "Search" : Backend.allSpaces ? "All spaces" : Backend.project.length ? Backend.project : "All projects"
-                    spark: Nav.view === "claude"
+                    width: bar.whole ? implicitWidth : Math.min(implicitWidth, bar.wide ? 230 : 180)
+                    said: Nav.view === "waiting" ? "Waiting on you" : Nav.view === "me" ? "Settings" : Nav.view === "newspace" ? "New space" : Nav.view === "agents" ? "What your agents did" : Nav.view === "licences" ? "Licences" : Nav.view === "search" ? "Search" : Backend.allSpaces ? "All spaces" : Backend.project.length ? Backend.project : "All projects"
+                    spark: false
                     Tag { name: "top:title" }
                     size: bar.wide ? Theme.large : Theme.large - 2
                     strong: true

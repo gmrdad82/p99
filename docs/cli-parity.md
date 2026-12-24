@@ -15,7 +15,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `notify` shows a system notification | a ping while the app runs | window-only, see below; `p99 reader wait` reads the same pings | `{"pings"}` |
 | `settings` reads the app's settings | Settings › Appearance, Notifications, Updates | `p99 settings` | one field per setting |
 | `setSettings` changes a setting | Settings › Appearance, Notifications, Updates, the rail | `p99 settings <NAME> <TO>` | the setting |
-| `signedIn` says who is signed in | Settings › Account | `p99 signin --list` | `{"email","spaces","invites"}` |
+| `signedIn` says who is signed in at the shared sign-in; Account also shows whom the person's spaces know | Settings › Account | `p99 signin --list` | `{"email","shared","person","spaces","invites"}` |
 | `me` the person on this device | the top bar, Settings › Profile | `p99 profile` | `name` `username` `email` `avatar` |
 | `spaces` the spaces of this device | the rail, Settings › Spaces | `p99 spaces` | `slug` `name` `colour` `active` `forgotten` |
 | `projects` a space's projects | the rail, Settings › Projects | `p99 projects` | `name` `open` `closed` `tint` `active` `archived` `forgotten` |
@@ -42,7 +42,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `pin` pins or unpins a card | Waiting on you, the card | `p99 pin <KEY>`, `p99 pin <KEY> --off` | `pinned` `pinned_at` |
 | `dropQueued` drops a write waiting to send | Settings › Waiting to send | `p99 queue drop <N>` | `dropped` |
 | `syncNow` reads every space again | pull to refresh, Settings › Spaces | `p99 sync` | `spaces` `left` |
-| `askCode` mails a sign-in code | Sign in | `p99 signin <EMAIL>` | `email` `sent` |
+| `askCode` mails a sign-in code | Sign in | `p99 signin <EMAIL>` | `email` `sent` `longer` |
 | `doorSpaces` the spaces an e-mail reaches and the invitations that wait for it | Sign in, after the code | `p99 signin --list` | `spaces` with `joined`, `invites` with `handle` `name` `url` |
 | `acceptInvite` puts an invited space in the person's own list | Sign in, Invitations, Accept | `p99 spaces accept <handle>` | `accepted` `handle` `name` `url` `joined` |
 | `declineInvite` declines an invitation, or takes an accepted space off the person's list | Sign in, Invitations, Decline; Settings › Spaces, Leave | `p99 spaces decline <handle>` | `declined` `handle` |
@@ -61,8 +61,12 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `addProject` adds a project | Settings › Projects | `p99 projects add <NAME>` | the project |
 | `archiveProject` archives or brings back a project | Settings › Projects | `p99 projects archive <NAME>`, `p99 projects unarchive <NAME>` | `projects` |
 | `codes` the people and invites of a space | Settings › People | `p99 invites` | `codes` with `role` `projects` `resend` |
-| `connections` who is connected through Claude or ChatGPT in a space, and how to connect one | Settings › Connections | `p99 connections`, `p99 connections add` | `spaces` with `everyone` `address` `connections`, `connect` |
-| `endConnection` disconnects one | Settings › Connections, Disconnect | `p99 connections end <ID>` | `space` `id` `ended` |
+| `connections` who is connected through Claude or ChatGPT in a space, and how to connect one | Settings › Agents | `p99 connections --space <slug>`, `p99 connections add` | `spaces` with `everyone` `address` `connections`, `connect` |
+| `endConnection` disconnects one in that space alone | Settings › Agents, Disconnect under a space | `p99 connections end <ID> --space <slug>` | `space` `id` `ended` |
+| `sharedConnections` your connections, each with the spaces it uses, and the one address | Settings › Agents | `p99 connections`, `p99 connections add` | `shared` with `connect` `spaces` `connections` |
+| `addToConnection` lets a connection use one more space | Settings › Agents, Spaces, Add | `p99 connections add <ID> --space <slug>` | `id` `space` `added` |
+| `removeFromConnection` takes a space off a connection | Settings › Agents, Spaces, Take off | `p99 connections remove <ID> --space <slug>` | `id` `space` `ended` `left` |
+| `endSharedConnection` disconnects one in every space | Settings › Agents, Disconnect | `p99 connections end <ID>` | `id` `ended` |
 | `invite` invites a person | Settings › People, Invite | `p99 invite --name <NAME> --email <EMAIL> --role <ROLE> --project <name>` | `code` `mail` |
 | `relinkCode` mails a person a new link | Settings › People, New link | `p99 relink <ID>` | `code` `mail` |
 | `setCodeRole` changes a person's role | Settings › People, Role | `p99 invites set <ID> --role <ROLE>` | the invite: `id` `role` `space` |
@@ -77,20 +81,22 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `pushToken` registers this device for push | the app's start on a phone | window-only, see below; `p99 devices` lists and removes them | `devices` |
 | `pushProof` sends back the challenge the shared sign-in pushed to this phone | a quiet push while the app is open | window-only, see below; `p99 devices` lists and removes them | `devices` |
 | `signOut` signs out of the shared sign-in | Settings › Account | `p99 signout` | `email` `signed_out` `push` |
+| `signIns` lists the sign-ins of your e-mail | Settings › Account, Signed in on | `p99 signins` | `email` `signins` |
+| `endSignIn` ends one, or all but this device's | Settings › Account, Signed in on | `p99 signins end <ID>`, `p99 signins end --others` | `ended` |
 | `setAutoUpdate` turns automatic updates on or off | Settings › Updates | `p99 update auto <on>` | `auto_update` |
 | `setupPerson` the name and e-mail a new space starts with | Create a space | `p99 profile`, `p99 setup --name <name>` | `name` `email` |
 | `createSpace` sets up a new space | Create a space | `p99 setup` | the space |
-| `agentActivity` what the reader did | Settings › Claude › What Claude did | `p99 reader log --since <when>` | `log` |
+| `agentActivity` what the person's agents did | Settings › Agents › What your agents did | `p99 reader log --since <when>` | `log` |
 | `updateState` whether a newer P99 is out | Settings › Updates | `p99 update --check` | `status` `version` `notes` |
 | `checkUpdate` looks for a newer P99 now | Settings › Updates | `p99 update --check` | `status` `version` `notes` |
 | `installState` what is installed, and where | Settings › Updates, About | `p99 update status` | `app` `cli` `installed` |
 | `updateNow` installs the newer P99 | Settings › Updates | `p99 update` | `status` `version` |
 | `restartToUpdate` restarts the app into the update | Settings › Updates | window-only, see below; `p99 update` installs it | - |
 | `restartApp` restarts the app | Settings › About | window-only, see below | - |
-| `commandState` whether `p99` and its skill are installed | Settings › Claude › Install p99 and its skill for Claude | `p99 command status` | `version` `older` `skill` `other` |
-| `installCommand` installs `p99` and its skill | Settings › Claude › Install p99 and its skill for Claude | `p99 command install` | `version` `older` `skill` `said` |
+| `commandState` whether `p99` and its skill are installed | Settings › Agents › Install p99 and its skill | `p99 command status` | `version` `older` `skill` `agents` `other` |
+| `installCommand` installs `p99` and its skill | Settings › Agents › Install p99 and its skill | `p99 command install` | `version` `older` `skill` `said` |
 | `refreshCommand` refreshes an older `p99` | the app's start after an update | `p99 command install` | `version` `older` `skill` `said` |
-| `dismissCommand` hides the install offer | Settings › Claude, Later | window-only, see below | - |
+| `dismissCommand` hides the install offer | Settings › Agents, Later | window-only, see below | - |
 | `demo` whether the sample data is open | Settings › Sample data | `p99 --demo` | `sample` |
 | `demoStart` opens the sample data | Settings › Sample data, the first start | `p99 --demo` | `sample` |
 | `demoReset` starts the sample data over | Settings › Sample data | `p99 --demo`, fresh on each run | `sample` |
@@ -107,7 +113,7 @@ These work in QML on what a call above already gave.
 | the Forgotten fold of spaces and projects | the rail in Smart order | `p99 spaces`, `p99 projects` | `forgotten` |
 | Newest first and Oldest first | the card's discussion | `p99 show <KEY> --order <ORDER>`, `p99 card show <KEY> --order <ORDER>` | `comments` `events` |
 | Copy link and the app link | the card's menu | `p99 show <KEY>` | `url` `app_url` |
-| Copy the space's address, or the Claude Code command, for Claude and ChatGPT | Settings › Connections, Connect to Claude or ChatGPT | `p99 connections add` | `connect` with `address` `ways` |
+| Copy the one address, or the Claude Code command, for Claude and ChatGPT | Settings › Agents, Use P99 in Claude and ChatGPT | `p99 connections add` | `connect` with `address` `ways` |
 | Licences | Settings › About › Licences | `p99 licences` | `licence` `text` `notices` |
 | Version | Settings › About | `p99 update status` | `app` `cli` |
 
@@ -121,8 +127,10 @@ These work in QML on what a call above already gave.
 | Projects, Archived and Forgotten folds | the side panel | `p99 projects` | `archived` `forgotten` |
 | Forgotten spaces | the side panel | `p99 spaces` | `forgotten` |
 | Leave: take an accepted space that linked itself off your list and end the session there; opening its link again accepts it again and joins it | Settings › Spaces; the space's link | `p99 spaces decline <handle>`, `p99 join --url <address>` | `declined` `handle` `removed`, `space` |
-| Connections: who is connected through Claude or ChatGPT in each space, since when and last used, and Disconnect | Settings › Connections | `p99 connections`, `p99 connections end <ID>` | `spaces` with `connections`, `ended` |
-| Connect to Claude or ChatGPT: copy the space's address or the Claude Code command, and the steps for each | Settings › Connections | `p99 connections add` | `connect` with `address` `ways` |
+| Your connections through Claude or ChatGPT, each once with its spaces, since when and last used, and Disconnect | Settings › Agents, on the shared board | `p99 connections`, `p99 connections end <ID>` | `shared` with `connections`, `ended` |
+| Add a space to a connection, or take one off | Settings › Agents, Spaces, on the shared board | `p99 connections add <ID> --space <slug>`, `p99 connections remove <ID> --space <slug>` | `added`, `ended` `left` |
+| Who is connected in a space, and Disconnect there alone: an Owner sees everyone's | Settings › Agents, under the space | `p99 connections --space <slug>`, `p99 connections end <ID> --space <slug>` | `spaces` with `connections`, `ended` |
+| Use P99 in Claude and ChatGPT: copy the one address or the Claude Code command, and the steps for each | Settings › Agents | `p99 connections add` | `connect` with `address` `ways` |
 | a new project | New project | `p99 projects add <NAME>` | the project |
 | Waiting on you, Seen, Undo | Waiting | `p99 cards --waiting`, `p99 dismiss <KEY>`, `p99 dismiss <KEY> --off` | `cards` `reason` |
 | ✓ and ✗ on a waiting card | Waiting | `p99 mark <KEY> check`, `p99 mark <KEY> cross --note <WHY>` | `mark` |
@@ -157,6 +165,7 @@ These work in QML on what a call above already gave.
 | JetBrains Mono or the system's font for code | Appearance, Code font | `p99 settings code-font <TO>` | `code_font` |
 | notifications | Notifications | `p99 settings notifications <TO>` | `notifications` |
 | sign out | the side panel | `p99 signout` | `signed_out` |
+| see and end the sign-ins of your e-mail | Settings › Account, Signed in on | `p99 signins`, `p99 signins end <ID>`, `p99 signins end --others` | `email` `signins`; `ended` |
 | live events and reconnecting | the top bar | `p99 sync service` keeps the copy current | - |
 | keyboard keys | `?`, Settings › About › Keyboard shortcuts | `p99 keys` prints the same table | `groups[].group` `groups[].keys[]`: `id` `keys` `shown` `says` `screen` |
 | version | the side panel | `p99 update status` | `cli` |
@@ -191,6 +200,7 @@ These cannot exist in a terminal. The row names the command that reaches the sam
 - `p99 signout` forgets this device's push token only when the space is reachable, as the app does.
 - The sample data does not take a card out of a merge (`p99 --demo merge --off` is refused).
 - `p99 spaces decline <handle>` also takes an accepted space off the person's list again; in the app and on the web board that is Leave, in Settings under Spaces, on a space that linked itself. All three also sign out of the space: the command and the app remove a space the machine only joined (`removed`) and keep one it set up or holds a key for (`kept`), and the web board ends its session there and drops what the browser kept. The app accepts, by itself, the invitation of a space the person joins by its address while signed in, as `p99 join` does.
+- `p99 shared`, `p99 shared shut` and `p99 shared open` have no button in the app or on the web board: they need the key of the space that holds the shared profile store.
 - `p99 spaces link <slug>`, `p99 spaces unlink <slug>` and `p99 spaces delete <slug>` have no button in the app or on the web board: they need the space's Cloudflare token, which only the machine that set the space up holds.
 
 ## Open

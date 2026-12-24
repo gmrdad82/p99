@@ -102,6 +102,8 @@ function cardOf(c, rank) {
     }
 }
 
+function maybeAgo(m) { return m === undefined || m === null ? null : minutesAgo(m) }
+
 function seed(extra) {
     var s = SAMPLE
     var cards = s.cards.map(function (c, i) { return cardOf(c, i) })
@@ -135,11 +137,22 @@ function seed(extra) {
             return { id: c.id, name: c.name, email: c.email, role: c.role, state: c.state, projects: c.projects, created_at: minutesAgo(c.created),
                 last_used_at: c.used === undefined ? null : minutesAgo(c.used), username: c.username || null, avatar: who ? face(who) : null }
         }),
-        connected: s.connections.reduce(function (all, held) {
-            all[held.space] = { everyone: true, connect: held.connect, connections: held.rows.map(function (c) {
+        connector: {
+            connect: s.connections.connect,
+            spaces: SPACES.map(function (p) { return { space: p.slug, name: p.name, slug: p.slug } }),
+            connections: s.connections.rows.map(function (c) {
+                return { id: c.id, kind: c.kind, client: c.client, via: c.via, started_at: minutesAgo(c.started), last_used_at: maybeAgo(c.used), until: minutesAgo(c.started - 90 * 1440), ended_at: maybeAgo(c.ended),
+                    spaces: c.spaces.map(function (p) {
+                        var at = SPACES.filter(function (x) { return x.slug === p.space })[0]
+                        return { space: p.space, name: at.name, slug: p.space, added_at: minutesAgo(p.added), ended_at: null }
+                    }) }
+            })
+        },
+        connected: s.connections.spaces.reduce(function (all, held) {
+            all[held.space] = { everyone: true, connect: s.connections.connect, connections: held.rows.map(function (c) {
                 var who = person(c.username)
-                var at = function (m) { return m === undefined || m === null ? null : minutesAgo(m) }
-                return { id: c.id, client: c.client, via: c.via, person: { name: who ? who.name : c.username, username: c.username }, yours: c.username === s.me,
+                var at = maybeAgo
+                return { shared: true, id: c.id, client: c.client, via: c.via, person: { name: who ? who.name : c.username, username: c.username }, yours: c.username === s.me,
                     started_at: minutesAgo(c.started), last_used_at: at(c.used), ended_at: at(c.ended) }
             }) }
             return all
@@ -151,6 +164,8 @@ function seed(extra) {
                 out.reason = e.reason
             if (e.by)
                 out.by = e.by
+            if (e.agent)
+                out.agent = e.agent
             return out
         }),
         queue: [],

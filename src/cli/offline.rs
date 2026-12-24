@@ -130,21 +130,20 @@ pub(crate) fn write<T>(
     direct: impl FnOnce(&str) -> Result<T, String>,
     later: impl Fn() -> Draft,
 ) -> Result<Option<T>, String> {
-    if global.agent.is_some() {
-        let mailbox = p99::mailbox::Mailbox::here();
-        if mailbox.claimed() {
-            let draft = later();
-            mailbox.note(&p99::mailbox::LogEntry {
-                at: crate::card::iso(crate::client::now()),
-                what: "did".to_owned(),
-                space: draft.space.clone(),
-                key: draft.key.clone(),
-                text: draft.write.words(),
-                ..p99::mailbox::LogEntry::default()
-            });
-        }
+    let wrote = send(client, space, direct, &later)?;
+    if let Some(agent) = client.acts() {
+        let draft = later();
+        p99::mailbox::Mailbox::here().note(&p99::mailbox::LogEntry {
+            at: crate::card::iso(crate::client::now()),
+            what: "did".to_owned(),
+            space: draft.space.clone(),
+            key: draft.key.clone(),
+            text: draft.write.words(),
+            agent,
+            ..p99::mailbox::LogEntry::default()
+        });
     }
-    match send(client, space, direct, later)? {
+    match wrote {
         Wrote::Sent(done) => Ok(Some(done)),
         Wrote::Queued(write, why) => {
             queued(global, &write, &why, &[])?;

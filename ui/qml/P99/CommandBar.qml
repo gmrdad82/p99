@@ -24,7 +24,7 @@ Rectangle {
         size: Theme.small + 1
         tone: "soft"
         Tag { name: "command:say" }
-        said: bar.adding ? "Your shell does not search ~/.local/bin yet. Add this line to " + Backend.commandAdd.file + ":" : Backend.commandAction === "update" ? Backend.commandSaid + ". Update it and the Claude skill" : "Install the p99 command and the Claude skill"
+        said: bar.adding ? "Your shell does not search ~/.local/bin yet. Add this line to " + Backend.commandAdd.file + ":" : Backend.commandAction === "update" ? Backend.commandSaid + ". Update it and its skill" : "Install the p99 command and its skill for your agents"
     }
 
     TextInput {

@@ -646,6 +646,17 @@ fn inviting_door() -> (String, Asked) {
                     401,
                     json!({ "error": "refused", "message": "sign in again" }),
                 ),
+                (true, "GET", "/id/api/signins") => (
+                    200,
+                    json!({ "signins": [
+                        { "id": "a".repeat(16), "device": "P99 on Linux", "at": "2026-12-01T09:00:00.000Z", "seen_at": "2026-12-24T09:00:00.000Z", "expires_at": "2027-01-20T09:00:00.000Z", "current": true },
+                        { "id": "b".repeat(16), "device": null, "at": "2026-12-01T09:00:00.000Z", "seen_at": null, "expires_at": "2027-01-20T09:00:00.000Z", "current": false },
+                    ] }),
+                ),
+                (true, "POST", "/id/api/signins/end") => (
+                    200,
+                    json!({ "ended": if given["others"] == true { 3 } else { 1 } }),
+                ),
                 (true, "GET", "/id/api/spaces") if tag == etag => (304, Value::Null),
                 (true, "GET", "/id/api/spaces") => (
                     200,
@@ -698,14 +709,28 @@ fn a_code_request_tells_the_window_when_the_days_mail_limit_was_reached() {
         engine
             .call("askCode", json!({ "email": "late@example.net" }))
             .unwrap(),
-        json!({ "capped": true })
+        json!({ "capped": true, "longer": false })
     );
     assert_eq!(
         engine
             .call("askCode", json!({ "email": "ada@example.com" }))
             .unwrap(),
-        json!({ "capped": false })
+        json!({ "capped": false, "longer": false })
     );
+}
+
+#[test]
+fn the_window_lists_the_sign_ins_and_ends_one_or_all_others() {
+    let (door, _) = inviting_door();
+    unsafe { std::env::set_var("P99_DOOR", &door) };
+    let (engine, _) = engine("door-signins");
+    let listed = engine.call("signIns", json!({})).unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 2);
+    assert_eq!(listed[0]["current"], true);
+    assert_eq!(listed[1]["device"], Value::Null);
+    let one = engine.call("endSignIn", json!({ "id": "b".repeat(16) }));
+    assert_eq!(one.unwrap(), json!(1));
+    assert_eq!(engine.call("endSignIn", json!({})).unwrap(), json!(3));
 }
 
 #[test]

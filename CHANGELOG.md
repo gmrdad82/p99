@@ -2,6 +2,48 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Web 1.8.23
+
+- One connector for every space: add `https://p99.pitomd.com/mcp` to Claude, Claude Code or ChatGPT once, sign in, and tick the spaces it may use. It replaces a connector for each space.
+- Every page on the way in, from signing in to allowing it, is drawn as P99's own, in light and dark.
+- Settings › Agents says how to connect, and lists your connections with their spaces.
+- "Signed in on" lists the devices signed in to the shared board and ends any of them. A new device sends you a mail.
+- The shared board is harder to break into: tries at a code are counted first, a code belongs to who asked for it, another site cannot use your sign-in, and a sign-in ends after a year at most.
+- Files on a card open on the shared board.
+- `p99 shared shut` turns off the connector and the shared notifications at once.
+
+## Linux 1.7.27
+
+- Settings has one section for your agents: what each of them did, the `p99` command and its skill for every agent on this computer, and one address that connects Claude or ChatGPT to all your spaces.
+- Your connections are listed once, with the spaces each may use. Add a space, take one off, or end it.
+- Due in Settings, and search results, show ordinary cards.
+- Account says who you are and how you are signed in on this device.
+- "Signed in on" lists your devices on the shared board and ends any of them.
+
+## macOS 1.7.27
+
+- Settings has one section for your agents: what each of them did, the `p99` command and its skill for every agent on this computer, and one address that connects Claude or ChatGPT to all your spaces.
+- Your connections are listed once, with the spaces each may use. Add a space, take one off, or end it.
+- Due in Settings, and search results, show ordinary cards.
+- Account says who you are and how you are signed in on this device.
+- "Signed in on" lists your devices on the shared board and ends any of them.
+
+## Android 1.0.23
+
+- Settings has one section for your agents: how to use P99 with them, and one address that connects Claude or ChatGPT to all your spaces.
+- Your connections are listed once, with the spaces each may use. Add a space, take one off, or end it.
+- Due in Settings, and search results, show ordinary cards.
+- Account says who you are and how you are signed in on this device.
+- "Signed in on" lists your devices on the shared board and ends any of them.
+
+## iOS 1.0.23
+
+- Settings has one section for your agents: how to use P99 with them, and one address that connects Claude or ChatGPT to all your spaces.
+- Your connections are listed once, with the spaces each may use. Add a space, take one off, or end it.
+- Due in Settings, and search results, show ordinary cards.
+- Account says who you are and how you are signed in on this device.
+- "Signed in on" lists your devices on the shared board and ends any of them.
+
 ## Web 1.8.22
 
 - Connect a space to Claude, Claude Code or ChatGPT: they can read, file, comment on, move, assign and mark cards as you, with your own rights. They cannot delete anything or change people and settings.

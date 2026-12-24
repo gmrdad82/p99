@@ -376,7 +376,7 @@ Item {
                 Spark { id: asker; via: asked.wait && asked.wait.lastAgent ? asked.wait.lastVia : ""; size: Theme.medium; y: 2 }
                 Words { width: parent.width - asker.width - parent.spacing; text: asked.wait ? asked.wait.ask : ""; wrapMode: Text.Wrap; Tag { name: "ask:text" } }
             }
-            SparkWords { x: Theme.gapLarge; said: "Answer it in your Claude session."; tone: "faint"; size: Theme.small; Tag { name: "ask:answer" } }
+            SparkWords { x: Theme.gapLarge; said: "Answer it in your " + asker.known.name + " session."; tone: "faint"; size: Theme.small; Tag { name: "ask:answer" } }
         }
     }
 

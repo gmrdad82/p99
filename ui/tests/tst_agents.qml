@@ -79,7 +79,7 @@ Item {
             const claude = createTemporaryObject(sparkComponent, top, { person: "ada" })
             compare(claude.Accessible.name, "Claude for ada")
             const astra = createTemporaryObject(sparkComponent, top, { person: "ada", via: "astra·cards", size: 14 })
-            compare(astra.Accessible.name, "Astra for ada")
+            compare(astra.Accessible.name, "Codex for ada")
             compare(astra.width, claude.width)
             compare(astra.height, claude.height)
             verify(findChild(astra, "agent-shape"))
@@ -100,7 +100,7 @@ Item {
             const people = JSON.parse(Backend.lanes[at.lane].get(at.index).people)
             people[0].via = "astra·cards"
             Backend.lanes[at.lane].setProperty(at.index, "people", JSON.stringify(people))
-            tryVerify(() => marks(app, []).some(m => m.said.indexOf("Astra for ") === 0), 2000)
+            tryVerify(() => marks(app, []).some(m => m.said.indexOf("Codex for ") === 0), 2000)
             verify(marks(app, []).some(m => m.said.indexOf("Claude for ") === 0))
             Nav.open("BUG-12", "juniper")
             tryVerify(() => Backend.thread.count > 3, 3000)
@@ -111,7 +111,7 @@ Item {
                     astra.push(i)
                 }
             verify(astra.length > 0)
-            tryVerify(() => marks(app, []).some(m => m.said === "Astra for tomas.r"), 2000)
+            tryVerify(() => marks(app, []).some(m => m.said === "Codex for tomas.r"), 2000)
             verify(marks(app, []).some(m => m.said === "Claude for mira"))
         }
     }

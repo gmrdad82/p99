@@ -915,12 +915,32 @@ fn us_push_004_the_deploy_that_holds_the_profile_store_hands_it_the_push_keys() 
         .find(|r| r.method == "PUT" && r.path.ends_with("/workers/scripts/p99-profiles"))
         .expect("the profile store was not uploaded");
     let body = String::from_utf8_lossy(&upload.body).into_owned();
-    for module in ["link-push.js", "apns.js", "fcm.js"] {
+    for module in [
+        "link-push.js",
+        "apns.js",
+        "fcm.js",
+        "connector-door.js",
+        "connector-spaces.js",
+        "web/connect.js",
+        "web/connect.css",
+    ] {
         assert!(
             body.contains(&format!("\"{module}\"")),
             "{module} is not uploaded"
         );
     }
+    let metadata: serde_json::Value = body
+        .lines()
+        .find(|line| line.starts_with('{') && line.contains("main_module"))
+        .and_then(|line| serde_json::from_str(line).ok())
+        .expect("the upload has no metadata");
+    assert!(
+        metadata["bindings"]
+            .as_array()
+            .unwrap()
+            .contains(&super::cloudflare::rate("1003")),
+        "the shared board counts the connector's calls with the space's own counter"
+    );
 
     let (h, _cf) = spaced("us-push-004-none", store());
     let out = h.p99_env(

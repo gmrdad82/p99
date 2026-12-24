@@ -46,6 +46,7 @@ pub mod service;
 pub mod sign;
 pub mod store;
 pub mod stream;
+pub mod tools;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod update;
 pub mod vault;

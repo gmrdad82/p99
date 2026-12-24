@@ -296,11 +296,11 @@ test("Settings, Appearance: Font style and Code font are two rows, each with a s
 });
 
 test("the connector's address and command follow the Code font", async () => {
-  const connect = { name: "P99 Northwind", address: "https://99.example.com/_p99/mcp", ways: [{ client: "Claude Code", via: null, note: null, steps: ["Run this."], command: "claude mcp add --transport http p99-northwind https://99.example.com/_p99/mcp" }] };
-  const { ctx, page } = await openSpaces(browser, { width: 1680, height: 1000, reply: (space, method, path) => (path === "/connections" ? { everyone: true, connect, connections: [] } : null) });
+  const connect = { name: "P99", address: "https://p99.example.com/mcp", shared: true, ways: [{ client: "Claude Code", via: null, note: null, steps: ["Run this."], command: "claude mcp add --transport http p99 https://p99.example.com/mcp" }] };
+  const { ctx, page } = await openSpaces(browser, { width: 1680, height: 1000, door: (method, path) => (path === "/id/api/connections" ? { connect, spaces: [], connections: [] } : null), reply: (space, method, path) => (path === "/connections" ? { everyone: true, connect, connections: [] } : null) });
   try {
     await toSettings(page);
-    await page.locator('[data-how="northwind"]').click();
+    await page.locator('[data-how="p99/Claude Code"]').click();
     await page.waitForSelector(".connhow");
     const drawn = () => inBoard(page, (r) => [...r.querySelectorAll(".connline code")].map((e) => [e.textContent, getComputedStyle(e).fontFamily.split(",")[0]]));
     const both = (font) => [[connect.address, font], [connect.ways[0].command, font]];

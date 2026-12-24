@@ -213,6 +213,9 @@ impl Home {
                 self.dir.parent().unwrap_or(&self.dir),
             )
             .env_remove("CLAUDE_CODE_SESSION_ID")
+            .env_remove("CODEX_THREAD_ID")
+            .env_remove("CODEX_SESSION_ID")
+            .env_remove("CODEX_HOME")
             .env_remove("CLAUDE_PID")
             .env_remove("CLAUDE_CONFIG_DIR")
             .env_remove("CLAUDE_CODE_MESSAGING_SOCKET")

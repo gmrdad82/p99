@@ -17,7 +17,9 @@ Item {
 
         function initTestCase() { Theme.still = true }
 
-        function cleanupTestCase() { Theme.touch = false }
+        function init() { Theme.textScale = 1 }
+
+        function cleanupTestCase() { Theme.touch = false; Theme.textScale = 1 }
 
         function make(args, w) {
             Nav.view = "board"
@@ -39,37 +41,95 @@ Item {
             return out
         }
 
-        function test_each_space_lists_its_own_connections_and_disconnect_asks_first() {
+        function read() {
+            tryVerify(() => Backend.sharedConnections.state === "read" && Object.keys(Backend.connectionsBySpace).length === 3, 3000)
+        }
+
+        function own(slug, more) {
+            const connect = { name: "P99 Side Studio", address: "https://board.studio.example/_p99/mcp", ways: [{ client: "Claude Code", via: null, note: null, command: "claude mcp add --transport http p99-studio https://board.studio.example/_p99/mcp", steps: ["Run this command in a terminal.", "Sign in."] }] }
+            Backend.keepConnections(slug, Object.assign({ read: true, error: "", everyone: true, connect: connect, list: [] }, more || {}))
+        }
+
+        function row(id, name, username, yours, more) {
+            return Object.assign({ id: id, client: "Claude", via: null, person: { name: name, username: username }, yours: yours, started_at: "2026-12-01T09:00:00Z", last_used_at: null, ended_at: null }, more || {})
+        }
+
+        function sizes() {
+            return [{ tag: "wide", w: 1200 }, { tag: "tablet", w: 820 }, { tag: "phone", w: 390 }, { tag: "small phone", w: 360 }, { tag: "small phone, large text", w: 360, scale: 2 }]
+        }
+
+        function test_each_connection_shows_once_with_its_spaces_and_others_under_their_space() {
             make()
-            tryVerify(() => Object.keys(Backend.connectionsBySpace).length === 3, 3000)
-            compare(Backend.connectionsBySpace.juniper.list.length, 4)
-            compare(Backend.connectionsBySpace.studio.list.map(c => c.client), ["Claude"])
-            compare(texts(Nav.pick("connections:said:lantern"), [])[0], "No one is connected through Claude or ChatGPT.")
-            compare(Nav.pick("connection:who:juniper:4").text, "Claude · You")
+            read()
+            compare(Nav.pick("connection:who:p99:9").text, "Claude")
+            verify(/^since \w+ \d+ · used \d+m ago$/.test(Nav.pick("connection:said:p99:9").text), Nav.pick("connection:said:p99:9").text)
+            verify(/not used yet$/.test(Nav.pick("connection:said:p99:8").text))
+            verify(/^Ended /.test(Nav.pick("connection:said:p99:5").text))
+            compare(Nav.pick("connection:end:p99:5"), null, "an ended one has no button")
+            compare(Nav.pick("connection:spaces:p99:5"), null)
+            const ended = Nav.pick("connection:p99:5"), words = Nav.pick("connection:who:p99:5").parent
+            compare(ended.height, words.height + Theme.gapMedium * 2, "an ended one is as tall as its words")
+            const uses = texts(Nav.pick("connection:uses:p99:9").parent, [])
+            verify(uses.indexOf("Juniper Goods") >= 0 && uses.indexOf("Side Studio") >= 0, uses.join())
+            compare(Nav.pick("connection:juniper:4"), null, "one's own part is not shown again under the space")
+            compare(Nav.pick("connections:studio"), null, "a space with nobody else is left out")
+            compare(Nav.pick("connections:whose:juniper").text, "Other people's")
             compare(Nav.pick("connection:who:juniper:3").text.indexOf("ChatGPT · "), 0)
-            verify(/^since \w+ \d+ · used \d+m ago$/.test(Nav.pick("connection:said:juniper:4").text), Nav.pick("connection:said:juniper:4").text)
-            verify(/not used yet$/.test(Nav.pick("connection:said:juniper:2").text))
-            verify(/^Ended /.test(Nav.pick("connection:said:juniper:1").text))
-            compare(Nav.pick("connection:end:juniper:1"), null, "an ended one has no button")
 
             Nav.pick("connection:end:juniper:3").press()
             tryVerify(() => Nav.pick("connection:sure:juniper:3") !== null)
-            verify(/^Disconnect ChatGPT for /.test(Nav.pick("connection:ask:juniper:3").text))
+            verify(/^Disconnect ChatGPT from Juniper Goods for .*Its other spaces stay\.$/.test(Nav.pick("connection:ask:juniper:3").text), Nav.pick("connection:ask:juniper:3").text)
             Nav.pick("connection:cancel:juniper:3").press()
             compare(Nav.pick("connection:sure:juniper:3"), null)
-            compare(Backend.connectionsBySpace.juniper.list.length, 4)
-
             Nav.pick("connection:end:juniper:3").press()
             Nav.pick("connection:sure:juniper:3").press()
             tryVerify(() => Backend.connectionsBySpace.juniper.list.length === 3, 3000)
             tryVerify(() => Nav.pick("connection:juniper:3") === null, 3000)
-            compare(Backend.connectionsBySpace.studio.list.length, 1, "the other spaces keep theirs")
+            compare(Backend.sharedConnections.list.length, 3, "one's own stay")
+        }
+
+        function test_a_space_is_added_and_taken_off_and_the_last_one_asks() {
+            make()
+            read()
+            compare(Nav.pick("connection:space:9:juniper"), null)
+            Nav.pick("connection:spaces:p99:9").press()
+            tryVerify(() => Nav.pick("connection:turn:9:lantern") !== null)
+            compare(Nav.pick("connection:turn:9:lantern").text, "Add")
+            compare(Nav.pick("connection:turn:9:studio").text, "Take off")
+            compare(Nav.pick("connection:turn:9:studio").Accessible.name, "Take Side Studio off Claude")
+            Nav.pick("connection:turn:9:lantern").press()
+            tryVerify(() => Backend.sharedConnections.list[0].spaces.length === 3, 3000)
+            tryVerify(() => Nav.pick("connection:turn:9:lantern") !== null && Nav.pick("connection:turn:9:lantern").text === "Take off", 3000)
+            Nav.pick("connection:turn:9:lantern").press()
+            tryVerify(() => Backend.sharedConnections.list[0].spaces.length === 2, 3000)
+            tryVerify(() => Nav.pick("connection:turn:9:studio") !== null, 3000)
+            Nav.pick("connection:turn:9:studio").press()
+            tryVerify(() => Backend.sharedConnections.list[0].spaces.length === 1, 3000)
+            tryVerify(() => Nav.pick("connection:turn:9:juniper") !== null, 3000)
+            Nav.pick("connection:turn:9:juniper").press()
+            tryVerify(() => Nav.pick("connection:sure:p99:9") !== null)
+            compare(Nav.pick("connection:ask:p99:9").text, "Disconnect Claude from Juniper Goods? Its next call is refused. You can connect it again with a new sign-in.")
+            compare(Backend.sharedConnections.list[0].spaces.length, 1, "asked first")
+            Nav.pick("connection:sure:p99:9").press()
+            tryVerify(() => Backend.sharedConnections.list.length === 2, 3000)
+            tryVerify(() => Nav.pick("connection:p99:9") === null, 3000)
+        }
+
+        function test_a_space_not_joined_here_says_so() {
+            make()
+            read()
+            const now = Backend.sharedConnections
+            Backend.sharedConnections = Object.assign({}, now, { spaces: now.spaces.concat([{ space: "far", name: "Far Away" }]) })
+            tryVerify(() => Nav.pick("connection:spaces:p99:9") !== null)
+            Nav.pick("connection:spaces:p99:9").press()
+            tryVerify(() => Nav.pick("connection:space:9:far") !== null)
+            compare(Nav.pick("connection:space:9:far").text, "Join this space here first")
+            compare(Nav.pick("connection:turn:9:far"), null)
         }
 
         function test_two_people_of_the_same_name_are_told_apart_by_their_username() {
             make()
-            tryVerify(() => Object.keys(Backend.connectionsBySpace).length === 3, 3000)
-            const row = (id, name, username, yours) => ({ id: id, client: "Claude", via: null, person: { name: name, username: username }, yours: yours, started_at: "2026-12-01T09:00:00Z", last_used_at: null, ended_at: null })
+            read()
             Backend.keepConnections("juniper", { read: true, error: "", everyone: true, connect: null, list: [row(15, "Alan Smith", "alan.s", false), row(14, "Alan Smith", "asmith", false), row(13, "Ada Lovelace", "ada", true), row(12, "", "grace", false), row(11, "Mary Shaw", null, false)] })
             tryVerify(() => Nav.pick("connection:who:juniper:11") !== null, 3000)
             compare([15, 14, 13, 12, 11].map(id => Nav.pick("connection:who:juniper:" + id).text), ["Claude · Alan Smith @alan.s", "Claude · Alan Smith @asmith", "Claude · You", "Claude · @grace", "Claude · Mary Shaw"])
@@ -79,38 +139,101 @@ Item {
             compare(Nav.pick("connection:ask:juniper:14").text.split("?")[0], "Disconnect Claude for Alan Smith @asmith")
         }
 
-        function test_the_help_shows_the_address_and_the_steps_of_that_space_data() {
-            return [{ tag: "wide", w: 1200 }, { tag: "phone", w: 390 }]
+        function test_a_space_s_name_over_other_people_s_is_whole_at_every_size_data() { return sizes() }
+
+        function test_a_space_s_name_over_other_people_s_is_whole_at_every_size(d) {
+            Theme.textScale = d.scale || 1
+            make([], d.w)
+            read()
+            const whose = Nav.pick("connections:whose:juniper"), name = Nav.pick("connections:whose:juniper:name")
+            compare(name.text, "Juniper Goods")
+            compare(whose.text, "Other people's")
+            for (const words of [name, whose]) {
+                verify(!words.truncated, words.text)
+                verify(words.contentWidth <= words.width + 0.5, words.text + " " + words.contentWidth + " " + words.width)
+                const at = words.mapToItem(name.parent, 0, 0)
+                verify(at.x >= 0 && at.x + words.width <= name.parent.width && at.y >= 0 && at.y + words.height <= name.parent.height, words.text)
+            }
+            verify(name.y + name.height <= whose.y + 0.5 || name.x + name.width <= whose.x, "the two never overlap")
+            if (d.w > 400)
+                compare(name.lineCount, 1)
         }
 
-        function test_the_help_shows_the_address_and_the_steps_of_that_space(d) {
+        function test_the_one_address_and_the_steps_at_every_size_data() { return sizes() }
+
+        function test_the_one_address_and_the_steps_at_every_size(d) {
+            Theme.textScale = d.scale || 1
             make([], d.w)
-            tryVerify(() => Nav.pick("connections:how:studio") !== null, 3000)
-            compare(Nav.pick("connections:address:studio"), null)
-            Nav.pick("connections:how:studio").turn()
-            tryVerify(() => Nav.pick("connections:address:studio") !== null)
-            compare(Nav.pick("connections:address:studio").text, "https://board.studio.example/_p99/mcp")
-            compare(Nav.pick("connections:command:studio").text, "claude mcp add --transport http p99-studio https://board.studio.example/_p99/mcp")
-            const all = texts(Nav.pick("connections:studio"), []).join("\n")
+            read()
+            compare(Nav.pick("connections:address:p99").text, "https://p99.example.com/mcp")
+            for (const client of ["Claude", "Claude Code", "ChatGPT"]) {
+                compare(Nav.pick("connections:step:p99:" + client + ":0"), null, "the steps start closed")
+                Nav.pick("connections:how:p99:" + client).turn()
+                tryVerify(() => Nav.pick("connections:step:p99:" + client + ":0") !== null)
+            }
+            compare(Nav.pick("connections:step:p99:Claude:0"), null, "one is open at a time")
+            const list = Nav.pick("connections:list").parent
+            const all = texts(list, []).join("\n")
             verify(all.indexOf("Business, Enterprise and Edu") > 0)
             verify(!/Plus|Pro\b/.test(all), all)
+            compare(all.split("https://p99.example.com/mcp").length, 2, "one address, shown once")
+            Nav.pick("connections:how:p99:Claude Code").turn()
+            tryVerify(() => Nav.pick("connections:command:p99") !== null)
+            compare(Nav.pick("connections:command:p99").text, "claude mcp add --transport http p99 https://p99.example.com/mcp")
             said.clear()
-            Nav.pick("connections:address:studio:copy").press()
+            Nav.pick("connections:address:p99:copy").press()
             compare(said.count, 1)
             compare(said.signalArguments[0][0], "Copied the address.")
-            const page = Nav.pick("connections:studio")
-            verify(page.width <= d.w)
-            Nav.pick("connections:how:juniper").turn()
-            compare(Nav.pick("connections:address:studio"), null, "one help is open at a time")
+            Nav.pick("connection:spaces:p99:9").press()
+            wait(50)
+            fits(list, list, d.w)
         }
 
-        function test_an_old_or_unreachable_space_says_so_and_keeps_its_place() {
+        function fits(item, list, room) {
+            if (!item.visible)
+                return
+            const right = item.mapToItem(list, item.width, 0).x
+            verify(right <= list.width + 0.5, item + " ends at " + right + " of " + list.width)
+            for (const c of item.children || [])
+                fits(c, list, room)
+        }
+
+        function test_not_signed_in_offers_the_sign_in_and_still_shows_what_the_spaces_know() {
             make()
-            tryVerify(() => Object.keys(Backend.connectionsBySpace).length === 3, 3000)
+            read()
+            Backend.sharedConnections = Object.assign({}, Backend.noShared, { state: "out" })
+            tryVerify(() => Nav.pick("connections:signin") !== null)
+            compare(Nav.pick("connections:address:p99").text, "https://p99.example.com/mcp", "a linked space gives the address")
+            compare(Nav.pick("connection:who:juniper:4").text, "Claude · You")
+            compare(Nav.pick("connections:whose:juniper").text, "Everyone's")
+            Nav.pick("connections:signin").press()
+            compare(Nav.view, "door")
+        }
+
+        function test_a_space_that_is_not_linked_keeps_its_own_address() {
+            make()
+            read()
+            own("studio")
+            tryVerify(() => Nav.pick("connections:address:studio") !== null)
+            compare(Nav.pick("connections:address:studio").text, "https://board.studio.example/_p99/mcp")
+            compare(Nav.pick("connections:said:studio").text, "No one is connected through Claude or ChatGPT.")
+            Nav.pick("connections:how:studio:Claude Code").turn()
+            tryVerify(() => Nav.pick("connections:command:studio") !== null)
+            own("studio", { connect: null })
+            tryVerify(() => Nav.pick("connections:address:studio") === null)
+            verify(/has no address of its own/.test(Nav.pick("connections:own:studio").text))
+        }
+
+        function test_an_unreachable_space_or_board_says_so_once() {
+            make()
+            read()
             Backend.keepConnections("studio", { read: false, error: "P99 is offline.", everyone: false, connect: null, list: [] })
             compare(Nav.pick("connections:said:studio").text, "P99 is offline.")
-            compare(Nav.pick("connections:how:studio"), null)
-            verify(Nav.pick("connections:how:juniper") !== null)
+            Backend.sharedConnections = Object.assign({}, Backend.sharedConnections, { state: "failed", error: "P99 is offline.", list: [], spaces: [] })
+            compare(Nav.pick("connections:failed").text, "P99 is offline.")
+            compare(Nav.pick("connections:said:studio"), null)
+            Nav.pick("connections:again").press()
+            tryVerify(() => Backend.sharedConnections.state === "read", 3000)
         }
     }
 }

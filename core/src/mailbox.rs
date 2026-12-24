@@ -90,10 +90,12 @@ pub struct LogEntry {
     pub reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
 }
 
 impl LogEntry {
-    pub fn of_ping(ping: &Ping, now: i64) -> LogEntry {
+    pub fn of_ping(ping: &Ping, agent: Option<String>, now: i64) -> LogEntry {
         LogEntry {
             at: crate::card::iso(now),
             what: "ping".to_owned(),
@@ -102,6 +104,7 @@ impl LogEntry {
             text: ping.line.clone(),
             reason: Some(ping.reason.clone()).filter(|r| !r.is_empty()),
             by: ping.by.username.clone().or(ping.by.name.clone()),
+            agent,
         }
     }
 }
@@ -110,6 +113,8 @@ impl LogEntry {
 pub struct Claim {
     #[serde(default)]
     pub session: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
     #[serde(default)]
     pub pid: Option<u32>,
     #[serde(default)]
@@ -131,6 +136,17 @@ pub struct Door {
     pub token: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub record: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex: Option<Codex>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Codex {
+    pub thread: String,
+    pub program: PathBuf,
+    pub home: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<String>,
 }
 
 impl std::fmt::Debug for Door {
@@ -139,6 +155,7 @@ impl std::fmt::Debug for Door {
             .field("socket", &self.socket)
             .field("token", &self.token.as_ref().map(|_| "<hidden>"))
             .field("record", &self.record)
+            .field("codex", &self.codex)
             .finish()
     }
 }
@@ -790,9 +807,14 @@ impl Mailbox {
         }
     }
 
-    pub fn delivered(&self, pings: &[Ping], now: i64) {
+    pub fn delivered(&self, session: &str, pings: &[Ping], now: i64) {
+        let agent = self
+            .claims()
+            .into_iter()
+            .find(|claim| claim.of(session))
+            .and_then(|claim| claim.agent);
         for ping in pings {
-            self.note(&LogEntry::of_ping(ping, now));
+            self.note(&LogEntry::of_ping(ping, agent.clone(), now));
         }
         self.want_working(pings);
     }
@@ -855,6 +877,14 @@ impl Mailbox {
             use std::io::Write;
             let _ = out.write_all(line.as_bytes());
         }
+    }
+
+    pub fn asked_by(&self, space: &str, key: &str) -> Option<String> {
+        self.log(0)
+            .into_iter()
+            .rev()
+            .find(|e| e.what == "asked" && e.space == space && crate::local::same_card(&e.key, key))
+            .and_then(|e| e.agent)
     }
 
     pub fn log(&self, since: i64) -> Vec<LogEntry> {

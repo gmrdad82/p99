@@ -57,7 +57,7 @@ They are the board's own cards in one grid, read left to right and then the next
 - **Drop…** on a card in Validating asks why, then moves it to Done with a cross and that reason. On the other cards it is in the ⋯ menu.
 - **Seen**, the eye on the other cards and in the ⋯ menu of a card in Validating, takes the card off your list, with Undo. A pinned card has Unpin in the eye's place.
 
-A Viewer sees no ✓, ✗ or Drop, and has Seen on every card. Press a reader's question to read it whole; it is answered in your Claude session. The arrow keys move between cards in both directions, and Enter opens one.
+A Viewer sees no ✓, ✗ or Drop, and has Seen on every card. Press a reader's question to read it whole; it is answered in that agent's session. The arrow keys move between cards in both directions, and Enter opens one.
 
 Two marks are yours alone:
 
@@ -104,7 +104,7 @@ p99 delete BUG-16
  IMP-5    In progress shop.example.com Show delivery dates on product pages  -> ada@example.com  landed: dev.example.com
 ```
 
-Everyone is a username on the space, made from their name when they get a code (`Grace Hopper` is `@grace.hopper`); each person changes only their own ([usernames](../reference/formats.md#usernames)), and an agent acting for them shows as their name marked with the Claude spark ✻, never a username of its own. `p99 assign` takes a username, with or without the `@`, or `me`; the assignee must hold a code for the card's site or be an Owner.
+Everyone is a username on the space, made from their name when they get a code (`Grace Hopper` is `@grace.hopper`); each person changes only their own ([usernames](../reference/formats.md#usernames)), and an agent acting for them shows as their name with that agent's mark, never a username of its own. `p99 assign` takes a username, with or without the `@`, or `me`; the assignee must hold a code for the card's site or be an Owner.
 
 A `*` before the key marks it unread. `p99 show` prints the card, the commits that named it, its files with the ids `p99 download` and `p99 view` take (`p99 view` opens an HTML page or PDF in the browser's sealed viewer, `--print` prints its link instead), its comments (internal ones marked) and its events. `p99 delete` removes a card for good, with its comments, internal notes, history and every file, after you type its key back; `--yes` skips the question for scripts and agents, and without a terminal it is required. Cards merged into it reopen in New, and GitHub keeps its own issue. In the panel, an Owner finds **Delete** with the card's key at the bottom of a card, under Manage: type the key back, then hold the button until it fills, or press Enter. Manage picks the assignee from the people who hold a code for the site, each shown as @username with a disc drawn from it, never an e-mail; the card it duplicates from the site's cards by key or words, and labels from the space's, with a new one made from what you type. The [API reference](../reference/formats.md#deleting-a-card) says what goes and when. A comment or a file body of `-` is read from standard input, and `--attach <file>` adds files to `p99 card new` and `p99 card comment`: files of any type, up to 20 MiB each and 30 on a card.
 
