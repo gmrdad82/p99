@@ -237,8 +237,32 @@ Item {
             mouseClick(Nav.pick("door:send"))
             tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 1000)
             compare(Nav.pick("door:said").text, d.said)
+            compare(Nav.pick("door:longer"), null)
             Nav.pick("door:code").text = "123456"
             tryVerify(() => Backend.doorSpaces.count === 3, 2000)
+            compare(failures.count, 0)
+        }
+
+        function test_a_longer_code_has_its_own_field_only_when_codes_were_asked_for_more_than_once() {
+            wait(0)
+            Nav.view = "board"
+            const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "door=1", "longer=1"], width: 390, height: 844 })
+            verify(app)
+            tryVerify(() => Backend.ready && app.started, 3000)
+            tryCompare(Nav, "view", "door")
+            Nav.pick("door:email").text = "ada@example.com"
+            Nav.pick("door:send").press()
+            tryVerify(() => Nav.pick("door:longer") !== null, 1000)
+            compare(Nav.pick("door:long"), null)
+            Nav.pick("door:longer").press()
+            tryVerify(() => Nav.pick("door:long") !== null, 1000)
+            compare(Nav.pick("door:code"), null)
+            Nav.pick("door:long").text = "7K2M-9QXR"
+            Nav.pick("door:signin").press()
+            compare(Backend.signedIn, "", "half a code is not sent")
+            Nav.pick("door:long").text = "7k2m-9qxr-t4vw 3hbz"
+            Nav.pick("door:signin").press()
+            tryCompare(Backend, "signedIn", "ada@example.com", 2000)
             compare(failures.count, 0)
         }
 

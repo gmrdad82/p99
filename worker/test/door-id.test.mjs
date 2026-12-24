@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { BARE_RANK, handle, handle as handleStore } from "../src/profile-store.js";
 import { DESKTOP_FIRST } from "../src/kit.js";
 import { CAPS } from "../src/caps.js";
-import { MAIL_PROVIDERS, mailDomain } from "../src/door-id.js";
+import { MAIL_PROVIDERS, mailDomain, seen } from "../src/door-id.js";
 import { forgetProviderToken } from "../src/apns.js";
 import { PUSH_PATH } from "../src/link-push.js";
 import { d1, r2 } from "./backup-kit.mjs";
@@ -139,7 +139,7 @@ test("a wrong code five times burns it, and an old code expires", async () => {
   assert.equal((await w.call("POST", "/id/api/check", { body: { email: "grace@example.com", code: w.codeIn(w.mails[1]) } })).status, 401);
 });
 
-test("codes are mailed at most once a minute and five times an hour", async () => {
+test("codes are mailed at most once a minute and five times an hour, then one longer code that stays good", async () => {
   const w = world();
   w.members.acme.add("ada@example.com");
   await w.call("POST", "/id/api/code", { body: { email: "ada@example.com" } });
@@ -149,7 +149,7 @@ test("codes are mailed at most once a minute and five times an hour", async () =
     w.later(61 * 1000);
     await w.call("POST", "/id/api/code", { body: { email: "ada@example.com" }, ip: `198.51.100.${i}` });
   }
-  assert.equal(w.mails.length, 5);
+  assert.deepEqual(w.mails.map((m) => m.subject), [...Array(5).fill("Your P99 sign-in code"), "Your longer P99 sign-in code"]);
 });
 
 test("a space that doesn't answer stays listed only for someone it seated", async () => {
@@ -389,7 +389,7 @@ test("a code request, a check and a list ask no self-linked space for anything",
   assert.deepEqual([...new Set(w.asked)].sort(), ["abbey.example.com", "acme.example.com", "ini.example.com"], "only own spaces are asked their member check");
 });
 
-test("an e-mail with only a pending invitation gets one sign-in mail a day, within 20 a space and 100 overall; an own or accepted seat is never capped", async () => {
+test("an e-mail with only a pending invitation gets one sign-in mail a day and one longer code at a second ask, within 20 a space and 100 overall; an own or accepted seat is never capped", async () => {
   const w = world();
   let capped = 0;
   const ask = async (email, n = 0) => {
@@ -406,7 +406,10 @@ test("an e-mail with only a pending invitation gets one sign-in mail a day, with
   assert.equal(await ask("gone@example.net"), 0, "a declined seat is no seat");
   assert.equal(await ask("eve@example.net"), 1);
   w.later(2 * 60 * 1000);
-  assert.equal(await ask("eve@example.net", 1), 0, "none on the second ask that day");
+  assert.equal(await ask("eve@example.net", 1), 1, "a longer code on the second ask that day");
+  assert.equal(w.mails.at(-1).subject, "Your longer P99 sign-in code");
+  w.later(2 * 60 * 1000);
+  assert.equal(await ask("eve@example.net", 3), 0, "none on the third");
   w.later(DAY);
   w.db.prepare("UPDATE links SET seen_at = ?").run(new Date(START + DAY).toISOString());
   assert.equal(await ask("eve@example.net", 2), 1, "one again the next day");
@@ -487,11 +490,12 @@ test("two code requests at once for one pending-only e-mail send one mail and co
   w.link("globex", "board.globex.net", "Globex");
   w.seat("globex", "eve@example.net");
   const answers = await Promise.all([1, 2, 3].map((n) => w.call("POST", "/id/api/code", { body: { email: "eve@example.net" }, ip: `198.51.100.${n}` })));
-  assert.deepEqual(answers.map((a) => [a.status, a.json]), [1, 2, 3].map(() => [202, { sent: true }]));
+  assert.deepEqual(answers.map((a) => [a.status, a.json.sent]), [1, 2, 3].map(() => [202, true]));
   assert.equal(w.mails.length, 1, "one mail");
-  assert.equal(w.db.prepare("SELECT count(*) AS n FROM door_codes WHERE email = 'eve@example.net'").get().n, 1);
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM door_mailed WHERE email = 'eve@example.net'").get().n, 1);
   const counts = w.db.prepare("SELECT n FROM door_limits WHERE slot = ? ORDER BY n").all(Math.floor(START / DAY)).map((r) => r.n);
-  assert.deepEqual(counts, [1, 1, 3], "the space and the day count one mail; only her own counter saw three asks");
+  assert.deepEqual([counts.filter((n) => n === 1).length > 0, counts.at(-1)], [true, 3], "only her own counters saw three asks");
+  for (const key of ["link-mail-space:globex", "link-mails"]) assert.equal(await seen(w.env, key, Math.floor(START / DAY)), 1, `${key} counts one mail`);
   const signed = await w.call("POST", "/id/api/check", { body: { email: "eve@example.net", code: w.codeIn(w.mails[0]) } });
   assert.equal(signed.status, 200, "the one code that was mailed signs her in");
 });
@@ -518,7 +522,8 @@ test("when the day's pending sign-in mails are used up, a known pending e-mail, 
   for (const email of ["late@example.net", "nobody@example.org", "ada@example.com"]) {
     const answer = await w.call("POST", "/id/api/code", { body: { email }, ip: "198.51.99.2" });
     assert.equal(answer.status, 202);
-    after[email] = JSON.stringify(answer.json);
+    after[email] = JSON.stringify({ sent: answer.json.sent, capped: answer.json.capped });
+    assert.equal(answer.json.longer === true, email !== "late@example.net", "said to whoever asks twice, known or not");
   }
   assert.deepEqual(Object.values(after), [1, 2, 3].map(() => JSON.stringify({ sent: true, capped: true })), "the same words for a pending e-mail, an unknown one and a member");
   assert.equal(w.mails.length, mails + 1, "only the member's code went out");
@@ -833,6 +838,7 @@ test("a person who accepted a space that has been quiet for more than 3 days sti
   w.seat("quiet", "grace@example.net", "pending");
   w.seat("quiet", "linus@example.net", "declined");
   const signed = await w.signIn("ada@example.net");
+  assert.deepEqual(w.mails.splice(1).map((m) => m.subject), ["New sign-in to P99"]);
   assert.equal(w.mails.length, 1, "her only space is quiet, and her code is still mailed");
   assert.deepEqual(w.mails[0].to, ["ada@example.net"]);
   assert.deepEqual([signed.spaces, signed.invites], [[], []], "the quiet space is not listed");

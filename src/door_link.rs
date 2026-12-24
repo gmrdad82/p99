@@ -599,9 +599,10 @@ fn signed_in(
     typed: &mut Typed,
     say: &mut Say,
 ) -> Option<(String, p99::door::Listed)> {
-    match p99::door::ask_code_at(base, email) {
-        Ok(true) => say(Line::Note(p99::door::MAILS_CAPPED.to_owned())),
-        Ok(false) => {}
+    let device = p99::door::device_key(&p99::local::data_dir());
+    match p99::door::ask_code_at(base, email, device.as_deref()) {
+        Ok(asked) if asked.capped => say(Line::Note(p99::door::MAILS_CAPPED.to_owned())),
+        Ok(_) => {}
         Err(why) => {
             say(Line::Note(format!(
                 "the shared sign-in {door} sent no code to {email}: {why}"
@@ -611,7 +612,7 @@ fn signed_in(
     }
     for _ in 0..CODE_TRIES {
         let code = typed(email)?;
-        match p99::door::check_at(base, email, &code) {
+        match p99::door::check_at(base, email, &code, device.as_deref()) {
             Ok(signed) => {
                 p99::door::keep_signed(config, &signed);
                 p99::door::adopt(config, &signed.spaces);

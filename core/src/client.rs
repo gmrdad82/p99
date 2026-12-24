@@ -607,6 +607,21 @@ impl Client {
             .map_err(|e| format!("unexpected answer: {e}"))
     }
 
+    pub fn shared(
+        &self,
+        shut: Option<bool>,
+        email: Option<&str>,
+    ) -> Result<crate::wire::Shared, String> {
+        let mut body = json!({});
+        if let Some(shut) = shut {
+            body["shut"] = json!(shut);
+        }
+        if let Some(email) = email {
+            body["email"] = json!(email);
+        }
+        self.json("POST", "/v1/shared", Some(body))
+    }
+
     pub fn codes(&self) -> Result<Vec<Code>, String> {
         let list: Value = self.json("GET", "/v1/codes", None)?;
         field(list, "codes")

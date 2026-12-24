@@ -844,7 +844,9 @@ test("a sign-in that the day's mail limit may have stopped says so in one plain 
       const said = await t.page.evaluate(() => ({ capped: document.querySelector(".front-capped")?.textContent ?? null, notes: [...document.querySelectorAll("#signin .app-note")].map((e) => e.textContent) }));
       if (capped) assert.deepEqual(said, { capped: "Too many sign-in mails went out today. Try again tomorrow.", notes: ["If a code still reached eve@example.net, enter it here."] });
       else assert.deepEqual(said, { capped: null, notes: ["We mailed a 6‑digit code to eve@example.net. It works once, for 10 minutes."] });
-      assert.deepEqual(t.sent.filter((s) => s.method === "POST").map((s) => [new URL(s.url).pathname, s.body]), [["/id/api/code", { email: "eve@example.net" }]]);
+      const mark = await t.page.evaluate(() => localStorage.getItem("p99:device"));
+      assert.match(mark, /^[A-Za-z0-9_-]{43}$/);
+      assert.deepEqual(t.sent.filter((s) => s.method === "POST").map((s) => [new URL(s.url).pathname, s.body]), [["/id/api/code", { email: "eve@example.net", browser: mark }]]);
       assert.deepEqual(t.errors, []);
     } finally { await t.ctx.close(); }
   }

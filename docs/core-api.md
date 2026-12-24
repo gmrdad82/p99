@@ -352,7 +352,9 @@ pub struct Notice {
 
 ```rust
 impl Core {
-    pub fn ask_code(&self, email: &str) -> Result<bool, CoreError>;    // mails a sign-in code; true when the day's mail limit may have stopped it (door::MAILS_CAPPED)
+    pub fn ask_code(&self, email: &str) -> Result<Asked, CoreError>;   // mails a sign-in code; `capped` when the day's mail limit may have stopped it (door::MAILS_CAPPED), `longer` when it was asked for more than once today, so the mail may hold a longer code
+    pub fn sign_ins(&self) -> Result<Vec<SignIn>, CoreError>;           // every sign-in of this e-mail at the shared board, this device's marked `current`
+    pub fn end_sign_in(&self, id: Option<&str>) -> Result<u64, CoreError>; // ends one, or with None every one but this device's; how many ended
     pub fn sign_in(&self, email: &str, code: &str) -> Result<Vec<DoorSpace>, CoreError>;
     pub fn join(&self, code: &str, totp: Option<&str>) -> Result<Space, CoreError>;     // an invite link on a space's own address joins there; a bare code asks the shared sign-in
     pub fn join_at(&self, address: &str, code: &str, totp: Option<&str>) -> Result<Space, CoreError>; // joins the space at that address; the code and the address go nowhere else

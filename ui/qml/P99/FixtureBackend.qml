@@ -66,6 +66,14 @@ QtObject {
         state.unlisted = []
         state.forgot = []
         state.capped = !!o.capped
+        state.longer = !!o.longer
+        const ago = hours => Fx.minutesAgo(hours * 60)
+        state.signIns = [
+            { id: "a1", device: "P99 on Linux", at: ago(700), seen_at: ago(0), expires_at: ago(-700), current: true },
+            { id: "b2", device: "P99 on an iPhone or iPad", at: ago(500), seen_at: ago(3), expires_at: ago(-600), current: false },
+            { id: "c3", device: "Chrome on Windows", at: ago(900), seen_at: ago(200), expires_at: ago(-200), current: false },
+            { id: "d4", device: null, at: ago(650), seen_at: null, expires_at: ago(-100), current: false }
+        ]
         if (door) {
             state.signedIn = ""
             state.joined = []
@@ -731,7 +739,7 @@ QtObject {
         case "askCode":
             if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email || ""))
                 fail("Invalid", "That is not an e-mail address.")
-            return { capped: !!state.capped }
+            return { capped: !!state.capped, longer: !!state.longer }
         case "doorSpaces":
             if (!state.signedIn)
                 fail("Refused", "Sign in first.")
@@ -765,7 +773,7 @@ QtObject {
             return { slug: invite.handle, name: invite.name, address: "https://99." + invite.handle + ".example/", joined: false, handle: invite.handle, linked: true }
         }
         case "signIn":
-            if (!/^\d{6}$/.test(a.code || "") || a.code === "000000")
+            if (!/^(\d{6}|[0-9A-Za-z]{4}(-?[0-9A-Za-z]{4}){3})$/.test(a.code || "") || a.code === "000000")
                 fail("Refused", "That code is not the one we mailed. Codes are six digits.")
             if (companion && /newcomer/i.test(a.email || ""))
                 fail("DesktopFirst", desktopFirst)
@@ -833,6 +841,21 @@ QtObject {
         case "pushProof":
             state.pushProofs = (state.pushProofs || []).concat([a.challenge])
             return (state.pushTokens || []).length > 0
+        case "signIns":
+        case "endSignIn": {
+            if (offline)
+                fail("Offline", "P99 is offline, so nothing can be sent. Try again when you are back online.")
+            if (!state.signedIn)
+                fail("Refused", "sign in again")
+            const rows = state.signIns || []
+            if (what === "signIns")
+                return rows.slice()
+            const gone = rows.filter(s => a.id ? s.id === a.id : !s.current)
+            if (!gone.length && a.id)
+                fail("Refused", "that sign-in has already ended")
+            state.signIns = rows.filter(s => gone.indexOf(s) < 0)
+            return gone.length
+        }
         case "signOut":
             state.signedIn = ""
             state.pushTokens = []

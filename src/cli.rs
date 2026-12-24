@@ -6,6 +6,7 @@ pub(crate) mod demo;
 mod merge;
 pub(crate) mod offline;
 mod react;
+mod shared;
 mod space_delete;
 mod space_link;
 mod waiting;
@@ -178,6 +179,12 @@ pub enum Command {
         long_about = backups::RESTORE_HELP
     )]
     Restore(backups::RestoreArgs),
+    #[command(
+        about = "the shared board's record and its off switch, from the space that holds it: shut stops relayed banners and connectors at once, open starts them again",
+        long_about = shared::HELP,
+        arg_required_else_help = false
+    )]
+    Shared(shared::Args),
 }
 
 #[derive(Debug, clap::Args)]
@@ -635,6 +642,7 @@ fn only_online(command: &Command) -> Option<&'static str> {
         Command::Pin(_) => "p99 pin",
         Command::Backups(_) => "p99 backups",
         Command::Restore(_) => "p99 restore",
+        Command::Shared(_) => "p99 shared",
         Command::Labels(_) => "p99 labels",
         Command::Hooks(_) => "p99 hooks",
         Command::Github(_) => "p99 github",
@@ -746,6 +754,7 @@ fn run_one(command: Command, global: &Global) -> Result<(), String> {
         Command::Delete(a) => delete::delete(&config, global, &a),
         Command::Backups(a) => backups::backups(&config, global, &a),
         Command::Restore(a) => backups::restore(&config, global, &a),
+        Command::Shared(a) => shared::run(&config, global, &a),
     }
 }
 

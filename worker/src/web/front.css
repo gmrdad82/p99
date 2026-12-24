@@ -8,6 +8,7 @@ html, body { overflow-x: clip; overscroll-behavior-x: none; }
 .front .app-field > span:first-child { font-size: calc(12.5*var(--u)); }
 .front input { min-height: calc(52*var(--u)); font-size: calc(18*var(--u)); border-radius: calc(14*var(--u)); }
 .front input[name="code"], .front input[name="totp"] { font: 700 calc(22*var(--u))/1 var(--p99-font-mono); letter-spacing: 0.28em; }
+.front input.front-long { font-size: calc(18*var(--u)); letter-spacing: 0; text-transform: uppercase; }
 .front-join input[name="code"] { font: 400 calc(18*var(--u))/1.3 var(--p99-font-text); letter-spacing: 0; }
 .front button, .front .app-primary { min-height: calc(52*var(--u)); font-size: calc(17*var(--u)); }
 .front a.app-primary { display: inline-flex; align-items: center; justify-content: center; padding: 0 calc(26*var(--u)); border-radius: 999px; text-decoration: none; font: 600 calc(17*var(--u))/1 var(--p99-font-text); transition: background-color var(--p99-motion-hover-out) var(--p99-ease-in-out), transform var(--p99-motion-fast) var(--p99-ease-enter); }
@@ -82,13 +83,29 @@ html, body { overflow-x: clip; overscroll-behavior-x: none; }
 .front-who .app-at { position: relative; display: block; }
 .front-who .app-at i { position: absolute; left: calc(14*var(--u)); top: 50%; translate: 0 -50%; color: var(--w-muted); font: 500 calc(16*var(--u))/1 var(--p99-font-text); pointer-events: none; }
 .front-who .app-at input { padding-left: calc(32*var(--u)); }
-p99-root > .front-profile, p99-root > .front-order { --p99-ink: var(--d-ink); --p99-muted: var(--d-faint); --p99-raised: var(--d-raised); --p99-base: var(--d-panel); --p99-control: var(--d-faint); --p99-sunk: var(--d-raised); --p99-rule: var(--d-hair); --w-ink: var(--d-ink); --w-soft: var(--d-soft); --w-muted: var(--d-faint); --w-faint: var(--d-faint); --w-line: var(--d-hair); --w-hover: var(--d-raised); color: var(--d-ink); }
+p99-root > .front-profile, p99-root > .front-order, p99-root > .front-held { --p99-ink: var(--d-ink); --p99-muted: var(--d-faint); --p99-raised: var(--d-raised); --p99-base: var(--d-panel); --p99-control: var(--d-faint); --p99-sunk: var(--d-raised); --p99-rule: var(--d-hair); --w-ink: var(--d-ink); --w-soft: var(--d-soft); --w-muted: var(--d-faint); --w-faint: var(--d-faint); --w-line: var(--d-hair); --w-hover: var(--d-raised); color: var(--d-ink); }
 p99-root > .front-profile { align-items: center; gap: calc(12*var(--u)) calc(20*var(--u)); padding: calc(16*var(--u)); border-bottom: 0; }
 p99-root > .front-profile .front-face { width: calc(80*var(--u)); height: calc(80*var(--u)); font-size: calc(28*var(--u)); box-shadow: none; }
 p99-root > .front-profile .front-who input { min-height: calc(40*var(--u)); font-size: calc(15*var(--u)); }
 p99-root > .front-order .front-row { min-height: calc(52*var(--u)); box-sizing: border-box; padding: calc(6*var(--u)) calc(16*var(--u)); border-bottom: 1px solid var(--w-line); font: 400 calc(14*var(--u))/1.35 var(--p99-font-text); }
 p99-root > .front-order .front-row:last-child { border-bottom: 0; }
 p99-root > .front-order .front-seg button { min-height: calc(30*var(--u)); padding: 0 calc(14*var(--u)); font-size: calc(13*var(--u)); }
+p99-root > .front-held { display: grid; }
+p99-root > .front-held .front-help { padding: calc(12*var(--u)) calc(16*var(--u)); font-size: calc(13*var(--u)); }
+.front-held-list { margin: 0; padding: 0; list-style: none; }
+.front-held-row { display: flex; align-items: center; justify-content: space-between; gap: calc(12*var(--u)); box-sizing: border-box; min-height: calc(52*var(--u)); padding: calc(8*var(--u)) calc(16*var(--u)); border-top: 1px solid var(--w-line); }
+.front-held-at { display: grid; gap: calc(3*var(--u)); min-width: 0; }
+.front-held-at b { overflow-wrap: anywhere; font: 500 calc(14*var(--u))/1.3 var(--p99-font-text); }
+.front-held-at small { color: var(--w-muted); font: 400 calc(13*var(--u))/1.35 var(--p99-font-text); }
+.front-held-here { flex: none; color: var(--w-muted); font: 500 calc(13*var(--u))/1.2 var(--p99-font-text); }
+p99-root > .front-held .front-end { flex: none; min-width: calc(56*var(--u)); min-height: calc(32*var(--u)); margin: 0; padding: 0 calc(14*var(--u)); border: 1px solid var(--w-line); border-radius: 999px; background: none; color: var(--w-ink); font: 600 calc(13*var(--u))/1 var(--p99-font-text); cursor: pointer; transition: background-color var(--p99-motion-hover-out) var(--p99-ease-in-out); }
+p99-root > .front-held .front-end[hidden] { display: none; }
+@media (pointer: coarse), (max-width: 37.4375em) { p99-root > .front-held .front-end { min-height: var(--touch); } }
+p99-root > .front-held .front-end:disabled { opacity: 0.6; cursor: default; }
+@media (hover: hover) { p99-root > .front-held .front-end:hover:not(:disabled) { background: var(--w-hover); } }
+.front-held-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(8*var(--u)); padding: calc(10*var(--u)) calc(16*var(--u)); border-top: 1px solid var(--w-line); }
+.front-held-foot:not(:has(> .front-end:not([hidden]))):has(> .front-said:empty) { display: none; }
+.front-held-foot .front-said { font-size: calc(13*var(--u)); }
 .app .app-space-pick.is-away { color: var(--w-muted); cursor: help; }
 .app .app-space-pick.is-away::before { content: ""; flex: none; width: calc(8*var(--u)); height: calc(8*var(--u)); border-radius: 50%; background: var(--w-red); }
 .front-name .app-brand > span { white-space: normal; overflow-wrap: anywhere; }

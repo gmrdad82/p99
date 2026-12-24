@@ -7,6 +7,7 @@ import { TOOK_PART_SQL } from "./took-part.js";
 
 export const WHOLE_OWNER = "only an Owner of the whole space sees the backups";
 export const SPACE_KEY_ONLY = "restoring a backup needs the space's key: run p99 restore where p99 setup ran";
+export const GUARD_KEY_ONLY = "the shared board's switch and record need the space's key: run p99 shared where p99 setup ran";
 
 const field = (name) => `json_extract(value, '$."${name}"')`;
 
@@ -81,7 +82,14 @@ async function postStoreRestore(c) {
   return K.json(200, await storeCall(c.env, "POST", "/backups/restore", { date }));
 }
 
+async function postGuard(c) {
+  wholeOwner(c);
+  if (c.browser || c.keyId !== "p99") K.fail(403, GUARD_KEY_ONLY);
+  return K.json(200, await storeCall(c.env, "POST", "/guard", await K.readJson(c, K.MAX_JSON_BYTES)));
+}
+
 export const SIGNED_BACKUP_ROUTES = [
+  ["POST", /^\/shared$/, postGuard],
   ["GET", /^\/backups$/, getBackups],
   ["POST", /^\/backups\/restore$/, postRestore],
   ["GET", /^\/backups\/store$/, getStoreBackups],

@@ -18,7 +18,10 @@ pub struct SigninArgs {
         help = "list the spaces your sign-in reaches, joined or not, with no new code"
     )]
     pub list: bool,
-    #[arg(long, help = "the 6-digit code we just mailed you")]
+    #[arg(
+        long,
+        help = "the code we just mailed you: 6 digits, or the longer one"
+    )]
     pub code: Option<String>,
     #[arg(long, value_name = "where", help = p99::keychain::STORE_HELP)]
     pub store: Option<String>,
@@ -453,12 +456,15 @@ pub fn signin(args: &SigninArgs, global: &Global) -> Result<(), String> {
         .trim()
         .to_lowercase();
     let Some(code) = args.code.as_deref() else {
-        let capped = door::ask_code(&email)?;
+        let door::Asked { capped, longer } = door::ask_code(&email)?;
         if global.json {
             let mut said = json!({ "email": email, "sent": true });
             if capped {
                 said["capped"] = json!(true);
                 said["said"] = json!(door::MAILS_CAPPED);
+            }
+            if longer {
+                said["longer"] = json!(true);
             }
             return print_json(&said);
         }
@@ -470,6 +476,11 @@ pub fn signin(args: &SigninArgs, global: &Global) -> Result<(), String> {
         out!(
             "If a space holds {email}, a 6-digit code is on its way; run p99 signin {email} --code <code>"
         );
+        if longer {
+            out!(
+                "Codes were asked for more than once today, so P99 may have mailed a longer code instead; give it after --code the same way"
+            );
+        }
         return Ok(());
     };
     let mut config = Config::load()?;

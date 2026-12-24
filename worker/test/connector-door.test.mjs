@@ -427,11 +427,20 @@ test("no card text and no secret is kept or logged at the shared board", async (
   for (const text of ["Velvet umbrella", "Copper lantern", "Quiet harbour", "Paper lighthouse", v.pair.access, v.pair.refresh, v.code]) assert.equal(held.includes(text), false);
 });
 
-test("made-up tokens and registrations reach neither the database nor the counter", async () => {
+test("made-up tokens and registrations read one line of the database and reach nothing else", async () => {
   const no = () => {
     throw new Error("asked");
   };
-  const { b } = await three({ DB: { prepare: no, batch: no }, RATE: { limit: no } });
+  let looks = 0;
+  const DB = {
+    prepare: (sql) => {
+      assert.equal(sql, "SELECT updated_at FROM settings WHERE key = ?1");
+      looks++;
+      return { bind: () => ({ first: async () => null, all: no, run: no }) };
+    },
+    batch: no,
+  };
+  const { b } = await three({ DB, RATE: { limit: no } });
   const v = b.visit();
   for (let i = 0; i < 200; i++) {
     const tag = randomBytes(16).toString("base64url");
@@ -439,6 +448,40 @@ test("made-up tokens and registrations reach neither the database nor the counte
     assert.equal((await v.register()).status, 201);
   }
   assert.equal((await v.open()).status, 200);
+  assert.equal(looks, 401);
+});
+
+test("a shut board refuses every address of the connector before anything else, and what a person has can still be seen and ended", async () => {
+  const { b, example, shop } = await three();
+  const v = await b.connect("ada", [example]);
+  const [{ id }] = b.connections();
+  const held = JSON.stringify(b.connections());
+  const calls = example.calls.length;
+  b.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('shut', '1', ?)").run(new Date().toISOString());
+  const { isSharedConnector } = await import("../src/connector-door.js");
+  for (const path of ["/mcp", "/connect/allow", "/connect/token", "/connect/register", "/connect/revoke", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server"]) {
+    assert.ok(isSharedConnector(path));
+    for (const method of ["GET", "POST"]) {
+      const done = await b.send(path, { method, ...(method === "POST" ? { body: "{}" } : {}) });
+      assert.equal(done.status, 503, `${method} ${path}`);
+      assert.match(done.json.error_description, /switched this off for now/);
+    }
+  }
+  assert.equal((await v.call()).status, 503);
+  assert.equal((await v.renew()).status, 503);
+  assert.equal((await v.revoke()).status, 503);
+  const page = await b.send("/connect/authorize");
+  assert.equal(page.status, 503);
+  assert.match(page.headers.get("content-type"), /^text\/html/);
+  assert.match(page.text, /The owner has switched this off for now; the shared board itself works as before\./);
+  assert.equal((await b.api("POST", `/connections/${id}/spaces`, "ada", { space: shop.handle, grant: shop.grant("ada") })).status, 503);
+  assert.equal(JSON.stringify(b.connections()), held);
+  assert.equal(example.calls.length, calls);
+  assert.equal(shop.calls.length, 0);
+  assert.equal((await b.api("GET", "/connections", "ada", undefined)).json.connections.length, 1);
+  assert.equal((await b.api("POST", `/connections/${id}/end`, "ada")).json.ended, true);
+  b.db.prepare("DELETE FROM settings WHERE key = 'shut'").run();
+  assert.equal((await b.connect("ada", [example, shop])).pair.access.startsWith("p99a_"), true);
 });
 
 test("a call past the minute's limit is told to wait, and the account's daily limit is said as the board's", async () => {

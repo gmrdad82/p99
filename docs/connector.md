@@ -190,7 +190,7 @@ For each `tool` the space finds its row by `ref`, with `link` equal to its own l
 
 - Someone parked is told so in a sentence. A code revoked, a row ended or a restore answers `gone`, and the board ends that space in the connection. When no space is left the connection ends.
 - The daily limits are the space's, for a person and for the space, counted in the space. The board cannot raise them.
-- At the board, one access token has 120 calls a minute and one connection 120 codes and renewals a minute (`RATE`). A made-up token is refused without D1 or `RATE`.
+- At the board, one access token has 120 calls a minute and one connection 120 codes and renewals a minute (`RATE`). A made-up token costs one read, of the line that says whether the board is shut, and never reaches `RATE`.
 - What a space refuses, it refuses in its own words, in `said`, beside the space's name and the note that they are data.
 
 ## Renewing and ending
@@ -641,7 +641,7 @@ One text block of JSON: `space`, `note` and the fields above, chosen one by one,
 | Size of a request | 256 KB for a call, 8 KB elsewhere | |
 
 - Owners are not exempt from the daily limits: they hold the connections that could spend the most.
-- **No address is limited, except for sign-in tries**, which come from the person's own browser. Everyone's Claude or ChatGPT arrives from the same few addresses, so a limit on those would let a stranger who makes them send junk stop everybody's renewals. It would save nothing either: a made-up token, code or client, a registration and the opening of the page reach neither D1 nor `RATE`. A made-up token always gets 401 and never 429, so a client whose token has run out always learns that it has to renew.
+- **No address is limited, except for sign-in tries**, which come from the person's own browser. Everyone's Claude or ChatGPT arrives from the same few addresses, so a limit on those would let a stranger who makes them send junk stop everybody's renewals. It would save nothing either: a made-up token, code or client, a registration and the opening of the page reach neither D1 nor `RATE`, save for the one line the shared board reads to know whether it is shut. A made-up token always gets 401 and never 429, so a client whose token has run out always learns that it has to renew.
 - `RATE` counts per Cloudflare location, so its limits are close and not exact.
 - **What the counting costs.** Rows are counted by `countedRows` (`worker/src/worker.js:2914`), which otherwise runs only in tests. After the answer one `UPDATE` adds the call, its rows and its writes and moves `last_used_at`: one row written for each call, reads included, and one more for each renewal. The limit on calls holds that to 4,000 a day. With 300 changes of up to 53 rows the connector writes at most about 20,000 rows a day, 20% of the free plan's 100,000, besides the once-per-lane case above.
 - **The free plan counts per Cloudflare account**, not per space: 5,000,000 rows read and 100,000 written a day for all of them together. 750,000 is 15% of the reads. Three spaces on one account that all reach it, each with the usual day of `docs/d1-reads.md`, read about 4,010,000. With four or more such spaces on one account the limit no longer protects them from each other.
@@ -811,7 +811,7 @@ A space makes no outgoing request for the connector, so a test in which `fetch` 
 | A write repeated after a lost answer | derived `client_uid` | each write sent twice, also across a slot's edge, makes one card or comment |
 | A real second move or mark taken for a repeat | the uid stands for the comment only | moved, sent back by a person, moved again with the same comment: the card is in the asked lane and has one comment; the same for a mark |
 | Spending the space's day | limits in calls, rows and changes, per person and per space | past each limit the tool refuses, that refusal writes no row, and the web board still answers; ten comments at once with three changes left make three; with one left, each of the five writing tools takes it and is refused the next time |
-| Endless registration or made-up tokens | refused by an HMAC, without D1 | 1,000 registrations and 1,000 made-up tokens run on a D1 that throws |
+| Endless registration or made-up tokens | refused by an HMAC, without D1; the shared board first reads the one line that says whether it is shut | 1,000 registrations and 1,000 made-up tokens run on a D1 that throws |
 | Junk from the address everyone's Claude shares | no limit on that address | after 200 made-up tokens from one address, a genuine token that has run out still gets 401 there, and its renewal works |
 | An end that is not an end | one statement, read at each call | after End: call, renewal and waiting code are all refused |
 | A restore that brings a connection back | connections deleted | restore an older backup: no connection |

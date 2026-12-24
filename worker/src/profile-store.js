@@ -2,13 +2,17 @@ import { STORE_BACKUP, backupStep, backupsView, isDate, restoreHolds, restoreRec
 import { forgetConnections, leftSpace, sweepConnections } from "./connector-spaces.js";
 import { doorId, forgotHash } from "./door-id.js";
 import { base64Url, memberMessage, randomToken, same, sha256Hex } from "./bytes.js";
+import { guardView, oldRecord, recorded, setShut } from "./door-guard.js";
+import { oldCodes } from "./door-codes.js";
+import { oldKnown } from "./door-signins.js";
 import { LINK_PATH, linkStore, mendLinks, sweepLinks } from "./link-store.js";
 import { PUSH_PATH, linkPush } from "./link-push.js";
-import { Failure, emailOf as normalEmail, fail, isUniqueViolation, json, storeBody } from "./kit.js";
+import { Failure, emailOf as normalEmail, fail, isUniqueViolation, json, readBody, storeBody } from "./kit.js";
 import { prefsMerged, prefsOf, prefsProblem } from "./prefs.js";
 import { MAX_NAME_CHARS, NAME_RULE, taken, usernameProblem } from "./usernames.js";
 
 export const MAX_AVATAR_BYTES = 256 * 1024;
+const PICTURE_RULE = "an avatar is at most 256 KB";
 const MAX_JSON_BYTES = 512 * 1024;
 const MAX_READ = 2000;
 const ASK_MS = 2500;
@@ -23,7 +27,7 @@ const UNSEATED = unseated("?1");
 const UNINVITED = `${UNSEATED} AND NOT EXISTS (SELECT 1 FROM link_seats x WHERE x.email = ?1 AND x.state = 'pending')`;
 const NO_PROFILE = "NOT EXISTS (SELECT 1 FROM profiles w WHERE w.email = ?1)";
 let signing = { jwk: "", key: null };
-export const ONLY_HOLDER = "only the space that holds the profile store reaches its backups";
+export const ONLY_HOLDER = "only the space that holds the profile store may do this";
 const TYPES = {
   "image/png": (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
   "image/jpeg": (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
@@ -73,10 +77,19 @@ async function profile(env, email) {
   return env.DB.prepare("SELECT p.rowid AS id, p.*, f.value AS prefs FROM profiles p LEFT JOIN prefs f ON f.email = p.email WHERE p.email = ?1").bind(email).first();
 }
 
+async function pictureOf(request) {
+  try {
+    return await readBody(request, MAX_AVATAR_BYTES);
+  } catch (error) {
+    if (error && error.status === 413) fail(413, PICTURE_RULE);
+    throw error;
+  }
+}
+
 function image(type, bytes) {
   if (!TYPES[type]) fail(400, "an avatar is a PNG, JPEG or WebP image");
   if (bytes.length === 0) fail(400, "the image is empty");
-  if (bytes.length > MAX_AVATAR_BYTES) fail(413, "an avatar is at most 256 KB");
+  if (bytes.length > MAX_AVATAR_BYTES) fail(413, PICTURE_RULE);
   if (!TYPES[type](bytes)) fail(400, `the content does not look like ${type}`);
 }
 
@@ -313,7 +326,7 @@ export const OWN = {
   put: async (env, email, request, now, ctx) => {
     const row = await held(env, email);
     const type = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-    await storeAvatar(env, row, type, new Uint8Array(await request.arrayBuffer()));
+    await storeAvatar(env, row, type, await pictureOf(request));
     await env.DB.prepare("UPDATE profiles SET source_rank = NULL, updated_at = ?2 WHERE email = ?1").bind(email, now).run();
     await announce(env, email, ctx);
     return { profile: shown(await profile(env, email)) };
@@ -349,7 +362,7 @@ async function putAvatar(env, space, request, now, ctx) {
   const email = emailOf(request.headers.get("x-p99-email"));
   await seated(env, space, email);
   const type = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  const bytes = new Uint8Array(await request.arrayBuffer());
+  const bytes = await pictureOf(request);
   await storeAvatar(env, await profile(env, email), type, bytes);
   await env.DB.prepare("UPDATE profiles SET source_rank = NULL, updated_at = ?2 WHERE email = ?1").bind(email, now).run();
   await announce(env, email, ctx, space.slug);
@@ -429,7 +442,11 @@ async function redeem(env, space, request, now) {
   return json(200, { email: row.email });
 }
 
-const STORE_RESTORE = { ...STORE_BACKUP, lists: "p99 backups --store", again: "p99 restore --store", fail, finish: (DB, state) => mendLinks(DB, state.at) };
+async function declinedNow(DB) {
+  return { declined: (await DB.prepare("SELECT handle, email FROM link_seats WHERE state = 'declined'").all()).results };
+}
+
+const STORE_RESTORE = { ...STORE_BACKUP, lists: "p99 backups --store", again: "p99 restore --store", fail, keep: declinedNow, finish: (DB, state) => [...mendLinks(DB, state.at, state.declined ?? []), recorded(DB, state.at, "restored", null, state.date)] };
 
 function holder(env, space) {
   if (!env.HOLDER || space.slug !== env.HOLDER) fail(403, ONLY_HOLDER);
@@ -449,7 +466,19 @@ async function restore(env, space, request, now) {
   return json(200, { restore: await restoreRun(env, given.date, new Date(now), STORE_RESTORE) });
 }
 
+async function guard(env, space, request, now) {
+  holder(env, space);
+  const given = await storeBody(request, 4096);
+  const other = Object.keys(given).filter((k) => !["shut", "email"].includes(k));
+  if (other.length > 0) fail(400, `only shut and email are sent here, not ${other.join(", ")}`);
+  if (given.shut !== undefined && typeof given.shut !== "boolean") fail(400, "shut is true or false");
+  const email = given.email === undefined ? null : emailOf(given.email);
+  if (given.shut !== undefined) await setShut(env, given.shut, now);
+  return json(200, await guardView(env, now, email));
+}
+
 async function sweep(env, nowDate) {
+  await env.DB.batch([...oldCodes(env.DB, nowDate.toISOString()), oldRecord(env.DB, nowDate.getTime()), oldKnown(env.DB, nowDate.getTime())]);
   if (restoreHolds(await restoreRecord(env.DB), nowDate)) return;
   await env.DB.prepare("DELETE FROM door_device_proofs WHERE expires_at <= ?1").bind(nowDate.toISOString()).run();
   await sweepConnections(env, nowDate).catch((error) => console.error(error && error.stack ? error.stack : String(error)));
@@ -469,6 +498,7 @@ export function scheduled(event, env, ctx) {
 export const ROUTES = {
   "GET /backups": backups,
   "POST /backups/restore": restore,
+  "POST /guard": guard,
   "POST /ticket": ticket,
   "POST /seats": seats,
   "POST /setup": setUp,

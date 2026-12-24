@@ -176,7 +176,7 @@ Item {
             const view = Backend.impl.lastView
             Nav.go("me")
             tryVerify(() => Nav.pick("settings:sample-try") !== null, 2000)
-            mouseClick(Nav.pick("settings:sample-try"))
+            Nav.pick("settings:sample-try").clicked()
             sampleOpen()
             verify(Backend.impl.state !== own, "the sample is not the person's state")
             compare(Backend.laneOf("BUG-31"), "new")

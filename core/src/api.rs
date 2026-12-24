@@ -2249,7 +2249,7 @@ impl Core {
         Ok(())
     }
 
-    pub fn ask_code(&self, email: &str) -> Result<bool, CoreError> {
+    pub fn ask_code(&self, email: &str) -> Result<crate::door::Asked, CoreError> {
         if let Some(demo) = &self.demo {
             return demo.refuse_sign_in();
         }
@@ -2260,6 +2260,7 @@ impl Core {
         crate::door::ask_code_at(
             &crate::door::id_of(&self.config()).map_err(from_door)?,
             &email,
+            crate::door::device_key(self.local.dir()).as_deref(),
         )
         .map_err(from_door)
     }
@@ -2306,7 +2307,13 @@ impl Core {
         }
         let email = email.trim().to_lowercase();
         let door = crate::door::id_of(&self.config()).map_err(from_door)?;
-        let signed = crate::door::check_at(&door, &email, code.trim()).map_err(from_door)?;
+        let signed = crate::door::check_at(
+            &door,
+            &email,
+            code.trim(),
+            crate::door::device_key(self.local.dir()).as_deref(),
+        )
+        .map_err(from_door)?;
         let mut unkept = None;
         let config = self.keep_config(|config| {
             crate::door::keep_signed(config, &signed);
@@ -2813,5 +2820,7 @@ pub mod connections;
 pub mod more;
 #[path = "api_people.rs"]
 pub mod people;
+#[path = "api_signins.rs"]
+pub mod signins;
 #[path = "api_spaces.rs"]
 pub mod spaces;

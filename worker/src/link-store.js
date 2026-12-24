@@ -3,6 +3,7 @@ import { CAPS } from "./caps.js";
 import { droppedRows, unlinkedRows } from "./connector-spaces.js";
 import { doorPublic } from "./connector-wire.js";
 import { same, sha256Hex } from "./bytes.js";
+import { recorded } from "./door-guard.js";
 import { counted, limitOf, mailsSpent, noted, seen, tooMany } from "./door-id.js";
 import { Failure, HANDLE_RULE, emailOf, fail, ipOf, isHostName, json, storeBody } from "./kit.js";
 import { RESERVED, skeleton } from "./usernames.js";
@@ -22,6 +23,7 @@ export const UNFINISHED = "unfinished";
 export const MAX_SEATS_BYTES = 64 * 1024;
 export const SEATS_RULE = `a space sends at most ${CAPS.seats} e-mails`;
 export const RESTORING_RULE = "the shared sign-in is being restored from a backup; try again later";
+export const SPACES_ONLY = "a space or the p99 command asks here, not a web page";
 export const CALLS_RULE = "this space has called the shared sign-in too often today; it goes on tomorrow";
 
 const MAX_BODY_BYTES = 4096;
@@ -210,13 +212,13 @@ function refuse(status, message, code, wait) {
   throw failure;
 }
 
-function retire(env, row, now) {
+function retire(env, row, now, kind = "space_unlinked") {
   return [
     env.DB.prepare("DELETE FROM link_seats WHERE handle = ?1").bind(row.handle),
     unlinkedRows(env.DB, row.handle, now),
     env.DB.prepare("DELETE FROM links WHERE handle = ?1").bind(row.handle),
     ...(row.linked_at
-      ? [env.DB.prepare("INSERT INTO link_gone (handle, host, at) VALUES (?1, ?2, ?3) ON CONFLICT (handle) DO UPDATE SET host = excluded.host, at = excluded.at").bind(row.handle, row.host, now)]
+      ? [env.DB.prepare("INSERT INTO link_gone (handle, host, at) VALUES (?1, ?2, ?3) ON CONFLICT (handle) DO UPDATE SET host = excluded.host, at = excluded.at").bind(row.handle, row.host, now), recorded(env.DB, now, kind, null, row.handle)]
       : []),
   ];
 }
@@ -318,6 +320,7 @@ async function confirm(request, env, now) {
     env.DB.prepare("UPDATE links SET state = 'live', url = ?2, held_until = NULL, linked_at = ?3, seen_at = ?3 WHERE handle = ?1 AND state = 'held' AND key_hash = ?4").bind(handle, url, now, row.key_hash),
   ]);
   if (Number(done.at(-1).meta?.changes ?? 0) === 0) fail(404, "no such reservation; link the space again");
+  await recorded(env.DB, now, "space_linked", null, handle).run();
   await finished(env, request, nowMs);
   return json(200, { handle, url, state: "live", v: LINK_VERSION });
 }
@@ -408,14 +411,15 @@ export async function sweepLinks(env, now) {
     env.DB.prepare("DELETE FROM links WHERE state = 'held' AND held_until <= ?1").bind(now),
     env.DB.prepare("SELECT handle, host, linked_at FROM links WHERE state = 'live' AND coalesce(seen_at, linked_at) <= ?1 ORDER BY coalesce(seen_at, linked_at) LIMIT ?2").bind(new Date(nowMs - CAPS.lapseMs).toISOString(), SWEEP_ROWS),
   ]);
-  if (lapsed.results.length > 0) await env.DB.batch(lapsed.results.flatMap((row) => retire(env, row, now)));
+  if (lapsed.results.length > 0) await env.DB.batch(lapsed.results.flatMap((row) => retire(env, row, now, "space_lapsed")));
   return lapsed.results.length;
 }
 
-export function mendLinks(DB, now) {
+export function mendLinks(DB, now, declined = []) {
   return [
     DB.prepare("DELETE FROM links WHERE state = 'live' AND handle IN (SELECT handle FROM link_gone)"),
     DB.prepare("DELETE FROM link_seats WHERE handle NOT IN (SELECT handle FROM links)"),
+    DB.prepare("UPDATE link_seats SET state = 'declined' WHERE EXISTS (SELECT 1 FROM json_each(?1) d WHERE json_extract(d.value, '$.handle') = link_seats.handle AND json_extract(d.value, '$.email') = link_seats.email)").bind(JSON.stringify(declined)),
     DB.prepare("UPDATE links SET seen_at = ?1 WHERE state = 'live' AND coalesce(seen_at, linked_at) < ?1").bind(new Date(Date.parse(now) - CAPS.lapseMs + DAY_MS).toISOString()),
   ];
 }
@@ -432,6 +436,7 @@ export async function linkStore(request, env, now = new Date().toISOString(), ct
   try {
     const route = ROUTES[`${request.method} ${url.pathname.slice(LINK_PATH.length)}`];
     if (!route) fail(404, "no such route");
+    if (request.headers.has("origin")) fail(403, SPACES_ONLY);
     if (restoreHolds(await restoreRecord(env.DB), new Date(now))) fail(503, RESTORING_RULE);
     return await route(request, env, now, ctx, tidy);
   } catch (error) {

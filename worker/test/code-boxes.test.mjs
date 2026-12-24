@@ -42,10 +42,10 @@ async function open(o = {}) {
       if (url.pathname.endsWith("/api/me")) return json(200, { name: "Ada", email: "ada@example.com", role: "editor", version: "draft" });
       return json(200, {});
     }
-    if (url.pathname === "/id/api/code") { sent.push({ method: "POST", url: req.url(), body }); return json(200, { ok: true }); }
+    if (url.pathname === "/id/api/code") { sent.push({ method: "POST", url: req.url(), body }); return json(200, o.longer ? { sent: true, longer: true } : { ok: true }); }
     if (url.pathname === "/id/api/check") {
       sent.push({ method: "POST", url: req.url(), body });
-      return body && body.code === "246810" ? json(200, { token: "door-token", email: body.email, spaces: SPACES }) : json(401, { error: "that code is wrong or old" });
+      return body && ["246810", "7K2M9QXRT4VW3HBZ"].includes(body.code) ? json(200, { token: "door-token", email: body.email, spaces: SPACES }) : json(401, { error: "that code is wrong or old" });
     }
     if (url.pathname === "/id/api/spaces") return json(200, { email: "ada@example.com", spaces: SPACES });
     if (url.pathname === "/id/api/profile") return json(200, { profile: { name: "Ada", username: "ada", chosen: true } });
@@ -429,3 +429,31 @@ test("a refused authenticator code empties the invite code and the six boxes", a
   await t.page.waitForFunction(() => [...document.querySelectorAll("form.front-join .app-digit")].every((c) => c.value === ""));
   await t.ctx.close();
 });
+
+for (const [name, phone] of [["phone", true], ["desktop", false]]) {
+  test(`the longer code has a field of its own, shown only when codes were asked for more than once, on a ${name}`, async () => {
+    const calm = await codeStep({ phone });
+    assert.equal(await calm.page.locator(".front-longer").count(), 0);
+    await calm.ctx.close();
+    const t = await codeStep({ phone, longer: true });
+    try {
+      assert.match(t.sent[0].body.browser, /^[A-Za-z0-9_-]{43}$/, "the browser's mark goes with the request");
+      await t.page.locator(".front-longer").click();
+      const field = t.page.locator('#signin input[name="code"]');
+      await field.fill("7K2M-9QXR");
+      await t.page.locator("#signin .app-primary").click();
+      assert.match(await t.page.locator("#signin .app-error").textContent(), /16 letters and digits/);
+      const wide = await t.page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+      assert.ok(wide[0] <= wide[1], String(wide));
+      if (process.env.SHOTS) await t.page.screenshot({ path: `${process.env.SHOTS}/longer-${name}.png` });
+      await field.fill("7K2M-9QXR-T4VW-3HBZ");
+      assert.ok(await field.evaluate((e) => e.scrollWidth <= e.clientWidth), "the whole code shows");
+      await t.page.locator("#signin .app-primary").click();
+      await t.page.waitForFunction(() => localStorage.getItem("p99:door"));
+      assert.equal(t.sent.filter((s) => s.url.endsWith("/id/api/check")).at(-1).body.code, "7K2M9QXRT4VW3HBZ");
+      assert.deepEqual(t.errors, []);
+    } finally {
+      await t.ctx.close();
+    }
+  });
+}

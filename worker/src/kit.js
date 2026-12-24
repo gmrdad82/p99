@@ -258,9 +258,7 @@ export async function readJson(c, maxBytes) {
 }
 
 export async function storeBody(request, maxBytes) {
-  const text = await request.text();
-  if (text.length > maxBytes) fail(413, "the body is too large");
-  const value = parseJson(text, null);
+  const value = parseJson(new TextDecoder().decode(await readBody(request, maxBytes)), null);
   if (!isObject(value)) fail(400, "the body is not a JSON object");
   return value;
 }

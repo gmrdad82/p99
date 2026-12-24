@@ -1692,7 +1692,11 @@ fn us_setup_006_at_a_terminal_the_owner_signs_in_at_the_shared_sign_in_and_accep
 
     let asked = door_api(&h, "POST", "code");
     assert_eq!(asked.len(), 1, "one code was mailed");
-    assert_eq!(asked[0].json(), json!({ "email": "ada@example.com" }));
+    let mark = asked[0].json()["browser"].clone();
+    assert_eq!(
+        asked[0].json(),
+        json!({ "email": "ada@example.com", "browser": mark })
+    );
     let checks = door_api(&h, "POST", "check");
     assert_eq!(checks.len(), 2, "the wrong code and the right one");
     for check in &checks {
@@ -1706,7 +1710,7 @@ fn us_setup_006_at_a_terminal_the_owner_signs_in_at_the_shared_sign_in_and_accep
     }
     assert_eq!(
         checks[1].json(),
-        json!({ "email": "ada@example.com", "code": "246810" })
+        json!({ "email": "ada@example.com", "code": "246810", "browser": mark })
     );
     let accepts = door_api(&h, "POST", "accept");
     assert_eq!(accepts.len(), 1);

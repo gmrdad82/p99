@@ -80,6 +80,8 @@ mod sealed;
 mod settings;
 #[path = "us/setup.rs"]
 mod setup;
+#[path = "us/shared.rs"]
+mod shared;
 #[path = "us/space_delete.rs"]
 mod space_delete;
 #[path = "us/space_link.rs"]

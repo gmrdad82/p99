@@ -191,3 +191,34 @@ CREATE TABLE IF NOT EXISTS connection_spaces (
 CREATE INDEX IF NOT EXISTS connection_spaces_connection ON connection_spaces (connection_id);
 CREATE UNIQUE INDEX IF NOT EXISTS connection_spaces_live ON connection_spaces (connection_id, handle) WHERE ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS connection_spaces_untold ON connection_spaces (ended_at) WHERE ended_at IS NOT NULL AND told_at IS NULL;
+CREATE TABLE IF NOT EXISTS door_signins (
+  token_hash TEXT PRIMARY KEY,
+  device TEXT NOT NULL,
+  known TEXT NOT NULL DEFAULT '',
+  seen_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS door_known (
+  key TEXT PRIMARY KEY,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS door_known_at ON door_known (at);
+CREATE TABLE IF NOT EXISTS door_record (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  who TEXT,
+  what TEXT
+);
+CREATE INDEX IF NOT EXISTS door_record_at ON door_record (at);
+CREATE INDEX IF NOT EXISTS door_record_who ON door_record (who);
+CREATE TABLE IF NOT EXISTS door_mailed (
+  email TEXT NOT NULL,
+  lane TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  sent_at TEXT NOT NULL,
+  own INTEGER NOT NULL DEFAULT 0,
+  others INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (email, lane)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS door_mailed_expires ON door_mailed (expires_at);

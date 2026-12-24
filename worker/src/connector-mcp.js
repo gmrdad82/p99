@@ -15,17 +15,20 @@ export function logged(name, error) {
   console.error(`connector ${name}: ${error && error.message ? error.message : "failed"}`);
 }
 
+const sentence = (text) => text[0].toUpperCase() + text.slice(1) + (/[.!?…]$/.test(text) ? "" : ".");
+
 export function failed(error, kind, name) {
   let status = 500;
   let text = TROUBLE;
-  if (error instanceof K.Failure) [status, text] = [error.status, error.message];
+  let code;
+  if (error instanceof K.Failure) [status, text, code] = [error.status, error.message, error.code];
   else {
     const hit = limitOf(error);
     if (hit) [status, text] = [503, hit.said];
     logged(name, error);
   }
-  if (kind === "page") return plainPage(status, "This page can't open", text);
-  return K.json(status, { error: status >= 500 ? "server_error" : "invalid_request", error_description: text });
+  if (kind === "page") return plainPage(status, "This page can't open", sentence(text));
+  return K.json(status, { error: status >= 500 ? "server_error" : "invalid_request", error_description: text, ...(code ? { code } : {}) });
 }
 
 export function wrongMethod(allow) {

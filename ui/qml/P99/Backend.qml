@@ -19,6 +19,7 @@ QtObject {
             return
         const left = signedWas.length > 0
         signedWas = signedIn
+        signIns = ({ read: false, error: "", list: [] })
         if (left)
             forgetPerson()
     }
@@ -234,6 +235,7 @@ QtObject {
     property ListModel doorInvites: ListModel {}
     readonly property int waitingInvites: signedIn.length > 0 && !demo ? doorInvites.count : 0
     property bool mailsCapped: false
+    property bool codeLonger: false
     readonly property string mailsCappedSaid: "Too many sign-in mails went out today. Try again tomorrow."
     property double doorReadAt: 0
     readonly property int doorCalm: 120000
@@ -426,7 +428,7 @@ QtObject {
         ready = false
     }
 
-    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "connections", "endConnection", "sharedConnections", "endSharedConnection", "addToConnection", "removeFromConnection", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
+    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "signIns", "endSignIn", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "connections", "endConnection", "sharedConnections", "endSharedConnection", "addToConnection", "removeFromConnection", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
     readonly property var flightLimits: ({ createSpace: 900000, updateNow: 600000, checkUpdate: 120000, restartToUpdate: 120000, installCommand: 120000, setPicture: 120000, sync: 30000, upload: 180000, file: 90000 })
     readonly property int flightLimit: 45000
     readonly property string tooLong: "P99 heard nothing back in time. Try again."
@@ -2217,6 +2219,37 @@ QtObject {
         })
     }
 
+    property var signIns: ({ read: false, error: "", list: [] })
+    readonly property string endedSaid: "Ended. That device has to sign in again."
+
+    function loadSignIns() {
+        const who = signedIn
+        return call("signIns", {}, list => { if (who === signedIn) signIns = { read: true, error: "", list: list || [] } }, err => { if (who === signedIn) signIns = { read: false, error: err.message, list: [] } })
+    }
+
+    function endSignIn(id, then) {
+        return call("endSignIn", id ? { id: id } : {}, n => {
+            told(id ? endedSaid : n === 1 ? "Ended 1 sign-in." : "Ended " + n + " sign-ins.")
+            if (then)
+                then()
+            loadSignIns()
+        }, err => {
+            fail(err)
+            if (then)
+                then()
+            loadSignIns()
+        })
+    }
+
+    function signInSaid(s) {
+        const day = at => {
+            const d = new Date(Date.parse(at))
+            return monthNames[d.getMonth()] + " " + d.getDate()
+        }
+        const used = s.seen_at ? ago(s.seen_at) : ""
+        return "Signed in " + day(s.at) + (!used.length ? "" : used === "now" ? ", used just now" : /^\d/.test(used) ? ", last used " + used + " ago" : ", last used " + used)
+    }
+
     function connectionSaid(c) {
         const day = at => {
             const d = new Date(Date.parse(at))
@@ -2279,6 +2312,7 @@ QtObject {
     function askCode(email) {
         return call("askCode", { email: email }, r => {
             mailsCapped = !!(r && r.capped === true)
+            codeLonger = !!(r && r.longer === true)
             codeSent(email)
         }, err => fail(err))
     }

@@ -49,7 +49,7 @@ impl Failure {
 
 pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
-const SLOW: [&str; 41] = [
+const SLOW: [&str; 43] = [
     "askCode",
     "pushToken",
     "pushProof",
@@ -84,6 +84,8 @@ const SLOW: [&str; 41] = [
     "endSharedConnection",
     "addToConnection",
     "removeFromConnection",
+    "signIns",
+    "endSignIn",
     "checkUpdate",
     "restartToUpdate",
     "updateNow",
@@ -387,9 +389,7 @@ impl CoreEngine {
                 core.sync_now();
                 Ok(Value::Null)
             }
-            "askCode" => out(
-                serde_json::json!({ "capped": core.ask_code(&text(&args, "email")).map_err(failure)? }),
-            ),
+            "askCode" => out(core.ask_code(&text(&args, "email")).map_err(failure)?),
             "doorSpaces" => out(if args.get("calm").and_then(Value::as_bool) == Some(true) {
                 core.door_list_calm()
             } else {
@@ -546,6 +546,10 @@ impl CoreEngine {
                 .prove_push(&text(&args, "challenge"))
                 .map_err(failure)?),
             "signOut" => done(core.sign_out()),
+            "signIns" => out(core.sign_ins().map_err(failure)?),
+            "endSignIn" => out(core
+                .end_sign_in(some_text(&args, "id").as_deref())
+                .map_err(failure)?),
             "setAutoUpdate" => {
                 let on: bool = take(&args, "on")?;
                 done(core.set_auto_update(on))

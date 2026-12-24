@@ -4,16 +4,19 @@ import { fcm } from "./fcm.js";
 import { prefsAsked, prefsOf } from "./prefs.js";
 import { derived, encoder, hex, randomToken, same, sha256Hex as sha } from "./bytes.js";
 import { CAPS } from "./caps.js";
+import { askerOf, codeMail, givenBack, madeCode, matched, oldCodes, share, taken, typed } from "./door-codes.js";
+import { markOf, openOnly, recorded } from "./door-guard.js";
+import { deviceOf, endSignIns, lapsed, noteSignIn, signInsOf, signOut, touch } from "./door-signins.js";
 import { Failure, companionOf, desktopFirst, emailOf, fail, ipOf, json, storeBody } from "./kit.js";
 
-const CODE_MS = 10 * 60 * 1000;
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const RENEW_MS = 7 * 24 * 60 * 60 * 1000;
+const LONGEST_MS = 365 * 24 * 60 * 60 * 1000;
 const RESEND_MS = 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const SLOT_MS = 15 * 60 * 1000;
-const LIMITS = { mailsPerHour: 5, codesPerIp: 10, checksPerIp: 30, wrong: 5 };
+const LIMITS = { codesPerIp: 10, checksPerIp: 30 };
 const WRONG = "that code is wrong or expired";
 const NO_SECRET = "the profile store has no secret yet; deploy it again";
 const NO_INVITE = "no such invitation";
@@ -32,6 +35,7 @@ const SECOND_LEVELS = ["co", "com", "org", "net", "ac", "gov", "edu", "or", "ne"
 export const NO_PROFILE = "your profile couldn't be made just now; try again in a minute";
 const MAX_DEVICE_TOKEN = 4096;
 const MAX_DEVICE_BYTES = 16 * 1024;
+const OWN_PAGE = "ask from the shared board's own page";
 const DEVICES_BUSY = "too many device changes; wait an hour and try again";
 const PROOF_MS = CAPS.proofMinutes * 60 * 1000;
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
@@ -44,11 +48,11 @@ const PLATFORM_RULE = `platform must be ${[...RELAYS.keys()].join(" or ")}`;
 const ADD = `INSERT INTO door_limits (key, slot, n, at) VALUES (?1, ?2, ?4, ?3)
        ON CONFLICT (key) DO UPDATE SET n = CASE WHEN slot = excluded.slot THEN n + excluded.n ELSE excluded.n END, at = CASE WHEN slot = excluded.slot THEN at ELSE excluded.at END, slot = excluded.slot
        RETURNING n`;
-const BUMP = `INSERT INTO door_limits (key, slot, n, at) VALUES (?1, ?2, 1, ?3)
+export const BUMP = `INSERT INTO door_limits (key, slot, n, at) VALUES (?1, ?2, 1, ?3)
        ON CONFLICT (key) DO UPDATE SET n = CASE WHEN slot = excluded.slot THEN n + 1 ELSE 1 END, at = CASE WHEN slot = excluded.slot THEN at ELSE excluded.at END, slot = excluded.slot
        RETURNING n`;
 
-async function keyed(env, text) {
+export async function keyed(env, text) {
   if (!env.CODE_PEPPER) fail(503, NO_SECRET);
   const key = await derived(env, "p99-store-keyed", { name: "HMAC", hash: "SHA-256" }, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", key, encoder.encode(text)));
@@ -62,7 +66,7 @@ export async function tooMany(env, key, slot, limit, nowMs, sweep = true) {
   const now = new Date(nowMs).toISOString();
   const swept = sweep
     ? [
-        env.DB.prepare("DELETE FROM door_codes WHERE expires_at <= ?1").bind(now),
+        ...oldCodes(env.DB, now),
         env.DB.prepare("DELETE FROM door_limits WHERE at <= ?1").bind(new Date(nowMs - DAY_MS).toISOString()),
       ]
     : [];
@@ -116,6 +120,7 @@ async function proofHash(env, hash, session, challenge) {
 
 async function putDevice(request, env, nowMs) {
   const { email, session, given } = await deviceChange(request, env, nowMs);
+  await openOnly(env.DB);
   const transport = RELAYS.get(given.platform);
   if (!transport) fail(400, PLATFORM_RULE);
   const token = deviceToken(given.token);
@@ -160,6 +165,7 @@ async function putDevice(request, env, nowMs) {
 
 async function proveDevice(request, env, nowMs) {
   const { email, session, given } = await deviceChange(request, env, nowMs);
+  await openOnly(env.DB);
   const token = deviceToken(given.token);
   const challenge = typeof given.challenge === "string" ? given.challenge.trim() : "";
   if (!token || !CHALLENGE.test(challenge)) fail(400, PROOF_RULE);
@@ -195,15 +201,6 @@ async function deleteDevice(request, env, nowMs) {
 async function spent(env, key, slot) {
   const row = await env.DB.prepare("SELECT n FROM door_limits WHERE key = ?1 AND slot = ?2").bind(await keyed(env, `try:${key}`), slot).first();
   return row ? row.n : 0;
-}
-
-function codeHash(env, email, code) {
-  return keyed(env, `code:${email}:${code}`);
-}
-
-function newCode() {
-  const [n] = crypto.getRandomValues(new Uint32Array(1));
-  return String(n % 1000000).padStart(6, "0");
 }
 
 async function ownRows(env, email) {
@@ -305,11 +302,12 @@ export async function mailsSpent(env, handle, nowMs) {
   return mailsCapped(env, nowMs);
 }
 
-async function pendingMail(env, email, pending, nowMs) {
+async function pendingMail(env, email, pending, nowMs, mayBeLong) {
   const day = mailDay(nowMs);
   const mine = `link-mail:${email}`;
   const every = PENDING_MAILS;
-  if ((await spent(env, mine, day)) >= CAPS.pendingMailsPerEmailDay) return false;
+  const most = mayBeLong ? CAPS.pendingMailsPerEmailDay : 1;
+  if ((await spent(env, mine, day)) >= most) return false;
   if ((await spent(env, every, day)) >= CAPS.pendingMailsPerDay) return false;
   const oldest = [...pending].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).slice(0, PENDING_TRIED);
   let from = null;
@@ -320,9 +318,11 @@ async function pendingMail(env, email, pending, nowMs) {
   }
   if (!from) return false;
   const now = new Date(nowMs).toISOString();
-  if ((await bumped(env, mine, day, now)) > CAPS.pendingMailsPerEmailDay) return false;
+  const nth = await bumped(env, mine, day, now);
+  if (nth > most) return false;
   if ((await bumped(env, from, day, now)) > CAPS.pendingMailsPerSpaceDay) return false;
-  return (await bumped(env, every, day, now)) <= CAPS.pendingMailsPerDay;
+  if ((await bumped(env, every, day, now)) > CAPS.pendingMailsPerDay) return false;
+  return nth > 1 ? "long" : true;
 }
 
 async function acceptedAnywhere(env, email) {
@@ -338,83 +338,95 @@ async function acceptedAnywhere(env, email) {
   return Boolean(row);
 }
 
-async function mayMail(env, email, nowMs, memberOf) {
+async function mayMail(env, email, nowMs, memberOf, mayBeLong) {
   if (await acceptedAnywhere(env, email)) return true;
   const linked = await linkSeatsOf(env, email, nowMs);
   if ((await spacesOf(env, email, memberOf)).length > 0) return true;
   if (linked.pending.length === 0) return false;
-  return pendingMail(env, email, linked.pending, nowMs);
+  return pendingMail(env, email, linked.pending, nowMs, mayBeLong);
 }
 
-async function mail(env, email, code) {
+async function posted(env, email, { subject, text, html }) {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM) return false;
   const request = new Request(`${env.RESEND_API_URL || "https://api.resend.com"}/emails`, {
     method: "POST",
     headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      from: env.MAIL_FROM,
-      to: [email],
-      subject: "Your P99 sign-in code",
-      text: `Your P99 sign-in code is ${code}.\n\nIt works once, for 10 minutes. If you didn't ask for it, ignore this mail.\n`,
-      html: `<p style="font:16px/1.5 system-ui,sans-serif">Your P99 sign-in code is</p><p style="font:700 32px/1.2 ui-monospace,monospace;letter-spacing:4px">${code}</p><p style="font:14px/1.5 system-ui,sans-serif;color:#555">It works once, for 10 minutes. If you didn't ask for it, ignore this mail.</p>`,
-    }),
+    body: JSON.stringify({ from: env.MAIL_FROM, to: [email], subject, text, html }),
   });
   const response = await (env.RESEND ? env.RESEND.fetch(request) : fetch(request));
   return response.ok;
 }
 
-async function sendCode(env, email, nowMs, memberOf) {
-  const held = await env.DB.prepare("SELECT sent_at FROM door_codes WHERE email = ?1").bind(email).first();
-  if (held && nowMs - Date.parse(held.sent_at) < RESEND_MS) return;
-  if (await tooMany(env, `mail:${email}`, Math.floor(nowMs / HOUR_MS), LIMITS.mailsPerHour, nowMs, false)) return;
-  if (!(await mayMail(env, email, nowMs, memberOf))) return;
-  const code = newCode();
-  await env.DB.prepare(
-    `INSERT INTO door_codes (email, hash, expires_at, tries, sent_at) VALUES (?1, ?2, ?3, 0, ?4)
-     ON CONFLICT (email) DO UPDATE SET hash = excluded.hash, expires_at = excluded.expires_at, tries = 0, sent_at = excluded.sent_at`,
-  )
-    .bind(email, await codeHash(env, email, code), new Date(nowMs + CODE_MS).toISOString(), new Date(nowMs).toISOString())
-    .run();
-  await mail(env, email, code);
+function newDevice(env, email, device, nowMs) {
+  const when = `${new Date(nowMs).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  const page = typeof env.DOOR_HOST === "string" && env.DOOR_HOST.trim() ? `https://${env.DOOR_HOST.trim().toLowerCase()}/?view=me` : null;
+  const lines = [
+    `Someone signed in to P99 with your e-mail, from ${device}, at ${when}.`,
+    "If it was you, there is nothing to do.",
+    `If it was not you, end that sign-in now: ${page ? `open ${page} and look under Signed in on, or run` : "run"} p99 signins. Then change the password of your mailbox, because the sign-in used a code mailed to you, and ask the Owner of each of your spaces for a new P99 code.`,
+  ];
+  return posted(env, email, {
+    subject: "New sign-in to P99",
+    text: `${lines.join("\n\n")}\n`,
+    html: lines.map((line) => `<p style="font:16px/1.5 system-ui,sans-serif">${page ? line.replace(page, `<a href="${page}">${page}</a>`) : line}</p>`).join(""),
+  });
+}
+
+async function sendCode(env, email, asker, over, nowMs, memberOf) {
+  const made = await madeCode(env, email, asker, over, nowMs, (mayBeLong) => mayMail(env, email, nowMs, memberOf, mayBeLong));
+  if (made) await posted(env, email, codeMail(made));
 }
 
 async function askCode(request, env, ctx, nowMs, memberOf) {
-  const email = emailOf((await storeBody(request, 4096)).email);
-  if (!email) fail(400, "enter your e-mail");
-  if (await tooMany(env, `code-ip:${ipOf(request)}`, Math.floor(nowMs / SLOT_MS), LIMITS.codesPerIp, nowMs)) fail(429, "too many tries; wait a few minutes and try again");
-  const capped = await mailsCapped(env, nowMs);
-  const work = sendCode(env, email, nowMs, memberOf).catch((error) => console.error(error && error.stack ? error.stack : String(error)));
-  if (ctx && ctx.waitUntil) ctx.waitUntil(work);
-  else await work;
-  return json(202, capped ? { sent: true, capped: true } : { sent: true });
-}
-
-async function check(request, env, nowMs, memberOf) {
   const given = await storeBody(request, 4096);
   const email = emailOf(given.email);
-  const code = typeof given.code === "string" ? given.code.replace(/\s/g, "") : "";
-  if (!email || !/^\d{6}$/.test(code)) fail(400, "enter your e-mail and the 6-digit code");
+  if (!email) fail(400, "enter your e-mail");
+  if (await tooMany(env, `code-ip:${ipOf(request)}`, Math.floor(nowMs / SLOT_MS), LIMITS.codesPerIp, nowMs)) fail(429, "too many tries; wait a few minutes and try again");
+  if (await tooMany(env, `code-ip-day:${ipOf(request)}`, mailDay(nowMs), CAPS.signInAsksPerCallerDay, nowMs, false)) fail(429, "too many codes were asked for from this network today; try again tomorrow");
+  const capped = await mailsCapped(env, nowMs);
+  const asker = await askerOf(env, request, email, given.browser);
+  const { send, over, longer } = await share(env, email, asker, nowMs);
+  if (send) {
+    const work = sendCode(env, email, asker, over, nowMs, memberOf).catch((error) => console.error(error && error.stack ? error.stack : String(error)));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(work);
+    else await work;
+  }
+  return json(202, { sent: true, ...(capped ? { capped: true } : {}), ...(longer ? { longer: true } : {}) });
+}
+
+async function check(request, env, ctx, nowMs, memberOf) {
+  const given = await storeBody(request, 4096);
+  const email = emailOf(given.email);
+  const code = typed(given.code);
+  if (!email || !code) fail(400, "enter your e-mail and the 6-digit code");
   if (await tooMany(env, `check-ip:${ipOf(request)}`, Math.floor(nowMs / SLOT_MS), LIMITS.checksPerIp, nowMs)) fail(429, "too many tries; wait a few minutes and try again");
   const now = new Date(nowMs).toISOString();
-  const row = await env.DB.prepare("SELECT hash, tries FROM door_codes WHERE email = ?1 AND expires_at > ?2").bind(email, now).first();
+  const asker = await askerOf(env, request, email, given.browser);
+  const row = await matched(env, email, asker, code, now);
   if (!row) fail(401, WRONG);
-  if (!same(row.hash, await codeHash(env, email, code))) {
-    await env.DB.prepare("UPDATE door_codes SET tries = tries + 1 WHERE email = ?1").bind(email).run();
-    await env.DB.prepare("DELETE FROM door_codes WHERE email = ?1 AND tries >= ?2").bind(email, LIMITS.wrong).run();
-    fail(401, WRONG);
-  }
   const companion = companionOf(request);
-  if (companion && !(await env.DB.prepare("SELECT 1 AS held FROM set_up WHERE email = ?1").bind(email).first())) desktopFirst();
-  const taken = await env.DB.prepare("DELETE FROM door_codes WHERE email = ?1 AND hash = ?2 RETURNING email").bind(email, row.hash).first();
-  if (!taken) fail(401, WRONG);
+  if (companion && !(await env.DB.prepare("SELECT 1 AS held FROM set_up WHERE email = ?1").bind(email).first())) {
+    await givenBack(env, email, row);
+    desktopFirst();
+  }
+  if (!(await taken(env, email, row))) fail(401, WRONG);
   const token = randomToken();
+  const hash = await sha(`door:${token}`);
+  const device = deviceOf(request);
   const expires = new Date(nowMs + SESSION_MS).toISOString();
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM door_sessions WHERE expires_at <= ?1").bind(now),
-    env.DB.prepare("INSERT INTO door_sessions (token_hash, email, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)").bind(await sha(`door:${token}`), email, now, expires),
+    ...lapsed(env.DB, now),
+    env.DB.prepare("INSERT INTO door_sessions (token_hash, email, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)").bind(hash, email, now, expires),
+    ...noteSignIn(env.DB, hash, device, asker.mark, now),
+    recorded(env.DB, now, "signed_in", await markOf(env, email), device),
     env.DB.prepare("DELETE FROM forgotten WHERE hash = ?1").bind(await forgotHash(env, email)),
     ...(companion ? [] : [env.DB.prepare("INSERT INTO set_up (email, at) VALUES (?1, ?2) ON CONFLICT (email) DO NOTHING").bind(email, now)]),
   ]);
+  if (!asker.known) {
+    const told = newDevice(env, email, device, nowMs).catch(() => console.error("a mail about a new sign-in did not leave"));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(told);
+    else await told;
+  }
   return json(200, { token, email, expires_at: expires, ...(await listedOf(env, email, nowMs, memberOf)) });
 }
 
@@ -422,16 +434,18 @@ export async function signedIn(request, env, nowMs) {
   const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get("authorization") || "");
   if (!m) fail(401, "sign in again");
   const hash = await sha(`door:${m[1]}`);
-  const row = await env.DB.prepare("SELECT email, expires_at FROM door_sessions WHERE token_hash = ?1 AND expires_at > ?2").bind(hash, new Date(nowMs).toISOString()).first();
+  const row = await env.DB.prepare("SELECT s.email, s.created_at, s.expires_at, n.seen_at FROM door_sessions s LEFT JOIN door_signins n ON n.token_hash = s.token_hash WHERE s.token_hash = ?1 AND s.expires_at > ?2").bind(hash, new Date(nowMs).toISOString()).first();
   if (!row) fail(401, "sign in again");
-  return { email: row.email, hash, expires: row.expires_at };
+  await touch(env.DB, request, hash, row.seen_at, nowMs);
+  return { email: row.email, hash, made: row.created_at, expires: row.expires_at };
 }
 
 async function renew(request, env, nowMs) {
-  const { hash, expires } = await signedIn(request, env, nowMs);
-  if (Date.parse(expires) - nowMs > RENEW_MS) return json(200, { renewed: false, expires_at: expires });
+  const { hash, made, expires } = await signedIn(request, env, nowMs);
+  const last = Math.min(nowMs + SESSION_MS, Date.parse(made) + LONGEST_MS);
+  if (Date.parse(expires) - nowMs > RENEW_MS || last <= Date.parse(expires)) return json(200, { renewed: false, expires_at: expires });
   const now = new Date(nowMs).toISOString();
-  const until = new Date(nowMs + SESSION_MS).toISOString();
+  const until = new Date(last).toISOString();
   const kept = await env.DB.prepare("UPDATE door_sessions SET expires_at = ?3 WHERE token_hash = ?1 AND expires_at > ?2 RETURNING expires_at").bind(hash, now, until).first();
   if (!kept) fail(401, "sign in again");
   return json(200, { renewed: true, expires_at: kept.expires_at });
@@ -515,7 +529,7 @@ async function decline(request, env, ctx, nowMs, memberOf, own) {
 const ROUTES = {
   "POST /id/api/find": (request, env, ctx, nowMs, memberOf, keepPrefs, own, codeIn) => find(request, env, nowMs, codeIn),
   "POST /id/api/code": (request, env, ctx, nowMs, memberOf) => askCode(request, env, ctx, nowMs, memberOf),
-  "POST /id/api/check": (request, env, ctx, nowMs, memberOf) => check(request, env, nowMs, memberOf),
+  "POST /id/api/check": (request, env, ctx, nowMs, memberOf) => check(request, env, ctx, nowMs, memberOf),
   "GET /id/api/spaces": (request, env, ctx, nowMs, memberOf) => list(request, env, nowMs, memberOf),
   "POST /id/api/renew": (request, env, ctx, nowMs) => renew(request, env, nowMs),
   "POST /id/api/accept": (request, env, ctx, nowMs, memberOf, keepPrefs, own) => accept(request, env, nowMs, own),
@@ -557,17 +571,31 @@ const ROUTES = {
     return json(200, await own.drop(env, email, new Date(nowMs).toISOString(), ctx));
   },
   "POST /id/api/signout": async (request, env, ctx, nowMs) => {
-    const { hash } = await signedIn(request, env, nowMs);
-    await env.DB.batch(["DELETE FROM door_devices WHERE session = ?1", "DELETE FROM door_device_proofs WHERE session = ?1", "DELETE FROM door_sessions WHERE token_hash = ?1"].map((sql) => env.DB.prepare(sql).bind(hash)));
+    const { email, hash } = await signedIn(request, env, nowMs);
+    await signOut(env, email, hash, new Date(nowMs).toISOString());
     return json(200, { ok: true });
   },
+  "GET /id/api/signins": async (request, env, ctx, nowMs) => {
+    const { email, hash } = await signedIn(request, env, nowMs);
+    return json(200, { signins: await signInsOf(env.DB, email, hash, new Date(nowMs).toISOString()) });
+  },
+  "POST /id/api/signins/end": async (request, env, ctx, nowMs) => {
+    const { email, hash } = await signedIn(request, env, nowMs);
+    return json(200, { ended: await endSignIns(env, email, hash, await storeBody(request, 4096), new Date(nowMs).toISOString()) });
+  },
 };
+
+function foreign(request, url) {
+  const origin = request.headers.get("origin");
+  return (origin !== null && origin !== url.origin) || request.headers.get("sec-fetch-site") === "cross-site";
+}
 
 export async function doorId(request, env, ctx, nowMs, memberOf, keepPrefs, own, codeIn) {
   const url = new URL(request.url);
   try {
     const route = ROUTES[`${request.method} ${url.pathname}`];
     if (!route) fail(404, "no such route");
+    if (foreign(request, url)) fail(403, OWN_PAGE);
     return await route(request, env, ctx, nowMs, memberOf, keepPrefs, own, codeIn);
   } catch (error) {
     if (error instanceof Failure || (error && Number.isInteger(error.status) && error.status < 500)) return json(error.status, error.code ? { error: error.message, code: error.code } : { error: error.message });

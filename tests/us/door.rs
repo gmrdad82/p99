@@ -474,9 +474,10 @@ fn us_door_002_signin_mails_a_code_and_the_code_lists_her_spaces() {
         "{}",
         asked.stdout
     );
+    let sent = h.stub.call("POST", "/id/api/code").json();
     assert_eq!(
-        h.stub.call("POST", "/id/api/code").json(),
-        json!({ "email": "ada@example.com" })
+        sent,
+        json!({ "email": "ada@example.com", "browser": sent["browser"] })
     );
     h.p99_env(&["signin", "ada@example.com", "--code", "000000"], &door)
         .refused("that code is wrong or expired");
@@ -540,6 +541,36 @@ fn us_door_002_a_sign_in_on_a_day_the_mail_limit_was_reached_says_so_for_every_e
         );
     }
     assert_eq!(said[0], said[1], "the same words for every e-mail");
+}
+
+#[test]
+fn us_door_002_a_code_asked_for_again_names_the_longer_code_and_sends_this_machines_mark() {
+    let marks = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = marks.clone();
+    let h = Home::with_config(
+        "us-door-002-longer",
+        Stub::new(move |req: &Req| {
+            kept.lock().unwrap().push(req.json()["browser"].clone());
+            Reply::json(202, json!({ "sent": true, "longer": true }))
+        }),
+        "[me]\nname = \"Ada Lovelace\"\nemail = \"ada@example.com\"\n",
+    );
+    let door = [("P99_DOOR", h.stub.base.as_str())];
+    let asked = h.p99_env(&["signin", "ada@example.com"], &door);
+    asked.ok();
+    assert_eq!(
+        asked.lines()[1],
+        "Codes were asked for more than once today, so P99 may have mailed a longer code instead; give it after --code the same way"
+    );
+    let told = h.p99_env(&["signin", "ada@example.com", "--json"], &door);
+    assert_eq!(
+        told.ok().json(),
+        json!({ "email": "ada@example.com", "sent": true, "longer": true })
+    );
+    let marks = marks.lock().unwrap();
+    assert_eq!(marks.len(), 2);
+    assert_eq!(marks[0], marks[1], "one mark a machine");
+    assert_eq!(marks[0].as_str().map(str::len), Some(43));
 }
 
 #[test]

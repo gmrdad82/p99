@@ -57,6 +57,7 @@ ScrollFade 1.0 ScrollFade.qml
 Section 1.0 Section.qml
 ConnectedList 1.0 ConnectedList.qml
 ConnectWays 1.0 ConnectWays.qml
+SignInsList 1.0 SignInsList.qml
 Segmented 1.0 Segmented.qml
 Sheet 1.0 Sheet.qml
 SpaceBadge 1.0 SpaceBadge.qml

@@ -7,6 +7,7 @@ import { CLIENTS, LIFE, OLD_TOKEN, askedOf, backTo, fromPage, genuine, goesTo, i
 import { UNKNOWN_CLIENT, e, page, stopped } from "./connector-page.js";
 import { WHERE_NOW, asked, endAll, endIfEmpty, heldRow, later, nameOf, placesFor, sameLink, tell, toldRow } from "./connector-spaces.js";
 import { doorPublic } from "./connector-wire.js";
+import { openOnly } from "./door-guard.js";
 import { listedOf, signedIn } from "./door-id.js";
 import { K, isLocal, storeBody } from "./kit.js";
 import { limitOf } from "./limits.js";
@@ -73,13 +74,11 @@ function plainly(error) {
 export async function sharedConnector(request, env, ctx, url) {
   const route = ROUTES[url.pathname];
   let response;
-  if (request.method !== route.method) response = wrongMethod(route.method);
-  else {
-    try {
-      response = await route.run(request, env, { ...homeOf(env, url), ctx }, url);
-    } catch (error) {
-      response = await failed(plainly(error), route.kind, url.pathname);
-    }
+  try {
+    await openOnly(env.DB);
+    response = request.method === route.method ? await route.run(request, env, { ...homeOf(env, url), ctx }, url) : wrongMethod(route.method);
+  } catch (error) {
+    response = await failed(plainly(error), route.kind, url.pathname);
   }
   const out = new Response(response.body, response);
   out.headers.set("x-content-type-options", "nosniff");
