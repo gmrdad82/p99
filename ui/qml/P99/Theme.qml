@@ -9,8 +9,9 @@ QtObject {
     property bool phone: false
     property string platform: Qt.platform.os
     readonly property bool apple: platform === "osx" || platform === "macos" || platform === "ios"
-    property int portal: 0
-    readonly property bool systemDark: portal === 1 || (portal === 0 && Qt.styleHints.colorScheme === Qt.ColorScheme.Dark)
+    property QtObject device: typeof p99Device !== "undefined" ? p99Device : null
+    readonly property bool systemDark: device ? device.dark : Qt.styleHints.colorScheme === Qt.ColorScheme.Dark
+    property real textScale: device ? device.textScale : 1
     readonly property bool dark: mode === "dark" || (mode === "system" && systemDark)
     property real shade: dark ? 1 : 0
     property bool turning: false
@@ -22,8 +23,9 @@ QtObject {
     property FontLoader fontItalic: FontLoader { source: "fonts/sans-italic.ttf" }
     property FontLoader fontCode: FontLoader { source: "fonts/mono.ttf" }
 
-    readonly property string sans: "P99 Sans"
-    readonly property string mono: "P99 Mono"
+    property string font: "p99"
+    readonly property string sans: font !== "system" ? "P99 Sans" : device && device.systemFont.length ? device.systemFont : Qt.application.font.family
+    readonly property string mono: font !== "system" ? "P99 Mono" : device && device.systemMono.length ? device.systemMono : "monospace"
 
     function mix(light, darkColour) {
         const a = Qt.color(light)
@@ -169,7 +171,7 @@ QtObject {
     readonly property int large: phone ? 18 : 20
     readonly property int title: phone ? 23 : 26
 
-    property bool still: false
+    property bool still: device ? device.stillMotion : false
     readonly property int fast: still ? 0 : 140
     readonly property int normal: still ? 0 : 200
     readonly property int easing: Easing.OutCubic

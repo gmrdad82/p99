@@ -9,6 +9,7 @@ FocusScope {
     id: win
 
     property var window: null
+    property var hints: Qt.styleHints
     property var argv: Qt.application.arguments.slice(1)
     readonly property alias stage: guide.stage
     readonly property var args: {
@@ -184,6 +185,10 @@ FocusScope {
             Nav.view = "door"
         if (args.theme)
             Theme.mode = args.theme
+        if (args.text)
+            Theme.textScale = Number(args.text)
+        if (args.motion)
+            Theme.still = args.motion === "still"
         Theme.shade = Theme.dark ? 1 : 0
     }
 
@@ -193,12 +198,6 @@ FocusScope {
             if (typeof p99Guard !== "undefined" && p99Guard)
                 p99Guard.secretShown(Nav.secret)
         }
-    }
-
-    Binding {
-        target: Theme
-        property: "portal"
-        value: typeof p99Look !== "undefined" && p99Look ? p99Look.scheme : 0
     }
 
     Connections {
@@ -527,13 +526,13 @@ FocusScope {
     }
 
     function applyColorScheme() {
-        try {
-            if (Theme.mode === "system")
-                Qt.styleHints.unsetColorScheme()
-            else
-                Qt.styleHints.colorScheme = Theme.mode === "dark" ? Qt.ColorScheme.Dark : Qt.ColorScheme.Light
-        } catch (e) {
-        }
+        hints.colorScheme = Theme.mode === "system" ? Qt.ColorScheme.Unknown : Theme.mode === "dark" ? Qt.ColorScheme.Dark : Qt.ColorScheme.Light
+        paintBars()
+    }
+
+    function paintBars() {
+        if (Theme.device && Theme.device.bars)
+            Theme.device.bars(Theme.dark)
     }
 
     Connections {
@@ -546,6 +545,7 @@ FocusScope {
         Theme.turning = true
         Theme.shade = Theme.dark ? 1 : 0
         Theme.turning = false
+        paintBars()
     }
 
     Rectangle {
