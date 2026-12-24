@@ -247,6 +247,10 @@ fn put_store(
         json!({ "type": "plain_text", "name": "BUNDLE", "text": crate::bundle::stamp() }),
         json!({ "type": "plain_text", "name": "HOLDER", "text": slug }),
     ];
+    let held = cf.bindings(account, &space.worker)?.unwrap_or_default();
+    if let Some(rate) = crate::setup::find_binding(&held, "ratelimit", Some("RATE")) {
+        bindings.push(rate.clone());
+    }
     let sender = match &space.mail_from {
         Some(from) => Some(from.clone()),
         None => cf
