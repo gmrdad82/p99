@@ -37,81 +37,54 @@ Rectangle {
     readonly property string lastName: card && card.lastWho ? (card.lastName || (Backend.person(card.lastWho, card.space) ? Backend.person(card.lastWho, card.space).name : card.lastWho)) : ""
 
     readonly property real foot: pad - (row ? 1 : 0)
-    readonly property real natural: upper.y + head.height + body.spacing + title.implicitHeight + body.spacing + face + foot
-    property real shown: natural
+    readonly property real natural: upper.y + head.height + body.spacing + titleLine.height * title.lineHeight * 2 + body.spacing + face + foot
     property bool settled: false
-    property bool pending: false
-    property string laidKey: ""
-    property string laidLook: ""
-    readonly property bool shuffling: {
-        const v = ListView.view
-        return !!v && [v.add, v.remove, v.move, v.moveDisplaced, v.displaced, v.addDisplaced, v.removeDisplaced].some(t => !!t && t.running)
-    }
-    implicitHeight: shown
-    onNaturalChanged: resize()
-    onWidthChanged: laidLook = look()
-    onShufflingChanged: {
-        if (shuffling && grow.running) {
-            grow.stop()
-            pending = true
-        } else if (!shuffling) {
-            if (pending) {
-                pending = false
-                ease()
-            }
-            const list = ListView.view
-            if (list && list.relay)
-                Qt.callLater(list.relay)
-        }
-    }
+    implicitHeight: natural
+    FontMetrics { id: titleLine; font: title.font }
     Component.onCompleted: {
-        laidKey = key
-        laidLook = look()
         settled = true
         status.follow(true)
     }
-    NumberAnimation { id: grow; target: tile; property: "shown"; duration: Theme.normal + 80; easing.type: Theme.easing }
 
-    function look() {
-        return card ? card.title : ""
+    NumberAnimation { id: coming; target: tile; property: "enter"; from: 0; to: 1; duration: Theme.normal + 80; easing.type: Theme.easing }
+    SequentialAnimation {
+        id: going
+        PropertyAction { target: tile; property: "ListView.delayRemove"; value: true }
+        NumberAnimation { target: tile; property: "enter"; to: 0; duration: Theme.normal; easing.type: Theme.easing }
+        PropertyAction { target: tile; property: "ListView.delayRemove"; value: false }
     }
-
-    function resize() {
-        const now = look()
-        const same = settled && !ghost && Theme.normal > 0 && key === laidKey && now !== laidLook
-        laidKey = key
-        laidLook = now
-        if (!same) {
-            grow.stop()
-            pending = false
-            shown = natural
-        } else if (shuffling) {
-            grow.stop()
-            pending = true
-        } else {
-            ease()
+    Connections {
+        target: tile.ghost ? null : Backend
+        function onLaid() {
+            if (going.running)
+                going.complete()
+            if (coming.running)
+                coming.complete()
         }
     }
 
-    function ease() {
-        grow.stop()
-        grow.from = shown
-        grow.to = natural
-        grow.start()
+    function arrive() {
+        if (Theme.normal > 0 && !Backend.swapping)
+            coming.restart()
+    }
+
+    function depart() {
+        coming.stop()
+        if (Theme.normal > 0 && !Backend.swapping)
+            going.start()
     }
 
     function reuse() {
+        visible = true
+        coming.stop()
         enter = 1
-        grow.stop()
-        pending = false
-        shown = natural
-        laidKey = key
-        laidLook = look()
         settled = true
         status.follow(true)
     }
 
     function pool() {
+        coming.stop()
+        visible = false
         settled = false
     }
     radius: Theme.radius
@@ -168,7 +141,6 @@ Rectangle {
         y: tile.pad - (tile.row ? 1 : 0)
         width: tile.width - tile.pad * 2 - 2
         height: Math.max(0, tile.height - y - body.spacing - tile.face - tile.foot)
-        clip: tile.shown < tile.natural - 0.5
 
         Column {
             id: body
