@@ -644,6 +644,7 @@ impl State {
             settings: Settings {
                 theme: Theme::System,
                 font: crate::config::Font::Default,
+                code_font: crate::config::CodeFont::JetbrainsMono,
                 notifications: false,
                 auto_update: false,
                 rail: crate::config::Rail::Open,

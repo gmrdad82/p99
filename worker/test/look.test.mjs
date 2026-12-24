@@ -29,11 +29,12 @@ test("the board, the card sheet and the panel follow the Look setting: Light, Da
   const kept = (stored) => {
     const data = {};
     new Function("document", "localStorage", "addEventListener", EARLY)({ documentElement: { dataset: data } }, { getItem: (k) => stored[k] ?? null }, () => {});
-    return [data.look, data.font];
+    return [data.look, data.font, data.codeFont];
   };
-  assert.deepEqual(kept({}), ["auto", "default"], "nothing saved is the system's look and the app's own font");
-  assert.deepEqual(kept({ "p99:look": "dark", "p99:font": "system" }), ["dark", "system"]);
-  assert.deepEqual(kept({ "p99:look": "blue", "p99:font": "Papyrus" }), ["auto", "default"], "a word it does not know is nothing");
+  assert.deepEqual(kept({}), ["auto", "default", "jetbrains-mono"], "nothing saved is the system's look and the app's own fonts");
+  assert.deepEqual(kept({ "p99:look": "dark", "p99:font": "system" }), ["dark", "system", "jetbrains-mono"]);
+  assert.deepEqual(kept({ "p99:code-font": "system" }), ["auto", "default", "system"], "the two fonts are independent");
+  assert.deepEqual(kept({ "p99:look": "blue", "p99:font": "Papyrus", "p99:code-font": "Courier" }), ["auto", "default", "jetbrains-mono"], "a word it does not know is nothing");
   const rules = darkCss(raw);
   assert.ok(rules.startsWith(":root[data-look=dark],:root[data-look=dark] p99-root{" + darkVars), "Dark sets the dark colours on the page, the board and the card sheet");
   assert.ok(rules.includes("@media (prefers-color-scheme:dark){:root[data-look=auto],:root[data-look=auto] p99-root{" + darkVars), "Match system follows the system");

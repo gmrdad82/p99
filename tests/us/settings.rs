@@ -24,7 +24,7 @@ fn us_settings_001_each_switch_is_set_read_back_and_kept_under_window() {
     );
     assert_eq!(
         said(&home, &["settings"]),
-        "notifications off\nwindow window\nauto-update off\nlook auto\nfont default\nrail open\nwaiting oldest\n"
+        "notifications off\nwindow window\nauto-update off\nlook auto\nfont default\ncode-font jetbrains-mono\nrail open\nwaiting oldest\n"
     );
     let window = &home.toml()["window"];
     assert_eq!(window["notifications"].as_bool(), Some(false));
@@ -55,7 +55,7 @@ fn us_settings_001_auto_update_is_the_switch_p99_update_auto_sets() {
     assert_eq!(said(&home, &["update", "--auto"]), "auto-update on\n");
     assert_eq!(
         said(&home, &["settings"]),
-        "notifications on\nwindow window\nauto-update on\nlook auto\nfont default\nrail open\nwaiting oldest\n"
+        "notifications on\nwindow window\nauto-update on\nlook auto\nfont default\ncode-font jetbrains-mono\nrail open\nwaiting oldest\n"
     );
 
     assert_eq!(
@@ -92,7 +92,7 @@ fn us_settings_001_json_answers_the_switches_asked_for() {
     all.ok();
     assert_eq!(
         all.json(),
-        json!({"notifications": true, "window": "window", "auto_update": false, "look": "auto", "font": "default", "rail": "open", "waiting": "oldest"})
+        json!({"notifications": true, "window": "window", "auto_update": false, "look": "auto", "font": "default", "code_font": "jetbrains-mono", "rail": "open", "waiting": "oldest"})
     );
     let quiet = home.p99(&["settings", "notifications", "off", "--json"]);
     quiet.ok();
@@ -110,7 +110,7 @@ fn us_settings_001_json_answers_the_switches_asked_for() {
     all.ok();
     assert_eq!(
         all.json(),
-        json!({"notifications": true, "window": "window", "auto_update": true, "look": "auto", "font": "default", "rail": "open", "waiting": "oldest"})
+        json!({"notifications": true, "window": "window", "auto_update": true, "look": "auto", "font": "default", "code_font": "jetbrains-mono", "rail": "open", "waiting": "oldest"})
     );
 }
 
@@ -162,13 +162,13 @@ fn us_settings_001_an_old_config_with_a_licence_window_mode_and_controller_still
     home.write(&old);
     assert_eq!(
         said(&home, &["settings"]),
-        "notifications on\nwindow borderless\nauto-update off\nlook auto\nfont default\nrail open\nwaiting oldest\n"
+        "notifications on\nwindow borderless\nauto-update off\nlook auto\nfont default\ncode-font jetbrains-mono\nrail open\nwaiting oldest\n"
     );
     let json = home.p99(&["settings", "--json"]);
     json.ok();
     assert_eq!(
         json.json(),
-        json!({"notifications": true, "window": "borderless", "auto_update": false, "look": "auto", "font": "default", "rail": "open", "waiting": "oldest"})
+        json!({"notifications": true, "window": "borderless", "auto_update": false, "look": "auto", "font": "default", "code_font": "jetbrains-mono", "rail": "open", "waiting": "oldest"})
     );
     assert_eq!(home.config(), old, "reading rewrote the old config");
 
@@ -190,7 +190,7 @@ fn us_settings_001_an_old_config_with_a_licence_window_mode_and_controller_still
     assert!(kept["spaces"].get("main").is_some(), "the spaces stay");
     assert_eq!(
         said(&home, &["settings"]),
-        "notifications off\nwindow borderless\nauto-update off\nlook auto\nfont default\nrail open\nwaiting oldest\n"
+        "notifications off\nwindow borderless\nauto-update off\nlook auto\nfont default\ncode-font jetbrains-mono\nrail open\nwaiting oldest\n"
     );
 }
 
@@ -206,7 +206,7 @@ fn us_settings_001_look_is_light_dark_or_auto_and_kept_under_window() {
     assert_eq!(said(&home, &["settings", "look", "light"]), "look light\n");
     assert_eq!(
         said(&home, &["settings"]),
-        "notifications on\nwindow window\nauto-update off\nlook light\nfont default\nrail open\nwaiting oldest\n"
+        "notifications on\nwindow window\nauto-update off\nlook light\nfont default\ncode-font jetbrains-mono\nrail open\nwaiting oldest\n"
     );
     assert_eq!(said(&home, &["settings", "look", "auto"]), "look auto\n");
     assert!(
@@ -215,6 +215,36 @@ fn us_settings_001_look_is_light_dark_or_auto_and_kept_under_window() {
         home.config()
     );
     assert!(home.stub.seen().is_empty(), "a setting asked a Worker");
+}
+
+#[test]
+fn us_settings_001_the_code_font_is_jetbrains_mono_or_system_apart_from_the_font() {
+    let home = home("us-settings-code-font");
+    assert_eq!(
+        said(&home, &["settings", "code-font"]),
+        "code-font jetbrains-mono\n"
+    );
+    assert_eq!(
+        said(&home, &["settings", "code-font", "system"]),
+        "code-font system\n"
+    );
+    assert_eq!(home.toml()["window"]["code_font"].as_str(), Some("system"));
+    assert_eq!(said(&home, &["settings", "font"]), "font default\n");
+    let read = home.p99(&["settings", "code-font", "--json"]);
+    assert_eq!(read.json(), json!({"code_font": "system"}));
+    home.p99(&["settings", "code-font", "default"])
+        .refused("code-font is jetbrains-mono or system");
+    home.p99(&["settings", "font", "jetbrains-mono"])
+        .refused("font is default or system");
+    assert_eq!(
+        said(&home, &["settings", "font", "system"]),
+        "font system\n"
+    );
+    assert_eq!(
+        said(&home, &["settings", "code-font", "jetbrains-mono"]),
+        "code-font jetbrains-mono\n"
+    );
+    assert_eq!(said(&home, &["settings", "font"]), "font system\n");
 }
 
 #[test]
@@ -258,7 +288,7 @@ fn us_settings_001_window_is_fullscreen_borderless_or_window_and_kept_under_wind
     set.ok();
     assert_eq!(
         set.json(),
-        json!({"notifications": true, "window": "borderless", "auto_update": false, "look": "auto", "font": "default", "rail": "open", "waiting": "oldest"})
+        json!({"notifications": true, "window": "borderless", "auto_update": false, "look": "auto", "font": "default", "code_font": "jetbrains-mono", "rail": "open", "waiting": "oldest"})
     );
     assert_eq!(home.toml()["window"]["mode"].as_str(), Some("borderless"));
     let read = home.p99(&["settings", "window", "--json"]);
@@ -266,7 +296,7 @@ fn us_settings_001_window_is_fullscreen_borderless_or_window_and_kept_under_wind
     assert_eq!(read.json()["window"], "borderless");
     assert_eq!(
         said(&home, &["settings"]),
-        "notifications on\nwindow borderless\nauto-update off\nlook auto\nfont default\nrail open\nwaiting oldest\n"
+        "notifications on\nwindow borderless\nauto-update off\nlook auto\nfont default\ncode-font jetbrains-mono\nrail open\nwaiting oldest\n"
     );
     assert_eq!(
         said(&home, &["settings", "window", "window"]),

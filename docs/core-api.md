@@ -410,6 +410,7 @@ impl Core {
 pub struct Settings {
     pub theme: Theme,          // [window] look in the config, the key `p99 settings look` sets
     pub font: Font,            // [window] font, the key `p99 settings font` sets; missing reads as default
+    pub code_font: CodeFont,   // [window] code_font, the key `p99 settings code-font` sets; missing reads as jetbrains-mono
     pub notifications: bool,   // [window] notifications
     pub auto_update: bool,     // auto_update, the key `p99 update auto` sets
     pub rail: Rail,            // [window] rail, the key `p99 settings rail` sets; missing reads as open
@@ -418,6 +419,7 @@ pub struct Settings {
 
 pub enum Theme { Light, Dark, System }   // serialized "light" | "dark" | "system"
 pub enum Font { Default, System }        // serialized "default" | "system"
+pub enum CodeFont { JetbrainsMono, System } // serialized "jetbrains-mono" | "system"
 pub enum Rail { Open, Folded }           // serialized "open" | "folded"
 pub enum Order { Oldest, Newest }        // serialized "oldest" | "newest"
 ```

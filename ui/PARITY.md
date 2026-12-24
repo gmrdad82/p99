@@ -23,6 +23,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Sort order: Smart or Manual for spaces and projects, order by hand | Settings › Order; spaces by dragging in Settings › Spaces or the space menu, projects up and down in Settings | done |
 | Last view, restored at start | `<state>/p99/last-view` (`p99://` links) | done |
 | Theme (Light, Dark, Match system) | Settings › Appearance | done |
+| Font style (Default, System) and Code font (JetBrains Mono, System), each a row with a small menu | Settings › Appearance | done |
 | Deep links `p99://card/…`, `p99://board?…`, `https://<host>/<handle>/<KEY>` | first argument, or handed to the running app | done |
 | One instance on desktops | `app/instance.cpp` | done |
 | `--demo` with `screen=`, `theme=`, `tour=1`, `os=` | fixture data in a throwaway home | done |

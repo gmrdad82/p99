@@ -330,21 +330,19 @@ Page {
                 onChose: v => Backend.setTheme(v)
             }
         }
-        Item {
-            width: parent.width
-            height: Theme.fit(64)
-            Rectangle { x: Theme.gapLarge; width: parent.width - x; height: 1; color: Theme.hairline }
-            Words { id: fontWord; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: "Font" }
-            Segmented {
-                anchors.right: parent.right
-                anchors.rightMargin: Theme.gapLarge
-                anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(Theme.span(260), parent.width - fontWord.width - Theme.gapLarge * 3)
-                options: [{ id: "default", name: "Default" }, { id: "system", name: "System" }]
-                value: Backend.font
-                tag: "font:"
-                onChose: v => Backend.setFont(v)
-            }
+        PickRow {
+            title: "Font style"
+            options: [{ id: "default", name: "Default", glyph: "p99" }, { id: "system", name: "System", glyph: Theme.touch ? "handset" : "display" }]
+            value: Backend.font
+            tag: "font:"
+            onChose: v => Backend.setFont(v)
+        }
+        PickRow {
+            title: "Code font"
+            options: [{ id: "jetbrains-mono", name: "JetBrains Mono", family: "P99 Mono" }, { id: "system", name: "System" }]
+            value: Backend.codeFont
+            tag: "code-font:"
+            onChose: v => Backend.setCodeFont(v)
         }
     }
 

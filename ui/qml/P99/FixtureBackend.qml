@@ -90,6 +90,8 @@ QtObject {
             state.settings.theme = o.theme
         if (o.font)
             state.settings.font = o.font
+        if (o.code)
+            state.settings.code_font = o.code
         if (o.rail)
             state.settings.rail = o.rail
         if (o.look) {

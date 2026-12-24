@@ -423,6 +423,8 @@ pub struct Settings {
     pub theme: Theme,
     #[serde(default)]
     pub font: crate::config::Font,
+    #[serde(default)]
+    pub code_font: crate::config::CodeFont,
     pub notifications: bool,
     #[serde(default)]
     pub auto_update: bool,
@@ -2435,6 +2437,7 @@ impl Core {
                 Look::Auto => Theme::System,
             },
             font: window.font,
+            code_font: window.code_font,
             notifications: window.notifications,
             auto_update: self.config().auto_update,
             rail: window.rail,
@@ -2547,6 +2550,7 @@ impl Core {
                 Theme::System => Look::Auto,
             };
             config.window.font = settings.font;
+            config.window.code_font = settings.code_font;
             config.window.notifications = settings.notifications;
             config.window.rail = settings.rail;
             config.window.waiting = settings.waiting;

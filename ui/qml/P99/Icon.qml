@@ -15,7 +15,7 @@ Item {
     width: size
     height: size
 
-    readonly property var glyphs: ({ "link": glyphLink, "copy": glyphCopy, "trash": glyphTrash, "plus": glyphPlus, "check": glyphCheck, "cross": glyphCross, "pencil": glyphPencil, "more": glyphMore, "grip": glyphGrip, "sun": glyphSun, "moon": glyphMoon, "display": glyphDisplay, "cog": glyphCog, "refresh": glyphRefresh, "restart": glyphRestart, "cloud": glyphCloud, "image": glyphImage, "eye": glyphEye, "lock": glyphLock, "reply": glyphReply, "smile": glyphSmile, "close": glyphClose, "back": glyphBack, "down": glyphBack, "up": glyphBack, "right": glyphBack, "search": glyphSearch, "board": glyphBoard, "waiting": glyphWaiting, "me": glyphMe, "all": glyphAll, "archive": glyphArchive, "clip": glyphClip, "send": glyphSend, "pin": glyphPin, "unpin": glyphPin, "fold": glyphRail, "unfold": glyphRail, "terminal": glyphTerminal })
+    readonly property var glyphs: ({ "link": glyphLink, "copy": glyphCopy, "trash": glyphTrash, "plus": glyphPlus, "check": glyphCheck, "cross": glyphCross, "pencil": glyphPencil, "more": glyphMore, "grip": glyphGrip, "sun": glyphSun, "moon": glyphMoon, "display": glyphDisplay, "handset": glyphHandset, "p99": glyphP99, "cog": glyphCog, "refresh": glyphRefresh, "restart": glyphRestart, "cloud": glyphCloud, "image": glyphImage, "eye": glyphEye, "lock": glyphLock, "reply": glyphReply, "smile": glyphSmile, "close": glyphClose, "back": glyphBack, "down": glyphBack, "up": glyphBack, "right": glyphBack, "search": glyphSearch, "board": glyphBoard, "waiting": glyphWaiting, "me": glyphMe, "all": glyphAll, "archive": glyphArchive, "clip": glyphClip, "send": glyphSend, "pin": glyphPin, "unpin": glyphPin, "fold": glyphRail, "unfold": glyphRail, "terminal": glyphTerminal })
 
     Loader {
         anchors.fill: parent
@@ -161,6 +161,34 @@ Item {
             Rectangle { x: 2.5 * icon.s; y: 3 * icon.s; width: 15 * icon.s; height: 10.5 * icon.s; radius: 2 * icon.s; color: "transparent"; border.width: icon.line; border.color: icon.colour }
             Rectangle { x: 10 * icon.s - width / 2; y: 13 * icon.s; width: icon.line; height: 3.4 * icon.s; color: icon.colour }
             Rectangle { x: 6.5 * icon.s; y: 16.2 * icon.s; width: 7 * icon.s; height: icon.line; radius: height / 2; color: icon.colour }
+        }
+    }
+
+    Component {
+        id: glyphHandset
+        Item {
+            anchors.fill: parent
+            Rectangle { x: 5.25 * icon.s; y: 2.25 * icon.s; width: 9.5 * icon.s; height: 15.5 * icon.s; radius: 2.25 * icon.s; color: "transparent"; border.width: icon.line; border.color: icon.colour }
+            Rectangle { x: 10 * icon.s - width / 2; y: 5 * icon.s; width: 2.6 * icon.s; height: icon.line * 0.8; radius: height / 2; color: icon.colour }
+        }
+    }
+
+    Component {
+        id: glyphP99
+        Shape {
+            readonly property real k: icon.size / 239.2
+            y: (icon.size - 100 * k) / 2
+            width: 239.2
+            height: 100
+            scale: k
+            transformOrigin: Item.TopLeft
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: icon.colour
+                strokeColor: "transparent"
+                strokeWidth: 0
+                PathSvg { path: "M23.5 0L20.9 8L27.9 14L0 100L28 100L40.4 62L53 62L49.3 52.6L68.1 62L76.3 62L82.2 57.6L77.6 50.9L92.1 6.3L97.9 2L96.5 0ZM69.7 27L65.5 40L47.5 40L53.3 22L66.3 22ZM164.5 0L110.5 0L97.2 10L84.2 50L91 60L120.2 60L117.3 52.6L151.8 69.9L153.9 63.2L145.6 50.9L160.1 6.3L165.9 2ZM139.3 22L133.5 40L115.5 40L120 26L125.3 22ZM120.5 80L90.5 80L60.5 64.9L74 100L132 100L134.8 97.9L123.9 69.6ZM178.5 0L232.5 0L239.2 10L213.2 90L200 100L142 100L128.5 64.9L158.5 80L188.5 80L195 60L159 60L152.2 50L165.2 10ZM193.3 22L207.3 22L201.5 40L183.5 40L188 26Z" }
+            }
         }
     }
 

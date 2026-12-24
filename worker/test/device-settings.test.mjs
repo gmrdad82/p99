@@ -212,39 +212,132 @@ test("on a phone the board and the card keep every header control apart, on scre
   }
 });
 
-test("Settings, Appearance: the font is Default or System, applied at once on the board and the card, kept for the next load; code stays mono and figures tabular", async () => {
+const famOf = (page, sel) => page.evaluate((sel) => {
+  const find = (r) => { for (const e of r.querySelectorAll("*")) { if (e.matches(sel)) return e; const x = e.shadowRoot && find(e.shadowRoot); if (x) return x; } return null; };
+  const e = find(document);
+  return e && getComputedStyle(e).fontFamily.split(",")[0];
+}, sel);
+const toSettings = async (page) => {
+  await inBoard(page, (r) => { if (!r.querySelector(".looks-list")) [...r.querySelectorAll(".cog,.tabs button:last-child,.irail button")].filter((e) => e.checkVisibility()).sort((x, y) => y.matches(".cog") - x.matches(".cog")).filter((e, i, all) => e.matches(".cog") || i === all.length - 1)[0].click(); });
+  await page.waitForFunction(() => document.querySelector("p99-root.app-board").shadowRoot.querySelector(".looks-list"));
+};
+const menuOf = (page, pick) => inBoard(page, (r, pick) => {
+  const box = r.querySelector(`[data-pick="${pick}"]`), btn = box.querySelector("button"), list = box.querySelector("[role=listbox]"), b = list.getBoundingClientRect();
+  return {
+    title: btn.querySelector(".p99-dd-title").textContent, now: btn.querySelector(".p99-dd-lab").textContent, open: list.matches(":popover-open"), name: list.getAttribute("aria-label"),
+    rows: [...list.querySelectorAll("[role=option]")].map((e) => [e.textContent.trim(), e.getAttribute("aria-selected"), getComputedStyle(e.querySelector(".p99-dd-tick")).visibility, e.querySelector(".p99-dd-icon")?.dataset.icon || "", getComputedStyle(e.querySelector(".p99-dd-lab")).fontFamily.split(",")[0]]),
+    box: [b.left, b.top, b.right, b.bottom], cut: [...box.querySelectorAll(".p99-dd-title,.p99-dd-lab")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent), high: btn.getBoundingClientRect().height,
+  };
+}, pick);
+const press = (page, pick) => inBoard(page, (r, pick) => r.querySelector(`[data-pick="${pick}"] button`).click(), pick);
+const choose = (page, pick, text) => inBoard(page, (r, [pick, text]) => [...r.querySelectorAll(`[data-pick="${pick}"] [role=option]`)].find((e) => e.textContent.trim() === text).click(), [pick, text]);
+
+test("Settings, Appearance: Font style and Code font are two rows, each with a small menu, chosen apart, applied at once on the board and the card and kept for the next load", async () => {
   const { ctx, page } = await openSpaces(browser, { width: 1680, height: 1000 });
-  const fontOf = (sel) => page.evaluate((sel) => {
-    const find = (r) => { for (const e of r.querySelectorAll("*")) { if (e.matches(sel)) return e; const x = e.shadowRoot && find(e.shadowRoot); if (x) return x; } return null; };
-    const e = find(document);
-    return e && getComputedStyle(e).fontFamily.split(",")[0];
-  }, sel);
   try {
-    assert.equal(await fontOf(".tile .t"), '"P99 Sans"');
-    await inBoard(page, (r) => r.querySelector(".cog").click());
-    await page.waitForTimeout(300);
-    const radios = () => inBoard(page, (r) => [...r.querySelectorAll(".fonts [role=radio]")].map((b) => [b.textContent, b.getAttribute("aria-checked")]));
-    assert.deepEqual(await radios(), [["Default", "true"], ["System", "false"]]);
-    await inBoard(page, (r) => r.querySelector(".fonts [data-font=system]").click());
+    assert.equal(await famOf(page, ".tile .t"), '"P99 Sans"');
+    await toSettings(page);
+    await inBoard(page, (r) => r.querySelector(".looks-list").scrollIntoView({ block: "center" }));
+    let font = await menuOf(page, "font"), code = await menuOf(page, "code-font");
+    assert.deepEqual([font.title, font.now, font.open, code.title, code.now, code.open], ["Font style", "Default", false, "Code font", "JetBrains Mono", false]);
+    await press(page, "code-font");
+    code = await menuOf(page, "code-font");
+    assert.deepEqual([code.open, code.name], [true, "Code font"]);
+    assert.deepEqual(code.rows, [["JetBrains Mono", "true", "visible", "", '"P99 Mono"'], ["System", "false", "hidden", "", '"P99 Sans"']], "JetBrains Mono is written in its own letters");
+    await press(page, "code-font");
+    await press(page, "font");
+    font = await menuOf(page, "font");
+    assert.deepEqual(font.rows, [["Default", "true", "visible", "p99", '"P99 Sans"'], ["System", "false", "hidden", "display", '"P99 Sans"']], "the P99 mark and a small device");
+    await choose(page, "font", "System");
     await page.waitForTimeout(100);
-    assert.deepEqual(await radios(), [["Default", "false"], ["System", "true"]]);
-    assert.equal(await fontOf(".page .lbl"), "system-ui");
-    assert.equal(await page.evaluate(() => localStorage.getItem("p99:font")), "system");
-    await page.goto(`https://${DOOR}/northwind/TSK-2`);
-    await page.waitForTimeout(1200);
-    for (const sel of [".tile .t", ".p99-panel .p99-key", ".p99-panel .p99-body", ".p99-panel button"]) assert.equal(await fontOf(sel), "system-ui", sel);
-    const kept = await inBoard(page, (r) => {
+    font = await menuOf(page, "font");
+    assert.deepEqual([font.now, font.open], ["System", false]);
+    assert.equal((await menuOf(page, "code-font")).now, "JetBrains Mono", "the code font stays as it was");
+    assert.equal(await famOf(page, ".page .lbl"), "system-ui");
+    assert.equal(await inBoard(page, (r) => r.activeElement.closest("[data-pick]")?.dataset.pick), "font", "the row keeps the focus");
+    assert.deepEqual(await page.evaluate(() => [localStorage.getItem("p99:font"), localStorage.getItem("p99:code-font"), document.documentElement.dataset.font, document.documentElement.dataset.codeFont]), ["system", null, "system", "jetbrains-mono"]);
+    const mono = () => inBoard(page, (r) => {
       const k = document.createElement("kbd");
       r.querySelector(".p99-board").append(k);
-      const out = [getComputedStyle(k).fontFamily.includes("mono"), getComputedStyle(r.querySelector(".tile .key")).fontVariantNumeric];
+      const out = getComputedStyle(k).fontFamily.split(",")[0];
       k.remove();
       return out;
     });
-    assert.deepEqual(kept, [true, "tabular-nums"]);
-    await page.evaluate(() => { localStorage.removeItem("p99:font"); dispatchEvent(new StorageEvent("storage", { key: "p99:font" })); });
-    assert.equal(await fontOf(".tile .t"), '"P99 Sans"', "another tab's choice arrives here");
+    assert.equal(await mono(), '"P99 Mono"');
+    await press(page, "code-font");
+    await choose(page, "code-font", "System");
+    await page.waitForTimeout(100);
+    assert.equal(await mono(), "ui-monospace");
+    await press(page, "font");
+    await choose(page, "font", "Default");
+    await page.waitForTimeout(100);
+    assert.deepEqual([await famOf(page, ".page .lbl"), await mono()], ['"P99 Sans"', "ui-monospace"], "each is chosen apart");
+    await press(page, "font");
+    await choose(page, "font", "System");
+    await page.goto(`https://${DOOR}/northwind/TSK-2`);
+    await page.waitForTimeout(1200);
+    for (const sel of [".tile .t", ".p99-panel .p99-key", ".p99-panel .p99-body", ".p99-panel button"]) assert.equal(await famOf(page, sel), "system-ui", sel);
+    assert.equal(await mono(), "ui-monospace", "kept for the next load");
+    const codeInCard = () => page.evaluate(() => {
+      const find = (r) => { for (const e of r.querySelectorAll("*")) { if (e.matches(".p99-panel .p99-body")) return e; const x = e.shadowRoot && find(e.shadowRoot); if (x) return x; } return null; };
+      const c = find(document).appendChild(document.createElement("code"));
+      const out = getComputedStyle(c).fontFamily.split(",")[0];
+      c.remove();
+      return out;
+    });
+    assert.equal(await codeInCard(), "ui-monospace");
+    assert.equal(await inBoard(page, (r) => getComputedStyle(r.querySelector(".tile .key")).fontVariantNumeric), "tabular-nums");
+    await page.evaluate(() => { localStorage.removeItem("p99:font"); localStorage.removeItem("p99:code-font"); dispatchEvent(new StorageEvent("storage", { key: null })); });
+    assert.deepEqual([await famOf(page, ".tile .t"), await mono()], ['"P99 Sans"', '"P99 Mono"'], "another tab's choices arrive here");
+    assert.equal(await codeInCard(), '"P99 Mono"');
   } finally {
     await ctx.close();
+  }
+});
+
+test("the JetBrains Mono the web serves holds every weight the page asks for, and code on sign-in is drawn in it from the first frame", async () => {
+  for (const host of [DOOR, OWN]) {
+    const { ctx, page, open } = await served(host);
+    try {
+      await open();
+      const got = await page.evaluate(async () => {
+        await document.fonts.load('700 15px "P99 Mono"', "0123456789 {}=>");
+        const face = [...document.fonts].find((f) => f.family.includes("P99 Mono"));
+        const wide = (t) => { const c = document.createElement("canvas").getContext("2d"); c.font = '100px "P99 Mono"'; return Math.round(c.measureText(t).width); };
+        return [face.status, face.weight, wide("i"), wide("W"), wide("\u2502"), document.documentElement.dataset.codeFont];
+      });
+      assert.deepEqual(got, ["loaded", "400 700", 60, 60, 60, "jetbrains-mono"], host);
+    } finally {
+      await ctx.close();
+    }
+  }
+});
+
+test("both font menus open whole on the screen at text sizes 0.8 to 2 on a phone, a tablet and a computer, in either font", async () => {
+  for (const [name, o, device] of [["phone", { width: 393, height: 852, phone: true }, "handset"], ["tablet", { width: 1032, height: 1376, phone: true }, "handset"], ["computer", { width: 1680, height: 1000 }, "display"]]) {
+    const { ctx, page } = await openSpaces(browser, o);
+    try {
+      await toSettings(page);
+      for (const scale of SCALES) {
+        await osText(ctx, page, scale);
+        for (const [pick, text] of [["font", "System"], ["code-font", "System"], ["font", "Default"], ["code-font", "JetBrains Mono"]]) {
+          await inBoard(page, (r) => r.querySelector(".looks-list").scrollIntoView({ block: "center" }));
+          await press(page, pick);
+          await page.waitForTimeout(250);
+          const m = await menuOf(page, pick), at = `${name} at ${scale}, ${pick}`;
+          assert.equal(m.open, true, at);
+          assert.deepEqual(m.cut, [], `${at}: every word is whole`);
+          assert.ok(m.box[0] >= 0 && m.box[1] >= 0 && m.box[2] <= o.width && m.box[3] <= o.height, `${at}: the menu is at ${m.box}`);
+          if (o.phone) assert.ok(m.high >= 44, `${at}: the row is ${m.high} tall`);
+          if (pick === "font") assert.deepEqual(m.rows.map((r) => r[3]), ["p99", device], at);
+          await choose(page, pick, text);
+          await page.waitForTimeout(60);
+          assert.equal((await menuOf(page, pick)).now, text, at);
+        }
+      }
+    } finally {
+      await ctx.close();
+    }
   }
 });
 

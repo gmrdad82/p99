@@ -61,7 +61,7 @@ FocusScope {
             } catch (e) {
             }
         }
-        fixture.setup({ cards: Number(args.cards || 0), door: args.door === "1", invites: args.invites === "1", capped: args.capped === "1", linked: args.linked || "", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", font: args.font || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours), empty: args.empty || "" })
+        fixture.setup({ cards: Number(args.cards || 0), door: args.door === "1", invites: args.invites === "1", capped: args.capped === "1", linked: args.linked || "", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", font: args.font || "", code: args.code || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours), empty: args.empty || "" })
         return fixture
     }
 
@@ -185,7 +185,10 @@ FocusScope {
             Nav.view = "door"
         if (args.theme)
             Theme.mode = args.theme
+        else if (Backend.impl.settingsAtStart)
+            Theme.mode = Backend.theme
         Theme.font = Backend.font
+        Theme.codeFont = Backend.codeFont
         if (args.text)
             Theme.textScale = Number(args.text)
         if (args.motion)
@@ -273,6 +276,7 @@ FocusScope {
                 Theme.mode = Backend.theme
         }
         function onFontChanged() { Theme.font = Backend.font }
+        function onCodeFontChanged() { Theme.codeFont = Backend.codeFont }
         function onFailed(message) { toast.show(message) }
         function onPaused(message) { toast.show(message) }
         function onTold(text) { toast.show(text) }
