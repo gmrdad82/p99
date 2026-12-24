@@ -1,6 +1,6 @@
-import { EVENT_INSERT, K, actorBinds, byOf } from "./kit.js";
+import { EVENT_INSERT, K, OWNER_ONLY, actorBinds, byOf } from "./kit.js";
 import { AUTO_MARK_SQL, CROSS_HOLDS, DONE_AT, LANES, LANE_AT_SQL, MARKS_WHERE, SAID_SQL, crossHolds, markAfter, marksAt } from "./cards.js";
-import { EVERYWHERE, grantOf, parked, reachesItem, unionReach } from "./grants.js";
+import { EVERYWHERE, grantOf, ownReach, parked, reachesItem, unionReach } from "./grants.js";
 import { moveByLane, moveMany } from "./one-board.js";
 import { noteHook } from "./hooks.js";
 import { LONG_KEY, generateKeyBetween, generateNKeysBetween } from "./order.js";
@@ -96,7 +96,6 @@ export async function listLabels(c) {
 export async function patchLabel(c, rawId) {
   K.requireManager(c);
   const body = await K.readJson(c, K.MAX_JSON_BYTES);
-  const v = boardView(c);
   const { DB } = c.env;
   const label = await DB.prepare(
     `WITH ${LANES_CTE} SELECT id, name, closes FROM lanes WHERE id = ?1`,
@@ -106,7 +105,7 @@ export async function patchLabel(c, rawId) {
   if (!label) K.fail(404, "no such lane");
   const name = labelName(body.name);
   if (name === label.name) return K.json(200, { id: label.id, name, closes: Boolean(label.closes) });
-  if (!v.all) K.fail(403, "the lanes are the space's; only a code of the whole space renames one");
+  if (!ownReach(c).all) K.fail(403, c.browser && c.reach.all ? OWNER_ONLY : "the lanes are the space's; only a code of the whole space renames one");
   try {
     await DB.prepare("UPDATE labels SET name = ?2 WHERE id = ?1").bind(label.id, name).run();
   } catch (error) {
@@ -176,7 +175,7 @@ function labelStatements(c, row, to, opts = {}) {
       });
     }
     if (row.label_id !== to.id || openChanged) {
-      const merged = opts.mergedInto && resolution === "duplicate" ? { merged_into: opts.mergedInto } : {};
+      const merged = opts.mergedInto && resolution === "duplicate" ? { merged_into: opts.mergedInto.key, merged_project: opts.mergedInto.project } : {};
       K.sendMail(c, row, { what: "move", to: to.name, ...merged });
     }
   };
@@ -369,14 +368,18 @@ export function closeRescoped(sockets, code = null) {
 }
 
 export async function fanOut(DB, sockets, events) {
-  const lines = events.map(({ projects, wide, ...event }) => [projects ?? [], !!wide, JSON.stringify(event)]);
+  const lines = events.map(({ projects, wide, ...event }) => {
+    const line = JSON.stringify(event);
+    const last = projects?.at(-1);
+    return { projects: projects ?? [], every: !!wide, last, line, unnamed: last === undefined || typeof event.project !== "string" ? line : JSON.stringify({ ...event, project: null }) };
+  });
   for (const [socket, seen] of await liveSockets(DB, sockets)) {
     const reached = Array.isArray(seen.projects) ? seen.projects : null;
-    for (const [projects, every, line] of lines) {
+    for (const { projects, every, last, line, unnamed } of lines) {
       const heard = reached === null || projects.some((p) => reached.includes(p));
       if (!every && !heard) continue;
       try {
-        socket.send(line);
+        socket.send(reached === null || reached.includes(last) ? line : unnamed);
       } catch {}
     }
   }

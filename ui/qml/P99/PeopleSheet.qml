@@ -355,6 +355,7 @@ Item {
         property var entry: null
         property bool waiting: false
         readonly property bool open: sheet.owner && sheet.expanded === mark
+        readonly property bool split: !!entry && !!entry.roles && entry.roles.length > 1
         readonly property bool asking: sheet.confirming === mark
         readonly property string handle: entry ? (entry.username || entry.name || entry.email || "") : ""
         readonly property string mark: entry ? (waiting ? "pending:" : "member:") + String(entry.id !== undefined ? entry.id : entry.username) : ""
@@ -372,7 +373,7 @@ Item {
             spacing: Theme.gap
             Item {
                 width: parent.width
-                height: Theme.fit(36)
+                height: Math.max(Theme.fit(36), named.implicitHeight)
                 TapHandler { enabled: sheet.owner; onTapped: { sheet.confirming = ""; sheet.expanded = person.open ? "" : person.mark } }
                 Avatar {
                     id: face
@@ -384,20 +385,25 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Column {
+                    id: named
                     x: face.width + 12
-                    width: parent.width - x - rolePill.width - 12
+                    width: parent.width - x - (rolePill.visible ? rolePill.width + 12 : 0)
                     anchors.verticalCenter: parent.verticalCenter
                     Words { width: parent.width; text: person.entry && person.entry.username ? person.entry.username : person.entry ? person.entry.name : ""; strong: true; elide: Text.ElideRight }
                     Words {
                         width: parent.width
-                        text: !person.entry ? "" : person.waiting ? person.entry.email + (person.entry.projects ? " · " + person.entry.projects.join(", ") : "") : person.entry.email || ""
+                        text: !person.entry ? "" : person.waiting ? person.entry.email + (person.entry.projects ? " · " + person.entry.projects.join(", ") : "") : person.split ? Backend.rolesSaid(person.entry) : person.entry.email || ""
                         size: Theme.small
                         tone: "faint"
                         elide: Text.ElideRight
+                        wrapMode: person.split ? Text.Wrap : Text.NoWrap
+                        maximumLineCount: person.split ? 4 : 1
+                        Tag { name: "people:held:" + (person.entry ? person.entry.username || "" : "") }
                     }
                 }
                 Pill {
                     id: rolePill
+                    visible: !person.split
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     text: person.entry ? Backend.roleName(person.entry.role) : ""

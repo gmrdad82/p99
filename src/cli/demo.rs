@@ -277,6 +277,7 @@ impl Demo {
                     manager: p.role == "owner",
                     role: None,
                     projects: None,
+                    roles: Vec::new(),
                     avatar: None,
                 })
                 .collect(),
@@ -324,6 +325,7 @@ impl Demo {
             "label": self.label(&summary.lane),
             "lane": null,
             "title": summary.title,
+            "assignee": summary.assignee,
             "mark": summary.mark,
             "reporter": {"name": detail.filed_by.as_ref().map(|p| p.name.clone()), "username": detail.filed_by.as_ref().and_then(|p| p.username.clone()), "agent": detail.filed_by.as_ref().is_some_and(|p| p.agent)},
             "created_at": detail.created_at,

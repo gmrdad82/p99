@@ -14,7 +14,7 @@ use crate::markdown::{Align, Block, Inline};
 use crate::merged::{Merged, News, Order, Pace};
 use crate::one_board::{BoardCard, OneBoard};
 use crate::stream::Link;
-use crate::wire::{Change, Thread};
+use crate::wire::{Change, RoleIn, Thread};
 
 pub const KINDS: [&str; 6] = crate::wire::KINDS;
 pub const LANES: [&str; 6] = [
@@ -314,6 +314,8 @@ pub struct PersonEntry {
     pub avatar: Option<PathBuf>,
     pub role: String,
     pub projects: Option<Vec<String>>,
+    #[serde(default)]
+    pub roles: Vec<RoleIn>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -423,6 +425,8 @@ pub struct Settings {
     pub theme: Theme,
     #[serde(default)]
     pub font: crate::config::Font,
+    #[serde(default)]
+    pub code_font: crate::config::CodeFont,
     pub notifications: bool,
     #[serde(default)]
     pub auto_update: bool,
@@ -647,6 +651,18 @@ fn escape(text: &str, out: &mut String) {
     }
 }
 
+fn opens(url: &str) -> bool {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let site = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    crate::markdown::safe(url) && !site.contains('\\')
+}
+
+fn site_of(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let site = rest.split(['/', '?', '#', '\\']).next().unwrap_or(rest);
+    site.rsplit_once('@').map_or(site, |(_, host)| host)
+}
+
 fn inline_html(nodes: &[Inline], out: &mut String) {
     for node in nodes {
         match node {
@@ -656,7 +672,7 @@ fn inline_html(nodes: &[Inline], out: &mut String) {
                 escape(code, out);
                 out.push_str("</code>");
             }
-            Inline::Link(url, kids) if crate::markdown::safe(url) => {
+            Inline::Link(url, kids) if opens(url) => {
                 out.push_str("<a href=\"");
                 escape(url, out);
                 out.push_str("\">");
@@ -664,12 +680,15 @@ fn inline_html(nodes: &[Inline], out: &mut String) {
                 out.push_str("</a>");
             }
             Inline::Link(_, kids) => inline_html(kids, out),
-            Inline::Image(url, alt) if crate::markdown::safe(url) => {
-                out.push_str("<img src=\"");
+            Inline::Image(url, alt) if opens(url) => {
+                out.push_str("<a href=\"");
                 escape(url, out);
-                out.push_str("\" alt=\"");
-                escape(alt, out);
                 out.push_str("\">");
+                let said = Some(alt.trim())
+                    .filter(|a| !a.is_empty())
+                    .unwrap_or("Picture");
+                escape(&format!("{said} ({})", site_of(url)), out);
+                out.push_str("</a>");
             }
             Inline::Image(_, alt) => escape(alt, out),
             Inline::Bold(kids) => {
@@ -736,18 +755,24 @@ fn blocks_html(blocks: &[Block], out: &mut String) {
                 }
                 out.push_str("</tbody></table>");
             }
-            Block::List { start, items } => {
-                match start {
+            Block::List { numbers, items } => {
+                let typed = numbers.as_deref().unwrap_or_default();
+                match typed.first() {
                     Some(1) => out.push_str("<ol>"),
                     Some(n) => out.push_str(&format!("<ol start=\"{n}\">")),
                     None => out.push_str("<ul>"),
                 }
-                for item in items {
-                    out.push_str("<li>");
+                for (at, item) in items.iter().enumerate() {
+                    match typed.get(at) {
+                        Some(n) if at > 0 && *n != typed[at - 1] + 1 => {
+                            out.push_str(&format!("<li value=\"{n}\">"));
+                        }
+                        _ => out.push_str("<li>"),
+                    }
                     blocks_html(item, out);
                     out.push_str("</li>");
                 }
-                out.push_str(if start.is_some() { "</ol>" } else { "</ul>" });
+                out.push_str(if typed.is_empty() { "</ul>" } else { "</ol>" });
             }
         }
     }
@@ -762,7 +787,10 @@ pub fn html(markdown: &str) -> String {
 fn said_of(kind: &str, detail: &Value) -> String {
     let text = |name: &str| detail.get(name).and_then(Value::as_str).unwrap_or("-");
     match kind {
-        "project" => format!("moved it to the project {}", text("to")),
+        "project" => match detail.get("to").and_then(Value::as_str) {
+            Some(project) => format!("moved it to the project {project}"),
+            None => "moved it to another project".to_owned(),
+        },
         "label" | "status" => format!("moved it to {}", text("to")),
         "mark" => match detail.get("to").and_then(Value::as_str) {
             Some(mark) => format!("marked it {mark}"),
@@ -1816,6 +1844,7 @@ impl Core {
                     avatar: folks.avatar(Some(&username)),
                     name: p["name"].as_str().unwrap_or_default().to_owned(),
                     projects: serde_json::from_value(p["projects"].clone()).ok(),
+                    roles: serde_json::from_value(p["roles"].clone()).unwrap_or_default(),
                     role,
                     username,
                 })
@@ -2435,6 +2464,7 @@ impl Core {
                 Look::Auto => Theme::System,
             },
             font: window.font,
+            code_font: window.code_font,
             notifications: window.notifications,
             auto_update: self.config().auto_update,
             rail: window.rail,
@@ -2547,6 +2577,7 @@ impl Core {
                 Theme::System => Look::Auto,
             };
             config.window.font = settings.font;
+            config.window.code_font = settings.code_font;
             config.window.notifications = settings.notifications;
             config.window.rail = settings.rail;
             config.window.waiting = settings.waiting;
@@ -2722,6 +2753,57 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
     }
 }
 
+#[cfg(test)]
+mod shown_tests {
+    use super::*;
+
+    #[test]
+    fn an_outside_picture_is_a_link_that_names_its_site_and_is_never_loaded() {
+        assert_eq!(
+            html("![Shot](https://ada@img.example.com/p.png?said=4200)"),
+            "<p><a href=\"https://ada@img.example.com/p.png?said=4200\">Shot (img.example.com)</a></p>"
+        );
+        assert_eq!(
+            html("![](https://img.example.com/p.png)"),
+            "<p><a href=\"https://img.example.com/p.png\">Picture (img.example.com)</a></p>"
+        );
+        assert_eq!(html("![Shot](p99:12)"), "<p>Shot</p>");
+        for body in [
+            "![Shot](https://good.example\\@evil.invalid/x)",
+            "[Shot](https://good.example\\@evil.invalid/x)",
+        ] {
+            assert_eq!(html(body), "<p>Shot</p>", "{body}");
+        }
+    }
+
+    #[test]
+    fn a_numbered_list_keeps_the_numbers_typed() {
+        assert_eq!(
+            html("1. a\n950. b\n951. c"),
+            "<ol><li><p>a</p></li><li value=\"950\"><p>b</p></li><li><p>c</p></li></ol>"
+        );
+        assert_eq!(
+            html("3. a\n3. b"),
+            "<ol start=\"3\"><li><p>a</p></li><li><p>b</p></li></ol>"
+        );
+    }
+
+    #[test]
+    fn a_move_to_a_project_the_person_cannot_see_names_no_project() {
+        let said = |detail| said_of("project", &detail);
+        assert_eq!(
+            said(serde_json::json!({"from": null, "to": "Checkout"})),
+            "moved it to the project Checkout"
+        );
+        assert_eq!(
+            said(serde_json::json!({"from": "Checkout", "to": null})),
+            "moved it to another project"
+        );
+    }
+}
+
+#[path = "api_connections.rs"]
+pub mod connections;
 #[path = "api_more.rs"]
 pub mod more;
 #[path = "api_people.rs"]

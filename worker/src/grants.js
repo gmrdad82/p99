@@ -1,6 +1,9 @@
-import { higher, roleOf } from "./roles.js";
+import { OWNER_ONLY, VIEWER_REFUSED, fail as refuse } from "./kit.js";
+import { ROLES, higher, rankOf, roleOf } from "./roles.js";
+import { visible } from "./shown.js";
 
 export const EVERYWHERE = Object.freeze({ all: true, projects: null });
+const NOWHERE = Object.freeze({ all: false, projects: Object.freeze([]) });
 export const SPACE_GRANT = Object.freeze({ space: true });
 export const PARKED = "a parked code opens nothing; p99 invites set <id> --space or --project gives it a grant";
 
@@ -29,21 +32,85 @@ export function reachOf(grant) {
   return { all: false, projects: grant.projects };
 }
 
-export function combinedCode(admitted, dir) {
+function joined(grants) {
+  if (grants.some((grant) => grant.space)) return SPACE_GRANT;
+  return { projects: ids(grants.flatMap((grant) => grant.projects)) };
+}
+
+export function combinedCode(admitted) {
   if (admitted.length === 0) return null;
   const top = admitted.map(roleOf).reduce(higher);
   const peers = admitted.filter((c) => roleOf(c) === top);
   const whole = peers.find((c) => c.grant.space);
   if (whole) return whole;
-  if (peers.length === 1) return peers[0];
-  const grant = { projects: ids(peers.flatMap((c) => c.grant.projects)) };
-  return { ...peers[0], grant, reach: reachOf(grant), codes: peers.map((c) => c.id) };
+  if (admitted.length === 1) return admitted[0];
+  const from = (role) => joined(admitted.filter((c) => rankOf(roleOf(c)) >= rankOf(role)).map((c) => c.grant));
+  const grant = from("viewer");
+  return { ...peers[0], grant, reach: reachOf(grant), edits: reachOf(from("editor")), owns: reachOf(from("owner")), codes: admitted.map((c) => c.id) };
 }
 
 export function unionReach(codes, dir) {
-  const grants = codes.map((code) => grantOf(code, dir)).filter((grant) => !parked(grant));
-  if (grants.some((grant) => grant.space)) return EVERYWHERE;
-  return reachOf({ projects: ids(grants.flatMap((grant) => grant.projects)) });
+  return reachOf(joined(codes.map((code) => grantOf(code, dir))));
+}
+
+function idsIn(reach) {
+  return reach.all ? null : reach.projects;
+}
+
+export function rolesOf(held) {
+  const named = new Set();
+  const out = [];
+  for (const role of ROLES) {
+    const mine = held.filter((h) => h.role === role);
+    if (mine.some((h) => h.projects === null)) return [...out, { role, projects: null }];
+    const projects = [...new Set(mine.flatMap((h) => h.projects))].filter((id) => !named.has(id));
+    for (const id of projects) named.add(id);
+    if (projects.length > 0) out.push({ role, projects });
+  }
+  return out;
+}
+
+export function rolesIn(c) {
+  return rolesOf([
+    { role: "owner", projects: idsIn(ownReach(c)) },
+    { role: "editor", projects: idsIn(editReach(c)) },
+    { role: "viewer", projects: idsIn(c.reach) },
+  ]);
+}
+
+export function rolesNamed(roles, dir) {
+  return roles
+    .map((r) => ({ role: r.role, projects: r.projects === null ? null : r.projects.map((id) => dir.projects.get(id)?.name).filter(Boolean).sort() }))
+    .filter((r) => r.projects === null || r.projects.length > 0);
+}
+
+export function rolesTold(roles, dir) {
+  const named = rolesNamed(roles, dir);
+  return named.length > 1 ? { roles: named } : {};
+}
+
+export function editReach(c) {
+  return c.edits ?? (c.edit ? c.reach : NOWHERE);
+}
+
+export function ownReach(c) {
+  return c.owns ?? (c.manager ? c.reach : NOWHERE);
+}
+
+export function edits(c, row) {
+  return reachesItem(editReach(c), row);
+}
+
+export function owns(c, row) {
+  return reachesItem(ownReach(c), row);
+}
+
+export function requireEditorOf(c, row) {
+  if (!edits(c, row)) refuse(403, VIEWER_REFUSED);
+}
+
+export function requireOwnerOf(c, row) {
+  if (!owns(c, row)) refuse(403, OWNER_ONLY);
 }
 
 export function parked(grant) {
@@ -82,10 +149,24 @@ function nocase(text) {
 export function projectNamed(dir, name) {
   const wanted = nocase(name);
   for (const p of dir.projects.values()) if (nocase(p.name) === wanted) return p;
+  return lookalike(dir.projects.values(), name);
+}
+
+function looks(name) {
+  return nocase(visible(String(name)).replace(/[\u200c\u200d\ufe0e\ufe0f]/g, "").normalize("NFC").replace(/\s+/g, " ").trim());
+}
+
+export function lookalike(projects, name, own = null) {
+  const wanted = looks(name);
+  for (const p of projects) if (p.id !== own && looks(p.name) === wanted) return p;
   return null;
 }
 
-export function grantFromBody(raw, dir, fail) {
+export function projectsAsked(c, names) {
+  return names.map((name) => projectNamed(c.dir, name)?.name ?? name);
+}
+
+export function grantFromBody(raw, { dir, reach }, fail) {
   const rule = 'grant must be {"space":true} or {"projects":[name, …]}';
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail(400, rule);
   const keys = Object.keys(raw);
@@ -97,7 +178,7 @@ export function grantFromBody(raw, dir, fail) {
   if (keys[0] !== "projects" || !Array.isArray(raw.projects) || raw.projects.length > 200) fail(400, rule);
   const found = raw.projects.map((name) => {
     const project = typeof name === "string" ? projectNamed(dir, name.trim()) : null;
-    if (!project) fail(400, `no project is called ${String(name).slice(0, 40)}; p99 projects add makes one`);
+    if (!project || !reachesProject(reach, project.id)) fail(400, `no project is called ${String(name).slice(0, 40)}; p99 projects add makes one`);
     return project.id;
   });
   return { projects: ids(found) };

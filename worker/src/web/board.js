@@ -73,7 +73,9 @@ const WORDS = {
   light: "Light",
   dark: "Dark",
   auto: "Auto",
-  font: "Font",
+  font_style: "Font style",
+  code_font: "Code font",
+  code_mono: "JetBrains Mono",
   font_default: "Default",
   font_system: "System",
   system: "Match system",
@@ -148,6 +150,34 @@ const WORDS = {
   leave: "Leave",
   leave_name: "Leave {host}",
   leave_sure: "Leave {host}? It goes off your list here and in the app. To come back, open its link again, here or in the app.",
+  conns: "Connections",
+  conns_help: "{claude} and ChatGPT read and work your cards as you, from their own apps.",
+  conns_everyone: "Everyone's",
+  conns_yours: "Yours",
+  conns_none: "No one is connected through {claude} or ChatGPT.",
+  conns_none_yours: "You are not connected through {claude} or ChatGPT.",
+  conns_reading: "Reading…",
+  conns_failed: "Couldn't read this space's connections. {why}",
+  conns_old: "This space runs an older P99. Its Owner has to update it first.",
+  conn_you: "You",
+  conn_since: "since {day}",
+  conn_used: "used {ago} ago",
+  conn_used_now: "used just now",
+  conn_used_on: "used {day}",
+  conn_unused: "not used yet",
+  conn_ended: "Ended {day}. An old sign-in was used again, so P99 ended it. Connect it again if you still use it.",
+  disconnect: "Disconnect",
+  disconnect_name: "Disconnect {client} for {who}",
+  disconnect_name_you: "Disconnect {client}",
+  disconnect_sure: "Disconnect {client} for {who}? Its next call is refused. It can be connected again with a new sign-in.",
+  disconnect_sure_you: "Disconnect {client}? Its next call is refused. You can connect it again with a new sign-in.",
+  disconnected: "{client} is disconnected",
+  connect_how: "Connect to {claude} or ChatGPT",
+  connect_address: "The address of {name}",
+  connect_none: "This space has no address of its own, so {claude} and ChatGPT can't reach it.",
+  copy: "Copy",
+  copied_address: "Copied the address",
+  copied_command: "Copied the command",
   mark_failed: "Couldn't mark {key}; it's back as it was.",
   move_failed: "Couldn't move {card}; it's back where it was.",
   moved_to: "{card} moved to {lane}",
@@ -210,6 +240,8 @@ const WORDS = {
   role_owner: "Owner",
   role_editor: "Editor",
   role_viewer: "Viewer",
+  role_in: "{role} in {projects}",
+  role_else: "{role} in every other project",
   team_of: "People · {name}",
   team_pick: "Whose people?",
   team_readonly: "Only an Owner changes who is in this space.",
@@ -275,6 +307,7 @@ const ICON = {
 const B = {
   ctx: null, root: null, el: null, open: false, data: null, seq: 0, need: DONE_PAGE, ws: null, folk: new Map(), folkSig: "", pics: new Map(),
   view: "board", kind: "", mark: "", who: "", q: "", lane: "", page: 0, marks: {}, span: "week", drawer: false, picked: new Set(),
+  conns: new Map(), connsOf: "", ending: "", how: "",
   cls: "wide", drag: null, over: null, reload: 0, frame: 0, heard: null, reacts: null, seen: {}, fans: {}, today: null, cursor: 0, scrolls: null, drawn: "", seenAt: {},
 };
 
@@ -726,7 +759,7 @@ function build(root) {
     addEventListener("popstate", () => { shutOver(); queueMicrotask(markOpen); });
     dark.addEventListener("change", () => repaint());
     coarse.addEventListener("change", () => repaint());
-    addEventListener("storage", (e) => { if (!e.key || e.key === "p99:look" || e.key === "p99:font") repaint(); });
+    addEventListener("storage", (e) => { if (!e.key || e.key === "p99:look" || e.key === "p99:font" || e.key === "p99:code-font") repaint(); });
     document.addEventListener("visibilitychange", () => { B.touching = 0; flush(); if (!document.hidden && B.open && B.stale) refresh(); });
     if (globalThis.visualViewport) visualViewport.addEventListener("resize", keyboardUp);
   }
@@ -852,7 +885,7 @@ function paintNow() {
   const held = had && had.closest && had.closest(".p99-card") === had ? had.dataset.id : had && B.content.contains(had) ? null : undefined;
   const inWait = had && had.closest && had.closest(".waitgrid > .p99-card");
   const seat = inWait ? { id: inWait.dataset.id, act: had.dataset.act || "", at: [...inWait.parentNode.children].indexOf(inWait) } : null;
-  const kept = had && had.closest && (had.closest(".fonts") ? ".fonts [aria-checked=true]" : had.closest(".looks") ? ".looks [aria-checked=true]" : had.matches(".cog") ? ".cog" : "");
+  const kept = had && had.closest && (had.closest("[data-pick]") ? `[data-pick="${had.closest("[data-pick]").dataset.pick}"] button` : had.closest(".looks") ? ".looks [aria-checked=true]" : had.matches(".cog") ? ".cog" : "");
   const keptIn = kept ? (had.closest(".rail") ? ".rail " : ".page ") : "";
   B.el.dataset.view = B.view;
   markFold();
@@ -1051,11 +1084,28 @@ function themeSeg(auto) {
   return lookRadios({ cls: "looks", now: lk.now(), set: (v) => { lk.set(v); paint(); }, words: { group: t("appearance"), light: t("light"), dark: t("dark"), auto } });
 }
 
-function fontSeg() {
-  const f = B.ctx.font;
-  if (!f) return null;
-  return h("div", { class: "fontpick" }, h("span", { class: "soft", "aria-hidden": "true", text: t("font") }),
-    lookRadios({ cls: "looks fonts", attr: "data-font", values: ["default", "system"], now: f.now(), set: (v) => { f.set(v); paint(); }, words: { group: t("font"), default: t("font_default"), system: t("font_system") } }));
+function fontRow(name, pref, title, picks) {
+  if (!pref) return null;
+  const now = pref.now();
+  const pick = h("select", { onchange: (e) => { pref.set(e.target.value); paint(); } }, picks.map((p) => h("option", { value: p.value, text: p.text, selected: p.value === now })));
+  const of = (v) => picks.find((p) => p.value === v) || picks[0];
+  const row = dropdown(pick, { title, icon: (v) => of(v).icon, face: (v) => of(v).face });
+  row.dataset.pick = name;
+  return row;
+}
+
+function fontRows() {
+  const device = matchMedia("(pointer:coarse)").matches ? "handset" : "display";
+  return [
+    fontRow("font", B.ctx.font, t("font_style"), [
+      { value: "default", text: t("font_default"), icon: "p99" },
+      { value: "system", text: t("font_system"), icon: device },
+    ]),
+    fontRow("code-font", B.ctx.codeFont, t("code_font"), [
+      { value: "jetbrains-mono", text: t("code_mono"), face: '"P99 Mono"' },
+      { value: "system", text: t("font_system") },
+    ]),
+  ];
 }
 
 function cogButton() {
@@ -1737,6 +1787,11 @@ function searchPage() {
   return B.findPage;
 }
 
+function roleSaid(p) {
+  if (Array.isArray(p.roles) && p.roles.length > 1) return p.roles.map((r) => (r.projects ? t("role_in", { role: t("role_" + r.role), projects: r.projects.join(", ") }) : t("role_else", { role: t("role_" + r.role) }))).join(", ");
+  return p.role ? t("role_" + p.role) : "";
+}
+
 function mePage() {
   const me = meNow();
   const w = spacesNow();
@@ -1756,13 +1811,14 @@ function mePage() {
   return h("div", { class: "page", "data-view": "me" }, h("div", { class: "inner slim" },
     mine && mine.profile ? section(t("profile"), h("div", { class: "list mine" }, h("slot", { name: "me-profile" })))
       : h("div", { class: "profile" }, disc(me, 64), h("div", { class: "grow" }, h("div", { class: "uname", text: me.username || me.email || "" }), me.name ? h("div", { class: "faint", text: me.name }) : null)),
-    lk ? section(t("appearance"), h("div", { class: "list pad looks-list" }, themeSeg(t("system")), fontSeg())) : null,
+    lk ? section(t("appearance"), h("div", { class: "list looks-list" }, h("div", { class: "srow" }, themeSeg(t("system"))), fontRows())) : null,
     N ? section(t("notices"), h("div", { class: "list" }, h("div", { class: "srow" }, h("span", { text: t("notices") }),
       perm === "granted" ? h("span", { class: "faint", text: t("notices_are_on") }) : perm === "denied" ? h("span", { class: "faint", text: t("notices_blocked") }) : h("button", { type: "button", class: "btn", text: t("notices_on"), onclick: () => Promise.resolve(N.requestPermission()).then(() => paint(), () => {}) })))) : null,
     byName.size ? section(t("people_in", { name: cur ? cur.name : t("all_spaces") }), h("div", { class: "list" }, [...byName.values()].sort((a, b) => a.username.localeCompare(b.username)).map((p) =>
-      h("button", { type: "button", class: "srow link", "data-user": p.username, onclick: () => { B.who = p.username.toLowerCase(); B.kind = ""; go("board"); } }, h("span", { class: "who-name" }, who(p, 32), p.name ? h("span", { class: "faint el", text: p.name }) : null), h("span", { class: "faint", text: counts.get(p.username) ? t("open_n", { n: shortNum(counts.get(p.username)) }) : p.role ? t("role_" + p.role) : "" }))))) : null,
+      h("button", { type: "button", class: "srow link", "data-user": p.username, onclick: () => { B.who = p.username.toLowerCase(); B.kind = ""; go("board"); } }, h("span", { class: "who-name" }, who(p, 32), p.name ? h("span", { class: "faint el", text: p.name }) : null), h("span", { class: "faint", text: counts.get(p.username) ? t("open_n", { n: shortNum(counts.get(p.username)) }) : roleSaid(p) }))))) : null,
     w ? spacesSection(w, section) : null,
     mine && mine.order ? section(t("order"), h("div", { class: "list mine" }, h("slot", { name: "me-order" }))) : null,
+    connsSection(section),
     mine && mine.more ? h("div", { class: "section" }, h("slot", { name: "me-more" })) : null,
     h("div", { class: "section actions" },
       h("button", { type: "button", class: "btn", text: t("keys"), onclick: keysSheet }),
@@ -1786,11 +1842,108 @@ function spacesSection(w, section) {
     return h("div", { class: "srow", "data-space": s.handle, "data-movable": movable ? "" : null, tabindex: movable ? "0" : null, "aria-label": movable ? t("move_space", { name: s.name }) : null },
       h("span", { class: "who-name" }, movable ? h("span", { class: "p99-drag-grip", "aria-hidden": "true" }, glyph("grip", 18)) : null, spaceBadge(s.handle, s.name, 30), h("b", { class: "el", text: s.name }), s.down ? h("span", { class: "pill bad", title: s.down, text: t("unreachable") }) : null),
       h("span", { class: "space-acts" },
-        s.joined ? h("span", { class: "faint small", text: s.role ? t("role_" + s.role) : "" }) : h("a", { class: "btn", href: "/" + s.handle, text: t("join") }),
+        s.joined ? h("span", { class: "faint small", text: roleSaid(s) }) : h("a", { class: "btn", href: "/" + s.handle, text: t("join") }),
         leave && s.linked ? h("button", { type: "button", class: "btn small ghost", "data-leave": s.handle, "aria-label": t("leave_name", { host }), text: t("leave"), onclick: () => { B.leaving = s.handle; paint(); } }) : null));
   }));
   if (order) sortable(list, { rows: ".srow[data-movable]", hold: HOLD_MS, done: () => order([...list.querySelectorAll(".srow[data-movable]")].map((r) => r.dataset.space)) });
   return section(t("spaces"), list, order ? h("p", { class: "shelp small faint", text: t("drag_spaces") }) : null);
+}
+
+function tc(key, args) { return t(key, { claude: agentOf("").name, ...args }); }
+
+function connSpaces() {
+  const from = B.ctx.connections;
+  return from && typeof from.spaces === "function" ? from.spaces() : [];
+}
+
+function connsSection(section) {
+  const spaces = connSpaces();
+  if (!spaces.length) return null;
+  const me = String((B.ctx.me && B.ctx.me.email) || "");
+  if (B.drawn !== "me" || B.connsOf !== me) { B.conns = new Map(); B.connsOf = me; B.ending = B.how = ""; }
+  for (const s of spaces) if (!B.conns.has(s.handle)) readConns(s.handle);
+  return section(t("conns"), h("div", { class: "list conns" }, connRooms(spaces)), h("p", { class: "shelp small faint", text: tc("conns_help") }));
+}
+
+function drawConns(to) {
+  const list = B.view === "me" ? B.content.querySelector(".conns") : null;
+  if (!list) return;
+  const had = deepFocus(B.root);
+  const inside = had && list.contains(had);
+  const at = inside ? had.dataset : {};
+  const same = ["how", "end", "copy", "sure"].filter((k) => at[k]).map((k) => `[data-${k}="${qs(at[k])}"]`)[0];
+  put(list, connRooms(connSpaces()));
+  const next = (to && (inside || !had || !B.content.contains(had))) || same ? list.querySelector(to || same) : null;
+  if (next) next.focus({ preventScroll: true });
+}
+
+function connRooms(spaces) {
+  const many = spaces.length > 1;
+  return spaces.map((s) => {
+    const held = B.conns.get(s.handle) || { data: null, why: "" };
+    const d = held.data;
+    return h("div", { class: "connspace", role: "group", "aria-label": s.name, "data-conns": s.handle },
+      many ? h("div", { class: "srow connhead" }, h("span", { class: "who-name" }, spaceBadge(s.handle, s.name, 24), h("b", { class: "el", text: s.name })), d ? h("span", { class: "faint small", text: t(d.everyone ? "conns_everyone" : "conns_yours") }) : null) : null,
+      !d ? h("div", { class: "srow connsaid faint", role: held.why ? "alert" : "status", text: held.why || t("conns_reading") })
+        : d.connections.length ? d.connections.map((c) => connRow(s, c)) : h("div", { class: "srow connsaid faint", text: tc(d.everyone ? "conns_none" : "conns_none_yours") }),
+      d ? connHow(s, d.connect) : null);
+  });
+}
+
+function readConns(handle) {
+  const run = B.conns;
+  const was = run.get(handle);
+  run.set(handle, { data: was ? was.data : null, why: "" });
+  Promise.resolve().then(() => B.ctx.connections.read(handle)).then((d) => {
+    run.set(handle, d && Array.isArray(d.connections) ? { data: d, why: "" } : { data: null, why: t("conns_old") });
+  }, (e) => {
+    run.set(handle, { data: null, why: e && e.status === 404 ? t("conns_old") : t("conns_failed", { why: (e && e.message) || "" }).trim() });
+  }).then(() => { if (B.conns === run) drawConns(); });
+}
+
+function dayWord(iso) { return new Date(Date.parse(iso)).toLocaleDateString("en-US", { month: "short", day: "numeric" }); }
+
+function usedWord(iso) {
+  if (!iso) return t("conn_unused");
+  const word = ago(iso);
+  return word === "now" ? t("conn_used_now") : /^\d+[mhd]$/.test(word) ? t("conn_used", { ago: word }) : t("conn_used_on", { day: word });
+}
+
+function connRow(s, c) {
+  const id = s.handle + "/" + c.id;
+  const who = c.yours ? t("conn_you") : [c.person.name, c.person.username && "@" + c.person.username].filter(Boolean).join(" ") || t("someone");
+  if (B.ending === id && !c.ended_at) return h("div", { class: "srow space-sure", "data-conn": id, role: "alert" },
+    h("span", { class: "grow small", text: t(c.yours ? "disconnect_sure_you" : "disconnect_sure", { client: c.client, who }) }),
+    h("span", { class: "space-acts" },
+      h("button", { type: "button", class: "btn small danger", "data-sure": "end", text: t("disconnect"), onclick: (e) => pressing(e.currentTarget, () => Promise.resolve(B.ctx.connections.end(s.handle, c.id)).then(() => note(t("disconnected", { client: c.client })), (why) => note((why && why.message) || t("retry"), true)).then(() => { B.ending = ""; drawConns(`[data-how="${qs(s.handle)}"]`); readConns(s.handle); })) }),
+      h("button", { type: "button", class: "btn small ghost", "data-sure": "cancel", text: t("cancel"), onclick: () => { B.ending = ""; drawConns(`[data-end="${qs(id)}"]`); } })));
+  return h("div", { class: "srow conn", "data-conn": id },
+    h("span", { class: "spark connmark", "aria-hidden": "true", html: agentSvg(c.via) }),
+    h("span", { class: "grow" }, h("span", { class: "el" }, h("b", { text: c.client }), " · " + who),
+      h("span", { class: "faint small", text: c.ended_at ? t("conn_ended", { day: dayWord(c.ended_at) }) : t("conn_since", { day: dayWord(c.started_at) }) + " · " + usedWord(c.last_used_at) })),
+    c.ended_at ? null : h("button", { type: "button", class: "btn small ghost", "data-end": id, "aria-label": t(c.yours ? "disconnect_name_you" : "disconnect_name", { client: c.client, who }), text: t("disconnect"), onclick: () => { B.ending = id; drawConns(`[data-conn="${qs(id)}"] [data-sure=cancel]`); } }));
+}
+
+function copyButton(text, said, name) {
+  return h("button", { type: "button", class: "btn small", "data-copy": text, "aria-label": name, text: t("copy"), onclick: () => {
+    Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(text)).then(() => note(t(said)), () => {});
+  } });
+}
+
+function connHow(s, connect) {
+  const open = B.how === s.handle;
+  const head = h("button", { type: "button", class: "srow link", "data-how": s.handle, "aria-expanded": String(open), onclick: () => { B.how = open ? "" : s.handle; drawConns(`[data-how="${qs(s.handle)}"]`); } },
+    h("span", { text: tc("connect_how") }), icon("fold", 16));
+  if (!open) return head;
+  if (!connect) return [head, h("div", { class: "srow connsaid faint", text: tc("connect_none") })];
+  const name = t("connect_address", { name: connect.name });
+  return [head, h("div", { class: "connhow" },
+    h("span", { class: "faint small", text: name }),
+    h("div", { class: "connline" }, h("code", { text: connect.address }), copyButton(connect.address, "copied_address", t("copy") + ": " + name)),
+    connect.ways.map((way) => h("section", { "data-way": way.client },
+      h("h3", {}, h("span", { class: "spark connmark", "aria-hidden": "true", html: agentSvg(way.via) }), way.client),
+      way.note ? h("p", { class: "faint small", text: way.note }) : null,
+      h("ol", {}, way.steps.map((step, i) => h("li", {}, step, i === 0 && way.command ? h("div", { class: "connline" }, h("code", { text: way.command }), copyButton(way.command, "copied_command", t("copy") + ": " + way.client)) : null))))))];
 }
 
 function paintPickbar() {
@@ -2673,7 +2826,7 @@ export function people(handle) {
       verbs.length && !sure ? h("div", { class: "team-acts" }, verbs.map(button)) : null,
       confirm);
   };
-  const seen = (p) => h("li", { class: "team-row" }, h("div", { class: "team-line" }, disc({ ...p, space: sp.handle }, 32), h("span", { class: "grow team-who" }, h("b", { class: "el", text: p.username })), h("span", { class: "pill", text: t("role_" + (p.role || "viewer")) })));
+  const seen = (p) => h("li", { class: "team-row" }, h("div", { class: "team-line" }, disc({ ...p, space: sp.handle }, 32), h("span", { class: "grow team-who" }, h("b", { class: "el", text: p.username })), p.roles ? null : h("span", { class: "pill", text: t("role_" + (p.role || "viewer")) })), p.roles ? h("div", { class: "team-held small faint", text: roleSaid(p) }) : null);
   const form = () => {
     if (st.form) return st.form;
     const f = { role: "editor", all: st.space, picked: new Set() };
@@ -3122,7 +3275,7 @@ function hotkeys(e) {
   }
 }
 
-export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".spans input", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".top .kinds", ".top .markf", ".top .mseat", ".wact .mseat", ".worder", ".worder button", ".p99-dd-btn", ".ntitle .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
+export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".spans input", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".top .kinds", ".top .markf", ".top .mseat", ".wact .mseat", ".worder", ".worder button", ".p99-dd-btn:not(.p99-dd-row)", ".ntitle .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
 export const TALL = [".btn.primary", ".field", ".search", "input"];
 export const ROWS = [".rrow", ".space", ".me-row", ".prow", ".ntitle .pick"];
 export const PICTURES = [".av", ".sbadge", ".spot .pi"];
@@ -3207,12 +3360,8 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .looks button{display:grid;place-items:center;width:calc(32*var(--u));height:calc(28*var(--u));min-height:0;padding:0;border:0;border-radius:calc(6*var(--u));background:transparent;color:var(--d-soft);transition:background-color .16s ${EASE},color .16s ${EASE}}
 .looks button:hover{color:var(--d-ink)}
 .looks button[aria-checked=true]{background:var(--d-accent);color:var(--d-on-accent)}
-.list.pad .looks{display:inline-flex}
-.looks-list{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(10*var(--u)) calc(20*var(--u))}
-.fontpick{display:inline-flex;align-items:center;gap:calc(10*var(--u))}
-.looks.fonts button{width:auto;min-width:calc(64*var(--u));padding:0 calc(14*var(--u));font-size:calc(13*var(--u));font-weight:600}
-.looks.fonts [data-font=default]{font-family:"P99 Sans",Inter,sans-serif}
-.looks.fonts [data-font=system]{font-family:system-ui,sans-serif}
+.looks-list .looks{display:inline-flex}
+.looks-list .p99-dd+.p99-dd{border-top:1px solid var(--d-hair)}
 .vsep{flex:none;width:1px;height:calc(20*var(--u));background:var(--d-hair)}
 .btn.cog{flex:none;color:var(--d-soft)}
 .btn.cog .i{width:calc(18*var(--u))!important;height:calc(18*var(--u))!important}
@@ -3451,7 +3600,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .profile .uname{font-size:calc(20*var(--u));font-weight:600}
 .ver{margin:calc(24*var(--u)) calc(4*var(--u))}
 .keys{display:flex;gap:calc(4*var(--u))}
-kbd{display:inline-grid;place-items:center;min-width:calc(22*var(--u));height:calc(22*var(--u));padding:0 calc(5*var(--u));border-radius:calc(5*var(--u));border:1px solid var(--d-hair);background:var(--d-raised);font:600 calc(11*var(--u))/1 ui-monospace,monospace;color:var(--d-soft)}
+kbd{display:inline-grid;place-items:center;min-width:calc(22*var(--u));height:calc(22*var(--u));padding:0 calc(5*var(--u));border-radius:calc(5*var(--u));border:1px solid var(--d-hair);background:var(--d-raised);font:600 calc(11*var(--u))/1 var(--font-mono,"P99 Mono",ui-monospace,monospace);color:var(--d-soft)}
 .blank{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:calc(12*var(--u));color:var(--d-faint);text-align:center;padding:calc(24*var(--u))}
 .tabs{flex:none;display:none;height:calc(58*var(--u) + var(--sb));padding-bottom:var(--sb);background:var(--d-panel);border-top:1px solid var(--d-hair)}
 .tabs button{flex:1;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(3*var(--u));font-size:calc(11*var(--u));color:var(--d-faint);position:relative;min-height:var(--touch)}
@@ -3523,9 +3672,23 @@ li.sorting .prow{background:var(--d-raised);box-shadow:0 4px 14px rgba(0,0,0,.18
 .team-row:last-child{border-bottom:0}
 .team-line{display:flex;align-items:center;gap:calc(10*var(--u));min-width:0}
 .team-who{flex-direction:row;align-items:baseline;gap:calc(4*var(--u))}
+.team-held{padding-left:calc(42*var(--u))}
 .team-acts{display:flex;flex-wrap:wrap;gap:calc(6*var(--u));padding-left:calc(42*var(--u))}
 .space-acts{display:flex;align-items:center;gap:calc(8*var(--u));flex:none}
 .srow.space-sure{flex-wrap:wrap;background:color-mix(in srgb,var(--d-bad) 8%,transparent)}
+.connspace+.connspace{border-top:1px solid var(--d-hair)}
+.connspace>.srow:last-child{border-bottom:0}
+.connspace>.connhead{min-height:calc(44*var(--u));background:color-mix(in srgb,var(--d-raised) 45%,transparent)}
+.srow.conn .small,.srow.connsaid{white-space:normal}
+[data-how] .i{color:var(--d-faint)}[data-how][aria-expanded=true] .i{transform:rotate(180deg)}
+.connmark{width:calc(18*var(--u));height:calc(18*var(--u))}
+.connhow{display:flex;flex-direction:column;gap:calc(8*var(--u));padding:calc(12*var(--u)) calc(16*var(--u)) calc(16*var(--u))}
+.connline{display:flex;align-items:center;gap:calc(8*var(--u));min-width:0}
+.connline code{flex:1;min-width:0;padding:calc(6*var(--u)) calc(10*var(--u));border-radius:calc(8*var(--u));background:var(--d-raised);font-family:var(--font-mono,"P99 Mono",ui-monospace,monospace);font-size:calc(12*var(--u));overflow-wrap:anywhere;user-select:all}
+.connhow h3{display:flex;align-items:center;gap:calc(8*var(--u));margin:calc(8*var(--u)) 0 calc(4*var(--u));font-size:calc(14*var(--u));font-weight:600}
+.connhow p{margin:0 0 calc(4*var(--u))}
+.connhow ol{margin:0;padding-left:calc(22*var(--u));display:flex;flex-direction:column;gap:calc(4*var(--u))}
+.connhow li .connline{margin-top:calc(6*var(--u))}
 .team-sure{display:flex;flex-wrap:wrap;align-items:center;gap:calc(6*var(--u));padding:calc(8*var(--u)) calc(10*var(--u)) calc(8*var(--u)) calc(42*var(--u));background:color-mix(in srgb,var(--d-bad) 8%,transparent);border-radius:calc(12*var(--u))}
 .team-form{display:flex;flex-direction:column;gap:calc(8*var(--u));padding:calc(12*var(--u));margin:calc(8*var(--u)) calc(12*var(--u));border:1px solid var(--d-hair);border-radius:calc(14*var(--u));background:var(--d-ground)}
 .team-two{display:flex;gap:calc(8*var(--u));flex-wrap:wrap}.team-two .field{flex:1 1 calc(180*var(--u))}

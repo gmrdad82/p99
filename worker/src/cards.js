@@ -1,4 +1,5 @@
 import { K } from "./kit.js";
+import { visible } from "./shown.js";
 export const LANES = ["new", "planned", "in-progress", "validating", "releasing", "done"];
 export const LANE_NAMES = ["New", "Planned", "In progress", "Validating", "Releasing", "Done"];
 export const WAITING_LANES = ["validating"];
@@ -71,4 +72,8 @@ export function projectName(raw) {
   const text = typeof raw === "string" ? K.clean(raw).trim() : "";
   if (text.length < 1 || [...text].length > MAX_PROJECT_CHARS) K.fail(400, PROJECT_RULE);
   return text;
+}
+
+export function newProjectName(raw) {
+  return projectName(visible(raw));
 }

@@ -125,12 +125,15 @@ export function composeLinkMail({ name, kind = "invite", space, secret = null, k
   return { subject, text, html };
 }
 
-export function otpauthLink(email, key) {
-  const label = [...new TextEncoder().encode(email)]
+function escaped(text) {
+  return [...new TextEncoder().encode(text)]
     .map((b) => (/[A-Za-z0-9._~-]/.test(String.fromCharCode(b)) ? String.fromCharCode(b) : `%${b.toString(16).toUpperCase().padStart(2, "0")}`))
-    .join("")
-    .replace(/%40/g, "@");
-  return `otpauth://totp/P99:${label}?secret=${key}&issuer=P99&algorithm=SHA1&digits=6&period=30`;
+    .join("");
+}
+
+export function otpauthLink(email, key, space) {
+  const issuer = escaped(["P99", ...String(space ?? "").split(/[\s:]+/)].filter(Boolean).join(" "));
+  return `otpauth://totp/${issuer}:${escaped(email).replace(/%40/g, "@")}?secret=${key}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
 }
 
 export function spaceName(env) {
@@ -167,12 +170,13 @@ async function deliver(provider, message, idempotency, what, id) {
 }
 
 async function accessMessage(c, row, post, door, parts) {
+  const known = spaceName(c.env) || (door ? door.handle : null);
   const attachments = [{ filename: `${LOGO_ID}.png`, content: LOGO_PNG, content_type: "image/png", content_id: LOGO_ID }];
   if (parts.key) {
-    const { png } = await qrPng(otpauthLink(row.email, parts.key));
+    const { png } = await qrPng(otpauthLink(row.email, parts.key, known));
     attachments.unshift({ filename: `${QR_ID}.png`, content: base64(png), content_type: "image/png", content_id: QR_ID });
   }
-  const space = spaceName(c.env) || (door ? door.handle : null) || "P99";
+  const space = known || "P99";
   return {
     to: post.to,
     ...composeLinkMail({ name: row.name, space, page: pageOf(c.env, door), app: boardLinks(c.env)?.app_url ?? null, own: directBoard(c.env), ...parts }),

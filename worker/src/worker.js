@@ -24,7 +24,7 @@ import { flushHooks, hookRoutes, noteHook, noteLanded } from "./hooks.js";
 import { DEVICE_ROUTES } from "./devices.js";
 import { deliver, planPushes } from "./notify.js";
 import { pushLinkRoute } from "./push-links.js";
-import { EVERYWHERE, manages, within, projectFilterSql, grantFromBody, grantJson, grantOf, parked, projectNamed, projectNames, reachOf, reachesItem, storedGrant, unionReach, viewSql } from "./grants.js";
+import { EVERYWHERE, edits, manages, ownReach, owns, requireEditorOf, within, projectFilterSql, grantFromBody, grantJson, grantOf, parked, projectNamed, projectNames, projectsAsked, reachOf, reachesItem, reachesProject, rolesIn, rolesTold, storedGrant, unionReach, viewSql } from "./grants.js";
 import { CODE_GONE, LAST_OWNER, NOT_YOURS, PEOPLE_ROUTES, PROJECT_ROUTES, SIGNED_SPACE_ROUTES, SPACE_ROUTES, spaceOf } from "./spaces.js";
 import { AVATAR_READS, AVATAR_ROUTES, withAvatars } from "./avatars.js";
 import { askedShift, realNow, shiftClock } from "./clock.js";
@@ -42,7 +42,7 @@ import { rootHop, toHttps } from "./mount.js";
 import { appRequest, isApp } from "./standalone.js";
 import { chars, isChars, searchMatch, spaceNamed } from "./text.js";
 import { CROSS_HOLDS, DONE_AT, LANES, MARKS, MARKS_WHERE, actorVia, crossHolds, doneMark, marksAt, personOf, projectName } from "./cards.js";
-import { CARD_READS, cardFilters, getCard, listCards, waitingCountStatement } from "./cards-read.js";
+import { CARD_READS, cardFilters, getCard, listCards, reachedDetails, waitingCountStatement } from "./cards-read.js";
 import { CARD_WRITES, markAsked, noteText, patchProject, writeNote } from "./cards-write.js";
 import { ONE_BOARD_ROUTES, getOneBoard } from "./one-board.js";
 import { answerTag, notModified, unchanged, withTag } from "./etag.js";
@@ -52,6 +52,8 @@ import { NEEDS_ROUTES, getWaiting } from "./needs-you.js";
 import { dueAsked, dueFields, dueTurn, spaceDay } from "./due.js";
 import { REACTION_ROUTES, reactionsByComment, reactionsStatement } from "./reactions.js";
 import { deleteCode } from "./codes-delete.js";
+import { connectorRequest, isConnector } from "./connector.js";
+import { CONNECTION_ROUTES, endOfCode } from "./connector-auth.js";
 import { authorRole, rights, roleFromBody, roleOf } from "./roles.js";
 import { writePatch } from "./patch.js";
 import { RENAME_PEOPLE_SQL } from "./took-part.js";
@@ -330,7 +332,7 @@ function usageStatement(c, field, amount) {
 
 const REPORTER_SHOWN = `${shownNameSql("i.reporter_email", "i.reporter_name")} AS reporter_shown`;
 const AUTHOR_SHOWN = `${shownNameSql("comments.author_email", "comments.author_name")} AS author_shown`;
-const ITEM_SELECT = `SELECT i.*, ${REPORTER_SHOWN}, d.kind AS duplicate_kind, ${LABEL_COLUMNS}, ${assigneeColumn()} FROM items i
+const ITEM_SELECT = `SELECT i.*, ${REPORTER_SHOWN}, d.kind AS duplicate_kind, d.project_id AS duplicate_project, ${LABEL_COLUMNS}, ${assigneeColumn()} FROM items i
   LEFT JOIN items d ON d.id = i.duplicate_of ${LABEL_JOIN}`;
 
 function itemKeyId(raw) {
@@ -462,16 +464,20 @@ function summaryOf(row, c, lc) {
   };
 }
 
+function duplicateSeen(c, row) {
+  return row.duplicate_of !== null && Boolean(c.reach) && reachesProject(c.reach, row.duplicate_project);
+}
+
 function issueOf(row, c, lc) {
   return {
     ...summaryOf(row, c, lc),
     body: row.body,
-    duplicate_of: row.duplicate_of === null ? null : keyOf(row.duplicate_kind, row.duplicate_of),
+    duplicate_of: duplicateSeen(c, row) ? keyOf(row.duplicate_kind, row.duplicate_of) : null,
     closed_at: row.closed_at,
     context: parseJson(row.context_json, {}),
     marks: parseJson(row.marks_json, []),
     commits: commitsOf(row.id, lc),
-    editable: Boolean(c.edit) && Boolean(c.reach) && !outside(c, row),
+    editable: Boolean(c.reach) && edits(c, row),
     markable: marksAt(row.open && !row.label_closes ? (row.lane_at ?? 0) : DONE_AT),
   };
 }
@@ -513,9 +519,8 @@ function attachmentOf(row) {
   };
 }
 
-function eventOf(row, c, names, handles) {
+function eventOf(row, detail, names, handles) {
   const name = row.actor_email === null ? null : row.actor_name || names.get(row.actor_email) || null;
-  const detail = detailToday(row.kind, parseJson(row.detail_json, {}));
   if (row.kind === "assignee") {
     for (const end of ["from", "to"]) {
       if (detail[end]) detail[end] = { username: handles.get(String(detail[end]).toLowerCase()) ?? null };
@@ -993,6 +998,7 @@ async function getMe(c) {
     capture: "off",
     space: spaceOf(c.env),
     projects: projectNames(c.reach, c.dir),
+    ...rolesTold(rolesIn(c), c.dir),
     project: null,
     avatar: me.avatar,
     email_me: Boolean(on),
@@ -1021,7 +1027,7 @@ async function listIssues(c) {
   await labelFilters(c, params, q, where);
   cardFilters(c, params, q, where);
   if (projects.length > 0) {
-    where.push(projectFilterSql(projects.map(projectName), (v) => q.bind(v)));
+    where.push(projectFilterSql(projectsAsked(c, projects.map(projectName)), (v) => q.bind(v)));
   }
   const status = params.get("status") || "any";
   const asked = status === "open" || status === "closed" || status === "any" ? null : statusOf(status);
@@ -1069,7 +1075,7 @@ async function listIssues(c) {
   const sql = `WITH page AS MATERIALIZED (
       SELECT i.id FROM items i ${joined} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ${q.bind(limit + 1)})
     SELECT i.id, i.kind, i.open, i.resolution, i.project_id, i.title, i.page_url, i.page_path,
-      i.page_title, i.reporter_email, i.reporter_name, ${REPORTER_SHOWN}, i.reporter_agent, i.reporter_via, i.assignee, i.due, i.due_set, i.created_at, i.updated_at,
+      i.page_title, i.reporter_email, i.reporter_name, ${REPORTER_SHOWN}, i.reporter_agent, i.reporter_via, i.assignee, i.mark, i.due, i.due_set, i.created_at, i.updated_at,
       i.comment_count, i.public_comment_count, i.attachment_count, i.public_attachment_count, ${LABEL_COLUMNS},
       ${assigneeColumn()}, i.activity_at > COALESCE(r.read_at, '') AS unread
     FROM page CROSS JOIN items i ON i.id = page.id ${LABEL_JOIN} LEFT JOIN reads r ON r.actor_email = ?1 AND r.item_id = i.id
@@ -1113,10 +1119,7 @@ async function getIssue(c, rawKey) {
       ).bind(id),
     ],
     ...landing.map((statement, at) => [`landing${at}`, statement]),
-    [
-      "read",
-      readMark(c, id),
-    ],
+    ...(c.actor.agent ? [] : [["read", readMark(c, id)]]),
     ["merged", mergedStatement(c, id)],
     ["github", githubLinksStatement(c, id)],
     ["reactions", reactionsStatement(DB, id, c.actor.email, true)],
@@ -1166,7 +1169,8 @@ async function getIssue(c, rawKey) {
     return shownComment;
   });
   if (issue.reporter && row.reporter_email) issue.reporter.username = handleOf(row.reporter_email);
-  const happened = events.map((ev) => eventOf(ev, c, names, handles));
+  const details = await reachedDetails(c, events.map((ev) => ev.kind), events.map((ev) => detailToday(ev.kind, parseJson(ev.detail_json, {}))));
+  const happened = events.map((ev, at) => eventOf(ev, details[at], names, handles));
   avatarsFrom(found, [issue.assignee, issue.reporter, ...thread.map((t) => t.author), ...happened.map((ev) => ev.by)]);
   const files = attachments.map(attachmentOf);
   const headers = {};
@@ -1196,18 +1200,20 @@ function readMark(c, id) {
   const v = { all: reach.all, projects: reach.projects };
   const seen = viewSql(v, (value) => q.bind(value), "items");
   return c.env.DB.prepare(
-    `INSERT INTO reads (actor_email, item_id, read_at)
-     SELECT ?1, id, ?3 FROM items WHERE id = ?2 AND ${seen}
-     ON CONFLICT (actor_email, item_id) DO UPDATE SET read_at = excluded.read_at
+    `INSERT INTO reads (actor_email, item_id, read_at, agent)
+     SELECT ?1, id, ?3, 0 FROM items WHERE id = ?2 AND ${seen}
+     ON CONFLICT (actor_email, item_id) DO UPDATE SET read_at = excluded.read_at, agent = excluded.agent
      WHERE reads.read_at < (SELECT activity_at FROM items WHERE id = excluded.item_id)
        OR EXISTS (SELECT 1 FROM mentions WHERE email = lower(excluded.actor_email) AND item_id = excluded.item_id)`,
   ).bind(...q.binds);
 }
 
 function mergedStatement(c, id) {
+  const q = query([id]);
   return c.env.DB.prepare(
-    `SELECT id, kind, title, reporter_email, ${shownNameSql("reporter_email", "reporter_name")} AS reporter_name, reporter_agent, reporter_via FROM items WHERE duplicate_of = ?1 ORDER BY id`,
-  ).bind(id);
+    `SELECT id, kind, title, reporter_email, ${shownNameSql("reporter_email", "reporter_name")} AS reporter_name, reporter_agent, reporter_via FROM items
+     WHERE duplicate_of = ?1 AND ${viewSql(c.reach, q.bind, "items")} ORDER BY id`,
+  ).bind(...q.binds);
 }
 
 function mergedOf(rows) {
@@ -1248,6 +1254,7 @@ async function postMerge(c) {
   if (!target || !inScope(c, target)) fail(404, `no such card ${String(body.into).slice(0, 40)}`);
   const targetKey = keyOf(target.kind, target.id);
   if (target.duplicate_of !== null) {
+    if (!duplicateSeen(c, target)) fail(409, `${targetKey} is merged into another card; pick a different one`);
     fail(409, `${targetKey} is merged into ${keyOf(target.duplicate_kind, target.duplicate_of)}; merge into that one`);
   }
   const sources = [...named].map(([id, raw]) => {
@@ -1255,6 +1262,7 @@ async function postMerge(c) {
     if (!row || !inScope(c, row)) fail(404, `no such card ${raw.slice(0, 40)}`);
     return row;
   });
+  for (const row of [target, ...sources]) requireEditorOf(c, row);
   const folded = (r) => r.duplicate_of === into && !r.open && r.resolution === "duplicate";
   const moving = sources.filter((r) => !folded(r));
   const actor = c.actor.email;
@@ -1274,13 +1282,13 @@ async function postMerge(c) {
   }
   if (statements.length > 0) {
     statements.push(
-      DB.prepare("UPDATE items SET updated_at = ?2, activity_at = ?2, public_activity_at = ?2 WHERE id = ?1").bind(into, c.now),
       readStatement(c, into),
+      DB.prepare("UPDATE items SET updated_at = ?2, activity_at = ?2, public_activity_at = ?2 WHERE id = ?1").bind(into, c.now),
     );
     await DB.batch(statements);
   }
   for (const row of moving) {
-    await closeItem(c, { ...row, duplicate_of: into }, "duplicate", { duplicateOf: into, mergedInto: targetKey, said: true });
+    await closeItem(c, { ...row, duplicate_of: into }, "duplicate", { duplicateOf: into, mergedInto: { key: targetKey, project: target.project_id }, said: true });
   }
   if (moving.length > 0) push(c, "change", target, { what: ["merged"] });
   return json(200, {
@@ -1295,10 +1303,12 @@ async function patchIssue(c, rawKey) {
   const body = await readJson(c, MAX_JSON_BYTES);
   refuseGone(body);
   const row = await loadItem(c, rawKey);
+  requireEditorOf(c, row);
   if (Object.prototype.hasOwnProperty.call(body, "project")) return patchProject(c, row, body);
   const has = (field) => Object.prototype.hasOwnProperty.call(body, field);
   const next = { kind: row.kind, assignee: row.assignee, title: row.title, body: row.body, mark: row.mark ?? null, due: row.due ?? null };
   const note = noteText(body.note);
+  const uid = body.client_uid === undefined || body.client_uid === null ? undefined : requireUid(body.client_uid);
   if (has("mark")) {
     if (body.mark !== null && !MARKS.includes(body.mark)) fail(400, "mark must be check, cross or null");
     markAsked(body, note);
@@ -1358,7 +1368,7 @@ async function patchIssue(c, rawKey) {
   const rowAt = row.open && !row.label_closes ? (row.lane_at ?? 0) : DONE_AT;
   if (setting && (closing ? false : moves || !marksAt(rowAt))) fail(400, MARKS_WHERE);
   if (closing && crossHolds({ mark: next.mark, from: rowAt, to: DONE_AT, said: note !== null || Boolean(row.said_since_mark) })) fail(400, CROSS_HOLDS);
-  if (note !== null) await writeNote(c, row, note);
+  if (note !== null) await writeNote(c, row, note, uid);
   const clearsOnTheWay = clearing && moves;
   const fields = (field) => has(field) && !(field === "mark" && clearsOnTheWay);
   const carried = { said: note !== null || setting, ...(clearsOnTheWay ? { mark: null } : has("mark") && body.mark !== null ? { mark: body.mark } : {}) };
@@ -1414,7 +1424,7 @@ async function postComment(c, rawKey) {
   if (asked !== null && (!parent || parent.item_id !== row.id || (parent.internal && outside(c, row)))) fail(400, PARENT_RULE);
   const internal = body.internal === true || Boolean(parent && parent.internal);
   if (internal) {
-    requireEditor(c);
+    requireEditorOf(c, row);
     if (outside(c, row)) fail(403, "an internal note needs a code that reaches this card's project");
   }
   checkUsage(c, "comments", 1, used);
@@ -1587,7 +1597,7 @@ function reserveAttachment(c, row, uid, f) {
 async function putAttachment(c, rawKey, rawUid) {
   const commented = Boolean(c.url.searchParams.get("comment"));
   const row = commented ? await loadOwnItem(c, rawKey) : await loadItem(c, rawKey);
-  if (!commented) requireEditor(c);
+  if (!commented) requireEditorOf(c, row);
   const uid = requireUid(decodeURIComponentSafe(rawUid));
   const { DB } = c.env;
   const settled = async (found) => {
@@ -1621,7 +1631,7 @@ async function putAttachment(c, rawKey, rawUid) {
   let commentId = null;
   let internal = false;
   if (commentParam) {
-    if (!comment || (!c.manager && comment.author_email !== c.actor.email)) {
+    if (!comment || (!owns(c, row) && comment.author_email !== c.actor.email)) {
       fail(404, "no such comment on this card");
     }
     commentId = comment.id;
@@ -1649,6 +1659,7 @@ async function putAttachment(c, rawKey, rawUid) {
       c.now,
       sha256,
     ),
+    readStatement(c, row.id),
     DB.prepare(
       `UPDATE items SET attachment_count = attachment_count + 1,
          public_attachment_count = public_attachment_count + ?4,
@@ -1679,7 +1690,6 @@ async function putAttachment(c, rawKey, rawUid) {
       `INSERT INTO usage (actor_email, day, bytes) SELECT ?3, ?4, ?5 WHERE ${mine}
        ON CONFLICT (actor_email, day) DO UPDATE SET bytes = bytes + excluded.bytes`,
     ).bind(reserved.id, token, c.actor.email, today(c.now), length),
-    readStatement(c, row.id),
   ]);
   const stored = results[0].results.length === 1;
   if (stored) push(c, "attachment", row, { internal: Boolean(reserved.internal) });
@@ -1938,7 +1948,7 @@ function teamOwner(c) {
 
 async function teamCode(c, rawId) {
   const row = await c.env.DB.prepare("SELECT * FROM codes WHERE id = ?1 AND revoked_at IS NULL").bind(Number(rawId)).first();
-  if (!row || !manages(c.reach, grantOf(row, c.dir))) fail(404, CODE_GONE);
+  if (!row || !manages(ownReach(c), grantOf(row, c.dir))) fail(404, CODE_GONE);
   return row;
 }
 
@@ -1955,8 +1965,8 @@ async function teamInvite(c) {
   const other = Object.keys(body).filter((k) => !INVITE_FIELDS.has(k));
   if (other.length > 0) fail(400, `an invite takes name, email, role and grant, not ${other.join(", ")}`);
   if (body.grant === undefined || body.grant === null) fail(400, 'grant must be {"space":true} or {"projects":[name, …]}');
-  const grant = grantFromBody(body.grant, c.dir, fail);
-  if (!parked(grant) && !within(c.reach, grant)) fail(403, NOT_YOURS);
+  const grant = grantFromBody(body.grant, c, fail);
+  if (!parked(grant) && !within(ownReach(c), grant)) fail(403, NOT_YOURS);
   return told(await postCode(c, { ...body, mail: true, totp: false }), ["code", "mail"]);
 }
 
@@ -2002,7 +2012,7 @@ async function teamDrop(c, rawId) {
 function codeGrant(c, body) {
   if (body.hosts !== undefined && body.hosts !== null) fail(400, 'hosts are gone; grant must be {"space":true} or {"projects":[name, …]}');
   if (body.grant === undefined || body.grant === null) fail(400, 'grant must be {"space":true} or {"projects":[name, …]}');
-  const grant = grantFromBody(body.grant, c.dir, fail);
+  const grant = grantFromBody(body.grant, c, fail);
   if (parked(grant)) fail(400, "a new code needs the space or a project");
   return grant;
 }
@@ -2059,6 +2069,7 @@ async function postCodeTotp(c, rawId) {
     ),
     DB.prepare("DELETE FROM code_devices WHERE code_id = ?1").bind(Number(rawId)),
     DB.prepare("DELETE FROM app_sessions WHERE code_id = ?1").bind(Number(rawId)),
+    endOfCode(DB, Number(rawId), c.now),
   ]);
   const row = updated.results[0];
   forgetCodes();
@@ -2639,6 +2650,7 @@ const BROWSER_ROUTES = [
   ...AVATAR_READS,
   ...DEVICE_ROUTES,
   ...LINK_ROUTES,
+  ...CONNECTION_ROUTES,
 ];
 
 function withOptions(routes, options) {
@@ -2675,6 +2687,7 @@ const SIGNED_ROUTES = [
   ["PUT", /^\/import\/attachments\/([^/]+)$/, putImportAttachment, {}],
   ...hookRoutes(),
   ...withOptions(DEVICE_ROUTES, {}),
+  ...withOptions(CONNECTION_ROUTES, {}),
   ...withOptions(LINK_ROUTES, { actor: false }),
   ["GET", /^\/github$/, listGithub, {}],
   ["PUT", /^\/github\/([^/]+)$/, putGithub, {}],
@@ -2687,7 +2700,9 @@ useKit({
   codeHash,
   codeOf,
   codesRevoked,
+  countedRows,
   forgetDirectory,
+  listIssues,
   loadDirectory,
   loadItem,
   loadOwnItem,
@@ -2697,10 +2712,12 @@ useKit({
   normaliseCode,
   outside,
   pageless,
+  patchIssue,
   peopleChanged: (c) => {
     if (c.env.HUB) c.pushes.push(PEOPLE_EVENT);
   },
   peopleMoved,
+  personContext,
   postComment,
   push,
   runHandler,
@@ -2737,12 +2754,12 @@ async function runHandler(c, handler, args) {
     [c.tag] = await Promise.all([answerTag(c, TAGGED.get(handler), handler === getIssue && c.browser ? `${expiry(c.now)}|${c.code?.id ?? ""}` : null), named]);
     if (unchanged(c.request, c.tag.etag)) return notModified(c.tag.etag);
   }
-  c.ctx.waitUntil(freshen(c.env, c.now));
+  if (!c.connector) c.ctx.waitUntil(freshen(c.env, c.now));
   const name = await named;
   if (name) c.actor.name = name;
   let response = await handler(c, ...args);
   if (c.request.method === "POST" && /\/codes$/.test(c.url.pathname) && response.ok && linkOn(c.env)) response = await withMails(c.env, response);
-  else c.ctx.waitUntil(linkFreshen(c.env, Date.now(), c.request.method !== "GET" && /\/codes(\/|$)/.test(c.url.pathname)));
+  else if (!c.connector) c.ctx.waitUntil(linkFreshen(c.env, Date.now(), c.request.method !== "GET" && /\/codes(\/|$)/.test(c.url.pathname)));
   if (c.outbox.length > 0) await flushMail(c);
   if (c.pushes.length > 0) c.ctx.waitUntil(flushPushes(c));
   if (c.hooked && c.hooked.length > 0) {
@@ -2763,8 +2780,13 @@ function browserRun(request, env, ctx, url, path, dir, code, now) {
 function browserRoute(found, request, env, ctx, url, dir, code, now) {
   if (!found) fail(404, "no such route");
   if (!code.trusted) fail(428, "enter the 6-digit code from your authenticator app");
+  return runHandler(personContext(request, env, ctx, url, dir, code, now), found.route[2], found.args);
+}
+
+function personContext(request, env, ctx, url, dir, code, now, more = {}) {
   const declaredHash = request.headers.get("x-content-sha256");
-  const c = {
+  const boss = managersOf(env).includes(code.email.toLowerCase());
+  return {
     request,
     env,
     ctx,
@@ -2775,13 +2797,14 @@ function browserRoute(found, request, env, ctx, url, dir, code, now) {
     bodyHash: declaredHash && /^[0-9a-f]{64}$/.test(declaredHash) ? declaredHash : null,
     code,
     actor: { email: code.email.toLowerCase(), name: code.name, agent: false, via: null },
-    ...rights(managersOf(env).includes(code.email.toLowerCase()) ? "owner" : roleOf(code)),
+    ...rights(boss ? "owner" : roleOf(code)),
+    ...(code.edits && !boss ? { edits: code.edits, owns: code.owns } : {}),
     reach: code.reach ?? reachOf(grantOf(code, dir)),
     now,
     outbox: [],
     pushes: [],
+    ...more,
   };
-  return runHandler(c, found.route[2], found.args);
 }
 
 async function signedRequest(request, env, ctx, url, path) {
@@ -2869,6 +2892,7 @@ async function handle(request, env, ctx) {
   if (request.method === "POST" && path === "/_p99/test/cron" && env.LOOP_TEST === "1" && isLocal(url)) return testCron(env);
   if (request.method === "POST" && path === "/_p99/test/tables" && env.LOOP_TEST === "1" && isLocal(url)) return testTables(env);
   if (request.method === "POST" && path === "/_p99/test/digest" && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(env.RESEND_API_URL || "") && isLocal(url)) return json(200, { sent: await runDigests(env, true) });
+  if (isConnector(path)) return connectorRequest(request, env, ctx, url);
   if (request.method === "POST" && path === "/_p99/v1/github") return githubDelivery(request, env, ctx, url);
   if (path === "/_p99/profiles/member") return memberCheck(request, env, ctx);
   if (path === "/_p99/link") return linkProof(request, env);

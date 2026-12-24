@@ -64,6 +64,8 @@ p99 assign BUG-11 me --json
 p99 edit ASK-4 --title "Which grind sizes does the chart cover?" --text-file q4.md --json
 ```
 
+`unread` is the person's: it stays until they open the card or write on it, and nothing an agent does as them, `p99 show` included, clears it.
+
 `p99 edit` changes a card's title or details (`--text`, or `--text-file` with `-` for standard input); the card's history keeps the old and new text, and no one is mailed, so a batch of edits stays quiet.
 
 The objects are described field by field in [the API reference](../reference/formats.md#cards): a summary in a list carries `key`, `kind`, `status` (with `resolution` once done), `board`, `title`, `project`, the `page`, the `reporter`, who filed it (with `agent`), `unread` and `landing`; a thread adds the body, the comments, the files and the events, where `agent` is `true` on what an agent did.
@@ -94,6 +96,17 @@ An agent session, the reader, can hear what happens on P99 for the person signed
 ```
 
 The app posts to the cross-session messaging socket Claude Code gives every interactive session. It needs Claude Code 2.1.224 or newer (2.1.234 or newer on native Windows) and a session that accepts messages from other sessions (`crossSessionInbound` set to `accept`); otherwise the post may wait for your approval or be dropped once that dialog expires, and the ping arrives at the session's next prompt or tool call through the hook. When the session closes, its claim ends and its pings wait for whoever claims that scope next.
+
+## Use P99 from Claude or ChatGPT
+
+An agent at a terminal uses the `p99` command. A person who works in Claude on the web, on a phone or in ChatGPT can connect a space there instead. `p99 connections add` shows the space's address and the steps for Claude, Claude Code and ChatGPT; the app and the web board show the same in Settings, Connections.
+
+- Each space is a connection of its own, with its own address.
+- The assistant acts as the person who signed in, with their rights, and carries its mark.
+- `p99 connections` lists who is connected, since when and last used: an Owner of the whole space sees everyone's, anyone else their own.
+- `p99 connections end <ID>` disconnects one at once. Only a person can run it.
+
+[The connector](../connector.md) says what it can and cannot do.
 
 ## Exit codes
 

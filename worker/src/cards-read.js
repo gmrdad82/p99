@@ -1,9 +1,9 @@
 import { boardView } from "./boards.js";
-import { projectFilterSql, reachSql } from "./grants.js";
+import { projectFilterSql, projectNames, projectsAsked, reachSql } from "./grants.js";
 import { K, handled, handlingOf } from "./kit.js";
 import { CARDS_BOARD_SQL, DEFAULT_CARDS_LIMIT, LANES, MAX_CARDS_LIMIT, WAITING_LANES, laneIndex, laneLabelsIn, laneLabelsSql, laneMapSql, laneOfIn, laneWord, personOf, projectName } from "./cards.js";
 import { peopleOf, shownNameSql } from "./people.js";
-import { usernameColumnSql, usernameSql } from "./usernames.js";
+import { UNKNOWN, usernameColumnSql, usernameSql } from "./usernames.js";
 import { withAvatars } from "./avatars.js";
 import { peopleOut, readPeople, tookPart } from "./took-part.js";
 import { lastChangeSql, markSql, marksOf, sourceOf, statusesOf } from "./lanes.js";
@@ -65,7 +65,7 @@ const CHANGED_AGENT = "CASE WHEN e.id IS NULL THEN i.reporter_agent ELSE e.actor
 
 function columnsSql(body) {
   return `i.id, i.kind, (SELECT p.name FROM projects p WHERE p.id = i.project_id) AS project, i.title, ${body ? "i.body," : ""} i.open, i.mark, i.due, i.due_set, i.created_at, i.comment_count,
-      i.reporter_email, ${shownNameSql("i.reporter_email", "i.reporter_name")} AS reporter_name, i.reporter_agent, i.reporter_via, lb.name AS label_name,
+      i.reporter_email, ${shownNameSql("i.reporter_email", "i.reporter_name")} AS reporter_name, i.reporter_agent, i.reporter_via, i.assignee, lb.name AS label_name,
       ${CHANGED_AT} AS changed_at, e.id AS changed_event,
       COALESCE(e.actor_email, i.reporter_email) AS changed_email,
       ${CHANGED_AGENT} AS changed_agent,
@@ -82,7 +82,7 @@ function heavyJoins(change = lastChangeSql("i")) {
 }
 
 const HEAVY_JOINS = heavyJoins();
-const HANDLE_COLUMNS = `${usernameSql("page.reporter_email")} AS reporter_username, ${usernameSql("page.changed_email")} AS changed_username`;
+const HANDLE_COLUMNS = `${usernameSql("page.reporter_email")} AS reporter_username, ${usernameSql("page.changed_email")} AS changed_username, ${usernameSql("page.assignee")} AS assignee_username`;
 const PAGE_ORDER = "ORDER BY lane, keyed, COALESCE(ord, ''), id DESC";
 const LANE_ORDER = "r.lane, r.keyed, COALESCE(r.ord, ''), r.id DESC";
 const NEWEST_ORDER = "ORDER BY changed_at DESC, changed_event DESC, id DESC";
@@ -150,7 +150,7 @@ const DUE_ALONE = "due lists the open cards with a date, soonest first; it takes
 
 function listFilters(c, params, q) {
   const outer = [];
-  const projects = params.getAll("project").map(projectName);
+  const projects = projectsAsked(c, params.getAll("project").map(projectName));
   if (projects.length > 0) outer.push(projectFilterSql(projects, (p) => q.bind(p)));
   else outer.push("(i.project_id IS NULL OR i.project_id NOT IN (SELECT id FROM projects WHERE archived_at IS NOT NULL))");
   const source = params.get("source");
@@ -261,11 +261,13 @@ async function settle(c, rows, ids = []) {
   const wanted = [];
   for (const row of rows) {
     for (const [email, handle, name] of HANDLES) if (row[email] && row[handle] == null) wanted.push({ email: row[email], name: row[name] });
+    if (row.assignee && row.assignee_username == null) wanted.push({ email: row.assignee, name: "" });
   }
   if (wanted.length === 0) return;
   const handles = await peopleOf(c.env.DB, wanted, c.now);
   for (const row of rows) {
     for (const [email, handle] of HANDLES) if (row[email] && row[handle] == null) row[handle] = handles.get(String(row[email]).toLowerCase()) ?? null;
+    if (row.assignee && row.assignee_username == null) row.assignee_username = handles.get(String(row.assignee).toLowerCase()) ?? null;
   }
 }
 
@@ -288,6 +290,7 @@ export function cardOf(row, links = [], today = null) {
     label: row.label_name,
     lane: row.lane === DONE_LANE ? null : row.place,
     title: row.title,
+    assignee: row.assignee && row.assignee !== UNKNOWN.email ? (row.assignee_username ?? null) : null,
     mark: row.mark ?? null,
     mark_by: row.mark && row.mark_email ? { ...personOf(row.mark_name, row.mark_username, row.mark_agent, row.mark_via), auto: Boolean(row.mark_auto) } : null,
     reporter: personOf(row.reporter_name, row.reporter_username, row.reporter_agent, row.reporter_via),
@@ -423,6 +426,26 @@ export async function listCards(c) {
   }));
 }
 
+function keysNamed(kind, detail) {
+  if (kind === "merge") return ["into", "item"].filter((field) => typeof detail[field] === "string");
+  return kind === "status" && typeof detail.deleted === "string" ? ["deleted"] : [];
+}
+
+export async function reachedDetails(c, kinds, details) {
+  if (c.reach.all) return details;
+  const names = new Set(projectNames(c.reach, c.dir));
+  const ids = [...new Set(details.flatMap((detail, at) => keysNamed(kinds[at], detail).map((field) => K.parseKey(detail[field])).filter((id) => id !== null)))];
+  const q = K.query([JSON.stringify(ids)]);
+  const seen = ids.length === 0 ? [] : (await c.env.DB.prepare(`SELECT id FROM items WHERE id IN (SELECT value FROM json_each(?1)) AND ${reachSql("items", q.bind(JSON.stringify(c.reach.projects)))}`).bind(...q.binds).all()).results;
+  const reached = new Set(seen.map((r) => r.id));
+  return details.map((detail, at) => {
+    const shown = { ...detail };
+    if (kinds[at] === "project") for (const end of ["from", "to"]) if (end in shown && !names.has(shown[end])) shown[end] = null;
+    for (const field of keysNamed(kinds[at], detail)) if (!reached.has(K.parseKey(detail[field]))) shown[field] = null;
+    return shown;
+  });
+}
+
 export async function getCard(c, rawKey) {
   K.requireEmptyBody(c);
   const row = await cardRow(c, rawKey, true);
@@ -443,7 +466,7 @@ export async function getCard(c, rawKey) {
   const [links, comments, events] = [linked.results, said.results, happened.results];
   const reacted = reactionsByComment(reactedRows.results);
   await settle(c, [row, ...links, ...comments, ...events, ...(await tookPartIn(c, [row]))], [row.id]);
-  const details = events.map((ev) => K.detailToday(ev.kind, detailOf(ev.detail_json)));
+  const details = await reachedDetails(c, events.map((ev) => ev.kind), events.map((ev) => K.detailToday(ev.kind, detailOf(ev.detail_json))));
   const mentioned = [...events.reduce((out, ev, at) => emailsIn(ev.kind, details[at], out), new Set())];
   const handles = new Map();
   if (mentioned.length > 0) {

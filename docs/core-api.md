@@ -56,6 +56,8 @@ impl Core {
     pub fn waiting(&self) -> Result<Vec<WaitingCard>, CoreError>;
     pub fn search(&self, query: &str) -> Result<Vec<CardSummary>, CoreError>;
     pub fn people(&self, space: &str) -> Result<Vec<PersonEntry>, CoreError>;
+    pub fn connections(&self, space: &str) -> Result<Connected, CoreError>;  // who is connected through Claude or ChatGPT, asked from that space, never kept: Offline without a connection
+    pub fn end_connection(&self, space: &str, id: i64) -> Result<(), CoreError>; // its next call is refused; never queued
     pub fn me(&self) -> Vec<MeEntry>;
     pub fn queued(&self) -> Result<Vec<QueuedWrite>, CoreError>;
     pub fn attachment(&self, card: &CardRef, id: i64) -> Result<Option<PathBuf>, CoreError>;
@@ -149,7 +151,7 @@ pub struct CardDetail {
     pub filed_by: Option<Person>,
     pub assignee: Option<Person>,
     pub body: String,                   // markdown, as written
-    pub body_html: String,              // the same, rendered to safe HTML (no script, no raw HTML)
+    pub body_html: String,              // the same, rendered to safe HTML (no script, no raw HTML, an outside picture as a link)
     pub comments: Vec<CommentView>,
     pub attachments: Vec<AttachmentView>,
     pub events: Vec<EventView>,
@@ -220,6 +222,12 @@ pub struct PersonEntry {
     pub avatar: Option<PathBuf>,
     pub role: String,          // "member" | "manager" | "owner"
     pub projects: Option<Vec<String>>,   // None: every project
+    pub roles: Vec<RoleIn>,              // each role on its own projects, only when they differ by project; empty otherwise
+}
+
+pub struct RoleIn {
+    pub role: Role,                      // "owner" | "editor" | "viewer"
+    pub projects: Option<Vec<String>>,   // None: every other project
 }
 
 pub struct MeEntry {
@@ -408,6 +416,7 @@ impl Core {
 pub struct Settings {
     pub theme: Theme,          // [window] look in the config, the key `p99 settings look` sets
     pub font: Font,            // [window] font, the key `p99 settings font` sets; missing reads as default
+    pub code_font: CodeFont,   // [window] code_font, the key `p99 settings code-font` sets; missing reads as jetbrains-mono
     pub notifications: bool,   // [window] notifications
     pub auto_update: bool,     // auto_update, the key `p99 update auto` sets
     pub rail: Rail,            // [window] rail, the key `p99 settings rail` sets; missing reads as open
@@ -416,6 +425,7 @@ pub struct Settings {
 
 pub enum Theme { Light, Dark, System }   // serialized "light" | "dark" | "system"
 pub enum Font { Default, System }        // serialized "default" | "system"
+pub enum CodeFont { JetbrainsMono, System } // serialized "jetbrains-mono" | "system"
 pub enum Rail { Open, Folded }           // serialized "open" | "folded"
 pub enum Order { Oldest, Newest }        // serialized "oldest" | "newest"
 ```

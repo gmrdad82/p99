@@ -78,6 +78,8 @@ An invite gives a role, as sharing a document does. It holds on the projects the
 | Editor | files, edits, moves, assigns, comments on, closes and reopens cards, runs the board, and creates projects when the code reaches the whole space (New project on the web board and in the app, or `p99 projects add`); only an Owner renames, archives or removes a project |
 | Viewer | sees every card and its comments, and comments; files, moves and edits nothing |
 
+Someone with several codes has each code's role on that code's projects: an Editor of the whole space whom you invite as the Owner of Shop owns Shop and edits the rest.
+
 A code is an Editor's unless you say otherwise. `--role` picks another, and `--owner` is the same as `--role owner`:
 
 ```sh
@@ -160,11 +162,11 @@ p99 invite --project Shop --name "Grace Hopper" --email grace@example.com --totp
 p99 invites totp 3
 ```
 
-With mail on, P99 mails the person their new key in the invite's short form with its authenticator section alone: "Your P99 authenticator key for <space>", the QR code to scan and the key written out with no spaces to paste. The account shows as "P99: <their e-mail>", with a 6-digit code that changes every 30 seconds. The terminal says the key went and prints it nowhere. With `--no-mail`, or when the mail doesn't go out, the terminal prints the setup instead:
+With mail on, P99 mails the person their new key in the invite's short form with its authenticator section alone: "Your P99 authenticator key for <space>", the QR code to scan and the key written out with no spaces to paste. The account shows as "P99 <space>: <their e-mail>", with a 6-digit code that changes every 30 seconds. Someone in two spaces has one entry for each, and the space's name tells them apart; an older entry says only "P99", so ask them to rename it in their app. The terminal says the key went and prints it nowhere. With `--no-mail`, or when the mail doesn't go out, the terminal prints the setup instead:
 
 ```text
 key:    <32 base32 characters>   (paste it as a one-time password or setup key; totp is the same as a link)
-totp:   otpauth://totp/P99:grace@example.com?secret=<32 base32 characters>&issuer=P99&algorithm=SHA1&digits=6&period=30
+totp:   otpauth://totp/P99%20Main:grace@example.com?secret=<32 base32 characters>&issuer=P99%20Main&algorithm=SHA1&digits=6&period=30
 ```
 
 Both lines carry the same secret, shown this once. Paste the key: in your password manager as the entry's one-time-password key, or in Google Authenticator or Authy under "enter a setup key". The `otpauth://` line is for apps that take a setup link; if an app shows codes P99 refuses, set it up from the key instead. Send both apart from the link, so one forwarded message never carries both.

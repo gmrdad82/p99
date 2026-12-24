@@ -16,6 +16,9 @@ function space() {
   const DB = {
     prepare(sql) {
       return {
+        async all() {
+          return { results: [SHOP] };
+        },
         bind(...args) {
           return {
             async first() {

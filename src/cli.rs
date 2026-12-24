@@ -768,7 +768,7 @@ pub(crate) fn account_of(config: &Config, global: &Global) -> Result<String, Str
     config.account(None).map(|(n, _)| n.to_owned())
 }
 
-fn away_line(name: &str, why: &str, reason: &str) -> String {
+pub(crate) fn away_line(name: &str, why: &str, reason: &str) -> String {
     match p99::reach::paused(why) {
         Some(calm) => format!("{name}: {calm} Showing the others."),
         None => format!("{name} is out of reach: {reason}; showing the others"),
@@ -880,7 +880,7 @@ fn without_whole(global: &Global) -> Global {
     }
 }
 
-fn chosen<'a>(
+pub(crate) fn chosen<'a>(
     config: &'a Config,
     global: &Global,
 ) -> Result<Vec<(&'a String, &'a crate::config::Account)>, String> {
@@ -1156,7 +1156,7 @@ fn invite(config: &Config, global: &Global, args: &InviteArgs) -> Result<(), Str
         value["space"] = space_ref(config, &account);
         return print_json(&value);
     }
-    crate::links::report(&minted, mine, asked)
+    crate::links::report(&minted, space_name(config, &account), mine, asked)
 }
 
 fn role_of(args: &InviteArgs) -> crate::one_board::Role {
@@ -1253,23 +1253,30 @@ fn grant_set(config: &Config, global: &Global, args: &GrantArgs) -> Result<(), S
     Ok(())
 }
 
-pub(crate) fn otpauth(email: &str, key: &str) -> String {
+pub(crate) fn otpauth(email: &str, key: &str, space: &str) -> String {
+    let words = std::iter::once("P99").chain(
+        space
+            .split(|c: char| c.is_whitespace() || c == ':')
+            .filter(|word| !word.is_empty()),
+    );
+    let issuer = crate::client::encode(&words.collect::<Vec<_>>().join(" "));
     format!(
-        "otpauth://totp/P99:{}?secret={key}&issuer=P99&algorithm=SHA1&digits=6&period=30",
+        "otpauth://totp/{issuer}:{}?secret={key}&issuer={issuer}&algorithm=SHA1&digits=6&period=30",
         crate::client::encode(email).replace("%40", "@")
     )
 }
 
-pub(crate) fn print_totp(code: &Code, key: &str) {
+pub(crate) fn print_totp(code: &Code, key: &str, space: &str) {
     out!(
         "key:    {key}   (paste it as a one-time password or setup key; totp is the same as a link)"
     );
-    out!("totp:   {}", otpauth(&code.email, key));
+    out!("totp:   {}", otpauth(&code.email, key, space));
     println!("send these apart from the link; each browser asks for its 6-digit code once");
 }
 
 fn totp(config: &Config, global: &Global, id: i64, mail: bool) -> Result<(), String> {
-    let (client, _) = client_for(config, global)?;
+    let (client, account) = client_for(config, global)?;
+    let space = space_name(config, &account);
     let set = client.totp(id, mail)?;
     let mailed = set.mail.as_deref() == Some("sent");
     if global.json {
@@ -1277,7 +1284,7 @@ fn totp(config: &Config, global: &Global, id: i64, mail: bool) -> Result<(), Str
         if mailed && let Some(fields) = value.as_object_mut() {
             fields.remove("totp_key");
         } else {
-            value["otpauth"] = json!(otpauth(&set.code.email, &set.totp_key));
+            value["otpauth"] = json!(otpauth(&set.code.email, &set.totp_key, space));
         }
         return print_json(&value);
     }
@@ -1300,7 +1307,7 @@ fn totp(config: &Config, global: &Global, id: i64, mail: bool) -> Result<(), Str
     if !note.is_empty() {
         out!("{note}");
     }
-    print_totp(&set.code, &set.totp_key);
+    print_totp(&set.code, &set.totp_key, space);
     println!("this is the only time the key is shown");
     Ok(())
 }
@@ -1422,7 +1429,7 @@ fn people(config: &Config, global: &Global) -> Result<(), String> {
             None => Ok((client.people()?, None)),
         }
     });
-    let mut people: Vec<Value> = Vec::new();
+    let mut people: Vec<(Value, String)> = Vec::new();
     let mut missed: Vec<(&String, String)> = Vec::new();
     let mut as_of = serde_json::Map::new();
     for (slug, answer) in heard {
@@ -1435,14 +1442,22 @@ fn people(config: &Config, global: &Global) -> Result<(), String> {
                     as_of.insert(slug.to_string(), json!(at));
                 }
                 people.extend(members.iter().map(|m| {
-                    json!({
-                    "space": slug,
-                    "username": m.username,
-                    "name": m.name,
-                    "role": m.role().word(),
-                    "projects": m.projects,
-                    "avatar": m.avatar,
-                    })
+                    let mut person = json!({
+                        "space": slug,
+                        "username": m.username,
+                        "name": m.name,
+                        "role": m.role().word(),
+                        "projects": m.projects,
+                        "avatar": m.avatar,
+                    });
+                    if !m.roles.is_empty() {
+                        person["roles"] = m
+                            .roles
+                            .iter()
+                            .map(|r| json!({"role": r.role.word(), "projects": r.projects}))
+                            .collect();
+                    }
+                    (person, crate::wire::roles_said(&m.roles))
                 }))
             }
             Err(why) => missed.push((slug, why)),
@@ -1464,7 +1479,8 @@ fn people(config: &Config, global: &Global) -> Result<(), String> {
         })
         .collect();
     if global.json {
-        let mut value = json!({ "people": people });
+        let listed: Vec<&Value> = people.iter().map(|(person, _)| person).collect();
+        let mut value = json!({ "people": listed });
         if !missed.is_empty() {
             value["missed"] = Value::Array(missed);
         }
@@ -1473,7 +1489,7 @@ fn people(config: &Config, global: &Global) -> Result<(), String> {
         }
         return print_json(&value);
     }
-    for person in &people {
+    for (person, roles) in &people {
         let projects = person["projects"]
             .as_array()
             .map(|list| {
@@ -1483,12 +1499,19 @@ fn people(config: &Config, global: &Global) -> Result<(), String> {
                     .join(", ")
             })
             .unwrap_or_else(|| "every project".to_owned());
+        let held = if roles.is_empty() {
+            format!(
+                "{}  {projects}",
+                person["role"].as_str().unwrap_or_default()
+            )
+        } else {
+            roles.clone()
+        };
         out!(
-            "{}  @{}  {}  {}  {projects}",
+            "{}  @{}  {}  {held}",
             person["space"].as_str().unwrap_or_default(),
             person["username"].as_str().unwrap_or_default(),
             person["name"].as_str().unwrap_or_default(),
-            person["role"].as_str().unwrap_or_default(),
         );
     }
     Ok(())
@@ -2728,5 +2751,13 @@ mod tests {
         ] {
             assert_eq!(due_day(word, thursday), day, "{word}");
         }
+    }
+
+    #[test]
+    fn an_authenticator_entry_carries_the_spaces_name_as_the_worker_writes_it() {
+        assert_eq!(
+            super::otpauth("ada@example.com", "AB", " Lab:  north & co "),
+            "otpauth://totp/P99%20Lab%20north%20%26%20co:ada@example.com?secret=AB&issuer=P99%20Lab%20north%20%26%20co&algorithm=SHA1&digits=6&period=30"
+        );
     }
 }

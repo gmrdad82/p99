@@ -180,6 +180,20 @@ Item {
             return out
         }
 
+        function test_someone_whose_role_differs_by_project_is_said_to_have_each_role_on_its_own_projects() {
+            make([], 1440, 1100)
+            const said = "Owner in Checkout, Viewer in every other project"
+            const name = Backend.people.get(0).username
+            compare(Backend.people.get(0).roleWords, Backend.roleName(Backend.people.get(0).role))
+            Backend.impl.state.people.find(p => p.username === name).roles = [{ role: "owner", projects: ["Checkout"] }, { role: "viewer", projects: null }]
+            Backend.loadPeople(Backend.space)
+            tryVerify(() => Backend.people.get(0).roleWords === said, 3000)
+            Nav.go("me")
+            tryVerify(() => (Nav.items["person:role:" + name] || []).length > 0, 3000)
+            compare(Nav.items["person:role:" + name][0].text, said)
+            Nav.go("board")
+        }
+
         function test_the_card_page_wears_the_mark_on_the_face_and_never_after_the_name_data() {
             return [{ tag: "filed by", key: "BUG-26", said: "Claude for jun" }, { tag: "comments", key: "BUG-12", said: "Claude for tomas.r" }]
         }

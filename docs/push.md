@@ -51,7 +51,7 @@ Reading a card on one device clears it on the person's others: the Worker sends 
 
 ### The badge
 
-The badge is the number of cards waiting for the person, counted by the Worker with the same rule as `p99 cards --waiting` and the app's waiting list: cards in Validating with no ✓ or ✗ yet, cards that mention them, ask them or are due today or tomorrow for them, and the cards they pinned, less the ones they marked read. Each push carries the count for its space. On Android the app keeps the count of each of the person's spaces and shows their sum; on iPhone and iPad a push sets the count of its own space, so a person in several spaces sees that space's count until they open P99. When P99 opens, and whenever its waiting list changes (a card read, pinned, answered), it sets the badge to the whole waiting list across every space; when nothing waits it clears the banners too.
+The badge is the number of cards waiting for the person, counted by the Worker with the same rule as `p99 cards --waiting` and the app's waiting list: cards in Validating with no ✓ or ✗ yet, cards that mention them, ask them or are due today or tomorrow for them, and the cards they pinned, less the ones they marked read, and only cards in projects they reach. Each push carries the count for its space. On Android the app keeps the count of each of the person's spaces and shows their sum; on iPhone and iPad a push sets the count of its own space, so a person in several spaces sees that space's count until they open P99. When P99 opens, and whenever its waiting list changes (a card read, pinned, answered), it sets the badge to the whole waiting list across every space; when nothing waits it clears the banners too.
 
 ### Pictures and Mark as read without a key
 

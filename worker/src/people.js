@@ -1,6 +1,6 @@
 import { K } from "./kit.js";
 import { higher, roleOf } from "./roles.js";
-import { codeReachAnySql, codeReachSql, grantOf } from "./grants.js";
+import { EVERYWHERE, codeReachAnySql, codeReachSql, grantOf, rolesOf, rolesTold, unionReach } from "./grants.js";
 import { avatarUrl } from "./avatars.js";
 import { MAX_NAME_CHARS, NAME_RULE, RESERVED, RESERVED_SKELETONS, UNKNOWN, USERNAME, nameShownSql, skeleton, taken, usernameColumnSql, usernameProblem, usernameSql } from "./usernames.js";
 import { pushProfile } from "./profiles.js";
@@ -46,6 +46,13 @@ export function memberClause(email, project, managers) {
   return `(EXISTS (SELECT 1 FROM codes k WHERE lower(k.email) = ${email} AND k.revoked_at IS NULL
       AND ${codeReachSql("k", project)})
     OR ${email} IN (SELECT value FROM json_each(${managers})))`;
+}
+
+export async function reachesFor(env, emails) {
+  const asked = [...new Set(emails.map((email) => String(email).toLowerCase()))];
+  const { results } = await env.DB.prepare("SELECT lower(email) AS email, grant_json FROM codes WHERE revoked_at IS NULL AND lower(email) IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(asked)).all();
+  const managers = K.managersOf(env);
+  return new Map(asked.map((email) => [email, managers.includes(email) ? EVERYWHERE : unionReach(results.filter((r) => r.email === email))]));
 }
 
 export function profileNameSql(email) {
@@ -159,7 +166,7 @@ export async function assigneeEmail(c, row, raw) {
   )
     .bind(asked, row.project_id ?? null, JSON.stringify(K.managersOf(c.env)))
     .first();
-  if (!found) K.fail(400, `@${asked} is not a member of ${c.dir.projects.get(row.project_id)?.name ?? "this card's project"}`);
+  if (!found) K.fail(400, `@${asked} is not a member of ${(!c.connector && c.dir.projects.get(row.project_id)?.name) || "this card's project"}`);
   return found.email;
 }
 
@@ -193,12 +200,12 @@ export async function listPeople(c) {
     if (projects !== null && projects.length === 0) continue;
     const known = people.get(r.email);
     people.set(r.email, known
-      ? { ...known, role: higher(known.role, roleOf(r)), projects: joined(known.projects, projects) }
-      : { email: r.email, name: r.name, role: roleOf(r), projects });
+      ? { ...known, role: higher(known.role, roleOf(r)), projects: joined(known.projects, projects), held: [...known.held, { role: roleOf(r), projects }] }
+      : { email: r.email, name: r.name, role: roleOf(r), projects, held: [{ role: roleOf(r), projects }] });
   }
   for (const email of K.managersOf(c.env)) {
     const known = people.get(email);
-    people.set(email, { ...(known ?? { email, name: "" }), role: "owner", projects: null });
+    people.set(email, { ...(known ?? { email, name: "" }), role: "owner", projects: null, held: [{ role: "owner", projects: null }] });
   }
   const names = (ids) => (ids === null ? null : ids.map((id) => c.dir.projects.get(id)?.name).filter(Boolean).sort());
   const found = await peopleFor(c.env.DB, [...people.values()], c.now);
@@ -206,7 +213,7 @@ export async function listPeople(c) {
     .filter((p) => found.has(p.email))
     .map((p) => {
       const known = found.get(p.email);
-      return { username: known.username, name: known.name || p.name || "", role: p.role, avatar: known.avatar, projects: names(p.projects) };
+      return { username: known.username, name: known.name || p.name || "", role: p.role, avatar: known.avatar, projects: names(p.projects), ...rolesTold(rolesOf(p.held), c.dir) };
     })
     .sort((a, b) => (a.username < b.username ? -1 : 1));
   return K.json(200, { people: list });

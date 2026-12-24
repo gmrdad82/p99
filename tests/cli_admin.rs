@@ -697,7 +697,7 @@ fn invites_totp_mails_the_setup_or_shows_the_new_key_once() {
         [
             "code 4 of Grace Hopper <grace@example.com> now asks for an authenticator code",
             "key:    JBSWY3DPEHPK3PXP   (paste it as a one-time password or setup key; totp is the same as a link)",
-            "totp:   otpauth://totp/P99:grace@example.com?secret=JBSWY3DPEHPK3PXP&issuer=P99&algorithm=SHA1&digits=6&period=30",
+            "totp:   otpauth://totp/P99%20Acme%20Co:grace@example.com?secret=JBSWY3DPEHPK3PXP&issuer=P99%20Acme%20Co&algorithm=SHA1&digits=6&period=30",
             "send these apart from the link; each browser asks for its 6-digit code once",
             "this is the only time the key is shown",
         ]
@@ -713,7 +713,7 @@ fn invites_totp_mails_the_setup_or_shows_the_new_key_once() {
     assert_eq!(answer["totp_key"], "JBSWY3DPEHPK3PXP");
     assert_eq!(
         answer["otpauth"],
-        "otpauth://totp/P99:grace@example.com?secret=JBSWY3DPEHPK3PXP&issuer=P99&algorithm=SHA1&digits=6&period=30"
+        "otpauth://totp/P99%20Acme%20Co:grace@example.com?secret=JBSWY3DPEHPK3PXP&issuer=P99%20Acme%20Co&algorithm=SHA1&digits=6&period=30"
     );
     h.p99(&["invites", "totp", "x"])
         .clap("invalid value 'x' for '<ID>'");
@@ -922,6 +922,39 @@ fn link_opens_the_browser_the_environment_names() {
         "{}",
         out.stderr
     );
+}
+
+#[test]
+fn people_says_each_role_of_someone_whose_role_differs_by_project() {
+    let h = Home::new("people-roles", |req: &Req| {
+        if !req.is("GET", "/_p99/v1/people") {
+            return fake::any(req);
+        }
+        Reply::ok(json!({"people": [
+            {"username": "alan", "name": "Alan Turing", "role": "owner", "avatar": null, "projects": null,
+             "roles": [{"role": "owner", "projects": ["Checkout"]}, {"role": "viewer", "projects": null}]},
+            {"username": "grace", "name": "Grace Hopper", "role": "editor", "avatar": null, "projects": ["Shop"]},
+        ]}))
+    });
+    let out = h.p99(&["people"]);
+    out.ok();
+    assert!(
+        out.stdout
+            .contains("@alan  Alan Turing  Owner in Checkout, Viewer in every other project\n"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout.contains("@grace  Grace Hopper  Editor  Shop\n"),
+        "{}",
+        out.stdout
+    );
+    let listed = h.p99(&["people", "--json"]).json();
+    assert_eq!(
+        listed["people"][0]["roles"],
+        json!([{"role": "Owner", "projects": ["Checkout"]}, {"role": "Viewer", "projects": null}])
+    );
+    assert!(listed["people"][1].get("roles").is_none());
 }
 
 #[test]

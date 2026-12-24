@@ -61,16 +61,23 @@ test("the old manager alias is refused, never read as a role", () => {
   }
 });
 
-test("of a person's codes, the highest role speaks, over the projects of the codes that hold it", () => {
+test("of a person's codes, each gives its role on its own projects, and none takes anything from another", () => {
   assert.equal(higher("viewer", "editor"), "editor");
   assert.equal(higher("owner", "viewer"), "owner");
-  const dir = { hosts: new Map() };
   const code = (id, role, projects) => ({ id, role, manager: role === "owner" ? 1 : 0, grant: { projects } });
-  const both = combinedCode([code(1, "viewer", [1]), code(2, "editor", [2]), code(3, "editor", [3])], dir);
+  const both = combinedCode([code(1, "viewer", [1]), code(2, "editor", [2]), code(3, "editor", [3])]);
   assert.equal(roleOf(both), "editor");
-  assert.deepEqual(both.grant.projects, [2, 3]);
-  assert.deepEqual(both.codes, [2, 3]);
-  assert.equal(roleOf(combinedCode([code(4, "viewer", [1])], dir)), "viewer");
+  assert.deepEqual(both.reach, { all: false, projects: [1, 2, 3] });
+  assert.deepEqual(both.edits, { all: false, projects: [2, 3] });
+  assert.deepEqual(both.owns, { all: false, projects: [] });
+  assert.deepEqual(both.codes, [1, 2, 3]);
+  const whole = combinedCode([code(5, "owner", [1]), { id: 6, role: "viewer", manager: 0, grant: { space: true } }]);
+  assert.equal(roleOf(whole), "owner");
+  assert.deepEqual([whole.id, whole.reach, whole.edits, whole.owns], [5, { all: true, projects: null }, { all: false, projects: [1] }, { all: false, projects: [1] }]);
+  const own = { id: 7, role: "owner", manager: 1, grant: { space: true }, reach: { all: true, projects: null } };
+  assert.equal(combinedCode([own, code(8, "viewer", [1])]), own, "a code for everything speaks alone");
+  assert.equal(roleOf(combinedCode([code(4, "viewer", [1])])), "viewer");
+  assert.equal(combinedCode([]), null);
 });
 
 test("an Owner manages only the codes inside their own projects, and gives no more than those", () => {

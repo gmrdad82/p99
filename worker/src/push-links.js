@@ -1,7 +1,7 @@
 import { K, boardHandle } from "./kit.js";
 import { base64Url, derived, encoder, fromBase64Url } from "./bytes.js";
 import { waitReasonStatement, waitingCountStatement } from "./cards-read.js";
-import { memberClause } from "./people.js";
+import { memberClause, reachesFor } from "./people.js";
 import { TRANSPORTS } from "./devices.js";
 import { AVATAR_TYPES } from "./avatars.js";
 import { CAPS } from "./caps.js";
@@ -222,7 +222,7 @@ export async function markRead(request, env, ctx, nowMs = Date.now()) {
   const { DB } = env;
   const holder = await DB.prepare("SELECT id, lower(email) AS email FROM devices WHERE token = ?1").bind(asked.device).first();
   if (!holder || !(await verified(env, "read", readMessage(holder.email, asked.item, asked.until), asked.mac))) K.fail(403, NOT_YOURS);
-  const c = { env, actor: { email: holder.email }, browser: false, now: new Date(nowMs).toISOString() };
+  const c = { env, actor: { email: holder.email }, browser: true, reach: (await reachesFor(env, [holder.email])).get(holder.email), now: new Date(nowMs).toISOString() };
   const [waits, member] = await DB.batch([
     waitReasonStatement(c, { id: asked.item }),
     DB.prepare(`SELECT i.kind FROM items i WHERE i.id = ?1 AND ${memberClause("?2", "i.project_id", "?3")}`).bind(asked.item, holder.email, JSON.stringify(K.managersOf(env))),

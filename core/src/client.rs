@@ -28,6 +28,7 @@ pub const NO_PINS: &str =
     "this space's Worker has no pins yet; it needs its Worker updated: run p99 deploy";
 pub const NO_SEEN_BACK: &str =
     "this space's Worker can't take back a seen yet; it needs its Worker updated: run p99 deploy";
+pub const NO_CONNECTIONS: &str = "this space's Worker can't connect Claude or ChatGPT yet; it needs its Worker updated: run p99 deploy";
 
 fn newer(why: String, said: &str) -> String {
     let bare = why.rsplit_once(" (").map_or(why.as_str(), |(head, _)| head);
@@ -497,6 +498,16 @@ impl Client {
 
     pub fn space(&self) -> Result<SpaceView, String> {
         self.json("GET", "/v1/space", None)
+    }
+
+    pub fn connections(&self) -> Result<crate::connections::Connected, String> {
+        self.json("GET", "/v1/connections", None)
+            .map_err(|why| newer(why, NO_CONNECTIONS))
+    }
+
+    pub fn end_connection(&self, id: i64) -> Result<Value, String> {
+        self.json("POST", &format!("/v1/connections/{id}/end"), None)
+            .map_err(|why| newer(why, NO_CONNECTIONS))
     }
 
     pub fn devices(&self) -> Result<Value, String> {

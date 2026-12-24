@@ -1,4 +1,5 @@
 import { K } from "./kit.js";
+import { ownReach } from "./grants.js";
 import { SPACE_BACKUP, backupsView, isDate, restoreRun } from "./backup.js";
 import { storeCall } from "./profiles.js";
 import { TOOK_PART_SQL } from "./took-part.js";
@@ -14,7 +15,7 @@ const SPACE_RESTORE = {
   again: "p99 restore",
   fail: (status, message) => K.fail(status, message),
   keep: async (DB, now) => ({ sessions: (await DB.prepare("SELECT * FROM app_sessions WHERE expires_at > ?1").bind(now).all()).results }),
-  wipe: (DB) => [DB.prepare("DELETE FROM app_sessions")],
+  wipe: (DB) => [DB.prepare("DELETE FROM app_sessions"), DB.prepare("DELETE FROM connections")],
   finish: (DB, state) => [
     DB.prepare(`UPDATE items SET people = ${TOOK_PART_SQL}`),
     DB.prepare(
@@ -39,7 +40,7 @@ export function restoreStep(env, date, nowDate = new Date()) {
 }
 
 function wholeOwner(c) {
-  if (!c.manager || !c.reach || !c.reach.all) K.fail(403, WHOLE_OWNER);
+  if (!ownReach(c).all) K.fail(403, WHOLE_OWNER);
 }
 
 async function askedDate(c) {

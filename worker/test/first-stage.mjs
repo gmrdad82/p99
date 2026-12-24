@@ -12,7 +12,7 @@ export const SPACES = [{ handle: "northwind", name: "Northwind", url: NORTH, slu
 const P99_CSS = lookCss(LOOK) + readFileSync(join(web, "p99.css"), "utf8");
 const TOKENS = P99_CSS.slice(0, P99_CSS.indexOf("[hidden]")).split(":host").join(":root");
 const FIRST = TOKENS + readFileSync(join(web, "app-first.css"), "utf8") + darkCss(LOOK);
-const OWN_PAGE = `<!doctype html><html lang="en" data-look="auto" data-font="default"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="text-scale" content="scale"><title>P99</title>
+const OWN_PAGE = `<!doctype html><html lang="en" data-look="auto" data-font="default" data-code-font="jetbrains-mono"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="text-scale" content="scale"><title>P99</title>
 <style>${FIRST}</style><script>${EARLY}</script><link rel="stylesheet" href="/_p99/app.css"><script type="module" src="/_p99/app.js"></script></head>
 <body><main id="app" class="app" data-screen="signin"></main></body></html>`;
 const REFUSED_DOOR = { error: SENTENCE, code: "desktop_first" };

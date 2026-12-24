@@ -76,7 +76,7 @@ function item(db, id, label, key = null) {
 }
 
 function context(DB, body) {
-  return { env: { DB }, actor: ADA, role: "owner", manager: true, edit: true, browser: false, scope: { all: true, host: null }, now: NOW, pushes: [], body };
+  return { env: { DB }, actor: ADA, role: "owner", manager: true, edit: true, browser: false, reach: { all: true, projects: null }, now: NOW, pushes: [], body };
 }
 
 async function answer(fn) {

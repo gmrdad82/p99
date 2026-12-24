@@ -6,7 +6,7 @@ import { peopleOf } from "./people.js";
 import { UNKNOWN, usernameSql } from "./usernames.js";
 import { peopleOut, tookPart } from "./took-part.js";
 import { findIds, findPhrase, namedBy, sameFolded } from "./text.js";
-import { viewSql } from "./grants.js";
+import { projectsAsked, requireEditorOf, viewSql } from "./grants.js";
 import { avatarUrl } from "./avatars.js";
 import { orderedProjects, projectActives, reachedProjects } from "./spaces.js";
 import { shared } from "./etag.js";
@@ -28,7 +28,7 @@ export function laneOf(lanes, to) {
 }
 
 export function boardFilter(c, params) {
-  const projects = [...new Set(params.getAll("project").map(projectName))];
+  const projects = [...new Set(projectsAsked(c, params.getAll("project").map(projectName)))];
   return { projects, source: sourceOf(params.get("source")), statuses: statusesOf(params), marks: marksOf(params) };
 }
 
@@ -534,28 +534,32 @@ export async function getOneBoard(c) {
 async function dueKeys(c, today) {
   const email = c.actor && c.actor.email ? String(c.actor.email).toLowerCase() : "";
   if (!email) return [];
-  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id FROM ${DUE_ITEMS} WHERE ${dueWaitingSql("?1", "?2")} AND ${unseenSql("?1")} ORDER BY i.due, i.id`).bind(email, addDays(today, 1)).all();
+  const q = K.query([email, addDays(today, 1)]);
+  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id FROM ${DUE_ITEMS} WHERE ${dueWaitingSql("?1", "?2")} AND ${unseenSql("?1")} AND ${viewSql(boardView(c), q.bind)} ORDER BY i.due, i.id`).bind(...q.binds).all();
   return results.map((row) => K.keyOf(row.kind, row.id));
 }
 
 export async function pinnedKeys(c) {
   const email = c.actor && c.actor.email ? String(c.actor.email).toLowerCase() : "";
   if (!email) return {};
-  const { results } = await c.env.DB.prepare("SELECT i.kind, i.id, p.at FROM pins p CROSS JOIN items i ON i.id = p.item_id WHERE p.email = ?1 ORDER BY p.at, p.item_id").bind(email).all();
+  const q = K.query([email]);
+  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id, p.at FROM pins p CROSS JOIN items i ON i.id = p.item_id WHERE p.email = ?1 AND ${viewSql(boardView(c), q.bind)} ORDER BY p.at, p.item_id`).bind(...q.binds).all();
   return Object.fromEntries(results.map((row) => [K.keyOf(row.kind, row.id), row.at]));
 }
 
 export async function seenKeys(c) {
   const email = c.actor && c.actor.email ? String(c.actor.email).toLowerCase() : "";
   if (!email) return [];
-  const { results } = await c.env.DB.prepare("SELECT i.kind, i.id FROM seen s CROSS JOIN items i ON i.id = s.item_id WHERE s.email = ?1").bind(email).all();
+  const q = K.query([email]);
+  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id FROM seen s CROSS JOIN items i ON i.id = s.item_id WHERE s.email = ?1 AND ${viewSql(boardView(c), q.bind)}`).bind(...q.binds).all();
   return results.map((row) => K.keyOf(row.kind, row.id));
 }
 
 export async function mentionedKeys(c) {
   const email = c.actor && c.actor.email ? String(c.actor.email).toLowerCase() : "";
   if (!email) return { keys: [], asks: {}, waits: {} };
-  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id, m.reason, m.ask, m.at FROM mentions m CROSS JOIN items i ON i.id = m.item_id WHERE m.email = ?1 AND m.dismissed_at IS NULL AND ${unseenSql("?1")}`).bind(email).all();
+  const q = K.query([email]);
+  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id, m.reason, m.ask, m.at FROM mentions m CROSS JOIN items i ON i.id = m.item_id WHERE m.email = ?1 AND m.dismissed_at IS NULL AND ${unseenSql("?1")} AND ${viewSql(boardView(c), q.bind)}`).bind(...q.binds).all();
   const asks = {};
   for (const row of results) if (row.reason === "ask") asks[K.keyOf(row.kind, row.id)] = row.ask ?? "";
   const waits = Object.fromEntries(results.map((row) => [K.keyOf(row.kind, row.id), { reason: row.reason, at: row.at }]));
@@ -598,6 +602,7 @@ export async function moveByLane(c, body) {
     .bind(id, one.board)
     .first();
   if (!row || !inView(v, row)) K.fail(404, `no card ${body.key}`);
+  requireEditorOf(c, row);
   if (!sawLane(one.lanes, row, body.from)) K.fail(409, MOVED, "moved");
   const note = noteText(body.note);
   const resolution = body.resolution ?? null;
@@ -684,6 +689,7 @@ export async function moveMany(c, body) {
     rows.delete(a.id);
     const key = K.keyOf(row.kind, row.id);
     try {
+      requireEditorOf(c, row);
       plans.push({ row, key, at: out.length, plan: labelChangeStatements(c, row, to, { seen: { board: one.board, key: row.seen_key ?? null } }) });
       out.push(null);
     } catch (error) {

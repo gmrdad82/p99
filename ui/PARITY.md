@@ -23,6 +23,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Sort order: Smart or Manual for spaces and projects, order by hand | Settings › Order; spaces by dragging in Settings › Spaces or the space menu, projects up and down in Settings | done |
 | Last view, restored at start | `<state>/p99/last-view` (`p99://` links) | done |
 | Theme (Light, Dark, Match system) | Settings › Appearance | done |
+| Font style (Default, System) and Code font (JetBrains Mono, System), each a row with a small menu | Settings › Appearance | done |
 | Deep links `p99://card/…`, `p99://board?…`, `https://<host>/<handle>/<KEY>` | first argument, or handed to the running app | done |
 | One instance on desktops | `app/instance.cpp` | done |
 | `--demo` with `screen=`, `theme=`, `tour=1`, `os=` | fixture data in a throwaway home | done |
@@ -43,6 +44,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | A space out of reach: its reason and the kept copy | banner, space menu | done |
 | Forgotten spaces (Smart order only: no activity in 14 days, fold at the bottom by open cards, tie by name) | space menu › Forgotten | done |
 | People of a space: avatar, username, role; Owners invite (name, e-mail, role, projects; mailed), resend and delete pending invites, change role, link again, revoke with a confirm; others read the list | space menu › People, Settings › Spaces › People; a sheet on phones | done |
+| Connections: who is connected through Claude or ChatGPT in each space, since when and last used; Disconnect asks once in place; an Owner of the whole space sees everyone's, others their own; the space's address to copy and the steps for Claude, Claude Code and ChatGPT | Settings › Connections (`ConnectedList`); web Settings; `p99 connections` | done |
 | A link shown only when no mail went | People › Show link | done |
 | New space on your own Cloudflare account (desktop only; absent on iOS and Android) | space menu › New space, Settings › Spaces, the door | done: the app runs `p99 setup --json --token-stdin … --store keychain` (`README.md`), tested against a fake `p99` |
 | Invitations the shared sign-in holds for your e-mail, drawn apart above your spaces: the space's address first, its name under it, Accept and Decline, no code field; an accepted space moves into the list and still takes its code to join; the Door, opened while signed in, reads the list again and opens on the invitations that wait; while the app is open the list is read again when the window comes back and every two minutes, never while a field is typed in, and a count on the space button and in Join a space says how many wait (`p99 spaces`, `p99 spaces accept <handle>`, `p99 spaces decline <handle>`) | Door › spaces step, Invitations (`door_list`, `accept_invite`, `decline_invite`); joining a space by its address while signed in accepts its invitation by itself (`join`, `join_at`) | done |

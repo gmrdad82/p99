@@ -63,7 +63,7 @@ pub fn shown(minted: &Minted) -> Result<serde_json::Value, String> {
     Ok(value)
 }
 
-pub fn report(minted: &Minted, owner: bool, asked: bool) -> Result<(), String> {
+pub fn report(minted: &Minted, space: &str, owner: bool, asked: bool) -> Result<(), String> {
     let code = &minted.code;
     out!("{} <{}> ({})", code.name, code.email, code.role().word());
     if let Some(old) = &minted.revoked {
@@ -98,7 +98,7 @@ pub fn report(minted: &Minted, owner: bool, asked: bool) -> Result<(), String> {
         }
         _ => {
             if let Some(key) = &minted.totp_key {
-                print_totp(code, key);
+                print_totp(code, key, space);
             }
         }
     }
@@ -190,7 +190,12 @@ pub fn relink(config: &Config, global: &Global, args: &RelinkArgs) -> Result<(),
     if global.json {
         return print_json(&shown(&minted)?);
     }
-    report(&minted, mine, asked)
+    report(
+        &minted,
+        crate::cli::space_name(config, &account),
+        mine,
+        asked,
+    )
 }
 
 fn code_of(config: &Config, account: &str) -> Result<String, String> {

@@ -448,6 +448,7 @@ fn copied_cards(account: &str, why: &str) -> Result<(Vec<Card>, String), String>
             label: card.label,
             lane: card.lane,
             title: card.title,
+            assignee: card.assignee,
             mark: card.mark,
             mark_by: None,
             reporter: Person {

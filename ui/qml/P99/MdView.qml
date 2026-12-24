@@ -6,7 +6,8 @@ Column {
     id: md
     property var blocks: []
     property int size: Theme.body + 1
-    readonly property var colours: ({ accent: Theme.accent.toString(), code: Theme.soft.toString(), mono: Theme.mono })
+    property bool sites: false
+    readonly property var colours: ({ accent: Theme.accent.toString(), code: Theme.soft.toString(), mono: Theme.mono, sites: md.sites })
 
     function follow(link) {
         if (!Nav.deeper(() => Backend.follow(link, false, true)))

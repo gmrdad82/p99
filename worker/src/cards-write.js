@@ -1,9 +1,9 @@
 import { EVENT_INSERT, K, actorBinds, eventStatement, viaOf } from "./kit.js";
-import { mentionPeople, mentionsIn, noteStatements } from "./tallies.js";
-import { LANES, LANE_NAMES, MARKS, MARK_NEEDS_NOTE, MAX_NOTE_CHARS, MAX_REF_CHARS, PAGE_NEEDS_URL, laneIndex, personOf, projectName } from "./cards.js";
+import { mentionPeople, mentionsIn, noteHeldBack, noteStatements } from "./tallies.js";
+import { LANES, LANE_NAMES, MARKS, MARK_NEEDS_NOTE, MAX_NOTE_CHARS, MAX_REF_CHARS, PAGE_NEEDS_URL, laneIndex, newProjectName, personOf, projectName } from "./cards.js";
 import { loadCard } from "./cards-read.js";
 import { MOVED, labelChangeStatements, placeTop } from "./boards.js";
-import { projectNamed, reachesProject } from "./grants.js";
+import { lookalike, ownReach, projectNamed, reachesProject, requireEditorOf } from "./grants.js";
 import { shownNameSql } from "./people.js";
 import { usernameSql } from "./usernames.js";
 import { BOARD_LANES_SQL } from "./lanes.js";
@@ -127,15 +127,20 @@ async function cardRow(c, rawKey) {
 
 const PROJECT_BY_NAME = "SELECT id, name FROM projects WHERE name = ?1";
 
+export async function projectLike(DB, name, own = null) {
+  return lookalike((await DB.prepare("SELECT id, name FROM projects").all()).results, name, own);
+}
+
 export async function knownProject(c, raw) {
   const name = projectName(raw);
   const { DB } = c.env;
-  let project = projectNamed(c.dir, name) ?? (await DB.prepare(PROJECT_BY_NAME).bind(name).first());
+  let project = projectNamed(c.dir, name) ?? (await projectLike(DB, name));
   if (!project) {
-    if (!c.reach.all || !c.manager) K.fail(404, `no project is called ${name}`);
+    if (!ownReach(c).all || c.connector) K.fail(404, `no project is called ${name}`);
+    const fresh = newProjectName(raw);
     const [, made] = await DB.batch([
-      DB.prepare("INSERT INTO projects (name, created_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING").bind(name, c.now),
-      DB.prepare(PROJECT_BY_NAME).bind(name),
+      DB.prepare("INSERT INTO projects (name, created_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING").bind(fresh, c.now),
+      DB.prepare(PROJECT_BY_NAME).bind(fresh),
     ]);
     project = made.results[0];
     K.forgetDirectory();
@@ -173,9 +178,20 @@ export function markAsked(body, note) {
   return body.mark;
 }
 
-export async function writeNote(c, row, note) {
-  const uid = crypto.randomUUID();
-  await c.env.DB.batch(noteStatements(c, row, uid, { body: note }));
+async function noteThere(c, row, uid) {
+  const seen = await commentByUid(c, uid);
+  if (seen && (seen.author_email !== c.actor.email || seen.item_id !== row.id)) K.fail(409, "client_uid is already used");
+  return Boolean(seen);
+}
+
+export async function writeNote(c, row, note, given) {
+  const uid = given ?? crypto.randomUUID();
+  try {
+    await c.env.DB.batch(noteStatements(c, row, uid, { body: note }));
+  } catch (error) {
+    if (!K.isUniqueViolation(error) || !given || !(await noteThere(c, row, uid))) throw error;
+    return;
+  }
   const said = await commentByUid(c, uid);
   K.push(c, "comment", row, commentEvent(said ? commentJson(said) : null));
 }
@@ -197,6 +213,7 @@ export async function postCard(c) {
     return replay(existing.id);
   }
   const project = await knownProject(c, body.project);
+  requireEditorOf(c, { project_id: project.id });
   const kind = body.kind === undefined || body.kind === null ? "feature" : body.kind;
   if (typeof kind !== "string" || !Object.hasOwn(K.KIND_PREFIXES, kind)) K.fail(400, K.KIND_RULE);
   const title = K.validTitle(body.title);
@@ -237,16 +254,16 @@ export async function postCard(c) {
         project.id,
         page.path,
         page.title,
-        c.actor.agent ? c.actor.email : null,
+        c.actor.agent && !c.connector ? c.actor.email : null,
       ),
       DB.prepare(
         `${EVENT_INSERT}
          SELECT id, ?2, 'created', ?3, 0, ?4, ?5, ?6 ${byUid}`,
       ).bind(uid, c.actor.email, JSON.stringify({ kind, title }), c.now, ...actorBinds(c)),
       DB.prepare(
-        `INSERT INTO reads (actor_email, item_id, read_at) SELECT ?2, id, ?3 ${byUid}
-         ON CONFLICT (actor_email, item_id) DO UPDATE SET read_at = excluded.read_at`,
-      ).bind(uid, c.actor.email, c.now),
+        `INSERT INTO reads (actor_email, item_id, read_at, agent) SELECT ?2, id, ?3, ?4 ${byUid}
+         ON CONFLICT (actor_email, item_id) DO UPDATE SET read_at = excluded.read_at, agent = excluded.agent`,
+      ).bind(uid, c.actor.email, c.now, actorBinds(c)[0]),
       placeStatement(c, lanes.board, lane.id, place, uid),
     ]);
   } catch (error) {
@@ -264,6 +281,7 @@ export async function postCardStatus(c, rawKey) {
   K.requireEditor(c);
   const body = await K.readJson(c, K.MAX_JSON_BYTES);
   const row = await cardRow(c, rawKey);
+  requireEditorOf(c, row);
   const index = typeof body.status === "string" ? laneIndex(body.status) : -1;
   if (index < 0) K.fail(400, STATUS_RULE);
   const note = noteText(body.note);
@@ -292,13 +310,14 @@ export async function postCardStatus(c, rawKey) {
   }
   if (note !== null) {
     const guard = { sql: "CASE WHEN ?13 THEN changes() > 0 ELSE (SELECT label_id FROM items WHERE id = ?1) = ?12 END", binds: [to.id, plan ? 1 : 0] };
-    statements.push(...noteStatements(c, row, body.client_uid, { body: note, manager: true, guard }));
+    statements.push(...noteStatements(c, row, body.client_uid, { body: note, guard }));
   }
   if (statements.length > 0) {
     let results;
     try {
       results = await DB.batch(statements);
     } catch (error) {
+      if (noteHeldBack(error)) K.fail(409, MOVED, "moved");
       if (!K.isUniqueViolation(error)) throw error;
       K.fail(409, "client_uid is already used");
     }
@@ -318,6 +337,7 @@ export async function postCardLink(c, rawKey) {
   K.requireEditor(c);
   const body = await K.readJson(c, K.MAX_JSON_BYTES);
   const row = await cardRow(c, rawKey);
+  requireEditorOf(c, row);
   const ref = typeof body.ref === "string" ? K.clean(body.ref).trim() : "";
   if (ref.length < 1 || [...ref].length > MAX_REF_CHARS) K.fail(400, REF_RULE);
   const note = noteOf(body.note);
@@ -325,8 +345,8 @@ export async function postCardLink(c, rawKey) {
   const { DB } = c.env;
   const results = await DB.batch([
     eventStatement(c, row.id, c.actor.email, "link", { ref, note }, true),
-    DB.prepare("UPDATE items SET updated_at = ?2, activity_at = ?2 WHERE id = ?1").bind(row.id, c.now),
     K.readStatement(c, row.id),
+    DB.prepare("UPDATE items SET updated_at = ?2, activity_at = ?2 WHERE id = ?1").bind(row.id, c.now),
     usernameStatement(c),
   ]);
   const username = results[3].results[0]?.username ?? null;
@@ -346,17 +366,18 @@ export async function postCardComment(c, rawKey) {
 }
 
 export async function patchProject(c, row, body) {
-  K.requireEditor(c);
+  requireEditorOf(c, row);
   if (Object.keys(body).some((field) => field !== "project")) K.fail(400, "project is changed on its own");
   const from = c.dir.projects.get(row.project_id)?.name ?? null;
   if (body.project === null) K.fail(400, PROJECT_MOVE);
   const project = await knownProject(c, body.project);
+  requireEditorOf(c, { project_id: project.id });
   const name = project.name;
   const answer = async () => K.json(200, { card: await loadCard(c, K.keyOf(row.kind, row.id)) });
   if (from === name) return answer();
   const { DB } = c.env;
-  const results = await DB.batch([projectStatement(c, row.id, row.project_id ?? null, project), projectEvent(c, row.id, { from, to: name }), K.readStatement(c, row.id)]);
-  if (!results[0].meta.changes) K.fail(409, MOVED, "moved");
+  const [, moved] = await DB.batch([K.readStatement(c, row.id), projectStatement(c, row.id, row.project_id ?? null, project), projectEvent(c, row.id, { from, to: name })]);
+  if (!moved.meta.changes) K.fail(409, MOVED, "moved");
   K.push(c, "change", row, { what: ["project"], projects: [...new Set([row.project_id, project.id].filter((id) => id !== null && id !== undefined))] });
   return answer();
 }

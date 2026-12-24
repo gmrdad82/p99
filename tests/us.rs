@@ -10,6 +10,8 @@ mod board;
 mod bulk;
 #[path = "us/cloudflare.rs"]
 pub(crate) mod cloudflare;
+#[path = "us/connections.rs"]
+mod connections;
 #[path = "us/delete.rs"]
 mod delete;
 #[path = "us/demo.rs"]

@@ -1,11 +1,13 @@
 import { appLabel, appLink, html } from "./html.js?v=__P99_VERSION__";
 
+const NO_ONE = () => {};
 const MAX_DEPTH = 6;
 const MAX_COLUMNS = 32;
 const MAX_URL = 2048;
+const MAX_APP_RUN = 512;
 const MAX_OPEN = 8;
 const SAFE = /^(?:(?:https?:\/\/|mailto:)[^\u0000- \u007f-\u009f<>"]+|p99:\d{1,12})$/i;
-const APP_AT = /[A-Za-z][A-Za-z0-9+.-]{1,31}:\/\/[^\s\u0000-\u001f\u007f-\u009f<>"'`]+/y;
+const APP_AT = /[A-Za-z][A-Za-z0-9+.-]{1,31}:\/\/[^\s\u0000-\u001f\u007f-\u009f<>"'`]{1,512}/y;
 const FENCE = /^( {0,3})(`{3,}(?=[^`]*$)|~{3,})/;
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(\S.*)$/;
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])( +|\t)[ \t]*(\S.*)$/;
@@ -29,11 +31,11 @@ function shown(url) {
   return appLabel(url) || url;
 }
 
-export function parse(text) {
-  return blocks(String(text == null ? "" : text).replace(/\r\n?/g, "\n").split("\n"), 0);
+export function parse(text, dropped = NO_ONE) {
+  return blocks(String(text == null ? "" : text).replace(/\r\n?/g, "\n").split("\n"), 0, dropped);
 }
 
-function blocks(lines, depth) {
+function blocks(lines, depth, dropped) {
   const out = [];
   let run = [];
   const flush = (more) => {
@@ -41,14 +43,14 @@ function blocks(lines, depth) {
     let to = run.length;
     if (out.length) while (from < to && !run[from].trim()) from++;
     if (more) while (to > from && !run[to - 1].trim()) to--;
-    if (to > from) out.push(["text", ...run.slice(from, to).map((l) => inline(l))]);
+    if (to > from) out.push(["text", ...run.slice(from, to).map((l) => inline(l, dropped))]);
     run = [];
   };
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
     const interrupts = run.length > 0 && !!run[run.length - 1].trim();
-    const found = fenced(lines, i) || heading(line, i) || table(lines, i) || (depth < MAX_DEPTH ? list(lines, i, depth, interrupts) : null);
+    const found = fenced(lines, i, dropped) || heading(line, i, dropped) || table(lines, i, dropped) || (depth < MAX_DEPTH ? list(lines, i, depth, interrupts, dropped) : null);
     if (found) {
       flush(true);
       out.push(found[0]);
@@ -62,9 +64,10 @@ function blocks(lines, depth) {
   return out;
 }
 
-function fenced(lines, i) {
+function fenced(lines, i, dropped) {
   const m = FENCE.exec(lines[i]);
   if (!m) return null;
+  dropped("fence", lines[i].slice(m[0].length).trim());
   const mark = m[2][0];
   const body = [];
   let j = i + 1;
@@ -76,14 +79,14 @@ function fenced(lines, i) {
   return [["code", body.join("\n")], j + 1];
 }
 
-function heading(line, i) {
+function heading(line, i, dropped) {
   const m = HEADING.exec(line);
   if (!m) return null;
   let words = m[2].trimEnd();
   let end = words.length;
   while (end && words[end - 1] === "#") end--;
   if (end < words.length && (words[end - 1] === " " || words[end - 1] === "\t")) words = words.slice(0, end).trimEnd();
-  return [["h", m[1].length, inline(words)], i + 1];
+  return [["h", m[1].length, inline(words, dropped)], i + 1];
 }
 
 function cells(line) {
@@ -107,7 +110,7 @@ function cells(line) {
   return out;
 }
 
-function table(lines, i) {
+function table(lines, i, dropped) {
   const rule = lines[i + 1];
   if (rule === undefined || !lines[i].includes("|") || !rule.includes("|") || !/^[ \t|:-]+$/.test(rule)) return null;
   const marks = cells(rule);
@@ -119,9 +122,10 @@ function table(lines, i) {
   let j = i + 2;
   for (; j < lines.length && lines[j].includes("|"); j++) {
     const row = cells(lines[j]);
-    rows.push(head.map((_, n) => inline(row[n] || "")));
+    rows.push(head.map((_, n) => inline(row[n] || "", dropped)));
+    dropped("cells", row.slice(head.length).join(""));
   }
-  return [["table", align, head.map((c) => inline(c)), ...rows], j];
+  return [["table", align, head.map((c) => inline(c, dropped)), ...rows], j];
 }
 
 function indentOf(line) {
@@ -137,14 +141,15 @@ function item(line) {
   return { indent: m[1].length, ordered, start: ordered ? parseInt(m[2], 10) : 0, text: m[4], content: m[1].length + m[2].length + 1 };
 }
 
-function list(lines, i, depth, interrupts) {
+function list(lines, i, depth, interrupts, dropped) {
   const first = item(lines[i]);
   if (!first || first.indent > 3 || (interrupts && first.ordered && first.start !== 1)) return null;
   const sibling = (m) => !!m && m.ordered === first.ordered && m.indent >= first.indent && m.indent < first.indent + 2;
   const items = [];
+  const typed = [first.start];
   let own = [first.text];
   let content = first.content;
-  const close = () => items.push(blocks(own, depth + 1));
+  const close = () => items.push(blocks(own, depth + 1, dropped));
   let j = i + 1;
   while (j < lines.length) {
     let k = j;
@@ -155,6 +160,7 @@ function list(lines, i, depth, interrupts) {
     const indent = indentOf(line);
     if (sibling(next)) {
       close();
+      typed.push(next.start);
       own = [next.text];
       content = next.content;
     } else if (indent >= first.indent + 2) {
@@ -164,7 +170,11 @@ function list(lines, i, depth, interrupts) {
     j = k + 1;
   }
   close();
-  return [first.ordered ? ["ol", first.start, ...items] : ["ul", ...items], j];
+  return [first.ordered ? ["ol", numbers(typed), ...items] : ["ul", ...items], j];
+}
+
+function numbers(typed) {
+  return typed.every((n) => n === typed[0]) ? typed.map((n, at) => n + at) : typed;
 }
 
 function brackets(line) {
@@ -203,14 +213,16 @@ function destination(line, from) {
     }
   }
   const url = line.slice(start, i);
+  let title = "";
   while (line[i] === " ") i++;
   if (line[i] === '"') {
     const quote = line.indexOf('"', i + 1);
     if (quote < 0 || quote - i > MAX_URL) return null;
+    title = line.slice(i + 1, quote).trim();
     i = quote + 1;
     while (line[i] === " ") i++;
   }
-  return line[i] === ")" && url.length <= MAX_URL && safe(url) ? { url, end: i + 1 } : null;
+  return line[i] === ")" && url.length <= MAX_URL && safe(url) ? { url, title, end: i + 1 } : null;
 }
 
 function bare(raw, underscored) {
@@ -248,7 +260,7 @@ function joined(parts) {
   return out;
 }
 
-function inline(line, inLink) {
+function inline(line, dropped, inLink) {
   const out = [];
   const open = new Map();
   const pairs = inLink ? null : brackets(line);
@@ -313,8 +325,9 @@ function inline(line, inLink) {
       if (to) {
         const label = line.slice(at + 1, shut);
         flush();
+        dropped("title", to.title);
         if (c === "!" && /^(https:\/\/|p99:\d)/i.test(to.url)) out.push(["img", to.url, label]);
-        else out.push(["a", to.url, ...(label.trim() ? inline(label, true) : [shown(to.url)])]);
+        else out.push(["a", to.url, ...(label.trim() ? inline(label, dropped, true) : [shown(to.url)])]);
         i = to.end;
         continue;
       }
@@ -329,7 +342,7 @@ function inline(line, inLink) {
       if (!url && wordStart(line, i)) {
         APP_AT.lastIndex = i;
         const m = APP_AT.exec(line);
-        url = m ? bare(m[0], underscored) : "";
+        url = m && m[0].length < MAX_APP_RUN ? bare(m[0], underscored) : "";
         if (url && !appLink(url)) url = "";
       }
       if (url) {
@@ -375,8 +388,8 @@ function inline(line, inLink) {
   return joined(out);
 }
 
-export function render(text, doc = document, files = null) {
-  return draw(parse(text), doc, files);
+export function render(text, doc = document, files = null, sites = false) {
+  return draw(parse(text), doc, files, sites);
 }
 
 function make(doc, tag, kids, attrs) {
@@ -423,28 +436,30 @@ function mark(nodes) {
   }
 }
 
-function draw(tree, doc, files) {
+function draw(tree, doc, files, sites) {
   const out = [];
   for (const [kind, ...rest] of tree) {
     if (kind === "text") {
       let after = false;
-      for (const n of html(joinLines(rest), doc, files)) {
+      for (const n of html(joinLines(rest), doc, files, sites)) {
         if (!(after && n.nodeName === "BR")) out.push(n);
         if (n.nodeType !== 3 || n.data.trim()) after = n.nodeType === 1 && SPACED.test(n.nodeName);
       }
     } else if (kind === "h") {
-      out.push(make(doc, "h" + Math.min(6, rest[0] + 2), html(markup(rest[1]), doc, files), { "data-level": String(rest[0]) }));
+      out.push(make(doc, "h" + Math.min(6, rest[0] + 2), html(markup(rest[1]), doc, files, sites), { "data-level": String(rest[0]) }));
     } else if (kind === "code") {
       out.push(make(doc, "pre", [make(doc, "code", [doc.createTextNode(rest[0])])], { tabindex: "0" }));
     } else if (kind === "table") {
       const [align, head, ...rows] = rest;
-      const row = (tag, cols) => make(doc, "tr", cols.map((c, n) => make(doc, tag, html(markup(c), doc, files), { "data-align": align[n] })));
+      const row = (tag, cols) => make(doc, "tr", cols.map((c, n) => make(doc, tag, html(markup(c), doc, files, sites), { "data-align": align[n] })));
       const grid = [make(doc, "thead", [row("th", head)])];
       if (rows.length) grid.push(make(doc, "tbody", rows.map((r) => row("td", r))));
       out.push(make(doc, "div", [make(doc, "table", grid)], { class: "p99-table", tabindex: "0" }));
     } else {
       const items = kind === "ol" ? rest.slice(1) : rest;
-      out.push(make(doc, kind, items.map((x) => make(doc, "li", draw(x, doc, files))), { start: kind === "ol" && rest[0] !== 1 ? String(rest[0]) : "" }));
+      const typed = kind === "ol" ? rest[0] : null;
+      const value = (n) => (typed && n > 0 && typed[n] !== typed[n - 1] + 1 ? String(typed[n]) : "");
+      out.push(make(doc, kind, items.map((x, n) => make(doc, "li", draw(x, doc, files, sites), { value: value(n) })), { start: typed && typed[0] !== 1 ? String(typed[0]) : "" }));
     }
   }
   mark(out);

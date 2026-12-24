@@ -21,11 +21,11 @@ The seed must not follow the calendar. Its due days are written from the day the
 | Open a card (`GET /v1/cards/{key}`) | 508 |
 | Read a card (`GET /v1/issues/{key}`) | 88 |
 | The same card again with `If-None-Match` | 2 |
-| Card list (`GET /v1/cards`), cold | 8,034 |
+| Card list (`GET /v1/cards`), cold | 8,158 |
 | Card list again, nothing changed | 5 |
 | Search (`GET /v1/issues?q=`) | 683 |
 | Search on the board (`board?done=50&q=`) | 8,295 |
-| Waiting list (`GET /v1/cards/waiting`), cold, 84 cards | 1,957 |
+| Waiting list (`GET /v1/cards/waiting`), cold, 84 cards | 2,008 |
 | Waiting list again, nothing changed | 5 |
 | `GET /v1/space` and `GET /v1/projects` | 26 |
 | `GET /app/spaces` (signed in) | 12 |
@@ -37,14 +37,29 @@ The seed must not follow the calendar. Its due days are written from the day the
 | The changed card read after a write | 82 |
 | Comment (write) | 113 |
 | Cron, first four runs of the daily backup | 43,556 |
+| An assistant lists the projects ([the connector](connector.md)) | 38 |
+| An assistant lists 25 cards, cold / warm | 5,785 / 15 |
+| An assistant lists one short lane / 25 cards of Done | 670 / 19,620 |
+| An assistant asks what waits, cold / warm | 1,739 / 19 |
+| An assistant searches, a rare word / a word on every card, open and closed | 274 / 14,397 |
+| An assistant reads a card | 528 |
+| An assistant lists the people | 45 |
+| An assistant files a card / the same card sent again | 1,468 / 47 |
+| An assistant files the first card into a lane whose cards have no place yet | 3,973 |
+| An assistant comments / assigns a card | 228 / 232 |
+| An assistant moves / marks a card, with a comment | 684 / 313 |
+| An assistant renews its token | 4 |
+| Settings' list of connections, an Owner's or one's own, with one connection | 8 |
+
+An assistant's change writes 27 to 53 rows, its count among them; the first card into a lane with no places wrote 2,003, once. Each other call of an assistant writes 1.
 
 How it stays low:
 
-- Reading a card does not move the space's tag. `reads` is written only when the card has activity the reader has not seen, or a mention of them, so one person reading a card does not make every other client's next sync recompute.
+- Reading a card does not move the space's tag. `reads` is written only when the card has activity the reader has not seen, or when a person (not their agent) opens one with a mention of them, so one person reading a card does not make every other client's next sync recompute.
 - `board?since=<cursor>` reads the open cards from a kept snapshot plus what changed since (`updated_at`, deletions by seq), and only the Done cards changed after the cursor. The answer is every open card, the changed Done cards, `deleted` and a new cursor.
 - The board's tag follows cards and mentions only; the card list and a card follow cards and reads; the waiting list follows cards, mentions and pins. Repeated answers come from the Cache API by that tag, and `If-None-Match` answers 304. `GET /v1/issues/{key}` carries an ETag.
 - Open counts come from `open_counts`, `done_counts` and `follow_counts`, tables kept by triggers per project, not from counting open cards.
-- A list of cards reads the board's lanes once (`lane_map`, a materialized row every part of the query reads, about 27 rows) in place of once per part, finds each card's last change once and carries it from the pick to the page, and finds links through `events_link`, an index of the link events alone (migration 0053), so a card with no link costs a lookup, not a walk over its events. On the seed these took the waiting list from 2,382 rows to 1,957 and the cold card list from 8,508 to 8,034.
+- A list of cards reads the board's lanes once (`lane_map`, a materialized row every part of the query reads, about 27 rows) in place of once per part, finds each card's last change once and carries it from the pick to the page, and finds links through `events_link`, an index of the link events alone (migration 0053), so a card with no link costs a lookup, not a walk over its events. On the seed these took the waiting list from 2,382 rows to 1,957 and the cold card list from 8,508 to 8,034. A card has since come to say who it is assigned to, which costs one row for each assigned card: 8,158 and 2,008 today.
 - Search finds its candidates through `items_find`, an FTS5 trigram index on `search_text`, then checks the exact match; words under 3 characters, and words with a digit or a dash on the board (card keys), still scan.
 
 - Who took part in a card is a column of the card (`items.people`, migration 0055), so the board, the card list, a card and the waiting list read no row more for it. The trigger that keeps it adds 3 to 5 rows read and 2 written to each activity: a comment went from 126 rows to 131, an ask from 54 to 57, an answer from 57 to 61.

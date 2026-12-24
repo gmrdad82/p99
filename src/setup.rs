@@ -1612,6 +1612,32 @@ pub(crate) fn place_app(
     }
 }
 
+const CONNECTOR_DOCUMENTS: [&str; 2] = [
+    "/.well-known/oauth-protected-resource/_p99*",
+    "/.well-known/oauth-authorization-server/_p99*",
+];
+
+fn place_documents(
+    snap: &Snapshot,
+    worker: &str,
+    address: &crate::app::Address,
+) -> Result<Vec<Placed>, String> {
+    let crate::app::Address::Site(host) = address else {
+        return Ok(Vec::new());
+    };
+    CONNECTOR_DOCUMENTS
+        .iter()
+        .map(|path| {
+            let pattern = format!("{host}{path}");
+            let mut placed = place(snap, worker, host, &pattern)?;
+            if let Placed::Route { notes, .. } = &mut placed {
+                notes.retain(|note| note.starts_with(&format!("the route {pattern} ")));
+            }
+            Ok(placed)
+        })
+        .collect()
+}
+
 pub(crate) fn open_placed(
     snap: &Snapshot,
     worker: &str,
@@ -2963,7 +2989,7 @@ fn keep_sign_in(
     let (Some(code), Some(key)) = (&minted.secret, &minted.totp_key) else {
         return Err("the Worker gave no code and authenticator".into());
     };
-    let otpauth = crate::cli::otpauth(email, key);
+    let otpauth = crate::cli::otpauth(email, key, crate::cli::space_name(config, name));
     let (code, otpauth, place) = match chosen {
         Some(vault) => {
             let title = format!("P99 sign-in ({name})");
@@ -3138,6 +3164,11 @@ fn deploy_into(
             .map_err(|why| format!("no address for the P99 page: {why}"))?,
         None => None,
     };
+    let documents = match &app {
+        Some(address) => place_documents(&snap, &account.worker, address)
+            .map_err(|why| format!("no address for the connector's two documents: {why}"))?,
+        None => Vec::new(),
+    };
     let root = match &app {
         Some(address) => place_root(&snap, name, &account.worker, address)
             .map_err(|why| format!("no address for the P99 page: {why}"))?,
@@ -3233,8 +3264,11 @@ fn deploy_into(
             None
         }
     };
-    if let (None, Some(root)) = (&app_error, root) {
-        match put(&snap, &account.worker, root) {
+    for more in documents.into_iter().chain(root) {
+        if app_error.is_some() {
+            break;
+        }
+        match put(&snap, &account.worker, more) {
             Ok(routed) => routed.notes.iter().for_each(|n| done(n)),
             Err(why) => {
                 say!("  !!  {why}");

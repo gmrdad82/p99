@@ -1,0 +1,30 @@
+CREATE TABLE connections (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tag TEXT NOT NULL UNIQUE,
+  code_id INTEGER NOT NULL REFERENCES codes (id),
+  client TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  return_to TEXT NOT NULL,
+  resource TEXT NOT NULL,
+  challenge TEXT NOT NULL,
+  grant_hash TEXT NOT NULL,
+  grant_until TEXT NOT NULL,
+  started_at TEXT,
+  until TEXT NOT NULL,
+  turn INTEGER NOT NULL DEFAULT 0,
+  before_turn INTEGER,
+  turned_at TEXT,
+  access_hash TEXT,
+  access_until TEXT,
+  refresh_hash TEXT,
+  refresh_until TEXT,
+  last_used_at TEXT,
+  day TEXT,
+  calls INTEGER NOT NULL DEFAULT 0,
+  rows_read INTEGER NOT NULL DEFAULT 0,
+  writes INTEGER NOT NULL DEFAULT 0,
+  ended_at TEXT,
+  ended_by TEXT
+);
+CREATE INDEX connections_code ON connections (code_id);
+CREATE INDEX connections_day ON connections (day);

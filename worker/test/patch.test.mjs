@@ -195,7 +195,7 @@ test("a patch that changes nothing still marks the item read for its caller, who
   const { db, DB, read, events } = local();
   const row = read();
   const extra = DB.prepare("INSERT INTO reads (actor_email, item_id, read_at) VALUES (?1, ?2, ?3)").bind("ada@example.com", 1, ADA.now);
-  const done = await writeFields(DB, ADA, row, { assignee: null }, { extra: [extra], reload: never, conflict: refused });
+  const done = await writeFields(DB, ADA, row, { assignee: null }, { first: [extra], reload: never, conflict: refused });
   assert.deepEqual(done.changed, []);
   assert.deepEqual(events(), []);
   assert.equal(db.prepare("SELECT read_at FROM reads WHERE item_id = 1").get().read_at, ADA.now);
@@ -204,7 +204,7 @@ test("a patch that changes nothing still marks the item read for its caller, who
 test("a patch with no field runs no batch at all", async () => {
   const { DB, read, batches } = local();
   const row = read();
-  const done = await writeFields(DB, ADA, row, {}, { extra: [DB.prepare("SELECT 1")], reload: never, conflict: refused });
+  const done = await writeFields(DB, ADA, row, {}, { first: [DB.prepare("SELECT 1")], reload: never, conflict: refused });
   assert.deepEqual(done, { row, changed: [] });
   assert.deepEqual(batches, []);
 });
@@ -232,7 +232,7 @@ test("kind, assignee to no one and body each log from and to as the row held the
 test("the extra statements ride in the same batch as the fields", async () => {
   const { db, DB, read, batches } = local();
   const extra = DB.prepare("INSERT INTO reads (actor_email, item_id, read_at) VALUES (?1, ?2, ?3)").bind("ada@example.com", 1, ADA.now);
-  await writeFields(DB, ADA, read(), { title: "Coupon ignored" }, { extra: [extra], reload: never, conflict: refused });
+  await writeFields(DB, ADA, read(), { title: "Coupon ignored" }, { first: [extra], reload: never, conflict: refused });
   assert.deepEqual(batches, [3]);
   assert.equal(db.prepare("SELECT read_at FROM reads WHERE item_id = 1").get().read_at, ADA.now);
 });
@@ -280,9 +280,9 @@ test("the details' refusal names the roles that may change them, never a manager
 });
 
 test("an Editor or an Owner edits the text of any card it reaches, a Viewer never, not even its own", () => {
-  const viewer = { role: "viewer", manager: false, edit: false, actor: { email: "ada@example.com" } };
-  const editor = { role: "editor", manager: false, edit: true, actor: { email: "ada@example.com" } };
-  const boss = { role: "owner", manager: true, edit: true, actor: { email: "grace@example.com" } };
+  const viewer = { role: "viewer", manager: false, edit: false, reach: { all: true, projects: null }, actor: { email: "ada@example.com" } };
+  const editor = { role: "editor", manager: false, edit: true, reach: { all: true, projects: null }, actor: { email: "ada@example.com" } };
+  const boss = { role: "owner", manager: true, edit: true, reach: { all: true, projects: null }, actor: { email: "grace@example.com" } };
   const mine = { reporter_email: "ada@example.com", open: 1, label_role: "inbox" };
   const other = { ...mine, reporter_email: "x@example.com", open: 0, label_role: "done" };
   assert.equal(mayEditText(editor, other), true);
@@ -292,6 +292,8 @@ test("an Editor or an Owner edits the text of any card it reaches, a Viewer neve
   assert.equal(textRefusal(viewer, mine, { body: "y" }), BODY_REFUSED);
   assert.equal(textRefusal(viewer, mine, { assignee: null }), null);
   assert.equal(textRefusal(editor, other, { title: "x" }), null);
+  const some = { ...editor, edits: { all: false, projects: [1] } };
+  assert.deepEqual([1, 2].map((project_id) => textRefusal(some, { ...other, project_id }, { title: "x" })), [null, TITLE_REFUSED]);
 });
 
 function handler(world, { manager, edit = manager, actor, between = () => {} }) {
@@ -314,7 +316,7 @@ function handler(world, { manager, edit = manager, actor, between = () => {} }) 
       );
     },
   });
-  const c = { env: { DB: world.DB }, manager, edit, actor: { email: actor.actor }, now: actor.now };
+  const c = { env: { DB: world.DB }, manager, edit, reach: { all: true, projects: null }, actor: { email: actor.actor }, now: actor.now };
   const write = (row, body) => {
     const has = (field) => Object.prototype.hasOwnProperty.call(body, field);
     const next = { kind: row.kind, assignee: row.assignee, title: row.title, body: row.body };

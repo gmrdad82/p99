@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../worker/src"
+for name in html markdown; do
+  sed 's/?v=__P99_VERSION__//' "web/$name.js" > "$name.js"
+done

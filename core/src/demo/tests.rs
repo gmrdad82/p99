@@ -355,6 +355,8 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
     let _ = core.me();
     let _ = core.profile();
     let _ = core.codes(space);
+    let _ = core.connections(space);
+    let _ = core.end_connection(space, 4);
     let _ = core.due_cards();
     let _ = core.project_activity(space);
     let _ = core.attachment(&bug, 1);
@@ -381,6 +383,7 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
     let _ = core.set_settings(&Settings {
         theme: Theme::Dark,
         font: crate::config::Font::System,
+        code_font: crate::config::CodeFont::System,
         notifications: true,
         auto_update: true,
         rail: crate::config::Rail::Folded,
@@ -523,4 +526,31 @@ fn a_sample_card_shows_everyone_who_took_part_newest_first() {
             ("jun", true)
         ]
     );
+}
+
+#[test]
+fn the_sample_lists_connections_per_space_and_ends_only_a_live_one() {
+    let (demo, _) = demo("connections");
+    let juniper = demo.connections("juniper").unwrap();
+    assert!(juniper.everyone);
+    assert_eq!(juniper.connections.len(), 4);
+    assert!(juniper.connections[0].yours);
+    assert_eq!(juniper.connections[1].via.as_deref(), Some("chatgpt"));
+    let old = juniper
+        .connections
+        .iter()
+        .find(|c| c.ended_at.is_some())
+        .unwrap();
+    assert_eq!(old.ended_by.as_deref(), Some("old_token"));
+    let connect = juniper.connect.unwrap();
+    assert!(connect.address.ends_with("/_p99/mcp"));
+    assert_eq!(connect.ways.len(), 3);
+    assert!(demo.connections("lantern").unwrap().connections.is_empty());
+    assert!(demo.connections("nope").is_err());
+
+    assert!(demo.end_connection("juniper", old.id).is_err());
+    demo.end_connection("juniper", 4).unwrap();
+    assert!(demo.end_connection("juniper", 4).is_err());
+    assert_eq!(demo.connections("juniper").unwrap().connections.len(), 3);
+    assert_eq!(demo.connections("studio").unwrap().connections.len(), 1);
 }

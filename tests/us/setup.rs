@@ -718,7 +718,7 @@ fn again(h: &Home, extra: &[&str]) -> Out {
 
 fn otpauth() -> String {
     format!(
-        "otpauth://totp/P99:ada@example.com?secret={SIGN_TOTP}&issuer=P99&algorithm=SHA1&digits=6&period=30"
+        "otpauth://totp/P99%20main:ada@example.com?secret={SIGN_TOTP}&issuer=P99%20main&algorithm=SHA1&digits=6&period=30"
     )
 }
 

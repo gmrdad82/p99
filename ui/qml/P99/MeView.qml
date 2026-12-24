@@ -330,21 +330,19 @@ Page {
                 onChose: v => Backend.setTheme(v)
             }
         }
-        Item {
-            width: parent.width
-            height: Theme.fit(64)
-            Rectangle { x: Theme.gapLarge; width: parent.width - x; height: 1; color: Theme.hairline }
-            Words { id: fontWord; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: "Font" }
-            Segmented {
-                anchors.right: parent.right
-                anchors.rightMargin: Theme.gapLarge
-                anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(Theme.span(260), parent.width - fontWord.width - Theme.gapLarge * 3)
-                options: [{ id: "default", name: "Default" }, { id: "system", name: "System" }]
-                value: Backend.font
-                tag: "font:"
-                onChose: v => Backend.setFont(v)
-            }
+        PickRow {
+            title: "Font style"
+            options: [{ id: "default", name: "Default", glyph: "p99" }, { id: "system", name: "System", glyph: Theme.touch ? "handset" : "display" }]
+            value: Backend.font
+            tag: "font:"
+            onChose: v => Backend.setFont(v)
+        }
+        PickRow {
+            title: "Code font"
+            options: [{ id: "jetbrains-mono", name: "JetBrains Mono", family: "P99 Mono" }, { id: "system", name: "System" }]
+            value: Backend.codeFont
+            tag: "code-font:"
+            onChose: v => Backend.setCodeFont(v)
         }
     }
 
@@ -649,6 +647,8 @@ Page {
         }
     }
 
+    ConnectedList {}
+
     Section {
         title: "Due"
         visible: Backend.dueCards.count > 0
@@ -764,7 +764,7 @@ Page {
                     Avatar { url: model.avatar; name: model.name; size: 32; anchors.verticalCenter: parent.verticalCenter }
                     Words { text: model.username; strong: true; width: Math.min(implicitWidth, parent.parent.width - roleWords.width - Theme.gapLarge * 3 - 42); anchors.verticalCenter: parent.verticalCenter }
                 }
-                Words { id: roleWords; anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: Backend.roleName(model.role); tone: "faint" }
+                Words { id: roleWords; width: Math.min(implicitWidth, parent.width * 0.55); horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: model.roleWords; tone: "faint"; Tag { name: "person:role:" + model.username } }
                 Rectangle { visible: index < Backend.people.count - 1; anchors.bottom: parent.bottom; x: 60; width: parent.width - x; height: 1; color: Theme.hairline }
                 TapHandler { onTapped: { Backend.setAssignee(model.username); Nav.go("board") } }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }

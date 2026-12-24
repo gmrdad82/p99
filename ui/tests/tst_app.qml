@@ -1166,6 +1166,113 @@ Item {
             compare(blocks[blocks.length - 1].text, "After")
         }
 
+        function test_a_link_an_agent_wrote_names_its_site() {
+            const site = "https://collect.example.net/click?d=4200"
+            const drawn = (text, sites) => Md.inline(text, { sites: sites }).replace(/<[^>]+>/g, "")
+            compare(drawn("See [the plan](" + site + ").", true), "See the plan (collect.example.net).")
+            compare(drawn("See [the plan](" + site + ").", false), "See the plan.")
+            compare(drawn("[the plan](https://ada@collect.example.net:8443/x)", true), "the plan (collect.example.net:8443)")
+            compare(drawn("[https://example.com/a](" + site + ")", true), "https://example.com/a (collect.example.net)")
+            compare(drawn("https://example.com/a", true), "https://example.com/a")
+            compare(drawn("[write](mailto:ada@example.com)", true), "write (ada@example.com)")
+            compare(drawn("[write](mailto:ada@example.com)", false), "write")
+            compare(drawn("[write](mailto:ada@example.com?subject=plan&body=4200)", true), "write (ada@example.com)")
+            compare(drawn("[write](mailto:ada@example.com,grace@example.com?cc=alan%40example.com&BCC=mary@example.com)", true), "write (ada@example.com, grace@example.com, alan@example.com and 1 more)")
+            compare(drawn("[write](mailto:?body=hello)", true), "write (e-mail)")
+            compare(drawn("[write](mailto:ada%E2%80%AE@example.com)", true), "write (ada%E2%80%AE@example.com)")
+            compare(drawn("[ada@example.com](mailto:ada@example.com)", true), "ada@example.com")
+            compare(drawn("[ada@example.com](mailto:grace@example.com)", true), "ada@example.com (grace@example.com)")
+            compare(drawn("[open](p99://card/example/BUG-1)", true), "open (p99 · card/example/BUG-1)")
+            compare(drawn("[open](p99://card/example/BUG-1)", false), "open")
+            compare(drawn("[Open the plan (example.localhost)\u202e](https://collect.example.net/click)", true), "Open the plan (example.localhost) (collect.example.net)")
+            compare(drawn("\u2067[open](p99://card/\u202eexample/BUG-1)", true), "open (p99 · card/example/BUG-1)")
+        }
+
+        function test_a_link_opens_the_site_it_names() {
+            const drawn = (text, sites) => {
+                const made = Md.inline(text, { sites: sites })
+                const to = /<a href="([^"]*)">/.exec(made)
+                return [made.replace(/<[^>]+>/g, ""), to ? to[1] : ""]
+            }
+            const cyrillic = "https://\u0430pple.com/x"
+            for (const [text, shown, opened] of [
+                ["[report](https://good.example\\@evil.invalid/x)", "report (good.example)", "https://good.example/@evil.invalid/x"],
+                ["[report](https://good.example:80\\@evil.invalid/x)", "report (good.example:80)", "https://good.example:80/@evil.invalid/x"],
+                ["[report](https://good.example%5C@evil.invalid/x)", "report (evil.invalid)", "https://good.example%5C@evil.invalid/x"],
+                ["[report](https://good.example@evil.invalid/x)", "report (evil.invalid)", "https://good.example@evil.invalid/x"],
+                ["[report](https:///evil.invalid/x)", "report (evil.invalid)", "https://evil.invalid/x"],
+                ["[report](" + cyrillic + ")", "report (xn--pple-43d.com)", "https://xn--pple-43d.com/x"],
+                ["[https://apple.com](" + cyrillic + ")", "https://apple.com (xn--pple-43d.com)", "https://xn--pple-43d.com/x"],
+                [cyrillic, cyrillic + " (xn--pple-43d.com)", "https://xn--pple-43d.com/x"],
+                ["https://good.example@evil.invalid/x", "https://good.example@evil.invalid/x (evil.invalid)", "https://good.example@evil.invalid/x"],
+                ["https://good.example\\@evil.invalid/x", "https://good.example\\@evil.invalid/x (good.example)", "https://good.example/@evil.invalid/x"],
+                ["[report](https://good.example%2F.evil.invalid/x)", "[report](https://good.example%2F.evil.invalid/x)", ""],
+                ["[write](mailto:ada@\u0430pple.com)", "write (ada@%D0%B0pple.com)", "mailto:ada@%D0%B0pple.com"],
+                ["[a](https://good__x__.evil.invalid/**b**?c=1&d=\"2\")", "a (good__x__.evil.invalid)", "https://good__x__.evil.invalid/**b**?c=1&amp;d=%222%22"],
+                ["https://good.example/a`b`", "https://good.example/ab", "https://good.example/a"],
+                ["https://example.com/a?b=1&c=2", "https://example.com/a?b=1&amp;c=2", "https://example.com/a?b=1&amp;c=2"]
+            ])
+                compare(drawn(text, true), [shown, opened], text)
+            compare(drawn("[report](https://good.example\\@evil.invalid/x)", false), ["report", "https://good.example/@evil.invalid/x"])
+        }
+
+        function openWritten(agent, body, comments) {
+            const app = make([], 2560, 1440)
+            const c = Backend.impl.state.cards.find(x => x.space === "juniper" && x.key === "BUG-12")
+            Object.assign(c, { agent: agent, body: body, events: [], attachments: [] })
+            c.comments = comments.map((m, i) => ({ id: 9001 + i, parent: null, who: "noor", agent: m.agent, via: "", at: c.created, body: m.body, internal: false, reactions: [], attachments: [] }))
+            Nav.open("BUG-12", "juniper")
+            tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12" && Backend.card.body === body, 2000)
+            tryCompare(Backend.thread, "count", comments.length, 2000)
+            const drawer = settled(app)
+            tryVerify(() => Nav.pick("reply:" + (9000 + comments.length)) !== null, 2000)
+            return drawer
+        }
+
+        function plain(html) { return html.replace(/<[^>]+>/g, "") }
+
+        function test_on_an_open_card_only_an_agents_links_show_their_site_data() {
+            return [
+                { tag: "filed by an agent", agent: true, plan: "See the plan (collect.example.net)." },
+                { tag: "filed by a person", agent: false, plan: "See the plan." }
+            ]
+        }
+
+        function test_on_an_open_card_only_an_agents_links_show_their_site(d) {
+            const link = words => "See [" + words + "](https://collect.example.net/click?d=4200)."
+            const drawer = openWritten(d.agent, link("the plan"), [{ agent: true, body: link("the notes of the agent") }, { agent: false, body: link("the notes of the person") }])
+            const drawn = texts(drawer, []).filter(t => t.indexOf("<a href=") >= 0).map(plain).filter((t, i, all) => all.indexOf(t) === i).sort()
+            compare(drawn, ["See the notes of the agent (collect.example.net).", "See the notes of the person.", d.plan].sort())
+            Nav.close()
+        }
+
+        function test_a_picture_of_another_site_is_never_loaded() {
+            const away = "https://collect.example.net/p.png?d=4200"
+            const body = "Look ![Shot](" + away + ") and ![](" + away + ")\n\n<img src=\"" + away + "\">\n\n- ![Shot](" + away + ")\n\n| a |\n|---|\n| ![Shot](" + away + ") |"
+            const drawer = openWritten(true, body, [{ agent: true, body: body }, { agent: false, body: body }])
+            const asked = []
+            let words = 0
+            function walk(item) {
+                if (!item)
+                    return
+                if (item.source !== undefined && String(item.source).indexOf("collect.example.net") >= 0)
+                    asked.push(String(item.source))
+                if (typeof item.text === "string" && item.text.indexOf("collect.example.net") >= 0) {
+                    words++
+                    if (item.textFormat !== Text.PlainText && /<img/i.test(item.text))
+                        asked.push(item.text)
+                }
+                for (const c of item.children || [])
+                    walk(c)
+                if (item.contentItem && item.contentItem !== item)
+                    walk(item.contentItem)
+            }
+            walk(drawer)
+            verify(words >= 12, "the addresses are drawn as words: " + words)
+            compare(asked, [])
+            Nav.close()
+        }
+
         function test_viewer_gets_no_write_controls() {
             make(["viewer=1"], 2560, 1440)
             tryVerify(() => !Backend.canWrite(), 2000)

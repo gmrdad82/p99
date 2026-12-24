@@ -92,6 +92,7 @@ pub struct Window {
     pub notifications: bool,
     pub look: Look,
     pub font: Font,
+    pub code_font: CodeFont,
     pub mode: WindowMode,
     pub oldest: bool,
     pub rail: Rail,
@@ -132,6 +133,25 @@ impl Font {
         match self {
             Font::Default => "default",
             Font::System => "system",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CodeFont {
+    #[default]
+    JetbrainsMono,
+    System,
+}
+
+impl CodeFont {
+    pub const ALL: [CodeFont; 2] = [CodeFont::JetbrainsMono, CodeFont::System];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            CodeFont::JetbrainsMono => "jetbrains-mono",
+            CodeFont::System => "system",
         }
     }
 }
@@ -249,6 +269,7 @@ impl Default for Window {
             notifications: true,
             look: Look::Auto,
             font: Font::Default,
+            code_font: CodeFont::JetbrainsMono,
             mode: WindowMode::Window,
             oldest: false,
             rail: Rail::Open,
@@ -812,8 +833,9 @@ const SECRET_KEYS: [&str; 9] = [
     "authenticator",
 ];
 
-const KNOWN_KEYS: [&str; 48] = [
+const KNOWN_KEYS: [&str; 49] = [
     "font",
+    "code_font",
     "waiting",
     "auto_update",
     "rail",
@@ -1259,6 +1281,7 @@ mod tests {
                 notifications: false,
                 look: Look::Dark,
                 font: Font::System,
+                code_font: CodeFont::System,
                 mode: WindowMode::Borderless,
                 oldest: false,
                 rail: Rail::Folded,
@@ -1340,7 +1363,7 @@ mod tests {
                 "session",
             ]
             .iter()
-            .any(|word| key.contains(word));
+            .any(|word| key != "code_font" && key.contains(word));
             assert_eq!(
                 credential,
                 SECRET_KEYS.contains(&key.as_str()),

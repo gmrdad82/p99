@@ -300,10 +300,17 @@ export async function firstRows(DB, statements) {
 }
 
 export function readStatement(c, itemId) {
+  const [agent] = actorBinds(c);
+  if (agent) {
+    return c.env.DB.prepare(
+      `UPDATE reads SET read_at = ?3, agent = 1
+       WHERE actor_email = ?1 AND item_id = ?2 AND read_at >= (SELECT activity_at FROM items WHERE id = ?2)`,
+    ).bind(c.actor.email, itemId, c.now);
+  }
   return c.env.DB.prepare(
-    `INSERT INTO reads (actor_email, item_id, read_at) VALUES (?1, ?2, ?3)
-     ON CONFLICT (actor_email, item_id) DO UPDATE SET read_at = excluded.read_at`,
-  ).bind(c.actor.email, itemId, c.now);
+    `INSERT INTO reads (actor_email, item_id, read_at, agent) VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT (actor_email, item_id) DO UPDATE SET read_at = excluded.read_at, agent = excluded.agent`,
+  ).bind(c.actor.email, itemId, c.now, agent);
 }
 
 export function viaOf(c) {

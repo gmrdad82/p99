@@ -42,7 +42,7 @@
   {
     "name": "a link opens apart",
     "html": "<a href=\"https://example.com/a?b=1\" title=\"Docs\">docs</a>",
-    "out": "<a title=\"Docs\" href=\"https://example.com/a?b=1\" rel=\"noopener noreferrer\" target=\"_blank\">docs</a>"
+    "out": "<a href=\"https://example.com/a?b=1\" rel=\"noopener noreferrer\" target=\"_blank\" title=\"Docs\">docs</a>"
   },
   {
     "name": "mailto and http links",
@@ -55,9 +55,9 @@
     "out": "admin"
   },
   {
-    "name": "an https picture loads lazily with no referrer",
+    "name": "an outside picture is a link that names its site, never loaded",
     "html": "<img src=\"https://img.example.com/p.png\" alt=\"Shot\" width=\"9000\" title=\"t\">",
-    "out": "<img src=\"https://img.example.com/p.png\" alt=\"Shot\" loading=\"lazy\" decoding=\"async\" referrerpolicy=\"no-referrer\" title=\"t\">"
+    "out": "<a href=\"https://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">Shot <bdi dir=\"ltr\">(img.example.com)</bdi></a>"
   },
   {
     "name": "an http picture shows its alt",
@@ -102,7 +102,7 @@
   {
     "name": "https img onerror",
     "html": "<img src=\"https://img.example.com/p.png\" onerror=\"alert(1)\" onload=\"alert(2)\">",
-    "out": "<img src=\"https://img.example.com/p.png\" alt=\"\" loading=\"lazy\" decoding=\"async\" referrerpolicy=\"no-referrer\">"
+    "out": "<a href=\"https://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">Picture <bdi dir=\"ltr\">(img.example.com)</bdi></a>"
   },
   {
     "name": "svg onload",
@@ -291,18 +291,70 @@
   },
   {
     "name": "a clip plays with controls, never on its own",
-    "html": "<video src=\"https://media.example.com/clip.mp4\" autoplay poster=\"https://img.example.com/poster.png\" preload=auto loop muted onplay=alert(1) width=9000 crossorigin=use-credentials></video>",
-    "out": "<video src=\"https://media.example.com/clip.mp4\" controls=\"\" preload=\"metadata\" loop=\"\" muted=\"\" poster=\"https://img.example.com/poster.png\"></video>"
+    "html": "<video src=\"p99:4\" autoplay poster=\"p99:12\" preload=auto loop muted onplay=alert(1) width=9000 crossorigin=use-credentials></video>",
+    "files": [
+      [
+        12,
+        {
+          "id": 12,
+          "type": "image/png",
+          "src": "/_p99/media/12/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ],
+      [
+        3,
+        {
+          "id": 3,
+          "type": "audio/mpeg",
+          "src": "/_p99/media/3/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ],
+      [
+        4,
+        {
+          "id": 4,
+          "type": "video/mp4",
+          "src": "/_p99/media/4/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ]
+    ],
+    "out": "<video src=\"/_p99/media/4/7/1795822800/0123456789abcdef0123456789abcdef\" controls=\"\" preload=\"metadata\" loop=\"\" muted=\"\" poster=\"/_p99/media/12/7/1795822800/0123456789abcdef0123456789abcdef\"></video>"
   },
   {
     "name": "audio waits to be pressed",
-    "html": "<audio src=\"https://media.example.com/voice.mp3\" autoplay preload=metadata></audio>",
-    "out": "<audio src=\"https://media.example.com/voice.mp3\" controls=\"\" preload=\"metadata\"></audio>"
+    "html": "<audio src=\"p99:3\" autoplay preload=metadata></audio>",
+    "files": [
+      [
+        12,
+        {
+          "id": 12,
+          "type": "image/png",
+          "src": "/_p99/media/12/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ],
+      [
+        3,
+        {
+          "id": 3,
+          "type": "audio/mpeg",
+          "src": "/_p99/media/3/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ],
+      [
+        4,
+        {
+          "id": 4,
+          "type": "video/mp4",
+          "src": "/_p99/media/4/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ]
+    ],
+    "out": "<audio src=\"/_p99/media/3/7/1795822800/0123456789abcdef0123456789abcdef\" controls=\"\" preload=\"metadata\"></audio>"
   },
   {
     "name": "a clip or audio from a data: or plain-http address is refused",
     "html": "<video src=\"data:video/mp4;base64,AAAA\"></video><audio src=\"http://media.example.com/a.mp3\"></audio><video src=\"https://media.example.com/c.mp4\" poster=\"data:image/png;base64,AAAA\"></video>",
-    "out": "<video src=\"https://media.example.com/c.mp4\" controls=\"\" preload=\"metadata\"></video>"
+    "out": "<a href=\"https://media.example.com/c.mp4\" rel=\"noopener noreferrer\" target=\"_blank\">Video <bdi dir=\"ltr\">(media.example.com)</bdi></a>"
   },
   {
     "name": "sources inside a clip are dropped, only its own src plays",
@@ -408,8 +460,34 @@
   },
   {
     "name": "a Markdown clip or sound plays in its player",
-    "md": "![clip](https://media.example.com/c.mp4) ![voice](https://media.example.com/v.ogg) ![no](data:audio/ogg;base64,AA)",
-    "out": "<video src=\"https://media.example.com/c.mp4\" controls=\"\" preload=\"metadata\" data-top=\"\"></video> <audio src=\"https://media.example.com/v.ogg\" controls=\"\" preload=\"none\"></audio> ![no](data:audio/ogg;base64,AA)"
+    "md": "![clip](p99:4) ![voice](p99:3) ![no](data:audio/ogg;base64,AA)",
+    "files": [
+      [
+        12,
+        {
+          "id": 12,
+          "type": "image/png",
+          "src": "/_p99/media/12/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ],
+      [
+        3,
+        {
+          "id": 3,
+          "type": "audio/mpeg",
+          "src": "/_p99/media/3/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ],
+      [
+        4,
+        {
+          "id": 4,
+          "type": "video/mp4",
+          "src": "/_p99/media/4/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ]
+    ],
+    "out": "<video src=\"/_p99/media/4/7/1795822800/0123456789abcdef0123456789abcdef\" controls=\"\" preload=\"metadata\" data-top=\"\"></video> <audio src=\"/_p99/media/3/7/1795822800/0123456789abcdef0123456789abcdef\" controls=\"\" preload=\"none\"></audio> ![no](data:audio/ogg;base64,AA)"
   },
   {
     "name": "marquee and blink",
@@ -439,7 +517,7 @@
   {
     "name": "srcset is dropped",
     "html": "<img src=\"https://img.example.com/p.png\" srcset=\"javascript:alert(1) 1x\">",
-    "out": "<img src=\"https://img.example.com/p.png\" alt=\"\" loading=\"lazy\" decoding=\"async\" referrerpolicy=\"no-referrer\">"
+    "out": "<a href=\"https://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">Picture <bdi dir=\"ltr\">(img.example.com)</bdi></a>"
   },
   {
     "name": "formaction on a button",
@@ -487,14 +565,14 @@
     "out": "<a href=\"https://example.com/docs\" rel=\"noopener noreferrer\" target=\"_blank\">docs</a> <a href=\"https://example.com/w\" rel=\"noopener noreferrer\" target=\"_blank\">https://example.com/w</a> <a href=\"mailto:ada@example.com\" rel=\"noopener noreferrer\" target=\"_blank\">mailto:ada@example.com</a>"
   },
   {
-    "name": "an https markdown picture is a picture",
+    "name": "an outside markdown picture is a link",
     "md": "![Shot](https://img.example.com/p.png) ![http](http://img.example.com/p.png)",
-    "out": "<img src=\"https://img.example.com/p.png\" alt=\"Shot\" loading=\"lazy\" decoding=\"async\" referrerpolicy=\"no-referrer\"> <a href=\"http://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">http</a>"
+    "out": "<a href=\"https://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">Shot <bdi dir=\"ltr\">(img.example.com)</bdi></a> <a href=\"http://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">http</a>"
   },
   {
     "name": "underscores and urls inside a tag stay whole",
     "md": "<img src=\"https://img.example.com/a_b_c.png\" alt=\"*x*\" title=\"https://example.com/t\">",
-    "out": "<img src=\"https://img.example.com/a_b_c.png\" alt=\"*x*\" loading=\"lazy\" decoding=\"async\" referrerpolicy=\"no-referrer\" title=\"https://example.com/t\">"
+    "out": "<a href=\"https://img.example.com/a_b_c.png\" rel=\"noopener noreferrer\" target=\"_blank\">*x* <bdi dir=\"ltr\">(img.example.com)</bdi></a>"
   },
   {
     "name": "code spans and fences keep html as text",
@@ -516,6 +594,86 @@
     "md": "<script>alert(1)</script>\n<img src=x onerror=alert(1)>\n[run](javascript:alert(3)) <a href=\"&#106;avascript:alert(1)\">x</a>",
     "out": "<br><br>[run](javascript:alert(3)) x"
   },
-  {"name": "an app link opens its app, in place", "md": "Open zine://item/launch-night", "out": "Open <a href=\"zine://item/launch-night\" rel=\"noopener noreferrer\">zine · item/launch-night</a>"},
-  {"name": "raw anchors in refused schemes lose their link", "html": "<a href=\"zine://item/x\">ok</a> <a href=\"javascript://x\">j</a> <a href=\"data://x\">d</a> <a href=\"file:///x\">f</a> <a href=\"blob://x\">b</a> <a href=\"vbscript://x\">v</a>", "out": "<a href=\"zine://item/x\" rel=\"noopener noreferrer\">ok</a> j d f b v"}
+  {
+    "name": "an app link opens its app, in place",
+    "md": "Open zine://item/launch-night",
+    "out": "Open <a href=\"zine://item/launch-night\" rel=\"noopener noreferrer\">zine · item/launch-night</a>"
+  },
+  {
+    "name": "raw anchors in refused schemes lose their link",
+    "html": "<a href=\"zine://item/x\">ok</a> <a href=\"javascript://x\">j</a> <a href=\"data://x\">d</a> <a href=\"file:///x\">f</a> <a href=\"blob://x\">b</a> <a href=\"vbscript://x\">v</a>",
+    "out": "<a href=\"zine://item/x\" rel=\"noopener noreferrer\">ok</a> j d f b v"
+  },
+  {
+    "name": "a card's own picture loads lazily with no referrer",
+    "html": "<img src=\"p99:12\" alt=\"Shot\" title=\"t\">",
+    "files": [
+      [
+        12,
+        {
+          "id": 12,
+          "type": "image/png",
+          "src": "/_p99/media/12/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ],
+      [
+        3,
+        {
+          "id": 3,
+          "type": "audio/mpeg",
+          "src": "/_p99/media/3/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ],
+      [
+        4,
+        {
+          "id": 4,
+          "type": "video/mp4",
+          "src": "/_p99/media/4/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ]
+    ],
+    "out": "<img src=\"/_p99/media/12/7/1795822800/0123456789abcdef0123456789abcdef\" alt=\"Shot\" loading=\"lazy\" decoding=\"async\" referrerpolicy=\"no-referrer\" title=\"t\">"
+  },
+  {
+    "name": "an outside poster is dropped from the card's own clip",
+    "html": "<video src=\"p99:4\" poster=\"https://img.example.com/p.png\"></video>",
+    "files": [
+      [
+        12,
+        {
+          "id": 12,
+          "type": "image/png",
+          "src": "/_p99/media/12/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ],
+      [
+        3,
+        {
+          "id": 3,
+          "type": "audio/mpeg",
+          "src": "/_p99/media/3/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ],
+      [
+        4,
+        {
+          "id": 4,
+          "type": "video/mp4",
+          "src": "/_p99/media/4/7/1795822800/0123456789abcdef0123456789abcdef"
+        }
+      ]
+    ],
+    "out": "<video src=\"/_p99/media/4/7/1795822800/0123456789abcdef0123456789abcdef\" controls=\"\" preload=\"metadata\"></video>"
+  },
+  {
+    "name": "an outside clip and sound are links that name their site",
+    "html": "<video src=\"https://media.example.com/c.mp4\" poster=\"https://img.example.com/p.png\"></video> <audio src=\"https://media.example.com/v.mp3\"></audio>",
+    "out": "<a href=\"https://media.example.com/c.mp4\" rel=\"noopener noreferrer\" target=\"_blank\">Video <bdi dir=\"ltr\">(media.example.com)</bdi></a> <a href=\"https://media.example.com/v.mp3\" rel=\"noopener noreferrer\" target=\"_blank\">Sound <bdi dir=\"ltr\">(media.example.com)</bdi></a>"
+  },
+  {
+    "name": "an outside picture inside a link is its words and its site",
+    "html": "<a href=\"https://example.com/\"><b><img src=\"https://img.example.com/p.png\" alt=\"Shot\"></b></a>",
+    "out": "<a href=\"https://example.com/\" rel=\"noopener noreferrer\" target=\"_blank\"><b>Shot <bdi dir=\"ltr\">(img.example.com)</bdi></b></a>"
+  }
 ]

@@ -1,5 +1,5 @@
 import { K } from "./kit.js";
-import { usernameFor } from "./people.js";
+import { memberClause, usernameFor } from "./people.js";
 import { dropAvatar, pushAvatar } from "./profiles.js";
 
 export const MAX_AVATAR_BYTES = 256 * 1024;
@@ -77,6 +77,15 @@ async function deleteAvatar(c) {
   return K.json(200, { avatar: null, removed: Boolean(me.avatar) });
 }
 
+async function mayOpen(c, person) {
+  if (c.reach.all || person.email === String(c.actor?.email ?? "").toLowerCase()) return true;
+  if (c.url.searchParams.get("v") === avatarVersion(person.avatar)) return true;
+  const shares = await c.env.DB.prepare(`SELECT 1 AS yes FROM json_each(?2) r WHERE ${memberClause("?1", "r.value", "?3")} LIMIT 1`)
+    .bind(person.email, JSON.stringify(c.reach.projects), JSON.stringify(K.managersOf(c.env)))
+    .first();
+  return shares !== null;
+}
+
 async function getAvatar(c, rawName) {
   K.requireEmptyBody(c);
   let name;
@@ -85,8 +94,8 @@ async function getAvatar(c, rawName) {
   } catch {
     K.fail(404, "no such avatar");
   }
-  const row = await c.env.DB.prepare("SELECT avatar FROM people WHERE username = ?1").bind(name).first();
-  const object = row && row.avatar ? await c.env.BUCKET.get(row.avatar) : null;
+  const row = await c.env.DB.prepare("SELECT lower(email) AS email, avatar FROM people WHERE username = ?1").bind(name).first();
+  const object = row && row.avatar && (await mayOpen(c, row)) ? await c.env.BUCKET.get(row.avatar) : null;
   if (!object) K.fail(404, "no such avatar");
   const type = object.httpMetadata?.contentType;
   const current = c.url.searchParams.get("v") === avatarVersion(row.avatar);

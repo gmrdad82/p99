@@ -17,6 +17,7 @@ use crate::api::{
     REACTIONS, ReactionView, Settings, Space, SyncState, Theme, UpdateState, WaitingCard,
 };
 use crate::card::{Handling, iso};
+use crate::connections::{Connect, Connected, Connection, Holder};
 use crate::one_board::Role;
 
 pub const SAMPLE: &str = include_str!("../demo/sample.json");
@@ -60,7 +61,27 @@ struct Sample {
     cards: Vec<CardRow>,
     waiting: Vec<WaitRow>,
     codes: Vec<CodeRow>,
+    connections: Vec<ConnectedRow>,
     agent_log: Vec<LogRow>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ConnectedRow {
+    space: String,
+    connect: Connect,
+    rows: Vec<ConnectionRow>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ConnectionRow {
+    id: i64,
+    client: String,
+    via: Option<String>,
+    username: String,
+    started: i64,
+    used: Option<i64>,
+    #[serde(default)]
+    ended: Option<i64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -406,6 +427,7 @@ pub struct State {
     pub cards: Vec<Card>,
     waiting: Vec<Wait>,
     codes: Vec<CodeEntry>,
+    connected: BTreeMap<String, Connected>,
     log: Vec<AgentEntry>,
     next_id: i64,
     settings: Settings,
@@ -538,6 +560,41 @@ impl State {
                 .into_iter()
                 .map(|l| (l.lane, l.label))
                 .collect(),
+            connected: sample
+                .connections
+                .into_iter()
+                .map(|c| {
+                    let connections = c
+                        .rows
+                        .into_iter()
+                        .map(|r| Connection {
+                            id: r.id,
+                            client: r.client,
+                            via: r.via,
+                            person: Holder {
+                                name: sample
+                                    .people
+                                    .iter()
+                                    .find(|p| p.username == r.username)
+                                    .map(|p| p.name.clone())
+                                    .unwrap_or_default(),
+                                username: Some(r.username.clone()),
+                            },
+                            yours: r.username == sample.me,
+                            started_at: clock.ago(r.started),
+                            last_used_at: r.used.map(|u| clock.ago(u)),
+                            ended_at: r.ended.map(|e| clock.ago(e)),
+                            ended_by: r.ended.map(|_| "old_token".to_owned()),
+                        })
+                        .collect();
+                    let held = Connected {
+                        everyone: true,
+                        connect: Some(c.connect),
+                        connections,
+                    };
+                    (c.space, held)
+                })
+                .collect(),
             people: sample.people,
             spaces: sample.spaces,
             projects: sample.projects,
@@ -587,6 +644,7 @@ impl State {
             settings: Settings {
                 theme: Theme::System,
                 font: crate::config::Font::Default,
+                code_font: crate::config::CodeFont::JetbrainsMono,
                 notifications: false,
                 auto_update: false,
                 rail: crate::config::Rail::Open,
@@ -1187,6 +1245,7 @@ impl Demo {
                 avatar: self.face_of(&state, &p.username),
                 role: p.role.clone(),
                 projects: None,
+                roles: Vec::new(),
             })
             .collect())
     }
@@ -2308,6 +2367,36 @@ impl Demo {
             return Err(invalid(format!(
                 "invite {id} is not a revoked one in {space}; revoke it first"
             )));
+        }
+        Ok(())
+    }
+
+    pub fn connections(&self, space: &str) -> Result<Connected, CoreError> {
+        let state = self.state();
+        Demo::space_known(&state, space)?;
+        Ok(state.connected.get(space).cloned().unwrap_or(Connected {
+            everyone: true,
+            connect: None,
+            connections: Vec::new(),
+        }))
+    }
+
+    pub fn end_connection(&self, space: &str, id: i64) -> Result<(), CoreError> {
+        let mut state = self.state();
+        Demo::space_known(&state, space)?;
+        let held = state
+            .connected
+            .entry(space.to_owned())
+            .or_insert(Connected {
+                everyone: true,
+                connect: None,
+                connections: Vec::new(),
+            });
+        let before = held.connections.len();
+        held.connections
+            .retain(|c| c.id != id || c.ended_at.is_some());
+        if held.connections.len() == before {
+            return Err(refused("no such connection, or it has ended"));
         }
         Ok(())
     }

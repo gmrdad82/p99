@@ -65,6 +65,7 @@ QtObject {
 
     property string theme: "system"
     property string font: "default"
+    property string codeFont: "jetbrains-mono"
     property bool notifications: true
     property bool autoUpdate: false
     property bool railFolded: false
@@ -332,6 +333,8 @@ QtObject {
         impl.happened.connect(heard)
         if (typeof impl.start === "function")
             impl.start()
+        if (impl.settingsAtStart)
+            applySettings(JSON.parse(impl.settingsAtStart))
         startAll = /^p99:\/\/board\?(.*&)?all=1(&|$)/.test(startLink.length ? startLink : impl.lastView || "")
         clearAll()
         loading = true
@@ -349,12 +352,12 @@ QtObject {
 
     function reread(then) {
         const keep = theme
-        const letters = font
+        const letters = font, code = codeFont
         clearAll()
         loading = true
         call("settings", {}, s => {
             if (demo && s)
-                s = Object.assign({}, s, { theme: keep, font: letters, look: undefined })
+                s = Object.assign({}, s, { theme: keep, font: letters, code_font: code, look: undefined })
             applySettings(s)
             loadUpdateState()
             loadCommandState()
@@ -410,6 +413,7 @@ QtObject {
         archivedBySpace = {}
         whenBySpace = {}
         frontBySpace = {}
+        connectionsBySpace = {}
         openKey = ""
         openSpace = ""
         openRef = ""
@@ -418,7 +422,7 @@ QtObject {
         ready = false
     }
 
-    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
+    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "connections", "endConnection", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
     readonly property var flightLimits: ({ createSpace: 900000, updateNow: 600000, checkUpdate: 120000, restartToUpdate: 120000, installCommand: 120000, setPicture: 120000, sync: 30000, upload: 180000, file: 90000 })
     readonly property int flightLimit: 45000
     readonly property string tooLong: "P99 heard nothing back in time. Try again."
@@ -733,6 +737,7 @@ QtObject {
         settingsRaw = s
         theme = ({ auto: "system", light: "light", dark: "dark", system: "system" })[s.theme || s.look || "system"] || "system"
         font = s.font === "system" ? "system" : "default"
+        codeFont = s.code_font === "system" ? "system" : "jetbrains-mono"
         notifications = s.notifications !== false
         autoUpdate = s.auto_update !== false
         railFolded = s.rail === "folded"
@@ -1326,10 +1331,10 @@ QtObject {
     function loadPeople(slug) {
         call("people", { space: slug }, list => {
             const by = Object.assign({}, peopleBySpace)
-            by[slug] = (list || []).map(p => ({ username: p.username, name: p.name, avatar: fileUrl(p.avatar), role: p.role || "member", projects: p.projects || null }))
+            by[slug] = (list || []).map(p => ({ username: p.username, name: p.name, avatar: fileUrl(p.avatar), role: p.role || "member", projects: p.projects || null, roles: p.roles || [] }))
             peopleBySpace = by
             if (slug === space)
-                syncModel(people, by[slug].map(p => ({ key: p.username, username: p.username, name: p.name, avatar: p.avatar, role: p.role })))
+                syncModel(people, by[slug].map(p => ({ key: p.username, username: p.username, name: p.name, avatar: p.avatar, role: p.role, roleWords: rolesSaid(p) })))
             peopleRev++
         })
     }
@@ -1881,6 +1886,11 @@ QtObject {
         saveSettings({ font: f })
     }
 
+    function setCodeFont(f) {
+        codeFont = f
+        saveSettings({ code_font: f })
+    }
+
     function setRailFolded(on) {
         if (railFolded === on)
             return
@@ -2084,6 +2094,43 @@ QtObject {
 
     function deleteCode(slug, id, then) {
         return call("deleteCode", { space: slug, id: id }, () => { loadCodes(slug); if (then) then() }, err => fail(err))
+    }
+
+    property var connectionsBySpace: ({})
+
+    function keepConnections(slug, held) {
+        const next = Object.assign({}, connectionsBySpace)
+        next[slug] = held
+        connectionsBySpace = next
+    }
+
+    function loadConnections(slug) {
+        return call("connections", { space: slug }, got => keepConnections(slug, { read: true, error: "", everyone: !!got.everyone, connect: got.connect || null, list: got.connections || [] }), err => keepConnections(slug, { read: false, error: err.message, everyone: false, connect: null, list: [] }))
+    }
+
+    function endConnection(slug, id, client, then) {
+        return call("endConnection", { space: slug, id: id }, () => {
+            told(client + " is disconnected.")
+            if (then)
+                then()
+            loadConnections(slug)
+        }, err => {
+            fail(err)
+            if (then)
+                then()
+            loadConnections(slug)
+        })
+    }
+
+    function connectionSaid(c) {
+        const day = at => {
+            const d = new Date(Date.parse(at))
+            return monthNames[d.getMonth()] + " " + d.getDate()
+        }
+        if (c.ended_at)
+            return "Ended " + day(c.ended_at) + ". An old sign-in was used again, so P99 ended it. Connect it again if you still use it."
+        const used = c.last_used_at ? ago(c.last_used_at) : ""
+        return "since " + day(c.started_at) + " · " + (!used.length ? "not used yet" : used === "now" ? "used just now" : /^\d/.test(used) ? "used " + used + " ago" : "used " + used)
     }
 
     function spaceName(slug) {
@@ -2394,6 +2441,12 @@ QtObject {
             return "due " + (n >= -1 && n <= 1 ? label.toLowerCase() : label)
         }
         return reasonWords(w.reason)
+    }
+
+    function rolesSaid(person) {
+        if (!person.roles || person.roles.length < 2)
+            return roleName(person.role)
+        return person.roles.map(r => roleName(r.role) + " in " + (r.projects ? r.projects.join(", ") : "every other project")).join(", ")
     }
 
     function roleName(role) {

@@ -36,7 +36,7 @@
   --p99-font-text: var(--font-sans, "P99 Sans", Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
   --p99-font-display: var(--p99-font-text);
   --p99-font-verb: var(--font-verb, "P99 Verb", Anton, Impact, "Arial Narrow", sans-serif);
-  --p99-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --p99-font-mono: var(--font-mono, "P99 Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
   --p99-weight-medium: 500;
   --p99-weight-semi: 600;
   --p99-weight-bold: 700;

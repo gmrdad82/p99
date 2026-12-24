@@ -214,7 +214,9 @@ test("a reply waits on the author it answers with reason reply, never on yoursel
   const listed = await waitingListStatement(context(DB, ADA)).all();
   assert.deepEqual(listed.results.filter((r) => r.id === 1).map((r) => r.why), ["reply"]);
   await say(ADAS_CLAUDE, "r2", "my Claude answers my own comment", 11);
-  assert.equal(count(db, "SELECT count(*) AS n FROM mentions"), 0, "answering on the card takes Ada's reply off, and her own Claude's reply waits on nobody");
+  assert.deepEqual(db.prepare("SELECT comment_id FROM mentions").all().map((r) => r.comment_id), [db.prepare("SELECT id FROM comments WHERE client_uid = 'r1'").get().id], "her own Claude's reply waits on nobody and leaves Grace's reply waiting on Ada");
+  await say(ADA, "r2b", "answering it myself", 11);
+  assert.equal(count(db, "SELECT count(*) AS n FROM mentions"), 0, "answering on the card herself takes it off");
   await say(GRACE, "r3", "@ada one more", 11);
   assert.deepEqual(db.prepare("SELECT reason FROM mentions").all().map((r) => r.reason), ["mention"]);
 });

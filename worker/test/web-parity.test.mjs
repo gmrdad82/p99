@@ -141,7 +141,7 @@ test("the look switch is three icons in a radio group with names and tips, a thi
         cog: r.querySelector(".rail .lookbar .cog").getAttribute("aria-current"),
       };
     });
-    assert.deepEqual(me.looks, [["Light", ""], ["Dark", ""], ["Match system", ""], ["Default", "Default"], ["System", "System"]], "the Settings page's Appearance is the same three icons, then the two fonts");
+    assert.deepEqual(me.looks, [["Light", ""], ["Dark", ""], ["Match system", ""]], "the Settings page's Appearance is the same three icons");
     assert.deepEqual(me.labels.slice(0, 3), ["Profile", "Appearance", "Notifications"], "the profile is on top, the settings below");
     assert.ok(me.labels.indexOf("Order") > me.labels.indexOf("Spaces"), "Order follows Spaces " + JSON.stringify(me.labels));
     assert.deepEqual(me.slots, [["me-profile", "front-profile"], ["me-order", "front-order"]], "the profile and the sort rows live on the Settings page");
@@ -208,7 +208,7 @@ test("the profile-and-settings page is called Settings, as in the app, and its s
       assert.ok(got.length >= 7 && got.some((s) => s.name.startsWith("app-seg")) && got.some((s) => s.name.startsWith("looks")), `${look}: the Appearance and Order switches are measured ${JSON.stringify(got)}`);
       for (const s of got) assert.ok(s.text >= 4.5, `${look}: ${s.name} text ${s.text}:1`);
       for (const s of got.filter((x) => x.chosen)) assert.ok(s.side >= 3, `${look}: ${s.name} chosen side ${s.side}:1 against its track`);
-      assert.equal(got.filter((x) => x.chosen).length, got.filter((x) => x.name.startsWith("app-seg")).length / 2 + 2, `${look}: one side chosen in each switch`);
+      assert.equal(got.filter((x) => x.chosen).length, got.filter((x) => x.name.startsWith("app-seg")).length / 2 + 1, `${look}: one side chosen in each switch`);
     }
     assert.deepEqual(errors, []);
   } finally {
@@ -297,6 +297,7 @@ test("on a phone the avatar sits centred above full-width fields, with a visible
     assert.ok(got.looks.every(([w, h]) => w >= 44 && h >= 44), "each look is a 44 px target " + JSON.stringify(got.looks));
     await page.tap(".front-profile .p99-face-btn");
     await page.waitForSelector(".p99-face-menu:not([hidden])");
+    await page.evaluate(() => Promise.all(document.querySelector(".p99-face-menu").getAnimations({ subtree: true }).map((a) => a.finished)));
     const items = await page.evaluate(() => [...document.querySelectorAll(".p99-face-menu [role=menuitem]")].map((e) => e.getBoundingClientRect().height));
     assert.ok(items.every((h) => h >= 44), "menu items are 44 px tall");
     assert.deepEqual(errors, []);

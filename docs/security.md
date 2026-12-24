@@ -9,13 +9,15 @@ The P99 page is the space's web board at its own address (`p99 app` prints it), 
 - **Telling people apart.** An unknown e-mail, a code without an authenticator, a locked one and a wrong code get the same 401 with the same words. Each runs the same steps (one lookup, the authenticator check against a stand-in key when there is none, one update), so their timing is alike.
 - **Replay.** A 30-second step that has signed in once can't sign in again: the step is claimed in the same statement that opens the session.
 - **Compares.** The 6-digit code is compared in constant time. Session tokens are looked up by their keyed hash, never compared as text.
+- **Assistants sign in apart.** Claude, Claude Code and ChatGPT connect through pages of their own, with the same e-mail, authenticator and counted tries, and get tokens that open nothing here. [The P99 connector](connector.md) holds the rules.
 
 ## Session
 
 - An opaque 256-bit random token in the cookie `__Host-p99`: `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, 30 days. Only its HMAC (keyed with the Worker's `CODE_PEPPER`) is stored, so the database alone can't sign anyone in.
 - Each sign-in makes a new token and deletes the one the browser held; sign-out deletes it on the server and clears the cookie. [Switching spaces](#switching-spaces) covers the second cookie a sign-in sets.
 - It ends the moment the code it signed in with is revoked or relinked (every request checks), and when that code's authenticator is set up again.
-- A space is reached with the person's live codes, the projects they grant and their role; a card in a project no code reaches answers 404. Nothing the browser sends picks the code, the project or the role.
+- A space is reached with the person's live codes, the projects they grant and their roles: each code gives its role on its own projects, and none narrows another; a card in a project no code reaches answers 404. Nothing the browser sends picks the code, the project or the role.
+- **A known limit: names of projects.** A project's name is one per space, so an Owner of some projects who renames one of them to a name that a hidden project holds is refused. The refusal says only that the name can't be used, but it tells them that the name is taken. They learn it one guess at a time, each wrong guess renames their own project for everyone to see, and nothing else of the hidden project shows: not its cards, its people or how many there are. An invite or a grant says the same for a hidden project and an unknown one.
 - Without a session the page shows only its sign-in form, and every request to its API, the board's and the cards' included, answers 401 before anything else is checked, so it carries no card.
 
 ## Switching spaces
@@ -46,7 +48,7 @@ Accounts and first setup happen on a computer: the desktop app and `p99`. The ph
 The page and its files are served with:
 
 ```text
-Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'sha256-…'; img-src 'self' data: blob: https:; object-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'sha256-…'; img-src 'self' data: blob:; media-src 'self'; object-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
 X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer
 X-Frame-Options: DENY
@@ -59,7 +61,7 @@ The page has no inline script and one inline `<style>` block: the small style it
 
 ## HTML in cards and comments
 
-A card's text and its comments may hold Markdown and HTML. The text is stored exactly as written; only what the web board and the app draw is cleaned. The browser's own parser reads the HTML into a detached document, and only these elements are rebuilt on the page: paragraphs, breaks, rules, headings, bold, italic, underline, strike, code, preformatted text, quotes, lists, tables, links and pictures. Any other element is dropped and its text kept; scripts, styles, frames, objects, embeds, forms, inputs, SVG, MathML, `base`, `meta` and `link` are dropped with what they hold. Every attribute goes but a link's address, a picture's address and alt text, a title, and a table cell's `colspan` and `rowspan`. A link opens in a new tab with `rel="noopener noreferrer"` and only for `http`, `https` and `mailto` addresses. A picture loads only from an `https` address, lazily and without a referrer, which is why the page's policy allows `https:` images.
+A card's text and its comments may hold Markdown and HTML. The text is stored exactly as written; only what the web board and the app draw is cleaned. The browser's own parser reads the HTML into a detached document, and only these elements are rebuilt on the page: paragraphs, breaks, rules, headings, bold, italic, underline, strike, code, preformatted text, quotes, lists, tables, links, and the card's own pictures, clips and sounds. Any other element is dropped and its text kept; scripts, styles, frames, objects, embeds, forms, inputs, SVG, MathML, `base`, `meta` and `link` are dropped with what they hold. Every attribute goes but a link's address, a picture's address and alt text, a title, and a table cell's `colspan` and `rowspan`. A link opens in a new tab with `rel="noopener noreferrer"` and only for `http`, `https` and `mailto` addresses. The page loads nothing from another site: a picture, a clip or a sound shows only when it is one of the card's own files (`p99:<id>`), lazily and without a referrer. One at an outside `https` address is drawn as a link that shows its words and its site, such as `Shot (img.example.com)`, and is asked for only when someone opens the link, so what the address carries reaches nobody because a card was read. A link in a text that an agent wrote shows its site after its words in the same way, such as `the plan (example.com)`, on the board and in the app, so its address can't hide behind them. The page's policy allows no other site either. The shared board shows files that come from each space's own address, so its policy allows `https:` for pictures and media, and there the drawing rule above alone keeps outside ones out.
 
 ## Same host as the CLI
 

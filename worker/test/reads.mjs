@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, openSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import { digitsOf, visitor } from "./connector-client.mjs";
 import { cspChecks, getter } from "./csp.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -93,6 +94,27 @@ export const BOUNDS = {
   "comment that tells a device (CLI)": 700,
   "mark a push read (phone)": 250,
   "remove a device (CLI)": 10,
+  "an assistant lists the projects (connector)": 80,
+  "an assistant lists cards (connector, cold)": 7500,
+  "an assistant lists cards again (connector, warm)": 40,
+  "an assistant lists one short lane (connector)": 1500,
+  "an assistant lists Done (connector)": 21000,
+  "an assistant asks what waits (connector, cold)": 2500,
+  "an assistant asks what waits again (connector, warm)": 40,
+  "an assistant searches (connector)": 800,
+  "an assistant searches a word on every card (connector)": 16000,
+  "an assistant reads a card (connector)": 700,
+  "an assistant lists the people (connector)": 100,
+  "an assistant files the first card into a lane with no places (connector)": 5500,
+  "an assistant files a card (connector)": 2000,
+  "an assistant files the same card again (connector)": 80,
+  "an assistant comments (connector)": 300,
+  "an assistant moves a card with a comment (connector)": 1000,
+  "an assistant assigns a card (connector)": 300,
+  "an assistant marks a card with a comment (connector)": 450,
+  "an assistant renews its token (connector)": 10,
+  "list the connections (web Owner)": 20,
+  "list my connections (web Editor)": 20,
 };
 
 function rng(seed) {
@@ -405,6 +427,60 @@ export async function measure(port) {
   await note("hub reads the changed card (issues)", () => signed("GET", `/_p99/v1/issues/${real}`));
   await note("cron (first run, starts the daily backup)", () => fetch(`http://127.0.0.1:${port}/_p99/test/cron`, { method: "POST" }).then(answer));
   for (let n = 2; n <= 4; n++) await note(`cron (run ${n})`, () => fetch(`http://127.0.0.1:${port}/_p99/test/cron`, { method: "POST" }).then(answer));
+  if (pushOrigin) {
+    const assistant = await signedInAssistant(port);
+    await assistant.call();
+    await note("an assistant lists the projects (connector)", async () => counted(await assistant.call()));
+    const tool = toolOf(assistant);
+    const listing = await note("an assistant lists cards (connector, cold)", () => tool("list_cards"));
+    await note("an assistant lists cards again (connector, warm)", () => tool("list_cards"));
+    await note("an assistant lists one short lane (connector)", () => tool("list_cards", { lanes: ["releasing"] }));
+    await note("an assistant lists Done (connector)", () => tool("list_cards", { lanes: ["done"] }));
+    await note("an assistant asks what waits (connector, cold)", () => tool("waiting_cards"));
+    await note("an assistant asks what waits again (connector, warm)", () => tool("waiting_cards"));
+    await note("an assistant searches (connector)", () => tool("search_cards", { text: "kalomi" }));
+    await note("an assistant searches a word on every card (connector)", () => tool("search_cards", { text: "breaks", state: "any" }));
+    await note("an assistant reads a card (connector)", () => tool("read_card", { key: listing.answer.cards[0].key }));
+    await note("an assistant lists the people (connector)", () => tool("list_people"));
+    await note("an assistant renews its token (connector)", async () => counted(await assistant.renew()));
+    await note("list the connections (web Owner)", () => web("GET", "/_p99/api/connections"));
+    await note("list my connections (web Editor)", () => web("GET", "/_p99/api/connections", { token: EDITOR_SESSION }));
+  }
+  return out;
+}
+
+const counted = (r) => ({ ...r, rows: rowsOf(r.headers.get("x-p99-rows")) });
+
+function toolOf(assistant) {
+  return async (name, given = {}) => {
+    const r = counted(await assistant.call(name, given));
+    if (!r.json?.result || r.json.result.isError) throw new Error(`${name}: ${r.text.slice(0, 300)}`);
+    return { ...r, answer: JSON.parse(r.json.result.content[0].text) };
+  };
+}
+
+async function signedInAssistant(port) {
+  const { totp_key: totp } = (await client(port).signed("POST", "/_p99/v1/codes/3/totp")).json;
+  return visitor(`http://127.0.0.1:${port}`, fetch).connect(PEOPLE[2][0], digitsOf(totp, Date.now()));
+}
+
+export async function assistantWrites(port) {
+  const out = [];
+  const tool = toolOf(await signedInAssistant(port));
+  const note = async (name, run) => {
+    const r = await run();
+    out.push({ name, status: r.status, reads: r.rows.reads, writes: r.rows.writes });
+    return r;
+  };
+  const { answer: made } = await note("an assistant files the first card into a lane with no places (connector)", () => tool("create_card", { project: "Alpha", title: "Measured by an assistant", text: "Made up." }));
+  await note("an assistant files the same card again (connector)", () => tool("create_card", { project: "Alpha", title: "Measured by an assistant", text: "Made up." }));
+  await note("an assistant comments (connector)", () => tool("comment_on_card", { key: made.key, text: "Measured." }));
+  await note("an assistant files a card (connector)", () => tool("create_card", { project: "Alpha", title: "Another one" }));
+  await tool("move_card", { key: made.key, lane: "validating" });
+  await tool("move_card", { key: made.key, lane: "planned" });
+  await note("an assistant moves a card with a comment (connector)", () => tool("move_card", { key: made.key, lane: "validating", comment: "Ready." }));
+  await note("an assistant assigns a card (connector)", () => tool("assign_card", { key: made.key, person: "me" }));
+  await note("an assistant marks a card with a comment (connector)", () => tool("mark_card", { key: made.key, mark: "cross", comment: "Not yet." }));
   return out;
 }
 
@@ -627,6 +703,7 @@ async function main() {
     rmSync(join(persist, "v3", "cache"), { recursive: true, force: true });
     dev = await startDev(port);
     bounded(await measure(port), " (after the purge)");
+    bounded(await assistantWrites(port), "");
   } finally {
     await dev.stop();
     stub.close();

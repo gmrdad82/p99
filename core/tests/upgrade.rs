@@ -221,9 +221,15 @@ fn writes_and_settings_answer_plainly_when_opened_offline() {
         ErrorKind::NoSpace
     );
     assert_eq!(core.settings().theme, Theme::System);
+    assert_eq!(core.settings().font, p99_core::config::Font::Default);
+    assert_eq!(
+        core.settings().code_font,
+        p99_core::config::CodeFont::JetbrainsMono
+    );
     core.set_settings(&Settings {
         theme: Theme::Dark,
         font: p99_core::config::Font::System,
+        code_font: p99_core::config::CodeFont::System,
         notifications: false,
         auto_update: true,
         rail: p99_core::config::Rail::Folded,
@@ -235,6 +241,10 @@ fn writes_and_settings_answer_plainly_when_opened_offline() {
     assert_eq!(again.settings().waiting, p99_core::config::Order::Newest);
     assert_eq!(again.settings().theme, Theme::Dark);
     assert_eq!(again.settings().font, p99_core::config::Font::System);
+    assert_eq!(
+        again.settings().code_font,
+        p99_core::config::CodeFont::System
+    );
     assert!(!again.settings().notifications);
     assert!(again.settings().auto_update);
     again.set_auto_update(false).unwrap();

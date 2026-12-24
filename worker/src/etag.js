@@ -21,6 +21,8 @@ export function viewer(c) {
     c.actor ? [c.actor.email, c.actor.name, Boolean(c.actor.agent), c.actor.via ?? null] : null,
     c.role ?? null,
     c.reach ?? null,
+    c.edits ?? null,
+    c.owns ?? null,
   ]);
 }
 

@@ -1,6 +1,6 @@
 import { K, byOf, boardHandle } from "./kit.js";
 import { TRANSPORTS } from "./devices.js";
-import { memberClause } from "./people.js";
+import { memberClause, reachesFor } from "./people.js";
 import { mentionNames } from "./tallies.js";
 import { actorName } from "./hooks.js";
 import { agentOf } from "./agents.js";
@@ -370,7 +370,8 @@ export async function planPushes(c, events) {
   const listening = [...new Set(results.filter((d) => reaches(c.env, d.platform, nowMs)).map((d) => d.email))];
   const badges = new Map();
   if (listening.length > 0) {
-    const counted = await DB.batch(listening.map((email) => waitingCountStatement({ env: c.env, actor: { email }, browser: false, now: c.now, today })));
+    const near = await reachesFor(c.env, listening);
+    const counted = await DB.batch(listening.map((email) => waitingCountStatement({ env: c.env, actor: { email }, browser: true, reach: near.get(email.toLowerCase()), now: c.now, today })));
     listening.forEach((email, n) => badges.set(email, Number(counted[n].results[0]?.n ?? 0)));
   }
   const tokens = new Map();

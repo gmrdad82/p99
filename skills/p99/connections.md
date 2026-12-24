@@ -1,4 +1,4 @@
-# Connections: mail, chat hooks and GitHub
+# Connections: mail, chat hooks, GitHub, and Claude or ChatGPT
 
 Three things connect a space to the outside: **mail** (P99 sends sign-in codes, invite links and each person's digest), **chat hooks** (a project's events posted to Slack or Discord) and **GitHub** (a project linked to a repository, so merged fixes close its cards). Mail is set per space, hooks and GitHub per project, by someone who holds the space's key, which is an Owner's. The person rarely runs these themselves: they ask you, so know each one well enough to run it for them.
 
@@ -79,3 +79,17 @@ The P99 app on iPhone, iPad and Android shows a silent banner when someone menti
 - A space set up with `p99 setup` and linked to the shared sign-in by itself needs no key: its banners go through the shared sign-in to people who signed in there on their phone and accepted the space (`docs/push.md`). Nothing is to be set up, and no command turns it on or off.
 - Sending them itself needs the space's keys in the config and a `p99 deploy`: Apple's push key (`apns_key`, `apns_kid`, `apns_team`) for iPhone and iPad, a Firebase service account's key (`fcm_key`) for Android, which also needs an app built with that project's `google-services.json`. That is the owner's to set up (`docs/push.md`). Never read `apns_key` or `fcm_key`.
 
+## Claude and ChatGPT
+
+A person can use a space from Claude, Claude Code or ChatGPT: they add the space's address there once and sign in with their e-mail and authenticator. That assistant then acts as them, with their rights in that one space. You use the `p99` commands and never need this for yourself; it is for people who want P99 in those apps.
+
+```
+p99 connections --json
+p99 connections add --space example
+p99 connections end 7 --space example
+```
+
+- `p99 connections` lists who is connected in every space, or in one with `--space` (`--json`: `{"spaces":[{"space","name","everyone","address","connections"}]}`, each connection `{"id","client","via","person","yours","started_at","last_used_at","ended_at"}`). An Owner of the whole space sees everyone's (`everyone` true), anyone else their own. One that P99 ended because an old sign-in was used again stays listed for 90 days with `ended_at`.
+- `p99 connections add` shows the address to paste and the steps for each app (`--json`: `{"spaces":[{"space","name","connect"}]}`, `connect` with `name`, `address` and `ways`, or null when the space has no address of its own). Give the person those steps as they are. For ChatGPT, name no plan beyond the ones the steps name.
+- `p99 connections end <ID>` disconnects one: its next call is refused, and it can be connected again with a new sign-in (`--json`: `{"space","id","ended"}`). It refuses `--agent`, so give the person the command with its `--space`; an id belongs to one space. Settings, Connections, in the app and on the web board does the same.
+- A connection the person does not recognise: tell them to end it, and, if they think someone has their authenticator, to ask an Owner for a new one with `p99 invites totp`, which also ends their connections.

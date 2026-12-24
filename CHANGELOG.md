@@ -2,6 +2,41 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Web 1.8.22
+
+- Connect a space to Claude, Claude Code or ChatGPT: they can read, file, comment on, move, assign and mark cards as you, with your own rights. They cannot delete anything or change people and settings.
+- Settings › Connections shows who is connected and when it was last used, how to connect, and Disconnect.
+- Settings › Appearance has Font style and Code font, each Default or System.
+- People limited to some projects no longer see the title, key or people of cards in other projects, in merged cards, history, duplicates and invitations.
+- A picture or clip on another site is shown as a link that names the site, and a link written by an agent shows where it goes.
+- A question that waits on you stays until you answer it yourself, also when an agent comments or marks the card for you.
+
+## Linux 1.7.26
+
+- Settings › Connections shows who is connected and when it was last used, how to connect, and Disconnect.
+- `p99 connections` lists and ends connections.
+- Settings › Appearance has Font style and Code font, each Default or System.
+- A picture or clip on another site is shown as a link that names the site, and a link written by an agent shows where it goes.
+
+## macOS 1.7.26
+
+- Settings › Connections shows who is connected and when it was last used, how to connect, and Disconnect.
+- `p99 connections` lists and ends connections.
+- Settings › Appearance has Font style and Code font, each Default or System.
+- A picture or clip on another site is shown as a link that names the site, and a link written by an agent shows where it goes.
+
+## Android 1.0.22
+
+- Settings › Connections shows who is connected and when it was last used, how to connect, and Disconnect.
+- Settings › Appearance has Font style and Code font, each Default or System.
+- A picture or clip on another site is shown as a link that names the site, and a link written by an agent shows where it goes.
+
+## iOS 1.0.22
+
+- Settings › Connections shows who is connected and when it was last used, how to connect, and Disconnect.
+- Settings › Appearance has Font style and Code font, each Default or System.
+- A picture or clip on another site is shown as a link that names the site, and a link written by an agent shows where it goes.
+
 ## Web 1.8.21
 
 - New project is also there while All spaces is chosen: it asks which space the project goes in, and lists only the spaces where you may add one.

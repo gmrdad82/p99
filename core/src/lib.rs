@@ -14,6 +14,7 @@ pub mod colours;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod command;
 pub mod config;
+pub mod connections;
 pub mod demo;
 pub mod done;
 pub mod door;

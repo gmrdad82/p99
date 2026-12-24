@@ -78,6 +78,8 @@ export const STORE_BACKUPS_KEPT = 14;
 const RESTORE_HOLD_MS = 86400000;
 const USAGE_RETAIN_DAYS = 7;
 const BRANCH_BUILD_RETAIN_DAYS = 30;
+const UNSTARTED_CONNECTION_DAYS = 1;
+const PAST_CONNECTION_DAYS = 90;
 
 function marksOf(tables) {
   return `json_object(${tables
@@ -93,6 +95,10 @@ function spaceChores(DB, nowDate) {
     DB.prepare("DELETE FROM usage WHERE day < ?1").bind(new Date(nowDate.getTime() - USAGE_RETAIN_DAYS * 86400000).toISOString().slice(0, 10)),
     DB.prepare(`DELETE FROM build_items WHERE (host, branch) IN (${stale})`).bind(branchCutoff),
     DB.prepare(`DELETE FROM builds WHERE (host, branch) IN (${stale})`).bind(branchCutoff),
+    DB.prepare("DELETE FROM connections WHERE CASE WHEN started_at IS NULL THEN grant_until < ?1 ELSE COALESCE(ended_at, min(until, refresh_until)) < ?2 END").bind(
+      new Date(nowDate.getTime() - UNSTARTED_CONNECTION_DAYS * 86400000).toISOString(),
+      new Date(nowDate.getTime() - PAST_CONNECTION_DAYS * 86400000).toISOString(),
+    ),
   ];
 }
 
