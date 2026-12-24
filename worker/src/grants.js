@@ -85,7 +85,7 @@ export function projectNamed(dir, name) {
   return null;
 }
 
-export function grantFromBody(raw, dir, fail) {
+export function grantFromBody(raw, { dir, reach }, fail) {
   const rule = 'grant must be {"space":true} or {"projects":[name, …]}';
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail(400, rule);
   const keys = Object.keys(raw);
@@ -97,7 +97,7 @@ export function grantFromBody(raw, dir, fail) {
   if (keys[0] !== "projects" || !Array.isArray(raw.projects) || raw.projects.length > 200) fail(400, rule);
   const found = raw.projects.map((name) => {
     const project = typeof name === "string" ? projectNamed(dir, name.trim()) : null;
-    if (!project) fail(400, `no project is called ${String(name).slice(0, 40)}; p99 projects add makes one`);
+    if (!project || !reachesProject(reach, project.id)) fail(400, `no project is called ${String(name).slice(0, 40)}; p99 projects add makes one`);
     return project.id;
   });
   return { projects: ids(found) };

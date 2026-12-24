@@ -61,6 +61,8 @@ export const SAID = {
     "project must name a project; p99 projects add makes one": "Pick a project. An Owner or an Editor can add one with p99 projects add.",
     "no project is called {name}": "There is no project called {name}.",
     "no project is called {name}; p99 projects add makes one": "There is no project called {name}. An Owner or an Editor can add it with p99 projects add.",
+    "this name can't be used here; pick another": "This name cannot be used here. Pick another name.",
+    "{key} is merged into another card; pick a different one": "{key} is already merged into another card. Pick a different one.",
     "a project called {name} exists": "A project called {name} already exists. Pick another name.",
     "a label called {name} exists": "A lane called {name} already exists. Pick another name.",
     "due must be a day like 2026-12-24, today, tomorrow, a weekday such as fri, or none": "Pick a due day like 2026-12-24, or none.",

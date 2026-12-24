@@ -182,6 +182,8 @@ async function patchProjectName(c, raw) {
       await DB.prepare("UPDATE projects SET name = ?2 WHERE id = ?1").bind(project.id, name).run();
     } catch (error) {
       if (!K.isUniqueViolation(error)) throw error;
+      const held = c.reach.all ? null : await DB.prepare("SELECT id FROM projects WHERE name = ?1").bind(name).first();
+      if (held && !reachesProject(c.reach, held.id)) K.fail(409, "this name can't be used here; pick another");
       K.fail(409, `a project called ${name} exists`);
     }
     K.forgetDirectory();
@@ -234,7 +236,7 @@ async function patchCode(c, rawId) {
   const other = Object.keys(body).filter((k) => k !== "grant" && k !== "role");
   if (other.length > 0) K.fail(400, `only grant and role change here, not ${other.join(", ")}`);
   if (body.grant === undefined && body.role === undefined) K.fail(400, "send grant, role or both");
-  const grant = body.grant === undefined ? null : grantFromBody(body.grant, c.dir, K.fail);
+  const grant = body.grant === undefined ? null : grantFromBody(body.grant, c, K.fail);
   const role = body.role === undefined ? null : askedRole(body.role);
   const { DB } = c.env;
   const id = Number(rawId);

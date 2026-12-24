@@ -23,6 +23,7 @@ export const DIGEST = Object.freeze({
 const GLYPH = { check: "✓", cross: "✗" };
 const COMMENT_CHARS = 5000;
 const LINE_CHARS = 140;
+const ANOTHER = "another card";
 
 const zoned = new Intl.DateTimeFormat("en-GB", {
   timeZone: DIGEST.zone,
@@ -88,7 +89,9 @@ async function stillHeard(env, dir, email, events, cards, managers) {
   const { results } = await env.DB.prepare("SELECT lower(email) AS email, grant_json, role FROM codes WHERE revoked_at IS NULL AND lower(email) = ?1").bind(email).all();
   const codes = reachesOf(results, dir).get(email);
   const boss = managers.some((m) => m.toLowerCase() === email);
-  return events.filter((e) => cards.has(e.item_id) && mayHear(boss, codes, cards.get(e.item_id), Boolean(e.detail.internal)));
+  return events
+    .filter((e) => cards.has(e.item_id) && mayHear(boss, codes, cards.get(e.item_id), Boolean(e.detail.internal)))
+    .map((e) => (e.detail.merged_into && !mayHear(boss, codes, { project_id: e.detail.merged_project }, false) ? { ...e, detail: { ...e.detail, merged_into: ANOTHER } } : e));
 }
 
 export async function queueDigest(env, dir, outbox, actorEmail, now, managers = []) {

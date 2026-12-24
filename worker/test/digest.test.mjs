@@ -190,7 +190,7 @@ test("one card's subject names who did what", async () => {
     [{ what: "move", to: "Validating" }, "Ada moved BUG-12 to Validating: Login fails on staging"],
     [{ what: "mark", to: "check" }, "Ada marked BUG-12 ✓: Login fails on staging"],
     [{ what: "assigned", to_email: GRACE }, "Ada assigned BUG-12 to you: Login fails on staging"],
-    [{ what: "move", to: "Done", merged_into: "BUG-9" }, "Ada merged BUG-12 into BUG-9: Login fails on staging"],
+    [{ what: "move", to: "Done", merged_into: "BUG-9", merged_project: 1 }, "Ada merged BUG-12 into BUG-9: Login fails on staging"],
   ];
   for (const [detail, subject] of cases) {
     const w = world();

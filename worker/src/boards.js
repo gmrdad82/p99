@@ -176,7 +176,7 @@ function labelStatements(c, row, to, opts = {}) {
       });
     }
     if (row.label_id !== to.id || openChanged) {
-      const merged = opts.mergedInto && resolution === "duplicate" ? { merged_into: opts.mergedInto } : {};
+      const merged = opts.mergedInto && resolution === "duplicate" ? { merged_into: opts.mergedInto.key, merged_project: opts.mergedInto.project } : {};
       K.sendMail(c, row, { what: "move", to: to.name, ...merged });
     }
   };
@@ -369,14 +369,18 @@ export function closeRescoped(sockets, code = null) {
 }
 
 export async function fanOut(DB, sockets, events) {
-  const lines = events.map(({ projects, wide, ...event }) => [projects ?? [], !!wide, JSON.stringify(event)]);
+  const lines = events.map(({ projects, wide, ...event }) => {
+    const line = JSON.stringify(event);
+    const last = projects?.at(-1);
+    return { projects: projects ?? [], every: !!wide, last, line, unnamed: last === undefined || typeof event.project !== "string" ? line : JSON.stringify({ ...event, project: null }) };
+  });
   for (const [socket, seen] of await liveSockets(DB, sockets)) {
     const reached = Array.isArray(seen.projects) ? seen.projects : null;
-    for (const [projects, every, line] of lines) {
+    for (const { projects, every, last, line, unnamed } of lines) {
       const heard = reached === null || projects.some((p) => reached.includes(p));
       if (!every && !heard) continue;
       try {
-        socket.send(line);
+        socket.send(reached === null || reached.includes(last) ? line : unnamed);
       } catch {}
     }
   }

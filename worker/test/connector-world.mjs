@@ -107,9 +107,10 @@ export async function world({ handle = "example", name = "Example", host = "boar
     const response = await send(`${origin}/_p99/app/signin`, { method: "POST", headers: { origin, "x-p99-app": "1", "content-type": "application/json", "cf-connecting-ip": "192.0.2.200" }, body: JSON.stringify({ email: w.email(who), totp }) });
     return { status: response.status, cookie: /^(__Host-p99=[^;]+)/.exec(response.headers.get("set-cookie") ?? "")?.[1] ?? null };
   };
-  w.board = async (method, path, cookie) => {
-    const response = await send(`${origin}/_p99/api${path}`, { method, headers: { origin, "x-p99-app": "1", cookie } });
-    return { status: response.status, json: await response.json() };
+  w.board = async (method, path, cookie, body) => {
+    const response = await send(`${origin}/_p99/api${path}`, { method, headers: { origin, "x-p99-app": "1", cookie, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await response.text();
+    return { status: response.status, json: /json/.test(response.headers.get("content-type") ?? "") ? JSON.parse(text) : null, text };
   };
   return w;
 }

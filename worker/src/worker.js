@@ -24,7 +24,7 @@ import { flushHooks, hookRoutes, noteHook, noteLanded } from "./hooks.js";
 import { DEVICE_ROUTES } from "./devices.js";
 import { deliver, planPushes } from "./notify.js";
 import { pushLinkRoute } from "./push-links.js";
-import { EVERYWHERE, manages, within, projectFilterSql, grantFromBody, grantJson, grantOf, parked, projectNamed, projectNames, reachOf, reachesItem, storedGrant, unionReach, viewSql } from "./grants.js";
+import { EVERYWHERE, manages, within, projectFilterSql, grantFromBody, grantJson, grantOf, parked, projectNamed, projectNames, reachOf, reachesItem, reachesProject, storedGrant, unionReach, viewSql } from "./grants.js";
 import { CODE_GONE, LAST_OWNER, NOT_YOURS, PEOPLE_ROUTES, PROJECT_ROUTES, SIGNED_SPACE_ROUTES, SPACE_ROUTES, spaceOf } from "./spaces.js";
 import { AVATAR_READS, AVATAR_ROUTES, withAvatars } from "./avatars.js";
 import { askedShift, realNow, shiftClock } from "./clock.js";
@@ -42,7 +42,7 @@ import { rootHop, toHttps } from "./mount.js";
 import { appRequest, isApp } from "./standalone.js";
 import { chars, isChars, searchMatch, spaceNamed } from "./text.js";
 import { CROSS_HOLDS, DONE_AT, LANES, MARKS, MARKS_WHERE, actorVia, crossHolds, doneMark, marksAt, personOf, projectName } from "./cards.js";
-import { CARD_READS, cardFilters, getCard, listCards, waitingCountStatement } from "./cards-read.js";
+import { CARD_READS, cardFilters, getCard, listCards, reachedDetails, waitingCountStatement } from "./cards-read.js";
 import { CARD_WRITES, markAsked, noteText, patchProject, writeNote } from "./cards-write.js";
 import { ONE_BOARD_ROUTES, getOneBoard } from "./one-board.js";
 import { answerTag, notModified, unchanged, withTag } from "./etag.js";
@@ -332,7 +332,7 @@ function usageStatement(c, field, amount) {
 
 const REPORTER_SHOWN = `${shownNameSql("i.reporter_email", "i.reporter_name")} AS reporter_shown`;
 const AUTHOR_SHOWN = `${shownNameSql("comments.author_email", "comments.author_name")} AS author_shown`;
-const ITEM_SELECT = `SELECT i.*, ${REPORTER_SHOWN}, d.kind AS duplicate_kind, ${LABEL_COLUMNS}, ${assigneeColumn()} FROM items i
+const ITEM_SELECT = `SELECT i.*, ${REPORTER_SHOWN}, d.kind AS duplicate_kind, d.project_id AS duplicate_project, ${LABEL_COLUMNS}, ${assigneeColumn()} FROM items i
   LEFT JOIN items d ON d.id = i.duplicate_of ${LABEL_JOIN}`;
 
 function itemKeyId(raw) {
@@ -464,11 +464,15 @@ function summaryOf(row, c, lc) {
   };
 }
 
+function duplicateSeen(c, row) {
+  return row.duplicate_of !== null && Boolean(c.reach) && reachesProject(c.reach, row.duplicate_project);
+}
+
 function issueOf(row, c, lc) {
   return {
     ...summaryOf(row, c, lc),
     body: row.body,
-    duplicate_of: row.duplicate_of === null ? null : keyOf(row.duplicate_kind, row.duplicate_of),
+    duplicate_of: duplicateSeen(c, row) ? keyOf(row.duplicate_kind, row.duplicate_of) : null,
     closed_at: row.closed_at,
     context: parseJson(row.context_json, {}),
     marks: parseJson(row.marks_json, []),
@@ -515,9 +519,8 @@ function attachmentOf(row) {
   };
 }
 
-function eventOf(row, c, names, handles) {
+function eventOf(row, detail, names, handles) {
   const name = row.actor_email === null ? null : row.actor_name || names.get(row.actor_email) || null;
-  const detail = detailToday(row.kind, parseJson(row.detail_json, {}));
   if (row.kind === "assignee") {
     for (const end of ["from", "to"]) {
       if (detail[end]) detail[end] = { username: handles.get(String(detail[end]).toLowerCase()) ?? null };
@@ -1167,7 +1170,8 @@ async function getIssue(c, rawKey) {
     return shownComment;
   });
   if (issue.reporter && row.reporter_email) issue.reporter.username = handleOf(row.reporter_email);
-  const happened = events.map((ev) => eventOf(ev, c, names, handles));
+  const details = await reachedDetails(c, events.map((ev) => ev.kind), events.map((ev) => detailToday(ev.kind, parseJson(ev.detail_json, {}))));
+  const happened = events.map((ev, at) => eventOf(ev, details[at], names, handles));
   avatarsFrom(found, [issue.assignee, issue.reporter, ...thread.map((t) => t.author), ...happened.map((ev) => ev.by)]);
   const files = attachments.map(attachmentOf);
   const headers = {};
@@ -1206,9 +1210,11 @@ function readMark(c, id) {
 }
 
 function mergedStatement(c, id) {
+  const q = query([id]);
   return c.env.DB.prepare(
-    `SELECT id, kind, title, reporter_email, ${shownNameSql("reporter_email", "reporter_name")} AS reporter_name, reporter_agent, reporter_via FROM items WHERE duplicate_of = ?1 ORDER BY id`,
-  ).bind(id);
+    `SELECT id, kind, title, reporter_email, ${shownNameSql("reporter_email", "reporter_name")} AS reporter_name, reporter_agent, reporter_via FROM items
+     WHERE duplicate_of = ?1 AND ${viewSql(c.reach, q.bind, "items")} ORDER BY id`,
+  ).bind(...q.binds);
 }
 
 function mergedOf(rows) {
@@ -1249,6 +1255,7 @@ async function postMerge(c) {
   if (!target || !inScope(c, target)) fail(404, `no such card ${String(body.into).slice(0, 40)}`);
   const targetKey = keyOf(target.kind, target.id);
   if (target.duplicate_of !== null) {
+    if (!duplicateSeen(c, target)) fail(409, `${targetKey} is merged into another card; pick a different one`);
     fail(409, `${targetKey} is merged into ${keyOf(target.duplicate_kind, target.duplicate_of)}; merge into that one`);
   }
   const sources = [...named].map(([id, raw]) => {
@@ -1281,7 +1288,7 @@ async function postMerge(c) {
     await DB.batch(statements);
   }
   for (const row of moving) {
-    await closeItem(c, { ...row, duplicate_of: into }, "duplicate", { duplicateOf: into, mergedInto: targetKey, said: true });
+    await closeItem(c, { ...row, duplicate_of: into }, "duplicate", { duplicateOf: into, mergedInto: { key: targetKey, project: target.project_id }, said: true });
   }
   if (moving.length > 0) push(c, "change", target, { what: ["merged"] });
   return json(200, {
@@ -1957,7 +1964,7 @@ async function teamInvite(c) {
   const other = Object.keys(body).filter((k) => !INVITE_FIELDS.has(k));
   if (other.length > 0) fail(400, `an invite takes name, email, role and grant, not ${other.join(", ")}`);
   if (body.grant === undefined || body.grant === null) fail(400, 'grant must be {"space":true} or {"projects":[name, …]}');
-  const grant = grantFromBody(body.grant, c.dir, fail);
+  const grant = grantFromBody(body.grant, c, fail);
   if (!parked(grant) && !within(c.reach, grant)) fail(403, NOT_YOURS);
   return told(await postCode(c, { ...body, mail: true, totp: false }), ["code", "mail"]);
 }
@@ -2004,7 +2011,7 @@ async function teamDrop(c, rawId) {
 function codeGrant(c, body) {
   if (body.hosts !== undefined && body.hosts !== null) fail(400, 'hosts are gone; grant must be {"space":true} or {"projects":[name, …]}');
   if (body.grant === undefined || body.grant === null) fail(400, 'grant must be {"space":true} or {"projects":[name, …]}');
-  const grant = grantFromBody(body.grant, c.dir, fail);
+  const grant = grantFromBody(body.grant, c, fail);
   if (parked(grant)) fail(400, "a new code needs the space or a project");
   return grant;
 }

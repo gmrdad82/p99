@@ -1,5 +1,5 @@
 import { boardView } from "./boards.js";
-import { projectFilterSql, reachSql } from "./grants.js";
+import { projectFilterSql, projectNames, reachSql } from "./grants.js";
 import { K, handled, handlingOf } from "./kit.js";
 import { CARDS_BOARD_SQL, DEFAULT_CARDS_LIMIT, LANES, MAX_CARDS_LIMIT, WAITING_LANES, laneIndex, laneLabelsIn, laneLabelsSql, laneMapSql, laneOfIn, laneWord, personOf, projectName } from "./cards.js";
 import { peopleOf, shownNameSql } from "./people.js";
@@ -426,6 +426,26 @@ export async function listCards(c) {
   }));
 }
 
+function keysNamed(kind, detail) {
+  if (kind === "merge") return ["into", "item"].filter((field) => typeof detail[field] === "string");
+  return kind === "status" && typeof detail.deleted === "string" ? ["deleted"] : [];
+}
+
+export async function reachedDetails(c, kinds, details) {
+  if (c.reach.all) return details;
+  const names = new Set(projectNames(c.reach, c.dir));
+  const ids = [...new Set(details.flatMap((detail, at) => keysNamed(kinds[at], detail).map((field) => K.parseKey(detail[field])).filter((id) => id !== null)))];
+  const q = K.query([JSON.stringify(ids)]);
+  const seen = ids.length === 0 ? [] : (await c.env.DB.prepare(`SELECT id FROM items WHERE id IN (SELECT value FROM json_each(?1)) AND ${reachSql("items", q.bind(JSON.stringify(c.reach.projects)))}`).bind(...q.binds).all()).results;
+  const reached = new Set(seen.map((r) => r.id));
+  return details.map((detail, at) => {
+    const shown = { ...detail };
+    if (kinds[at] === "project") for (const end of ["from", "to"]) if (end in shown && !names.has(shown[end])) shown[end] = null;
+    for (const field of keysNamed(kinds[at], detail)) if (!reached.has(K.parseKey(detail[field]))) shown[field] = null;
+    return shown;
+  });
+}
+
 export async function getCard(c, rawKey) {
   K.requireEmptyBody(c);
   const row = await cardRow(c, rawKey, true);
@@ -446,7 +466,7 @@ export async function getCard(c, rawKey) {
   const [links, comments, events] = [linked.results, said.results, happened.results];
   const reacted = reactionsByComment(reactedRows.results);
   await settle(c, [row, ...links, ...comments, ...events, ...(await tookPartIn(c, [row]))], [row.id]);
-  const details = events.map((ev) => K.detailToday(ev.kind, detailOf(ev.detail_json)));
+  const details = await reachedDetails(c, events.map((ev) => ev.kind), events.map((ev) => K.detailToday(ev.kind, detailOf(ev.detail_json))));
   const mentioned = [...events.reduce((out, ev, at) => emailsIn(ev.kind, details[at], out), new Set())];
   const handles = new Map();
   if (mentioned.length > 0) {

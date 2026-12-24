@@ -206,6 +206,8 @@ const WORDS = {
   pill_due_clear: "due day cleared",
   pill_landed: "reached {host}",
   pill_merge: "merged {item} in",
+  pill_merge_away: "merged into another card",
+  pill_merge_other: "merged another card in",
   pill_mail: "e-mailed {to}",
   pill_mail_failed: "e-mail to {to} failed",
   pill_link: "linked {ref}",
@@ -2067,7 +2069,7 @@ function pillOf(ev) {
   if (ev.kind === "mail") return { tone: "plain", text: say(obj.ok === false ? "pill_mail_failed" : "pill_mail", { to: obj.to || "" }) };
   if (ev.kind === "link") return { tone: "plain", text: say("pill_link", { ref: appLabel(obj.ref) || obj.ref || "" }) };
   if (ev.kind === "landed") return { tone: "plain", text: say("pill_landed", { host: obj.host || obj.env || obj.to || "" }) };
-  if (ev.kind === "merge") return { tone: "plain", text: obj.into ? say("duplicate_of", { n: obj.into }) : say("pill_merge", { item: obj.item || "" }) };
+  if (ev.kind === "merge") return { tone: "plain", text: obj.into ? say("duplicate_of", { n: obj.into }) : obj.item ? say("pill_merge", { item: obj.item }) : say("into" in obj ? "pill_merge_away" : "pill_merge_other") };
   if (("pill_" + ev.kind) in WORDS) return { tone: "plain", text: say("pill_" + ev.kind) };
   return null;
 }

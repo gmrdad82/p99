@@ -1,6 +1,7 @@
 import { EVENT_INSERT, K, actorBinds, byOf } from "./kit.js";
 import { agentSaid } from "./agents.js";
 import { BACKUP_TABLES } from "./backup.js";
+import { reachesItem } from "./grants.js";
 
 const R2_BATCH = 1000;
 const UPLOAD_GRACE_MS = 15 * 60 * 1000;
@@ -86,7 +87,7 @@ export async function deleteIssue(c, rawKey) {
     comments,
     files: keys.length,
     retrying,
-    unlinked: unlinked.map((r) => K.keyOf(r.kind, r.id)),
+    unlinked: unlinked.filter((r) => reachesItem(c.reach, r)).map((r) => K.keyOf(r.kind, r.id)),
   });
 }
 
