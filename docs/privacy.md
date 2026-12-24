@@ -28,7 +28,12 @@ What it stores, for the e-mails seated in a linked space:
 
 - a name, a username, a picture and display preferences (how your spaces and projects are sorted);
 - which linked spaces the e-mail has a seat in, and for each linked space its handle, name and address; a space is asked before a seat is added, and a seat goes when the person's last code in that space is revoked;
-- mailed sign-in codes, sessions and the short-lived hand-offs from the shared board to a space, only as keyed hashes; codes are deleted when they expire and tries after a day.
+- mailed sign-in codes, sessions and the short-lived hand-offs from the shared board to a space, only as keyed hashes; codes are deleted when they expire and tries after a day;
+- for each sign-in, the kind of device (such as `Chrome on Linux` or `P99 on Android`), when it was made and when it was last used, to the hour, until it ends. You see them in Settings, Signed in on, and with `p99 signins`, and can end each;
+- for a browser you signed in from, a keyed hash of a random mark that browser keeps, so that it is not mailed about again; it is deleted 400 days after its last sign-in, or when you end that sign-in;
+- a record of sign-ins made and ended, spaces linked and unlinked, and connections made and ended: the time, the kind of device or the space's handle, and a short keyed hash in place of the e-mail. No IP address, no card and no text is in it. It is deleted after 90 days.
+
+It mails you when your e-mail signs in on a device it has not seen: the kind of device, the time and how to end it.
 
 A space can also link itself to the shared sign-in with no key of its author (a self-linked space). `p99 setup` does it for a new space: it sends the space's address, its name, the handle it asks for and the hash of a link key it made, and then asks the shared sign-in to read that hash at the space's own address. The link key itself goes only to the space's Worker, as its secret `LINK_KEY`; the Cloudflare token never leaves your machine but for Cloudflare. Of such a space the shared sign-in stores:
 
@@ -64,7 +69,7 @@ To use your own, deploy a space with `P99_PROFILES` and `P99_DOOR_HOST` so the p
 ## On your device
 
 - The config (`~/.config/p99/config.toml`, or the platform's equivalent) and the local copy of each space (`p99.db`), with the queue of changes not yet sent. Keys, codes and sessions are kept in the system keychain or in the source the config names ([secrets.md](secrets.md)).
-- In a browser, the shared board keeps your sign-in there, each space's session beside the address that issued it, and a copy of the boards you opened, in that browser's own storage. A space's session is sent only to that address: it is dropped, with the copy of that space's board, when the space leaves your list or is listed at another address, and all of it goes when you sign out. A listed address is used only in the form `https://<host>/_p99/`; any other is not shown and never called. An invitation calls no space: the board only shows its address and name until you accept it.
+- In a browser, the shared board keeps your sign-in there, each space's session beside the address that issued it, and a copy of the boards you opened, in that browser's own storage. It also keeps a random mark that tells the shared board this browser has signed in before; it signs nobody in, and stays when you sign out. A space's session is sent only to that address: it is dropped, with the copy of that space's board, when the space leaves your list or is listed at another address, and all of it goes when you sign out. A listed address is used only in the form `https://<host>/_p99/`; any other is not shown and never called. An invitation calls no space: the board only shows its address and name until you accept it.
 - An install from releases.pitomd.com asks that address for the signed release list, every six hours from the background sync and when you run `p99 update --check`. The request carries nothing about you or your spaces. A build from source, an Android or an iPhone install makes no such request.
 
 ## Questions

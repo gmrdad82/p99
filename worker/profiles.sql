@@ -152,3 +152,23 @@ CREATE TABLE IF NOT EXISTS door_device_proofs (
 CREATE INDEX IF NOT EXISTS door_device_proofs_expires ON door_device_proofs (expires_at);
 CREATE INDEX IF NOT EXISTS door_device_proofs_session ON door_device_proofs (session);
 CREATE INDEX IF NOT EXISTS door_device_proofs_email ON door_device_proofs (email);
+CREATE TABLE IF NOT EXISTS door_signins (
+  token_hash TEXT PRIMARY KEY,
+  device TEXT NOT NULL,
+  known TEXT NOT NULL DEFAULT '',
+  seen_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS door_known (
+  key TEXT PRIMARY KEY,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS door_known_at ON door_known (at);
+CREATE TABLE IF NOT EXISTS door_record (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  who TEXT,
+  what TEXT
+);
+CREATE INDEX IF NOT EXISTS door_record_at ON door_record (at);
+CREATE INDEX IF NOT EXISTS door_record_who ON door_record (who);

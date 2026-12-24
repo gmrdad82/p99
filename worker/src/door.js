@@ -1,5 +1,6 @@
 import { STORE_PATH, handle, scheduled } from "./profile-store.js";
-import { LINK_PATH } from "./link-store.js";
+import { LINK_PATH, RESERVED_HANDLES } from "./link-store.js";
+import { SHUT, SHUT_SAID, shutSince } from "./door-guard.js";
 import { CARD_PATH, toHttps } from "./mount.js";
 import { EARLY } from "./look.js";
 import { CSS_TYPE as CSS, DARK_CSS, JS_TYPE as JS, SHARED_FILES, TOKENS, fileResponse, stampOf } from "./shell.js";
@@ -28,13 +29,15 @@ const HEADERS = {
   "x-frame-options": "DENY",
   "cross-origin-opener-policy": "same-origin",
   "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "permissions-policy": "accelerometer=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()",
+  "x-robots-tag": "noindex, nofollow",
 };
 
 export function doorCsp(url) {
   const plain = url.protocol === "http:";
   const pictures = `'self' https: blob: data:${plain ? " http:" : ""}`;
   const reach = `'self' https: wss:${plain ? " http: ws:" : ""}`;
-  return `default-src 'none'; script-src 'self'; style-src 'self'; img-src ${pictures}; media-src ${pictures}; font-src 'self'; connect-src ${reach}; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'`;
+  return `default-src 'none'; script-src 'self'; style-src 'self'; img-src ${pictures}; media-src ${pictures}; font-src 'self'; connect-src ${reach}; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
 
 export function doorHost(env) {
@@ -126,9 +129,27 @@ export async function door(request, env, ctx, now) {
   return sealed(said(404, "no such page"), url);
 }
 
-export function serve(request, env, now = new Date().toISOString(), ctx = null) {
+const STAYS_OPEN = ["/id/api/", `${STORE_PATH}/`, `${LINK_PATH}/`, "/id/web/"];
+const LINK_FILES = ["/.well-known/assetlinks.json", "/.well-known/apple-app-site-association"];
+const NOT_PAGES = new Set([...RESERVED_HANDLES, "mcp", "oauth", "connect", "authorize", "token", "register", "sse"]);
+
+const ADDS_A_SPACE = /^\/id\/api\/connections\/[^/]+\/spaces$/;
+
+function staysOpen(path) {
+  if (ADDS_A_SPACE.test(path)) return false;
+  if (path === "/" || CARD_PATH.test(path) || LINK_FILES.includes(path) || STAYS_OPEN.some((start) => path.startsWith(start))) return true;
+  if (path.startsWith("/_p99/")) return Object.hasOwn(FILES, path.slice("/_p99/".length));
+  const page = HANDLE.exec(path);
+  return page !== null && !NOT_PAGES.has(page[1]);
+}
+
+export async function serve(request, env, now = new Date().toISOString(), ctx = null) {
   const host = doorHost(env);
-  if (host !== null && new URL(request.url).hostname === host) return door(request, env, ctx, now);
+  const url = new URL(request.url);
+  if (host !== null && url.hostname === host) {
+    if (!staysOpen(url.pathname) && (await shutSince(env.DB)) !== null) return sealed(json(503, { error: SHUT_SAID, code: SHUT }), url);
+    return door(request, env, ctx, now);
+  }
   return handle(request, env, now, ctx);
 }
 

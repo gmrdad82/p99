@@ -1819,7 +1819,7 @@ function mePage() {
     w ? spacesSection(w, section) : null,
     mine && mine.order ? section(t("order"), h("div", { class: "list mine" }, h("slot", { name: "me-order" }))) : null,
     connsSection(section),
-    mine && mine.more ? h("div", { class: "section" }, h("slot", { name: "me-more" })) : null,
+    mine && mine.more ? (mine.moreSaid ? section(mine.moreSaid, h("div", { class: "list mine" }, h("slot", { name: "me-more" }))) : h("div", { class: "section" }, h("slot", { name: "me-more" }))) : null,
     h("div", { class: "section actions" },
       h("button", { type: "button", class: "btn", text: t("keys"), onclick: keysSheet }),
       app ? h("a", { class: "btn", href: app.open, text: t("open_app") }) : null,

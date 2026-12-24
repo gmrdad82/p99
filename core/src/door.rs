@@ -376,6 +376,41 @@ pub fn sign_out_at(base: &str, token: &str) -> Result<(), String> {
     .map(drop)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignIn {
+    pub id: String,
+    #[serde(default)]
+    pub device: Option<String>,
+    pub at: String,
+    #[serde(default)]
+    pub seen_at: Option<String>,
+    pub expires_at: String,
+    #[serde(default)]
+    pub current: bool,
+}
+
+pub fn sign_ins_at(base: &str, token: &str) -> Result<Vec<SignIn>, String> {
+    #[derive(Deserialize)]
+    struct Said {
+        signins: Vec<SignIn>,
+    }
+    let url = format!("{base}/id/api/signins");
+    parsed::<Said>(call("GET", &url, None, Some(token))?, &url).map(|said| said.signins)
+}
+
+pub fn end_sign_in_at(base: &str, token: &str, id: Option<&str>) -> Result<u64, String> {
+    #[derive(Deserialize)]
+    struct Said {
+        ended: u64,
+    }
+    let url = format!("{base}/id/api/signins/end");
+    let body = match id {
+        Some(id) => json!({ "id": id }),
+        None => json!({ "others": true }),
+    };
+    parsed::<Said>(call("POST", &url, Some(body), Some(token))?, &url).map(|said| said.ended)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Renewed {
     #[serde(default)]

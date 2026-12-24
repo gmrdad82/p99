@@ -491,7 +491,7 @@ test("two code requests at once for one pending-only e-mail send one mail and co
   assert.equal(w.mails.length, 1, "one mail");
   assert.equal(w.db.prepare("SELECT count(*) AS n FROM door_codes WHERE email = 'eve@example.net'").get().n, 1);
   const counts = w.db.prepare("SELECT n FROM door_limits WHERE slot = ? ORDER BY n").all(Math.floor(START / DAY)).map((r) => r.n);
-  assert.deepEqual(counts, [1, 1, 3], "the space and the day count one mail; only her own counter saw three asks");
+  assert.deepEqual(counts, [1, 1, 3, 3], "the space and the day count one mail; only her own two counters saw three asks");
   const signed = await w.call("POST", "/id/api/check", { body: { email: "eve@example.net", code: w.codeIn(w.mails[0]) } });
   assert.equal(signed.status, 200, "the one code that was mailed signs her in");
 });
@@ -831,6 +831,7 @@ test("a person who accepted a space that has been quiet for more than 3 days sti
   w.seat("quiet", "grace@example.net", "pending");
   w.seat("quiet", "linus@example.net", "declined");
   const signed = await w.signIn("ada@example.net");
+  assert.deepEqual(w.mails.splice(1).map((m) => m.subject), ["New sign-in to P99"]);
   assert.equal(w.mails.length, 1, "her only space is quiet, and her code is still mailed");
   assert.deepEqual(w.mails[0].to, ["ada@example.net"]);
   assert.deepEqual([signed.spaces, signed.invites], [[], []], "the quiet space is not listed");

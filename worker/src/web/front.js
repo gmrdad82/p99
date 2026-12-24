@@ -7,6 +7,7 @@ tips(document);
 const V = "__P99_VERSION__";
 const SAID = look.words;
 const DOOR_KEY = "p99:door";
+const BROWSER_KEY = "p99:device";
 const PLACES_KEY = "p99:door-places";
 const RIBBON_KEY = "p99:ribbon";
 const INSTALL = "https://pitomd.com/p99/install/";
@@ -118,6 +119,16 @@ const WORDS = {
   dismiss: "Dismiss",
   all_projects: SAID.all_projects,
   filter_project: SAID.filter_project,
+  signins: "Signed in on",
+  signins_note: "The devices signed in to the shared board with your e-mail. If you don't know one, end it, change the password of your mailbox, then ask the Owner of each space for a new P99 code.",
+  signins_here: "This device",
+  signins_when: "Signed in {at}, last used {seen}",
+  signins_at: "Signed in {at}",
+  signins_unnamed: "A device not used lately",
+  signins_end: "End",
+  signins_end_name: "End the sign-in on {device}",
+  signins_others: "End all but this device",
+  signins_ended: "Ended. That device has to sign in again.",
   order_auto_help: "Smart: recent activity first",
   order_manual_help: "Drag the boxes into your own order",
   open_one: "1 open",
@@ -212,6 +223,14 @@ function calm(el, e) {
   return el;
 }
 
+
+function browserKey() {
+  const held = read(BROWSER_KEY);
+  if (held && /^[A-Za-z0-9_-]{43}$/.test(held)) return held;
+  const made = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  write(BROWSER_KEY, made);
+  return made;
+}
 
 function door(method, path, body) {
   return ask(path, method, body, S.door && S.door.token);
@@ -494,6 +513,49 @@ function sortRow(key) {
     }));
 }
 
+const SIGNINS_MS = 30 * 1000;
+
+function dayOf(iso) {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? "" : at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+function signInsBox() {
+  const list = h("ul", { class: "front-held-list" });
+  const said = h("p", { class: "front-said", role: "status" });
+  const others = h("button", { type: "button", class: "front-end", "data-others": "", hidden: true, text: say("signins_others") });
+  const box = h("div", { class: "front-held" }, h("p", { class: "front-help", text: say("signins_note") }), list, h("div", { class: "front-held-foot" }, said, others));
+  const tellHere = (text, bad) => {
+    said.textContent = text;
+    said.toggleAttribute("data-bad", !!bad);
+  };
+  const end = (button, body) => pressing(button, () => door("POST", "/id/api/signins/end", body).then(() => {
+    tellHere(say("signins_ended"));
+    return load();
+  }, (e) => (e && e.status === 404 ? load() : tellHere(problem(e), true))));
+  const row = (s) => {
+    const device = typeof s.device === "string" && s.device ? s.device : say("signins_unnamed");
+    const at = dayOf(s.at);
+    const seen = s.seen_at ? dayOf(s.seen_at) : "";
+    return h("li", { class: "front-held-row", "data-id": s.id },
+      h("span", { class: "front-held-at" }, h("b", { text: device }), h("small", { text: seen ? say("signins_when", { at, seen }) : say("signins_at", { at }) })),
+      s.current ? h("span", { class: "front-held-here", text: say("signins_here") })
+        : h("button", { type: "button", class: "front-end", "aria-label": say("signins_end_name", { device }), text: say("signins_end"), onclick: (e) => end(e.currentTarget, { id: s.id }) }));
+  };
+  const load = () => {
+    box.p99At = Date.now();
+    return door("GET", "/id/api/signins").then((d) => {
+      const rows = d && Array.isArray(d.signins) ? d.signins : [];
+      list.replaceChildren(...rows.map(row));
+      others.hidden = !rows.some((s) => s.current) || rows.length < 3;
+    }, (e) => tellHere(problem(e), true));
+  };
+  others.addEventListener("click", () => end(others, { others: true }));
+  box.p99Load = load;
+  box.p99At = 0;
+  return box;
+}
+
 const USERNAME = /^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$/;
 
 function paintFace(face, p) {
@@ -604,7 +666,10 @@ function mine() {
   const door = (S.door && S.door.email) || "";
   if (!S.mine || S.mine.dataset.door !== door) S.mine = profileBox();
   S.mine.dataset.door = door;
-  return { profile: S.mine, order: h("div", { class: "front-order" }, sortRow("sort_spaces"), sortRow("sort_projects")) };
+  if (!S.signins || S.signins.dataset.door !== door) S.signins = signInsBox();
+  S.signins.dataset.door = door;
+  if (Date.now() - S.signins.p99At > SIGNINS_MS) S.signins.p99Load();
+  return { profile: S.mine, order: h("div", { class: "front-order" }, sortRow("sort_spaces"), sortRow("sort_projects")), more: S.signins, moreSaid: say("signins") };
 }
 
 function mount(screen, view, focus) {
@@ -679,7 +744,7 @@ function codeStep(email, capped) {
       return field.focus();
     }
     error.hidden = true;
-    pressing(send, () => ask("/id/api/check", "POST", { email, code }, null).then((d) => {
+    pressing(send, () => ask("/id/api/check", "POST", { email, code, browser: browserKey() }, null).then((d) => {
       boxes.clear();
       S.door = { token: d.token, email: d.email || email };
       S.fresh = { at: Date.now(), tag: null, busy: false };

@@ -95,7 +95,7 @@ fn space_lines(config: &Config, spaces: &[door::Space]) {
 
 pub const NOT_SIGNED_IN: &str = "you're not signed in on this device; run p99 signin <your e-mail>";
 
-fn ended(mut config: Config, why: &str) -> String {
+pub(crate) fn ended(mut config: Config, why: &str) -> String {
     door::forget(&mut config);
     match config.save() {
         Ok(()) => {
@@ -105,7 +105,7 @@ fn ended(mut config: Config, why: &str) -> String {
     }
 }
 
-fn session(config: &Config) -> Result<(String, String), String> {
+pub(crate) fn session(config: &Config) -> Result<(String, String), String> {
     let token = door::token_of(config).ok_or(NOT_SIGNED_IN)?;
     Ok((door::id_of(config)?, token))
 }

@@ -130,20 +130,20 @@ The shared sign-in has a database of its own (`worker/profiles.sql`), and every 
 
 | Call | Rows read | Bound |
 | --- | ---: | ---: |
-| List my spaces (`GET /id/api/spaces`) | 49 | 100 |
-| The same with `If-None-Match` (304) | 49 | 100 |
-| Accept an invitation (`POST /id/api/accept`) | 8 | 40 |
-| Decline a space (`POST /id/api/decline`) | 12 | 40 |
-| Decline an only space, and the profile goes | 22 | 80 |
+| List my spaces (`GET /id/api/spaces`) | 50 | 100 |
+| The same with `If-None-Match` (304) | 50 | 100 |
+| Accept an invitation (`POST /id/api/accept`) | 9 | 40 |
+| Decline a space (`POST /id/api/decline`) | 13 | 40 |
+| Decline an only space, and the profile goes | 23 | 80 |
 | Relay 3 banners (`POST /id/link/push`) | 25 | 60 |
 | A member list of 26 (`POST /id/link/seats`) | 215 | 400 |
 | A member list that drops one person | 215 | 400 |
 | Reserve a handle (`POST /id/link/reserve`) | 208 | 400 |
 | Ask for a sign-in code (`POST /id/api/code`) | 3 | 20 |
-| Renew a sign-in (`POST /id/api/renew`) | 1 | 10 |
-| Refresh a proven phone (`PUT /id/api/device`) | 5 | 30 |
-| Cron, a run with nothing to do | 5 | 30 |
-| Cron, the run that takes the daily backup | 8,898 | 20,000 |
+| Renew a sign-in (`POST /id/api/renew`) | 2 | 10 |
+| Refresh a proven phone (`PUT /id/api/device`) | 6 | 30 |
+| Cron, a run with nothing to do | 7 | 30 |
+| Cron, the run that takes the daily backup | 8,900 | 20,000 |
 
 What the first measurement showed, and what changed:
 

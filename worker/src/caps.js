@@ -19,6 +19,7 @@ export const CAPS = Object.freeze({
   proofReadsPerHostHour: 6,
   proofPaceMs: 10 * 1000,
   callsPerSpaceDay: 500,
+  signInMailsPerEmailDay: 15,
   pendingMailsPerEmailDay: 1,
   pendingMailsPerSpaceDay: 20,
   pendingMailsPerDay: 100,

@@ -2,6 +2,7 @@ import { AGENTS } from "./agents.js";
 import { restoreHolds, restoreRecord } from "./backup.js";
 import { encoder } from "./bytes.js";
 import { CAPS } from "./caps.js";
+import { openOnly } from "./door-guard.js";
 import { RELAYS, counted, deviceHash } from "./door-id.js";
 import { Failure, fail, json, parseKey, storeBody } from "./kit.js";
 import { LINK_PATH, LINK_VERSION, RESTORING_RULE, linkOf } from "./link-store.js";
@@ -136,6 +137,7 @@ async function within(env, key, slot, cap, by, nowMs) {
 async function push(request, env, now) {
   if (restoreHolds(await restoreRecord(env.DB), new Date(now))) fail(503, RESTORING_RULE);
   const link = await linkOf(request, env);
+  await openOnly(env.DB);
   if (![...RELAYS.values()].some((t) => t.ready(env))) fail(503, NO_KEYS);
   const nowMs = Date.parse(now);
   const day = Math.floor(nowMs / DAY_MS);

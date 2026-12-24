@@ -93,3 +93,15 @@ p99 connections end 7 --space example
 - `p99 connections add` shows the address to paste and the steps for each app (`--json`: `{"spaces":[{"space","name","connect"}]}`, `connect` with `name`, `address` and `ways`, or null when the space has no address of its own). Give the person those steps as they are. For ChatGPT, name no plan beyond the ones the steps name.
 - `p99 connections end <ID>` disconnects one: its next call is refused, and it can be connected again with a new sign-in (`--json`: `{"space","id","ended"}`). It refuses `--agent`, so give the person the command with its `--space`; an id belongs to one space. Settings, Connections, in the app and on the web board does the same.
 - A connection the person does not recognise: tell them to end it, and, if they think someone has their authenticator, to ask an Owner for a new one with `p99 invites totp`, which also ends their connections.
+
+## Sign-ins on the shared board, and its switch
+
+```
+p99 signins --json
+p99 signins end 0123456789abcdef
+p99 shared --json
+```
+
+- `p99 signins` lists the devices signed in to the shared board with the person's e-mail (`--json`: `{"email","signins":[{"id","device","at","seen_at","expires_at","current"}]}`). `device` and `seen_at` are null for a sign-in not used since the list began. P99 mails the person when a new device signs in.
+- `p99 signins end <ID>` ends one, `p99 signins end --others` all but this device's (`--json`: `{"ended"}`). It refuses `--agent`: give the person the command. If they don't know a device, tell them to change their mailbox's password too, and to ask each space's Owner for a new P99 code, since a space opened on that device keeps its own sign-in.
+- `p99 shared` works only for the owner of the shared board, with the key of the space that holds the profile store (`--json`: `{"shut","since","sign_ins","record":[{"at","kind","who","what"}]}`; `--email` for one person). `p99 shared shut` stops every relayed banner and every connector at once, with no deploy; run it only when the owner asks. `p99 shared open` starts them again and refuses `--agent`.

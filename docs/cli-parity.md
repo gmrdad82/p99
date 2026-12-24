@@ -157,6 +157,7 @@ These work in QML on what a call above already gave.
 | JetBrains Mono or the system's font for code | Appearance, Code font | `p99 settings code-font <TO>` | `code_font` |
 | notifications | Notifications | `p99 settings notifications <TO>` | `notifications` |
 | sign out | the side panel | `p99 signout` | `signed_out` |
+| see and end the sign-ins of your e-mail | Settings › Signed in on | `p99 signins`, `p99 signins end <ID>`, `p99 signins end --others` | `email` `signins`; `ended` |
 | live events and reconnecting | the top bar | `p99 sync service` keeps the copy current | - |
 | keyboard keys | `?`, Settings › About › Keyboard shortcuts | `p99 keys` prints the same table | `groups[].group` `groups[].keys[]`: `id` `keys` `shown` `says` `screen` |
 | version | the side panel | `p99 update status` | `cli` |
@@ -191,6 +192,7 @@ These cannot exist in a terminal. The row names the command that reaches the sam
 - `p99 signout` forgets this device's push token only when the space is reachable, as the app does.
 - The sample data does not take a card out of a merge (`p99 --demo merge --off` is refused).
 - `p99 spaces decline <handle>` also takes an accepted space off the person's list again; in the app and on the web board that is Leave, in Settings under Spaces, on a space that linked itself. All three also sign out of the space: the command and the app remove a space the machine only joined (`removed`) and keep one it set up or holds a key for (`kept`), and the web board ends its session there and drops what the browser kept. The app accepts, by itself, the invitation of a space the person joins by its address while signed in, as `p99 join` does.
+- `p99 shared`, `p99 shared shut` and `p99 shared open` have no button in the app or on the web board: they need the key of the space that holds the shared profile store.
 - `p99 spaces link <slug>`, `p99 spaces unlink <slug>` and `p99 spaces delete <slug>` have no button in the app or on the web board: they need the space's Cloudflare token, which only the machine that set the space up holds.
 
 ## Open
