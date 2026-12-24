@@ -243,9 +243,11 @@ async function mailbox(told) {
     request.on("data", (part) => { text += part; });
     request.on("end", () => {
       const mail = JSON.parse(text);
-      const code = /(\d{6})/.exec(mail.text)[1];
-      mails.set(mail.to[0], code);
-      told(mail.to[0], code);
+      const code = /code is ([0-9A-Z-]+)\./.exec(mail.text)?.[1];
+      if (code) {
+        mails.set(mail.to[0], code);
+        told(mail.to[0], code);
+      }
       response.writeHead(200, { "content-type": "application/json" });
       response.end('{"id":"made-up"}');
     });

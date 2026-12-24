@@ -143,14 +143,14 @@ The shared sign-in has a database of its own (`worker/profiles.sql`), and every 
 | Renew a sign-in (`POST /id/api/renew`) | 2 | 10 |
 | Refresh a proven phone (`PUT /id/api/device`) | 6 | 30 |
 | Cron, a run with nothing to do | 9 | 30 |
-| Cron, the run that takes the daily backup | 13,911 | 20,000 |
+| Cron, the run that takes the daily backup | 13,912 | 20,000 |
 | List my connections (`GET /id/api/connections`) | 71 | 160 |
 | A call of an assistant to 5 spaces, or to 1 (`POST /mcp`), beside what each space reads | 23 | 60 |
-| Take a space off a connection | 19 | 60 |
-| End a connection | 31 | 60 |
+| Take a space off a connection | 20 | 60 |
+| End a connection | 33 | 60 |
 | An assistant renews its token (`POST /connect/token`) | 2 | 10 |
-| Cron, the hourly look at 1,000 connections | 5,018 | 9,000 |
-| Cron, the daily look at 1,000 connections | 25,913 | 30,000 |
+| Cron, the hourly look at 1,000 connections | 5,019 | 9,000 |
+| Cron, the daily look at 1,000 connections | 25,915 | 30,000 |
 
 What the first measurement showed, and what changed:
 
@@ -159,4 +159,4 @@ What the first measurement showed, and what changed:
 - The list of a person's spaces needed no index: it goes from the person's seats (`link_seats_email`) to each link by its handle, about 4 rows a seat, and does not grow with the number of links or of other people's seats. A 304 reads the same rows, since the tag is made from them; it saves the answer, not the reads.
 - A member list costs about 8 rows an e-mail, so the largest one a space may send, 200 e-mails, reads about 1,700.
 
-A day at this size: 1,000 people who each read their list 30 times (the app reads it at start, on coming back to the front and every two minutes while open, mostly as a 304) is about 1,470,000 rows; 199 spaces syncing a list of 26 five times is 214,000; 2,000 relayed banners are about 17,000; the cron is 864 idle and one backup of 13,911. About 1,710,000 of the 5,000,000 a day the free plan gives, nearly all of it the list.
+A day at this size: 1,000 people who each read their list 30 times (the app reads it at start, on coming back to the front and every two minutes while open, mostly as a 304) is about 1,470,000 rows; 199 spaces syncing a list of 26 five times is 214,000; 2,000 relayed banners are about 17,000; the cron is 864 idle and one backup of 13,912. About 1,710,000 of the 5,000,000 a day the free plan gives, nearly all of it the list.
