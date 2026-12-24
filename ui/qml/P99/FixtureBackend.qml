@@ -221,6 +221,13 @@ QtObject {
         reply(id, true, out)
     }
 
+    function dropShared(is, space) {
+        for (const c of state.connector.connections)
+            if (is(c) && !c.ended_at)
+                c.spaces = space.length ? c.spaces.filter(s => s.space !== space) : []
+        state.connector.connections = state.connector.connections.filter(c => c.ended_at || c.spaces.length)
+    }
+
     function release() {
         const late = withheld
         held = []
@@ -896,8 +903,35 @@ QtObject {
                 return held
             if (!held.connections.some(c => c.id === a.id && !c.ended_at))
                 fail("Refused", "no such connection, or it has ended")
+            const mine = held.connections.find(c => c.id === a.id && c.yours)
             held.connections = held.connections.filter(c => c.id !== a.id)
+            if (mine)
+                dropShared(c => c.client === mine.client, a.space)
             return null
+        }
+        case "sharedConnections":
+        case "endSharedConnection":
+        case "addToConnection":
+        case "removeFromConnection": {
+            if (offline)
+                fail("Offline", "P99 is offline, so nothing can be sent. Try again when you are back online.")
+            if (what === "sharedConnections")
+                return state.signedIn.length ? state.connector : null
+            const one = state.connector.connections.find(c => c.id === a.id && !c.ended_at)
+            if (!one)
+                fail("Refused", "no such connection, or it has ended")
+            const space = a.space || a.handle || ""
+            if (what === "addToConnection") {
+                one.spaces = one.spaces.concat([Object.assign({ added_at: stamp(), ended_at: null }, state.connector.spaces.find(s => s.space === space))])
+                const there = state.connected[space]
+                there.connections = [{ id: there.connections.reduce((n, c) => Math.max(n, c.id), 0) + 1, client: one.client, via: one.via, person: { name: state.people.find(p => p.username === "mira").name, username: "mira" }, yours: true, started_at: stamp(), last_used_at: null, ended_at: null, shared: true }].concat(there.connections)
+                return { id: a.id, space: space, added: true }
+            }
+            for (const slug in state.connected)
+                if (what === "endSharedConnection" || slug === space)
+                    state.connected[slug].connections = state.connected[slug].connections.filter(c => !(c.yours && c.client === one.client && !c.ended_at))
+            dropShared(c => c.id === a.id, space)
+            return what === "endSharedConnection" ? null : { id: a.id, space: space, ended: true, left: one.spaces.length }
         }
         case "invite": {
             const i = a.invite || {}

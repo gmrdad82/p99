@@ -99,12 +99,14 @@ The app posts to the cross-session messaging socket Claude Code gives every inte
 
 ## Use P99 from Claude or ChatGPT
 
-An agent at a terminal uses the `p99` command. A person who works in Claude on the web, on a phone or in ChatGPT can connect a space there instead. `p99 connections add` shows the space's address and the steps for Claude, Claude Code and ChatGPT; the app and the web board show the same in Settings, Connections.
+An agent at a terminal uses the `p99` command. A person who works in Claude on the web, on a phone or in ChatGPT can connect P99 there instead. There is one P99 connector for all their spaces, at the shared board: `https://p99.pitomd.com/mcp`. `p99 connections add` shows the address and the steps for Claude, Claude Code and ChatGPT; the app and the web board show the same in Settings, Agents.
 
-- Each space is a connection of its own, with its own address.
-- The assistant acts as the person who signed in, with their rights, and carries its mark.
-- `p99 connections` lists who is connected, since when and last used: an Owner of the whole space sees everyone's, anyone else their own.
-- `p99 connections end <ID>` disconnects one at once. Only a person can run it.
+- They add it once, sign in with a mailed code and tick the spaces it may use.
+- The assistant acts as the person who signed in, with their rights in each space as they are at that moment, and carries its mark.
+- `p99 connections` lists their connections and the spaces each one uses, since when and last used. An Owner of a whole space also sees everyone's part in that space.
+- `p99 connections add <ID> --space <slug>` lets a connection use one more space, and `p99 connections remove <ID> --space <slug>` takes one off.
+- `p99 connections end <ID>` disconnects one everywhere at once; with `--space` it ends the one with that id in that space's own list. Only a person can run these.
+- A space that is not linked to the shared sign-in has a connector of its own at its own address, for that space alone.
 
 [The connector](../connector.md) says what it can and cannot do.
 

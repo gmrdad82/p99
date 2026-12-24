@@ -454,6 +454,61 @@ pub fn name_at(base: &str, token: &str, username: &str) -> Result<String, String
     parsed(value["profile"]["username"].clone(), &url)
 }
 
+fn of_connector(why: String) -> String {
+    if why == "no such route" {
+        crate::connections::NO_SHARED.to_owned()
+    } else {
+        why
+    }
+}
+
+fn connector<T: for<'de> Deserialize<'de>>(
+    method: &str,
+    url: &str,
+    body: Option<Value>,
+    token: &str,
+) -> Result<T, String> {
+    parsed(
+        call(method, url, body, Some(token)).map_err(of_connector)?,
+        url,
+    )
+}
+
+pub fn connections_at(base: &str, token: &str) -> Result<crate::connections::Shared, String> {
+    connector("GET", &format!("{base}/id/api/connections"), None, token)
+}
+
+pub fn end_connection_at(base: &str, token: &str, id: i64) -> Result<(), String> {
+    let url = format!("{base}/id/api/connections/{id}/end");
+    connector::<Value>("POST", &url, Some(json!({})), token).map(drop)
+}
+
+pub fn add_connection_space_at(
+    base: &str,
+    token: &str,
+    id: i64,
+    handle: &str,
+    grant: &str,
+) -> Result<crate::connections::Added, String> {
+    let url = format!("{base}/id/api/connections/{id}/spaces");
+    let body = json!({ "space": handle, "grant": grant });
+    connector("POST", &url, Some(body), token)
+}
+
+pub fn drop_connection_space_at(
+    base: &str,
+    token: &str,
+    id: i64,
+    handle: &str,
+) -> Result<crate::connections::TakenOff, String> {
+    let plain = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    if handle.is_empty() || !handle.chars().all(plain) {
+        return Err(format!("no space is called {handle}"));
+    }
+    let url = format!("{base}/id/api/connections/{id}/spaces/{handle}/end");
+    connector("POST", &url, Some(json!({})), token)
+}
+
 pub fn pasted_code(pasted: &str) -> String {
     let text = pasted.trim();
     let lower = text.to_ascii_lowercase();

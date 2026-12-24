@@ -17,7 +17,10 @@ use crate::api::{
     REACTIONS, ReactionView, Settings, Space, SyncState, Theme, UpdateState, WaitingCard,
 };
 use crate::card::{Handling, iso};
-use crate::connections::{Connect, Connected, Connection, Holder};
+use crate::connections::{
+    Added, Connect, Connected, Connection, GONE, Holder, Reached, Shared, SharedConnection,
+    TakenOff, Usable,
+};
 use crate::one_board::Role;
 
 pub const SAMPLE: &str = include_str!("../demo/sample.json");
@@ -61,14 +64,39 @@ struct Sample {
     cards: Vec<CardRow>,
     waiting: Vec<WaitRow>,
     codes: Vec<CodeRow>,
-    connections: Vec<ConnectedRow>,
+    connections: ConnectorRow,
     agent_log: Vec<LogRow>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ConnectorRow {
+    connect: Connect,
+    rows: Vec<SharedRow>,
+    spaces: Vec<ConnectedRow>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct SharedRow {
+    id: i64,
+    kind: String,
+    client: String,
+    via: Option<String>,
+    started: i64,
+    used: Option<i64>,
+    #[serde(default)]
+    ended: Option<i64>,
+    spaces: Vec<ReachedRow>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ReachedRow {
+    space: String,
+    added: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 struct ConnectedRow {
     space: String,
-    connect: Connect,
     rows: Vec<ConnectionRow>,
 }
 
@@ -427,6 +455,7 @@ pub struct State {
     pub cards: Vec<Card>,
     waiting: Vec<Wait>,
     codes: Vec<CodeEntry>,
+    shared: Shared,
     connected: BTreeMap<String, Connected>,
     log: Vec<AgentEntry>,
     next_id: i64,
@@ -560,8 +589,45 @@ impl State {
                 .into_iter()
                 .map(|l| (l.lane, l.label))
                 .collect(),
+            shared: Shared {
+                connect: sample.connections.connect.clone(),
+                spaces: sample
+                    .spaces
+                    .iter()
+                    .map(|s| Usable {
+                        space: s.slug.clone(),
+                        name: s.name.clone(),
+                        slug: Some(s.slug.clone()),
+                    })
+                    .collect(),
+                connections: sample
+                    .connections
+                    .rows
+                    .into_iter()
+                    .map(|r| SharedConnection {
+                        id: r.id,
+                        kind: r.kind,
+                        client: r.client,
+                        via: r.via,
+                        started_at: clock.ago(r.started),
+                        last_used_at: r.used.map(|u| clock.ago(u)),
+                        until: Some(clock.ago(r.started - 90 * 1440)),
+                        ended_at: r.ended.map(|e| clock.ago(e)),
+                        ended_by: r.ended.map(|_| "old_token".to_owned()),
+                        spaces: r
+                            .spaces
+                            .into_iter()
+                            .filter_map(|held| {
+                                let row = sample.spaces.iter().find(|s| s.slug == held.space)?;
+                                Some(reached(row, clock.ago(held.added)))
+                            })
+                            .collect(),
+                    })
+                    .collect(),
+            },
             connected: sample
                 .connections
+                .spaces
                 .into_iter()
                 .map(|c| {
                     let connections = c
@@ -585,11 +651,12 @@ impl State {
                             last_used_at: r.used.map(|u| clock.ago(u)),
                             ended_at: r.ended.map(|e| clock.ago(e)),
                             ended_by: r.ended.map(|_| "old_token".to_owned()),
+                            shared: true,
                         })
                         .collect();
                     let held = Connected {
                         everyone: true,
-                        connect: Some(c.connect),
+                        connect: Some(sample.connections.connect.clone()),
                         connections,
                     };
                     (c.space, held)
@@ -661,6 +728,16 @@ pub struct Demo {
     clock: Clock,
     listener: Listener,
     folder: Option<PathBuf>,
+}
+
+fn reached(space: &SpaceRow, added_at: String) -> Reached {
+    Reached {
+        space: space.slug.clone(),
+        name: space.name.clone(),
+        slug: Some(space.slug.clone()),
+        added_at,
+        ended_at: None,
+    }
 }
 
 fn refused(message: &str) -> CoreError {
@@ -2393,12 +2470,124 @@ impl Demo {
                 connections: Vec::new(),
             });
         let before = held.connections.len();
+        let mine = held
+            .connections
+            .iter()
+            .find(|c| c.id == id && c.yours && c.ended_at.is_none())
+            .map(|c| c.client.clone());
         held.connections
             .retain(|c| c.id != id || c.ended_at.is_some());
         if held.connections.len() == before {
-            return Err(refused("no such connection, or it has ended"));
+            return Err(refused(GONE));
+        }
+        if let Some(client) = mine {
+            for one in &mut state.shared.connections {
+                if one.client == client && one.ended_at.is_none() {
+                    one.spaces.retain(|s| s.space != space);
+                }
+            }
+            state
+                .shared
+                .connections
+                .retain(|c| c.ended_at.is_some() || !c.spaces.is_empty());
         }
         Ok(())
+    }
+
+    pub fn shared_connections(&self) -> Shared {
+        self.state().shared.clone()
+    }
+
+    pub fn end_shared_connection(&self, id: i64) -> Result<(), CoreError> {
+        let mut state = self.state();
+        let client = state
+            .shared
+            .one(id)
+            .map_err(|why| refused(&why))?
+            .client
+            .clone();
+        state.shared.connections.retain(|c| c.id != id);
+        for held in state.connected.values_mut() {
+            held.connections
+                .retain(|c| !c.yours || c.client != client || c.ended_at.is_some());
+        }
+        Ok(())
+    }
+
+    pub fn add_to_connection(&self, id: i64, space: &str) -> Result<Added, CoreError> {
+        let mut state = self.state();
+        Demo::space_known(&state, space)?;
+        let one = state.shared.one(id).map_err(|why| refused(&why))?.clone();
+        let row = state
+            .spaces
+            .iter()
+            .find(|s| s.slug == space)
+            .cloned()
+            .ok_or_else(|| refused(GONE))?;
+        if one.live().any(|s| s.space == space) {
+            return Err(refused(&format!(
+                "{} may use {} already",
+                one.client, row.name
+            )));
+        }
+        let now = self.clock.ago(0);
+        let person = Holder {
+            name: state.me.name.clone(),
+            username: Some(state.me.username.clone()),
+        };
+        for held in &mut state.shared.connections {
+            if held.id == id {
+                held.spaces.push(reached(&row, now.clone()));
+            }
+        }
+        if let Some(held) = state.connected.get_mut(space) {
+            let next = held.connections.iter().map(|c| c.id).max().unwrap_or(0) + 1;
+            held.connections.insert(
+                0,
+                Connection {
+                    id: next,
+                    client: one.client,
+                    via: one.via,
+                    person,
+                    yours: true,
+                    started_at: now,
+                    last_used_at: None,
+                    ended_at: None,
+                    ended_by: None,
+                    shared: true,
+                },
+            );
+        }
+        Ok(Added {
+            id,
+            space: space.to_owned(),
+            added: true,
+        })
+    }
+
+    pub fn remove_from_connection(&self, id: i64, space: &str) -> Result<TakenOff, CoreError> {
+        let mut state = self.state();
+        let one = state.shared.one(id).map_err(|why| refused(&why))?.clone();
+        if !one.live().any(|s| s.space == space) {
+            return Err(refused(GONE));
+        }
+        let left = one.live().count() - 1;
+        for held in &mut state.shared.connections {
+            if held.id == id {
+                held.spaces.retain(|s| s.space != space);
+            }
+        }
+        state.shared.connections.retain(|c| c.id != id || left > 0);
+        if let Some(held) = state.connected.get_mut(space) {
+            held.connections
+                .retain(|c| !c.yours || c.client != one.client || c.ended_at.is_some());
+        }
+        Ok(TakenOff {
+            id,
+            space: space.to_owned(),
+            ended: true,
+            left: i64::try_from(left).unwrap_or(0),
+        })
     }
 
     pub fn refuse_sign_in<T>(&self) -> Result<T, CoreError> {

@@ -96,12 +96,12 @@ impl Core {
         self.decline_invite_at(&door, handle)
     }
 
-    fn door_token(&self) -> Result<String, CoreError> {
+    pub(super) fn door_token(&self) -> Result<String, CoreError> {
         crate::door::token_of(&self.config())
             .ok_or_else(|| CoreError::new(ErrorKind::Refused, "sign in first"))
     }
 
-    fn door_said<T>(&self, said: Result<T, String>) -> Result<T, CoreError> {
+    pub(super) fn door_said<T>(&self, said: Result<T, String>) -> Result<T, CoreError> {
         if said
             .as_ref()
             .is_err_and(|why| why == crate::door::SIGNED_OUT)

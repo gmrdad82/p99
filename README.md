@@ -21,6 +21,7 @@ P99 is open source under the MIT licence. There is no price, tier or key: every 
 - **A board of six lanes**, from New to Done. Cards are a bug, a feature, an improvement, a question, a task or a video, with files, comments, mentions, labels and a due day.
 - **The web board**, served by each space's own Worker (`p99 app` prints its address).
 - **The `p99` command line**: sets up a space, deploys the Worker, invites people and works every card. It does everything the app and the web board do ([docs/cli-parity.md](docs/cli-parity.md)), every command answers `--json`, and an agent can act as you with its work marked.
+- **Claude and ChatGPT**: add one address, sign in and tick the spaces it may use, and Claude, Claude Code or ChatGPT works your cards as you ([docs/guides/agents.md](docs/guides/agents.md)).
 - **The P99 app** in Qt Quick, on the same library as `p99`, with a local copy that works offline and syncs when back.
 
 | Platform | Today |

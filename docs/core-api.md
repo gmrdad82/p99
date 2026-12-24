@@ -57,7 +57,11 @@ impl Core {
     pub fn search(&self, query: &str) -> Result<Vec<CardSummary>, CoreError>;
     pub fn people(&self, space: &str) -> Result<Vec<PersonEntry>, CoreError>;
     pub fn connections(&self, space: &str) -> Result<Connected, CoreError>;  // who is connected through Claude or ChatGPT, asked from that space, never kept: Offline without a connection
-    pub fn end_connection(&self, space: &str, id: i64) -> Result<(), CoreError>; // its next call is refused; never queued
+    pub fn end_connection(&self, space: &str, id: i64) -> Result<(), CoreError>; // ends it in that space alone; never queued
+    pub fn shared_connections(&self) -> Result<Option<Shared>, CoreError>; // the person's connections of the one connector with their spaces, asked from the shared board; None when not signed in there
+    pub fn add_to_connection(&self, id: i64, space: &str) -> Result<Added, CoreError>; // asks the space for a one-time grant and hands it to the shared board
+    pub fn remove_from_connection(&self, id: i64, handle: &str) -> Result<TakenOff, CoreError>; // `left` 0: it was the last space, so the connection ended
+    pub fn end_shared_connection(&self, id: i64) -> Result<(), CoreError>; // ends it in every space
     pub fn me(&self) -> Vec<MeEntry>;
     pub fn queued(&self) -> Result<Vec<QueuedWrite>, CoreError>;
     pub fn attachment(&self, card: &CardRef, id: i64) -> Result<Option<PathBuf>, CoreError>;

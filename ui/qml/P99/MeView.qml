@@ -647,7 +647,11 @@ Page {
         }
     }
 
-    ConnectedList {}
+    Section {
+        title: "Agents"
+        visible: connected.wanted
+        ConnectedList { id: connected }
+    }
 
     Section {
         title: "Due"

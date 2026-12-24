@@ -49,7 +49,7 @@ impl Failure {
 
 pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
-const SLOW: [&str; 37] = [
+const SLOW: [&str; 41] = [
     "askCode",
     "pushToken",
     "pushProof",
@@ -80,6 +80,10 @@ const SLOW: [&str; 37] = [
     "deleteCode",
     "connections",
     "endConnection",
+    "sharedConnections",
+    "endSharedConnection",
+    "addToConnection",
+    "removeFromConnection",
     "checkUpdate",
     "restartToUpdate",
     "updateNow",
@@ -486,6 +490,23 @@ impl CoreEngine {
             "endConnection" => {
                 let id: i64 = take(&args, "id")?;
                 done(core.end_connection(&text(&args, "space"), id))
+            }
+            "sharedConnections" => out(core.shared_connections().map_err(failure)?),
+            "endSharedConnection" => {
+                let id: i64 = take(&args, "id")?;
+                done(core.end_shared_connection(id))
+            }
+            "addToConnection" => {
+                let id: i64 = take(&args, "id")?;
+                out(core
+                    .add_to_connection(id, &text(&args, "space"))
+                    .map_err(failure)?)
+            }
+            "removeFromConnection" => {
+                let id: i64 = take(&args, "id")?;
+                out(core
+                    .remove_from_connection(id, &text(&args, "handle"))
+                    .map_err(failure)?)
             }
             "done" => {
                 let query: DoneQuery = whole(&args)?;

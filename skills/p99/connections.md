@@ -81,15 +81,22 @@ The P99 app on iPhone, iPad and Android shows a silent banner when someone menti
 
 ## Claude and ChatGPT
 
-A person can use a space from Claude, Claude Code or ChatGPT: they add the space's address there once and sign in with their e-mail and authenticator. That assistant then acts as them, with their rights in that one space. You use the `p99` commands and never need this for yourself; it is for people who want P99 in those apps.
+A person can use their cards from Claude, Claude Code or ChatGPT through one connector, called P99, at the shared board's address: they add that one address once, sign in with a mailed code and tick which of their spaces it may use. That assistant then acts as them, with their rights in each of those spaces. You use the `p99` commands and never need this for yourself; it is for people who want P99 in those apps.
 
 ```
 p99 connections --json
-p99 connections add --space example
-p99 connections end 7 --space example
+p99 connections add --json
+p99 connections add 7 --space example
+p99 connections remove 7 --space example
+p99 connections end 7
+p99 connections end 3 --space example
 ```
 
-- `p99 connections` lists who is connected in every space, or in one with `--space` (`--json`: `{"spaces":[{"space","name","everyone","address","connections"}]}`, each connection `{"id","client","via","person","yours","started_at","last_used_at","ended_at"}`). An Owner of the whole space sees everyone's (`everyone` true), anyone else their own. One that P99 ended because an old sign-in was used again stays listed for 90 days with `ended_at`.
-- `p99 connections add` shows the address to paste and the steps for each app (`--json`: `{"spaces":[{"space","name","connect"}]}`, `connect` with `name`, `address` and `ways`, or null when the space has no address of its own). Give the person those steps as they are. For ChatGPT, name no plan beyond the ones the steps name.
-- `p99 connections end <ID>` disconnects one: its next call is refused, and it can be connected again with a new sign-in (`--json`: `{"space","id","ended"}`). It refuses `--agent`, so give the person the command with its `--space`; an id belongs to one space. Settings, Connections, in the app and on the web board does the same.
-- A connection the person does not recognise: tell them to end it, and, if they think someone has their authenticator, to ask an Owner for a new one with `p99 invites totp`, which also ends their connections.
+- `p99 connections` lists the person's connections, each once, with the spaces it uses, and then what each space lists: an Owner of the whole space sees everyone's there. `--json`: `{"shared":{"connect","spaces","connections"},"spaces":[{"space","name","everyone","address","connections"}]}`. In `shared`, `spaces` are the ones that can be added (`space`, `name`), and each connection is `{"id","kind","client","via","started_at","last_used_at","until","ended_at","spaces":[{"space","name","added_at","ended_at"}]}`. `shared` is null when the person is not signed in at the shared board on this computer, and `shared_why` says so: they run `p99 signin <their e-mail>`.
+- Under `spaces`, a connection is `{"id","client","via","person","yours","started_at","last_used_at","ended_at"}`, and `"shared":true` marks the part of the one connector that reaches this space. One that P99 ended because an old sign-in was used again stays listed for 90 days with `ended_at`. `--space` narrows `spaces` to one.
+- **Two lists, two ids.** An id in `shared` is good for `add`, `remove` and `end` without a space. An id in a space's own list is good only for `end` with that `--space`.
+- `p99 connections add` shows the one address to paste and the steps for each app (`--json`: `shared` as above with its `connect`, and `{"space","name","connect"}` for each space). `connect` has `name`, `address`, `shared` and `ways`. A space that is not on the shared sign-in has a connector of its own at its own address, for that space alone, or null when it has no address. Give the person those steps as they are. For ChatGPT, name no plan beyond the ones the steps name.
+- `p99 connections add <ID> --space <space>` lets a connection use one more space (`--json`: `{"id","space","added"}`), and `p99 connections remove <ID> --space <space>` takes one off (`{"id","space","ended","left"}`). With `left` 0 it was the last one, and the connection ended.
+- `p99 connections end <ID>` disconnects one in every space: its next call is refused, and it can be connected again with a new sign-in (`{"id","ended"}`). With `--space` it ends the one with that id in that space's list, there only (`{"space","id","ended"}`), which is how an Owner disconnects someone else's.
+- An agent can list and changes nothing: `add <ID>`, `remove` and `end` refuse `--agent`, so give the person the command. Settings, Agents, in the app and on the web board does the same.
+- A connection the person does not recognise: tell them to end it, and, if they think someone has their authenticator, to ask an Owner for a new one with `p99 invites totp`, which also ends their connections in that space.

@@ -9,7 +9,8 @@ The P99 page is the space's web board at its own address (`p99 app` prints it), 
 - **Telling people apart.** An unknown e-mail, a code without an authenticator, a locked one and a wrong code get the same 401 with the same words. Each runs the same steps (one lookup, the authenticator check against a stand-in key when there is none, one update), so their timing is alike.
 - **Replay.** A 30-second step that has signed in once can't sign in again: the step is claimed in the same statement that opens the session.
 - **Compares.** The 6-digit code is compared in constant time. Session tokens are looked up by their keyed hash, never compared as text.
-- **Assistants sign in apart.** Claude, Claude Code and ChatGPT connect through pages of their own, with the same e-mail, authenticator and counted tries, and get tokens that open nothing here. [The P99 connector](connector.md) holds the rules.
+- **Assistants sign in apart.** Claude, Claude Code and ChatGPT connect once, at the shared board, and get tokens that open nothing here. A person allows it there with their mailed code, and each space they tick gives a one-time grant, good for 2 minutes, on that person's own sign-in to it, so the shared board's sign-in alone opens no space. The shared board keeps hashes of the tokens it gave out, who they are for, which spaces and dates, and nothing a space would accept as a sign-in. Every call it makes to a space is signed with its own Ed25519 key for that one space and link, and the space checks its own row, the person's rights as they are now and its daily limits each time. An assistant can't delete, invite, or change people, projects or settings.
+- **A space on its own.** A space that is not linked to the shared sign-in has a connector at its own address, with the same e-mail, authenticator and counted tries as this page. [The P99 connector](connector.md) holds the rules of both.
 
 ## Session
 

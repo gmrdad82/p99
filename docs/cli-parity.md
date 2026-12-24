@@ -61,8 +61,12 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `addProject` adds a project | Settings › Projects | `p99 projects add <NAME>` | the project |
 | `archiveProject` archives or brings back a project | Settings › Projects | `p99 projects archive <NAME>`, `p99 projects unarchive <NAME>` | `projects` |
 | `codes` the people and invites of a space | Settings › People | `p99 invites` | `codes` with `role` `projects` `resend` |
-| `connections` who is connected through Claude or ChatGPT in a space, and how to connect one | Settings › Connections | `p99 connections`, `p99 connections add` | `spaces` with `everyone` `address` `connections`, `connect` |
-| `endConnection` disconnects one | Settings › Connections, Disconnect | `p99 connections end <ID>` | `space` `id` `ended` |
+| `connections` who is connected through Claude or ChatGPT in a space, and how to connect one | Settings › Agents | `p99 connections --space <slug>`, `p99 connections add` | `spaces` with `everyone` `address` `connections`, `connect` |
+| `endConnection` disconnects one in that space alone | Settings › Agents, Disconnect under a space | `p99 connections end <ID> --space <slug>` | `space` `id` `ended` |
+| `sharedConnections` your connections, each with the spaces it uses, and the one address | Settings › Agents | `p99 connections`, `p99 connections add` | `shared` with `connect` `spaces` `connections` |
+| `addToConnection` lets a connection use one more space | Settings › Agents, Spaces, Add | `p99 connections add <ID> --space <slug>` | `id` `space` `added` |
+| `removeFromConnection` takes a space off a connection | Settings › Agents, Spaces, Take off | `p99 connections remove <ID> --space <slug>` | `id` `space` `ended` `left` |
+| `endSharedConnection` disconnects one in every space | Settings › Agents, Disconnect | `p99 connections end <ID>` | `id` `ended` |
 | `invite` invites a person | Settings › People, Invite | `p99 invite --name <NAME> --email <EMAIL> --role <ROLE> --project <name>` | `code` `mail` |
 | `relinkCode` mails a person a new link | Settings › People, New link | `p99 relink <ID>` | `code` `mail` |
 | `setCodeRole` changes a person's role | Settings › People, Role | `p99 invites set <ID> --role <ROLE>` | the invite: `id` `role` `space` |
@@ -107,7 +111,7 @@ These work in QML on what a call above already gave.
 | the Forgotten fold of spaces and projects | the rail in Smart order | `p99 spaces`, `p99 projects` | `forgotten` |
 | Newest first and Oldest first | the card's discussion | `p99 show <KEY> --order <ORDER>`, `p99 card show <KEY> --order <ORDER>` | `comments` `events` |
 | Copy link and the app link | the card's menu | `p99 show <KEY>` | `url` `app_url` |
-| Copy the space's address, or the Claude Code command, for Claude and ChatGPT | Settings › Connections, Connect to Claude or ChatGPT | `p99 connections add` | `connect` with `address` `ways` |
+| Copy the one address, or the Claude Code command, for Claude and ChatGPT | Settings › Agents, Use P99 in Claude and ChatGPT | `p99 connections add` | `connect` with `address` `ways` |
 | Licences | Settings › About › Licences | `p99 licences` | `licence` `text` `notices` |
 | Version | Settings › About | `p99 update status` | `app` `cli` |
 
@@ -121,8 +125,10 @@ These work in QML on what a call above already gave.
 | Projects, Archived and Forgotten folds | the side panel | `p99 projects` | `archived` `forgotten` |
 | Forgotten spaces | the side panel | `p99 spaces` | `forgotten` |
 | Leave: take an accepted space that linked itself off your list and end the session there; opening its link again accepts it again and joins it | Settings › Spaces; the space's link | `p99 spaces decline <handle>`, `p99 join --url <address>` | `declined` `handle` `removed`, `space` |
-| Connections: who is connected through Claude or ChatGPT in each space, since when and last used, and Disconnect | Settings › Connections | `p99 connections`, `p99 connections end <ID>` | `spaces` with `connections`, `ended` |
-| Connect to Claude or ChatGPT: copy the space's address or the Claude Code command, and the steps for each | Settings › Connections | `p99 connections add` | `connect` with `address` `ways` |
+| Your connections through Claude or ChatGPT, each once with its spaces, since when and last used, and Disconnect | Settings › Agents, on the shared board | `p99 connections`, `p99 connections end <ID>` | `shared` with `connections`, `ended` |
+| Add a space to a connection, or take one off | Settings › Agents, Spaces, on the shared board | `p99 connections add <ID> --space <slug>`, `p99 connections remove <ID> --space <slug>` | `added`, `ended` `left` |
+| Who is connected in a space, and Disconnect there alone: an Owner sees everyone's | Settings › Agents, under the space | `p99 connections --space <slug>`, `p99 connections end <ID> --space <slug>` | `spaces` with `connections`, `ended` |
+| Use P99 in Claude and ChatGPT: copy the one address or the Claude Code command, and the steps for each | Settings › Agents | `p99 connections add` | `connect` with `address` `ways` |
 | a new project | New project | `p99 projects add <NAME>` | the project |
 | Waiting on you, Seen, Undo | Waiting | `p99 cards --waiting`, `p99 dismiss <KEY>`, `p99 dismiss <KEY> --off` | `cards` `reason` |
 | ✓ and ✗ on a waiting card | Waiting | `p99 mark <KEY> check`, `p99 mark <KEY> cross --note <WHY>` | `mark` |

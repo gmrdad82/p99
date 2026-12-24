@@ -414,6 +414,7 @@ QtObject {
         whenBySpace = {}
         frontBySpace = {}
         connectionsBySpace = {}
+        sharedConnections = noShared
         openKey = ""
         openSpace = ""
         openRef = ""
@@ -422,7 +423,7 @@ QtObject {
         ready = false
     }
 
-    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "connections", "endConnection", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
+    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "connections", "endConnection", "sharedConnections", "endSharedConnection", "addToConnection", "removeFromConnection", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
     readonly property var flightLimits: ({ createSpace: 900000, updateNow: 600000, checkUpdate: 120000, restartToUpdate: 120000, installCommand: 120000, setPicture: 120000, sync: 30000, upload: 180000, file: 90000 })
     readonly property int flightLimit: 45000
     readonly property string tooLong: "P99 heard nothing back in time. Try again."
@@ -2113,12 +2114,64 @@ QtObject {
             told(client + " is disconnected.")
             if (then)
                 then()
-            loadConnections(slug)
+            rereadConnections()
         }, err => {
             fail(err)
             if (then)
                 then()
+            rereadConnections()
+        })
+    }
+
+    readonly property var noShared: ({ state: "reading", error: "", connect: null, spaces: [], list: [] })
+    property var sharedConnections: noShared
+
+    function loadSharedConnections() {
+        return call("sharedConnections", {}, got => {
+            sharedConnections = got ? { state: "read", error: "", connect: got.connect, spaces: got.spaces || [], list: got.connections || [] } : Object.assign({}, noShared, { state: "out" })
+        }, err => {
+            sharedConnections = Object.assign({}, noShared, { state: "failed", error: err.message, connect: sharedConnections.connect })
+        })
+    }
+
+    function rereadConnections() {
+        loadSharedConnections()
+        for (const slug in connectionsBySpace)
             loadConnections(slug)
+    }
+
+    function endSharedConnection(id, client, then) {
+        return call("endSharedConnection", { id: id }, () => {
+            told(client + " is disconnected.")
+            then()
+            rereadConnections()
+        }, err => {
+            fail(err)
+            then()
+            rereadConnections()
+        })
+    }
+
+    function addToConnection(id, slug, name, client, then) {
+        return call("addToConnection", { id: id, space: slug }, () => {
+            told(client + " may use " + name + ".")
+            then(true)
+            rereadConnections()
+        }, err => {
+            fail(err)
+            then(false)
+        })
+    }
+
+    function removeFromConnection(id, space, client, then) {
+        return call("removeFromConnection", { id: id, handle: space.space }, () => {
+            told(client + " can no longer use " + space.name + ".")
+            then(true)
+            rereadConnections()
+        }, err => {
+            fail(err)
+            then(false)
+            rereadConnections()
         })
     }
 

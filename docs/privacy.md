@@ -11,6 +11,7 @@ A space is a Worker, a D1 database and an R2 bucket that `p99 setup` puts on the
 - **R2** holds the files attached to cards and the space's backups.
 - **Mail** is off until the owner runs `p99 email set` with a Resend key: then invites, sign-in notices and replies are sent through Resend to the people they are for.
 - **Push** to the phone apps: the space keeps, per device that signed in to it, its push token, platform, app id, device name and when it was last seen. With an Apple or Firebase key of its own ([push.md](push.md)) it sends banners straight to Apple's or Google's push service. With none, a space linked to the shared sign-in by itself sends them through it ([below](#the-shared-sign-in)), and any other space sends none.
+- **Claude and ChatGPT**: when a person connects one ([connector.md](connector.md)), it reads and works the cards that person can see in the spaces they ticked, so the text of those cards goes to that assistant and falls under its maker's terms. The space keeps, per connection, who it is for, which assistant, when it started, was last used and ended, and counts of its calls for the daily limits. Nobody is connected until they do it themselves, and they end it in Settings, Agents.
 - **GitHub**: when the owner links a project to a repository ([guides/github.md](guides/github.md)), `p99 github` copies a card's title and text into an issue there. The e-mail of the person who filed it, the details and internal notes stay in P99.
 
 The owner can export a space with its backups, delete any card with its files (`p99 delete`), and remove the whole space from the Cloudflare account.
@@ -29,6 +30,8 @@ What it stores, for the e-mails seated in a linked space:
 - a name, a username, a picture and display preferences (how your spaces and projects are sorted);
 - which linked spaces the e-mail has a seat in, and for each linked space its handle, name and address; a space is asked before a seat is added, and a seat goes when the person's last code in that space is revoked;
 - mailed sign-in codes, sessions and the short-lived hand-offs from the shared board to a space, only as keyed hashes; codes are deleted when they expire and tries after a day.
+
+- for each assistant a person connected through [the P99 connector](connector.md): their e-mail, which assistant and the address it returns to, the spaces they ticked, when each was added, last used and ended, and its tokens only as keyed hashes. It keeps no sign-in of a space. A question from the assistant goes through the shared sign-in's Worker to those spaces and the answers back through its memory: no card text, title or comment is written to its database or its log. An ended connection is deleted after 90 days, and all of them with the profile.
 
 A space can also link itself to the shared sign-in with no key of its author (a self-linked space). `p99 setup` does it for a new space: it sends the space's address, its name, the handle it asks for and the hash of a link key it made, and then asks the shared sign-in to read that hash at the space's own address. The link key itself goes only to the space's Worker, as its secret `LINK_KEY`; the Cloudflare token never leaves your machine but for Cloudflare. Of such a space the shared sign-in stores:
 
