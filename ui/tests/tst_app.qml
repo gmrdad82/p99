@@ -1188,6 +1188,34 @@ Item {
             compare(drawn("\u2067[open](p99://card/\u202eexample/BUG-1)", true), "open (p99 · card/example/BUG-1)")
         }
 
+        function test_a_link_opens_the_site_it_names() {
+            const drawn = (text, sites) => {
+                const made = Md.inline(text, { sites: sites })
+                const to = /<a href="([^"]*)">/.exec(made)
+                return [made.replace(/<[^>]+>/g, ""), to ? to[1] : ""]
+            }
+            const cyrillic = "https://\u0430pple.com/x"
+            for (const [text, shown, opened] of [
+                ["[report](https://good.example\\@evil.invalid/x)", "report (good.example)", "https://good.example/@evil.invalid/x"],
+                ["[report](https://good.example:80\\@evil.invalid/x)", "report (good.example:80)", "https://good.example:80/@evil.invalid/x"],
+                ["[report](https://good.example%5C@evil.invalid/x)", "report (evil.invalid)", "https://good.example%5C@evil.invalid/x"],
+                ["[report](https://good.example@evil.invalid/x)", "report (evil.invalid)", "https://good.example@evil.invalid/x"],
+                ["[report](https:///evil.invalid/x)", "report (evil.invalid)", "https://evil.invalid/x"],
+                ["[report](" + cyrillic + ")", "report (xn--pple-43d.com)", "https://xn--pple-43d.com/x"],
+                ["[https://apple.com](" + cyrillic + ")", "https://apple.com (xn--pple-43d.com)", "https://xn--pple-43d.com/x"],
+                [cyrillic, cyrillic + " (xn--pple-43d.com)", "https://xn--pple-43d.com/x"],
+                ["https://good.example@evil.invalid/x", "https://good.example@evil.invalid/x (evil.invalid)", "https://good.example@evil.invalid/x"],
+                ["https://good.example\\@evil.invalid/x", "https://good.example\\@evil.invalid/x (good.example)", "https://good.example/@evil.invalid/x"],
+                ["[report](https://good.example%2F.evil.invalid/x)", "[report](https://good.example%2F.evil.invalid/x)", ""],
+                ["[write](mailto:ada@\u0430pple.com)", "write (ada@%D0%B0pple.com)", "mailto:ada@%D0%B0pple.com"],
+                ["[a](https://good__x__.evil.invalid/**b**?c=1&d=\"2\")", "a (good__x__.evil.invalid)", "https://good__x__.evil.invalid/**b**?c=1&amp;d=%222%22"],
+                ["https://good.example/a`b`", "https://good.example/ab", "https://good.example/a"],
+                ["https://example.com/a?b=1&c=2", "https://example.com/a?b=1&amp;c=2", "https://example.com/a?b=1&amp;c=2"]
+            ])
+                compare(drawn(text, true), [shown, opened], text)
+            compare(drawn("[report](https://good.example\\@evil.invalid/x)", false), ["report", "https://good.example/@evil.invalid/x"])
+        }
+
         function test_viewer_gets_no_write_controls() {
             make(["viewer=1"], 2560, 1440)
             tryVerify(() => !Backend.canWrite(), 2000)

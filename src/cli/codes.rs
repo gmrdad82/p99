@@ -281,7 +281,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             member,
-            json!({"username": "grace.hopper", "name": "", "manager": false, "role": "viewer", "projects": null, "avatar": null})
+            json!({"username": "grace.hopper", "name": "", "manager": false, "role": "viewer", "projects": null, "roles": [], "avatar": null})
         );
     }
 

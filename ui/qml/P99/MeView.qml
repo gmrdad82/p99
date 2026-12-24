@@ -764,7 +764,7 @@ Page {
                     Avatar { url: model.avatar; name: model.name; size: 32; anchors.verticalCenter: parent.verticalCenter }
                     Words { text: model.username; strong: true; width: Math.min(implicitWidth, parent.parent.width - roleWords.width - Theme.gapLarge * 3 - 42); anchors.verticalCenter: parent.verticalCenter }
                 }
-                Words { id: roleWords; anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: Backend.roleName(model.role); tone: "faint" }
+                Words { id: roleWords; width: Math.min(implicitWidth, parent.width * 0.55); horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: model.roleWords; tone: "faint"; Tag { name: "person:role:" + model.username } }
                 Rectangle { visible: index < Backend.people.count - 1; anchors.bottom: parent.bottom; x: 60; width: parent.width - x; height: 1; color: Theme.hairline }
                 TapHandler { onTapped: { Backend.setAssignee(model.username); Nav.go("board") } }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }

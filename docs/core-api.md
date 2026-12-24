@@ -222,6 +222,12 @@ pub struct PersonEntry {
     pub avatar: Option<PathBuf>,
     pub role: String,          // "member" | "manager" | "owner"
     pub projects: Option<Vec<String>>,   // None: every project
+    pub roles: Vec<RoleIn>,              // each role on its own projects, only when they differ by project; empty otherwise
+}
+
+pub struct RoleIn {
+    pub role: Role,                      // "owner" | "editor" | "viewer"
+    pub projects: Option<Vec<String>>,   // None: every other project
 }
 
 pub struct MeEntry {

@@ -6,8 +6,24 @@ function escape(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 }
 
-function hostOf(url) {
-    const m = /^https?:\/\/(?:[^\/?#\\]*@)?([^\/?#\\@]+)/i.exec(url)
+function addressOf(escaped) {
+    const typed = escaped.replace(/&quot;/g, "\"").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+    const web = /^(https?:)\/\/[\/\\]*([^?#]*)(.*)$/i.exec(typed)
+    try {
+        const url = new URL(web ? web[1] + "//" + web[2].replace(/\\/g, "/") + web[3] : typed)
+        return web && !url.hostname ? "" : url.href
+    } catch (e) {
+        return ""
+    }
+}
+
+function hostOf(address) {
+    const m = /^https?:\/\/(?:[^\/?#]*@)?([^\/?#]+)/.exec(address)
+    return m ? m[1] : ""
+}
+
+function hostTyped(label) {
+    const m = /^https?:\/\/([^\/?#\\@]+)(?=[\/?#]|$)/i.exec(label)
     return m ? m[1].toLowerCase() : ""
 }
 
@@ -29,28 +45,31 @@ function mailTo(url) {
     return all.length > 3 ? named + " and " + (all.length - 3) + " more" : named || "e-mail"
 }
 
-function placeOf(url, label) {
-    const plain = url.replace(/&quot;/g, "\"").replace(/&amp;/g, "&")
-    const host = hostOf(plain)
-    const name = host || mailTo(plain) || plain.replace(/^p99:\/\//i, "p99 · ")
-    return (host ? hostOf(label) === host : label === escape(name)) ? "" : " (" + escape(name) + ")"
+function placeOf(address, label) {
+    const host = hostOf(address)
+    const name = host || mailTo(address) || address.replace(/^p99:\/\//i, "p99 · ")
+    return (host ? hostTyped(label) === host : label === escape(name)) ? "" : " (" + escape(name) + ")"
 }
 
 function inline(text, colours) {
     const c = colours || {}
-    const codes = []
-    let s = escape(c.sites ? text.replace(TURNS, "") : text).replace(/`([^`]+)`/g, (m, code) => {
-        codes.push(code)
-        return "\u0000" + (codes.length - 1) + "\u0000"
-    })
-    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|p99:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (m, label, url) => "<a href=\"" + url + "\">" + label + (c.sites ? placeOf(url, label) : "") + "</a>")
-    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, lead, url) => lead + "<a href=\"" + url + "\">" + url + "</a>")
+    const kept = []
+    const keep = html => {
+        kept.push(html)
+        return "\u0000" + (kept.length - 1) + "\u0000"
+    }
+    const link = (m, label, url) => {
+        const address = addressOf(url)
+        return address.length ? keep("<a href=\"" + escape(address) + "\">") + label + keep((c.sites ? placeOf(address, label) : "") + "</a>") : m
+    }
+    let s = escape((c.sites ? text.replace(TURNS, "") : text).replace(/\u0000/g, "")).replace(/`([^`]+)`/g, (m, code) => keep("<font face=\"" + (c.mono || "P99 Mono") + "\" color=\"" + (c.code || "#4f545c") + "\">" + code + "</font>"))
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)\u0000]+|p99:\/\/[^\s)\u0000]+|mailto:[^\s)\u0000]+)\)/g, link)
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)\u0000]+)/g, (m, lead, url) => lead + link(url, url, url))
     s = s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     s = s.replace(/__([^_]+)__/g, "<b>$1</b>")
     s = s.replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>")
     s = s.replace(/(^|\s)@([a-z0-9][a-z0-9._-]*[a-z0-9])/gi, (m, lead, user) => lead + "<font color=\"" + (c.accent || "#4b44d6") + "\"><b>@" + user + "</b></font>")
-    s = s.replace(/\u0000(\d+)\u0000/g, (m, n) => "<font face=\"" + (c.mono || "P99 Mono") + "\" color=\"" + (c.code || "#4f545c") + "\">" + codes[+n] + "</font>")
-    return s
+    return s.replace(/\u0000(\d+)\u0000/g, (m, n) => kept[+n])
 }
 
 function blocks(md) {

@@ -165,6 +165,56 @@ test("an Owner of one project who edits the space owns that project alone", asyn
   assert.equal((await w.as("grace", "DELETE", "/issues/1")).status, 200);
 });
 
+test("someone whose role differs by project is said to have each role on its own projects, on the board, to an assistant and on the consent page", async () => {
+  const w = await stage();
+  const plain = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const told = async (who, name) => {
+    const v = await w.connect(who);
+    const listed = (await use(v, "list_people")).people.find((p) => p.username === name);
+    later(16 * 60 * SECOND);
+    const read = (await w.as(who, "GET", "/people")).json.people.find((p) => p.username === name);
+    later(16 * 60 * SECOND);
+    return { listed, read: [read.role, read.projects, read.roles] };
+  };
+  const consent = async (who) => {
+    later(16 * 60 * SECOND);
+    const v = w.visit({ client: "chatgpt" });
+    await v.register();
+    await v.open();
+    return plain((await v.signIn(w.email(who), w.digits(who))).text);
+  };
+  assert.deepEqual(await told("ada", "alan"), { listed: { username: "alan", name: "Alan Turing", role: "viewer", projects: null }, read: ["viewer", null, undefined] });
+  assert.equal((await w.as("alan", "GET", "/me")).json.roles, undefined);
+  assert.match(await consent("alan"), /Alan Turing, alan@example\.com, Viewer The answer/);
+
+  later(16 * 60 * SECOND);
+  await w.invite("barbara", "alan", "owner", ["Checkout"]);
+  const mixed = [{ role: "owner", projects: ["Checkout"] }, { role: "viewer", projects: null }];
+  for (const who of ["ada", "alan", "barbara"]) assert.deepEqual(await told(who, "alan"), { listed: { username: "alan", name: "Alan Turing", roles: mixed }, read: ["owner", null, mixed] }, who);
+  assert.deepEqual((await w.as("alan", "GET", "/me")).json.roles, mixed);
+  const page = await consent("alan");
+  assert.match(page, /alan@example\.com, Owner in Checkout, Viewer in every other project/);
+  assert.match(page, /file, move, assign and mark cards in Checkout, and nowhere else/);
+
+  later(16 * 60 * SECOND);
+  await w.invite("barbara", "grace", "owner", ["Checkout"]);
+  assert.deepEqual((await told("ada", "grace")).listed.roles, [{ role: "owner", projects: ["Checkout"] }, { role: "editor", projects: null }]);
+  const edits = await consent("grace");
+  assert.match(edits, /Owner in Checkout, Editor in every other project/);
+  assert.match(edits, /file, move, assign and mark cards It can never/);
+
+  later(16 * 60 * SECOND);
+  await w.invite("ada", "edsger", "viewer", ["Catalog"]);
+  assert.deepEqual(await told("ada", "edsger"), { listed: { username: "edsger", name: "Edsger Dijkstra", roles: [{ role: "editor", projects: ["Checkout"] }, { role: "viewer", projects: ["Catalog"] }] }, read: ["editor", ["Catalog", "Checkout"], [{ role: "editor", projects: ["Checkout"] }, { role: "viewer", projects: ["Catalog"] }]] });
+  const barbara = await told("barbara", "edsger");
+  assert.deepEqual(barbara.listed, { username: "edsger", name: "Edsger Dijkstra", role: "editor", projects: ["Checkout"] });
+  assert.match(await consent("edsger"), /Editor in Checkout, Viewer in Catalog/);
+
+  later(16 * 60 * SECOND);
+  await w.invite("barbara", "ada", "viewer", ["Checkout"]);
+  assert.deepEqual((await told("ada", "ada")).listed, { username: "ada", name: "Ada Lovelace", role: "owner", projects: null });
+});
+
 test("the live board of someone with several codes hears all their projects, and ends when one is taken", async () => {
   const w = await stage();
   const tickets = [];

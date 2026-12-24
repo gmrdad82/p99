@@ -277,6 +277,7 @@ impl Demo {
                     manager: p.role == "owner",
                     role: None,
                     projects: None,
+                    roles: Vec::new(),
                     avatar: None,
                 })
                 .collect(),

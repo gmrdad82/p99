@@ -568,7 +568,7 @@ QtObject {
                 || c.comments.some(m => m.body.toLowerCase().indexOf(q) >= 0))).slice(0, 200).map(summary)
         }
         case "people":
-            return state.people.map(p => ({ username: p.username, name: p.name, avatar: avatar(p.username), role: p.role, projects: null }))
+            return state.people.map(p => ({ username: p.username, name: p.name, avatar: avatar(p.username), role: p.role, projects: null, roles: p.roles || [] }))
         case "queued":
             return outbox
         case "attachment": {

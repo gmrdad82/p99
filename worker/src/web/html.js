@@ -95,6 +95,11 @@ function hostOf(url) {
   return web && new URL(web).host;
 }
 
+function hostTyped(text) {
+  const m = /^https?:\/\/([^/?#\\@]+)(?=[/?#]|$)/i.exec(text);
+  return m ? m[1].toLowerCase() : "";
+}
+
 function mailed(raw) {
   let to = raw;
   try {
@@ -118,7 +123,7 @@ function site(e, doc) {
   const name = host || mailTo(href) || appLabel(href);
   const said = e.textContent.trim();
   if (!name || (host && doc.location && host === doc.location.host) || said.endsWith(`(${name})`)) return;
-  if (host ? hostOf(said) === host : [name, href].includes(said)) return;
+  if (host ? hostTyped(said) === host : [name, href].includes(said)) return;
   e.append(doc.createTextNode(said ? " " : ""), place(doc, name));
 }
 

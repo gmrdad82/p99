@@ -24,7 +24,7 @@ import { flushHooks, hookRoutes, noteHook, noteLanded } from "./hooks.js";
 import { DEVICE_ROUTES } from "./devices.js";
 import { deliver, planPushes } from "./notify.js";
 import { pushLinkRoute } from "./push-links.js";
-import { EVERYWHERE, edits, manages, ownReach, owns, requireEditorOf, within, projectFilterSql, grantFromBody, grantJson, grantOf, parked, projectNamed, projectNames, projectsAsked, reachOf, reachesItem, reachesProject, storedGrant, unionReach, viewSql } from "./grants.js";
+import { EVERYWHERE, edits, manages, ownReach, owns, requireEditorOf, within, projectFilterSql, grantFromBody, grantJson, grantOf, parked, projectNamed, projectNames, projectsAsked, reachOf, reachesItem, reachesProject, rolesIn, rolesTold, storedGrant, unionReach, viewSql } from "./grants.js";
 import { CODE_GONE, LAST_OWNER, NOT_YOURS, PEOPLE_ROUTES, PROJECT_ROUTES, SIGNED_SPACE_ROUTES, SPACE_ROUTES, spaceOf } from "./spaces.js";
 import { AVATAR_READS, AVATAR_ROUTES, withAvatars } from "./avatars.js";
 import { askedShift, realNow, shiftClock } from "./clock.js";
@@ -997,6 +997,7 @@ async function getMe(c) {
     capture: "off",
     space: spaceOf(c.env),
     projects: projectNames(c.reach, c.dir),
+    ...rolesTold(rolesIn(c), c.dir),
     project: null,
     avatar: me.avatar,
     email_me: Boolean(on),

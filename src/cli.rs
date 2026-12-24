@@ -1429,7 +1429,7 @@ fn people(config: &Config, global: &Global) -> Result<(), String> {
             None => Ok((client.people()?, None)),
         }
     });
-    let mut people: Vec<Value> = Vec::new();
+    let mut people: Vec<(Value, String)> = Vec::new();
     let mut missed: Vec<(&String, String)> = Vec::new();
     let mut as_of = serde_json::Map::new();
     for (slug, answer) in heard {
@@ -1442,14 +1442,22 @@ fn people(config: &Config, global: &Global) -> Result<(), String> {
                     as_of.insert(slug.to_string(), json!(at));
                 }
                 people.extend(members.iter().map(|m| {
-                    json!({
-                    "space": slug,
-                    "username": m.username,
-                    "name": m.name,
-                    "role": m.role().word(),
-                    "projects": m.projects,
-                    "avatar": m.avatar,
-                    })
+                    let mut person = json!({
+                        "space": slug,
+                        "username": m.username,
+                        "name": m.name,
+                        "role": m.role().word(),
+                        "projects": m.projects,
+                        "avatar": m.avatar,
+                    });
+                    if !m.roles.is_empty() {
+                        person["roles"] = m
+                            .roles
+                            .iter()
+                            .map(|r| json!({"role": r.role.word(), "projects": r.projects}))
+                            .collect();
+                    }
+                    (person, crate::wire::roles_said(&m.roles))
                 }))
             }
             Err(why) => missed.push((slug, why)),
@@ -1471,7 +1479,8 @@ fn people(config: &Config, global: &Global) -> Result<(), String> {
         })
         .collect();
     if global.json {
-        let mut value = json!({ "people": people });
+        let listed: Vec<&Value> = people.iter().map(|(person, _)| person).collect();
+        let mut value = json!({ "people": listed });
         if !missed.is_empty() {
             value["missed"] = Value::Array(missed);
         }
@@ -1480,7 +1489,7 @@ fn people(config: &Config, global: &Global) -> Result<(), String> {
         }
         return print_json(&value);
     }
-    for person in &people {
+    for (person, roles) in &people {
         let projects = person["projects"]
             .as_array()
             .map(|list| {
@@ -1490,12 +1499,19 @@ fn people(config: &Config, global: &Global) -> Result<(), String> {
                     .join(", ")
             })
             .unwrap_or_else(|| "every project".to_owned());
+        let held = if roles.is_empty() {
+            format!(
+                "{}  {projects}",
+                person["role"].as_str().unwrap_or_default()
+            )
+        } else {
+            roles.clone()
+        };
         out!(
-            "{}  @{}  {}  {}  {projects}",
+            "{}  @{}  {}  {held}",
             person["space"].as_str().unwrap_or_default(),
             person["username"].as_str().unwrap_or_default(),
             person["name"].as_str().unwrap_or_default(),
-            person["role"].as_str().unwrap_or_default(),
         );
     }
     Ok(())

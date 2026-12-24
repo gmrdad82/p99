@@ -1,9 +1,9 @@
 import { K, boardHandle, isLocal, ownBoard, readBody } from "./kit.js";
 import { base64, base64Url, fromBase64Url, randomToken, same } from "./bytes.js";
 import { escapeHtml } from "./mail.js";
-import { ownReach } from "./grants.js";
+import { ownReach, rolesIn, rolesNamed } from "./grants.js";
 import { said } from "./said.js";
-import { ROLE_WORDS, roleOf } from "./roles.js";
+import { ROLE_WORDS, rights, roleOf } from "./roles.js";
 import { SHARED_FILES } from "./shell.js";
 import { DENIED, admittedCode, proven, trustedCodes } from "./standalone.js";
 import { setUpHere } from "./profiles.js";
@@ -27,6 +27,7 @@ const MAX_CLIENT_ID_CHARS = 512;
 const MAX_REDIRECTS = 5;
 const RENEW_ROUNDS = 5;
 const MOST_SHOWN = 5;
+const MOST_NAMED = 10;
 const MOST_LISTED = 500;
 const PASS_COOKIE = "__Host-p99-connect";
 const OLD_TOKEN = "old_token";
@@ -305,11 +306,12 @@ export async function signIn(request, env, at) {
   }
   if (!K.managersOf(env).includes(who.email) && !(await setUpHere(env, who.email))) return again(403, `Open this space's board once, at ${at.board}, then connect.`);
   const { results } = await env.DB.prepare("SELECT * FROM codes WHERE email = ?1 AND revoked_at IS NULL ORDER BY id DESC").bind(who.email).all();
-  const code = admittedCode(trustedCodes(results), await K.loadDirectory(env));
+  const dir = await K.loadDirectory(env);
+  const code = admittedCode(trustedCodes(results), dir);
   if (!code) return again(403, `Your access to ${at.title} is parked: it opens no project. Ask an Owner of the space.`);
   const claimed = await who.claim.run();
   if (claimed.meta.changes !== 1) return again(401, said(DENIED));
-  return consentPage(env, at, asked, who, code);
+  return consentPage(env, at, asked, who, code, dir);
 }
 
 function earlier(DB, email, name, now) {
@@ -324,10 +326,25 @@ function earlier(DB, email, name, now) {
 
 const day = (at) => (at ? `${at.slice(0, 10)} ${at.slice(11, 16)} UTC` : null);
 
-async function consentPage(env, at, asked, who, code) {
+function namesOf(projects) {
+  const more = projects.length - MOST_NAMED;
+  return `${projects.slice(0, MOST_NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+function rolesSaid(roles, role) {
+  if (roles.length < 2) return { you: ROLE_WORDS[role], changes: role === "viewer" ? null : "" };
+  const you = roles.map((r) => `${ROLE_WORDS[r.role]} in ${r.projects === null ? "every other project" : namesOf(r.projects)}`).join(", ");
+  const where = roles.filter((r) => r.role !== "viewer");
+  return { you, changes: where.length === roles.length ? "" : ` in ${namesOf(where.flatMap((r) => r.projects).sort())}, and nowhere else` };
+}
+
+async function consentPage(env, at, asked, who, code, dir) {
   const nowMs = Date.now();
   const client = CLIENTS[asked.name].name;
-  const role = K.managersOf(env).includes(who.email) ? "owner" : roleOf(code);
+  const boss = K.managersOf(env).includes(who.email);
+  const role = boss ? "owner" : roleOf(code);
+  const held = rolesNamed(rolesIn({ ...rights(role), reach: code.reach, ...(boss ? {} : { edits: code.edits, owns: code.owns }) }), dir);
+  const { you, changes } = rolesSaid(held, role);
   const cookie = randomToken();
   const pass = await signedText(
     env,
@@ -335,22 +352,22 @@ async function consentPage(env, at, asked, who, code) {
     [asked.name, asked.id, asked.address, asked.challenge, asked.resource, String(who.id), who.sealed.slice(0, 24), randomToken(16), String(nowMs + PASS_MS), asked.state],
     cookie,
   );
-  const { results: held } = await earlier(env.DB, who.email, asked.name, iso(nowMs));
-  const does = ["read the cards you can see", "comment on them", ...(role === "viewer" ? [] : ["file, move, assign and mark cards"])];
+  const { results: open } = await earlier(env.DB, who.email, asked.name, iso(nowMs));
+  const does = ["read the cards you can see", "comment on them", ...(changes === null ? [] : [`file, move, assign and mark cards${changes}`])];
   const goes = asked.name === "claude-code" ? "a program on this computer that says it is Claude Code" : new URL(asked.address).host;
   const body = `<h1>Let ${e(client)} into ${e(at.title)}?</h1>
 <dl>
 <div><dt>Space</dt><dd>${e(at.title)}, ${e(at.board)}</dd></div>
-<div><dt>You</dt><dd>${e(code.name)}, ${e(who.email)}, ${e(ROLE_WORDS[role])}</dd></div>
+<div><dt>You</dt><dd>${e(code.name)}, ${e(who.email)}, ${e(you)}</dd></div>
 <div><dt>The answer goes to</dt><dd>${e(goes)}</dd></div>
 </dl>
 <h2>${e(client)} can, as you</h2>
 <ul>${does.map((text) => `<li>${e(text)}</li>`).join("")}</ul>
 <h2>It can never</h2>
 <ul><li>delete anything or invite anyone</li><li>change people, projects or settings</li></ul>
-${held.length === 0 ? "" : `<div class="box">
-<p>You already have ${held.length === 1 ? "a connection" : "connections"} from ${e(client)}. If you don't know one, end it.</p>
-<ul>${held.map((c) => `<li>started ${e(day(c.started_at))}, ${c.last_used_at ? `last used ${e(day(c.last_used_at))}` : "not used yet"}: <code>p99 connections end ${Number(c.id)} --space ${e(at.handle)}</code></li>`).join("")}</ul>
+${open.length === 0 ? "" : `<div class="box">
+<p>You already have ${open.length === 1 ? "a connection" : "connections"} from ${e(client)}. If you don't know one, end it.</p>
+<ul>${open.map((c) => `<li>started ${e(day(c.started_at))}, ${c.last_used_at ? `last used ${e(day(c.last_used_at))}` : "not used yet"}: <code>p99 connections end ${Number(c.id)} --space ${e(at.handle)}</code></li>`).join("")}</ul>
 </div>
 `}<p><strong>Allow this only if you started it yourself, just now.</strong> P99's Settings, Connections, lists your connections and ends them; so does <code>p99 connections</code>.</p>
 <p class="soft">${e(client)} reads what people wrote on cards and can be misled by it. Let it ask you before each change, and do not use the connectors of two spaces in one chat.</p>

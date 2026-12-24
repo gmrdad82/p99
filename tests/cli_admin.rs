@@ -925,6 +925,39 @@ fn link_opens_the_browser_the_environment_names() {
 }
 
 #[test]
+fn people_says_each_role_of_someone_whose_role_differs_by_project() {
+    let h = Home::new("people-roles", |req: &Req| {
+        if !req.is("GET", "/_p99/v1/people") {
+            return fake::any(req);
+        }
+        Reply::ok(json!({"people": [
+            {"username": "alan", "name": "Alan Turing", "role": "owner", "avatar": null, "projects": null,
+             "roles": [{"role": "owner", "projects": ["Checkout"]}, {"role": "viewer", "projects": null}]},
+            {"username": "grace", "name": "Grace Hopper", "role": "editor", "avatar": null, "projects": ["Shop"]},
+        ]}))
+    });
+    let out = h.p99(&["people"]);
+    out.ok();
+    assert!(
+        out.stdout
+            .contains("@alan  Alan Turing  Owner in Checkout, Viewer in every other project\n"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout.contains("@grace  Grace Hopper  Editor  Shop\n"),
+        "{}",
+        out.stdout
+    );
+    let listed = h.p99(&["people", "--json"]).json();
+    assert_eq!(
+        listed["people"][0]["roles"],
+        json!([{"role": "Owner", "projects": ["Checkout"]}, {"role": "Viewer", "projects": null}])
+    );
+    assert!(listed["people"][1].get("roles").is_none());
+}
+
+#[test]
 fn people_rename_moves_everything_and_says_what_moved() {
     let h = home("people");
     let out = h.p99(&["people", "rename", "grace@example.com", "grace@example.org"]);

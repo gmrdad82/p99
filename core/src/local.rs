@@ -2513,7 +2513,7 @@ fn overlay(board: &mut Value, issues: &mut Vec<Value>, waiting: &[Queued]) {
 fn kept_people(members: &[crate::wire::Member]) -> Vec<Value> {
     members
         .iter()
-        .map(|m| json!({"username": m.username, "name": m.name, "role": m.role(), "projects": m.projects, "avatar": m.avatar}))
+        .map(|m| json!({"username": m.username, "name": m.name, "role": m.role(), "projects": m.projects, "roles": m.roles, "avatar": m.avatar}))
         .collect()
 }
 

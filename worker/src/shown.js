@@ -1,26 +1,31 @@
 import { GONE, KEEP, appLabel, safeUrl } from "./html.js";
 import { parse } from "./markdown.js";
 
-const NEVER_SHOWN = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0d\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/gu;
+const NEVER_SHOWN = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0d\ufeff\uffa0\ufdd0-\ufdef\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/gu;
 const JOINERS = /[\u200c\u200d\ufe0e\ufe0f]+/g;
-const ONE_JOINER = /^[\ufe0e\ufe0f]?[\u200c\u200d]?/;
+const LOOKS = /^\p{Extended_Pictographic}$/u;
+const PICTURE = /^[\p{Extended_Pictographic}\p{Emoji_Modifier}]$/u;
+const KEYCAP = /^[0-9#*]$/;
+const JOINED = /^[\p{scx=Adlm}\p{scx=Arab}\p{scx=Beng}\p{scx=Deva}\p{scx=Gujr}\p{scx=Guru}\p{scx=Khmr}\p{scx=Knda}\p{scx=Mand}\p{scx=Mlym}\p{scx=Mong}\p{scx=Mymr}\p{scx=Nkoo}\p{scx=Orya}\p{scx=Rohg}\p{scx=Sinh}\p{scx=Syrc}\p{scx=Taml}\p{scx=Telu}\p{scx=Tibt}]$/u;
 const CODED = /&#(?:[xX]0*([0-9a-fA-F]{1,6})(?![0-9a-fA-F])|0*(\d{1,7})(?!\d));?/g;
 const UNSEEN = /&(?:shy;?|(?:zwj|zwnj|lrm|rlm|NoBreak|ZeroWidthSpace|NegativeVeryThinSpace|NegativeThinSpace|NegativeMediumSpace|NegativeThickSpace|InvisibleTimes|it|InvisibleComma|ic|ApplyFunction|af);)/g;
 const SPACE = /&(?:nbsp;?|(?:NonBreakingSpace|ensp|emsp|emsp13|emsp14|numsp|puncsp|thinsp|ThinSpace|hairsp|VeryThinSpace|MediumSpace|ThickSpace|Tab|NewLine);)/g;
 const CONTROL = /[\u0001-\u0008\u000b\u000e-\u001f\u007f\u0081\u008d\u008f\u0090\u009d]/;
 const BLANK = /^[\s\u2800]*$/;
 const RICH = /[<|]|`{3}|~{3}|\]\(/;
-const LANGUAGE = /^([ \t*+\-\d.)]*(?:`{3,}|~{3,}))[ \t]*([\w+#.-]+)[ \t]*$/gm;
 const LANGUAGES = new Set("apache asm asp.net astro awk bash bat batch c c# c++ cc clojure cmake cmd cobol coffeescript conf console cpp cs csharp css csv cxx dart diff docker dockerfile dotenv elixir elm env erlang erb fish fortran fsharp gitignore go golang gql gradle graphql groovy h haml haskell hcl hpp html http ini java javascript jinja js json json5 jsonc jsonl jsx julia kotlin kt latex less liquid lisp log lua makefile markdown matlab md mdx mermaid mysql nginx nix objc objective-c ocaml patch perl php plaintext plsql postgresql powershell prisma prolog properties proto protobuf ps1 pseudocode py python qml r rb regex rs rst ruby rust sass scala scheme scss sh shell shellscript solidity sql sqlite svelte svg swift tcl terraform tex text toml ts tsv tsx twig txt typescript vb vim vue wasm wgsl xml yaml yml zig zsh".split(" "));
 const NUMBERED = /^[ \t]*(?:[-*+][ \t]+)*\d{1,9}[.)](?=\s)/gm;
-const WORD = /[\p{L}\p{N}]+/gu;
+const WORD = /[^\s\u0000-\u002f\u003a-\u0040\u005b-\u0060\u007b-\u007f\ufdd0\ufdd1]+/g;
 const TAG = /^<(\/?)([a-z][a-z0-9-]*)([\s\S]*?)(\/?)>$/i;
 const ATTRIBUTE = /([a-z_:][\w.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/gi;
 const OWN_FILE = /^p99:\d{1,12}$/i;
-const PLAIN = new Set([...KEEP, "abbr", "address", "article", "aside", "big", "button", "caption", "center", "cite", "col", "colgroup", "dd", "del", "details", "div", "dl", "dt", "figcaption", "figure", "font", "footer", "header", "ins", "kbd", "label", "main", "mark", "nav", "q", "samp", "section", "small", "span", "strike", "sub", "summary", "sup", "tfoot", "time", "tt", "var", "wbr"]);
+const UNDRAWN = new Set(["abbr", "address", "article", "aside", "big", "button", "caption", "center", "cite", "col", "colgroup", "dd", "del", "details", "div", "dl", "dt", "figcaption", "figure", "font", "footer", "header", "ins", "kbd", "label", "main", "mark", "nav", "q", "samp", "section", "small", "span", "strike", "sub", "summary", "sup", "tfoot", "time", "tt", "var", "wbr"]);
+const UNDRAWN_TAG = /\ufdd0[^\ufdd1]*\ufdd1/g;
 const KEPT = { a: ["href"], img: ["src", "alt"], video: ["src"], audio: ["src"] };
 const EMPTY = new Set(["area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr", "image", "img", "input", "keygen", "link", "meta", "param", "source", "track", "wbr"]);
 const RAW = new Set(["script", "style", "iframe", "noembed", "noframes", "title", "textarea", "xmp"]);
+const CELL = new Set(["td", "th", "caption"]);
+const ROWS = new Set(["table", "thead", "tbody", "tfoot", "tr", "colgroup", "col"]);
 const FOREIGN = new Set(["svg", "math"]);
 const DRAWN = new Set(["svg", "g", "defs", "symbol", "lineargradient", "radialgradient", "clippath", "mask", "pattern", "marker", "filter"]);
 const NO_END = new Set(["plaintext", "frameset"]);
@@ -34,7 +39,20 @@ function invisible(code) {
 
 export function visible(value) {
   if (typeof value !== "string") return value;
-  return value.replace(NEVER_SHOWN, "").replace(JOINERS, (run, at, all) => (at === 0 || /\s/.test(all[at - 1]) ? "" : ONE_JOINER.exec(run)[0]));
+  return value.replace(NEVER_SHOWN, "").replace(JOINERS, (run, at, all) => needed(run, before(all, at), String.fromCodePoint(all.codePointAt(at + run.length) ?? 0)));
+}
+
+function before(text, at) {
+  const low = text.charCodeAt(at - 1);
+  return text.slice(low >= 0xdc00 && low <= 0xdfff ? Math.max(0, at - 2) : Math.max(0, at - 1), at);
+}
+
+function needed(run, last, next) {
+  const look = /^[\ufe0e\ufe0f]/.exec(run)?.[0] ?? "";
+  if (KEYCAP.test(last)) return next === "\u20e3" ? look : "";
+  if (PICTURE.test(last)) return (LOOKS.test(last) ? look : "") + (run.includes("\u200d") && PICTURE.test(next) ? "\u200d" : "");
+  const joiner = /[\u200c\u200d]/.exec(run)?.[0] ?? "";
+  return JOINED.test(last) && (joiner === "\u200d" || JOINED.test(next)) ? joiner : "";
 }
 
 function decoded(text) {
@@ -86,8 +104,33 @@ function nesting() {
   };
 }
 
+function tables() {
+  const open = [];
+  const cell = () => open.at(-1)?.cell ?? true;
+  const late = () => open.at(-1)?.late ?? false;
+  return {
+    stray: () => !cell() || late(),
+    see(name, closing) {
+      if (name === "table") {
+        if (closing || !cell()) open.pop();
+        if (!closing) open.push({ cell: false, within: late(), late: late(), headed: false, rows: false });
+        return;
+      }
+      const at = open.at(-1);
+      if (!at || !(CELL.has(name) || ROWS.has(name))) return;
+      if (/^t(?:head|body|foot)$/.test(name)) {
+        at.late = at.within || (name === "thead" && !closing && at.rows && !at.headed);
+        at.headed ||= name === "thead";
+      }
+      if (name === "tr" && !closing) at.rows = true;
+      at.cell = CELL.has(name) && !closing;
+    },
+  };
+}
+
 function unit(found, empty) {
   const open = nesting();
+  const table = tables();
   let shut = false;
   let anchor = null;
   let skipped = false;
@@ -127,6 +170,21 @@ function unit(found, empty) {
       else start(name, closed);
       return "";
     }
+    if (name !== "a" && !UNDRAWN.has(name) && !KEEP.has(name)) {
+      found.hidden = true;
+      if (!closing && GONE.has(name)) start(name, closed);
+      return "";
+    }
+    table.see(name, Boolean(closing));
+    if (UNDRAWN.has(name)) {
+      if (!closing && tagShown(name, rest).dropped) found.hidden = true;
+      return `\ufdd0${raw}\ufdd1`;
+    }
+    if (table.stray() && (name === "a" || KEPT[name])) {
+      found.hidden = true;
+      if (!closing && (name === "video" || name === "audio")) start(name, "");
+      return "";
+    }
     if (name === "a") {
       leave();
       const without = skipped;
@@ -134,12 +192,7 @@ function unit(found, empty) {
       if (skipped) found.hidden = true;
       if (skipped || (closing && without)) return "";
     }
-    if (closing) return PLAIN.has(name) && !KEPT[name]?.includes("src") ? `</${name}>` : "";
-    if (!PLAIN.has(name)) {
-      found.hidden = true;
-      if (GONE.has(name)) start(name, closed);
-      return "";
-    }
+    if (closing) return KEPT[name]?.includes("src") ? "" : `</${name}>`;
     const { text, dropped, worded, linked } = tagShown(name, rest);
     if (linked) enter(node);
     if (worded) say();
@@ -159,8 +212,9 @@ function unit(found, empty) {
     if (typeof n !== "string" && n[0] === "b") return wrapped("strong", "**", n.slice(1), "**");
     if (typeof n !== "string" && n[0] === "i") return wrapped("em", "*", n.slice(1), "*");
     if (typeof n !== "string" && n[0] === "a") return link(n);
-    if (hidden()) {
-      if (typeof n !== "string" || n.trim()) found.hidden = true;
+    if (hidden() || table.stray()) {
+      if (typeof n === "string" && !n.trim()) return hidden() ? "" : n;
+      found.hidden = true;
       return "";
     }
     if (typeof n === "string") {
@@ -176,6 +230,10 @@ function unit(found, empty) {
   }).join("");
   const link = (node) => {
     const [, url, ...label] = node;
+    if (table.stray() && !hidden()) {
+      found.hidden = true;
+      return "";
+    }
     if (empty.has(node)) {
       found.hidden = true;
       return wrapped("a", "", label, "");
@@ -238,10 +296,9 @@ function counted(text) {
   return all;
 }
 
-function lost(source, shown) {
-  const kept = counted(shown.replace(NUMBERED, ""));
-  const typed = source.replace(LANGUAGE, (all, lead, word) => (LANGUAGES.has(word.toLowerCase()) ? lead : all)).replace(NUMBERED, "");
-  for (const [word, n] of counted(typed)) if ((kept.get(word) ?? 0) < n) return true;
+function lost(source, shown, known) {
+  const kept = counted([shown.replace(NUMBERED, ""), ...known].join(" "));
+  for (const [word, n] of counted(source.replace(NUMBERED, ""))) if ((kept.get(word) ?? 0) < n) return true;
   return false;
 }
 
@@ -260,7 +317,13 @@ export function bodyShown(value) {
   const cut = part.length < whole.length;
   if (!RICH.test(source)) return { text: source, hidden: stripped, cut };
   const found = { hidden: false };
-  const shown = written(parse(source), found);
-  const left = found.hidden || lost(source, shown);
-  return { text: left ? shown : source, hidden: stripped || left, cut };
+  const known = [];
+  const tree = parse(source, (what, words) => {
+    if (what === "fence" && LANGUAGES.has(words.toLowerCase())) known.push(words);
+    else if (words) found.hidden = true;
+  });
+  const marked = written(tree, found);
+  const shown = marked.replace(UNDRAWN_TAG, "");
+  const left = found.hidden || lost(source, marked, known);
+  return { text: left || shown !== marked ? shown : source, hidden: stripped || left, cut };
 }

@@ -239,6 +239,8 @@ const WORDS = {
   role_owner: "Owner",
   role_editor: "Editor",
   role_viewer: "Viewer",
+  role_in: "{role} in {projects}",
+  role_else: "{role} in every other project",
   team_of: "People · {name}",
   team_pick: "Whose people?",
   team_readonly: "Only an Owner changes who is in this space.",
@@ -1781,6 +1783,11 @@ function searchPage() {
   return B.findPage;
 }
 
+function roleSaid(p) {
+  if (Array.isArray(p.roles) && p.roles.length > 1) return p.roles.map((r) => (r.projects ? t("role_in", { role: t("role_" + r.role), projects: r.projects.join(", ") }) : t("role_else", { role: t("role_" + r.role) }))).join(", ");
+  return p.role ? t("role_" + p.role) : "";
+}
+
 function mePage() {
   const me = meNow();
   const w = spacesNow();
@@ -1804,7 +1811,7 @@ function mePage() {
     N ? section(t("notices"), h("div", { class: "list" }, h("div", { class: "srow" }, h("span", { text: t("notices") }),
       perm === "granted" ? h("span", { class: "faint", text: t("notices_are_on") }) : perm === "denied" ? h("span", { class: "faint", text: t("notices_blocked") }) : h("button", { type: "button", class: "btn", text: t("notices_on"), onclick: () => Promise.resolve(N.requestPermission()).then(() => paint(), () => {}) })))) : null,
     byName.size ? section(t("people_in", { name: cur ? cur.name : t("all_spaces") }), h("div", { class: "list" }, [...byName.values()].sort((a, b) => a.username.localeCompare(b.username)).map((p) =>
-      h("button", { type: "button", class: "srow link", "data-user": p.username, onclick: () => { B.who = p.username.toLowerCase(); B.kind = ""; go("board"); } }, h("span", { class: "who-name" }, who(p, 32), p.name ? h("span", { class: "faint el", text: p.name }) : null), h("span", { class: "faint", text: counts.get(p.username) ? t("open_n", { n: shortNum(counts.get(p.username)) }) : p.role ? t("role_" + p.role) : "" }))))) : null,
+      h("button", { type: "button", class: "srow link", "data-user": p.username, onclick: () => { B.who = p.username.toLowerCase(); B.kind = ""; go("board"); } }, h("span", { class: "who-name" }, who(p, 32), p.name ? h("span", { class: "faint el", text: p.name }) : null), h("span", { class: "faint", text: counts.get(p.username) ? t("open_n", { n: shortNum(counts.get(p.username)) }) : roleSaid(p) }))))) : null,
     w ? spacesSection(w, section) : null,
     mine && mine.order ? section(t("order"), h("div", { class: "list mine" }, h("slot", { name: "me-order" }))) : null,
     connsSection(section),
@@ -1831,7 +1838,7 @@ function spacesSection(w, section) {
     return h("div", { class: "srow", "data-space": s.handle, "data-movable": movable ? "" : null, tabindex: movable ? "0" : null, "aria-label": movable ? t("move_space", { name: s.name }) : null },
       h("span", { class: "who-name" }, movable ? h("span", { class: "p99-drag-grip", "aria-hidden": "true" }, glyph("grip", 18)) : null, spaceBadge(s.handle, s.name, 30), h("b", { class: "el", text: s.name }), s.down ? h("span", { class: "pill bad", title: s.down, text: t("unreachable") }) : null),
       h("span", { class: "space-acts" },
-        s.joined ? h("span", { class: "faint small", text: s.role ? t("role_" + s.role) : "" }) : h("a", { class: "btn", href: "/" + s.handle, text: t("join") }),
+        s.joined ? h("span", { class: "faint small", text: roleSaid(s) }) : h("a", { class: "btn", href: "/" + s.handle, text: t("join") }),
         leave && s.linked ? h("button", { type: "button", class: "btn small ghost", "data-leave": s.handle, "aria-label": t("leave_name", { host }), text: t("leave"), onclick: () => { B.leaving = s.handle; paint(); } }) : null));
   }));
   if (order) sortable(list, { rows: ".srow[data-movable]", hold: HOLD_MS, done: () => order([...list.querySelectorAll(".srow[data-movable]")].map((r) => r.dataset.space)) });
@@ -2811,7 +2818,7 @@ export function people(handle) {
       verbs.length && !sure ? h("div", { class: "team-acts" }, verbs.map(button)) : null,
       confirm);
   };
-  const seen = (p) => h("li", { class: "team-row" }, h("div", { class: "team-line" }, disc({ ...p, space: sp.handle }, 32), h("span", { class: "grow team-who" }, h("b", { class: "el", text: p.username })), h("span", { class: "pill", text: t("role_" + (p.role || "viewer")) })));
+  const seen = (p) => h("li", { class: "team-row" }, h("div", { class: "team-line" }, disc({ ...p, space: sp.handle }, 32), h("span", { class: "grow team-who" }, h("b", { class: "el", text: p.username })), p.roles ? null : h("span", { class: "pill", text: t("role_" + (p.role || "viewer")) })), p.roles ? h("div", { class: "team-held small faint", text: roleSaid(p) }) : null);
   const form = () => {
     if (st.form) return st.form;
     const f = { role: "editor", all: st.space, picked: new Set() };
@@ -3657,6 +3664,7 @@ li.sorting .prow{background:var(--d-raised);box-shadow:0 4px 14px rgba(0,0,0,.18
 .team-row:last-child{border-bottom:0}
 .team-line{display:flex;align-items:center;gap:calc(10*var(--u));min-width:0}
 .team-who{flex-direction:row;align-items:baseline;gap:calc(4*var(--u))}
+.team-held{padding-left:calc(42*var(--u))}
 .team-acts{display:flex;flex-wrap:wrap;gap:calc(6*var(--u));padding-left:calc(42*var(--u))}
 .space-acts{display:flex;align-items:center;gap:calc(8*var(--u));flex:none}
 .srow.space-sure{flex-wrap:wrap;background:color-mix(in srgb,var(--d-bad) 8%,transparent)}

@@ -14,7 +14,7 @@ use crate::markdown::{Align, Block, Inline};
 use crate::merged::{Merged, News, Order, Pace};
 use crate::one_board::{BoardCard, OneBoard};
 use crate::stream::Link;
-use crate::wire::{Change, Thread};
+use crate::wire::{Change, RoleIn, Thread};
 
 pub const KINDS: [&str; 6] = crate::wire::KINDS;
 pub const LANES: [&str; 6] = [
@@ -314,6 +314,8 @@ pub struct PersonEntry {
     pub avatar: Option<PathBuf>,
     pub role: String,
     pub projects: Option<Vec<String>>,
+    #[serde(default)]
+    pub roles: Vec<RoleIn>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -649,6 +651,12 @@ fn escape(text: &str, out: &mut String) {
     }
 }
 
+fn opens(url: &str) -> bool {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let site = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    crate::markdown::safe(url) && !site.contains('\\')
+}
+
 fn site_of(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     let site = rest.split(['/', '?', '#', '\\']).next().unwrap_or(rest);
@@ -664,7 +672,7 @@ fn inline_html(nodes: &[Inline], out: &mut String) {
                 escape(code, out);
                 out.push_str("</code>");
             }
-            Inline::Link(url, kids) if crate::markdown::safe(url) => {
+            Inline::Link(url, kids) if opens(url) => {
                 out.push_str("<a href=\"");
                 escape(url, out);
                 out.push_str("\">");
@@ -672,7 +680,7 @@ fn inline_html(nodes: &[Inline], out: &mut String) {
                 out.push_str("</a>");
             }
             Inline::Link(_, kids) => inline_html(kids, out),
-            Inline::Image(url, alt) if crate::markdown::safe(url) => {
+            Inline::Image(url, alt) if opens(url) => {
                 out.push_str("<a href=\"");
                 escape(url, out);
                 out.push_str("\">");
@@ -1836,6 +1844,7 @@ impl Core {
                     avatar: folks.avatar(Some(&username)),
                     name: p["name"].as_str().unwrap_or_default().to_owned(),
                     projects: serde_json::from_value(p["projects"].clone()).ok(),
+                    roles: serde_json::from_value(p["roles"].clone()).unwrap_or_default(),
                     role,
                     username,
                 })
@@ -2759,6 +2768,12 @@ mod shown_tests {
             "<p><a href=\"https://img.example.com/p.png\">Picture (img.example.com)</a></p>"
         );
         assert_eq!(html("![Shot](p99:12)"), "<p>Shot</p>");
+        for body in [
+            "![Shot](https://good.example\\@evil.invalid/x)",
+            "[Shot](https://good.example\\@evil.invalid/x)",
+        ] {
+            assert_eq!(html(body), "<p>Shot</p>", "{body}");
+        }
     }
 
     #[test]

@@ -118,12 +118,12 @@ const TOOLS = [
   {
     name: "list_people",
     title: "People in",
-    description: (at) => `Lists the people in ${at} you share a project with: username, name, role and projects, where null means every project. Two people can have the same name; the username tells them apart. It changes nothing.`,
+    description: (at) => `Lists the people in ${at} you share a project with: username, name, role and projects, where null means every project. Someone whose role is not the same everywhere has roles in place of those two: each role with its projects, where null means every other project. Two people can have the same name; the username tells them apart. It changes nothing.`,
     hints: READS,
     input: {},
     run: async (call) => {
       const body = await read(call, "/people", {}, listPeople);
-      return list(call, "people", body.people.map((p) => ({ username: p.username, name: nameShown(p.name), role: p.role, projects: p.projects?.map(visible) ?? null })));
+      return list(call, "people", body.people.map((p) => ({ username: p.username, name: nameShown(p.name), ...(p.roles ? { roles: p.roles.map((r) => roleShown(r)) } : roleShown(p)) })));
     },
   },
   {
@@ -430,6 +430,10 @@ function briefOf({ at, archived }, card) {
     created_at: card.created_at,
     changed_at: card.changed_at ?? card.updated_at,
   };
+}
+
+function roleShown({ role, projects }) {
+  return { role, projects: projects?.map(visible) ?? null };
 }
 
 function nameShown(name) {

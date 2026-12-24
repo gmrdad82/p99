@@ -1317,10 +1317,10 @@ QtObject {
     function loadPeople(slug) {
         call("people", { space: slug }, list => {
             const by = Object.assign({}, peopleBySpace)
-            by[slug] = (list || []).map(p => ({ username: p.username, name: p.name, avatar: fileUrl(p.avatar), role: p.role || "member", projects: p.projects || null }))
+            by[slug] = (list || []).map(p => ({ username: p.username, name: p.name, avatar: fileUrl(p.avatar), role: p.role || "member", projects: p.projects || null, roles: p.roles || [] }))
             peopleBySpace = by
             if (slug === space)
-                syncModel(people, by[slug].map(p => ({ key: p.username, username: p.username, name: p.name, avatar: p.avatar, role: p.role })))
+                syncModel(people, by[slug].map(p => ({ key: p.username, username: p.username, name: p.name, avatar: p.avatar, role: p.role, roleWords: rolesSaid(p) })))
             peopleRev++
         })
     }
@@ -2427,6 +2427,12 @@ QtObject {
             return "due " + (n >= -1 && n <= 1 ? label.toLowerCase() : label)
         }
         return reasonWords(w.reason)
+    }
+
+    function rolesSaid(person) {
+        if (!person.roles || person.roles.length < 2)
+            return roleName(person.role)
+        return person.roles.map(r => roleName(r.role) + " in " + (r.projects ? r.projects.join(", ") : "every other project")).join(", ")
     }
 
     function roleName(role) {

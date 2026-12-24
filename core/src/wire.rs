@@ -82,12 +82,13 @@ impl Serialize for Author {
 
 impl Serialize for Member {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut out = serializer.serialize_struct("Member", 6)?;
+        let mut out = serializer.serialize_struct("Member", 7)?;
         out.serialize_field("username", &self.username)?;
         out.serialize_field("name", &self.name)?;
         out.serialize_field("manager", &(self.role() == Role::Owner))?;
         out.serialize_field("role", &self.role())?;
         out.serialize_field("projects", &self.projects)?;
+        out.serialize_field("roles", &self.roles)?;
         out.serialize_field("avatar", &self.avatar)?;
         out.end()
     }
@@ -826,7 +827,26 @@ pub struct Member {
     #[serde(default, deserialize_with = "lenient")]
     pub projects: Option<Vec<String>>,
     #[serde(default, deserialize_with = "lenient")]
+    pub roles: Vec<RoleIn>,
+    #[serde(default, deserialize_with = "lenient")]
     pub avatar: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoleIn {
+    pub role: Role,
+    pub projects: Option<Vec<String>>,
+}
+
+pub fn roles_said(roles: &[RoleIn]) -> String {
+    roles
+        .iter()
+        .map(|r| match &r.projects {
+            Some(names) => format!("{} in {}", r.role.word(), names.join(", ")),
+            None => format!("{} in every other project", r.role.word()),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 impl Member {
@@ -1619,10 +1639,28 @@ mod tests {
         let (_, read) = written_and_read::<Member>();
         assert_eq!(
             read,
-            ["avatar", "manager", "name", "projects", "role", "username"]
+            [
+                "avatar", "manager", "name", "projects", "role", "roles", "username"
+            ]
         );
         let (_, read) = written_and_read::<Code>();
         assert_eq!(read.iter().filter(|f| *f == "role").count(), 1);
+    }
+
+    #[test]
+    fn someone_whose_role_differs_by_project_is_read_with_each_role_and_said_so() {
+        let alan: Member = serde_json::from_value(serde_json::json!({
+            "username": "alan", "role": "owner", "projects": null,
+            "roles": [{"role": "owner", "projects": ["Checkout", "Shop"]}, {"role": "viewer", "projects": null}]
+        }))
+        .unwrap();
+        assert_eq!(
+            roles_said(&alan.roles),
+            "Owner in Checkout, Shop, Viewer in every other project"
+        );
+        let grace: Member =
+            serde_json::from_str(r#"{"username":"grace","role":"editor"}"#).unwrap();
+        assert!(grace.roles.is_empty());
     }
 
     #[test]

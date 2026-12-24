@@ -534,28 +534,32 @@ export async function getOneBoard(c) {
 async function dueKeys(c, today) {
   const email = c.actor && c.actor.email ? String(c.actor.email).toLowerCase() : "";
   if (!email) return [];
-  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id FROM ${DUE_ITEMS} WHERE ${dueWaitingSql("?1", "?2")} AND ${unseenSql("?1")} ORDER BY i.due, i.id`).bind(email, addDays(today, 1)).all();
+  const q = K.query([email, addDays(today, 1)]);
+  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id FROM ${DUE_ITEMS} WHERE ${dueWaitingSql("?1", "?2")} AND ${unseenSql("?1")} AND ${viewSql(boardView(c), q.bind)} ORDER BY i.due, i.id`).bind(...q.binds).all();
   return results.map((row) => K.keyOf(row.kind, row.id));
 }
 
 export async function pinnedKeys(c) {
   const email = c.actor && c.actor.email ? String(c.actor.email).toLowerCase() : "";
   if (!email) return {};
-  const { results } = await c.env.DB.prepare("SELECT i.kind, i.id, p.at FROM pins p CROSS JOIN items i ON i.id = p.item_id WHERE p.email = ?1 ORDER BY p.at, p.item_id").bind(email).all();
+  const q = K.query([email]);
+  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id, p.at FROM pins p CROSS JOIN items i ON i.id = p.item_id WHERE p.email = ?1 AND ${viewSql(boardView(c), q.bind)} ORDER BY p.at, p.item_id`).bind(...q.binds).all();
   return Object.fromEntries(results.map((row) => [K.keyOf(row.kind, row.id), row.at]));
 }
 
 export async function seenKeys(c) {
   const email = c.actor && c.actor.email ? String(c.actor.email).toLowerCase() : "";
   if (!email) return [];
-  const { results } = await c.env.DB.prepare("SELECT i.kind, i.id FROM seen s CROSS JOIN items i ON i.id = s.item_id WHERE s.email = ?1").bind(email).all();
+  const q = K.query([email]);
+  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id FROM seen s CROSS JOIN items i ON i.id = s.item_id WHERE s.email = ?1 AND ${viewSql(boardView(c), q.bind)}`).bind(...q.binds).all();
   return results.map((row) => K.keyOf(row.kind, row.id));
 }
 
 export async function mentionedKeys(c) {
   const email = c.actor && c.actor.email ? String(c.actor.email).toLowerCase() : "";
   if (!email) return { keys: [], asks: {}, waits: {} };
-  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id, m.reason, m.ask, m.at FROM mentions m CROSS JOIN items i ON i.id = m.item_id WHERE m.email = ?1 AND m.dismissed_at IS NULL AND ${unseenSql("?1")}`).bind(email).all();
+  const q = K.query([email]);
+  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id, m.reason, m.ask, m.at FROM mentions m CROSS JOIN items i ON i.id = m.item_id WHERE m.email = ?1 AND m.dismissed_at IS NULL AND ${unseenSql("?1")} AND ${viewSql(boardView(c), q.bind)}`).bind(...q.binds).all();
   const asks = {};
   for (const row of results) if (row.reason === "ask") asks[K.keyOf(row.kind, row.id)] = row.ask ?? "";
   const waits = Object.fromEntries(results.map((row) => [K.keyOf(row.kind, row.id), { reason: row.reason, at: row.at }]));

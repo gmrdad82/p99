@@ -1131,7 +1131,7 @@ function drawBoard() {
     look: lookPref,
     font: fontPref,
     codeFont: codeFontPref,
-    where: () => ({ pick: S.pick || null, invites: S.invites.length, spaces: spacesInOrder().map((s) => ({ handle: s.handle, slug: s.slug, name: s.name, joined: !!s.token, down: s.down || null, role: (s.me && s.me.role) || null, linked: s.linked === true, host: s.host })) }),
+    where: () => ({ pick: S.pick || null, invites: S.invites.length, spaces: spacesInOrder().map((s) => ({ handle: s.handle, slug: s.slug, name: s.name, joined: !!s.token, down: s.down || null, role: (s.me && s.me.role) || null, roles: (s.me && s.me.roles) || null, linked: s.linked === true, host: s.host })) }),
     leave: leaveSpace,
     connections: {
       spaces: () => spacesInOrder().filter((s) => s.token).map((s) => ({ handle: s.handle, name: s.name })),

@@ -29,14 +29,14 @@ const TEAM = [
 function answer(method, path, o = {}) {
   const route = new URL(path, "https://stub").pathname.replace(/^\/_p99\/api/, "");
   if (o.calls && method !== "GET" && method !== "OPTIONS" && route.startsWith("/codes")) o.calls.push([method, route, o.sent && o.sent()]);
-  if (route === "/me") return { ...ADA, role: o.role || "owner", manager: (o.role || "owner") === "owner", version: "draft" };
+  if (route === "/me") return { ...ADA, role: o.role || "owner", manager: (o.role || "owner") === "owner", version: "draft", ...(o.held ? { roles: o.held } : {}) };
   if (route === "/codes" && method === "GET") return { codes: TEAM, projects: PROJECTS, space: true };
   if (route === "/codes" && method === "POST") return { code: { id: 9, name: "Edsger Dijkstra", email: "edsger@example.com", role: "viewer" }, mail: "sent" };
   if (/^\/codes\/\d+\/(resend|relink)$/.test(route)) return { code: TEAM[2], mail: "sent" };
   if (/^\/codes\/\d+/.test(route)) return { ok: true };
   if (route === "/board" && o.board) return o.board;
   if (route === "/board") return { board: { lanes: LANES }, cards: CARDS, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
-  if (route === "/people") return { people: [{ ...ADA, role: "owner", avatar: null, projects: null }, { ...GRACE, role: "editor", avatar: null, projects: null }] };
+  if (route === "/people") return { people: [{ ...ADA, role: "owner", avatar: null, projects: null }, { ...GRACE, role: "editor", avatar: null, projects: null, ...(o.held ? { roles: o.held } : {}) }] };
   if (route === "/stream-ticket") return { ticket: "live-ticket" };
   if (route === "/space") return { space: { slug: "northwind", name: "Northwind" }, projects: PROJECTS.map((name) => ({ name, open: 9, closed: 1 })) };
   if (route === "/issues/TSK-3") return { issue: { ...CARDS[2], body: "", reporter: { ...ADA, agent: false, via: null } }, comments: [], attachments: [], events: [
@@ -518,6 +518,24 @@ test("an Editor on a phone sees the space's people read-only in a bottom sheet, 
       return { bottom: Math.round(b.bottom), width: Math.round(b.width), names: [...d.querySelectorAll(".team-who b")].map((x) => x.textContent), invite: !!d.querySelector(".team-invite"), selects: d.querySelectorAll("select").length, verbs: d.querySelectorAll("[data-verb]").length, note: d.querySelector(".team-note").textContent };
     });
     assert.deepEqual(got, { bottom: 852, width: 393, names: ["ada.lovelace", "grace.hopper"], invite: false, selects: 0, verbs: 0, note: "Only an Owner changes who is in this space." });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("someone whose role differs by project is said to have each role on its own projects, in People and in Settings", async () => {
+  const held = [{ role: "editor", projects: ["Checkout"] }, { role: "viewer", projects: null }];
+  const said = "Editor in Checkout, Viewer in every other project";
+  const { ctx, page, errors } = await open(1440, 900, false, { role: "editor", held });
+  try {
+    await openPeople(page, ".rail .app-space-pick");
+    const rows = await inBoard(page, (r) => [...r.querySelectorAll(".dialog .team-row")].map((x) => [x.querySelector(".team-who b").textContent, (x.querySelector(".pill, .team-held") || {}).textContent]));
+    assert.deepEqual(rows, [["ada.lovelace", "Owner"], ["grace.hopper", said]]);
+    await page.keyboard.press("Escape");
+    await inBoard(page, (r) => [...r.querySelectorAll('[data-go="me"], .cog')].find((b) => b.getClientRects().length).click());
+    await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector('[data-view="me"] [data-space]'));
+    assert.equal(await inBoard(page, (r) => r.querySelector('[data-view="me"] [data-space] .space-acts .faint').textContent), said);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

@@ -1245,6 +1245,7 @@ impl Demo {
                 avatar: self.face_of(&state, &p.username),
                 role: p.role.clone(),
                 projects: None,
+                roles: Vec::new(),
             })
             .collect())
     }

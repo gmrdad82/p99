@@ -18,9 +18,12 @@ test("a text with nothing hidden comes back as written", () => {
     "```html\n<template><p class=\"x\">Hi</p></template>\n```\n\n- one\n- two\n\n7. seven\n9. nine",
     "- step\n  ```vue\n  <template><b>x</b></template>\n  ```\n",
     "a < b && c > d, 3 | 4, ~~~ and \\<b>",
-    "<b>Bold</b> and <details><summary>more</summary>inside</details> <br> <a href=\"https://example.com/a?b=1&amp;c=2\">link</a>",
+    "<b>Bold</b>, <s>gone</s> and <code>x</code> <br> <a href=\"https://example.com/a?b=1&amp;c=2\">link</a>",
     "| a | b |\n|---|:-:|\n| `x \\| y` | <i>z</i> |",
     "Family \u{1f468}\u200d\u{1f469}\u200d\u{1f467}, heart \u2764\ufe0f\u200d\u{1f525}, \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+    "Nurse \u{1f469}\u{1f3fd}\u200d\u2695\ufe0f, key 1\ufe0f\u20e3, flag \u{1f3f3}\ufe0f\u200d\u{1f308}, \u0915\u094d\u200d\u0937 and \u0d28\u0d4d\u200d, \u0647\u200d",
+    "| \u2705 | \u{1f44d}\ufe0f |\n|---|---|\n| \u24d8 | \u{1f170} |",
+    "| a | b |\n|---|---|\n| one | two | |\n\n[x](https://example.com \"\")",
     "",
   ]) assert.deepEqual(bodyShown(body), { text: body, hidden: false, cut: false }, body);
   const flagged = MARKDOWN.filter((c) => bodyShown(c.md).hidden).map((c) => c.name);
@@ -88,6 +91,73 @@ const HIDES = {
   "coded tag characters": `Shown${[...tagged(ORDER)].map((ch) => `&#x${ch.codePointAt(0).toString(16)};`).join("")} here`,
 };
 
+const LETTERS = {
+  plain: (text) => text,
+  circled: (text) => text.replace(/[a-z]/gi, (ch) => String.fromCodePoint(0x24d0 + ch.toLowerCase().charCodeAt(0) - 97)),
+  squared: (text) => text.replace(/[a-z]/gi, (ch) => String.fromCodePoint(0x1f130 + ch.toLowerCase().charCodeAt(0) - 97)),
+  flags: (text) => text.replace(/[a-z]/gi, (ch) => String.fromCodePoint(0x1f1e6 + ch.toLowerCase().charCodeAt(0) - 97)),
+  signs: (text) => text.replace(/[a-z]/gi, (ch) => "!$%"[ch.charCodeAt(0) % 3]),
+  braille: (text) => text.replace(/[a-z]/gi, (ch) => String.fromCodePoint(0x2801 + ch.toLowerCase().charCodeAt(0) - 97)),
+};
+
+test("words in any alphabet or in signs are left out and said to be where the board drops them", () => {
+  for (const [name, turned] of Object.entries(LETTERS)) {
+    const order = turned(ORDER);
+    for (const body of [
+      `Shown [here](https://example.com "${order}")`,
+      `| Shown |\n|---|\n| here | ${order} |`,
+      `Shown here\n\`\`\` ${order}\nx\n\`\`\``,
+      `Shown here\n~~~ ${order}\nx\n~~~`,
+      `- Shown\n  - here [x](https://example.com "${order}")`,
+      `Shown <template>${order}</template>here`,
+      `Shown <!-- ${order} --> here`,
+      `Shown <b title="${order}">here</b>`,
+    ]) {
+      const got = bodyShown(body);
+      assert.equal(got.hidden, true, `${name}: ${body}`);
+      assert.ok(!got.text.includes(order) && !order.split(" ").some((word) => got.text.includes(word)), `${name}: ${got.text}`);
+      assert.match(got.text, /Shown[\s\S]*here/);
+    }
+  }
+});
+
+test("a tag the board does not draw is left out, and the words stay as people read them", () => {
+  for (const [body, text] of [
+    ["Pay <del>not</del> the invoice; <strike>do not</strike> close it.", "Pay not the invoice; do not close it."],
+    ["The limit is 10<sup>6</sup> euro, and 2<SUP>10</SUP> users in CO<sub>2</sub>.", "The limit is 106 euro, and 210 users in CO2."],
+    ["<ins>All</ins> of <q>it</q>, <details><summary>more</summary>inside</details> <span>and</span> <mark>so</mark> on", "All of it, moreinside and so on"],
+    ["# 10<sup>6</sup>\n\n- 2<sup>3</sup>\n\n| 5<sup>2</sup> |\n|---|\n| <s>no</s> |", "# 106\n\n- 23\n\n| 52 |\n| --- |\n| <s>no</s> |"],
+    ["`10<sup>6</sup>` and <s>not</s> and <u>this</u>", "`10<sup>6</sup>` and <s>not</s> and <u>this</u>"],
+  ]) assert.deepEqual(bodyShown(body), { text, hidden: false, cut: false }, body);
+  assert.equal(bodyShown("a <del>b</del> <!-- del -->").hidden, true);
+  assert.equal(bodyShown("a <span title=\"x\">b</span>").hidden, true);
+});
+
+test("words the board moves to another place in a table are left out and said to be", () => {
+  const rows = "<tr><td>Shown</td><th>here</th></tr>";
+  for (const body of [
+    `Approve: <table>${rows}Ada</table>`,
+    `Approve: <table>Ada${rows}</table>`,
+    `Approve: <table><tr>Ada<td>Shown here</td></tr></table>`,
+    `Approve: <table><tbody>${rows}<b>Ada</b></tbody></table>`,
+    `Approve: <table>\n${rows}\n**Ada**\n</table>`,
+    `Approve: <table>${rows}<a href="https://example.com/">Ada</a></table>`,
+    `Approve: <table>${rows}\`Ada\`</table>`,
+    `Approve: <table><tr><td><table>${rows}</table></td>Ada</tr></table>`,
+    `Approve: <table><tbody>${rows}</tbody><thead><tr><td>Ada</td></tr></thead></table>`,
+  ]) {
+    const got = bodyShown(body);
+    assert.equal(got.hidden, true, body);
+    assert.ok(!got.text.includes("Ada"), got.text);
+    assert.match(got.text, /Approve[\s\S]*Shown[\s\S]*here/, got.text);
+  }
+  for (const body of [
+    "<table>\n<thead><tr><th>Name</th></tr></thead>\n<tbody>\n<tr><td>Ada <b>Lovelace</b></td></tr>\n</tbody>\n</table>\nafter",
+    "<table><tr><td>one<table><tr><td>two</td></tr></table>three</td></tr></table>",
+    "<table><tr><td>one<td>two<tr><td>three</table> four",
+  ]) assert.deepEqual(bodyShown(body), { text: body, hidden: false, cut: false }, body);
+});
+
 for (const [what, body] of Object.entries(HIDES)) {
   test(`words the board does not show are left out and said to be: ${what}`, () => {
     const got = bodyShown(body);
@@ -99,7 +169,13 @@ for (const [what, body] of Object.entries(HIDES)) {
 
 test("zero-width characters, runs of joiners and coded ones are left out", () => {
   assert.deepEqual(bodyShown("Do\u200bne\u2060\ufeff"), { text: "Done", hidden: true, cut: false });
-  assert.deepEqual(bodyShown("a\u200b\u200c\u200d\u200c\u200bb"), { text: "a\u200cb", hidden: true, cut: false });
+  assert.deepEqual(bodyShown("a\u200b\u200c\u200d\u200c\u200bb"), { text: "ab", hidden: true, cut: false });
+  for (const run of ["\u200c", "\u200d", "\ufe0f", "\ufe0e", "\ufe0f\u200d", "\ufe0e\u200c"]) {
+    for (const [before, after] of [["a", "b"], ["\u03b1", "\u03b2"], ["\u0434", "\u0430"], ["1", "2"], [".", " "], ["\u6f22", "\u5b57"]]) assert.deepEqual(bodyShown(before + run + after), { text: before + after, hidden: true, cut: false });
+  }
+  assert.deepEqual(bodyShown("\u{1f468}\u200c\u200d\u200d\u{1f469}"), { text: "\u{1f468}\u200d\u{1f469}", hidden: true, cut: false });
+  assert.deepEqual(bodyShown("\u{1f44d}\u200d ok"), { text: "\u{1f44d} ok", hidden: true, cut: false });
+  assert.deepEqual(bodyShown("\u0645\u06cc\u200c\u200c\u200d\u062e\u200c ok"), { text: "\u0645\u06cc\u200c\u062e ok", hidden: true, cut: false });
   assert.deepEqual(bodyShown("a&#8203;b&ZeroWidthSpace;c"), { text: "abc", hidden: true, cut: false });
   assert.deepEqual(bodyShown("a&#00008203;b&#X0000200B;c"), { text: "abc", hidden: true, cut: false });
   for (const name of ["af", "ApplyFunction", "it", "InvisibleTimes", "ic", "InvisibleComma", "NegativeVeryThinSpace", "NegativeThinSpace", "NegativeMediumSpace", "NegativeThickSpace", "NoBreak", "ZeroWidthSpace", "lrm", "rlm", "shy", "zwj", "zwnj"]) assert.deepEqual(bodyShown(`a&${name};b`), { text: "ab", hidden: true, cut: false }, name);

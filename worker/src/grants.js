@@ -1,5 +1,5 @@
 import { OWNER_ONLY, VIEWER_REFUSED, fail as refuse } from "./kit.js";
-import { higher, rankOf, roleOf } from "./roles.js";
+import { ROLES, higher, rankOf, roleOf } from "./roles.js";
 import { visible } from "./shown.js";
 
 export const EVERYWHERE = Object.freeze({ all: true, projects: null });
@@ -51,6 +51,42 @@ export function combinedCode(admitted) {
 
 export function unionReach(codes, dir) {
   return reachOf(joined(codes.map((code) => grantOf(code, dir))));
+}
+
+function idsIn(reach) {
+  return reach.all ? null : reach.projects;
+}
+
+export function rolesOf(held) {
+  const named = new Set();
+  const out = [];
+  for (const role of ROLES) {
+    const mine = held.filter((h) => h.role === role);
+    if (mine.some((h) => h.projects === null)) return [...out, { role, projects: null }];
+    const projects = [...new Set(mine.flatMap((h) => h.projects))].filter((id) => !named.has(id));
+    for (const id of projects) named.add(id);
+    if (projects.length > 0) out.push({ role, projects });
+  }
+  return out;
+}
+
+export function rolesIn(c) {
+  return rolesOf([
+    { role: "owner", projects: idsIn(ownReach(c)) },
+    { role: "editor", projects: idsIn(editReach(c)) },
+    { role: "viewer", projects: idsIn(c.reach) },
+  ]);
+}
+
+export function rolesNamed(roles, dir) {
+  return roles
+    .map((r) => ({ role: r.role, projects: r.projects === null ? null : r.projects.map((id) => dir.projects.get(id)?.name).filter(Boolean).sort() }))
+    .filter((r) => r.projects === null || r.projects.length > 0);
+}
+
+export function rolesTold(roles, dir) {
+  const named = rolesNamed(roles, dir);
+  return named.length > 1 ? { roles: named } : {};
 }
 
 export function editReach(c) {

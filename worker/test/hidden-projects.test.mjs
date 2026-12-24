@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { forgetSpent, realTime, world } from "./connector-world.mjs";
 import { fanOut } from "../src/boards.js";
 import { deliverDigests, queueDigest } from "../src/digest.js";
+import { planPushes } from "../src/notify.js";
 import { said } from "../src/said.js";
 
 const real = { fetch: globalThis.fetch, error: console.error, log: console.log };
@@ -201,6 +202,59 @@ test("a mail about a merge names the other card only to people who reach it", as
   assert.ok(text["grace@example.com"].includes(hidden), JSON.stringify(mails));
   assert.ok(!text["edsger@example.com"].includes(hidden));
   assert.match(text["edsger@example.com"], /merged BUG-\d+ into another card/);
+});
+
+test("the board names no card of a project taken from someone, whatever still waits on them there, and names it again when the project is given back", async () => {
+  const w = await stage();
+  const keys = {};
+  for (const what of ["pinned", "due", "asked", "dismissed", "replied", "mentioned"]) keys[what] = await w.file("Checkout", `Till ${what}`);
+  const open = await w.file("Catalog", "A shelf");
+  const today = new Date().toISOString().slice(0, 10);
+  const comment = async (who, key, body, more = {}) => {
+    const done = await w.as(who, "POST", `/cards/${key}/comments`, { client_uid: randomUUID(), body, ...more });
+    assert.equal(done.status, 201, done.text);
+    return done.json.comment.id;
+  };
+  for (const key of [keys.pinned, open]) assert.equal((await w.as("grace", "PUT", `/cards/${key}/pin`)).status, 200);
+  assert.equal((await w.as("ada", "PATCH", `/issues/${keys.due}`, { assignee: "grace", due: today })).status, 200);
+  assert.equal((await w.as("grace", "POST", `/cards/${keys.asked}/ask`, { text: "Which till?" })).status, 201);
+  await comment("ada", keys.dismissed, "@grace look");
+  assert.equal((await w.as("grace", "POST", `/cards/${keys.dismissed}/dismiss`)).json.dismissed, true);
+  const old = await comment("grace", keys.replied, "I saw this too");
+  await comment("ada", keys.mentioned, "@grace look");
+  const board = async () => {
+    const { json } = await w.as("grace", "GET", "/board");
+    return { mentioned: json.mentioned.sort(), asks: Object.keys(json.asks), waits: Object.keys(json.waits).sort(), due: json.due, pins: Object.keys(json.pins).sort(), seen: json.seen };
+  };
+  const grant = async (value) => assert.equal((await w.as("ada", "PATCH", `/codes/${w.codeId("grace")}`, { grant: value })).status, 200);
+  const before = await board();
+  assert.deepEqual(before, { mentioned: [keys.asked, keys.mentioned].sort(), asks: [keys.asked], waits: [keys.asked, keys.mentioned].sort(), due: [keys.due], pins: [keys.pinned, open].sort(), seen: [keys.dismissed] });
+  await grant({ projects: ["Catalog"] });
+  await comment("ada", keys.replied, "Fixed now", { parent: old });
+  assert.deepEqual(await board(), { mentioned: [], asks: [], waits: [], due: [], pins: [open], seen: [] });
+  const text = (await w.as("grace", "GET", "/board")).text;
+  for (const key of Object.values(keys)) assert.ok(!text.includes(`"${key}"`), key);
+  await grant({ space: true });
+  assert.deepEqual((await board()).pins, before.pins);
+  assert.deepEqual((await board()).asks, before.asks);
+});
+
+test("the number on a phone's icon counts only cards its person reaches", async () => {
+  const w = await stage();
+  const near = await w.file("Checkout", "The total is wrong");
+  const far = await w.file("Catalog", "Secret shelf");
+  for (const key of [near, far]) assert.equal((await w.as("ada", "POST", `/cards/${key}/status`, { status: "validating" })).status, 200);
+  const at = new Date().toISOString();
+  const phone = "a".repeat(64);
+  const pair = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  Object.assign(w.env, { APNS_KEY: pair.privateKey.export({ type: "pkcs8", format: "pem" }), APNS_KEY_ID: "KEYID12345", APNS_TEAM_ID: "TEAM123456" });
+  for (const [who, n] of [["edsger", 0], ["alan", 1]]) w.db.prepare("INSERT INTO devices (email, platform, token, environment, bundle, name, created_at, last_seen) VALUES (?, 'ios', ?, 'sandbox', 'com.pitomd.p99', 'iPhone', ?, ?)").run(w.email(who), `${n}${phone.slice(1)}`, at, at);
+  const c = { env: w.env, actor: { email: "ada@example.com", name: "Ada Lovelace" }, now: at, url: new URL(w.origin), browser: false };
+  const told = await planPushes(c, [{ type: "comment", key: near, projects: [1], comment: 1, mentions: ["edsger", "alan"], at }]);
+  assert.deepEqual(told.map((m) => [m.device.token[0], m.badge]).sort(), [["0", 1], ["1", 2]]);
+  const mine = told.find((m) => m.badge === 1);
+  const read = await w.send(mine.readUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: near, token: mine.read, device: mine.device.token }) });
+  assert.deepEqual(await read.json(), { key: near, read: true, badge: 0, cleared: 0 });
 });
 
 test("the sentences for these refusals are plain", () => {
