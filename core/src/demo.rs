@@ -563,6 +563,7 @@ impl State {
             next_id: next_id + pins,
             settings: Settings {
                 theme: Theme::System,
+                font: crate::config::Font::P99,
                 notifications: false,
                 auto_update: false,
                 rail: crate::config::Rail::Open,

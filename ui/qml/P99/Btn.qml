@@ -9,7 +9,7 @@ Button {
     property string mark: ""
     property bool round: false
     readonly property bool circle: round || !text.length
-    property int face: look === "primary" && !circle ? Theme.controlLarge : Theme.control
+    property int face: look === "primary" && !circle ? Theme.controlLarge : circle ? Theme.knob : Theme.control
 
     property bool busy: false
     readonly property bool waiting: work.waiting
@@ -46,8 +46,8 @@ Button {
             id: row
             anchors.centerIn: parent
             spacing: 6
-            Mark { objectName: "btn-mark"; value: b.mark; size: 18; anchors.verticalCenter: parent.verticalCenter }
-            Icon { visible: b.glyph.length > 0; name: b.glyph; colour: b.fore; size: b.face > Theme.control + 2 ? 18 : 16; opacity: b.showing ? work.breath : 1; anchors.verticalCenter: parent.verticalCenter }
+            Mark { objectName: "btn-mark"; value: b.mark; size: Theme.glyph(18); anchors.verticalCenter: parent.verticalCenter }
+            Icon { visible: b.glyph.length > 0; name: b.glyph; colour: b.fore; size: Theme.glyph(b.face > (b.circle ? Theme.knob : Theme.control) + 2 ? 18 : 16); opacity: b.showing ? work.breath : 1; anchors.verticalCenter: parent.verticalCenter }
             Item {
                 visible: b.text.length > 0
                 implicitWidth: label.implicitWidth

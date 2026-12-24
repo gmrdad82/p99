@@ -61,13 +61,13 @@ Item {
         radius: Theme.pill(height)
         color: Theme.accent
         SequentialAnimation on scale {
-            running: halo.visible
+            running: halo.visible && !Theme.still
             loops: Animation.Infinite
             NumberAnimation { from: 1; to: 2.2; duration: 1400; easing.type: Easing.OutCubic }
             NumberAnimation { from: 2.2; to: 1; duration: 0 }
         }
         SequentialAnimation on opacity {
-            running: halo.visible
+            running: halo.visible && !Theme.still
             loops: Animation.Infinite
             NumberAnimation { from: 0.5; to: 0; duration: 1400; easing.type: Easing.OutCubic }
             NumberAnimation { from: 0; to: 0.5; duration: 0 }
@@ -82,7 +82,7 @@ Item {
         radius: Theme.pill(height)
         color: Theme.accent
         SequentialAnimation on opacity {
-            running: dot.asDot && dot.shown
+            running: dot.asDot && dot.shown && !Theme.still
             loops: Animation.Infinite
             NumberAnimation { from: 1; to: 0.65; duration: 1400; easing.type: Easing.InOutSine }
             NumberAnimation { from: 0.65; to: 1; duration: 1400; easing.type: Easing.InOutSine }
@@ -100,13 +100,13 @@ Item {
         border.width: 1.5
         border.color: Theme.accent
         SequentialAnimation on scale {
-            running: ring.visible
+            running: ring.visible && !Theme.still
             loops: Animation.Infinite
             NumberAnimation { from: 1; to: 1.5; duration: 1400; easing.type: Easing.OutCubic }
             NumberAnimation { from: 1.5; to: 1; duration: 0 }
         }
         SequentialAnimation on opacity {
-            running: ring.visible
+            running: ring.visible && !Theme.still
             loops: Animation.Infinite
             NumberAnimation { from: 0.5; to: 0; duration: 1400; easing.type: Easing.OutCubic }
             NumberAnimation { from: 0; to: 0.5; duration: 0 }
@@ -129,7 +129,7 @@ Item {
         size: 16
         colour: Theme.accent
         SequentialAnimation on opacity {
-            running: dot.asIcon && dot.shown
+            running: dot.asIcon && dot.shown && !Theme.still
             loops: Animation.Infinite
             NumberAnimation { from: 1; to: 0.65; duration: 1400; easing.type: Easing.InOutSine }
             NumberAnimation { from: 0.65; to: 1; duration: 1400; easing.type: Easing.InOutSine }

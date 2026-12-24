@@ -32,6 +32,11 @@ Item {
         name: "App"
         when: windowShown
 
+        function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
+            Theme.touch = false
+        }
+
         function cleanup() {
             Theme.still = true
             Nav.keyboardRect = null
@@ -1456,10 +1461,16 @@ Item {
         }
 
         function test_the_card_header_buttons_stand_evenly_after_the_mark_data() {
-            return [{ tag: "phone", w: 411, h: 891, touch: "1" }, { tag: "sideways", w: 891, h: 411, touch: "1" }, { tag: "tablet", w: 1032, h: 1376, touch: "1" }, { tag: "desktop", w: 1440, h: 900, touch: "0" }]
+            const faces = [{ tag: "phone", w: 411, h: 891, touch: "1" }, { tag: "sideways", w: 891, h: 411, touch: "1" }, { tag: "tablet", w: 1032, h: 1376, touch: "1" }, { tag: "desktop", w: 1440, h: 900, touch: "0" }]
+            const rows = []
+            for (const scale of [0.8, 1, 1.3, 2])
+                for (const f of faces)
+                    rows.push(Object.assign({}, f, { tag: f.tag + " " + scale, scale: scale }))
+            return rows
         }
 
         function test_the_card_header_buttons_stand_evenly_after_the_mark(d) {
+            Theme.textScale = d.scale
             const app = make(["touch=" + d.touch], d.w, d.h)
             Nav.open("BUG-12", "juniper")
             tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12", 2000)

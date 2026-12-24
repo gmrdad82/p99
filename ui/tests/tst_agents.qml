@@ -15,6 +15,10 @@ Item {
         name: "Agents"
         when: windowShown
 
+        function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
+        }
+
         function initTestCase() { Theme.still = true }
 
         function marks(root, out) {

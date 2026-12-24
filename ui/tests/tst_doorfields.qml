@@ -18,6 +18,7 @@ Item {
         readonly property var faces: [{ tag: "desktop", w: 1280, h: 900, argv: [] }, { tag: "phone", w: 393, h: 852, argv: ["touch=1", "os=phone"] }, { tag: "tablet", w: 1032, h: 1376, argv: ["touch=1", "os=phone"] }]
 
         function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
             Theme.still = true
         }
 

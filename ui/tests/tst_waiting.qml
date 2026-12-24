@@ -15,6 +15,10 @@ Item {
         name: "Waiting"
         when: windowShown
 
+        function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
+        }
+
         readonly property var faces: [
             { tag: "wide", w: 1440, h: 900, args: [], columns: 4 },
             { tag: "large", w: 2560, h: 1440, args: [], columns: 6 },

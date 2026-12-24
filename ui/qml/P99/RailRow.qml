@@ -13,7 +13,7 @@ Item {
     property color dot: "transparent"
     signal clicked()
 
-    height: Theme.reach(32)
+    height: Theme.reach(Theme.fit(32))
 
     Rectangle {
         objectName: "pill"

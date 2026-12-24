@@ -148,6 +148,7 @@ These work in QML on what a call above already gave.
 | Smart or Manual order of spaces and projects | Order | `p99 profile --sort-spaces <smart> --sort-projects <manual> --space-order <slugs>`, `p99 projects order <NAMES>` | `space_order` |
 | Email me | Profile | `p99 email me <on>` | `space` `email_me` |
 | light, dark, match system | Appearance | `p99 settings look <TO>` | `look` |
+| P99's font or the system's | Appearance | `p99 settings font <TO>` | `font` |
 | notifications | Notifications | `p99 settings notifications <TO>` | `notifications` |
 | sign out | the side panel | `p99 signout` | `signed_out` |
 | live events and reconnecting | the top bar | `p99 sync service` keeps the copy current | - |

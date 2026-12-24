@@ -380,6 +380,7 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
     let _ = core.answer_ask(&card(space, "FTR-17"), true, None);
     let _ = core.set_settings(&Settings {
         theme: Theme::Dark,
+        font: crate::config::Font::System,
         notifications: true,
         auto_update: true,
         rail: crate::config::Rail::Folded,

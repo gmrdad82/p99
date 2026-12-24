@@ -87,6 +87,8 @@ QtObject {
         }
         if (o.theme)
             state.settings.theme = o.theme
+        if (o.font)
+            state.settings.font = o.font
         if (o.rail)
             state.settings.rail = o.rail
         if (o.look) {

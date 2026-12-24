@@ -65,7 +65,7 @@ Item {
                 Words {
                     anchors.centerIn: parent
                     text: boxes.code.charAt(parent.index)
-                    size: 15
+                    size: Theme.sp(15)
                     strong: true
                     numbers: true
                     Accessible.ignored: true

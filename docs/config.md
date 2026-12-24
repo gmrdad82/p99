@@ -84,11 +84,12 @@ The P99 app keeps its settings under `[window]` in the same file:
 [window]
 notifications = true
 look = "auto"
+font = "p99"
 rail = "open"
 waiting = "oldest"
 ```
 
-`notifications` is on by default, `look` is `light`, `dark` or `auto`, the default, which follows the desktop, and `rail` is `open`, the default, or `folded`: whether the side panel of a wide window is folded to its icon strip, remembered on this machine and never synced. `waiting` is `oldest`, the default, or `newest`: which card comes first in Waiting on you, kept the same way. A config where nothing was changed has no `[window]` lines. `p99 settings notifications on|off`, `p99 settings look light|dark|auto`, `p99 settings rail open|folded` and `p99 settings waiting oldest|newest` set them, each with `--json`. P99 has no sounds.
+`notifications` is on by default, `look` is `light`, `dark` or `auto`, the default, which follows the device, `font` is `p99`, the default, P99's own font, or `system`, the font the device uses, and `rail` is `open`, the default, or `folded`: whether the side panel of a wide window is folded to its icon strip, remembered on this machine and never synced. `waiting` is `oldest`, the default, or `newest`: which card comes first in Waiting on you, kept the same way. A config where nothing was changed has no `[window]` lines. `p99 settings notifications on|off`, `p99 settings look light|dark|auto`, `p99 settings font p99|system`, `p99 settings rail open|folded` and `p99 settings waiting oldest|newest` set them, each with `--json`. P99 has no sounds.
 
 ## Windows
 

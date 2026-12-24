@@ -36,7 +36,9 @@ Item {
         model: Backend.results
         header: Words {
             x: page.narrow ? Theme.gapLarge : 0
-            height: 36
+            width: list.width - x * 2
+            height: Math.max(Theme.fit(36), implicitHeight + 12)
+            wrapMode: Text.WordWrap
             text: Backend.query.trim().length ? Backend.results.count + (Backend.results.count === 1 ? " card matches “" : " cards match “") + Backend.query + "” in " + Backend.spaces.count + (Backend.spaces.count === 1 ? " space" : " spaces") : "Type to search titles, details and comments in every space"
             tone: "faint"
         }

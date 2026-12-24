@@ -17,6 +17,7 @@ Item {
         readonly property string sentence: "Set up P99 on your computer first, then sign in here."
 
         function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
             Theme.still = true
             failures.clear()
         }

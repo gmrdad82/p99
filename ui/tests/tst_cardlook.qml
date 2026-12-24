@@ -13,6 +13,10 @@ Item {
         name: "CardLook"
         when: windowShown
 
+        function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
+        }
+
         function cleanup() {
             Theme.touch = false
             Theme.still = true

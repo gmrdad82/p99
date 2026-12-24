@@ -7,6 +7,8 @@ Page {
     maxWidth: 640
     readonly property bool narrow: Nav.cls === "narrow"
     property string leaving: ""
+    readonly property bool spaceStacks: width < Theme.span(320)
+    readonly property int spaceStep: Theme.fit(56) + (spaceStacks ? Theme.reach(Theme.control) : 0)
     readonly property bool dirty: Backend.profile !== null && ((nameField.typed && nameField.text.trim() !== (Backend.profile.name || "")) || (userField.typed && userField.text.trim() !== (Backend.profile.username || "")))
 
     function save() {
@@ -315,7 +317,7 @@ Page {
         title: "Appearance"
         Item {
             width: parent.width
-            height: 64
+            height: Theme.fit(64)
             Segmented {
                 anchors.fill: parent
                 anchors.leftMargin: Theme.gapLarge
@@ -326,6 +328,22 @@ Page {
                 value: Backend.theme
                 tag: "theme:"
                 onChose: v => Backend.setTheme(v)
+            }
+        }
+        Item {
+            width: parent.width
+            height: Theme.fit(64)
+            Rectangle { x: Theme.gapLarge; width: parent.width - x; height: 1; color: Theme.hairline }
+            Words { id: fontWord; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: "Font" }
+            Segmented {
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.gapLarge
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(Theme.span(260), parent.width - fontWord.width - Theme.gapLarge * 3)
+                options: [{ id: "p99", name: "P99" }, { id: "system", name: "System" }]
+                value: Backend.font
+                tag: "font:"
+                onChose: v => Backend.setFont(v)
             }
         }
     }
@@ -353,12 +371,12 @@ Page {
         Item {
             visible: Backend.spaces.count > 1
             width: parent.width
-            height: visible ? 40 : 0
-            Words { x: Theme.gapLarge; anchors.bottom: parent.bottom; anchors.bottomMargin: 4; text: "Drag to set the order of your spaces."; size: Theme.small; tone: "faint"; Tag { name: "space:order-help" } }
+            height: visible ? orderHelp.implicitHeight + 25 : 0
+            Words { id: orderHelp; width: parent.width - x * 2; wrapMode: Text.WordWrap; x: Theme.gapLarge; anchors.bottom: parent.bottom; anchors.bottomMargin: 4; text: "Drag to set the order of your spaces."; size: Theme.small; tone: "faint"; Tag { name: "space:order-help" } }
         }
         Reorder {
             id: spaceOrder
-            step: 56
+            step: me.spaceStep
             model: Backend.spaces
             keys: { const out = []; for (let i = 0; i < Backend.spaces.count; ++i) out.push(i); return out }
             onMoved: (a, b) => Backend.moveSpace(Backend.spaces.get(a).slug, b - a)
@@ -371,7 +389,7 @@ Page {
                 required property int index
                 readonly property bool lifted: spaceOrder.dragging(index)
                 width: parent.width
-                height: 56
+                height: me.spaceStep
                 z: lifted ? 2 : 0
                 transform: Translate {
                     y: spaceOrder.shift(spaceLine.index)
@@ -443,12 +461,12 @@ Page {
                 }
                 Row {
                     x: spaceGrip.visible ? spaceGrip.x + spaceGrip.width + 4 : Theme.gapLarge
-                    anchors.verticalCenter: parent.verticalCenter
+                    y: (Theme.fit(56) - height) / 2
                     spacing: 12
                     SpaceBadge { space: model.slug; size: 30; anchors.verticalCenter: parent.verticalCenter }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        Words { text: model.name; strong: model.slug === Backend.space }
+                        Words { text: model.name; strong: model.slug === Backend.space; width: Math.min(implicitWidth, spaceLine.width - parent.parent.x - 42 - (me.spaceStacks ? Theme.gapLarge : spaceActs.width + Theme.gap * 2)) }
                         Row {
                             spacing: 6
                             Rectangle { objectName: "circle"; width: 8; height: 8; radius: Theme.pill(height); anchors.verticalCenter: parent.verticalCenter; color: model.sync === "offline" ? Theme.bad : model.sync === "connecting" ? Theme.warn : Theme.good }
@@ -457,9 +475,10 @@ Page {
                     }
                 }
                 Row {
+                    id: spaceActs
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.gap
-                    anchors.verticalCenter: parent.verticalCenter
+                    y: me.spaceStacks ? Theme.fit(56) - 4 : (parent.height - height) / 2
                     spacing: 2
                     Btn { look: "ghost"; text: "People"; onClicked: { Nav.peopleSpace = model.slug; Nav.peopleSheet = true } Tag { name: "space:people:" + model.slug } }
                     Btn { look: "ghost"; text: "Link again"; onClicked: { Nav.relinkSpace = model.slug; Nav.view = "door" } Tag { name: "space:relink:" + model.slug } }
@@ -539,9 +558,11 @@ Page {
         }
         Item {
             width: parent.width
-            height: 60
-            Row {
+            height: Math.max(Theme.fit(60), joins.height + 16)
+            Flow {
+                id: joins
                 x: Theme.gapLarge
+                width: parent.width - x * 2
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Theme.gap
                 Btn { text: "Join a space"; look: "plain"; onClicked: Nav.view = "door"; Tag { name: "settings:join" } }
@@ -555,13 +576,13 @@ Page {
         title: "Order"
         Item {
             width: parent.width
-            height: 64
+            height: Theme.fit(64)
             Words { x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: "Spaces" }
             Segmented {
                 anchors.right: parent.right
                 anchors.rightMargin: Theme.gapLarge
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(260, parent.width - 120)
+                width: Math.min(Theme.span(260), parent.width - Theme.span(120))
                 options: [{ id: "smart", name: "Smart" }, { id: "manual", name: "Manual" }]
                 value: Backend.sorts.spaces
                 tag: "sort:spaces:"
@@ -570,13 +591,13 @@ Page {
         }
         Item {
             width: parent.width
-            height: 64
+            height: Theme.fit(64)
             Words { x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: "Projects" }
             Segmented {
                 anchors.right: parent.right
                 anchors.rightMargin: Theme.gapLarge
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(260, parent.width - 120)
+                width: Math.min(Theme.span(260), parent.width - Theme.span(120))
                 options: [{ id: "smart", name: "Smart" }, { id: "manual", name: "Manual" }]
                 value: Backend.sorts.projects
                 tag: "sort:projects:"
@@ -598,16 +619,22 @@ Page {
                     required property var model
                     required property int index
                     width: parent ? parent.width : 0
-                    height: 52
-                    Row {
+                    height: Math.max(Theme.fit(52), projectNames.height + Theme.gap * 2)
+                    Grid {
+                        id: projectNames
+                        readonly property real room: parent.width - projectActs.width - Theme.gapLarge * 2 - 22
+                        columns: group.index === 0 || room > Theme.span(180) ? 3 : 2
+                        verticalItemAlignment: Grid.AlignVCenter
                         x: Theme.gapLarge
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 10
-                        Rectangle { objectName: "circle"; width: 12; height: 12; radius: Theme.pill(height); color: Theme.projectInk(model.tint); anchors.verticalCenter: parent.verticalCenter }
-                        Words { text: model.name; tone: group.index === 0 ? "ink" : "faint"; anchors.verticalCenter: parent.verticalCenter }
-                        Pill { visible: group.index > 0; text: group.index === 1 ? "Forgotten" : "Archived"; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+                        Rectangle { objectName: "circle"; width: 12; height: 12; radius: Theme.pill(height); color: Theme.projectInk(model.tint) }
+                        Words { text: model.name; tone: group.index === 0 ? "ink" : "faint"; width: Math.min(implicitWidth, Math.max(0, projectNames.room - (group.index === 0 || projectNames.columns === 2 ? 0 : projectState.width + 10))) }
+                        Item { visible: projectNames.columns === 2; width: 12; height: 1 }
+                        Pill { id: projectState; visible: group.index > 0; text: group.index === 1 ? "Forgotten" : "Archived"; tone: "faint" }
                     }
                     Row {
+                        id: projectActs
                         anchors.right: parent.right
                         anchors.rightMargin: Theme.gap
                         anchors.verticalCenter: parent.verticalCenter
@@ -711,7 +738,7 @@ Page {
                 Column {
                     id: waitingRow
                     x: Theme.gapLarge
-                    width: parent.width - 120
+                    width: parent.width - Theme.span(120)
                     anchors.verticalCenter: parent.verticalCenter
                     Words { text: model.what; width: parent.width; wrapMode: Text.Wrap }
                     Words { text: model.held.length ? model.held : model.space + " · " + Backend.ago(model.at); size: Theme.small; tone: "faint"; width: parent.width; wrapMode: Text.Wrap }
@@ -729,15 +756,15 @@ Page {
                 required property var model
                 required property int index
                 width: parent.width
-                height: 52
+                height: Theme.fit(52)
                 Row {
                     x: Theme.gapLarge
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 10
                     Avatar { url: model.avatar; name: model.name; size: 32; anchors.verticalCenter: parent.verticalCenter }
-                    Words { text: model.username; strong: true; anchors.verticalCenter: parent.verticalCenter }
+                    Words { text: model.username; strong: true; width: Math.min(implicitWidth, parent.parent.width - roleWords.width - Theme.gapLarge * 3 - 42); anchors.verticalCenter: parent.verticalCenter }
                 }
-                Words { anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: Backend.roleName(model.role); tone: "faint" }
+                Words { id: roleWords; anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: Backend.roleName(model.role); tone: "faint" }
                 Rectangle { visible: index < Backend.people.count - 1; anchors.bottom: parent.bottom; x: 60; width: parent.width - x; height: 1; color: Theme.hairline }
                 TapHandler { onTapped: { Backend.setAssignee(model.username); Nav.go("board") } }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -840,7 +867,7 @@ Page {
         title: "About"
         Item {
             width: parent.width
-            height: 56
+            height: Theme.fit(56)
             visible: !Theme.touch || Nav.keyboardSeen
             TapHandler { onTapped: Nav.keysSheet = true }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -848,14 +875,14 @@ Page {
             Words { x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: "Keyboard shortcuts"; width: parent.width - x - 80 }
             Rectangle {
                 anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter
-                width: 24; height: 24; radius: 6
+                width: height; height: Theme.fit(24); radius: 6
                 color: Theme.raised; border.width: 1; border.color: Theme.hairline
                 Words { anchors.centerIn: parent; text: "?"; strong: true; size: Theme.small }
             }
         }
         Item {
             width: parent.width
-            height: 56
+            height: Theme.fit(56)
             TapHandler { onTapped: Nav.go("licences") }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             Tag { name: "settings:licences" }

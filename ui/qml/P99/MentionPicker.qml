@@ -34,7 +34,7 @@ Rectangle {
 
     Words {
         x: Theme.gapMedium
-        height: 36
+        height: Theme.fit(36)
         text: picker.matches.length ? picker.title : "No one matches “" + picker.query + "”"
         size: Theme.small
         tone: "faint"

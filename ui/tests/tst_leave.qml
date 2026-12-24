@@ -16,6 +16,7 @@ Item {
         when: windowShown
 
         function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
             Theme.still = true
             failures.clear()
             said.clear()

@@ -11,7 +11,7 @@ Item {
     property bool lively: false
     property var seats: [{ id: "check", glyph: "check", name: "Worked" }, { id: "cross", glyph: "cross", name: "Did not work" }, { id: "", glyph: "", name: "No mark" }]
     property real pitch: dot + 2
-    readonly property int face: Theme.control
+    readonly property int face: Theme.knob
     readonly property int dot: face - 4
     signal chose(string value)
     signal refused(string value)

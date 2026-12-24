@@ -217,7 +217,7 @@ Rectangle {
                 Rectangle {
                     required property var modelData
                     width: box.width
-                    height: 56
+                    height: Theme.fit(56)
                     radius: Theme.radius
                     color: Theme.panel
                     border.width: 1
@@ -370,7 +370,7 @@ Rectangle {
                 Rectangle {
                     required property var model
                     width: box.width
-                    height: 60
+                    height: Theme.fit(60)
                     radius: Theme.radius
                     color: Theme.panel
                     border.width: 1
@@ -476,10 +476,24 @@ Rectangle {
 
             Item { width: 1; height: 8 }
 
-            Row {
+            Flow {
+                id: ways
                 anchors.horizontalCenter: parent.horizontalCenter
+                function wide() {
+                    let sum = 0
+                    let least = 0
+                    for (const c of [toJoin, toBack, toBoard]) {
+                        if (!c.visible)
+                            continue
+                        sum += c.implicitWidth + (sum > 0 ? spacing : 0)
+                        least = Math.max(least, c.implicitWidth)
+                    }
+                    return sum <= parent.width ? sum : least
+                }
+                width: Math.ceil(wide())
                 spacing: Theme.gapLarge
                 Words {
+                    id: toJoin
                     visible: door.step !== "join"
                     text: "Join by address and code"
                     tone: "accent"
@@ -487,6 +501,7 @@ Rectangle {
                     Tag { name: "door:tojoin" }
                 }
                 Words {
+                    id: toBack
                     visible: door.step !== "start"
                     text: "Back"
                     tone: "accent"
@@ -494,6 +509,7 @@ Rectangle {
                     Tag { name: "door:back" }
                 }
                 Words {
+                    id: toBoard
                     visible: Backend.spaces.count > 0
                     text: "Back to the board"
                     tone: "accent"

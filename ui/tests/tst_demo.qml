@@ -18,6 +18,7 @@ Item {
         readonly property string said: "This is sample data. Nothing is saved. Sign in to use your own space."
 
         function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
             Theme.still = true
             failures.clear()
             told.clear()
