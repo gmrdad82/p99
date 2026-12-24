@@ -78,7 +78,11 @@ subsets of Inter (SIL Open Font License 1.1, Copyright the Inter Project Authors
 https://github.com/rsms/inter), renamed P99 Sans, and worker/src/web/art/verb.woff2
 is a subset of Anton (SIL Open Font License 1.1, Copyright the Anton Project
 Authors, https://github.com/googlefonts/AntonFont), renamed P99 Verb, as the
-licence asks of modified versions. The licence text is below.
+licence asks of modified versions. worker/src/web/art/mono.woff2 is a subset of
+JetBrains Mono 2.211 (SIL Open Font License 1.1, Copyright 2020 The JetBrains Mono
+Project Authors, https://github.com/JetBrains/JetBrainsMono), cut to the Latin
+letters and the signs code uses, weights 400 to 700, and renamed P99 Mono.
+JetBrains Mono is a trademark of JetBrains s.r.o. The licence text is below.
 
 The P99 and PITOMD names and their logos are © Catalin Ilinca, all rights
 reserved and not covered by P99's terms (TRADEMARKS.md).
@@ -202,7 +206,7 @@ subject to the following conditions:
   out of or in connection with the Software or the use or other dealings in the
   Software.
 
------ SIL Open Font License 1.1, for P99 Sans and P99 Verb above
+----- SIL Open Font License 1.1, for P99 Sans, P99 Verb and P99 Mono above
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

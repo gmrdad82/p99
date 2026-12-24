@@ -38,7 +38,7 @@ function files(root) {
   const css = lookCss(look) + read("p99.css");
   const tokens = css.slice(0, css.indexOf("[hidden]")).split(":host").join(":root");
   const stamp = (s) => s.split("__P99_VERSION__").join("4.1.0");
-  const page = `<!doctype html><html lang="en" data-look="auto" data-font="default"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="text-scale" content="scale"><title>P99</title><style>${stamp(tokens + read("app-first.css") + darkCss(look))}</style><script>${EARLY}</script><link rel="stylesheet" id="app-css" href="/_p99/app.css?v=4.1.0" media="print"><script type="module" src="/_p99/app.js?v=4.1.0"></script></head><body><main id="app" class="app" data-screen="spaces"><div class="app-wait"></div></main></body></html>`;
+  const page = `<!doctype html><html lang="en" data-look="auto" data-font="default" data-code-font="jetbrains-mono"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="text-scale" content="scale"><title>P99</title><style>${stamp(tokens + read("app-first.css") + darkCss(look))}</style><script>${EARLY}</script><link rel="stylesheet" id="app-css" href="/_p99/app.css?v=4.1.0" media="print"><script type="module" src="/_p99/app.js?v=4.1.0"></script></head><body><main id="app" class="app" data-screen="spaces"><div class="app-wait"></div></main></body></html>`;
   return {
     page,
     text: (name) => {

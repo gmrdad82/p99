@@ -526,10 +526,12 @@ export const RAIL_FOLD_SVG = railSvg(RAIL_FOLD_D);
 export const RAIL_OPEN_SVG = railSvg(RAIL_OPEN_D);
 export const PEN_SVG = `<path fill="currentColor" stroke="none" d="${PEN_D}"/>`;
 export const CHAIN_SVG = `<path fill="none" stroke="currentColor" stroke-width="2.81" stroke-linecap="round" stroke-linejoin="round" d="${CHAIN_D}"/>`;
+export const P99_LETTERS_D = "M23.5 0L20.9 8L27.9 14L0 100L28 100L40.4 62L53 62L49.3 52.6L68.1 62L76.3 62L82.2 57.6L77.6 50.9L92.1 6.3L97.9 2L96.5 0ZM69.7 27L65.5 40L47.5 40L53.3 22L66.3 22ZM164.5 0L110.5 0L97.2 10L84.2 50L91 60L120.2 60L117.3 52.6L151.8 69.9L153.9 63.2L145.6 50.9L160.1 6.3L165.9 2ZM139.3 22L133.5 40L115.5 40L120 26L125.3 22ZM120.5 80L90.5 80L60.5 64.9L74 100L132 100L134.8 97.9L123.9 69.6ZM178.5 0L232.5 0L239.2 10L213.2 90L200 100L142 100L128.5 64.9L158.5 80L188.5 80L195 60L159 60L152.2 50L165.2 10ZM193.3 22L207.3 22L201.5 40L183.5 40L188 26Z";
 export const GLYPHS = {
   sun: '<circle cx="10" cy="10" r="3.4"/><path d="M10 2v1.8M10 16.2V18M2 10h1.8M16.2 10H18M4.3 4.3l1.3 1.3M14.4 14.4l1.3 1.3M4.3 15.7l1.3-1.3M14.4 5.6l1.3-1.3"/>',
   moon: '<path d="M16.5 12.5A7 7 0 0 1 7.5 3.5a7 7 0 1 0 9 9z"/>',
   display: '<rect x="2.5" y="3.5" width="15" height="10" rx="1.8"/><path d="M7 17h6M10 13.5V17"/>',
+  handset: '<rect x="5.25" y="2.5" width="9.5" height="15" rx="2"/><path d="M9 5h2"/>',
   cog: '<path transform="translate(1.5 1.5) scale(.654)" fill="currentColor" stroke="none" fill-rule="evenodd" d="' + GEAR_D + '"/>',
   grip: '<path stroke-width="2.6" d="M7.5 5h.01M12.5 5h.01M7.5 10h.01M12.5 10h.01M7.5 15h.01M12.5 15h.01"/>',
   pencil: PEN_SVG,
@@ -582,6 +584,7 @@ const pref = (key, name, kept, base) => ({
 });
 export const lookPref = pref("p99:look", "look", ["light", "dark"], "auto");
 export const fontPref = pref("p99:font", "font", ["system"], "default");
+export const codeFontPref = pref("p99:code-font", "codeFont", ["system"], "jetbrains-mono");
 const ROOMY = "(min-width: 37.5em) and (min-height: 31.25em)";
 const LOOK_GLYPH = { light: "sun", dark: "moon", auto: "display" };
 export function lookRadios(o) {
@@ -1305,17 +1308,27 @@ export const DROP_CSS = `.p99-dd{position:relative;display:inline-flex;min-width
 .p99-dd-btn[aria-expanded=true] .p99-dd-chev{transform:rotate(180deg)}
 .p99-dd-mark{flex:none;display:inline-grid;place-items:center;width:calc(10*var(--u));height:calc(10*var(--u));border-radius:50%;background:var(--m);color:var(--p99-dd-on-mark);font-size:calc(9*var(--u));font-weight:700;line-height:1}
 .p99-dd-mark[data-letter]{width:calc(16*var(--u));height:calc(16*var(--u))}
-.p99-dd-list{position:fixed;inset:auto;margin:0;box-sizing:border-box;min-width:calc(200*var(--u));max-height:min(60vh,360*var(--u));overflow-y:auto;padding:calc(6*var(--u));border:1px solid var(--p99-dd-hair);border-radius:calc(14*var(--u));background:var(--p99-dd-panel);color:var(--p99-dd-ink);box-shadow:0 12px 32px -8px var(--p99-dd-shadow),0 2px 6px var(--p99-dd-shadow);list-style:none;opacity:0;transform:translateY(calc(-4*var(--u))) scale(.98);transform-origin:top center;transition:opacity .14s cubic-bezier(.33,1,.68,1),transform .14s cubic-bezier(.33,1,.68,1),display .14s allow-discrete,overlay .14s allow-discrete}
+.p99-dd-list{position:fixed;inset:auto;margin:0;box-sizing:border-box;min-width:min(calc(200*var(--u)),calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:min(60vh,360*var(--u));overflow-y:auto;padding:calc(6*var(--u));border:1px solid var(--p99-dd-hair);border-radius:calc(14*var(--u));background:var(--p99-dd-panel);color:var(--p99-dd-ink);box-shadow:0 12px 32px -8px var(--p99-dd-shadow),0 2px 6px var(--p99-dd-shadow);list-style:none;opacity:0;transform:translateY(calc(-4*var(--u))) scale(.98);transform-origin:top center;transition:opacity .14s cubic-bezier(.33,1,.68,1),transform .14s cubic-bezier(.33,1,.68,1),display .14s allow-discrete,overlay .14s allow-discrete}
 .p99-dd-list:popover-open{opacity:1;transform:none}
 @starting-style{.p99-dd-list:popover-open{opacity:0;transform:translateY(calc(-4*var(--u))) scale(.98)}}
 .p99-dd-opt{display:flex;align-items:center;gap:calc(10*var(--u));min-height:calc(34*var(--u));padding:0 calc(10*var(--u)) 0 calc(12*var(--u));border-radius:calc(6*var(--u));font-size:calc(14*var(--u));cursor:pointer;outline:none;margin:0 0 calc(2*var(--u))}
 @media (pointer:coarse){.p99-dd-opt{min-height:var(--touch);font-size:calc(15*var(--u))}}
+.p99-dd-opt:last-child{margin-bottom:0}
 .p99-dd-opt>.p99-dd-lab{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .p99-dd-opt[data-cursor],.p99-dd-opt:hover{background:var(--p99-dd-raised)}
 .p99-dd-opt[aria-selected=true]{font-weight:600}
 .p99-dd-opt[aria-disabled=true]{opacity:.45;cursor:default}
 .p99-dd-tick{flex:none;width:calc(16*var(--u));height:calc(16*var(--u));color:var(--p99-dd-accent);visibility:hidden}
 .p99-dd-opt[aria-selected=true] .p99-dd-tick{visibility:visible}
+.p99-dd-icon{flex:none;display:grid;place-items:center;width:calc(34*var(--u));height:calc(18*var(--u));color:var(--p99-dd-ink)}
+.p99-dd-icon[data-icon=p99]>svg{display:block;width:calc(32*var(--u));height:auto}
+.p99-dd:has(>.p99-dd-row){display:flex}
+.p99-dd-btn.p99-dd-row{width:100%;height:auto;min-height:calc(60*var(--u));padding:calc(9*var(--u)) calc(16*var(--u));border:0;border-radius:0;background:transparent;font-size:calc(14*var(--u));font-weight:400}
+.p99-dd-btn.p99-dd-row:hover,.p99-dd-btn.p99-dd-row[aria-expanded=true]{background:color-mix(in srgb,var(--p99-dd-raised) 45%,transparent)}
+.p99-dd-btn.p99-dd-row:focus-visible{background:var(--p99-dd-lifted)}
+.p99-dd-words{flex:1;min-width:0;display:grid;gap:calc(2*var(--u));text-align:left;line-height:1.35}
+.p99-dd-words>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p99-dd-words>.p99-dd-lab{color:var(--p99-dd-faint);font-size:calc(13*var(--u))}
 :host,:root{--p99-dd-panel:light-dark(#ffffff,#1a1c20);--p99-dd-raised:light-dark(#ebebe7,#23262c);--p99-dd-lifted:light-dark(#e2e2dd,#2b2f36);--p99-dd-hair:light-dark(#dedfda,#2c3038);--p99-dd-ink:light-dark(#1b1c1f,#edece8);--p99-dd-faint:light-dark(#6a6f78,#8e939d);--p99-dd-accent:light-dark(#4b44d6,#8f8aff);--p99-dd-shadow:light-dark(rgba(0,0,0,.14),rgba(0,0,0,.5));--p99-dd-on-mark:light-dark(#ffffff,#131417)}`;
 const DD_SHEETS = new WeakSet();
 let ddSheet = null;
@@ -1346,11 +1359,22 @@ export function dropdown(sel, opts = {}) {
   btn.setAttribute("aria-controls", id);
   btn.innerHTML = DD_CHEV;
   btn.prepend(lab);
+  if (opts.title) {
+    const words = document.createElement("span");
+    const title = document.createElement("span");
+    title.className = "p99-dd-title";
+    title.textContent = opts.title;
+    words.className = "p99-dd-words";
+    words.append(title, lab);
+    btn.classList.add("p99-dd-row");
+    btn.prepend(words);
+  }
   const list = document.createElement("ul");
   list.className = "p99-dd-list";
   list.id = id;
   list.setAttribute("role", "listbox");
   list.setAttribute("popover", "auto");
+  if (opts.title) list.setAttribute("aria-label", opts.title);
   const box = document.createElement("span");
   box.className = "p99-dd";
   box.append(btn, list);
@@ -1360,6 +1384,17 @@ export function dropdown(sel, opts = {}) {
   sel.setAttribute("aria-hidden", "true");
   const name = sel.getAttribute("aria-label");
   if (name) btn.setAttribute("aria-label", name);
+  const iconOf = (o) => {
+    const name = opts.icon ? opts.icon(o.value) : null;
+    if (!name) return null;
+    const s = document.createElement("span");
+    s.className = "p99-dd-icon";
+    s.setAttribute("aria-hidden", "true");
+    s.dataset.icon = name;
+    if (name === "p99") s.innerHTML = `<svg viewBox="0 0 239.2 100"><path fill="currentColor" fill-rule="evenodd" d="${P99_LETTERS_D}"/></svg>`;
+    else s.append(glyph(name, 18));
+    return s;
+  };
   const markOf = (o) => {
     const m = opts.mark ? opts.mark(o.value, o) : null;
     if (!m) return null;
@@ -1424,9 +1459,9 @@ export function dropdown(sel, opts = {}) {
       const t = document.createElement("span");
       t.className = "p99-dd-lab";
       t.textContent = o.textContent;
-      const m = markOf(o);
-      if (m) r.append(m);
-      r.append(t);
+      const face = opts.face ? opts.face(o.value) : null;
+      if (face) t.style.fontFamily = face;
+      r.append(...[iconOf(o), markOf(o)].filter(Boolean), t);
       r.insertAdjacentHTML("beforeend", DD_TICK);
       r.addEventListener("click", () => choose(n));
       r.addEventListener("pointermove", () => { if (at !== n) point(n); });
@@ -1437,12 +1472,12 @@ export function dropdown(sel, opts = {}) {
   const place = () => {
     const b = btn.getBoundingClientRect();
     const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
-    const w = Math.max(b.width, 200);
-    list.style.minWidth = w + "px";
-    list.style.left = Math.max(8, Math.min(b.left, vw - list.offsetWidth - 8)) + "px";
+    const inset = opts.title ? parseFloat(getComputedStyle(btn).paddingLeft) - 6 : 0;
+    if (!opts.title) list.style.minWidth = Math.max(b.width, 200) + "px";
+    list.style.left = Math.max(8, Math.min(b.left + inset, vw - list.offsetWidth - 8)) + "px";
     const below = vh - b.bottom - 8;
     const h = list.offsetHeight;
-    list.style.top = (h + 4 > below && b.top > below ? Math.max(8, b.top - 4 - h) : b.bottom + 4) + "px";
+    list.style.top = Math.max(8, Math.min(vh - h - 8, h + 4 > below && b.top > below ? b.top - 4 - h : b.bottom + 4)) + "px";
   };
   const open = () => {
     if (btn.disabled) return;

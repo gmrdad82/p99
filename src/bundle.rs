@@ -133,6 +133,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("web/art/sans-semi.woff2", DATA),
     worker!("web/art/sans-bold.woff2", DATA),
     worker!("web/art/verb.woff2", DATA),
+    worker!("web/art/mono.woff2", DATA),
 ];
 
 pub const MIGRATIONS: &[(&str, &str)] = &[

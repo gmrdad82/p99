@@ -25,6 +25,7 @@ import fontSansMedium from "./web/art/sans-medium.woff2";
 import fontSansSemi from "./web/art/sans-semi.woff2";
 import fontSansBold from "./web/art/sans-bold.woff2";
 import fontVerb from "./web/art/verb.woff2";
+import fontMono from "./web/art/mono.woff2";
 
 export const JS_TYPE = "text/javascript; charset=utf-8";
 export const CSS_TYPE = "text/css; charset=utf-8";
@@ -60,6 +61,7 @@ export const SHARED_FILES = {
   "art/sans-semi.woff2": { bytes: fontSansSemi, type: "font/woff2" },
   "art/sans-bold.woff2": { bytes: fontSansBold, type: "font/woff2" },
   "art/verb.woff2": { bytes: fontVerb, type: "font/woff2" },
+  "art/mono.woff2": { bytes: fontMono, type: "font/woff2" },
 };
 
 export function stampOf(env) {

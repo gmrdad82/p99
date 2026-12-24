@@ -55,7 +55,7 @@ function said(status, message) {
 function page(env, method) {
   const v = stampOf(env);
   const html = `<!doctype html>
-<html lang="en" data-look="auto" data-font="default">
+<html lang="en" data-look="auto" data-font="default" data-code-font="jetbrains-mono">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -78,6 +78,7 @@ function page(env, method) {
 <link rel="preload" href="/_p99/art/sans-semi.woff2?v=${v}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/_p99/art/sans-bold.woff2?v=${v}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/_p99/art/verb.woff2?v=${v}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/_p99/art/mono.woff2?v=${v}" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
 <main id="app" class="app front" data-screen="wait"><div class="app-wait" role="status" aria-busy="true" aria-label="Loading…"></div></main>

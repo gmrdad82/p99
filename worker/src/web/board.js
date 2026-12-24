@@ -72,7 +72,9 @@ const WORDS = {
   light: "Light",
   dark: "Dark",
   auto: "Auto",
-  font: "Font",
+  font_style: "Font style",
+  code_font: "Code font",
+  code_mono: "JetBrains Mono",
   font_default: "Default",
   font_system: "System",
   system: "Match system",
@@ -722,7 +724,7 @@ function build(root) {
     addEventListener("popstate", () => { shutOver(); queueMicrotask(markOpen); });
     dark.addEventListener("change", () => repaint());
     coarse.addEventListener("change", () => repaint());
-    addEventListener("storage", (e) => { if (!e.key || e.key === "p99:look" || e.key === "p99:font") repaint(); });
+    addEventListener("storage", (e) => { if (!e.key || e.key === "p99:look" || e.key === "p99:font" || e.key === "p99:code-font") repaint(); });
     document.addEventListener("visibilitychange", () => { B.touching = 0; flush(); if (!document.hidden && B.open && B.stale) refresh(); });
     if (globalThis.visualViewport) visualViewport.addEventListener("resize", keyboardUp);
   }
@@ -848,7 +850,7 @@ function paintNow() {
   const held = had && had.closest && had.closest(".p99-card") === had ? had.dataset.id : had && B.content.contains(had) ? null : undefined;
   const inWait = had && had.closest && had.closest(".waitgrid > .p99-card");
   const seat = inWait ? { id: inWait.dataset.id, act: had.dataset.act || "", at: [...inWait.parentNode.children].indexOf(inWait) } : null;
-  const kept = had && had.closest && (had.closest(".fonts") ? ".fonts [aria-checked=true]" : had.closest(".looks") ? ".looks [aria-checked=true]" : had.matches(".cog") ? ".cog" : "");
+  const kept = had && had.closest && (had.closest("[data-pick]") ? `[data-pick="${had.closest("[data-pick]").dataset.pick}"] button` : had.closest(".looks") ? ".looks [aria-checked=true]" : had.matches(".cog") ? ".cog" : "");
   const keptIn = kept ? (had.closest(".rail") ? ".rail " : ".page ") : "";
   B.el.dataset.view = B.view;
   markFold();
@@ -1047,11 +1049,28 @@ function themeSeg(auto) {
   return lookRadios({ cls: "looks", now: lk.now(), set: (v) => { lk.set(v); paint(); }, words: { group: t("appearance"), light: t("light"), dark: t("dark"), auto } });
 }
 
-function fontSeg() {
-  const f = B.ctx.font;
-  if (!f) return null;
-  return h("div", { class: "fontpick" }, h("span", { class: "soft", "aria-hidden": "true", text: t("font") }),
-    lookRadios({ cls: "looks fonts", attr: "data-font", values: ["default", "system"], now: f.now(), set: (v) => { f.set(v); paint(); }, words: { group: t("font"), default: t("font_default"), system: t("font_system") } }));
+function fontRow(name, pref, title, picks) {
+  if (!pref) return null;
+  const now = pref.now();
+  const pick = h("select", { onchange: (e) => { pref.set(e.target.value); paint(); } }, picks.map((p) => h("option", { value: p.value, text: p.text, selected: p.value === now })));
+  const of = (v) => picks.find((p) => p.value === v) || picks[0];
+  const row = dropdown(pick, { title, icon: (v) => of(v).icon, face: (v) => of(v).face });
+  row.dataset.pick = name;
+  return row;
+}
+
+function fontRows() {
+  const device = matchMedia("(pointer:coarse)").matches ? "handset" : "display";
+  return [
+    fontRow("font", B.ctx.font, t("font_style"), [
+      { value: "default", text: t("font_default"), icon: "p99" },
+      { value: "system", text: t("font_system"), icon: device },
+    ]),
+    fontRow("code-font", B.ctx.codeFont, t("code_font"), [
+      { value: "jetbrains-mono", text: t("code_mono"), face: '"P99 Mono"' },
+      { value: "system", text: t("font_system") },
+    ]),
+  ];
 }
 
 function cogButton() {
@@ -1752,7 +1771,7 @@ function mePage() {
   return h("div", { class: "page", "data-view": "me" }, h("div", { class: "inner slim" },
     mine && mine.profile ? section(t("profile"), h("div", { class: "list mine" }, h("slot", { name: "me-profile" })))
       : h("div", { class: "profile" }, disc(me, 64), h("div", { class: "grow" }, h("div", { class: "uname", text: me.username || me.email || "" }), me.name ? h("div", { class: "faint", text: me.name }) : null)),
-    lk ? section(t("appearance"), h("div", { class: "list pad looks-list" }, themeSeg(t("system")), fontSeg())) : null,
+    lk ? section(t("appearance"), h("div", { class: "list looks-list" }, h("div", { class: "srow" }, themeSeg(t("system"))), fontRows())) : null,
     N ? section(t("notices"), h("div", { class: "list" }, h("div", { class: "srow" }, h("span", { text: t("notices") }),
       perm === "granted" ? h("span", { class: "faint", text: t("notices_are_on") }) : perm === "denied" ? h("span", { class: "faint", text: t("notices_blocked") }) : h("button", { type: "button", class: "btn", text: t("notices_on"), onclick: () => Promise.resolve(N.requestPermission()).then(() => paint(), () => {}) })))) : null,
     byName.size ? section(t("people_in", { name: cur ? cur.name : t("all_spaces") }), h("div", { class: "list" }, [...byName.values()].sort((a, b) => a.username.localeCompare(b.username)).map((p) =>
@@ -3114,7 +3133,7 @@ function hotkeys(e) {
   }
 }
 
-export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".spans input", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".top .kinds", ".top .markf", ".top .mseat", ".wact .mseat", ".worder", ".worder button", ".p99-dd-btn", ".ntitle .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
+export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".spans input", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".top .kinds", ".top .markf", ".top .mseat", ".wact .mseat", ".worder", ".worder button", ".p99-dd-btn:not(.p99-dd-row)", ".ntitle .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
 export const TALL = [".btn.primary", ".field", ".search", "input"];
 export const ROWS = [".rrow", ".space", ".me-row", ".prow", ".ntitle .pick"];
 export const PICTURES = [".av", ".sbadge", ".spot .pi"];
@@ -3199,12 +3218,8 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .looks button{display:grid;place-items:center;width:calc(32*var(--u));height:calc(28*var(--u));min-height:0;padding:0;border:0;border-radius:calc(6*var(--u));background:transparent;color:var(--d-soft);transition:background-color .16s ${EASE},color .16s ${EASE}}
 .looks button:hover{color:var(--d-ink)}
 .looks button[aria-checked=true]{background:var(--d-accent);color:var(--d-on-accent)}
-.list.pad .looks{display:inline-flex}
-.looks-list{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(10*var(--u)) calc(20*var(--u))}
-.fontpick{display:inline-flex;align-items:center;gap:calc(10*var(--u))}
-.looks.fonts button{width:auto;min-width:calc(64*var(--u));padding:0 calc(14*var(--u));font-size:calc(13*var(--u));font-weight:600}
-.looks.fonts [data-font=default]{font-family:"P99 Sans",Inter,sans-serif}
-.looks.fonts [data-font=system]{font-family:system-ui,sans-serif}
+.looks-list .looks{display:inline-flex}
+.looks-list .p99-dd+.p99-dd{border-top:1px solid var(--d-hair)}
 .vsep{flex:none;width:1px;height:calc(20*var(--u));background:var(--d-hair)}
 .btn.cog{flex:none;color:var(--d-soft)}
 .btn.cog .i{width:calc(18*var(--u))!important;height:calc(18*var(--u))!important}
@@ -3443,7 +3458,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .profile .uname{font-size:calc(20*var(--u));font-weight:600}
 .ver{margin:calc(24*var(--u)) calc(4*var(--u))}
 .keys{display:flex;gap:calc(4*var(--u))}
-kbd{display:inline-grid;place-items:center;min-width:calc(22*var(--u));height:calc(22*var(--u));padding:0 calc(5*var(--u));border-radius:calc(5*var(--u));border:1px solid var(--d-hair);background:var(--d-raised);font:600 calc(11*var(--u))/1 ui-monospace,monospace;color:var(--d-soft)}
+kbd{display:inline-grid;place-items:center;min-width:calc(22*var(--u));height:calc(22*var(--u));padding:0 calc(5*var(--u));border-radius:calc(5*var(--u));border:1px solid var(--d-hair);background:var(--d-raised);font:600 calc(11*var(--u))/1 var(--font-mono,"P99 Mono",ui-monospace,monospace);color:var(--d-soft)}
 .blank{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:calc(12*var(--u));color:var(--d-faint);text-align:center;padding:calc(24*var(--u))}
 .tabs{flex:none;display:none;height:calc(58*var(--u) + var(--sb));padding-bottom:var(--sb);background:var(--d-panel);border-top:1px solid var(--d-hair)}
 .tabs button{flex:1;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(3*var(--u));font-size:calc(11*var(--u));color:var(--d-faint);position:relative;min-height:var(--touch)}

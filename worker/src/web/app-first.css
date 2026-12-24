@@ -3,12 +3,14 @@
 @font-face { font-family: "P99 Sans"; src: url("/_p99/art/sans-semi.woff2?v=__P99_VERSION__") format("woff2"); font-weight: 600; font-display: swap; }
 @font-face { font-family: "P99 Sans"; src: url("/_p99/art/sans-bold.woff2?v=__P99_VERSION__") format("woff2"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "P99 Verb"; src: url("/_p99/art/verb.woff2?v=__P99_VERSION__") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "P99 Mono"; src: url("/_p99/art/mono.woff2?v=__P99_VERSION__") format("woff2"); font-weight: 400 700; font-display: swap; }
 :root { --u: calc(1rem / 16); --read: var(--u); --touch: max(44px, calc(44*var(--u))); --verb: 1; }
 @supports (-webkit-touch-callout: none) {
   html { font: -apple-system-body; }
   :root { --u: min(calc(1rem / 17), 2px); --read: calc(1rem / 17); }
 }
 :root[data-font=system] { --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --font-verb: var(--font-sans); --verb: .74; }
+:root[data-code-font=system] { --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 :root { --app-bar: calc(115*var(--u)); color-scheme: light; --p99-aim: linear-gradient(color-mix(in srgb, currentColor 12%, transparent) 0 0); }
 @media (max-width: 107.4375em) { :root { --app-bar: calc(165*var(--u)); } }
 @media (max-width: 37.4375em), (max-height: 31.1875em) { :root { --app-bar: calc(96*var(--u)); } }
