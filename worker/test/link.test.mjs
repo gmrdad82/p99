@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { LINK_FRESH_MS, LINK_RETRY_MS, LINK_ROUTES, LINK_WIRE, NOT_LINKED, forgetLink, linkDaily, linkFreshen, linkOn, linkNow, linkProof, linkSlot, seatList, syncSeats, withMails } from "../src/link.js";
+import { LINK_FRESH_MS, LINK_RETRY_MS, LINK_ROUTES, LINK_WIRE, NOT_LINKED, doorSigner, forgetLink, linkDaily, linkFreshen, linkMark, linkOn, linkNow, linkProof, linkSlot, seatList, sharedLink, syncSeats, withMails } from "../src/link.js";
 import { LINK_PATH, LINK_VERSION, PROOF_PATH } from "../src/link-store.js";
 import { STORE_PATH, handle as store } from "../src/profile-store.js";
 import { CAPS } from "../src/caps.js";
@@ -120,6 +120,35 @@ test("a space is self-linked only with PROFILES_LINK=self, a link key, a door ad
   }
   assert.equal(profilesOn({ ...on, PROFILES_URL: "https://door.example.org" }), false);
   assert.equal(LINK_WIRE, LINK_VERSION);
+});
+
+test("the one connector counts a space as linked with a store key and the board's key, or with its own link; its mark lasts a deploy", async () => {
+  const self = { HANDLE: "acme", PROFILES_LINK: "self", LINK_KEY: KEY, DOOR };
+  const byStore = { HANDLE: "acme", DOOR, PROFILES_KEY: "k", PROFILES_SIGN_PUBLIC: "p" };
+  assert.deepEqual(sharedLink(self), { handle: "acme", door: DOOR, key: KEY });
+  assert.deepEqual(sharedLink(byStore), { handle: "acme", door: DOOR, key: "k", publicKey: "p" });
+  for (const off of [{}, { HANDLE: "acme", DOOR }, { ...self, LINK_KEY: "" }, { ...self, DOOR: "" }, { ...self, PROFILES_LINK: "" }, { ...self, HANDLE: "Bad Handle", SPACE: "" }, { ...byStore, PROFILES_SIGN_PUBLIC: "" }, { ...byStore, DOOR: undefined }]) assert.equal(sharedLink(off), null, JSON.stringify(off));
+  assert.equal(await linkMark(sharedLink(self)), sha(KEY));
+  assert.equal(await linkMark(sharedLink(byStore)), DOOR);
+  assert.equal(await linkMark(sharedLink({ ...byStore, PROFILES_KEY: "the key of the next deploy" })), DOOR);
+  assert.equal(await linkMark(null), "");
+});
+
+test("a self-linked space keeps the board's public half from its member list, takes a new one, and never a malformed or missing one", async () => {
+  const w = world();
+  let sign = "a".repeat(43);
+  w.env.LINK = { fetch: async () => Response.json({ seats: 1, name: "Acme", v: 1, ...(sign === null ? {} : { sign }) }) };
+  const kept = () => w.db.prepare("SELECT value FROM settings WHERE key = 'link_sign'").get()?.value ?? null;
+  const learned = async (next) => {
+    sign = next;
+    await syncSeats(w.env);
+    forgetLink();
+    return [kept(), await doorSigner(w.env, sharedLink(w.env))];
+  };
+  assert.deepEqual(await learned(null), [null, null]);
+  assert.deepEqual(await learned("a".repeat(43)), ["a".repeat(43), "a".repeat(43)]);
+  for (const bad of [null, "", "short", `${"b".repeat(42)}!`, 7, { sign: "b" }]) assert.deepEqual(await learned(bad), ["a".repeat(43), "a".repeat(43)], JSON.stringify(bad));
+  assert.deepEqual(await learned("b".repeat(43)), ["b".repeat(43), "b".repeat(43)]);
 });
 
 test("the proof answers the handle and the sha256 of the link key, and 404 once the key is gone", async () => {

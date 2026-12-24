@@ -16,7 +16,7 @@ import { admittedCode, trustedCodes } from "./standalone.js";
 const LEAST_ROOM = 4000;
 const GRANT_BYTES = 1024;
 const ENDS = ["person", "removed", "client", OLD_TOKEN, "idle", "unfinished", "unlinked", "forgotten"];
-export const PERSON_CONNECTS = "only a person connects an assistant";
+const PERSON_CONNECTS = "only a person connects an assistant";
 const NO_BOARD = "the shared sign-in can't connect assistants yet; try again later";
 const NO_GRANT = "This space's permission was used already, is too old, or is for another e-mail than the one you signed in with. Try again.";
 

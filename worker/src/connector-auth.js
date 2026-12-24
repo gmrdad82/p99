@@ -253,7 +253,7 @@ async function listConnections(c) {
 }
 
 export const NO_CONNECTION = "no such connection, or it has ended";
-export const PERSON_ENDS = "only a person ends a connection";
+const PERSON_ENDS = "only a person ends a connection";
 
 async function endConnection(c, rawId) {
   if (!c.actor || c.actor.agent) K.fail(403, PERSON_ENDS);

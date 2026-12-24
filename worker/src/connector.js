@@ -37,7 +37,7 @@ export function isConnector(path) {
   return Object.hasOwn(ROUTES, path);
 }
 
-export function connectorAt(env, url) {
+function connectorAt(env, url) {
   const at = connectorHome(env, url);
   if (!at || url.origin !== at.origin) return null;
   return { ...at, host: new URL(at.origin).host, issuer: `${at.origin}/_p99`, path: CONNECT, paper: RESOURCE_PAGE, version: env.VERSION || "dev" };
