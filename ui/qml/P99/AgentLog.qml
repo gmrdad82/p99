@@ -11,7 +11,7 @@ Page {
 
     function deed(entry) {
         switch (entry.what) {
-        case "ping": return entry.by ? "heard @" + entry.by + " " + Backend.reasonWords(entry.reason || "") : "heard " + Backend.reasonWords(entry.reason || "")
+        case "ping": return entry.by ? "heard from @" + entry.by : "heard " + Backend.reasonWords(entry.reason || "")
         case "asked": return "asked for your go"
         case "answer": return "got your answer"
         default: return "worked on"
