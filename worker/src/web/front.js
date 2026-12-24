@@ -969,10 +969,10 @@ function repaint() {
   return S.board ? boardModule().then((m) => m.repaint(), () => {}) : Promise.resolve();
 }
 
-function addProject(name) {
+function addProject(name, handle) {
   const joined = M.joined();
-  const s = S.pick ? M.find(S.pick) : joined.length === 1 ? joined[0] : null;
-  if (!s || !s.token) return Promise.reject(new Error(say("cant_reach", { name: (s && s.name) || S.pick || "" })));
+  const s = handle ? M.find(handle) : S.pick ? M.find(S.pick) : joined.length === 1 ? joined[0] : null;
+  if (!s || !s.token) return Promise.reject(new Error(say("cant_reach", { name: (s && s.name) || handle || S.pick || "" })));
   return M.call(s, "POST", "/projects", JSON.stringify({ name }), "application/json").then((r) => {
     const made = (r && r.project && r.project.name) || name;
     return boardModule().then((m) => m.reload()).then(() => {
@@ -1125,7 +1125,7 @@ function drawBoard() {
     live: liveTell,
     look: lookPref,
     font: fontPref,
-    where: () => ({ pick: S.pick || null, invites: S.invites.length, spaces: spacesInOrder().map((s) => ({ handle: s.handle, slug: s.slug, name: s.name, joined: !!s.token, down: s.down || null, role: (s.me && s.me.role) || null, linked: s.linked === true, host: s.host })) }),
+    where: () => ({ pick: S.pick || null, invites: S.invites.length, spaces: spacesInOrder().map((s) => ({ handle: s.handle, slug: s.slug, name: s.name, joined: !!s.token, down: s.down || null, role: (s.me && s.me.role) || null, whole: !(s.me && s.me.whole === false), linked: s.linked === true, host: s.host })) }),
     leave: leaveSpace,
     spaceTint: (handle) => { const s = M.find(handle); return s ? tintOf(s) : null; },
     team: (handle, method, path, data) => { const s = M.find(handle); return s && s.token ? M.call(s, method, path, data == null ? undefined : JSON.stringify(data)) : Promise.reject(new Error(say("cant_reach", { name: handle }))); },
