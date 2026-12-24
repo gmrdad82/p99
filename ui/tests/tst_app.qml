@@ -2948,10 +2948,9 @@ Item {
             }
             compare(at(cards[d.columns]).y - at(cards[0]).y - cards[0].height, Theme.gap)
             verify(at(cards[d.columns - 1]).x + cards[0].width <= section.width)
-            const tap = reach("due:" + cards[0].key)
             tryVerify(() => {
                 if (!Nav.openKey.length)
-                    mouseClick(tap)
+                    mouseClick(reach("due:" + cards[0].key))
                 return Nav.openKey === cards[0].cardKey
             }, 2000)
             Nav.close()
