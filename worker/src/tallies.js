@@ -85,7 +85,9 @@ function waitsStatement(DB, reason, email, from) {
     `INSERT INTO mentions (email, item_id, comment_id, at, reason)
      SELECT lower(${email}), cm.item_id, cm.id, cm.created_at, '${reason}' FROM ${from}
      WHERE cm.client_uid = ?1 AND lower(${email}) <> lower(cm.author_email)
-     ON CONFLICT (email, item_id) DO UPDATE SET comment_id = excluded.comment_id, at = excluded.at, reason = excluded.reason, dismissed_at = NULL`,
+     ON CONFLICT (email, item_id) DO UPDATE SET comment_id = excluded.comment_id, dismissed_at = NULL,
+       at = CASE WHEN mentions.reason = 'ask' THEN mentions.at ELSE excluded.at END,
+       reason = CASE WHEN mentions.reason = 'ask' THEN 'ask' ELSE excluded.reason END`,
   );
 }
 
@@ -108,6 +110,7 @@ export function noteStatements(c, row, uid, { body, internal = false, parent = n
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11 WHERE ${guard.sql}
        RETURNING *`,
     ).bind(row.id, uid, c.actor.email, c.actor.name, c.manager ? 1 : 0, body, internal ? 1 : 0, c.now, ...actorBinds(c), parent, ...guard.binds),
+    readStatement(c, row.id),
     DB.prepare(
       `UPDATE items SET comment_count = comment_count + 1, public_comment_count = public_comment_count + ?2,
          activity_at = ?3, updated_at = ?3, public_activity_at = CASE WHEN ?2 THEN ?3 ELSE public_activity_at END
@@ -118,7 +121,6 @@ export function noteStatements(c, row, uid, { body, internal = false, parent = n
        SELECT ?1, ?2, 'comment', json_object('comment_id', id, 'internal', json(?3)), ?4, ?5, ?7, ?8
        FROM comments WHERE client_uid = ?6 AND item_id = ?1`,
     ).bind(row.id, c.actor.email, internal ? "true" : "false", internal ? 1 : 0, c.now, uid, ...actorBinds(c)),
-    readStatement(c, row.id),
     ...(parent !== null ? [replyStatement(DB, uid)] : []),
     ...(names.length > 0 ? [mentionStatement(DB, uid, names, managersOf(c.env))] : []),
   ];

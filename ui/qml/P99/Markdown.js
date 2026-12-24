@@ -4,6 +4,11 @@ function escape(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 }
 
+function hostOf(url) {
+    const m = /^https?:\/\/(?:[^\/?#\\]*@)?([^\/?#\\@]+)/i.exec(url)
+    return m ? m[1].toLowerCase() : ""
+}
+
 function inline(text, colours) {
     const c = colours || {}
     const codes = []
@@ -11,7 +16,7 @@ function inline(text, colours) {
         codes.push(code)
         return "\u0000" + (codes.length - 1) + "\u0000"
     })
-    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|p99:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (m, label, url) => "<a href=\"" + url + "\">" + label + "</a>")
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|p99:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (m, label, url) => "<a href=\"" + url + "\">" + label + (c.sites && hostOf(url) && hostOf(label) !== hostOf(url) ? " (" + hostOf(url) + ")" : "") + "</a>")
     s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, lead, url) => lead + "<a href=\"" + url + "\">" + url + "</a>")
     s = s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     s = s.replace(/__([^_]+)__/g, "<b>$1</b>")

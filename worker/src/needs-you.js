@@ -121,6 +121,20 @@ export async function postAsk(c, rawKey) {
   return K.json(201, { key: K.keyOf(row.kind, row.id), asked: true, text });
 }
 
+function askEnds(c, email, itemId) {
+  const { DB } = c.env;
+  return [
+    DB.prepare(
+      `UPDATE mentions SET ask = NULL, at = cm.created_at,
+         reason = CASE WHEN EXISTS (SELECT 1 FROM comments p WHERE p.id = cm.parent_id AND lower(p.author_email) = ?1) THEN 'reply' ELSE 'mention' END
+       FROM comments cm
+       WHERE mentions.email = ?1 AND mentions.item_id = ?2 AND mentions.reason = 'ask' AND cm.id = mentions.comment_id
+         AND cm.created_at > COALESCE((SELECT read_at FROM reads WHERE actor_email = ?3 AND item_id = ?2), '')`,
+    ).bind(email, itemId, c.actor.email),
+    DB.prepare("DELETE FROM mentions WHERE email = ?1 AND item_id = ?2 AND reason = 'ask'").bind(email, itemId),
+  ];
+}
+
 export async function postAnswer(c, rawKey) {
   const body = await K.readJson(c, K.MAX_JSON_BYTES);
   if (c.actor.agent) K.fail(403, AGENT_ANSWER);
@@ -128,17 +142,20 @@ export async function postAnswer(c, rawKey) {
   const note = body.note === undefined || body.note === null ? null : typeof body.note === "string" ? K.clean(body.note).trim() : undefined;
   if (typeof body.go !== "boolean" || note === undefined || (note !== null && !K.isText(note, 0, NOTE_CHARS))) K.fail(400, ANSWER_RULE);
   const { DB } = c.env;
+  const email = c.actor.email.toLowerCase();
   const [{ results }] = await DB.batch([
-    DB.prepare("DELETE FROM mentions WHERE email = ?1 AND item_id = ?2 AND reason = 'ask' RETURNING ask").bind(c.actor.email.toLowerCase(), row.id),
-    DB.prepare(`${K.EVENT_INSERT} SELECT ?1, ?2, 'answer', ?3, 0, ?4, ?5, ?6 WHERE changes() > 0`).bind(
+    DB.prepare("SELECT ask FROM mentions WHERE email = ?1 AND item_id = ?2 AND reason = 'ask'").bind(email, row.id),
+    DB.prepare(`${K.EVENT_INSERT} SELECT ?1, ?2, 'answer', ?3, 0, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM mentions WHERE email = ?7 AND item_id = ?1 AND reason = 'ask')`).bind(
       row.id,
       c.actor.email,
       JSON.stringify({ go: body.go, ...(note ? { note } : {}) }),
       c.now,
       ...K.actorBinds(c),
+      email,
     ),
     DB.prepare("UPDATE items SET updated_at = ?2, activity_at = ?2 WHERE id = ?1 AND changes() > 0").bind(row.id, c.now),
     DB.prepare("UPDATE changes SET n = n + 1 WHERE what = 'reads' AND changes() > 0"),
+    ...askEnds(c, email, row.id),
   ]);
   if (results.length === 0) K.fail(404, NO_ASK);
   K.push(c, "change", row, { what: ["answer"] });

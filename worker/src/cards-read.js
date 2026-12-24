@@ -1,5 +1,5 @@
 import { boardView } from "./boards.js";
-import { projectFilterSql, projectNames, reachSql } from "./grants.js";
+import { projectFilterSql, projectNames, projectsAsked, reachSql } from "./grants.js";
 import { K, handled, handlingOf } from "./kit.js";
 import { CARDS_BOARD_SQL, DEFAULT_CARDS_LIMIT, LANES, MAX_CARDS_LIMIT, WAITING_LANES, laneIndex, laneLabelsIn, laneLabelsSql, laneMapSql, laneOfIn, laneWord, personOf, projectName } from "./cards.js";
 import { peopleOf, shownNameSql } from "./people.js";
@@ -150,7 +150,7 @@ const DUE_ALONE = "due lists the open cards with a date, soonest first; it takes
 
 function listFilters(c, params, q) {
   const outer = [];
-  const projects = params.getAll("project").map(projectName);
+  const projects = projectsAsked(c, params.getAll("project").map(projectName));
   if (projects.length > 0) outer.push(projectFilterSql(projects, (p) => q.bind(p)));
   else outer.push("(i.project_id IS NULL OR i.project_id NOT IN (SELECT id FROM projects WHERE archived_at IS NOT NULL))");
   const source = params.get("source");

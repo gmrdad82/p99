@@ -24,7 +24,7 @@ import { flushHooks, hookRoutes, noteHook, noteLanded } from "./hooks.js";
 import { DEVICE_ROUTES } from "./devices.js";
 import { deliver, planPushes } from "./notify.js";
 import { pushLinkRoute } from "./push-links.js";
-import { EVERYWHERE, manages, within, projectFilterSql, grantFromBody, grantJson, grantOf, parked, projectNamed, projectNames, reachOf, reachesItem, reachesProject, storedGrant, unionReach, viewSql } from "./grants.js";
+import { EVERYWHERE, manages, within, projectFilterSql, grantFromBody, grantJson, grantOf, parked, projectNamed, projectNames, projectsAsked, reachOf, reachesItem, reachesProject, storedGrant, unionReach, viewSql } from "./grants.js";
 import { CODE_GONE, LAST_OWNER, NOT_YOURS, PEOPLE_ROUTES, PROJECT_ROUTES, SIGNED_SPACE_ROUTES, SPACE_ROUTES, spaceOf } from "./spaces.js";
 import { AVATAR_READS, AVATAR_ROUTES, withAvatars } from "./avatars.js";
 import { askedShift, realNow, shiftClock } from "./clock.js";
@@ -1025,7 +1025,7 @@ async function listIssues(c) {
   await labelFilters(c, params, q, where);
   cardFilters(c, params, q, where);
   if (projects.length > 0) {
-    where.push(projectFilterSql(projects.map(projectName), (v) => q.bind(v)));
+    where.push(projectFilterSql(projectsAsked(c, projects.map(projectName)), (v) => q.bind(v)));
   }
   const status = params.get("status") || "any";
   const asked = status === "open" || status === "closed" || status === "any" ? null : statusOf(status);
@@ -1117,10 +1117,7 @@ async function getIssue(c, rawKey) {
       ).bind(id),
     ],
     ...landing.map((statement, at) => [`landing${at}`, statement]),
-    [
-      "read",
-      readMark(c, id),
-    ],
+    ...(c.actor.agent ? [] : [["read", readMark(c, id)]]),
     ["merged", mergedStatement(c, id)],
     ["github", githubLinksStatement(c, id)],
     ["reactions", reactionsStatement(DB, id, c.actor.email, true)],
@@ -1196,17 +1193,16 @@ async function getIssue(c, rawKey) {
 }
 
 function readMark(c, id) {
-  const [agent] = actorBinds(c);
-  const q = query([c.actor.email, id, c.now, agent]);
+  const q = query([c.actor.email, id, c.now]);
   const reach = c.reach;
   const v = { all: reach.all, projects: reach.projects };
   const seen = viewSql(v, (value) => q.bind(value), "items");
   return c.env.DB.prepare(
     `INSERT INTO reads (actor_email, item_id, read_at, agent)
-     SELECT ?1, id, ?3, ?4 FROM items WHERE id = ?2 AND ${seen}
+     SELECT ?1, id, ?3, 0 FROM items WHERE id = ?2 AND ${seen}
      ON CONFLICT (actor_email, item_id) DO UPDATE SET read_at = excluded.read_at, agent = excluded.agent
      WHERE reads.read_at < (SELECT activity_at FROM items WHERE id = excluded.item_id)
-       OR (excluded.agent = 0 AND EXISTS (SELECT 1 FROM mentions WHERE email = lower(excluded.actor_email) AND item_id = excluded.item_id))`,
+       OR EXISTS (SELECT 1 FROM mentions WHERE email = lower(excluded.actor_email) AND item_id = excluded.item_id)`,
   ).bind(...q.binds);
 }
 
@@ -1283,8 +1279,8 @@ async function postMerge(c) {
   }
   if (statements.length > 0) {
     statements.push(
-      DB.prepare("UPDATE items SET updated_at = ?2, activity_at = ?2, public_activity_at = ?2 WHERE id = ?1").bind(into, c.now),
       readStatement(c, into),
+      DB.prepare("UPDATE items SET updated_at = ?2, activity_at = ?2, public_activity_at = ?2 WHERE id = ?1").bind(into, c.now),
     );
     await DB.batch(statements);
   }
@@ -1659,6 +1655,7 @@ async function putAttachment(c, rawKey, rawUid) {
       c.now,
       sha256,
     ),
+    readStatement(c, row.id),
     DB.prepare(
       `UPDATE items SET attachment_count = attachment_count + 1,
          public_attachment_count = public_attachment_count + ?4,
@@ -1689,7 +1686,6 @@ async function putAttachment(c, rawKey, rawUid) {
       `INSERT INTO usage (actor_email, day, bytes) SELECT ?3, ?4, ?5 WHERE ${mine}
        ON CONFLICT (actor_email, day) DO UPDATE SET bytes = bytes + excluded.bytes`,
     ).bind(reserved.id, token, c.actor.email, today(c.now), length),
-    readStatement(c, row.id),
   ]);
   const stored = results[0].results.length === 1;
   if (stored) push(c, "attachment", row, { internal: Boolean(reserved.internal) });

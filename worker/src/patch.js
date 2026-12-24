@@ -88,12 +88,12 @@ export function fieldStatements(DB, at, row, values) {
   return { statements, events, text };
 }
 
-export async function writeFields(DB, at, row, values, { extra = [], reload, conflict }) {
+export async function writeFields(DB, at, row, values, { first = [], reload, conflict }) {
   let current = row;
   for (let attempt = 0; attempt < PATCH_TRIES; attempt += 1) {
     const { statements, events, text } = fieldStatements(DB, at, current, values);
     if (statements.length === 0) return { row: current, changed: [] };
-    const results = await DB.batch([...statements, ...extra]);
+    const results = (await DB.batch([...first, ...statements])).slice(first.length);
     if (text < 0 || results[text].meta.changes > 0) {
       const changed = PATCH_FIELDS.filter((f) => given(events, f) && results[events[f]].meta.changes > 0);
       return { row: { ...current, ...values, ...(changed.includes("due") ? { due_set: setDay(at) } : {}) }, changed };
@@ -106,7 +106,7 @@ export async function writeFields(DB, at, row, values, { extra = [], reload, con
 export function writePatch(c, rawKey, row, has, next, at) {
   const values = patchValues(has, next);
   return writeFields(c.env.DB, at, row, values, {
-    extra: [K.readStatement(c, row.id)],
+    first: [K.readStatement(c, row.id)],
     reload: async () => {
       const fresh = await K.loadItem(c, rawKey);
       const refusal = textRefusal(c, fresh, values);

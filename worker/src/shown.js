@@ -4,7 +4,11 @@ import { parse } from "./markdown.js";
 const NEVER_SHOWN = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0d\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/gu;
 const JOINERS = /[\u200c\u200d\ufe0e\ufe0f]+/g;
 const ONE_JOINER = /^[\ufe0e\ufe0f]?[\u200c\u200d]?/;
-const CODED = /&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(shy|zwj|zwnj|lrm|rlm|NoBreak|ZeroWidthSpace|InvisibleTimes|InvisibleComma|ApplyFunction));?/gi;
+const CODED = /&#(?:[xX]0*([0-9a-fA-F]{1,6})(?![0-9a-fA-F])|0*(\d{1,7})(?!\d));?/g;
+const UNSEEN = /&(?:shy;?|(?:zwj|zwnj|lrm|rlm|NoBreak|ZeroWidthSpace|NegativeVeryThinSpace|NegativeThinSpace|NegativeMediumSpace|NegativeThickSpace|InvisibleTimes|it|InvisibleComma|ic|ApplyFunction|af);)/g;
+const SPACE = /&(?:nbsp;?|(?:NonBreakingSpace|ensp|emsp|emsp13|emsp14|numsp|puncsp|thinsp|ThinSpace|hairsp|VeryThinSpace|MediumSpace|ThickSpace|Tab|NewLine);)/g;
+const CONTROL = /[\u0001-\u0008\u000b\u000e-\u001f\u007f\u0081\u008d\u008f\u0090\u009d]/;
+const BLANK = /^[\s\u2800]*$/;
 const RICH = /[<|]|`{3}|~{3}|\]\(/;
 const LANGUAGE = /^([ \t*+\-\d.)]*(?:`{3,}|~{3,}))[ \t]*[\w+#.-]{1,12}[ \t]*$/gm;
 const NUMBERED = /^[ \t]*(?:[-*+][ \t]+)*\d{1,9}[.)](?=\s)/gm;
@@ -22,7 +26,9 @@ const NO_END = new Set(["plaintext", "frameset"]);
 const MAX_READ_CHARS = 60000;
 
 function invisible(code) {
-  return code <= 0x10ffff && String.fromCodePoint(code).replace(NEVER_SHOWN, "").replace(JOINERS, "") === "";
+  if (code > 0x10ffff) return false;
+  const ch = String.fromCodePoint(code);
+  return CONTROL.test(ch) || ch.replace(NEVER_SHOWN, "").replace(JOINERS, "") === "";
 }
 
 export function visible(value) {
@@ -31,26 +37,54 @@ export function visible(value) {
 }
 
 function decoded(text) {
-  return text.replace(CODED, (all, hex, whole, name) => (name || invisible(hex ? parseInt(hex, 16) : Number(whole)) ? "" : all));
+  return text.replace(UNSEEN, "").replace(CODED, (all, hex, whole) => (invisible(codeOf(hex, whole)) ? "" : all));
+}
+
+function codeOf(hex, whole) {
+  return hex ? parseInt(hex, 16) : Number(whole);
+}
+
+function blank(text) {
+  const read = text.replace(SPACE, " ").replace(CODED, (all, hex, whole) => (codeOf(hex, whole) <= 0x10ffff ? String.fromCodePoint(codeOf(hex, whole)) : all));
+  return BLANK.test(read);
 }
 
 function tagShown(name, rest) {
   const kept = KEPT[name] ?? [];
+  const met = new Map();
   const seen = new Map();
   let dropped = false;
   for (const [, raw, double, single, bare] of rest.matchAll(ATTRIBUTE)) {
     const key = raw.toLowerCase();
-    const value = visible(double ?? single ?? bare ?? "");
-    const fine = kept.includes(key) && !seen.has(key) && (key === "alt" || OWN_FILE.test(value) || safeUrl(value, false, null) !== "");
+    const value = visible(double ?? single ?? bare ?? "").trim();
+    const fine = kept.includes(key) && !met.has(key) && (key === "alt" || OWN_FILE.test(value) || safeUrl(value, false, null) !== "");
+    if (!met.has(key)) met.set(key, value);
     if (fine) seen.set(key, value.replace(/"/g, "&quot;"));
     else dropped = true;
   }
-  return { text: `<${name}${[...seen].map(([key, value]) => ` ${key}="${value}"`).join("")}>`, dropped };
+  const drawn = name === "img" && (OWN_FILE.test(seen.get("src")) || (!seen.has("src") && /&/.test(met.get("src"))));
+  if (drawn && seen.get("alt")) dropped = true;
+  if (drawn) seen.delete("alt");
+  const worded = Boolean(seen.get("alt")) || (seen.has("src") && !OWN_FILE.test(seen.get("src")));
+  return { worded, linked: seen.has("href"), text: `<${name}${[...seen].map(([key, value]) => ` ${key}="${value}"`).join("")}>`, dropped };
 }
 
-function unit(found) {
+function unit(found, empty) {
   const open = [];
   let shut = false;
+  let anchor = null;
+  let skipped = false;
+  const leave = () => {
+    if (anchor && !anchor.worded) empty.add(anchor.node);
+    anchor = null;
+  };
+  const enter = (node) => {
+    leave();
+    anchor = { node, worded: false };
+  };
+  const say = () => {
+    if (anchor) anchor.worded = true;
+  };
   const hidden = () => shut || open.length > 0;
   const foreign = () => open.findLastIndex((name) => FOREIGN.has(name));
   const start = (name, closed) => {
@@ -64,7 +98,8 @@ function unit(found) {
     if (open.at(-1) === name) open.pop();
     else if (foreign() >= 0 || !RAW.has(open.at(-1))) shut = true;
   };
-  const token = (raw) => {
+  const token = (node) => {
+    const raw = node[1];
     const m = TAG.exec(raw);
     if (!m) {
       found.hidden = true;
@@ -77,13 +112,22 @@ function unit(found) {
       else start(name, closed);
       return "";
     }
+    if (name === "a") {
+      leave();
+      const without = skipped;
+      skipped = !closing && empty.has(node);
+      if (skipped) found.hidden = true;
+      if (skipped || (closing && without)) return "";
+    }
     if (closing) return PLAIN.has(name) && !KEPT[name]?.includes("src") ? `</${name}>` : "";
     if (!PLAIN.has(name)) {
       found.hidden = true;
       if (GONE.has(name)) start(name, closed);
       return "";
     }
-    const { text, dropped } = tagShown(name, rest);
+    const { text, dropped, worded, linked } = tagShown(name, rest);
+    if (linked) enter(node);
+    if (worded) say();
     if (dropped) found.hidden = true;
     if (name === "video" || name === "audio") start(name, "");
     return text;
@@ -96,7 +140,7 @@ function unit(found) {
     return outside ? before + inner + after : inner;
   };
   const walk = (nodes) => nodes.map((n) => {
-    if (typeof n !== "string" && n[0] === "html") return token(n[1]);
+    if (typeof n !== "string" && n[0] === "html") return token(n);
     if (typeof n !== "string" && n[0] === "b") return wrapped("strong", "**", n.slice(1), "**");
     if (typeof n !== "string" && n[0] === "i") return wrapped("em", "*", n.slice(1), "*");
     if (typeof n !== "string" && n[0] === "a") return link(n);
@@ -104,15 +148,41 @@ function unit(found) {
       if (typeof n !== "string" || n.trim()) found.hidden = true;
       return "";
     }
-    if (typeof n === "string") return n;
-    if (n[0] === "code") return ticked(n[1]);
-    return `![${n[2]}](${n[1]})`;
+    if (typeof n === "string") {
+      if (!blank(n)) say();
+      return n;
+    }
+    if (n[0] === "img" && OWN_FILE.test(n[1])) {
+      if (n[2].trim()) found.hidden = true;
+      return `![](${n[1]})`;
+    }
+    say();
+    return n[0] === "code" ? ticked(n[1]) : `![${n[2]}](${n[1]})`;
   }).join("");
-  const link = ([, url, ...label]) => {
+  const link = (node) => {
+    const [, url, ...label] = node;
+    if (empty.has(node)) {
+      found.hidden = true;
+      return wrapped("a", "", label, "");
+    }
     const bare = label.length === 1 && [url, appLabel(url)].includes(label[0]);
-    return bare ? wrapped("a", "", [url], "") : wrapped("a", "[", label, `](${url})`);
+    const outside = !hidden();
+    if (outside) enter(node);
+    const shown = bare ? wrapped("a", "", [url], "") : wrapped("a", "[", label, `](${url})`);
+    if (outside) leave();
+    return shown;
   };
-  return walk;
+  return (lines) => {
+    const shown = lines.map(walk);
+    leave();
+    return shown;
+  };
+}
+
+function drawn(lines, found) {
+  const empty = new Set();
+  const shown = unit(found, empty)(lines);
+  return empty.size > 0 ? unit(found, empty)(lines) : shown;
 }
 
 function longest(text, mark) {
@@ -127,11 +197,8 @@ function ticked(code) {
 
 function written(tree, found) {
   return tree.map(([kind, ...rest]) => {
-    if (kind === "text") {
-      const read = unit(found);
-      return rest.map((line) => read(line)).join("\n");
-    }
-    if (kind === "h") return `${"#".repeat(rest[0])} ${unit(found)(rest[1])}`;
+    if (kind === "text") return drawn(rest, found).join("\n");
+    if (kind === "h") return `${"#".repeat(rest[0])} ${drawn([rest[1]], found)[0]}`;
     if (kind === "code") {
       const fence = "`".repeat(Math.max(3, longest(rest[0], "`") + 1));
       return `${fence}\n${rest[0]}\n${fence}`;
@@ -139,7 +206,7 @@ function written(tree, found) {
     if (kind === "table") {
       const [align, ...rows] = rest;
       const line = (cells) => `| ${cells.join(" | ")} |`;
-      const [head, ...others] = rows.map((row) => line(row.map((cell) => unit(found)(cell).replaceAll("|", "\\|"))));
+      const [head, ...others] = rows.map((row) => line(row.map((cell) => drawn([cell], found)[0].replaceAll("|", "\\|"))));
       return [head, line(align.map(() => "---")), ...others].join("\n");
     }
     const items = kind === "ol" ? rest.slice(1) : rest;

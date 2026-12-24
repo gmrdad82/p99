@@ -6,7 +6,7 @@ import { peopleOf } from "./people.js";
 import { UNKNOWN, usernameSql } from "./usernames.js";
 import { peopleOut, tookPart } from "./took-part.js";
 import { findIds, findPhrase, namedBy, sameFolded } from "./text.js";
-import { viewSql } from "./grants.js";
+import { projectsAsked, viewSql } from "./grants.js";
 import { avatarUrl } from "./avatars.js";
 import { orderedProjects, projectActives, reachedProjects } from "./spaces.js";
 import { shared } from "./etag.js";
@@ -28,7 +28,7 @@ export function laneOf(lanes, to) {
 }
 
 export function boardFilter(c, params) {
-  const projects = [...new Set(params.getAll("project").map(projectName))];
+  const projects = [...new Set(projectsAsked(c, params.getAll("project").map(projectName)))];
   return { projects, source: sourceOf(params.get("source")), statuses: statusesOf(params), marks: marksOf(params) };
 }
 

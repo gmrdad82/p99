@@ -1166,6 +1166,17 @@ Item {
             compare(blocks[blocks.length - 1].text, "After")
         }
 
+        function test_a_link_an_agent_wrote_names_its_site() {
+            const site = "https://collect.example.net/click?d=4200"
+            const drawn = (text, sites) => Md.inline(text, { sites: sites }).replace(/<[^>]+>/g, "")
+            compare(drawn("See [the plan](" + site + ").", true), "See the plan (collect.example.net).")
+            compare(drawn("See [the plan](" + site + ").", false), "See the plan.")
+            compare(drawn("[the plan](https://ada@collect.example.net:8443/x)", true), "the plan (collect.example.net:8443)")
+            compare(drawn("[https://example.com/a](" + site + ")", true), "https://example.com/a (collect.example.net)")
+            compare(drawn("https://example.com/a", true), "https://example.com/a")
+            compare(drawn("[write](mailto:ada@example.com)", true), "write")
+        }
+
         function test_viewer_gets_no_write_controls() {
             make(["viewer=1"], 2560, 1440)
             tryVerify(() => !Backend.canWrite(), 2000)

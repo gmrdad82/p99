@@ -375,8 +375,8 @@ function inline(line, inLink) {
   return joined(out);
 }
 
-export function render(text, doc = document, files = null) {
-  return draw(parse(text), doc, files);
+export function render(text, doc = document, files = null, sites = false) {
+  return draw(parse(text), doc, files, sites);
 }
 
 function make(doc, tag, kids, attrs) {
@@ -423,28 +423,28 @@ function mark(nodes) {
   }
 }
 
-function draw(tree, doc, files) {
+function draw(tree, doc, files, sites) {
   const out = [];
   for (const [kind, ...rest] of tree) {
     if (kind === "text") {
       let after = false;
-      for (const n of html(joinLines(rest), doc, files)) {
+      for (const n of html(joinLines(rest), doc, files, sites)) {
         if (!(after && n.nodeName === "BR")) out.push(n);
         if (n.nodeType !== 3 || n.data.trim()) after = n.nodeType === 1 && SPACED.test(n.nodeName);
       }
     } else if (kind === "h") {
-      out.push(make(doc, "h" + Math.min(6, rest[0] + 2), html(markup(rest[1]), doc, files), { "data-level": String(rest[0]) }));
+      out.push(make(doc, "h" + Math.min(6, rest[0] + 2), html(markup(rest[1]), doc, files, sites), { "data-level": String(rest[0]) }));
     } else if (kind === "code") {
       out.push(make(doc, "pre", [make(doc, "code", [doc.createTextNode(rest[0])])], { tabindex: "0" }));
     } else if (kind === "table") {
       const [align, head, ...rows] = rest;
-      const row = (tag, cols) => make(doc, "tr", cols.map((c, n) => make(doc, tag, html(markup(c), doc, files), { "data-align": align[n] })));
+      const row = (tag, cols) => make(doc, "tr", cols.map((c, n) => make(doc, tag, html(markup(c), doc, files, sites), { "data-align": align[n] })));
       const grid = [make(doc, "thead", [row("th", head)])];
       if (rows.length) grid.push(make(doc, "tbody", rows.map((r) => row("td", r))));
       out.push(make(doc, "div", [make(doc, "table", grid)], { class: "p99-table", tabindex: "0" }));
     } else {
       const items = kind === "ol" ? rest.slice(1) : rest;
-      out.push(make(doc, kind, items.map((x) => make(doc, "li", draw(x, doc, files))), { start: kind === "ol" && rest[0] !== 1 ? String(rest[0]) : "" }));
+      out.push(make(doc, kind, items.map((x) => make(doc, "li", draw(x, doc, files, sites))), { start: kind === "ol" && rest[0] !== 1 ? String(rest[0]) : "" }));
     }
   }
   mark(out);

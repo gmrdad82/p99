@@ -1684,7 +1684,7 @@ function thread(t) {
     manager && i.github && i.github.length ? h("ul", { class: "p99-commits" }, i.github.filter((g) => /^https:\/\//.test(g.url || "")).map((g) => h("li", { "data-fixes": g.rel !== "refs" }, h("a", { href: g.url, target: "_blank", rel: "noopener noreferrer", text: say(g.kind === "pull" ? "github_pull" : "github_issue", { n: g.number }) })))) : null,
     sheet ? detailsHead(i, edit) : null,
     o.fields && !i.body ? h("p", { class: "p99-empty-body", text: o.fields.no_details }) : null,
-    h("div", { class: "p99-body", hidden: !i.body, onclick: zoom }, markdown(i.body || "", document, byId)),
+    h("div", { class: "p99-body", hidden: !i.body, onclick: zoom }, markdown(i.body || "", document, byId, !!(i.reporter && i.reporter.agent))),
     shots.length ? h("div", { class: "p99-shots" }, shots.map((a) =>
       h("figure", { class: "p99-shot", "data-role": a.role }, lensable(a, thumb(a)), h("figcaption", { text: say("shot_" + a.role, { n: (a.mark || 0) + 1 }) }))
     )) : null,
@@ -2097,7 +2097,7 @@ function entries(t, byId, mine) {
       return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-sum": files.map((a) => a.id).join(",") + (parent === null ? "" : parent ? "|q" : "|x"), "data-internal": !!c.internal, "data-mine": self, "data-owner": ownerSaid(c.author) },
         h("p", { class: "p99-meta" }, faced(o.fields ? faceOf(c.author) : disc(c.author, 22), c.author), h("b", null, named(c.author)), h("time", { text: o.fields ? ago(c.created_at) : when(c.created_at) }), c.internal ? h("span", { class: "p99-internal", text: say("internal") }) : null, h("button", { type: "button", class: "p99-reply", text: say("reply"), onclick: () => replyTo(c) })),
         parent === null ? null : quoted(parent, c.parent_id),
-        c.body ? h("div", { class: "p99-body", onclick: zoom }, chips(markdown(c.body, document, byId), c.mentions)) : null,
+        c.body ? h("div", { class: "p99-body", onclick: zoom }, chips(markdown(c.body, document, byId, !!(c.author && c.author.agent)), c.mentions)) : null,
         files.length ? fileList(files) : null,
         reactBar(t.issue, c));
     }

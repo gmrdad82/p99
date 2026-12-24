@@ -9,7 +9,7 @@ Everything people file is a card: from New card in the app or on the web board, 
 
 ## Markdown and HTML
 
-In the app and on the web board, a card's body and its comments read as Markdown and HTML, mixed as you like: headings, bold, italic, underline and strike, inline code and code blocks, quotes, bullet and numbered lists, links, tables and pictures. Anything else in the HTML is dropped and its words kept, and nothing in it runs: no scripts, styles, frames, forms or event handlers. Links go only to `http`, `https` and `mailto` addresses and open in a new tab; a picture, a clip or a sound shows when it is a file of the card, and one on another site is a link that names the site, so opening a card never tells that site anything. The text is stored exactly as written.
+In the app and on the web board, a card's body and its comments read as Markdown and HTML, mixed as you like: headings, bold, italic, underline and strike, inline code and code blocks, quotes, bullet and numbered lists, links, tables and pictures. Anything else in the HTML is dropped and its words kept, and nothing in it runs: no scripts, styles, frames, forms or event handlers. Links go only to `http`, `https` and `mailto` addresses and open in a new tab; a picture, a clip or a sound shows when it is a file of the card, and one on another site is a link that names the site, so opening a card never tells that site anything. A link that an agent wrote shows its site after its words. The text is stored exactly as written.
 
 The P99 app reads the Markdown the same way. `p99 show` and `--json` output keep the text as written.
 

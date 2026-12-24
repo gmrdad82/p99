@@ -1,4 +1,5 @@
 import { higher, roleOf } from "./roles.js";
+import { visible } from "./shown.js";
 
 export const EVERYWHERE = Object.freeze({ all: true, projects: null });
 export const SPACE_GRANT = Object.freeze({ space: true });
@@ -82,7 +83,21 @@ function nocase(text) {
 export function projectNamed(dir, name) {
   const wanted = nocase(name);
   for (const p of dir.projects.values()) if (nocase(p.name) === wanted) return p;
+  return lookalike(dir.projects.values(), name);
+}
+
+function looks(name) {
+  return nocase(visible(String(name)).replace(/[\u200c\u200d\ufe0e\ufe0f]/g, "").normalize("NFC").replace(/\s+/g, " ").trim());
+}
+
+export function lookalike(projects, name, own = null) {
+  const wanted = looks(name);
+  for (const p of projects) if (p.id !== own && looks(p.name) === wanted) return p;
   return null;
+}
+
+export function projectsAsked(c, names) {
+  return names.map((name) => projectNamed(c.dir, name)?.name ?? name);
 }
 
 export function grantFromBody(raw, { dir, reach }, fail) {

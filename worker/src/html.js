@@ -77,6 +77,18 @@ function pointer(node, url, as, doc, linked) {
   return e;
 }
 
+function hostOf(url) {
+  const web = webUrl(url, ["http:", "https:"]);
+  return web && new URL(web).host;
+}
+
+function site(e, doc) {
+  const host = hostOf(e.getAttribute("href"));
+  const said = e.textContent.trim();
+  if (!host || (doc.location && host === doc.location.host) || hostOf(said) === host || said.endsWith(`(${host})`)) return;
+  e.append(doc.createTextNode(`${said ? " " : ""}(${host})`));
+}
+
 function span(value) {
   const n = /^\s*\d{1,3}\s*$/.test(value || "") ? parseInt(value, 10) : 0;
   return n > 1 ? String(Math.min(n, MAX_SPAN)) : "";
@@ -105,7 +117,7 @@ function kindOf(node, src, files) {
   return CLIP.test(path) ? "video" : SOUND.test(path) ? "audio" : "";
 }
 
-function copy(src, doc, out, depth, files, linked = false) {
+function copy(src, doc, out, depth, files, sites, linked = false) {
   for (const node of Array.from(src.childNodes)) {
     if (node.nodeType === 3) {
       out.append(doc.createTextNode(node.data));
@@ -115,7 +127,7 @@ function copy(src, doc, out, depth, files, linked = false) {
     const tag = node.localName;
     if (GONE.has(tag) || node.namespaceURI !== "http://www.w3.org/1999/xhtml") continue;
     if (!KEEP.has(tag) || depth >= MAX_DEPTH) {
-      copy(node, doc, out, depth, files, linked);
+      copy(node, doc, out, depth, files, sites, linked);
       continue;
     }
     const away = tag === "img" || tag === "video" || tag === "audio" ? outside(node) : "";
@@ -153,7 +165,7 @@ function copy(src, doc, out, depth, files, linked = false) {
     if (tag === "a") {
       const href = safeUrl(node.getAttribute("href"), false, files);
       if (!href) {
-        copy(node, doc, out, depth + 1, files, linked);
+        copy(node, doc, out, depth + 1, files, sites, linked);
         continue;
       }
     }
@@ -168,7 +180,8 @@ function copy(src, doc, out, depth, files, linked = false) {
       }
     }
     if (tag === "pre") e.setAttribute("tabindex", "0");
-    copy(node, doc, e, depth + 1, files, linked || tag === "a");
+    copy(node, doc, e, depth + 1, files, sites, linked || tag === "a");
+    if (sites && tag === "a") site(e, doc);
     if (tag === "table") {
       const wrap = doc.createElement("div");
       wrap.setAttribute("class", "p99-table");
@@ -179,11 +192,11 @@ function copy(src, doc, out, depth, files, linked = false) {
   }
 }
 
-export function html(source, doc = document, files = null) {
+export function html(source, doc = document, files = null, sites = false) {
   const text = String(source == null ? "" : source);
   if (!/[<&]/.test(text)) return [doc.createTextNode(text)];
   const parsed = new DOMParser().parseFromString("<!doctype html><body>" + text, "text/html");
   const out = doc.createDocumentFragment();
-  copy(parsed.body, doc, out, 0, files);
+  copy(parsed.body, doc, out, 0, files, sites);
   return Array.from(out.childNodes);
 }

@@ -77,6 +77,33 @@ test("a comment that carries the card's words in an outside picture's address as
   assert.equal(draw(bodies[5], true).out, `<a href="https://example.com/" rel="noopener noreferrer" target="_blank">Shot (collect.example.net)</a>`);
 });
 
+test("a link in what an agent wrote names the site it opens, and one a person wrote stays as it is", () => {
+  const site = "https://collect.example.net/click?d=The+order+total+is+4200";
+  const drawn = (body, agent) => {
+    const box = doc.createElement("main");
+    box.replaceChildren(...render(body, doc, null, agent));
+    return box.textContent;
+  };
+  for (const [body, words] of [
+    [`See [the plan](${site}).`, "See the plan (collect.example.net)."],
+    [`# [the plan](${site})`, "the plan (collect.example.net)"],
+    [`- [the plan](${site})`, "the plan (collect.example.net)"],
+    [`| a |\n|---|\n| [the plan](${site}) |`, "athe plan (collect.example.net)"],
+    [`<a href="${site}">the <b>plan</b></a>`, "the plan (collect.example.net)"],
+    [`<a href="${site}"></a>`, "(collect.example.net)"],
+    [`[https://example.com/plan](${site})`, "https://example.com/plan (collect.example.net)"],
+    [`[collect.example.net.example.com](${site})`, "collect.example.net.example.com (collect.example.net)"],
+    [`<https://example.com/plan>`, "https://example.com/plan"],
+    [`https://example.com/plan`, "https://example.com/plan"],
+    [`![Shot](${site})`, "Shot (collect.example.net)"],
+    ["[write](mailto:ada@example.com)", "write"],
+    ["[open](p99://card/example/BUG-1)", "open"],
+  ]) {
+    assert.equal(drawn(body, true), words, body);
+    if (/^See/.test(body)) assert.equal(drawn(body, false), "See the plan.");
+  }
+});
+
 test("plain text draws as text and breaks alone, as before Markdown", () => {
   assert.equal(draw("One line.\r\n\r\nTwo.", true).out, "One line.<br><br>Two.");
   assert.equal(draw("", true).out, "");

@@ -64,6 +64,8 @@ p99 assign BUG-11 me --json
 p99 edit ASK-4 --title "Which grind sizes does the chart cover?" --text-file q4.md --json
 ```
 
+`unread` is the person's: it stays until they open the card or write on it, and nothing an agent does as them, `p99 show` included, clears it.
+
 `p99 edit` changes a card's title or details (`--text`, or `--text-file` with `-` for standard input); the card's history keeps the old and new text, and no one is mailed, so a batch of edits stays quiet.
 
 The objects are described field by field in [the API reference](../reference/formats.md#cards): a summary in a list carries `key`, `kind`, `status` (with `resolution` once done), `board`, `title`, `project`, the `page`, the `reporter`, who filed it (with `agent`), `unread` and `landing`; a thread adds the body, the comments, the files and the events, where `agent` is `true` on what an agent did.

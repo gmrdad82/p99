@@ -1,9 +1,9 @@
 import { EVENT_INSERT, K, actorBinds, eventStatement, viaOf } from "./kit.js";
 import { mentionPeople, mentionsIn, noteStatements } from "./tallies.js";
-import { LANES, LANE_NAMES, MARKS, MARK_NEEDS_NOTE, MAX_NOTE_CHARS, MAX_REF_CHARS, PAGE_NEEDS_URL, laneIndex, personOf, projectName } from "./cards.js";
+import { LANES, LANE_NAMES, MARKS, MARK_NEEDS_NOTE, MAX_NOTE_CHARS, MAX_REF_CHARS, PAGE_NEEDS_URL, laneIndex, newProjectName, personOf, projectName } from "./cards.js";
 import { loadCard } from "./cards-read.js";
 import { MOVED, labelChangeStatements, placeTop } from "./boards.js";
-import { projectNamed, reachesProject } from "./grants.js";
+import { lookalike, projectNamed, reachesProject } from "./grants.js";
 import { shownNameSql } from "./people.js";
 import { usernameSql } from "./usernames.js";
 import { BOARD_LANES_SQL } from "./lanes.js";
@@ -127,15 +127,20 @@ async function cardRow(c, rawKey) {
 
 const PROJECT_BY_NAME = "SELECT id, name FROM projects WHERE name = ?1";
 
+export async function projectLike(DB, name, own = null) {
+  return lookalike((await DB.prepare("SELECT id, name FROM projects").all()).results, name, own);
+}
+
 export async function knownProject(c, raw) {
   const name = projectName(raw);
   const { DB } = c.env;
-  let project = projectNamed(c.dir, name) ?? (await DB.prepare(PROJECT_BY_NAME).bind(name).first());
+  let project = projectNamed(c.dir, name) ?? (await projectLike(DB, name));
   if (!project) {
     if (!c.reach.all || !c.manager || c.connector) K.fail(404, `no project is called ${name}`);
+    const fresh = newProjectName(raw);
     const [, made] = await DB.batch([
-      DB.prepare("INSERT INTO projects (name, created_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING").bind(name, c.now),
-      DB.prepare(PROJECT_BY_NAME).bind(name),
+      DB.prepare("INSERT INTO projects (name, created_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING").bind(fresh, c.now),
+      DB.prepare(PROJECT_BY_NAME).bind(fresh),
     ]);
     project = made.results[0];
     K.forgetDirectory();
@@ -336,8 +341,8 @@ export async function postCardLink(c, rawKey) {
   const { DB } = c.env;
   const results = await DB.batch([
     eventStatement(c, row.id, c.actor.email, "link", { ref, note }, true),
-    DB.prepare("UPDATE items SET updated_at = ?2, activity_at = ?2 WHERE id = ?1").bind(row.id, c.now),
     K.readStatement(c, row.id),
+    DB.prepare("UPDATE items SET updated_at = ?2, activity_at = ?2 WHERE id = ?1").bind(row.id, c.now),
     usernameStatement(c),
   ]);
   const username = results[3].results[0]?.username ?? null;
@@ -366,8 +371,8 @@ export async function patchProject(c, row, body) {
   const answer = async () => K.json(200, { card: await loadCard(c, K.keyOf(row.kind, row.id)) });
   if (from === name) return answer();
   const { DB } = c.env;
-  const results = await DB.batch([projectStatement(c, row.id, row.project_id ?? null, project), projectEvent(c, row.id, { from, to: name }), K.readStatement(c, row.id)]);
-  if (!results[0].meta.changes) K.fail(409, MOVED, "moved");
+  const [, moved] = await DB.batch([K.readStatement(c, row.id), projectStatement(c, row.id, row.project_id ?? null, project), projectEvent(c, row.id, { from, to: name })]);
+  if (!moved.meta.changes) K.fail(409, MOVED, "moved");
   K.push(c, "change", row, { what: ["project"], projects: [...new Set([row.project_id, project.id].filter((id) => id !== null && id !== undefined))] });
   return answer();
 }

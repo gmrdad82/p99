@@ -1,5 +1,6 @@
 import { K } from "./kit.js";
-import { projectName } from "./cards.js";
+import { newProjectName } from "./cards.js";
+import { projectLike } from "./cards-write.js";
 import { spaceNamed } from "./text.js";
 import { grantFromBody, grantOf, manages, projectNamed, reachesProject, storedGrant, within } from "./grants.js";
 import { askedRole, rankOf, roleOf } from "./roles.js";
@@ -150,7 +151,8 @@ async function postProject(c) {
   K.requireEditor(c);
   if (!c.reach.all) K.fail(403, WHOLE_SPACE);
   const body = await K.readJson(c, K.MAX_JSON_BYTES);
-  const name = projectName(body.name);
+  const name = newProjectName(body.name);
+  if (await projectLike(c.env.DB, name)) K.fail(409, `a project called ${name} exists`);
   let row;
   try {
     row = await c.env.DB.prepare("INSERT INTO projects (name, created_at) VALUES (?1, ?2) RETURNING id, name, created_at").bind(name, c.now).first();
@@ -162,6 +164,11 @@ async function postProject(c) {
   return K.json(201, { project: { name: row.name, open: 0, closed: 0 } });
 }
 
+function refuseLike(c, name, held) {
+  if (!held) return;
+  K.fail(409, reachesProject(c.reach, held.id) ? `a project called ${name} exists` : "this name can't be used here; pick another");
+}
+
 async function patchProjectName(c, raw) {
   K.requireManager(c);
   const body = await K.readJson(c, K.MAX_JSON_BYTES);
@@ -169,8 +176,9 @@ async function patchProjectName(c, raw) {
   if (other.length > 0) K.fail(400, `only name and archived change here, not ${other.join(", ")}`);
   if (body.archived !== undefined && typeof body.archived !== "boolean") K.fail(400, "archived is true or false");
   const project = reached(c, raw);
-  const name = body.name === undefined && body.archived !== undefined ? project.name : projectName(body.name);
+  const name = body.name === undefined && body.archived !== undefined ? project.name : newProjectName(body.name);
   const { DB } = c.env;
+  if (name !== project.name) refuseLike(c, name, await projectLike(DB, name, project.id));
   let archived = project.archived;
   if (body.archived !== undefined && body.archived !== project.archived) {
     await DB.prepare("UPDATE projects SET archived_at = ?2 WHERE id = ?1").bind(project.id, body.archived ? c.now : null).run();
@@ -182,9 +190,7 @@ async function patchProjectName(c, raw) {
       await DB.prepare("UPDATE projects SET name = ?2 WHERE id = ?1").bind(project.id, name).run();
     } catch (error) {
       if (!K.isUniqueViolation(error)) throw error;
-      const held = c.reach.all ? null : await DB.prepare("SELECT id FROM projects WHERE name = ?1").bind(name).first();
-      if (held && !reachesProject(c.reach, held.id)) K.fail(409, "this name can't be used here; pick another");
-      K.fail(409, `a project called ${name} exists`);
+      refuseLike(c, name, (await projectLike(DB, name, project.id)) ?? { id: null });
     }
     K.forgetDirectory();
   }
