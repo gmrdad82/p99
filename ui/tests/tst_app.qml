@@ -1455,6 +1455,29 @@ Item {
             Theme.touch = false
         }
 
+        function test_the_card_header_buttons_stand_evenly_after_the_mark_data() {
+            return [{ tag: "phone", w: 411, h: 891, touch: "1" }, { tag: "sideways", w: 891, h: 411, touch: "1" }, { tag: "tablet", w: 1032, h: 1376, touch: "1" }, { tag: "desktop", w: 1440, h: 900, touch: "0" }]
+        }
+
+        function test_the_card_header_buttons_stand_evenly_after_the_mark(d) {
+            const app = make(["touch=" + d.touch], d.w, d.h)
+            Nav.open("BUG-12", "juniper")
+            tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12", 2000)
+            wait(400)
+            const head = findChild(app, "detail-head")
+            const mark = findChild(app, "detail-mark")
+            const edges = [mark.mapToItem(head, 0, 0).x, mark.mapToItem(head, mark.width, 0).x]
+            for (const tag of ["detail:edit", "detail:link", "detail:more"]) {
+                const btn = Nav.pick(tag)
+                verify(btn && btn.visible, tag + " shows on " + d.tag)
+                const middle = btn.mapToItem(head, btn.width / 2, 0).x
+                edges.push(middle - 6, middle + 6)
+            }
+            const gaps = [2, 4, 6].map(i => edges[i] - edges[i - 1])
+            verify(Math.max(...gaps) - Math.min(...gaps) <= 1.5, "the same space after the mark, the pen and the chain on " + d.tag + ": " + gaps.join(", "))
+            Nav.close()
+        }
+
         function test_the_card_header_draws_a_solid_pen_and_a_chain_on_every_face_data() {
             return [{ tag: "phone", w: 393, h: 852, touch: "1" }, { tag: "tablet", w: 1032, h: 1376, touch: "1" }, { tag: "desktop", w: 1440, h: 900, touch: "0" }]
         }

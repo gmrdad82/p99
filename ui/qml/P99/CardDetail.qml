@@ -157,9 +157,12 @@ Rectangle {
         height: 48
         readonly property real button: Theme.reach(Theme.control)
         readonly property real identLeast: Math.min(keyWords.implicitWidth, keyWords.font.pixelSize * 5)
-        readonly property real spare: width - shut.x - shut.width - Theme.gap * 2 - tools.anchors.rightMargin - identLeast - mark.width - (more.visible ? button + Theme.gap : 0) - Theme.gap
-        readonly property bool linkShown: spare >= button + Theme.gap || !detail.writable
-        readonly property bool editShown: detail.writable && spare >= (button + Theme.gap) * 2
+        readonly property real spare: width - shut.x - shut.width - Theme.gap * 2 - tools.anchors.rightMargin - identLeast - mark.width - lead - (more.visible ? button + step : 0) - Theme.gap
+        readonly property real air: (button - 12) / 2
+        readonly property real step: Math.max(0, Math.round(Theme.gap - air / 3))
+        readonly property real lead: (Theme.gap - step) * 3
+        readonly property bool linkShown: spare >= button + step || !detail.writable
+        readonly property bool editShown: detail.writable && spare >= (button + step) * 2
         Tag { name: "detail:head" }
         MouseArea { anchors.fill: parent; z: -1; acceptedButtons: Qt.AllButtons }
 
@@ -192,21 +195,25 @@ Rectangle {
             anchors.right: parent.right
             anchors.rightMargin: detail.full ? Theme.gap : detail.side - 12
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Theme.gap
-            MarkSwitch {
-                id: mark
-                objectName: "detail-mark"
+            spacing: head.step
+            Item {
                 visible: detail.card !== null
+                width: mark.width + head.lead
+                height: mark.height
                 anchors.verticalCenter: parent.verticalCenter
-                value: detail.card ? detail.card.mark : ""
-                editable: detail.writable
-                allowed: detail.card !== null && (detail.card.lane === "validating" || detail.card.lane === "done")
-                onRefused: v => detail.explainMark(v)
-                onChose: v => {
-                    if (v === "cross")
-                        Nav.sheet = "cross"
-                    else
-                        Backend.setMarkOn(detail.card.key, v, "")
+                MarkSwitch {
+                    id: mark
+                    objectName: "detail-mark"
+                    value: detail.card ? detail.card.mark : ""
+                    editable: detail.writable
+                    allowed: detail.card !== null && (detail.card.lane === "validating" || detail.card.lane === "done")
+                    onRefused: v => detail.explainMark(v)
+                    onChose: v => {
+                        if (v === "cross")
+                            Nav.sheet = "cross"
+                        else
+                            Backend.setMarkOn(detail.card.key, v, "")
+                    }
                 }
             }
             Btn {
