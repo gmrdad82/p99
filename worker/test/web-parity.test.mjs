@@ -297,6 +297,7 @@ test("on a phone the avatar sits centred above full-width fields, with a visible
     assert.ok(got.looks.every(([w, h]) => w >= 44 && h >= 44), "each look is a 44 px target " + JSON.stringify(got.looks));
     await page.tap(".front-profile .p99-face-btn");
     await page.waitForSelector(".p99-face-menu:not([hidden])");
+    await page.evaluate(() => Promise.all(document.querySelector(".p99-face-menu").getAnimations({ subtree: true }).map((a) => a.finished)));
     const items = await page.evaluate(() => [...document.querySelectorAll(".p99-face-menu [role=menuitem]")].map((e) => e.getBoundingClientRect().height));
     assert.ok(items.every((h) => h >= 44), "menu items are 44 px tall");
     assert.deepEqual(errors, []);
