@@ -848,13 +848,15 @@ Page {
         visible: !Backend.demo
         Item {
             width: parent.width
-            height: Math.max(64, sampleTry.implicitHeight + Theme.gapMedium * 2)
-            Words { id: sampleTry; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - tryButton.width - Theme.gapLarge * 2; text: "See P99 with made-up cards. Your own spaces stay as they are, and nothing you do there is saved."; tone: "soft"; wrapMode: Text.Wrap }
+            readonly property real room: width - Theme.gapLarge * 2
+            readonly property bool roomy: room - tryButton.width - Theme.gapLarge >= Theme.span(150)
+            readonly property real tall: sampleTry.height + (roomy ? 0 : tryButton.height + Theme.gap)
+            height: Math.max(64, tall + Theme.gapMedium * 2)
+            Words { id: sampleTry; x: Theme.gapLarge; y: (parent.height - parent.tall) / 2; width: parent.room - (parent.roomy ? tryButton.width + Theme.gapLarge : 0); text: "See P99 with made-up cards. Your own spaces stay as they are, and nothing you do there is saved."; tone: "soft"; wrapMode: Text.Wrap }
             Btn {
                 id: tryButton
-                anchors.right: parent.right
-                anchors.rightMargin: Theme.gapLarge
-                anchors.verticalCenter: parent.verticalCenter
+                x: parent.roomy ? parent.width - width - Theme.gapLarge : sampleTry.x
+                y: parent.roomy ? (parent.height - height) / 2 : sampleTry.y + sampleTry.height + Theme.gap
                 text: "Try sample data"
                 onClicked: Backend.startDemo()
                 Tag { name: "settings:sample-try" }
