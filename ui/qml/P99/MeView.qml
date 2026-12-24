@@ -80,16 +80,16 @@ Page {
         Item {
             width: parent.width
             height: sampleSaid.implicitHeight + Theme.gapMedium * 2
-            Words { id: sampleSaid; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x * 2; text: Backend.demoSaid; tone: "soft"; wrapMode: Text.Wrap; Tag { name: "settings:sample-said" } }
+            Words { id: sampleSaid; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x * 2; text: Backend.demoNote; tone: "soft"; wrapMode: Text.Wrap; Tag { name: "settings:sample-said" } }
         }
         Flow {
             x: Theme.gapLarge
             width: parent.width - x * 2
             spacing: Theme.gap
             bottomPadding: Theme.gapMedium
-            Btn { look: "primary"; text: "Sign in"; onClicked: Backend.leaveDemo("door"); Tag { name: "settings:sample-signin" } }
+            Btn { visible: !Backend.ownSpaces; look: "primary"; text: "Sign in"; onClicked: Backend.leaveDemo("door"); Tag { name: "settings:sample-signin" } }
             Btn { text: "Reset sample data"; onClicked: Backend.resetDemo(); Tag { name: "settings:sample-reset" } }
-            Btn { look: "ghost"; face: Theme.controlLarge; text: "Leave sample data"; onClicked: Backend.leaveDemo(""); Tag { name: "settings:sample-leave" } }
+            Btn { look: Backend.ownSpaces ? "primary" : "ghost"; face: Theme.controlLarge; text: Backend.ownSpaces ? "Back to your spaces" : "Leave sample data"; onClicked: Backend.leaveDemo(""); Tag { name: "settings:sample-leave" } }
         }
     }
 
@@ -647,8 +647,6 @@ Page {
         }
     }
 
-    ConnectedList {}
-
     Section {
         objectName: "due"
         title: "Due"
@@ -666,32 +664,32 @@ Page {
     }
 
     Section {
-        objectName: "claude"
-        title: "Claude"
-        spark: true
-        visible: !Theme.touch
+        objectName: "agents"
+        title: "Agents"
+        visible: !Theme.touch || Backend.spaces.count > 0
         Item {
-            id: readerRow
+            id: agentsRow
+            visible: !Theme.touch
             width: parent.width
-            height: Math.max(64, readerText.implicitHeight + Theme.gapMedium * 2)
-            TapHandler { onTapped: Nav.go("claude") }
+            height: visible ? Math.max(64, agentsText.implicitHeight + Theme.gapMedium * 2) : 0
+            TapHandler { onTapped: Nav.go("agents") }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
-            Tag { name: "settings:claude" }
+            Tag { name: "settings:agents" }
             Row {
                 x: Theme.gapLarge
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 12
-                Spark { size: 20; anchors.verticalCenter: parent.verticalCenter }
+                Icon { name: "eye"; size: 20; colour: Theme.soft; anchors.verticalCenter: parent.verticalCenter }
                 Column {
-                    id: readerText
-                    width: readerRow.width - Theme.gapLarge * 2 - 52
+                    id: agentsText
+                    width: agentsRow.width - Theme.gapLarge * 2 - 52
                     anchors.verticalCenter: parent.verticalCenter
-                    Words { text: "What Claude did"; strong: true; width: parent.width; Tag { name: "settings:claude-title" } }
-                    Words { text: "What your reader handled on this machine"; size: Theme.small; tone: "faint"; width: parent.width; wrapMode: Text.Wrap }
+                    Words { text: "What your agents did"; strong: true; width: parent.width; Tag { name: "settings:agents-title" } }
+                    Words { text: "Every change an agent made for you from this computer, and what your reader heard"; size: Theme.small; tone: "faint"; width: parent.width; wrapMode: Text.Wrap }
                 }
             }
             Icon { name: "right"; colour: Theme.faint; anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter }
-            Rectangle { visible: commandRow.visible; anchors.bottom: parent.bottom; x: Theme.gapLarge + 32; width: parent.width - x; height: 1; color: Theme.hairline }
+            Rectangle { visible: commandRow.visible || Backend.spaces.count > 0; anchors.bottom: parent.bottom; x: Theme.gapLarge + 32; width: parent.width - x; height: 1; color: Theme.hairline }
         }
         Item {
             id: commandRow
@@ -709,7 +707,7 @@ Page {
                     id: commandWords
                     width: commandRow.width - Theme.gapLarge * 2 - 32 - (commandButton.visible ? commandButton.width + Theme.gapLarge : 0)
                     anchors.verticalCenter: parent.verticalCenter
-                    SparkWords { said: "Install p99 and its skill for Claude"; strong: true; width: parent.width; Tag { name: "settings:command-title" } }
+                    Words { text: "Install p99 and its skill for your agents"; strong: true; width: parent.width; wrapMode: Text.Wrap; Tag { name: "settings:command-title" } }
                     Words { text: Backend.commandSaid; size: Theme.small; tone: "faint"; width: parent.width; wrapMode: Text.Wrap; Tag { name: "settings:command-said" } }
                 }
             }
@@ -725,7 +723,9 @@ Page {
                 onClicked: track(Backend.installCommand())
                 Tag { name: "settings:command-install" }
             }
+            Rectangle { visible: Backend.spaces.count > 0; anchors.bottom: parent.bottom; x: Theme.gapLarge; width: parent.width - x; height: 1; color: Theme.hairline }
         }
+        ConnectedList { inner: true }
     }
 
     Section {
@@ -777,17 +777,63 @@ Page {
 
     Section {
         title: "Account"
+        visible: !Backend.demo
         Item {
+            id: whoRow
             width: parent.width
-            height: Math.max(60, account.implicitHeight + Theme.gapMedium * 2)
-            Words { id: account; objectName: "settings:account"; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: Backend.signedIn.length ? "Signed in as " + Backend.signedIn : "Not signed in. Your spaces still work with their codes."; tone: "soft"; width: parent.width - x - signButton.width - Theme.gapLarge * 2; wrapMode: Text.Wrap }
+            height: Math.max(64, whoText.implicitHeight + Theme.gapMedium * 2)
+            Avatar { id: whoFace; visible: Backend.known; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; size: 40; url: Backend.me.avatar; name: Backend.me.name || Backend.me.username || Backend.me.email; Tag { name: "account:face" } }
+            Column {
+                id: whoText
+                x: whoFace.visible ? whoFace.x + whoFace.width + Theme.gapMedium : Theme.gapLarge
+                width: parent.width - x - Theme.gapLarge - (firstSign.visible ? firstSign.width + Theme.gapLarge : 0)
+                anchors.verticalCenter: parent.verticalCenter
+                Words { width: parent.width; strong: true; elide: Text.ElideRight; text: !Backend.known ? "Not signed in" : Backend.me.name && Backend.me.username ? Backend.me.name + " @" + Backend.me.username : Backend.me.name || (Backend.me.username ? "@" + Backend.me.username : Backend.me.email || "Signed in"); Tag { name: "account:who" } }
+                Words { objectName: "settings:account"; width: parent.width; size: Theme.small; tone: "faint"; wrapMode: Text.Wrap; text: Backend.known ? Backend.knownThrough : "Sign in with your e-mail, or join a space with its address and your P99 code."; Tag { name: "account:through" } }
+            }
+            Btn {
+                id: firstSign
+                visible: !Backend.known
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.gapLarge
+                anchors.verticalCenter: parent.verticalCenter
+                look: "plain"
+                text: "Sign in"
+                onClicked: Nav.view = "door"
+                Tag { name: "account:signin" }
+            }
+            Rectangle { visible: sharedRow.visible; anchors.bottom: parent.bottom; x: whoText.x; width: parent.width - x; height: 1; color: Theme.hairline }
+        }
+        Item {
+            id: sharedRow
+            visible: Backend.known
+            width: parent.width
+            height: visible ? Math.max(64, sharedText.implicitHeight + Theme.gapMedium * 2) : 0
+            Icon { id: sharedGlyph; name: Backend.signedIn.length ? "link" : "search"; size: 20; colour: Theme.soft; x: whoFace.x + (whoFace.width - width) / 2; anchors.verticalCenter: parent.verticalCenter }
+            Column {
+                id: sharedText
+                x: whoText.x
+                width: parent.width - x - signButton.width - Theme.gapLarge * 2
+                anchors.verticalCenter: parent.verticalCenter
+                Words { width: parent.width; strong: true; wrapMode: Text.Wrap; text: Backend.signedIn.length ? "Shared sign-in" : "Find your spaces on another device"; Tag { name: "account:shared" } }
+                Words {
+                    width: parent.width
+                    size: Theme.small
+                    tone: "faint"
+                    wrapMode: Text.Wrap
+                    text: Backend.signedIn.length
+                        ? "Sign out ends only the shared sign-in on this device. " + (Backend.spaces.count ? "Your spaces stay here with their keys and codes." : "Your spaces stay as they are.") + (Theme.touch ? " Notifications here stop until you open P99 again." : "")
+                        : "The shared sign-in lists your spaces by your e-mail wherever you use P99. The spaces here work without it."
+                    Tag { name: "account:shared-said" }
+                }
+            }
             Btn {
                 id: signButton
                 anchors.right: parent.right
                 anchors.rightMargin: Theme.gapLarge
                 anchors.verticalCenter: parent.verticalCenter
                 look: "plain"
-                text: Backend.signedIn.length ? "Sign out" : "Sign in"
+                text: Backend.signedIn.length ? "Sign out" : "Add e-mail"
                 onClicked: Backend.signedIn.length ? track(Backend.signOut()) : Nav.view = "door"
                 Tag { name: "settings:sign" }
             }

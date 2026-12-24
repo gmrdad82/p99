@@ -266,3 +266,15 @@ fn us_profile_004_a_person_her_space_knows_is_signed_in_without_the_shared_sign_
     }
     h.p99_env(&["profile"], &door).ok();
 }
+
+#[test]
+fn us_profile_005_a_person_with_a_space_out_of_reach_is_still_signed_in() {
+    let h = Home::new("us-profile-away", |_: &Req| {
+        Reply::problem(503, "down for a minute")
+    });
+    let door = [("P99_DOOR", h.stub.base.as_str())];
+    assert_eq!(
+        h.p99_env(&["signin", "--list"], &door).ok().lines()[0],
+        "Signed in through your space on this device: Acme Co, which does not say who you are right now"
+    );
+}

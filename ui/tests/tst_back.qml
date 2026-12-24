@@ -96,7 +96,7 @@ Item {
             compare(Nav.view, "me")
             const parts = [["settings:licences", "licences"], ["settings:join", "door"]]
             if (d.tag === "desktop")
-                parts.push(["settings:claude", "claude"])
+                parts.push(["settings:agents", "agents"])
             for (const [button, view] of parts) {
                 press(button)
                 compare(Nav.view, view)

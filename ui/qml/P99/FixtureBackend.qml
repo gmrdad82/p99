@@ -9,7 +9,7 @@ QtObject {
     property var state: fresh(0)
     property var kept: null
     readonly property bool sampling: kept !== null
-    readonly property string noInvite: "Sample data sends no invites. Sign in to invite people to your own space."
+    readonly property string noInvite: "Sample data sends no invites. Leave it to invite people to your own space."
     readonly property string noSignIn: "Leave the sample data first, then sign in or join your own space."
     readonly property string desktopFirst: "Set up P99 on your computer first, then sign in here."
     property bool companion: false
@@ -35,7 +35,8 @@ QtObject {
 
     function commandState() {
         const app = "5.0.5"
-        const base = { app: app, path: "/home/ada/.local/bin/p99", installed: true, version: app, older: false, newer: false, skill: "installed", other: null, fix_command: false, fix_skill: false, action: "", offer: false, refresh: false, toast: "", linked: true }
+        const agents = skill => [{ name: "Claude Code", via: "claude", skill: "installed" }, { name: "Codex", via: "codex", skill: skill }]
+        const base = { agents: agents("installed"), app: app, path: "/home/ada/.local/bin/p99", installed: true, version: app, older: false, newer: false, skill: "installed", other: null, fix_command: false, fix_skill: false, action: "", offer: false, refresh: false, toast: "", linked: true }
         switch (commandMode) {
         case "missing":
             return Object.assign(base, { installed: false, version: null, skill: "missing", fix_command: true, fix_skill: true, action: "install", offer: commandOffer, linked: false, said: "p99 and its skill are not installed" })
@@ -45,10 +46,12 @@ QtObject {
             return Object.assign(base, { version: "4.0.99", older: true, fix_command: true, action: "update", offer: commandOffer, linked: false, said: "p99 4.0.99 is older than this app" })
         case "skill":
             return Object.assign(base, { skill: "missing", fix_skill: true, action: "update", said: "p99 " + app + " is installed, without its skill" })
+        case "codex":
+            return Object.assign(base, { agents: agents("missing"), skill: "outdated", fix_skill: true, action: "update", said: "p99 " + app + " is installed; its skill needs an update for Codex" })
         case "hand":
             return Object.assign(base, { installed: false, version: null, fix_command: true, action: "install", linked: false, other: { path: "/usr/local/bin/p99", version: "4.0.99" }, said: "p99 is not installed. Your PATH also has p99 4.0.99 at /usr/local/bin/p99, installed by hand, which is left as it is; this app installs its own at ~/.local/bin/p99" })
         default:
-            return Object.assign(base, { said: "p99 " + app + " and its skill are installed" })
+            return Object.assign(base, { said: "p99 " + app + " and its skill are installed for Claude Code and Codex" })
         }
     }
 
@@ -86,6 +89,8 @@ QtObject {
             const gone = String(o.empty).split(",")
             state.cards = state.cards.filter(c => gone.indexOf(c.lane) < 0)
         }
+        if (o.unshared)
+            state.signedIn = ""
         if (o.theme)
             state.settings.theme = o.theme
         if (o.font)

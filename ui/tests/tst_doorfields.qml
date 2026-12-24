@@ -139,7 +139,7 @@ Item {
             compare(Nav.pick("settings:sign").text, "Sign out")
             Nav.pick("settings:sign").clicked()
             tryCompare(Backend, "signedIn", "", 2000)
-            tryCompare(Nav.pick("settings:sign"), "text", "Sign in")
+            tryCompare(Nav.pick("settings:sign"), "text", "Add e-mail")
             tryVerify(() => !Nav.pick("settings:sign").waiting, 2000)
             Nav.pick("settings:sign").clicked()
             tryCompare(Nav, "view", "door")

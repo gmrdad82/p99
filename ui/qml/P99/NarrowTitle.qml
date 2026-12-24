@@ -50,8 +50,8 @@ Rectangle {
             visible: Nav.view !== "board"
             x: Theme.gapLarge
             anchors.verticalCenter: parent.verticalCenter
-            said: Nav.view === "waiting" ? "Waiting on you" : Nav.view === "search" ? "Search" : Nav.view === "newspace" ? "New space" : Nav.view === "claude" ? "What Claude did" : Nav.view === "licences" ? "Licences" : "Settings"
-            spark: Nav.view === "claude"
+            said: Nav.view === "waiting" ? "Waiting on you" : Nav.view === "search" ? "Search" : Nav.view === "newspace" ? "New space" : Nav.view === "agents" ? "What your agents did" : Nav.view === "licences" ? "Licences" : "Settings"
+            spark: false
             Tag { name: "ntitle:view" }
             size: Theme.large
             strong: true

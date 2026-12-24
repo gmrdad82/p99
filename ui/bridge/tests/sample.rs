@@ -100,7 +100,7 @@ fn a_signed_in_person_opens_the_sample_and_leaves_with_their_own_spaces_untouche
         .unwrap_err();
     assert_eq!(
         refused.message,
-        "Sample data sends no invites. Sign in to invite people to your own space."
+        "Sample data sends no invites. Leave it to invite people to your own space."
     );
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
     {

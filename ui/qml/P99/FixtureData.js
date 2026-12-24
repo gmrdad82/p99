@@ -151,6 +151,8 @@ function seed(extra) {
                 out.reason = e.reason
             if (e.by)
                 out.by = e.by
+            if (e.agent)
+                out.agent = e.agent
             return out
         }),
         queue: [],

@@ -334,7 +334,10 @@ pub fn through(config: &Config) -> String {
 }
 
 fn list_spaces(config: &Config, global: &Global) -> Result<(), String> {
-    let person = known(config).ok_or(NOT_SIGNED_IN)?;
+    let person = known(config);
+    if person.is_none() && config.accounts.is_empty() {
+        return Err(NOT_SIGNED_IN.to_owned());
+    }
     if global.json {
         let spaces: Vec<_> = config
             .accounts
@@ -352,17 +355,28 @@ fn list_spaces(config: &Config, global: &Global) -> Result<(), String> {
         return print_json(&json!({
             "email": null,
             "shared": false,
-            "person": person_json(&person),
+            "person": person.as_ref().map(person_json),
             "spaces": spaces,
             "invites": [],
         }));
     }
-    out!(
-        "Signed in as {} @{} {}",
-        person.name,
-        person.username,
-        through(config)
-    );
+    match person {
+        Some(person) => out!(
+            "Signed in as {} @{} {}",
+            person.name,
+            person.username,
+            through(config)
+        ),
+        None => out!(
+            "Signed in {}, which {} not say who you are right now",
+            through(config),
+            if config.accounts.len() == 1 {
+                "does"
+            } else {
+                "do"
+            }
+        ),
+    }
     out!("{SHARED_FOR}");
     Ok(())
 }

@@ -39,12 +39,12 @@ const FILES: [(&str, &[u8]); 1] = [(
 pub const MARK: &str = "Sample data";
 pub const SAID: &str = "This is sample data. Nothing is saved. Sign in to use your own space.";
 pub const NO_INVITE: &str =
-    "Sample data sends no invites. Sign in to invite people to your own space.";
+    "Sample data sends no invites. Leave it to invite people to your own space.";
 pub const NO_SIGN_IN: &str = "Leave the sample data first, then sign in or join your own space.";
 pub const NO_SPACE: &str =
     "Sample data has no Cloudflare account. Leave it to create your own space.";
 pub const NO_CONNECTION: &str =
-    "Sample data reaches no other service. Sign in to connect your own space.";
+    "Sample data reaches no other service. Leave it to connect your own space.";
 
 const MINUTE: i64 = 60;
 const DAY: i64 = 86_400;

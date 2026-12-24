@@ -34,7 +34,7 @@ Item {
             Words { text: "Sample data"; strong: true; size: Theme.large }
             Words {
                 width: parent.width
-                text: Backend.demoSaid
+                text: Backend.demoNote
                 tone: "soft"
                 wrapMode: Text.Wrap
                 Tag { name: "sample:said" }
@@ -42,6 +42,7 @@ Item {
             Item { width: 1; height: 2 }
             Btn {
                 width: parent.width
+                visible: !Backend.ownSpaces
                 look: "primary"
                 text: "Sign in"
                 onClicked: Backend.leaveDemo("door")
@@ -55,8 +56,8 @@ Item {
             }
             Btn {
                 width: parent.width
-                look: "ghost"
-                text: "Leave sample data"
+                look: Backend.ownSpaces ? "primary" : "ghost"
+                text: Backend.ownSpaces ? "Back to your spaces" : "Leave sample data"
                 onClicked: Backend.leaveDemo("")
                 Tag { name: "sample:leave" }
             }

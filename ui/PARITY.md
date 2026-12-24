@@ -44,7 +44,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | A space out of reach: its reason and the kept copy | banner, space menu | done |
 | Forgotten spaces (Smart order only: no activity in 14 days, fold at the bottom by open cards, tie by name) | space menu › Forgotten | done |
 | People of a space: avatar, username, role; Owners invite (name, e-mail, role, projects; mailed), resend and delete pending invites, change role, link again, revoke with a confirm; others read the list | space menu › People, Settings › Spaces › People; a sheet on phones | done |
-| Connections: who is connected through Claude or ChatGPT in each space, since when and last used; Disconnect asks once in place; an Owner of the whole space sees everyone's, others their own; the space's address to copy and the steps for Claude, Claude Code and ChatGPT | Settings › Connections (`ConnectedList`); web Settings; `p99 connections` | done |
+| Connections: who is connected through Claude or ChatGPT in each space, since when and last used; Disconnect asks once in place; an Owner of the whole space sees everyone's, others their own; the space's address to copy and the steps for Claude, Claude Code and ChatGPT | Settings › Agents (`ConnectedList`); web Settings; `p99 connections` | done |
 | A link shown only when no mail went | People › Show link | done |
 | New space on your own Cloudflare account (desktop only; absent on iOS and Android) | space menu › New space, Settings › Spaces, the door | done: the app runs `p99 setup --json --token-stdin … --store keychain` (`README.md`), tested against a fake `p99` |
 | Invitations the shared sign-in holds for your e-mail, drawn apart above your spaces: the space's address first, its name under it, Accept and Decline, no code field; an accepted space moves into the list and still takes its code to join; the Door, opened while signed in, reads the list again and opens on the invitations that wait; while the app is open the list is read again when the window comes back and every two minutes, never while a field is typed in, and a count on the space button and in Join a space says how many wait (`p99 spaces`, `p99 spaces accept <handle>`, `p99 spaces decline <handle>`) | Door › spaces step, Invitations (`door_list`, `accept_invite`, `decline_invite`); joining a space by its address while signed in accepts its invitation by itself (`join`, `join_at`) | done |
@@ -108,10 +108,11 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Feature | Where in the app | State |
 |---|---|---|
 | Waiting on you across spaces: the board's own card (`CardTile`) in one grid at the lanes' card width, one column on an upright phone, the reason at each card's foot; ✓, ✗ and Drop… there on a card in Validating (✗ and Drop ask why; a mark takes the card off, with Undo); seen (the eye at the foot of the others, swipe right, e, the card's ⋯ menu) with Undo (u), pin and unpin (swipe left, the pin on hover, Shift P); pinned first, then by when each began to wait, oldest or newest first, remembered (`p99 settings waiting`); arrows in both directions | Waiting | done |
-| The reader's ask on one line with its agent's mark, opened whole on press, read-only (answered in the Claude session) | Waiting | done |
-| What Claude did | Settings › Claude › What Claude did | done |
+| The reader's ask on one line with its agent's mark, opened whole on press, read-only (answered in that agent's session) | Waiting | done |
+| What your agents did, each entry with its agent's mark and name | Settings › Agents › What your agents did | done |
+| Who is signed in on this device, with picture and username, and through what: the person's spaces here, the shared sign-in, or both; the shared sign-in offered as the way to find spaces on another device; Sign out says it ends only that | Settings › Account; `p99 signin --list`, `p99 profile` | done |
 | Due list | Settings › Due | done |
-| Claude mark after agent work | | done |
+| The agent's own mark after agent work | | done |
 
 ## Offline, notices, updates
 
@@ -120,7 +121,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Offline copy and the queue | banner, cloud on tiles, Settings › Waiting to send | done |
 | System notifications from `Event::Notice`; a click focuses the window on the card | pito_notify (D-Bus, UserNotifications, toasts), silent, one per card, bursts collapsed; none on phones | done |
 | Updates (desktop): dot, Check for updates, auto-update, Restart to update; a staged version applied at start | Settings › Updates, bar over the board | done |
-| Install p99 and its skill for Claude (desktop): the installed `p99`'s version and the skill's state, Install or Update; an older `p99` at `~/.local/bin/p99` and a stale skill refreshed once at start with a toast; a `p99` installed by hand elsewhere named and left | Settings › Claude › Install p99 and its skill, bar over the board | done |
+| Install p99 and its skill for your agents (desktop): the installed `p99`'s version and for which agents its skill is installed, Install or Update; an older `p99` at `~/.local/bin/p99` and a stale skill refreshed once at start with a toast; a `p99` installed by hand elsewhere named and left | Settings › Agents › Install p99 and its skill, bar over the board | done |
 
 ## Keys
 
@@ -128,7 +129,7 @@ All of the old window's keys, except `v`, run from one table, `core/keys.json`: 
 
 ## Dropped by decision
 
-Intro, sounds, film, decorative motion, the site widget, Pro, session replay (`v`), and answering the reader from the app (Go and No live in the Claude session).
+Intro, sounds, film, decorative motion, the site widget, Pro, session replay (`v`), and answering the reader from the app (Go and No live in the agent's session).
 
 ## Open items
 
