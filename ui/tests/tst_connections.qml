@@ -139,6 +139,26 @@ Item {
             compare(Nav.pick("connection:ask:juniper:14").text.split("?")[0], "Disconnect Claude for Alan Smith @asmith")
         }
 
+        function test_a_space_s_name_over_other_people_s_is_whole_at_every_size_data() { return sizes() }
+
+        function test_a_space_s_name_over_other_people_s_is_whole_at_every_size(d) {
+            Theme.textScale = d.scale || 1
+            make([], d.w)
+            read()
+            const whose = Nav.pick("connections:whose:juniper"), name = Nav.pick("connections:whose:juniper:name")
+            compare(name.text, "Juniper Goods")
+            compare(whose.text, "Other people's")
+            for (const words of [name, whose]) {
+                verify(!words.truncated, words.text)
+                verify(words.contentWidth <= words.width + 0.5, words.text + " " + words.contentWidth + " " + words.width)
+                const at = words.mapToItem(name.parent, 0, 0)
+                verify(at.x >= 0 && at.x + words.width <= name.parent.width && at.y >= 0 && at.y + words.height <= name.parent.height, words.text)
+            }
+            verify(name.y + name.height <= whose.y + 0.5 || name.x + name.width <= whose.x, "the two never overlap")
+            if (d.w > 400)
+                compare(name.lineCount, 1)
+        }
+
         function test_the_one_address_and_the_steps_at_every_size_data() { return sizes() }
 
         function test_the_one_address_and_the_steps_at_every_size(d) {

@@ -17,6 +17,7 @@ Item {
         when: windowShown
 
         function initTestCase() { Theme.still = true }
+        function cleanup() { Theme.textScale = 1 }
 
         function make(w, args) {
             Nav.view = "board"
@@ -64,6 +65,24 @@ Item {
             tryVerify(() => Nav.pick("signin:b2") === null, 3000)
             compare(said.signalArguments[0][0], "Ended. That device has to sign in again.")
             compare(failures.count, 0)
+        }
+
+        function test_sign_out_leaves_its_words_room_at_every_size_data() {
+            return sizes().reduce((all, d) => all.concat([1, 2].map(scale => ({ tag: d.tag + ", text " + scale, w: d.w, scale: scale }))), [])
+        }
+
+        function test_sign_out_leaves_its_words_room_at_every_size(d) {
+            Theme.textScale = d.scale
+            make(d.w)
+            tryVerify(() => Nav.pick("settings:sign") !== null && Nav.pick("signin:device:d4") !== null, 3000)
+            const words = Nav.pick("account:shared-said"), button = Nav.pick("settings:sign"), row = button.parent
+            tryVerify(() => {
+                const at = words.mapToItem(row, 0, 0)
+                const roomy = words.width >= Math.min(Theme.span(150), row.width - at.x - Theme.gapLarge)
+                const apart = at.x + words.width <= button.x || at.y + words.height <= button.y
+                const inside = button.x >= 0 && button.x + button.width <= row.width && button.y + button.height <= row.height && at.y >= 0 && at.y + words.height <= row.height
+                return roomy && apart && inside
+            }, 2000, "the words have room, and the button is beside or under them")
         }
 
         function test_all_others_end_at_once_and_this_device_stays_data() { return sizes() }

@@ -221,6 +221,35 @@ test("the one address is there to copy, with the steps for each, from a small ph
   }
 });
 
+test("a space's name over other people's connections is whole on a small phone with double-size text", async () => {
+  for (const [width, font, look] of [[1440, 16, "light"], [360, 16, "light"], [360, 32, "dark"]]) {
+    const { ctx, page, errors } = await settings({ width, height: 900, look, ...(width < 600 ? { phone: true } : {}) });
+    try {
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send("Page.enable");
+      await cdp.send("Page.setFontSizes", { fontSizes: { standard: font, fixed: 13 } });
+      await until(page, (r) => r.querySelector('[data-conns="northwind"] .connhead'));
+      await page.waitForTimeout(300);
+      const seen = await inBoard(page, (r) => {
+        const head = r.querySelector('[data-conns="northwind"] .connhead');
+        const name = head.querySelector("b"), note = head.querySelector(".small");
+        const box = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+        return { text: name.textContent, cut: name.scrollWidth > name.clientWidth || name.scrollHeight > name.clientHeight + 1, name: box(name), note: box(note), head: box(head) };
+      });
+      assert.equal(seen.text, "Northwind");
+      assert.equal(seen.cut, false, `${width} at ${font}`);
+      for (const part of [seen.name, seen.note]) assert.ok(part[0] >= seen.head[0] && part[2] <= seen.head[2] + 0.5 && part[1] >= seen.head[1] && part[3] <= seen.head[3] + 0.5, JSON.stringify(seen));
+      assert.ok(seen.name[2] <= seen.note[0] || seen.name[3] <= seen.note[1] + 0.5, "the two never overlap");
+      const cut = await inBoard(page, (r) => [...r.querySelectorAll('.srow.conn .grow > *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth).map((e) => e.textContent));
+      assert.deepEqual(cut, [], "no name in a row is cut");
+      if (process.env.CONN_SHOTS) await page.setViewportSize({ width, height: 2400 }).then(() => page.waitForTimeout(300)).then(() => page.locator('[data-conns="northwind"]')).then((l) => l.screenshot({ path: `${process.env.CONN_SHOTS}/web-others-${width}-${font}.png` }));
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  }
+});
+
 test("an answer that lands draws the connections alone: what is focused elsewhere in Settings, or on a row, keeps its focus", async () => {
   const { ctx, page, errors } = await settings();
   try {

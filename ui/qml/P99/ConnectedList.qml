@@ -43,17 +43,34 @@ Column {
         property string note: ""
         property string noteTag: ""
         property string space: ""
+        readonly property real room: width - Theme.gapLarge * 2 - (badge.visible ? badge.width + Theme.gapMedium : 0)
+        readonly property bool stacked: note.length > 0 && titleWords.implicitWidth + Theme.gapMedium + noteWords.implicitWidth > room
+        readonly property real tall: titleWords.height + (stacked ? noteWords.height : 0)
         width: parent ? parent.width : 0
-        height: visible ? Theme.fit(44) : 0
+        height: visible ? Math.max(Theme.fit(44), tall + Theme.gapMedium * 2) : 0
         color: Theme.tint(Theme.raised, 0.5)
-        Row {
-            x: Theme.gapLarge
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Theme.gapMedium
-            SpaceBadge { id: badge; visible: headRow.space.length > 0; space: headRow.space; size: 24; anchors.verticalCenter: parent.verticalCenter }
-            Words { text: headRow.title; strong: true; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, headRow.width - badge.width - noteWords.width - Theme.gapLarge * 2 - Theme.gapMedium * 2) }
+        SpaceBadge { id: badge; visible: headRow.space.length > 0; space: headRow.space; size: 24; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter }
+        Words {
+            id: titleWords
+            x: headRow.width - Theme.gapLarge - headRow.room
+            y: (headRow.height - headRow.tall) / 2
+            width: headRow.stacked ? headRow.room : headRow.room - (headRow.note.length ? noteWords.implicitWidth + Theme.gapMedium : 0)
+            wrapMode: Text.Wrap
+            text: headRow.title
+            strong: true
+            Tag { name: headRow.noteTag.length ? headRow.noteTag + ":name" : "" }
         }
-        Words { id: noteWords; anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; size: Theme.small; tone: "faint"; text: headRow.note; Tag { name: headRow.noteTag } }
+        Words {
+            id: noteWords
+            x: headRow.stacked ? titleWords.x : headRow.width - Theme.gapLarge - width
+            y: headRow.stacked ? titleWords.y + titleWords.height : (headRow.height - height) / 2
+            width: Math.min(implicitWidth, headRow.room)
+            wrapMode: Text.Wrap
+            size: Theme.small
+            tone: "faint"
+            text: headRow.note
+            Tag { name: headRow.noteTag }
+        }
     }
 
     component Said: Item {

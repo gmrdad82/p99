@@ -807,14 +807,17 @@ Page {
         Item {
             id: sharedRow
             visible: Backend.known
+            readonly property real room: width - whoText.x - Theme.gapLarge
+            readonly property bool roomy: room - signButton.width - Theme.gapLarge >= Theme.span(150)
+            readonly property real tall: sharedText.height + (roomy ? 0 : signButton.height + Theme.gap)
             width: parent.width
-            height: visible ? Math.max(64, sharedText.implicitHeight + Theme.gapMedium * 2) : 0
+            height: visible ? Math.max(64, tall + Theme.gapMedium * 2) : 0
             Icon { id: sharedGlyph; name: Backend.signedIn.length ? "link" : "search"; size: 20; colour: Theme.soft; x: whoFace.x + (whoFace.width - width) / 2; anchors.verticalCenter: parent.verticalCenter }
             Column {
                 id: sharedText
                 x: whoText.x
-                width: parent.width - x - signButton.width - Theme.gapLarge * 2
-                anchors.verticalCenter: parent.verticalCenter
+                y: (parent.height - parent.tall) / 2
+                width: sharedRow.room - (sharedRow.roomy ? signButton.width + Theme.gapLarge : 0)
                 Words { width: parent.width; strong: true; wrapMode: Text.Wrap; text: Backend.signedIn.length ? "Shared sign-in" : "Find your spaces on another device"; Tag { name: "account:shared" } }
                 Words {
                     width: parent.width
@@ -829,9 +832,8 @@ Page {
             }
             Btn {
                 id: signButton
-                anchors.right: parent.right
-                anchors.rightMargin: Theme.gapLarge
-                anchors.verticalCenter: parent.verticalCenter
+                x: sharedRow.roomy ? parent.width - width - Theme.gapLarge : sharedText.x
+                y: sharedRow.roomy ? (parent.height - height) / 2 : sharedText.y + sharedText.height + Theme.gap
                 look: "plain"
                 text: Backend.signedIn.length ? "Sign out" : "Add e-mail"
                 onClicked: Backend.signedIn.length ? track(Backend.signOut()) : Nav.view = "door"

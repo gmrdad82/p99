@@ -3784,6 +3784,8 @@ li.sorting .prow{background:var(--d-raised);box-shadow:0 4px 14px rgba(0,0,0,.18
 .connspace>.connhead{min-height:calc(44*var(--u));background:color-mix(in srgb,var(--d-raised) 45%,transparent)}
 .srow.conn .small,.srow.connsaid,.connplace .small{white-space:normal}
 .srow.conn .el{white-space:normal}
+.srow.connhead{flex-wrap:wrap;gap:calc(2*var(--u)) calc(12*var(--u))}
+.connhead .el{white-space:normal;overflow-wrap:anywhere}
 .srow.conn{align-items:flex-start;padding-block:calc(10*var(--u))}
 .srow.conn>.connmark{margin-top:calc(1*var(--u))}
 .srow.conn>.btn,.srow.conn>.space-acts{align-self:center}
@@ -3915,6 +3917,8 @@ select.team-role{--sh:calc(28*var(--u));flex:none;height:calc(28*var(--u));borde
   .tile .h .p99-card-due{order:5}
   .profile{flex-direction:column;align-items:flex-start}
   .srow{flex-wrap:wrap}
+  .connspace>.srow.conn>.grow{flex-basis:calc(100% - 40*var(--u))}
+  .connspace>.srow.conn>.btn{margin-left:calc(30*var(--u))}
 }
 ${shapeCss(PILLS, ROUNDS)}${squareCss(SQUARES)}
 ${selectCss(["select"], "", "var(--d-hair)")}
