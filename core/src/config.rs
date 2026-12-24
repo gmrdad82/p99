@@ -121,16 +121,16 @@ impl Order {
 #[serde(rename_all = "lowercase")]
 pub enum Font {
     #[default]
-    P99,
+    Default,
     System,
 }
 
 impl Font {
-    pub const ALL: [Font; 2] = [Font::P99, Font::System];
+    pub const ALL: [Font; 2] = [Font::Default, Font::System];
 
     pub fn word(self) -> &'static str {
         match self {
-            Font::P99 => "p99",
+            Font::Default => "default",
             Font::System => "system",
         }
     }
@@ -248,7 +248,7 @@ impl Default for Window {
         Window {
             notifications: true,
             look: Look::Auto,
-            font: Font::P99,
+            font: Font::Default,
             mode: WindowMode::Window,
             oldest: false,
             rail: Rail::Open,

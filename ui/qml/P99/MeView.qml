@@ -340,7 +340,7 @@ Page {
                 anchors.rightMargin: Theme.gapLarge
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(Theme.span(260), parent.width - fontWord.width - Theme.gapLarge * 3)
-                options: [{ id: "p99", name: "P99" }, { id: "system", name: "System" }]
+                options: [{ id: "default", name: "Default" }, { id: "system", name: "System" }]
                 value: Backend.font
                 tag: "font:"
                 onChose: v => Backend.setFont(v)

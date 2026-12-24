@@ -64,7 +64,7 @@ QtObject {
     }
 
     property string theme: "system"
-    property string font: "p99"
+    property string font: "default"
     property bool notifications: true
     property bool autoUpdate: false
     property bool railFolded: false
@@ -732,7 +732,7 @@ QtObject {
             return
         settingsRaw = s
         theme = ({ auto: "system", light: "light", dark: "dark", system: "system" })[s.theme || s.look || "system"] || "system"
-        font = s.font === "system" ? "system" : "p99"
+        font = s.font === "system" ? "system" : "default"
         notifications = s.notifications !== false
         autoUpdate = s.auto_update !== false
         railFolded = s.rail === "folded"

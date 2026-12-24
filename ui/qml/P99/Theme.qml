@@ -23,7 +23,7 @@ QtObject {
     property FontLoader fontItalic: FontLoader { source: "fonts/sans-italic.ttf" }
     property FontLoader fontCode: FontLoader { source: "fonts/mono.ttf" }
 
-    property string font: "p99"
+    property string font: "default"
     readonly property string sans: font !== "system" ? "P99 Sans" : device && device.systemFont.length ? device.systemFont : Qt.application.font.family
     readonly property string mono: font !== "system" ? "P99 Mono" : device && device.systemMono.length ? device.systemMono : "monospace"
 

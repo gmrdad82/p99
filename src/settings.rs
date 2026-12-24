@@ -122,7 +122,7 @@ impl Name {
             config.window.font = Font::ALL
                 .into_iter()
                 .find(|font| font.word() == to)
-                .ok_or("font is p99 or system")?;
+                .ok_or("font is default or system")?;
             return Ok(());
         }
         if self == Name::Rail {
@@ -168,8 +168,8 @@ pub struct Args {
     #[arg(help = "the setting to read or change; all show without it")]
     pub name: Option<Name>,
     #[arg(
-        value_parser = ["on", "off", "light", "dark", "auto", "p99", "system", "fullscreen", "borderless", "window", "open", "folded", "oldest", "newest"],
-        help = "on or off (look: light, dark or auto; font: p99 or system; rail: open or folded; waiting: oldest or newest); without this p99 shows it"
+        value_parser = ["on", "off", "light", "dark", "auto", "default", "system", "fullscreen", "borderless", "window", "open", "folded", "oldest", "newest"],
+        help = "on or off (look: light, dark or auto; font: default or system; rail: open or folded; waiting: oldest or newest); without this p99 shows it"
     )]
     pub to: Option<String>,
 }

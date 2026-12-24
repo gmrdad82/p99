@@ -34,7 +34,7 @@ Item {
 
         function cleanup() {
             handset.textScale = 1
-            Theme.font = "p99"
+            Theme.font = "default"
         }
 
         function cleanupTestCase() {
@@ -234,7 +234,7 @@ Item {
                 walk(app)
                 return seen
             }
-            compare(Theme.font, "p99")
+            compare(Theme.font, "default")
             compare(Object.keys(families()).filter(f => f !== "P99 Sans" && f !== "P99 Mono"), [], JSON.stringify(families()))
             Backend.setFont("system")
             compare(Theme.font, "system")
@@ -244,7 +244,7 @@ Item {
             handset.systemFont = "Handset Serif"
             verify(families()["Handset Serif"], "a font picked on the device meanwhile")
             handset.systemFont = "Handset Sans"
-            Backend.setFont("p99")
+            Backend.setFont("default")
             compare(Object.keys(families()).filter(f => f.indexOf("Handset") === 0), [])
         }
 
@@ -255,8 +255,8 @@ Item {
             mouseClick(Nav.pick("font:system"))
             compare(Backend.font, "system")
             compare(Backend.settingsRaw.font, "system")
-            mouseClick(Nav.pick("font:p99"))
-            compare(Backend.font, "p99")
+            mouseClick(Nav.pick("font:default"))
+            compare(Backend.font, "default")
         }
 
         function test_motion_follows_the_device_alone() {
