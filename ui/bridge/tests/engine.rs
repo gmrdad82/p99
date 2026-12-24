@@ -80,6 +80,7 @@ fn a_returning_home_reads_through_the_engine() {
     assert!(card["filed_by"].is_object());
     let settings = engine.call("settings", json!({})).unwrap();
     assert!(settings["theme"].is_string());
+    assert_eq!(settings["font"], "default");
     assert!(engine.call("queued", json!({})).unwrap().is_array());
     assert!(
         engine
@@ -136,6 +137,8 @@ fn the_facade_additions_read_through_the_engine() {
     assert_eq!(refused.kind, "Offline");
     for (what, args) in [
         ("codes", json!({ "space": "acme" })),
+        ("connections", json!({ "space": "acme" })),
+        ("endConnection", json!({ "space": "acme", "id": 2 })),
         (
             "invite",
             json!({ "space": "acme", "invite": { "name": "Mary Somerville", "email": "mary@example.com", "role": "viewer", "projects": [] } }),

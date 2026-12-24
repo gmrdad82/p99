@@ -2,7 +2,7 @@
 
 This page is the design of the P99 connector: an MCP server that lets a person read and work their cards from Claude, Claude Code and ChatGPT. It says what each part does, and [To check](#to-check) lists what could not be confirmed.
 
-**Built:** the routes, the two documents, registering, the two pages, tokens, renewing, ending, the limits, the table, the two extra routes of a site, and the eleven tools. **Not built:** the commands `p99 connections` and `p99 connections end`, and the Connections page in Settings.
+**Built:** the routes, the two documents, registering, the two pages, tokens, renewing, ending, the limits, the table, the two extra routes of a site, the eleven tools, the commands `p99 connections`, and Connections in Settings of the app and the web board.
 
 Lines are cited as `file:line` at commit `f80f806a`, before the connector.
 
@@ -412,9 +412,12 @@ One text block of JSON: `space`, `note` and the fields above, chosen one by one,
 | Command | Route | What it does |
 | --- | --- | --- |
 | `p99 connections` | `GET /connections` | lists person, client, start and last use, and those an old token ended |
-| `p99 connections end <ID>` | `POST /connections/{id}/end` | ends one |
+| `p99 connections add` | `GET /connections` | shows the space's address and the steps for Claude, Claude Code and ChatGPT |
+| `p99 connections end <ID>` | `POST /connections/{id}/end` | ends one; with several spaces it needs `--space`, because an id belongs to one space |
 
-Both take `--json`. The routes go in `BROWSER_ROUTES` and `SIGNED_ROUTES` (`worker/src/worker.js:2619` and `2647`), so the apps, the web board and the command line use the same ones. Settings gets a Connections page with the list and End. Someone who owns several spaces sees a list per space, each asked from that space. An agent can list and cannot end, by the rule of `teamOwner`; the connector itself has no tool for any of it. `docs/cli-parity.md`, `docs/api.md` and `skills/p99/` change with the commands.
+All take `--json`. The routes are in `BROWSER_ROUTES` and `SIGNED_ROUTES` (`worker/src/worker.js:2619` and `2647`), so the apps, the web board and the command line use the same ones. Settings › Connections has the list, Disconnect, which asks first, and "Connect to Claude or ChatGPT". Someone with several spaces sees a list per space, each asked from that space; a space on an older P99 says so in its place. An agent can list and cannot end, by the rule of `teamOwner`; the connector itself has no tool for any of it.
+
+**One text for the steps.** The address and the steps come from `connectHelp` (`worker/src/connector-auth.js`), in the `connect` field of `GET /connections`, so the app, the web board and the command line say the same, and a changed menu name in Claude or ChatGPT is a deploy and no new app. For ChatGPT they name only the plans OpenAI's help page names. The sample data keeps a copy, which `worker/test/connector.test.mjs` holds equal.
 
 **Ending is at once.** `end` sets `ended_at` in one statement, together with the check that the row is the asker's or that they own the whole space. D1 runs its writes one after the other in one place, so a call that starts after it is refused, and so are a renewal and a code waiting to be exchanged. A call already running may finish. The person can connect again by signing in again. To keep someone out, an Owner parks or revokes their code, which closes the connector with everything else.
 

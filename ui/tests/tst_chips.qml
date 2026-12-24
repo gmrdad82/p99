@@ -51,6 +51,10 @@ Item {
         name: "Chips"
         when: windowShown
 
+        function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
+        }
+
         readonly property real measureSlack: 0.15
 
         readonly property var sizes: [

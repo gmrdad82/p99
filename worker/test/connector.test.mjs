@@ -680,7 +680,7 @@ test("the consent page shows an earlier live connection of the same client and h
   await v.call();
   later(31 * SECOND);
   const again = plain((await until(w, "ada")).page);
-  assert.match(again, /You already have a connection from Claude\.[\s\S]*started \d{4}-\d\d-\d\d \d\d:\d\d UTC, last used \d{4}-\d\d-\d\d \d\d:\d\d UTC: <code>p99 connections end 1<\/code>/);
+  assert.match(again, /You already have a connection from Claude\.[\s\S]*started \d{4}-\d\d-\d\d \d\d:\d\d UTC, last used \d{4}-\d\d-\d\d \d\d:\d\d UTC: <code>p99 connections end 1 --space example<\/code>/);
   assert.equal(plain((await until(w, "grace")).page).includes("You already have"), false, "another person's is not shown");
   later(31 * SECOND);
   assert.equal(plain((await until(w, "ada", { client: "chatgpt" })).page).includes("You already have"), false);
@@ -771,6 +771,40 @@ test("a person lists and ends their own connections, an Owner of the whole space
   assert.equal((await w.board("POST", "/connections/1/end", as.ada)).status, 404, "it has ended");
   assert.equal((await mine.call()).status, 401);
   assert.deepEqual((await seen("ada")).map((c) => c.id), [2]);
+});
+
+test("the list says whether it is everyone's, and how to connect: the space's address and the steps for each client", async () => {
+  const w = await world();
+  const ask = async (who) => (await w.board("GET", "/connections", (await w.boardSignIn(who, w.digits(who))).cookie)).json;
+  const whole = await ask("ada");
+  assert.equal(whole.everyone, true);
+  assert.deepEqual(whole.connections, []);
+  assert.equal(whole.connect.name, "P99 Example");
+  assert.equal(whole.connect.address, "https://board.example.com/_p99/mcp");
+  assert.equal(whole.connect.address, (await w.visit().go("GET", "/.well-known/oauth-protected-resource/_p99/mcp")).json.resource);
+  assert.deepEqual(whole.connect.ways.map((way) => [way.client, way.via]), [["Claude", null], ["Claude Code", null], ["ChatGPT", "chatgpt"]]);
+  assert.equal(whole.connect.ways[1].command, "claude mcp add --transport http p99-example https://board.example.com/_p99/mcp");
+  const said = JSON.stringify(whole.connect);
+  assert.match(said, /Business, Enterprise and Edu plans/);
+  assert.doesNotMatch(said, /\b(Plus|Pro)\b/, "only the ChatGPT plans its help page names");
+  for (const way of whole.connect.ways) assert.match(way.steps.at(-1), /6-digit code from your authenticator, then choose Allow\.$/);
+  for (const who of ["grace", "barbara", "alan"]) assert.equal((await ask(who)).everyone, false, who);
+});
+
+test("a space with no address of its own lists connections and offers none", async () => {
+  const w = await world();
+  w.env.APP_HOST = "";
+  const { status, json } = await w.signed("GET", "/_p99/v1/connections");
+  assert.deepEqual([status, json], [200, { everyone: true, connect: null, connections: [] }]);
+});
+
+test("the sample's steps are the ones a space gives", async () => {
+  const { connectHelp } = await import("../src/connector-auth.js");
+  const sample = JSON.parse(readFileSync(join(root, "../core/demo/sample.json"), "utf8"));
+  for (const space of sample.connections) {
+    const { host } = new URL(space.connect.address);
+    assert.deepEqual(space.connect, connectHelp({ handle: space.space, title: space.connect.name, resource: `https://${host}/_p99/mcp` }), space.space);
+  }
 });
 
 test("End stops the calls, the renewals and a code that still waits", async () => {

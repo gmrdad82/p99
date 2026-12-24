@@ -17,7 +17,7 @@ function inline(text, colours) {
     s = s.replace(/__([^_]+)__/g, "<b>$1</b>")
     s = s.replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>")
     s = s.replace(/(^|\s)@([a-z0-9][a-z0-9._-]*[a-z0-9])/gi, (m, lead, user) => lead + "<font color=\"" + (c.accent || "#4b44d6") + "\"><b>@" + user + "</b></font>")
-    s = s.replace(/\u0000(\d+)\u0000/g, (m, n) => "<font face=\"P99 Mono\" color=\"" + (c.code || "#4f545c") + "\">" + codes[+n] + "</font>")
+    s = s.replace(/\u0000(\d+)\u0000/g, (m, n) => "<font face=\"" + (c.mono || "P99 Mono") + "\" color=\"" + (c.code || "#4f545c") + "\">" + codes[+n] + "</font>")
     return s
 }
 

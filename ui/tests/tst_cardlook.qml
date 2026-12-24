@@ -13,6 +13,10 @@ Item {
         name: "CardLook"
         when: windowShown
 
+        function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
+        }
+
         function cleanup() {
             Theme.touch = false
             Theme.still = true
@@ -358,13 +362,44 @@ Item {
             Backend.setMark("")
         }
 
+        function test_the_card_switch_draws_its_seats_as_the_board_filter_does_data() {
+            const rows = []
+            for (const mode of ["light", "dark"])
+                for (const chosen of ["check", "cross", "none"])
+                    for (const lane of ["in_progress", "done"])
+                        rows.push({ tag: mode + " " + chosen + " " + lane, mode: mode, chosen: chosen, lane: lane })
+            return rows
+        }
+
+        function test_the_card_switch_draws_its_seats_as_the_board_filter_does(d) {
+            const app = make(["theme=" + d.mode], 2560, 1440)
+            Nav.open("BUG-12", "juniper")
+            tryVerify(() => Backend.card !== null, 2000)
+            const sw = named(app, "detail-mark", []).find(x => x.visible)
+            const filter = Nav.pick("top:mark")
+            sw.allowed = d.lane === "done"
+            sw.value = d.chosen === "none" ? "" : d.chosen
+            filter.value = d.chosen
+            const look = box => named(box, "mark-seat", []).map(seat => {
+                const m = one(seat, "seat-mark")
+                return [m.value, seat.on, String(seat.color), seat.opacity, seat.border.width, String(m.color), String(m.border.color), m.border.width, m.size, m.opacity, box.opacity].join(" ")
+            })
+            tryVerify(() => look(sw).join() === look(filter).join(), 1000, look(sw).join("\n") + "\nand\n" + look(filter).join("\n"))
+            compare(look(sw).length, 3)
+            const seats = named(sw, "mark-seat", [])
+            compare(seats.filter(s => s.on).length, 1)
+            verify(Qt.colorEqual(seats.find(s => s.on).color, Theme.tint(Theme.accent, Theme.dark ? 0.36 : 0.22)))
+            verify(Qt.colorEqual(one(seats[0], "seat-mark").color, Theme.tint(Theme.good, Theme.dark ? 0.22 : 0.14)), "the check is green")
+            verify(Qt.colorEqual(one(seats[1], "seat-mark").color, Theme.tint(Theme.bad, Theme.dark ? 0.22 : 0.14)), "the cross is red")
+        }
+
         function test_the_card_screens_no_mark_seat_is_the_empty_circle_and_the_select_bar_leads_with_marks() {
             const app = make([], 2560, 1440)
             Nav.open("BUG-12", "juniper")
             tryVerify(() => Backend.card !== null, 2000)
             const sw = named(app, "detail-mark", []).find(x => x.visible)
             verify(sw)
-            const rings = named(sw, "mark-ring", []).filter(x => x.visible)
+            const rings = named(sw, "seat-mark", []).filter(x => x.visible && x.value === "none")
             compare(rings.length, 1, "one seat, No mark, is the ring")
             verify(rings[0].value === "none" && rings[0].color.a === 0 && rings[0].border.width > 0, "the No mark seat is the empty circle")
             Nav.close()

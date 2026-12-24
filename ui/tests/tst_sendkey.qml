@@ -15,6 +15,7 @@ Item {
         when: windowShown
 
         function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
             Theme.still = true
             Theme.touch = false
             Theme.platform = "linux"

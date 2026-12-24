@@ -1,4 +1,4 @@
-import { K, readBody } from "./kit.js";
+import { K, boardHandle, isLocal, ownBoard, readBody } from "./kit.js";
 import { base64, base64Url, fromBase64Url, randomToken, same } from "./bytes.js";
 import { escapeHtml } from "./mail.js";
 import { said } from "./said.js";
@@ -6,7 +6,9 @@ import { ROLE_WORDS, roleOf } from "./roles.js";
 import { SHARED_FILES } from "./shell.js";
 import { DENIED, admittedCode, proven, trustedCodes } from "./standalone.js";
 import { setUpHere } from "./profiles.js";
+import { spaceOf } from "./spaces.js";
 
+export const MCP = "/_p99/mcp";
 export const FORM_BYTES = 8 * 1024;
 export const SCOPE = "cards";
 const SECOND = 1000;
@@ -37,6 +39,16 @@ export const CLIENTS = {
 };
 
 const iso = (ms) => new Date(ms).toISOString();
+
+export function connectorHome(env, url) {
+  const board = ownBoard(env);
+  const handle = boardHandle(env);
+  if (!board || !handle) return null;
+  const local = env.LOOP_TEST === "1" && isLocal(url);
+  const origin = local ? url.origin : new URL(board).origin;
+  const space = spaceOf(env).name;
+  return { origin, handle, space, title: `P99 ${space}`, resource: origin + MCP, board: local ? `${origin}/_p99` : board };
+}
 
 export function placeOf(address) {
   if (typeof address !== "string") return null;
@@ -337,9 +349,9 @@ async function consentPage(env, at, asked, who, code) {
 <ul><li>delete anything or invite anyone</li><li>change people, projects or settings</li></ul>
 ${held.length === 0 ? "" : `<div class="box">
 <p>You already have ${held.length === 1 ? "a connection" : "connections"} from ${e(client)}. If you don't know one, end it.</p>
-<ul>${held.map((c) => `<li>started ${e(day(c.started_at))}, ${c.last_used_at ? `last used ${e(day(c.last_used_at))}` : "not used yet"}: <code>p99 connections end ${Number(c.id)}</code></li>`).join("")}</ul>
+<ul>${held.map((c) => `<li>started ${e(day(c.started_at))}, ${c.last_used_at ? `last used ${e(day(c.last_used_at))}` : "not used yet"}: <code>p99 connections end ${Number(c.id)} --space ${e(at.handle)}</code></li>`).join("")}</ul>
 </div>
-`}<p><strong>Allow this only if you started it yourself, just now.</strong> <code>p99 connections</code> lists your connections and ends them.</p>
+`}<p><strong>Allow this only if you started it yourself, just now.</strong> P99's Settings, Connections, lists your connections and ends them; so does <code>p99 connections</code>.</p>
 <p class="soft">${e(client)} reads what people wrote on cards and can be misled by it. Let it ask you before each change, and do not use the connectors of two spaces in one chat.</p>
 <form method="post" action="${at.path}/allow">
 <input type="hidden" name="pass" value="${e(pass)}">
@@ -560,19 +572,54 @@ export function connectionRows(DB, held, resource, now) {
 
 const wholeOwner = (c) => Boolean(c.manager && c.reach && c.reach.all);
 
+const SIGN_IN_STEP = "This space's sign-in page opens. Enter your e-mail and the 6-digit code from your authenticator, then choose Allow.";
+
+export function connectHelp(at) {
+  if (!at) return null;
+  const local = `p99-${at.handle}`;
+  return {
+    name: at.title,
+    address: at.resource,
+    ways: [
+      {
+        client: "Claude",
+        via: null,
+        note: "Add it in Claude on the web or in the desktop app; it then works on your phone too. On a Team plan an owner adds it first. The Free plan holds one custom connector.",
+        steps: ["In Claude open Settings, then Connectors, and choose Add custom connector.", `Name it ${at.title}, paste the address and choose Add.`, `Choose Connect. ${SIGN_IN_STEP}`],
+      },
+      {
+        client: "Claude Code",
+        via: null,
+        note: null,
+        command: `claude mcp add --transport http ${local} ${at.resource}`,
+        steps: ["Run this command in a terminal.", `In Claude Code type /mcp, pick ${local} and sign in. ${SIGN_IN_STEP}`],
+      },
+      {
+        client: "ChatGPT",
+        via: "chatgpt",
+        note: "Use ChatGPT on the web. OpenAI's help page names the Business, Enterprise and Edu plans. An admin of your workspace may have to allow custom connectors first.",
+        steps: ["In ChatGPT open Settings, find the connectors and create one.", `Name it ${at.title}, paste the address and choose OAuth for the sign-in.`, `Connect it. ${SIGN_IN_STEP}`],
+      },
+    ],
+  };
+}
+
 async function listConnections(c) {
   K.requireEmptyBody(c);
   const email = String(c.actor.email).toLowerCase();
+  const everyone = wholeOwner(c);
   const { results } = await c.env.DB.prepare(
     `SELECT c.id, c.client, c.started_at, c.last_used_at, c.ended_at, k.email, COALESCE(NULLIF(p.name, ''), k.name) AS name, p.username
-       FROM connections c JOIN codes k ON k.id = c.code_id LEFT JOIN people p ON p.email = k.email
-      WHERE (?1 OR k.email = ?2) AND c.started_at IS NOT NULL
-        AND ((c.ended_at IS NULL AND k.revoked_at IS NULL AND c.until > ?3 AND c.refresh_until > ?3) OR c.ended_by = ?4)
-      ORDER BY c.ended_at IS NOT NULL, c.id DESC LIMIT ?5`,
+       FROM ${everyone ? "connections c JOIN codes k ON k.id = c.code_id" : "codes k JOIN connections c ON c.code_id = k.id"} LEFT JOIN people p ON p.email = k.email
+      WHERE ${everyone ? "?1 IS NOT NULL" : "k.email = ?1"} AND c.started_at IS NOT NULL
+        AND ((c.ended_at IS NULL AND k.revoked_at IS NULL AND c.until > ?2 AND c.refresh_until > ?2) OR c.ended_by = ?3)
+      ORDER BY c.ended_at IS NOT NULL, c.id DESC LIMIT ?4`,
   )
-    .bind(wholeOwner(c) ? 1 : 0, email, c.now, OLD_TOKEN, MOST_LISTED)
+    .bind(email, c.now, OLD_TOKEN, MOST_LISTED)
     .all();
   return K.json(200, {
+    everyone,
+    connect: connectHelp(connectorHome(c.env, c.url)),
     connections: results.map((r) => ({
       id: r.id,
       client: CLIENTS[r.client]?.name ?? r.client,

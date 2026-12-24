@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import P99
+import "Agents.js" as Agents
 
 Item {
     id: face
@@ -15,7 +16,7 @@ Item {
     property color ground: Theme.panel
     property bool ringed: false
     property real marked: 1
-    property string said: agent ? mark.said : ""
+    property string said: agent ? Agents.agentOf(via).name + (person.length ? " for " + person : "") : ""
     property bool hushed: false
     readonly property real unit: size / 28
     readonly property real badge: unit * 17
@@ -43,34 +44,41 @@ Item {
 
     Avatar { id: disc; size: face.size }
 
-    Item {
+    Loader {
         objectName: "face-badge"
+        active: face.agent
         visible: face.agent
         opacity: face.marked
         x: face.size + face.unit * 5 - width
         y: face.size + face.unit * 4 - height
         width: face.badge
         height: face.badge
-        Rectangle {
-            anchors.centerIn: parent
-            width: face.badge + face.ring * 2
-            height: width
-            radius: width / 2
-            color: face.ground
-        }
-        Rectangle {
-            anchors.fill: parent
-            radius: width / 2
-            color: Theme.badge
-        }
-        Spark {
-            id: mark
-            anchors.centerIn: parent
-            size: face.badge * 12 / 17
-            via: face.via
-            person: face.person
-            hushed: true
-            ink: Theme.badgeInk
+        sourceComponent: seat
+    }
+
+    Component {
+        id: seat
+        Item {
+            Rectangle {
+                anchors.centerIn: parent
+                width: face.badge + face.ring * 2
+                height: width
+                radius: width / 2
+                color: face.ground
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                color: Theme.badge
+            }
+            Spark {
+                anchors.centerIn: parent
+                size: face.badge * 12 / 17
+                via: face.via
+                person: face.person
+                hushed: true
+                ink: Theme.badgeInk
+            }
         }
     }
 }

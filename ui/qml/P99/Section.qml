@@ -10,7 +10,7 @@ Column {
     spacing: 0
     topPadding: Theme.gapWide
 
-    SparkWords { x: Nav.cls === "narrow" ? Theme.gapLarge : 4; said: sec.title; spark: sec.spark; caps: true; size: Theme.small - 1; strong: true; tone: "faint"; height: 28 }
+    SparkWords { x: Nav.cls === "narrow" ? Theme.gapLarge : 4; said: sec.title; spark: sec.spark; caps: true; size: Theme.small - 1; strong: true; tone: "faint"; width: Math.min(implicitWidth, sec.width - x * 2); wrapMode: Text.WordWrap; height: Math.max(Theme.fit(28), implicitHeight) }
     Rectangle {
         width: parent.width
         height: box.height

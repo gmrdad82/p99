@@ -64,6 +64,7 @@ QtObject {
     }
 
     property string theme: "system"
+    property string font: "default"
     property bool notifications: true
     property bool autoUpdate: false
     property bool railFolded: false
@@ -348,11 +349,12 @@ QtObject {
 
     function reread(then) {
         const keep = theme
+        const letters = font
         clearAll()
         loading = true
         call("settings", {}, s => {
             if (demo && s)
-                s = Object.assign({}, s, { theme: keep, look: undefined })
+                s = Object.assign({}, s, { theme: keep, font: letters, look: undefined })
             applySettings(s)
             loadUpdateState()
             loadCommandState()
@@ -408,6 +410,7 @@ QtObject {
         archivedBySpace = {}
         whenBySpace = {}
         frontBySpace = {}
+        connectionsBySpace = {}
         openKey = ""
         openSpace = ""
         openRef = ""
@@ -416,7 +419,7 @@ QtObject {
         ready = false
     }
 
-    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
+    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "connections", "endConnection", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
     readonly property var flightLimits: ({ createSpace: 900000, updateNow: 600000, checkUpdate: 120000, restartToUpdate: 120000, installCommand: 120000, setPicture: 120000, sync: 30000, upload: 180000, file: 90000 })
     readonly property int flightLimit: 45000
     readonly property string tooLong: "P99 heard nothing back in time. Try again."
@@ -730,6 +733,7 @@ QtObject {
             return
         settingsRaw = s
         theme = ({ auto: "system", light: "light", dark: "dark", system: "system" })[s.theme || s.look || "system"] || "system"
+        font = s.font === "system" ? "system" : "default"
         notifications = s.notifications !== false
         autoUpdate = s.auto_update !== false
         railFolded = s.rail === "folded"
@@ -1859,6 +1863,11 @@ QtObject {
         saveSettings({ theme: t })
     }
 
+    function setFont(f) {
+        font = f
+        saveSettings({ font: f })
+    }
+
     function setRailFolded(on) {
         if (railFolded === on)
             return
@@ -2062,6 +2071,43 @@ QtObject {
 
     function deleteCode(slug, id, then) {
         return call("deleteCode", { space: slug, id: id }, () => { loadCodes(slug); if (then) then() }, err => fail(err))
+    }
+
+    property var connectionsBySpace: ({})
+
+    function keepConnections(slug, held) {
+        const next = Object.assign({}, connectionsBySpace)
+        next[slug] = held
+        connectionsBySpace = next
+    }
+
+    function loadConnections(slug) {
+        return call("connections", { space: slug }, got => keepConnections(slug, { read: true, error: "", everyone: !!got.everyone, connect: got.connect || null, list: got.connections || [] }), err => keepConnections(slug, { read: false, error: err.message, everyone: false, connect: null, list: [] }))
+    }
+
+    function endConnection(slug, id, client, then) {
+        return call("endConnection", { space: slug, id: id }, () => {
+            told(client + " is disconnected.")
+            if (then)
+                then()
+            loadConnections(slug)
+        }, err => {
+            fail(err)
+            if (then)
+                then()
+            loadConnections(slug)
+        })
+    }
+
+    function connectionSaid(c) {
+        const day = at => {
+            const d = new Date(Date.parse(at))
+            return monthNames[d.getMonth()] + " " + d.getDate()
+        }
+        if (c.ended_at)
+            return "Ended " + day(c.ended_at) + ". An old sign-in was used again, so P99 ended it. Connect it again if you still use it."
+        const used = c.last_used_at ? ago(c.last_used_at) : ""
+        return "since " + day(c.started_at) + " · " + (!used.length ? "not used yet" : used === "now" ? "used just now" : /^\d/.test(used) ? "used " + used + " ago" : "used " + used)
     }
 
     function spaceName(slug) {

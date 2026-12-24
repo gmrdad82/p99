@@ -30,7 +30,7 @@ Item {
         readonly property bool selected: current
         x: 6
         width: list.width - 12
-        height: 52
+        height: Theme.fit(52)
         radius: Theme.radiusSmall
         color: current || rowHover.hovered ? Theme.raised : "transparent"
         Row {
@@ -130,7 +130,7 @@ Item {
                         width: list.width
                         Item {
                             width: list.width
-                            height: 36
+                            height: Theme.fit(36)
                             Row {
                                 x: 6 + Theme.gapLarge + 2
                                 anchors.bottom: parent.bottom
@@ -150,7 +150,7 @@ Item {
                 Rectangle {
                     visible: Backend.forgottenNow.count > 0
                     width: list.width
-                    height: 48
+                    height: Theme.fit(48)
                     color: "transparent"
                     Row {
                         x: Theme.gapLarge
@@ -170,7 +170,7 @@ Item {
                 Rectangle {
                     visible: Backend.archivedNow.count > 0
                     width: list.width
-                    height: 48
+                    height: Theme.fit(48)
                     color: "transparent"
                     Row {
                         x: Theme.gapLarge
@@ -192,7 +192,7 @@ Item {
                     visible: Backend.canAddProject()
                     x: 6
                     width: list.width - 12
-                    height: 52
+                    height: Theme.fit(52)
                     radius: Theme.radiusSmall
                     color: addHover.hovered ? Theme.raised : "transparent"
                     Row {

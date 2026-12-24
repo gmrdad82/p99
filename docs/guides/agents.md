@@ -95,6 +95,17 @@ An agent session, the reader, can hear what happens on P99 for the person signed
 
 The app posts to the cross-session messaging socket Claude Code gives every interactive session. It needs Claude Code 2.1.224 or newer (2.1.234 or newer on native Windows) and a session that accepts messages from other sessions (`crossSessionInbound` set to `accept`); otherwise the post may wait for your approval or be dropped once that dialog expires, and the ping arrives at the session's next prompt or tool call through the hook. When the session closes, its claim ends and its pings wait for whoever claims that scope next.
 
+## Use P99 from Claude or ChatGPT
+
+An agent at a terminal uses the `p99` command. A person who works in Claude on the web, on a phone or in ChatGPT can connect a space there instead. `p99 connections add` shows the space's address and the steps for Claude, Claude Code and ChatGPT; the app and the web board show the same in Settings, Connections.
+
+- Each space is a connection of its own, with its own address.
+- The assistant acts as the person who signed in, with their rights, and carries its mark.
+- `p99 connections` lists who is connected, since when and last used: an Owner of the whole space sees everyone's, anyone else their own.
+- `p99 connections end <ID>` disconnects one at once. Only a person can run it.
+
+[The connector](../connector.md) says what it can and cannot do.
+
 ## Exit codes
 
 - `0`: done.

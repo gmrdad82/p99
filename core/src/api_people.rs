@@ -70,7 +70,7 @@ impl Core {
         });
     }
 
-    fn owner_reach(&self, space: &str) -> Result<Client, CoreError> {
+    pub(super) fn owner_reach(&self, space: &str) -> Result<Client, CoreError> {
         self.known(space)?;
         if self.offline {
             return Err(CoreError::new(

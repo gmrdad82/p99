@@ -245,7 +245,7 @@ Item {
                 lively: true
                 pitch: Theme.touch ? Theme.hit : dot + 4
                 tag: "wait:" + swipe.cardKey + ":"
-                seats: swipe.marks ? [{ id: "check", glyph: "check", name: "Worked" }, { id: "cross", glyph: "cross", name: "Did not work" }, { id: "drop", glyph: "archive", name: "Drop…", act: true }] : [last]
+                seats: swipe.marks ? [{ id: "check", name: "Worked" }, { id: "cross", name: "Did not work" }, { id: "drop", glyph: "archive", name: "Drop…", act: true }] : [last]
                 onChose: id => swipe.press(id)
             }
         }

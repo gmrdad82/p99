@@ -49,6 +49,7 @@ The seed must not follow the calendar. Its due days are written from the day the
 | An assistant comments / assigns a card | 228 / 232 |
 | An assistant moves / marks a card, with a comment | 684 / 313 |
 | An assistant renews its token | 4 |
+| Settings' list of connections, an Owner's or one's own, with one connection | 8 |
 
 An assistant's change writes 27 to 53 rows, its count among them; the first card into a lane with no places wrote 2,003, once. Each other call of an assistant writes 1.
 

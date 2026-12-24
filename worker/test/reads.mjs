@@ -113,6 +113,8 @@ export const BOUNDS = {
   "an assistant assigns a card (connector)": 300,
   "an assistant marks a card with a comment (connector)": 450,
   "an assistant renews its token (connector)": 10,
+  "list the connections (web Owner)": 20,
+  "list my connections (web Editor)": 20,
 };
 
 function rng(seed) {
@@ -441,6 +443,8 @@ export async function measure(port) {
     await note("an assistant reads a card (connector)", () => tool("read_card", { key: listing.answer.cards[0].key }));
     await note("an assistant lists the people (connector)", () => tool("list_people"));
     await note("an assistant renews its token (connector)", async () => counted(await assistant.renew()));
+    await note("list the connections (web Owner)", () => web("GET", "/_p99/api/connections"));
+    await note("list my connections (web Editor)", () => web("GET", "/_p99/api/connections", { token: EDITOR_SESSION }));
   }
   return out;
 }

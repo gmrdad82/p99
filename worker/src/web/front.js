@@ -1079,6 +1079,11 @@ function picked(away, fresh) {
   return (S.pick && Array.isArray(away) && away.find((x) => x.space === S.pick && !(fresh && x.kept))) || null;
 }
 
+function ofSpace(handle, method, path, data) {
+  const s = M.find(handle);
+  return s && s.token ? M.call(s, method, path, data == null ? undefined : JSON.stringify(data)) : Promise.reject(new Error(say("cant_reach", { name: handle })));
+}
+
 function drawBoard() {
   K.showBoard("app-board front-host", (el) => mount("board", h("div", { class: "app-screen app-wide" }, el)), {
     call: (method, path, body) => M.boardCall(method, path, body).then((d) => {
@@ -1127,8 +1132,13 @@ function drawBoard() {
     font: fontPref,
     where: () => ({ pick: S.pick || null, invites: S.invites.length, spaces: spacesInOrder().map((s) => ({ handle: s.handle, slug: s.slug, name: s.name, joined: !!s.token, down: s.down || null, role: (s.me && s.me.role) || null, linked: s.linked === true, host: s.host })) }),
     leave: leaveSpace,
+    connections: {
+      spaces: () => spacesInOrder().filter((s) => s.token).map((s) => ({ handle: s.handle, name: s.name })),
+      read: (handle) => ofSpace(handle, "GET", "/connections"),
+      end: (handle, id) => ofSpace(handle, "POST", "/connections/" + id + "/end"),
+    },
     spaceTint: (handle) => { const s = M.find(handle); return s ? tintOf(s) : null; },
-    team: (handle, method, path, data) => { const s = M.find(handle); return s && s.token ? M.call(s, method, path, data == null ? undefined : JSON.stringify(data)) : Promise.reject(new Error(say("cant_reach", { name: handle }))); },
+    team: ofSpace,
     profile: () => (S.me ? Object.assign({ space: (M.joined()[0] || {}).handle }, S.me) : null),
     signOut,
     app: () => ({ open: appLink(), get: installer() }),

@@ -19,7 +19,7 @@ Item {
 
     Rectangle {
         id: panel
-        width: sheet.atBottom ? sheet.width : 320
+        width: sheet.atBottom ? sheet.width : Math.min(sheet.width - 32, Theme.span(320))
         height: list.height + 64 + (sheet.atBottom ? Nav.safeBottom : 8)
         x: sheet.atBottom ? 0 : sheet.anchoredLeft ? Nav.safeLeft + Theme.gapMedium : Nav.safeLeft + Theme.iconRail + 8
         y: sheet.atBottom ? (Nav.spaceSheet ? sheet.height - height : sheet.height) : Nav.safeTop + 72
@@ -43,7 +43,7 @@ Item {
                 visible: Backend.spaces.count > 1
                 x: 6
                 width: list.width - 12
-                height: visible ? 52 : 0
+                height: visible ? Theme.fit(52) : 0
                 radius: Theme.radiusSmall
                 color: Backend.allSpaces || allHover.hovered ? Theme.raised : "transparent"
                 Row {
@@ -61,7 +61,7 @@ Item {
             }
             Reorder {
                 id: switcherOrder
-                step: 52
+                step: Theme.fit(52)
                 model: Backend.spaces
                 keys: { const out = []; for (let i = 0; i < Backend.spaces.count; ++i) if (!Backend.quietSpaces[Backend.spaces.get(i).slug]) out.push(i); return out }
                 onMoved: (a, b) => Backend.moveSpace(Backend.spaces.get(a).slug, b - a)
@@ -83,7 +83,7 @@ Item {
                 readonly property int count: Object.keys(Backend.quietSpaces).filter(k => Backend.quietSpaces[k]).length
                 visible: count > 0
                 width: list.width
-                height: visible ? 48 : 0
+                height: visible ? Theme.fit(48) : 0
                 color: "transparent"
                 Row {
                     x: Theme.gapLarge
@@ -112,7 +112,7 @@ Item {
                 visible: Backend.space.length > 0 && !Backend.allSpaces
                 x: 6
                 width: list.width - 12
-                height: visible ? 48 : 0
+                height: visible ? Theme.fit(48) : 0
                 radius: Theme.radiusSmall
                 color: peopleHover.hovered ? Theme.raised : "transparent"
                 Row {
@@ -130,7 +130,7 @@ Item {
                 visible: Backend.desktop
                 x: 6
                 width: list.width - 12
-                height: visible ? 48 : 0
+                height: visible ? Theme.fit(48) : 0
                 radius: Theme.radiusSmall
                 color: newHover.hovered ? Theme.raised : "transparent"
                 Row {
@@ -147,7 +147,7 @@ Item {
             Rectangle {
                 x: 6
                 width: list.width - 12
-                height: 48
+                height: Theme.fit(48)
                 radius: Theme.radiusSmall
                 color: joinHover.hovered ? Theme.raised : "transparent"
                 Row {
@@ -176,7 +176,7 @@ Item {
         readonly property bool movable: reorder !== null && shown && reorder.keys.length > 1
         readonly property int number: { if (reorder === null || !reorder.active) return at; const p = reorder.place(at); return p >= 0 && p < reorder.keys.length ? reorder.keys[p] : at }
         visible: shown
-        height: shown ? 52 : 0
+        height: shown ? Theme.fit(52) : 0
         z: lifted ? 2 : 0
         readonly property bool current: row.slug === Backend.space && !Backend.allSpaces
         radius: lifted ? Theme.radius : Theme.radiusSmall
@@ -222,12 +222,13 @@ Item {
             SpaceBadge { space: spaceRow.row.slug; size: 28; anchors.verticalCenter: parent.verticalCenter }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
-                Words { text: spaceRow.row.name; strong: spaceRow.row.slug === Backend.space }
-                Words { visible: spaceRow.row.sync === "offline"; text: Backend.restingIn(spaceRow.row.slug) ? "Taking a break: showing the kept copy" : "Out of reach: showing the kept copy"; size: Theme.small; tone: Backend.restingIn(spaceRow.row.slug) ? "warn" : "bad" }
+                readonly property real room: spaceRow.width - Theme.gapLarge * 2 - 40 - (keysHint.visible ? keysHint.implicitWidth + 12 : 0) - (spaceRow.current ? 24 : 0)
+                Words { width: Math.min(implicitWidth, parent.room); text: spaceRow.row.name; strong: spaceRow.row.slug === Backend.space }
+                Words { visible: spaceRow.row.sync === "offline"; width: Math.min(implicitWidth, parent.room); text: Backend.restingIn(spaceRow.row.slug) ? "Taking a break: showing the kept copy" : "Out of reach: showing the kept copy"; size: Theme.small; tone: Backend.restingIn(spaceRow.row.slug) ? "warn" : "bad" }
             }
         }
         Icon { visible: spaceRow.current; objectName: "space-tick"; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; name: "check"; size: 16; colour: Theme.accent; bg: spaceRow.color }
-        Words { objectName: "shortcut"; anchors.right: parent.right; anchors.rightMargin: spaceRow.current ? Theme.gapLarge + 24 : Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: spaceRow.number < 9 ? "w " + (spaceRow.number + 1) : ""; size: Theme.small; tone: "faint"; visible: !Theme.touch }
+        Words { id: keysHint; objectName: "shortcut"; anchors.right: parent.right; anchors.rightMargin: spaceRow.current ? Theme.gapLarge + 24 : Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: spaceRow.number < 9 ? "w " + (spaceRow.number + 1) : ""; size: Theme.small; tone: "faint"; visible: !Theme.touch }
         HoverHandler { id: spaceHover; cursorShape: spaceDrag.active && spaceRow.lifted ? Qt.ClosedHandCursor : Qt.PointingHandCursor }
         PointHandler { onActiveChanged: if (active) spaceRow.pressedAt = Date.now() }
         TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: spaceRow.pick() }

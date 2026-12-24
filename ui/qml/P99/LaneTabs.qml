@@ -13,7 +13,7 @@ Flickable {
     property real at: first
     signal picked(int lane)
 
-    implicitHeight: Theme.touch ? 52 : 40
+    implicitHeight: Theme.touch ? Theme.fit(52) : Theme.fit(40)
     contentWidth: row.width
     contentHeight: height
     clip: true

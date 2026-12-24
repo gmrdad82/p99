@@ -9,7 +9,7 @@ Item {
     readonly property bool tight: wide && width < 940
     readonly property var kindOptions: [{ id: "", name: "All kinds" }].concat(Theme.kinds.map(k => ({ id: k, name: Theme.kindName(k) })))
     readonly property var info: Backend.projectInfo(Backend.project)
-    implicitHeight: wide ? 68 : 60
+    implicitHeight: wide ? Theme.fit(68) : Theme.fit(60)
 
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hairline; visible: bar.wide }
 

@@ -4,7 +4,7 @@ import P99
 Rectangle {
     id: bar
     readonly property bool shown: Backend.desktop && Backend.updateStaged.length > 0
-    height: shown ? 52 : 0
+    height: shown ? Theme.fit(52) : 0
     visible: height > 0
     clip: true
     color: Theme.tint(Theme.accent, Theme.dark ? 0.16 : 0.08)
