@@ -21,7 +21,7 @@ const fans = (page) => inBoard(page, (r) => {
       squares: chips.every((c) => getComputedStyle(c).borderRadius === "28%"),
       letters: chips.map((c) => c.textContent),
       more: f.querySelector("b") ? f.querySelector("b").textContent : "",
-      w: box.width, h: Number(f.style.getPropertyValue("--h").replace("px", "")),
+      w: box.width, h: f.offsetHeight,
       fits: !f.querySelector("b") || f.querySelector("b").scrollWidth <= f.querySelector("b").clientWidth + 0.5,
     };
   };

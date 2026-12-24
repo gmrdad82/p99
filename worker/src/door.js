@@ -1,27 +1,22 @@
 import { STORE_PATH, handle, scheduled } from "./profile-store.js";
 import { LINK_PATH } from "./link-store.js";
 import { CARD_PATH, toHttps } from "./mount.js";
-import { lookDark } from "./look.js";
-import { CSS_TYPE as CSS, JS_TYPE as JS, SHARED_FILES, TOKENS, fileResponse, stampOf } from "./shell.js";
+import { EARLY } from "./look.js";
+import { CSS_TYPE as CSS, DARK_CSS, JS_TYPE as JS, SHARED_FILES, TOKENS, fileResponse, stampOf } from "./shell.js";
 import { json } from "./kit.js";
 import frontSource from "./web/front.js";
 import manySource from "./web/many.js";
 import frontStyle from "./web/front.css";
 import appStyle from "./web/app.css";
 import firstStyle from "./web/app-first.css";
-import lookSource from "./web/look.json";
 
 const HANDLE = /^\/([a-z0-9][a-z0-9-]{0,62})(?:\/([A-Za-z]{1,10}-\d{1,15}))?\/?$/;
-const LOOK_KEY = "p99:look";
-const EARLY = `document.documentElement.dataset.look=(function(){try{var v=localStorage.getItem(${JSON.stringify(LOOK_KEY)});return v==="light"||v==="dark"?v:"auto"}catch(e){return"auto"}})();`;
-const dark = lookDark(lookSource) + `--p99-mark:url("/_p99/art/p99-dark.svg?v=__P99_VERSION__");`;
-const darkCss = `:root[data-look=dark],:root[data-look=dark] .front-host{${dark}color-scheme:dark}\n@media (prefers-color-scheme:dark){:root[data-look=auto],:root[data-look=auto] .front-host{${dark}color-scheme:dark}}\n`;
 
 const FILES = {
   "front.js": { source: frontSource, type: JS },
   "many.js": { source: manySource, type: JS },
   "early.js": { source: EARLY, type: JS },
-  "first.css": { source: TOKENS + firstStyle + darkCss, type: CSS },
+  "first.css": { source: TOKENS + firstStyle + DARK_CSS, type: CSS },
   "front.css": { source: frontStyle, type: CSS },
   "app.css": { source: appStyle, type: CSS },
   ...SHARED_FILES,
@@ -60,10 +55,11 @@ function said(status, message) {
 function page(env, method) {
   const v = stampOf(env);
   const html = `<!doctype html>
-<html lang="en" data-look="auto">
+<html lang="en" data-look="auto" data-font="p99">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="text-scale" content="scale">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
 <title>P99</title>

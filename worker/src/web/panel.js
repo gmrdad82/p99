@@ -4,7 +4,7 @@ import look, { dueShown, dueTinted, joinNames, typing, watchFields } from "/_p99
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
-import { CHAIN_SVG, PEN_SVG, drafts, dropdown, dropStyle, pressed, pressing, stillIn, watchBack } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, PEN_SVG, drafts, dropdown, dropStyle, pressed, pressing, stillIn, watchBack, len, motion, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 
 const V = "__P99_VERSION__";
 const asset = (path) => new URL(path + "?v=" + V, import.meta.url).href;
@@ -236,9 +236,9 @@ let me = null;
 const S = { open: false, view: null, key: null, list: null, draft: null, assets: null, files: new Map(), seq: 0, ws: null, soon: 0, link: "connecting", news: null };
 let root, panel, scroller, scrim;
 
-const phone = matchMedia("(max-width: 599px)");
-const small = matchMedia("(max-width: 599px), (max-height: 499px)");
-const mid = matchMedia("(min-width: 700px) and (max-width: 1199.98px)");
+const phone = matchMedia("(max-width: 37.4375em)");
+const small = matchMedia("(max-width: 37.4375em), (max-height: 31.1875em)");
+const mid = matchMedia("(min-width: 43.75em) and (max-width: 74.9988em)");
 
 export function open(opts) {
   const v = opts.view;
@@ -1188,7 +1188,7 @@ function slideOut(li, then) {
   if (!li) return then();
   const r = li.getBoundingClientRect();
   li.style.overflow = "hidden";
-  li.animate([{ opacity: 1, transform: "none", height: r.height + "px" }, { opacity: 0, transform: "translateX(48px)", height: r.height + "px", offset: 0.6 }, { opacity: 0, transform: "translateX(48px)", height: "0px", marginBlock: "0px", paddingBlock: "0px" }], { duration: 420, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }).finished.then(then, then);
+  motion(li, [{ opacity: 1, transform: "none", height: r.height + "px" }, { opacity: 0, transform: "translateX(48px)", height: r.height + "px", offset: 0.6 }, { opacity: 0, transform: "translateX(48px)", height: "0px", marginBlock: "0px", paddingBlock: "0px" }], { duration: 420, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }).finished.then(then, then);
 }
 function dismiss(key, li) {
   if (li) li.dataset.going = "";
@@ -1265,7 +1265,7 @@ function shutFive(box) {
   if (add) add.setAttribute("aria-expanded", "false");
   if (!row) return;
   row.dataset.out = "";
-  row.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.85)" }], { duration: 140, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }).finished.then(() => row.remove(), () => row.remove());
+  motion(row, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.85)" }], { duration: 140, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }).finished.then(() => row.remove(), () => row.remove());
 }
 function toggleReact(box, i, c, emoji) {
   const list = (c.reactions || []).map((r) => Object.assign({}, r, { by: giversOf(r) }));
@@ -1280,7 +1280,7 @@ function toggleReact(box, i, c, emoji) {
   c.reactions = list.filter((x) => x.count > 0).sort((a, b) => FIVE.indexOf(a.emoji) - FIVE.indexOf(b.emoji));
   drawReacts(box, i, c);
   const pill = box.querySelector('.p99-react[data-emoji="' + emoji + '"]');
-  if (pill && on) pill.animate([{ transform: "scale(.6)" }, { transform: "scale(1.12)", offset: 0.6 }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+  if (pill && on) motion(pill, [{ transform: "scale(.6)" }, { transform: "scale(1.12)", offset: 0.6 }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
   return call(on ? "PUT" : "DELETE", "/issues/" + enc(i.key) + "/comments/" + c.id + "/reactions/" + enc(emoji)).then((res) => {
     if (!res || !Array.isArray(res.reactions)) return;
     const givers = new Map(c.reactions.map((x) => [x.emoji, x.by]));
@@ -1336,7 +1336,7 @@ function dueBox(i) {
       day.hidden = true;
       input.hidden = false;
       input.focus({ preventScroll: true });
-      input.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      input.scrollIntoView({ block: "nearest", behavior: scrolling() });
       try { input.showPicker(); } catch (x) {}
     };
     box.replaceChildren(day, input, clear || "");
@@ -1557,7 +1557,7 @@ function tidings(where, to) {
     if (r.top < v.bottom && r.bottom > v.top) done();
   };
   pill.addEventListener("click", () => {
-    if (to && to.isConnected) to.scrollIntoView({ block: where === "above" ? "start" : "end", behavior: "smooth" });
+    if (to && to.isConnected) to.scrollIntoView({ block: where === "above" ? "start" : "end", behavior: scrolling() });
     done();
   });
   scroller.addEventListener("scroll", seen, { passive: true });
@@ -1999,7 +1999,7 @@ function folded(card) {
   const talk = card.querySelector(".p99-discussion");
   const strip = card.querySelector(".p99-fold");
   if (!head || !talk || !strip) return;
-  const under = talk.getBoundingClientRect().top <= head.getBoundingClientRect().bottom + FOLD_HIGH + 8;
+  const under = talk.getBoundingClientRect().top <= head.getBoundingClientRect().bottom + (FOLD_HIGH + 8) * unit();
   if (strip.hidden === !under) return;
   strip.hidden = !under;
   card.toggleAttribute("data-folded", under);
@@ -2020,9 +2020,9 @@ export function leap() {
   if (!to || !head) return;
   const last = head.querySelector(":scope > .p99-fields") || head.querySelector("#p99-title");
   const at = scroller.getBoundingClientRect().top;
-  const lid = last.getBoundingClientRect().bottom - at + parseFloat(getComputedStyle(head).paddingBottom) + (to.matches(".p99-details") ? 6 : FOLD_HIGH + 4);
+  const lid = last.getBoundingClientRect().bottom - at + parseFloat(getComputedStyle(head).paddingBottom) + (to.matches(".p99-details") ? 6 : FOLD_HIGH + 4) * unit();
   const top = scroller.scrollTop + to.getBoundingClientRect().top - at - lid;
-  scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  scroller.scrollTo({ top: Math.max(0, top), behavior: scrolling() });
 }
 function pdfChip(a) {
   if (a.type !== "application/pdf") return null;
@@ -2123,7 +2123,7 @@ function reorder(v) {
   list.append(...kids.reverse());
   for (const e of kids) {
     const dy = top.get(e) - e.getBoundingClientRect().top;
-    if (dy) e.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+    if (dy) motion(e, [{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
   }
 }
 function excerpt(body) {
@@ -2139,7 +2139,7 @@ function quoted(p, id) {
 function flash(id) {
   const li = scroller && scroller.querySelector('[data-view="item"] [data-entry="c' + id + '"]');
   if (!li) return;
-  li.scrollIntoView({ block: "center", behavior: "smooth" });
+  li.scrollIntoView({ block: "center", behavior: scrolling() });
   li.classList.remove("p99-flash");
   void li.offsetWidth;
   li.classList.add("p99-flash");
@@ -2160,7 +2160,7 @@ function aimed() {
   const box = card.querySelector(".p99-comment-form textarea");
   if (!box) return;
   box.focus({ preventScroll: true });
-  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  box.scrollIntoView({ block: "nearest", behavior: scrolling() });
 }
 const TOOL = { manage: ".p99-labels .p99-more", assign: ".p99-field-owner input[role=combobox]", attach: ".p99-details-attach input[type=file]", replay: ".p99-shots a" };
 export function tool(name) {
@@ -2174,7 +2174,7 @@ export function tool(name) {
   const el = TOOL[name] && card.querySelector(TOOL[name]);
   if (!el) return;
   if (name !== "assign") return el.click();
-  el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  el.scrollIntoView({ block: "nearest", behavior: scrolling() });
   el.focus({ preventScroll: true });
 }
 function replyTo(c) {
@@ -2184,7 +2184,7 @@ function replyTo(c) {
   if (form.p99Keep) form.p99Keep();
   const box = form.elements.body;
   box.focus({ preventScroll: true });
-  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  box.scrollIntoView({ block: "nearest", behavior: scrolling() });
 }
 function replying(form, c) {
   form.p99Reply = c || null;
@@ -2488,7 +2488,7 @@ function avatarModule() {
 function disc(p, size, cls) {
   const person = typeof p === "string" ? { username: p } : p || {};
   const box = h("span", { class: cls ? "p99-disc " + cls : "p99-disc", "aria-hidden": "true" });
-  if (!cls) box.style.width = box.style.height = size + "px";
+  if (!cls) box.style.width = box.style.height = len(size);
   avatarModule().then((m) => {
     box.replaceChildren(m.avatarNode(person, size));
     return m.face(person, blob, size).then((c) => { if (c) box.replaceChildren(c); });

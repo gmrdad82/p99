@@ -1,4 +1,4 @@
-import { lookCss, lookModule } from "./look.js";
+import { darkCss, lookCss, lookModule } from "./look.js";
 import panelSource from "./web/panel.js";
 import sheetSource from "./web/sheet.js";
 import boardSource from "./web/board.js";
@@ -30,6 +30,8 @@ export const JS_TYPE = "text/javascript; charset=utf-8";
 export const CSS_TYPE = "text/css; charset=utf-8";
 export const P99_CSS = lookCss(lookSource) + cssSource;
 export const TOKENS = P99_CSS.slice(0, P99_CSS.indexOf("[hidden]")).split(":host").join(":root");
+
+export const DARK_CSS = darkCss(lookSource);
 
 export const SHARED_FILES = {
   "panel.js": { source: panelSource, type: JS_TYPE },

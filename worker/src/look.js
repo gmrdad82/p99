@@ -1,6 +1,9 @@
 import { SLOTS, lowestFree, repaired, sameColours, settled } from "./space-colours.js";
 
 export const APP_DOWNLOAD = false;
+export const LOOK_KEY = "p99:look";
+export const FONT_KEY = "p99:font";
+export const EARLY = `(function(d){function g(k,a,o){try{var v=localStorage.getItem(k);return a.indexOf(v)<0?o:v}catch(e){return o}}function s(){d.look=g("${LOOK_KEY}",["light","dark"],"auto");d.font=g("${FONT_KEY}",["system"],"p99")}s();addEventListener("storage",s);addEventListener("pageshow",s)})(document.documentElement.dataset);`;
 
 export function parsed(raw) {
   return typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -19,6 +22,11 @@ function vars(entries) {
 export function lookCss(raw) {
   const look = parsed(raw);
   return `:host{${vars(Object.entries(look.colors))}}\n`;
+}
+
+export function darkCss(raw) {
+  const dark = lookDark(raw) + `--p99-mark:url("/_p99/art/p99-dark.svg?v=__P99_VERSION__");color-scheme:dark`;
+  return `:root[data-look=dark],:root[data-look=dark] p99-root{${dark}}\n@media (prefers-color-scheme:dark){:root[data-look=auto],:root[data-look=auto] p99-root{${dark}}}\n`;
 }
 
 export function lookDark(raw) {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DOOR, LOOK, serveFront } from "./front-stage.mjs";
-import { lookCss, lookDark } from "../src/look.js";
+import { EARLY, darkCss, lookCss } from "../src/look.js";
 
 const web = fileURLToPath(new URL("../src/web", import.meta.url));
 export const SPACE = "https://p99.northwind.example.com";
@@ -11,10 +11,9 @@ const NORTH = `${SPACE}/_p99/`;
 export const SPACES = [{ handle: "northwind", name: "Northwind", url: NORTH, slug: "northwind" }];
 const P99_CSS = lookCss(LOOK) + readFileSync(join(web, "p99.css"), "utf8");
 const TOKENS = P99_CSS.slice(0, P99_CSS.indexOf("[hidden]")).split(":host").join(":root");
-const FIRST = TOKENS + readFileSync(join(web, "app-first.css"), "utf8");
-const DARK = lookDark(LOOK);
-const OWN_PAGE = (dark) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P99</title>
-<style>${FIRST}${dark ? `:root{${DARK}color-scheme:dark}` : ""}</style><link rel="stylesheet" href="/_p99/app.css"><script type="module" src="/_p99/app.js"></script></head>
+const FIRST = TOKENS + readFileSync(join(web, "app-first.css"), "utf8") + darkCss(LOOK);
+const OWN_PAGE = `<!doctype html><html lang="en" data-look="auto" data-font="p99"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="text-scale" content="scale"><title>P99</title>
+<style>${FIRST}</style><script>${EARLY}</script><link rel="stylesheet" href="/_p99/app.css"><script type="module" src="/_p99/app.js"></script></head>
 <body><main id="app" class="app" data-screen="signin"></main></body></html>`;
 const REFUSED_DOOR = { error: SENTENCE, code: "desktop_first" };
 const REFUSED_SPACE = { error: "desktop_first", message: SENTENCE, said: SENTENCE };
@@ -34,7 +33,7 @@ export async function openFirst(browser, { phone = false, dark = false, own = fa
     const json = (status, value, origin = DOOR) => route.fulfill({ status, headers: { "content-type": "application/json", "access-control-allow-origin": origin, "access-control-allow-headers": "authorization, content-type, x-p99-app, accept", "access-control-allow-methods": "GET, POST" }, body: JSON.stringify(value) });
     if (req.method() === "OPTIONS") return json(204, {});
     if (own) {
-      if (url.pathname === "/") return route.fulfill({ status: 200, contentType: "text/html", body: OWN_PAGE(dark) });
+      if (url.pathname === "/") return route.fulfill({ status: 200, contentType: "text/html", body: OWN_PAGE });
       if (url.pathname === "/_p99/app/signin") { sent.push({ url: url.pathname, body }); return newcomer ? json(403, REFUSED_SPACE, SPACE) : json(200, { ok: true }, SPACE); }
       if (url.pathname.startsWith("/_p99/app/") || url.pathname.startsWith("/_p99/api/")) return json(401, { error: "unauthorized", message: "sign in again" }, SPACE);
       return serveFront(route, url);
