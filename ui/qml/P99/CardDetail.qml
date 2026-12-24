@@ -154,9 +154,9 @@ Rectangle {
         objectName: "detail-head"
         width: parent.width
         y: detail.full ? Nav.safeTop : 0
-        height: 48
-        readonly property real button: Theme.reach(Theme.control)
-        readonly property real identLeast: Math.min(keyWords.implicitWidth, keyWords.font.pixelSize * 5)
+        height: Theme.fit(48)
+        readonly property real button: Theme.reach(Theme.knob)
+        readonly property real identLeast: Math.min(keyWords.implicitWidth, Theme.phone ? 65 : 80)
         readonly property real spare: width - shut.x - shut.width - Theme.gap * 2 - tools.anchors.rightMargin - identLeast - mark.width - lead - (more.visible ? button + step : 0) - Theme.gap
         readonly property real air: (button - 12) / 2
         readonly property real step: Math.max(0, Math.round(Theme.gap - air / 3))
@@ -187,7 +187,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.gap
             clip: true
-            Words { id: keyWords; objectName: "detail-key"; width: Math.min(implicitWidth, ident.width); text: detail.card ? detail.card.key : Backend.openKey; strong: true; numbers: true; size: Theme.medium; anchors.verticalCenter: parent.verticalCenter }
+            Words { id: keyWords; objectName: "detail-key"; width: Math.min(implicitWidth, ident.width); text: detail.card ? detail.card.key : Backend.openKey; strong: true; numbers: true; size: Theme.medium; fontSizeMode: Text.HorizontalFit; minimumPixelSize: Math.min(size, 11); anchors.verticalCenter: parent.verticalCenter }
             Words { id: kindWords; objectName: "detail-kind"; visible: detail.card !== null && ident.width - keyWords.implicitWidth - ident.spacing >= implicitWidth; text: detail.card ? Theme.kindName(detail.card.kind) : ""; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
         }
         Row {
@@ -291,7 +291,7 @@ Rectangle {
                 width: parent.width
                 text: detail.card ? detail.card.title : "Opening " + Backend.openKey + "…"
                 wrapMode: Text.WordWrap
-                size: Theme.phone ? 20 : detail.full ? 22 : 24
+                size: Theme.sp(Theme.phone ? 20 : detail.full ? 22 : 24)
                 strong: true
                 lineHeight: 1.12
             }
@@ -311,7 +311,7 @@ Rectangle {
                 visible: detail.card !== null && (chip.project.length > 0 || Backend.spaces.count > 1)
                 width: parent.width
                 spacing: Theme.gap
-                ProjectChip { id: chip; objectName: "detail-chip"; project: detail.card ? detail.card.project : ""; tint: detail.card ? detail.card.tint : -1; long: true; most: content.width - (place.visible ? Math.min(place.implicitWidth, content.width * 0.4) + Theme.gap : 0); implicitHeight: 26; textSize: Theme.small + 1 }
+                ProjectChip { id: chip; objectName: "detail-chip"; project: detail.card ? detail.card.project : ""; tint: detail.card ? detail.card.tint : -1; long: true; most: content.width - (place.visible ? Math.min(place.implicitWidth, content.width * 0.4) + Theme.gap : 0); implicitHeight: Theme.fit(26); textSize: Theme.small + 1 }
                 Rectangle {
                     id: place
                     objectName: "detail-space"
@@ -320,7 +320,7 @@ Rectangle {
                     visible: Backend.spaces.count > 1 && info !== null
                     implicitWidth: spaceName.implicitWidth + 34
                     width: Math.min(implicitWidth, content.width)
-                    height: 26
+                    height: Theme.fit(26)
                     radius: Theme.pill(height)
                     color: "transparent"
                     border.width: 1
@@ -334,10 +334,10 @@ Rectangle {
                 visible: detail.card !== null
                 width: parent.width
                 spacing: 6
-                Words { text: "Filed by"; size: Theme.small + 1; tone: "faint"; height: 22 }
-                Who { person: detail.card ? detail.card.reporter : ""; space: detail.card ? detail.card.space : ""; fallback: detail.card ? detail.card.reporterName : ""; agent: detail.card ? detail.card.reporterAgent : false; via: detail.card ? detail.card.reporterVia || "" : ""; size: 22; textSize: Theme.small + 1; tone: "soft" }
-                Words { text: detail.card ? "· " + Backend.shortDay(detail.card.created) : ""; size: Theme.small + 1; tone: "faint"; height: 22 }
-                Words { visible: detail.card !== null && detail.card.page.length > 0; text: detail.card ? "· " + detail.card.page : ""; size: Theme.small + 1; tone: "faint"; height: 22; width: Math.min(implicitWidth, content.width); elide: Text.ElideMiddle }
+                Words { text: "Filed by"; size: Theme.small + 1; tone: "faint"; height: Theme.fit(22) }
+                Who { person: detail.card ? detail.card.reporter : ""; space: detail.card ? detail.card.space : ""; fallback: detail.card ? detail.card.reporterName : ""; agent: detail.card ? detail.card.reporterAgent : false; via: detail.card ? detail.card.reporterVia || "" : ""; size: Theme.glyph(22); textSize: Theme.small + 1; tone: "soft"; height: Math.max(implicitHeight, Theme.fit(22)) }
+                Words { text: detail.card ? "· " + Backend.shortDay(detail.card.created) : ""; size: Theme.small + 1; tone: "faint"; height: Theme.fit(22) }
+                Words { visible: detail.card !== null && detail.card.page.length > 0; text: detail.card ? "· " + detail.card.page : ""; size: Theme.small + 1; tone: "faint"; height: Theme.fit(22); width: Math.min(implicitWidth, content.width); elide: Text.ElideMiddle }
                 Handling {
                     readonly property var h: detail.card ? Backend.handlingOf(detail.card.space, detail.card.key) : null
                     mode: h ? h.mode : ""
@@ -345,20 +345,21 @@ Rectangle {
                     via: h ? h.via || "" : ""
                     seed: detail.card ? detail.card.key : ""
                     textSize: Theme.small + 1
-                    height: 22
+                    height: Theme.fit(22)
                 }
             }
 
             GridLayout {
+                id: facts
                 visible: detail.card !== null
                 width: parent.width
-                columns: 2
+                columns: width < Theme.span(72) + Theme.span(200) + Theme.gapLarge ? 1 : 2
                 columnSpacing: Theme.gapLarge
                 rowSpacing: Theme.gap
 
-                Words { text: "Lane"; tone: "faint"; Layout.preferredWidth: 72 }
+                Words { text: "Lane"; tone: "faint"; Layout.preferredWidth: Theme.span(72) }
                 Combo {
-                    Layout.preferredWidth: 200
+                    Layout.preferredWidth: Math.min(Theme.span(200), facts.width)
                     dots: Backend.laneIds.map((_, i) => Theme.laneInk(i))
                     model: Backend.laneLabels
                     currentIndex: detail.card ? Backend.laneIndex(detail.card.lane) : 0
@@ -381,7 +382,7 @@ Rectangle {
                         border.width: 1
                         border.color: Theme.hairline
                     }
-                    Who { id: assignee; x: 4; anchors.verticalCenter: parent.verticalCenter; person: detail.card ? detail.card.assignee : ""; space: detail.card ? detail.card.space : ""; size: 20; textSize: Theme.controlText }
+                    Who { id: assignee; x: 4; anchors.verticalCenter: parent.verticalCenter; person: detail.card ? detail.card.assignee : ""; space: detail.card ? detail.card.space : ""; size: Theme.glyph(20); textSize: Theme.controlText }
                     HoverHandler { id: assignHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { enabled: detail.writable; onTapped: Nav.sheet = "assign" }
                     Tag { name: "detail:assign" }
@@ -389,6 +390,8 @@ Rectangle {
 
                 Words { text: "Due"; tone: "faint" }
                 Item {
+                    id: dueBox
+                    readonly property real room: facts.width - (facts.columns > 1 ? Theme.span(72) + facts.columnSpacing : 0)
                     readonly property bool dated: detail.card !== null && detail.card.due.length > 0
                     Layout.preferredWidth: Math.max(Theme.reach(Theme.control), dueRow.implicitWidth + 12 + (dated && detail.writable ? Theme.control - 4 : 12))
                     Layout.preferredHeight: Theme.reach(Theme.control)
@@ -407,8 +410,9 @@ Rectangle {
                         x: 4
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
-                        Pill { objectName: "detail-due-pill"; visible: parent.parent.dated && detail.card.lane !== "done"; text: detail.card ? Backend.dueLabel(detail.card.due, detail.card.lane) : ""; tone: detail.card ? Backend.dueTone(detail.card.due, detail.card.lane) : "soft"; implicitHeight: 20; anchors.verticalCenter: parent.verticalCenter }
-                        Words { objectName: "detail-due-day"; leftPadding: parent.parent.dated && detail.card.lane !== "done" ? 0 : 8; text: parent.parent.dated ? Backend.dueLong(detail.card.due) : "No due day"; size: Theme.controlText; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+                        TextMetrics { id: wholeDay; font: dueDay.font; text: dueBox.dated ? Backend.dueLong(detail.card.due) : "" }
+                        Pill { id: duePill; objectName: "detail-due-pill"; visible: parent.parent.dated && detail.card.lane !== "done"; text: detail.card ? Backend.dueLabel(detail.card.due, detail.card.lane) : ""; tone: detail.card ? Backend.dueTone(detail.card.due, detail.card.lane) : "soft"; implicitHeight: Theme.fit(20); anchors.verticalCenter: parent.verticalCenter }
+                        Words { id: dueDay; objectName: "detail-due-day"; leftPadding: parent.parent.dated && detail.card.lane !== "done" ? 0 : 8; text: !dueBox.dated ? "No due day" : (duePill.visible ? duePill.width + dueRow.spacing : 0) + wholeDay.width + Theme.control + 16 <= dueBox.room ? wholeDay.text : Backend.shortDay(detail.card.due); size: Theme.controlText; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
                     }
                     HoverHandler { id: dueHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { enabled: detail.writable; onTapped: Nav.sheet = "due" }
@@ -514,8 +518,9 @@ Rectangle {
                     Rectangle {
                         id: fileRow
                         required property var model
-                        width: 180
-                        height: 64
+                        readonly property real half: (content.width - Theme.gap) / 2
+                        width: Theme.span(180) > half && half >= Theme.span(140) ? half : Math.min(content.width, Theme.span(180))
+                        height: Theme.fit(64)
                         Busy { id: fetch; busy: Backend.fetching(fileRow.model.id) }
                         radius: Theme.radius
                         readonly property bool pickedNow: Nav.picking === JSON.stringify({ kind: "file", id: model.id })
@@ -620,19 +625,21 @@ Rectangle {
                     required property int index
                     readonly property int indent: model.depth > 0 ? 50 : 0
                     width: content.width
-                    height: model.type === "event" ? 30 : note.height
+                    height: model.type === "event" ? Theme.fit(30) : note.height
 
                     Row {
                         visible: entry.model.type === "event"
                         x: 8
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 8
-                        Who { person: entry.model.who; fallback: entry.model.name; url: entry.model.avatar; agent: entry.model.agent; via: entry.model.via; size: 20; textSize: Theme.small + 1; tone: "soft" }
-                        Words { text: entry.model.said + " · " + Backend.ago(entry.model.at); size: Theme.small + 1; tone: "faint"; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, content.width - 160) }
+                        Who { person: entry.model.who; fallback: entry.model.name; url: entry.model.avatar; agent: entry.model.agent; via: entry.model.via; size: Theme.glyph(20); textSize: Theme.small + 1; tone: "soft" }
+                        Words { text: entry.model.said + " · " + Backend.ago(entry.model.at); size: Theme.small + 1; tone: "faint"; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, content.width - Theme.span(160)) }
                     }
 
                     Item {
                         id: note
+                        readonly property int least: entry.model.depth > 0 ? 40 : 50
+                        readonly property int column: Math.min(Theme.glyph(least), Math.max(least, Math.round(width * 0.16)))
                         visible: entry.model.type === "comment"
                         x: entry.indent
                         width: parent.width - entry.indent
@@ -648,19 +655,19 @@ Rectangle {
                             color: Theme.tint(Theme.warn, Theme.dark ? 0.1 : 0.07)
                         }
 
-                        Face { who: entry.model.who; url: entry.model.avatar; name: entry.model.name; person: entry.model.who.length ? entry.model.who : entry.model.name; agent: entry.model.agent; via: entry.model.via; size: entry.model.depth > 0 ? 30 : 38; ground: entry.model.internal ? Qt.tint(Theme.panel, Theme.tint(Theme.warn, Theme.dark ? 0.1 : 0.07)) : Theme.panel }
+                        Face { who: entry.model.who; url: entry.model.avatar; name: entry.model.name; person: entry.model.who.length ? entry.model.who : entry.model.name; agent: entry.model.agent; via: entry.model.via; size: Math.round(note.column * (note.least - (entry.model.depth > 0 ? 10 : 12)) / note.least); ground: entry.model.internal ? Qt.tint(Theme.panel, Theme.tint(Theme.warn, Theme.dark ? 0.1 : 0.07)) : Theme.panel }
                         Row {
-                            x: entry.model.depth > 0 ? 40 : 50
+                            x: note.column
                             spacing: 6
-                            height: 22
+                            height: Theme.fit(22)
                             Words { text: entry.model.who.length ? entry.model.who : entry.model.name; strong: true; anchors.verticalCenter: parent.verticalCenter }
                             Words { text: "· " + Backend.ago(entry.model.at); size: Theme.small; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
                             Pill { visible: entry.model.internal; text: "Internal"; tone: "warn"; anchors.verticalCenter: parent.verticalCenter }
                         }
                         MdView {
                             id: words
-                            x: entry.model.depth > 0 ? 40 : 50
-                            y: 24
+                            x: note.column
+                            y: Theme.fit(22) + 2
                             width: parent.width - x
                             size: Theme.body
                             blocks: entry.model.type === "comment" ? JSON.parse(entry.model.blocks) : []
@@ -676,14 +683,14 @@ Rectangle {
                                 Rectangle {
                                     required property var modelData
                                     width: rx.implicitWidth + 16
-                                    height: 28
+                                    height: Theme.fit(28)
                                     objectName: "pill"
                                     radius: Theme.pill(height)
                                     color: modelData.mine ? Theme.tint(Theme.accent, Theme.dark ? 0.22 : 0.1) : Theme.raised
                                     border.width: 1
                                     border.color: modelData.mine ? Theme.tint(Theme.accent, 0.55) : Theme.hairline
                                     Words { id: rx; anchors.centerIn: parent; text: modelData.emoji + " " + modelData.count; size: Theme.small + 1; numbers: true; color: modelData.mine ? Theme.accent : Theme.soft }
-                                    TapHandler { onTapped: Backend.react(detail.card.key, entry.model.id, modelData.emoji, !modelData.mine) }
+                                    TapHandler { margin: Theme.touch ? Math.max(0, (Theme.hit - parent.height) / 2) : 0; onTapped: Backend.react(detail.card.key, entry.model.id, modelData.emoji, !modelData.mine) }
                                     Givers { visible: reactHover.hovered && people.length > 0; people: modelData.givers || [] }
                                     HoverHandler { id: reactHover }
                                 }
@@ -691,19 +698,19 @@ Rectangle {
                             Rectangle {
                                 objectName: "pill"
                                 width: 36
-                                height: 28
+                                height: Theme.fit(28)
                                 radius: Theme.pill(height)
                                 color: "transparent"
                                 border.width: 1
                                 border.color: Theme.hairline
                                 Icon { anchors.centerIn: parent; name: "smile"; size: 16; colour: Theme.faint }
-                                TapHandler { onTapped: Nav.sheet = "react:" + entry.model.id }
+                                TapHandler { margin: Theme.touch ? Math.max(0, (Theme.hit - parent.height) / 2) : 0; onTapped: Nav.sheet = "react:" + entry.model.id }
                                 Tag { name: "react:" + entry.index }
                             }
                             Rectangle {
                                 objectName: "pill"
                                 width: replyLabel.implicitWidth + 40
-                                height: 28
+                                height: Theme.fit(28)
                                 radius: Theme.pill(height)
                                 color: "transparent"
                                 Row {
@@ -712,7 +719,7 @@ Rectangle {
                                     Icon { name: "reply"; size: 15; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
                                     Words { id: replyLabel; text: "Reply"; size: Theme.small + 1; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
                                 }
-                                TapHandler { onTapped: { Nav.replyTo = entry.model.id; box.forceActiveFocus() } }
+                                TapHandler { margin: Theme.touch ? Math.max(0, (Theme.hit - parent.height) / 2) : 0; onTapped: { Nav.replyTo = entry.model.id; box.forceActiveFocus() } }
                                 Tag { name: "reply:" + entry.model.id }
                             }
                         }

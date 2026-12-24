@@ -10,7 +10,7 @@ Pill {
     text: n > 99 ? "99+" : String(n)
     tone: "accent"
     filled: true
-    implicitHeight: 18
+    implicitHeight: Theme.fit(18)
     Accessible.role: Accessible.StaticText
     Accessible.name: n === 1 ? "1 invitation waits" : n + " invitations wait"
     Tag { name: count.where.length ? "invites:" + count.where : "" }

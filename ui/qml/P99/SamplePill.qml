@@ -7,7 +7,7 @@ Pill {
     visible: Backend.demo
     text: "Sample data"
     tone: "soft"
-    implicitHeight: 26
+    implicitHeight: Theme.fit(26)
     Accessible.role: Accessible.Button
     Accessible.name: "Sample data: nothing is saved"
     Accessible.onPressAction: Nav.demoSheet = true

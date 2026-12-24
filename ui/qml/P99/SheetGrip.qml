@@ -8,7 +8,7 @@ Item {
     readonly property bool active: drag.active
     signal dismissed()
     width: parent ? parent.width : 0
-    height: 56
+    height: Theme.fit(56)
     visible: Nav.cls === "narrow"
 
     Rectangle { width: 36; height: 5; radius: 2.5; color: Theme.lifted; anchors.horizontalCenter: parent.horizontalCenter; y: 8 }

@@ -11,11 +11,9 @@
 #include <QtQml/QQmlApplicationEngine>
 #include <QtQml/QQmlContext>
 
+#include "device.h"
 #include "files.h"
 #include "guard.h"
-#ifdef P99_PORTAL
-#include "look.h"
-#endif
 #include "instance.h"
 
 #if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
@@ -205,10 +203,8 @@ int main(int argc, char* argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("p99Files"), &files);
     Guard guard;
     engine.rootContext()->setContextProperty(QStringLiteral("p99Guard"), &guard);
-#ifdef P99_PORTAL
-    Look look;
-    engine.rootContext()->setContextProperty(QStringLiteral("p99Look"), &look);
-#endif
+    Device device;
+    engine.rootContext()->setContextProperty(QStringLiteral("p99Device"), &device);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("P99", "Main");
 #if defined(Q_OS_IOS)

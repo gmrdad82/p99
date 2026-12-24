@@ -29,6 +29,8 @@ qt_add_executable(p99app
     ${PROJECT_SOURCE_DIR}/app/files.cpp
     ${PROJECT_SOURCE_DIR}/app/guard.h
     ${PROJECT_SOURCE_DIR}/app/guard.cpp
+    ${PROJECT_SOURCE_DIR}/app/device.h
+    ${PROJECT_SOURCE_DIR}/app/device.cpp
     ${PROJECT_SOURCE_DIR}/app/instance.cpp)
 
 set_target_properties(p99app PROPERTIES
@@ -89,7 +91,7 @@ if(ANDROID)
     foreach(file ${P99_PUSH_FILES})
         configure_file(${P99_PUSH_DIR}/${file} ${P99_ANDROID_DIR}/${file} COPYONLY)
     endforeach()
-    target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/push.h ${PROJECT_SOURCE_DIR}/app/push_android.cpp)
+    target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/push.h ${PROJECT_SOURCE_DIR}/app/push_android.cpp ${PROJECT_SOURCE_DIR}/app/device_android.cpp)
     configure_file(${P99_ICON} ${P99_ANDROID_DIR}/res/drawable-nodpi/p99_icon.png COPYONLY)
     configure_file(${PROJECT_SOURCE_DIR}/../assets/marks/icons/claude-code-64.png ${P99_ANDROID_DIR}/res/drawable-nodpi/p99_agent_claude.png COPYONLY)
     configure_file(${PROJECT_SOURCE_DIR}/../assets/marks/icons/openai-64.png ${P99_ANDROID_DIR}/res/drawable-nodpi/p99_agent_openai.png COPYONLY)
@@ -136,9 +138,18 @@ endif()
 
 if(UNIX AND NOT APPLE AND NOT ANDROID)
     find_package(Qt6 REQUIRED COMPONENTS DBus)
-    target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/look.h ${PROJECT_SOURCE_DIR}/app/look.cpp)
+    target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/device_linux.h ${PROJECT_SOURCE_DIR}/app/device_linux.cpp)
     target_link_libraries(p99app PRIVATE Qt6::DBus)
     target_compile_definitions(p99app PRIVATE P99_PORTAL)
+elseif(IOS)
+    target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/device_ios.mm)
+    set_source_files_properties(${PROJECT_SOURCE_DIR}/app/device_ios.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+elseif(APPLE)
+    target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/device_mac.mm)
+    set_source_files_properties(${PROJECT_SOURCE_DIR}/app/device_mac.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    target_link_libraries(p99app PRIVATE "-framework AppKit")
+elseif(WIN32)
+    target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/device_win.cpp)
 endif()
 
 qt_add_qml_module(p99app

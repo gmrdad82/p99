@@ -32,6 +32,7 @@ Item {
         property bool direct: false
 
         function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
             Theme.still = true
             changes = 0
             direct = false

@@ -64,6 +64,7 @@ QtObject {
     }
 
     property string theme: "system"
+    property string font: "default"
     property bool notifications: true
     property bool autoUpdate: false
     property bool railFolded: false
@@ -348,11 +349,12 @@ QtObject {
 
     function reread(then) {
         const keep = theme
+        const letters = font
         clearAll()
         loading = true
         call("settings", {}, s => {
             if (demo && s)
-                s = Object.assign({}, s, { theme: keep, look: undefined })
+                s = Object.assign({}, s, { theme: keep, font: letters, look: undefined })
             applySettings(s)
             loadUpdateState()
             loadCommandState()
@@ -730,6 +732,7 @@ QtObject {
             return
         settingsRaw = s
         theme = ({ auto: "system", light: "light", dark: "dark", system: "system" })[s.theme || s.look || "system"] || "system"
+        font = s.font === "system" ? "system" : "default"
         notifications = s.notifications !== false
         autoUpdate = s.auto_update !== false
         railFolded = s.rail === "folded"
@@ -1857,6 +1860,11 @@ QtObject {
     function setTheme(t) {
         theme = t
         saveSettings({ theme: t })
+    }
+
+    function setFont(f) {
+        font = f
+        saveSettings({ font: f })
     }
 
     function setRailFolded(on) {
