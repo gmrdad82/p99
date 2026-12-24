@@ -3213,7 +3213,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .tile .more,.line .more{-webkit-mask-image:none;mask-image:none;flex:none;border:0;background:transparent;color:var(--d-faint);width:26px;height:26px;margin:-4px -4px -4px 0;padding:0;display:grid;place-items:center}
 .tile .more:hover{background:var(--d-raised);color:var(--d-ink)}
 
-.tile .t{font-weight:500;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tile .t{font-weight:500;line-height:1.3;min-height:2.6em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .tile .act{display:flex;align-items:center;gap:6px;font-size:12px;min-width:0;flex:0 1 auto}
 .tile .f{display:flex;align-items:center;gap:8px;font-size:13px;min-width:0;min-height:var(--fa,24px)}
 .tile .f>.who{margin-left:auto}

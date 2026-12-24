@@ -351,6 +351,88 @@ Item {
             compare(covered(1), "")
         }
 
+        function strays() {
+            const bad = []
+            for (let i = 0; i < 6; ++i) {
+                const want = keys(i)
+                for (const t of tiles(lane(i), []))
+                    if (want.indexOf(t.key) < 0 || t.opacity < 0.999)
+                        bad.push(i + ":" + t.key + " at " + t.opacity.toFixed(2))
+            }
+            return bad
+        }
+
+        function fill() {
+            const some = [0, 1, 2, 3, 4, 5].find(i => Backend.lanes[i].count > 0)
+            for (const i of [0, 3, 5]) {
+                const base = JSON.parse(JSON.stringify(Backend.lanes[some].get(0)))
+                for (let n = 0; n < 40; ++n)
+                    Backend.lanes[i].append(Object.assign({}, base, { key: "fill/" + i + "-" + n, cardKey: "TSK-9" + i + n, title: "One more card on a full lane, with a title of two whole lines " + n }))
+            }
+        }
+
+        function test_a_filter_leaves_no_other_card_behind_data() {
+            return [{ tag: "desktop", w: 1428, h: 1257, argv: [] }, { tag: "tablet", w: 1032, h: 1376, argv: ["touch=1"] }, { tag: "phone on its side", w: 852, h: 393, argv: ["touch=1"] }]
+        }
+
+        function test_a_filter_leaves_no_other_card_behind(d) {
+            make(d.argv, d.w, d.h)
+            Theme.still = false
+            const acts = {
+                project: () => Backend.selectProject(Backend.projects.get(0).name),
+                mark: () => Backend.setMark("check"),
+                kind: () => Backend.setKind("bug"),
+                all: () => { Backend.setMark(""); Backend.setKind(""); Backend.selectProject("") }
+            }
+            for (const name in acts) {
+                fill()
+                wait(600)
+                const rev = Backend.boardRev
+                acts[name]()
+                tryVerify(() => Backend.boardRev !== rev, 3000)
+                wait(0)
+                compare(strays().join("\n"), "", "at once after " + name)
+                wait(700)
+                compare(strays().join("\n"), "", "later after " + name)
+                for (let i = 0; i < 6; ++i)
+                    compare(covered(i), "", name)
+            }
+        }
+
+        function test_a_card_that_leaves_never_stays_half_faded_data() {
+            const out = []
+            for (const f of [{ name: "desktop", w: 1428, h: 1257, argv: [] }, { name: "phone", w: 393, h: 852, argv: ["touch=1"] }])
+                for (const gap of [0, 20, 90, 180])
+                    out.push({ tag: f.name + " " + gap, w: f.w, h: f.h, argv: f.argv, gap: gap })
+            return out
+        }
+
+        function test_a_card_that_leaves_never_stays_half_faded(d) {
+            const app = make(d.argv, d.w, d.h)
+            Nav.lane = 0
+            wait(400)
+            Theme.still = false
+            fill()
+            wait(600)
+            const model = Backend.lanes[0]
+            const list = Nav.pick("lanelist:" + Nav.cls + ":0")
+            verify(list)
+            for (let i = 0; i < 6; ++i) {
+                model.remove(1, 2)
+                wait(d.gap)
+                model.insert(1, Object.assign(JSON.parse(JSON.stringify(model.get(0))), { key: "late/" + i, cardKey: "BUG-8" + i }))
+                wait(d.gap)
+            }
+            Backend.loadBoard()
+            wait(d.gap)
+            Backend.setKind("bug")
+            wait(900)
+            const want = keys(0)
+            const bad = tiles(list, []).filter(t => want.indexOf(t.key) < 0 || t.opacity < 0.999).map(t => t.key + " at " + t.opacity.toFixed(2))
+            compare(bad.join("\n"), "")
+            Backend.setKind("")
+        }
+
         function test_a_scroll_bar_shows_only_where_there_is_something_to_scroll() {
             const app = make(["empty=planned"], 2560, 1440)
             for (const t of thumbs(app, [])) {

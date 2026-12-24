@@ -1123,6 +1123,21 @@ QtObject {
             laneTotals = totals
     }
 
+    property bool swapping: false
+    property string laidFor: ""
+    signal laid()
+
+    function lay(rows) {
+        const asked = JSON.stringify([allSpaces, allSpaces ? "" : space, project, kind, mark, assignee, donePeriod])
+        swapping = asked !== laidFor
+        laidFor = asked
+        for (let i = 0; i < 6; ++i)
+            syncModel(lanes[i], rows[i])
+        if (swapping)
+            laid()
+        swapping = false
+    }
+
     function loadEvery() {
         const q = boardQuery()
         const ask = doneQuery(q)
@@ -1140,10 +1155,7 @@ QtObject {
             }
             const found = laneIds.map(id => (b.lanes || []).find(l => l.lane === id))
             keepTotals(found)
-            for (let i = 0; i < 6; ++i) {
-                const lv = (b.lanes || []).find(l => l.lane === laneIds[i])
-                syncModel(lanes[i], lv ? lv.cards.map(c => Object.assign(row(c), { key: c.space + "/" + c.key, space: c.space })) : [])
-            }
+            lay(found.map(lv => lv ? lv.cards.map(c => Object.assign(row(c), { key: c.space + "/" + c.key, space: c.space })) : []))
             boardRev++
         })
     }
@@ -1172,8 +1184,8 @@ QtObject {
                 const lv = (b.lanes || []).find(l => l.lane === laneIds[i])
                 if (lv && lv.label)
                     labels[i] = lv.label
-                syncModel(lanes[i], lv ? lv.cards.map(row) : [])
             }
+            lay(found.map(lv => lv ? lv.cards.map(row) : []))
             if (JSON.stringify(labels) !== JSON.stringify(laneLabels))
                 laneLabels = labels
             boardRev++

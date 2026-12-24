@@ -871,3 +871,20 @@ test("a lane whose cards all fit has no scroll bar, an empty lane has none, and 
     }
   }
 });
+
+test("every card on the board has one height, with room for two lines of title, whatever its title", async () => {
+  const titles = ["Short", "A title that runs to two whole lines on a card of this width, no more", "A title so long that it would need four lines on any card of this board, and so it ends in an ellipsis after the second line of them, always"];
+  const cards = CARDS.map((c, i) => ({ ...c, title: titles[i % 3] }));
+  const board = { board: { lanes: LANES }, cards, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
+  for (const [width, height, phone] of [[1428, 1257, false], [1032, 1376, true], [852, 393, true], [390, 844, true]]) {
+    const { ctx, page, errors } = await open(width, height, phone, { board });
+    try {
+      const got = await inBoard(page, (r) => [...r.querySelectorAll(".p99-col .p99-card")].map((t) => Math.round(t.getBoundingClientRect().height * 10) / 10).filter((h) => h > 0));
+      assert.ok(got.length > 5);
+      assert.deepEqual([...new Set(got)].length, 1, `${width}: ${[...new Set(got)]}`);
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  }
+});

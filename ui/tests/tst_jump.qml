@@ -206,10 +206,15 @@ Item {
             watch(Backend.lanes[0])
             leave(first, "planned")
             tryVerify(() => Backend.lanes[0].get(0).key === next, 2000)
-            wait(30)
-            const mid = tile.mapToItem(top, 0, 0).y
-            verify(mid < from - 0.5 && mid > was + 0.5, "the card below slides up: " + from + " to " + mid + " heading for " + was)
-            tryVerify(() => Math.abs(tile.mapToItem(top, 0, 0).y - was) < 0.5, 2000)
+            const path = [from]
+            for (let i = 0; i < 250 && path[path.length - 1] > was + 0.5; ++i) {
+                wait(4)
+                path.push(tile.mapToItem(top, 0, 0).y)
+            }
+            verify(path.some(y => y < from - 0.5 && y > was + 0.5), "the card below slides up: " + path)
+            for (let i = 1; i < path.length; ++i)
+                verify(path[i] <= path[i - 1] + 0.01, "it only goes up: " + path)
+            fuzzyCompare(path[path.length - 1], was, 0.5)
             compare(removes.count, 1)
             compare(resets.count, 0)
         }
@@ -355,14 +360,13 @@ Item {
             fixed(r.fr, r.s.shown.map(x => x.key))
         }
 
-        function test_kind_title_grows_and_shrinks() {
+        function test_kind_title_never_changes_the_height_of_a_card() {
             const r = inPlace(c => c.title = "Short", x => x.title === "Short")
             const fr = film([r.s.list], () => edit(r.key, c => c.title = "A much longer title from outside that wraps over two lines of the tile for certain"))
             verify(row(0, r.key).title.indexOf("much longer") > 0)
             smooth(fr)
-            fixed(fr, [r.s.shown[0].key])
-            const below = r.s.shown[2].key
-            verify(fr[fr.length - 1][below].y > fr[0][below].y + 10, "the card below made room")
+            fixed(fr, r.s.shown.map(x => x.key))
+            tall(fr, r.s.shown.map(x => x.key))
             compare(resets.count, 0)
         }
 
