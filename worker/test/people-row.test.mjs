@@ -213,6 +213,15 @@ test("check, cross and circle look the same in the board's filter and the card's
   });
 });
 
+test("on a phone the mark filter's button is in colour before anything is chosen", async () => {
+  for (const look of ["light", "dark"]) await run(await open(411, 900, { phone: true, look }), async ({ page }) => {
+    const got = await inBoard(page, (r) => { const g = r.querySelector(".markf-n .p99-tick.check"); return g && { ink: getComputedStyle(g).color, good: getComputedStyle(g).getPropertyValue("--tick-good").trim(), shown: g.getBoundingClientRect().width > 0 }; });
+    assert.ok(got && got.shown, "the button shows the check's own mark");
+    const [r, g, b] = got.ink.match(/[\d.]+/g).map(Number);
+    assert.ok(g > r && g > b, `${look}: green, not grey: ${got.ink}`);
+  });
+});
+
 if (process.env.P99_SHOTS) test("pictures", async () => {
   for (const [name, w, hgt, phone] of [["phone", 411, 900, true], ["desktop", 1440, 900, false]]) for (const look of ["light", "dark"]) for (const [size, text] of [["0.8", 13], ["1.0", 16], ["1.3", 21]])
     await run(await open(w, hgt, { phone, look, text, scale: phone ? 3.5 : 2 }), ({ page }) => page.screenshot({ path: join(SHOTS, `${name}-${look}-${size}.png`) }));
