@@ -78,7 +78,8 @@ export async function walk(estate) {
   const changed = await read(card("example"));
   assert.deepEqual([changed.card.lane, changed.comments.map((one) => [one.text, one.by.username, one.by.through])], ["planned", [["Next.", "ada", "Claude"]]]);
   const refused = await v.use("move_card", { key: card("shop"), lane: "planned" });
-  assert.match(refused.text, /^You can read cards and comment on them/);
+  assert.deepEqual([refused.isError, refused.value.space], [true, "shop"]);
+  assert.match(refused.value.said, /^You can read cards and comment on them/);
   assert.equal((await read(card("shop"))).card.lane, "new");
   ok("an Owner in one space and a Viewer in the other moved a card in the first and was refused in the second");
 
