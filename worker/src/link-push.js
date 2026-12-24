@@ -1,3 +1,4 @@
+import { AGENTS } from "./agents.js";
 import { restoreHolds, restoreRecord } from "./backup.js";
 import { encoder } from "./bytes.js";
 import { CAPS } from "./caps.js";
@@ -96,6 +97,7 @@ function rebuilt(link, registered, one, index) {
     subtitle: line(raw.subtitle, RELAY_TEXT.subtitle),
     body: lines(raw.body, RELAY_TEXT.body),
     who: line(raw.who, RELAY_TEXT.who) || "P99",
+    agent: AGENTS.some((a) => a.id === raw.agent) ? raw.agent : null,
     initials: Array.from(line(raw.initials, 8)).slice(0, RELAY_TEXT.initials).join("") || "?",
     face: colour ?? "#8a8f98",
     link: `p99://card/${link.handle}/${key}`,

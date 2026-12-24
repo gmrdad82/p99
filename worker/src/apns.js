@@ -88,6 +88,7 @@ export function payloadOf(message) {
     kind: message.kind,
     ...present({
       who: message.who,
+      agent: message.agent,
       initials: message.initials,
       face: message.face,
       person: message.person,

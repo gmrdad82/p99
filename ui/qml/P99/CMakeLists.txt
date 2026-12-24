@@ -91,6 +91,8 @@ if(ANDROID)
     endforeach()
     target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/push.h ${PROJECT_SOURCE_DIR}/app/push_android.cpp)
     configure_file(${P99_ICON} ${P99_ANDROID_DIR}/res/drawable-nodpi/p99_icon.png COPYONLY)
+    configure_file(${PROJECT_SOURCE_DIR}/../assets/marks/icons/claude-code-64.png ${P99_ANDROID_DIR}/res/drawable-nodpi/p99_agent_claude.png COPYONLY)
+    configure_file(${PROJECT_SOURCE_DIR}/../assets/marks/icons/openai-64.png ${P99_ANDROID_DIR}/res/drawable-nodpi/p99_agent_openai.png COPYONLY)
     set_target_properties(p99app PROPERTIES
         QT_ANDROID_PACKAGE_SOURCE_DIR ${P99_ANDROID_DIR}
         QT_ANDROID_APP_ICON "@mipmap/ic_launcher")

@@ -384,6 +384,7 @@ test("a banner goes out with the caller's own handle, the fixed bundle, the regi
     body: `first line\r\n\r\nsecond\u202e line\n${"y".repeat(900)}`,
     who: "G".repeat(200),
     initials: "GRACE",
+    agent: "siren",
     face: "red",
     person: "Grace Hopper <script>",
     badge: 123456,
@@ -442,6 +443,20 @@ test("a banner goes out with the caller's own handle, the fixed bundle, the regi
   assert.equal(bodies[2].aps.alert.title, "BUG-12 · Checkout button does nothing", "quiet goes only with the kind read");
   assert.deepEqual(bodies[3], { aps: { badge: 3, "content-available": 1 }, type: "read", tag: "globex/BUG-12", space: "globex", key: "BUG-12" });
   assert.equal(odd.sent[3].init.headers["apns-priority"], "5");
+});
+
+test("the relay hands on the agent a banner names, and only one it knows", async () => {
+  const w = world();
+  await w.sync("globex", ["ada@example.com"]);
+  const session = await w.member("ada@example.com");
+  await w.register(session, phone(1));
+  const agentOf = async (extra) => {
+    const { sent } = await outside(() => w.push([banner(1, phone(1), extra)]));
+    return JSON.parse(sent.find((s) => s.url.includes("push.apple.com")).init.body).agent;
+  };
+  assert.equal(await agentOf({ agent: "openai" }), "openai");
+  assert.equal(await agentOf({ agent: "siren" }), undefined);
+  assert.equal(await agentOf({}), undefined);
 });
 
 test("the relay knows the kinds, channels and lengths a space's banners have", () => {

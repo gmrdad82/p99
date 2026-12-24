@@ -250,7 +250,7 @@ test("a self-linked space with no push key posts its banners to the shared sign-
   assert.equal(call.body.v, 1);
   assert.equal(call.body.messages.length, 3);
   const mine = call.body.messages.find((m) => m.token === token(3));
-  assert.deepEqual(Object.keys(mine).sort(), ["badge", "body", "face", "id", "initials", "key", "kind", "person", "picture", "read", "read_url", "subtitle", "title", "token", "who"]);
+  assert.deepEqual(Object.keys(mine).sort(), ["agent", "badge", "body", "face", "id", "initials", "key", "kind", "person", "picture", "read", "read_url", "subtitle", "title", "token", "who"]);
   assert.deepEqual(
     [mine.id, mine.kind, mine.key, mine.title, mine.subtitle, mine.body, mine.who, mine.initials, mine.person, mine.picture, mine.read_url],
     [ids.get(token(3)), "mention", "BUG-1", "BUG-1 · Card 1 title", "Acme Studio · Checkout", "Grace mentioned you", "Grace", "GH", "grace", null, "https://acme.example.com/_p99/push/read"],
@@ -626,8 +626,8 @@ test("every kind of push says the card, where it lives and who did what, in plai
     [{ what: "move", from: "In progress", to: "Validating" }, "update", "cards", false, "Grace moved it from In progress to Validating"],
     [{ what: "move", from: "Validating", to: "Done", done: "closed", resolution: "fixed", gist: "Shipped." }, "update", "cards", false, "Grace moved it from Validating to Done as fixed: Shipped."],
     [{ what: "move", to: "Done" }, "update", "cards", false, "Grace moved it to Done"],
-    [{ what: "mark", mark: "check", gist: "Works on Android and iOS" }, "update", "cards", false, "Grace marked it ✓: Works on Android and iOS"],
-    [{ what: "mark", mark: "cross", gist: "Still fails on iPad" }, "update", "cards", false, "Grace marked it ✗: Still fails on iPad"],
+    [{ what: "mark", mark: "check", gist: "Works on Android and iOS" }, "update", "cards", false, "Grace marked it ✅: Works on Android and iOS"],
+    [{ what: "mark", mark: "cross", gist: "Still fails on iPad" }, "update", "cards", false, "Grace marked it ❌: Still fails on iPad"],
     [{ what: "mark", mark: null }, "update", "cards", false, "Grace cleared the mark"],
     [{ what: "reassigned", assignee: "Alan" }, "update", "cards", false, "Grace assigned it to Alan"],
     [{ what: "reassigned", assignee: null }, "update", "cards", false, "Grace unassigned it"],
@@ -690,7 +690,7 @@ test("pushes carry the comment, the note or the card's words, never an internal 
     { type: "comment", key: "BUG-1", internal: false, comment: 21, mentions: [] },
     { type: "change", key: "BUG-1", what: ["mark"] },
   ]);
-  assert.deepEqual([...new Set(marked.map((m) => m.body))], ["Grace marked it ✓: Works on both phones."]);
+  assert.deepEqual([...new Set(marked.map((m) => m.body))], ["Grace marked it ✅: Works on both phones."]);
   const moved = await planPushes(c, [
     { type: "comment", key: "BUG-1", internal: true, comment: 22, mentions: [] },
     { type: "label", key: "BUG-1", from: "In progress", to: "Validating" },
@@ -836,7 +836,7 @@ test("the apps know every channel and category the Worker sends", async () => {
     assert.ok(java.includes(`"${id}"`), `P99Push.java lacks the channel ${id}`);
     assert.ok(java.includes(`"${name}"`), `P99Push.java lacks the channel name ${name}`);
   }
-  for (const field of ["title", "subtitle", "body", "channel", "tag", "group", "space_name", "initials", "face", "link", "badge", "person", "picture", "picture_v", "read", "read_url"]) assert.ok(java.includes(`"${field}"`), `P99Push.java does not read ${field}`);
+  for (const field of ["title", "subtitle", "body", "channel", "tag", "group", "space_name", "initials", "face", "link", "badge", "agent", "person", "picture", "picture_v", "read", "read_url"]) assert.ok(java.includes(`"${field}"`), `P99Push.java does not read ${field}`);
   const ios = await readFile(join(root, "..", "ui", "app", "push_ios.mm"), "utf8");
   for (const kind of PUSH_KINDS) assert.ok(ios.includes(`@"p99.${kind}"`), `push_ios.mm lacks the category p99.${kind}`);
   for (const field of ["read", "read_url", "key", "type", "tag"]) assert.ok(ios.includes(`@"${field}"`), `push_ios.mm does not read ${field}`);
@@ -844,7 +844,31 @@ test("the apps know every channel and category the Worker sends", async () => {
   const messaging = await readFile(join(root, "..", "ui", "android-push", "firebase", "src", "com", "pitomd", "p99", "P99Messaging.java"), "utf8");
   assert.ok(messaging.includes(`"read".equals(data.get("type"))`), "the Android messaging service does not clear a card read elsewhere");
   const service = await readFile(join(root, "..", "ui", "ios-notifications", "NotificationService.m"), "utf8");
-  for (const field of ["picture", "picture_v", "person", "who", "initials", "face"]) assert.ok(service.includes(`@"${field}"`), `the iOS notification service does not read ${field}`);
+  for (const field of ["picture", "picture_v", "person", "who", "agent", "initials", "face"]) assert.ok(service.includes(`@"${field}"`), `the iOS notification service does not read ${field}`);
+});
+
+test("a push names the agent that acted, so the phone can put its mark on the face, and a person's own action names none", async () => {
+  const { DB } = world();
+  await register(DB, ADA, 1);
+  const by = async (actor) => {
+    const [m] = await planPushes(context(DB, { ...GRACE, ...actor }), [{ type: "label", key: "BUG-1", from: "In progress", to: "Validating" }]);
+    return [m.who, m.agent, payloadOf(m).agent, fcmPayloadOf(m).message.data.agent, m.body];
+  };
+  assert.deepEqual(await by({}), ["Grace", null, undefined, undefined, "Grace moved it from In progress to Validating"]);
+  assert.deepEqual(await by({ agent: true }), ["Grace ✻", "claude", "claude", "claude", "Grace ✻ moved it from In progress to Validating"]);
+});
+
+test("the mark of every agent the Worker names ships with both apps", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { AGENTS } = await import("../src/agents.js");
+  const read = (...path) => readFile(join(root, "..", ...path), "utf8");
+  const [service, notice, java, cmake] = await Promise.all([read("ui", "ios-notifications", "NotificationService.m"), read("ui", "ios-notifications", "notifications.cmake"), read("ui", "android", "src", "com", "pitomd", "p99", "P99Push.java"), read("ui", "qml", "P99", "CMakeLists.txt")]);
+  for (const { id, picture } of AGENTS) {
+    assert.ok(service.includes(`@"${id}"`) && service.includes(`@"${picture.replace(".png", "")}"`), `the iOS notification service has no mark for ${id}`);
+    assert.ok(notice.includes(`/${picture}`), `the iOS extension does not carry ${picture}`);
+    assert.ok(java.includes(`"${id}".equals(agent) ? R.drawable.p99_agent_${id}`), `P99Push.java has no mark for ${id}`);
+    assert.ok(cmake.includes(`/${picture} \${P99_ANDROID_DIR}/res/drawable-nodpi/p99_agent_${id}.png`), `the Android build does not carry ${picture}`);
+  }
 });
 
 function doorStand(accepted, { silent = false } = {}) {

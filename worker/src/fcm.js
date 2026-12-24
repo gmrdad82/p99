@@ -134,6 +134,7 @@ export function payloadOf(message) {
         key: message.key,
         badge: String(message.badge ?? 0),
         ...strings({
+          agent: message.agent,
           person: message.person,
           picture: message.picture,
           picture_v: message.pictureVersion,

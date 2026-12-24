@@ -7,7 +7,6 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.app.Person;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -21,6 +20,7 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Icon;
@@ -36,6 +36,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.json.JSONObject;
 
@@ -169,6 +170,7 @@ public final class P99Push {
         Bitmap face = picture(context, data.get("picture"), data.get("person"), data.get("picture_v"));
         if (face == null)
             face = face(context, data.get("initials"), data.get("face"));
+        face = marked(context, face, data.get("agent"));
         final Notification.Builder notice = new Notification.Builder(context, channel)
                 .setSmallIcon(R.drawable.p99_notice)
                 .setColor(COLOUR)
@@ -189,20 +191,12 @@ public final class P99Push {
             notice.addAction(new Notification.Action.Builder(Icon.createWithResource(context, R.drawable.p99_notice), "Mark as read", read)
                     .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ)
                     .build());
-        if (talks(kind, who, body)) {
-            final Person.Builder actor = new Person.Builder().setName(who).setKey(filled(data.get("person"), who));
-            if (face != null)
-                actor.setIcon(Icon.createWithBitmap(face));
-            final Notification.MessagingStyle style = new Notification.MessagingStyle(new Person.Builder().setName("You").build())
-                    .setConversationTitle(title)
-                    .setGroupConversation(true)
-                    .addMessage(said(who, body), when, actor.build());
-            notice.setStyle(style);
-        } else {
-            notice.setStyle(new Notification.BigTextStyle().bigText(body));
-        }
-        if (subtitle != null && !subtitle.isEmpty())
-            notice.setSubText(subtitle);
+        final Notification.BigTextStyle whole = new Notification.BigTextStyle();
+        final boolean named = who != null && !who.isEmpty();
+        if (named)
+            whole.setBigContentTitle(who);
+        whole.bigText((named ? title + "\n" + spoken(who, body) : body) + (subtitle == null || subtitle.isEmpty() ? "" : "\n" + subtitle));
+        notice.setStyle(whole);
         if (face != null)
             notice.setLargeIcon(face);
         manager.notify(tag, 0, notice.build());
@@ -295,16 +289,12 @@ public final class P99Push {
             prefs(context).edit().putString(TOKEN, token).apply();
     }
 
-    private static boolean talks(String kind, String who, String body) {
-        if (who == null || who.isEmpty())
-            return false;
-        return "mention".equals(kind) || "reply".equals(kind) || body.startsWith(who + " commented");
-    }
-
-    static String said(String who, String body) {
-        if (who != null && !who.isEmpty() && body.startsWith(who + " "))
-            return body.substring(who.length() + 1);
-        return body;
+    static String spoken(String who, String body) {
+        final String rest = body.startsWith(who + " ") ? body.substring(who.length() + 1) : body;
+        if (rest.isEmpty())
+            return body;
+        final int first = rest.offsetByCodePoints(0, 1);
+        return rest.substring(0, first).toUpperCase(Locale.ROOT) + rest.substring(first);
     }
 
     private static PendingIntent reading(Context context, String tag, Map<String, String> data) {
@@ -515,6 +505,24 @@ public final class P99Push {
         text.getTextBounds(initials, 0, initials.length(), bounds);
         canvas.drawText(initials, r, r - bounds.exactCenterY(), text);
         return bitmap;
+    }
+
+    private static Bitmap marked(Context context, Bitmap face, String agent) {
+        final int id = "claude".equals(agent) ? R.drawable.p99_agent_claude : "openai".equals(agent) ? R.drawable.p99_agent_openai : 0;
+        final Bitmap mark = face == null || id == 0 ? null : BitmapFactory.decodeResource(context.getResources(), id);
+        if (mark == null)
+            return face;
+        final float side = face.getWidth();
+        final float disc = side * 0.44f;
+        final float middle = side / 2f + (side - disc) / 2f * (float) Math.sqrt(0.5);
+        final float half = disc * 0.33f;
+        final Bitmap out = face.copy(Bitmap.Config.ARGB_8888, true);
+        final Canvas canvas = new Canvas(out);
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        paint.setColor(Color.WHITE);
+        canvas.drawCircle(middle, middle, disc / 2f, paint);
+        canvas.drawBitmap(mark, null, new RectF(middle - half, middle - half, middle + half, middle + half), paint);
+        return out;
     }
 
     private static boolean granted(Context context) {

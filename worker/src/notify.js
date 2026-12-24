@@ -3,6 +3,7 @@ import { TRANSPORTS } from "./devices.js";
 import { memberClause } from "./people.js";
 import { mentionNames } from "./tallies.js";
 import { actorName } from "./hooks.js";
+import { agentOf } from "./agents.js";
 import { spaceNamed } from "./text.js";
 import { dayIn, zoneOf } from "./due.js";
 import { waitingCountStatement } from "./cards-read.js";
@@ -17,7 +18,7 @@ const LANE_CHARS = 40;
 const NAME_CHARS = 32;
 const GIST_CHARS = 280;
 const GIST_LINES = 4;
-const MARKS = { check: "✓", cross: "✗" };
+const MARKS = { check: "✅", cross: "❌" };
 const KIND_WORDS = { bug: "a bug", feature: "a feature", improvement: "an improvement", question: "a question", task: "a task", video: "a video" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -358,6 +359,7 @@ export async function planPushes(c, events) {
     .all();
   const by = byOf(c);
   const first = actorName(by && typeof by.name === "string" ? { ...by, name: by.name.trim().split(/\s+/)[0] } : by);
+  const agent = by?.agent ? agentOf(by.via).id : null;
   const actor = self.results[0] ?? null;
   const face = faceOf({ username: actor?.username ?? null, name: (actor?.name || c.actor.name || "").replace(/@.*$/, "") });
   const space = spaceNamed(c.env.SPACE_NAME) || handle;
@@ -384,6 +386,7 @@ export async function planPushes(c, events) {
       device: { id: device.id, platform: device.platform, token: device.token, environment: device.environment, bundle: device.bundle },
       ...content,
       who: first,
+      agent,
       initials: face.initials,
       face: face.colour,
       link: `p99://card/${handle}/${key}`,
