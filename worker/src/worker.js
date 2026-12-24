@@ -1070,7 +1070,7 @@ async function listIssues(c) {
   const sql = `WITH page AS MATERIALIZED (
       SELECT i.id FROM items i ${joined} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ${q.bind(limit + 1)})
     SELECT i.id, i.kind, i.open, i.resolution, i.project_id, i.title, i.page_url, i.page_path,
-      i.page_title, i.reporter_email, i.reporter_name, ${REPORTER_SHOWN}, i.reporter_agent, i.reporter_via, i.assignee, i.due, i.due_set, i.created_at, i.updated_at,
+      i.page_title, i.reporter_email, i.reporter_name, ${REPORTER_SHOWN}, i.reporter_agent, i.reporter_via, i.assignee, i.mark, i.due, i.due_set, i.created_at, i.updated_at,
       i.comment_count, i.public_comment_count, i.attachment_count, i.public_attachment_count, ${LABEL_COLUMNS},
       ${assigneeColumn()}, i.activity_at > COALESCE(r.read_at, '') AS unread
     FROM page CROSS JOIN items i ON i.id = page.id ${LABEL_JOIN} LEFT JOIN reads r ON r.actor_email = ?1 AND r.item_id = i.id
@@ -1300,6 +1300,7 @@ async function patchIssue(c, rawKey) {
   const has = (field) => Object.prototype.hasOwnProperty.call(body, field);
   const next = { kind: row.kind, assignee: row.assignee, title: row.title, body: row.body, mark: row.mark ?? null, due: row.due ?? null };
   const note = noteText(body.note);
+  const uid = body.client_uid === undefined || body.client_uid === null ? undefined : requireUid(body.client_uid);
   if (has("mark")) {
     if (body.mark !== null && !MARKS.includes(body.mark)) fail(400, "mark must be check, cross or null");
     markAsked(body, note);
@@ -1359,7 +1360,7 @@ async function patchIssue(c, rawKey) {
   const rowAt = row.open && !row.label_closes ? (row.lane_at ?? 0) : DONE_AT;
   if (setting && (closing ? false : moves || !marksAt(rowAt))) fail(400, MARKS_WHERE);
   if (closing && crossHolds({ mark: next.mark, from: rowAt, to: DONE_AT, said: note !== null || Boolean(row.said_since_mark) })) fail(400, CROSS_HOLDS);
-  if (note !== null) await writeNote(c, row, note);
+  if (note !== null) await writeNote(c, row, note, uid);
   const clearsOnTheWay = clearing && moves;
   const fields = (field) => has(field) && !(field === "mark" && clearsOnTheWay);
   const carried = { said: note !== null || setting, ...(clearsOnTheWay ? { mark: null } : has("mark") && body.mark !== null ? { mark: body.mark } : {}) };
@@ -2693,6 +2694,7 @@ useKit({
   codesRevoked,
   countedRows,
   forgetDirectory,
+  listIssues,
   loadDirectory,
   loadItem,
   loadOwnItem,
@@ -2702,6 +2704,7 @@ useKit({
   normaliseCode,
   outside,
   pageless,
+  patchIssue,
   peopleChanged: (c) => {
     if (c.env.HUB) c.pushes.push(PEOPLE_EVENT);
   },

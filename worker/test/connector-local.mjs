@@ -119,6 +119,32 @@ async function check() {
       assert.ok(reads <= 80, `${client}: a call reads ${reads} rows`);
       assert.equal(writes, 1, `${client}: a call writes one row`);
       console.log(`ok - ${client} signed in and read: ${reads} rows read, ${writes} written`);
+      const use = async (name, given) => {
+        const done = await v.call(name, given);
+        assert.equal(done.json?.result?.isError, undefined, `${client} ${name}: ${done.text}`);
+        return JSON.parse(done.json.result.content[0].text);
+      };
+      const filed = { project: "Checkout", title: `Filed by ${client}`, text: "Made up." };
+      const { key, url, assignee } = await use("create_card", filed);
+      assert.match(key, /^example\/FTR-\d+$/);
+      assert.deepEqual([assignee, url.endsWith(key.replace("example", ""))], [null, true]);
+      assert.deepEqual([(await use("create_card", filed)).already, (await use("create_card", filed)).key], [true, key]);
+      const said = { key, text: "Looked at." };
+      const twice = await Promise.all([use("comment_on_card", said), use("comment_on_card", said)]);
+      assert.equal(twice[0].comment, twice[1].comment);
+      assert.equal((await use("move_card", { key, lane: "validating", comment: "Ready." })).lane, "validating");
+      assert.equal((await use("mark_card", { key, mark: "cross", comment: "Not yet." })).mark, "cross");
+      assert.equal((await use("assign_card", { key, person: "me" })).assignee, names[i]);
+      const thread = await use("read_card", { key });
+      assert.deepEqual(thread.comments.map((cm) => [cm.text, cm.by.username, cm.by.through]), ["Not yet.", "Ready.", "Looked at."].map((text) => [text, names[i], client === "chatgpt" ? "GPT" : "Claude"]));
+      assert.ok((await use("list_cards", { lanes: ["validating"] })).cards.some((c) => c.key === key && c.mark === "cross" && c.assignee === names[i]));
+      assert.equal((await use("search_cards", { text: filed.title })).cards[0].key, key);
+      await use("waiting_cards", {});
+      assert.ok((await use("list_people", {})).people.length > 0);
+      assert.equal((await there.visit({ client }).call("read_card", { key }, { token: v.pair.access })).status, 401);
+      const gone = await here.signed("DELETE", `/issues/${key.split("/")[1]}`);
+      assert.ok(gone.status < 300, JSON.stringify(gone));
+      console.log(`ok - ${client} filed, commented, moved, marked and assigned a card, once each`);
       assert.equal((await v.rpc(...modern("server/discover"))).json.result.supportedVersions[0], NEWEST);
       const old = v.pair;
       assert.equal((await there.visit({ client }).call("list_projects", {}, { token: old.access })).status, 401);
@@ -143,7 +169,7 @@ async function check() {
     }
     const [message, how] = modern("tools/list");
     const { access } = (await connected(there, two, "niklaus", "claude")).pair;
-    assert.equal((await there.visit().rpc(message, { ...how, token: access })).json.result.tools.length, 1);
+    assert.equal((await there.visit().rpc(message, { ...how, token: access })).json.result.tools.length, 11);
     assert.equal((await fetch(`http://localhost:${one.port}/_p99/mcp`, { method: "POST", headers: { authorization: `Bearer ${access}` } })).status, 401);
     console.log("ok - the second space keeps to itself");
   } finally {

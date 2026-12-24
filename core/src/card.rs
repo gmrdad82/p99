@@ -286,6 +286,8 @@ pub struct Card {
     pub lane: Option<u32>,
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assignee: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark_by: Option<MarkBy>,
@@ -750,7 +752,7 @@ mod tests {
     const NOW: i64 = 1_792_656_000;
 
     const CARD: &str = r#"{"key":"FTR-41","kind":"feature","project":"Catalog","status":"releasing","label":"Releasing","lane":3,
- "title":"Export keeps every audio track",
+ "title":"Export keeps every audio track","assignee":"grace",
  "reporter":{"name":"Ada Lovelace","username":"ada","agent":false,"via":null},
  "created_at":"2026-10-22T08:00:00.000Z","changed_at":"2026-10-22T09:12:00.000Z",
  "changed_by":{"name":"Ada Lovelace","username":"ada","agent":true,"via":"pci·catalog·writer"},
