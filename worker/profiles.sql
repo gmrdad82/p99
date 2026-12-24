@@ -152,3 +152,42 @@ CREATE TABLE IF NOT EXISTS door_device_proofs (
 CREATE INDEX IF NOT EXISTS door_device_proofs_expires ON door_device_proofs (expires_at);
 CREATE INDEX IF NOT EXISTS door_device_proofs_session ON door_device_proofs (session);
 CREATE INDEX IF NOT EXISTS door_device_proofs_email ON door_device_proofs (email);
+CREATE TABLE IF NOT EXISTS connections (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tag TEXT NOT NULL UNIQUE,
+  email TEXT NOT NULL,
+  client TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  return_to TEXT NOT NULL,
+  resource TEXT NOT NULL,
+  challenge TEXT NOT NULL,
+  grant_hash TEXT NOT NULL,
+  grant_until TEXT NOT NULL,
+  started_at TEXT,
+  until TEXT NOT NULL,
+  turn INTEGER NOT NULL DEFAULT 0,
+  before_turn INTEGER,
+  turned_at TEXT,
+  access_hash TEXT,
+  access_until TEXT,
+  refresh_hash TEXT,
+  refresh_until TEXT,
+  last_used_at TEXT,
+  ended_at TEXT,
+  ended_by TEXT
+);
+CREATE INDEX IF NOT EXISTS connections_email ON connections (email);
+CREATE TABLE IF NOT EXISTS connection_spaces (
+  handle TEXT NOT NULL,
+  ref TEXT NOT NULL,
+  connection_id INTEGER NOT NULL REFERENCES connections (id),
+  link TEXT NOT NULL,
+  added_at TEXT NOT NULL,
+  ended_at TEXT,
+  ended_by TEXT,
+  told_at TEXT,
+  PRIMARY KEY (handle, ref)
+);
+CREATE INDEX IF NOT EXISTS connection_spaces_connection ON connection_spaces (connection_id);
+CREATE UNIQUE INDEX IF NOT EXISTS connection_spaces_live ON connection_spaces (connection_id, handle) WHERE ended_at IS NULL;
+CREATE INDEX IF NOT EXISTS connection_spaces_untold ON connection_spaces (ended_at) WHERE ended_at IS NOT NULL AND told_at IS NULL;

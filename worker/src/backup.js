@@ -59,6 +59,8 @@ export const STORE_LEFT_OUT = Object.freeze({
   door_limits: "rate counters are deleted after a day",
   door_device_proofs: "a challenge hash lives ten minutes, and the app asks for a new one",
   forgotten: "a forgotten e-mail stays forgotten through a restore",
+  connections: "a restore leaves the connections as they are; a person can connect again",
+  connection_spaces: "it belongs to connections",
   settings: "it holds the restore's own record",
   backup_runs: "it is the list of backups itself",
 });

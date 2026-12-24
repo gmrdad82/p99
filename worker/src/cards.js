@@ -1,9 +1,10 @@
 import { K } from "./kit.js";
+import { LANES, MARKS } from "./lane-words.js";
 import { visible } from "./shown.js";
-export const LANES = ["new", "planned", "in-progress", "validating", "releasing", "done"];
+
+export { LANES, MARKS };
 export const LANE_NAMES = ["New", "Planned", "In progress", "Validating", "Releasing", "Done"];
 export const WAITING_LANES = ["validating"];
-export const MARKS = ["check", "cross"];
 export const DROPPED_RESOLUTIONS = ["abandoned", "duplicate"];
 export const AUTO_MARK_SQL = (item) => `(SELECT json_extract(m.detail_json, '$.auto') FROM events m WHERE m.item_id = ${item}.id AND m.kind = 'mark' ORDER BY m.id DESC LIMIT 1)`;
 

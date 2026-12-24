@@ -81,6 +81,15 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("push-links.js", ES),
     worker!("due.js", ES),
     worker!("codes-delete.js", ES),
+    worker!("lane-words.js", ES),
+    worker!("connector-oauth.js", ES),
+    worker!("connector-mcp.js", ES),
+    worker!("connector-page.js", ES),
+    worker!("connector-list.js", ES),
+    worker!("connector-help.js", ES),
+    worker!("connector-wire.js", ES),
+    worker!("connector-link.js", ES),
+    worker!("connector-door.js", ES),
     worker!("connector.js", ES),
     worker!("connector-auth.js", ES),
     worker!("connector-tools.js", ES),
@@ -124,6 +133,8 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("web/front.js", TEXT),
     worker!("web/many.js", TEXT),
     worker!("web/front.css", TEXT),
+    worker!("web/connect.js", TEXT),
+    worker!("web/connect.css", TEXT),
     worker!("web/art/concrete.webp", DATA),
     worker!("web/art/concrete-2x.webp", DATA),
     worker!("web/art/concrete-dark.webp", DATA),
@@ -200,6 +211,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("0055_card_people.sql"),
     migration!("0056_connector.sql"),
     migration!("0057_agent_reads.sql"),
+    migration!("0058_connector_link.sql"),
 ];
 
 pub const GATED: &[&str] = &[
@@ -209,7 +221,15 @@ pub const GATED: &[&str] = &[
 
 pub const STORE_MAIN: &str = "door.js";
 
-const DOOR_ONLY: &[&str] = &["door.js", "web/front.js", "web/many.js", "web/front.css"];
+const DOOR_ONLY: &[&str] = &[
+    "door.js",
+    "connector-door.js",
+    "web/front.js",
+    "web/many.js",
+    "web/front.css",
+    "web/connect.js",
+    "web/connect.css",
+];
 
 const STORE: &[&str] = &[
     "profile-store.js",
@@ -219,6 +239,16 @@ const STORE: &[&str] = &[
     "link-push.js",
     "apns.js",
     "fcm.js",
+    "clock.js",
+    "limits.js",
+    "mail.js",
+    "lane-words.js",
+    "connector-oauth.js",
+    "connector-mcp.js",
+    "connector-page.js",
+    "connector-list.js",
+    "connector-help.js",
+    "connector-wire.js",
     "kit.js",
     "said.js",
     "bytes.js",
@@ -441,6 +471,14 @@ mod tests {
         ] {
             assert!(store.contains(&name), "{name} is not in the store's upload");
         }
+        for name in [
+            "connector.js",
+            "connector-auth.js",
+            "connector-tools.js",
+            "connector-link.js",
+        ] {
+            assert!(!store.contains(&name), "{name} rides on the shared board");
+        }
         assert!(!store.contains(&"link.js"));
         assert!(!store.contains(&"notify.js"));
         assert!(!store.contains(&"devices.js"));
@@ -480,7 +518,14 @@ mod tests {
             assert!(store.contains(&path), "{path} is not in the door's upload");
         }
         let spaces: Vec<&str> = modules().iter().map(|m| m.name).collect();
-        for name in ["door.js", "web/front.js", "web/many.js"] {
+        for name in [
+            "door.js",
+            "connector-door.js",
+            "web/front.js",
+            "web/many.js",
+            "web/connect.js",
+            "web/connect.css",
+        ] {
             assert!(store.contains(&name), "{name}");
             assert!(!spaces.contains(&name), "{name} rides on every space");
         }
