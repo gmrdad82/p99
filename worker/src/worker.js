@@ -24,7 +24,7 @@ import { flushHooks, hookRoutes, noteHook, noteLanded } from "./hooks.js";
 import { DEVICE_ROUTES } from "./devices.js";
 import { deliver, planPushes } from "./notify.js";
 import { pushLinkRoute } from "./push-links.js";
-import { EVERYWHERE, manages, within, projectFilterSql, grantFromBody, grantJson, grantOf, parked, projectNamed, projectNames, projectsAsked, reachOf, reachesItem, reachesProject, storedGrant, unionReach, viewSql } from "./grants.js";
+import { EVERYWHERE, edits, manages, ownReach, owns, requireEditorOf, within, projectFilterSql, grantFromBody, grantJson, grantOf, parked, projectNamed, projectNames, projectsAsked, reachOf, reachesItem, reachesProject, storedGrant, unionReach, viewSql } from "./grants.js";
 import { CODE_GONE, LAST_OWNER, NOT_YOURS, PEOPLE_ROUTES, PROJECT_ROUTES, SIGNED_SPACE_ROUTES, SPACE_ROUTES, spaceOf } from "./spaces.js";
 import { AVATAR_READS, AVATAR_ROUTES, withAvatars } from "./avatars.js";
 import { askedShift, realNow, shiftClock } from "./clock.js";
@@ -477,7 +477,7 @@ function issueOf(row, c, lc) {
     context: parseJson(row.context_json, {}),
     marks: parseJson(row.marks_json, []),
     commits: commitsOf(row.id, lc),
-    editable: Boolean(c.edit) && Boolean(c.reach) && !outside(c, row),
+    editable: Boolean(c.reach) && edits(c, row),
     markable: marksAt(row.open && !row.label_closes ? (row.lane_at ?? 0) : DONE_AT),
   };
 }
@@ -1260,6 +1260,7 @@ async function postMerge(c) {
     if (!row || !inScope(c, row)) fail(404, `no such card ${raw.slice(0, 40)}`);
     return row;
   });
+  for (const row of [target, ...sources]) requireEditorOf(c, row);
   const folded = (r) => r.duplicate_of === into && !r.open && r.resolution === "duplicate";
   const moving = sources.filter((r) => !folded(r));
   const actor = c.actor.email;
@@ -1300,6 +1301,7 @@ async function patchIssue(c, rawKey) {
   const body = await readJson(c, MAX_JSON_BYTES);
   refuseGone(body);
   const row = await loadItem(c, rawKey);
+  requireEditorOf(c, row);
   if (Object.prototype.hasOwnProperty.call(body, "project")) return patchProject(c, row, body);
   const has = (field) => Object.prototype.hasOwnProperty.call(body, field);
   const next = { kind: row.kind, assignee: row.assignee, title: row.title, body: row.body, mark: row.mark ?? null, due: row.due ?? null };
@@ -1420,7 +1422,7 @@ async function postComment(c, rawKey) {
   if (asked !== null && (!parent || parent.item_id !== row.id || (parent.internal && outside(c, row)))) fail(400, PARENT_RULE);
   const internal = body.internal === true || Boolean(parent && parent.internal);
   if (internal) {
-    requireEditor(c);
+    requireEditorOf(c, row);
     if (outside(c, row)) fail(403, "an internal note needs a code that reaches this card's project");
   }
   checkUsage(c, "comments", 1, used);
@@ -1593,7 +1595,7 @@ function reserveAttachment(c, row, uid, f) {
 async function putAttachment(c, rawKey, rawUid) {
   const commented = Boolean(c.url.searchParams.get("comment"));
   const row = commented ? await loadOwnItem(c, rawKey) : await loadItem(c, rawKey);
-  if (!commented) requireEditor(c);
+  if (!commented) requireEditorOf(c, row);
   const uid = requireUid(decodeURIComponentSafe(rawUid));
   const { DB } = c.env;
   const settled = async (found) => {
@@ -1627,7 +1629,7 @@ async function putAttachment(c, rawKey, rawUid) {
   let commentId = null;
   let internal = false;
   if (commentParam) {
-    if (!comment || (!c.manager && comment.author_email !== c.actor.email)) {
+    if (!comment || (!owns(c, row) && comment.author_email !== c.actor.email)) {
       fail(404, "no such comment on this card");
     }
     commentId = comment.id;
@@ -1944,7 +1946,7 @@ function teamOwner(c) {
 
 async function teamCode(c, rawId) {
   const row = await c.env.DB.prepare("SELECT * FROM codes WHERE id = ?1 AND revoked_at IS NULL").bind(Number(rawId)).first();
-  if (!row || !manages(c.reach, grantOf(row, c.dir))) fail(404, CODE_GONE);
+  if (!row || !manages(ownReach(c), grantOf(row, c.dir))) fail(404, CODE_GONE);
   return row;
 }
 
@@ -1962,7 +1964,7 @@ async function teamInvite(c) {
   if (other.length > 0) fail(400, `an invite takes name, email, role and grant, not ${other.join(", ")}`);
   if (body.grant === undefined || body.grant === null) fail(400, 'grant must be {"space":true} or {"projects":[name, …]}');
   const grant = grantFromBody(body.grant, c, fail);
-  if (!parked(grant) && !within(c.reach, grant)) fail(403, NOT_YOURS);
+  if (!parked(grant) && !within(ownReach(c), grant)) fail(403, NOT_YOURS);
   return told(await postCode(c, { ...body, mail: true, totp: false }), ["code", "mail"]);
 }
 
@@ -2781,6 +2783,7 @@ function browserRoute(found, request, env, ctx, url, dir, code, now) {
 
 function personContext(request, env, ctx, url, dir, code, now, more = {}) {
   const declaredHash = request.headers.get("x-content-sha256");
+  const boss = managersOf(env).includes(code.email.toLowerCase());
   return {
     request,
     env,
@@ -2792,7 +2795,8 @@ function personContext(request, env, ctx, url, dir, code, now, more = {}) {
     bodyHash: declaredHash && /^[0-9a-f]{64}$/.test(declaredHash) ? declaredHash : null,
     code,
     actor: { email: code.email.toLowerCase(), name: code.name, agent: false, via: null },
-    ...rights(managersOf(env).includes(code.email.toLowerCase()) ? "owner" : roleOf(code)),
+    ...rights(boss ? "owner" : roleOf(code)),
+    ...(code.edits && !boss ? { edits: code.edits, owns: code.owns } : {}),
     reach: code.reach ?? reachOf(grantOf(code, dir)),
     now,
     outbox: [],

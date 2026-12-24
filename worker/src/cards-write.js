@@ -1,9 +1,9 @@
 import { EVENT_INSERT, K, actorBinds, eventStatement, viaOf } from "./kit.js";
-import { mentionPeople, mentionsIn, noteStatements } from "./tallies.js";
+import { mentionPeople, mentionsIn, noteHeldBack, noteStatements } from "./tallies.js";
 import { LANES, LANE_NAMES, MARKS, MARK_NEEDS_NOTE, MAX_NOTE_CHARS, MAX_REF_CHARS, PAGE_NEEDS_URL, laneIndex, newProjectName, personOf, projectName } from "./cards.js";
 import { loadCard } from "./cards-read.js";
 import { MOVED, labelChangeStatements, placeTop } from "./boards.js";
-import { lookalike, projectNamed, reachesProject } from "./grants.js";
+import { lookalike, ownReach, projectNamed, reachesProject, requireEditorOf } from "./grants.js";
 import { shownNameSql } from "./people.js";
 import { usernameSql } from "./usernames.js";
 import { BOARD_LANES_SQL } from "./lanes.js";
@@ -136,7 +136,7 @@ export async function knownProject(c, raw) {
   const { DB } = c.env;
   let project = projectNamed(c.dir, name) ?? (await projectLike(DB, name));
   if (!project) {
-    if (!c.reach.all || !c.manager || c.connector) K.fail(404, `no project is called ${name}`);
+    if (!ownReach(c).all || c.connector) K.fail(404, `no project is called ${name}`);
     const fresh = newProjectName(raw);
     const [, made] = await DB.batch([
       DB.prepare("INSERT INTO projects (name, created_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING").bind(fresh, c.now),
@@ -213,6 +213,7 @@ export async function postCard(c) {
     return replay(existing.id);
   }
   const project = await knownProject(c, body.project);
+  requireEditorOf(c, { project_id: project.id });
   const kind = body.kind === undefined || body.kind === null ? "feature" : body.kind;
   if (typeof kind !== "string" || !Object.hasOwn(K.KIND_PREFIXES, kind)) K.fail(400, K.KIND_RULE);
   const title = K.validTitle(body.title);
@@ -280,6 +281,7 @@ export async function postCardStatus(c, rawKey) {
   K.requireEditor(c);
   const body = await K.readJson(c, K.MAX_JSON_BYTES);
   const row = await cardRow(c, rawKey);
+  requireEditorOf(c, row);
   const index = typeof body.status === "string" ? laneIndex(body.status) : -1;
   if (index < 0) K.fail(400, STATUS_RULE);
   const note = noteText(body.note);
@@ -315,6 +317,7 @@ export async function postCardStatus(c, rawKey) {
     try {
       results = await DB.batch(statements);
     } catch (error) {
+      if (noteHeldBack(error)) K.fail(409, MOVED, "moved");
       if (!K.isUniqueViolation(error)) throw error;
       K.fail(409, "client_uid is already used");
     }
@@ -334,6 +337,7 @@ export async function postCardLink(c, rawKey) {
   K.requireEditor(c);
   const body = await K.readJson(c, K.MAX_JSON_BYTES);
   const row = await cardRow(c, rawKey);
+  requireEditorOf(c, row);
   const ref = typeof body.ref === "string" ? K.clean(body.ref).trim() : "";
   if (ref.length < 1 || [...ref].length > MAX_REF_CHARS) K.fail(400, REF_RULE);
   const note = noteOf(body.note);
@@ -362,11 +366,12 @@ export async function postCardComment(c, rawKey) {
 }
 
 export async function patchProject(c, row, body) {
-  K.requireEditor(c);
+  requireEditorOf(c, row);
   if (Object.keys(body).some((field) => field !== "project")) K.fail(400, "project is changed on its own");
   const from = c.dir.projects.get(row.project_id)?.name ?? null;
   if (body.project === null) K.fail(400, PROJECT_MOVE);
   const project = await knownProject(c, body.project);
+  requireEditorOf(c, { project_id: project.id });
   const name = project.name;
   const answer = async () => K.json(200, { card: await loadCard(c, K.keyOf(row.kind, row.id)) });
   if (from === name) return answer();

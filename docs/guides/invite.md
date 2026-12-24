@@ -78,6 +78,8 @@ An invite gives a role, as sharing a document does. It holds on the projects the
 | Editor | files, edits, moves, assigns, comments on, closes and reopens cards, runs the board, and creates projects when the code reaches the whole space (New project on the web board and in the app, or `p99 projects add`); only an Owner renames, archives or removes a project |
 | Viewer | sees every card and its comments, and comments; files, moves and edits nothing |
 
+Someone with several codes has each code's role on that code's projects: an Editor of the whole space whom you invite as the Owner of Shop owns Shop and edits the rest.
+
 A code is an Editor's unless you say otherwise. `--role` picks another, and `--owner` is the same as `--role owner`:
 
 ```sh

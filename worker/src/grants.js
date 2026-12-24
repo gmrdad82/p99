@@ -1,7 +1,9 @@
-import { higher, roleOf } from "./roles.js";
+import { OWNER_ONLY, VIEWER_REFUSED, fail as refuse } from "./kit.js";
+import { higher, rankOf, roleOf } from "./roles.js";
 import { visible } from "./shown.js";
 
 export const EVERYWHERE = Object.freeze({ all: true, projects: null });
+const NOWHERE = Object.freeze({ all: false, projects: Object.freeze([]) });
 export const SPACE_GRANT = Object.freeze({ space: true });
 export const PARKED = "a parked code opens nothing; p99 invites set <id> --space or --project gives it a grant";
 
@@ -30,21 +32,49 @@ export function reachOf(grant) {
   return { all: false, projects: grant.projects };
 }
 
-export function combinedCode(admitted, dir) {
+function joined(grants) {
+  if (grants.some((grant) => grant.space)) return SPACE_GRANT;
+  return { projects: ids(grants.flatMap((grant) => grant.projects)) };
+}
+
+export function combinedCode(admitted) {
   if (admitted.length === 0) return null;
   const top = admitted.map(roleOf).reduce(higher);
   const peers = admitted.filter((c) => roleOf(c) === top);
   const whole = peers.find((c) => c.grant.space);
   if (whole) return whole;
-  if (peers.length === 1) return peers[0];
-  const grant = { projects: ids(peers.flatMap((c) => c.grant.projects)) };
-  return { ...peers[0], grant, reach: reachOf(grant), codes: peers.map((c) => c.id) };
+  if (admitted.length === 1) return admitted[0];
+  const from = (role) => joined(admitted.filter((c) => rankOf(roleOf(c)) >= rankOf(role)).map((c) => c.grant));
+  const grant = from("viewer");
+  return { ...peers[0], grant, reach: reachOf(grant), edits: reachOf(from("editor")), owns: reachOf(from("owner")), codes: admitted.map((c) => c.id) };
 }
 
 export function unionReach(codes, dir) {
-  const grants = codes.map((code) => grantOf(code, dir)).filter((grant) => !parked(grant));
-  if (grants.some((grant) => grant.space)) return EVERYWHERE;
-  return reachOf({ projects: ids(grants.flatMap((grant) => grant.projects)) });
+  return reachOf(joined(codes.map((code) => grantOf(code, dir))));
+}
+
+export function editReach(c) {
+  return c.edits ?? (c.edit ? c.reach : NOWHERE);
+}
+
+export function ownReach(c) {
+  return c.owns ?? (c.manager ? c.reach : NOWHERE);
+}
+
+export function edits(c, row) {
+  return reachesItem(editReach(c), row);
+}
+
+export function owns(c, row) {
+  return reachesItem(ownReach(c), row);
+}
+
+export function requireEditorOf(c, row) {
+  if (!edits(c, row)) refuse(403, VIEWER_REFUSED);
+}
+
+export function requireOwnerOf(c, row) {
+  if (!owns(c, row)) refuse(403, OWNER_ONLY);
 }
 
 export function parked(grant) {

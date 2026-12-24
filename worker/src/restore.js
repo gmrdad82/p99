@@ -1,4 +1,5 @@
 import { K } from "./kit.js";
+import { ownReach } from "./grants.js";
 import { SPACE_BACKUP, backupsView, isDate, restoreRun } from "./backup.js";
 import { storeCall } from "./profiles.js";
 import { TOOK_PART_SQL } from "./took-part.js";
@@ -39,7 +40,7 @@ export function restoreStep(env, date, nowDate = new Date()) {
 }
 
 function wholeOwner(c) {
-  if (!c.manager || !c.reach || !c.reach.all) K.fail(403, WHOLE_OWNER);
+  if (!ownReach(c).all) K.fail(403, WHOLE_OWNER);
 }
 
 async function askedDate(c) {

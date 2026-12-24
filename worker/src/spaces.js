@@ -2,8 +2,8 @@ import { K } from "./kit.js";
 import { newProjectName } from "./cards.js";
 import { projectLike } from "./cards-write.js";
 import { spaceNamed } from "./text.js";
-import { grantFromBody, grantOf, manages, projectNamed, reachesProject, storedGrant, within } from "./grants.js";
-import { askedRole, rankOf, roleOf } from "./roles.js";
+import { editReach, grantFromBody, grantOf, manages, ownReach, projectNamed, reachesProject, requireOwnerOf, storedGrant, within } from "./grants.js";
+import { OWNER_ONLY, VIEWER_REFUSED, askedRole, rankOf, roleOf } from "./roles.js";
 import { avatarUrl } from "./avatars.js";
 
 export const PERSON_GRANTS = "only a person changes a grant";
@@ -149,7 +149,7 @@ function reached(c, raw) {
 
 async function postProject(c) {
   K.requireEditor(c);
-  if (!c.reach.all) K.fail(403, WHOLE_SPACE);
+  if (!editReach(c).all) K.fail(403, c.reach.all ? VIEWER_REFUSED : WHOLE_SPACE);
   const body = await K.readJson(c, K.MAX_JSON_BYTES);
   const name = newProjectName(body.name);
   if (await projectLike(c.env.DB, name)) K.fail(409, `a project called ${name} exists`);
@@ -176,6 +176,7 @@ async function patchProjectName(c, raw) {
   if (other.length > 0) K.fail(400, `only name and archived change here, not ${other.join(", ")}`);
   if (body.archived !== undefined && typeof body.archived !== "boolean") K.fail(400, "archived is true or false");
   const project = reached(c, raw);
+  requireOwnerOf(c, { project_id: project.id });
   const name = body.name === undefined && body.archived !== undefined ? project.name : newProjectName(body.name);
   const { DB } = c.env;
   if (name !== project.name) refuseLike(c, name, await projectLike(DB, name, project.id));
@@ -201,7 +202,7 @@ async function patchProjectName(c, raw) {
 async function deleteProject(c, raw) {
   K.requireEmptyBody(c);
   K.requireManager(c);
-  if (!c.reach.all) K.fail(403, WHOLE_SPACE);
+  if (!ownReach(c).all) K.fail(403, c.reach.all ? OWNER_ONLY : WHOLE_SPACE);
   const project = reached(c, raw);
   const { DB } = c.env;
   const { results } = await DB.prepare("SELECT id, kind FROM items WHERE project_id = ?1 ORDER BY id").bind(project.id).all();
@@ -219,7 +220,7 @@ async function listTeam(c) {
   K.requireEmptyBody(c);
   K.requireManager(c);
   const { results } = await c.env.DB.prepare("SELECT * FROM codes WHERE revoked_at IS NULL ORDER BY id DESC").all();
-  const kept = results.filter((r) => manages(c.reach, grantOf(r, c.dir)));
+  const kept = results.filter((r) => manages(ownReach(c), grantOf(r, c.dir)));
   const known = kept.length === 0 ? [] : (await c.env.DB.prepare("SELECT email, username, avatar FROM people WHERE email IN (SELECT value FROM json_each(?1))")
     .bind(JSON.stringify([...new Set(kept.map((r) => String(r.email).toLowerCase()))]))
     .all()).results;
@@ -230,8 +231,8 @@ async function listTeam(c) {
       const username = (p && p.username) || null;
       return { ...K.codeOf(r, c.dir), self: Boolean(c.code && c.code.id === r.id), username, avatar: username ? avatarUrl(username, p.avatar ?? null) : null, pending: !r.last_used_at, resend: Boolean(r.sealed_code) };
     }),
-    projects: reachedProjects(c).map((p) => p.name),
-    space: Boolean(c.reach.all),
+    projects: reachedProjects(c).filter((p) => reachesProject(ownReach(c), p.id)).map((p) => p.name),
+    space: Boolean(ownReach(c).all),
   });
 }
 
@@ -247,8 +248,8 @@ async function patchCode(c, rawId) {
   const { DB } = c.env;
   const id = Number(rawId);
   const was = await DB.prepare("SELECT * FROM codes WHERE id = ?1 AND revoked_at IS NULL").bind(id).first();
-  if (!was || !manages(c.reach, grantOf(was, c.dir))) K.fail(404, CODE_GONE);
-  if (grant && !within(c.reach, grant)) K.fail(403, NOT_YOURS);
+  if (!was || !manages(ownReach(c), grantOf(was, c.dir))) K.fail(404, CODE_GONE);
+  if (grant && !within(ownReach(c), grant)) K.fail(403, NOT_YOURS);
   if (role && rankOf(role) < rankOf(roleOf(was))) {
     if (c.code && c.code.id === id) K.fail(403, SELF_DEMOTE);
     if (roleOf(was) === "owner" && K.managersOf(c.env).length === 0) {

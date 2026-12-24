@@ -275,7 +275,7 @@ async function signedIn(request, env, url, now) {
 export function admittedCode(codes, dir) {
   const admitted = codes.map((c) => ({ ...c, grant: grantOf(c, dir) })).filter((c) => !parked(c.grant));
   for (const c of admitted) c.reach = reachOf(c.grant);
-  return combinedCode(admitted, dir);
+  return combinedCode(admitted);
 }
 
 export function trustedCodes(rows) {

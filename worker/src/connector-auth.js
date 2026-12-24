@@ -1,6 +1,7 @@
 import { K, boardHandle, isLocal, ownBoard, readBody } from "./kit.js";
 import { base64, base64Url, fromBase64Url, randomToken, same } from "./bytes.js";
 import { escapeHtml } from "./mail.js";
+import { ownReach } from "./grants.js";
 import { said } from "./said.js";
 import { ROLE_WORDS, roleOf } from "./roles.js";
 import { SHARED_FILES } from "./shell.js";
@@ -570,7 +571,7 @@ export function connectionRows(DB, held, resource, now) {
   ).bind(held.tag, held.turn, held.hash, now, resource);
 }
 
-const wholeOwner = (c) => Boolean(c.manager && c.reach && c.reach.all);
+const wholeOwner = (c) => ownReach(c).all;
 
 const SIGN_IN_STEP = "This space's sign-in page opens. Enter your e-mail and the 6-digit code from your authenticator, then choose Allow.";
 

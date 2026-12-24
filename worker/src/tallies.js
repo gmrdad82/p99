@@ -1,5 +1,6 @@
 import { EVENT_INSERT, actorBinds, managersOf, readStatement } from "./kit.js";
 import { avatarUrl } from "./avatars.js";
+import { owns } from "./grants.js";
 import { memberClause } from "./people.js";
 import { TOOK_PART_SQL } from "./took-part.js";
 
@@ -100,6 +101,10 @@ function replyStatement(DB, uid) {
   return waitsStatement(DB, "reply", "p.author_email", "comments cm CROSS JOIN comments p ON p.id = cm.parent_id").bind(uid);
 }
 
+export function noteHeldBack(error) {
+  return /NOT NULL constraint failed: comments\.item_id/i.test(String(error && error.message));
+}
+
 export function noteStatements(c, row, uid, { body, internal = false, parent = null, guard = { sql: "1", binds: [] } }) {
   const { DB } = c.env;
   const open = internal ? 0 : 1;
@@ -107,9 +112,9 @@ export function noteStatements(c, row, uid, { body, internal = false, parent = n
   return [
     DB.prepare(
       `INSERT INTO comments (item_id, client_uid, author_email, author_name, author_manager, body, internal, created_at, author_agent, author_via, parent_id)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11 WHERE ${guard.sql}
+       SELECT CASE WHEN ${guard.sql} THEN ?1 END, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11
        RETURNING *`,
-    ).bind(row.id, uid, c.actor.email, c.actor.name, c.manager ? 1 : 0, body, internal ? 1 : 0, c.now, ...actorBinds(c), parent, ...guard.binds),
+    ).bind(row.id, uid, c.actor.email, c.actor.name, owns(c, row) ? 1 : 0, body, internal ? 1 : 0, c.now, ...actorBinds(c), parent, ...guard.binds),
     readStatement(c, row.id),
     DB.prepare(
       `UPDATE items SET comment_count = comment_count + 1, public_comment_count = public_comment_count + ?2,

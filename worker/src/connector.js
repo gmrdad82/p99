@@ -146,7 +146,8 @@ async function mcp(request, env, at, url, ctx) {
     }
     reserved = true;
   };
-  const how = { env: counted, context, reserve, now, tag: held.tag, hash: (text) => K.codeHash(env, text) };
+  const archived = new Set([...dir.projects.values()].filter((p) => p.archived).map((p) => p.name));
+  const how = { env: counted, archived, context, reserve, now, tag: held.tag, hash: (text) => K.codeHash(env, text) };
   try {
     return await answered(message, at, edit, (tool, given) => runTool(tool, given, at, how));
   } finally {

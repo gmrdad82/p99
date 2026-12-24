@@ -479,6 +479,119 @@ test("the same write sent several times at once makes one card or comment", asyn
   }
 });
 
+test("a comment sent several times at once, with a move or a mark, by the connector or p99, is counted and told once", async () => {
+  const w = await stage();
+  const people = [{ email: "ada@example.com", name: "Ada Lovelace" }];
+  const v = await w.connect("grace");
+  const { DB } = w.env;
+  const together = async (count, run) => {
+    let waiting = [];
+    w.env.DB = {
+      ...DB,
+      batch: async (list) => {
+        if (list.some((s) => /INSERT INTO comments/.test(s.sql)) && waiting !== null) {
+          await new Promise((go) => {
+            waiting.push(go);
+            if (waiting.length === count) waiting.splice(0).forEach((one) => one());
+            if (waiting.length === 0) waiting = null;
+          });
+        }
+        return DB.batch(list);
+      },
+    };
+    try {
+      return await Promise.all(Array.from({ length: count }, run));
+    } finally {
+      w.env.DB = DB;
+    }
+  };
+  const right = (id, why, said = 1) => {
+    const row = w.one("SELECT comment_count, public_comment_count FROM items WHERE id = ?", id);
+    const told = w.all("SELECT detail_json FROM events WHERE item_id = ? AND kind = 'comment'", id);
+    assert.equal(w.all("SELECT id FROM comments WHERE item_id = ?", id).length, said, why);
+    assert.deepEqual([row, told.length], [{ comment_count: said, public_comment_count: said }, said], why);
+  };
+  let id = 0;
+  for (const count of [2, 3, 6]) {
+    await w.file("Checkout", `Moved ${count}`);
+    id += 1;
+    for (const done of await together(count, () => use(v, "move_card", { key: `example/BUG-${id}`, lane: "validating", comment: "Ready, @alan." }))) assert.equal(done.refused, undefined);
+    right(id, `move_card ${count}`);
+    await use(v, "comment_on_card", { key: `example/BUG-${id}`, text: "One more." });
+    right(id, `move_card ${count} and one more`, 2);
+
+    await w.file("Checkout", `Marked ${count}`);
+    id += 1;
+    await w.ask("POST", `/cards/${id}/status`, { status: "validating" });
+    for (const done of await together(count, () => use(v, "mark_card", { key: `example/BUG-${id}`, mark: "cross", comment: "Not yet." }))) assert.equal(done.refused, undefined);
+    right(id, `mark_card ${count}`);
+
+    await w.file("Checkout", `By p99 ${count}`);
+    id += 1;
+    const body = { status: "validating", note: "Ready, @alan.", client_uid: `cli-${count}` };
+    const sent = await together(count, () => w.signed("POST", `/_p99/v1/cards/${id}/status`, { body, actor: people[0] }));
+    assert.deepEqual(sent.map((s) => s.status).sort(), [200, ...Array(count - 1).fill(409)]);
+    right(id, `p99 ${count}`);
+  }
+});
+
+test("a move that loses the race puts back no reply or mention its person has read", async () => {
+  const w = await stage();
+  await w.file("Checkout", "One");
+  const body = { status: "validating", note: "Look, @alan.", client_uid: "note-1" };
+  const { DB } = w.env;
+  let first = true;
+  w.env.DB = {
+    ...DB,
+    batch: async (list) => {
+      if (first && list.some((s) => /INSERT INTO comments/.test(s.sql))) {
+        first = false;
+        await w.signed("POST", "/_p99/v1/cards/1/status", { body });
+        w.db.prepare("UPDATE mentions SET dismissed_at = '2026-01-01T00:00:00.000Z' WHERE email = 'alan@example.com'").run();
+      }
+      return DB.batch(list);
+    },
+  };
+  assert.equal((await w.signed("POST", "/_p99/v1/cards/1/status", { body })).status, 409);
+  assert.deepEqual(w.all("SELECT reason, dismissed_at FROM mentions WHERE email = 'alan@example.com'"), [{ reason: "mention", dismissed_at: "2026-01-01T00:00:00.000Z" }]);
+});
+
+test("a comment that answers someone and names them waits on them once, as a mention", async () => {
+  const w = await stage();
+  await w.file("Checkout", "One");
+  const said = await w.signed("POST", "/_p99/v1/cards/1/comments", { body: { client_uid: "c-1", body: "Is it in?" }, actor: { email: "alan@example.com", name: "Alan Turing" } });
+  await w.ask("POST", "/cards/1/comments", { client_uid: "c-2", body: "Yes, @alan and @grace.", parent: said.json.comment.id });
+  assert.deepEqual(w.all("SELECT email, reason, comment_id FROM mentions ORDER BY email"), [{ email: "alan@example.com", reason: "mention", comment_id: 2 }, { email: "grace@example.com", reason: "mention", comment_id: 2 }]);
+});
+
+test("an archived project takes no card from an assistant, and its cards say that it is archived", async () => {
+  const w = await stage();
+  await w.file("Catalog", "On the shelf");
+  await w.file("Checkout", "On the board");
+  await w.ask("POST", "/cards/1/status", { status: "validating" });
+  const v = await w.connect("grace");
+  assert.equal((await use(v, "read_card", { key: "example/BUG-1" })).card.archived, undefined);
+  await w.ask("PATCH", "/projects/Catalog", { archived: true });
+  const before = w.rows();
+  const given = { project: "catalog", title: "Lost" };
+  assert.equal(await refusal(v, "create_card", given), "Catalog is archived, so its cards are off the board and nothing was filed. Pick another project, or ask an Owner to bring it back.");
+  assert.equal(w.rows(), before);
+  assert.equal(w.connections()[0].writes, 0, "a refusal is no change");
+  const hidden = await refusal(await w.connect("edsger"), "create_card", { project: "Catalog", title: "x" });
+  assert.equal(hidden, "There is no project called Catalog.", "someone who can't see it is not told that it is there");
+  assert.deepEqual((await use(v, "list_cards")).cards.map((c) => [c.key, c.archived]), [["example/BUG-2", undefined]]);
+  assert.deepEqual((await use(v, "list_cards", { project: "Catalog" })).cards.map((c) => [c.key, c.archived]), [["example/BUG-1", true]]);
+  assert.deepEqual((await use(v, "search_cards", { text: "on the" })).cards.map((c) => [c.key, c.archived]), [["example/BUG-2", undefined], ["example/BUG-1", true]]);
+  assert.equal((await use(v, "waiting_cards")).cards[0].archived, true);
+  assert.equal((await use(v, "read_card", { key: "example/BUG-1" })).card.archived, true);
+  assert.equal((await use(v, "move_card", { key: "example/BUG-1", lane: "planned" })).archived, true);
+  const tools = await toolsOf(v);
+  assert.match(tools.find((t) => t.name === "list_cards").description, /Cards of archived projects are left out unless project names one\./);
+  assert.match(tools.find((t) => t.name === "create_card").description, /An archived project takes no card\./);
+  await w.ask("PATCH", "/projects/Catalog", { archived: false });
+  assert.equal((await use(v, "create_card", given)).project, "Catalog");
+});
+
 test("two people, two connections and two texts are never taken for a repeat", async () => {
   const w = await stage();
   await w.file("Checkout", "One");

@@ -2,6 +2,7 @@ import { agentOf } from "./agents.js";
 import { DONE_AT, LANES, MARKS } from "./cards.js";
 import { getCard, listCards } from "./cards-read.js";
 import { postCard, postCardComment, postCardStatus } from "./cards-write.js";
+import { projectNamed, reachesItem, requireEditorOf } from "./grants.js";
 import { K } from "./kit.js";
 import { LANES_SQL } from "./lanes.js";
 import { getWaiting } from "./needs-you.js";
@@ -45,7 +46,7 @@ const TOOLS = [
   {
     name: "list_cards",
     title: "List cards in",
-    description: (at) => `Lists the cards you can see in ${at}, lane by lane from the top. Done is left out unless lanes names it. It changes nothing.`,
+    description: (at) => `Lists the cards you can see in ${at}, lane by lane from the top. Done is left out unless lanes names it. Cards of archived projects are left out unless project names one. It changes nothing.`,
     hints: READS,
     input: {
       project: project("Only this project's cards."),
@@ -58,7 +59,7 @@ const TOOLS = [
     run: async (call) => {
       const { project: name, lanes = [], mark, changed_since: since, limit = 25, cursor } = call.given;
       const body = await read(call, "/cards", { project: name, status: lanes, mark, since, limit, cursor }, listCards);
-      return list(call, "cards", body.cards.map((card) => briefOf(call.at, card)), { next_cursor: body.next_cursor });
+      return list(call, "cards", body.cards.map((card) => briefOf(call, card)), { next_cursor: body.next_cursor });
     },
   },
   {
@@ -69,7 +70,7 @@ const TOOLS = [
     input: {},
     run: async (call) => {
       const body = await read(call, "/cards/waiting", {}, getWaiting);
-      const rows = body.cards.slice(0, MAX_WAITING).map((card) => ({ ...briefOf(call.at, card), reason: card.reason }));
+      const rows = body.cards.slice(0, MAX_WAITING).map((card) => ({ ...briefOf(call, card), reason: card.reason }));
       return list(call, "cards", rows, { count: body.count });
     },
   },
@@ -88,7 +89,7 @@ const TOOLS = [
     run: async (call) => {
       const { text: q, state = "open", project: name, limit = 20 } = call.given;
       const body = await read(call, "/issues", { scope: "all", status: state, q, project: name, limit }, foundCards);
-      return list(call, "cards", body.cards.map((card) => briefOf(call.at, card)), body.more ? { more: true } : {});
+      return list(call, "cards", body.cards.map((card) => briefOf(call, card)), body.more ? { more: true } : {});
     },
   },
   {
@@ -128,7 +129,7 @@ const TOOLS = [
   {
     name: "create_card",
     title: "File a card in",
-    description: (at) => `Files a new card in ${at}, at the top of its first lane, in the name of the person who signed in. It is assigned to nobody; assign_card sets that. People it names with @username can get a notice. ${ONCE} ${ASKED}`,
+    description: (at) => `Files a new card in ${at}, at the top of its first lane, in the name of the person who signed in. It is assigned to nobody; assign_card sets that. An archived project takes no card. People it names with @username can get a notice. ${ONCE} ${ASKED}`,
     hints: ADDS,
     edit: true,
     input: {
@@ -142,6 +143,7 @@ const TOOLS = [
       const uids = await uidsOf(call);
       const made = await c.env.DB.prepare("SELECT id FROM items WHERE client_uid IN (?1, ?2)").bind(...uids).first();
       if (made) return { id: made.id, already: true };
+      await openProject(c, call.given.project);
       await call.reserve();
       const { project: name, title, text: body = "", kind } = call.given;
       const done = await send(c, call, "POST", "/cards", { client_uid: uids[0], project: name, title, body, kind }, postCard);
@@ -324,10 +326,19 @@ async function named(asked, look) {
   }
 }
 
-async function cardAsked(c, { asked, at }) {
+async function cardAsked(c, { asked, at, tool }) {
   const row = await named(asked, () => K.loadItem(c, String(asked.id)));
   if (row.kind !== asked.kind) K.fail(400, `${asked.shown} is ${at.handle}/${K.keyOf(row.kind, row.id)} now. Use that key.`);
+  if (tool.edit) requireEditorOf(c, row);
   return row;
+}
+
+async function openProject(c, name) {
+  const project = projectNamed(c.dir, name);
+  if (!project || !reachesItem(c.reach, { project_id: project.id })) return;
+  requireEditorOf(c, { project_id: project.id });
+  const now = await c.env.DB.prepare("SELECT archived_at FROM projects WHERE id = ?1").bind(project.id).first();
+  if (now?.archived_at) K.fail(400, `${shownInput(name)} is archived, so its cards are off the board and nothing was filed. Pick another project, or ask an Owner to bring it back.`);
 }
 
 function to(at, path) {
@@ -388,8 +399,8 @@ function urlOf(env, key) {
 async function cardNow(c, at, id) {
   const row = await K.loadItem(c, String(id));
   const key = K.keyOf(row.kind, row.id);
-  const held = c.dir.projects.get(row.project_id) ?? (await c.env.DB.prepare("SELECT name FROM projects WHERE id = ?1").bind(row.project_id).first());
-  return { key: `${at.handle}/${key}`, title: visible(row.title), project: visible(held?.name ?? null), lane: laneOf(row), mark: row.mark ?? null, assignee: row.assignee ? (row.assignee_username ?? null) : null, url: urlOf(c.env, key) };
+  const held = c.dir.projects.get(row.project_id) ?? (await c.env.DB.prepare("SELECT name, archived_at IS NOT NULL AS archived FROM projects WHERE id = ?1").bind(row.project_id).first());
+  return { key: `${at.handle}/${key}`, title: visible(row.title), project: visible(held?.name ?? null), ...(held?.archived ? { archived: true } : {}), lane: laneOf(row), mark: row.mark ?? null, assignee: row.assignee ? (row.assignee_username ?? null) : null, url: urlOf(c.env, key) };
 }
 
 async function foundCards(c) {
@@ -404,12 +415,13 @@ function headOf(at) {
   return { space: at.space, note: NOTE };
 }
 
-function briefOf(at, card) {
+function briefOf({ at, archived }, card) {
   return {
     key: `${at.handle}/${card.key}`,
     kind: card.kind,
     title: visible(card.title),
     project: visible(card.project),
+    ...(archived.has(card.project) ? { archived: true } : {}),
     lane: card.status,
     mark: card.mark ?? null,
     assignee: card.assignee ?? null,
@@ -459,7 +471,7 @@ function thread(call, { card, comments }) {
   const { before } = call.given;
   const links = card.links.slice(-MAX_LINKS).map((l) => ({ ref: visible(l.ref), note: visible(l.note), by: personShown(l.by), at: l.at }));
   const first = { filed_by: personShown(card.reporter), changed_by: personShown(card.changed_by), url: urlOf(call.env, card.key), ...(links.length ? { links } : {}), ...textShown(card.body) };
-  const answer = { ...headOf(call.at), card: { ...briefOf(call.at, card), ...(before ? {} : first) }, comments: [] };
+  const answer = { ...headOf(call.at), card: { ...briefOf(call, card), ...(before ? {} : first) }, comments: [] };
   const waiting = comments.filter((cm) => !before || cm.id < before).reverse();
   let size = JSON.stringify(answer).length + MAX_NAMED_CHARS;
   let looked = before ? 0 : lengthOf(card.body);

@@ -1,5 +1,6 @@
 import { EVENT_INSERT, K } from "./kit.js";
 import { AUTO_MARK_SQL } from "./cards.js";
+import { edits } from "./grants.js";
 import { fold } from "./text.js";
 
 export const PATCH_FIELDS = ["kind", "assignee", "mark", "due", "title", "body"];
@@ -16,8 +17,8 @@ export function patchValues(has, next) {
   return values;
 }
 
-export function mayEditText(c) {
-  return Boolean(c.edit);
+export function mayEditText(c, row) {
+  return edits(c, row);
 }
 
 export function textRefusal(c, row, values) {

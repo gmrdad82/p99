@@ -280,9 +280,9 @@ test("the details' refusal names the roles that may change them, never a manager
 });
 
 test("an Editor or an Owner edits the text of any card it reaches, a Viewer never, not even its own", () => {
-  const viewer = { role: "viewer", manager: false, edit: false, actor: { email: "ada@example.com" } };
-  const editor = { role: "editor", manager: false, edit: true, actor: { email: "ada@example.com" } };
-  const boss = { role: "owner", manager: true, edit: true, actor: { email: "grace@example.com" } };
+  const viewer = { role: "viewer", manager: false, edit: false, reach: { all: true, projects: null }, actor: { email: "ada@example.com" } };
+  const editor = { role: "editor", manager: false, edit: true, reach: { all: true, projects: null }, actor: { email: "ada@example.com" } };
+  const boss = { role: "owner", manager: true, edit: true, reach: { all: true, projects: null }, actor: { email: "grace@example.com" } };
   const mine = { reporter_email: "ada@example.com", open: 1, label_role: "inbox" };
   const other = { ...mine, reporter_email: "x@example.com", open: 0, label_role: "done" };
   assert.equal(mayEditText(editor, other), true);
@@ -292,6 +292,8 @@ test("an Editor or an Owner edits the text of any card it reaches, a Viewer neve
   assert.equal(textRefusal(viewer, mine, { body: "y" }), BODY_REFUSED);
   assert.equal(textRefusal(viewer, mine, { assignee: null }), null);
   assert.equal(textRefusal(editor, other, { title: "x" }), null);
+  const some = { ...editor, edits: { all: false, projects: [1] } };
+  assert.deepEqual([1, 2].map((project_id) => textRefusal(some, { ...other, project_id }, { title: "x" })), [null, TITLE_REFUSED]);
 });
 
 function handler(world, { manager, edit = manager, actor, between = () => {} }) {
@@ -314,7 +316,7 @@ function handler(world, { manager, edit = manager, actor, between = () => {} }) 
       );
     },
   });
-  const c = { env: { DB: world.DB }, manager, edit, actor: { email: actor.actor }, now: actor.now };
+  const c = { env: { DB: world.DB }, manager, edit, reach: { all: true, projects: null }, actor: { email: actor.actor }, now: actor.now };
   const write = (row, body) => {
     const has = (field) => Object.prototype.hasOwnProperty.call(body, field);
     const next = { kind: row.kind, assignee: row.assignee, title: row.title, body: row.body };

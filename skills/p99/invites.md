@@ -17,7 +17,7 @@ p99 revoke 4
 
 ## Roles
 
-A code gives one role on the projects it grants:
+A code gives one role on the projects it grants. Someone with several codes has each one's role on its own projects, so a new invite takes nothing away:
 
 - **Owner**: everything, and manages people: invites, changes a person's role or projects, revokes.
 - **Editor** (the default): files, edits, moves, assigns, comments, closes and reopens cards, and creates projects when the code reaches the whole space; renaming, archiving and removing a project stay an Owner's.

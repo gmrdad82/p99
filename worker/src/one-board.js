@@ -6,7 +6,7 @@ import { peopleOf } from "./people.js";
 import { UNKNOWN, usernameSql } from "./usernames.js";
 import { peopleOut, tookPart } from "./took-part.js";
 import { findIds, findPhrase, namedBy, sameFolded } from "./text.js";
-import { projectsAsked, viewSql } from "./grants.js";
+import { projectsAsked, requireEditorOf, viewSql } from "./grants.js";
 import { avatarUrl } from "./avatars.js";
 import { orderedProjects, projectActives, reachedProjects } from "./spaces.js";
 import { shared } from "./etag.js";
@@ -598,6 +598,7 @@ export async function moveByLane(c, body) {
     .bind(id, one.board)
     .first();
   if (!row || !inView(v, row)) K.fail(404, `no card ${body.key}`);
+  requireEditorOf(c, row);
   if (!sawLane(one.lanes, row, body.from)) K.fail(409, MOVED, "moved");
   const note = noteText(body.note);
   const resolution = body.resolution ?? null;
@@ -684,6 +685,7 @@ export async function moveMany(c, body) {
     rows.delete(a.id);
     const key = K.keyOf(row.kind, row.id);
     try {
+      requireEditorOf(c, row);
       plans.push({ row, key, at: out.length, plan: labelChangeStatements(c, row, to, { seen: { board: one.board, key: row.seen_key ?? null } }) });
       out.push(null);
     } catch (error) {
