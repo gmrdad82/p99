@@ -1135,8 +1135,8 @@ function projectRows(compact) {
     const cur = s.now === p.name && B.view === "board";
     const tint = projectColour(p.tint, p.space);
     const label = s.grouped ? p.short : p.label;
-    if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "data-space": p.space, "aria-current": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint } }, h("span", { class: "pi" }, chipLetters(initialsOfName(label))));
-    return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "data-space": p.space, "aria-current": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint } }, h("span", { class: "dot" }), h("span", { class: "el", text: label }), quiet && s.grouped ? h("span", { class: "rnote small faint el", text: p.group }) : null, p.open ? h("span", { class: "pill", text: shortNum(p.open) }) : null);
+    if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "data-space": p.space, "aria-current": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint }, onclick: () => { if (!B.swallow) pickProject(p.name); } }, h("span", { class: "pi" }, chipLetters(initialsOfName(label))));
+    return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "data-space": p.space, "aria-current": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint }, onclick: () => { if (!B.swallow) pickProject(p.name); } }, h("span", { class: "dot" }), h("span", { class: "el", text: label }), quiet && s.grouped ? h("span", { class: "rnote small faint el", text: p.group }) : null, p.open ? h("span", { class: "pill", text: shortNum(p.open) }) : null);
   };
   let group = null;
   for (const p of s.list) {

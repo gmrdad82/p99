@@ -1035,7 +1035,7 @@ function kept(x) {
 function narrow(e, handle) {
   if (e) e.preventDefault();
   S.pick = handle;
-  if (S.proj && handle && !S.proj.startsWith(handle + "/")) S.proj = "";
+  if (S.proj && !(handle && S.proj.startsWith(handle + "/"))) S.proj = "";
   go(handle ? "/" + handle : "/", true, undefined, null);
   paintWhere();
   busy(true);
