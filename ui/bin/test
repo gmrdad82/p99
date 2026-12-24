@@ -19,17 +19,18 @@ if [ $# -eq 0 ]; then
       awk -v n="$n" -v base="$base" -v f="$f" '
         /^ *TestCase/ { inside = 1 }
         inside && /^ *name: "/ { split($0, q, "\""); suite = q[2]; inside = 0 }
-        /^ *function test_/ { name = $2; sub(/\(.*/, "", name); if (name !~ /_data$/) { k = count++ % n; list[k] = list[k] " " suite "::" name } }
+        /^ *function test_/ { name = $2; sub(/\(.*/, "", name); if (name !~ /_data$/ && name != "test_look_switch_is_one_frame") { k = count++ % n; list[k] = list[k] " " suite "::" name } }
         END { for (k = 0; k < n; k++) if (list[k]) print base "." k + 1, f list[k] }' "$f"
     done
   }
   parts | awk '{ print ($1 ~ /^tst_app|\./ ? 0 : 1), $0 }' | sort -s -n -k1,1 | cut -d' ' -f2- \
     | xargs -P "${P99_UI_JOBS:-16}" -L1 sh -c 'log="$1"; test="$2"; key="$3"; shift 3; P99_UI_KEY="$key" "$test" -input "$@" > "$log/$key.log" 2>&1' sh "$log" "$0" || status=1
+  P99_UI_KEY=timed "$0" -input "$ui/tests/tst_app.qml" App::test_look_switch_is_one_frame > "$log/timed.log" 2>&1 || status=1
   for one in "$log"/*.log; do
     grep -E '^FAIL' -A 4 "$one" || true
     grep -q '^Totals: .* 0 failed' "$one" || { echo "not green: $(basename "$one" .log)"; status=1; }
   done
-  asked=$(parts | wc -l)
+  asked=$(( $(parts | wc -l) + 1 ))
   [ "$(ls "$log"/*.log | wc -l)" -eq "$asked" ] || { echo "not every part ran"; status=1; }
   cat "$log"/*.log | awk '/^Totals/ { p += $2; f += $4 } END { printf "ui tests: %d passed, %d failed", p, f }'
   printf ' in %d s\n' $(( $(date +%s) - start ))
