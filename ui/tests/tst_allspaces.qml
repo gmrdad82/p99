@@ -52,6 +52,39 @@ Item {
             return out
         }
 
+        function test_new_project_in_all_spaces_data() {
+            return [
+                { tag: "phone", w: 393, h: 852, entry: "psheet:newproject" },
+                { tag: "tablet", w: 1032, h: 1376, entry: "rail:newproject" },
+                { tag: "desktop", w: 1440, h: 900, entry: "rail:newproject" }
+            ]
+        }
+
+        function test_new_project_in_all_spaces(d) {
+            make(d.w, d.h)
+            Backend.setAllSpaces(true)
+            tryVerify(() => Backend.allSpaces && Backend.projectSpaces().length === 3, 2000)
+            verify(Backend.canAddProject())
+            if (Nav.cls === "narrow")
+                Nav.projectSheet = true
+            tryVerify(() => Nav.pick(d.entry) !== null, 2000)
+            Nav.projectSheet = false
+            Nav.sheet = "project"
+            tryVerify(() => Nav.pick("project:space") !== null && Nav.pick("project:name") !== null, 2000)
+            const places = Backend.projectSpaces()
+            const box = Nav.pick("project:space")
+            compare(box.count, 3)
+            compare(places[box.currentIndex].slug, Backend.space)
+            const to = (box.currentIndex + 1) % 3
+            box.currentIndex = to
+            box.activated(to)
+            Nav.pick("project:name").text = "Mobile web"
+            mouseClick(Nav.pick("project:add"))
+            tryCompare(Nav, "sheet", "", 2000)
+            tryCompare(Backend, "project", "Mobile web", 2000)
+            compare(Backend.space, places[to].slug)
+        }
+
         function names(m) {
             const out = []
             for (let i = 0; i < m.count; ++i)

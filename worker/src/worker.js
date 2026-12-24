@@ -989,6 +989,7 @@ async function getMe(c) {
     username,
     role: c.role,
     manager: Boolean(c.manager),
+    whole: Boolean(c.reach && c.reach.all),
     version: c.env.VERSION || "dev",
     counts: { ...counts, waiting, needs_you: needs },
     theme: {},

@@ -92,7 +92,7 @@ Item {
             elide: Text.ElideRight
             caps: sheet.dropped
             tone: sheet.dropped ? "faint" : "ink"
-            text: ({ assign: "Assign " + sheet.what, due: "Due day for " + sheet.what, cross: "Why?", drop: "Drop " + sheet.what + "?", react: "React", move: "Move " + sheet.what + " to", filters: "Show", manage: "Card actions · " + sheet.what, duplicate: sheet.what + " repeats", link: "Link " + sheet.what, delete: "Delete " + sheet.what, period: "Done cards", ask: sheet.what + " asks for your go", project: "New project in " + (Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : "this space") })[sheet.kind] || ""
+            text: ({ assign: "Assign " + sheet.what, due: "Due day for " + sheet.what, cross: "Why?", drop: "Drop " + sheet.what + "?", react: "React", move: "Move " + sheet.what + " to", filters: "Show", manage: "Card actions · " + sheet.what, duplicate: sheet.what + " repeats", link: "Link " + sheet.what, delete: "Delete " + sheet.what, period: "Done cards", ask: sheet.what + " asks for your go", project: Backend.allSpaces ? "New project" : "New project in " + (Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : "this space") })[sheet.kind] || ""
             strong: true
             size: sheet.dropped ? Theme.small - 1 : Theme.medium
         }
@@ -273,19 +273,39 @@ Item {
         Column {
             id: made
             property string said: ""
-            readonly property bool ready: name.text.trim().length > 0
+            readonly property var places: Backend.projectSpaces()
+            property string picked: Backend.space
+            readonly property int where: Math.max(0, places.findIndex(p => p.slug === picked))
+            readonly property bool ready: name.text.trim().length > 0 && places.length > 0
             width: parent ? parent.width : 0
             spacing: Theme.gapMedium
             function add() {
                 if (!made.ready || addButton.waiting)
                     return
                 made.said = ""
+                const all = Backend.allSpaces
+                const at = made.places[made.where].slug
                 addButton.track(Backend.addProject(name.text.trim(), n => {
                     sheet.close()
-                    Nav.showProject(n)
+                    if (all)
+                        Nav.showProjectIn(at, n)
+                    else
+                        Nav.showProject(n)
                 }, why => {
                     made.said = why
-                }))
+                }, at))
+            }
+            Words { visible: made.places.length > 1; x: Theme.gapLarge; text: "Space"; tone: "faint"; size: Theme.small + 1 }
+            Combo {
+                visible: made.places.length > 1
+                x: Theme.gapLarge
+                width: parent.width - Theme.gapLarge * 2
+                model: made.places.map(p => p.name)
+                squareDots: true
+                dots: made.places.map(p => Theme.spaceAccent(Backend.spaceTint(p.slug)))
+                at: made.where
+                onActivated: i => made.picked = made.places[i].slug
+                Tag { name: "project:space" }
             }
             Field {
                 id: name

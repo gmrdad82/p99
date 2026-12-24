@@ -966,8 +966,10 @@ QtObject {
 
     function canAddProject(slug) {
         peopleRev
+        if (!slug && allSpaces)
+            return projectSpaces().length > 0
         const at = slug || space
-        if (allSpaces || !at.length)
+        if (!at.length)
             return false
         const r = myRole(at)
         if (r !== "owner" && r !== "manager" && r !== "editor")
@@ -977,8 +979,20 @@ QtObject {
         return !!p && (p.projects === null || p.projects === undefined)
     }
 
-    function addProject(name, done, refused) {
-        const at = space
+    function projectSpaces() {
+        peopleRev
+        spacesRev
+        const out = []
+        for (let i = 0; i < spaces.count; i++) {
+            const s = spaces.get(i)
+            if ((allSpaces || s.slug === space) && canAddProject(s.slug))
+                out.push({ slug: s.slug, name: s.name })
+        }
+        return out
+    }
+
+    function addProject(name, done, refused, slug) {
+        const at = slug || space
         return call("addProject", { space: at, project: name }, made => {
             loadProjects()
             if (done)

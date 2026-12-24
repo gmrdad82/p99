@@ -54,6 +54,7 @@ const WORDS = {
   new_card: "New card",
   new_project: "New project",
   project_name: "Project name",
+  project_space: "Space",
   add_project: "Add project",
   project_added: "Added {name}",
   no_one: "No one",
@@ -368,14 +369,17 @@ function closes(l) { return !!(l && (l.closes || norm(l.word) === "done")); }
 function markable(l) { return !!l && (norm(l.word) === "validating" || closes(l)); }
 function kindOf(c) { const k = String(c.kind || "").toLowerCase(); return k === "idea" ? "feature" : KINDS.includes(k) ? k : "task"; }
 function mine() { const me = B.ctx && B.ctx.me; return !!me && (me.role ? me.role !== "viewer" : true); }
-function addRole() {
+function addPlaces() {
+  if (typeof B.ctx.addProject !== "function") return [];
+  const may = (role) => role === "owner" || role === "editor";
   const w = spacesNow();
-  if (!w) { const me = B.ctx && B.ctx.me; return me ? me.role || (me.manager ? "owner" : "editor") : null; }
-  const joined = w.spaces.filter((s) => s.joined);
-  const s = w.pick ? w.spaces.find((x) => x.handle === w.pick) : joined.length === 1 ? joined[0] : null;
-  return s ? s.role : null;
+  if (!w) {
+    const me = B.ctx.me;
+    return me && may(me.role || (me.manager ? "owner" : "editor")) && me.whole !== false ? [{ handle: "", name: "" }] : [];
+  }
+  return w.spaces.filter((s) => s.joined && may(s.role) && s.whole !== false && (!w.pick || s.handle === w.pick));
 }
-function adds() { const r = typeof B.ctx.addProject === "function" ? addRole() : null; return r === "owner" || r === "editor"; }
+function adds() { return addPlaces().length > 0; }
 function cls() { return B.cls; }
 function narrow() { return B.cls === "narrow"; }
 function spacesNow() { return (B.ctx && typeof B.ctx.where === "function" && B.ctx.where()) || null; }
@@ -1185,8 +1189,8 @@ function projectRows(compact) {
     const cur = s.now === p.name && B.view === "board";
     const tint = projectColour(p.tint, p.space);
     const label = s.grouped ? p.short : p.label;
-    if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "data-space": p.space, "aria-current": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint } }, h("span", { class: "pi" }, chipLetters(initialsOfName(label))));
-    return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "data-space": p.space, "aria-current": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint } }, h("span", { class: "dot" }), h("span", { class: "el", text: label }), quiet && s.grouped ? h("span", { class: "rnote small faint el", text: p.group }) : null, p.open ? h("span", { class: "pill", text: shortNum(p.open) }) : null);
+    if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "data-space": p.space, "aria-current": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint }, onclick: () => { if (!B.swallow) pickProject(p.name); } }, h("span", { class: "pi" }, chipLetters(initialsOfName(label))));
+    return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "data-space": p.space, "aria-current": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint }, onclick: () => { if (!B.swallow) pickProject(p.name); } }, h("span", { class: "dot" }), h("span", { class: "el", text: label }), quiet && s.grouped ? h("span", { class: "rnote small faint el", text: p.group }) : null, p.open ? h("span", { class: "pill", text: shortNum(p.open) }) : null);
   };
   let group = null;
   for (const p of s.list) {
@@ -2345,17 +2349,21 @@ function cardMenu(c, anchor) {
 }
 
 function newProject(anchor) {
-  if (!adds()) return;
+  const places = addPlaces();
+  if (!places.length) return;
+  const now = B.strip && B.strip.now ? (B.strip.list || []).find((p) => p.name === B.strip.now) : null;
+  const first = Math.max(0, now ? places.findIndex((p) => p.handle === now.space) : 0);
+  const where = places.length > 1 ? h("select", { name: "space", "aria-label": t("project_space") }, places.map((p, i) => h("option", { value: p.handle, selected: i === first, text: p.name }))) : null;
   const input = h("input", { type: "text", class: "field", name: "project", maxlength: "40", autocomplete: "off", placeholder: t("project_name"), "aria-label": t("project_name") });
   const said = h("p", { class: "said small", role: "alert", hidden: true });
   const send = h("button", { type: "submit", class: "btn primary", text: t("add_project") });
-  const form = h("form", { class: "why add-project-form", novalidate: true }, input, said, h("div", { class: "row" }, h("button", { type: "button", class: "btn ghost", text: t("cancel"), onclick: () => shutOver() }), send));
+  const form = h("form", { class: "why add-project-form", novalidate: true }, where ? h("label", { class: "where" }, h("span", { class: "small faint", text: t("project_space") }), dropdown(where)) : null, input, said, h("div", { class: "row" }, h("button", { type: "button", class: "btn ghost", text: t("cancel"), onclick: () => shutOver() }), send));
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const name = input.value.trim();
     if (!name) { input.setAttribute("aria-invalid", "true"); input.focus(); return; }
     said.hidden = true;
-    pressing(send, () => Promise.resolve(B.ctx.addProject(name)).then((made) => {
+    pressing(send, () => Promise.resolve(B.ctx.addProject(name, where ? where.value : places[0].handle)).then((made) => {
       shutOver();
       note(t("project_added", { name: made || name }));
     }, (err) => {
@@ -3693,6 +3701,10 @@ select.team-role{--sh:calc(28*var(--u));flex:none;height:calc(28*var(--u));borde
 .btn.danger{color:var(--d-bad)}
 .btn.small.danger:hover{background:color-mix(in srgb,var(--d-bad) 12%,transparent)}
 .why{display:flex;flex-direction:column;gap:calc(10*var(--u));padding:calc(14*var(--u))}
+.why .where{display:flex;flex-direction:column;gap:calc(6*var(--u))}
+.why .where .p99-dd,.why .where .p99-dd-btn{width:100%}
+.why .where .p99-dd-btn{justify-content:space-between}
+.why .where select{--sh:var(--ctl);width:100%;height:var(--ctl);border:1px solid var(--d-hair);border-radius:9999px;background-color:var(--d-raised);padding:0 calc(14*var(--u));font-weight:600}
 .why .row{display:flex;justify-content:flex-end;gap:calc(8*var(--u))}
 .keysheet{border:0;border-radius:0;overflow-y:auto;display:flex;gap:calc(28*var(--u));padding:calc(8*var(--u)) calc(20*var(--u)) calc(16*var(--u));max-height:min(72vh,720*var(--u));align-items:flex-start}
 .keysheet .keycol{flex:1 1 0;min-width:0}

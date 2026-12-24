@@ -2,6 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { DOOR, serveFront } from "./front-stage.mjs";
 import { launch } from "./sheet-stage.mjs";
+import { openSpaces } from "./spaces-stage.mjs";
 
 const BASE = "https://99.example.com/_p99/";
 const LANES = [["new", "New"], ["planned", "Planned"], ["in-progress", "In progress"], ["validating", "Validating"], ["releasing", "Releasing"], ["done", "Done", true]].map(([word, label, closes = false]) => ({ word, label, closes }));
@@ -172,6 +173,49 @@ for (const [width, height] of [[390, 844], [1400, 900]]) {
       await until(page, (r) => !!r.querySelector(".plist .prow"));
       assert.equal(await inBoard(page, (r) => r.querySelectorAll('.prow[data-value="~new"]').length), 0);
       assert.deepEqual(sent, []);
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  });
+}
+
+for (const [width, height, phone] of [[1400, 900, false], [1032, 900, false], [390, 844, true]]) {
+  test(`with All spaces chosen at ${width} wide, New project asks for the space and lists only those that allow it`, async () => {
+    const sent = [];
+    const roles = { northwind: { role: "viewer" }, lab: { role: "editor", whole: true }, docs: { role: "owner", whole: true }, harbor: { role: "editor", whole: false } };
+    const names = ["Checkout", "Catalog"];
+    const { ctx, page, errors } = await openSpaces(browser, { width, height, phone, count: 4, reply: (space, method, path, body) => {
+      if (path === "/me") return { ...ADA, manager: roles[space.handle].role === "owner", version: "draft", ...roles[space.handle] };
+      if (path === "/projects" && method === "POST") {
+        const { name } = JSON.parse(body);
+        sent.push([space.handle, name]);
+        names.push(name);
+        return { project: { name, open: 0, closed: 0 } };
+      }
+      return null;
+    } });
+    try {
+      if (phone) {
+        await inBoard(page, (r) => r.querySelector(".ntitle .pick").click());
+        await until(page, (r) => !!r.querySelector('.prow[data-value="~new"]'));
+        await inBoard(page, (r) => r.querySelector('.prow[data-value="~new"]').click());
+      } else {
+        await until(page, (r) => [...r.querySelectorAll('[data-go="new-project"]')].some((e) => e.checkVisibility()));
+        await inBoard(page, (r) => [...r.querySelectorAll('[data-go="new-project"]')].find((e) => e.checkVisibility()).click());
+      }
+      await until(page, (r) => !!r.querySelector(".add-project-form select[name=space]"));
+      assert.deepEqual((await inBoard(page, (r) => [...r.querySelectorAll(".add-project-form select[name=space] option")].map((o) => o.textContent))).sort(), ["Ada Lab", "Docs Desk"]);
+      await inBoard(page, (r) => {
+        const sel = r.querySelector(".add-project-form select[name=space]");
+        sel.value = "docs";
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+        r.querySelector(".add-project-form input[name=project]").focus();
+      });
+      await page.keyboard.type("Mobile web");
+      await page.keyboard.press("Enter");
+      await until(page, (r) => !r.querySelector(".add-project-form"));
+      assert.deepEqual(sent, [["docs", "Mobile web"]]);
       assert.deepEqual(errors, []);
     } finally {
       await ctx.close();
