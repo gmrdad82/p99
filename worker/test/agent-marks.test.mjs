@@ -40,10 +40,10 @@ test("Claude's mark keeps its colour, OpenAI's takes the text's, and neither car
   assert.ok(agentSvg("acme").includes(`fill="#D97757"`) && agentSvg("acme").includes(CLAUDE.path));
   assert.equal(agentSvg(null), agentSvg("claude"));
   assert.ok(agentSvg("astra·cards").includes(`fill="currentColor"`) && agentSvg("astra·cards").includes(OPENAI.path));
-  assert.equal(agentFor("astra·cards", "ada"), "Astra for ada");
+  assert.equal(agentFor("astra·cards", "ada"), "Codex for ada");
   assert.equal(agentFor(null, "ada"), "Claude for ada");
   assert.equal(agentSaid("Ada", ADA), "Ada ✻");
-  assert.equal(agentSaid("Ada", { ...ADA, via: "astra" }), "Ada ⬡ Astra");
+  assert.equal(agentSaid("Ada", { ...ADA, via: "astra" }), "Ada ⬡ Codex");
   assert.equal(agentSaid("Grace", GRACE), "Grace");
 });
 
@@ -84,12 +84,12 @@ test("an agent's mail shows the logo as a picture from the space, with the glyph
   assert.match(away.html, /<span style="color:#d97757" title="Claude for Ada" aria-label="Claude for Ada">✻<\/span>/);
 });
 
-test("a mail about Astra's work carries the OpenAI mark and says Astra in words", () => {
+test("a mail about work under an astra label carries the OpenAI mark and says Codex in words", () => {
   const astra = { name: "Ada Lovelace", agent: true, via: "astra·cards" };
   const mail = digestOf(astra, "https://p99.example.com");
-  assert.match(mail.html, /Ada <img src="https:\/\/p99\.example\.com\/_p99\/art\/openai-64\.png" width="14" height="14" alt="⬡ Astra" title="Astra for Ada" aria-label="Astra for Ada"/);
+  assert.match(mail.html, /Ada <img src="https:\/\/p99\.example\.com\/_p99\/art\/openai-64\.png" width="14" height="14" alt="⬡ Codex" title="Codex for Ada" aria-label="Codex for Ada"/);
   assert.equal(mail.html.includes("claude-code"), false);
-  assert.match(mail.text, /Ada ⬡ Astra/);
-  assert.match(mail.subject, /^Ada ⬡ Astra commented on BUG-7/);
-  assert.match(digestOf(astra, null).html, /<span title="Astra for Ada" aria-label="Astra for Ada">⬡ Astra<\/span>/);
+  assert.match(mail.text, /Ada ⬡ Codex/);
+  assert.match(mail.subject, /^Ada ⬡ Codex commented on BUG-7/);
+  assert.match(digestOf(astra, null).html, /<span title="Codex for Ada" aria-label="Codex for Ada">⬡ Codex<\/span>/);
 });

@@ -9,7 +9,7 @@ p99 card comment BUG-12 "Reproduced on the second item." --agent=reviewer
 
 - **Claude** uses `--agent`, as every example here does.
 - **Codex** uses `--agent` too: P99 finds it by itself and shows `⬡ Codex`, with nothing to set. With a task, `--agent=codex·import`.
-- Another name is optional: `--agent=astra`, or `P99_AGENT=astra`, shows `⬡ Astra`.
+- Another name is optional: `--agent=gpt`, or `P99_AGENT=gpt`, shows `⬡ GPT`. The label `astra` is Codex too.
 
 `--agent=<label>` (the `=` is needed) adds a label that `p99 show` displays, `Ada Lovelace ✻ (reviewer)`. `P99_AGENT=1` marks every command of a shell, `P99_AGENT=<label>` marks with a label, `P99_AGENT=0` turns a configured mark off, and `--agent=<label>` beats `P99_AGENT`. Never turn the mark off to look like the person.
 

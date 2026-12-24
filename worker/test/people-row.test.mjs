@@ -128,7 +128,7 @@ test("a phone's card shows everyone who took part, newest first, with the agent'
       assert.deepEqual(x.top, [4, 3, 2, 1].slice(0, x.top.length), "the leftmost lies on top");
       assert.ok(x.over >= 0, JSON.stringify(x));
     }
-    assert.deepEqual(got["TSK-1"].tips, ["Claude for Ada Lovelace, 1m", "Astra for Ada Lovelace, 11h"]);
+    assert.deepEqual(got["TSK-1"].tips, ["Claude for Ada Lovelace, 1m", "Codex for Ada Lovelace, 11h"]);
     assert.equal(got["TSK-4"].said, "Took part: Alan Turing, 3m; Claude for Ada Lovelace, 1h; Ada Lovelace, 4h; Claude for Grace Hopper, 1d; Codex for Ada Lovelace, 2d");
     const colours = await inBoard(page, (r) => [...r.querySelectorAll('[data-key="TSK-1"] .p99-badge')].map((b) => [getComputedStyle(b, "::after").backgroundColor, getComputedStyle(b.querySelector("path")).fill]));
     assert.deepEqual(colours, [["rgb(255, 255, 255)", "rgb(217, 119, 87)"], ["rgb(255, 255, 255)", "rgb(11, 12, 16)"]]);
@@ -173,10 +173,10 @@ test("the card's page draws the agent on the face as the board does, and no seco
     await page.waitForFunction(() => document.querySelector("p99-root.app-sheet")?.shadowRoot?.querySelectorAll(".p99-panel.is-open .p99-comment").length === 3);
     await page.waitForFunction(() => document.querySelector("p99-root.app-sheet").shadowRoot.querySelectorAll(".p99-panel.is-open .p99-comment .p99-face .p99-ball, .p99-panel.is-open .p99-comment .p99-disc-i > *").length > 2);
     const got = await page.evaluate(() => { const r = document.querySelector("p99-root.app-sheet").shadowRoot.querySelector(".p99-panel.is-open"); const of = (s) => [...r.querySelectorAll(s)].map((x) => { const f = x.querySelector(".p99-face"); return f ? [f.dataset.agent, f.getAttribute("aria-label")] : null; }); return { comments: of(".p99-comment"), events: of(".p99-event"), now: of(".p99-field-handling"), beside: r.querySelectorAll(".p99-comment .p99-ai, .p99-event .p99-ai, .p99-field-handling .p99-ai").length, vias: [...r.querySelectorAll(".p99-comment .p99-via")].map((x) => x.textContent), sizes: [...r.querySelectorAll(".p99-comment .p99-disc-i")].map((x) => Math.round(x.getBoundingClientRect().width)) }; });
-    assert.deepEqual(got.comments, [["openai", "Astra for ada.lovelace · cards"], ["claude", "Claude for ada.lovelace · claude"], null]);
+    assert.deepEqual(got.comments, [["openai", "Codex for ada.lovelace · cards"], ["claude", "Claude for ada.lovelace · claude"], null]);
     const quoted = await page.evaluate(() => { const f = document.querySelector("p99-root.app-sheet").shadowRoot.querySelector(".p99-panel.is-open .p99-quote .p99-face"); return f && [f.dataset.agent, f.getAttribute("aria-label"), Math.round(f.getBoundingClientRect().width)]; });
     assert.deepEqual(quoted, ["claude", "Claude for ada.lovelace · claude", 20], "a quoted comment shows who wrote it with the agent's mark");
-    assert.ok(got.events.some((x) => x && x[1] === "Astra for ada.lovelace"), JSON.stringify(got.events));
+    assert.ok(got.events.some((x) => x && x[1] === "Codex for ada.lovelace"), JSON.stringify(got.events));
     assert.equal(got.now[0][1], "Claude for ada.lovelace · claude");
     assert.equal(got.beside, 0);
     assert.equal(new Set(got.sizes).size, 1, "a face with a mark is as large as one without");

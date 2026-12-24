@@ -193,7 +193,7 @@ A space has one board. Its six lanes are its columns, by position: `new`, `plann
 
 ## Who took part
 
-`people` stands on every card of `GET /board`, `GET /cards`, `GET /cards/waiting` and `GET /cards/{key}`, on the signed API and the browser API alike: `[{"name","username","agent","via","avatar","at"}]`, newest first, the whole list. A participant is a person together with how they acted: alone, through Claude, and through Codex or Astra are three. The same person through the same agent under another label (`claude` and `claude-code`, `astra` and `codex`) is one, and `via` is the label of their newest activity. Each is there once, at the time `at` of their newest activity.
+`people` stands on every card of `GET /board`, `GET /cards`, `GET /cards/waiting` and `GET /cards/{key}`, on the signed API and the browser API alike: `[{"name","username","agent","via","avatar","at"}]`, newest first, the whole list. A participant is a person together with how they acted: alone, through Claude, and through Codex are three. The same person through the same agent under another label (`claude` and `claude-code`, `astra` and `codex`) is one, and `via` is the label of their newest activity. Each is there once, at the time `at` of their newest activity.
 
 What counts is what counts for `changed_by`, the card's last change: every event of the card but a sent mail, and filing it. So the first of `people` is always the last change's person, and `changed_by` stays for clients that read only it. A comment brought in by an import, which has no event, counts for its writer. A person who left keeps their name; the stand-in for an unknown person is left out. `GET /issues/{key}`, which people outside the project may read, carries no `people`.
 

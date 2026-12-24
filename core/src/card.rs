@@ -1029,7 +1029,7 @@ mod tests {
         ada.via = Some("reviewer".into());
         assert_eq!(who(&ada), "ada ✻");
         ada.via = Some("astra·cards".into());
-        assert_eq!(who(&ada), "ada ⬡ Astra");
+        assert_eq!(who(&ada), "ada ⬡ Codex");
         assert_eq!(who(&Person::default()), "someone");
     }
 

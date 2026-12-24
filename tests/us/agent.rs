@@ -152,7 +152,7 @@ fn us_agent_004_a_marked_write_from_codex_is_labelled_and_an_unmarked_one_stays_
 }
 
 #[test]
-fn us_agent_004_show_names_astra_beside_the_person_with_the_task_after_it() {
+fn us_agent_004_show_names_codex_for_an_astra_label_with_the_task_after_it() {
     let h = Home::new("us-agent-astra", |req: &Req| {
         if req.is("GET", "/_p99/v1/issues/12") {
             let mut thread = agent_thread();
@@ -166,12 +166,12 @@ fn us_agent_004_show_names_astra_beside_the_person_with_the_task_after_it() {
     let shown = h.p99(&["show", "12"]);
     shown.ok();
     assert!(
-        shown.stdout.contains("Ada Lovelace ⬡ Astra (cards)\n"),
+        shown.stdout.contains("Ada Lovelace ⬡ Codex (cards)\n"),
         "{}",
         shown.stdout
     );
     assert!(
-        shown.stdout.contains("Ada Lovelace ⬡ Astra  status"),
+        shown.stdout.contains("Ada Lovelace ⬡ Codex  status"),
         "{}",
         shown.stdout
     );

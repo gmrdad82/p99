@@ -41,13 +41,12 @@ The label says which agent acted. P99 reads its parts, joined with `·`, as whol
 | --- | --- |
 | none, or none that P99 knows | Claude, `Ada Lovelace ✻` |
 | `claude`, `claude-code`, `claude_code` | Claude, `Ada Lovelace ✻` |
-| `astra` | Astra, `Ada Lovelace ⬡ Astra` |
-| `codex` | Codex, `Ada Lovelace ⬡ Codex` |
+| `codex`, `astra` | Codex, `Ada Lovelace ⬡ Codex` |
 | `gpt`, `chatgpt`, `openai` | GPT, `Ada Lovelace ⬡ GPT` |
 
 So Claude and Codex both use `--agent` as it is, and nothing needs setting: a marked command with no label finds Codex by itself, from the `CODEX_THREAD_ID` or `CODEX_SESSION_ID` Codex gives every command it runs, and is labelled `codex`. A command nobody marked stays unmarked.
 
-A label is optional and always wins: `--agent=astra`, or `P99_AGENT=astra` in the environment, shows another name from the table. A task goes after the name: `--agent=codex·import` shows `Ada Lovelace ⬡ Codex (import)`.
+A label is optional and always wins: `--agent=gpt`, or `P99_AGENT=gpt` in the environment, shows another name from the table. A task goes after the name: `--agent=codex·import` shows `Ada Lovelace ⬡ Codex (import)`.
 
 The agents are one table, `core/agents.json`; after a change to it `bin/agents` writes it into the app and the web board.
 
