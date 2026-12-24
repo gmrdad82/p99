@@ -21,7 +21,7 @@ let checking = { from: null, key: null };
 const signedBytes = (time, body) => K.encoder.encode(`${PREFIX}\n${time}\n${body}`);
 
 export function wireUrl(space) {
-  return `${space.url}link/connector`;
+  return new URL(WIRE_ROUTE, space.url).href;
 }
 
 export function doorPublic(env) {
