@@ -159,3 +159,29 @@ test("a space's own board lists its connections with no space heading, over its 
     await context.close();
   }
 });
+
+test("Settings has one Agents section with the connections last in it, and says what Sign out ends", async () => {
+  const { ctx, page, errors } = await settings();
+  try {
+    const seen = await inBoard(page, (r) => {
+      const section = r.querySelector(".conns").closest(".section");
+      const out = [...r.querySelectorAll(".actions .btn")].find((b) => b.textContent === "Sign out");
+      return {
+        label: section.querySelector(".lbl").textContent,
+        parts: [...section.children].map((e) => e.className.split(" ")[0]),
+        sub: section.querySelector("h3").textContent,
+        labels: [...r.querySelectorAll(".section > .lbl")].map((e) => e.textContent),
+        out: r.getElementById(out.getAttribute("aria-describedby")).textContent,
+        said: r.querySelector(".page").innerText,
+      };
+    });
+    assert.deepEqual([seen.label, seen.sub], ["Agents", "Connections"]);
+    assert.deepEqual(seen.parts, ["lbl", "sublbl", "list", "shelp"]);
+    assert.ok(!seen.labels.includes("Connections") && !seen.labels.includes("Claude"));
+    assert.equal(seen.out, "Sign out ends your sign-in in this browser only. Your spaces, keys and other devices stay as they are.");
+    assert.doesNotMatch(seen.said, /not signed in/i);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});

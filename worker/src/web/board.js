@@ -99,6 +99,7 @@ const WORDS = {
   people: "People",
   spaces: "Spaces",
   sign_out: "Sign out",
+  sign_out_help: "Sign out ends your sign-in in this browser only. Your spaces, keys and other devices stay as they are.",
   settings: "Settings",
   profile: "Profile",
   order: "Order",
@@ -150,6 +151,7 @@ const WORDS = {
   leave: "Leave",
   leave_name: "Leave {host}",
   leave_sure: "Leave {host}? It goes off your list here and in the app. To come back, open its link again, here or in the app.",
+  agents: "Agents",
   conns: "Connections",
   conns_help: "{claude} and ChatGPT read and work your cards as you, from their own apps.",
   conns_everyone: "Everyone's",
@@ -1822,7 +1824,8 @@ function mePage() {
       h("button", { type: "button", class: "btn", text: t("keys"), onclick: keysSheet }),
       app ? h("a", { class: "btn", href: app.open, text: t("open_app") }) : null,
       app && APP_DOWNLOAD ? h("a", { class: "btn", href: app.get, target: "_blank", rel: "noopener", text: t("get_app") }) : null,
-      typeof B.ctx.signOut === "function" ? h("button", { type: "button", class: "btn", text: t("sign_out"), onclick: (e) => pressing(e.currentTarget, () => B.ctx.signOut()) }) : null),
+      typeof B.ctx.signOut === "function" ? h("button", { type: "button", class: "btn", text: t("sign_out"), "aria-describedby": "sign-out-help", onclick: (e) => pressing(e.currentTarget, () => B.ctx.signOut()) }) : null),
+    typeof B.ctx.signOut === "function" ? h("p", { class: "shelp small faint", id: "sign-out-help", text: t("sign_out_help") }) : null,
     B.ctx.version ? h("p", { class: "faint small ver", text: t("version") + " " + B.ctx.version }) : null));
 }
 
@@ -1860,7 +1863,7 @@ function connsSection(section) {
   const me = String((B.ctx.me && B.ctx.me.email) || "");
   if (B.drawn !== "me" || B.connsOf !== me) { B.conns = new Map(); B.connsOf = me; B.ending = B.how = ""; }
   for (const s of spaces) if (!B.conns.has(s.handle)) readConns(s.handle);
-  return section(t("conns"), h("div", { class: "list conns" }, connRooms(spaces)), h("p", { class: "shelp small faint", text: tc("conns_help") }));
+  return section(t("agents"), h("h3", { class: "sublbl", text: t("conns") }), h("div", { class: "list conns" }, connRooms(spaces)), h("p", { class: "shelp small faint", text: tc("conns_help") }));
 }
 
 function drawConns(to) {
@@ -3583,6 +3586,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .toast.undo .btn{height:var(--ctl);min-height:var(--ctl);color:inherit}
 .section{margin-top:calc(24*var(--u))}
 .section>.lbl{font-size:calc(11*var(--u));font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint);min-height:calc(28*var(--u));display:flex;align-items:center;padding:0 calc(4*var(--u))}
+.section>.sublbl{margin:0 0 calc(6*var(--u));padding:0 calc(4*var(--u));font-size:calc(13*var(--u));font-weight:600;color:var(--d-ink)}
 .section.actions{display:flex;flex-wrap:wrap;gap:calc(8*var(--u));align-items:center}.actions .btn:not(.icon):not(.small){height:var(--tap);min-height:var(--tap)}
 .srow{display:flex;align-items:center;justify-content:space-between;min-height:calc(52*var(--u));padding:calc(6*var(--u)) calc(16*var(--u));border:0;border-bottom:1px solid var(--d-hair);gap:calc(12*var(--u));width:100%;background:transparent;text-align:left}
 .srow:last-child{border-bottom:0}
@@ -3763,7 +3767,7 @@ select.team-role{--sh:calc(28*var(--u));flex:none;height:calc(28*var(--u));borde
   .page{padding:0 0 calc(24*var(--u))}
   .page .note{padding:0 calc(16*var(--u))}
   .list{border-radius:0;border-width:1px 0}
-  .section>.lbl{padding:0 calc(16*var(--u))}
+  .section>.lbl,.section>.sublbl{padding:0 calc(16*var(--u))}
   .section.actions{padding:0 calc(16*var(--u))}
   .shelp{margin:calc(6*var(--u)) calc(16*var(--u)) 0}
   .profile{padding:0 calc(16*var(--u))}
