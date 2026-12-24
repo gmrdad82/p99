@@ -273,7 +273,7 @@ fn us_reader_001_without_a_claim_nothing_is_written() {
     }
     assert!(!home.dir.join("state").exists());
     home.p99(&["reader", "claim"])
-        .refused("p99 reader claim needs --session <id> or CLAUDE_CODE_SESSION_ID");
+        .refused("p99 reader claim needs --session <id>, a name for this session: neither CLAUDE_CODE_SESSION_ID nor CODEX_THREAD_ID is set");
     assert!(!home.dir.join("state").exists());
 }
 
@@ -879,4 +879,94 @@ fn us_reader_002_with_no_reader_pings_wait_as_a_backlog_and_arrive_as_one_catch_
     );
     let log = as_session(&home, &["log"], "anyone", me());
     assert_eq!(log["log"].as_array().unwrap().len(), 3, "{log}");
+}
+
+#[test]
+fn us_reader_003_a_codex_session_claims_by_its_own_id_and_the_log_names_it() {
+    let home = home("us-reader-codex");
+    let thread = "01a2a9c2-93e2-7a11-90f8-3145f8f155c7";
+    let envs = [
+        ("CODEX_THREAD_ID", thread),
+        ("CLAUDE_CODE_SESSION_ID", "the-claude-that-started-codex"),
+    ];
+    let claimed = home.p99_env(&["reader", "claim", "--space", "initech", "--json"], &envs);
+    let claimed = claimed.ok().json();
+    assert_eq!(claimed["claims"][0]["session"], thread);
+    assert_eq!(claimed["claims"][0]["agent"], "codex");
+    assert_eq!(claimed["claims"][0]["pid"], Value::Null);
+    assert_eq!(claimed["inbox"], false);
+    drop_ping(&home, now(), "initech", "Payroll", "TSK-45", "assigned");
+    let heard = home.p99_env(&["reader", "wait"], &envs);
+    assert!(heard.ok().stdout.contains("mentioned you on TSK-45"));
+    let log = home.p99(&["reader", "log", "--json"]).ok().json();
+    assert_eq!(log["log"][0]["agent"], "codex");
+    assert_eq!(log["log"][0]["key"], "TSK-45");
+    let said = home.p99(&["reader", "log"]);
+    assert!(
+        said.ok().stdout.contains("⬡ Codex  ping"),
+        "{}",
+        said.stdout
+    );
+    home.p99_env(&["reader", "go", "TSK-45"], &[("CODEX_THREAD_ID", thread)])
+        .refused("an agent session can't answer for the person: he answers with p99 reader go or no in his own terminal, or in the app or on the web");
+}
+
+#[test]
+fn us_reader_003_any_agent_waits_under_a_name_of_its_own() {
+    let home = home("us-reader-any");
+    home.p99(&[
+        "reader",
+        "claim",
+        "--session",
+        "gemini-1",
+        "--space",
+        "initech",
+    ])
+    .ok();
+    drop_ping(&home, now(), "initech", "Payroll", "TSK-46", "assigned");
+    let heard = home.p99(&["reader", "wait", "--session", "gemini-1", "--json"]);
+    assert_eq!(heard.ok().json()["pings"][0]["key"], "TSK-46");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn us_reader_003_a_codex_claim_keeps_the_program_the_session_runs_in() {
+    let home = home("us-reader-codex-program");
+    let thread = "01a2a9c2-93e2-7a11-90f8-3145f8f155c7";
+    let codex_home = home.dir.join("codex-home");
+    let locks = codex_home.join("thread-writer-locks");
+    std::fs::create_dir_all(&locks).unwrap();
+    let held = std::fs::File::create(locks.join(format!("{thread}.lock"))).unwrap();
+    held.lock().unwrap();
+    let program = home.dir.join("codex");
+    std::fs::copy(std::fs::canonicalize("/bin/sh").unwrap(), &program).unwrap();
+    let asked = home.command(
+        &["reader", "claim", "--json"],
+        &[
+            ("CODEX_THREAD_ID", thread),
+            ("CODEX_HOME", codex_home.to_str().unwrap()),
+        ],
+    );
+    let mut inside = Command::new(&program);
+    inside
+        .args(["-c", "\"$@\"; exit $?", "codex"])
+        .arg(asked.get_program())
+        .args(asked.get_args());
+    for (name, value) in asked.get_envs() {
+        match value {
+            Some(value) => inside.env(name, value),
+            None => inside.env_remove(name),
+        };
+    }
+    let out = inside.output().unwrap();
+    let said: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(said["inbox"], true, "{said}");
+    let kept = std::fs::read_dir(mailbox(&home).join("doors"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    let kept: Value = serde_json::from_slice(&std::fs::read(kept.path()).unwrap()).unwrap();
+    assert_eq!(kept["codex"]["program"], program.to_str().unwrap());
+    assert_eq!(kept["codex"]["thread"], thread);
 }

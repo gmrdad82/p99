@@ -1,14 +1,14 @@
 use std::io::{IsTerminal, Read};
 use std::time::Duration;
 
-use p99::inbox::{PID_VAR, config_dirs, context, found, live};
+use p99::inbox::{
+    CODEX_VARS, Found, PID_VAR, SESSION_VAR, config_dirs, context, found, live, session,
+};
 use p99::mailbox::{Claim, Mailbox, Ping, alive, route};
 use serde_json::json;
 
 use crate::cli::Global;
 use crate::profiles::env;
-
-use p99::inbox::SESSION_VAR;
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -19,7 +19,7 @@ pub struct Args {
 #[derive(clap::Subcommand)]
 pub enum Action {
     #[command(
-        about = "make this Claude Code session the reader, once per session start: for everything, one space (--space, kept as one claim per project of the space, and a project added later joins it) or projects of a space (--project, repeated, which moves just those projects); P99's sync process (started by the claim when it is not running) posts each event in the scope to the session itself at once through Claude Code's cross-session messaging, waking it even when idle, and the hook hands over anything a post did not deliver at the next prompt or tool call; the claim ends when the session closes or with release"
+        about = "make this agent session the reader, once per session start: for everything, one space (--space, kept as one claim per project of the space, and a project added later joins it) or projects of a space (--project, repeated, which moves just those projects); P99's sync process (started by the claim when it is not running) hands each event in the scope to a Claude Code or Codex session itself at once, waking it even when idle; any other agent claims with --session <a name of its own> and hears its pings with p99 reader wait; the claim ends when the session closes or with release"
     )]
     Claim {
         #[arg(
@@ -43,7 +43,7 @@ pub enum Action {
         session: Option<String>,
     },
     #[command(
-        about = "block until a ping for this session's claims lands (narrowed with --space and --project), then print it, acknowledge it and exit; a one-off command, never a standing watcher: the sync process wakes a claimed session by itself"
+        about = "block until a ping for this session's claims lands (narrowed with --space and --project), then print it, acknowledge it and exit; for an agent P99 cannot wake, run again after each ping; a claimed Claude Code or Codex session needs none, the sync process wakes it by itself"
     )]
     Wait {
         #[arg(
@@ -78,7 +78,7 @@ pub enum Action {
         session: Option<String>,
     },
     #[command(
-        about = "write one test ping (kind test, no card) through the sync process's mailbox code, for --space and --project, so the sync process posts it to the claiming session (or its hook hands it over) and shows the pipe works; refused with no claim covering it"
+        about = "write one test ping (kind test, no card) through the sync process's mailbox code, for --space and --project, so the sync process hands it to the claiming session (or its hook or p99 reader wait does) and shows the pipe works; refused with no claim covering it"
     )]
     Test {
         #[arg(long, value_name = "name", help = "the test ping's project")]
@@ -123,7 +123,7 @@ pub enum Action {
         note: Option<String>,
     },
     #[command(
-        about = "what the reader handled on this machine, oldest first: each ping it took, what it asked the person, his go or no, and what it then did on P99"
+        about = "what the person's agents did on this computer, oldest first, each with the agent that did it: each ping a reader took, what it asked the person, the go or no, and every change an agent made on P99"
     )]
     Log {
         #[arg(
@@ -136,7 +136,14 @@ pub enum Action {
     },
 }
 
-const SESSION_HELP: &str = "the session's id; CLAUDE_CODE_SESSION_ID when left out";
+const SESSION_HELP: &str = "the session's id; Claude Code and Codex give it to the commands they run (CLAUDE_CODE_SESSION_ID, CODEX_THREAD_ID), so leave it out there; another agent names one of its own and gives the same one each time";
+
+fn no_session(command: &str) -> String {
+    format!(
+        "{command} needs --session <id>, a name for this session: neither {SESSION_VAR} nor {} is set",
+        CODEX_VARS[0]
+    )
+}
 
 fn session_of(given: &Option<String>) -> Option<String> {
     given
@@ -144,22 +151,24 @@ fn session_of(given: &Option<String>) -> Option<String> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
-        .or_else(|| env(SESSION_VAR))
+        .or_else(|| session(env))
 }
 
 fn pid() -> Option<u32> {
+    if CODEX_VARS.iter().any(|name| env(name).is_some()) {
+        return None;
+    }
     env(PID_VAR).and_then(|pid| pid.parse().ok())
 }
 
-fn refresh(mailbox: &Mailbox, session: &str) {
-    if env(SESSION_VAR).as_deref() != Some(session) || !mailbox.has_claim(session) {
+fn refresh(mailbox: &Mailbox, id: &str) {
+    if session(env).as_deref() != Some(id) || !mailbox.has_claim(id) {
         return;
     }
-    let (_, door) = found(session, env, &config_dirs());
-    if let Some(door) = door
-        && mailbox.door(session).as_ref() != Some(&door)
+    if let Some(door) = found(id, env, &config_dirs()).door
+        && mailbox.door(id).as_ref() != Some(&door)
     {
-        let _ = mailbox.set_door(session, &door);
+        let _ = mailbox.set_door(id, &door);
     }
 }
 
@@ -250,7 +259,7 @@ fn deliver_where(
     mailbox.put_back(session, &left);
     let ids: Vec<String> = pings.iter().map(|ping| ping.id.clone()).collect();
     mailbox.ack(Some(session), &ids)?;
-    mailbox.delivered(&pings, p99::client::now());
+    mailbox.delivered(session, &pings, p99::client::now());
     emit(&pings);
     Ok(true)
 }
@@ -327,7 +336,7 @@ fn ask(mailbox: &Mailbox, global: &Global, key: &str, text: &str) -> Result<(), 
     };
     let (client, space) = crate::cli::client_for(&config, &acting)?;
     crate::cli::write_key(key, &space)?;
-    let done = p99::inbox::ask(&client, mailbox, key, text)?;
+    let done = p99::inbox::ask(&client, mailbox, key, text, client.acts().flatten())?;
     if global.json {
         return crate::cli::print_json(&done);
     }
@@ -347,7 +356,7 @@ fn answer(
     go: bool,
     note: Option<&str>,
 ) -> Result<(), String> {
-    if global.agent.is_some() || env(SESSION_VAR).is_some() || env("P99_AGENT").is_some() {
+    if global.agent.is_some() || session(env).is_some() || env("P99_AGENT").is_some() {
         return Err(ANSWER_BY_AGENT.to_owned());
     }
     let config = crate::config::Config::load()?;
@@ -374,7 +383,7 @@ fn log(mailbox: &Mailbox, global: &Global, since: &str) -> Result<(), String> {
         return crate::cli::print_json(&json!({ "log": entries }));
     }
     if entries.is_empty() {
-        println!("the reader handled nothing since {since}");
+        println!("your agents did nothing here since {since}");
     }
     for entry in &entries {
         let reason = entry
@@ -383,8 +392,13 @@ fn log(mailbox: &Mailbox, global: &Global, since: &str) -> Result<(), String> {
             .map(|r| format!(" ({r})"))
             .unwrap_or_default();
         println!(
-            "{}  {}{reason}  {} {}  {}",
-            entry.at, entry.what, entry.space, entry.key, entry.text
+            "{}  {}  {}{reason}  {} {}  {}",
+            entry.at,
+            p99::agents::known(entry.agent.as_deref()).said,
+            entry.what,
+            entry.space,
+            entry.key,
+            entry.text
         );
     }
     Ok(())
@@ -418,12 +432,16 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
         Action::No { key, note } => return answer(&mailbox, global, key, false, note.as_deref()),
         Action::Log { since } => return log(&mailbox, global, since),
         Action::Claim { projects, session } => {
-            let session = session_of(session)
-                .ok_or_else(|| format!("p99 reader claim needs --session <id> or {SESSION_VAR}"))?;
+            let session = session_of(session).ok_or_else(|| no_session("p99 reader claim"))?;
             let at = p99::card::iso(p99::client::now());
-            let (found_pid, door) = found(&session, env, &config_dirs());
+            let Found {
+                agent,
+                pid: found_pid,
+                door,
+            } = found(&session, env, &config_dirs());
             let claim = |space: Option<String>, project: Option<String>, from_space: bool| Claim {
                 session: Some(session.clone()),
+                agent: agent.clone(),
                 pid: found_pid,
                 space,
                 project,
@@ -477,10 +495,10 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
                     println!("{}", claim_text(claim, None));
                 }
                 if inbox {
-                    println!("inbox: P99's sync process posts each event to this session at once");
+                    println!("inbox: P99's sync process hands each event to this session at once");
                 } else {
                     println!(
-                        "inbox: none found, so pings arrive through the hook at the next prompt or tool call"
+                        "inbox: none found, so P99 cannot wake this session: Claude Code hears its pings at the next prompt or tool call, any other agent with p99 reader wait"
                     );
                 }
             }
@@ -559,18 +577,19 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
             }
         }
         Action::Take { session } => {
-            let pings = match session_of(session) {
-                Some(session) => mailbox.take(&session, pid())?,
-                None => Vec::new(),
+            let session = session_of(session).unwrap_or_default();
+            let pings = if session.is_empty() {
+                Vec::new()
+            } else {
+                mailbox.take(&session, pid())?
             };
             if !pings.is_empty() {
-                mailbox.delivered(&pings, p99::client::now());
+                mailbox.delivered(&session, &pings, p99::client::now());
             }
             print_pings(&pings, global.json);
         }
         Action::Wait { projects, session } => {
-            let session = session_of(session)
-                .ok_or_else(|| format!("p99 reader wait needs --session <id> or {SESSION_VAR}"))?;
+            let session = session_of(session).ok_or_else(|| no_session("p99 reader wait"))?;
             return wait(
                 &mailbox,
                 &session,
@@ -587,9 +606,7 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
             let session = session_of(session);
             mailbox.give_back(alive);
             let acked = if *all {
-                let session = session.ok_or_else(|| {
-                    format!("p99 reader ack --all needs --session <id> or {SESSION_VAR}")
-                })?;
+                let session = session.ok_or_else(|| no_session("p99 reader ack --all"))?;
                 mailbox.ack_all(&session)?
             } else {
                 mailbox.ack(session.as_deref(), pings)?

@@ -99,7 +99,7 @@ mod tests {
             );
         }
         assert_eq!(known(Some("runner")).said, "✻");
-        assert_eq!(known(Some("astra·cards")).said, "⬡ Astra");
+        assert_eq!(known(Some("astra·cards")).said, "⬡ Codex");
     }
 
     #[test]

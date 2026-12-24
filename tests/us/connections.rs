@@ -4,7 +4,8 @@ use crate::home::{Home, config};
 use crate::stub::{Reply, Req, Stub};
 
 const PERSON: &str = "only a person changes what Claude or ChatGPT may use; run it without --agent, at your own terminal";
-const NOT_SIGNED_IN: &str = "you're not signed in on this device; run p99 signin <your e-mail>";
+const NOT_SIGNED_IN: &str =
+    "the shared sign-in is not set up on this device; run p99 signin <your e-mail>";
 const OLD: &str = "this space's Worker can't connect Claude or ChatGPT yet; it needs its Worker updated: run p99 deploy";
 
 fn listed() -> Value {
@@ -289,7 +290,7 @@ fn us_connector_008_a_sign_in_that_ended_and_an_older_board_are_said_and_the_spa
     let h = joined("us-connector-008-ended", "made-up-old-session", answers);
     let shown = h.p99(&["connections"]);
     let text = &shown.ok().stdout;
-    assert!(text.starts_with("Your connections: sign in again: your sign-in on this device ended; run p99 signin <your e-mail>\nAcme Co (main): everyone's\n   7  ChatGPT  Ada Lovelace @ada (you)"), "{text}");
+    assert!(text.starts_with("Your connections: sign in again: the shared sign-in ended on this device and your spaces here stay; run p99 signin <your e-mail>\nAcme Co (main): everyone's\n   7  ChatGPT  Ada Lovelace @ada (you)"), "{text}");
     let h = joined("us-connector-008-older", DOOR_TOKEN, |req: &Req| {
         if req.target.starts_with("/id/") {
             Reply::json(404, json!({ "error": "no such route" }))

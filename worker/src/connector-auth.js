@@ -147,7 +147,7 @@ ${open.length === 0 ? "" : `<div class="box">
 <p>You already have ${open.length === 1 ? "a connection" : "connections"} from ${e(client)}. If you don't know one, end it.</p>
 <ul>${open.map((c) => `<li>started ${e(day(c.started_at))}, ${c.last_used_at ? `last used ${e(day(c.last_used_at))}` : "not used yet"}: <code>p99 connections end ${Number(c.id)} --space ${e(at.handle)}</code></li>`).join("")}</ul>
 </div>
-`}<p><strong>Allow this only if you started it yourself, just now.</strong> P99's Settings, Connections, lists your connections and ends them; so does <code>p99 connections</code>.</p>
+`}<p><strong>Allow this only if you started it yourself, just now.</strong> P99's Settings, Agents, lists your connections and ends them; so does <code>p99 connections</code>.</p>
 <p class="soft">${e(client)} reads what people wrote on cards and can be misled by it. Let it ask you before each change, and do not use the connectors of two spaces in one chat.</p>
 <form method="post" action="${at.path}/allow">
 <input type="hidden" name="pass" value="${e(pass)}">

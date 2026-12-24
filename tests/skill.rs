@@ -369,12 +369,74 @@ fn command_status_names_an_older_p99_at_its_path_and_install_replaces_only_that_
     assert_eq!(done["older"], false);
     assert_eq!(done["version"], p99_core::VERSION);
     assert_eq!(done["action"], "");
-    assert!(done["said"].as_str().unwrap().starts_with(&format!(
-        "p99 {} and its skill are installed. Your PATH also has p99 4.0.99",
-        p99_core::VERSION
-    )));
+    let done = done["said"].as_str().unwrap();
+    let version = p99_core::VERSION;
+    assert!(
+        done.starts_with(&format!("p99 {version} and its skill are installed"))
+            && done.contains(". Your PATH also has p99 4.0.99"),
+        "{done}"
+    );
     assert_eq!(
         std::fs::read_to_string(&hand).unwrap(),
         "#!/bin/sh\necho 'p99 4.0.99'\n"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn install_serves_every_agent_on_this_computer_and_says_which() {
+    let home = fresh("agents");
+    std::fs::create_dir_all(home.join(".codex")).unwrap();
+    std::fs::create_dir_all(home.join(".claude/projects")).unwrap();
+    let run = |args: &[&str]| -> serde_json::Value {
+        let out = Command::new(env!("CARGO_BIN_EXE_p99"))
+            .args(args)
+            .arg("--json")
+            .env_clear()
+            .env("HOME", &home)
+            .env("SHELL", "/bin/sh")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let before = run(&["skill", "status"]);
+    let named: Vec<(&str, bool)> = before["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| (a["name"].as_str().unwrap(), a["installed"] == true))
+        .collect();
+    assert_eq!(named, [("Claude Code", false), ("Codex", false)]);
+    let after = run(&["skill", "install"]);
+    for agent in after["agents"].as_array().unwrap() {
+        assert_eq!(agent["installed"], true, "{agent}");
+        let path = Path::new(agent["path"].as_str().unwrap());
+        assert!(path.join("reader.md").is_file(), "{agent}");
+    }
+    assert_eq!(after["agents"][1]["via"], "codex");
+    run(&["command", "install"]);
+    let version = p99_core::VERSION;
+    let said = run(&["command", "status"])["said"].to_string();
+    assert!(
+        said.contains(&format!(
+            "p99 {version} and its skill are installed for Claude Code"
+        )) && said.contains("Codex"),
+        "{said}"
+    );
+    std::fs::write(home.join(".agents/skills/p99/SKILL.md"), "older").unwrap();
+    let stale = run(&["command", "status"]);
+    assert!(
+        stale["said"].as_str().unwrap().starts_with(&format!(
+            "p99 {version} is installed; its skill needs an update for Codex"
+        )),
+        "{stale}"
+    );
+    assert_eq!(stale["fix_skill"], true);
+    let left: Vec<_> = std::fs::read_dir(home.join(".codex")).unwrap().collect();
+    assert!(left.is_empty(), "p99 leaves Codex's own folder as it is");
 }

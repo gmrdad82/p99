@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use p99_core::tools::{CLAUDE_SKILL, SHARED_SKILL, Tool};
 use serde_json::json;
 
 pub const FILES: [(&str, &str); 9] = [
@@ -28,8 +29,8 @@ pub const FILES: [(&str, &str); 9] = [
 ];
 
 const HOMES: [(&str, &str); 2] = [
-    ("Claude skill", ".claude/skills/p99"),
-    ("Agents skill", ".agents/skills/p99"),
+    ("Claude skill", CLAUDE_SKILL),
+    ("Agents skill", SHARED_SKILL),
 ];
 
 #[derive(clap::Args)]
@@ -41,11 +42,11 @@ pub struct Args {
 #[derive(clap::Subcommand)]
 pub enum Action {
     #[command(
-        about = "write the P99 skill for Claude Code (~/.claude/skills/p99) and for other agents (~/.agents/skills/p99), and add the reader's hook (p99 reader hook) to Claude Code's settings.json once"
+        about = "write the P99 skill for every agent: ~/.claude/skills/p99 for Claude Code, ~/.agents/skills/p99 for Codex, Pi, OpenCode, Gemini CLI and any other that reads that folder; add the reader's hook (p99 reader hook) to Claude Code's settings.json once, and say which agents on this computer have the skill"
     )]
     Install,
     #[command(
-        about = "show whether the P99 skill is installed in each agent's home and the reader's hook in Claude Code's settings.json"
+        about = "show each agent found on this computer and whether the P99 skill is installed for it, and the reader's hook in Claude Code's settings.json"
     )]
     Status,
     #[command(
@@ -112,7 +113,16 @@ impl Standing {
 }
 
 pub fn standing(home: &Path) -> Standing {
-    state(&home.join(HOMES[0].1))
+    let each = HOMES.map(|(_, rel)| state(&home.join(rel)));
+    if each[0] == each[1] {
+        each[0]
+    } else {
+        Standing::Outdated
+    }
+}
+
+pub fn for_tool(home: &Path, tool: &Tool) -> Standing {
+    state(&home.join(tool.skill))
 }
 
 pub fn install_into(home: &Path) -> Result<(), String> {
@@ -182,7 +192,16 @@ fn report(
             (*label, dir, word)
         })
         .collect();
+    let search = std::env::var_os("PATH").unwrap_or_default();
+    let agents = p99_core::tools::here(home, &search);
     if json {
+        let agents: Vec<_> = agents
+            .iter()
+            .map(|tool| {
+                let word = for_tool(home, tool);
+                json!({"name": tool.name, "via": tool.via, "path": home.join(tool.skill), "installed": word == Standing::Installed, "state": word.state()})
+            })
+            .collect();
         let value: Vec<_> = rows
             .iter()
             .map(|(label, dir, word)| {
@@ -199,7 +218,9 @@ fn report(
                 row
             })
             .collect();
-        return crate::wire::print_json(&json!({"skills": value, "hooks": hooks}));
+        return crate::wire::print_json(
+            &json!({"agents": agents, "skills": value, "hooks": hooks}),
+        );
     }
     for (label, _, word) in &rows {
         match *word {
@@ -209,6 +230,14 @@ fn report(
             ),
             Standing::Missing => println!("{label}: not installed"),
         }
+    }
+    for tool in agents {
+        let said = match for_tool(home, tool) {
+            Standing::Installed => "has the skill",
+            Standing::Outdated => "has an older skill",
+            Standing::Missing => "does not have the skill",
+        };
+        println!("{} on this computer: {said}", tool.name);
     }
     for (path, state) in hooks {
         let path = shown(path, home);

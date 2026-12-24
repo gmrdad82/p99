@@ -8,7 +8,7 @@ sidebar:
 ## Install a release
 
 - **Linux (x86_64):** `curl -fsSL https://releases.pitomd.com/p99/install.sh | sh` installs the app, `p99`, the P99 skill and the background sync service under `~/.local`, with no root, after checking each download against the signed release list.
-- **macOS (Apple silicon, macOS 26 or newer):** the disk image at <https://releases.pitomd.com/dl/p99-app/mac> holds P99.app, signed with a Developer ID and notarized; drag it to Applications. On its first start it offers to install the `p99` command and the skill; Settings › Claude › Install p99 and its skill shows which `p99` and skill are installed and updates them.
+- **macOS (Apple silicon, macOS 26 or newer):** the disk image at <https://releases.pitomd.com/dl/p99-app/mac> holds P99.app, signed with a Developer ID and notarized; drag it to Applications. On its first start it offers to install the `p99` command and the skill; Settings › Agents › Install p99 and its skill shows which `p99` and skill are installed and updates them.
 - **iPhone, iPad and Android:** there is no App Store or Google Play listing yet. Android 15 or newer takes the debug-signed APK of a release; iPhone and iPad builds are made from source on a Mac (`ui/package/README.md`).
 - **Windows:** no app package yet; build `p99` from source below.
 

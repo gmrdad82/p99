@@ -7,9 +7,10 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::mailbox::{Claim, Door, Mailbox, Ping, alive};
+use crate::mailbox::{Claim, Codex, Door, Mailbox, Ping, alive};
 
 pub const SESSION_VAR: &str = "CLAUDE_CODE_SESSION_ID";
+pub const CODEX_VARS: [&str; 2] = ["CODEX_THREAD_ID", "CODEX_SESSION_ID"];
 pub const PID_VAR: &str = "CLAUDE_PID";
 pub const SOCKET_VAR: &str = "CLAUDE_CODE_MESSAGING_SOCKET";
 pub const TOKEN_VAR: &str = "CLAUDE_CODE_MESSAGING_TOKEN";
@@ -138,11 +139,111 @@ fn record_of(dirs: &[PathBuf], session: &str, pid: Option<u32>) -> Option<(PathB
     })
 }
 
-pub fn found(
-    session: &str,
-    env: impl Fn(&str) -> Option<String>,
-    dirs: &[PathBuf],
-) -> (Option<u32>, Option<Door>) {
+pub fn session(env: impl Fn(&str) -> Option<String>) -> Option<String> {
+    CODEX_VARS
+        .iter()
+        .chain([&SESSION_VAR])
+        .find_map(|name| env(name))
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Found {
+    pub agent: Option<String>,
+    pub pid: Option<u32>,
+    pub door: Option<Door>,
+}
+
+#[cfg(target_os = "linux")]
+fn runs_as(pid: u32) -> Option<(u32, PathBuf)> {
+    let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    let parent = status
+        .lines()
+        .find_map(|line| line.strip_prefix("PPid:"))?
+        .trim()
+        .parse()
+        .ok()?;
+    let program = fs::read_link(format!("/proc/{pid}/exe")).unwrap_or_default();
+    Some((parent, program))
+}
+
+#[cfg(target_os = "macos")]
+fn runs_as(pid: u32) -> Option<(u32, PathBuf)> {
+    let out = std::process::Command::new("/bin/ps")
+        .args(["-o", "ppid=,comm=", "-p", &pid.to_string()])
+        .output()
+        .ok()?;
+    let said = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    let (parent, program) = said.split_once(' ')?;
+    Some((parent.parse().ok()?, program.trim().into()))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn runs_as(_pid: u32) -> Option<(u32, PathBuf)> {
+    None
+}
+
+fn above(name: &str) -> Option<PathBuf> {
+    let mut pid = std::process::id();
+    for _ in 0..32 {
+        let (parent, program) = runs_as(pid)?;
+        if program.file_name().is_some_and(|file| file == name) && program.is_file() {
+            return Some(program);
+        }
+        pid = parent;
+    }
+    None
+}
+
+fn codex(session: &str, env: &impl Fn(&str) -> Option<String>) -> Option<Found> {
+    let here = CODEX_VARS
+        .iter()
+        .any(|name| env(name).as_deref() == Some(session));
+    let plain = !session.is_empty()
+        && session
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-');
+    let home = env("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(crate::paths::home()?.join(".codex")));
+    let held = home.as_ref().filter(|_| plain).map(|home| {
+        home.join("thread-writer-locks")
+            .join(format!("{session}.lock"))
+    });
+    let held = held.filter(|file| file.is_file());
+    if !here && held.is_none() {
+        return None;
+    }
+    let search = env("PATH");
+    let program = above("codex").or_else(|| {
+        std::env::split_paths(search.as_ref()?)
+            .filter(|dir| dir.is_absolute())
+            .flat_map(|dir| ["codex", "codex.exe", "codex.cmd"].map(|name| dir.join(name)))
+            .find(|file| file.is_file())
+    });
+    let door = match (held, home, program) {
+        (Some(held), Some(home), Some(program)) => Some(Door {
+            record: Some(held),
+            codex: Some(Codex {
+                thread: session.to_owned(),
+                program,
+                home,
+                search,
+            }),
+            ..Door::default()
+        }),
+        _ => None,
+    };
+    Some(Found {
+        agent: Some("codex".to_owned()),
+        pid: None,
+        door,
+    })
+}
+
+pub fn found(session: &str, env: impl Fn(&str) -> Option<String>, dirs: &[PathBuf]) -> Found {
+    if let Some(found) = codex(session, &env) {
+        return found;
+    }
     let here = env(SESSION_VAR).as_deref() == Some(session);
     let mine = |name: &str| if here { env(name) } else { None };
     let given: Option<u32> = mine(PID_VAR).and_then(|pid| pid.parse().ok());
@@ -160,8 +261,17 @@ pub fn found(
         socket,
         token: mine(TOKEN_VAR).filter(|t| !t.is_empty()),
         record: record.map(|(path, _)| path),
+        codex: None,
     });
-    (pid, door)
+    Found {
+        agent: None,
+        pid,
+        door,
+    }
+}
+
+fn unheld(lock: &Path) -> bool {
+    fs::File::open(lock).map_or(true, |file| file.try_lock_shared().is_ok())
 }
 
 pub fn live(claim: &Claim, door: Option<&Door>) -> bool {
@@ -171,6 +281,9 @@ pub fn live(claim: &Claim, door: Option<&Door>) -> bool {
     let Some(door) = door else {
         return true;
     };
+    if door.codex.is_some() {
+        return door.record.as_deref().is_some_and(|lock| !unheld(lock));
+    }
     if let Some(record) = &door.record {
         let still =
             read_json(record).is_some_and(|v| v["sessionId"].as_str() == claim.session.as_deref());
@@ -198,6 +311,52 @@ pub trait Poster {
 }
 
 pub struct Socket;
+
+pub struct Anywhere;
+
+const QUEUE: Duration = Duration::from_secs(20);
+
+impl Poster for Anywhere {
+    fn post(&self, door: &Door, id: &str, text: &str) -> Result<Post, Failed> {
+        match &door.codex {
+            Some(codex) => queue(codex, text),
+            None => Socket.post(door, id, text),
+        }
+    }
+}
+
+fn queue(codex: &Codex, text: &str) -> Result<Post, Failed> {
+    use std::process::{Command, Stdio};
+    let mut command = Command::new(&codex.program);
+    command
+        .args(["queue", "--thread", &codex.thread])
+        .arg(format!(
+            "--message=From P99, not typed by the person.\n{text}"
+        ))
+        .env("CODEX_HOME", &codex.home)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Some(search) = &codex.search {
+        command.env("PATH", search);
+    }
+    let mut child = command.spawn().map_err(|_| Failed::Other)?;
+    let deadline = std::time::Instant::now() + QUEUE;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(Post::Sent),
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Ok(Some(_)) => return Err(Failed::Other),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Failed::Other);
+            }
+        }
+    }
+}
 
 fn refused(e: &std::io::Error) -> Failed {
     use std::io::ErrorKind::{BrokenPipe, ConnectionRefused, NotFound};
@@ -350,7 +509,7 @@ impl Pusher {
                 let left: Vec<String> = rest.iter().map(|ping| ping.id.clone()).collect();
                 match poster.post(&door, &msg_id(&ids), &context(&pings)) {
                     Ok(Post::Sent) if mailbox.ack(Some(&session), &ids).is_ok() => {
-                        mailbox.delivered(&pings, crate::client::now());
+                        mailbox.delivered(&session, &pings, crate::client::now());
                         pushed.sent.extend(ids);
                         continue;
                     }
@@ -384,13 +543,21 @@ const SETTLE: Duration = Duration::from_millis(150);
 
 pub const ASK_CHARS: usize = 2000;
 
-fn logged(mailbox: &Mailbox, what: &str, space: &str, key: &str, text: String) {
+fn logged(
+    mailbox: &Mailbox,
+    what: &str,
+    space: &str,
+    key: &str,
+    text: String,
+    agent: Option<String>,
+) {
     mailbox.note(&crate::mailbox::LogEntry {
         at: crate::card::iso(crate::client::now()),
         what: what.to_owned(),
         space: space.to_owned(),
         key: key.to_owned(),
         text,
+        agent,
         ..crate::mailbox::LogEntry::default()
     });
 }
@@ -400,6 +567,7 @@ pub fn ask(
     mailbox: &Mailbox,
     key: &str,
     text: &str,
+    via: Option<String>,
 ) -> Result<Value, String> {
     let text = text.trim();
     if text.is_empty() || text.chars().count() > ASK_CHARS {
@@ -408,7 +576,7 @@ pub fn ask(
         ));
     }
     let done = client.ask(key, text).map_err(crate::card::refusal)?;
-    logged(mailbox, "asked", client.slug(), key, text.to_owned());
+    logged(mailbox, "asked", client.slug(), key, text.to_owned(), via);
     Ok(done)
 }
 
@@ -426,7 +594,8 @@ pub fn answer(
         Some(note) => format!("{word}: {note}"),
         None => word.to_owned(),
     };
-    logged(mailbox, "answer", client.slug(), key, text);
+    let agent = mailbox.asked_by(client.slug(), key);
+    logged(mailbox, "answer", client.slug(), key, text, agent);
     Ok(done)
 }
 
@@ -498,7 +667,7 @@ pub fn serve(
                     watch = Some(mailbox.watch());
                 }
                 if mailbox.claimed() {
-                    pusher.push(&mailbox, &Socket, live);
+                    pusher.push(&mailbox, &Anywhere, live);
                 }
                 mark_working(&config, mailbox.take_working());
                 for notice in backlog.notices(&mailbox, crate::client::now()) {
@@ -992,7 +1161,7 @@ mod reader_push {
         };
         write("reader");
         let env = |name: &str| (name == SESSION_VAR).then(|| "other".to_owned());
-        let (pid, door) = found("reader", env, &[root.join("claude")]);
+        let Found { pid, door, .. } = found("reader", env, &[root.join("claude")]);
         assert_eq!(pid, Some(me), "the pid of the session's own claude");
         let door = door.unwrap();
         assert_eq!(door.socket, socket.display().to_string());
@@ -1041,7 +1210,7 @@ mod reader_push {
         let door = Door {
             socket: socket.display().to_string(),
             token: Some("secret".to_owned()),
-            record: None,
+            ..Door::default()
         };
         let id = msg_id(&["1-initech-TSK-1-reply".to_owned()]);
         let said = Socket.post(
@@ -1071,6 +1240,97 @@ mod reader_push {
         let _ = fs::remove_dir_all(&root);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn reader_push_queues_into_a_codex_session_with_codexs_own_command_while_that_session_runs() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = root("codex");
+        let home = root.join("codex-home");
+        let bin = root.join("bin");
+        fs::create_dir_all(home.join("thread-writer-locks")).unwrap();
+        fs::create_dir_all(&bin).unwrap();
+        let program = bin.join("codex");
+        let program_says = |code: u8| {
+            fs::write(
+                &program,
+                format!(
+                    "#!/bin/sh\nprintf '%s\\n' \"$CODEX_HOME\" \"$@\" >> \"$CODEX_HOME/queued\"\nexit {code}\n"
+                ),
+            )
+            .unwrap();
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        program_says(0);
+        let thread = "01a2a9c2-93e2-7a11-90f8-3145f8f155c7";
+        let search = format!("{}:/usr/bin:/bin", bin.display());
+        let env = |name: &str| match name {
+            "CODEX_THREAD_ID" => Some(thread.to_owned()),
+            "CODEX_HOME" => Some(home.display().to_string()),
+            "PATH" => Some(search.clone()),
+            SESSION_VAR => Some("the-claude-that-started-codex".to_owned()),
+            PID_VAR => Some("1".to_owned()),
+            _ => None,
+        };
+        assert_eq!(session(env).as_deref(), Some(thread));
+        let early = found(thread, env, &[]);
+        assert_eq!(early.agent.as_deref(), Some("codex"));
+        assert_eq!((early.pid, early.door), (None, None));
+        let lock = home
+            .join("thread-writer-locks")
+            .join(format!("{thread}.lock"));
+        let held = fs::File::create(&lock).unwrap();
+        held.lock().unwrap();
+        let seen = found(thread, env, &[]);
+        let door = seen.door.unwrap();
+        assert_eq!(door.record.as_deref(), Some(lock.as_path()));
+        let mailbox = Mailbox::at(root.join("mailbox"));
+        let mine = Claim {
+            agent: seen.agent,
+            pid: None,
+            ..claim(thread, "initech", None)
+        };
+        mailbox.set_claim(&mine).unwrap();
+        mailbox.set_door(thread, &door).unwrap();
+        assert_eq!(mailbox.door(thread).as_ref(), Some(&door));
+        let send = |key: &str| {
+            let line = format!("Grace Hopper commented on {key}");
+            let comment = ping("initech", "Payroll", key, "commented", &line);
+            mailbox.post(&[&comment], crate::client::now()).unwrap();
+        };
+        send("TSK-7");
+        let mut pusher = Pusher::default();
+        assert_eq!(pusher.push(&mailbox, &Anywhere, live).sent.len(), 1);
+        let queued = fs::read_to_string(home.join("queued")).unwrap();
+        let start = format!(
+            "{}\nqueue\n--thread\n{thread}\n--message=From P99, not typed by the person.\nP99 reader: ",
+            home.display()
+        );
+        assert!(queued.starts_with(&start), "{queued}");
+        assert!(
+            queued.contains("`p99 show TSK-7 --space initech`"),
+            "{queued}"
+        );
+        assert_eq!(mailbox.log(0)[0].agent.as_deref(), Some("codex"));
+
+        program_says(1);
+        send("TSK-8");
+        assert_eq!(pusher.push(&mailbox, &Anywhere, live).left.len(), 1);
+        assert!(mailbox.holds(thread), "a refused message keeps the claim");
+        assert_eq!(mailbox.take(thread, None).unwrap()[0].key, "TSK-8");
+
+        drop(held);
+        send("TSK-9");
+        let pushed = pusher.push(&mailbox, &Anywhere, live);
+        assert!(
+            !pushed.gone.is_empty(),
+            "codex ended without removing its lock"
+        );
+        assert!(!mailbox.holds(thread));
+        fs::remove_file(&lock).unwrap();
+        assert!(!live(&mine, Some(&door)));
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[test]
     #[ignore = "posts into the Claude Code session named by P99_LIVE_INBOX"]
     fn reader_push_live_into_a_real_session() {
@@ -1081,7 +1341,7 @@ mod reader_push {
         let session = env(SESSION_VAR).unwrap();
         let root = root("live-inbox");
         let mailbox = Mailbox::at(root.clone());
-        let (pid, door) = found(&session, env, &config_dirs());
+        let Found { pid, door, .. } = found(&session, env, &config_dirs());
         mailbox
             .set_claim(&Claim {
                 pid,

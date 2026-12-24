@@ -371,7 +371,7 @@ fn show(read: &Read, global: &Global) -> Result<(), String> {
                 out!("{}", shared_line(c));
             }
         }
-        Err(why) if whole && (linked_here || why != crate::signin::NOT_SIGNED_IN) => {
+        Err(why) if whole && (linked_here || why != crate::signin::NO_SHARED) => {
             out!("Your connections: {why}");
         }
         _ => {}

@@ -308,6 +308,8 @@ QtObject {
 
     property bool demo: false
     property string demoSaid: "This is sample data. Nothing is saved. Sign in to use your own space."
+    property bool ownSpaces: false
+    readonly property string demoNote: ownSpaces ? "This is sample data. Nothing is saved. Your own spaces stay as you left them." : demoSaid
     readonly property string demoNoSpace: "Sample data has no Cloudflare account. Leave it to create your own space."
     readonly property string desktopFirstSaid: "Set up P99 on your computer first, then sign in here."
     readonly property var desktopDownloads: [
@@ -381,6 +383,7 @@ QtObject {
         call("demoStart", {}, r => {
             if (r && r.said)
                 demoSaid = r.said
+            ownSpaces = spaces.count > 0
             demo = true
             reread(() => demoOpened())
         })
@@ -786,6 +789,30 @@ QtObject {
         me = { username: m.username || p.username || "", name: m.name || p.name || "", email: m.email || p.email || signedIn || "", avatar: fileUrl(m.avatar) }
     }
 
+    function listed(names) {
+        return names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names.join("")
+    }
+
+    readonly property var knownIn: {
+        const names = [], all = []
+        for (let i = 0; i < spaces.count; ++i) {
+            const s = spaces.get(i)
+            const m = meBySpace[s.slug]
+            all.push(s.name)
+            if (m && (m.username || m.name || m.email))
+                names.push(s.name)
+        }
+        return names.length ? names : all
+    }
+    readonly property bool known: spaces.count > 0 || signedIn.length > 0
+    readonly property string knownThrough: {
+        const n = knownIn.length
+        const here = n === 1 ? "your space on this device, " + knownIn[0] : n > 3 ? "your " + n + " spaces on this device" : "your spaces on this device: " + listed(knownIn)
+        if (signedIn.length)
+            return "Signed in through the shared sign-in, " + signedIn + (n ? ", and " + here : "") + "."
+        return n ? "Signed in through " + here + "." : ""
+    }
+
     function fileUrl(p) {
         if (!p)
             return ""
@@ -876,6 +903,7 @@ QtObject {
                 if (doorSpaces.get(i).slug === slug)
                     doorSpaces.setProperty(i, "joined", true)
             joined(s.slug)
+            loadMe()
             call("spaces", {}, list => {
                 applySpaces(list)
                 selectSpace(s.slug)
@@ -886,6 +914,7 @@ QtObject {
     function relink(slug, code, totp) {
         return call("relink", { space: slug, code: code, totp: totp || null }, s => {
             joined(s.slug)
+            loadMe()
             call("spaces", {}, list => {
                 applySpaces(list)
                 selectSpace(s.slug)
@@ -1956,7 +1985,8 @@ QtObject {
             if (r && r.said)
                 command = r
             commandOffer = commandAdd !== null
-            told("The p99 command is at " + ((r && r.path) || "~/.local/bin/p99") + ", and the P99 skill is installed.")
+            const served = r && r.agents ? r.agents.map(a => a.name) : []
+            told("The p99 command is at " + ((r && r.path) || "~/.local/bin/p99") + ", and its skill is installed" + (served.length ? " for " + listed(served) : "") + ".")
         }, err => {
             commandBusy = false
             fail(err)
@@ -2352,6 +2382,7 @@ QtObject {
     function join(code, totp, address) {
         return call("join", { code: code, totp: totp || null, address: address || null }, s => {
             joined(s.slug)
+            loadMe()
             call("spaces", {}, list => {
                 applySpaces(list)
                 selectSpace(s.slug)

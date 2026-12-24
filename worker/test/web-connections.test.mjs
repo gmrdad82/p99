@@ -261,6 +261,34 @@ test("the shared board out of reach says so once, and Try again reads it", async
   }
 });
 
+test("Settings has one Agents section with the connector's steps and connections last in it, and says what Sign out ends", async () => {
+  const { ctx, page, errors } = await settings();
+  try {
+    const seen = await inBoard(page, (r) => {
+      const section = r.querySelector(".conns").closest(".section");
+      const out = [...r.querySelectorAll(".actions .btn")].find((b) => b.textContent === "Sign out");
+      return {
+        label: section.querySelector(".lbl").textContent,
+        parts: [...section.children].map((e) => e.className.split(" ")[0]),
+        intro: section.querySelector(".conns").firstElementChild.innerText,
+        labels: [...r.querySelectorAll(".section > .lbl")].map((e) => e.textContent),
+        out: r.getElementById(out.getAttribute("aria-describedby")).textContent,
+        said: r.querySelector(".page").innerText,
+      };
+    });
+    assert.equal(seen.label, "Agents");
+    assert.deepEqual(seen.parts, ["lbl", "list"]);
+    assert.match(seen.intro, /^Use P99 in Claude and ChatGPT/);
+    assert.equal(seen.labels.filter((x) => x === "Agents").length, 1);
+    assert.ok(!seen.labels.includes("Connections") && !seen.labels.includes("Claude"));
+    assert.equal(seen.out, "Sign out ends your sign-in in this browser only. Your spaces, keys and other devices stay as they are.");
+    assert.doesNotMatch(seen.said, /not signed in/i);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
 test("a space's own board lists who is connected there, with the one address, and sends the person to their board for the spaces", async () => {
   const { page, context } = await stage(browser, { width: 1200, height: 900 });
   try {

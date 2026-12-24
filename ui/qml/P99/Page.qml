@@ -13,6 +13,15 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: Bar {}
 
+    function reveal(item) {
+        const at = item.mapToItem(contentItem, 0, 0).y
+        const most = Math.max(0, contentHeight - height)
+        if (at < contentY + Theme.gapWide)
+            contentY = Math.max(0, at - Theme.gapWide)
+        else if (at + item.height > contentY + height - Theme.gapWide)
+            contentY = Math.min(most, at + item.height - height + Theme.gapWide)
+    }
+
     Column {
         id: inner
         width: Math.min(page.width - (Nav.cls === "narrow" ? 0 : Theme.gapWide * 2), page.maxWidth)

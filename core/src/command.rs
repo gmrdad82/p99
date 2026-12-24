@@ -30,6 +30,13 @@ impl Skill {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct AgentSkill {
+    pub name: &'static str,
+    pub via: Option<&'static str>,
+    pub skill: Skill,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum At {
     Missing,
@@ -45,6 +52,7 @@ pub struct Seen {
     pub at: At,
     pub elsewhere: Option<(PathBuf, Option<String>)>,
     pub skill: Skill,
+    pub agents: Vec<AgentSkill>,
     pub mark: Option<String>,
     pub refreshed: Option<String>,
 }
@@ -64,6 +72,7 @@ pub struct State {
     pub older: bool,
     pub newer: bool,
     pub skill: Skill,
+    pub agents: Vec<AgentSkill>,
     pub other: Option<Other>,
     pub fix_command: bool,
     pub fix_skill: bool,
@@ -129,6 +138,18 @@ fn tilde(path: &Path, home: &Path) -> String {
     }
 }
 
+fn named(agents: &[AgentSkill], wanted: impl Fn(Skill) -> bool) -> String {
+    let names: Vec<&str> = agents
+        .iter()
+        .filter(|agent| wanted(agent.skill))
+        .map(|agent| agent.name)
+        .collect();
+    match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => names.concat(),
+    }
+}
+
 pub fn judge(seen: &Seen) -> State {
     let app = seen.app.as_str();
     let version = match &seen.at {
@@ -167,8 +188,19 @@ pub fn judge(seen: &Seen) -> State {
         (_, Some(v)) if older => format!("p99 {v} is older than this app"),
         (_, Some(v)) if newer => format!("p99 {v} is newer than this app"),
         (_, Some(v)) => match seen.skill {
-            Skill::Installed => format!("p99 {v} and its skill are installed"),
-            Skill::Outdated => format!("p99 {v} is installed; its skill is older than this app"),
+            Skill::Installed if seen.agents.is_empty() => {
+                format!("p99 {v} and its skill are installed, ready for any agent")
+            }
+            Skill::Installed => format!(
+                "p99 {v} and its skill are installed for {}",
+                named(&seen.agents, |_| true)
+            ),
+            Skill::Outdated => match named(&seen.agents, |skill| skill != Skill::Installed) {
+                who if who.is_empty() => {
+                    format!("p99 {v} is installed; its skill needs an update")
+                }
+                who => format!("p99 {v} is installed; its skill needs an update for {who}"),
+            },
             Skill::Missing => format!("p99 {v} is installed, without its skill"),
         },
     };
@@ -209,6 +241,7 @@ pub fn judge(seen: &Seen) -> State {
         older,
         newer,
         skill: seen.skill,
+        agents: seen.agents.clone(),
         other,
         fix_command,
         fix_skill,
@@ -297,6 +330,7 @@ pub struct Look<'a> {
     pub exe: &'a Path,
     pub search: &'a OsStr,
     pub skill: Skill,
+    pub agents: Vec<AgentSkill>,
     pub mark: &'a Path,
     pub stamp: &'a Path,
 }
@@ -309,6 +343,7 @@ pub fn look(look: &Look) -> Seen {
         at: at(&place, look.exe),
         elsewhere: elsewhere(look.search, &place, look.exe),
         skill: look.skill,
+        agents: look.agents.clone(),
         mark: read_mark(look.mark),
         refreshed: read_mark(look.stamp),
         place,
@@ -381,6 +416,11 @@ mod tests {
             at,
             elsewhere: None,
             skill,
+            agents: vec![AgentSkill {
+                name: "Codex",
+                via: Some("codex"),
+                skill,
+            }],
             mark: None,
             refreshed: None,
         }
@@ -414,7 +454,14 @@ mod tests {
         assert_eq!(state.version.as_deref(), Some("5.0.6"));
         assert!(!state.refresh && !state.offer && !state.fix_command && !state.fix_skill);
         assert_eq!(state.action, "");
-        assert_eq!(state.said, "p99 5.0.6 and its skill are installed");
+        assert_eq!(
+            state.said,
+            "p99 5.0.6 and its skill are installed for Codex"
+        );
+        assert_eq!(
+            serde_json::to_value(&state.agents).unwrap(),
+            serde_json::json!([{"name": "Codex", "via": "codex", "skill": "installed"}])
+        );
         let state = judge(&seen(At::This, Skill::Outdated));
         assert!(state.refresh && !state.fix_command && state.fix_skill);
         assert_eq!(state.toast, "The p99 skill was updated to 5.0.6");
@@ -495,6 +542,7 @@ mod tests {
                 exe: &app,
                 search: &search,
                 skill,
+                agents: Vec::new(),
                 mark: &mark,
                 stamp: &stamp,
             })

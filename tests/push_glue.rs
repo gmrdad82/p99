@@ -153,9 +153,13 @@ fn the_phone_and_tablet_apps_register_p99_links_and_the_shared_board_names_them(
     let manifest = read("ui/android/AndroidManifest.xml");
     assert!(manifest.contains(r#"<data android:scheme="p99" />"#));
     assert!(manifest.contains(r#"<intent-filter android:autoVerify="true">"#));
-    assert!(manifest.contains(
-        r#"<data android:scheme="https" android:host="p99.pitomd.com" android:pathPattern="/..*" />"#
-    ));
+    for part in [
+        r#"<data android:scheme="https" />"#,
+        r#"<data android:host="p99.pitomd.com" />"#,
+        r#"<data android:pathPattern="/..*" />"#,
+    ] {
+        assert!(manifest.contains(part), "{part}");
+    }
     let cmake = read("ui/qml/P99/CMakeLists.txt");
     assert!(cmake.contains("plutil -replace CFBundleURLTypes"));
     for script in ["ui/package/ios/device", "ui/package/ios/store"] {

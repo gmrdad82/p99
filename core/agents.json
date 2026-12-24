@@ -26,8 +26,8 @@
     "env": ["CODEX_THREAD_ID", "CODEX_SESSION_ID"],
     "detected": "codex",
     "words": [
-      ["astra", "Astra"],
       ["codex", "Codex"],
+      ["astra", "Codex"],
       ["chatgpt", "GPT"],
       ["gpt", "GPT"],
       ["openai", "GPT"]
