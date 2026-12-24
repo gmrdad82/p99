@@ -1,7 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
-import { stage } from "./sheet-stage.mjs";
+import { launch, stage } from "./sheet-stage.mjs";
 import { SPACES, inBoard, openSpaces } from "./spaces-stage.mjs";
 import { webAsText } from "./web-text.mjs";
 
@@ -9,7 +8,7 @@ webAsText();
 const { connectHelp } = await import("../src/connector-auth.js");
 
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launch(); });
 after(async () => { await browser?.close(); });
 
 const AT = (daysAgo) => new Date(Date.now() - daysAgo * 864e5).toISOString();
