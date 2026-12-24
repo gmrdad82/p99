@@ -59,19 +59,19 @@ const WAY = `
 }
 `;
 
-const STYLE = (TOKENS + firstStyle + DARK_CSS + WAY).split("?v=__P99_VERSION__").join("").replace(/\r\n?/g, "\n");
-
-let styled = null;
-
 const pictures = new Map();
 
 function picture(name) {
   if (!pictures.has(name)) {
     const { source, bytes, type } = SHARED_FILES[name];
-    pictures.set(name, `data:${type.split(";")[0]};base64,${base64(bytes ?? K.encoder.encode(source))}`);
+    pictures.set(name, `data:${type.split(";")[0]};base64,${base64(bytes ?? K.encoder.encode(source.replace(/<!--[\s\S]*?-->\s*/g, "")))}`);
   }
   return pictures.get(name);
 }
+
+const STYLE = (TOKENS + firstStyle + DARK_CSS + WAY).split("?v=__P99_VERSION__").join("").replace(/\/_p99\/(art\/p99(?:-dark)?\.svg)/g, (_, name) => picture(name)).replace(/\r\n?/g, "\n");
+
+let styled = null;
 
 async function pageHeaders(live) {
   styled ??= `'sha256-${base64(await crypto.subtle.digest("SHA-256", K.encoder.encode(STYLE)))}'`;

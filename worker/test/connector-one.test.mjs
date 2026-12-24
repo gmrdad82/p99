@@ -202,3 +202,11 @@ test("after every tool, no table and no log line of the shared board holds a car
   const holds = JSON.stringify([example, shop].map((w) => [w.connections(), w.all("SELECT * FROM settings")]));
   for (const secret of [v.pair.access, v.pair.refresh, b.sessions.ada]) assert.equal(holds.includes(secret), false);
 });
+
+test("a connector page brings P99's mark and icons itself, light and dark, as a space may serve no pictures at that address", async () => {
+  const { page } = await import("../src/connector-page.js");
+  const text = await (await page(200, "A title", "<p>x</p>")).text();
+  assert.equal(/\/_p99\/art\/p99/.test(text), false);
+  assert.equal(text.split("data:image/svg+xml;base64,").length > 3, true);
+  assert.equal(atob(/class="app-logo" src="data:image\/svg\+xml;base64,([^"]+)"/.exec(text)[1]).includes("<!--"), false);
+});
