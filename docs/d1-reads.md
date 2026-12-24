@@ -55,7 +55,7 @@ An assistant's change writes 27 to 53 rows, its count among them; the first card
 
 How it stays low:
 
-- Reading a card does not move the space's tag. `reads` is written only when the card has activity the reader has not seen, or a mention of them, so one person reading a card does not make every other client's next sync recompute.
+- Reading a card does not move the space's tag. `reads` is written only when the card has activity the reader has not seen, or when a person (not their agent) opens one with a mention of them, so one person reading a card does not make every other client's next sync recompute.
 - `board?since=<cursor>` reads the open cards from a kept snapshot plus what changed since (`updated_at`, deletions by seq), and only the Done cards changed after the cursor. The answer is every open card, the changed Done cards, `deleted` and a new cursor.
 - The board's tag follows cards and mentions only; the card list and a card follow cards and reads; the waiting list follows cards, mentions and pins. Repeated answers come from the Cache API by that tag, and `If-None-Match` answers 304. `GET /v1/issues/{key}` carries an ETag.
 - Open counts come from `open_counts`, `done_counts` and `follow_counts`, tables kept by triggers per project, not from counting open cards.

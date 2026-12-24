@@ -1,5 +1,5 @@
-const KEEP = new Set(["p", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "u", "s", "code", "pre", "blockquote", "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td", "a", "img", "video", "audio"]);
-const GONE = new Set(["script", "style", "template", "iframe", "frame", "frameset", "object", "embed", "applet", "input", "svg", "math", "base", "meta", "link", "title", "head", "noscript", "noembed", "noframes", "source", "track", "canvas", "portal"]);
+export const KEEP = new Set(["p", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "u", "s", "code", "pre", "blockquote", "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td", "a", "img", "video", "audio"]);
+export const GONE = new Set(["script", "style", "template", "iframe", "frame", "frameset", "object", "embed", "applet", "input", "svg", "math", "base", "meta", "link", "title", "head", "noscript", "noembed", "noframes", "source", "track", "canvas", "portal"]);
 const SHIFT = { h1: "h3", h2: "h4", h3: "h5", h4: "h6", h5: "h6", h6: "h6" };
 const MAX_DEPTH = 32;
 const MAX_SPAN = 64;
