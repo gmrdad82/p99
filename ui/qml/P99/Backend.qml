@@ -65,6 +65,7 @@ QtObject {
 
     property string theme: "system"
     property string font: "default"
+    property string codeFont: "jetbrains-mono"
     property bool notifications: true
     property bool autoUpdate: false
     property bool railFolded: false
@@ -332,6 +333,8 @@ QtObject {
         impl.happened.connect(heard)
         if (typeof impl.start === "function")
             impl.start()
+        if (impl.settingsAtStart)
+            applySettings(JSON.parse(impl.settingsAtStart))
         startAll = /^p99:\/\/board\?(.*&)?all=1(&|$)/.test(startLink.length ? startLink : impl.lastView || "")
         clearAll()
         loading = true
@@ -349,12 +352,12 @@ QtObject {
 
     function reread(then) {
         const keep = theme
-        const letters = font
+        const letters = font, code = codeFont
         clearAll()
         loading = true
         call("settings", {}, s => {
             if (demo && s)
-                s = Object.assign({}, s, { theme: keep, font: letters, look: undefined })
+                s = Object.assign({}, s, { theme: keep, font: letters, code_font: code, look: undefined })
             applySettings(s)
             loadUpdateState()
             loadCommandState()
@@ -733,6 +736,7 @@ QtObject {
         settingsRaw = s
         theme = ({ auto: "system", light: "light", dark: "dark", system: "system" })[s.theme || s.look || "system"] || "system"
         font = s.font === "system" ? "system" : "default"
+        codeFont = s.code_font === "system" ? "system" : "jetbrains-mono"
         notifications = s.notifications !== false
         autoUpdate = s.auto_update !== false
         railFolded = s.rail === "folded"
@@ -1865,6 +1869,11 @@ QtObject {
     function setFont(f) {
         font = f
         saveSettings({ font: f })
+    }
+
+    function setCodeFont(f) {
+        codeFont = f
+        saveSettings({ code_font: f })
     }
 
     function setRailFolded(on) {

@@ -1,7 +1,7 @@
 use serde_json::json;
 
 pub use crate::ASK;
-use crate::config::{self, Config, Font, Look, Order, Rail, Window, WindowMode};
+use crate::config::{self, CodeFont, Config, Font, Look, Order, Rail, Window, WindowMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Switch {
@@ -36,17 +36,20 @@ pub enum Name {
     AutoUpdate,
     Look,
     Font,
+    #[value(name = "code-font")]
+    CodeFont,
     Rail,
     Waiting,
 }
 
 impl Name {
-    const ALL: [Name; 7] = [
+    const ALL: [Name; 8] = [
         Name::Notifications,
         Name::Window,
         Name::AutoUpdate,
         Name::Look,
         Name::Font,
+        Name::CodeFont,
         Name::Rail,
         Name::Waiting,
     ];
@@ -58,6 +61,7 @@ impl Name {
             | Name::AutoUpdate
             | Name::Look
             | Name::Font
+            | Name::CodeFont
             | Name::Rail
             | Name::Waiting => None,
         }
@@ -69,6 +73,7 @@ impl Name {
             Name::AutoUpdate => "auto-update",
             Name::Look => "look",
             Name::Font => "font",
+            Name::CodeFont => "code-font",
             Name::Rail => "rail",
             Name::Waiting => "waiting",
             _ => self.switch().map_or("", Switch::word),
@@ -78,6 +83,7 @@ impl Name {
     fn key(self) -> &'static str {
         match self {
             Name::AutoUpdate => "auto_update",
+            Name::CodeFont => "code_font",
             _ => self.word(),
         }
     }
@@ -86,6 +92,7 @@ impl Name {
         match self {
             Name::Look => config.window.look.word(),
             Name::Font => config.window.font.word(),
+            Name::CodeFont => config.window.code_font.word(),
             Name::Window => config.window.mode.word(),
             Name::Rail => config.window.rail.word(),
             Name::Waiting => config.window.waiting.word(),
@@ -95,7 +102,12 @@ impl Name {
 
     fn value(self, config: &Config) -> serde_json::Value {
         match self {
-            Name::Look | Name::Font | Name::Window | Name::Rail | Name::Waiting => {
+            Name::Look
+            | Name::Font
+            | Name::CodeFont
+            | Name::Window
+            | Name::Rail
+            | Name::Waiting => {
                 json!(self.shown(config))
             }
             _ => json!(self.of(config)),
@@ -123,6 +135,13 @@ impl Name {
                 .into_iter()
                 .find(|font| font.word() == to)
                 .ok_or("font is default or system")?;
+            return Ok(());
+        }
+        if self == Name::CodeFont {
+            config.window.code_font = CodeFont::ALL
+                .into_iter()
+                .find(|font| font.word() == to)
+                .ok_or("code-font is jetbrains-mono or system")?;
             return Ok(());
         }
         if self == Name::Rail {
@@ -168,8 +187,8 @@ pub struct Args {
     #[arg(help = "the setting to read or change; all show without it")]
     pub name: Option<Name>,
     #[arg(
-        value_parser = ["on", "off", "light", "dark", "auto", "default", "system", "fullscreen", "borderless", "window", "open", "folded", "oldest", "newest"],
-        help = "on or off (look: light, dark or auto; font: default or system; rail: open or folded; waiting: oldest or newest); without this p99 shows it"
+        value_parser = ["on", "off", "light", "dark", "auto", "default", "system", "jetbrains-mono", "fullscreen", "borderless", "window", "open", "folded", "oldest", "newest"],
+        help = "on or off (look: light, dark or auto; font: default or system; code-font: jetbrains-mono or system; rail: open or folded; waiting: oldest or newest); without this p99 shows it"
     )]
     pub to: Option<String>,
 }

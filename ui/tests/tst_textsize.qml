@@ -18,6 +18,19 @@ Item {
         property string systemMono: "Handset Mono"
     }
 
+    Component { id: codeComponent; MdView { width: 600; blocks: [{ t: "code", text: "let a = 1" }] } }
+    Component {
+        id: startedComponent
+        QtObject {
+            property string kind: "core"
+            property bool available: true
+            property string lastView: ""
+            property string settingsAtStart: "{\"theme\":\"dark\",\"font\":\"system\",\"code_font\":\"system\",\"notifications\":true}"
+            signal answered(int id, bool ok, string json)
+            signal happened(string json)
+            function call(id, what, args) {}
+        }
+    }
     Component { id: shimmerComponent; Shimmer { text: "working on it"; size: Theme.dense; colour: Theme.accent } }
 
     TestCase {
@@ -35,6 +48,10 @@ Item {
         function cleanup() {
             handset.textScale = 1
             Theme.font = "default"
+            Theme.codeFont = "jetbrains-mono"
+            Theme.touch = false
+            top.width = 2560
+            top.height = 1440
         }
 
         function cleanupTestCase() {
@@ -239,8 +256,9 @@ Item {
             Backend.setFont("system")
             compare(Theme.font, "system")
             wait(20)
-            compare(Object.keys(families()).filter(f => f !== "Handset Sans" && f !== "Handset Mono"), [], JSON.stringify(families()))
+            compare(Object.keys(families()).filter(f => f !== "Handset Sans" && f !== "P99 Mono"), [], JSON.stringify(families()))
             verify(families()["Handset Sans"])
+            compare(Theme.mono, "P99 Mono", "the code font is chosen apart")
             handset.systemFont = "Handset Serif"
             verify(families()["Handset Serif"], "a font picked on the device meanwhile")
             handset.systemFont = "Handset Sans"
@@ -248,15 +266,140 @@ Item {
             compare(Object.keys(families()).filter(f => f.indexOf("Handset") === 0), [])
         }
 
-        function test_the_font_is_picked_in_appearance() {
+        function test_the_code_font_is_jetbrains_mono_or_the_devices_at_once() {
+            make([], 1440, 900)
+            const code = createTemporaryObject(codeComponent, top)
+            const seen = () => {
+                const out = []
+                const walk = item => {
+                    if (item.font !== undefined && item.font.family !== undefined && item.text !== undefined && String(item.text).indexOf("let a") >= 0)
+                        out.push(item.font.family)
+                    for (const c of item.children)
+                        walk(c)
+                }
+                walk(code)
+                return out
+            }
+            compare(seen(), ["P99 Mono"])
+            Backend.setCodeFont("system")
+            compare(seen(), ["Handset Mono"])
+            compare(Theme.sans, "P99 Sans")
+            Backend.setFont("system")
+            Backend.setCodeFont("jetbrains-mono")
+            compare(seen(), ["P99 Mono"])
+            compare(Theme.sans, "Handset Sans")
+        }
+
+        function shown(name) {
+            tryVerify(() => Nav.pick(name) && Nav.pick(name).visible, 2000, name)
+            return Nav.pick(name)
+        }
+
+        function textOf(item, name) {
+            return findChild(item, name).text
+        }
+
+        function test_the_two_fonts_are_picked_from_their_menus_in_appearance() {
             make(["screen=me"], 1440, 900)
-            tryVerify(() => Nav.pick("font:system") && Nav.pick("font:system").visible, 2000)
+            const font = shown("font:row"), code = shown("code-font:row")
             wait(250)
+            compare([textOf(font, "pick-title"), textOf(font, "pick-now"), textOf(code, "pick-title"), textOf(code, "pick-now")], ["Font style", "Default", "Code font", "JetBrains Mono"])
+            const ticked = name => findChild(Nav.pick(name), "pick-tick").visible
+            const icon = name => findChild(Nav.pick(name), "pick-icon").name
+            const family = name => String(findChild(Nav.pick(name), "pick-name").font.family)
+            mouseClick(font)
+            tryCompare(font, "open", true)
+            shown("font:system")
+            compare([ticked("font:default"), ticked("font:system")], [true, false])
+            compare([icon("font:default"), icon("font:system")], ["p99", "display"])
             mouseClick(Nav.pick("font:system"))
-            compare(Backend.font, "system")
-            compare(Backend.settingsRaw.font, "system")
-            mouseClick(Nav.pick("font:default"))
-            compare(Backend.font, "default")
+            tryCompare(font, "open", false)
+            compare([Backend.font, Backend.settingsRaw.font, textOf(font, "pick-now")], ["system", "system", "System"])
+            compare(Backend.codeFont, "jetbrains-mono")
+            mouseClick(code)
+            shown("code-font:system")
+            compare([ticked("code-font:jetbrains-mono"), ticked("code-font:system")], [true, false])
+            compare([family("code-font:jetbrains-mono"), family("code-font:system")], ["P99 Mono", "Handset Sans"])
+            mouseClick(Nav.pick("code-font:system"))
+            tryCompare(code, "open", false)
+            compare([Backend.codeFont, Backend.settingsRaw.code_font, Backend.settingsRaw.font], ["system", "system", "system"])
+            font.forceActiveFocus()
+            keyClick(Qt.Key_Return)
+            tryCompare(font, "open", true)
+            keyClick(Qt.Key_Up)
+            keyClick(Qt.Key_Return)
+            tryCompare(font, "open", false)
+            compare([Backend.font, Backend.codeFont], ["default", "system"])
+            verify(font.activeFocus, "the row keeps the focus")
+            keyClick(Qt.Key_Down)
+            tryCompare(font, "open", true)
+            keyClick(Qt.Key_Escape)
+            tryCompare(font, "open", false)
+            compare([Backend.font, Nav.view], ["default", "me"], "Escape closes the menu alone")
+        }
+
+        function test_the_fonts_kept_are_on_the_first_frame() {
+            const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "screen=me"], width: 800, height: 600 })
+            tryVerify(() => Backend.ready && app.started, 3000)
+            const impl = createTemporaryObject(startedComponent, top)
+            Backend.start(impl)
+            compare([Backend.theme, Backend.font, Backend.codeFont], ["dark", "system", "system"], "before any answer")
+            compare([Theme.sans, Theme.mono], ["Handset Sans", "Handset Mono"])
+        }
+
+        function test_both_font_menus_are_whole_at_every_text_size_data() {
+            return [{ tag: "phone", w: 393, h: 852, touch: true, device: "handset" }, { tag: "tablet", w: 1032, h: 1376, touch: true, device: "handset" }, { tag: "desktop", w: 1440, h: 900, touch: false, device: "display" }]
+        }
+
+        function test_both_font_menus_are_whole_at_every_text_size(data) {
+            Theme.touch = data.touch
+            top.width = data.w
+            top.height = data.h
+            make(["screen=me"], data.w, data.h)
+            for (const scale of [0.8, 1, 1.3, 2]) {
+                handset.textScale = scale
+                wait(20)
+                for (const [row, picks] of [["font:row", ["font:system", "font:default"]], ["code-font:row", ["code-font:system", "code-font:jetbrains-mono"]]]) {
+                    for (const pick of picks) {
+                        const at = data.tag + " at " + scale + ", " + pick
+                        const line = shown(row)
+                        reveal(line)
+                        for (const name of ["pick-title", "pick-now"])
+                            verify(whole(findChild(line, name)), at + ": " + name + " is whole, " + findChild(line, name).implicitWidth + " in " + findChild(line, name).width)
+                        if (data.touch)
+                            verify(line.height >= 44, at + ": the row is " + line.height)
+                        line.show()
+                        tryCompare(line, "open", true)
+                        const option = shown(pick)
+                        wait(20)
+                        if (row === "font:row")
+                            compare(findChild(Nav.pick("font:system"), "pick-icon").name, data.device, at)
+                        for (const one of picks) {
+                            const seat = Nav.pick(one), box = seat.mapToItem(top, 0, 0)
+                            verify(whole(findChild(seat, "pick-name")), at + ": the words are whole")
+                            verify(box.x >= 0 && box.y >= 0 && box.x + seat.width <= data.w && box.y + seat.height <= data.h, at + ": inside the window, " + [box.x, box.y, seat.width, seat.height])
+                            if (data.touch)
+                                verify(seat.height >= 44, at)
+                        }
+                        mouseClick(option)
+                        tryCompare(line, "open", false)
+                        compare(line.value, pick.slice(pick.indexOf(":") + 1), at)
+                    }
+                }
+            }
+        }
+
+        function whole(words) {
+            return words.implicitWidth <= words.width + 0.5
+        }
+
+        function reveal(item) {
+            let page = item.parent
+            while (page && !flicks(page))
+                page = page.parent
+            const y = item.mapToItem(page.contentItem, 0, 0).y
+            page.contentY = Math.max(0, Math.min(page.contentHeight - page.height, y - page.height / 3))
+            wait(20)
         }
 
         function test_motion_follows_the_device_alone() {

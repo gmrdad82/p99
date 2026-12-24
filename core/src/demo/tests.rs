@@ -381,6 +381,7 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
     let _ = core.set_settings(&Settings {
         theme: Theme::Dark,
         font: crate::config::Font::System,
+        code_font: crate::config::CodeFont::System,
         notifications: true,
         auto_update: true,
         rail: crate::config::Rail::Folded,

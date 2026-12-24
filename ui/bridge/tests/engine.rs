@@ -81,6 +81,7 @@ fn a_returning_home_reads_through_the_engine() {
     let settings = engine.call("settings", json!({})).unwrap();
     assert!(settings["theme"].is_string());
     assert_eq!(settings["font"], "default");
+    assert_eq!(settings["code_font"], "jetbrains-mono");
     assert!(engine.call("queued", json!({})).unwrap().is_array());
     assert!(
         engine

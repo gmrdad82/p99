@@ -11,6 +11,7 @@ pub mod qobject {
         #[qproperty(QString, kind)]
         #[qproperty(bool, available)]
         #[qproperty(QString, last_view, cxx_name = "lastView")]
+        #[qproperty(QString, settings_at_start, cxx_name = "settingsAtStart")]
         type CoreBackend = super::CoreBackendRust;
 
         #[qinvokable]
@@ -66,6 +67,7 @@ pub struct CoreBackendRust {
     kind: QString,
     available: bool,
     last_view: QString,
+    settings_at_start: QString,
     engine: Option<Arc<CoreEngine>>,
     jobs: Option<Sender<Job>>,
 }
@@ -76,6 +78,7 @@ impl Default for CoreBackendRust {
             kind: QString::from("core"),
             available: true,
             last_view: QString::default(),
+            settings_at_start: QString::default(),
             engine: None,
             jobs: None,
         }
@@ -124,6 +127,10 @@ impl qobject::CoreBackend {
         };
         if let Some(link) = engine.last_view() {
             self.as_mut().set_last_view(QString::from(&link));
+        }
+        if let Ok(settings) = engine.call("settings", Value::Null) {
+            self.as_mut()
+                .set_settings_at_start(QString::from(&settings.to_string()));
         }
         let (sender, receiver) = mpsc::channel::<Job>();
         let worker = engine.clone();

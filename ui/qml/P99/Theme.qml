@@ -24,8 +24,9 @@ QtObject {
     property FontLoader fontCode: FontLoader { source: "fonts/mono.ttf" }
 
     property string font: "default"
+    property string codeFont: "jetbrains-mono"
     readonly property string sans: font !== "system" ? "P99 Sans" : device && device.systemFont.length ? device.systemFont : Qt.application.font.family
-    readonly property string mono: font !== "system" ? "P99 Mono" : device && device.systemMono.length ? device.systemMono : "monospace"
+    readonly property string mono: codeFont !== "system" ? "P99 Mono" : device && device.systemMono.length ? device.systemMono : "monospace"
 
     function mix(light, darkColour) {
         const a = Qt.color(light)
