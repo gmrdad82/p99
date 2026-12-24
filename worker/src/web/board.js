@@ -150,15 +150,37 @@ const WORDS = {
   leave: "Leave",
   leave_name: "Leave {host}",
   leave_sure: "Leave {host}? It goes off your list here and in the app. To come back, open its link again, here or in the app.",
-  conns: "Connections",
-  conns_help: "{claude} and ChatGPT read and work your cards as you, from their own apps.",
+  agents: "Agents",
+  conns_use: "Use P99 in {claude} and ChatGPT",
+  conns_one: "One address for all your spaces. Add it once, sign in and tick the spaces it may use. It reads and works your cards as you.",
+  conns_help: "They read and work your cards as you, from their own apps.",
+  conns_mine: "Your connections",
+  conns_here: "Connected to this space",
+  conns_nothing: "Nothing is connected yet.",
+  conns_choose: "Which spaces a connection may use is chosen on your own board.",
+  conns_open: "Open it",
   conns_everyone: "Everyone's",
+  conns_others: "Other people's",
   conns_yours: "Yours",
   conns_none: "No one is connected through {claude} or ChatGPT.",
   conns_none_yours: "You are not connected through {claude} or ChatGPT.",
   conns_reading: "Reading…",
   conns_failed: "Couldn't read this space's connections. {why}",
+  conns_failed_mine: "Couldn't read your connections. {why}",
   conns_old: "This space runs an older P99. Its Owner has to update it first.",
+  conns_again: "Try again",
+  conn_spaces: "Spaces",
+  conn_spaces_name: "Spaces {client} may use",
+  conn_spaces_done: "Done",
+  conn_may: "It may use this space",
+  conn_not: "Not used",
+  conn_join: "Join this space here first",
+  conn_add: "Add",
+  conn_add_name: "Let {client} use {name}",
+  conn_added: "{client} may use {name}",
+  conn_off: "Take off",
+  conn_off_name: "Take {name} off {client}",
+  conn_taken: "{client} no longer uses {name}",
   conn_you: "You",
   conn_since: "since {day}",
   conn_used: "used {ago} ago",
@@ -171,9 +193,13 @@ const WORDS = {
   disconnect_name_you: "Disconnect {client}",
   disconnect_sure: "Disconnect {client} for {who}? Its next call is refused. It can be connected again with a new sign-in.",
   disconnect_sure_you: "Disconnect {client}? Its next call is refused. You can connect it again with a new sign-in.",
+  disconnect_all: "Disconnect {client} from all {n} spaces? Its next call is refused. You can connect it again with a new sign-in.",
+  disconnect_one: "Disconnect {client} from {name}? Its next call is refused. You can connect it again with a new sign-in.",
+  disconnect_here: "Disconnect {client} from {name} for {who}? It can no longer use this space. Its other spaces stay.",
+  disconnect_here_you: "Disconnect {client} from {name}? It can no longer use this space. Its other spaces stay.",
   disconnected: "{client} is disconnected",
-  connect_how: "Connect to {claude} or ChatGPT",
   connect_address: "The address of {name}",
+  connect_own: "This space has a connector of its own. Its address is for this space only.",
   connect_none: "This space has no address of its own, so {claude} and ChatGPT can't reach it.",
   copy: "Copy",
   copied_address: "Copied the address",
@@ -307,7 +333,7 @@ const ICON = {
 const B = {
   ctx: null, root: null, el: null, open: false, data: null, seq: 0, need: DONE_PAGE, ws: null, folk: new Map(), folkSig: "", pics: new Map(),
   view: "board", kind: "", mark: "", who: "", q: "", lane: "", page: 0, marks: {}, span: "week", drawer: false, picked: new Set(),
-  conns: new Map(), connsOf: "", ending: "", how: "",
+  conns: new Map(), connsOf: "", connsMine: null, choosing: "", ending: "", how: "",
   cls: "wide", drag: null, over: null, reload: 0, frame: 0, heard: null, reacts: null, seen: {}, fans: {}, today: null, cursor: 0, scrolls: null, drawn: "", seenAt: {},
 };
 
@@ -1857,12 +1883,14 @@ function connSpaces() {
 }
 
 function connsSection(section) {
+  const from = B.ctx.connections;
   const spaces = connSpaces();
-  if (!spaces.length) return null;
+  if (!from || (!spaces.length && !from.shared)) return null;
   const me = String((B.ctx.me && B.ctx.me.email) || "");
-  if (B.drawn !== "me" || B.connsOf !== me) { B.conns = new Map(); B.connsOf = me; B.ending = B.how = ""; }
+  if (B.drawn !== "me" || B.connsOf !== me) { B.conns = new Map(); B.connsMine = null; B.connsOf = me; B.ending = B.how = B.choosing = ""; }
+  if (from.shared && !B.connsMine) readMine();
   for (const s of spaces) if (!B.conns.has(s.handle)) readConns(s.handle);
-  return section(t("conns"), h("div", { class: "list conns" }, connRooms(spaces)), h("p", { class: "shelp small faint", text: tc("conns_help") }));
+  return section(t("agents"), h("div", { class: "list conns" }, connParts(spaces)));
 }
 
 function drawConns(to) {
@@ -1871,23 +1899,109 @@ function drawConns(to) {
   const had = deepFocus(B.root);
   const inside = had && list.contains(had);
   const at = inside ? had.dataset : {};
-  const same = ["how", "end", "copy", "sure"].filter((k) => at[k]).map((k) => `[data-${k}="${qs(at[k])}"]`)[0];
-  put(list, connRooms(connSpaces()));
+  const same = ["how", "end", "choose", "turn", "copy", "sure"].filter((k) => at[k]).map((k) => `[data-${k}="${qs(at[k])}"]`)[0];
+  put(list, connParts(connSpaces()));
   const next = (to && (inside || !had || !B.content.contains(had))) || same ? list.querySelector(to || same) : null;
   if (next) next.focus({ preventScroll: true });
 }
 
-function connRooms(spaces) {
-  const many = spaces.length > 1;
-  return spaces.map((s) => {
-    const held = B.conns.get(s.handle) || { data: null, why: "" };
-    const d = held.data;
-    return h("div", { class: "connspace", role: "group", "aria-label": s.name, "data-conns": s.handle },
-      many ? h("div", { class: "srow connhead" }, h("span", { class: "who-name" }, spaceBadge(s.handle, s.name, 24), h("b", { class: "el", text: s.name })), d ? h("span", { class: "faint small", text: t(d.everyone ? "conns_everyone" : "conns_yours") }) : null) : null,
-      !d ? h("div", { class: "srow connsaid faint", role: held.why ? "alert" : "status", text: held.why || t("conns_reading") })
-        : d.connections.length ? d.connections.map((c) => connRow(s, c)) : h("div", { class: "srow connsaid faint", text: tc(d.everyone ? "conns_none" : "conns_none_yours") }),
-      d ? connHow(s, d.connect) : null);
-  });
+function connParts(spaces) {
+  const mine = B.connsMine;
+  const linked = [...B.conns.values()].map((held) => held.data && held.data.connect).find((c) => c && c.shared) || null;
+  const alone = !mine && spaces.length === 1 ? (B.conns.get(spaces[0].handle) || {}).data : null;
+  const connect = (mine && mine.data && mine.data.connect) || linked || (alone && alone.connect) || null;
+  const one = !!mine || !!linked;
+  return [
+    h("div", { class: "connintro" }, h("b", { text: tc("conns_use") }), h("span", { class: "faint small", text: t(one ? "conns_one" : "conns_help") })),
+    connect ? connWays("p99", connect) : null,
+    mine ? connMine(mine) : null,
+    spaces.map((s) => connRoom(s, !!mine)),
+  ];
+}
+
+function connHead(name, note, handle) {
+  return h("div", { class: "srow connhead" }, h("span", { class: "who-name" }, handle ? spaceBadge(handle, name, 24) : null, h("b", { class: "el", text: name })), note ? h("span", { class: "faint small", text: note }) : null);
+}
+
+function connSaid(text, alert, ...more) {
+  return h("div", { class: "srow connsaid faint", role: alert ? "alert" : "status" }, h("span", { class: "grow", text }), ...more);
+}
+
+function connMine(mine) {
+  const d = mine.data;
+  return h("div", { class: "connspace", role: "group", "aria-label": t("conns_mine"), "data-conns": "p99" }, connHead(t("conns_mine")),
+    d ? (d.connections.length ? d.connections.map((c) => connLinked(c, d.spaces || [])) : connSaid(t("conns_nothing")))
+      : mine.why ? connSaid(mine.why, true, h("button", { type: "button", class: "btn small", "data-turn": "again", text: t("conns_again"), onclick: () => { readMine(); drawConns(); } }))
+        : connSaid(t("conns_reading")));
+}
+
+function connRoom(s, mine) {
+  const held = B.conns.get(s.handle) || { data: null, why: "" };
+  const d = held.data;
+  const linked = !!(d && d.connect && d.connect.shared);
+  const rows = d ? d.connections.filter((c) => !(mine && c.shared && c.yours && !B.connsMine.why)) : [];
+  if (mine && !held.why && (!d || (linked && !rows.length))) return null;
+  const everyone = d && t(!d.everyone ? "conns_yours" : mine && linked && !B.connsMine.why ? "conns_others" : "conns_everyone");
+  return h("div", { class: "connspace", role: "group", "aria-label": s.name, "data-conns": s.handle },
+    connHead(mine ? s.name : t("conns_here"), everyone, mine ? s.handle : ""),
+    !d ? connSaid(held.why || t("conns_reading"), !!held.why)
+      : rows.length ? rows.map((c) => connRow(s, c)) : connSaid(tc(d.everyone ? "conns_none" : "conns_none_yours")),
+    !d ? null : linked ? (mine ? null : connSaid(t("conns_choose"), false, h("a", { class: "btn small", href: new URL("/", d.connect.address).href, text: t("conns_open") })))
+      : !d.connect ? connSaid(tc("connect_none")) : mine ? [connSaid(t("connect_own")), connWays(s.handle, d.connect)] : null);
+}
+
+function readMine(to) {
+  const was = B.connsMine;
+  const run = B.connsMine = { data: was ? was.data : null, why: "" };
+  return Promise.resolve().then(() => B.ctx.connections.shared.read()).then((d) => {
+    if (!d || !Array.isArray(d.connections)) throw new Error("");
+    run.data = d;
+  }).catch((e) => { run.data = null; run.why = t("conns_failed_mine", { why: (e && e.message) || "" }).trim(); }).then(() => { if (B.connsMine === run) drawConns(to); });
+}
+
+function rereadConns(to) {
+  readMine(to);
+  for (const s of connSpaces()) readConns(s.handle);
+}
+
+function connSure(id, words, end, done) {
+  return h("div", { class: "srow space-sure", "data-conn": id, role: "alert" },
+    h("span", { class: "grow small", text: words }),
+    h("span", { class: "space-acts" },
+      h("button", { type: "button", class: "btn small danger", "data-sure": "end", text: t("disconnect"), onclick: (e) => pressing(e.currentTarget, () => Promise.resolve().then(end).then(() => note(t("disconnected", { client: done.client })), (why) => note((why && why.message) || t("retry"), true)).then(() => { B.ending = ""; drawConns("[data-how]"); done.then(); })) }),
+      h("button", { type: "button", class: "btn small ghost", "data-sure": "cancel", text: t("cancel"), onclick: () => { B.ending = ""; drawConns(`[data-end="${qs(id)}"]`); } })));
+}
+
+function connWhen(c) {
+  return c.ended_at ? t("conn_ended", { day: dayWord(c.ended_at) }) : t("conn_since", { day: dayWord(c.started_at) }) + " · " + usedWord(c.last_used_at);
+}
+
+function connLinked(c, usable) {
+  const id = "p99/" + c.id;
+  const on = c.spaces.filter((s) => !s.ended_at);
+  const from = B.ctx.connections.shared;
+  if (B.ending === id && !c.ended_at) return connSure(id, on.length > 1 ? t("disconnect_all", { client: c.client, n: on.length }) : on.length ? t("disconnect_one", { client: c.client, name: on[0].name }) : t("disconnect_sure_you", { client: c.client }), () => from.end(c.id), { client: c.client, then: () => rereadConns() });
+  const open = B.choosing === id && !c.ended_at;
+  const turn = (s, kept) => (e) => {
+    if (kept && on.length === 1) { B.ending = id; return drawConns(`[data-conn="${qs(id)}"] [data-sure=cancel]`); }
+    return pressing(e.currentTarget, () => Promise.resolve().then(() => (kept ? from.remove(c.id, s.space) : from.add(c.id, s.space, c.kind)))
+      .then(() => { note(t(kept ? "conn_taken" : "conn_added", { client: c.client, name: s.name })); }, (why) => note((why && why.message) || t("retry"), true)).then(() => rereadConns(`[data-turn="${qs(id + "/" + s.space)}"]`)));
+  };
+  const joined = new Set(connSpaces().map((s) => s.handle));
+  const places = on.map((s) => ({ s, on: true })).concat(usable.filter((s) => !on.some((x) => x.space === s.space)).map((s) => ({ s, on: false })));
+  return h("div", { class: "connone", "data-conn": id },
+    h("div", { class: "srow conn" },
+      h("span", { class: "spark connmark", "aria-hidden": "true", html: agentSvg(c.via) }),
+      h("span", { class: "grow" }, h("b", { text: c.client }), h("span", { class: "faint small", text: connWhen(c) }),
+        open || c.ended_at || !on.length ? null : h("span", { class: "connuses" }, on.map((s) => h("span", { class: "connuse small" }, spaceBadge(s.space, s.name, 16), h("span", { class: "el", text: s.name }))))),
+      c.ended_at ? null : h("span", { class: "space-acts" },
+        h("button", { type: "button", class: "btn small", "data-choose": id, "aria-expanded": String(open), "aria-label": open ? null : t("conn_spaces_name", { client: c.client }), text: t(open ? "conn_spaces_done" : "conn_spaces"), onclick: () => { B.choosing = open ? "" : id; drawConns(`[data-choose="${qs(id)}"]`); } }),
+        h("button", { type: "button", class: "btn small ghost", "data-end": id, "aria-label": t("disconnect_name_you", { client: c.client }), text: t("disconnect"), onclick: () => { B.ending = id; drawConns(`[data-conn="${qs(id)}"] [data-sure=cancel]`); } }))),
+    open ? h("div", { class: "connplaces" }, places.map(({ s, on: kept }) => h("div", { class: "srow connplace", "data-place": s.space, "data-on": kept ? "" : null },
+      spaceBadge(s.space, s.name, 24),
+      h("span", { class: "grow" }, h("span", { class: "el", text: s.name }), h("span", { class: "faint small", text: t(kept ? "conn_may" : joined.has(s.space) ? "conn_not" : "conn_join") })),
+      kept || joined.has(s.space) ? h("button", { type: "button", class: "btn small" + (kept ? " ghost" : ""), "data-turn": id + "/" + s.space, "aria-label": t(kept ? "conn_off_name" : "conn_add_name", { client: c.client, name: s.name }), text: t(kept ? "conn_off" : "conn_add"), onclick: turn(s, kept) })
+        : h("a", { class: "btn small", href: "/" + s.space, text: t("join") })))) : null);
 }
 
 function readConns(handle) {
@@ -1912,15 +2026,11 @@ function usedWord(iso) {
 function connRow(s, c) {
   const id = s.handle + "/" + c.id;
   const who = c.yours ? t("conn_you") : [c.person.name, c.person.username && "@" + c.person.username].filter(Boolean).join(" ") || t("someone");
-  if (B.ending === id && !c.ended_at) return h("div", { class: "srow space-sure", "data-conn": id, role: "alert" },
-    h("span", { class: "grow small", text: t(c.yours ? "disconnect_sure_you" : "disconnect_sure", { client: c.client, who }) }),
-    h("span", { class: "space-acts" },
-      h("button", { type: "button", class: "btn small danger", "data-sure": "end", text: t("disconnect"), onclick: (e) => pressing(e.currentTarget, () => Promise.resolve(B.ctx.connections.end(s.handle, c.id)).then(() => note(t("disconnected", { client: c.client })), (why) => note((why && why.message) || t("retry"), true)).then(() => { B.ending = ""; drawConns(`[data-how="${qs(s.handle)}"]`); readConns(s.handle); })) }),
-      h("button", { type: "button", class: "btn small ghost", "data-sure": "cancel", text: t("cancel"), onclick: () => { B.ending = ""; drawConns(`[data-end="${qs(id)}"]`); } })));
+  if (B.ending === id && !c.ended_at) return connSure(id, t(c.shared ? (c.yours ? "disconnect_here_you" : "disconnect_here") : c.yours ? "disconnect_sure_you" : "disconnect_sure", { client: c.client, who, name: s.name }), () => B.ctx.connections.end(s.handle, c.id), { client: c.client, then: () => { readConns(s.handle); if (B.connsMine) readMine(); } });
   return h("div", { class: "srow conn", "data-conn": id },
     h("span", { class: "spark connmark", "aria-hidden": "true", html: agentSvg(c.via) }),
     h("span", { class: "grow" }, h("span", { class: "el" }, h("b", { text: c.client }), " · " + who),
-      h("span", { class: "faint small", text: c.ended_at ? t("conn_ended", { day: dayWord(c.ended_at) }) : t("conn_since", { day: dayWord(c.started_at) }) + " · " + usedWord(c.last_used_at) })),
+      h("span", { class: "faint small", text: connWhen(c) })),
     c.ended_at ? null : h("button", { type: "button", class: "btn small ghost", "data-end": id, "aria-label": t(c.yours ? "disconnect_name_you" : "disconnect_name", { client: c.client, who }), text: t("disconnect"), onclick: () => { B.ending = id; drawConns(`[data-conn="${qs(id)}"] [data-sure=cancel]`); } }));
 }
 
@@ -1930,20 +2040,19 @@ function copyButton(text, said, name) {
   } });
 }
 
-function connHow(s, connect) {
-  const open = B.how === s.handle;
-  const head = h("button", { type: "button", class: "srow link", "data-how": s.handle, "aria-expanded": String(open), onclick: () => { B.how = open ? "" : s.handle; drawConns(`[data-how="${qs(s.handle)}"]`); } },
-    h("span", { text: tc("connect_how") }), icon("fold", 16));
-  if (!open) return head;
-  if (!connect) return [head, h("div", { class: "srow connsaid faint", text: tc("connect_none") })];
+function connWays(ref, connect) {
   const name = t("connect_address", { name: connect.name });
-  return [head, h("div", { class: "connhow" },
-    h("span", { class: "faint small", text: name }),
-    h("div", { class: "connline" }, h("code", { text: connect.address }), copyButton(connect.address, "copied_address", t("copy") + ": " + name)),
-    connect.ways.map((way) => h("section", { "data-way": way.client },
-      h("h3", {}, h("span", { class: "spark connmark", "aria-hidden": "true", html: agentSvg(way.via) }), way.client),
-      way.note ? h("p", { class: "faint small", text: way.note }) : null,
-      h("ol", {}, way.steps.map((step, i) => h("li", {}, step, i === 0 && way.command ? h("div", { class: "connline" }, h("code", { text: way.command }), copyButton(way.command, "copied_command", t("copy") + ": " + way.client)) : null))))))];
+  return h("div", { class: "connways", "data-ways": ref },
+    h("div", { class: "connline connaddr" }, h("code", { text: connect.address }), copyButton(connect.address, "copied_address", t("copy") + ": " + name)),
+    connect.ways.map((way) => {
+      const id = ref + "/" + way.client;
+      const open = B.how === id;
+      return [h("button", { type: "button", class: "srow link", "data-how": id, "aria-expanded": String(open), onclick: () => { B.how = open ? "" : id; drawConns(`[data-how="${qs(id)}"]`); } },
+        h("span", { class: "who-name" }, h("span", { class: "spark connmark", "aria-hidden": "true", html: agentSvg(way.via) }), h("span", { text: way.client })), icon("fold", 16)),
+      open ? h("div", { class: "connhow", "data-way": way.client },
+        way.note ? h("p", { class: "faint small", text: way.note }) : null,
+        h("ol", {}, way.steps.map((step, i) => h("li", {}, step, i === 0 && way.command ? h("div", { class: "connline" }, h("code", { text: way.command }), copyButton(way.command, "copied_command", t("copy") + ": " + way.client)) : null)))) : null];
+    }));
 }
 
 function paintPickbar() {
@@ -3676,16 +3785,38 @@ li.sorting .prow{background:var(--d-raised);box-shadow:0 4px 14px rgba(0,0,0,.18
 .team-acts{display:flex;flex-wrap:wrap;gap:calc(6*var(--u));padding-left:calc(42*var(--u))}
 .space-acts{display:flex;align-items:center;gap:calc(8*var(--u));flex:none}
 .srow.space-sure{flex-wrap:wrap;background:color-mix(in srgb,var(--d-bad) 8%,transparent)}
-.connspace+.connspace{border-top:1px solid var(--d-hair)}
-.connspace>.srow:last-child{border-bottom:0}
+.connintro{display:flex;flex-direction:column;gap:calc(2*var(--u));padding:calc(12*var(--u)) calc(16*var(--u)) 0}
+.connways .connaddr{padding:calc(12*var(--u)) calc(16*var(--u))}
+.connways>.srow,.connways>.connhow{border-top:1px solid var(--d-hair);border-bottom:0}
+.connways>.connhow{border-top:0}
+.connspace{border-top:1px solid var(--d-hair)}
+.connspace>.srow:last-child,.connspace>.connone:last-child>:last-child{border-bottom:0}
 .connspace>.connhead{min-height:calc(44*var(--u));background:color-mix(in srgb,var(--d-raised) 45%,transparent)}
-.srow.conn .small,.srow.connsaid{white-space:normal}
+.srow.conn .small,.srow.connsaid,.connplace .small{white-space:normal}
+.srow.conn .el{white-space:normal}
+.conns a.btn{color:inherit;text-decoration:none}
+.srow.conn{align-items:flex-start;padding-block:calc(10*var(--u))}
+.srow.conn>.connmark{margin-top:calc(1*var(--u))}
+.srow.conn>.btn,.srow.conn>.space-acts{align-self:center}
+.connuses{display:flex;flex-wrap:wrap;gap:calc(6*var(--u));padding-top:calc(6*var(--u))}
+.connuse{display:inline-flex;align-items:center;gap:calc(6*var(--u));min-width:0;max-width:100%;padding:calc(3*var(--u)) calc(9*var(--u)) calc(3*var(--u)) calc(5*var(--u));border-radius:999px;background:var(--d-raised);color:var(--d-soft)}
+.connone>.srow:last-child{border-bottom:1px solid var(--d-hair)}
+.connplaces{padding-left:calc(30*var(--u));border-bottom:1px solid var(--d-hair)}
+.srow.connplace{justify-content:flex-start;flex-wrap:nowrap}
+.srow.connplace>.btn{margin-left:auto}
+.connplace:not([data-on])>:first-child{opacity:.55}
+.connone:has(.connplaces)>.srow.conn{border-bottom:0}
+@container p99 (max-width:30em){
+  .connone>.srow.conn{flex-wrap:wrap}
+  .connone>.srow.conn>.grow{flex-basis:calc(100% - 40*var(--u))}
+  .connone>.srow.conn>.space-acts{flex-basis:100%;padding-left:calc(30*var(--u))}
+  .conns .space-sure>.grow{flex-basis:100%}
+}
 [data-how] .i{color:var(--d-faint)}[data-how][aria-expanded=true] .i{transform:rotate(180deg)}
 .connmark{width:calc(18*var(--u));height:calc(18*var(--u))}
-.connhow{display:flex;flex-direction:column;gap:calc(8*var(--u));padding:calc(12*var(--u)) calc(16*var(--u)) calc(16*var(--u))}
+.connhow{display:flex;flex-direction:column;gap:calc(8*var(--u));padding:calc(2*var(--u)) calc(16*var(--u)) calc(14*var(--u))}
 .connline{display:flex;align-items:center;gap:calc(8*var(--u));min-width:0}
 .connline code{flex:1;min-width:0;padding:calc(6*var(--u)) calc(10*var(--u));border-radius:calc(8*var(--u));background:var(--d-raised);font-family:var(--font-mono,"P99 Mono",ui-monospace,monospace);font-size:calc(12*var(--u));overflow-wrap:anywhere;user-select:all}
-.connhow h3{display:flex;align-items:center;gap:calc(8*var(--u));margin:calc(8*var(--u)) 0 calc(4*var(--u));font-size:calc(14*var(--u));font-weight:600}
 .connhow p{margin:0 0 calc(4*var(--u))}
 .connhow ol{margin:0;padding-left:calc(22*var(--u));display:flex;flex-direction:column;gap:calc(4*var(--u))}
 .connhow li .connline{margin-top:calc(6*var(--u))}

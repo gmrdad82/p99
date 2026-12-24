@@ -1137,6 +1137,12 @@ function drawBoard() {
       spaces: () => spacesInOrder().filter((s) => s.token).map((s) => ({ handle: s.handle, name: s.name })),
       read: (handle) => ofSpace(handle, "GET", "/connections"),
       end: (handle, id) => ofSpace(handle, "POST", "/connections/" + id + "/end"),
+      shared: {
+        read: () => door("GET", "/id/api/connections"),
+        end: (id) => door("POST", "/id/api/connections/" + id + "/end", {}),
+        add: (id, handle, client) => ofSpace(handle, "POST", "/connections/grant", { client }).then((d) => door("POST", "/id/api/connections/" + id + "/spaces", { space: handle, grant: d.grant })),
+        remove: (id, handle) => door("POST", "/id/api/connections/" + id + "/spaces/" + encodeURIComponent(handle) + "/end", {}),
+      },
     },
     spaceTint: (handle) => { const s = M.find(handle); return s ? tintOf(s) : null; },
     team: ofSpace,

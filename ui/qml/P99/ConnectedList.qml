@@ -27,7 +27,7 @@ Column {
     function reason(button) { return button.visualFocus ? Qt.TabFocusReason : Qt.OtherFocusReason }
 
     function shownOf(held) {
-        return held && held.read ? held.list.filter(c => !(c.shared && c.yours && conns.one.state === "read")) : []
+        return held && held.read ? held.list.filter(c => !(c.shared && c.yours && (conns.one.state === "read" || conns.one.state === "reading"))) : []
     }
 
     component Line: Rectangle {
