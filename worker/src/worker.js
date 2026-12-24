@@ -1196,16 +1196,17 @@ async function getIssue(c, rawKey) {
 }
 
 function readMark(c, id) {
-  const q = query([c.actor.email, id, c.now]);
+  const [agent] = actorBinds(c);
+  const q = query([c.actor.email, id, c.now, agent]);
   const reach = c.reach;
   const v = { all: reach.all, projects: reach.projects };
   const seen = viewSql(v, (value) => q.bind(value), "items");
   return c.env.DB.prepare(
-    `INSERT INTO reads (actor_email, item_id, read_at)
-     SELECT ?1, id, ?3 FROM items WHERE id = ?2 AND ${seen}
-     ON CONFLICT (actor_email, item_id) DO UPDATE SET read_at = excluded.read_at
+    `INSERT INTO reads (actor_email, item_id, read_at, agent)
+     SELECT ?1, id, ?3, ?4 FROM items WHERE id = ?2 AND ${seen}
+     ON CONFLICT (actor_email, item_id) DO UPDATE SET read_at = excluded.read_at, agent = excluded.agent
      WHERE reads.read_at < (SELECT activity_at FROM items WHERE id = excluded.item_id)
-       OR EXISTS (SELECT 1 FROM mentions WHERE email = lower(excluded.actor_email) AND item_id = excluded.item_id)`,
+       OR (excluded.agent = 0 AND EXISTS (SELECT 1 FROM mentions WHERE email = lower(excluded.actor_email) AND item_id = excluded.item_id))`,
   ).bind(...q.binds);
 }
 

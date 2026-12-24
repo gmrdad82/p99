@@ -72,6 +72,7 @@ const SHIPPED: [&str; 56] = [
     "0054_reaction_agent.sql",
     "0055_card_people.sql",
     "0056_connector.sql",
+    "0057_agent_reads.sql",
 ];
 
 #[derive(Debug, Clone)]

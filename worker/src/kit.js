@@ -301,9 +301,9 @@ export async function firstRows(DB, statements) {
 
 export function readStatement(c, itemId) {
   return c.env.DB.prepare(
-    `INSERT INTO reads (actor_email, item_id, read_at) VALUES (?1, ?2, ?3)
-     ON CONFLICT (actor_email, item_id) DO UPDATE SET read_at = excluded.read_at`,
-  ).bind(c.actor.email, itemId, c.now);
+    `INSERT INTO reads (actor_email, item_id, read_at, agent) VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT (actor_email, item_id) DO UPDATE SET read_at = excluded.read_at, agent = excluded.agent`,
+  ).bind(c.actor.email, itemId, c.now, actorBinds(c)[0]);
 }
 
 export function viaOf(c) {

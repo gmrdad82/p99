@@ -196,6 +196,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("0054_reaction_agent.sql"),
     migration!("0055_card_people.sql"),
     migration!("0056_connector.sql"),
+    migration!("0057_agent_reads.sql"),
 ];
 
 pub const GATED: &[&str] = &[

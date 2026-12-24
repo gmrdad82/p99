@@ -98,7 +98,7 @@ function replyStatement(DB, uid) {
   return waitsStatement(DB, "reply", "p.author_email", "comments cm CROSS JOIN comments p ON p.id = cm.parent_id").bind(uid);
 }
 
-export function noteStatements(c, row, uid, { body, internal = false, manager = c.manager, parent = null, guard = { sql: "1", binds: [] } }) {
+export function noteStatements(c, row, uid, { body, internal = false, parent = null, guard = { sql: "1", binds: [] } }) {
   const { DB } = c.env;
   const open = internal ? 0 : 1;
   const names = mentionNames(body);
@@ -107,7 +107,7 @@ export function noteStatements(c, row, uid, { body, internal = false, manager = 
       `INSERT INTO comments (item_id, client_uid, author_email, author_name, author_manager, body, internal, created_at, author_agent, author_via, parent_id)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11 WHERE ${guard.sql}
        RETURNING *`,
-    ).bind(row.id, uid, c.actor.email, c.actor.name, manager ? 1 : 0, body, internal ? 1 : 0, c.now, ...actorBinds(c), parent, ...guard.binds),
+    ).bind(row.id, uid, c.actor.email, c.actor.name, c.manager ? 1 : 0, body, internal ? 1 : 0, c.now, ...actorBinds(c), parent, ...guard.binds),
     DB.prepare(
       `UPDATE items SET comment_count = comment_count + 1, public_comment_count = public_comment_count + ?2,
          activity_at = ?3, updated_at = ?3, public_activity_at = CASE WHEN ?2 THEN ?3 ELSE public_activity_at END

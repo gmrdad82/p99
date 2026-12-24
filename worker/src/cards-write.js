@@ -255,9 +255,9 @@ export async function postCard(c) {
          SELECT id, ?2, 'created', ?3, 0, ?4, ?5, ?6 ${byUid}`,
       ).bind(uid, c.actor.email, JSON.stringify({ kind, title }), c.now, ...actorBinds(c)),
       DB.prepare(
-        `INSERT INTO reads (actor_email, item_id, read_at) SELECT ?2, id, ?3 ${byUid}
-         ON CONFLICT (actor_email, item_id) DO UPDATE SET read_at = excluded.read_at`,
-      ).bind(uid, c.actor.email, c.now),
+        `INSERT INTO reads (actor_email, item_id, read_at, agent) SELECT ?2, id, ?3, ?4 ${byUid}
+         ON CONFLICT (actor_email, item_id) DO UPDATE SET read_at = excluded.read_at, agent = excluded.agent`,
+      ).bind(uid, c.actor.email, c.now, actorBinds(c)[0]),
       placeStatement(c, lanes.board, lane.id, place, uid),
     ]);
   } catch (error) {
@@ -303,7 +303,7 @@ export async function postCardStatus(c, rawKey) {
   }
   if (note !== null) {
     const guard = { sql: "CASE WHEN ?13 THEN changes() > 0 ELSE (SELECT label_id FROM items WHERE id = ?1) = ?12 END", binds: [to.id, plan ? 1 : 0] };
-    statements.push(...noteStatements(c, row, body.client_uid, { body: note, manager: true, guard }));
+    statements.push(...noteStatements(c, row, body.client_uid, { body: note, guard }));
   }
   if (statements.length > 0) {
     let results;

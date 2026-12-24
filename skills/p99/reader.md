@@ -87,7 +87,7 @@ When the reader is not sure, or the answer would need anything outside that proj
 | the person | `p99 reader go BUG-12 "CSV only"`, or the go button on the waiting item | the reader gets a ping of reason `owner-answer` and kind `go`, with the note, and does what it proposed |
 | the person | `p99 reader no BUG-12 "not this month"`, or the no button | a ping of reason `owner-answer` and kind `no`; the reader tells the colleague on the card if a reply helps, and does nothing else |
 
-`p99 reader go` and `no` are the person's own: an agent session, `--agent` or `P99_AGENT` refuses them, and the space refuses an agent's answer. His word in the session counts as his go too. His own comment on the card, or a dismiss, also takes the question off his Waiting list.
+`p99 reader go` and `no` are the person's own: an agent session, `--agent` or `P99_AGENT` refuses them, and the space refuses an agent's answer. His word in the session counts as his go too. His own comment on the card, or a dismiss, also takes the question off his Waiting list; a comment you write as his agent does not.
 
 `p99 reader log --since 1d` (`--json`: `log`, each with `at`, `what`, `space`, `key`, `text`, `reason`, `by`) lists what the reader handled on this machine, oldest first: each ping it took (`ping`), what it asked (`asked`), the person's answer given here (`answer`; one given elsewhere arrives as an `owner-answer` ping), and each change it then made as his agent (`did`).
 
