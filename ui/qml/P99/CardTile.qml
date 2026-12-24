@@ -47,17 +47,9 @@ Rectangle {
     }
 
     NumberAnimation { id: coming; target: tile; property: "enter"; from: 0; to: 1; duration: Theme.normal + 80; easing.type: Theme.easing }
-    SequentialAnimation {
-        id: going
-        PropertyAction { target: tile; property: "ListView.delayRemove"; value: true }
-        NumberAnimation { target: tile; property: "enter"; to: 0; duration: Theme.normal; easing.type: Theme.easing }
-        PropertyAction { target: tile; property: "ListView.delayRemove"; value: false }
-    }
     Connections {
         target: tile.ghost ? null : Backend
         function onLaid() {
-            if (going.running)
-                going.complete()
             if (coming.running)
                 coming.complete()
         }
@@ -66,12 +58,6 @@ Rectangle {
     function arrive() {
         if (Theme.normal > 0 && !Backend.swapping)
             coming.restart()
-    }
-
-    function depart() {
-        coming.stop()
-        if (Theme.normal > 0 && !Backend.swapping)
-            going.start()
     }
 
     function reuse() {

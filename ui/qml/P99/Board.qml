@@ -392,7 +392,6 @@ Item {
                                         ListView.onReused: reuse()
                                         ListView.onPooled: pool()
                                         ListView.onAdd: arrive()
-                                        ListView.onRemove: depart()
                                     }
                                     move: Transition { enabled: Theme.normal > 0 && !Backend.swapping; NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing } }
                                     moveDisplaced: Transition { enabled: Theme.normal > 0 && !Backend.swapping; NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing } }
