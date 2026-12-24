@@ -14,7 +14,7 @@ const SPACE_RESTORE = {
   again: "p99 restore",
   fail: (status, message) => K.fail(status, message),
   keep: async (DB, now) => ({ sessions: (await DB.prepare("SELECT * FROM app_sessions WHERE expires_at > ?1").bind(now).all()).results }),
-  wipe: (DB) => [DB.prepare("DELETE FROM app_sessions")],
+  wipe: (DB) => [DB.prepare("DELETE FROM app_sessions"), DB.prepare("DELETE FROM connections")],
   finish: (DB, state) => [
     DB.prepare(`UPDATE items SET people = ${TOOK_PART_SQL}`),
     DB.prepare(

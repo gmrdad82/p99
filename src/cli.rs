@@ -1156,7 +1156,7 @@ fn invite(config: &Config, global: &Global, args: &InviteArgs) -> Result<(), Str
         value["space"] = space_ref(config, &account);
         return print_json(&value);
     }
-    crate::links::report(&minted, mine, asked)
+    crate::links::report(&minted, space_name(config, &account), mine, asked)
 }
 
 fn role_of(args: &InviteArgs) -> crate::one_board::Role {
@@ -1253,23 +1253,30 @@ fn grant_set(config: &Config, global: &Global, args: &GrantArgs) -> Result<(), S
     Ok(())
 }
 
-pub(crate) fn otpauth(email: &str, key: &str) -> String {
+pub(crate) fn otpauth(email: &str, key: &str, space: &str) -> String {
+    let words = std::iter::once("P99").chain(
+        space
+            .split(|c: char| c.is_whitespace() || c == ':')
+            .filter(|word| !word.is_empty()),
+    );
+    let issuer = crate::client::encode(&words.collect::<Vec<_>>().join(" "));
     format!(
-        "otpauth://totp/P99:{}?secret={key}&issuer=P99&algorithm=SHA1&digits=6&period=30",
+        "otpauth://totp/{issuer}:{}?secret={key}&issuer={issuer}&algorithm=SHA1&digits=6&period=30",
         crate::client::encode(email).replace("%40", "@")
     )
 }
 
-pub(crate) fn print_totp(code: &Code, key: &str) {
+pub(crate) fn print_totp(code: &Code, key: &str, space: &str) {
     out!(
         "key:    {key}   (paste it as a one-time password or setup key; totp is the same as a link)"
     );
-    out!("totp:   {}", otpauth(&code.email, key));
+    out!("totp:   {}", otpauth(&code.email, key, space));
     println!("send these apart from the link; each browser asks for its 6-digit code once");
 }
 
 fn totp(config: &Config, global: &Global, id: i64, mail: bool) -> Result<(), String> {
-    let (client, _) = client_for(config, global)?;
+    let (client, account) = client_for(config, global)?;
+    let space = space_name(config, &account);
     let set = client.totp(id, mail)?;
     let mailed = set.mail.as_deref() == Some("sent");
     if global.json {
@@ -1277,7 +1284,7 @@ fn totp(config: &Config, global: &Global, id: i64, mail: bool) -> Result<(), Str
         if mailed && let Some(fields) = value.as_object_mut() {
             fields.remove("totp_key");
         } else {
-            value["otpauth"] = json!(otpauth(&set.code.email, &set.totp_key));
+            value["otpauth"] = json!(otpauth(&set.code.email, &set.totp_key, space));
         }
         return print_json(&value);
     }
@@ -1300,7 +1307,7 @@ fn totp(config: &Config, global: &Global, id: i64, mail: bool) -> Result<(), Str
     if !note.is_empty() {
         out!("{note}");
     }
-    print_totp(&set.code, &set.totp_key);
+    print_totp(&set.code, &set.totp_key, space);
     println!("this is the only time the key is shown");
     Ok(())
 }
@@ -2728,5 +2735,13 @@ mod tests {
         ] {
             assert_eq!(due_day(word, thursday), day, "{word}");
         }
+    }
+
+    #[test]
+    fn an_authenticator_entry_carries_the_spaces_name_as_the_worker_writes_it() {
+        assert_eq!(
+            super::otpauth("ada@example.com", "AB", " Lab:  north & co "),
+            "otpauth://totp/P99%20Lab%20north%20%26%20co:ada@example.com?secret=AB&issuer=P99%20Lab%20north%20%26%20co&algorithm=SHA1&digits=6&period=30"
+        );
     }
 }

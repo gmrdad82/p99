@@ -81,6 +81,9 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("push-links.js", ES),
     worker!("due.js", ES),
     worker!("codes-delete.js", ES),
+    worker!("connector.js", ES),
+    worker!("connector-auth.js", ES),
+    worker!("connector-tools.js", ES),
     worker!("roles.js", ES),
     worker!("patch.js", ES),
     worker!("grants.js", ES),
@@ -191,6 +194,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("0053_events_link.sql"),
     migration!("0054_reaction_agent.sql"),
     migration!("0055_card_people.sql"),
+    migration!("0056_connector.sql"),
 ];
 
 pub const GATED: &[&str] = &[

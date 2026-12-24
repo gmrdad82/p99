@@ -1,8 +1,10 @@
 # The P99 connector
 
-This page is the design of the P99 connector: an MCP server that lets a person read and work their cards from Claude, Claude Code and ChatGPT. It says what each part does, what already exists in the code and what has to be written. Nothing on this page is built yet, and [To check before building](#to-check-before-building) lists what could not be confirmed.
+This page is the design of the P99 connector: an MCP server that lets a person read and work their cards from Claude, Claude Code and ChatGPT. It says what each part does, and [To check](#to-check) lists what could not be confirmed.
 
-Lines are cited as `file:line` at commit `f80f806a`.
+**Built:** the routes, the two documents, registering, the two pages, tokens, renewing, ending, the limits, the table, the two extra routes of a site, and one tool, `list_projects`. **Not built:** the ten other tools and what [Tools](#tools) says of keys, `assignee` and `client_uid`, the commands `p99 connections` and `p99 connections end`, and the Connections page in Settings.
+
+Lines are cited as `file:line` at commit `f80f806a`, before the connector.
 
 ## What it is
 
@@ -17,7 +19,7 @@ Lines are cited as `file:line` at commit `f80f806a`.
 | --- | --- |
 | `worker/src/connector.js` | the routes, the metadata documents, the MCP messages, the limits |
 | `worker/src/connector-auth.js` | clients, the two pages, codes, tokens, ending a connection |
-| `worker/src/connector-tools.js` | the eleven tools |
+| `worker/src/connector-tools.js` | the tools |
 | `worker/migrations/0056_connector.sql` | the one table |
 
 Each is listed in `src/bundle.rs` (`MODULES` at line 39, `MIGRATIONS` at line 138), and not in `STORE` or `DOOR_ONLY` (lines 203 and 205): the shared board gets none of it. The migration only adds, so it stays out of `GATED` (line 196).
@@ -53,7 +55,7 @@ The connector has one address, taken from `ownBoard` (`worker/src/kit.js:167`), 
 - `GET` and `DELETE` on `/_p99/mcp` answer 405. No route sends CORS headers, and `/_p99/mcp` answers 403 to a request with an `Origin` other than `https://H`.
 - A token in a query string is never read.
 
-**Routes at deploy.** A space on its own domain or on `workers.dev` gets every path already. A space that lives on a site has only `H/_p99/*` (`src/setup.rs:1398`), so `place_app` (`src/setup.rs:1584`) adds two more, and `sweep` (`src/setup.rs:1657`) removes them with the others:
+**Routes at deploy.** A space on its own domain or on `workers.dev` gets every path already. A space that lives on a site has only `H/_p99/*` (`src/setup.rs:1398`), so `place_documents` (`src/setup.rs`) adds two more, and `sweep` (`src/setup.rs:1657`) removes them with the others:
 
 ```
 H/.well-known/oauth-protected-resource/_p99*
@@ -110,7 +112,7 @@ Only three clients can connect. The list is in the code, and a client is known b
 | Claude Code | `http://localhost:<port>/callback`, `http://127.0.0.1:<port>/callback` or `http://[::1]:<port>/callback`, any port | `https://claude.ai/oauth/claude-code-client-metadata` | ✻ Claude |
 | ChatGPT | `https://chatgpt.com/connector_platform_oauth_redirect` | any `https://chatgpt.com/…` address | ⬡ GPT |
 
-The compare is on the whole string. Only the port of a loopback address may differ between registering, signing in and the token request (RFC 8252). A user, a query, a fragment, an escaped character or, outside loopback, any port in the address is refused.
+The compare is on the whole string. Only the port of a loopback address may differ, and only between registering and signing in (RFC 8252). The token request names the address of its sign-in exactly, port included. A user, a query, a fragment, an escaped character or, outside loopback, any port in the address is refused.
 
 ChatGPT has a second kind of address, `https://chatgpt.com/connector/oauth/<callback id>`, for servers that do not send `iss`. This one always does, so a sign-in that comes with that address was started for some other server, and it is refused.
 
@@ -166,9 +168,9 @@ Each form post requires `Origin: https://H`. The headers of these pages differ f
 
 ### Authenticator entries name their space
 
-Today every space's entry in an authenticator reads "P99" and the e-mail, so someone in two spaces has two that look the same. Digits typed on the wrong space's page can be used at the right one by whoever runs that page, for as long as they last. The web boards have this already, and the connector adds a page where it can happen, so this comes first:
+An entry that reads only "P99" and the e-mail looks the same for every space. Digits typed on the wrong space's page can be used at the right one by whoever runs that page, for as long as they last. So each entry names its space:
 
-- `otpauthLink` (`worker/src/links.js:128`) and `otpauth` (`src/cli.rs:1256`) put the space's name in the label and the issuer: `otpauth://totp/P99%20Example:ada@example.com?…&issuer=P99%20Example`. A colon in a name becomes a space, because a colon ends the issuer. The caller in `src/setup.rs:2966` passes the name too.
+- `otpauthLink` (`worker/src/links.js`) and `otpauth` (`src/cli.rs`) put the space's name in the label and the issuer: `otpauth://totp/P99%20Example:ada@example.com?…&issuer=P99%20Example`. A colon in a name becomes a space, because a colon ends the issuer. `p99 setup` writes the same.
 - Entries made earlier keep their old label. `docs/guides/invite.md` asks people in two or more spaces to rename theirs.
 
 ## Tokens
@@ -230,7 +232,7 @@ CREATE TABLE connections (
   grant_hash TEXT NOT NULL,
   grant_until TEXT NOT NULL,
   started_at TEXT,
-  until TEXT,
+  until TEXT NOT NULL,
   turn INTEGER NOT NULL DEFAULT 0,
   before_turn INTEGER,
   turned_at TEXT,
@@ -250,14 +252,14 @@ CREATE INDEX connections_code ON connections (code_id);
 CREATE INDEX connections_day ON connections (day);
 ```
 
-One row is one connection, from Allow to its end. `started_at` is empty until the code is exchanged, and such a row is not listed. Every lookup is by `tag`; the hashes need no index, so a renewal writes one row.
+One row is one connection, from Allow to its end. `started_at` is empty until the code is exchanged, and such a row is not listed. `until` is Allow and 90 days. Every lookup is by `tag`; the hashes need no index, so a renewal writes one row.
 
 What other code has to do about it:
 
 | When | What happens | Where |
 | --- | --- | --- |
 | A code is revoked or relinked | the connection stops at the next call, because each lookup joins a live code | nothing to change |
-| An authenticator is set up again | its connections end, as its sessions do | `postCodeTotp`, `worker/src/worker.js:2049` |
+| An authenticator is set up again | its connections end, as its sessions do, and a consent page still open no longer allows anything | `postCodeTotp`, `worker/src/worker.js:2049` |
 | A revoked code is deleted | its connections are deleted first | `worker/src/codes-delete.js:16` |
 | A person's e-mail is changed | connections follow the code | nothing to change |
 | The daily backup | the table is left out of `BACKUP_TABLES`, as `app_sessions` is | `worker/src/backup.js:2` |
@@ -274,7 +276,7 @@ Nothing about rights is stored with a token. Each `POST /_p99/mcp`:
 3. applies the limits below;
 4. runs the tool's handler through `runHandler` (`worker/src/worker.js:2733`).
 
-A role lowered or a project taken away a second ago holds now. Only the names of projects may be up to 30 seconds old (`worker/src/worker.js:85`), and no right is read from them.
+Someone parked gets 403 and a sentence, and works again when a project is given back; a code revoked or relinked gets 401. A role lowered or a project taken away a second ago holds now. Only the names of projects may be up to 30 seconds old (`worker/src/worker.js:85`), and no right is read from them.
 
 The context is the one `browserRoute` builds (`worker/src/worker.js:2762`), moved into a function both call, with these differences:
 
@@ -358,7 +360,7 @@ One text block of JSON: `space`, `note` and the fields above, chosen one by one,
 | --- | --- | --- |
 | Calls with one access token | 120 a minute | `RATE`, `connector:<tag>.<turn>` |
 | Codes and renewals of one connection | 120 a minute | `RATE`, `connector-token:<tag>` |
-| Calls | 1,000 a day for a person, 4,000 for a space | the connections' rows |
+| Calls, any message with a good token | 1,000 a day for a person, 4,000 for a space | the connections' rows |
 | Rows read | 250,000 a day for a person, 750,000 for a space | the same |
 | Writes | 100 a day for a person, 300 for a space | the same |
 | Comments | 200 a day for anyone but an Owner, as today, wherever they are written | `usage`, `worker/src/worker.js:78` |
@@ -368,11 +370,12 @@ One text block of JSON: `space`, `note` and the fields above, chosen one by one,
 - Owners are not exempt from the daily limits: they hold the connections that could spend the most.
 - **No address is limited, except for sign-in tries**, which come from the person's own browser. Everyone's Claude or ChatGPT arrives from the same few addresses, so a limit on those would let a stranger who makes them send junk stop everybody's renewals. It would save nothing either: a made-up token, code or client, a registration and the opening of the page reach neither D1 nor `RATE`. A made-up token always gets 401 and never 429, so a client whose token has run out always learns that it has to renew.
 - `RATE` counts per Cloudflare location, so its limits are close and not exact.
-- **What the counting costs.** Rows are counted by `countedRows` (`worker/src/worker.js:2890`), which today runs only in tests. After the answer one `UPDATE` adds the call, its rows and its writes and moves `last_used_at`: one row written for each call, reads included, and one more for each renewal. The limit on calls holds that to 4,000 a day. With 300 writes of up to 43 rows the connector writes at most about 17,000 rows a day, 17% of the free plan's 100,000, besides the once-per-lane case above.
+- **What the counting costs.** Rows are counted by `countedRows` (`worker/src/worker.js:2890`), which otherwise runs only in tests. After the answer one `UPDATE` adds the call, its rows and its writes and moves `last_used_at`: one row written for each call, reads included, and one more for each renewal. The limit on calls holds that to 4,000 a day. With 300 writes of up to 43 rows the connector writes at most about 17,000 rows a day, 17% of the free plan's 100,000, besides the once-per-lane case above.
 - **The free plan counts per Cloudflare account**, not per space: 5,000,000 rows read and 100,000 written a day for all of them together. 750,000 is 15% of the reads. Three spaces on one account that all reach it, each with the usual day of `docs/d1-reads.md`, read about 4,010,000. With four or more such spaces on one account the limit no longer protects them from each other.
-- Past a daily limit a tool says so in a sentence; the web board, the apps and the command line go on. That refusal writes nothing, and the running Worker remembers it until the day ends (UTC), so most further calls do not read D1 either.
+- **Counted after the answer.** Calls sent at the same moment all see the count from before them, so a limit can be passed by as many calls as were on their way.
+- Past a daily limit a tool says so in a sentence; the web board, the apps and the command line go on. That refusal writes nothing, and the running Worker remembers it for a minute, so most further calls do not read D1 either, and a connection ended meanwhile gets its 401 within that minute.
 
-A person's heavy day with an assistant (5 cold lists, 5 waiting lists, 10 searches, 15 cards read, 5 cards filed) reads about 66,000 rows, 1.3% of the free plan. The usual day in `docs/d1-reads.md` is 586,827. When the tools are built their measured rows go in `BOUNDS` (`worker/test/reads.mjs`) and in `docs/d1-reads.md`.
+`list_projects` reads 38 rows on the seeded space of `docs/d1-reads.md`, the sign-in check of about 11 included, and a renewal 4. A person's heavy day with an assistant (5 cold lists, 5 waiting lists, 10 searches, 15 cards read, 5 cards filed) reads about 66,000 rows, 1.3% of the free plan. The usual day in `docs/d1-reads.md` is 586,827. When the tools are built their measured rows go in `BOUNDS` (`worker/test/reads.mjs`) and in `docs/d1-reads.md`.
 
 ## What is recorded
 
@@ -417,11 +420,12 @@ Both take `--json`. The routes go in `BROWSER_ROUTES` and `SIGNED_ROUTES` (`work
 - **Whole.** `worker/test/connector-local.mjs` starts `wrangler dev` on `127.0.0.1` with a seeded database and plays the three clients: discovery from the 401, registering, both pages, tokens, a call, a renewal, an end. It takes the return address of each client and reads the code from the page, so Claude and ChatGPT are never called.
 - **Addresses in tests.** With `LOOP_TEST=1` and a local address, `H` is the test's own `http` address, as other test routes are allowed (`worker/src/worker.js:2861`). Neither holds on a real space.
 - **Rows.** `worker/test/reads.mjs` calls each tool and holds it to its bound.
-- **Deploy.** Tests in `src/setup.rs` hold that a site gets the two routes and loses them with the space.
+- **By hand.** `node worker/test/connector-local.mjs serve <port>` starts two made-up spaces on `127.0.0.1`, with people of every role, and prints how to sign in as each. Several run side by side.
+- **Deploy.** Tests in `tests/us/deploy.rs` hold that a site gets the two routes once and loses them with the site.
 
 The Worker makes no outgoing request for the connector, so a test in which `fetch` throws passes for every route but a write that mails or pushes.
 
-## To check before building
+## To check
 
 - The exact `client_id` addresses of Claude on the web and of ChatGPT. The one for Claude Code was read in its program, version 2.1.232, as were its return address and name. Any address on the two hosts is accepted, so nothing breaks if they differ in path.
 - Whether Claude on the web also returns to `https://claude.com/api/mcp/auth_callback`. It would be one more row.

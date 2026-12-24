@@ -14,9 +14,10 @@ export async function deleteCode(c, rawId) {
   const results = await DB.batch([
     DB.prepare(`DELETE FROM code_devices WHERE code_id = ?1 AND ${REVOKED}`).bind(id),
     DB.prepare(`DELETE FROM app_sessions WHERE code_id = ?1 AND ${REVOKED}`).bind(id),
+    DB.prepare(`DELETE FROM connections WHERE code_id = ?1 AND ${REVOKED}`).bind(id),
     DB.prepare("DELETE FROM codes WHERE id = ?1 AND revoked_at IS NOT NULL RETURNING id").bind(id),
   ]);
   K.forgetCodes();
-  if ((results[2].results ?? []).length === 0) K.fail(404, "no such code");
+  if ((results.at(-1).results ?? []).length === 0) K.fail(404, "no such code");
   return K.json(200, { id, deleted: true });
 }

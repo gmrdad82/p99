@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, openSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import { digitsOf, visitor } from "./connector-client.mjs";
 import { cspChecks, getter } from "./csp.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -93,6 +94,8 @@ export const BOUNDS = {
   "comment that tells a device (CLI)": 700,
   "mark a push read (phone)": 250,
   "remove a device (CLI)": 10,
+  "an assistant lists the projects (connector)": 80,
+  "an assistant renews its token (connector)": 10,
 };
 
 function rng(seed) {
@@ -405,6 +408,14 @@ export async function measure(port) {
   await note("hub reads the changed card (issues)", () => signed("GET", `/_p99/v1/issues/${real}`));
   await note("cron (first run, starts the daily backup)", () => fetch(`http://127.0.0.1:${port}/_p99/test/cron`, { method: "POST" }).then(answer));
   for (let n = 2; n <= 4; n++) await note(`cron (run ${n})`, () => fetch(`http://127.0.0.1:${port}/_p99/test/cron`, { method: "POST" }).then(answer));
+  if (pushOrigin) {
+    const { totp_key: totp } = (await signed("POST", "/_p99/v1/codes/3/totp")).json;
+    const assistant = await visitor(`http://127.0.0.1:${port}`, fetch).connect(PEOPLE[2][0], digitsOf(totp, Date.now()));
+    const counted = (r) => ({ ...r, rows: rowsOf(r.headers.get("x-p99-rows")) });
+    await assistant.call();
+    await note("an assistant lists the projects (connector)", async () => counted(await assistant.call()));
+    await note("an assistant renews its token (connector)", async () => counted(await assistant.renew()));
+  }
   return out;
 }
 

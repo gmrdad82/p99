@@ -122,7 +122,7 @@ async function putProjectOrder(c) {
   return K.json(200, { projects: inOrder(reached, new Map(ids.map((id, at) => [id, at]))).map((p) => p.name) });
 }
 
-async function listProjects(c) {
+export async function listProjects(c) {
   K.requireEmptyBody(c);
   const projects = reachedProjects(c);
   const counts = await projectCounts(c, projects.map((p) => p.id));

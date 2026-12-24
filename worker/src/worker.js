@@ -52,6 +52,8 @@ import { NEEDS_ROUTES, getWaiting } from "./needs-you.js";
 import { dueAsked, dueFields, dueTurn, spaceDay } from "./due.js";
 import { REACTION_ROUTES, reactionsByComment, reactionsStatement } from "./reactions.js";
 import { deleteCode } from "./codes-delete.js";
+import { connectorRequest, isConnector } from "./connector.js";
+import { CONNECTION_ROUTES, endOfCode } from "./connector-auth.js";
 import { authorRole, rights, roleFromBody, roleOf } from "./roles.js";
 import { writePatch } from "./patch.js";
 import { RENAME_PEOPLE_SQL } from "./took-part.js";
@@ -2058,6 +2060,7 @@ async function postCodeTotp(c, rawId) {
     ),
     DB.prepare("DELETE FROM code_devices WHERE code_id = ?1").bind(Number(rawId)),
     DB.prepare("DELETE FROM app_sessions WHERE code_id = ?1").bind(Number(rawId)),
+    endOfCode(DB, Number(rawId), c.now),
   ]);
   const row = updated.results[0];
   forgetCodes();
@@ -2638,6 +2641,7 @@ const BROWSER_ROUTES = [
   ...AVATAR_READS,
   ...DEVICE_ROUTES,
   ...LINK_ROUTES,
+  ...CONNECTION_ROUTES,
 ];
 
 function withOptions(routes, options) {
@@ -2674,6 +2678,7 @@ const SIGNED_ROUTES = [
   ["PUT", /^\/import\/attachments\/([^/]+)$/, putImportAttachment, {}],
   ...hookRoutes(),
   ...withOptions(DEVICE_ROUTES, {}),
+  ...withOptions(CONNECTION_ROUTES, {}),
   ...withOptions(LINK_ROUTES, { actor: false }),
   ["GET", /^\/github$/, listGithub, {}],
   ["PUT", /^\/github\/([^/]+)$/, putGithub, {}],
@@ -2686,6 +2691,7 @@ useKit({
   codeHash,
   codeOf,
   codesRevoked,
+  countedRows,
   forgetDirectory,
   loadDirectory,
   loadItem,
@@ -2700,6 +2706,7 @@ useKit({
     if (c.env.HUB) c.pushes.push(PEOPLE_EVENT);
   },
   peopleMoved,
+  personContext,
   postComment,
   push,
   runHandler,
@@ -2736,12 +2743,12 @@ async function runHandler(c, handler, args) {
     [c.tag] = await Promise.all([answerTag(c, TAGGED.get(handler), handler === getIssue && c.browser ? `${expiry(c.now)}|${c.code?.id ?? ""}` : null), named]);
     if (unchanged(c.request, c.tag.etag)) return notModified(c.tag.etag);
   }
-  c.ctx.waitUntil(freshen(c.env, c.now));
+  if (!c.connector) c.ctx.waitUntil(freshen(c.env, c.now));
   const name = await named;
   if (name) c.actor.name = name;
   let response = await handler(c, ...args);
   if (c.request.method === "POST" && /\/codes$/.test(c.url.pathname) && response.ok && linkOn(c.env)) response = await withMails(c.env, response);
-  else c.ctx.waitUntil(linkFreshen(c.env, Date.now(), c.request.method !== "GET" && /\/codes(\/|$)/.test(c.url.pathname)));
+  else if (!c.connector) c.ctx.waitUntil(linkFreshen(c.env, Date.now(), c.request.method !== "GET" && /\/codes(\/|$)/.test(c.url.pathname)));
   if (c.outbox.length > 0) await flushMail(c);
   if (c.pushes.length > 0) c.ctx.waitUntil(flushPushes(c));
   if (c.hooked && c.hooked.length > 0) {
@@ -2762,8 +2769,12 @@ function browserRun(request, env, ctx, url, path, dir, code, now) {
 function browserRoute(found, request, env, ctx, url, dir, code, now) {
   if (!found) fail(404, "no such route");
   if (!code.trusted) fail(428, "enter the 6-digit code from your authenticator app");
+  return runHandler(personContext(request, env, ctx, url, dir, code, now), found.route[2], found.args);
+}
+
+function personContext(request, env, ctx, url, dir, code, now, more = {}) {
   const declaredHash = request.headers.get("x-content-sha256");
-  const c = {
+  return {
     request,
     env,
     ctx,
@@ -2779,8 +2790,8 @@ function browserRoute(found, request, env, ctx, url, dir, code, now) {
     now,
     outbox: [],
     pushes: [],
+    ...more,
   };
-  return runHandler(c, found.route[2], found.args);
 }
 
 async function signedRequest(request, env, ctx, url, path) {
@@ -2868,6 +2879,7 @@ async function handle(request, env, ctx) {
   if (request.method === "POST" && path === "/_p99/test/cron" && env.LOOP_TEST === "1" && isLocal(url)) return testCron(env);
   if (request.method === "POST" && path === "/_p99/test/tables" && env.LOOP_TEST === "1" && isLocal(url)) return testTables(env);
   if (request.method === "POST" && path === "/_p99/test/digest" && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(env.RESEND_API_URL || "") && isLocal(url)) return json(200, { sent: await runDigests(env, true) });
+  if (isConnector(path)) return connectorRequest(request, env, ctx, url);
   if (request.method === "POST" && path === "/_p99/v1/github") return githubDelivery(request, env, ctx, url);
   if (path === "/_p99/profiles/member") return memberCheck(request, env, ctx);
   if (path === "/_p99/link") return linkProof(request, env);

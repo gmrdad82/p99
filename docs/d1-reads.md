@@ -37,6 +37,8 @@ The seed must not follow the calendar. Its due days are written from the day the
 | The changed card read after a write | 82 |
 | Comment (write) | 113 |
 | Cron, first four runs of the daily backup | 43,556 |
+| An assistant lists the projects ([the connector](connector.md)) | 38 |
+| An assistant renews its token | 4 |
 
 How it stays low:
 

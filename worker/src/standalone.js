@@ -18,7 +18,7 @@ const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const DEVICE_MS = 365 * 24 * 60 * 60 * 1000;
 const TRY_SLOT_MS = 15 * 60 * 1000;
 const TRY_LIMITS = { mail: 5, ip: 30 };
-const DENIED = "that e-mail and code don't match";
+export const DENIED = "that e-mail and code don't match";
 const SIGNED_OUT = "sign in again";
 const NO_HOP = "that ticket is used, expired or not for you; sign in here";
 const NO_CODE = "that code doesn't match";
@@ -261,7 +261,7 @@ async function liveCodes(request, env, now) {
     .bind(await tokenHash(env, token), now)
     .all();
   if (results.length === 0) return null;
-  return results.map((row) => ({ ...row, trusted: true })).sort((a, b) => rankOf(roleOf(b)) - rankOf(roleOf(a)));
+  return trustedCodes(results);
 }
 
 async function signedIn(request, env, url, now) {
@@ -272,14 +272,22 @@ async function signedIn(request, env, url, now) {
   return codes;
 }
 
+export function admittedCode(codes, dir) {
+  const admitted = codes.map((c) => ({ ...c, grant: grantOf(c, dir) })).filter((c) => !parked(c.grant));
+  for (const c of admitted) c.reach = reachOf(c.grant);
+  return combinedCode(admitted, dir);
+}
+
+export function trustedCodes(rows) {
+  return rows.map((row) => ({ ...row, trusted: true })).sort((a, b) => rankOf(roleOf(b)) - rankOf(roleOf(a)));
+}
+
 async function api(request, env, ctx, url, path) {
   const now = new Date().toISOString();
   const codes = await signedIn(request, env, url, now);
   if (path === "/verify") K.fail(404, "no such route");
   const dir = await K.loadDirectory(env);
-  const admitted = codes.map((c) => ({ ...c, grant: grantOf(c, dir) })).filter((c) => !parked(c.grant));
-  for (const c of admitted) c.reach = reachOf(c.grant);
-  const code = combinedCode(admitted, dir);
+  const code = admittedCode(codes, dir);
   if (!code) K.fail(404, "no such space");
   if (env.RATE) {
     const outcome = await env.RATE.limit({ key: `code:${code.id}` });
@@ -312,11 +320,9 @@ async function dummySecret(env) {
   return dummy.sealed;
 }
 
-async function signIn(request, env, url) {
-  guard(request, url, env);
-  const body = await K.readJson({ request, signed: false }, 4096);
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  const typed = typeof body.totp === "string" ? body.totp.replace(/\s/g, "") : "";
+export async function proven(request, env, given) {
+  const email = typeof given.email === "string" ? given.email.trim().toLowerCase() : "";
+  const typed = typeof given.totp === "string" ? given.totp.replace(/\s/g, "") : "";
   if (!K.isEmail(email) || !/^\d{6}$/.test(typed)) K.fail(400, "enter your e-mail and the 6-digit code");
   const { DB } = env;
   const nowMs = Date.now();
@@ -335,9 +341,15 @@ async function signIn(request, env, url) {
       .run();
     K.fail(401, DENIED);
   }
-  await companionMay(request, env, email, new Date(nowMs).toISOString());
   const claim = DB.prepare("UPDATE codes SET totp_step = ?2, totp_fails = 0 WHERE id = ?1 AND totp_step < ?2 AND revoked_at IS NULL").bind(hit.row.id, hit.at);
-  return session(request, env, hit.row.id, nowMs, claim, DENIED, randomToken());
+  return { email, nowMs, id: hit.row.id, sealed: hit.row.totp_secret, claim };
+}
+
+async function signIn(request, env, url) {
+  guard(request, url, env);
+  const who = await proven(request, env, await K.readJson({ request, signed: false }, 4096));
+  await companionMay(request, env, who.email, new Date(who.nowMs).toISOString());
+  return session(request, env, who.id, who.nowMs, who.claim, DENIED, randomToken());
 }
 
 async function totpHit(env, rows, typed, nowMs) {

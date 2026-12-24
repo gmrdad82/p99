@@ -358,7 +358,69 @@ fn us_deploy_001_a_space_whose_page_sits_on_one_of_its_sites_serves_it_under_p99
         .map(|(p, _)| p.as_str())
         .collect();
     ours.sort();
-    assert_eq!(ours, ["example.com/_p99", "example.com/_p99/*"]);
+    assert_eq!(ours, SITE_ROUTES);
+}
+
+const SITE_ROUTES: [&str; 4] = [
+    "example.com/.well-known/oauth-authorization-server/_p99*",
+    "example.com/.well-known/oauth-protected-resource/_p99*",
+    "example.com/_p99",
+    "example.com/_p99/*",
+];
+
+#[test]
+fn us_deploy_001_a_page_on_a_site_gets_the_connectors_two_routes_once_and_they_go_with_the_site() {
+    let (h, cf) = paged("us-deploy-connector", current(), "example.com");
+    let out = h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN)]);
+    out.ok();
+    for route in &SITE_ROUTES[..2] {
+        assert!(
+            all(&out).contains(&format!("added the route {route} → p99")),
+            "{}",
+            all(&out)
+        );
+    }
+    let n = cf_calls(&h).len();
+    h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN)]).ok();
+    assert!(
+        !since(&h, n)
+            .iter()
+            .any(|r| r.is("POST", "/cf/zones/z1/workers/routes")),
+        "a second deploy added a route again"
+    );
+    assert_eq!(ours(&cf), SITE_ROUTES);
+
+    let mut cloud = current();
+    cloud
+        .routes
+        .push((SITE_ROUTES[1].to_owned(), "shop-www".into()));
+    let (h, _cf) = paged("us-deploy-connector-taken", cloud, "example.com");
+    let out = h.p99_env(&["deploy"], &[("P99_TOKEN", TOKEN)]);
+    assert_eq!(out.code, Some(1), "{}", all(&out));
+    assert!(
+        all(&out).contains(&format!(
+            "the route {} already runs the Worker shop-www",
+            SITE_ROUTES[1]
+        )),
+        "{}",
+        all(&out)
+    );
+    assert!(
+        !cf_calls(&h).iter().any(|r| r.is("PUT", UPLOAD)),
+        "nothing is uploaded when a route is taken"
+    );
+
+    let mut cloud = current();
+    for path in ["oauth-authorization-server", "oauth-protected-resource"] {
+        cloud.routes.push((
+            format!("shop.example.com/.well-known/{path}/_p99*"),
+            "p99".into(),
+        ));
+    }
+    let (h, cf) = paged("us-deploy-connector-left", cloud, "example.com");
+    h.p99_env(&["deploy", "--remove-unused"], &[("P99_TOKEN", TOKEN)])
+        .ok();
+    assert_eq!(ours(&cf), SITE_ROUTES);
 }
 
 fn paged(story: &str, cloud: Cloud, app: &str) -> (crate::home::Home, super::cloudflare::Shared) {
@@ -391,10 +453,10 @@ fn us_deploy_001_a_page_on_a_host_with_nothing_behind_it_takes_the_whole_host_an
     let (h, cf) = paged("us-deploy-originless", cloud, "example.com");
     let out = h.p99_env(&["deploy", "--json"], &[("P99_TOKEN", TOKEN)]);
     out.ok();
-    assert_eq!(
-        ours(&cf),
-        ["example.com/*", "example.com/_p99", "example.com/_p99/*"]
-    );
+    let mut whole = SITE_ROUTES.to_vec();
+    whole.push("example.com/*");
+    whole.sort();
+    assert_eq!(ours(&cf), whole);
     assert_eq!(
         out.json()["boards"],
         json!([
@@ -425,7 +487,7 @@ fn us_deploy_001_a_page_on_a_host_with_nothing_behind_it_takes_the_whole_host_an
     let (h, cf) = paged("us-deploy-real-origin", cloud, "example.com");
     let out = h.p99_env(&["deploy", "--json"], &[("P99_TOKEN", TOKEN)]);
     out.ok();
-    assert_eq!(ours(&cf), ["example.com/_p99", "example.com/_p99/*"]);
+    assert_eq!(ours(&cf), SITE_ROUTES);
     assert_eq!(
         out.json()["boards"],
         json!([
@@ -539,7 +601,7 @@ fn us_deploy_001_a_bare_host_that_answers_522_fails_the_deploy_when_only_p99_is_
         let (h, cf) = paged(story, cloud, "example.com");
         let out = h.p99_env(&["deploy", "--json"], &[("P99_TOKEN", TOKEN)]);
         assert_eq!(out.code, Some(1), "{story}: {}", all(&out));
-        assert_eq!(ours(&cf), ["example.com/_p99", "example.com/_p99/*"]);
+        assert_eq!(ours(&cf), SITE_ROUTES);
         let report = out.json();
         assert_eq!(report["ok"], false);
         assert_eq!(

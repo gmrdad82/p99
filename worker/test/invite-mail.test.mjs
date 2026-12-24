@@ -21,6 +21,7 @@ test("the shared board comes from DOOR and HANDLE, and anything else falls back 
 
 test("the otpauth link encodes the e-mail as the CLI does", () => {
   assert.equal(otpauthLink("grace+p99@example.com", "AB"), "otpauth://totp/P99:grace%2Bp99@example.com?secret=AB&issuer=P99&algorithm=SHA1&digits=6&period=30");
+  assert.equal(otpauthLink("ada@example.com", "AB", " Lab:  north & co "), "otpauth://totp/P99%20Lab%20north%20%26%20co:ada@example.com?secret=AB&issuer=P99%20Lab%20north%20%26%20co&algorithm=SHA1&digits=6&period=30");
 });
 
 test("the invite names no site: the code signs in to the app and the website, and no address takes a #p99= tail", () => {

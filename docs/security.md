@@ -9,6 +9,7 @@ The P99 page is the space's web board at its own address (`p99 app` prints it), 
 - **Telling people apart.** An unknown e-mail, a code without an authenticator, a locked one and a wrong code get the same 401 with the same words. Each runs the same steps (one lookup, the authenticator check against a stand-in key when there is none, one update), so their timing is alike.
 - **Replay.** A 30-second step that has signed in once can't sign in again: the step is claimed in the same statement that opens the session.
 - **Compares.** The 6-digit code is compared in constant time. Session tokens are looked up by their keyed hash, never compared as text.
+- **Assistants sign in apart.** Claude, Claude Code and ChatGPT connect through pages of their own, with the same e-mail, authenticator and counted tries, and get tokens that open nothing here. [The P99 connector](connector.md) holds the rules.
 
 ## Session
 

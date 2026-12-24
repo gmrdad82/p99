@@ -697,7 +697,7 @@ fn invites_totp_mails_the_setup_or_shows_the_new_key_once() {
         [
             "code 4 of Grace Hopper <grace@example.com> now asks for an authenticator code",
             "key:    JBSWY3DPEHPK3PXP   (paste it as a one-time password or setup key; totp is the same as a link)",
-            "totp:   otpauth://totp/P99:grace@example.com?secret=JBSWY3DPEHPK3PXP&issuer=P99&algorithm=SHA1&digits=6&period=30",
+            "totp:   otpauth://totp/P99%20Acme%20Co:grace@example.com?secret=JBSWY3DPEHPK3PXP&issuer=P99%20Acme%20Co&algorithm=SHA1&digits=6&period=30",
             "send these apart from the link; each browser asks for its 6-digit code once",
             "this is the only time the key is shown",
         ]
@@ -713,7 +713,7 @@ fn invites_totp_mails_the_setup_or_shows_the_new_key_once() {
     assert_eq!(answer["totp_key"], "JBSWY3DPEHPK3PXP");
     assert_eq!(
         answer["otpauth"],
-        "otpauth://totp/P99:grace@example.com?secret=JBSWY3DPEHPK3PXP&issuer=P99&algorithm=SHA1&digits=6&period=30"
+        "otpauth://totp/P99%20Acme%20Co:grace@example.com?secret=JBSWY3DPEHPK3PXP&issuer=P99%20Acme%20Co&algorithm=SHA1&digits=6&period=30"
     );
     h.p99(&["invites", "totp", "x"])
         .clap("invalid value 'x' for '<ID>'");

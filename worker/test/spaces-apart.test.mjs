@@ -1,3 +1,4 @@
+import { CONNECTOR_PATHS } from "./connector-world.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -190,6 +191,18 @@ test("every way into the Worker is one this file accounts for", () => {
     "/_p99/view/",
     "/_p99/push/",
     "/_p99/mail",
+  ]);
+  assert.match(body("src/worker.js", "handle"), /if \(isConnector\(path\)\) return connectorRequest\(request, env, ctx, url\);/);
+  assert.deepEqual(CONNECTOR_PATHS, [
+    "/_p99/mcp",
+    "/.well-known/oauth-protected-resource/_p99/mcp",
+    "/.well-known/oauth-authorization-server/_p99",
+    "/_p99/connect/authorize",
+    "/_p99/connect/signin",
+    "/_p99/connect/allow",
+    "/_p99/connect/token",
+    "/_p99/connect/register",
+    "/_p99/connect/revoke",
   ]);
 });
 
