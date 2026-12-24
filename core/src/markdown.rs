@@ -48,7 +48,7 @@ pub enum Block {
         rows: Vec<Vec<Vec<Inline>>>,
     },
     List {
-        start: Option<u64>,
+        numbers: Option<Vec<u64>>,
         items: Vec<Vec<Block>>,
     },
 }
@@ -346,6 +346,7 @@ fn list(lines: &[Vec<char>], i: usize, depth: usize, interrupts: bool) -> Option
         })
     };
     let mut items = Vec::new();
+    let mut typed = vec![first.start];
     let mut own: Vec<Vec<char>> = vec![first.text.clone()];
     let mut content = first.content;
     let mut j = i + 1;
@@ -373,6 +374,7 @@ fn list(lines: &[Vec<char>], i: usize, depth: usize, interrupts: bool) -> Option
         if sibling(&next) {
             items.push(blocks(&own, depth + 1));
             let next = next?;
+            typed.push(next.start);
             own = vec![next.text];
             content = next.content;
         } else if indent >= first.indent + 2 {
@@ -388,11 +390,19 @@ fn list(lines: &[Vec<char>], i: usize, depth: usize, interrupts: bool) -> Option
     items.push(blocks(&own, depth + 1));
     Some((
         Block::List {
-            start: first.ordered.then_some(first.start),
+            numbers: first.ordered.then(|| numbers(typed)),
             items,
         },
         j,
     ))
+}
+
+fn numbers(typed: Vec<u64>) -> Vec<u64> {
+    let first = typed[0];
+    if typed.iter().all(|n| *n == first) {
+        return (first..).take(typed.len()).collect();
+    }
+    typed
 }
 
 fn brackets(line: &[char]) -> HashMap<usize, usize> {
@@ -688,9 +698,10 @@ fn app_at(line: &[char], i: usize) -> Option<usize> {
     let n = scheme_len(&line[i..])?;
     let body = line[i + n + 3..]
         .iter()
+        .take(MAX_URL)
         .take_while(|c| link_char(**c))
         .count();
-    (body > 0).then_some(n + 3 + body)
+    (body > 0 && n + 3 + body < MAX_URL).then_some(n + 3 + body)
 }
 
 fn app_end(raw: &[char], underscored: bool) -> usize {
@@ -982,8 +993,8 @@ mod tests {
                     .concat()
                     .into()
                 }
-                Block::List { start, items } => {
-                    let head = match start {
+                Block::List { numbers, items } => {
+                    let head = match numbers {
                         Some(n) => vec![json!("ol"), json!(n)],
                         None => vec![json!("ul")],
                     };
@@ -1027,7 +1038,10 @@ mod tests {
             "### Feeds: analysis\n\n- **feeds-snapshots-review.html**: the review (https://example.com/r.html)\n- `npm test` passes",
         );
         assert_eq!(tree[0], Block::Heading(3, vec![t("Feeds: analysis")]));
-        let Block::List { start: None, items } = &tree[1] else {
+        let Block::List {
+            numbers: None,
+            items,
+        } = &tree[1] else {
             panic!("{tree:?}")
         };
         assert_eq!(
@@ -1112,13 +1126,14 @@ mod tests {
             }
         );
         let Block::List {
-            start: Some(3),
+            numbers: Some(numbers),
             items,
         } = &tree[1]
         else {
             panic!("{tree:?}")
         };
-        assert!(matches!(items[1][1], Block::List { start: None, .. }));
+        assert_eq!(numbers, &[3, 4]);
+        assert!(matches!(items[1][1], Block::List { numbers: None, .. }));
         assert_eq!(tree[2], Block::Code("let x = 1;".into()));
     }
 }

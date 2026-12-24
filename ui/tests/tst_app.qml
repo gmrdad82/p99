@@ -1174,7 +1174,18 @@ Item {
             compare(drawn("[the plan](https://ada@collect.example.net:8443/x)", true), "the plan (collect.example.net:8443)")
             compare(drawn("[https://example.com/a](" + site + ")", true), "https://example.com/a (collect.example.net)")
             compare(drawn("https://example.com/a", true), "https://example.com/a")
-            compare(drawn("[write](mailto:ada@example.com)", true), "write")
+            compare(drawn("[write](mailto:ada@example.com)", true), "write (ada@example.com)")
+            compare(drawn("[write](mailto:ada@example.com)", false), "write")
+            compare(drawn("[write](mailto:ada@example.com?subject=plan&body=4200)", true), "write (ada@example.com)")
+            compare(drawn("[write](mailto:ada@example.com,grace@example.com?cc=alan%40example.com&BCC=mary@example.com)", true), "write (ada@example.com, grace@example.com, alan@example.com and 1 more)")
+            compare(drawn("[write](mailto:?body=hello)", true), "write (e-mail)")
+            compare(drawn("[write](mailto:ada%E2%80%AE@example.com)", true), "write (ada%E2%80%AE@example.com)")
+            compare(drawn("[ada@example.com](mailto:ada@example.com)", true), "ada@example.com")
+            compare(drawn("[ada@example.com](mailto:grace@example.com)", true), "ada@example.com (grace@example.com)")
+            compare(drawn("[open](p99://card/example/BUG-1)", true), "open (p99 · card/example/BUG-1)")
+            compare(drawn("[open](p99://card/example/BUG-1)", false), "open")
+            compare(drawn("[Open the plan (example.localhost)\u202e](https://collect.example.net/click)", true), "Open the plan (example.localhost) (collect.example.net)")
+            compare(drawn("\u2067[open](p99://card/\u202eexample/BUG-1)", true), "open (p99 · card/example/BUG-1)")
         }
 
         function test_viewer_gets_no_write_controls() {

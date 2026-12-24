@@ -51,12 +51,21 @@
     "name": "numbered and nested lists",
     "md": "3. three\n4) four\n\n- a\n  - b\n    wrapped\n\n- c\n  ```\n  x\n  ```\nafter",
     "tree": [
-      ["ol", 3, [["text", ["three"]]], [["text", ["four"]]]],
+      ["ol", [3, 4], [["text", ["three"]]], [["text", ["four"]]]],
       ["ul",
         [["text", ["a"]], ["ul", [["text", ["b"], ["wrapped"]]]]],
         [["text", ["c"]], ["code", "x"]]
       ],
       ["text", ["after"]]
+    ]
+  },
+  {
+    "name": "a numbered list keeps the numbers typed, and one that repeats a number counts on",
+    "md": "1. a\n950. b\n12000. c\n\n- x\n\n1. d\n1. e\n1. f",
+    "tree": [
+      ["ol", [1, 950, 12000], [["text", ["a"]]], [["text", ["b"]]], [["text", ["c"]]]],
+      ["ul", [["text", ["x"]]]],
+      ["ol", [1, 2, 3], [["text", ["d"]]], [["text", ["e"]]], [["text", ["f"]]]]
     ]
   },
   {

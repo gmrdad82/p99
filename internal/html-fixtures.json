@@ -57,7 +57,7 @@
   {
     "name": "an outside picture is a link that names its site, never loaded",
     "html": "<img src=\"https://img.example.com/p.png\" alt=\"Shot\" width=\"9000\" title=\"t\">",
-    "out": "<a href=\"https://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">Shot (img.example.com)</a>"
+    "out": "<a href=\"https://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">Shot <bdi dir=\"ltr\">(img.example.com)</bdi></a>"
   },
   {
     "name": "an http picture shows its alt",
@@ -102,7 +102,7 @@
   {
     "name": "https img onerror",
     "html": "<img src=\"https://img.example.com/p.png\" onerror=\"alert(1)\" onload=\"alert(2)\">",
-    "out": "<a href=\"https://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">Picture (img.example.com)</a>"
+    "out": "<a href=\"https://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">Picture <bdi dir=\"ltr\">(img.example.com)</bdi></a>"
   },
   {
     "name": "svg onload",
@@ -354,7 +354,7 @@
   {
     "name": "a clip or audio from a data: or plain-http address is refused",
     "html": "<video src=\"data:video/mp4;base64,AAAA\"></video><audio src=\"http://media.example.com/a.mp3\"></audio><video src=\"https://media.example.com/c.mp4\" poster=\"data:image/png;base64,AAAA\"></video>",
-    "out": "<a href=\"https://media.example.com/c.mp4\" rel=\"noopener noreferrer\" target=\"_blank\">Video (media.example.com)</a>"
+    "out": "<a href=\"https://media.example.com/c.mp4\" rel=\"noopener noreferrer\" target=\"_blank\">Video <bdi dir=\"ltr\">(media.example.com)</bdi></a>"
   },
   {
     "name": "sources inside a clip are dropped, only its own src plays",
@@ -517,7 +517,7 @@
   {
     "name": "srcset is dropped",
     "html": "<img src=\"https://img.example.com/p.png\" srcset=\"javascript:alert(1) 1x\">",
-    "out": "<a href=\"https://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">Picture (img.example.com)</a>"
+    "out": "<a href=\"https://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">Picture <bdi dir=\"ltr\">(img.example.com)</bdi></a>"
   },
   {
     "name": "formaction on a button",
@@ -567,12 +567,12 @@
   {
     "name": "an outside markdown picture is a link",
     "md": "![Shot](https://img.example.com/p.png) ![http](http://img.example.com/p.png)",
-    "out": "<a href=\"https://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">Shot (img.example.com)</a> <a href=\"http://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">http</a>"
+    "out": "<a href=\"https://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">Shot <bdi dir=\"ltr\">(img.example.com)</bdi></a> <a href=\"http://img.example.com/p.png\" rel=\"noopener noreferrer\" target=\"_blank\">http</a>"
   },
   {
     "name": "underscores and urls inside a tag stay whole",
     "md": "<img src=\"https://img.example.com/a_b_c.png\" alt=\"*x*\" title=\"https://example.com/t\">",
-    "out": "<a href=\"https://img.example.com/a_b_c.png\" rel=\"noopener noreferrer\" target=\"_blank\">*x* (img.example.com)</a>"
+    "out": "<a href=\"https://img.example.com/a_b_c.png\" rel=\"noopener noreferrer\" target=\"_blank\">*x* <bdi dir=\"ltr\">(img.example.com)</bdi></a>"
   },
   {
     "name": "code spans and fences keep html as text",
@@ -669,11 +669,11 @@
   {
     "name": "an outside clip and sound are links that name their site",
     "html": "<video src=\"https://media.example.com/c.mp4\" poster=\"https://img.example.com/p.png\"></video> <audio src=\"https://media.example.com/v.mp3\"></audio>",
-    "out": "<a href=\"https://media.example.com/c.mp4\" rel=\"noopener noreferrer\" target=\"_blank\">Video (media.example.com)</a> <a href=\"https://media.example.com/v.mp3\" rel=\"noopener noreferrer\" target=\"_blank\">Sound (media.example.com)</a>"
+    "out": "<a href=\"https://media.example.com/c.mp4\" rel=\"noopener noreferrer\" target=\"_blank\">Video <bdi dir=\"ltr\">(media.example.com)</bdi></a> <a href=\"https://media.example.com/v.mp3\" rel=\"noopener noreferrer\" target=\"_blank\">Sound <bdi dir=\"ltr\">(media.example.com)</bdi></a>"
   },
   {
     "name": "an outside picture inside a link is its words and its site",
     "html": "<a href=\"https://example.com/\"><b><img src=\"https://img.example.com/p.png\" alt=\"Shot\"></b></a>",
-    "out": "<a href=\"https://example.com/\" rel=\"noopener noreferrer\" target=\"_blank\"><b>Shot (img.example.com)</b></a>"
+    "out": "<a href=\"https://example.com/\" rel=\"noopener noreferrer\" target=\"_blank\"><b>Shot <bdi dir=\"ltr\">(img.example.com)</bdi></b></a>"
   }
 ]

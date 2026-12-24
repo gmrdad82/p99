@@ -5,7 +5,7 @@ const MAX_COLUMNS = 32;
 const MAX_URL = 2048;
 const MAX_OPEN = 8;
 const SAFE = /^(?:(?:https?:\/\/|mailto:)[^\u0000- \u007f-\u009f<>"]+|p99:\d{1,12})$/i;
-const APP_AT = /[A-Za-z][A-Za-z0-9+.-]{1,31}:\/\/[^\s\u0000-\u001f\u007f-\u009f<>"'`]+/y;
+const APP_AT = /[A-Za-z][A-Za-z0-9+.-]{1,31}:\/\/[^\s\u0000-\u001f\u007f-\u009f<>"'`]{1,2048}/y;
 const FENCE = /^( {0,3})(`{3,}(?=[^`]*$)|~{3,})/;
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(\S.*)$/;
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])( +|\t)[ \t]*(\S.*)$/;
@@ -142,6 +142,7 @@ function list(lines, i, depth, interrupts) {
   if (!first || first.indent > 3 || (interrupts && first.ordered && first.start !== 1)) return null;
   const sibling = (m) => !!m && m.ordered === first.ordered && m.indent >= first.indent && m.indent < first.indent + 2;
   const items = [];
+  const typed = [first.start];
   let own = [first.text];
   let content = first.content;
   const close = () => items.push(blocks(own, depth + 1));
@@ -155,6 +156,7 @@ function list(lines, i, depth, interrupts) {
     const indent = indentOf(line);
     if (sibling(next)) {
       close();
+      typed.push(next.start);
       own = [next.text];
       content = next.content;
     } else if (indent >= first.indent + 2) {
@@ -164,7 +166,11 @@ function list(lines, i, depth, interrupts) {
     j = k + 1;
   }
   close();
-  return [first.ordered ? ["ol", first.start, ...items] : ["ul", ...items], j];
+  return [first.ordered ? ["ol", numbers(typed), ...items] : ["ul", ...items], j];
+}
+
+function numbers(typed) {
+  return typed.every((n) => n === typed[0]) ? typed.map((n, at) => n + at) : typed;
 }
 
 function brackets(line) {
@@ -329,7 +335,7 @@ function inline(line, inLink) {
       if (!url && wordStart(line, i)) {
         APP_AT.lastIndex = i;
         const m = APP_AT.exec(line);
-        url = m ? bare(m[0], underscored) : "";
+        url = m && m[0].length < MAX_URL ? bare(m[0], underscored) : "";
         if (url && !appLink(url)) url = "";
       }
       if (url) {
@@ -444,7 +450,9 @@ function draw(tree, doc, files, sites) {
       out.push(make(doc, "div", [make(doc, "table", grid)], { class: "p99-table", tabindex: "0" }));
     } else {
       const items = kind === "ol" ? rest.slice(1) : rest;
-      out.push(make(doc, kind, items.map((x) => make(doc, "li", draw(x, doc, files, sites))), { start: kind === "ol" && rest[0] !== 1 ? String(rest[0]) : "" }));
+      const typed = kind === "ol" ? rest[0] : null;
+      const value = (n) => (typed && n > 0 && typed[n] !== typed[n - 1] + 1 ? String(typed[n]) : "");
+      out.push(make(doc, kind, items.map((x, n) => make(doc, "li", draw(x, doc, files, sites), { value: value(n) })), { start: typed && typed[0] !== 1 ? String(typed[0]) : "" }));
     }
   }
   mark(out);

@@ -747,18 +747,24 @@ fn blocks_html(blocks: &[Block], out: &mut String) {
                 }
                 out.push_str("</tbody></table>");
             }
-            Block::List { start, items } => {
-                match start {
+            Block::List { numbers, items } => {
+                let typed = numbers.as_deref().unwrap_or_default();
+                match typed.first() {
                     Some(1) => out.push_str("<ol>"),
                     Some(n) => out.push_str(&format!("<ol start=\"{n}\">")),
                     None => out.push_str("<ul>"),
                 }
-                for item in items {
-                    out.push_str("<li>");
+                for (at, item) in items.iter().enumerate() {
+                    match typed.get(at) {
+                        Some(n) if at > 0 && *n != typed[at - 1] + 1 => {
+                            out.push_str(&format!("<li value=\"{n}\">"));
+                        }
+                        _ => out.push_str("<li>"),
+                    }
                     blocks_html(item, out);
                     out.push_str("</li>");
                 }
-                out.push_str(if start.is_some() { "</ol>" } else { "</ul>" });
+                out.push_str(if typed.is_empty() { "</ul>" } else { "</ol>" });
             }
         }
     }
@@ -2753,6 +2759,18 @@ mod shown_tests {
             "<p><a href=\"https://img.example.com/p.png\">Picture (img.example.com)</a></p>"
         );
         assert_eq!(html("![Shot](p99:12)"), "<p>Shot</p>");
+    }
+
+    #[test]
+    fn a_numbered_list_keeps_the_numbers_typed() {
+        assert_eq!(
+            html("1. a\n950. b\n951. c"),
+            "<ol><li><p>a</p></li><li value=\"950\"><p>b</p></li><li><p>c</p></li></ol>"
+        );
+        assert_eq!(
+            html("3. a\n3. b"),
+            "<ol start=\"3\"><li><p>a</p></li><li><p>b</p></li></ol>"
+        );
     }
 
     #[test]

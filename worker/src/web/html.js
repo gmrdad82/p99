@@ -8,6 +8,8 @@ const REF = /^p99:(\d{1,12})$/i;
 const APP = /^([A-Za-z][A-Za-z0-9+.-]{1,31}):\/\/([^\s\u0000-\u001f\u007f-\u009f<>"'`]+)$/;
 const NEVER_APP = new Set(["http", "https", "mailto", "javascript", "data", "vbscript", "file", "blob"]);
 const CLIP = /\.(mp4|webm|mov|m4v)$/i;
+const TURNS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const MOST_NAMED = 3;
 const SOUND = /\.(mp3|wav|ogg|oga|opus|flac|m4a)$/i;
 
 export function appLink(url) {
@@ -70,10 +72,21 @@ function anchor(doc, href) {
 
 function pointer(node, url, as, doc, linked) {
   const said = (node.getAttribute("alt") || "").trim() || { video: "Video", audio: "Sound" }[as] || "Picture";
-  const text = doc.createTextNode(`${said} (${new URL(url).host})`);
-  if (linked) return text;
+  const words = [plain(doc, `${said} `), place(doc, new URL(url).host)];
+  if (linked) return words;
   const e = anchor(doc, url);
-  e.append(text);
+  e.append(...words);
+  return [e];
+}
+
+function plain(doc, text) {
+  return doc.createTextNode(text.replace(TURNS, ""));
+}
+
+function place(doc, name) {
+  const e = doc.createElement("bdi");
+  e.setAttribute("dir", "ltr");
+  e.append(doc.createTextNode(`(${name.replace(TURNS, encodeURIComponent)})`));
   return e;
 }
 
@@ -82,11 +95,31 @@ function hostOf(url) {
   return web && new URL(web).host;
 }
 
+function mailed(raw) {
+  let to = raw;
+  try {
+    to = decodeURIComponent(raw);
+  } catch {}
+  return (/^[!-~]+$/.test(to) ? to : raw).trim();
+}
+
+export function mailTo(url) {
+  const m = /^mailto:([^?#]*)\??([^#]*)/i.exec(url);
+  if (!m) return "";
+  const more = m[2].split("&").map((field) => /^(?:to|cc|bcc)=(.*)$/i.exec(field)?.[1] ?? "");
+  const all = [m[1], ...more].flatMap((list) => list.split(/,|%2c/i)).map(mailed).filter(Boolean);
+  const named = all.slice(0, MOST_NAMED).join(", ");
+  return all.length > MOST_NAMED ? `${named} and ${all.length - MOST_NAMED} more` : named || "e-mail";
+}
+
 function site(e, doc) {
-  const host = hostOf(e.getAttribute("href"));
+  const href = e.getAttribute("href");
+  const host = hostOf(href);
+  const name = host || mailTo(href) || appLabel(href);
   const said = e.textContent.trim();
-  if (!host || (doc.location && host === doc.location.host) || hostOf(said) === host || said.endsWith(`(${host})`)) return;
-  e.append(doc.createTextNode(`${said ? " " : ""}(${host})`));
+  if (!name || (host && doc.location && host === doc.location.host) || said.endsWith(`(${name})`)) return;
+  if (host ? hostOf(said) === host : [name, href].includes(said)) return;
+  e.append(doc.createTextNode(said ? " " : ""), place(doc, name));
 }
 
 function span(value) {
@@ -120,7 +153,7 @@ function kindOf(node, src, files) {
 function copy(src, doc, out, depth, files, sites, linked = false) {
   for (const node of Array.from(src.childNodes)) {
     if (node.nodeType === 3) {
-      out.append(doc.createTextNode(node.data));
+      out.append(plain(doc, node.data));
       continue;
     }
     if (node.nodeType !== 1) continue;
@@ -132,7 +165,7 @@ function copy(src, doc, out, depth, files, sites, linked = false) {
     }
     const away = tag === "img" || tag === "video" || tag === "audio" ? outside(node) : "";
     if (away) {
-      out.append(pointer(node, away, tag === "img" ? kindOf(node, away, files) : tag, doc, linked));
+      out.append(...pointer(node, away, tag === "img" ? kindOf(node, away, files) : tag, doc, linked));
       continue;
     }
     if (tag === "video" || tag === "audio") {
@@ -144,7 +177,7 @@ function copy(src, doc, out, depth, files, sites, linked = false) {
       const src = safeUrl(node.getAttribute("src"), true, files);
       if (!src) {
         const alt = node.getAttribute("alt");
-        if (alt) out.append(doc.createTextNode(alt));
+        if (alt) out.append(plain(doc, alt));
         continue;
       }
       const as = kindOf(node, src, files);
@@ -194,7 +227,7 @@ function copy(src, doc, out, depth, files, sites, linked = false) {
 
 export function html(source, doc = document, files = null, sites = false) {
   const text = String(source == null ? "" : source);
-  if (!/[<&]/.test(text)) return [doc.createTextNode(text)];
+  if (!/[<&]/.test(text)) return [plain(doc, text)];
   const parsed = new DOMParser().parseFromString("<!doctype html><body>" + text, "text/html");
   const out = doc.createDocumentFragment();
   copy(parsed.body, doc, out, 0, files, sites);

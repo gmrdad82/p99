@@ -1,5 +1,7 @@
 .pragma library
 
+const TURNS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+
 function escape(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 }
@@ -9,14 +11,39 @@ function hostOf(url) {
     return m ? m[1].toLowerCase() : ""
 }
 
+function mailed(raw) {
+    let to = raw
+    try {
+        to = decodeURIComponent(raw)
+    } catch (e) {}
+    return (/^[!-~]+$/.test(to) ? to : raw).trim()
+}
+
+function mailTo(url) {
+    const m = /^mailto:([^?#]*)\??([^#]*)/i.exec(url)
+    if (!m)
+        return ""
+    const more = m[2].split("&").map(field => (/^(?:to|cc|bcc)=(.*)$/i.exec(field) || ["", ""])[1])
+    const all = [].concat(...[m[1]].concat(more).map(list => list.split(/,|%2c/i))).map(mailed).filter(to => to.length > 0)
+    const named = all.slice(0, 3).join(", ")
+    return all.length > 3 ? named + " and " + (all.length - 3) + " more" : named || "e-mail"
+}
+
+function placeOf(url, label) {
+    const plain = url.replace(/&quot;/g, "\"").replace(/&amp;/g, "&")
+    const host = hostOf(plain)
+    const name = host || mailTo(plain) || plain.replace(/^p99:\/\//i, "p99 · ")
+    return (host ? hostOf(label) === host : label === escape(name)) ? "" : " (" + escape(name) + ")"
+}
+
 function inline(text, colours) {
     const c = colours || {}
     const codes = []
-    let s = escape(text).replace(/`([^`]+)`/g, (m, code) => {
+    let s = escape(c.sites ? text.replace(TURNS, "") : text).replace(/`([^`]+)`/g, (m, code) => {
         codes.push(code)
         return "\u0000" + (codes.length - 1) + "\u0000"
     })
-    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|p99:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (m, label, url) => "<a href=\"" + url + "\">" + label + (c.sites && hostOf(url) && hostOf(label) !== hostOf(url) ? " (" + hostOf(url) + ")" : "") + "</a>")
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|p99:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (m, label, url) => "<a href=\"" + url + "\">" + label + (c.sites ? placeOf(url, label) : "") + "</a>")
     s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, lead, url) => lead + "<a href=\"" + url + "\">" + url + "</a>")
     s = s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     s = s.replace(/__([^_]+)__/g, "<b>$1</b>")

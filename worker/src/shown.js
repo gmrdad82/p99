@@ -10,7 +10,8 @@ const SPACE = /&(?:nbsp;?|(?:NonBreakingSpace|ensp|emsp|emsp13|emsp14|numsp|punc
 const CONTROL = /[\u0001-\u0008\u000b\u000e-\u001f\u007f\u0081\u008d\u008f\u0090\u009d]/;
 const BLANK = /^[\s\u2800]*$/;
 const RICH = /[<|]|`{3}|~{3}|\]\(/;
-const LANGUAGE = /^([ \t*+\-\d.)]*(?:`{3,}|~{3,}))[ \t]*[\w+#.-]{1,12}[ \t]*$/gm;
+const LANGUAGE = /^([ \t*+\-\d.)]*(?:`{3,}|~{3,}))[ \t]*([\w+#.-]+)[ \t]*$/gm;
+const LANGUAGES = new Set("apache asm asp.net astro awk bash bat batch c c# c++ cc clojure cmake cmd cobol coffeescript conf console cpp cs csharp css csv cxx dart diff docker dockerfile dotenv elixir elm env erlang erb fish fortran fsharp gitignore go golang gql gradle graphql groovy h haml haskell hcl hpp html http ini java javascript jinja js json json5 jsonc jsonl jsx julia kotlin kt latex less liquid lisp log lua makefile markdown matlab md mdx mermaid mysql nginx nix objc objective-c ocaml patch perl php plaintext plsql postgresql powershell prisma prolog properties proto protobuf ps1 pseudocode py python qml r rb regex rs rst ruby rust sass scala scheme scss sh shell shellscript solidity sql sqlite svelte svg swift tcl terraform tex text toml ts tsv tsx twig txt typescript vb vim vue wasm wgsl xml yaml yml zig zsh".split(" "));
 const NUMBERED = /^[ \t]*(?:[-*+][ \t]+)*\d{1,9}[.)](?=\s)/gm;
 const WORD = /[\p{L}\p{N}]+/gu;
 const TAG = /^<(\/?)([a-z][a-z0-9-]*)([\s\S]*?)(\/?)>$/i;
@@ -69,8 +70,24 @@ function tagShown(name, rest) {
   return { worded, linked: seen.has("href"), text: `<${name}${[...seen].map(([key, value]) => ` ${key}="${value}"`).join("")}>`, dropped };
 }
 
-function unit(found, empty) {
+function nesting() {
   const open = [];
+  const top = () => open.at(-1);
+  return {
+    any: () => open.length > 0,
+    name: () => top()?.name,
+    foreign: () => top()?.foreign ?? false,
+    drawn: () => top()?.drawn ?? true,
+    pop: () => open.pop(),
+    push(name) {
+      const starts = FOREIGN.has(name);
+      open.push({ name, foreign: starts || this.foreign(), drawn: (starts || this.drawn()) && DRAWN.has(name) });
+    },
+  };
+}
+
+function unit(found, empty) {
+  const open = nesting();
   let shut = false;
   let anchor = null;
   let skipped = false;
@@ -85,18 +102,16 @@ function unit(found, empty) {
   const say = () => {
     if (anchor) anchor.worded = true;
   };
-  const hidden = () => shut || open.length > 0;
-  const foreign = () => open.findLastIndex((name) => FOREIGN.has(name));
+  const hidden = () => shut || open.any();
   const start = (name, closed) => {
     if (NO_END.has(name)) shut = true;
     if (shut) return;
-    const at = foreign();
-    if (at < 0 ? RAW.has(open.at(-1)) || EMPTY.has(name) || (closed && FOREIGN.has(name)) : closed && open.slice(at).every((one) => DRAWN.has(one))) return;
+    if (open.foreign() ? closed && open.drawn() : RAW.has(open.name()) || EMPTY.has(name) || (closed && FOREIGN.has(name))) return;
     open.push(name);
   };
   const end = (name) => {
-    if (open.at(-1) === name) open.pop();
-    else if (foreign() >= 0 || !RAW.has(open.at(-1))) shut = true;
+    if (open.name() === name) open.pop();
+    else if (open.foreign() || !RAW.has(open.name())) shut = true;
   };
   const token = (node) => {
     const raw = node[1];
@@ -211,7 +226,7 @@ function written(tree, found) {
     }
     const items = kind === "ol" ? rest.slice(1) : rest;
     return items.map((one, at) => {
-      const mark = kind === "ol" ? `${rest[0] + at}. ` : "- ";
+      const mark = kind === "ol" ? `${rest[0][at]}. ` : "- ";
       return mark + written(one, found).replaceAll("\n", `\n${" ".repeat(mark.length)}`);
     }).join("\n");
   }).join("\n\n");
@@ -224,8 +239,9 @@ function counted(text) {
 }
 
 function lost(source, shown) {
-  const kept = counted(shown);
-  for (const [word, n] of counted(source.replace(LANGUAGE, "$1").replace(NUMBERED, ""))) if ((kept.get(word) ?? 0) < n) return true;
+  const kept = counted(shown.replace(NUMBERED, ""));
+  const typed = source.replace(LANGUAGE, (all, lead, word) => (LANGUAGES.has(word.toLowerCase()) ? lead : all)).replace(NUMBERED, "");
+  for (const [word, n] of counted(typed)) if ((kept.get(word) ?? 0) < n) return true;
   return false;
 }
 
