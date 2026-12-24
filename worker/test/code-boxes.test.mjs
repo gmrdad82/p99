@@ -355,8 +355,8 @@ test("the app strip offers Open in the app and no download until a public one ex
   assert.ok(!strip.text.includes("Get the P99 app"));
   const src = (f) => readFileSync(new URL(`../src/web/${f}`, import.meta.url), "utf8");
   assert.match(readFileSync(new URL("../src/look.js", import.meta.url), "utf8"), /^export const APP_DOWNLOAD = false;$/m);
-  for (const f of ["sheet.js", "front.js", "board.js"]) assert.ok(!/const APP_DOWNLOAD/.test(src(f)), f);
-  for (const f of ["front.js", "board.js"]) for (const line of src(f).split("\n").filter((l) => /get_app"\)/.test(l))) assert.ok(line.includes("APP_DOWNLOAD"), f);
+  for (const f of ["sheet.js", "front.js", "board.js", "board-kit.js", "board-frame.js"]) assert.ok(!/const APP_DOWNLOAD/.test(src(f)), f);
+  for (const f of ["front.js", "board.js", "board-frame.js"]) for (const line of src(f).split("\n").filter((l) => /get_app"\)/.test(l))) assert.ok(line.includes("APP_DOWNLOAD"), f);
   await t.ctx.close();
 });
 

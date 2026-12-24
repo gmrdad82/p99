@@ -343,7 +343,7 @@ fn a_space_chip_has_one_corner_token_on_the_app_and_the_web() {
         (0.28..=0.30).contains(&web),
         "a space chip's corner is 28 to 30 percent of its side"
     );
-    let board = std::fs::read_to_string(root.join("worker/src/web/board.js")).unwrap();
+    let board = std::fs::read_to_string(root.join("worker/src/web/board-kit.js")).unwrap();
     assert!(
         board.contains("--space-corner:${Math.round(look.sizes.space_corner * 1000) / 10}%"),
         "the web board draws the corner from look.json"

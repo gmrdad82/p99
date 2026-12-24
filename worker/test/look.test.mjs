@@ -13,7 +13,9 @@ const sheet = lookCss(raw);
 const valueIn = (block, name) => new RegExp(`--w-${name.replace(/_/g, "-")}:(#[0-9a-f]{6});`).exec(block)?.[1];
 
 const app = [];
-const web = ["worker/src/web/board.js", "worker/src/web/app.js", "worker/src/web/sheet.js", "worker/src/web/app.css", "worker/src/web/app-first.css", "worker/src/web/panel.js"];
+const BOARD = ["worker/src/web/board-kit.js", "worker/src/web/board-frame.js", "worker/src/web/board.js"];
+const boardText = () => BOARD.map(read).join("\n");
+const web = [...BOARD, "worker/src/web/app.js", "worker/src/web/sheet.js", "worker/src/web/app.css", "worker/src/web/app-first.css", "worker/src/web/panel.js"];
 
 test("the board, the card sheet and the panel follow the Look setting: Light, Dark, or Auto by the system", () => {
   for (const [name, colour] of Object.entries(look.colors)) assert.equal(valueIn(sheet, name), hex(colour), name);
@@ -45,7 +47,7 @@ test("the board, the card sheet and the panel follow the Look setting: Light, Da
   assert.match(front, /showBoard\("app-board front-host"/, "the board host takes the Look");
   assert.match(front, /K\.card\("app-sheet front-host"/, "the card sheet and its panel take the Look");
 
-  const [board, sheetCode] = ["worker/src/web/board.js", "worker/src/web/sheet.js"].map((path) => read(path).replace(/\s+/g, ""));
+  const [board, sheetCode] = [boardText(), read("worker/src/web/sheet.js")].map((text) => text.replace(/\s+/g, ""));
   for (const code of [board, sheetCode]) assert.ok(!code.includes("@media(prefers-color-scheme:dark)"), "the board and the sheet follow the Look, not the system alone");
   assert.ok(board.includes("color:var(--d-ink)") && board.includes("background:var(--d-ground)"), "the board draws from the board tokens");
   const first = read("worker/src/web/app-first.css").replace(/\s+/g, "");
@@ -75,7 +77,7 @@ test("neither the window nor the web keeps a second copy of a shared word, lane 
     const literal = look.colors[name].map((c) => c.toFixed(3)).join(", ");
     for (const path of app) assert.ok(!read(path).includes(`pub const ${name.toUpperCase()}: Rgb = [`), `${path} defines ${name} again (${literal})`);
   }
-  for (const path of ["worker/src/web/board.js", "worker/src/web/app.css", "worker/src/web/p99.css"]) {
+  for (const path of [...BOARD, "worker/src/web/app.css", "worker/src/web/p99.css"]) {
     const css = read(path).toLowerCase();
     for (const name of ["muted", "soft", "faint", "hover"]) assert.ok(!css.includes(hex(look.colors[name])), `${path} repeats ${name} as a literal`);
   }
@@ -104,10 +106,10 @@ test("the card stripe and the kind marks draw the window's kind colours from loo
   const served = (await import("data:text/javascript," + encodeURIComponent(lookModule(raw)))).default;
   assert.deepEqual(served.kinds, look.tints.kinds.map(hex));
   assert.deepEqual(served.kindsDark, look.tints.kinds.map((c) => hex(lifted(c, KIND_LIFT))));
-  const board = read("worker/src/web/board.js");
+  const board = boardText();
   assert.match(board, /const KINDS = \["bug", "feature", "improvement", "question", "task", "video"\];/);
   assert.match(board, /"light-dark\(" \+ look\.kinds\[i\] \+ "," \+ look\.kindsDark\[i\] \+ "\)"/);
-  for (const path of ["worker/src/web/board.js", "worker/src/web/app-first.css"]) assert.doesNotMatch(read(path), /--d-k-(bug|feature|improvement|ask|task|video)/, `${path} keeps a second copy of a kind colour`);
+  for (const path of [...BOARD, "worker/src/web/app-first.css"]) assert.doesNotMatch(read(path), /--d-k-(bug|feature|improvement|ask|task|video)/, `${path} keeps a second copy of a kind colour`);
 });
 
 test("the card outline mixes a space's colour toward the edge colour by one share, in the window and on the web", () => {
@@ -115,7 +117,7 @@ test("the card outline mixes a space's colour toward the edge colour by one shar
   const share = Number(/spaceEdgeShare: ([0-9.]+)/.exec(theme)[1]);
   assert.equal(share, look.sizes.space_edge, "Theme.qml spaceEdgeShare is look.json sizes.space_edge");
   assert.ok(share >= 0.3 && share <= 0.45);
-  const board = read("worker/src/web/board.js");
+  const board = boardText();
   assert.match(board, /Math\.round\(look\.sizes\.space_edge \* 100\) \+ "%,var\(--d-hair\)\)"/);
   assert.match(theme, /spaceAccent\(tint\)/);
 });

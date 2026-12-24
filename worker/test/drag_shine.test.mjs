@@ -263,5 +263,5 @@ test("m on a focused card opens the lane picker, and a digit moves the card ther
 });
 
 test("the drag's motion is eased, never stepped", () => {
-  for (const name of ["board.js", "p99.css"]) assert.doesNotMatch(readFileSync(join(web, name), "utf8"), /steps\(/, name);
+  for (const name of ["board.js", "board-kit.js", "board-frame.js", "p99.css"]) assert.doesNotMatch(readFileSync(join(web, name), "utf8"), /steps\(/, name);
 });

@@ -7,7 +7,7 @@ import { launch } from "./sheet-stage.mjs";
 import { openSpaces, inBoard } from "./spaces-stage.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const board = readFileSync(join(root, "src/web/board.js"), "utf8");
+const board = ["board-kit.js", "board-frame.js", "board.js"].map((name) => readFileSync(join(root, "src/web", name), "utf8")).join("\n");
 const look = JSON.parse(readFileSync(join(root, "src/web/look.json"), "utf8"));
 const NAMES = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", enter: "Enter", home: "Home", end: "End", pgdn: "PageDown", pgup: "PageUp", esc: "Escape", space: " " };
 

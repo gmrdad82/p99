@@ -79,7 +79,7 @@ test("done periods: the picker's months keep the day where the month has it", ()
 });
 
 test("done periods: the web strip reads This week · This month · This year, short Week · Month · Year, with no range and no Recent", () => {
-  const board = readFileSync(join(root, "src/web/board.js"), "utf8");
+  const board = ["board-kit.js", "board-frame.js", "board.js"].map((name) => readFileSync(join(root, "src/web", name), "utf8")).join("\n");
   const word = (k) => board.match(new RegExp(`\\n  ${k}: "([^"]*)"`))[1];
   assert.deepEqual(["week", "month", "year"].map((k) => word("span_" + k)), ["This week", "This month", "This year"]);
   assert.deepEqual(["week", "month", "year"].map((k) => word(`span_${k}_short`)), ["Week", "Month", "Year"]);

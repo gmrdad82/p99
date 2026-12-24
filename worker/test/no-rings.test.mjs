@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "../src/web");
 const files = readdirSync(WEB).filter((f) => /\.(css|js)$/.test(f)).sort();
-const ROOTS = ["app-first.css", "front.css", "p99.css", "board.js", "sheet.js", "avatar.js"];
+const ROOTS = ["app-first.css", "front.css", "p99.css", "board-kit.js", "sheet.js", "avatar.js"];
 
 const STATE = /:focus|:checked|\[aria-selected|\[aria-pressed=("?)true\1\]|\[aria-current|\[data-cursor\]|\[data-picked\]|\[data-selected\]|\.is-(?:selected|picked|cursor|over|lifted|drag|target)(?![\w-])|\.at(?![\w-])/;
 

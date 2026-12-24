@@ -2,6 +2,8 @@ import { darkCss, lookCss, lookModule } from "./look.js";
 import panelSource from "./web/panel.js";
 import sheetSource from "./web/sheet.js";
 import boardSource from "./web/board.js";
+import boardKitSource from "./web/board-kit.js";
+import boardFrameSource from "./web/board-frame.js";
 import avatarSource from "./web/avatar.js";
 import markdownSource from "./web/markdown.js";
 import htmlSource from "./web/html.js";
@@ -38,6 +40,8 @@ export const SHARED_FILES = {
   "panel.js": { source: panelSource, type: JS_TYPE },
   "sheet.js": { source: sheetSource, type: JS_TYPE },
   "board.js": { source: boardSource, type: JS_TYPE },
+  "board-kit.js": { source: boardKitSource, type: JS_TYPE },
+  "board-frame.js": { source: boardFrameSource, type: JS_TYPE },
   "avatar.js": { source: avatarSource, type: JS_TYPE },
   "markdown.js": { source: markdownSource, type: JS_TYPE },
   "html.js": { source: htmlSource, type: JS_TYPE },

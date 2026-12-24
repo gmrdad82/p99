@@ -274,7 +274,7 @@ test("the drawer's activity shows people by their picture and username, never a 
 });
 
 const list = (file, name) => JSON.parse(new RegExp(`export const ${name} = (\\[[^\\n]*\\]);`).exec(readFileSync(new URL(`../src/web/${file}`, import.meta.url), "utf8"))[1]);
-const SHAPES = { board: { pills: list("board.js", "PILLS"), rounds: list("board.js", "ROUNDS"), squares: list("board.js", "SQUARES"), tall: list("board.js", "TALL"), free: [...list("board.js", "ROWS"), ...list("board.js", "PICTURES")], thumb: [".fab"] }, sheet: { pills: list("sheet.js", "SHEET_PILLS"), rounds: list("sheet.js", "SHEET_ROUNDS"), tall: list("sheet.js", "SHEET_TALL"), free: [".p99-disc"] } };
+const SHAPES = { board: { pills: list("board-kit.js", "PILLS"), rounds: list("board-kit.js", "ROUNDS"), squares: list("board-kit.js", "SQUARES"), tall: list("board-kit.js", "TALL"), free: [...list("board-kit.js", "ROWS"), ...list("board-kit.js", "PICTURES")], thumb: [".fab"] }, sheet: { pills: list("sheet.js", "SHEET_PILLS"), rounds: list("sheet.js", "SHEET_ROUNDS"), tall: list("sheet.js", "SHEET_TALL"), free: [".p99-disc"] } };
 
 function chevrons(root, sels) {
   const out = [];

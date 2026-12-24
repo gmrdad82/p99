@@ -76,6 +76,8 @@ function page(env, method) {
 <link rel="stylesheet" href="/id/web/front.css?v=${v}">
 <script type="module" src="/id/web/front.js?v=${v}"></script>
 <link rel="modulepreload" href="/_p99/board.js?v=${v}">
+<link rel="modulepreload" href="/_p99/board-kit.js?v=${v}">
+<link rel="modulepreload" href="/_p99/board-frame.js?v=${v}">
 <link rel="modulepreload" href="/_p99/avatar.js?v=${v}">
 <link rel="preload" href="/_p99/p99.css?v=${v}" as="fetch" crossorigin>
 <link rel="preload" href="/_p99/art/sans.woff2?v=${v}" as="font" type="font/woff2" crossorigin>

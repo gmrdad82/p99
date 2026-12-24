@@ -9,7 +9,7 @@ The signed API answers on any address the Worker is mounted on.
 | Path | What |
 | --- | --- |
 | `GET /_p99/health` | `{"ok":true,"version"}`, unsigned |
-| `GET /_p99/panel.js`, `/_p99/board.js`, `/_p99/avatar.js`, `/_p99/p99.css`, `/_p99/art/concrete.webp`, `/_p99/art/concrete-dark.webp` (and their `-2x` twins), `/_p99/art/sans.woff2`, `/_p99/art/sans-medium.woff2`, `/_p99/art/sans-semi.woff2`, `/_p99/art/sans-bold.woff2`, `/_p99/art/verb.woff2`, `/_p99/art/mono.woff2` | the lazy parts |
+| `GET /_p99/panel.js`, `/_p99/board.js`, `/_p99/board-kit.js`, `/_p99/board-frame.js`, `/_p99/avatar.js`, `/_p99/p99.css`, `/_p99/art/concrete.webp`, `/_p99/art/concrete-dark.webp` (and their `-2x` twins), `/_p99/art/sans.woff2`, `/_p99/art/sans-medium.woff2`, `/_p99/art/sans-semi.woff2`, `/_p99/art/sans-bold.woff2`, `/_p99/art/verb.woff2`, `/_p99/art/mono.woff2` | the lazy parts |
 | `/_p99/api/*` | the browser API of the P99 page, authorised by its session |
 | `/_p99/v1/*` | the signed API, for the CLI, the app and `p99 announce` |
 
