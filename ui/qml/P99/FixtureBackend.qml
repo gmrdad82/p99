@@ -298,7 +298,7 @@ QtObject {
             space: c.space, key: c.key, kind: c.kind, title: c.title, lane: c.lane, project: c.project,
             tint: p ? p.tint : null, assignee: c.assignee || null, assignee_avatar: c.assignee ? avatar(c.assignee) : null,
             due: c.due || null, overdue: !!c.due && c.due < Fx.TODAY && c.lane !== "done", mark: c.mark || null,
-            last: people[0], people: people,
+            last: people[0], people: people, comments: c.commentCount === undefined ? c.comments.length : c.commentCount,
             queued: !!c.queued,
             handling: Fx.HANDLING[c.key] || null
         }

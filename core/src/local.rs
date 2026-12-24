@@ -1644,7 +1644,8 @@ impl Local {
         if !fresh["cursor"].is_string() || !dated(&fresh) {
             return self.read_whole(client, slug, name, &old.issues);
         }
-        if fresh["took_part"] == json!(true) && old.board["took_part"] != json!(true) {
+        let learnt = |field: &str| fresh[field] == json!(true) && old.board[field] != json!(true);
+        if learnt("took_part") || learnt("comment_counts") {
             return self.read_whole(client, slug, name, &old.issues);
         }
         let board = caught_up(&old.board, fresh);
@@ -2026,6 +2027,7 @@ impl Local {
         if let Some(card) = card.as_mut() {
             applied(card, &entry.write, &lanes, false);
             took_part(card, entry);
+            counted(card, entry);
         }
         if let Some(issue) = issue.as_mut() {
             applied(issue, &entry.write, &lanes, true);
@@ -2414,6 +2416,19 @@ fn took_part(card: &mut Value, entry: &Queued) {
     }
 }
 
+fn counted(card: &mut Value, entry: &Queued) {
+    let (Pending::Comment { .. }, Some(known)) = (&entry.write, card["comments"].as_u64()) else {
+        return;
+    };
+    let mut mine = card["counted"].as_array().cloned().unwrap_or_default();
+    if mine.contains(&json!(entry.n)) {
+        return;
+    }
+    mine.push(json!(entry.n));
+    card["counted"] = Value::Array(mine);
+    card["comments"] = json!(known + 1);
+}
+
 fn reacted(thread: &mut Value, comment: i64, emoji: &str, on: bool) {
     let Some(comments) = thread["comments"].as_array_mut() else {
         return;
@@ -2472,6 +2487,7 @@ fn temp_card(entry: &Queued, lanes: &[LaneInfo]) -> (Value, Value) {
         "label": lane.map_or("New", |lane| lane.label.as_str()),
         "created_at": entry.at,
         "changed_at": entry.at,
+        "comments": 0,
         "sending": true,
     });
     took_part(&mut card, entry);
@@ -2502,6 +2518,7 @@ fn overlay(board: &mut Value, issues: &mut Vec<Value>, waiting: &[Queued]) {
             for card in cards.iter_mut().filter(ours) {
                 applied(card, &entry.write, &lanes, false);
                 took_part(card, entry);
+                counted(card, entry);
             }
         }
         for issue in issues.iter_mut().filter(ours) {

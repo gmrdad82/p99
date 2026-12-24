@@ -55,6 +55,8 @@ pub struct BoardCard {
     pub changed_by: Option<Person>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub people: Vec<TookPart>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comments: Option<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sent: Vec<Sent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -537,6 +539,7 @@ mod tests {
             done_at: None,
             changed_by: None,
             people: Vec::new(),
+            comments: None,
             sent: Vec::new(),
             created_at: None,
             handling: None,

@@ -153,6 +153,7 @@ test("a board's card carries its people with their names, pictures and times bes
     { name: null, username: "grace", agent: false, via: null, avatar: null, at: first },
     { name: "Ada Lovelace", username: "ada", agent: false, via: null, avatar: "/_p99/api/avatars/ada?v=abc", at: FILED },
   ]);
+  assert.equal(card.comments, 0, "a card nobody commented on says zero");
   const { avatar, at: when, ...lead } = card.people[0];
   assert.deepEqual([lead, when], [card.changed_by, card.changed_at]);
 });
@@ -163,4 +164,24 @@ test("an answer kept before cards had people is never taken for one with them", 
   const source = readFileSync(join(root, "src", "etag.js"), "utf8");
   assert.equal(source.split("|${SHAPE}`").length, 3, "the tag and the kept answer both name the shape");
   assert.match((await answerTag(c)).etag, /^"/);
+});
+
+test("a board's card says how many comments it holds from its own row, and a row that does not know says null, never zero", async () => {
+  const db = migrated(root);
+  addItem(db, 1);
+  addItem(db, 2);
+  for (const by of [GRACE, ALAN, GRACE]) say(db, 1, by);
+  await d1(db).batch(recountStatements(d1(db), [1, 2]));
+  const asked = [];
+  const DB = d1(db);
+  const heard = { ...DB, prepare: (sql) => { asked.push(sql); return DB.prepare(sql); }, batch: (list) => DB.batch(list) };
+  const c = { env: { DB: heard }, now: at(59), url: new URL("https://p99.example.com/_p99/v1/board") };
+  const view = [{ all: true, host: null, projects: null }, { projects: [], hosts: [], source: null, statuses: [] }, doneCut(new URLSearchParams("done=5"), at(59)), null];
+  const { rows } = await freshRows(c, ...view);
+  const board = asked.filter((sql) => /FROM items/.test(sql));
+  assert.ok(board.length > 0 && board.every((sql) => !/\bcomments\b/.test(sql)), "the comments table is never read for a board");
+  const cards = nameRows(placeRows(rows.map((r) => ({ ...r }))), new Map(), new Map()).map(boardCardOf);
+  assert.deepEqual(Object.fromEntries(cards.map((card) => [card.key, card.comments])), { "BUG-1": 3, "BUG-2": 0 });
+  const old = rows.map(({ comment_count, ...r }) => r);
+  assert.deepEqual(nameRows(placeRows(old), new Map(), new Map()).map((r) => boardCardOf(r).comments), [null, null]);
 });

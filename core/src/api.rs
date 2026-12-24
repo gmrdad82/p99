@@ -209,6 +209,8 @@ pub struct CardSummary {
     pub last: Option<Activity>,
     #[serde(default)]
     pub people: Vec<Activity>,
+    #[serde(default)]
+    pub comments: Option<u64>,
     pub queued: bool,
     pub handling: Option<crate::card::Handling>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1284,6 +1286,7 @@ impl Core {
                 },
             }),
             people,
+            comments: card.comments,
             queued: queued.iter().any(|key| same_card(key, &card.key)),
             handling: card
                 .handling
@@ -1550,6 +1553,7 @@ impl Core {
                     mark: issue.mark.clone(),
                     last: None,
                     people: Vec::new(),
+                    comments: thread.as_ref().map(|t| t.comments.len() as u64),
                     queued: queued.iter().any(|k| same_card(k, &issue.key)),
                     handling: None,
                     done_at: None,

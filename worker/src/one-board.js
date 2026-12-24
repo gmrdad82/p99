@@ -97,7 +97,7 @@ function findSql(words, bind) {
   }).join(" AND ");
 }
 
-const POOL_COLUMNS = "i.id, i.kind, i.project_id, i.title, i.created_at, i.assignee, i.mark, i.label_id, i.open, i.closed_at, i.reporter_email, i.reporter_name, i.reporter_agent, i.reporter_via, i.updated_at, i.due, i.due_set, i.people";
+const POOL_COLUMNS = "i.id, i.kind, i.project_id, i.title, i.created_at, i.assignee, i.mark, i.label_id, i.open, i.closed_at, i.reporter_email, i.reporter_name, i.reporter_agent, i.reporter_via, i.updated_at, i.due, i.due_set, i.people, i.comment_count";
 
 const LIVE_PROJECT = "(i.project_id IS NULL OR i.project_id NOT IN (SELECT id FROM projects WHERE archived_at IS NOT NULL))";
 
@@ -145,7 +145,7 @@ function keepSql(items, found) {
 const LABEL_NAMES = "(SELECT json_group_object(CAST(id AS TEXT), name) FROM labels)";
 const BOARD_COLUMNS = `COALESCE(r.laned, CASE WHEN r.open THEN 0 ELSE ${DONE} END) AS lane, r.ord, r.keep, r.id, r.kind, r.project_id, r.title, r.created_at,
       r.assignee, r.mark, json_extract(${LABEL_NAMES}, '$."' || r.label_id || '"') AS label_name,
-      r.open, r.closed_at, r.reporter_email, r.reporter_name, r.reporter_agent, r.reporter_via, r.updated_at, r.due, r.due_set, r.people, r.change`;
+      r.open, r.closed_at, r.reporter_email, r.reporter_name, r.reporter_agent, r.reporter_via, r.updated_at, r.due, r.due_set, r.people, r.comment_count, r.change`;
 
 export function oneBoardSql(v, filter, cut = null, since = null) {
   const binds = [];
@@ -381,6 +381,7 @@ export function boardCardOf(row) {
     done_at: row.done_at ?? null,
     changed_by: row.changed_email === UNKNOWN.email ? null : personOf(row.changed_name, row.changed_username, row.changed_agent, row.changed_via),
     people: row.people.map(peopleOut),
+    comments: row.comment_count ?? null,
     ...handled(handlingOf(row.changed_kind, row.handled_at, row.activity_at, row.changed_username)),
   };
 }
@@ -515,7 +516,7 @@ async function oneBoard(c) {
     if (card.changed_by) card.changed_by.avatar = avatarUrl(card.changed_by.username, people.get(row.changed_email)?.avatar ?? null);
     return card;
   });
-  const out = { board: { lanes: lanesOf(lanes) }, cards, took_part: true };
+  const out = { board: { lanes: lanesOf(lanes) }, cards, took_part: true, comment_counts: true };
   if (cut) out.done = doneOf(cut, groups);
   out.cursor = `${cursor.at ?? ""}|${cursor.id ?? 0}|${cursor.seq ?? 0}`;
   if (gone) out.gone = gone;

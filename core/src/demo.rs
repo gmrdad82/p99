@@ -958,6 +958,7 @@ impl Demo {
             mark: card.mark.clone(),
             last: people.first().cloned(),
             people,
+            comments: Some(card.comments.len() as u64),
             queued: false,
             handling: card.handling.clone(),
             done_at: card.done_at.clone().filter(|_| card.lane == "done"),
