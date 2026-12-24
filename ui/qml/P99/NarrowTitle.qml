@@ -74,11 +74,10 @@ Rectangle {
                     width: Theme.knob
                     height: Theme.knob
                     radius: Theme.pill(height)
-                    color: Backend.mark.length ? Theme.tint(Theme.accent, 0.14) : "transparent"
+                    color: Backend.mark.length ? Theme.tint(Theme.accent, Theme.dark ? 0.36 : 0.22) : "transparent"
                     border.width: 1
                     border.color: Backend.mark.length ? Theme.tint(Theme.accent, 0.5) : Theme.hairline
-                    Icon { visible: !Backend.mark.length; anchors.centerIn: parent; name: "check"; size: 16; colour: Theme.faint }
-                    Mark { objectName: "ntitle-mark"; anchors.centerIn: parent; value: Backend.mark; size: 18 }
+                    Mark { objectName: "ntitle-mark"; anchors.centerIn: parent; value: Backend.mark.length ? Backend.mark : "check"; size: 18; ring: Theme.ink }
                 }
                 TapHandler { onTapped: Nav.sheet = "filters" }
                 Tag { name: "ntitle:filters" }
