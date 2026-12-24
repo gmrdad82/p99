@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ui="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo="$(cd "$ui/.." && pwd)"
+out="${1:-$repo/tmp/show/app}"
+shift || true
+qml="$(command -v qml6 || echo /usr/lib/qt6/bin/qml)"
+home="$repo/tmp/ui-home/busy-$$"
+mkdir -p "$out" "$home/config" "$home/state" "$home/data"
+
+sizes=(
+  "wide 1950 1220 0 0,0,0,0"
+  "desktop 1440 900 0 0,0,0,0"
+  "tablet 1032 1376 1 24,0,20,0"
+  "phone 393 852 1 59,0,34,0"
+  "phone-wide 852 393 1 0,59,21,59"
+)
+screens=(
+  "board"
+  "picked picked=TSK-39,BUG-31"
+  "waiting screen=waiting"
+  "card screen=card open=IMP-12804"
+  "talk screen=card"
+  "new screen=new"
+  "keys screen=keys"
+  "settings screen=me"
+  "search screen=search"
+  "agents screen=agents"
+  "menu screen=card-actions"
+  "spaces screen=spaces"
+)
+
+wanted() {
+  local one
+  [ "${#asked[@]}" -eq 0 ] && return 0
+  for group in "${asked[@]}"; do
+    for one in ${group//,/ }; do case " $* " in *" $one "*) continue 2 ;; esac; done
+    return 1
+  done
+}
+
+asked=("$@")
+status=0
+for theme in light dark; do
+  for size in "${sizes[@]}"; do
+    read -r name w h touch safe <<<"$size"
+    for screen in "${screens[@]}"; do
+      read -r title rest <<<"$screen "
+      wanted "$theme" "$name" "$title" || continue
+      file="$out/app-$title-$name-$theme.png"
+      read -ra more <<<"$rest"
+      env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_CURRENT_DESKTOP DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent QT_QPA_PLATFORMTHEME=none \
+        QT_QPA_PLATFORM=offscreen QML_XHR_ALLOW_FILE_READ=1 QT_ACCESSIBILITY=0 QT_SCALE_FACTOR=1 \
+        XDG_CONFIG_HOME="$home/config" XDG_STATE_HOME="$home/state" XDG_DATA_HOME="$home/data" \
+        prlimit --core=1:1 -- timeout 120 "$qml" -I "$ui/qml" "$ui/qml/P99/Main.qml" -- --demo busy=1 "w=$w" "h=$h" "touch=$touch" "safe=$safe" "theme=$theme" "wait=1400" ${more[@]+"${more[@]}"} "shot=$file" 2>&1 | grep -v atspi || true
+      [ -s "$file" ] || { echo "no picture: $file"; status=1; }
+    done
+  done
+done
+exit "$status"

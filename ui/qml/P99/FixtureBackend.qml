@@ -14,6 +14,7 @@ QtObject {
     readonly property string desktopFirst: "Set up P99 on your computer first, then sign in here."
     property bool companion: false
     readonly property string noSpace: "Sample data has no Cloudflare account. Leave it to create your own space."
+    property bool busy: false
     property bool offline: false
     property bool resting: false
     readonly property string pause: "This space reached its Cloudflare daily limit. It comes back at the daily reset, or once the Cloudflare plan is upgraded. Your cards are safe."
@@ -58,6 +59,7 @@ QtObject {
     function setup(options) {
         const o = options || {}
         kept = null
+        busy = !!o.busy
         state = fresh(o.cards || 0)
         door = !!o.door
         state.invites = o.invites ? [{ handle: "orchard", name: "Orchard Books", address: "https://99.orchard.example/_p99/" }] : []
@@ -133,7 +135,7 @@ QtObject {
     }
 
     function fresh(extra) {
-        Fx.load(Qt.resolvedUrl("FixtureData.js").toString().replace(/FixtureData\.js$/, ""))
+        Fx.load(Qt.resolvedUrl("FixtureData.js").toString().replace(/FixtureData\.js$/, ""), busy)
         const s = Fx.seed(extra)
         s.joined = s.spaces.map(x => x.slug)
         return s
