@@ -67,6 +67,8 @@ Item {
             verify(/^Ended /.test(Nav.pick("connection:said:p99:5").text))
             compare(Nav.pick("connection:end:p99:5"), null, "an ended one has no button")
             compare(Nav.pick("connection:spaces:p99:5"), null)
+            const ended = Nav.pick("connection:p99:5"), words = Nav.pick("connection:who:p99:5").parent
+            compare(ended.height, words.height + Theme.gapMedium * 2, "an ended one is as tall as its words")
             const uses = texts(Nav.pick("connection:uses:p99:9").parent, [])
             verify(uses.indexOf("Juniper Goods") >= 0 && uses.indexOf("Side Studio") >= 0, uses.join())
             compare(Nav.pick("connection:juniper:4"), null, "one's own part is not shown again under the space")

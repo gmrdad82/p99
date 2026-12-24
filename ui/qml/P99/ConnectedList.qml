@@ -102,7 +102,7 @@ Column {
             Item {
                 visible: !row.asking
                 width: parent.width
-                height: conns.roomy ? Math.max(names.height, acts.height) : names.height + (acts.visible ? acts.height + Theme.gap : 0)
+                height: conns.roomy ? Math.max(names.height, acts.visible ? acts.height : 0) : names.height + (acts.visible ? acts.height + Theme.gap : 0)
                 Spark { id: mark; size: Theme.glyph(20); via: row.held.via || ""; y: names.y + 2 }
                 Column {
                     id: names
@@ -142,7 +142,7 @@ Column {
                 }
                 Flow {
                     id: acts
-                    readonly property real whole: (chooseButton.visible ? chooseButton.width + spacing : 0) + endButton.width
+                    readonly property real whole: (row.shared ? chooseButton.width + spacing : 0) + endButton.width
                     visible: !row.ended
                     width: conns.roomy ? whole : Math.min(whole, parent.width - x)
                     x: conns.roomy ? parent.width - width : names.x - (row.shared ? 0 : endButton.leftPadding)
