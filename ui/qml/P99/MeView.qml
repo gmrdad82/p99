@@ -650,16 +650,18 @@ Page {
     ConnectedList {}
 
     Section {
+        objectName: "due"
         title: "Due"
+        bare: true
         visible: Backend.dueCards.count > 0
-        Repeater {
+        CardGrid {
+            readonly property int side: narrow ? Theme.gapMedium : 0
+            whole: true
+            tag: "due"
+            x: side
+            width: (parent ? parent.width : 0) - side * 2 + Theme.gap
             model: Backend.dueCards
-            CardLine {
-                required property var model
-                width: parent ? parent.width : 0
-                card: model
-                reason: "due"
-            }
+            onStepped: tile => me.reveal(tile)
         }
     }
 

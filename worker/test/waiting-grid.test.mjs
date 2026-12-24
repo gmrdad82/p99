@@ -288,3 +288,51 @@ test("with nothing waiting the page says so, with no order to pick", async () =>
     assert.deepEqual(got, { note: "Nothing waits on you", pick: "none", cards: 0 });
   });
 });
+
+for (const [w, hgt, cols, touch, name] of [[1428, 1257, 4, false, "desktop"], [1032, 1376, 3, true, "tablet"], [390, 844, 1, true, "phone"]]) {
+  for (const look of ["light", "dark"]) {
+    test(`${w}x${hgt} ${look}: a search lists the board's own cards in the same grid as Waiting, each with its lane`, async () => {
+      await run(await open(w, hgt, { touch, look, two: true }), async ({ page }) => {
+        const box = (r) => { const e = r.querySelector(".waitgrid > .tile").getBoundingClientRect(); return [e.left, e.width]; };
+        const waiting = await inBoard(page, box);
+        if (name === "phone") {
+          await inBoard(page, (r) => [...r.querySelectorAll('[data-go="search"]')].find((e) => e.checkVisibility()).click());
+          await page.locator('input[name="p99-find-n"]').fill("price");
+        } else await page.locator('input[name="p99-find"]').fill("price");
+        await until(page, (r) => r.querySelector('.page[data-view="search"] .p99-card'));
+        await settle(page);
+        await page.screenshot({ path: join(SHOTS, `found-${name}-${look}.png`) });
+        const got = await inBoard(page, (r) => ({
+          across: r.querySelector(".page").scrollWidth - r.querySelector(".page").clientWidth,
+          cards: [...r.querySelectorAll('.page[data-view="search"] .p99-card')].map((e) => {
+            const b = e.getBoundingClientRect(), s = getComputedStyle(e);
+            return { tile: e.classList.contains("tile"), x: Math.round(b.left), left: b.left, w: b.width, h: b.height.toFixed(1), stripe: s.borderLeftWidth, lane: e.querySelector(".wsay")?.textContent, faces: e.querySelectorAll(".f .av").length, space: e.dataset.space };
+          }),
+        }));
+        assert.ok(got.cards.length >= 8 && got.cards.every((c) => c.tile), "ordinary cards");
+        assert.equal(new Set(got.cards.map((c) => c.x)).size, Math.min(cols, got.cards.length));
+        assert.equal(new Set(got.cards.map((c) => c.h)).size, 1, "one height");
+        assert.ok(got.cards.every((c) => c.stripe === "4px" && c.faces && c.space && LANES.some((l) => l.label === c.lane)));
+        assert.deepEqual([got.cards[0].left, got.cards[0].w], waiting, "the first card sits where Waiting's does");
+        assert.ok(got.across <= 0);
+      });
+    });
+  }
+}
+
+test("the arrows walk the found cards and Enter opens one", async () => {
+  await run(await open(1428, 1257), async ({ page }) => {
+    await page.locator('input[name="p99-find"]').fill("price");
+    await until(page, (r) => r.querySelector('.page[data-view="search"] .waitgrid > .tile'));
+    await page.locator('input[name="p99-find"]').press("Enter");
+    const at = () => inBoard(page, (r) => { const all = [...r.querySelectorAll(".waitgrid > .tile")]; return all.indexOf(r.activeElement); });
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await at(), 0);
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await at(), 4);
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await at(), 5);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => /TSK-\d+/.test(location.pathname), null, { timeout: 5000 });
+  });
+});

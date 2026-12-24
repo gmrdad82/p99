@@ -1621,13 +1621,11 @@ function tile(c, plain) {
   return e;
 }
 
-function rowLine(c) {
+function foundTile(c) {
+  const e = tile(c, true);
   const l = lanes()[laneAt(c)];
-  const e = h("div", { class: "line p99-card", role: "button", tabindex: "0", "data-id": idOf(c), "data-key": c.key, "data-project": c.project || null, style: { "--sa": c.space ? spaceColour(c.space) : "var(--d-accent)", "--pi": projectColour(c.project, c.space) } },
-    h("div", { class: "h" }, c.space && mixedAll() ? spaceBadge(c.space, c.spaceName, 18) : null, kindDot(c), h("span", { class: "faint strong", text: c.key }), projectChip(c, !narrow()), l ? h("span", { class: "faint el", text: "· " + l.label }) : null, h("span", { class: "ago", text: ago(c.changed_at) })),
-    h("div", { class: "t p99-card-title", text: c.title }),
-    h("div", { class: "w" }, who(c.assignee ? { ...person(c.assignee), space: c.space } : null, 28, { quiet: !c.assignee })));
-  e.p99Row = c;
+  e.classList.add("wrow", "found");
+  if (l) e.append(h("div", { class: "wact" }, h("span", { class: "wsay el", text: l.label })));
   return e;
 }
 
@@ -1778,11 +1776,11 @@ function searchPage() {
   }
   if (!B.findPage) {
     B.findField = h("div", { class: "nsearch" }, h("label", { class: "searchwrap" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find2));
-    B.findPage = h("div", { class: "page", "data-view": "search" }, h("div", { class: "inner" }));
+    B.findPage = h("div", { class: "page", "data-view": "search" }, h("div", { class: "inner full" }));
   }
   put(B.findPage.firstChild, narrow() ? B.findField : null,
     h("div", { class: "note", text: !words.length ? t("type_to_search") : out.length ? t("found_n", { n: out.length, q }) : t("found_none", { q }) }),
-    out.length ? h("div", { class: "list" }, out.slice(0, 300).map((c) => rowLine(c))) : null,
+    out.length ? h("div", { class: "waitgrid p99-cards", "data-word": "found" }, out.slice(0, 300).map(foundTile)) : null,
     words.length ? h("button", { type: "button", class: "btn ghost", text: t("clear_search"), onclick: () => { B.find.value = B.find2.value = ""; B.q = ""; go("board"); } }) : null);
   return B.findPage;
 }
@@ -1982,7 +1980,7 @@ function tap(e) {
   }
   if (e.target.closest("button,a,input,select")) return;
   const id = card.dataset.id;
-  if (e.ctrlKey || e.metaKey || e.shiftKey || (B.picked.size && !e.target.closest(".line,.waitgrid"))) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey || (B.picked.size && !e.target.closest(".waitgrid"))) {
     if (!mine()) return;
     pickCard(card);
     return;
@@ -3145,7 +3143,7 @@ function stepFocus(dx, dy) {
   if (!cards.length) return false;
   const cur = focusedCard();
   if (!cur) { cards[0].focus(); return true; }
-  if (B.view === "waiting") {
+  if (B.view === "waiting" || B.view === "search") {
     const i = cards.indexOf(cur), top = cards[0].offsetTop, cols = cards.filter((e) => e.offsetTop === top).length;
     const row = Math.floor(i / cols) + dy, last = Math.floor((cards.length - 1) / cols);
     const n = dy ? (row >= 0 && row <= last ? cards[Math.min(i + dy * cols, cards.length - 1)] : null) : cards[i + dx];
@@ -3246,7 +3244,7 @@ function hotkeys(e) {
     const l = lanes()[Number(e.key) - 1];
     return act(l ? () => laneTab(l.word) : null);
   }
-  if ((e.key === "Home" || e.key === "g" || e.key === "End" || e.key === "G") && (B.view === "board" || B.view === "waiting")) {
+  if ((e.key === "Home" || e.key === "g" || e.key === "End" || e.key === "G") && B.view !== "me") {
     const all = [...B.content.querySelectorAll(".p99-card")].filter((x) => x.offsetParent !== null);
     const cur = focusedCard();
     const list = cur ? [...cur.parentNode.querySelectorAll(":scope > .p99-card")] : all;
@@ -3266,7 +3264,7 @@ function hotkeys(e) {
     });
   }
   const steps = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], k: [0, -1], j: [0, 1], h: [-1, 0], l: [1, 0] };
-  if (steps[e.key] && (B.view === "board" || B.view === "waiting")) return act(() => stepFocus(...steps[e.key]));
+  if (steps[e.key] && B.view !== "me") return act(() => stepFocus(...steps[e.key]));
   if (e.key === "Enter") {
     const at = deepFocus(B.root);
     if (at && at.closest && at.closest("button,a")) return;
@@ -3280,7 +3278,7 @@ export const TALL = [".btn.primary", ".field", ".search", "input"];
 export const ROWS = [".rrow", ".space", ".me-row", ".prow", ".ntitle .pick"];
 export const PICTURES = [".av", ".sbadge", ".spot .pi"];
 export const SQUARES = [".sbadge", ".sfan i"];
-export const ROUNDS = [".btn.icon", ".btn.round", ".tile .more", ".line .more", ".p99-tick", ".spot", ".spot .pi", ".av", ".fab", ".kind", ".p99-live .ldot", ".rrow .dot", ".pdot", ".prow .dot"];
+export const ROUNDS = [".btn.icon", ".btn.round", ".tile .more", ".p99-tick", ".spot", ".spot .pi", ".av", ".fab", ".kind", ".p99-live .ldot", ".rrow .dot", ".pdot", ".prow .dot"];
 
 const CSS = `
 :host{all:initial;color-scheme:inherit;display:block;position:relative;flex:1 1 auto;min-height:0;height:100%}
@@ -3288,7 +3286,7 @@ const CSS = `
 *{box-sizing:border-box}
 :focus-visible{outline:none}
 :focus{outline:none}
-button:focus-visible,a:focus-visible,select:focus-visible,.line:focus-visible,.prow:focus-visible{background-image:linear-gradient(color-mix(in srgb,currentColor 12%,transparent) 0 0)}
+button:focus-visible,a:focus-visible,select:focus-visible,.prow:focus-visible{background-image:linear-gradient(color-mix(in srgb,currentColor 12%,transparent) 0 0)}
 [hidden]{display:none!important}
 .p99-board{--tap:calc(32*var(--u));--ctl:calc(28*var(--u));container:p99 / inline-size;position:relative;height:100%;width:100%;font:400 calc(14*var(--u))/1.35 var(--font-sans,"P99 Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);color:var(--d-ink);background:var(--d-ground);outline:none;-webkit-tap-highlight-color:transparent}
 
@@ -3495,7 +3493,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .tile[data-away]{opacity:.75}
 .tile .h{display:flex;align-items:center;gap:calc(7*var(--u));min-height:calc(20*var(--u));min-width:0}
 .tile .key{flex:none;font-size:calc(12*var(--u));font-weight:600;color:var(--d-faint);font-variant-numeric:tabular-nums}
-.tile .more,.line .more{-webkit-mask-image:none;mask-image:none;flex:none;border:0;background:transparent;color:var(--d-faint);width:calc(26*var(--u));height:calc(26*var(--u));margin:calc(-4*var(--u)) calc(-4*var(--u)) calc(-4*var(--u)) 0;padding:0;display:grid;place-items:center}
+.tile .more{-webkit-mask-image:none;mask-image:none;flex:none;border:0;background:transparent;color:var(--d-faint);width:calc(26*var(--u));height:calc(26*var(--u));margin:calc(-4*var(--u)) calc(-4*var(--u)) calc(-4*var(--u)) 0;padding:0;display:grid;place-items:center}
 .tile .more:hover{background:var(--d-raised);color:var(--d-ink)}
 
 .tile .t{font-weight:500;line-height:1.3;min-height:2.6em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
@@ -3532,7 +3530,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .page .inner{max-width:calc(780*var(--u));margin:0 auto;display:flex;flex-direction:column}
 .page .inner.slim{max-width:calc(640*var(--u))}
 .page .inner.full{max-width:none}
-.page[data-view=waiting]{padding:calc(12*var(--u)) calc(16*var(--u)) calc(24*var(--u))}
+.page:is([data-view=waiting],[data-view=search]){padding:calc(12*var(--u)) calc(16*var(--u)) calc(24*var(--u))}
 .whead{display:flex;align-items:center;gap:calc(12*var(--u));min-height:var(--touch);margin-bottom:calc(8*var(--u))}
 .whead .note{flex:1;display:block;min-height:0}
 .worder{position:relative;flex:none;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:calc(2*var(--u));background:color-mix(in srgb,var(--d-ink) 7%,transparent)}
@@ -3552,22 +3550,16 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .wbtns{flex:none;display:flex;gap:calc(4*var(--u))}
 .wact .mseat{width:calc(28*var(--u));height:calc(28*var(--u));color:var(--d-soft)}
 @media (pointer:coarse){.tile.wrow{--wh:max(45px,calc(45*var(--u)))}.wbtns{gap:0}.wact{padding-right:0}.wact .mseat{width:var(--touch);height:var(--touch);padding:calc(8*var(--u));background-clip:content-box}}
+.page[data-view=search] .inner>.nsearch{padding:calc(4*var(--u)) 0}
+.page[data-view=search] .inner>.note{padding:0 calc(4*var(--u))}
+.page[data-view=search] .inner>.btn{margin-top:calc(8*var(--u))}
+.tile.wrow.found{--wh:calc(30*var(--u))}
 .askfull{padding:calc(14*var(--u)) calc(16*var(--u)) calc(18*var(--u));overflow-y:auto;scrollbar-width:thin}
 .askfull p{margin:calc(10*var(--u)) 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
 .page .note{min-height:calc(36*var(--u));display:flex;align-items:center;color:var(--d-faint)}
 .list{background:var(--d-panel);border:1px solid var(--d-hair);border-radius:calc(10*var(--u));overflow:hidden}
 .list.pad{padding:calc(10*var(--u))}
 .list.mine{overflow:visible}
-.line{position:relative;display:flex;flex-direction:column;gap:calc(7*var(--u));padding:calc(14*var(--u)) calc(20*var(--u));border-bottom:1px solid var(--d-hair);cursor:pointer;outline:none}
-.line:focus-visible{background:color-mix(in srgb,var(--d-accent) 8%,transparent)}
-.line:hover{background:color-mix(in srgb,var(--d-raised) 45%,transparent)}
-.line:last-child{border-bottom:0}
-.line::before{content:"";position:absolute;left:0;top:0;bottom:0;width:calc(4*var(--u));background:var(--pi)}
-.line .h{display:flex;align-items:center;gap:calc(7*var(--u));font-size:calc(12*var(--u));min-width:0}
-.line .h .ago{margin-left:auto;color:var(--d-faint);flex:none}
-.line .t{font-weight:600;font-size:calc(15*var(--u));line-height:1.3;overflow-wrap:anywhere}
-.line .w{display:flex;align-items:center;gap:calc(10*var(--u));min-width:0}
-.line .w .who{flex:0 1 auto;max-width:50%}
 .askby{display:flex;align-items:center;gap:calc(6*var(--u));min-width:0}
 .tile .say{--sc:var(--d-accent);position:absolute;left:0;right:0;bottom:0;height:calc(12*var(--u) + var(--fa,calc(24*var(--u))) * .36);box-sizing:border-box;display:flex;align-items:center;gap:calc(5*var(--u));padding:calc(1*var(--u)) calc(10*var(--u)) 0 var(--say-left,calc(12*var(--u)));font-size:calc(12*var(--u));font-weight:600;line-height:1;white-space:nowrap;overflow:hidden;pointer-events:none;background:color-mix(in srgb,var(--sc) 12%,var(--d-panel));border-top:1px solid color-mix(in srgb,var(--sc) 30%,transparent);border-radius:0 0 calc(9*var(--u)) calc(6*var(--u))/0 0 calc(9*var(--u)) calc(9*var(--u))}
 .tile .say[data-handling=waiting]{--sc:var(--d-warn)}
@@ -3761,7 +3753,7 @@ select.team-role{--sh:calc(28*var(--u));flex:none;height:calc(28*var(--u));borde
   .tile .f{font-size:calc(14*var(--u));--fa:calc(28*var(--u))}
   .tile{--fa:calc(28*var(--u));--say-left:calc(13*var(--u))}
   .tile.wrow{--pl:calc(13*var(--u));--pr:calc(12*var(--u))}
-  .page[data-view=waiting]{padding:calc(4*var(--u)) calc(8*var(--u)) calc(24*var(--u))}
+  .page:is([data-view=waiting],[data-view=search]){padding:calc(4*var(--u)) calc(8*var(--u)) calc(24*var(--u))}
   .whead .note{padding:0 0 0 calc(8*var(--u))}
   .empty{margin:calc(16*var(--u))}
   .tabs{display:flex}
@@ -3771,8 +3763,6 @@ select.team-role{--sh:calc(28*var(--u));flex:none;height:calc(28*var(--u));borde
   .page{padding:0 0 calc(24*var(--u))}
   .page .note{padding:0 calc(16*var(--u))}
   .list{border-radius:0;border-width:1px 0}
-  .line{padding:calc(14*var(--u)) calc(16*var(--u)) calc(14*var(--u)) calc(20*var(--u))}
-  .line .t{font-size:calc(16*var(--u))}
   .section>.lbl{padding:0 calc(16*var(--u))}
   .section.actions{padding:0 calc(16*var(--u))}
   .shelp{margin:calc(6*var(--u)) calc(16*var(--u)) 0}
@@ -3795,7 +3785,7 @@ select.team-role{--sh:calc(28*var(--u));flex:none;height:calc(28*var(--u));borde
   .ntitle .livebox{margin-left:auto}
   .tile .h .p99-card-due{order:5}
   .profile{flex-direction:column;align-items:flex-start}
-  .line,.srow{flex-wrap:wrap}
+  .srow{flex-wrap:wrap}
 }
 ${shapeCss(PILLS, ROUNDS)}${squareCss(SQUARES)}
 ${selectCss(["select"], "", "var(--d-hair)")}

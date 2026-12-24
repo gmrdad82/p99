@@ -5,6 +5,7 @@ Column {
     id: sec
     property string title: ""
     property bool spark: false
+    property bool bare: false
     default property alias rows: box.data
     width: parent ? parent.width : 0
     spacing: 0
@@ -15,8 +16,8 @@ Column {
         width: parent.width
         height: box.height
         radius: Nav.cls === "narrow" ? 0 : Theme.radius
-        color: Theme.panel
-        border.width: Nav.cls === "narrow" ? 0 : 1
+        color: sec.bare ? "transparent" : Theme.panel
+        border.width: sec.bare || Nav.cls === "narrow" ? 0 : 1
         border.color: Theme.hairline
         Column { id: box; width: parent.width }
     }

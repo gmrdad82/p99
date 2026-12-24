@@ -10,6 +10,7 @@ Rectangle {
     property bool fixed: false
     property bool chosen: false
     property bool pinned: false
+    property string highlight: ""
     property real apron: 0
     property int laneIndex: -1
     readonly property string key: card ? card.key : ""
@@ -50,6 +51,15 @@ Rectangle {
     Component.onCompleted: {
         settled = true
         status.follow(true)
+    }
+
+    function lit(text) {
+        const safe = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        const q = highlight.trim().toLowerCase()
+        const at = q.length ? text.toLowerCase().indexOf(q) : -1
+        if (at < 0)
+            return safe(text)
+        return safe(text.slice(0, at)) + "<font color=\"" + Theme.accent + "\">" + safe(text.slice(at, at + q.length)) + "</font>" + safe(text.slice(at + q.length))
     }
 
     NumberAnimation { id: coming; target: tile; property: "enter"; from: 0; to: 1; duration: Theme.normal + 80; easing.type: Theme.easing }
@@ -185,7 +195,8 @@ Rectangle {
             Words {
                 id: title
                 width: parent.width
-                text: tile.card ? tile.card.title : ""
+                text: !tile.card ? "" : tile.highlight.length ? tile.lit(tile.card.title) : tile.card.title
+                textFormat: tile.highlight.length ? Text.StyledText : Text.PlainText
                 wrapMode: Text.WordWrap
                 maximumLineCount: tile.lines
                 size: tile.row ? Theme.medium : Theme.body

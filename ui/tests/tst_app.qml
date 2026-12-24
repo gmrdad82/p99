@@ -2903,6 +2903,118 @@ Item {
                 verify(Backend.dueCards.get(i - 1).due <= Backend.dueCards.get(i).due)
         }
 
+        function gridCards(item, out) {
+            for (const kid of item.children) {
+                if (kid.objectName === "grid-card" && kid.visible)
+                    out.push(kid)
+                else
+                    gridCards(kid, out)
+            }
+            return out
+        }
+
+        function test_the_due_list_is_made_of_the_boards_cards_data() {
+            return [
+                { tag: "desktop light", argv: ["theme=light"], w: 2560, h: 1440, columns: 2, row: false },
+                { tag: "desktop dark", argv: ["theme=dark"], w: 1440, h: 900, columns: 2, row: false },
+                { tag: "tablet", argv: ["touch=1", "theme=light"], w: 1032, h: 1376, columns: 2, row: false },
+                { tag: "phone", argv: ["touch=1", "theme=dark"], w: 393, h: 852, columns: 1, row: true }
+            ]
+        }
+
+        function test_the_due_list_is_made_of_the_boards_cards(d) {
+            make(d.argv, d.w, d.h)
+            Nav.view = "me"
+            tryVerify(() => Backend.dueCards.count > 2, 2000)
+            const section = findChild(top, "due")
+            tryVerify(() => gridCards(section, []).length === Backend.dueCards.count, 2000)
+            const cards = gridCards(section, []).sort((a, b) => a.index - b.index)
+            const at = c => c.mapToItem(section, 0, 0)
+            compare(new Set(cards.map(c => Math.round(at(c).x))).size, d.columns)
+            compare(new Set(cards.map(c => c.height)).size, 1)
+            for (const c of cards) {
+                const want = Backend.dueCards.get(c.index)
+                compare(c.key, want.key)
+                compare(c.row, d.row)
+                compare(c.radius, Theme.radius)
+                const due = findChild(c, "card-due")
+                verify(due.visible)
+                compare(due.text, Backend.dueLabel(want.due, want.lane))
+                verify(Qt.colorEqual(findChild(c, "card-edge").color, Theme.spaceEdge(Backend.spaceInfo(want.space).tint)), "the card shows its space as Waiting does")
+            }
+            if (d.columns > 1) {
+                compare(at(cards[1]).y, at(cards[0]).y)
+                compare(at(cards[1]).x - at(cards[0]).x - cards[0].width, Theme.gap)
+            }
+            compare(at(cards[d.columns]).y - at(cards[0]).y - cards[0].height, Theme.gap)
+            verify(at(cards[d.columns - 1]).x + cards[0].width <= section.width)
+            const tap = reach("due:" + cards[0].key)
+            tryVerify(() => {
+                if (!Nav.openKey.length)
+                    mouseClick(tap)
+                return Nav.openKey === cards[0].cardKey
+            }, 2000)
+            Nav.close()
+            Nav.view = "board"
+        }
+
+        function test_the_due_cards_are_walked_and_opened_from_the_keyboard() {
+            make([], 1440, 900)
+            Nav.view = "me"
+            tryVerify(() => Backend.dueCards.count > 3, 2000)
+            const section = findChild(top, "due")
+            tryVerify(() => gridCards(section, []).length === Backend.dueCards.count, 2000)
+            const cards = gridCards(section, []).sort((a, b) => a.index - b.index)
+            const grid = cards[0].parent.parent
+            verify(grid.activeFocusOnTab)
+            grid.forceActiveFocus()
+            verify(cards[0].chosen)
+            const seen = c => { const y = c.mapToItem(top, 0, 0).y; return y >= 0 && y + c.height <= top.height }
+            verify(seen(cards[0]), "the page scrolls to the card")
+            keyClick(Qt.Key_Right)
+            verify(cards[1].chosen && !cards[0].chosen)
+            keyClick(Qt.Key_Down)
+            verify(cards[3].chosen)
+            verify(seen(cards[3]))
+            keyClick(Qt.Key_K)
+            verify(cards[2].chosen)
+            keyClick(Qt.Key_Return)
+            compare(Nav.openKey, cards[2].cardKey)
+            Nav.close()
+            Nav.view = "board"
+        }
+
+        function test_found_cards_are_the_boards_cards_in_waitings_grid_data() {
+            return [
+                { tag: "desktop", argv: ["theme=light"], w: 1440, h: 900 },
+                { tag: "tablet", argv: ["touch=1", "theme=dark"], w: 1032, h: 1376 },
+                { tag: "phone", argv: ["touch=1"], w: 393, h: 852 }
+            ]
+        }
+
+        function test_found_cards_are_the_boards_cards_in_waitings_grid(d) {
+            make(d.argv, d.w, d.h)
+            Nav.view = "waiting"
+            tryVerify(() => Backend.waiting.count > 1 && findChild(top, "waiting-card"), 2000)
+            const box = c => { const p = c.mapToItem(top, 0, 0); return p.x + " " + c.width }
+            const like = box(findChild(top, "waiting-card"))
+            Nav.view = "search"
+            Backend.search("coupon")
+            tryVerify(() => Backend.results.count === 2, 2000)
+            tryVerify(() => gridCards(top, []).length === 2, 2000)
+            const cards = gridCards(top, []).sort((a, b) => a.index - b.index)
+            compare(box(cards[0]), like, "the first found card sits where Waiting's does")
+            for (const c of cards) {
+                const want = Backend.results.get(c.index)
+                compare(findChild(c, "grid-lane").text, Backend.laneLabel(want.lane))
+                verify(c.lit(want.title).toLowerCase().indexOf(">coupon</font>") > 0)
+            }
+            mouseClick(cards[1])
+            compare(Nav.openKey, cards[1].cardKey)
+            Nav.close()
+            Nav.view = "board"
+        }
+
         function test_lane_tabs_are_short_pills_data() {
             return [
                 { tag: "desktop", argv: [], w: 1032, h: 1376, hit: 28 },
@@ -2979,7 +3091,7 @@ Item {
             const item = Nav.pick(name)
             verify(item, name)
             let f = item.parent
-            while (f && !(f.contentItem && f.contentHeight !== undefined && f.contentY !== undefined))
+            while (f && !(f.contentItem && f.contentHeight !== undefined && f.contentY !== undefined && f.interactive))
                 f = f.parent
             if (f) {
                 const y = item.mapToItem(f.contentItem, 0, 0).y
