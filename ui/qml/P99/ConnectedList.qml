@@ -140,9 +140,11 @@ Column {
                         }
                     }
                 }
-                Row {
+                Flow {
                     id: acts
+                    readonly property real whole: (chooseButton.visible ? chooseButton.width + spacing : 0) + endButton.width
                     visible: !row.ended
+                    width: conns.roomy ? whole : Math.min(whole, parent.width - x)
                     x: conns.roomy ? parent.width - width : names.x - (row.shared ? 0 : endButton.leftPadding)
                     y: conns.roomy ? (parent.height - height) / 2 : names.height + Theme.gap
                     spacing: Theme.gap

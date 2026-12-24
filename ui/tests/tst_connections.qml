@@ -17,7 +17,9 @@ Item {
 
         function initTestCase() { Theme.still = true }
 
-        function cleanupTestCase() { Theme.touch = false }
+        function init() { Theme.textScale = 1 }
+
+        function cleanupTestCase() { Theme.touch = false; Theme.textScale = 1 }
 
         function make(args, w) {
             Nav.view = "board"
@@ -53,7 +55,7 @@ Item {
         }
 
         function sizes() {
-            return [{ tag: "wide", w: 1200 }, { tag: "tablet", w: 820 }, { tag: "phone", w: 390 }, { tag: "small phone", w: 360 }]
+            return [{ tag: "wide", w: 1200 }, { tag: "tablet", w: 820 }, { tag: "phone", w: 390 }, { tag: "small phone", w: 360 }, { tag: "small phone, large text", w: 360, scale: 2 }]
         }
 
         function test_each_connection_shows_once_with_its_spaces_and_others_under_their_space() {
@@ -138,6 +140,7 @@ Item {
         function test_the_one_address_and_the_steps_at_every_size_data() { return sizes() }
 
         function test_the_one_address_and_the_steps_at_every_size(d) {
+            Theme.textScale = d.scale || 1
             make([], d.w)
             read()
             compare(Nav.pick("connections:address:p99").text, "https://p99.example.com/mcp")

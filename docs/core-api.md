@@ -333,7 +333,7 @@ pub enum SyncState {
     Connecting,
     Live,                      // the hub's live link is up: changes arrive at once
     Polling,                   // no live link; reading on a timer
-    Offline { reason: String, back_at: Option<String> },   // a daily limit sets back_at to the next 00:00 UTC, and the reason is reach::PAUSE
+    Offline { reason: String, back_at: Option<String>, refused: bool },   // a daily limit sets back_at to the next 00:00 UTC, and the reason is reach::PAUSE; refused: the space no longer accepts this device's key or code
 }
 
 pub struct Notice {

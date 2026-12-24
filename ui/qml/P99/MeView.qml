@@ -789,7 +789,7 @@ Page {
                 width: parent.width - x - Theme.gapLarge - (firstSign.visible ? firstSign.width + Theme.gapLarge : 0)
                 anchors.verticalCenter: parent.verticalCenter
                 Words { width: parent.width; strong: true; elide: Text.ElideRight; text: !Backend.known ? "Not signed in" : Backend.me.name && Backend.me.username ? Backend.me.name + " @" + Backend.me.username : Backend.me.name || (Backend.me.username ? "@" + Backend.me.username : Backend.me.email || "Signed in"); Tag { name: "account:who" } }
-                Words { objectName: "settings:account"; width: parent.width; size: Theme.small; tone: "faint"; wrapMode: Text.Wrap; text: Backend.known ? Backend.knownThrough : "Sign in with your e-mail, or join a space with its address and your P99 code."; Tag { name: "account:through" } }
+                Words { objectName: "settings:account"; width: parent.width; size: Theme.small; tone: "faint"; wrapMode: Text.Wrap; text: Backend.knownThrough || "Sign in with your e-mail, or join a space with its address and your P99 code."; Tag { name: "account:through" } }
             }
             Btn {
                 id: firstSign

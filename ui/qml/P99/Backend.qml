@@ -720,6 +720,12 @@ QtObject {
         resting = offline && restingIn(space)
     }
 
+    function refusedAt(slug) {
+        const s = syncBySpace[slug]
+        const inner = s && (s.offline || s.Offline || s)
+        return syncName(s) === "offline" && !!inner && inner.refused === true
+    }
+
     function restingIn(slug) {
         const s = syncBySpace[slug]
         const inner = s && (s.offline || s.Offline || s)
@@ -794,23 +800,29 @@ QtObject {
     }
 
     readonly property var knownIn: {
-        const names = [], all = []
+        const names = []
         for (let i = 0; i < spaces.count; ++i) {
             const s = spaces.get(i)
             const m = meBySpace[s.slug]
-            all.push(s.name)
-            if (m && (m.username || m.name || m.email))
+            if (m && (m.username || m.name || m.email) && !refusedAt(s.slug))
                 names.push(s.name)
         }
-        return names.length ? names : all
+        return names
     }
-    readonly property bool known: spaces.count > 0 || signedIn.length > 0
+    readonly property var refusedIn: {
+        const names = []
+        for (let i = 0; i < spaces.count; ++i)
+            if (refusedAt(spaces.get(i).slug))
+                names.push(spaces.get(i).name)
+        return names
+    }
+    readonly property bool known: spaces.count > refusedIn.length || signedIn.length > 0
+    readonly property string refusedSaid: !refusedIn.length ? "" : listed(refusedIn) + (refusedIn.length === 1 ? " no longer accepts your code. Link it again." : " no longer accept your code. Link them again.")
     readonly property string knownThrough: {
         const n = knownIn.length
         const here = n === 1 ? "your space on this device, " + knownIn[0] : n > 3 ? "your " + n + " spaces on this device" : "your spaces on this device: " + listed(knownIn)
-        if (signedIn.length)
-            return "Signed in through the shared sign-in, " + signedIn + (n ? ", and " + here : "") + "."
-        return n ? "Signed in through " + here + "." : ""
+        const through = signedIn.length ? "Signed in through the shared sign-in, " + signedIn + (n ? ", and " + here : "") + "." : n ? "Signed in through " + here + "." : known ? "Your spaces here have not said who you are yet." : ""
+        return [through, refusedSaid].filter(part => part.length).join(" ")
     }
 
     function fileUrl(p) {

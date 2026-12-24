@@ -27,21 +27,26 @@ Page {
         Tag { name: "agents:page" }
 
         Item {
+            id: head
+            readonly property int side: Nav.cls === "narrow" ? Theme.gapLarge : 0
+            readonly property bool beside: readerLine.implicitWidth + seg.width + side * 2 + Theme.gap <= width
             width: parent.width
-            height: Math.max(Theme.tap, readerLine.implicitHeight) + Theme.gap
+            height: (beside ? Math.max(seg.height, readerLine.height) : seg.y + seg.height) + Theme.gap
             Words {
                 id: readerLine
-                x: Nav.cls === "narrow" ? Theme.gapLarge : 0
-                anchors.verticalCenter: seg.verticalCenter
+                objectName: "agents:from"
+                x: head.side
+                y: head.beside ? seg.y + (seg.height - height) / 2 : Theme.gap
                 text: "From this computer"
                 tone: "faint"
-                width: parent.width - seg.width - x - Theme.gap
+                width: parent.width - head.side * 2 - (head.beside ? seg.width + Theme.gap : 0)
                 wrapMode: Text.Wrap
             }
             Segmented {
                 id: seg
-                anchors.right: parent.right
-                anchors.rightMargin: Nav.cls === "narrow" ? Theme.gapLarge : 0
+                objectName: "agents:spans"
+                x: head.beside ? parent.width - width - head.side : head.side
+                y: head.beside ? 0 : readerLine.y + readerLine.height + Theme.gap
                 options: [{ id: "12h", name: "12 h" }, { id: "7d", name: "7 days" }, { id: "30d", name: "30 days" }]
                 value: Backend.agentSince
                 tag: "agents:since:"
@@ -74,10 +79,10 @@ Page {
                             id: line
                             width: parent.width
                             spacing: 6
-                            Spark { id: mark; objectName: "entry:mark"; via: entry.modelData.agent || ""; size: Theme.small + 2; anchors.verticalCenter: parent.verticalCenter }
-                            Words { objectName: "entry:said"; text: page.said(entry.modelData); strong: true; elide: Text.ElideRight; width: Math.min(implicitWidth, line.width - mark.width - (ref.visible ? ref.implicitWidth + line.spacing : 0) - when.implicitWidth - line.spacing * 2); size: Theme.small + 1; anchors.verticalCenter: parent.verticalCenter }
-                            Words { id: ref; visible: !!entry.modelData.key; text: entry.modelData.key || ""; tone: "accent"; size: Theme.small + 1; anchors.verticalCenter: parent.verticalCenter }
-                            Words { id: when; objectName: "entry:when"; text: "· " + Backend.ago(entry.modelData.at); tone: "faint"; size: Theme.small; anchors.verticalCenter: parent.verticalCenter }
+                            Spark { id: mark; objectName: "entry:mark"; via: entry.modelData.agent || ""; size: Theme.small + 2; y: (saidWords.height / saidWords.lineCount - height) / 2 }
+                            Words { id: saidWords; objectName: "entry:said"; text: page.said(entry.modelData); strong: true; wrapMode: Text.Wrap; elide: Text.ElideNone; width: Math.min(implicitWidth, line.width - mark.width - (ref.visible ? ref.implicitWidth + line.spacing : 0) - when.implicitWidth - line.spacing * 2); size: Theme.small + 1 }
+                            Words { id: ref; visible: !!entry.modelData.key; text: entry.modelData.key || ""; tone: "accent"; size: Theme.small + 1; anchors.baseline: saidWords.baseline }
+                            Words { id: when; objectName: "entry:when"; text: "· " + Backend.ago(entry.modelData.at); tone: "faint"; size: Theme.small; anchors.baseline: saidWords.baseline }
                         }
                         Words {
                             visible: !!entry.modelData.text

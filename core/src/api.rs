@@ -125,6 +125,8 @@ pub enum SyncState {
     Offline {
         reason: String,
         back_at: Option<String>,
+        #[serde(default)]
+        refused: bool,
     },
 }
 
@@ -1020,6 +1022,7 @@ impl Core {
                         state: SyncState::Offline {
                             reason: why.clone(),
                             back_at: None,
+                            refused: false,
                         },
                     });
                 }
@@ -1341,6 +1344,7 @@ impl Core {
                     SyncState::Offline {
                         reason: "opened offline".to_owned(),
                         back_at: None,
+                        refused: false,
                     }
                 } else {
                     SyncState::Connecting
@@ -2650,6 +2654,7 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
             let state = SyncState::Offline {
                 back_at: crate::reach::pause_of(&why)
                     .then(|| crate::card::iso(crate::reach::next_midnight(now))),
+                refused: crate::reach::refused(&why),
                 reason: crate::reach::paused(&why).unwrap_or_else(|| crate::reach::reason(&why)),
             };
             heard.sync.insert(slug(at), state.clone());

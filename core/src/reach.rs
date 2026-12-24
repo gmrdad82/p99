@@ -102,6 +102,10 @@ pub fn reason(why: &str) -> String {
     why.to_owned()
 }
 
+pub fn refused(why: &str) -> bool {
+    crate::client::status_of(why) == Some(401) && !why.starts_with("the signature's timestamp")
+}
+
 pub fn next_midnight(now: i64) -> i64 {
     (now.div_euclid(DAY) + 1) * DAY
 }
@@ -214,6 +218,25 @@ mod tests {
         }
         assert_eq!(Reach::of(None, NOW), Reach::Online);
         assert_eq!(Reach::Online.word(), "online");
+    }
+
+    #[test]
+    fn only_a_key_the_space_turns_down_is_refused() {
+        for why in [
+            "the signature does not verify (401)",
+            "unknown or missing X-P99-Key-Id (401)",
+        ] {
+            assert!(refused(why), "{why}");
+        }
+        for why in [
+            "cannot reach https://p99.example.com: refused",
+            "the Worker answered 500",
+            "today's limit of 100 mails is reached (429)",
+            "a parked code opens nothing (403)",
+            "the signature's timestamp is more than a minute away from the Worker's clock; check this computer's clock (401)",
+        ] {
+            assert!(!refused(why), "{why}");
+        }
     }
 
     #[test]

@@ -857,6 +857,29 @@ Item {
             Nav.view = "board"
         }
 
+        function test_what_your_agents_did_keeps_its_title_and_line_whole_data() {
+            return [{ tag: "820", w: 820 }, { tag: "1000", w: 1000 }, { tag: "1440", w: 1440 }, { tag: "393", w: 393 }, { tag: "360", w: 360 }, { tag: "360 large text", w: 360, scale: 1.8 }]
+        }
+
+        function test_what_your_agents_did_keeps_its_title_and_line_whole(data) {
+            Theme.textScale = data.scale || 1
+            const app = make([], data.w, 1000)
+            Nav.go("agents")
+            tryVerify(() => Backend.agentLog.length > 0 && Nav.pick("agents:entry:0") !== null, 2000)
+            const title = Nav.pick("top:title")
+            verify(!title || title.visible === false || !title.truncated, "the title is whole")
+            const from = findChild(app, "agents:from"), spans = findChild(app, "agents:spans")
+            const a = from.mapToItem(app, 0, 0), b = spans.mapToItem(app, 0, 0)
+            verify(!from.truncated && from.lineCount === 1, "the line is whole")
+            verify(a.x + from.implicitWidth <= b.x || a.y + from.height <= b.y, "the line and the periods stand apart")
+            verify(b.x >= 0 && b.x + spans.width <= app.width, "the periods fit")
+            const said = findChild(Nav.pick("agents:entry:0"), "entry:said")
+            verify(!said.truncated, "an entry's words are whole")
+            Theme.textScale = 1
+            Nav.go("me")
+            Nav.view = "board"
+        }
+
         function account() {
             tryVerify(() => Backend.ready && Backend.me.username.length > 0, 2000)
             Nav.view = "me"
@@ -876,6 +899,26 @@ Item {
             compare(Nav.pick("account:shared").text, "Find your spaces on another device")
             compare(Nav.pick("settings:sign").text, "Add e-mail")
             verify(Nav.pick("account:signin") === null)
+            Nav.view = "board"
+        }
+
+        function test_a_space_that_refuses_the_code_is_not_what_a_person_is_signed_in_through() {
+            make(["unshared=1"], 1440, 900)
+            account()
+            const heard = (slug, state) => Backend.heard(JSON.stringify({ event: "sync", space: slug, state: state }))
+            const gone = { state: "offline", reason: "the signature does not verify (401)", back_at: null, refused: true }
+            heard("juniper", { state: "offline", reason: "no answer from p99.example.com", back_at: null, refused: false })
+            compare(Nav.pick("account:through").text, "Signed in through your spaces on this device: Juniper Goods, Side Studio and Lantern Books.", "a lost connection changes nothing")
+            heard("juniper", gone)
+            tryVerify(() => Nav.pick("account:through").text === "Signed in through your spaces on this device: Side Studio and Lantern Books. Juniper Goods no longer accepts your code. Link it again.", 2000)
+            compare(Nav.pick("account:who").text, "Mira Okafor @mira")
+            for (let i = 0; i < Backend.spaces.count; ++i)
+                heard(Backend.spaces.get(i).slug, gone)
+            tryVerify(() => Nav.pick("account:who").text === "Not signed in", 2000)
+            compare(Nav.pick("account:through").text, "Juniper Goods, Side Studio and Lantern Books no longer accept your code. Link them again.")
+            compare(Nav.pick("account:signin").text, "Sign in")
+            heard("juniper", { state: "live" })
+            tryVerify(() => Nav.pick("account:who").text === "Mira Okafor @mira", 2000)
             Nav.view = "board"
         }
 
