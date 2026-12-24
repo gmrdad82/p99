@@ -2,6 +2,10 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.23
+
+- On an open card, the pencil, the link and the menu stand evenly after ✓, ✗ and ○.
+
 ## Linux 1.7.22
 
 - Waiting on you shows the board's own cards in a grid, the oldest first, with a switch for the newest first; on a phone held upright they stand one under another.
@@ -150,6 +154,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - Counts past 999 read short (4.97K), with the exact number in the tooltip; the header line reads "<n> spaces · <n> open · <n> bugs" and no longer shows a done total.
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
+
+## macOS 1.7.23
+
+- On an open card, the pencil, the link and the menu stand evenly after ✓, ✗ and ○.
 
 ## macOS 1.7.22
 
@@ -412,6 +420,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
 
+## Android 1.0.19
+
+- On an open card, the pencil, the link and the menu stand evenly after ✓, ✗ and ○.
+
 ## Android 1.0.18
 
 - A notification names the person, the space and project, the card and what happened, once each, and carries the Claude or Codex mark on the face when an agent acted.
@@ -531,6 +543,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
+
+## iOS 1.0.19
+
+- On an open card, the pencil, the link and the menu stand evenly after ✓, ✗ and ○.
 
 ## iOS 1.0.18
 
