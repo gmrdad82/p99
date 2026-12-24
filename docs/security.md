@@ -69,8 +69,10 @@ The shared board (`p99.pitomd.com`, or your own address) signs a person in by e-
 
 **Signing in.** A 6-digit code is mailed, works once and lives 10 minutes.
 
-- Five wrong tries burn a code. A try is taken in the same statement that reads the code, so guesses sent all at once from many places get five too.
-- One e-mail gets a mail a minute, 5 an hour and 15 a day; one client address gets 10 code requests and 30 tries in 15 minutes. Someone who knows an e-mail can use up its mails for the day and so hold back a new sign-in; devices already signed in go on working.
+- Whoever asked for a code has five tries at it, and a fifth wrong one burns it. Everyone else together has three, which burn nothing: they only stop working for others. A try is taken in the same statement that reads the code, so guesses sent all at once from many places get no more.
+- Codes that strangers ask for are kept apart from yours. A code belongs to the client address that asked for it, and a new request from elsewhere leaves it valid. One client address gets 3 mails an hour and 6 a day for one e-mail, all of them together 5 an hour and 15 a day; one client address also gets 10 code requests and 30 tries in 15 minutes, and 60 code requests a day.
+- A browser, app or `p99` that signed in with that e-mail before has its own share of 5 mails an hour and 15 a day, which nobody else can use up.
+- When the shared share is used up, P99 mails one longer code of 16 letters and digits. It lives 12 hours, works once, is not replaced by a later request and is not burned by guesses. So someone who only knows your e-mail can cause at most 15 short mails and 2 or 3 longer ones in a day, and can't keep you out, on a new device either. An e-mail that is only invited gets one short code and one longer one a day; once that longer one has ended, the next comes the day after.
 - An unknown e-mail and a wrong code get the same words after the same steps.
 - Whoever can read your mailbox can sign in as you. Protect the mailbox first.
 
@@ -82,7 +84,9 @@ The shared board (`p99.pitomd.com`, or your own address) signs a person in by e-
 - A sign-in on a device not seen before is mailed to you, with the device, the time and how to end it.
 - A browser keeps the token where the page's own script can read it, so the page's policy is what protects it.
 
-**The page.** Its policy allows scripts and styles from the shared board only, no inline script, no frame in or out, no form post and no worker. Camera, microphone, place and USB are off. It may talk to any `https` address, because a space can live on any; that is the widest part of the policy. Requests that another site's page makes to the sign-in are refused.
+**The page.** Its policy allows scripts and styles from the shared board only, no inline script, no form post and no worker. No page can frame it, and it can frame only the signed address of a file on a space (`/_p99/view/`), which is how the viewer opens a PDF or an HTML page from a card. Camera, microphone, place and USB are off. It may talk to any `https` address, because a space can live on any; that is the widest part of the policy. Requests that another site's page makes to the sign-in are refused.
+
+**A file in the viewer.** A space lets its own board and the one shared board it is linked to frame such a file, and no other site. The file opens in a sandbox with no origin of its own: it can read neither board, send nothing and post no form.
 
 **Between spaces.** A space can invite an e-mail, and nothing more until that person accepts. It is told which of its own members accepted, and nothing about other spaces. It cannot sign anyone in elsewhere, read another space's cards, or send a banner to a phone whose person did not accept it. A space that the owner linked with `P99_PROFILES` can change the name and picture of the people it seats, and can learn which of the owner's other linked spaces hold an e-mail.
 

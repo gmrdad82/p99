@@ -139,7 +139,7 @@ The shared sign-in has a database of its own (`worker/profiles.sql`), and every 
 | A member list of 26 (`POST /id/link/seats`) | 215 | 400 |
 | A member list that drops one person | 215 | 400 |
 | Reserve a handle (`POST /id/link/reserve`) | 208 | 400 |
-| Ask for a sign-in code (`POST /id/api/code`) | 3 | 20 |
+| Ask for a sign-in code (`POST /id/api/code`) | 10 | 20 |
 | Renew a sign-in (`POST /id/api/renew`) | 2 | 10 |
 | Refresh a proven phone (`PUT /id/api/device`) | 6 | 30 |
 | Cron, a run with nothing to do | 7 | 30 |

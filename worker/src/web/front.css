@@ -8,6 +8,7 @@ html, body { overflow-x: clip; overscroll-behavior-x: none; }
 .front .app-field > span:first-child { font-size: calc(12.5*var(--u)); }
 .front input { min-height: calc(52*var(--u)); font-size: calc(18*var(--u)); border-radius: calc(14*var(--u)); }
 .front input[name="code"], .front input[name="totp"] { font: 700 calc(22*var(--u))/1 var(--p99-font-mono); letter-spacing: 0.28em; }
+.front input.front-long { font-size: calc(18*var(--u)); letter-spacing: 0; text-transform: uppercase; }
 .front-join input[name="code"] { font: 400 calc(18*var(--u))/1.3 var(--p99-font-text); letter-spacing: 0; }
 .front button, .front .app-primary { min-height: calc(52*var(--u)); font-size: calc(17*var(--u)); }
 .front a.app-primary { display: inline-flex; align-items: center; justify-content: center; padding: 0 calc(26*var(--u)); border-radius: 999px; text-decoration: none; font: 600 calc(17*var(--u))/1 var(--p99-font-text); transition: background-color var(--p99-motion-hover-out) var(--p99-ease-in-out), transform var(--p99-motion-fast) var(--p99-ease-enter); }

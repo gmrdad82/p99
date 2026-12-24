@@ -172,3 +172,14 @@ CREATE TABLE IF NOT EXISTS door_record (
 );
 CREATE INDEX IF NOT EXISTS door_record_at ON door_record (at);
 CREATE INDEX IF NOT EXISTS door_record_who ON door_record (who);
+CREATE TABLE IF NOT EXISTS door_mailed (
+  email TEXT NOT NULL,
+  lane TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  sent_at TEXT NOT NULL,
+  own INTEGER NOT NULL DEFAULT 0,
+  others INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (email, lane)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS door_mailed_expires ON door_mailed (expires_at);

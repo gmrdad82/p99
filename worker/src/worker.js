@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { encoder, fromBase64Url, hex, hexBytes, joinChunks, open, same, seal, sha256Hex } from "./bytes.js";
-import { EVENT_INSERT, Failure, KIND_PREFIXES, TOO_OLD, clientTooOld, KIND_RULE, MAX_BODY_CHARS, MAX_JSON_BYTES, MAX_TITLE_CHARS, actorBinds, byOf, cardLinks, clean, codeCache, decodeURIComponentSafe, detailToday, errorResponse, eventStatement, fail, firstRows, forgetCodes, hubOf, isEmail, isHostName, isLocal, isObject, isText, isUniqueViolation, json, keyOf, managersOf, parseJson, kindOfPrefix, parseKey, query, readJson, readJsonValue, readStatement, requireEditor, requireEmptyBody, requireManager, requireUid, searchText, useKit, viaOf } from "./kit.js";
+import { EVENT_INSERT, Failure, KIND_PREFIXES, TOO_OLD, clientTooOld, KIND_RULE, MAX_BODY_CHARS, MAX_JSON_BYTES, MAX_TITLE_CHARS, actorBinds, byOf, cardLinks, clean, codeCache, decodeURIComponentSafe, detailToday, doorUrl, errorResponse, eventStatement, fail, firstRows, forgetCodes, hubOf, isEmail, isHostName, isLocal, isObject, isText, isUniqueViolation, json, keyOf, managersOf, parseJson, kindOfPrefix, parseKey, query, readJson, readJsonValue, readStatement, requireEditor, requireEmptyBody, requireManager, requireUid, searchText, useKit, viaOf } from "./kit.js";
 import { deliverDigests, nextDue, queueDigest } from "./digest.js";
 import { imageToken, mailPage, mailSettings, offToken, openCode, sealCode } from "./mailer.js";
 import {
@@ -57,7 +57,7 @@ import { CONNECTION_ROUTES, endOfCode } from "./connector-auth.js";
 import { authorRole, rights, roleFromBody, roleOf } from "./roles.js";
 import { writePatch } from "./patch.js";
 import { RENAME_PEOPLE_SQL } from "./took-part.js";
-import { MEDIA_PATH, SEAL, VIEW_PATH, contentDisposition, downloadHeaders, expiry, fileKind, pageCounter, playable, previews, served, viewable } from "./media.js";
+import { MEDIA_PATH, VIEW_PATH, contentDisposition, downloadHeaders, expiry, fileKind, pageCounter, playable, previews, sealFor, served, viewable } from "./media.js";
 import { UNKNOWN, UNKNOWN_REFUSED, knownOrUnknown, placeholder, usernameSql } from "./usernames.js";
 
 const KEY_IDS = { p99: ["KEY_P99", "KEY_P99_NEXT"], test: ["KEY_TEST"] };
@@ -1826,11 +1826,11 @@ const SIGNED_VIEW = {
   kind: "view",
   session: false,
   ok: viewable,
-  headers: (row) => ({
+  headers: (row, request, env) => ({
     "content-type": row.type === "text/html" ? "text/html; charset=utf-8" : row.type,
     "content-disposition": contentDisposition(row.name).replace(/^attachment/, "inline"),
     "x-content-type-options": "nosniff",
-    "content-security-policy": SEAL,
+    "content-security-policy": sealFor(doorUrl(env)),
     "referrer-policy": "no-referrer",
     "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
     "cache-control": "private, max-age=3600",
@@ -1857,7 +1857,7 @@ async function serveSigned(request, env, path, { pattern, kind, session, ok, hea
   if (request.method !== "GET" && request.method !== "HEAD") fail(404, "no such route");
   const row = await signedFile(env, pattern, kind, path, session ? request : null);
   if (!ok(row.type)) fail(404, "no such file");
-  const response = await served(env.BUCKET, row, request, headers(row, request));
+  const response = await served(env.BUCKET, row, request, headers(row, request, env));
   if (!response) fail(404, "no such file");
   return request.method === "HEAD" ? new Response(null, response) : response;
 }

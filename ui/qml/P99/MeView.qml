@@ -790,6 +790,7 @@ Page {
                 Tag { name: "settings:sign" }
             }
         }
+        SignInsList {}
     }
 
     Section {

@@ -1,0 +1,102 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { sealFor } from "../src/media.js";
+import { DOOR, serveFront } from "./front-stage.mjs";
+import { launch } from "./sheet-stage.mjs";
+import { openSpaces } from "./spaces-stage.mjs";
+import { doorModule } from "./web-text.mjs";
+
+const { doorCsp } = await doorModule();
+const SPACE = "https://99.example.com";
+const PAGE = "<!doctype html><title>Plan</title><h1>The plan</h1><script>document.body.dataset.ran = 'yes'</script>";
+
+let browser;
+before(async () => { browser = await launch(); });
+after(() => browser && browser.close());
+
+const FILE = `${SPACE}/_p99/view/3/0/1893456000/${"0".repeat(32)}`;
+
+function space(board) {
+  const headers = { "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff", "content-security-policy": sealFor(board) };
+  return { url: FILE, answer: () => new Response(PAGE, { headers }) };
+}
+
+async function fulfilled(route, response) {
+  const headers = Object.fromEntries(response.headers);
+  delete headers["content-length"];
+  return route.fulfill({ status: response.status, headers, body: Buffer.from(await response.arrayBuffer()) });
+}
+
+const framed = (page, url) => page.frames().find((f) => f.url() === url)?.evaluate(() => [document.querySelector("h1")?.textContent ?? null, document.body.dataset.ran ?? null, origin]).catch(() => null);
+
+for (const [name, size] of [["phone", { width: 390, height: 844, phone: true }], ["desktop", { width: 1440, height: 900 }]]) {
+  test(`a file on a card opens in the viewer on the shared board, on a ${name}`, async () => {
+    const file = space(DOOR);
+    const reply = (s, method, path) => path === "/issues/TSK-1" && {
+      issue: { key: "TSK-1", id: 1, kind: "task", title: "A card with a plan", body: "See the file.", stage: "new", status: "new", label: "New", project: "Checkout", host: "shop.example.com", created_at: "2026-12-01T09:00:00Z", updated_at: "2026-12-01T09:00:00Z", reporter: { name: "Ada Lovelace", username: "ada.lovelace", email: "ada@example.com" }, assignee: null, markable: false, editable: true, page: {} },
+      comments: [], events: [], attachments: [{ id: 3, name: "plan.html", type: "text/html", bytes: PAGE.length, role: "file", view: file.url }],
+    };
+    const { ctx, page, errors } = await openSpaces(browser, { ...size, reply });
+    try {
+      await page.route(`${SPACE}/_p99/view/**`, async (route) => fulfilled(route, await file.answer()));
+      await page.route(`${DOOR}/northwind/TSK-1`, (route) => serveFront({ request: () => route.request(), fulfill: (o) => route.fulfill({ ...o, headers: { "content-security-policy": doorCsp(new URL(DOOR)) } }) }, new URL("/", DOOR)));
+      await page.goto(`${DOOR}/northwind/TSK-1`);
+      await page.locator(".p99-look").first().click({ timeout: 15000 });
+      await page.waitForFunction(() => [...document.querySelectorAll("p99-root")].some((x) => x.shadowRoot?.querySelector("iframe")), null, { timeout: 5000 });
+      await page.waitForTimeout(400);
+      assert.deepEqual(await framed(page, file.url), ["The plan", "yes", "null"], "it shows, runs and has no origin of its own");
+      assert.deepEqual(errors.filter((e) => !e.includes("The document is sandboxed")), []);
+    } finally {
+      await ctx.close();
+    }
+  });
+}
+
+async function frame(from, to, answer, csp) {
+  const ctx = await browser.newContext();
+  try {
+    const page = await ctx.newPage();
+    await page.route("**/*", async (route) => {
+      if (route.request().url() === to) return fulfilled(route, await answer());
+      return route.fulfill({ status: 200, headers: { "content-type": "text/html", ...(csp ? { "content-security-policy": csp } : {}) }, body: `<iframe src="${to}"></iframe>` });
+    });
+    await page.goto(from);
+    await page.waitForTimeout(300);
+    return (await framed(page, to)) ?? null;
+  } finally {
+    await ctx.close();
+  }
+}
+
+test("no other site can frame a space's file, nor can the shared board of a space that is not linked to it", async () => {
+  const linked = space(DOOR);
+  const apart = space(null);
+  assert.ok(await frame(`${DOOR}/`, linked.url, linked.answer));
+  assert.ok(await frame(`${SPACE}/`, linked.url, linked.answer), "the space's own board as before");
+  for (const other of ["https://elsewhere.example.net/", "https://p99.example.com.example.net/", "https://sub.p99.example.com/"]) assert.equal(await frame(other, linked.url, linked.answer), null, other);
+  assert.equal(await frame(`${DOOR}/`, apart.url, apart.answer), null);
+  assert.ok(await frame(`${SPACE}/`, apart.url, apart.answer));
+});
+
+test("the shared board frames a space's signed files and nothing else", async () => {
+  const csp = doorCsp(new URL(DOOR));
+  const open = async () => new Response(PAGE, { headers: { "content-type": "text/html" } });
+  assert.ok(await frame(`${DOOR}/`, `${SPACE}/_p99/view/3/0/1/a`, open, csp));
+  for (const url of [`${SPACE}/`, `${SPACE}/_p99/connect/authorize`, `${DOOR}/id/link`, "http://99.example.com/_p99/view/3/0/1/a"]) assert.equal(await frame(`${DOOR}/`, url, open, csp), null, url);
+});
+
+test("only a plain board address enters the policy of a file", () => {
+  const own = sealFor(null);
+  assert.match(own, /frame-ancestors 'self'$/);
+  for (const bad of ["", "https://*", "https://a.example.com;script-src *", "https://a.example.com *", "http://p99.example.com", "https://a.example.com/path", "javascript:1"]) assert.equal(sealFor(bad), own, bad);
+  assert.equal(sealFor("https://p99.example.com"), `${own} https://p99.example.com`);
+  assert.equal(sealFor("http://127.0.0.1:8799"), `${own} http://127.0.0.1:8799`);
+});
+
+test("a space names its linked board in the policy of a signed file", () => {
+  const text = readFileSync(new URL("../src/worker.js", import.meta.url), "utf8");
+  const view = text.slice(text.indexOf("const SIGNED_VIEW = {"), text.indexOf("const SIGNED_MEDIA = {"));
+  assert.match(view, /"content-security-policy": sealFor\(doorUrl\(env\)\),/);
+  assert.match(text, /import \{[^}]*\bdoorUrl\b[^}]*\} from "\.\/kit\.js";/);
+});

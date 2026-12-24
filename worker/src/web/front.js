@@ -41,6 +41,11 @@ const WORDS = {
   other_email: "Use another e-mail",
   needs_email: "Enter your e-mail.",
   needs_code: "Enter the 6‑digit code from the mail.",
+  long_have: "I have a longer code",
+  long_code: "Longer code",
+  long_note: "When codes are asked for many times, P99 mails one longer code to {email}, maybe earlier today. It works once, for 12 hours.",
+  needs_long: "Enter the longer code from the mail: 16 letters and digits.",
+  short_have: "I have a 6‑digit code",
   spaces: "Your spaces",
   spaces_note: "Signed in as {email}. Each space checks its own code the first time you open it.",
   spaces_none: "No space holds {email} yet. Ask the person who invited you for a P99 link.",
@@ -713,7 +718,7 @@ function signIn() {
       return field.focus();
     }
     error.hidden = true;
-    pressing(send, () => door("POST", "/id/api/code", { email: to }).then((d) => codeStep(to, !!(d && d.capped === true)), (err) => {
+    pressing(send, () => door("POST", "/id/api/code", { email: to, browser: browserKey() }).then((d) => codeStep(to, d || {}), (err) => {
       error.textContent = problem(err);
       error.hidden = false;
     }));
@@ -721,25 +726,29 @@ function signIn() {
   mount("signin", form, field);
 }
 
-function codeStep(email, capped) {
-  const field = h("input", { name: "code", autocomplete: "one-time-code", inputmode: "numeric", maxlength: "7", pattern: "[0-9 ]*", required: true });
+function codeStep(email, said, long = false) {
+  const capped = said.capped === true;
+  const field = h("input", long
+    ? { name: "code", class: "front-long", autocomplete: "one-time-code", autocapitalize: "characters", spellcheck: "false", maxlength: "40", required: true }
+    : { name: "code", autocomplete: "one-time-code", inputmode: "numeric", maxlength: "7", pattern: "[0-9 ]*", required: true });
   const error = h("p", { class: "app-error", role: "alert", hidden: true });
   const send = h("button", { class: "app-primary", type: "submit", text: say("sign_in") });
   const form = h("form", { class: "app-card app-signin front-signin", id: "signin", novalidate: true },
     h("h1", { class: "app-brand" }, lockup("app-logo"), h("span", { text: say("sign_in") })),
     capped ? h("p", { class: "app-error app-pause front-capped", role: "status", text: say("mails_capped") }) : null,
-    h("p", { class: "app-note", text: say(capped ? "capped_note" : "code_note", { email }) }),
-    h("label", { class: "app-field" }, h("span", { text: say("code") }), field),
+    h("p", { class: "app-note", text: say(long ? "long_note" : capped ? "capped_note" : "code_note", { email }) }),
+    h("label", { class: "app-field" }, h("span", { text: say(long ? "long_code" : "code") }), field),
     error,
     send,
+    long || said.longer === true ? h("button", { type: "button", class: "front-link front-longer", text: say(long ? "short_have" : "long_have"), onclick: () => codeStep(email, said, !long) }) : null,
     h("button", { type: "button", class: "front-link", text: say("other_email"), onclick: () => signIn() }));
-  const boxes = digits(field, () => { if (!pressed(send)) form.requestSubmit(); });
+  const boxes = long ? { clear() { field.value = ""; } } : digits(field, () => { if (!pressed(send)) form.requestSubmit(); });
   form.onsubmit = (e) => {
     e.preventDefault();
     if (pressed(send)) return;
-    const code = field.value.replace(/\s/g, "");
-    if (!/^\d{6}$/.test(code)) {
-      error.textContent = say("needs_code");
+    const code = field.value.replace(/[\s-]/g, "");
+    if (!(long ? /^[0-9A-Za-z]{16}$/ : /^\d{6}$/).test(code)) {
+      error.textContent = say(long ? "needs_long" : "needs_code");
       error.hidden = false;
       return field.focus();
     }

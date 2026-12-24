@@ -42,7 +42,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `pin` pins or unpins a card | Waiting on you, the card | `p99 pin <KEY>`, `p99 pin <KEY> --off` | `pinned` `pinned_at` |
 | `dropQueued` drops a write waiting to send | Settings › Waiting to send | `p99 queue drop <N>` | `dropped` |
 | `syncNow` reads every space again | pull to refresh, Settings › Spaces | `p99 sync` | `spaces` `left` |
-| `askCode` mails a sign-in code | Sign in | `p99 signin <EMAIL>` | `email` `sent` |
+| `askCode` mails a sign-in code | Sign in | `p99 signin <EMAIL>` | `email` `sent` `longer` |
 | `doorSpaces` the spaces an e-mail reaches and the invitations that wait for it | Sign in, after the code | `p99 signin --list` | `spaces` with `joined`, `invites` with `handle` `name` `url` |
 | `acceptInvite` puts an invited space in the person's own list | Sign in, Invitations, Accept | `p99 spaces accept <handle>` | `accepted` `handle` `name` `url` `joined` |
 | `declineInvite` declines an invitation, or takes an accepted space off the person's list | Sign in, Invitations, Decline; Settings › Spaces, Leave | `p99 spaces decline <handle>` | `declined` `handle` |
@@ -77,6 +77,8 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `pushToken` registers this device for push | the app's start on a phone | window-only, see below; `p99 devices` lists and removes them | `devices` |
 | `pushProof` sends back the challenge the shared sign-in pushed to this phone | a quiet push while the app is open | window-only, see below; `p99 devices` lists and removes them | `devices` |
 | `signOut` signs out of the shared sign-in | Settings › Account | `p99 signout` | `email` `signed_out` `push` |
+| `signIns` lists the sign-ins of your e-mail | Settings › Account, Signed in on | `p99 signins` | `email` `signins` |
+| `endSignIn` ends one, or all but this device's | Settings › Account, Signed in on | `p99 signins end <ID>`, `p99 signins end --others` | `ended` |
 | `setAutoUpdate` turns automatic updates on or off | Settings › Updates | `p99 update auto <on>` | `auto_update` |
 | `setupPerson` the name and e-mail a new space starts with | Create a space | `p99 profile`, `p99 setup --name <name>` | `name` `email` |
 | `createSpace` sets up a new space | Create a space | `p99 setup` | the space |
@@ -157,7 +159,7 @@ These work in QML on what a call above already gave.
 | JetBrains Mono or the system's font for code | Appearance, Code font | `p99 settings code-font <TO>` | `code_font` |
 | notifications | Notifications | `p99 settings notifications <TO>` | `notifications` |
 | sign out | the side panel | `p99 signout` | `signed_out` |
-| see and end the sign-ins of your e-mail | Settings › Signed in on | `p99 signins`, `p99 signins end <ID>`, `p99 signins end --others` | `email` `signins`; `ended` |
+| see and end the sign-ins of your e-mail | Settings › Account, Signed in on | `p99 signins`, `p99 signins end <ID>`, `p99 signins end --others` | `email` `signins`; `ended` |
 | live events and reconnecting | the top bar | `p99 sync service` keeps the copy current | - |
 | keyboard keys | `?`, Settings › About › Keyboard shortcuts | `p99 keys` prints the same table | `groups[].group` `groups[].keys[]`: `id` `keys` `shown` `says` `screen` |
 | version | the side panel | `p99 update status` | `cli` |

@@ -37,7 +37,8 @@ export function doorCsp(url) {
   const plain = url.protocol === "http:";
   const pictures = `'self' https: blob: data:${plain ? " http:" : ""}`;
   const reach = `'self' https: wss:${plain ? " http: ws:" : ""}`;
-  return `default-src 'none'; script-src 'self'; style-src 'self'; img-src ${pictures}; media-src ${pictures}; font-src 'self'; connect-src ${reach}; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  const files = `https://*/_p99/view/${plain ? " http://*:*/_p99/view/" : ""}`;
+  return `default-src 'none'; script-src 'self'; style-src 'self'; img-src ${pictures}; media-src ${pictures}; font-src 'self'; connect-src ${reach}; frame-src ${files}; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
 
 export function doorHost(env) {

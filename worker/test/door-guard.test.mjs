@@ -68,8 +68,8 @@ function world() {
     } catch {}
     return { status: response.status, headers: response.headers, text, json };
   };
-  const code = async (email) => {
-    await call("POST", "/id/api/code", { body: { email } });
+  const code = async (email, extra = {}) => {
+    await call("POST", "/id/api/code", { body: { email }, ...extra });
     return /code is (\d{6})\./.exec(mails.at(-1).text)[1];
   };
   const signIn = async (email, headers = {}, extra = {}) => {
@@ -85,16 +85,28 @@ function world() {
 
 const notices = (w) => w.mails.filter((m) => m.subject === "New sign-in to P99");
 
-test("guesses sent all at once get no more than five tries at a code", async () => {
+test("strangers who guess all at once get three tries at a code and leave its owner's five, and the owner's own fifth wrong try burns it", async () => {
   const w = world();
-  const code = await w.code(ADA);
+  const home = "203.0.113.7";
+  const code = await w.code(ADA, { ip: home });
   const wrong = Array.from({ length: 40 }, (_, i) => String((Number(code) + 1 + i) % 1000000).padStart(6, "0"));
   w.seen.length = 0;
   const answers = await Promise.all(wrong.map((guess) => w.call("POST", "/id/api/check", { body: { email: ADA, code: guess } })));
   assert.deepEqual([...new Set(answers.map((a) => a.status))], [401]);
-  assert.equal(w.seen.some((s) => /^SELECT[^;]*FROM door_codes/.test(s.sql)), false, "a try is taken in the same statement that reads the code, never after it");
-  assert.equal(w.count("door_codes"), 0, "the fifth wrong try burns the code");
-  assert.equal((await w.call("POST", "/id/api/check", { body: { email: ADA, code } })).status, 401);
+  assert.equal(w.seen.some((s) => /^SELECT[^;]*FROM door_mailed/.test(s.sql)), false, "a try is taken in the same statement that reads the code, never after it");
+  assert.equal((await w.call("POST", "/id/api/check", { body: { email: ADA, code } })).status, 401, "a stranger's tries are used up, the right code included");
+  assert.equal((await w.call("POST", "/id/api/check", { body: { email: ADA, code }, ip: home })).status, 200, "whoever asked for it still signs in");
+  w.later(61 * 1000);
+  const next = await w.code(ADA, { ip: home });
+  await Promise.all(wrong.filter((g) => g !== next).map((guess) => w.call("POST", "/id/api/check", { body: { email: ADA, code: guess }, ip: home })));
+  assert.equal(w.count("door_mailed"), 0);
+  assert.equal((await w.call("POST", "/id/api/check", { body: { email: ADA, code: next }, ip: home })).status, 429, "one address gets 30 tries in 15 minutes");
+});
+
+test("a code asked for at home still works when the phone has moved to another network", async () => {
+  const w = world();
+  const code = await w.code(ADA, { ip: "203.0.113.7" });
+  assert.equal((await w.call("POST", "/id/api/check", { body: { email: ADA, code }, ip: "198.51.100.77" })).status, 200);
 });
 
 test("a wrong code costs the same steps for an e-mail with a live code as for one without", async () => {
@@ -109,18 +121,100 @@ test("a wrong code costs the same steps for an e-mail with a live code as for on
   assert.deepEqual(await steps(ADA), await steps("nobody@example.com"));
 });
 
-test("one e-mail gets 15 sign-in mails in a day, and the answer never says the limit is reached", async () => {
+const shorts = (w) => w.mails.filter((m) => m.subject === "Your P99 sign-in code");
+const longs = (w) => w.mails.filter((m) => m.subject === "Your longer P99 sign-in code");
+const longIn = (mail) => /code is ([0-9A-Z]{4}(?:-[0-9A-Z]{4}){3})\./.exec(mail.text)[1];
+
+test("strangers on many networks who ask all day put at most 17 mails in an inbox, and one ask for an unknown e-mail reads the same", async () => {
   const w = world();
   w.later(-9 * 60 * 60 * 1000);
-  for (let i = 0; i < 40; i++) {
-    const asked = await w.call("POST", "/id/api/code", { body: { email: ADA } });
-    assert.deepEqual([asked.status, asked.json], [202, { sent: true }]);
-    w.later(20 * 60 * 1000);
+  const said = { [ADA]: [], "nobody@example.com": [] };
+  for (let i = 0; i < 280; i++) {
+    for (const email of Object.keys(said)) said[email].push((await w.call("POST", "/id/api/code", { body: { email }, ip: `198.51.${i % 100}.${1 + Math.floor(i / 100)}` })).json);
+    w.later(5 * 60 * 1000);
   }
-  assert.equal(w.mails.length, CAPS.signInMailsPerEmailDay);
-  w.later(DAY);
-  await w.call("POST", "/id/api/code", { body: { email: ADA } });
-  assert.equal(w.mails.length, CAPS.signInMailsPerEmailDay + 1);
+  assert.deepEqual(said[ADA], said["nobody@example.com"]);
+  assert.ok(shorts(w).length <= CAPS.signInMailsPerEmailDay && longs(w).length <= 2 && longs(w).length > 0, `${shorts(w).length} and ${longs(w).length}`);
+  assert.ok(w.mails.every((m) => m.to[0] === ADA));
+});
+
+test("a stranger on one network takes at most 3 of an e-mail's 5 mails an hour and never its owner's", async () => {
+  const w = world();
+  for (let i = 0; i < 20; i++) {
+    await w.call("POST", "/id/api/code", { body: { email: ADA }, ip: "198.51.100.66" });
+    w.later(61 * 1000);
+  }
+  assert.deepEqual([shorts(w).length, longs(w).length], [CAPS.signInMailsPerCallerHour, 1]);
+  await w.signIn(ADA);
+});
+
+test("strangers who use up an e-mail's day and burn every code still can't keep out its owner: a browser known for it, or the longer code", async () => {
+  const w = world();
+  const known = await w.signIn(ADA, CHROME, { browser: BROWSER });
+  assert.ok(known);
+  const siege = async (rounds) => {
+    for (let i = 0; i < rounds; i++) {
+      const from = `198.18.${i % 200}.9`;
+      await w.call("POST", "/id/api/code", { body: { email: ADA }, ip: from });
+      for (let g = 0; g < 6; g++) await w.call("POST", "/id/api/check", { body: { email: ADA, code: String(100000 + i * 6 + g) }, ip: from });
+      w.later(5 * 60 * 1000);
+    }
+  };
+  await siege(60);
+  const before = shorts(w).length;
+  const asked = await w.call("POST", "/id/api/code", { body: { email: ADA, browser: BROWSER }, headers: CHROME });
+  assert.deepEqual(asked.json, { sent: true });
+  assert.equal(shorts(w).length, before + 1, "her own browser has a share no stranger touches");
+  const code = /code is (\d{6})\./.exec(shorts(w).at(-1).text)[1];
+  for (let i = 0; i < 20; i++) await w.call("POST", "/id/api/check", { body: { email: ADA, code: code === "000000" ? "111111" : "000000" }, ip: `198.19.${i}.9` });
+  assert.equal((await w.call("POST", "/id/api/check", { body: { email: ADA, code, browser: BROWSER }, headers: CHROME })).status, 200);
+
+  await siege(60);
+  const fresh = await w.call("POST", "/id/api/code", { body: { email: ADA } });
+  assert.deepEqual(fresh.json, { sent: true, longer: true });
+  const long = longIn(longs(w).at(-1));
+  for (let i = 0; i < 50; i++) await w.call("POST", "/id/api/check", { body: { email: ADA, code: "A".repeat(16) }, ip: `198.19.${i}.8` });
+  const signed = await w.call("POST", "/id/api/check", { body: { email: ADA, code: long.toLowerCase().replaceAll("-", " ") } });
+  assert.equal(signed.status, 200, "a new device gets in with the longer code, however many tried to burn it");
+  assert.equal((await w.call("POST", "/id/api/check", { body: { email: ADA, code: long } })).status, 401, "it works once");
+});
+
+test("one address asks for at most 60 codes a day, and another still can", async () => {
+  const w = world();
+  const statuses = [];
+  for (let i = 0; i < CAPS.signInAsksPerCallerDay + 1; i++) {
+    statuses.push((await w.call("POST", "/id/api/code", { body: { email: `p${i}@example.com` }, ip: "198.51.100.66" })).status);
+    w.later(2 * 60 * 1000);
+  }
+  assert.deepEqual([statuses.filter((s) => s === 202).length, statuses.at(-1)], [CAPS.signInAsksPerCallerDay, 429]);
+  assert.equal((await w.call("POST", "/id/api/code", { body: { email: ADA }, ip: "203.0.113.7" })).status, 202);
+});
+
+test("a longer code ends after 12 hours, and only its hash is kept", async () => {
+  const w = world();
+  for (let i = 0; i < 4; i++) {
+    await w.call("POST", "/id/api/code", { body: { email: ADA }, ip: "198.51.100.66" });
+    w.later(61 * 1000);
+  }
+  const long = longIn(longs(w)[0]);
+  assert.equal(JSON.stringify(w.db.prepare("SELECT * FROM door_mailed").all()).includes(long.replaceAll("-", "")), false);
+  w.later(12 * 60 * 60 * 1000);
+  assert.equal((await w.call("POST", "/id/api/check", { body: { email: ADA, code: long } })).status, 401);
+});
+
+test("someone only invited, whose one mail a stranger used up, gets the longer code the same day", async () => {
+  const w = world();
+  w.db.prepare("INSERT INTO links (handle, host, name, url, key_hash, state, version, linked_at, seen_at) VALUES ('globex', 'board.globex.com', 'Globex', 'https://board.globex.com/_p99/', 'k', 'live', '1.9.0', ?, ?)").run(w.at(), w.at());
+  w.db.prepare("INSERT INTO link_seats (handle, email, state, at) VALUES ('globex', 'eve@example.net', 'pending', ?)").run(w.at());
+  const ask = (ip) => w.call("POST", "/id/api/code", { body: { email: "eve@example.net" }, ip });
+  await ask("198.51.100.66");
+  w.later(30 * 60 * 1000);
+  assert.deepEqual((await ask("203.0.113.7")).json, { sent: true, longer: true });
+  assert.equal(w.mails.length, 2);
+  w.later(30 * 60 * 1000);
+  await ask("203.0.113.8");
+  assert.equal(w.mails.length, 2, "and no third");
+  assert.equal((await w.call("POST", "/id/api/check", { body: { email: "eve@example.net", code: longIn(w.mails[1]) }, ip: "203.0.113.7" })).status, 200);
 });
 
 test("a body with no end is dropped once it is past the limit, on a route without a sign-in and for a picture", async () => {
@@ -321,11 +415,11 @@ test("a restore brings back no space a person has declined since the backup", as
   assert.deepEqual((await w.store("/guard", "acme", {})).json.record.map((r) => [r.kind, r.what]), [["restored", "2026-12-04"]]);
 });
 
-test("the page may frame nothing, post no form, start no worker and use no camera, microphone or place", async () => {
+test("the page may frame only a space's signed files, post no form, start no worker and use no camera, microphone or place", async () => {
   const w = world();
   const page = await w.call("GET", "/");
   const csp = page.headers.get("content-security-policy");
-  for (const rule of ["frame-src 'none'", "form-action 'none'", "worker-src 'none'", "object-src 'none'", "base-uri 'none'", "default-src 'none'"]) assert.ok(csp.includes(rule), rule);
+  for (const rule of ["frame-src https://*/_p99/view/;", "form-action 'none'", "worker-src 'none'", "object-src 'none'", "base-uri 'none'", "default-src 'none'"]) assert.ok(csp.includes(rule), rule);
   assert.match(page.headers.get("permissions-policy"), /camera=\(\).*geolocation=\(\).*microphone=\(\)/);
   assert.equal(page.headers.get("x-robots-tag"), "noindex, nofollow");
 });

@@ -2,6 +2,7 @@ import { STORE_BACKUP, backupStep, backupsView, isDate, restoreHolds, restoreRec
 import { doorId, forgotHash } from "./door-id.js";
 import { base64Url, memberMessage, randomToken, same, sha256Hex } from "./bytes.js";
 import { guardView, oldRecord, recorded, setShut } from "./door-guard.js";
+import { oldCodes } from "./door-codes.js";
 import { oldKnown } from "./door-signins.js";
 import { LINK_PATH, linkStore, mendLinks, sweepLinks } from "./link-store.js";
 import { PUSH_PATH, linkPush } from "./link-push.js";
@@ -473,7 +474,7 @@ async function guard(env, space, request, now) {
 }
 
 async function sweep(env, nowDate) {
-  await env.DB.batch([oldRecord(env.DB, nowDate.getTime()), oldKnown(env.DB, nowDate.getTime())]);
+  await env.DB.batch([...oldCodes(env.DB, nowDate.toISOString()), oldRecord(env.DB, nowDate.getTime()), oldKnown(env.DB, nowDate.getTime())]);
   if (restoreHolds(await restoreRecord(env.DB), nowDate)) return;
   await env.DB.prepare("DELETE FROM door_device_proofs WHERE expires_at <= ?1").bind(nowDate.toISOString()).run();
   const lapsed = await sweepLinks(env, nowDate.toISOString());
