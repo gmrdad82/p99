@@ -221,10 +221,12 @@ fn writes_and_settings_answer_plainly_when_opened_offline() {
         notifications: false,
         auto_update: true,
         rail: p99_core::config::Rail::Folded,
+        waiting: p99_core::config::Order::Newest,
     })
     .unwrap();
     let again = open(&home);
     assert_eq!(again.settings().rail, p99_core::config::Rail::Folded);
+    assert_eq!(again.settings().waiting, p99_core::config::Order::Newest);
     assert_eq!(again.settings().theme, Theme::Dark);
     assert!(!again.settings().notifications);
     assert!(again.settings().auto_update);
@@ -281,6 +283,7 @@ fn waiting_is_the_spaces_own_answer_kept_in_the_copy_and_read_offline() {
     );
     assert!(waiting[1].card.queued);
     assert_eq!(waiting[2].card.title, "Only on the server");
+    assert!(waiting.iter().all(|w| w.waits_at.is_none()));
 }
 
 #[test]

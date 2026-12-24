@@ -357,6 +357,7 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
         notifications: true,
         auto_update: true,
         rail: crate::config::Rail::Folded,
+        waiting: crate::config::Order::Newest,
     });
     let _ = core.set_profile(&ProfileEdit {
         name: Some("Ada Lovelace".into()),

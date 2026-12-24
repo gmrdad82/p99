@@ -31,6 +31,14 @@ QtObject {
     property string query: ""
     property bool allSpaces: false
     property bool newestFirst: false
+    property bool waitingNewest: false
+    property bool waitingTurning: false
+    property var waitingRows: []
+    property int waitingRev: 0
+    property var lastSeen: null
+    property int waitingWrites: 0
+    property var markedAway: ({})
+    signal waitingLaid()
     property string donePeriod: "week"
     property var cardData: null
     property string assignee: ""
@@ -392,6 +400,10 @@ QtObject {
         laneTotals = [0, 0, 0, 0, 0, 0]
         card = null
         profile = null
+        waitingRows = []
+        lastSeen = null
+        markedAway = {}
+        waitingRev++
         sorts = { spaces: "manual", projects: "manual" }
         archivedBySpace = {}
         whenBySpace = {}
@@ -504,6 +516,7 @@ QtObject {
                 refused(err)
             Qt.callLater(loadBoard)
             Qt.callLater(loadCard)
+            Qt.callLater(loadWaiting)
         })
     }
 
@@ -720,6 +733,7 @@ QtObject {
         notifications = s.notifications !== false
         autoUpdate = s.auto_update !== false
         railFolded = s.rail === "folded"
+        turnWaiting(s.waiting === "newest")
     }
 
     function applySpaces(list) {
@@ -1193,7 +1207,86 @@ QtObject {
     }
 
     function loadWaiting() {
-        call("waiting", {}, list => syncModel(waiting, (list || []).map(w => Object.assign(row(w.card), { reason: w.reason, ask: w.ask || "", pinned: !!w.pinned, pinnedAt: w.pinned_at || "", key: w.card.space + "/" + w.card.key, cardKey: w.card.key }))))
+        const asked = waitingWrites
+        call("waiting", {}, list => {
+            if (asked !== waitingWrites) {
+                Qt.callLater(loadWaiting)
+                return
+            }
+            waitingRows = (list || []).map(w => Object.assign(row(w.card), { reason: w.reason, ask: w.ask || "", pinned: !!w.pinned, pinnedAt: w.pinned_at || "", waitsAt: w.waits_at || "", key: w.card.space + "/" + w.card.key, cardKey: w.card.key })).filter(stillWaits)
+            layWaiting()
+        })
+    }
+
+    function checks(w) {
+        return w.reason === "check" || w.reason === "validating"
+    }
+
+    function stillWaits(w) {
+        if (!checks(w) || !w.mark.length && w.lane === "validating")
+            return true
+        if (w.pinned)
+            w.reason = "pinned"
+        return w.pinned
+    }
+
+    function waitingOrder(rows, newest) {
+        const time = w => Date.parse(w.waitsAt || w.lastAt) || 0
+        return rows.map((w, at) => ({ w: w, at: at, time: time(w) }))
+            .sort((a, b) => b.w.pinned - a.w.pinned
+                || (a.w.pinned ? (a.w.pinnedAt < b.w.pinnedAt ? -1 : a.w.pinnedAt > b.w.pinnedAt ? 1 : 0) : (a.time - b.time) * (newest ? -1 : 1))
+                || a.at - b.at)
+            .map(x => x.w)
+    }
+
+    function layWaiting() {
+        syncModel(waiting, waitingOrder(waitingRows, waitingNewest))
+        waitingRev++
+    }
+
+    function turnWaiting(newest) {
+        if (waitingNewest === newest)
+            return
+        waitingNewest = newest
+        waitingTurning = true
+        layWaiting()
+        waitingLaid()
+        waitingTurning = false
+    }
+
+    function setWaitingNewest(on) {
+        turnWaiting(on)
+        saveSettings({ waiting: on ? "newest" : "oldest" })
+    }
+
+    function waitingRow(full) {
+        return waitingRows.find(w => w.key === full) || null
+    }
+
+    function patchWaiting(full, change) {
+        waitingWrites++
+        const w = waitingRow(full)
+        const away = markedAway[full]
+        if (!w && away && change.mark === "") {
+            delete markedAway[full]
+            waitingRows = waitingRows.concat([Object.assign(away, change)])
+            layWaiting()
+            return
+        }
+        if (!w)
+            return
+        const was = Object.assign({}, w)
+        for (const k in change)
+            if (k in w)
+                w[k] = change[k]
+        if (w.reason === "pinned" && w.lane === "validating" && change.mark === "")
+            w.reason = "check"
+        if (!stillWaits(w)) {
+            if (w.lane === "validating")
+                markedAway[full] = was
+            waitingRows = waitingRows.filter(x => x !== w)
+        }
+        layWaiting()
     }
 
     function runSearch() {
@@ -1546,7 +1639,9 @@ QtObject {
             card = c
         }
         cardMoved(key, laneId)
-        write("move", { card: ref(key), to: { lane: laneId, before: before, after: before ? null : after, note: extra && extra.note ? extra.note : null, mark: extra && extra.mark ? extra.mark : null } }, done)
+        const r = ref(key)
+        patchWaiting(r.space + "/" + r.key, extra && extra.mark ? { lane: laneId, mark: extra.mark } : { lane: laneId })
+        write("move", { card: r, to: { lane: laneId, before: before, after: before ? null : after, note: extra && extra.note ? extra.note : null, mark: extra && extra.mark ? extra.mark : null } }, done)
     }
 
     function laneOf(key) {
@@ -1611,6 +1706,8 @@ QtObject {
             for (const k in change)
                 if (k in lanes[at.lane].get(at.index))
                     lanes[at.lane].setProperty(at.index, k, change[k])
+        const r = ref(key)
+        patchWaiting(r.space + "/" + r.key, change)
     }
 
     function assign(key, username) {
@@ -1626,6 +1723,11 @@ QtObject {
     function setMarkOn(key, value, note, done) {
         patchCard(key, { mark: value || "", markNote: note || "" })
         write("mark", { card: ref(key), mark: value || null, note: note || null }, done)
+    }
+
+    function markAnswer(key, value, note, done) {
+        setMarkOn(key, value, note, done)
+        offered("Marked " + (value === "check" ? "✓" : "✗") + " ·", "Undo", () => setMarkOn(key, "", ""))
     }
 
     function edit(key, change, done, refused) {
@@ -1695,7 +1797,23 @@ QtObject {
         }
     }
 
+    function seen(slug, key) {
+        lastSeen = { space: slug, key: key }
+        dismiss(slug, key)
+        offered("Seen ·", "Undo", () => undismiss(slug, key))
+    }
+
+    function undoSeen() {
+        const was = lastSeen
+        lastSeen = null
+        if (was)
+            undismiss(was.space, was.key)
+    }
+
     function dismiss(slug, key) {
+        waitingWrites++
+        waitingRows = waitingRows.filter(w => w.key !== slug + "/" + key)
+        waitingRev++
         for (let i = 0; i < waiting.count; ++i)
             if (waiting.get(i).key === slug + "/" + key) {
                 waiting.remove(i)
@@ -1705,15 +1823,12 @@ QtObject {
     }
 
     function undismiss(slug, key) {
+        waitingWrites++
         write("undismiss", { card: { space: slug, key: key } }, () => loadWaiting())
     }
 
     function pin(slug, key, on) {
-        for (let i = 0; i < waiting.count; ++i)
-            if (waiting.get(i).key === slug + "/" + key) {
-                waiting.setProperty(i, "pinned", on)
-                break
-            }
+        patchWaiting(slug + "/" + key, { pinned: on, pinnedAt: on ? new Date().toISOString() : "" })
         write("pin", { card: { space: slug, key: key }, on: on }, () => loadWaiting())
     }
 
@@ -2235,8 +2350,22 @@ QtObject {
         case "check":
         case "validating": return "waits on your ✓ or ✗"
         case "due": return "yours, due soon"
+        case "pinned": return "pinned"
         default: return reason
         }
+    }
+
+    function whyWaits(w) {
+        if (checks(w))
+            return laneLabel(w.lane)
+        if (w.reason === "ask")
+            return w.ask.length ? w.ask : reasonWords("ask")
+        if (w.reason === "due") {
+            const label = dueLabel(w.due, w.lane)
+            const n = dayDiff(w.due)
+            return "due " + (n >= -1 && n <= 1 ? label.toLowerCase() : label)
+        }
+        return reasonWords(w.reason)
     }
 
     function roleName(role) {

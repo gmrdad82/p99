@@ -94,6 +94,26 @@ pub struct Window {
     pub mode: WindowMode,
     pub oldest: bool,
     pub rail: Rail,
+    pub waiting: Order,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Order {
+    #[default]
+    Oldest,
+    Newest,
+}
+
+impl Order {
+    pub const ALL: [Order; 2] = [Order::Oldest, Order::Newest];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Order::Oldest => "oldest",
+            Order::Newest => "newest",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -211,6 +231,7 @@ impl Default for Window {
             mode: WindowMode::Window,
             oldest: false,
             rail: Rail::Open,
+            waiting: Order::Oldest,
         }
     }
 }
@@ -770,7 +791,8 @@ const SECRET_KEYS: [&str; 9] = [
     "authenticator",
 ];
 
-const KNOWN_KEYS: [&str; 46] = [
+const KNOWN_KEYS: [&str; 47] = [
+    "waiting",
     "auto_update",
     "rail",
     "colour",
@@ -1217,6 +1239,7 @@ mod tests {
                 mode: WindowMode::Borderless,
                 oldest: false,
                 rail: Rail::Folded,
+                waiting: Order::Newest,
             },
             ..Config::default()
         };

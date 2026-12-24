@@ -53,12 +53,26 @@ QtObject {
     property string sheet: ""
     property Item sheetFrom: null
     property string sheetFromFor: ""
+    property string sheetKey: ""
+    property string asking: ""
+    readonly property string sheetAbout: sheetKey.length ? sheetKey : ref
     onSheetChanged: {
         if (sheet === "")
             bulk = false
-        else if (sheet !== sheetFromFor)
-            sheetFrom = null
+        else {
+            sheetKey = asking
+            if (sheet !== sheetFromFor)
+                sheetFrom = null
+        }
     }
+
+    function ask(what, key) {
+        bulk = false
+        asking = key
+        sheet = what
+        asking = ""
+    }
+
     property string lifted: ""
     property string selected: ""
     property bool bulk: false
@@ -129,7 +143,7 @@ QtObject {
     }
 
     function dismiss() {
-        Drafts.forget("sheet:" + sheet + ":", bulk ? undefined : ":" + (sheet === "project" ? Backend.space : ref))
+        Drafts.forget("sheet:" + sheet + ":", bulk ? undefined : ":" + (sheet === "project" ? Backend.space : sheetAbout))
         sheet = ""
     }
 

@@ -532,12 +532,14 @@ QtObject {
             }
         }
         case "waiting": {
-            const rank = w => w.pinnedAt ? 0 : w.reason === "ask" ? 1 : 2
+            const answered = (w, c) => w.dismissed || w.reason === "check" && (c.lane !== "validating" || !!c.mark)
             return state.waiting.filter(w => joined(w.space) && (!w.dismissed || w.pinnedAt)).map((w, at) => ({ w: w, at: at }))
-                .sort((a, b) => rank(a.w) - rank(b.w) || String(a.w.pinnedAt || "").localeCompare(String(b.w.pinnedAt || "")) || a.at - b.at)
+                .sort((a, b) => !!b.w.pinnedAt - !!a.w.pinnedAt || String(a.w.pinnedAt || "").localeCompare(String(b.w.pinnedAt || "")) || a.at - b.at)
                 .map(({ w }) => {
                     const c = state.cards.find(x => x.space === w.space && x.key === w.key)
-                    return c ? { card: summary(c), reason: w.dismissed && w.pinnedAt ? "pinned" : w.reason, ask: w.ask || null, pinned: !!w.pinnedAt, pinned_at: w.pinnedAt || null } : null
+                    if (!c || answered(w, c) && !w.pinnedAt)
+                        return null
+                    return { card: summary(c), waits_at: w.at || null, reason: answered(w, c) ? "pinned" : w.reason, ask: w.ask || null, pinned: !!w.pinnedAt, pinned_at: w.pinnedAt || null }
                 }).filter(x => x)
         }
         case "search": {

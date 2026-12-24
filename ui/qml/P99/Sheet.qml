@@ -7,7 +7,7 @@ Item {
     readonly property string kind: Nav.sheet.indexOf("react:") === 0 ? "react" : Nav.sheet
     readonly property bool open: kind.length > 0 && kind !== "attach"
     readonly property bool atBottom: Nav.cls === "narrow"
-    readonly property string key: Nav.sheet === "move" && Nav.selected.length ? Nav.selected : Backend.card ? Backend.card.key : ""
+    readonly property string key: Nav.sheetKey.length ? Nav.sheetKey : Nav.sheet === "move" && Nav.selected.length ? Nav.selected : Backend.card ? Backend.card.key : ""
     readonly property var card: Backend.card
     readonly property var targets: Nav.bulk && Backend.picked.length ? Backend.picked : [key]
     readonly property string what: targets.length > 1 ? targets.length + " cards" : key.indexOf("/") > 0 ? key.slice(key.indexOf("/") + 1) : key
@@ -26,7 +26,7 @@ Item {
     readonly property rect fromBox: from ? from.mapToItem(sheet, 0, 0, from.width, from.height) : Qt.rect(0, 0, 0, 0)
     readonly property bool dropped: from !== null
 
-    readonly property string about: kind === "project" ? Backend.space : Nav.bulk && targets.length ? targets.join(",") : Nav.ref
+    readonly property string about: kind === "project" ? Backend.space : Nav.bulk && targets.length ? targets.join(",") : Nav.sheetAbout
 
     function leave() {
         Nav.sheet = ""
@@ -92,7 +92,7 @@ Item {
             elide: Text.ElideRight
             caps: sheet.dropped
             tone: sheet.dropped ? "faint" : "ink"
-            text: ({ assign: "Assign " + sheet.what, due: "Due day for " + sheet.what, cross: "Why?", drop: "Drop " + sheet.what + "?", react: "React", move: "Move " + sheet.what + " to", filters: "Show", manage: "Card actions · " + sheet.what, duplicate: sheet.what + " repeats", link: "Link " + sheet.what, delete: "Delete " + sheet.what, period: "Done cards", project: "New project in " + (Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : "this space") })[sheet.kind] || ""
+            text: ({ assign: "Assign " + sheet.what, due: "Due day for " + sheet.what, cross: "Why?", drop: "Drop " + sheet.what + "?", react: "React", move: "Move " + sheet.what + " to", filters: "Show", manage: "Card actions · " + sheet.what, duplicate: sheet.what + " repeats", link: "Link " + sheet.what, delete: "Delete " + sheet.what, period: "Done cards", ask: sheet.what + " asks for your go", project: "New project in " + (Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : "this space") })[sheet.kind] || ""
             strong: true
             size: sheet.dropped ? Theme.small - 1 : Theme.medium
         }
@@ -111,7 +111,7 @@ Item {
             Loader {
                 id: body
                 width: parent.width
-                sourceComponent: ({ assign: assignView, due: dueView, cross: crossView, drop: dropView, react: reactView, move: moveView, filters: filterView, manage: manageView, duplicate: duplicateView, link: linkView, delete: deleteView, period: periodView, project: projectView })[sheet.kind] || null
+                sourceComponent: ({ assign: assignView, due: dueView, cross: crossView, drop: dropView, react: reactView, move: moveView, filters: filterView, manage: manageView, duplicate: duplicateView, link: linkView, delete: deleteView, period: periodView, project: projectView, ask: askView })[sheet.kind] || null
             }
         }
     }
@@ -335,9 +335,27 @@ Item {
             Row {
                 x: Theme.gapLarge
                 spacing: Theme.gap
-                Btn { id: crossSave; look: "primary"; mark: "cross"; text: "Save"; enabled: why.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: sheet.sendEach(why, (k, said, done) => Backend.setMarkOn(k, "cross", said, done)); Tag { name: "cross:save" } }
+                Btn { id: crossSave; look: "primary"; mark: "cross"; text: "Save"; enabled: why.text.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: { const from = Nav.sheetKey.length > 0; sheet.sendEach(why, (k, said, done) => from ? Backend.markAnswer(k, "cross", said, done) : Backend.setMarkOn(k, "cross", said, done)) } Tag { name: "cross:save" } }
                 Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
+        }
+    }
+
+    Component {
+        id: askView
+        Column {
+            id: asked
+            readonly property var wait: Backend.waitingRev >= 0 ? Backend.waitingRow(sheet.key) : null
+            width: parent ? parent.width : 0
+            spacing: Theme.gapMedium
+            Row {
+                x: Theme.gapLarge
+                width: parent.width - Theme.gapLarge * 2
+                spacing: Theme.gap
+                Spark { id: asker; via: asked.wait && asked.wait.lastAgent ? asked.wait.lastVia : ""; size: Theme.medium; y: 2 }
+                Words { width: parent.width - asker.width - parent.spacing; text: asked.wait ? asked.wait.ask : ""; wrapMode: Text.Wrap; Tag { name: "ask:text" } }
+            }
+            SparkWords { x: Theme.gapLarge; said: "Answer it in your Claude session."; tone: "faint"; size: Theme.small; Tag { name: "ask:answer" } }
         }
     }
 
@@ -494,6 +512,14 @@ Item {
             Choice { glyph: "pencil"; text: "Edit title, details, kind or project"; tag: "manage:edit"; onChosen: { Nav.editing = true; sheet.close() } }
             Choice { visible: Nav.pick("detail:link") === null && Nav.pick("detail:head") !== null; glyph: "link"; text: "Copy link"; tag: "manage:copylink"; onChosen: { Nav.pick("detail:head").parent.copyLink(); sheet.close() } }
             Choice { visible: Backend.card !== null && Backend.card.lane !== "done"; glyph: "archive"; text: "Drop…"; tag: "manage:drop"; onChosen: Nav.sheet = "drop" }
+            Choice {
+                readonly property var wait: Backend.card !== null && Backend.waitingRev >= 0 ? Backend.waitingRow(Backend.card.space + "/" + Backend.card.key) : null
+                visible: wait !== null && !wait.pinned
+                glyph: "eye"
+                text: "Seen: off your waiting list"
+                tag: "manage:seen"
+                onChosen: { const w = wait; sheet.close(); Backend.seen(w.space, w.cardKey) }
+            }
             Choice { glyph: "copy"; text: "Mark as a duplicate…"; tag: "manage:duplicate"; onChosen: Nav.sheet = "duplicate" }
             Choice { glyph: "plus"; text: "Add a link to a commit or page…"; tag: "manage:link"; onChosen: Nav.sheet = "link" }
             Choice { glyph: "trash"; text: "Delete card…"; tone: "bad"; tag: "manage:delete"; onChosen: Nav.sheet = "delete" }

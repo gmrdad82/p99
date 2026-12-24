@@ -566,6 +566,7 @@ impl State {
                 notifications: false,
                 auto_update: false,
                 rail: crate::config::Rail::Open,
+                waiting: crate::config::Order::Oldest,
             },
         }
     }
@@ -1073,6 +1074,7 @@ impl Demo {
                     ask: w.ask.clone(),
                     pinned: w.pinned_at.is_some(),
                     pinned_at: w.pinned_at.clone(),
+                    waits_at: None,
                 })
             })
             .collect();

@@ -48,9 +48,13 @@ By touch and mouse, in the app and on the P99 page:
 
 ### Waiting on you
 
-The Waiting list holds the cards that wait on you: a mention, a reply to your comment, a card in Validating, a due day, a reader's ask. Two marks are yours alone:
+The Waiting list holds the cards that wait on you: a mention, a reply to your comment, a card in Validating, a due day, a reader's ask. In the app they are the board's own cards in one grid, read left to right and then down, with as many columns as fit; a phone held upright shows one. The line at the foot of each card says why it waits. Pinned cards come first, the oldest pin first; the rest go by when each began to wait, or by its last change when that isn't known, the oldest first. **Oldest first** at the top turns that to **Newest first**, and the app remembers it on that machine (`p99 settings waiting`).
 
-- **Seen** takes a card off your list without telling anyone: swipe it right (with Undo), use its button or key, or `p99 dismiss <KEY>` (`--off` takes it back).
+A card in Validating carries ✓, ✗ and Drop at its foot, for Editors and Owners. ✓ marks it at once; ✗ asks why and marks it with your comment. Either takes the card off the list, as it no longer waits, and Undo clears the mark and brings it back. **Drop** closes the card without fixing it and asks for the reason. Every other card carries the eye, Seen. Press an ask to read it whole; it is answered in your Claude session. The arrow keys walk the grid in both directions.
+
+Two marks are yours alone:
+
+- **Seen** takes a card off your list without telling anyone: press the eye at its foot, swipe it right, use its key (`e`) or the card's ⋯ menu (all with Undo), or `p99 dismiss <KEY>` (`--off` takes it back).
 - **Pin** keeps a card at the top of your list until you unpin it, even once the reason it waited is gone: swipe it left, use its button or key, or `p99 pin <KEY>` (`--off` unpins).
 
 ## The CLI

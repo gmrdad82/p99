@@ -7,15 +7,19 @@ Rectangle {
     property var card: null
     property bool row: false
     property bool ghost: false
+    property bool fixed: false
+    property bool chosen: false
+    property bool pinned: false
+    property real apron: 0
     property int laneIndex: -1
     readonly property string key: card ? card.key : ""
     readonly property string cardKey: card ? (card.cardKey || card.key) : ""
-    readonly property bool picked: card !== null && Backend.picked.indexOf(key) >= 0
+    readonly property bool picked: card !== null && !fixed && Backend.picked.indexOf(key) >= 0
     readonly property bool writable: card !== null && Backend.canWrite(card.space)
-    readonly property bool selected: card !== null && ((Nav.openKey === cardKey && (!Backend.allSpaces || Backend.openSpace === card.space)) || Nav.selected === key || picked)
+    readonly property bool selected: card !== null && (fixed ? chosen || (Nav.openKey === cardKey && Backend.openSpace === card.space) : (Nav.openKey === cardKey && (!Backend.allSpaces || Backend.openSpace === card.space)) || Nav.selected === key || picked)
 
     property real enter: 1
-    opacity: (!ghost && card && (Nav.lifted === key || (Carry.active && Carry.keys.indexOf(key) >= 0)) ? 0.3 : 1) * enter
+    opacity: (!ghost && !fixed && card && (Nav.lifted === key || (Carry.active && Carry.keys.indexOf(key) >= 0)) ? 0.3 : 1) * enter
     scale: 0.94 + 0.06 * enter
     readonly property bool overTab: ghost && Carry.active && Carry.targetTab >= 0
     transform: [
@@ -29,7 +33,7 @@ Rectangle {
     ]
     property real lift: !ghost || !Carry.active ? 1 : overTab ? 0.5 : 1.03
     Behavior on lift { enabled: tile.ghost; NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
-    Tag { name: tile.ghost || !tile.card ? "" : "tile:" + tile.key }
+    Tag { name: tile.ghost || tile.fixed || !tile.card ? "" : "tile:" + tile.key }
     readonly property int pad: row ? Theme.gapLarge : Theme.gapMedium
 
     readonly property real face: row ? 26 : 22
@@ -39,7 +43,7 @@ Rectangle {
     readonly property real foot: pad - (row ? 1 : 0)
     readonly property real natural: upper.y + head.height + body.spacing + titleLine.height * title.lineHeight * 2 + body.spacing + face + foot
     property bool settled: false
-    implicitHeight: natural
+    implicitHeight: natural + apron
     FontMetrics { id: titleLine; font: title.font }
     Component.onCompleted: {
         settled = true
@@ -77,7 +81,7 @@ Rectangle {
     readonly property color surface: picked ? Qt.tint(Theme.panel, Theme.tint(Theme.accent, Theme.dark ? 0.18 : 0.09)) : hover.hovered ? Qt.lighter(Theme.panel, Theme.dark ? 1.12 : 1.0) : Theme.panel
     color: "transparent"
     border.width: 0
-    readonly property bool mixed: Backend.allSpaces && Backend.spaces.count > 1
+    readonly property bool mixed: (fixed || Backend.allSpaces) && Backend.spaces.count > 1
     readonly property var spaceInfo: tile.card && tile.mixed && Backend.spacesRev >= 0 ? Backend.spaceInfo(tile.card.space) : null
     readonly property color edge: selected ? Theme.accent : tile.spaceInfo ? Theme.spaceEdge(tile.spaceInfo.tint) : Theme.hairline
     readonly property real stripe: Theme.px(Theme.stripe)
@@ -126,7 +130,7 @@ Rectangle {
         x: tile.pad + 2
         y: tile.pad - (tile.row ? 1 : 0)
         width: tile.width - tile.pad * 2 - 2
-        height: Math.max(0, tile.height - y - body.spacing - tile.face - tile.foot)
+        height: Math.max(0, tile.height - tile.apron - y - body.spacing - tile.face - tile.foot)
 
         Column {
             id: body
@@ -146,7 +150,7 @@ Rectangle {
                         id: label
                         objectName: "card-label"
                         readonly property real room: head.width - tail.width - (tail.width > 0 ? 8 : 0) - keyText.width - lead.spacing
-                        visible: Backend.project === "" && tile.card !== null && project.length > 0 && room >= 28
+                        visible: (tile.fixed || Backend.project === "") && tile.card !== null && project.length > 0 && room >= 28
                         width: Math.max(0, Math.min(implicitWidth, room))
                         project: tile.card ? tile.card.project : ""
                         tint: tile.card ? tile.card.tint : -1
@@ -160,6 +164,7 @@ Rectangle {
                     spacing: 6
                     Icon { visible: tile.picked && !tile.ghost; name: "check"; size: 16; colour: Theme.accent; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
                     Icon { visible: tile.card !== null && tile.card.queued; name: "cloud"; slashed: true; size: 16; colour: Theme.faint; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
+                    Icon { objectName: "card-pin"; visible: tile.pinned; name: "pin"; size: 16; colour: Theme.accent; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
                     Mark { value: tile.card ? tile.card.mark : ""; anchors.verticalCenter: parent.verticalCenter }
                     Pill {
                         objectName: "card-due"
@@ -187,7 +192,7 @@ Rectangle {
     Item {
         objectName: "card-people"
         x: upper.x
-        y: tile.height - tile.foot - tile.face
+        y: tile.height - tile.apron - tile.foot - tile.face
         width: upper.width
         height: tile.face
         Row {
@@ -245,7 +250,7 @@ Rectangle {
         property string heldKey: ""
         property real shown: 0
         x: tile.stripe
-        y: tile.height - tile.line - height
+        y: tile.height - (tile.apron > 0 ? tile.apron : tile.line) - height
         width: tile.width - tile.stripe - tile.line
         height: Math.round(tile.foot + tile.face * 0.36)
         visible: shown > 0.001
@@ -277,8 +282,8 @@ Rectangle {
             anchors.fill: parent
             topLeftRadius: 0
             topRightRadius: 0
-            bottomLeftRadius: Math.max(0, tile.radius - tile.stripe - tile.line)
-            bottomRightRadius: Math.max(0, tile.radius - tile.line)
+            bottomLeftRadius: tile.apron > 0 ? 0 : Math.max(0, tile.radius - tile.stripe - tile.line)
+            bottomRightRadius: tile.apron > 0 ? 0 : Math.max(0, tile.radius - tile.line)
             color: Qt.tint(tile.surface, Theme.tint(status.colour, Theme.dark ? 0.17 : 0.10))
         }
         Rectangle {
@@ -321,7 +326,7 @@ Rectangle {
             preventStealing = false
         }
         onPressed: e => {
-            if (e.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) {
+            if (!tile.fixed && e.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) {
                 Backend.togglePick(tile.key)
                 e.accepted = true
                 held = true
@@ -332,7 +337,7 @@ Rectangle {
             dragging = false
             held = false
             moved = false
-            preventStealing = mouse
+            preventStealing = mouse && !tile.fixed
         }
         onPositionChanged: e => {
             const far = Math.abs(e.x - start.x) + Math.abs(e.y - start.y)
@@ -342,7 +347,7 @@ Rectangle {
                 Carry.follow(scene(e))
                 return
             }
-            if (mouse && !held && tile.writable && far > 8) {
+            if (mouse && !held && !tile.fixed && tile.writable && far > 8) {
                 dragging = true
                 moved = true
                 preventStealing = true
@@ -350,7 +355,7 @@ Rectangle {
             }
         }
         onPressAndHold: e => {
-            if (mouse || held)
+            if (mouse || held || tile.fixed)
                 return
             held = true
             if (!tile.writable) {
@@ -369,7 +374,7 @@ Rectangle {
             else if (dragging) {
                 Carry.cancel()
                 Backend.togglePick(tile.key)
-            } else if (!held && Backend.picked.length)
+            } else if (!held && !tile.fixed && Backend.picked.length)
                 Backend.togglePick(tile.key)
             else if (!held)
                 Nav.open(tile.cardKey, tile.card.space)
