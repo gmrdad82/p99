@@ -90,7 +90,8 @@ test("someone who is an Owner in one space and a Viewer in the other has each sp
   assert.equal((await v.use("move_card", { key: mine.includes("/") ? mine : `example/${mine}`, lane: "planned" })).isError, false);
   const no = await v.use("move_card", { key: theirs.includes("/") ? theirs : `shop/${theirs}`, lane: "planned" });
   assert.equal(no.isError, true);
-  assert.match(no.text, /^You can read cards and comment on them/);
+  assert.match(no.value.said, /^You can read cards and comment on them/);
+  assert.deepEqual([no.value.space, no.value.name], ["shop", "Shop"]);
   assert.equal((await v.use("read_card", { key: theirs.includes("/") ? theirs : `shop/${theirs}` })).value.card.lane, "new");
   assert.equal((await v.use("create_card", { space: "shop", project: "Checkout", title: "New", text: "x" })).isError, true);
   assert.equal(shop.all("SELECT * FROM items").length, 1);

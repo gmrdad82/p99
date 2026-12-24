@@ -3,10 +3,11 @@ import { sharedLink } from "./link.js";
 import { admittedCode, trustedCodes } from "./standalone.js";
 import { MCP, allow, authorize, connectionRows, connectorHome, revoke, signIn, token } from "./connector-auth.js";
 import { NOTE, plainResult, toolList } from "./connector-list.js";
-import { plainPage } from "./connector-page.js";
+import { pageFont, plainPage } from "./connector-page.js";
 import { TROUBLE, answered, bearerOf, failed, fromElsewhere, issuerPage, logged, messageOf, resourcePage, signInFirst, tooManyCalls, wrongMethod } from "./connector-mcp.js";
 import { CLIENTS, genuine, hashed, placeOf, rated, register } from "./connector-oauth.js";
 import { runTool } from "./connector-tools.js";
+import { fileResponse } from "./shell.js";
 
 const CONNECT = "/_p99/connect";
 const RESOURCE_PAGE = `/.well-known/oauth-protected-resource${MCP}`;
@@ -41,6 +42,11 @@ function connectorAt(env, url) {
   const at = connectorHome(env, url);
   if (!at || url.origin !== at.origin) return null;
   return { ...at, host: new URL(at.origin).host, issuer: `${at.origin}/_p99`, path: CONNECT, paper: RESOURCE_PAGE, version: env.VERSION || "dev" };
+}
+
+export function connectorFont(request, env, url) {
+  const font = request.method === "GET" || request.method === "HEAD" ? pageFont(url.pathname) : null;
+  return font && connectorAt(env, url) ? fileResponse(font, env, request.method, url) : null;
 }
 
 export async function connectorRequest(request, env, ctx, url) {

@@ -10,7 +10,6 @@
 .way-field > span:first-child { color: var(--w-soft); font: 600 calc(14*var(--u))/1.35 var(--p99-font-text); }
 .way .app-digits { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: calc(8*var(--u)); width: 100%; }
 .way .app-digits > .app-digit { width: 100%; height: calc(56*var(--u)); margin: 0; border-radius: calc(14*var(--u)); background: var(--w-white); font-size: calc(24*var(--u)); }
-.way .way-list { display: grid; gap: calc(8*var(--u)); padding: 0; list-style: none; }
 .way-space { display: grid; border-radius: calc(18*var(--u)); background: var(--w-hover); transition: background-color var(--p99-motion-hover-out) var(--p99-ease-in-out); }
 .way .way-space > label { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: calc(12*var(--u)); min-height: calc(68*var(--u)); padding: calc(10*var(--u)) calc(16*var(--u)); border-radius: inherit; cursor: pointer; }
 .way-space[data-off] > label { cursor: default; }
@@ -20,10 +19,10 @@
 .way .way-space input[type="checkbox"]:checked { border-color: var(--p99-accent-solid); background: var(--p99-accent-solid); }
 .way .way-space input[type="checkbox"]:checked::after { opacity: 1; transform: rotate(45deg) scale(1); }
 .way .way-space input[type="checkbox"]:disabled { opacity: 0.45; }
-.way-dot { display: block; width: calc(14*var(--u)); height: calc(14*var(--u)); border-radius: 50%; background: var(--w-blue); }
-.way-name { display: grid; gap: calc(2*var(--u)); min-width: 0; }
-.way-name b { color: var(--w-ink); font: 600 calc(18*var(--u))/1.2 var(--p99-font-text); overflow-wrap: anywhere; }
-.way-name small { color: var(--w-quiet); font: 400 calc(14*var(--u))/1.3 var(--p99-font-text); overflow-wrap: anywhere; }
+.way-badge { position: relative; display: grid; place-items: center; width: calc(32*var(--u)); height: calc(32*var(--u)); background: var(--w-blue); color: #fff; font: 700 calc(13*var(--u))/1 var(--p99-font-text); white-space: nowrap; }
+.way-badge .ml { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: currentColor; text-rendering: geometricPrecision; pointer-events: none; }
+.way-space[data-off] .way-badge { opacity: 0.6; }
+.way-first:empty { display: none; }
 .way-state { padding: 0 calc(12*var(--u)); border-radius: 999px; background: color-mix(in srgb, var(--w-ink) 7%, transparent); color: var(--w-soft); font: 600 calc(13*var(--u))/calc(28*var(--u)) var(--p99-font-text); white-space: nowrap; }
 .way .way-why { padding: 0 calc(16*var(--u)) calc(14*var(--u)); color: var(--w-soft); font-size: calc(15*var(--u)); }
 .way .way-space > button.way-open { margin: calc(-4*var(--u)) calc(8*var(--u)) calc(10*var(--u)); }
@@ -32,16 +31,17 @@
 .way .way-join form { gap: calc(14*var(--u)); }
 .way .way-join form > button { background: var(--w-white); }
 .way .way-care { background: color-mix(in srgb, var(--w-amber) 13%, var(--w-raised)); }
-.way .way-have > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: calc(8*var(--u)) calc(12*var(--u)); padding: calc(12*var(--u)) calc(16*var(--u)); border-radius: calc(18*var(--u)); background: var(--w-hover); }
-.way .way-have b { font-size: calc(16*var(--u)); }
-.way .way-have > li > button { min-height: calc(44*var(--u)); padding: 0 calc(18*var(--u)); background: var(--w-white); font-size: calc(15*var(--u)); }
 .way .way-have .way-why { grid-column: 1 / -1; padding: 0; }
 .way-have > li[data-off] .way-name { opacity: 0.6; }
 .way-missed b { font-weight: 600; }
 @media (max-width: 37.4375em) {
   .way .way-space > label { grid-template-columns: auto auto minmax(0, 1fr); gap: calc(4*var(--u)) calc(12*var(--u)); padding: calc(12*var(--u)) calc(14*var(--u)); }
-  .way .way-space input[type="checkbox"], .way-space .way-dot { grid-row: 1; }
-  .way-space .way-state { grid-column: 3; justify-self: start; }
+  .way .way-space input[type="checkbox"], .way-space .way-badge { grid-row: 1; }
+  .way-space .way-state { grid-column: 3; justify-self: start; max-width: 100%; padding-block: calc(5*var(--u)); border-radius: calc(14*var(--u)); line-height: 1.35; white-space: normal; }
   .way .app-digits { gap: calc(6*var(--u)); }
   .way .app-digits > .app-digit { height: calc(50*var(--u)); font-size: calc(21*var(--u)); }
+}
+@media (max-width: 18em) {
+  .way .way-space > label { grid-template-columns: auto minmax(0, 1fr); }
+  .way .way-space .way-name, .way .way-space .way-state { grid-column: 1 / -1; }
 }

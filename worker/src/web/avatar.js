@@ -66,6 +66,12 @@ export function inkShift(text) {
 
 const SVG = "http://www.w3.org/2000/svg";
 
+export function initialsOfName(name) {
+  const w = String(name || "").split(/[\s\-_.'’]+/).filter(Boolean);
+  if (!w.length) return "?";
+  return (w.length > 1 ? [...w[0]][0] + [...w[1]][0] : [...w[0]].slice(0, 2).join("")).toUpperCase();
+}
+
 export function chipLetters(text) {
   const e = document.createElementNS(SVG, "svg");
   e.setAttribute("class", "ml");

@@ -1,4 +1,5 @@
-import { colourOf, syncColours } from "/_p99/look.js?v=__P99_VERSION__";
+import sizing, { colourOf, syncColours } from "/_p99/look.js?v=__P99_VERSION__";
+import { chipLetters, initialsOfName } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { desktopFirst, digits, h, isDesktopFirst, overOf, pressed, pressing, secret } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { ask, forgetAll, many, whyOf } from "/id/web/many.js?v=__P99_VERSION__";
 
@@ -69,6 +70,7 @@ const WORDS = {
   missed: "Connected, with a space missing",
   missed_many: "Connected, with {n} spaces missing",
   missed_note: "Add it later in P99, Settings, Agents.",
+  missed_note_many: "Add them later in P99, Settings, Agents.",
   none_yes: "Nothing was connected",
   none_yes_note: "No space said yes. Go back to {client} and connect again when this is solved.",
   too_old: "This page is too old",
@@ -136,6 +138,15 @@ function show(screen, title, kids, focus) {
   scrollTo({ top: 0 });
 }
 
+function sentence(text) {
+  const said = String(text || "").trim();
+  return said && said[0].toUpperCase() + said.slice(1) + (/[.!?…]$/.test(said) ? "" : ".");
+}
+
+function addressShown(address) {
+  return h("code", null, address.split(/(?<=[^:/]\/)(?!\/)/).flatMap((part, i) => (i ? [h("wbr"), part] : [part])));
+}
+
 const note = (key, args) => h("p", { class: "soft", text: say(key, args) });
 const fault = () => h("p", { class: "bad", role: "alert", hidden: true });
 function tell(box, text) {
@@ -185,7 +196,7 @@ function codeScreen(email, capped) {
   const send = h("button", { class: "main", type: "submit", text: say("sign_in") });
   const other = h("button", { class: "way-link", type: "button", text: say("other_email"), onclick: () => signIn(email) });
   const field = h("div", { class: "way-field", role: "group", "aria-label": say("code") }, h("span", { text: say("code") }), code);
-  const first = h("div", null);
+  const first = h("div", { class: "way-first" });
   const form = h("form", { novalidate: true }, field, error, first, send, other);
   const boxes = digits(code, () => sendWhenFree(form, send, () => /^\d{6}$/.test(code.value)));
   form.onsubmit = (event) => {
@@ -245,13 +256,14 @@ function listed(d) {
 function rowOf(s, alone) {
   const row = { s, on: !!s.token, why: s.old ? say("old") : null };
   const tick = h("input", { type: "checkbox", name: "space", value: s.handle });
-  const dot = h("i", { class: "way-dot", "aria-hidden": "true" });
-  dot.style.background = colourOf(s.slug || s.handle);
+  const badge = h("span", { class: "way-badge", "aria-hidden": "true" }, chipLetters(initialsOfName(s.name || s.handle)));
+  badge.style.background = colourOf(s.slug || s.handle);
+  badge.style.borderRadius = `${Math.round(sizing.sizes.space_corner * 1000) / 10}%`;
   const state = h("span", { class: "way-state" });
   const why = h("p", { class: "way-why", role: "status", hidden: true });
   const open = h("button", { class: "way-link way-open", type: "button", "aria-expanded": "false", text: say("enter_code") });
   const place = h("div", { class: "way-join", hidden: true });
-  const item = h("li", { class: "way-space", "data-handle": s.handle }, h("label", null, tick, dot, h("span", { class: "way-name" }, h("b", { text: s.name }), h("small", { text: s.host })), state), why, open, place);
+  const item = h("li", { class: "way-space", "data-handle": s.handle }, h("label", null, tick, badge, h("span", { class: "way-name" }, h("b", { text: s.name }), h("small", { text: s.host })), state), why, open, place);
   row.paint = () => {
     const locked = !s.token || !!row.why;
     tick.disabled = locked;
@@ -259,7 +271,7 @@ function rowOf(s, alone) {
     const role = s.me && ROLES[s.me.role];
     state.textContent = row.why ? say("off") : !s.token ? say("locked") : role || say("checking");
     item.toggleAttribute("data-off", locked);
-    tell(why, row.why || "");
+    tell(why, sentence(row.why));
     open.hidden = !!s.token || !!row.why;
     if (s.token) place.hidden = true;
   };
@@ -301,7 +313,7 @@ function joinForm(row) {
   const totp = h("input", { name: "totp" });
   const second = h("div", { class: "way-field", hidden: true }, h("span", { text: say("join_totp") }), h("p", { class: "soft", text: say("join_totp_note", { name: s.name }) }), totp);
   const error = fault();
-  const first = h("div", null);
+  const first = h("div", { class: "way-first" });
   const send = h("button", { type: "submit", text: say("join_send", { name: s.name }) });
   const form = h("form", { novalidate: true }, note("join_note", { host: s.host }), field, second, error, first, send);
   const boxes = digits(totp, () => sendWhenFree(form, send, () => code.value.trim() && /^\d{6}$/.test(totp.value)));
@@ -370,7 +382,7 @@ function choose() {
     h("section", { "aria-labelledby": "way-can" }, h("h2", { id: "way-can", text: say("can") }), note("can_note"), h("ul", null, ["can_read", "can_write", "can_edit"].map((key) => h("li", { text: say(key) }))), h("p", { text: say("never") })),
     h("div", { class: "box way-care" }, h("p", null, h("b", { text: say("care") })), h("p", { class: "soft", text: say("care_more") })),
     h("dl", null,
-      h("div", null, h("dt", { text: say("goes") }), h("dd", { text: ASKED.goes }), h("dd", null, h("code", { text: ASKED.address }))),
+      h("div", null, h("dt", { text: say("goes") }), h("dd", { text: ASKED.goes }), h("dd", null, addressShown(ASKED.address))),
       h("div", null, h("dt", { text: say("until") }), h("dd", { text: say("until_where") }))),
     S.mine.length ? h("section", { "aria-labelledby": "way-have" }, h("h2", { id: "way-have", text: say("have") }), note("have_note"), h("ul", { class: "way-list way-have" }, S.mine.map(haveOf))) : null,
     error,
@@ -394,7 +406,7 @@ function granted(row) {
 }
 
 const nameOf = (handle) => (S.rows.get(handle) ? S.rows.get(handle).s.name : handle);
-const missedList = (missed) => h("ul", { class: "way-missed" }, missed.map((one) => h("li", null, h("b", { text: nameOf(one.space) }), ": " + one.said)));
+const missedList = (missed) => h("ul", { class: "way-missed" }, missed.map((one) => h("li", null, h("b", { text: nameOf(one.space) }), ": " + sentence(one.said))));
 
 function allowed(picked, error) {
   return Promise.all(picked.map(granted)).then((got) => {
@@ -405,7 +417,7 @@ function allowed(picked, error) {
         if (one.row.s.token) one.row.gone(one.said);
         else one.row.paint();
       }
-      return tell(error, say("none_yes") + ". " + missed.map((one) => nameOf(one.space) + ": " + one.said).join(" "));
+      return tell(error, say("none_yes") + ". " + missed.map((one) => nameOf(one.space) + ": " + sentence(one.said)).join(" "));
     }
     return board("POST", "/connect/allow", { request: ASKED.request, spaces }).then((d) => sent(d, missed.concat(d.missed || [])), (e) => {
       if (lostSignIn(e)) return signedOut();
@@ -426,7 +438,7 @@ function sent(d, missed) {
     show("over", say("going"), [h("p", { class: "soft", role: "status", text: say("going_note") }), go]);
     return location.assign(d.to);
   }
-  return show("over", say(missed.length === 1 ? "missed" : "missed_many", { n: missed.length }), [missedList(missed), note("missed_note"), go], go);
+  return show("over", say(missed.length === 1 ? "missed" : "missed_many", { n: missed.length }), [missedList(missed), note(missed.length === 1 ? "missed_note" : "missed_note_many"), go], go);
 }
 
 setTimeout(() => { if (!S.over) over("too_old", "too_old_note"); }, Number(ASKED.lasts) || 600000);

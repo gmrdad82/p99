@@ -2,7 +2,7 @@ import { K, boardHandle, isLocal, ownBoard } from "./kit.js";
 import { randomToken } from "./bytes.js";
 import { connectHelp, sharedAt } from "./connector-help.js";
 import { CLIENTS, LIFE, OLD_TOKEN, askedOf, backTo, formOf, fromPage, goesTo, iso, minted, openedText, sentBack, signedText, tokenDesk } from "./connector-oauth.js";
-import { UNKNOWN_CLIENT, e, page, stopped } from "./connector-page.js";
+import { UNKNOWN_CLIENT, addressShown, e, page, stopped } from "./connector-page.js";
 import { ownReach, rolesIn, rolesNamed } from "./grants.js";
 import { said } from "./said.js";
 import { ROLE_WORDS, rights, roleOf } from "./roles.js";
@@ -10,8 +10,6 @@ import { DENIED, admittedCode, proven, trustedCodes } from "./standalone.js";
 import { setUpHere } from "./profiles.js";
 import { spaceOf } from "./spaces.js";
 import { linkMark, sharedLink } from "./link.js";
-
-export { connectHelp };
 
 export const MCP = "/_p99/mcp";
 const MOST_SHOWN = 5;
@@ -32,6 +30,8 @@ export function connectorHome(env, url) {
 const REQUEST = "connector-request:";
 const PASS = "connector-pass:";
 const PASS_MS = 5 * 60 * 1000;
+const SEAL_CHARS = 24;
+const END = /^end:(\d{1,15})$/;
 
 export async function authorize(request, env, at, url) {
   const asked = await askedOf(env, at, url.searchParams);
@@ -51,7 +51,8 @@ function signInPage(at, name, asked, status = 200, problem = null) {
 ${problem ? `<p class="bad" role="alert">${e(problem)}</p>\n` : ""}<form method="post" action="${at.path}/signin">
 <input type="hidden" name="request" value="${e(asked)}">
 <label>E-mail<input name="email" type="email" autocomplete="username" inputmode="email" maxlength="254" required></label>
-<label>The 6-digit code your authenticator shows for ${e(at.title)} (${e(at.host)})<input name="totp" autocomplete="one-time-code" inputmode="numeric" maxlength="7" pattern="[0-9 ]*" required></label>
+<label>Authenticator code<span class="way-six">${"<span></span>".repeat(6)}<input name="totp" autocomplete="one-time-code" inputmode="numeric" maxlength="7" pattern="[0-9 ]*" aria-describedby="totp-note" required></span></label>
+<p class="way-note" id="totp-note">The 6 digits your authenticator shows for ${e(at.title)} (${e(at.host)}).</p>
 <button class="main" type="submit">Sign in</button>
 </form>
 <p class="soft">No authenticator for this space yet? An Owner can add one with <code>p99 invites totp</code>.</p>`,
@@ -84,13 +85,24 @@ export async function signIn(request, env, at) {
     return again(error.status, said(error.message));
   }
   if (!K.managersOf(env).includes(who.email) && !(await setUpHere(env, who.email))) return again(403, `Open this space's board once, at ${at.board}, then connect.`);
-  const { results } = await env.DB.prepare("SELECT * FROM codes WHERE email = ?1 AND revoked_at IS NULL ORDER BY id DESC").bind(who.email).all();
-  const dir = await K.loadDirectory(env);
-  const code = admittedCode(trustedCodes(results), dir);
-  if (!code) return again(403, `Your access to ${at.title} is parked: it opens no project. Ask an Owner of the space.`);
+  const standing = await standingOf(env, who.email);
+  if (!standing.code) return again(403, `Your access to ${at.title} is parked: it opens no project. Ask an Owner of the space.`);
   const claimed = await who.claim.run();
   if (claimed.meta.changes !== 1) return again(401, said(DENIED));
-  return consentPage(env, at, asked, who, code, dir);
+  const cookie = randomToken();
+  const pass = await signedText(
+    env,
+    PASS,
+    [asked.name, asked.id, asked.address, asked.challenge, asked.resource, String(who.id), who.sealed.slice(0, SEAL_CHARS), randomToken(16), String(Date.now() + PASS_MS), asked.state],
+    cookie,
+  );
+  return consentPage(env, at, asked, who.email, standing, pass, { headers: { "set-cookie": passCookie(cookie, PASS_MS / 1000) } });
+}
+
+async function standingOf(env, email) {
+  const { results } = await env.DB.prepare("SELECT * FROM codes WHERE email = ?1 AND revoked_at IS NULL ORDER BY id DESC").bind(email).all();
+  const dir = await K.loadDirectory(env);
+  return { dir, code: admittedCode(trustedCodes(results), dir) };
 }
 
 function earlier(DB, email, name, now) {
@@ -103,7 +115,7 @@ function earlier(DB, email, name, now) {
     .all();
 }
 
-const day = (at) => (at ? `${at.slice(0, 10)} ${at.slice(11, 16)} UTC` : null);
+const day = (at) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 function namesOf(projects) {
   const more = projects.length - MOST_NAMED;
@@ -117,43 +129,55 @@ function rolesSaid(roles, role) {
   return { you, changes: where.length === roles.length ? "" : ` in ${namesOf(where.flatMap((r) => r.projects).sort())}, and nowhere else` };
 }
 
-async function consentPage(env, at, asked, who, code, dir) {
-  const nowMs = Date.now();
+function earlierCards(open, client) {
+  return `<section class="way-earlier" aria-labelledby="way-have">
+<h2 id="way-have">${e(client)} is connected already</h2>
+<p class="soft">End one you no longer use, or did not make.</p>
+<ul class="way-list way-have">${open
+    .map((c) => `<li><span class="way-name"><b>Since ${e(day(c.started_at))}</b><small>${c.last_used_at ? `last used ${e(day(c.last_used_at))}` : "not used yet"}</small></span><button type="submit" form="allow" name="decision" value="end:${Number(c.id)}" aria-label="End the connection of ${e(day(c.started_at))}">End</button></li>`)
+    .join("")}</ul>
+</section>
+`;
+}
+
+async function consentPage(env, at, asked, email, { code, dir }, pass, { ended = false, headers = {} } = {}) {
   const client = CLIENTS[asked.name].name;
-  const boss = K.managersOf(env).includes(who.email);
+  const boss = K.managersOf(env).includes(email);
   const role = boss ? "owner" : roleOf(code);
   const held = rolesNamed(rolesIn({ ...rights(role), reach: code.reach, ...(boss ? {} : { edits: code.edits, owns: code.owns }) }), dir);
   const { you, changes } = rolesSaid(held, role);
-  const cookie = randomToken();
-  const pass = await signedText(
-    env,
-    PASS,
-    [asked.name, asked.id, asked.address, asked.challenge, asked.resource, String(who.id), who.sealed.slice(0, 24), randomToken(16), String(nowMs + PASS_MS), asked.state],
-    cookie,
-  );
-  const { results: open } = await earlier(env.DB, who.email, asked.name, iso(nowMs));
+  const { results: open } = await earlier(env.DB, email, asked.name, iso(Date.now()));
   const does = ["read the cards you can see", "comment on them", ...(changes === null ? [] : [`file, move, assign and mark cards${changes}`])];
   const body = `<h1>Let ${e(client)} into ${e(at.title)}?</h1>
 <dl>
 <div><dt>Space</dt><dd>${e(at.title)}, ${e(at.board)}</dd></div>
-<div><dt>You</dt><dd>${e(code.name)}, ${e(who.email)}, ${e(you)}</dd></div>
-<div><dt>The answer goes to</dt><dd>${e(goesTo(asked.name, asked.address))}</dd><dd><code>${e(asked.address)}</code></dd></div>
+<div><dt>You</dt><dd>${e(code.name)}, ${e(email)}, ${e(you)}</dd></div>
+<div><dt>The answer goes to</dt><dd>${e(goesTo(asked.name, asked.address))}</dd><dd><code>${addressShown(asked.address)}</code></dd></div>
 </dl>
 <h2>${e(client)} can, as you</h2>
 <ul>${does.map((text) => `<li>${e(text)}</li>`).join("")}</ul>
 <h2>It can never</h2>
 <ul><li>delete anything or invite anyone</li><li>change people, projects or settings</li></ul>
-${open.length === 0 ? "" : `<div class="box">
-<p>You already have ${open.length === 1 ? "a connection" : "connections"} from ${e(client)}. If you don't know one, end it.</p>
-<ul>${open.map((c) => `<li>started ${e(day(c.started_at))}, ${c.last_used_at ? `last used ${e(day(c.last_used_at))}` : "not used yet"}: <code>p99 connections end ${Number(c.id)} --space ${e(at.handle)}</code></li>`).join("")}</ul>
-</div>
-`}<p><strong>Allow this only if you started it yourself, just now.</strong> P99's Settings, Agents, lists your connections and ends them; so does <code>p99 connections</code>.</p>
+${ended ? `<p class="box" role="status">That connection has ended.</p>\n` : ""}${open.length === 0 ? "" : earlierCards(open, client)}<p><strong>Allow this only if you started it yourself, just now.</strong> P99's Settings, Agents, lists your connections and ends them; so does <code>p99 connections</code>.</p>
 <p class="soft">${e(client)} reads what people wrote on cards and can be misled by it. Let it ask you before each change, and do not use the connectors of two spaces in one chat.</p>
-<form method="post" action="${at.path}/allow">
+<form id="allow" method="post" action="${at.path}/allow">
 <input type="hidden" name="pass" value="${e(pass)}">
 <div class="row"><button type="submit" name="decision" value="cancel">Cancel</button><button class="main" type="submit" name="decision" value="allow">Allow</button></div>
 </form>`;
-  return page(200, `Let ${client} into ${at.title}?`, body, { client: CLIENTS[asked.name], headers: { "set-cookie": passCookie(cookie, PASS_MS / 1000) } });
+  return page(200, `Let ${client} into ${at.title}?`, body, { client: CLIENTS[asked.name], headers });
+}
+
+async function endEarlier(env, at, asked, { id, codeId, seal, pass }) {
+  const holder = await env.DB.prepare("SELECT email FROM codes WHERE id = ?1 AND revoked_at IS NULL AND substr(totp_secret, 1, ?3) = ?2").bind(codeId, seal, SEAL_CHARS).first();
+  const standing = holder ? await standingOf(env, holder.email) : null;
+  if (!standing?.code) return stopped("Your access changed since you signed in.", 409, CLIENTS[asked.name]);
+  await env.DB.prepare(
+    `UPDATE connections SET ended_at = ?2, ended_by = 'person'
+      WHERE id = ?1 AND client = ?3 AND link IS NULL AND started_at IS NOT NULL AND ended_at IS NULL AND code_id IN (SELECT id FROM codes WHERE email = ?4)`,
+  )
+    .bind(id, iso(Date.now()), asked.name, holder.email)
+    .run();
+  return consentPage(env, at, asked, holder.email, standing, pass, { ended: true });
 }
 
 function passCookie(value, seconds) {
@@ -178,6 +202,8 @@ export async function allow(request, env, at) {
   const client = CLIENTS[name];
   const decision = form.get("decision");
   if (decision === "cancel") return goingBack(`${client.name} is not connected`, client, "stopped", backTo(at, address, { error: "access_denied", state }));
+  const ending = END.exec(decision ?? "");
+  if (ending) return endEarlier(env, at, { name, id, address, challenge, resource, state }, { id: Number(ending[1]), codeId: Number(codeId), seal, pass: form.get("pass") });
   if (decision !== "allow") return stopped("Choose Cancel or Allow.", 400, client);
   const grant = await minted(env, "p99o", tag);
   const made = await env.DB.prepare(

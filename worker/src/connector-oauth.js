@@ -2,7 +2,7 @@ import { K, readBody } from "./kit.js";
 import { base64Url, derived, fromBase64Url, hex, randomToken, same } from "./bytes.js";
 
 export const SCOPE = "cards";
-export const FORM_BYTES = 8 * 1024;
+const FORM_BYTES = 8 * 1024;
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const DAY = 24 * 60 * MINUTE;
@@ -55,7 +55,7 @@ function ownAddress(name, id) {
   return id !== CODE_CLIENT && id.startsWith(`${client.home}/`) && !id.includes("#") && URL.canParse(id) && new URL(id).href === id;
 }
 
-export async function clientOf(env, id, bare = null) {
+async function clientOf(env, id, bare = null) {
   if (typeof id !== "string" || id.length > MAX_CLIENT_ID_CHARS) return null;
   if (id.startsWith("https://")) return Object.keys(CLIENTS).find((name) => ownAddress(name, id)) ?? null;
   const parts = /^p99\.(claude|claude-code|chatgpt)((?:\.[0-9a-f]{64}){1,5})$/.exec(id);
@@ -218,7 +218,7 @@ function paired(pair, nowMs) {
   );
 }
 
-export function endByTag(DB, tag, now, by) {
+function endByTag(DB, tag, now, by) {
   return DB.prepare("UPDATE connections SET ended_at = ?2, ended_by = ?3 WHERE tag = ?1 AND ended_at IS NULL").bind(tag, now, by).run();
 }
 

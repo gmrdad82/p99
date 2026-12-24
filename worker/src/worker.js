@@ -52,7 +52,7 @@ import { NEEDS_ROUTES, getWaiting } from "./needs-you.js";
 import { dueAsked, dueFields, dueTurn, spaceDay } from "./due.js";
 import { REACTION_ROUTES, reactionsByComment, reactionsStatement } from "./reactions.js";
 import { deleteCode } from "./codes-delete.js";
-import { connectorRequest, isConnector } from "./connector.js";
+import { connectorFont, connectorRequest, isConnector } from "./connector.js";
 import { CONNECTION_ROUTES, endOfCode } from "./connector-auth.js";
 import { GRANT_ROUTES, connectorCall } from "./connector-link.js";
 import { WIRE_ROUTE } from "./connector-wire.js";
@@ -2905,6 +2905,8 @@ async function handle(request, env, ctx) {
   if (path.startsWith("/_p99/view/")) return serveSigned(request, env, path, SIGNED_VIEW);
   if (path.startsWith("/_p99/push/")) return (await pushLinkRoute(request, env, ctx, path)) ?? fail(404, "no such route");
   if (isApp(env, url, request)) return appRequest(request, env, ctx, url);
+  const font = connectorFont(request, env, url);
+  if (font) return font;
   const hop = rootHop(env, url, request);
   if (hop) return new Response(null, { status: 302, headers: { location: hop, "cache-control": "no-store" } });
   if (path === "/_p99/mail") return mailPage(request, env, url, keyOf, (email, row) => personReads(env, email, row));

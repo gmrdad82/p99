@@ -1,5 +1,5 @@
 import look, { APP_DOWNLOAD, colourOf, deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
-import { chipLetters, initialsNode, initialsOf, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
+import { chipLetters, initialsNode, initialsOf, initialsOfName, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { CHAIN_SVG, FAN_CSS, composed, markDisc, FAN_OPEN_MS, RAIL_FOLD_SVG, RAIL_OPEN_SVG, spaceFan, squareCss, dayOf, doneAt, dropdown, dropStyle, glyph, lookRadios, selectCss, shapeCss, sortable, laneOrder, numOf, overOf, periodFrom, pressing, shortNum, tintOf as tintFor, watchBack, len, motion, onUnit, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
@@ -426,11 +426,6 @@ function spaceColour(handle) {
 }
 function spaceEdge(handle) {
   return "color-mix(in srgb," + spaceColour(handle) + " " + Math.round(look.sizes.space_edge * 100) + "%,var(--d-hair))";
-}
-function initialsOfName(name) {
-  const w = String(name || "").split(/[\s\-_.'’]+/).filter(Boolean);
-  if (!w.length) return "?";
-  return (w.length > 1 ? [...w[0]][0] + [...w[1]][0] : [...w[0]].slice(0, 2).join("")).toUpperCase();
 }
 
 function ago(iso) {

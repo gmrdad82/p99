@@ -36,13 +36,27 @@ const WAY = `
 .way form { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(18*var(--u)); margin: 0; }
 .way label { display: grid; gap: calc(6*var(--u)); color: var(--w-soft); font: 600 calc(14*var(--u))/1.35 var(--p99-font-text); }
 .way input:not([type="hidden"], [type="checkbox"], .app-digit, .app-digits-real) { min-height: calc(52*var(--u)); padding: calc(8*var(--u)) calc(16*var(--u)); border-radius: calc(14*var(--u)); background: var(--w-white); color: var(--w-ink); font: 400 calc(18*var(--u))/1.3 var(--p99-font-text); letter-spacing: 0; }
-.way input[name="totp"]:not(.app-digits-real) { font: 700 calc(22*var(--u))/1 var(--p99-font-mono); letter-spacing: 0.24em; }
 .way button:not(.app-eye, .way-link), .way .button { display: inline-flex; align-items: center; justify-content: center; min-height: calc(52*var(--u)); padding: 0 calc(24*var(--u)); border: 1px solid var(--w-line); border-radius: 999px; background: var(--w-hover); color: var(--w-ink); font: 600 calc(17*var(--u))/1.15 var(--p99-font-text); text-align: center; text-decoration: none; cursor: pointer; transition: border-color var(--p99-motion-hover-out) var(--p99-ease-in-out), background-color var(--p99-motion-hover-out) var(--p99-ease-in-out), transform var(--p99-motion-fast) var(--p99-ease-enter); }
 .way button.main:not(.app-eye, .way-link), .way .button.main { border-color: var(--p99-accent-solid); background-color: var(--p99-accent-solid); color: var(--p99-on-accent); }
 .way .button:active { transform: translateY(calc(1*var(--u))) scale(0.985); }
+.way button:not(.app-eye, .way-link), .way .button { overflow-wrap: normal; }
 .way button[disabled] { opacity: 0.5; cursor: default; }
 .way button[data-busy] { opacity: 1; cursor: progress; }
-.way .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: calc(12*var(--u)); }
+.way .row { display: flex; flex-wrap: wrap; gap: calc(12*var(--u)); }
+.way .row > * { flex: 1 1 6.5em; min-width: fit-content; }
+.way-earlier { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(12*var(--u)); }
+.way-six { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--six-gap); height: calc(56*var(--u)); overflow: clip; container-type: inline-size; --six-gap: calc(8*var(--u)); }
+.way-six > span { box-sizing: border-box; border: 1px solid var(--p99-control); border-radius: calc(14*var(--u)); background: var(--w-white); transition: border-color var(--p99-motion-base) var(--p99-ease-enter), background-color var(--p99-motion-base) var(--p99-ease-enter); }
+.way-six:focus-within > span { border-color: var(--p99-focus); background: color-mix(in srgb, var(--p99-focus) 8%, var(--w-white)); }
+.way .way-six input[name="totp"] { --six-step: calc((100cqw + var(--six-gap)) / 6); position: absolute; inset: 0 auto 0 0; width: calc(100% + 2*var(--six-step)); height: 100%; min-height: 0; padding: 0 0 0 calc((var(--six-step) - var(--six-gap) - 1ch) / 2); border: 0; border-radius: 0; outline: none; background: none; box-shadow: none; font: 700 calc(24*var(--u))/1 var(--p99-font-mono); letter-spacing: calc(var(--six-step) - 1ch); word-spacing: calc(-1*var(--six-step)); }
+.way .way-note { margin-top: calc(-10*var(--u)); color: var(--w-soft); font: 400 calc(14*var(--u))/1.4 var(--p99-font-text); }
+.way .way-list { display: grid; gap: calc(8*var(--u)); padding: 0; list-style: none; }
+.way-name { display: grid; gap: calc(2*var(--u)); min-width: 0; }
+.way-name b { color: var(--w-ink); font: 600 calc(18*var(--u))/1.2 var(--p99-font-text); overflow-wrap: anywhere; }
+.way-name small { color: var(--w-quiet); font: 400 calc(14*var(--u))/1.3 var(--p99-font-text); overflow-wrap: anywhere; }
+.way .way-have > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: calc(8*var(--u)) calc(12*var(--u)); padding: calc(12*var(--u)) calc(16*var(--u)); border-radius: calc(18*var(--u)); background: var(--w-hover); }
+.way .way-have b { font-size: calc(16*var(--u)); }
+.way .way-have > li > button { min-height: calc(44*var(--u)); padding: 0 calc(18*var(--u)); background: var(--w-white); font-size: calc(15*var(--u)); }
 @keyframes way-in { from { opacity: 0; transform: translateY(calc(12*var(--u))) scale(0.99); } }
 @keyframes way-pass { 0%, 60%, 100% { opacity: 0.25; transform: scale(0.8); } 30% { opacity: 1; transform: scale(1); } }
 @media (hover: hover) {
@@ -56,6 +70,9 @@ const WAY = `
   .way-mark { width: calc(44*var(--u)); border-radius: calc(14*var(--u)); }
   .way-mark svg { width: calc(26*var(--u)); height: calc(26*var(--u)); }
   .way h1 { font-size: calc(32*var(--verb)*var(--u)); }
+  .way .row > :is(button, .button):not(.app-eye, .way-link) { padding-inline: calc(14*var(--u)); }
+  .way-six { --six-gap: calc(6*var(--u)); height: calc(50*var(--u)); }
+  .way .way-six input[name="totp"] { font-size: calc(21*var(--u)); }
 }
 `;
 
@@ -70,6 +87,13 @@ function picture(name) {
 }
 
 const STYLE = (TOKENS + firstStyle + DARK_CSS + WAY).split("?v=__P99_VERSION__").join("").replace(/\/_p99\/(art\/p99(?:-dark)?\.svg)/g, (_, name) => picture(name)).replace(/\r\n?/g, "\n");
+
+const FONTS = new Set(Array.from(STYLE.matchAll(/\/_p99\/(art\/[a-z-]+\.woff2)/g), ([, name]) => name));
+
+export function pageFont(path) {
+  const name = path.slice("/_p99/".length);
+  return path.startsWith("/_p99/") && FONTS.has(name) ? SHARED_FILES[name] : null;
+}
 
 let styled = null;
 
@@ -91,6 +115,7 @@ async function pageHeaders(live) {
 }
 
 export const e = (text) => escapeHtml(K.clean(String(text ?? "")));
+export const addressShown = (address) => e(address).replace(/([^:/])\/(?!\/)/g, "$1/<wbr>");
 
 function heading(client, state) {
   const other = client

@@ -26,8 +26,16 @@ const TOLD = {
 const RUNS = {
   list_cards: async (call) => {
     const { project: name, lanes = [], mark, changed_since: since, limit = 25, cursor } = call.given;
-    const body = await read(call, "/cards", { project: name, status: lanes, mark, since, limit, cursor }, listCards);
-    return list(call, "cards", body.cards.map((card) => briefOf(call, card)), { next_cursor: body.next_cursor });
+    const page = async (most) => {
+      const body = await read(call, "/cards", { project: name, status: lanes, mark, since, limit: most, cursor }, listCards);
+      return { rows: body.cards.map((card) => briefOf(call, card)), more: { next_cursor: body.next_cursor } };
+    };
+    for (let most = limit; ; ) {
+      const { rows, more } = await page(most);
+      const kept = fitting(call, "cards", rows, more);
+      if (kept === rows.length || most === 1) return answerOf(call, "cards", rows, more);
+      most = Math.max(1, kept);
+    }
   },
   waiting_cards: async (call) => {
     const body = await read(call, "/cards/waiting", {}, getWaiting);
@@ -258,13 +266,22 @@ function personShown(p) {
   return p ? { username: p.username ?? null, name: nameShown(p.name), ...(p.agent ? { through: agentOf(p.via).name } : {}) } : null;
 }
 
-function list(call, name, rows, more = {}) {
+function answerOf(call, name, rows, more) {
+  return JSON.stringify({ ...headOf(call.at), ...more, [name]: rows });
+}
+
+function fitting(call, name, rows, more) {
   let kept = rows.length;
   for (;;) {
-    const answer = JSON.stringify({ ...headOf(call.at), ...more, [name]: rows.slice(0, kept), ...(kept < rows.length ? { more: true } : {}) });
-    if (answer.length <= call.room || kept === 0) return answer;
-    kept = Math.floor((kept * call.room) / (answer.length + 1));
+    const { length } = answerOf(call, name, rows.slice(0, kept), kept < rows.length ? { ...more, more: true } : more);
+    if (length <= call.room || kept === 0) return kept;
+    kept = Math.floor((kept * call.room) / (length + 1));
   }
+}
+
+function list(call, name, rows, more = {}) {
+  const kept = fitting(call, name, rows, more);
+  return answerOf(call, name, rows.slice(0, kept), kept < rows.length ? { ...more, more: true } : more);
 }
 
 function textShown(value) {

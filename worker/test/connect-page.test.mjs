@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { BOARD, board, mail, standIn } from "./connector-board.mjs";
+import { world } from "./connector-world.mjs";
 import { launch } from "./sheet-stage.mjs";
 
 const SHOTS = process.env.CONNECT_SHOTS ? fileURLToPath(new URL("../../tmp/connect-shots/", import.meta.url)) : null;
@@ -13,7 +14,30 @@ let browser;
 before(async () => { browser = await launch(); });
 after(async () => { await browser?.close(); });
 
-async function opened({ who = "ada", door = true, joined = ["example"], size = { width: 1100, height: 1000 }, scheme = "light", client = "claude", names = {}, prepare = () => {} } = {}) {
+async function textOf(ctx, page, font) {
+  if (font === 16) return;
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send("Page.enable");
+  await cdp.send("Page.setFontSizes", { fontSizes: { standard: font, fixed: Math.round(font * 0.8) } });
+}
+
+const spilled = (page) => page.evaluate(() => {
+  const card = document.querySelector(".way-card").getBoundingClientRect();
+  return [...document.querySelectorAll(".way-card *")].filter((e) => e.checkVisibility() && !e.closest(".way-six, .app-digits") && e.getBoundingClientRect().right > card.right + 0.5).map((e) => e.className || e.tagName);
+});
+const broken = (page) => page.evaluate(() => [...document.querySelectorAll(".way-card button, .way-card a.button")].filter((e) => e.checkVisibility() && !e.classList.contains("app-eye")).flatMap((e) => {
+  const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+  const cut = [];
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) for (const word of node.data.matchAll(/\S+/g)) {
+    const range = document.createRange();
+    range.setStart(node, word.index);
+    range.setEnd(node, word.index + word[0].length);
+    if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) cut.push(word[0]);
+  }
+  return cut;
+}));
+
+async function opened({ who = "ada", door = true, joined = ["example"], size = { width: 1100, height: 1000 }, scheme = "light", client = "claude", names = {}, font = 16, prepare = () => {} } = {}) {
   const example = standIn({ handle: "example", name: names.example ?? "Example" });
   const shop = standIn({ handle: "shop", name: names.shop ?? "Shop" });
   const lab = standIn({ handle: "lab", name: names.lab ?? "Lab" });
@@ -27,6 +51,7 @@ async function opened({ who = "ada", door = true, joined = ["example"], size = {
   assert.equal(page0.status, 200);
   const ctx = await browser.newContext({ viewport: size, colorScheme: scheme, reducedMotion: "reduce" });
   const page = await ctx.newPage();
+  await textOf(ctx, page, font);
   const errors = [];
   const asked = [];
   let went = null;
@@ -155,7 +180,8 @@ test("a space that says no or is away is named before going on, and none at all 
     await page.getByRole("button", { name: "Allow" }).click();
     await w.at("over");
     assert.equal(await page.locator("h1").innerText(), (await page.locator("h1").innerText()).toUpperCase());
-    assert.match(await page.locator(".way-missed").innerText(), /Shop: your code for P99 Shop has no authenticator/);
+    assert.match(await page.locator(".way-missed").innerText(), /Shop: Your code for P99 Shop has no authenticator; an Owner adds one with p99 invites totp\.$/);
+    assert.match(await page.locator("#connect").innerText(), /Add it later in P99, Settings, Agents\./);
     await w.shot("missed-wide-light");
     assert.equal(w.went(), null);
     await page.getByRole("link", { name: "Go on to ChatGPT" }).click();
@@ -212,5 +238,107 @@ test("Cancel goes back with access_denied, and a page past its time or used says
     assert.deepEqual(w.errors, []);
   } finally {
     await w.ctx.close();
+  }
+});
+
+test("large text on a small phone keeps every label and word whole, inside the card", async () => {
+  for (const [font, width] of [[24, 360], [24, 390], [32, 360], [16, 360]]) {
+    const w = await opened({ size: { width, height: 780 }, font, names: { lab: "A space with a name that is rather long for a phone" }, prepare: async ({ b, example }) => { await b.connect("ada", [example]); } });
+    const { page } = w;
+    try {
+      await w.at("choose");
+      await w.row("example").getByText("Owner").waitFor();
+      await w.shot(`choose-${width}-text${font}`);
+      assert.deepEqual([await w.wide(), await spilled(page), await broken(page)], [0, [], []], `${width} at ${font}`);
+      assert.equal(await w.row("example").locator(".way-name b").evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))), 1, "a one-word name is not cut");
+      if (font === 16) assert.equal(await page.evaluate(() => { const [a, b] = [...document.querySelectorAll(".way-last > *")].map((e) => Math.round(e.getBoundingClientRect().top)); return a === b; }), true, "Cancel and Allow stand side by side");
+    } finally {
+      await w.ctx.close();
+    }
+  }
+});
+
+test("a space has its badge as on the board, the code pages keep one gap, and Mail me a code stays on a line", async () => {
+  const w = await opened({ size: { width: 390, height: 844 }, door: false, joined: [], prepare: ({ b }) => { b.db.prepare("INSERT INTO set_up (email, at) VALUES (?, ?)").run(mail("ada"), new Date().toISOString()); } });
+  const { page } = w;
+  const gaps = (form) => page.locator(form).evaluate((e) => [...e.children].filter((x) => x.checkVisibility() && x.getClientRects().length).map((x) => x.getBoundingClientRect()).map((r, i, all) => (i ? Math.round(r.top - all[i - 1].bottom) : null)).slice(1));
+  try {
+    await w.at("signin");
+    assert.equal(await page.getByRole("button", { name: "Mail me a code" }).evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; }), 1);
+    await page.keyboard.type(mail("ada"));
+    await page.keyboard.press("Enter");
+    await w.at("code");
+    assert.equal(new Set(await gaps("#connect > form")).size, 1);
+    await page.keyboard.type(/(\d{6})/.exec(w.mails[0].text)[1]);
+    await w.at("choose");
+    assert.deepEqual(await page.locator(".way-badge").evaluateAll((all) => all.map((e) => [e.textContent, e.offsetWidth, getComputedStyle(e).borderRadius !== "50%"])), [["EX", 32, true], ["LA", 32, true], ["SH", 32, true]]);
+    await w.row("shop").getByRole("button", { name: "Enter its code" }).click();
+    assert.equal(new Set(await gaps('.way-space[data-handle="shop"] form')).size, 1);
+    assert.deepEqual(w.errors, []);
+  } finally {
+    await w.ctx.close();
+  }
+});
+
+test("with two spaces missing the page says to add them later, each reason a sentence", async () => {
+  const w = await opened({ joined: ["example", "shop", "lab"], prepare: ({ shop, lab }) => { shop.refuses = [403, "your access to P99 Shop is parked"]; lab.refuses = [403, "your access to P99 Lab is parked."]; } });
+  try {
+    await w.at("choose");
+    await w.page.getByRole("button", { name: "Allow" }).click();
+    await w.at("over");
+    assert.deepEqual((await w.page.locator(".way-missed li").allInnerTexts()).sort(), ["Lab: Your access to P99 Lab is parked.", "Shop: Your access to P99 Shop is parked."]);
+    await w.page.getByText("Add them later in P99, Settings, Agents.").waitFor();
+  } finally {
+    await w.ctx.close();
+  }
+});
+
+test("a space's own sign-in has six cells and its earlier connections as cards, whole on a phone and with large text", async () => {
+  const w = await world({});
+  await w.connect("ada");
+  const v = w.visit();
+  await v.register();
+  const pages = { signin: await v.open(), consent: await v.signIn(w.email("ada"), w.digits("ada", 1)) };
+  assert.equal(pages.consent.status, 200);
+  for (const [width, font, scheme] of [[360, 16, "light"], [390, 16, "dark"], [360, 24, "light"], [1100, 16, "dark"]]) for (const [name, shown] of Object.entries(pages)) {
+    const ctx = await browser.newContext({ viewport: { width, height: 844 }, colorScheme: scheme, reducedMotion: "reduce" });
+    const page = await ctx.newPage();
+    try {
+      await textOf(ctx, page, font);
+      await page.route("**/*", async (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname === "/shown") return route.fulfill({ status: 200, contentType: "text/html", body: shown.text });
+        const file = await w.send(url.href);
+        return route.fulfill({ status: file.status, headers: Object.fromEntries(file.headers), body: Buffer.from(await file.arrayBuffer()) });
+      });
+      await page.goto(`${w.origin}/shown`);
+      await page.evaluate(() => document.fonts.ready);
+      if (SHOTS) await page.locator("input[name=totp], .way-have button").first().scrollIntoViewIfNeeded();
+      if (name === "signin") {
+        await page.locator("input[name=totp]").pressSequentially("123 456");
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}own-${name}-${width}-${scheme}-${font}.png`, fullPage: true });
+        const cells = await page.evaluate(async () => {
+          await document.fonts.load('700 20px "P99 Mono"', "0");
+          await document.fonts.ready;
+          const field = document.querySelector("input[name=totp]");
+          const style = getComputedStyle(field);
+          const probe = Object.assign(document.createElement("span"), { textContent: "0" });
+          Object.assign(probe.style, { font: style.font, position: "absolute" });
+          document.body.append(probe);
+          const one = probe.getBoundingClientRect().width;
+          probe.remove();
+          const left = field.getBoundingClientRect().left + parseFloat(style.paddingLeft) - field.scrollLeft;
+          const step = one + parseFloat(style.letterSpacing);
+          return { kept: Math.round(document.querySelector(".way-six > span").getBoundingClientRect().left - document.querySelector(".way-six").getBoundingClientRect().left), off: [...document.querySelectorAll(".way-six > span")].map((e, i) => { const r = e.getBoundingClientRect(); return Math.round(Math.abs(left + step * i + one / 2 - (r.left + r.right) / 2)); }), space: Math.round(step + parseFloat(style.wordSpacing)) };
+        });
+        assert.deepEqual(cells, { kept: 0, off: [0, 0, 0, 0, 0, 0], space: 0 }, `${width} at ${font}`);
+      } else {
+        assert.equal(await page.locator(".way-have button").innerText(), "End");
+      }
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}own-${name}-${width}-${scheme}-${font}.png`, fullPage: true });
+      assert.deepEqual([await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), await spilled(page), await broken(page)], [0, [], []], `${name} ${width} at ${font}`);
+    } finally {
+      await ctx.close();
+    }
   }
 });

@@ -702,34 +702,80 @@ test("each page carries P99's mark and the assistant's beside it, and how the wa
   }
 });
 
+const address = (html) => /<dd><code>(.*?)<\/code><\/dd>/.exec(html)[1].replaceAll("<wbr>", "");
+
 test("the pages name the space, the person, the role, the client and what it may do", async () => {
   const w = await world();
   const v = w.visit({ client: "claude-code" });
   await v.register();
   const first = plain(await v.open());
-  for (const text of ["Claude Code wants to connect to P99 Example", "https://board.example.com", "The 6-digit code your authenticator shows for P99 Example (board.example.com)"]) assert.ok(first.includes(text), text);
+  for (const text of ["Claude Code wants to connect to P99 Example", "https://board.example.com", "Authenticator code", "The 6 digits your authenticator shows for P99 Example (board.example.com)."]) assert.ok(first.includes(text), text);
   const consent = plain(await v.signIn("ada@example.com", w.digits("ada")));
   for (const text of ["Let Claude Code into P99 Example?", "Ada Lovelace, ada@example.com, Owner", "a program on this computer that says it is Claude Code", "file, move, assign and mark cards", "delete anything or invite anyone", "Allow this only if you started it yourself, just now.", "do not use the connectors of two spaces in one chat"]) assert.ok(consent.includes(text), text);
-  assert.ok(consent.includes(`<dd><code>${v.address}</code></dd>`) && /^http:\/\/localhost:\d+\/callback$/.test(v.address), "the whole return address");
-  assert.equal(consent.includes("You already have"), false);
+  assert.ok(address(consent) === v.address && /^http:\/\/localhost:\d+\/callback$/.test(v.address), "the whole return address");
+  assert.equal(consent.includes("is connected already"), false);
   const alan = plain((await until(w, "alan", { client: "chatgpt" })).page);
-  assert.ok(alan.includes(`<dd>chatgpt.com</dd><dd><code>${RETURNS.chatgpt}</code></dd>`) && alan.includes("Viewer"));
+  assert.ok(address(alan) === RETURNS.chatgpt && alan.includes("<dd>chatgpt.com</dd>") && alan.includes("Viewer"));
+  assert.ok(alan.includes("chatgpt.com/<wbr>connector"), "the address breaks after a slash");
   assert.equal(alan.includes("file, move, assign"), false);
 });
 
-test("the consent page shows an earlier live connection of the same client and how to end it", async () => {
+test("the consent page shows an earlier live connection of the same client as a card and ends it there", async () => {
   const w = await world();
   const v = await w.connect("ada");
   await v.call();
   later(31 * SECOND);
   const again = plain((await until(w, "ada")).page);
-  assert.match(again, /You already have a connection from Claude\.[\s\S]*started \d{4}-\d\d-\d\d \d\d:\d\d UTC, last used \d{4}-\d\d-\d\d \d\d:\d\d UTC: <code>p99 connections end 1 --space example<\/code>/);
-  assert.equal(plain((await until(w, "grace")).page).includes("You already have"), false, "another person's is not shown");
+  assert.match(again, /Claude is connected already[\s\S]*<b>Since \d{1,2} \w{3,4} \d{4}<\/b><small>last used \d{1,2} \w{3,4} \d{4}<\/small><\/span><button type="submit" form="allow" name="decision" value="end:1"/);
+  assert.equal(plain((await until(w, "grace")).page).includes("is connected already"), false, "another person's is not shown");
   later(31 * SECOND);
-  assert.equal(plain((await until(w, "ada", { client: "chatgpt" })).page).includes("You already have"), false);
+  assert.equal(plain((await until(w, "ada", { client: "chatgpt" })).page).includes("is connected already"), false);
   await v.revoke();
   later(31 * SECOND);
-  assert.equal(plain((await until(w, "ada")).page).includes("You already have"), false);
+  assert.equal(plain((await until(w, "ada")).page).includes("is connected already"), false);
+});
+
+test("End on the consent page ends that person's own connection of that client alone, and Allow still works", async () => {
+  const w = await world();
+  const mine = await w.connect("ada");
+  const other = await w.connect("ada", { client: "chatgpt" }).catch(() => null) ?? (later(31 * SECOND), await w.connect("ada", { client: "chatgpt" }));
+  const graces = await w.connect("grace");
+  later(31 * SECOND);
+  const v = await until(w, "ada");
+  const live = () => w.connections().filter((c) => c.started_at && !c.ended_at).map((c) => c.id);
+  const ids = Object.fromEntries([["mine", mine], ["other", other], ["graces", graces]].map(([name, one]) => [name, w.connections().find((c) => one.pair.access.includes(c.tag)).id]));
+  const before = live();
+  for (const id of [ids.other, ids.graces, 999]) {
+    assert.equal((await v.decide(`end:${id}`)).status, 200);
+    assert.deepEqual(live(), before, "not this one's to end");
+  }
+  for (const [more, headers] of [[{ pass: "made-up" }, {}], [{}, { cookie: "" }], [{}, { origin: "https://other.example" }]]) assert.ok((await v.decide(`end:${ids.mine}`, more, headers)).status >= 400);
+  assert.deepEqual(live(), before);
+  const page = await v.decide(`end:${ids.mine}`);
+  assert.equal(page.status, 200);
+  assert.match(plain(page), /That connection has ended\./);
+  assert.equal(plain(page).includes("is connected already"), false);
+  assert.equal(w.connections().find((c) => c.id === ids.mine).ended_by, "person");
+  assert.deepEqual(live(), before.filter((id) => id !== ids.mine));
+  assert.equal((await mine.call()).status, 401);
+  assert.equal((await v.decide()).status, 200);
+  assert.equal((await v.exchange()).status, 200);
+});
+
+test("every font a page names is there, on a space's own domain and on a site's path", async () => {
+  for (const host of ["example.com", "example.com/x"]) {
+    const w = await world({ host: "example.com", more: { APP_HOST: host } });
+    const page = await (await w.send(`${w.origin}/_p99/connect/authorize`)).text();
+    const fonts = [...new Set([...page.matchAll(/url\("?([^")]*\.woff2)/g)].map(([, path]) => path))];
+    assert.equal(fonts.length, 6);
+    for (const path of fonts) {
+      const font = await w.send(w.origin + path);
+      assert.deepEqual([font.status, font.headers.get("content-type")], [200, "font/woff2"], `${host} ${path}`);
+    }
+  }
+  const site = await world({ host: "example.com", more: { APP_HOST: "example.com/x" } });
+  assert.equal((await site.send(`${site.origin}/_p99/art/concrete.webp`)).status, 404, "nothing but the fonts");
+  assert.equal((await site.send("https://other.example.com/_p99/art/sans.woff2")).status, 404);
 });
 
 const names = async (v) => JSON.parse((await v.call()).json.result.content[0].text).projects.map((p) => p.name);

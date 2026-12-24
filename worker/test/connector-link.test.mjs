@@ -349,6 +349,23 @@ test("a change sent twice is made once", async () => {
   assert.deepEqual(w.all("SELECT body FROM comments ORDER BY id").map((c) => c.body), ["Seen.", "Ready.", "Not yet."]);
 });
 
+test("a list cut to a small room is read to its end by its cursor, every card once", async () => {
+  const w = await space();
+  for (let n = 0; n < 60; n++) await w.file(`Card ${n} the total on the invoice page is wrong when a discount is used`);
+  const ref = await w.open();
+  for (const [room, limit] of [[60000, 50], [12000, 50], [6000, 25], [4000, 50]]) {
+    const seen = [];
+    let cursor;
+    do {
+      const { answer } = await w.tool(ref, "list_cards", { limit, ...(cursor ? { cursor } : {}) }, room);
+      assert.ok(answer.cards.length > 0 && JSON.stringify(answer).length <= room);
+      seen.push(...answer.cards.map((card) => card.key));
+      cursor = answer.next_cursor;
+    } while (cursor);
+    assert.deepEqual([seen.length, new Set(seen).size], [60, 60], `room ${room}`);
+  }
+});
+
 test("an answer keeps to the room it is given, and a tool or input that is not ours is refused in words", async () => {
   const w = await space();
   for (let n = 0; n < 30; n++) await w.file(`Card ${n} ${"long ".repeat(30)}`);

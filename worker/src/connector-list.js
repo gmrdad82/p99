@@ -160,7 +160,7 @@ export function toolList(at, edit) {
   return TOOLS.filter((tool) => edit || !tool.edit).map((tool) => listed(tool, `${tool.title} ${at.space}`, `the P99 space ${at.space}`, keyLike(tool, at.handle)));
 }
 
-const EVERY = "Leave space out to ask all of them at once; the answer has one part for each space, and away names a space that did not answer.";
+const EVERY = "Leave space out to ask all of them at once; the answer has one part for each space, and away names a space that did not answer. With more: true in a part not all of it fitted: name that space to read more of it.";
 
 export function sharedToolList(handles) {
   return TOOLS.map((tool) => {

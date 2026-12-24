@@ -26,11 +26,13 @@ const OWN_KEY = /^([a-z0-9][a-z0-9-]{0,62})\/[A-Za-z]{1,10}-\d{1,15}$/;
 const API = "/id/api/connections";
 const NO_ANSWER = "It did not answer.";
 const NO_ROOM = "Its answer was too long.";
+const NOT_READ = "Its answer was not one P99 can read.";
 const NOT_YOURS = "It isn't in your list of spaces, or it can't be reached right now.";
 const QUIET = "P99's shared board has not heard from it for days.";
 const MOVED_ON = "It is no longer linked the way it was when you allowed it. Take it off and add it again in P99's Settings, Agents.";
 const LEFT = "You are no longer in it on P99's shared board.";
 const ENDED_THERE = "The connection was ended there. Add the space again in P99's Settings, Agents.";
+const ALL_ENDED = "The connection was ended there. No space is left in it, so it has ended: connect P99 again from the assistant.";
 const PAUSED = "P99's shared board reached its Cloudflare daily limit. It comes back at midnight UTC. Your spaces, the apps and p99 go on.";
 const NOT_READY = "This shared board can't connect assistants yet: whoever runs it has to deploy it again.";
 export const NO_CONNECTION = "no such connection, or it has ended";
@@ -251,7 +253,7 @@ async function called(env, id, spaces, tool, sent) {
     return fitted(space, answer.answer, room);
   }));
   const gone = parts.filter((part) => part.gone);
-  if (gone.length > 0) await endThere(env, id, gone.map((part) => part.space));
+  if (gone.length > 0 && (await endThere(env, id, gone.map((part) => part.space)))) for (const part of gone) part.why = ALL_ENDED;
   if (parts.length === 1) return single(tool, given, parts[0]);
   const list = parts.filter((part) => !part.why).map((part) => partOf(part));
   const away = parts.filter((part) => part.why).map(({ space, why }) => ({ space: space.handle, name: space.name, why }));
@@ -266,9 +268,9 @@ function foreign(value, handle, depth = 0) {
 }
 
 function fitted(space, answer, room) {
-  if (!K.isObject(answer) || foreign(answer, space.handle)) return { space, why: "Its answer was not one P99 can read." };
+  if (!K.isObject(answer) || foreign(answer, space.handle)) return { space, why: NOT_READ, lost: true };
   const { space: a, name: b, note: c, ...rest } = answer;
-  return JSON.stringify(rest).length > room + SPARE_ROOM ? { space, why: NO_ROOM } : { space, answer: rest };
+  return JSON.stringify(rest).length > room + SPARE_ROOM ? { space, why: NO_ROOM, lost: true } : { space, answer: rest };
 }
 
 const partOf = ({ space, said, answer }) => ({ space: space.handle, name: space.name, ...(said ? { said } : answer) });
@@ -276,21 +278,23 @@ const textOf = (value) => ({ content: [{ type: "text", text: JSON.stringify(valu
 
 function single(tool, given, part) {
   const { space, said, why, lost, answer } = part;
-  if (said) return plainResult(said);
+  if (said) return { ...textOf({ space: space.handle, name: space.name, note: NOTE, said }), isError: true };
   if (why && tool.writes) {
     const look = given.key ? "Read the card" : "Look for the card";
-    return plainResult(lost ? `${space.name} did not answer. The change may have been made. ${look} before you send it again; sent again with the same input within about 10 minutes, it writes nothing twice.` : `Nothing was changed in ${space.name}. ${why}`);
+    const heard = why === NO_ANSWER ? "did not answer" : "answered, but not in a way P99 can read";
+    return plainResult(lost ? `${space.name} ${heard}. The change may have been made. ${look} before you send it again; sent again with the same input within about 10 minutes, it writes nothing twice.` : `Nothing was changed in ${space.name}. ${why}`);
   }
   if (why) return plainResult(`${space.name} can't be read right now. ${why}`);
   return textOf(tool.writes || given.key ? { space: space.handle, note: NOTE, ...answer } : { note: NOTE, spaces: [partOf(part)] });
 }
 
-function endThere(env, id, spaces) {
+async function endThere(env, id, spaces) {
   const now = iso(Date.now());
-  return env.DB.batch([
+  const done = await env.DB.batch([
     ...spaces.map((space) => env.DB.prepare("UPDATE connection_spaces SET ended_at = ?3, ended_by = 'space', told_at = ?3 WHERE handle = ?1 AND ref = ?2 AND ended_at IS NULL").bind(space.handle, space.ref, now)),
     endIfEmpty(env.DB, id, now, "space"),
   ]);
+  return done.at(-1).meta.changes === 1;
 }
 
 async function listConnections(env, at, email, nowMs, memberOf) {
