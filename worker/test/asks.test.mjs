@@ -104,6 +104,6 @@ test("handling takes only working, and writes one event that becomes the card's 
 test("the board gives the person their ask's text with the mentioned keys, and a colleague neither", async () => {
   const { DB } = world();
   await answer(postAsk(context(DB, ADAS_CLAUDE, { text: "Grace wants CSV; I propose --csv" }), "BUG-1"));
-  assert.deepEqual(await mentionedKeys(context(DB, ADA)), { keys: ["BUG-1"], asks: { "BUG-1": "Grace wants CSV; I propose --csv" } });
-  assert.deepEqual(await mentionedKeys(context(DB, GRACE)), { keys: [], asks: {} });
+  assert.deepEqual(await mentionedKeys(context(DB, ADA)), { keys: ["BUG-1"], asks: { "BUG-1": "Grace wants CSV; I propose --csv" }, waits: { "BUG-1": { reason: "ask", at: LATER } } });
+  assert.deepEqual(await mentionedKeys(context(DB, GRACE)), { keys: [], asks: {}, waits: {} });
 });

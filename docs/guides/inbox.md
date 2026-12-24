@@ -48,10 +48,20 @@ By touch and mouse, in the app and on the P99 page:
 
 ### Waiting on you
 
-The Waiting list holds the cards that wait on you: a mention, a reply to your comment, a card in Validating, a due day, a reader's ask. Two marks are yours alone:
+The Waiting list holds the cards that wait on you: a mention, a reply to your comment, a card in Validating, a due day, a reader's ask.
 
-- **Seen** takes a card off your list without telling anyone: swipe it right (with Undo), use its button or key, or `p99 dismiss <KEY>` (`--off` takes it back).
-- **Pin** keeps a card at the top of your list until you unpin it, even once the reason it waited is gone: swipe it left, use its button or key, or `p99 pin <KEY>` (`--off` unpins).
+On the web board they are the board's own cards in one grid, read left to right and then the next row, with as many columns as fit (one on a phone held upright). Pinned cards come first, the oldest pin first; the rest follow by when each began to wait, or by its last change when that isn't known, the oldest first. **Newest first** and **Oldest first** above the grid turn that round, and the browser remembers it apart from the order of a card's comments. The foot of each card says why it waits, and its buttons act without opening the card:
+
+- **✓** on a card in Validating marks it as worked, at once, with Undo. The card stays in Validating and on the list until it moves or you take it off with Seen.
+- **✗** on a card in Validating asks why, then sets the cross with that comment. Undo clears the cross and leaves the comment.
+- **Seen**, the eye, takes the card off your list, with Undo. A pinned card has Unpin in its place.
+
+A Viewer sees no ✓ or ✗. Press a reader's question to read it whole. The arrow keys move between cards in both directions, and Enter opens one.
+
+Two marks are yours alone:
+
+- **Seen** takes a card off your list without telling anyone: swipe it right (with Undo), press the eye, use its key in the app, or `p99 dismiss <KEY>` (`--off` takes it back).
+- **Pin** keeps a card at the top of your list until you unpin it, even once the reason it waited is gone: swipe it left, use the card's ⋯ menu on the web board or its button or key in the app, or `p99 pin <KEY>` (`--off` unpins).
 
 ## The CLI
 

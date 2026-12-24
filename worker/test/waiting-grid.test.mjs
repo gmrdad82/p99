@@ -1,0 +1,263 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { DOOR, serveFront } from "./front-stage.mjs";
+import { launch, repo } from "./sheet-stage.mjs";
+
+const SHOTS = join(repo, "tmp", "shots");
+const LANES = [["new", "New"], ["planned", "Planned"], ["in-progress", "In progress"], ["validating", "Validating"], ["releasing", "Releasing"], ["done", "Done", true]].map(([word, label, closes = false]) => ({ word, label, closes }));
+const ADA = { name: "Ada Lovelace", email: "ada@example.com", username: "ada.lovelace" };
+const GRACE = { name: "Grace Hopper", email: "grace@example.com", username: "grace.hopper" };
+const PROJECTS = ["Checkout", "Catalog", "Storefront"];
+const SPACES = [["northwind", "Northwind", "https://99.example.com/_p99/"], ["analytical", "Analytical Engine", "https://98.example.com/_p99/"]].map(([handle, name, url]) => ({ handle, name, url, slug: handle }));
+const ASK = "Grace wants the export as CSV; I propose adding --csv to the export and leaving the old format as it is.";
+const TITLES = ["The total keeps the old price", "The checkout total keeps the old shipping price after the address changes on the last step of the order", "Export"];
+const day = (n) => new Date(Date.UTC(2026, 11, n)).toISOString();
+
+const CARDS = Array.from({ length: 14 }, (_, i) => {
+  const n = i + 1;
+  const lane = LANES[n <= 9 ? 3 : n % 2 ? 2 : 0];
+  return {
+    key: `TSK-${n}`, kind: ["bug", "feature", "task", "video", "question"][n % 5], project: PROJECTS[n % 3], mark: n === 4 ? "check" : n === 5 ? "cross" : null, status: lane.word, label: lane.label, lane: n, title: TITLES[n % 3],
+    host: "shop.example.com", assignee: [ADA, GRACE, null][n % 3]?.username ?? null, order: String(n / 1000).padEnd(6, "0"), changed_at: day(1 + ((n * 5) % 14)), created_at: day(1), done_at: null,
+    due: n === 12 ? "2026-12-16" : null, due_from: n === 12 ? "2026-12-02" : null,
+    changed_by: { name: GRACE.name, username: GRACE.username, agent: n % 4 === 0 || n === 10, via: n % 4 === 0 || n === 10 ? "claude-code" : null },
+    handling: n === 10 ? { state: "waiting", on: ADA.username, at: day(8) } : null,
+  };
+});
+const WAITS = { "TSK-10": { reason: "ask", at: day(3) }, "TSK-11": { reason: "mention", at: day(20) }, "TSK-13": { reason: "reply", at: "2026-12-01T01:00:00.000Z" } };
+
+function answer(method, path, o, second) {
+  const route = new URL(path, "https://stub").pathname.replace(/^\/_p99\/api/, "");
+  if (route === "/me") return { ...ADA, role: o.role || "owner", manager: !o.role, version: "draft" };
+  if (route === "/board") return { board: { lanes: LANES }, cards: second ? [{ ...CARDS[0], key: "TSK-90", changed_at: day(9) }] : o.cards || CARDS, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1", today: "2026-12-15", mentioned: second ? [] : Object.keys(WAITS), asks: second ? {} : { "TSK-10": ASK }, waits: second ? {} : WAITS, due: second ? [] : ["TSK-12"], pins: second ? {} : o.pins || {}, seen: [] };
+  if (route === "/people") return { people: [ADA, GRACE] };
+  if (route === "/stream-ticket") return { ticket: "live-ticket" };
+  if (route === "/space") return { space: { slug: "northwind", name: "Northwind" }, projects: PROJECTS.map((name) => ({ name, open: 3, closed: 1 })) };
+  if (route.startsWith("/issues/") && method === "GET") return { issue: { ...CARDS[0], markable: true, body: "" }, comments: [], events: [] };
+  return method === "GET" ? {} : { ok: true };
+}
+
+let browser;
+before(async () => { browser = await launch(); mkdirSync(SHOTS, { recursive: true }); });
+after(() => browser && browser.close());
+
+async function open(width, height, o = {}) {
+  const phone = !!o.touch;
+  const spaces = o.two ? SPACES : SPACES.slice(0, 1);
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: o.look || "light", hasTouch: phone, isMobile: phone });
+  await ctx.addInitScript(([look, names]) => {
+    const s = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (init) { return s.call(this, { ...init, mode: "open" }); };
+    localStorage.setItem("p99:look", look);
+    localStorage.setItem("p99:door", JSON.stringify({ token: "door-token", email: "ada@example.com" }));
+    for (const n of names) localStorage.setItem("p99:door:" + n, "space-token-" + n);
+    localStorage.setItem("p99:drag-hint", "1");
+    localStorage.setItem("p99:ribbon", "off");
+    localStorage.setItem("p99:notice-asked", "1");
+  }, [o.look || "light", spaces.map((s) => s.handle)]);
+  const page = await ctx.newPage();
+  const errors = [], sent = [], lines = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.routeWebSocket(/\/_p99\/api\/stream/, (ws) => { lines.push(ws); ws.onMessage((m) => { if (m === "ping") ws.send("pong"); }); });
+  await page.route("**/*", (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const cors = { "access-control-allow-origin": DOOR, "access-control-allow-headers": "authorization, content-type, x-p99-app, accept", "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE" };
+    const space = SPACES.find((s) => req.url().startsWith(s.url));
+    if (space) {
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+      if (req.method() !== "GET" && !url.pathname.endsWith("/stream-ticket")) sent.push([req.method() + " " + url.pathname.replace(/^\/_p99\/api/, ""), JSON.parse(req.postData() || "null")]);
+      return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(answer(req.method(), url.pathname + url.search, o, space !== SPACES[0])) });
+    }
+    if (url.origin !== DOOR) return route.fulfill({ status: 404, body: "" });
+    if (url.pathname === "/id/api/spaces") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ email: ADA.email, spaces }) });
+    if (url.pathname === "/id/api/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ profile: { ...ADA, chosen: true } }) });
+    return serveFront(route, url);
+  });
+  const start = async () => {
+    await page.goto(DOOR + "/?pick=waiting");
+    await until(page, (r, none) => r.querySelector(none ? ".whead" : ".waitgrid > .tile"), !!o.none);
+    await settle(page);
+  };
+  await start();
+  return { ctx, page, errors, sent, lines, start };
+}
+
+const until = (page, fn, arg) => page.waitForFunction(([src, arg]) => { const r = document.querySelector("p99-root.app-board")?.shadowRoot; return !!r && !!(0, eval)(src)(r, arg); }, [String(fn), arg], { timeout: 10000 });
+const inBoard = (page, fn, arg) => page.evaluate(([src, arg]) => (0, eval)(src)(document.querySelector("p99-root.app-board").shadowRoot, arg), [String(fn), arg]);
+const settle = (page) => page.evaluate(() => Promise.all(document.querySelector("p99-root.app-board").shadowRoot.querySelector(".p99-board").getAnimations({ subtree: true }).filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))));
+const order = (page) => inBoard(page, (r) => [...r.querySelectorAll(".waitgrid > .tile")].map((e) => Number(e.dataset.key.slice(4))));
+const click = (page, key, act) => page.locator(`.waitgrid > .tile[data-key="${key}"] [data-act="${act}"]`).click();
+const sentAre = async (sent, want) => {
+  for (const end = Date.now() + 5000; sent.length < want.length && Date.now() < end; ) await new Promise((done) => setTimeout(done, 10));
+  assert.deepEqual(sent, want);
+};
+async function run(opened, fn) {
+  try {
+    await fn(opened);
+    assert.deepEqual(opened.errors, []);
+  } finally {
+    await opened.ctx.close();
+  }
+}
+
+const OLDEST = [13, 3, 6, 10, 9, 1, 4, 7, 2, 5, 8, 12, 11];
+
+for (const [w, hgt, cols, touch, name] of [[1428, 1257, 4, false, "desktop"], [1032, 1376, 3, true, "tablet"], [852, 393, 3, true, "phone-wide"], [390, 844, 1, true, "phone"]]) {
+  for (const look of ["light", "dark"]) {
+    test(`${w}x${hgt} ${look}: ${cols} column${cols > 1 ? "s" : ""} of the board's own cards, read left to right, one height, nothing over another`, async () => {
+      await run(await open(w, hgt, { touch, look, two: true, pins: { "TSK-7": day(2) } }), async ({ page }) => {
+        const got = await inBoard(page, (r) => {
+          const b = (e) => { const x = e.getBoundingClientRect(); return { x: x.left, y: x.top, r: x.right, b: x.bottom, w: x.width, h: x.height }; };
+          const page = r.querySelector(".page");
+          const tiles = [...r.querySelectorAll(".waitgrid > .tile")];
+          return {
+            grid: b(r.querySelector(".waitgrid")), page: b(page), across: page.scrollWidth - page.clientWidth,
+            cards: tiles.map((e) => ({ ...b(e), key: e.dataset.key, say: !!e.querySelector(".say"), stripe: getComputedStyle(e).borderLeftWidth, strip: b(e.querySelector(".wact")), foot: b(e.querySelector(".f")), title: b(e.querySelector(".t")), faces: [...e.querySelectorAll(".f .av")].map(b), seats: [...e.querySelectorAll(".mseat")].map((s) => ({ ...b(s), name: s.getAttribute("aria-label"), tag: s.tagName })), why: b(e.querySelector(".wsay")) })),
+          };
+        });
+        await page.screenshot({ path: join(SHOTS, `waiting-${name}-${look}.png`) });
+        const c = got.cards;
+        assert.equal(c.length, 14);
+        assert.equal(new Set(c.map((x) => Math.round(x.x))).size, cols, "columns");
+        assert.equal(new Set(c.map((x) => x.h.toFixed(1))).size, 1, "one height");
+        assert.equal(new Set(c.map((x) => x.w.toFixed(1))).size, 1, "one width");
+        c.forEach((x, i) => {
+          const before = c[i - 1];
+          if (before) assert.ok(i % cols ? x.y === before.y && x.x > before.x : x.y > before.y && x.x === c[0].x, `${x.key} reads on from ${before.key}`);
+          for (const y of c.slice(i + 1)) assert.ok(x.r <= y.x || y.r <= x.x || x.b <= y.y || y.b <= x.y, `${x.key} and ${y.key} overlap`);
+          assert.equal(x.stripe, "4px");
+          assert.ok(!x.say, "no status strip lies over the avatars");
+          assert.ok(x.faces.length && x.faces.every((f) => f.b <= x.strip.y), "the strip is clear of the avatars");
+          assert.ok(x.strip.b <= x.b && x.strip.x >= x.x && x.strip.r <= x.r, "the strip is inside the card");
+          assert.ok(x.seats.every((s) => s.name && s.tag === "BUTTON" && s.r <= x.r && s.x >= x.why.r));
+          if (touch) assert.ok(x.seats.every((s) => s.w >= 44 && s.h >= 44), "44 px to touch");
+        });
+        assert.ok(got.grid.r - Math.max(...c.map((x) => x.r)) < 1, "the columns fill the grid");
+        assert.ok(got.page.r - got.grid.r < 32 && got.grid.x - got.page.x < 32, "the grid fills the view");
+        assert.ok(got.across <= 0, "nothing to scroll sideways");
+        assert.equal(c[0].key, "TSK-7", "the pinned card stays first");
+      });
+    });
+  }
+}
+
+test("a waiting card is the board's own tile: the same box, stripe, outline, chip and title", async () => {
+  await run(await open(1428, 1257, { two: true }), async ({ page }) => {
+    const look = (r, sel) => {
+      const e = r.querySelector(sel + ' .tile[data-key="TSK-2"]');
+      const of = (x, names) => names.map((n) => getComputedStyle(x)[n]).join("|");
+      return [of(e, ["borderLeftColor", "borderLeftWidth", "borderTopColor", "borderRadius", "backgroundColor", "paddingTop", "paddingLeft"]), of(e.querySelector(".chip-p"), ["color", "backgroundColor", "fontSize"]), of(e.querySelector(".t"), ["fontSize", "fontWeight", "minHeight", "webkitLineClamp"]), e.querySelector(".f").innerHTML.replace(/p99m\w+/g, "ball"), e.querySelector(".h").innerHTML];
+    };
+    const here = await inBoard(page, look, ".waitgrid");
+    await inBoard(page, (r) => r.querySelector(".rail [data-project='']").click());
+    await until(page, (r) => r.querySelector(".lanes .tile"));
+    await settle(page);
+    assert.deepEqual(here, await inBoard(page, look, ".lanes"));
+  });
+});
+
+test("oldest first by when each began to wait; Newest first turns it round and is remembered apart from the comments", async () => {
+  await run(await open(1428, 1257), async ({ page, start }) => {
+    assert.deepEqual(await order(page), OLDEST);
+    const pressed = () => inBoard(page, (r) => r.querySelector(".worder [aria-pressed=true]").textContent);
+    assert.equal(await pressed(), "Oldest first");
+    await page.locator('.worder [data-v="new"]').click();
+    await until(page, (r) => r.querySelector(".waitgrid > .tile").dataset.key === "TSK-11");
+    assert.deepEqual(await order(page), [...OLDEST].reverse());
+    assert.deepEqual(await page.evaluate(() => [localStorage.getItem("p99:waiting-order"), localStorage.getItem("p99:order")]), ["new", null]);
+    await start();
+    assert.equal(await pressed(), "Newest first");
+    assert.deepEqual(await order(page), [...OLDEST].reverse());
+  });
+});
+
+test("each reason is said in a line, and only a card in Validating offers the marks", async () => {
+  await run(await open(1428, 1257), async ({ page }) => {
+    const got = await inBoard(page, (r) => Object.fromEntries([...r.querySelectorAll(".waitgrid > .tile")].map((e) => [e.dataset.key, [e.querySelector(".wsay").textContent, [...e.querySelectorAll(".wbtns button")].map((b) => b.dataset.act + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" ")]])));
+    assert.deepEqual(got["TSK-1"], ["Validating", "check cross seen"]);
+    assert.deepEqual(got["TSK-4"], ["Validating", "check* cross seen"]);
+    assert.deepEqual(got["TSK-5"], ["Validating", "check cross* seen"]);
+    assert.deepEqual(got["TSK-10"], [ASK, "seen"]);
+    assert.deepEqual(got["TSK-11"], ["mentioned you", "seen"]);
+    assert.deepEqual(got["TSK-12"], ["due tomorrow", "seen"]);
+    assert.deepEqual(got["TSK-13"], ["replied to you", "seen"]);
+  });
+});
+
+test("one press on the check marks the card without opening it, and Undo clears the mark", async () => {
+  await run(await open(1428, 1257), async ({ page, sent }) => {
+    await click(page, "TSK-3", "check");
+    await sentAre(sent, [["PATCH /issues/TSK-3", { mark: "check" }]]);
+    await until(page, (r) => r.querySelector(".toast.undo"));
+    assert.equal(await inBoard(page, (r) => r.querySelector(".toast.undo span").textContent), "Worked · TSK-3");
+    await inBoard(page, (r) => r.querySelector(".toast.undo button").click());
+    await sentAre(sent, [["PATCH /issues/TSK-3", { mark: "check" }], ["PATCH /issues/TSK-3", { mark: null }]]);
+    assert.ok(!/TSK-3/.test(page.url()), "the card stayed shut");
+  });
+});
+
+test("the cross asks why in place, then marks the card with that comment", async () => {
+  await run(await open(390, 844, { touch: true }), async ({ page, sent }) => {
+    await click(page, "TSK-3", "cross");
+    await page.locator('.dialog input[name="why"]').fill("The total is still wrong");
+    await page.locator('.dialog button[type="submit"]').click();
+    await sentAre(sent, [["PATCH /issues/TSK-3", { mark: "cross", note: "The total is still wrong" }]]);
+    await until(page, (r) => r.querySelector(".toast.undo") && r.querySelector('.tile[data-key="TSK-3"] [data-act="cross"][aria-pressed="true"]'));
+  });
+});
+
+test("Seen takes the card off for you alone, the rest move up, the keyboard goes on to the next card, and Undo brings it back", async () => {
+  await run(await open(1428, 1257), async ({ page, sent }) => {
+    await page.locator('.waitgrid > .tile[data-key="TSK-3"] [data-act="seen"]').focus();
+    await page.keyboard.press("Enter");
+    await until(page, (r) => !r.querySelector('.waitgrid > .tile[data-key="TSK-3"]'));
+    await sentAre(sent, [["POST /cards/TSK-3/dismiss", {}]]);
+    assert.equal(await inBoard(page, (r) => r.activeElement.dataset.key), "TSK-6");
+    await settle(page);
+    assert.equal(await inBoard(page, (r) => r.querySelectorAll(".p99-leaving").length), 0);
+    await until(page, (r) => r.querySelector(".toast.undo"));
+    await inBoard(page, (r) => r.querySelector(".toast.undo button").click());
+    await until(page, (r) => r.querySelector('.waitgrid > .tile[data-key="TSK-3"]'));
+    await sentAre(sent, [["POST /cards/TSK-3/dismiss", {}], ["DELETE /cards/TSK-3/dismiss", null]]);
+    assert.deepEqual(await order(page), OLDEST);
+  });
+});
+
+test("the arrows walk the grid both ways and Enter opens the card", async () => {
+  await run(await open(1428, 1257), async ({ page }) => {
+    const at = () => inBoard(page, (r) => Number(r.activeElement.dataset.key.slice(4)));
+    const steps = [["ArrowRight", 0], ["ArrowRight", 1], ["ArrowDown", 5], ["ArrowLeft", 4], ["ArrowUp", 0], ["End", 12], ["Home", 0]];
+    for (const [key, i] of steps) {
+      await page.keyboard.press(key);
+      assert.equal(await at(), OLDEST[i], key);
+    }
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => /TSK-13/.test(location.pathname));
+  });
+});
+
+test("a viewer gets no marks but may still take a card off", async () => {
+  await run(await open(1428, 1257, { role: "viewer" }), async ({ page, sent }) => {
+    assert.deepEqual(await inBoard(page, (r) => [...new Set([...r.querySelectorAll(".wbtns button")].map((b) => b.dataset.act))]), ["seen"]);
+    await click(page, "TSK-1", "seen");
+    await sentAre(sent, [["POST /cards/TSK-1/dismiss", {}]]);
+  });
+});
+
+test("a card that leaves Validating elsewhere leaves the grid live", async () => {
+  await run(await open(1428, 1257), async ({ page, lines }) => {
+    await until(page, (r) => r.querySelector('.p99-live[data-state="on"], .p99-live[data-state="live"]'));
+    lines.at(-1).send(JSON.stringify({ type: "label", key: "TSK-3", from: "Validating", to: "Releasing" }));
+    await until(page, (r) => !r.querySelector('.waitgrid > .tile[data-key="TSK-3"]'));
+  });
+});
+
+test("with nothing waiting the page says so, with no order to pick", async () => {
+  await run(await open(390, 844, { touch: true, none: true, cards: CARDS.slice(13) }), async ({ page }) => {
+    const got = await inBoard(page, (r) => ({ note: r.querySelector(".whead .note").textContent, pick: getComputedStyle(r.querySelector(".worder")).display, cards: r.querySelectorAll(".waitgrid > .tile").length }));
+    assert.deepEqual(got, { note: "Nothing waits on you", pick: "none", cards: 0 });
+  });
+});

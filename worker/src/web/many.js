@@ -452,6 +452,7 @@ export function many(o) {
       const cards = [];
       const mentioned = [];
       const asks = {};
+      const waits = {};
       const pins = {};
       const seen = [];
       const due = [];
@@ -471,12 +472,13 @@ export function many(o) {
         for (const c of d.cards) cards.push(decorated(s, lanes, c));
         for (const k of Array.isArray(d.mentioned) ? d.mentioned : []) mentioned.push(idOf(s.handle, k));
         for (const [k, v] of Object.entries(d.asks && typeof d.asks === "object" ? d.asks : {})) asks[idOf(s.handle, k)] = String(v);
+        for (const [k, v] of Object.entries(d.waits && typeof d.waits === "object" ? d.waits : {})) waits[idOf(s.handle, k)] = v;
         for (const k of Array.isArray(d.due) ? d.due : []) due.push(idOf(s.handle, k));
         for (const [k, v] of Object.entries(d.pins && typeof d.pins === "object" ? d.pins : {})) pins[idOf(s.handle, k)] = String(v);
         for (const k of Array.isArray(d.seen) ? d.seen : []) seen.push(idOf(s.handle, k));
         if (!today && typeof d.today === "string") today = d.today;
       }
-      return { board: { lanes }, cards, projects: [], done, away, mentioned, asks, pins, seen, due, today };
+      return { board: { lanes }, cards, projects: [], done, away, mentioned, asks, waits, pins, seen, due, today };
     });
   };
 
