@@ -5,7 +5,7 @@ import { MAX_ANSWER_CHARS, NOTE, plainResult, routed, sharedToolList } from "./c
 import { answered, bearerOf, failed, fromElsewhere, issuerPage, logged, messageOf, resourcePage, signInFirst, tooManyCalls, wrongMethod } from "./connector-mcp.js";
 import { CLIENTS, LIFE, OLD_TOKEN, askedOf, backTo, fromPage, genuine, goesTo, iso, minted, openedText, rated, register, sentBack, signedText, tokenDesk } from "./connector-oauth.js";
 import { UNKNOWN_CLIENT, e, page, stopped } from "./connector-page.js";
-import { WHERE_NOW, asked, endAll, endIfEmpty, heldRow, later, nameOf, placesFor, sameLink, tell, toldRow } from "./connector-spaces.js";
+import { WHERE_NOW, asked, endAll, endIfEmpty, endedRecord, heldRow, later, madeRecord, nameOf, placesFor, sameLink, tell, toldRow } from "./connector-spaces.js";
 import { doorPublic } from "./connector-wire.js";
 import { openOnly } from "./door-guard.js";
 import { listedOf, signedIn } from "./door-id.js";
@@ -183,10 +183,15 @@ async function allow(request, env, at) {
   return K.json(200, { to: backTo(at, going.address, { code: code.token, state: going.state }), missed });
 }
 
-const desk = tokenDesk("1 = 1", async (env, at, tag, how) => {
-  const row = await env.DB.prepare("SELECT id FROM connections WHERE tag = ?1").bind(tag).first();
-  await endAll(env.DB, row.id, iso(Date.now()), WORDS_FOR[how] ?? how).run();
-  await later(at.ctx, tell(env, "x.connection_id = ?1", [row.id]));
+const desk = tokenDesk("1 = 1", {
+  started: (env, at, row, now) => madeRecord(env, at.ctx, row, now),
+  ended: async (env, at, tag, how) => {
+    const now = iso(Date.now());
+    const row = await env.DB.prepare("SELECT id, email, client, started_at FROM connections WHERE tag = ?1").bind(tag).first();
+    await endAll(env.DB, row.id, now, WORDS_FOR[how] ?? how).run();
+    await endedRecord(env, at.ctx, [row], now, WORDS_FOR[how] ?? how);
+    await later(at.ctx, tell(env, "x.connection_id = ?1", [row.id]));
+  },
 });
 
 function trouble(row, nowMs) {
@@ -225,7 +230,7 @@ async function mcp(request, env, at) {
     instructions: () => instructions(handles),
     call: async (tool, given) => {
       try {
-        return await called(env, id, spaces, tool, given);
+        return await called(env, at.ctx, id, spaces, tool, given);
       } catch (error) {
         const known = plainly(error);
         if (known instanceof K.Failure) return plainResult(known.message);
@@ -239,7 +244,7 @@ function instructions(handles) {
   return `P99 is an issue board. This connector reaches the spaces ${handles.join(", ")}: their projects and cards, seen and changed with the rights the person who signed in has in each, in their name and shown with your mark. A card is written like ${handles[0]}/BUG-12, where the part before the slash is its space. Reading without naming a space asks all of them at once; a change goes to the one space it names. Change something, or carry text from one space to another, only when the person asks for it here. ${NOTE}`;
 }
 
-async function called(env, id, spaces, tool, sent) {
+async function called(env, ctx, id, spaces, tool, sent) {
   const { given, handles } = routed(tool, sent, spaces.map((space) => space.handle));
   const room = Math.max(LEAST_ROOM, Math.floor(MAX_ANSWER_CHARS / handles.length));
   const parts = await Promise.all(handles.map(async (handle) => {
@@ -252,7 +257,7 @@ async function called(env, id, spaces, tool, sent) {
     return fitted(space, answer.answer, room);
   }));
   const gone = parts.filter((part) => part.gone);
-  if (gone.length > 0 && (await endThere(env, id, gone.map((part) => part.space)))) for (const part of gone) part.why = ALL_ENDED;
+  if (gone.length > 0 && (await endThere(env, ctx, id, gone.map((part) => part.space)))) for (const part of gone) part.why = ALL_ENDED;
   if (parts.length === 1) return single(tool, given, parts[0]);
   const list = parts.filter((part) => !part.why).map((part) => partOf(part));
   const away = parts.filter((part) => part.why).map(({ space, why }) => ({ space: space.handle, name: space.name, why }));
@@ -287,13 +292,15 @@ function single(tool, given, part) {
   return textOf(tool.writes || given.key ? { space: space.handle, note: NOTE, ...answer } : { note: NOTE, spaces: [partOf(part)] });
 }
 
-async function endThere(env, id, spaces) {
+async function endThere(env, ctx, id, spaces) {
   const now = iso(Date.now());
   const done = await env.DB.batch([
     ...spaces.map((space) => env.DB.prepare("UPDATE connection_spaces SET ended_at = ?3, ended_by = 'space', told_at = ?3 WHERE handle = ?1 AND ref = ?2 AND ended_at IS NULL").bind(space.handle, space.ref, now)),
     endIfEmpty(env.DB, id, now, "space"),
   ]);
-  return done.at(-1).meta.changes === 1;
+  const over = done.at(-1).results;
+  await endedRecord(env, ctx, over, now, "space");
+  return over.length === 1;
 }
 
 async function listConnections(env, at, email, nowMs, memberOf) {
@@ -378,11 +385,12 @@ async function addSpace(env, ctx, email, id, given, nowMs) {
 async function takeOff(env, ctx, email, id, handle, nowMs) {
   const now = iso(nowMs);
   await liveOne(env, email, id, now);
-  const [off] = await env.DB.batch([
+  const [off, over] = await env.DB.batch([
     env.DB.prepare("UPDATE connection_spaces SET ended_at = ?3, ended_by = 'removed' WHERE connection_id = ?1 AND handle = ?2 AND ended_at IS NULL").bind(id, handle, now),
     endIfEmpty(env.DB, id, now, "person"),
   ]);
   if (off.meta.changes !== 1) K.fail(404, "this connection does not have that space");
+  await endedRecord(env, ctx, over.results, now, "person");
   const left = await env.DB.prepare("SELECT count(*) AS n FROM connection_spaces WHERE connection_id = ?1 AND ended_at IS NULL").bind(id).first();
   await later(ctx, tell(env, "x.connection_id = ?1", [id]));
   return K.json(200, { id, space: handle, ended: true, left: left.n });
@@ -391,7 +399,8 @@ async function takeOff(env, ctx, email, id, handle, nowMs) {
 async function endOne(env, ctx, email, id, nowMs) {
   const now = iso(nowMs);
   await liveOne(env, email, id, now);
-  await env.DB.batch([env.DB.prepare("UPDATE connections SET ended_at = ?2, ended_by = 'person' WHERE id = ?1 AND ended_at IS NULL").bind(id, now), endAll(env.DB, id, now, "person")]);
+  const [over] = await env.DB.batch([env.DB.prepare("UPDATE connections SET ended_at = ?2, ended_by = 'person' WHERE id = ?1 AND ended_at IS NULL RETURNING email, client, started_at").bind(id, now), endAll(env.DB, id, now, "person")]);
+  await endedRecord(env, ctx, over.results, now, "person");
   await later(ctx, tell(env, "x.connection_id = ?1", [id]));
   return K.json(200, { id, ended: true });
 }

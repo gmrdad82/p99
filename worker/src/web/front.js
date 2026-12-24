@@ -1,13 +1,12 @@
 import look, { APP_DOWNLOAD, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
 import { PICTURE_BYTES, busy, desktopFirst, digits, drafts, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, codeFontPref, fontPref, gear, h, liveTell, lookPref, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
-import { ask, forgetAll, handleOf, hostOf, idOf, many, shelved, shelveSpaces, splitId } from "/id/web/many.js?v=__P99_VERSION__";
+import { LONGER, LONG_INPUT, ask, askCode, checkCode, forgetAll, handleOf, hostOf, idOf, many, shelved, shelveSpaces, splitId, typedCode } from "/id/web/many.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 tips(document);
 
 const V = "__P99_VERSION__";
 const SAID = look.words;
 const DOOR_KEY = "p99:door";
-const BROWSER_KEY = "p99:device";
 const PLACES_KEY = "p99:door-places";
 const RIBBON_KEY = "p99:ribbon";
 const INSTALL = "https://pitomd.com/p99/install/";
@@ -41,11 +40,7 @@ const WORDS = {
   other_email: "Use another e-mail",
   needs_email: "Enter your e-mail.",
   needs_code: "Enter the 6‑digit code from the mail.",
-  long_have: "I have a longer code",
-  long_code: "Longer code",
-  long_note: "When codes are asked for many times, P99 mails one longer code to {email}, maybe earlier today. It works once, for 12 hours.",
-  needs_long: "Enter the longer code from the mail: 16 letters and digits.",
-  short_have: "I have a 6‑digit code",
+  ...LONGER,
   spaces: "Your spaces",
   spaces_note: "Signed in as {email}. Each space checks its own code the first time you open it.",
   spaces_none: "No space holds {email} yet. Ask the person who invited you for a P99 link.",
@@ -228,14 +223,6 @@ function calm(el, e) {
   return el;
 }
 
-
-function browserKey() {
-  const held = read(BROWSER_KEY);
-  if (held && /^[A-Za-z0-9_-]{43}$/.test(held)) return held;
-  const made = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-  write(BROWSER_KEY, made);
-  return made;
-}
 
 function door(method, path, body) {
   return ask(path, method, body, S.door && S.door.token);
@@ -718,7 +705,7 @@ function signIn() {
       return field.focus();
     }
     error.hidden = true;
-    pressing(send, () => door("POST", "/id/api/code", { email: to, browser: browserKey() }).then((d) => codeStep(to, d || {}), (err) => {
+    pressing(send, () => askCode(to).then((d) => codeStep(to, d), (err) => {
       error.textContent = problem(err);
       error.hidden = false;
     }));
@@ -729,7 +716,7 @@ function signIn() {
 function codeStep(email, said, long = false) {
   const capped = said.capped === true;
   const field = h("input", long
-    ? { name: "code", class: "front-long", autocomplete: "one-time-code", autocapitalize: "characters", spellcheck: "false", maxlength: "40", required: true }
+    ? { name: "code", class: "front-long", ...LONG_INPUT }
     : { name: "code", autocomplete: "one-time-code", inputmode: "numeric", maxlength: "7", pattern: "[0-9 ]*", required: true });
   const error = h("p", { class: "app-error", role: "alert", hidden: true });
   const send = h("button", { class: "app-primary", type: "submit", text: say("sign_in") });
@@ -746,14 +733,14 @@ function codeStep(email, said, long = false) {
   form.onsubmit = (e) => {
     e.preventDefault();
     if (pressed(send)) return;
-    const code = field.value.replace(/[\s-]/g, "");
-    if (!(long ? /^[0-9A-Za-z]{16}$/ : /^\d{6}$/).test(code)) {
+    const code = typedCode(field.value, long);
+    if (!code) {
       error.textContent = say(long ? "needs_long" : "needs_code");
       error.hidden = false;
       return field.focus();
     }
     error.hidden = true;
-    pressing(send, () => ask("/id/api/check", "POST", { email, code, browser: browserKey() }, null).then((d) => {
+    pressing(send, () => checkCode(email, code).then((d) => {
       boxes.clear();
       S.door = { token: d.token, email: d.email || email };
       S.fresh = { at: Date.now(), tag: null, busy: false };

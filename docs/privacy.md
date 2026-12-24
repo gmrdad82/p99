@@ -32,7 +32,7 @@ What it stores, for the e-mails seated in a linked space:
 - mailed sign-in codes, sessions and the short-lived hand-offs from the shared board to a space, only as keyed hashes; codes are deleted when they expire, after 12 hours at most, and tries after a day. Beside a code stands a keyed hash of your e-mail and the client address that asked, never the address itself;
 - for each sign-in, the kind of device (such as `Chrome on Linux` or `P99 on Android`), when it was made and when it was last used, to the hour, until it ends. You see them in Settings, Signed in on, and with `p99 signins`, and can end each;
 - for a browser, app or `p99` you signed in from, a keyed hash of a random mark it keeps, so that it is not mailed about again and has its own share of sign-in mails; it is deleted 400 days after its last sign-in, or when you end that sign-in;
-- a record of sign-ins made and ended, spaces linked and unlinked, and connections made and ended: the time, the kind of device or the space's handle, and a short keyed hash in place of the e-mail. No IP address, no card and no text is in it. It is deleted after 90 days.
+- a record of sign-ins made and ended, spaces linked and unlinked, and connections made and ended: the time, the kind of device, the space's handle or the assistant's name, and a short keyed hash in place of the e-mail. No IP address, no card and no text is in it. It is deleted after 90 days.
 
 It mails you when your e-mail signs in on a device it has not seen: the kind of device, the time and how to end it.
 

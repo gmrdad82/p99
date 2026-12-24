@@ -76,7 +76,7 @@ Being signed in at the shared board is by itself not enough to open a space. So 
 
 1. **The client opens `authorize`.** The checks and their order are those of [a space's page](#the-sign-in-and-consent-pages), with `resource` equal to `D/mcp`. A client or return address that is not known gets a 400 page and never a redirect. Nothing is written.
 2. **The page** comes from `page()` with the script `/id/web/connect.js`. It carries the checked request, signed under `connector-request:` with a fresh `tag` and an end 10 minutes away, the client's name, where the answer goes, and the address Cancel goes to. Its policy lets it load only the shared board's own files, call `https` addresses, and be in no frame. It has no `cross-origin-opener-policy`, which would cut the link to a client that opened it in a popup.
-3. **Signing in at the shared board.** The script looks for the shared board's session in this browser (`p99:door`). Without one it asks for the e-mail and the mailed code, as the shared board's first page does (`/id/api/code`, `/id/api/check`), and keeps the session where that page keeps it.
+3. **Signing in at the shared board.** The script looks for the shared board's session in this browser (`p99:door`). Without one it asks for the e-mail and the mailed code, 6 digits or the longer code of 16 letters and digits, through the same functions as the shared board's first page (`askCode` and `checkCode` in `many.js`, on `/id/api/code` and `/id/api/check`), so the same limits, tries and browser's mark hold, and keeps the session where that page keeps it.
 4. **The spaces** come from `GET /id/api/spaces`. The page shows:
    - each space with its name and address and a tick. A space this browser has joined is ticked. One it has not joined has its own field for the personal code, and for the authenticator's 6 digits when that space asks for them; the page joins it as the shared board does (`POST S/_p99/app/session`) and ticks it;
    - a space on an older P99, or one that does not answer, unticked, with the reason;
@@ -220,6 +220,7 @@ A space that cannot be told is told again by the sweep, each hour until the conn
 | The shared board restores a backup | its connections stay as they are, like its sign-ins; each call still checks the link and the seat as they are now |
 | The person leaves the space at the shared board | their seat is no longer accepted, so it is not asked, and its row ends |
 | The person's code is revoked, or gets a new authenticator | the space ends or refuses its row; the next call is `gone` |
+| The shared board is shut (`p99 shared shut`) | `/mcp`, `/connect/*`, the two documents and adding a space answer 503 and nothing is ended; seeing, taking off and ending connections go on, and `p99 shared open` brings every connection back |
 | The person deletes their profile | the board tells the spaces and deletes the connections |
 | The board gets a new `SIGN_KEY` | a self-linked space learns the new half with its next daily call or deploy, and is in `away` until then |
 
@@ -654,6 +655,7 @@ One text block of JSON: `space`, `note` and the fields above, chosen one by one,
 ## What is recorded
 
 - **The shared board** keeps the rows in [What each side keeps](#what-each-side-keeps) and logs only the name of a route or tool with an unexpected error's text. A question and its answer pass through its memory and are written nowhere.
+- **The board's record** (`p99 shared`, 90 days) has a line when a connection's code is exchanged and one when it ends: the time, the assistant's name, why it ended unless a person ended it, and a keyed hash in place of the e-mail. A code never exchanged leaves none.
 - **Kept in a space:** for each connection the person's code, the client, start, last use, the last day's counts and how it ended. For each write the card's own history, with person, agent and `via`, as for any other write.
 - **Never written to a log, an error or a table in readable form:** codes, tokens, verifiers, passes, authenticator digits, the `Authorization` header, a tool's input or output, card text, e-mails.
 - An unexpected error logs the tool's name and the error's text only. A refusal logs nothing.

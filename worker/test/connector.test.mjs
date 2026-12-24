@@ -767,14 +767,17 @@ test("every font a page names is there, on a space's own domain and on a site's 
     const w = await world({ host: "example.com", more: { APP_HOST: host } });
     const page = await (await w.send(`${w.origin}/_p99/connect/authorize`)).text();
     const fonts = [...new Set([...page.matchAll(/url\("?([^")]*\.woff2)/g)].map(([, path]) => path))];
-    assert.equal(fonts.length, 6);
+    assert.deepEqual(fonts.map((path) => path).sort(), ["mono", "sans", "sans-bold", "sans-medium", "sans-semi", "verb"].map((name) => `/_p99/art/${name}.woff2`).sort());
     for (const path of fonts) {
       const font = await w.send(w.origin + path);
       assert.deepEqual([font.status, font.headers.get("content-type")], [200, "font/woff2"], `${host} ${path}`);
+      const looked = await w.send(w.origin + path, { method: "HEAD" });
+      assert.deepEqual([looked.status, looked.headers.get("content-type"), await looked.text()], [200, "font/woff2", ""], `HEAD ${host} ${path}`);
     }
   }
   const site = await world({ host: "example.com", more: { APP_HOST: "example.com/x" } });
-  assert.equal((await site.send(`${site.origin}/_p99/art/concrete.webp`)).status, 404, "nothing but the fonts");
+  for (const path of ["art/concrete.webp", "art/p99.svg", "art/none.woff2", "board.js", "sheet.js", "mcp.js"]) assert.equal((await site.send(`${site.origin}/_p99/${path}`)).status, 404, `nothing but the fonts: ${path}`);
+  assert.equal((await site.send(`${site.origin}/_p99/art/sans.woff2`, { method: "POST" })).status, 404);
   assert.equal((await site.send("https://other.example.com/_p99/art/sans.woff2")).status, 404);
 });
 

@@ -130,7 +130,8 @@ test("the shared board's own table takes the token rules, and an old token ends 
   db.prepare("INSERT INTO connections (tag, email, client, client_id, return_to, resource, challenge, grant_hash, grant_until, until) VALUES (?, 'ada@example.com', 'claude', ?, ?, ?, ?, ?, ?, ?)")
     .run(tag, made.client_id, back, at.resource, createHash("sha256").update(verifier).digest("base64url"), code.hash, later(60000), later(86400000));
   const told = [];
-  const desk = tokenDesk("1 = 1", async (e, a, ended, by) => void told.push([ended, by]));
+  const begun = [];
+  const desk = tokenDesk("1 = 1", { started: async (e, a, row) => void begun.push(row.tag), ended: async (e, a, ended, by) => void told.push([ended, by]) });
   const ask = async (fields) => {
     const answer = await desk.token(post(new URLSearchParams({ client_id: made.client_id, resource: at.resource, ...fields })), env, at);
     return { status: answer.status, body: await answer.json() };
@@ -140,7 +141,7 @@ test("the shared board's own table takes the token rules, and an old token ends 
   const second = await ask({ grant_type: "refresh_token", refresh_token: first.body.refresh_token });
   const third = await ask({ grant_type: "refresh_token", refresh_token: second.body.refresh_token });
   assert.equal(third.status, 200);
-  assert.deepEqual(told, []);
+  assert.deepEqual([begun, told], [[tag], []]);
   assert.equal((await ask({ grant_type: "refresh_token", refresh_token: first.body.refresh_token })).body.error, "invalid_grant");
   assert.deepEqual(told, [[tag, OLD_TOKEN]]);
   assert.equal((await ask({ grant_type: "refresh_token", refresh_token: third.body.refresh_token })).status, 400);

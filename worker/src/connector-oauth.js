@@ -222,7 +222,7 @@ function endByTag(DB, tag, now, by) {
   return DB.prepare("UPDATE connections SET ended_at = ?2, ended_by = ?3 WHERE tag = ?1 AND ended_at IS NULL").bind(tag, now, by).run();
 }
 
-export function tokenDesk(live, ended = null) {
+export function tokenDesk(live, { started = null, ended = null } = {}) {
   const end = async (env, at, tag, now, by) => {
     const { meta } = await endByTag(env.DB, tag, now, by);
     if (ended && meta.changes > 0) await ended(env, at, tag, by);
@@ -256,7 +256,10 @@ export function tokenDesk(live, ended = null) {
     )
       .bind(grant.tag, now, pair.access.hash, pair.accessUntil, pair.refresh.hash, pair.refreshUntil)
       .run();
-    if (claimed.meta.changes === 1) return paired(pair, nowMs);
+    if (claimed.meta.changes === 1) {
+      if (started) await started(env, at, row, now);
+      return paired(pair, nowMs);
+    }
     const since = await byTag(env.DB, grant.tag);
     if (since && since.started_at !== null) await end(env, at, grant.tag, now, "used_code");
     return badGrant();

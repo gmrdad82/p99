@@ -185,6 +185,30 @@ export function ask(url, method, body, token, extra, stop) {
   ));
 }
 
+const BROWSER_KEY = "p99:device";
+function browserKey() {
+  const held = stored(BROWSER_KEY);
+  if (held && /^[A-Za-z0-9_-]{43}$/.test(held)) return held;
+  const made = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  store(BROWSER_KEY, made);
+  return made;
+}
+export function askCode(email) { return ask("/id/api/code", "POST", { email, browser: browserKey() }).then((d) => d || {}); }
+export function checkCode(email, code) { return ask("/id/api/check", "POST", { email, code, browser: browserKey() }); }
+
+export const LONGER = {
+  long_have: "I have a longer code",
+  long_code: "Longer code",
+  long_note: "When codes are asked for many times, P99 mails one longer code to {email}, maybe earlier today. It works once, for 12 hours.",
+  needs_long: "Enter the longer code from the mail: 16 letters and digits.",
+  short_have: "I have a 6‑digit code",
+};
+export function typedCode(raw, long) {
+  const code = String(raw).replace(/[\s-]/g, "");
+  return (long ? /^[0-9A-Za-z]{16}$/ : /^\d{6}$/).test(code) ? code : null;
+}
+export const LONG_INPUT = { autocomplete: "one-time-code", autocapitalize: "characters", spellcheck: "false", maxlength: "40", required: true };
+
 function pageError(status) { return Object.assign(new Error("answered with a web page, not P99"), { status, page: true }); }
 function backoff(n) { return Math.min(30000, 1000 * Math.pow(2, n || 0)) * (0.75 + Math.random() * 0.5); }
 

@@ -6,6 +6,8 @@ import { BOARD, board, mail, standIn } from "./connector-board.mjs";
 import { world } from "./connector-world.mjs";
 import { launch } from "./sheet-stage.mjs";
 
+const { shiftClock } = await import("../src/clock.js");
+
 const SHOTS = process.env.CONNECT_SHOTS ? fileURLToPath(new URL("../../tmp/connect-shots/", import.meta.url)) : null;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const CORS = { "access-control-allow-origin": BOARD, "access-control-allow-headers": "authorization, content-type, x-p99-app", "access-control-allow-methods": "GET, POST" };
@@ -164,6 +166,55 @@ test("someone not signed in gets a mailed code, by keyboard alone, and a wrong c
     assert.deepEqual(w.errors, []);
   } finally {
     await w.ctx.close();
+  }
+});
+
+test("someone whose e-mail strangers used up signs in with the longer code, and their browser is known from then on", async () => {
+  for (const [width, font, scheme] of [[1100, 16, "light"], [360, 32, "dark"]]) {
+    const strangers = async ({ b }) => {
+      b.db.prepare("INSERT INTO set_up (email, at) VALUES (?, ?)").run(mail("ada"), new Date().toISOString());
+      for (let i = 0; i < 5; i++) {
+        shiftClock(i * 2 * 60 * 1000);
+        await b.send("/id/api/code", { method: "POST", headers: { "cf-connecting-ip": `198.51.100.${i}`, "content-type": "application/json" }, body: JSON.stringify({ email: mail("ada") }) });
+      }
+      shiftClock(12 * 60 * 1000);
+    };
+    const w = await opened({ door: false, joined: ["example"], size: { width, height: 780 }, font, scheme, prepare: strangers });
+    const { page } = w;
+    try {
+      await w.at("signin");
+      await page.keyboard.type(mail("ada"));
+      await page.keyboard.press("Enter");
+      await w.at("code");
+      assert.equal(w.mails.at(-1).subject, "Your longer P99 sign-in code");
+      const long = /[0-9A-Z]{4}(?:-[0-9A-Z]{4}){3}/.exec(w.mails.at(-1).text)[0];
+      await w.shot(`longer-asked-${width}-${scheme}`);
+      await page.getByRole("button", { name: "I have a longer code" }).click();
+      const field = page.getByLabel("Longer code");
+      assert.equal(await field.evaluate((e) => e === document.activeElement), true);
+      await field.fill(long.slice(0, 9));
+      await page.keyboard.press("Enter");
+      await page.getByRole("alert").getByText("16 letters and digits").waitFor();
+      await field.fill("7K2M-9QXR-T4VW-3HBZ");
+      await w.shot(`longer-${width}-${scheme}`);
+      assert.deepEqual([await w.wide(), await spilled(page), await broken(page), await w.small()], [0, [], [], []], `${width} at ${font}`);
+      if (font === 16) assert.equal(await field.evaluate((e) => e.scrollWidth <= e.clientWidth), true, "the whole code shows");
+      await page.keyboard.press("Enter");
+      await page.getByRole("alert").getByText("That code is wrong or expired").waitFor();
+      await page.getByRole("button", { name: "I have a 6‑digit code" }).click();
+      await page.locator(".app-digit").first().waitFor();
+      await page.getByRole("button", { name: "I have a longer code" }).click();
+      await field.fill(long.toLowerCase().replaceAll("-", " "));
+      await page.keyboard.press("Enter");
+      await w.at("choose");
+      assert.equal(await page.evaluate(() => localStorage.getItem("p99:device").length), 43);
+      assert.equal(w.b.all("SELECT * FROM door_known").length, 1, "the browser's mark went with the code");
+      assert.equal(w.b.all("SELECT * FROM door_mailed").length, 0, "the code is spent, with every other");
+      assert.deepEqual(w.errors, []);
+    } finally {
+      shiftClock(0);
+      await w.ctx.close();
+    }
   }
 });
 

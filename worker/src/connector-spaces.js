@@ -1,6 +1,7 @@
 import { CAPS } from "./caps.js";
-import { iso } from "./connector-oauth.js";
+import { CLIENTS, OLD_TOKEN, iso } from "./connector-oauth.js";
 import { WIRE_MS, answerOf, signedCall } from "./connector-wire.js";
+import { markOf, recorded } from "./door-guard.js";
 import { K } from "./kit.js";
 
 const MINUTE = 60 * 1000;
@@ -14,6 +15,30 @@ export function later(ctx, job) {
   const quiet = job.catch((error) => console.error(`connector later: ${error && error.message ? error.message : "failed"}`));
   if (ctx?.waitUntil) ctx.waitUntil(quiet);
   else return quiet;
+}
+
+const WHY = {
+  [OLD_TOKEN]: "an old token was used again",
+  client: "by the assistant",
+  idle: "not used for too long",
+  forgotten: "its person is in no space any more",
+  removed: "no space was left in it",
+  space: "no space was left in it",
+};
+const assistant = (row) => CLIENTS[row.client]?.name ?? row.client;
+
+export function madeRecord(env, ctx, row, now) {
+  return later(ctx, (async () => recorded(env.DB, now, "connection_made", await markOf(env, row.email), assistant(row)).run())());
+}
+
+export function endedRecord(env, ctx, rows, now, by) {
+  const real = rows.filter((row) => row.started_at !== null);
+  if (real.length === 0) return;
+  const line = async (row) => {
+    const why = WHY[by ?? row.ended_by];
+    return recorded(env.DB, now, "connection_ended", await markOf(env, row.email), assistant(row) + (why ? `: ${why}` : ""));
+  };
+  return later(ctx, Promise.all(real.map(line)).then((lines) => env.DB.batch(lines)));
 }
 
 export const nameOf = (name, handle) => Array.from(K.clean(String(name ?? "")).replace(/\s+/g, " ").trim()).slice(0, NAME_CHARS).join("") || handle;
@@ -79,7 +104,7 @@ export async function tell(env, which, binds, most = MOST_TOLD) {
 
 export const endAll = (DB, id, now, by) => DB.prepare("UPDATE connection_spaces SET ended_at = ?2, ended_by = ?3 WHERE connection_id = ?1 AND ended_at IS NULL").bind(id, now, by);
 export const endIfEmpty = (DB, id, now, by) =>
-  DB.prepare("UPDATE connections SET ended_at = ?2, ended_by = ?3 WHERE id = ?1 AND ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM connection_spaces x WHERE x.connection_id = ?1 AND x.ended_at IS NULL)").bind(id, now, by);
+  DB.prepare("UPDATE connections SET ended_at = ?2, ended_by = ?3 WHERE id = ?1 AND ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM connection_spaces x WHERE x.connection_id = ?1 AND x.ended_at IS NULL) RETURNING email, client, started_at").bind(id, now, by);
 
 export function unlinkedRows(DB, handle, now) {
   return DB.prepare("UPDATE connection_spaces SET ended_at = ?2, ended_by = 'unlinked', told_at = ?2 WHERE handle = ?1 AND ended_at IS NULL").bind(handle, now);
@@ -98,12 +123,14 @@ export async function leftSpace(env, ctx, email, handle, nowMs) {
 }
 
 export async function forgetConnections(env, email, now = iso(Date.now())) {
-  await env.DB.batch([
+  const [{ results: ending }] = await env.DB.batch([
+    env.DB.prepare("SELECT email, client, started_at FROM connections WHERE email = ?1 AND ended_at IS NULL").bind(email),
     env.DB.prepare("UPDATE connection_spaces SET ended_at = ?2, ended_by = 'forgotten' WHERE ended_at IS NULL AND connection_id IN (SELECT id FROM connections WHERE email = ?1)").bind(email, now),
     env.DB.prepare("DELETE FROM connection_spaces WHERE told_at IS NOT NULL AND connection_id IN (SELECT id FROM connections WHERE email = ?1)").bind(email),
     env.DB.prepare("DELETE FROM connections WHERE email = ?1 AND NOT EXISTS (SELECT 1 FROM connection_spaces x WHERE x.connection_id = connections.id)").bind(email),
     env.DB.prepare("UPDATE connections SET email = '', return_to = '', access_hash = NULL, refresh_hash = NULL, ended_at = coalesce(ended_at, ?2), ended_by = coalesce(ended_by, 'forgotten') WHERE email = ?1").bind(email, now),
   ]);
+  await endedRecord(env, null, ending, now, "forgotten");
 }
 
 export async function sweepConnections(env, nowDate) {
@@ -113,10 +140,11 @@ export async function sweepConnections(env, nowDate) {
   const past = iso(nowMs - 90 * DAY);
   const { DB } = env;
   const daily = nowDate.getUTCHours() === DAILY_HOUR;
-  await DB.batch([
+  const [quiet, ...rest] = await DB.batch([
     DB.prepare(
       `UPDATE connections SET ended_at = ?1, ended_by = CASE WHEN started_at IS NULL THEN 'unfinished' ELSE 'idle' END
-        WHERE id IN (SELECT id FROM connections WHERE ended_at IS NULL AND (until <= ?1 OR (started_at IS NULL AND grant_until <= ?2) OR (started_at IS NOT NULL AND refresh_until <= ?1)) LIMIT ${MOST_SWEPT})`,
+        WHERE id IN (SELECT id FROM connections WHERE ended_at IS NULL AND (until <= ?1 OR (started_at IS NULL AND grant_until <= ?2) OR (started_at IS NOT NULL AND refresh_until <= ?1)) LIMIT ${MOST_SWEPT})
+        RETURNING email, client, started_at, ended_by`,
     ).bind(now, iso(nowMs - 15 * MINUTE)),
     ...(daily ? dailyRows(DB, now) : []),
     DB.prepare(
@@ -127,6 +155,7 @@ export async function sweepConnections(env, nowDate) {
     DB.prepare("DELETE FROM connection_spaces WHERE told_at IS NOT NULL AND connection_id IN (SELECT id FROM connections WHERE ended_at <= ?1 OR email = '')").bind(past),
     DB.prepare("DELETE FROM connections WHERE (ended_at <= ?1 OR email = '') AND NOT EXISTS (SELECT 1 FROM connection_spaces x WHERE x.connection_id = connections.id)").bind(past),
   ]);
+  await endedRecord(env, null, [...quiet.results, ...(daily ? rest[1].results : [])], now);
   await tell(env, "(x.ended_at = ?1 OR x.ended_at <= ?2) ORDER BY random()", [now, iso(nowMs - 10 * MINUTE)]);
 }
 
@@ -139,7 +168,8 @@ function dailyRows(DB, now) {
     ).bind(now),
     DB.prepare(
       `UPDATE connections SET ended_at = ?1, ended_by = 'removed'
-        WHERE ended_at IS NULL AND started_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM connection_spaces x WHERE x.connection_id = connections.id AND x.ended_at IS NULL)`,
+        WHERE ended_at IS NULL AND started_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM connection_spaces x WHERE x.connection_id = connections.id AND x.ended_at IS NULL)
+        RETURNING email, client, started_at, ended_by`,
     ).bind(now),
   ];
 }

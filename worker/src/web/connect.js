@@ -1,7 +1,7 @@
 import sizing, { colourOf, syncColours } from "/_p99/look.js?v=__P99_VERSION__";
 import { chipLetters, initialsOfName } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { desktopFirst, digits, h, isDesktopFirst, overOf, pressed, pressing, secret } from "/_p99/sheet.js?v=__P99_VERSION__";
-import { ask, forgetAll, many, whyOf } from "/id/web/many.js?v=__P99_VERSION__";
+import { LONGER, LONG_INPUT, ask, askCode, checkCode, forgetAll, many, typedCode, whyOf } from "/id/web/many.js?v=__P99_VERSION__";
 
 const DOOR_KEY = "p99:door";
 const ANSWER_MS = 15000;
@@ -15,6 +15,7 @@ const WORDS = {
   mail_me: "Mail me a code",
   code: "Code",
   code_title: "Check your mail",
+  ...LONGER,
   code_note: "We mailed a 6‑digit code to {email}. It works once, for 10 minutes.",
   code_wrong: "That code is wrong or expired. Check the mail and try again.",
   capped: "Too many sign-in mails went out today. If a code still reached {email}, enter it here.",
@@ -185,36 +186,46 @@ function signIn(was = "") {
       return email.focus();
     }
     tell(error, "");
-    pressing(send, () => ask("/id/api/code", "POST", { email: typed }).then((d) => codeScreen(typed, !!(d && d.capped)), (e) => tell(error, problem(e))));
+    pressing(send, () => askCode(typed).then((d) => codeScreen(typed, d), (e) => tell(error, problem(e))));
   };
   show("signin", say("title"), [note("signin_note"), form], email);
 }
 
-function codeScreen(email, capped) {
-  const code = h("input", { name: "totp", inputmode: "numeric" });
+function codeScreen(email, sent, long = false) {
+  const code = h("input", long ? { name: "code", class: "way-long", ...LONG_INPUT } : { name: "totp", inputmode: "numeric" });
   const error = fault();
   const send = h("button", { class: "main", type: "submit", text: say("sign_in") });
   const other = h("button", { class: "way-link", type: "button", text: say("other_email"), onclick: () => signIn(email) });
-  const field = h("div", { class: "way-field", role: "group", "aria-label": say("code") }, h("span", { text: say("code") }), code);
+  const swap = long || sent.longer === true ? h("button", { class: "way-link", type: "button", text: say(long ? "short_have" : "long_have"), onclick: () => codeScreen(email, sent, !long) }) : null;
+  const field = long
+    ? h("label", { class: "way-field" }, h("span", { text: say("long_code") }), code)
+    : h("div", { class: "way-field", role: "group", "aria-label": say("code") }, h("span", { text: say("code") }), code);
   const first = h("div", { class: "way-first" });
-  const form = h("form", { novalidate: true }, field, error, first, send, other);
-  const boxes = digits(code, () => sendWhenFree(form, send, () => /^\d{6}$/.test(code.value)));
+  const form = h("form", { novalidate: true }, field, error, first, send, swap, other);
+  const boxes = long ? null : digits(code, () => sendWhenFree(form, send, () => typedCode(code.value, false)));
+  const start = long ? code : boxes.querySelector("input");
   form.onsubmit = (event) => {
     event.preventDefault();
     if (pressed(send)) return;
-    if (!/^\d{6}$/.test(code.value)) return boxes.querySelector("input").focus();
+    const typed = typedCode(code.value, long);
+    if (!typed) {
+      if (long) tell(error, say("needs_long"));
+      return start.focus();
+    }
     tell(error, "");
-    pressing(send, () => ask("/id/api/check", "POST", { email, code: code.value }).then((d) => {
+    pressing(send, () => checkCode(email, typed).then((d) => {
       keepDoor({ token: d.token, email: d.email });
       return listed(d).catch(stuck);
     }, (e) => {
       if (isDesktopFirst(e)) return first.replaceChildren(desktopFirst());
       tell(error, e && e.status === 401 ? say("code_wrong") : problem(e));
       if (e && e.status === 401) code.setAttribute("aria-invalid", "true");
-      boxes.clear();
+      if (!long) return boxes.clear();
+      code.value = "";
+      return start.focus();
     }));
   };
-  show("code", say("code_title"), [note(capped ? "capped" : "code_note", { email }), form], boxes.querySelector("input"));
+  show("code", say("code_title"), [note(long ? "long_note" : sent.capped === true ? "capped" : "code_note", { email }), form], start);
 }
 
 function signedOut() {

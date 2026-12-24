@@ -451,6 +451,69 @@ test("made-up tokens and registrations read one line of the database and reach n
   assert.equal(looks, 401);
 });
 
+test("the record says when a connection was made and ended, for whom by a keyed hash and through what, once each, and never one nobody finished", async () => {
+  const { b, example, shop } = await three();
+  const { markOf } = await import("../src/door-guard.js");
+  const ada = await markOf(b.env, mail("ada"));
+  const record = () => b.all("SELECT kind, who, what FROM door_record ORDER BY id").map((r) => [r.kind, r.who, r.what]);
+  const made = (name = "Claude") => ["connection_made", ada, name];
+  const ended = (what) => ["connection_ended", ada, what];
+  const v = b.visit();
+  await v.open();
+  await v.allow("ada", chosen("ada", example));
+  assert.deepEqual(record(), [], "allowed, and not yet connected");
+  await v.exchange();
+  assert.deepEqual(record(), [made()]);
+  await v.renew();
+  const first = b.connections()[0].id;
+  assert.equal((await b.api("POST", `/connections/${first}/end`, "ada")).status, 200);
+  assert.equal((await b.api("POST", `/connections/${first}/end`, "ada")).status, 404);
+  assert.deepEqual(record(), [made(), ended("Claude")]);
+
+  const start = async (options) => {
+    b.db.exec("DELETE FROM door_record");
+    const one = await b.connect("ada", [example, shop], options);
+    return { one, id: b.connections().at(-1).id };
+  };
+  const off = await start({ client: "chatgpt" });
+  await b.api("POST", `/connections/${off.id}/spaces/example/end`, "ada");
+  assert.deepEqual(record(), [made("ChatGPT")], "a space taken off is not an end");
+  await b.api("POST", `/connections/${off.id}/spaces/shop/end`, "ada");
+  assert.deepEqual(record(), [made("ChatGPT"), ended("ChatGPT")]);
+
+  const left = await start();
+  await left.one.revoke();
+  assert.deepEqual(record(), [made(), ended("Claude: by the assistant")]);
+
+  const old = await start();
+  const before = old.one.pair.refresh;
+  await old.one.renew();
+  await old.one.renew();
+  await old.one.renew(before);
+  await old.one.renew(before);
+  assert.deepEqual(record(), [made(), ended("Claude: an old token was used again")]);
+
+  const there = await start();
+  for (const space of [example, shop]) for (const row of space.rows.values()) row.ended = "person";
+  await there.one.call();
+  assert.deepEqual(record(), [made(), ended("Claude: no space was left in it")]);
+
+  await start();
+  const waiting = b.visit();
+  await waiting.open();
+  await waiting.allow("ada", chosen("ada", example));
+  const hour = topHour(Date.now() + 40 * DAY);
+  await b.sweep(hour);
+  await b.sweep(hour + HOUR);
+  assert.deepEqual(record().filter(([kind]) => kind.startsWith("connection")), [made(), ended("Claude: not used for too long")]);
+
+  await start();
+  const { forgetConnections } = await import("../src/connector-spaces.js");
+  await forgetConnections(b.env, mail("ada"));
+  assert.deepEqual(record(), [made(), ended("Claude: its person is in no space any more")]);
+  assert.equal(JSON.stringify(b.all("SELECT * FROM door_record")).includes("ada@"), false);
+});
+
 test("a shut board refuses every address of the connector before anything else, and what a person has can still be seen and ended", async () => {
   const { b, example, shop } = await three();
   const v = await b.connect("ada", [example]);
