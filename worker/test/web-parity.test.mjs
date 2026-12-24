@@ -141,7 +141,7 @@ test("the look switch is three icons in a radio group with names and tips, a thi
         cog: r.querySelector(".rail .lookbar .cog").getAttribute("aria-current"),
       };
     });
-    assert.deepEqual(me.looks, [["Light", ""], ["Dark", ""], ["Match system", ""], ["P99", "P99"], ["System", "System"]], "the Settings page's Appearance is the same three icons, then the two fonts");
+    assert.deepEqual(me.looks, [["Light", ""], ["Dark", ""], ["Match system", ""], ["Default", "Default"], ["System", "System"]], "the Settings page's Appearance is the same three icons, then the two fonts");
     assert.deepEqual(me.labels.slice(0, 3), ["Profile", "Appearance", "Notifications"], "the profile is on top, the settings below");
     assert.ok(me.labels.indexOf("Order") > me.labels.indexOf("Spaces"), "Order follows Spaces " + JSON.stringify(me.labels));
     assert.deepEqual(me.slots, [["me-profile", "front-profile"], ["me-order", "front-order"]], "the profile and the sort rows live on the Settings page");

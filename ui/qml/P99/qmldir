@@ -88,6 +88,7 @@ Shimmer 1.0 Shimmer.qml
 NewSpace 1.0 NewSpace.qml
 PeopleSheet 1.0 PeopleSheet.qml
 MarkFilter 1.0 MarkFilter.qml
+MarkSeat 1.0 MarkSeat.qml
 MarkSwitch 1.0 MarkSwitch.qml
 Lazy 1.0 Lazy.qml
 CodeBoxes 1.0 CodeBoxes.qml

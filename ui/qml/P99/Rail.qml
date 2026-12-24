@@ -16,7 +16,7 @@ Rectangle {
         x: Theme.gapMedium + Nav.cornerLeft
         y: Theme.gapMedium
         width: fold.x - x - 4
-        height: Theme.reach(32)
+        height: Theme.reach(Theme.fit(32))
         color: "transparent"
         Rectangle {
             objectName: "pill"
@@ -97,7 +97,7 @@ Rectangle {
         }
 
         Item { width: 1; height: Theme.gapLarge }
-        Words { x: 10; height: 28; text: "Projects"; caps: true; size: Theme.small - 1; strong: true; tone: "faint" }
+        Words { x: 10; height: Theme.fit(28); text: "Projects"; caps: true; size: Theme.small - 1; strong: true; tone: "faint" }
 
         RailRow {
             width: parent.width
@@ -141,7 +141,7 @@ Rectangle {
                     width: upper.width
                     Row {
                         x: 18
-                        height: 28
+                        height: Theme.fit(28)
                         spacing: 14
                         SpaceBadge { space: group.model.slug; size: 10; letters: false; anchors.verticalCenter: parent.verticalCenter }
                         Words { text: group.model.name; caps: true; size: Theme.small - 1; strong: true; tone: "faint"; width: Math.min(implicitWidth, upper.width - 50); anchors.verticalCenter: parent.verticalCenter }
@@ -258,7 +258,7 @@ Rectangle {
 
         Item {
             width: parent.width
-            height: Math.max(Theme.reach(32), themeSwitch.implicitHeight)
+            height: Math.max(Theme.reach(Theme.fit(32)), themeSwitch.implicitHeight)
             Item {
                 id: meArea
                 width: parent.width - tools.width - Theme.gap - (updatePill.visible ? updatePill.width + Theme.gap : 0)

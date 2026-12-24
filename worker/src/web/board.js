@@ -1362,7 +1362,7 @@ function paintNtitle() {
     h("button", { type: "button", class: "pick", "aria-haspopup": "listbox", "aria-expanded": "false", onclick: (e) => projects(e.currentTarget) },
       h("span", { class: "grow" }, h("span", { class: "small faint el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "t" }, p ? h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }) : null, h("span", { class: "el", text: title }), icon("down", 16)))),
     B.liveBox,
-    h("button", { type: "button", class: "btn ghost icon round markf-n p99-seat" + (B.mark ? " on" : ""), "data-mark": B.mark, "aria-haspopup": "dialog", "aria-label": t("mark_filter") + (B.mark ? ": " + t(MARK_FILTER.find(([m]) => m === B.mark)[1]) : ""), onclick: () => markMenu() }, B.mark ? markGlyph(B.mark) : icon("tick", 18)),
+    h("button", { type: "button", class: "btn ghost icon round markf-n p99-seat" + (B.mark ? " on" : ""), "data-mark": B.mark, "aria-haspopup": "dialog", "aria-label": t("mark_filter") + (B.mark ? ": " + t(MARK_FILTER.find(([m]) => m === B.mark)[1]) : ""), onclick: () => markMenu() }, markGlyph(B.mark || "check")),
     h("button", { type: "button", class: "btn ghost icon round", "aria-label": t("me"), onclick: () => go("me") }, disc(me, 32)));
 }
 

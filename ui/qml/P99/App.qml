@@ -9,6 +9,7 @@ FocusScope {
     id: win
 
     property var window: null
+    property var hints: Qt.styleHints
     property var argv: Qt.application.arguments.slice(1)
     readonly property alias stage: guide.stage
     readonly property var args: {
@@ -60,7 +61,7 @@ FocusScope {
             } catch (e) {
             }
         }
-        fixture.setup({ cards: Number(args.cards || 0), door: args.door === "1", invites: args.invites === "1", capped: args.capped === "1", linked: args.linked || "", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours), empty: args.empty || "" })
+        fixture.setup({ cards: Number(args.cards || 0), door: args.door === "1", invites: args.invites === "1", capped: args.capped === "1", linked: args.linked || "", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", font: args.font || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours), empty: args.empty || "" })
         return fixture
     }
 
@@ -184,6 +185,11 @@ FocusScope {
             Nav.view = "door"
         if (args.theme)
             Theme.mode = args.theme
+        Theme.font = Backend.font
+        if (args.text)
+            Theme.textScale = Number(args.text)
+        if (args.motion)
+            Theme.still = args.motion === "still"
         Theme.shade = Theme.dark ? 1 : 0
     }
 
@@ -193,12 +199,6 @@ FocusScope {
             if (typeof p99Guard !== "undefined" && p99Guard)
                 p99Guard.secretShown(Nav.secret)
         }
-    }
-
-    Binding {
-        target: Theme
-        property: "portal"
-        value: typeof p99Look !== "undefined" && p99Look ? p99Look.scheme : 0
     }
 
     Connections {
@@ -272,6 +272,7 @@ FocusScope {
             if (!win.args.theme || win.started)
                 Theme.mode = Backend.theme
         }
+        function onFontChanged() { Theme.font = Backend.font }
         function onFailed(message) { toast.show(message) }
         function onPaused(message) { toast.show(message) }
         function onTold(text) { toast.show(text) }
@@ -527,13 +528,13 @@ FocusScope {
     }
 
     function applyColorScheme() {
-        try {
-            if (Theme.mode === "system")
-                Qt.styleHints.unsetColorScheme()
-            else
-                Qt.styleHints.colorScheme = Theme.mode === "dark" ? Qt.ColorScheme.Dark : Qt.ColorScheme.Light
-        } catch (e) {
-        }
+        hints.colorScheme = Theme.mode === "system" ? Qt.ColorScheme.Unknown : Theme.mode === "dark" ? Qt.ColorScheme.Dark : Qt.ColorScheme.Light
+        paintBars()
+    }
+
+    function paintBars() {
+        if (Theme.device && Theme.device.bars)
+            Theme.device.bars(Theme.dark)
     }
 
     Connections {
@@ -546,6 +547,7 @@ FocusScope {
         Theme.turning = true
         Theme.shade = Theme.dark ? 1 : 0
         Theme.turning = false
+        paintBars()
     }
 
     Rectangle {
@@ -555,12 +557,16 @@ FocusScope {
         color: Theme.ground
         focus: true
 
-        Binding { target: Nav; property: "cls"; value: root.width >= 1200 ? "wide" : root.width >= 700 ? "medium" : "narrow" }
+        readonly property real room: width / Math.max(1, Theme.textScale)
+
+        Binding { target: Nav; property: "cls"; value: root.room >= 1200 ? "wide" : root.room >= 700 ? "medium" : "narrow" }
+        Binding { target: Theme; property: "pixelRatio"; value: Screen.devicePixelRatio }
         Binding { target: Theme; property: "phone"; value: Theme.touch && Math.min(root.width, root.height) < 600 }
-        Binding { target: Nav; property: "safeTop"; value: Math.max(root.SafeArea.margins.top, win.safe[0]) }
-        Binding { target: Nav; property: "safeRight"; value: Math.max(root.SafeArea.margins.right, win.safe[1]) }
-        Binding { target: Nav; property: "safeBottom"; value: Math.max(root.SafeArea.margins.bottom, win.safe[2]) }
-        Binding { target: Nav; property: "safeLeft"; value: Math.max(root.SafeArea.margins.left, win.safe[3]) }
+        readonly property var margins: win.window ? win.window.SafeArea.margins : root.SafeArea.margins
+        Binding { target: Nav; property: "safeTop"; value: Math.max(root.margins.top, win.safe[0]) }
+        Binding { target: Nav; property: "safeRight"; value: Math.max(root.margins.right, win.safe[1]) }
+        Binding { target: Nav; property: "safeBottom"; value: Math.max(root.margins.bottom, win.safe[2]) }
+        Binding { target: Nav; property: "safeLeft"; value: Math.max(root.margins.left, win.safe[3]) }
         Binding { target: Nav; property: "keyboard"; value: root.keyboard }
         Binding { target: Carry; property: "layer"; value: root }
 
@@ -705,7 +711,7 @@ FocusScope {
                 height: frame.height
 
                 TopBar { id: topBar; visible: !root.narrow; width: main.width; height: root.narrow ? 0 : implicitHeight }
-                NarrowTitle { id: ntitle; visible: root.narrow; width: main.width; height: root.narrow ? implicitHeight : 0; implicitHeight: 56 + Nav.safeTop }
+                NarrowTitle { id: ntitle; visible: root.narrow; width: main.width; height: root.narrow ? implicitHeight : 0; implicitHeight: Theme.fit(56) + Nav.safeTop }
                 Banner { id: banner; y: root.narrow ? ntitle.height : topBar.height; width: main.width }
                 UpdateBar { id: updateBar; y: banner.y + banner.height; width: main.width }
                 CommandBar { id: commandBar; active: Nav.view !== "door"; y: updateBar.y + updateBar.height; width: main.width }
@@ -727,7 +733,7 @@ FocusScope {
                     Lazy { anchors.fill: parent; shown: Nav.view === "licences"; visible: shown; sourceComponent: Component { Licences {} } }
                 }
 
-                BottomTabs { id: tabs; visible: root.narrow; width: main.width; height: root.narrow ? 58 + Nav.safeBottom : 0; anchors.bottom: parent.bottom }
+                BottomTabs { id: tabs; visible: root.narrow; width: main.width; height: root.narrow ? Theme.fit(58) + Nav.safeBottom : 0; anchors.bottom: parent.bottom }
 
                 Btn {
                     visible: root.narrow && Nav.view === "board" && Backend.canWrite() && !selectBar.shown

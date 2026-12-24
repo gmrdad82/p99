@@ -142,7 +142,7 @@ Item {
             Rectangle {
                 x: 6
                 width: parent.width - 12
-                height: Theme.touch ? 52 : 44
+                height: Theme.touch ? Theme.fit(52) : Theme.fit(44)
                 radius: Theme.radiusSmall
                 color: unHover.hovered ? Theme.raised : "transparent"
                 Row {
@@ -162,7 +162,7 @@ Item {
                     required property var modelData
                     x: 6
                     width: col.width - 12
-                    height: Theme.touch ? 52 : 44
+                    height: Theme.touch ? Theme.fit(52) : Theme.fit(44)
                     radius: Theme.radiusSmall
                     color: rowHover.hovered || (sheet.card && sheet.card.assignee === modelData.username) ? Theme.raised : "transparent"
                     Row {
@@ -212,8 +212,9 @@ Item {
                 return iso(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate())
             }
 
-            Row {
+            Flow {
                 x: Theme.gapLarge
+                width: parent.width - x * 2
                 spacing: Theme.gap
                 Btn { text: "Today"; look: "plain"; onClicked: cal.pick(cal.shift(0)) }
                 Btn { text: "Tomorrow"; look: "plain"; onClicked: cal.pick(cal.shift(1)); Tag { name: "due:tomorrow" } }
@@ -222,10 +223,10 @@ Item {
             Item {
                 x: Theme.gapLarge
                 width: parent.width - Theme.gapLarge * 2
-                height: 40
-                Btn { look: "ghost"; glyph: "back"; text: ""; onClicked: { if (cal.month === 0) { cal.month = 11; cal.year-- } else cal.month-- } }
+                height: Theme.fit(40)
+                Btn { anchors.verticalCenter: parent.verticalCenter; look: "ghost"; glyph: "back"; text: ""; onClicked: { if (cal.month === 0) { cal.month = 11; cal.year-- } else cal.month-- } }
                 Words { anchors.centerIn: parent; text: Backend.monthNames[cal.month] + " " + cal.year; strong: true }
-                Btn { look: "ghost"; glyph: "right"; text: ""; anchors.right: parent.right; onClicked: { if (cal.month === 11) { cal.month = 0; cal.year++ } else cal.month++ } }
+                Btn { look: "ghost"; glyph: "right"; text: ""; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; onClicked: { if (cal.month === 11) { cal.month = 0; cal.year++ } else cal.month++ } }
             }
             Grid {
                 x: Theme.gapLarge
@@ -233,7 +234,7 @@ Item {
                 readonly property real cell: Math.floor((cal.width - Theme.gapLarge * 2) / 7)
                 Repeater {
                     model: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
-                    Words { required property var modelData; width: parent.cell; height: 28; horizontalAlignment: Text.AlignHCenter; text: modelData; size: Theme.small; tone: "faint" }
+                    Words { required property var modelData; width: parent.cell; height: Theme.fit(28); horizontalAlignment: Text.AlignHCenter; text: modelData; size: Theme.small; tone: "faint" }
                 }
                 Repeater {
                     model: cal.lead + cal.days
@@ -245,7 +246,7 @@ Item {
                         readonly property bool chosen: sheet.card !== null && sheet.card.due === iso
                         readonly property bool today: iso === Backend.today
                         width: parent.cell
-                        height: 40
+                        height: Theme.fit(40)
                         Rectangle {
                             objectName: "circle"
                             anchors.centerIn: parent
@@ -325,7 +326,7 @@ Item {
                 keep: "sheet:cross:" + sheet.about
                 x: Theme.gapLarge
                 width: parent.width - Theme.gapLarge * 2
-                height: 110
+                height: Theme.fit(110)
                 placeholderText: "What is still wrong, so the next person knows"
                 sends: crossSave
                 verb: "save"
@@ -370,7 +371,7 @@ Item {
                 keep: "sheet:drop:" + sheet.about
                 x: Theme.gapLarge
                 width: parent.width - Theme.gapLarge * 2
-                height: 110
+                height: Theme.fit(110)
                 placeholderText: "Why it is dropped, so the next person knows"
                 sends: dropSave
                 verb: "drop"
@@ -403,7 +404,7 @@ Item {
                     color: emojiHover.hovered ? Theme.raised : Theme.ground
                     border.width: 1
                     border.color: Theme.hairline
-                    Text { anchors.centerIn: parent; text: modelData; font.pixelSize: 17 }
+                    Text { anchors.centerIn: parent; text: modelData; font.pixelSize: Theme.sp(17) }
                     HoverHandler { id: emojiHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { margin: 7; onTapped: { Backend.react(sheet.key, parent.parent.comment, modelData, true); sheet.close() } }
                     Tag { name: "emoji:" + modelData }
@@ -423,7 +424,7 @@ Item {
                     required property int index
                     x: 6
                     width: parent.width - 12
-                    height: Theme.touch ? 52 : 44
+                    height: Theme.touch ? Theme.fit(52) : Theme.fit(44)
                     radius: Theme.radiusSmall
                     color: Backend.laneIds[index] === parent.at || laneHover.hovered ? Theme.raised : "transparent"
                     Rectangle { objectName: "move-dot"; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; radius: 5; color: Theme.laneInk(index) }

@@ -11,7 +11,7 @@ Item {
     readonly property string word: link === "resting" ? "Taking a break" : link === "offline" ? "Offline" : link === "connecting" ? (wasLive ? "Reconnecting…" : "Connecting…") : "Live"
     readonly property string meaning: link === "resting" ? "Showing the kept copy" : link === "offline" ? "No connection. Changes go out when you are back." : link === "connecting" ? (wasLive ? "Connection lost. Trying again." : "Connecting") : "Realtime events"
     implicitWidth: row.implicitWidth + 12
-    implicitHeight: Theme.reach(28)
+    implicitHeight: Theme.reach(Theme.fit(28))
 
     Row {
         id: row
@@ -21,7 +21,7 @@ Item {
         Item {
             id: label
             width: status.implicitWidth + 8
-            height: 28
+            height: Theme.fit(28)
             anchors.verticalCenter: parent.verticalCenter
             Accessible.role: Accessible.StaticText
             Accessible.name: "Sync: " + dot.word

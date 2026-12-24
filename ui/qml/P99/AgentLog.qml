@@ -85,7 +85,7 @@ Page {
             Words {
                 visible: Backend.agentLog.length === 0
                 x: Theme.gapLarge
-                height: 52
+                height: Theme.fit(52)
                 verticalAlignment: Text.AlignVCenter
                 text: "Your reader handled nothing here in that time."
                 tone: "faint"

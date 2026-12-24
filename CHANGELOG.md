@@ -2,6 +2,15 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.24
+
+- Every card shows everyone who took part, the newest first, with the time of the last activity, for older cards too; when there is no room for all, the rest are counted.
+- When an agent acted for someone, its mark sits on the corner of that person's face, everywhere a face is shown.
+- Match system follows the device again after you have picked Light or Dark by hand.
+- P99 follows the device's text size, display size and reduced motion, at once.
+- Settings › Appearance has Font: Default or System. `p99 settings font` sets it too.
+- ✓, ✗ and ○ look the same everywhere: always in colour, with the chosen one highlighted.
+
 ## Linux 1.7.23
 
 - On an open card, the pencil, the link and the menu stand evenly after ✓, ✗ and ○.
@@ -155,6 +164,15 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## macOS 1.7.24
+
+- Every card shows everyone who took part, the newest first, with the time of the last activity, for older cards too; when there is no room for all, the rest are counted.
+- When an agent acted for someone, its mark sits on the corner of that person's face, everywhere a face is shown.
+- Match system follows the device again after you have picked Light or Dark by hand.
+- P99 follows the device's text size, display size and reduced motion, at once.
+- Settings › Appearance has Font: Default or System. `p99 settings font` sets it too.
+- ✓, ✗ and ○ look the same everywhere: always in colour, with the chosen one highlighted.
+
 ## macOS 1.7.23
 
 - On an open card, the pencil, the link and the menu stand evenly after ✓, ✗ and ○.
@@ -306,6 +324,16 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `p99 card drop KEY [KEY…] --note … [--json]` moves cards to Done with ✗ and the reason in one write; `p99` prints marks as ✓ and ✗.
 - Versions are `X.Y.Z` and only `Z` moves; `ui/package/version` and the update check read a two-part version as `X.Y.0` and compare each part as a number.
 
+## Web 1.8.19
+
+- Every card shows everyone who took part, the newest first, with the time of the last activity, for older cards too; when there is no room for all, the rest are counted.
+- When an agent acted for someone, its mark sits on the corner of that person's face, everywhere a face is shown.
+- P99 follows your device's text size and your browser's font size, and the layout adapts to the room that is left.
+- Settings › Appearance has Font: Default or System.
+- A space's own address follows light and dark like the shared board, and has the same look settings.
+- With reduced motion on, the board, cards and sign-in stop sliding and shimmering.
+- ✓, ✗ and ○ look the same everywhere: always in colour, with the chosen one highlighted.
+
 ## Web 1.8.18
 
 - The shared sign-in and link Worker carries the file its notifications need, so it updates with the spaces again.
@@ -419,6 +447,16 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - `?` opens Keyboard shortcuts in the desktop app's groups, listing every key the board handles, with ✓ and ✗ drawn as marks; `?` or Esc closes it.
 - The bar over picked cards shows ✓, ✗ and ○ and Drop…, and a card's menu offers Drop…: the reason is asked once and every card moves to Done with ✗. The Done column offers This week, This month and This year (This week by default), its count is the period's, counts past 999 read short, and the header line reads "<n> spaces · <n> open · <n> bugs". The dark toast is dark.
 - Versions are `X.Y.Z` and only `Z` moves.
+
+## Android 1.0.20
+
+- Every card shows everyone who took part, the newest first, with the time of the last activity, for older cards too; when there is no room for all, the rest are counted.
+- When an agent acted for someone, its mark sits on the corner of that person's face, everywhere a face is shown.
+- Match system follows the device again after you have picked Light or Dark by hand.
+- P99 follows the device's text size, display size and reduced motion, at once.
+- Settings › Appearance has Font: Default or System.
+- ✓, ✗ and ○ look the same everywhere: always in colour, with the chosen one highlighted.
+- Changing the display size no longer leaves a gap under the bottom bar.
 
 ## Android 1.0.19
 
@@ -543,6 +581,15 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - With a hardware keyboard, Ctrl+Enter submits every multi-line box (a card, a comment, a reply, a reason), as its button does.
 - versionCode 1009003 (`android-build = 3`), above 1.0.0's 1009002.
 - Everything in Android 1.0.0.
+
+## iOS 1.0.20
+
+- Every card shows everyone who took part, the newest first, with the time of the last activity, for older cards too; when there is no room for all, the rest are counted.
+- When an agent acted for someone, its mark sits on the corner of that person's face, everywhere a face is shown.
+- Match system follows the device again after you have picked Light or Dark by hand.
+- P99 follows the device's text size, display size and reduced motion, at once.
+- Settings › Appearance has Font: Default or System.
+- ✓, ✗ and ○ look the same everywhere: always in colour, with the chosen one highlighted.
 
 ## iOS 1.0.19
 

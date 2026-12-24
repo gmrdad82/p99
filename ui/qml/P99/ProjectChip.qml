@@ -10,7 +10,7 @@ Rectangle {
     property int textSize: Theme.small
     objectName: "pill"
     implicitWidth: Math.max(implicitHeight, Math.min(label.implicitWidth + 16, most))
-    implicitHeight: 20
+    implicitHeight: Theme.fit(20)
     visible: project.length > 0
     radius: Theme.pill(height)
     color: Theme.projectGround(tint)

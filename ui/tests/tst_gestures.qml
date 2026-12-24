@@ -13,6 +13,10 @@ Item {
         name: "Gestures"
         when: windowShown
 
+        function init() {
+            Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
+        }
+
         function cleanup() {
             if (Carry.active)
                 Carry.cancel()
