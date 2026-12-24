@@ -54,6 +54,8 @@ import { REACTION_ROUTES, reactionsByComment, reactionsStatement } from "./react
 import { deleteCode } from "./codes-delete.js";
 import { connectorRequest, isConnector } from "./connector.js";
 import { CONNECTION_ROUTES, endOfCode } from "./connector-auth.js";
+import { GRANT_ROUTES, connectorCall } from "./connector-link.js";
+import { WIRE_ROUTE } from "./connector-wire.js";
 import { authorRole, rights, roleFromBody, roleOf } from "./roles.js";
 import { writePatch } from "./patch.js";
 import { RENAME_PEOPLE_SQL } from "./took-part.js";
@@ -2651,6 +2653,7 @@ const BROWSER_ROUTES = [
   ...DEVICE_ROUTES,
   ...LINK_ROUTES,
   ...CONNECTION_ROUTES,
+  ...GRANT_ROUTES,
 ];
 
 function withOptions(routes, options) {
@@ -2687,7 +2690,7 @@ const SIGNED_ROUTES = [
   ["PUT", /^\/import\/attachments\/([^/]+)$/, putImportAttachment, {}],
   ...hookRoutes(),
   ...withOptions(DEVICE_ROUTES, {}),
-  ...withOptions(CONNECTION_ROUTES, {}),
+  ...withOptions([...CONNECTION_ROUTES, ...GRANT_ROUTES], {}),
   ...withOptions(LINK_ROUTES, { actor: false }),
   ["GET", /^\/github$/, listGithub, {}],
   ["PUT", /^\/github\/([^/]+)$/, putGithub, {}],
@@ -2896,6 +2899,7 @@ async function handle(request, env, ctx) {
   if (request.method === "POST" && path === "/_p99/v1/github") return githubDelivery(request, env, ctx, url);
   if (path === "/_p99/profiles/member") return memberCheck(request, env, ctx);
   if (path === "/_p99/link") return linkProof(request, env);
+  if (path === WIRE_ROUTE) return connectorCall(request, env, ctx, url);
   if (path.startsWith("/_p99/v1/")) return signedRequest(request, env, ctx, url, path.slice("/_p99/v1".length));
   if (path.startsWith("/_p99/media/")) return serveSigned(request, env, path, SIGNED_MEDIA);
   if (path.startsWith("/_p99/view/")) return serveSigned(request, env, path, SIGNED_VIEW);

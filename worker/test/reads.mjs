@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { digitsOf, visitor } from "./connector-client.mjs";
+import { doorPublic, signedCall } from "../src/connector-wire.js";
 import { cspChecks, getter } from "./csp.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -113,6 +114,16 @@ export const BOUNDS = {
   "an assistant assigns a card (connector)": 300,
   "an assistant marks a card with a comment (connector)": 450,
   "an assistant renews its token (connector)": 10,
+  "a person's grant for the one connector": 40,
+  "the shared board redeems a grant": 5,
+  "the shared board lists the projects": 80,
+  "the shared board lists cards (cold)": 7500,
+  "the shared board lists cards again (warm)": 40,
+  "the shared board reads a card": 900,
+  "the shared board files a card": 2000,
+  "the shared board comments": 300,
+  "the shared board asks under an ended connection": 20,
+  "the shared board ends a connection": 5,
   "list the connections (web Owner)": 20,
   "list my connections (web Editor)": 20,
 };
@@ -242,10 +253,10 @@ async function freePort() {
   });
 }
 
-export async function startDev(port) {
+export async function startDev(port, more = []) {
   mkdirSync(work, { recursive: true });
   const log = openSync(join(work, "reads-dev.log"), "w");
-  const vars = [`KEY_P99:${KEY}`, `CODE_PEPPER:${PEPPER}`, `APP_HOST:${APP_HOST}`, "LOOP_TEST:1"];
+  const vars = [`KEY_P99:${KEY}`, `CODE_PEPPER:${PEPPER}`, `APP_HOST:${APP_HOST}`, "LOOP_TEST:1", ...more];
   if (pushOrigin) vars.push(`APNS_KEY:${PUSH_KEY}`, "APNS_KEY_ID:READSKEY01", "APNS_TEAM_ID:READSTEAM1", `PUSH_TEST_ORIGIN:${pushOrigin}`, "HANDLE:reads");
   const child = spawn(wrangler, ["dev", "--local", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", persist, "--show-interactive-dev-session=false", "--var", ...vars], {
     cwd: root,
@@ -484,6 +495,42 @@ export async function assistantWrites(port) {
   return out;
 }
 
+const DOOR_KEY = JSON.stringify(generateKeyPairSync("ed25519").privateKey.export({ format: "jwk" }));
+const STORE_KEY = "a store key of the tests";
+const LINKED = ["DOOR:https://door.example.org", `PROFILES_KEY:${STORE_KEY}`, `PROFILES_SIGN_PUBLIC:${doorPublic({ SIGN_KEY: DOOR_KEY })}`];
+
+export async function sharedCalls(port) {
+  const { signed } = client(port);
+  const out = [];
+  const note = async (name, run) => {
+    const r = await run();
+    if (r.status !== 200) throw new Error(`${name}: ${r.status} ${r.text.slice(0, 300)}`);
+    out.push({ name, status: r.status, reads: r.rows.reads, writes: r.rows.writes });
+    return r.json;
+  };
+  const ask = async (call, state) => {
+    const r = await answer(await fetch(await signedCall({ SIGN_KEY: DOOR_KEY }, { handle: "reads", link: sha256(STORE_KEY), url: `http://127.0.0.1:${port}/_p99/` }, call)));
+    if (r.json?.state !== state) throw new Error(`${call.tool ?? call.op}: ${r.status} ${r.text.slice(0, 300)}`);
+    return r;
+  };
+  const [email, , name] = PEOPLE[2];
+  await signed("POST", "/_p99/v1/codes/3/totp");
+  const { grant } = await note("a person's grant for the one connector", () => signed("POST", "/_p99/v1/connections/grant", { body: { client: "claude" }, actor: { email, name } }));
+  const ref = grant.slice(5, 27);
+  const tool = (named, given = {}) => ask({ op: "tool", ref, tool: named, given, room: 60000 }, "ok");
+  await note("the shared board redeems a grant", () => ask({ op: "redeem", grant, email, client: "claude", until: new Date(Date.now() + 864e5).toISOString() }, "open"));
+  await tool("list_projects");
+  await note("the shared board lists the projects", () => tool("list_projects"));
+  const { answer: listed } = await note("the shared board lists cards (cold)", () => tool("list_cards"));
+  await note("the shared board lists cards again (warm)", () => tool("list_cards"));
+  await note("the shared board reads a card", () => tool("read_card", { key: listed.cards[0].key }));
+  const { answer: made } = await note("the shared board files a card", () => tool("create_card", { project: "Alpha", title: "Filed through the shared board" }));
+  await note("the shared board comments", () => tool("comment_on_card", { key: made.key, text: "Measured." }));
+  await note("the shared board ends a connection", () => ask({ op: "end", ref, by: "person" }, "ended"));
+  await note("the shared board asks under an ended connection", () => ask({ op: "tool", ref, tool: "list_cards", given: {}, room: 60000 }, "gone"));
+  return out;
+}
+
 export async function compat(port) {
   const { signed, web } = client(port);
   const out = [];
@@ -704,6 +751,9 @@ async function main() {
     dev = await startDev(port);
     bounded(await measure(port), " (after the purge)");
     bounded(await assistantWrites(port), "");
+    await dev.stop();
+    dev = await startDev(port, LINKED);
+    bounded(await sharedCalls(port), "");
   } finally {
     await dev.stop();
     stub.close();

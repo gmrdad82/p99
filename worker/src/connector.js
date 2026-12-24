@@ -1,9 +1,11 @@
 import { K, remember } from "./kit.js";
+import { sharedLink } from "./link.js";
 import { admittedCode, trustedCodes } from "./standalone.js";
 import { MCP, allow, authorize, connectionRows, connectorHome, revoke, signIn, token } from "./connector-auth.js";
 import { NOTE, plainResult, toolList } from "./connector-list.js";
+import { plainPage } from "./connector-page.js";
 import { TROUBLE, answered, bearerOf, failed, fromElsewhere, issuerPage, logged, messageOf, resourcePage, signInFirst, tooManyCalls, wrongMethod } from "./connector-mcp.js";
-import { CLIENTS, genuine, hashed, rated, register } from "./connector-oauth.js";
+import { CLIENTS, genuine, hashed, placeOf, rated, register } from "./connector-oauth.js";
 import { runTool } from "./connector-tools.js";
 
 const CONNECT = "/_p99/connect";
@@ -46,6 +48,8 @@ export async function connectorRequest(request, env, ctx, url) {
   if (!at) K.fail(404, "no such route");
   const route = ROUTES[url.pathname];
   if (request.method !== route.method) return wrongMethod(route.method);
+  const link = route.kind === "page" ? sharedLink(env) : null;
+  if (link) return plainPage(410, "P99 has one connector now", `Add ${link.door}/mcp instead; it can use this space and your others.`, CLIENTS[placeOf(url.searchParams.get("redirect_uri"))?.name] ?? null);
   try {
     return await route.run(request, env, at, url, ctx);
   } catch (error) {
@@ -61,49 +65,51 @@ async function mcp(request, env, at, url, ctx) {
   const turn = `${held.tag}.${held.turn}`;
   if (!(await rated(env, `connector:${turn}`))) return tooManyCalls();
   const message = await messageOf(request);
-  const writes = Boolean(message.tool?.writes);
+  const { response, parked } = await asPerson(env, ctx, at, { turn, tag: held.tag, writes: Boolean(message.tool?.writes), rows: (DB, now) => connectionRows(DB, held, at.resource, now) }, async (edit, call) => ({
+    response: await answered(message, at, { tools: () => toolList(at, edit), instructions: () => instructions(at), call }),
+  }));
+  return response ?? (parked ? K.json(403, { error: "forbidden", message: parked }) : signInFirst(request, at));
+}
+
+export async function asPerson(env, ctx, at, { turn, tag, writes, rows }, run) {
   const over = stillSpent(turn, writes);
-  if (over) return replied(message, at, over.edit, async () => plainResult(over.said));
+  if (over) return run(over.edit, async () => plainResult(over.said));
   const tally = { reads: 0, writes: 0 };
   const counted = { ...env, DB: K.countedRows(env.DB, tally) };
   const now = new Date().toISOString();
-  const [found, used] = await counted.DB.batch([connectionRows(counted.DB, held, at.resource, now), usedToday(counted.DB, held.tag, now)]);
-  if (found.results.length === 0) return signInFirst(request, at);
+  const [found, used] = await counted.DB.batch([rows(counted.DB, now), usedToday(counted.DB, tag, now)]);
+  if (found.results.length === 0) return { gone: true };
   const dir = await K.loadDirectory(counted);
   const code = admittedCode(trustedCodes(found.results), dir);
-  if (!code) return K.json(403, { error: "forbidden", message: `your access to ${at.title} is parked` });
+  if (!code) return { parked: `your access to ${at.title} is parked` };
   const { connection_id: id, connection_client: client } = found.results[0];
   const context = (asked, to) =>
     K.personContext(asked, counted, ctx, to, dir, code, now, {
       connector: true,
       actor: { email: code.email.toLowerCase(), name: code.name, agent: true, via: CLIENTS[client]?.via ?? null },
     });
-  const { edit } = context(new Request(at.resource), new URL(at.resource));
+  const { edit } = context(new Request(at.issuer), new URL(at.issuer));
   const past = pastLimit(used.results[0], at, writes);
   if (past) {
     remember(spent, turn, { ...past, edit, until: Date.now() + SPENT_MS }, MOST_SPENT);
-    return replied(message, at, edit, async () => plainResult(past.said));
+    return run(edit, async () => plainResult(past.said));
   }
   let reserved = false;
   const reserve = async () => {
     if (reserved) return;
     if (!(await reserveWrite(counted.DB, id, now))) {
-      const [{ results }] = await counted.DB.batch([usedToday(counted.DB, held.tag, now)]);
+      const [{ results }] = await counted.DB.batch([usedToday(counted.DB, tag, now)]);
       K.fail(429, (pastLimit(results[0], at, true) ?? { said: TROUBLE }).said);
     }
     reserved = true;
   };
   const archived = new Set([...dir.projects.values()].filter((p) => p.archived).map((p) => p.name));
-  const how = { env: counted, archived, context, reserve, now, tag: held.tag, hash: (text) => hashed(env, text) };
+  const how = { env: counted, archived, context, reserve, now, tag, hash: (text) => hashed(env, text) };
   try {
-    return await replied(message, at, edit, (tool, given) => runTool(tool, given, at, how));
+    return await run(edit, (tool, given, more = {}) => runTool(tool, given, at, { ...how, ...more }));
   } finally {
     await countCall(env.DB, id, now, tally.reads).catch((error) => logged("count", error));
   }
-}
-
-function replied(message, at, edit, call) {
-  return answered(message, at, { tools: () => toolList(at, edit), instructions: () => instructions(at), call });
 }
 
 const spent = new Map();

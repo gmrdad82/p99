@@ -568,7 +568,7 @@ test("every page refuses a frame, a script and a stranger's form, errors too", a
   assert.deepEqual(pages.map((p) => p.status), [400, 200, 401, 200, 400, 200, 400]);
   for (const page of pages) {
     const policy = page.headers.get("content-security-policy");
-    assert.match(policy, /^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]{44}'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'$/);
+    assert.match(policy, /^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]{44}'; img-src 'self' data:; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'$/);
     assert.deepEqual(["x-frame-options", "referrer-policy", "cache-control", "cross-origin-opener-policy"].map((h) => page.headers.get(h)), ["DENY", "same-origin", "no-store", null]);
     assert.equal(/<script|\son[a-z]+=|style="/i.test(page.text), false);
   }
@@ -583,7 +583,7 @@ test("a space, a person and a state that hold tags come out as text", async () =
   const pages = [await v.open({ state: '"><i>x' }), await v.signIn("ada@example.com", w.digits("ada")), await v.decide()];
   for (const page of pages) {
     assert.equal(page.status, 200);
-    assert.equal(/<b>|<i>|<img|<\/title><b/.test(page.text), false);
+    assert.equal(/<b>|<i>|<img|<\/title><b/.test(page.text.replace(/<header class="way-head"[\s\S]*?<\/header>/, "")), false);
   }
   assert.match(pages[1].text, /&lt;img src=x onerror=&quot;a\(\)&quot;&gt;/);
   assert.equal(pages[2].to.searchParams.get("state"), '"><i>x');
@@ -685,6 +685,21 @@ test("someone not set up here and someone parked are told so, and their digits s
   assert.equal(parked.page.status, 403);
   assert.match(plain(parked.page), /Your access to P99 Example is parked/);
   assert.equal(w.connections().length, 0);
+});
+
+test("each page carries P99's mark and the assistant's beside it, and how the way in stands", async () => {
+  const w = await world();
+  for (const [client, name] of [["claude", "Claude"], ["claude-code", "Claude Code"], ["chatgpt", "ChatGPT"]]) {
+    const v = w.visit({ client });
+    await v.register();
+    const pages = [[await v.open(), "asks"], [await v.signIn("ada@example.com", "000000"), "asks"], [await v.signIn("ada@example.com", w.digits("ada")), "asks"], [await v.decide("maybe"), "stopped"], [await v.decide("cancel"), "stopped"], [await v.decide(), "done"], [await v.decide(), "stopped"]];
+    for (const [page, state] of pages) {
+      assert.ok(page.text.includes(`<header class="way-head" data-state="${state}">`), `${name} ${page.status} ${state}`);
+      assert.ok(page.text.includes(`role="img" aria-label="${name}"`), name);
+      assert.ok(page.text.includes('alt="P99"'));
+    }
+    later(16 * MINUTE);
+  }
 });
 
 test("the pages name the space, the person, the role, the client and what it may do", async () => {
@@ -826,13 +841,10 @@ test("a space with no address of its own lists connections and offers none", asy
   assert.deepEqual([status, json], [200, { everyone: true, connect: null, connections: [] }]);
 });
 
-test("the sample's steps are the ones a space gives", async () => {
-  const { connectHelp } = await import("../src/connector-auth.js");
-  const sample = JSON.parse(readFileSync(join(root, "../core/demo/sample.json"), "utf8"));
-  for (const space of sample.connections) {
-    const { host } = new URL(space.connect.address);
-    assert.deepEqual(space.connect, connectHelp({ handle: space.space, title: space.connect.name, resource: `https://${host}/_p99/mcp` }), space.space);
-  }
+test("the sample's steps are the ones the shared board gives", async () => {
+  const { connectHelp, sharedAt } = await import("../src/connector-help.js");
+  const { connect } = JSON.parse(readFileSync(join(root, "../core/demo/sample.json"), "utf8")).connections;
+  assert.deepEqual(connect, connectHelp(sharedAt(new URL(connect.address).origin)));
 });
 
 test("End stops the calls, the renewals and a code that still waits", async () => {
@@ -1075,8 +1087,9 @@ test("a call reaches neither the profile store nor the shared sign-in", async ()
     { PROFILES_KEY: "a made-up key", PROFILES: binding },
     { PROFILES_LINK: "self", LINK_KEY: "another made-up key", DOOR: "https://door.example.org", LINK: binding },
   ]) {
-    const w = await world({ more });
+    const w = await world();
     const v = await w.connect("ada");
+    Object.assign(w.env, more);
     asked.length = 0;
     assert.ok(await works(v));
     assert.deepEqual(asked, []);

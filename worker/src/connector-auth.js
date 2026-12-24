@@ -1,6 +1,6 @@
 import { K, boardHandle, isLocal, ownBoard } from "./kit.js";
 import { randomToken } from "./bytes.js";
-import { connectHelp } from "./connector-help.js";
+import { connectHelp, sharedAt } from "./connector-help.js";
 import { CLIENTS, LIFE, OLD_TOKEN, askedOf, backTo, formOf, fromPage, goesTo, iso, minted, openedText, sentBack, signedText, tokenDesk } from "./connector-oauth.js";
 import { UNKNOWN_CLIENT, e, page, stopped } from "./connector-page.js";
 import { ownReach, rolesIn, rolesNamed } from "./grants.js";
@@ -9,6 +9,7 @@ import { ROLE_WORDS, rights, roleOf } from "./roles.js";
 import { DENIED, admittedCode, proven, trustedCodes } from "./standalone.js";
 import { setUpHere } from "./profiles.js";
 import { spaceOf } from "./spaces.js";
+import { linkMark, sharedLink } from "./link.js";
 
 export { connectHelp };
 
@@ -54,6 +55,7 @@ ${problem ? `<p class="bad" role="alert">${e(problem)}</p>\n` : ""}<form method=
 <button class="main" type="submit">Sign in</button>
 </form>
 <p class="soft">No authenticator for this space yet? An Owner can add one with <code>p99 invites totp</code>.</p>`,
+    { client: CLIENTS[name], state: "asks" },
   );
 }
 
@@ -94,7 +96,7 @@ export async function signIn(request, env, at) {
 function earlier(DB, email, name, now) {
   return DB.prepare(
     `SELECT c.id, c.started_at, c.last_used_at FROM connections c JOIN codes k ON k.id = c.code_id AND k.revoked_at IS NULL
-      WHERE k.email = ?1 AND c.client = ?2 AND c.started_at IS NOT NULL AND c.ended_at IS NULL AND c.until > ?3 AND c.refresh_until > ?3
+      WHERE k.email = ?1 AND c.client = ?2 AND c.link IS NULL AND c.started_at IS NOT NULL AND c.ended_at IS NULL AND c.until > ?3 AND c.refresh_until > ?3
       ORDER BY c.id DESC LIMIT ?4`,
   )
     .bind(email, name, now, MOST_SHOWN)
@@ -151,7 +153,7 @@ ${open.length === 0 ? "" : `<div class="box">
 <input type="hidden" name="pass" value="${e(pass)}">
 <div class="row"><button type="submit" name="decision" value="cancel">Cancel</button><button class="main" type="submit" name="decision" value="allow">Allow</button></div>
 </form>`;
-  return page(200, `Let ${client} into ${at.title}?`, body, { headers: { "set-cookie": passCookie(cookie, PASS_MS / 1000) } });
+  return page(200, `Let ${client} into ${at.title}?`, body, { client: CLIENTS[asked.name], headers: { "set-cookie": passCookie(cookie, PASS_MS / 1000) } });
 }
 
 function passCookie(value, seconds) {
@@ -173,10 +175,10 @@ export async function allow(request, env, at) {
   const [name, id, address, challenge, resource, codeId, seal, tag, end, state] = fields;
   const nowMs = Date.now();
   if (resource !== at.resource || Number(end) <= nowMs) return stopped(TOO_OLD);
-  const client = CLIENTS[name].name;
+  const client = CLIENTS[name];
   const decision = form.get("decision");
-  if (decision === "cancel") return goingBack(`${client} is not connected`, client, backTo(at, address, { error: "access_denied", state }));
-  if (decision !== "allow") return stopped("Choose Cancel or Allow.");
+  if (decision === "cancel") return goingBack(`${client.name} is not connected`, client, "stopped", backTo(at, address, { error: "access_denied", state }));
+  if (decision !== "allow") return stopped("Choose Cancel or Allow.", 400, client);
   const grant = await minted(env, "p99o", tag);
   const made = await env.DB.prepare(
     `INSERT INTO connections (tag, code_id, client, client_id, return_to, resource, challenge, grant_hash, grant_until, until)
@@ -186,12 +188,12 @@ export async function allow(request, env, at) {
   )
     .bind(tag, Number(codeId), name, id, address, resource, challenge, grant.hash, iso(nowMs + LIFE.code), iso(nowMs + LIFE.connection), seal)
     .run();
-  if (made.meta.changes !== 1) return stopped("This page was used already, or your access changed since you signed in.", 409);
-  return goingBack("You're connected", client, backTo(at, address, { code: grant.token, state }));
+  if (made.meta.changes !== 1) return stopped("This page was used already, or your access changed since you signed in.", 409, client);
+  return goingBack("You're connected", client, "done", backTo(at, address, { code: grant.token, state }));
 }
 
-function goingBack(title, client, address) {
-  return page(200, title, `<h1>${e(title)}. Going back to ${e(client)}</h1>\n<p><a class="button main" href="${e(address)}">Go back to ${e(client)}</a></p>`, { refresh: address, headers: { "set-cookie": passCookie("", 0) } });
+function goingBack(title, client, state, address) {
+  return page(200, title, `<h1>${e(title)}. Going back to ${e(client.name)}</h1>\n<a class="button main" href="${e(address)}">Go back to ${e(client.name)}</a>`, { client, state, refresh: address, headers: { "set-cookie": passCookie("", 0) } });
 }
 
 const LIVE_CODE = "EXISTS (SELECT 1 FROM codes k WHERE k.id = connections.code_id AND k.revoked_at IS NULL)";
@@ -202,14 +204,18 @@ export function endOfCode(DB, codeId, now) {
   return DB.prepare("UPDATE connections SET ended_at = ?2, ended_by = 'authenticator' WHERE code_id = ?1 AND ended_at IS NULL").bind(codeId, now);
 }
 
-export function connectionRows(DB, held, resource, now) {
+export function liveRows(DB, found, ...binds) {
   return DB.prepare(
     `SELECT k.*, c.id AS connection_id, c.client AS connection_client FROM connections c
        JOIN codes o ON o.id = c.code_id AND o.revoked_at IS NULL
        JOIN codes k ON k.email = o.email AND k.revoked_at IS NULL
-      WHERE c.tag = ?1 AND c.turn = ?2 AND c.access_hash = ?3 AND c.access_until > ?4 AND c.until > ?4 AND c.started_at IS NOT NULL AND c.ended_at IS NULL AND c.resource = ?5
+      WHERE c.tag = ?1 AND c.until > ?2 AND c.started_at IS NOT NULL AND c.ended_at IS NULL AND ${found}
       ORDER BY k.id DESC`,
-  ).bind(held.tag, held.turn, held.hash, now, resource);
+  ).bind(...binds);
+}
+
+export function connectionRows(DB, held, resource, now) {
+  return liveRows(DB, "c.turn = ?3 AND c.access_hash = ?4 AND c.access_until > ?2 AND c.resource = ?5", held.tag, now, held.turn, held.hash, resource);
 }
 
 const wholeOwner = (c) => ownReach(c).all;
@@ -218,18 +224,19 @@ async function listConnections(c) {
   K.requireEmptyBody(c);
   const email = String(c.actor.email).toLowerCase();
   const everyone = wholeOwner(c);
+  const link = sharedLink(c.env);
   const { results } = await c.env.DB.prepare(
-    `SELECT c.id, c.client, c.started_at, c.last_used_at, c.ended_at, k.email, COALESCE(NULLIF(p.name, ''), k.name) AS name, p.username
+    `SELECT c.id, c.client, c.started_at, c.last_used_at, c.ended_at, c.link, k.email, COALESCE(NULLIF(p.name, ''), k.name) AS name, p.username
        FROM ${everyone ? "connections c JOIN codes k ON k.id = c.code_id" : "codes k JOIN connections c ON c.code_id = k.id"} LEFT JOIN people p ON p.email = k.email
-      WHERE ${everyone ? "?1 IS NOT NULL" : "k.email = ?1"} AND c.started_at IS NOT NULL
+      WHERE ${everyone ? "?1 IS NOT NULL" : "k.email = ?1"} AND c.started_at IS NOT NULL AND (c.link IS NULL OR c.link = ?5)
         AND ((c.ended_at IS NULL AND k.revoked_at IS NULL AND c.until > ?2 AND c.refresh_until > ?2) OR c.ended_by = ?3)
       ORDER BY c.ended_at IS NOT NULL, c.id DESC LIMIT ?4`,
   )
-    .bind(email, c.now, OLD_TOKEN, MOST_LISTED)
+    .bind(email, c.now, OLD_TOKEN, MOST_LISTED, await linkMark(link))
     .all();
   return K.json(200, {
     everyone,
-    connect: connectHelp(connectorHome(c.env, c.url)),
+    connect: connectHelp(link ? sharedAt(link.door) : connectorHome(c.env, c.url)),
     connections: results.map((r) => ({
       id: r.id,
       client: CLIENTS[r.client]?.name ?? r.client,
@@ -240,6 +247,7 @@ async function listConnections(c) {
       last_used_at: r.last_used_at,
       ended_at: r.ended_at,
       ...(r.ended_at ? { ended_by: OLD_TOKEN } : {}),
+      ...(r.link ? { shared: true } : {}),
     })),
   });
 }
