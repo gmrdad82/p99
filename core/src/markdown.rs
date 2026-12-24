@@ -3,6 +3,7 @@ use std::collections::HashMap;
 const MAX_DEPTH: usize = 6;
 const MAX_COLUMNS: usize = 32;
 const MAX_URL: usize = 2048;
+const MAX_APP_RUN: usize = 512;
 const MAX_APP_LINK: usize = 200;
 const NEVER_APP: [&str; 8] = [
     "http",
@@ -698,10 +699,10 @@ fn app_at(line: &[char], i: usize) -> Option<usize> {
     let n = scheme_len(&line[i..])?;
     let body = line[i + n + 3..]
         .iter()
-        .take(MAX_URL)
+        .take(MAX_APP_RUN)
         .take_while(|c| link_char(**c))
         .count();
-    (body > 0 && n + 3 + body < MAX_URL).then_some(n + 3 + body)
+    (body > 0 && n + 3 + body < MAX_APP_RUN).then_some(n + 3 + body)
 }
 
 fn app_end(raw: &[char], underscored: bool) -> usize {
@@ -1041,7 +1042,8 @@ mod tests {
         let Block::List {
             numbers: None,
             items,
-        } = &tree[1] else {
+        } = &tree[1]
+        else {
             panic!("{tree:?}")
         };
         assert_eq!(

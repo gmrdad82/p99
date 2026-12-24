@@ -3,9 +3,10 @@ import { appLabel, appLink, html } from "./html.js?v=__P99_VERSION__";
 const MAX_DEPTH = 6;
 const MAX_COLUMNS = 32;
 const MAX_URL = 2048;
+const MAX_APP_RUN = 512;
 const MAX_OPEN = 8;
 const SAFE = /^(?:(?:https?:\/\/|mailto:)[^\u0000- \u007f-\u009f<>"]+|p99:\d{1,12})$/i;
-const APP_AT = /[A-Za-z][A-Za-z0-9+.-]{1,31}:\/\/[^\s\u0000-\u001f\u007f-\u009f<>"'`]{1,2048}/y;
+const APP_AT = /[A-Za-z][A-Za-z0-9+.-]{1,31}:\/\/[^\s\u0000-\u001f\u007f-\u009f<>"'`]{1,512}/y;
 const FENCE = /^( {0,3})(`{3,}(?=[^`]*$)|~{3,})/;
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(\S.*)$/;
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])( +|\t)[ \t]*(\S.*)$/;
@@ -335,7 +336,7 @@ function inline(line, inLink) {
       if (!url && wordStart(line, i)) {
         APP_AT.lastIndex = i;
         const m = APP_AT.exec(line);
-        url = m && m[0].length < MAX_URL ? bare(m[0], underscored) : "";
+        url = m && m[0].length < MAX_APP_RUN ? bare(m[0], underscored) : "";
         if (url && !appLink(url)) url = "";
       }
       if (url) {

@@ -44,7 +44,7 @@ The seed must not follow the calendar. Its due days are written from the day the
 | An assistant searches, a rare word / a word on every card, open and closed | 274 / 14,397 |
 | An assistant reads a card | 528 |
 | An assistant lists the people | 45 |
-| An assistant files a card / the same card sent again | 1,467 / 47 |
+| An assistant files a card / the same card sent again | 1,468 / 47 |
 | An assistant files the first card into a lane whose cards have no place yet | 3,973 |
 | An assistant comments / assigns a card | 228 / 232 |
 | An assistant moves / marks a card, with a comment | 684 / 313 |
