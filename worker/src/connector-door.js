@@ -58,8 +58,6 @@ const ROUTES = {
   "/connect/revoke": { method: "POST", kind: "json", run: (request, env, at) => desk.revoke(request, env, at) },
 };
 
-export const SHARED_PATHS = Object.freeze(Object.keys(ROUTES));
-
 export function isSharedConnector(path) {
   return Object.hasOwn(ROUTES, path);
 }

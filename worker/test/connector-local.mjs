@@ -3,7 +3,8 @@ import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { NEWEST, modern } from "./connector-client.mjs";
-import { reach, startBoth, work } from "./connector-stage.mjs";
+import { walk } from "./connector-estate.mjs";
+import { ESTATE, reach, reachBoard, startBoth, startEstate, work } from "./connector-stage.mjs";
 
 const MINUTE = 60 * 1000;
 const fileOf = (port) => join(work, `${port}.json`);
@@ -44,32 +45,47 @@ function shown(space) {
 ${rows.join("\n")}`;
 }
 
-async function serve(first, second) {
+async function served(first, start, lines) {
   const file = fileOf(first);
   mkdirSync(work, { recursive: true });
   if (existsSync(file)) throw new Error(`a copy runs on port ${first} already; if it was killed, delete ${file}`);
   writeFileSync(file, "[]", { flag: "wx" });
   let both;
   try {
-    both = await startBoth(first, second);
+    both = await start();
   } catch (error) {
     rmSync(file);
     throw error;
   }
-  writeFileSync(file, JSON.stringify(both.spaces.map(({ stop, exited, ...held }) => held)), { mode: 0o600 });
-  const me = "tmp/connector-local.sh";
-  console.log(`${both.spaces.map(shown).join("\n\n")}
+  const kept = [...both.spaces, ...(both.board ? [{ ...both.board, handle: "board" }] : [])];
+  writeFileSync(file, JSON.stringify(kept.map(({ stop, exited, pause, resume, ...held }) => held)), { mode: 0o600 });
+  const me = "node worker/test/connector-local.mjs";
+  console.log(`${lines(both)}${both.spaces.map(shown).join("\n\n")}
 
 Everything here is made up and goes away when this stops. Only a local copy has these: POST /_p99/test/clock, /_p99/test/tables and /_p99/test/cron.
   ${me} digits ${first} ada [example|other]                       the 6 digits now
-  ${me} connect ${first} ada [claude|claude-code|chatgpt] [example|other]   signs in, prints the client id and tokens
+  ${me} connect ${first} ada [claude|claude-code|chatgpt] [example|other]   signs in, prints the client id and tokens; with no space named, at the shared board if one runs
   ${me} clock ${first} <milliseconds> [example|other]             moves the copy's clock on
   ${me} api ${first} POST /codes/3/revoke [json] [name] [example|other]     a request with the space's key
 ready: pid ${process.pid}; stop it with kill ${process.pid}`);
-  await Promise.race([...both.spaces.map((s) => s.exited), new Promise((resolve) => ["SIGINT", "SIGTERM", "SIGHUP"].forEach((name) => process.once(name, resolve)))]);
+  await Promise.race([...both.spaces.map((s) => s.exited), ...(both.board ? [both.board.exited] : []), new Promise((resolve) => ["SIGINT", "SIGTERM", "SIGHUP"].forEach((name) => process.once(name, resolve)))]);
   await both.stop();
   rmSync(file, { force: true });
 }
+
+const serve = (first, second) => served(first, () => startBoth(first, second), () => "");
+
+const serveShared = (first) => served(first, () => startEstate([0, 1, 2, 3].map((n) => first + n), (email, code) => console.log(`mailed to ${email}: ${code}`)), ({ board }) => {
+  const { origin } = reachBoard(board);
+  return `The shared board, over Example and Shop; Other is not linked
+  connector   ${origin}/mcp
+  sign-in     ${origin}/connect/authorize, with a mailed code that is printed here
+  documents   ${origin}/.well-known/oauth-protected-resource/mcp
+              ${origin}/.well-known/oauth-authorization-server
+  log         ${board.log}
+
+`;
+});
 
 function spaceIn(port, handle = "example") {
   const held = heldAt(port).find((s) => s.handle === handle);
@@ -77,18 +93,30 @@ function spaceIn(port, handle = "example") {
   return { held, to: reach(held) };
 }
 
-async function connected(to, held, who, client) {
+async function connectedAtBoard(port, board, who, client) {
+  const chosen = [];
+  for (const space of heldAt(port).filter((s) => ESTATE.some((one) => one.handle === s.handle) && s.people[who])) {
+    chosen.push({ space: space.handle, grant: (await reach(space).signed("POST", "/connections/grant", { client }, who)).json.grant });
+  }
+  return reachBoard(board).visit({ client }).connect(who, chosen);
+}
+
+async function connected({ to, held }, who, client) {
   return to.visit({ client }).connect(held.people[who]?.email ?? who, await to.digits(who));
 }
 
 const commands = {
   serve: async (port, second) => serve(portOf(port), second === undefined ? portOf(port) + 1 : portOf(second)),
+  shared: async (port) => {
+    if (portOf(port) > 65531) throw new Error("give a port from 1024 to 65531");
+    await serveShared(portOf(port));
+  },
   digits: async (port, who, handle) => console.log(await spaceIn(port, handle).to.digits(who)),
   clock: async (port, ms, handle) => console.log(JSON.stringify(await spaceIn(port, handle).to.clock({ advance: Number(ms) }))),
   api: async (port, method, path, body, who, handle) => console.log(JSON.stringify(await spaceIn(port, handle).to.signed(method, path, body ? JSON.parse(body) : undefined, who || "ada"))),
-  connect: async (port, who, client = "claude", handle = "example") => {
-    const { held, to } = spaceIn(port, handle);
-    const v = await connected(to, held, who, client);
+  connect: async (port, who, client = "claude", handle) => {
+    const board = handle ? null : heldAt(port).find((s) => s.handle === "board");
+    const v = board ? await connectedAtBoard(port, board, who, client) : await connected(spaceIn(port, handle), who, client);
     console.log(JSON.stringify({ resource: v.resource, client_id: v.id, redirect_uri: v.address, access_token: v.pair.access, refresh_token: v.pair.refresh }, null, 2));
   },
 };
@@ -168,12 +196,18 @@ async function check() {
       console.log(`ok - ${client} renewed, and its connection ended`);
     }
     const [message, how] = modern("tools/list");
-    const { access } = (await connected(there, two, "niklaus", "claude")).pair;
+    const { access } = (await connected({ to: there, held: two }, "niklaus", "claude")).pair;
     assert.equal((await there.visit().rpc(message, { ...how, token: access })).json.result.tools.length, 11);
     assert.equal((await fetch(`http://localhost:${one.port}/_p99/mcp`, { method: "POST", headers: { authorization: `Bearer ${access}` } })).status, 401);
     console.log("ok - the second space keeps to itself");
   } finally {
     await both.stop();
+  }
+  const estate = await startEstate([await freePort(), await freePort(), await freePort(), await freePort()]);
+  try {
+    await walk(estate);
+  } finally {
+    await estate.stop();
   }
 }
 
@@ -187,6 +221,6 @@ else if (Object.hasOwn(commands, command)) {
     process.exitCode = 1;
   }
 } else {
-  console.error(`${command} is not known; use serve, digits, connect, clock or api`);
+  console.error(`${command} is not known; use serve, shared, digits, connect, clock or api`);
   process.exitCode = 1;
 }

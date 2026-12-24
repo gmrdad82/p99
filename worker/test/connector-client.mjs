@@ -122,3 +122,62 @@ export function modern(method, params = {}, { id = 1, headers = {} } = {}) {
     { headers: { "mcp-protocol-version": NEWEST, "mcp-method": method, ...(params.name ? { "mcp-name": params.name } : {}), ...headers } },
   ];
 }
+
+export function pageData(html) {
+  const tag = /<div id="connect"([^>]*)>/.exec(html);
+  return tag ? Object.fromEntries([...tag[1].matchAll(/ data-([a-z]+)="([^"]*)"/g)].map((m) => [m[1], unescaped(m[2])])) : null;
+}
+
+export function boardVisitor(origin, send, { client = "claude", address = RETURNS[client], sessionOf = (who) => who } = {}) {
+  const resource = `${origin}/mcp`;
+  const v = { origin, resource, client, address, id: null, pair: null, ...newVerifier() };
+  const keep = (done) => {
+    if (done.status === 200) v.pair = { access: done.json.access_token, refresh: done.json.refresh_token };
+    return done;
+  };
+  const form = (path, fields) => send(path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields).toString() });
+  v.register = async (more = {}) => {
+    const done = await send("/connect/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: [address], client_name: NAMES[client], ...more }) });
+    if (done.status === 201) v.id = done.json.client_id;
+    return done;
+  };
+  v.query = (more = {}) => {
+    const fields = { response_type: "code", client_id: v.id, redirect_uri: address, code_challenge: v.challenge, code_challenge_method: "S256", resource, state: "a-state", scope: "cards", ...more };
+    return new URLSearchParams(Object.entries(fields).filter(([, value]) => value !== null)).toString();
+  };
+  v.open = async (more = {}) => {
+    if (!v.id) await v.register();
+    const page = await send(`/connect/authorize?${v.query(more)}`);
+    v.data = pageData(page.text);
+    return page;
+  };
+  v.allow = async (who, chosen, { request = v.data?.request, headers = {} } = {}) => {
+    const done = await send("/connect/allow", { method: "POST", headers: { origin, "content-type": "application/json", authorization: `Bearer ${sessionOf(who)}`, ...headers }, body: JSON.stringify({ request, spaces: chosen }) });
+    if (done.status === 200) {
+      v.to = new URL(done.json.to);
+      v.code = v.to.searchParams.get("code");
+    }
+    return done;
+  };
+  v.exchange = async (more = {}) => keep(await form("/connect/token", { grant_type: "authorization_code", code: v.code, client_id: v.id, redirect_uri: address, resource, code_verifier: v.verifier, ...more }));
+  v.renew = async (refresh = v.pair.refresh) => keep(await form("/connect/token", { grant_type: "refresh_token", refresh_token: refresh, client_id: v.id, resource }));
+  v.revoke = () => form("/connect/revoke", { token: v.pair.refresh, client_id: v.id });
+  v.rpc = (message, { token = v.pair?.access, headers = {} } = {}) =>
+    send("/mcp", { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: JSON.stringify(message) });
+  v.call = (name = "list_cards", given = {}, how = {}) => v.rpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: given } }, how);
+  v.use = async (name, given) => {
+    const done = await v.call(name, given);
+    if (done.status !== 200) throw new Error(`${name}: ${done.status} ${done.text}`);
+    const { content, isError } = done.json.result;
+    const text = content[0].text;
+    return { text, isError: isError === true, value: text.startsWith("{") ? JSON.parse(text) : null };
+  };
+  v.connect = async (who, chosen) => {
+    for (const [step, run] of [["open", () => v.open()], ["allow", () => v.allow(who, chosen)], ["exchange", () => v.exchange()]]) {
+      const done = await run();
+      if (done.status !== 200) throw new Error(`${step}: ${done.status} ${done.text.replace(/<style>[\s\S]*?<\/style>/, "").slice(0, 1000)}`);
+    }
+    return v;
+  };
+  return v;
+}

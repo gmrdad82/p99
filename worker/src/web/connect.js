@@ -195,7 +195,7 @@ function codeScreen(email, capped) {
     tell(error, "");
     pressing(send, () => ask("/id/api/check", "POST", { email, code: code.value }).then((d) => {
       keepDoor({ token: d.token, email: d.email });
-      return listed(d);
+      return listed(d).catch(stuck);
     }, (e) => {
       if (isDesktopFirst(e)) return first.replaceChildren(desktopFirst());
       tell(error, e && e.status === 401 ? say("code_wrong") : problem(e));
@@ -223,11 +223,13 @@ function start() {
 }
 
 function look() {
-  return board("GET", "/id/api/spaces").then(listed, (e) => {
-    if (lostSignIn(e)) return signedOut();
-    const again = h("button", { class: "main", type: "button", text: say("again"), onclick: () => pressing(again, look) });
-    return show("wait", say("title"), [h("p", { class: "bad", role: "alert", text: problem(e) }), again]);
-  });
+  return board("GET", "/id/api/spaces").then(listed).catch(stuck);
+}
+
+function stuck(e) {
+  if (lostSignIn(e)) return signedOut();
+  const again = h("button", { class: "main", type: "button", text: say("again"), onclick: () => pressing(again, look) });
+  return show("wait", say("title"), [h("p", { class: "bad", role: "alert", text: problem(e) }), again]);
 }
 
 function listed(d) {

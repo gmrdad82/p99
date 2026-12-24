@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { d1, r2 } from "./backup-kit.mjs";
-import { NAMES, RETURNS, newVerifier, unescaped } from "./connector-client.mjs";
+import { boardVisitor } from "./connector-client.mjs";
 import { signKeys } from "./store-keys.mjs";
 import { doorModule } from "./web-text.mjs";
 
@@ -17,11 +17,6 @@ export const PEOPLE = ["ada", "grace"];
 export const mail = (who) => `${who}@example.com`;
 export const sha = (text) => createHash("sha256").update(text).digest("hex");
 const made = (kind, tag) => `${kind}_${tag}.${randomBytes(32).toString("base64url")}.${randomBytes(32).toString("hex")}`;
-
-export function pageData(html) {
-  const tag = /<div id="connect"([^>]*)>/.exec(html);
-  return tag ? Object.fromEntries([...tag[1].matchAll(/ data-([a-z]+)="([^"]*)"/g)].map((m) => [m[1], unescaped(m[2])])) : null;
-}
 
 export function standIn({ handle, name = handle, host = `${handle}.example.com`, key = randomBytes(24).toString("hex") }) {
   const space = { handle, name, url: `https://${host}/_p99/`, host, key, calls: [], grants: new Map(), rows: new Map(), mode: "up", cards: [`Card of ${name}`], member: () => true, answer: null };
@@ -140,57 +135,7 @@ export async function board({ own = [], linked = [], more = {}, people = PEOPLE,
     door.scheduled({ scheduledTime: when }, env, ctx);
     await settle();
   };
-  b.visit = ({ client = "claude", address = RETURNS[client] } = {}) => {
-    const v = { client, address, id: null, pair: null, ...newVerifier() };
-    const keep = (done) => {
-      if (done.status === 200) v.pair = { access: done.json.access_token, refresh: done.json.refresh_token };
-      return done;
-    };
-    const form = (path, fields) => b.send(path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields).toString() });
-    v.register = async (more = {}) => {
-      const done = await b.send("/connect/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: [address], client_name: NAMES[client], ...more }) });
-      if (done.status === 201) v.id = done.json.client_id;
-      return done;
-    };
-    v.open = async (more = {}) => {
-      if (!v.id) await v.register();
-      const fields = { response_type: "code", client_id: v.id, redirect_uri: address, code_challenge: v.challenge, code_challenge_method: "S256", resource: `${BOARD}/mcp`, state: "a-state", scope: "cards", ...more };
-      const page = await b.send(`/connect/authorize?${new URLSearchParams(Object.entries(fields).filter(([, value]) => value !== null))}`);
-      v.data = pageData(page.text);
-      return page;
-    };
-    v.allow = async (who, chosen, { request = v.data?.request, headers = {} } = {}) => {
-      const done = await b.send("/connect/allow", { method: "POST", headers: { origin: BOARD, "content-type": "application/json", authorization: `Bearer ${sessions[who] ?? who}`, ...headers }, body: JSON.stringify({ request, spaces: chosen }) });
-      if (done.status === 200) {
-        v.to = new URL(done.json.to);
-        v.code = v.to.searchParams.get("code");
-      }
-      return done;
-    };
-    v.exchange = async (more = {}) => keep(await form("/connect/token", { grant_type: "authorization_code", code: v.code, client_id: v.id, redirect_uri: address, resource: `${BOARD}/mcp`, code_verifier: v.verifier, ...more }));
-    v.renew = async (refresh = v.pair.refresh) => keep(await form("/connect/token", { grant_type: "refresh_token", refresh_token: refresh, client_id: v.id, resource: `${BOARD}/mcp` }));
-    v.revoke = () => form("/connect/revoke", { token: v.pair.refresh, client_id: v.id });
-    v.rpc = (message, { token = v.pair?.access, headers = {} } = {}) =>
-      b.send("/mcp", { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: JSON.stringify(message) });
-    v.call = (name = "list_cards", given = {}, how = {}) => v.rpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: given } }, how);
-    v.use = async (name, given) => {
-      const done = await v.call(name, given);
-      if (done.status !== 200) throw new Error(`${name}: ${done.status} ${done.text}`);
-      const { content, isError } = done.json.result;
-      const text = content[0].text;
-      return { text, isError: isError === true, value: text.startsWith("{") ? JSON.parse(text) : null };
-    };
-    v.connect = async (who, chosen) => {
-      const page = await v.open();
-      if (page.status !== 200) throw new Error(`open: ${page.status}`);
-      const allowed = await v.allow(who, chosen);
-      if (allowed.status !== 200) throw new Error(`allow: ${allowed.status} ${allowed.text}`);
-      const done = await v.exchange();
-      if (done.status !== 200) throw new Error(`exchange: ${done.status} ${done.text}`);
-      return v;
-    };
-    return v;
-  };
+  b.visit = (options = {}) => boardVisitor(BOARD, b.send, { sessionOf: (who) => sessions[who] ?? who, ...options });
   b.connect = async (who, spaces, options = {}) => b.visit(options).connect(who, spaces.map((space) => ({ space: space.handle, grant: space.grant(who, options.client ?? "claude") })));
   return b;
 }

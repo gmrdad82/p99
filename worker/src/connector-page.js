@@ -2,7 +2,7 @@ import { K } from "./kit.js";
 import { base64 } from "./bytes.js";
 import { agentSvg } from "./agents.js";
 import { escapeHtml } from "./mail.js";
-import { DARK_CSS, TOKENS } from "./shell.js";
+import { DARK_CSS, SHARED_FILES, TOKENS } from "./shell.js";
 import firstStyle from "./web/app-first.css";
 
 const WAY = `
@@ -63,6 +63,16 @@ const STYLE = (TOKENS + firstStyle + DARK_CSS + WAY).split("?v=__P99_VERSION__")
 
 let styled = null;
 
+const pictures = new Map();
+
+function picture(name) {
+  if (!pictures.has(name)) {
+    const { source, bytes, type } = SHARED_FILES[name];
+    pictures.set(name, `data:${type.split(";")[0]};base64,${base64(bytes ?? K.encoder.encode(source))}`);
+  }
+  return pictures.get(name);
+}
+
 async function pageHeaders(live) {
   styled ??= `'sha256-${base64(await crypto.subtle.digest("SHA-256", K.encoder.encode(STYLE)))}'`;
   const policy = live
@@ -86,7 +96,7 @@ function heading(client, state) {
   const other = client
     ? `<span class="way-thread" aria-hidden="true"><i></i><i></i><i></i></span><span class="way-mark" role="img" aria-label="${e(client.name)}">${agentSvg(client.via)}</span>`
     : "";
-  return `<header class="way-head" data-state="${e(state)}"><picture><img class="app-logo" src="/_p99/art/p99.svg" alt="P99" width="269.5" height="124"></picture>${other}</header>`;
+  return `<header class="way-head" data-state="${e(state)}"><picture><img class="app-logo" src="${picture("art/p99.svg")}" alt="P99" width="269.5" height="124"></picture>${other}</header>`;
 }
 
 export async function page(status, title, body, { refresh = null, headers = {}, live = null, client = null, state = status >= 400 ? "stopped" : "asks" } = {}) {
@@ -101,8 +111,8 @@ export async function page(status, title, body, { refresh = null, headers = {}, 
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 ${refresh ? `<meta http-equiv="refresh" content="0;url=${e(refresh)}">\n` : ""}<title>${e(title)}</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/_p99/art/p99-32.png">
-<link rel="icon" type="image/png" sizes="64x64" href="/_p99/art/p99-64.png">
+<link rel="icon" type="image/png" sizes="32x32" href="${picture("art/p99-32.png")}">
+<link rel="icon" type="image/png" sizes="64x64" href="${picture("art/p99-64.png")}">
 <style>${STYLE}</style>
 ${sheet}${script}</head>
 <body>
