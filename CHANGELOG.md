@@ -2,6 +2,11 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Web 1.8.20
+
+- On a computer, a click on a project in the left column shows that project's cards again.
+- Choosing All spaces shows every card, also when one project was chosen before.
+
 ## Linux 1.7.24
 
 - Every card shows everyone who took part, the newest first, with the time of the last activity, for older cards too; when there is no room for all, the rest are counted.
