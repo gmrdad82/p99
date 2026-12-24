@@ -103,7 +103,7 @@ async function run(opened, fn) {
   }
 }
 
-const OLDEST = [13, 3, 6, 10, 9, 1, 4, 7, 2, 5, 8, 12, 11];
+const OLDEST = [13, 3, 6, 10, 9, 1, 7, 2, 8, 12, 11];
 
 for (const [w, hgt, cols, touch, name] of [[1428, 1257, 4, false, "desktop"], [1032, 1376, 3, true, "tablet"], [852, 393, 3, true, "phone-wide"], [390, 844, 1, true, "phone"]]) {
   for (const look of ["light", "dark"]) {
@@ -120,7 +120,7 @@ for (const [w, hgt, cols, touch, name] of [[1428, 1257, 4, false, "desktop"], [1
         });
         await page.screenshot({ path: join(SHOTS, `waiting-${name}-${look}.png`) });
         const c = got.cards;
-        assert.equal(c.length, 14);
+        assert.equal(c.length, 12);
         assert.equal(new Set(c.map((x) => Math.round(x.x))).size, cols, "columns");
         assert.equal(new Set(c.map((x) => x.h.toFixed(1))).size, 1, "one height");
         assert.equal(new Set(c.map((x) => x.w.toFixed(1))).size, 1, "one width");
@@ -174,12 +174,11 @@ test("oldest first by when each began to wait; Newest first turns it round and i
   });
 });
 
-test("each reason is said in a line, and only a card in Validating offers the marks", async () => {
+test("each reason is said in a line; a card in Validating offers the marks and Drop until it carries a mark, the rest Seen", async () => {
   await run(await open(1428, 1257), async ({ page }) => {
-    const got = await inBoard(page, (r) => Object.fromEntries([...r.querySelectorAll(".waitgrid > .tile")].map((e) => [e.dataset.key, [e.querySelector(".wsay").textContent, [...e.querySelectorAll(".wbtns button")].map((b) => b.dataset.act + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" ")]])));
-    assert.deepEqual(got["TSK-1"], ["Validating", "check cross seen"]);
-    assert.deepEqual(got["TSK-4"], ["Validating", "check* cross seen"]);
-    assert.deepEqual(got["TSK-5"], ["Validating", "check cross* seen"]);
+    const got = await inBoard(page, (r) => Object.fromEntries([...r.querySelectorAll(".waitgrid > .tile")].map((e) => [e.dataset.key, [e.querySelector(".wsay").textContent, [...e.querySelectorAll(".wbtns button")].map((b) => b.dataset.act).join(" ")]])));
+    assert.deepEqual(got["TSK-1"], ["Validating", "check cross drop"]);
+    assert.ok(!got["TSK-4"] && !got["TSK-5"], "a marked card has its answer");
     assert.deepEqual(got["TSK-10"], [ASK, "seen"]);
     assert.deepEqual(got["TSK-11"], ["mentioned you", "seen"]);
     assert.deepEqual(got["TSK-12"], ["due tomorrow", "seen"]);
@@ -187,13 +186,14 @@ test("each reason is said in a line, and only a card in Validating offers the ma
   });
 });
 
-test("one press on the check marks the card without opening it, and Undo clears the mark", async () => {
+test("one press on the check marks the card without opening it and takes it off; Undo clears the mark and brings it back", async () => {
   await run(await open(1428, 1257), async ({ page, sent }) => {
     await click(page, "TSK-3", "check");
     await sentAre(sent, [["PATCH /issues/TSK-3", { mark: "check" }]]);
-    await until(page, (r) => r.querySelector(".toast.undo"));
+    await until(page, (r) => r.querySelector(".toast.undo") && !r.querySelector('.waitgrid > .tile[data-key="TSK-3"]'));
     assert.equal(await inBoard(page, (r) => r.querySelector(".toast.undo span").textContent), "Worked · TSK-3");
     await inBoard(page, (r) => r.querySelector(".toast.undo button").click());
+    await until(page, (r) => r.querySelector('.waitgrid > .tile[data-key="TSK-3"]'));
     await sentAre(sent, [["PATCH /issues/TSK-3", { mark: "check" }], ["PATCH /issues/TSK-3", { mark: null }]]);
     assert.ok(!/TSK-3/.test(page.url()), "the card stayed shut");
   });
@@ -205,23 +205,50 @@ test("the cross asks why in place, then marks the card with that comment", async
     await page.locator('.dialog input[name="why"]').fill("The total is still wrong");
     await page.locator('.dialog button[type="submit"]').click();
     await sentAre(sent, [["PATCH /issues/TSK-3", { mark: "cross", note: "The total is still wrong" }]]);
-    await until(page, (r) => r.querySelector(".toast.undo") && r.querySelector('.tile[data-key="TSK-3"] [data-act="cross"][aria-pressed="true"]'));
+    await until(page, (r) => r.querySelector(".toast.undo") && !r.querySelector('.waitgrid > .tile[data-key="TSK-3"]'));
+  });
+});
+
+test("Drop opens the board's own drop box, then moves the card to Done with a cross and the reason", async () => {
+  await run(await open(1428, 1257), async ({ page, sent }) => {
+    await click(page, "TSK-3", "drop");
+    assert.equal(await inBoard(page, (r) => r.querySelector(".dialog h3 span:last-child").textContent), "Drop TSK-3?");
+    assert.deepEqual(sent, []);
+    await page.locator('.dialog input[name="why"]').fill("Not needed any more");
+    await page.locator('.dialog button[type="submit"]').click();
+    await until(page, (r) => !r.querySelector('.waitgrid > .tile[data-key="TSK-3"]'));
+    await sentAre(sent.map(([route, body]) => [route, { ...body, client_uid: "" }]), [["POST /cards/TSK-3/status", { status: "done", mark: "cross", note: "Not needed any more", client_uid: "" }]]);
+  });
+});
+
+test("the card's menu holds Seen for a Validating card and Drop for a mention", async () => {
+  await run(await open(1428, 1257), async ({ page, sent }) => {
+    const menu = async (key) => {
+      await inBoard(page, (r, k) => r.querySelector(`.waitgrid > .tile[data-key="${k}"] .more`).click(), key);
+      return inBoard(page, (r) => [...r.querySelectorAll(".over:not(.out) [role=option]")].map((x) => x.textContent.trim()));
+    };
+    assert.ok((await menu("TSK-11")).includes("Drop…"));
+    await page.keyboard.press("Escape");
+    assert.ok((await menu("TSK-3")).includes("Seen"));
+    await inBoard(page, (r) => [...r.querySelectorAll(".over:not(.out) [role=option]")].find((x) => x.textContent.trim() === "Seen").click());
+    await until(page, (r) => !r.querySelector('.waitgrid > .tile[data-key="TSK-3"]'));
+    await sentAre(sent, [["POST /cards/TSK-3/dismiss", {}]]);
   });
 });
 
 test("Seen takes the card off for you alone, the rest move up, the keyboard goes on to the next card, and Undo brings it back", async () => {
   await run(await open(1428, 1257), async ({ page, sent }) => {
-    await page.locator('.waitgrid > .tile[data-key="TSK-3"] [data-act="seen"]').focus();
+    await page.locator('.waitgrid > .tile[data-key="TSK-13"] [data-act="seen"]').focus();
     await page.keyboard.press("Enter");
-    await until(page, (r) => !r.querySelector('.waitgrid > .tile[data-key="TSK-3"]'));
-    await sentAre(sent, [["POST /cards/TSK-3/dismiss", {}]]);
-    assert.equal(await inBoard(page, (r) => r.activeElement.dataset.key), "TSK-6");
+    await until(page, (r) => !r.querySelector('.waitgrid > .tile[data-key="TSK-13"]'));
+    await sentAre(sent, [["POST /cards/TSK-13/dismiss", {}]]);
+    assert.equal(await inBoard(page, (r) => r.activeElement.dataset.key), "TSK-3");
     await settle(page);
     assert.equal(await inBoard(page, (r) => r.querySelectorAll(".p99-leaving").length), 0);
     await until(page, (r) => r.querySelector(".toast.undo"));
     await inBoard(page, (r) => r.querySelector(".toast.undo button").click());
-    await until(page, (r) => r.querySelector('.waitgrid > .tile[data-key="TSK-3"]'));
-    await sentAre(sent, [["POST /cards/TSK-3/dismiss", {}], ["DELETE /cards/TSK-3/dismiss", null]]);
+    await until(page, (r) => r.querySelector('.waitgrid > .tile[data-key="TSK-13"]'));
+    await sentAre(sent, [["POST /cards/TSK-13/dismiss", {}], ["DELETE /cards/TSK-13/dismiss", null]]);
     assert.deepEqual(await order(page), OLDEST);
   });
 });
@@ -229,7 +256,7 @@ test("Seen takes the card off for you alone, the rest move up, the keyboard goes
 test("the arrows walk the grid both ways and Enter opens the card", async () => {
   await run(await open(1428, 1257), async ({ page }) => {
     const at = () => inBoard(page, (r) => Number(r.activeElement.dataset.key.slice(4)));
-    const steps = [["ArrowRight", 0], ["ArrowRight", 1], ["ArrowDown", 5], ["ArrowLeft", 4], ["ArrowUp", 0], ["End", 12], ["Home", 0]];
+    const steps = [["ArrowRight", 0], ["ArrowRight", 1], ["ArrowDown", 5], ["ArrowLeft", 4], ["ArrowUp", 0], ["End", 10], ["Home", 0]];
     for (const [key, i] of steps) {
       await page.keyboard.press(key);
       assert.equal(await at(), OLDEST[i], key);

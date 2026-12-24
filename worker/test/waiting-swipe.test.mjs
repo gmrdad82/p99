@@ -204,14 +204,14 @@ test("Seen works on every waiting row: a swipe right on a card waiting on a chec
   }
 });
 
-test("with a mouse every unpinned waiting card has a Seen button, and it takes the card off", async () => {
+test("with a mouse every unpinned waiting card outside Validating has a Seen button, and it takes the card off", async () => {
   const { ctx, page, errors, sent } = await open(1440, 900, false);
   try {
-    assert.equal(await inBoard(page, (r) => r.querySelectorAll('.page[data-view="waiting"] .tile [data-act="seen"]').length), 3);
+    assert.equal(await inBoard(page, (r) => r.querySelectorAll('.page[data-view="waiting"] .tile [data-act="seen"]').length), 2);
     assert.equal(await inBoard(page, (r) => r.querySelectorAll('.page[data-view="waiting"] .tile[data-pinned] [data-act="seen"]').length), 0);
-    await inBoard(page, (r) => r.querySelector('.tile[data-key="TSK-1"] [data-act="seen"]').click());
-    await until(page, (r) => !r.querySelector('.tile[data-key="TSK-1"]'));
-    await sentAre(sent, ["POST /cards/TSK-1/dismiss"]);
+    await inBoard(page, (r) => r.querySelector('.tile[data-key="TSK-2"] [data-act="seen"]').click());
+    await until(page, (r) => !r.querySelector('.tile[data-key="TSK-2"]'));
+    await sentAre(sent, ["POST /cards/TSK-2/dismiss"]);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

@@ -108,7 +108,6 @@ const WORDS = {
   oldest: "Oldest first",
   waiting_order: "Order of the waiting list",
   due_word: "due {when}",
-  dismiss: "Dismiss",
   seen: "Seen",
   seen_label: "Seen {key}: take it off your waiting list",
   undo: "Undo",
@@ -269,7 +268,6 @@ const ICON = {
   link: CHAIN_SVG,
   rail_fold: RAIL_FOLD_SVG,
   rail_open: RAIL_OPEN_SVG,
-  hush: '<path d="M5 8a5 5 0 0 1 10 0v4l1.5 2h-13L5 12zM8.5 16.5a1.5 1.5 0 0 0 3 0M3 3l14 14"/>',
 };
 
 const B = {
@@ -483,6 +481,11 @@ function duePill(c) {
   return h("span", { class: "pill p99-card-due" + (d.tone === "late" ? " bad" : d.tone === "soon" ? " warn" : ""), title: d.long, text: d.word === "today" || d.word === "tomorrow" || d.word === "overdue" ? d.word[0].toUpperCase() + d.word.slice(1) : d.word });
 }
 
+function awaitsMark(c) {
+  const l = lanes()[laneAt(c)];
+  return !!l && norm(l.word) === "validating" && c.mark !== "check" && c.mark !== "cross";
+}
+
 function waitsOf(c) {
   if (c.seen && !c.pinned) return "";
   if (c.ask != null) return "ask";
@@ -490,7 +493,7 @@ function waitsOf(c) {
   if (closes(l)) return c.pinned ? "pinned" : "";
   if (c.mention) return "mention";
   if (c.dueSoon) return "due";
-  if (l && norm(l.word) === "validating") return "check";
+  if (awaitsMark(c)) return "check";
   return c.pinned ? "pinned" : "";
 }
 
@@ -1580,19 +1583,18 @@ function readAsk(c) {
 
 function waitTile(c) {
   const e = tile(c, true);
-  const l = lanes()[laneAt(c)];
-  const seat = (act, label, glyph, press, on) => h("button", { type: "button", class: "mseat", "data-act": act, "aria-label": label, title: label, "aria-pressed": on == null ? null : String(on), onclick: press }, glyph);
-  const marks = l && norm(l.word) === "validating" && marksHere(c) ? [
-    seat("check", t("check") + ": " + c.key, markGlyph("check"), () => { if (c.mark !== "check") setMark(c, "check", "", true); }, c.mark === "check"),
-    seat("cross", t("cross") + ": " + c.key, markGlyph("cross"), () => { if (c.mark !== "cross") askWhy([c], false, true); }, c.mark === "cross"),
-  ] : null;
-  const last = c.pinned ? seat("unpin", t("unpin_label", { key: c.key }), icon("unpin", 18), () => pinCard(c, false)) : seat("seen", t("seen_label", { key: c.key }), icon("eye", 18), () => seenCard(c));
+  const seat = (act, label, glyph, press) => h("button", { type: "button", class: "mseat", "data-act": act, "aria-label": label, title: label, onclick: press }, glyph);
+  const acts = awaitsMark(c) && marksHere(c) ? [
+    seat("check", t("check") + ": " + c.key, markGlyph("check"), () => setMark(c, "check", "")),
+    seat("cross", t("cross") + ": " + c.key, markGlyph("cross"), () => askWhy([c], false)),
+    seat("drop", t("drop") + " " + c.key, icon("archive", 18), () => askWhy([c], true)),
+  ] : c.pinned ? seat("unpin", t("unpin_label", { key: c.key }), icon("unpin", 18), () => pinCard(c, false)) : seat("seen", t("seen_label", { key: c.key }), icon("eye", 18), () => seenCard(c));
   e.classList.add("wrow");
   if (c.pinned) {
     e.dataset.pinned = "";
     e.querySelector(".h").prepend(h("span", { class: "pinmark", title: t("pinned_word") }, icon("pin", 14)));
   }
-  e.append(h("div", { class: "wact" }, whyWaits(c), h("span", { class: "wbtns", role: "group", "aria-label": t("card_menu", { key: c.key }) }, marks, last)));
+  e.append(h("div", { class: "wact" }, whyWaits(c), h("span", { class: "wbtns", role: "group", "aria-label": t("card_menu", { key: c.key }) }, acts)));
   e.addEventListener("pointerdown", (ev) => swipeRow(ev, e, c, !c.pinned));
   return e;
 }
@@ -2120,7 +2122,7 @@ function cardMenu(c, anchor) {
     if (c.mark !== "cross") entries.push({ value: "cross", label: "", aria: t("cross"), mark: markGlyph("cross") });
     if (c.mark === "check" || c.mark === "cross") entries.push({ value: "clear", label: "", aria: t("clear_mark"), mark: markGlyph("none") });
   }
-  if (c.mention) entries.push({ value: "dismiss", label: t("dismiss"), icon: "hush" });
+  if (B.view === "waiting" ? waitsOf(c) && !c.pinned : c.mention) entries.push({ value: "seen", label: t("seen"), icon: "eye" });
   entries.push({ value: c.pinned ? "unpin" : "pin", label: t(c.pinned ? "unpin" : "pin"), icon: c.pinned ? "unpin" : "pin" });
   entries.push({ value: "copy", label: t("copy_link"), icon: "link" });
   picker({ title: c.key + " · " + c.title, entries, cursor: 0, anchor: anchor && anchor.isConnected ? anchor : null, pick: (e) => {
@@ -2129,7 +2131,7 @@ function cardMenu(c, anchor) {
     if (e.value === "clear") return setMark(c, null, "");
     if (e.value === "cross") return askWhy([c], false);
     if (e.value === "drop") return askWhy([c], true);
-    if (e.value === "dismiss") return seenCard(c);
+    if (e.value === "seen") return seenCard(c);
     if (e.value === "pin" || e.value === "unpin") return pinCard(c, e.value === "pin");
     if (e.value === "copy") {
       const url = typeof B.ctx.link === "function" ? B.ctx.link(c) : location.origin + "/" + (c.space ? c.space + "/" : "") + c.key;
@@ -2161,7 +2163,7 @@ function newProject(anchor) {
   overlay(t("new_project"), form, input, { anchor: anchor && anchor.isConnected ? anchor : null });
 }
 
-function askWhy(list, dropping, undo) {
+function askWhy(list, dropping) {
   const input = h("input", { type: "text", class: "field", name: "why", maxlength: "2000", autocomplete: "off", placeholder: t("cross_why"), "aria-label": t("cross_why") });
   const form = h("form", { class: "why", novalidate: true }, input, h("div", { class: "row" }, h("button", { type: "button", class: "btn ghost", text: t("cancel"), onclick: () => shutOver() }), dropping ? h("button", { type: "submit", class: "btn primary", text: t("drop_send") }) : h("button", { type: "submit", class: "btn primary" }, markDot("cross"), h("span", { text: t("cross_send") }))));
   form.addEventListener("submit", (e) => {
@@ -2170,11 +2172,15 @@ function askWhy(list, dropping, undo) {
     if (!said) { input.setAttribute("aria-invalid", "true"); input.focus(); return; }
     shutOver();
     if (list.length > 1) { B.picked.clear(); paint(); }
-    list.forEach((c) => (dropping ? dropCard(c, said) : setMark(c, "cross", said, undo)));
+    list.forEach((c) => (dropping ? dropCard(c, said) : setMark(c, "cross", said)));
   });
   const what = list.length === 1 ? list[0].key : t("selected", { n: list.length });
   if (dropping) form.prepend(h("p", { class: "faint small", text: t("drop_says") }));
   overlay(dropping ? t("drop_title", { what }) : t("cross_why") + " · " + what, form, input, { mark: "cross" });
+}
+
+function easeWaiting() {
+  if (B.view === "waiting") B.ease = true;
 }
 
 function dropCard(c, why) {
@@ -2189,6 +2195,7 @@ function dropCard(c, why) {
   c.done_at = new Date(clock()).toISOString();
   c.mark = mark;
   B.data.cards.sort(laneOrder);
+  easeWaiting();
   paint();
   const body = { status: to.word, mark, client_uid: crypto.randomUUID() };
   if (why) body.note = why;
@@ -2209,19 +2216,21 @@ function markPicked(mark) {
   list.forEach((c) => setMark(c, mark, ""));
 }
 
-function setMark(c, mark, why, undo) {
+function setMark(c, mark, why, undo = B.view === "waiting" && !!mark) {
   const id = idOf(c);
   const was = c.mark === "check" || c.mark === "cross" ? c.mark : null;
   c.mark = mark;
+  easeWaiting();
   paint();
   B.ctx.call("PATCH", "/issues/" + encodeURIComponent(id), JSON.stringify(why ? { mark, note: why } : { mark })).then(() => {
     soon();
     if (!undo) return;
     const said = t(mark) + " · " + c.key;
     if (was === "cross") note(said);
-    else undoNote(said, () => setMark(find(id) || c, was, ""));
+    else undoNote(said, () => setMark(find(id) || c, was, "", false));
   }, (err) => {
     c.mark = was;
+    easeWaiting();
     paint();
     if (err && err.status === 401) return close();
     note(err && err.message ? err.message : t("mark_failed", { key: c.key }), true);

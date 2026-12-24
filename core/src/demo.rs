@@ -1057,15 +1057,20 @@ impl Demo {
         let mut found: Vec<WaitingCard> = state
             .waiting
             .iter()
-            .filter(|w| !w.dismissed || w.pinned_at.is_some())
             .filter_map(|w| {
                 let card = state
                     .cards
                     .iter()
                     .find(|c| c.space == w.space && same(&c.key, &w.key))?;
+                let answered = card.mark.is_some()
+                    && matches!(w.reason.as_str(), "check" | crate::waits::VALIDATING);
+                let over = w.dismissed || answered;
+                if over && w.pinned_at.is_none() {
+                    return None;
+                }
                 Some(WaitingCard {
                     card: self.summary(&state, card),
-                    reason: if w.dismissed {
+                    reason: if over {
                         crate::api::PINNED.to_owned()
                     } else {
                         w.reason.clone()
