@@ -4,7 +4,7 @@ import look, { dueShown, dueTinted, joinNames, typing, watchFields } from "/_p99
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
-import { icon, laneIcon, laneInk } from "/_p99/board-kit.js?v=__P99_VERSION__";
+import { icon, laneInk, spaceEdge } from "/_p99/board-kit.js?v=__P99_VERSION__";
 import { CHAIN_SVG, PEN_SVG, composed, drafts, markDisc, dropdown, dropStyle, pressed, pressing, stillIn, watchBack, len, motion, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 
 const V = "__P99_VERSION__";
@@ -130,6 +130,12 @@ const WORDS = {
   new_above: "New above",
   new_below: "New below",
   filed_by: "Filed by {who}, {when}",
+  filed_on: "Filed {when}",
+  filed_lead: "Filed by",
+  filed_word: "Filed",
+  project_said: "Project: {project}",
+  space_said: "Space: {space}",
+  kind_in_space: "{kind} in {space}",
   filed: "Filed {when}",
   updated: "changed {when}",
   assigned_to: "assigned to {who}",
@@ -156,6 +162,7 @@ const WORDS = {
   manage: "Manage",
   assignee: "Assignee",
   nobody: "Unassigned",
+  assign: "Assign",
   duplicate_label: "Duplicate of",
   duplicate_hint: "Key or words",
   not_duplicate: "Not a duplicate",
@@ -171,6 +178,8 @@ const WORDS = {
   you: "You",
   due: "Due",
   due_none: "No due day",
+  due_day: "Due day",
+  due_said: "Due {when}",
   due_set: "Set a day",
   due_clear: "Clear the due day",
   mark_label: "Mark",
@@ -365,10 +374,18 @@ function ghost(p) {
   if (typeof p === "string") return p === "unknown@users.invalid" || p === "johndoe";
   return p.username === "johndoe" || String(p.email || "").toLowerCase() === "unknown@users.invalid";
 }
-function where(c, kind) {
-  const p = c.project ? tinted(h("span", { class: "p99-field-project", title: c.project, text: c.project }), c.project, true) : null;
-  const sp = o.fields.space ? tinted(h("span", { class: "p99-field-space", title: o.fields.space, text: o.fields.space }), o.fields.spaceKey || o.fields.space) : null;
-  return h("p", { class: "p99-where" }, kind, p, sp);
+function projectOf(c) {
+  return c.project ? tinted(h("span", { class: "p99-field-project", title: say("project_said", { project: c.project }), text: c.project }), c.project, true) : null;
+}
+function spaceLine(e) {
+  const f = o.fields || {};
+  if (f.space) e.style.setProperty("--se", spaceEdge(f.spaceKey || f.space));
+  return e;
+}
+function keySaid(c) {
+  const kind = say("kind_" + c.kind), space = o.fields && o.fields.space;
+  const said = space ? say("kind_in_space", { kind, space }) : kind;
+  return [h("span", { class: "p99-key", title: said, text: c.key }), h("span", { class: "p99-sr", text: said })];
 }
 function tinted(e, key, project) {
   const f = o.fields && (project && typeof o.fields.projectTint === "function" ? o.fields.projectTint : o.fields.tint);
@@ -839,10 +856,10 @@ function skeleton() {
 }
 function peek(c) {
   const box = h("article", { class: "p99-view p99-peek", "data-view": "peek", "data-status": stateOf(c), "data-kind": c.kind, "aria-busy": "true" },
-    h("header", { class: "p99-item-head" },
-      h("p", { class: "p99-labels" }, h("span", { class: "p99-key", text: c.key }))),
+    spaceLine(h("header", { class: "p99-item-head" },
+      h("p", { class: "p99-labels" }, keySaid(c), kindPill(c.kind)))),
     h("h2", { id: "p99-title", tabindex: "-1", text: c.title }),
-    where(c, kindPill(c.kind)));
+    h("div", { class: "p99-facts" }, projectOf(c)));
   for (let i = 0; i < 3; i++) box.append(h("div", { class: "p99-shimmer" }));
   return box;
 }
@@ -1332,7 +1349,8 @@ function dueBox(i) {
   };
   const draw = () => {
     const s = dueShown(i.due, i.overdue, !stateOf(i).startsWith("done"), null, i.due_from);
-    const day = h("button", { type: "button", class: "p99-due-day", "data-tone": s && s.tone ? s.tone : null, "data-none": s ? null : "", disabled: edit ? null : "", title: edit ? say("due_set") : null, onclick: () => box.p99Open(true) }, s ? (s.tone ? [s.long, dueTinted(h("em", { text: s.word }), s.tint)] : s.long) : say(edit ? "due_set" : "due_none"));
+    const said = s ? say("due_said", { when: s.long + (s.tone === "late" ? ", " + s.word : "") }) : say(edit ? "due_set" : "due_none");
+    const day = h("button", { type: "button", class: "p99-due-day", "data-tone": s && s.tone ? s.tone : null, "data-none": s ? null : "", disabled: edit ? null : "", "aria-label": said, title: said, onclick: () => box.p99Open(true) }, icon("calendar", 14), s ? (s.tone ? dueTinted(h("em", { text: shortDay(i.due) }), s.tint) : h("span", { text: shortDay(i.due) })) : h("span", { class: "p99-due-ask", text: say("due_day") }));
     const input = h("input", { type: "date", name: "due", class: "p99-due-in", value: i.due || "", hidden: true, "aria-label": say("due") });
     const shut = () => { if (!input.hidden) { input.hidden = true; day.hidden = false; } };
     input.addEventListener("change", () => { if (input.value) send(input.value); });
@@ -1358,6 +1376,8 @@ function dueBox(i) {
       try { input.showPicker(); } catch (x) {}
     };
     box.replaceChildren(day, input, clear || "");
+    const row = box.closest(".p99-facts");
+    if (row) row.p99Fit();
   };
   draw();
   return box;
@@ -1643,23 +1663,86 @@ function bornOn(at) {
   const born = new Date(at);
   return Number.isNaN(born.getTime()) ? "" : born.toLocaleDateString("en-US", { month: "short", day: "numeric", year: born.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 }
-function filed(i, w, pageLink) {
-  return h("div", { class: "p99-meta p99-filed" },
-    h("span", { class: "p99-filed-by" }, sayWho("filed_by", { when: bornOn(i.created_at) }, i.reporter)),
-    h("span", null, w.updated + " ", h("time", { title: when(i.updated_at), text: ago(i.updated_at) })),
-    i.duplicate_of ? h("a", { href: "#p99=" + enc(i.duplicate_of), text: say("duplicate_of", { n: i.duplicate_of }), onclick: (e) => { e.preventDefault(); item(i.duplicate_of); } }) : null,
-    pageLink);
+function shortDay(day) {
+  const d = new Date(String(day).slice(0, 10) + "T12:00:00");
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 }
-function fields(i, w, t) {
+function filed(i, w) {
+  const p = i.reporter, when = bornOn(i.created_at), known = !ghost(p) && p;
+  const by = known && p.agent === true ? agentFor(viaOf(p), nameOf(p)) : known ? nameOf(p) : "";
+  const said = say(by ? "filed_by" : "filed_on", { when, who: by });
+  return h("span", { class: "p99-filed", title: said + " · " + w.updated + " " + ago(i.updated_at) },
+    h("span", { class: "p99-sr", text: said }),
+    h("span", { class: "p99-filed-by", "aria-hidden": "true", text: say(by ? "filed_lead" : "filed_word") }),
+    known && p.username ? h("span", { class: "p99-filed-face", "aria-hidden": "true" }, faced(disc(p, 20), p)) : null,
+    by ? h("b", { class: "p99-filed-name", "aria-hidden": "true", text: nameOf(p) }) : null,
+    h("time", { "aria-hidden": "true", text: when }));
+}
+function laneAt(name) {
+  return look.lanes.names.findIndex((n) => n.toLowerCase() === String(name || "").toLowerCase());
+}
+function laneBox(i, w, edit) {
+  const lane = laneAt(i.label), style = lane < 0 ? null : "--li:" + laneInk(lane);
+  const at = { class: "p99-field-status", "data-lane": i.status, style };
+  if (!edit || lane < 0) return h("span", Object.assign(at, { title: w.status + ": " + (i.label || "") }), h("i", { class: "p99-lane-dot", "aria-hidden": "true" }), h("span", { text: i.label || "" }));
+  const sel = h("select", { "aria-label": w.status + ": " + i.label }, options(look.lanes.names, (n) => n, i.label));
+  sel.addEventListener("change", () => {
+    const to = sel.value;
+    call("POST", "/move", JSON.stringify({ key: i.key, from: i.label, to })).then(() => landed(i, "p99-field-status"), (e) => {
+      sel.value = i.label;
+      tell(problem(e), true);
+    });
+  });
+  const box = h("span", at, dropdown(sel, { mark: (v) => ({ colour: laneInk(laneAt(v)) }) }));
+  sel.p99Drop.p99Button.title = w.status + ": " + i.label;
+  return box;
+}
+function ownerBox(i, w, edit) {
+  if (edit) return h("span", { class: "p99-field-owner", "data-none": i.assignee ? null : "", title: i.assignee ? w.assignee + ": " + nameOf(i.assignee) : say("assign") }, assigneeTop(i));
+  return h("span", { class: "p99-field-owner", "data-said": "", "data-none": i.assignee ? null : "", title: w.assignee + ": " + (i.assignee ? nameOf(i.assignee) : w.no_one) }, i.assignee ? [faceOf(i.assignee), h("span", { class: "p99-owner-name" }, ownerName(i.assignee))] : w.no_one);
+}
+const FACT_STAGES = 4;
+function facts(i, w, t, edit, pageLink) {
   const now = handlingNow(t);
-  const lane = look.lanes.names.findIndex((n) => n.toLowerCase() === String(i.label || "").toLowerCase());
-  const part = (name, value, extra) => h("div", {}, h("dt", { text: name }), h("dd", extra || {}, value));
-  return h("dl", { class: "p99-fields" },
-    can(i) ? part(w.assignee, assigneeTop(i), { class: "p99-field-owner" }) : part(w.assignee, i.assignee ? [faceOf(i.assignee), ownerName(i.assignee)] : w.no_one, i.assignee ? {} : { "data-none": true }),
-    part(w.status, [lane < 0 ? null : laneIcon(lane, 16), h("span", { text: i.label || "" })], { class: "p99-field-status", "data-lane": i.status, style: lane < 0 ? null : "--li:" + laneInk(lane) }),
-    part(w.due || say("due"), dueBox(i), { class: "p99-field-due" }),
-    now ? part(say("agent_now"), [faced(disc(now.by, 20), now.by, now.agent, now.via), h("b", null, named(now.by, now.agent, now.via)), h("span", { class: "p99-pill p99-handling", "data-tone": "handling", "data-handling": now.state, text: now.text })], { class: "p99-field-handling" }) : null);
+  const box = h("div", { class: "p99-facts" },
+    projectOf(i), laneBox(i, w, edit), ownerBox(i, w, edit),
+    edit || i.due ? h("span", { class: "p99-field-due" }, dueBox(i)) : null,
+    filed(i, w),
+    now ? h("span", { class: "p99-field-handling" }, faced(disc(now.by, 20), now.by, now.agent, now.via), h("b", { class: "p99-sr" }, named(now.by, now.agent, now.via)), h("span", { class: "p99-pill p99-handling", "data-tone": "handling", "data-handling": now.state, text: now.text })) : null,
+    i.duplicate_of ? h("a", { class: "p99-fact-link", href: "#p99=" + enc(i.duplicate_of), text: say("duplicate_of", { n: i.duplicate_of }), onclick: (e) => { e.preventDefault(); item(i.duplicate_of); } }) : null,
+    pageLink);
+  const owner = box.querySelector(".p99-field-owner");
+  const lead = () => box.style.setProperty("--ox", owner.offsetLeft + "px");
+  const rows = (stage) => {
+    box.dataset.stage = stage;
+    let n = 0, low = -Infinity;
+    for (const e of box.children) {
+      const r = e.getBoundingClientRect();
+      if (!r.width) continue;
+      if (r.top >= low - 2) n++;
+      low = Math.max(low, r.bottom);
+    }
+    return n;
+  };
+  let wide = 0;
+  box.p99Fit = () => {
+    if (!box.isConnected || !box.clientWidth || (owner.contains(deepIn(box)) && deepIn(box).matches("input"))) return;
+    const all = Array.from({ length: FACT_STAGES }, (_, n) => rows(n));
+    const at = all.findIndex((n) => n <= 1), two = all.findIndex((n) => n <= 2);
+    box.dataset.stage = at >= 0 ? at : two >= 0 ? two : FACT_STAGES - 1;
+    lead();
+  };
+  owner.addEventListener("focusin", () => requestAnimationFrame(lead));
+  owner.addEventListener("focusout", () => requestAnimationFrame(() => box.p99Fit()));
+  new ResizeObserver(() => {
+    if (Math.abs(box.clientWidth - wide) < 0.5) return;
+    wide = box.clientWidth;
+    box.p99Fit();
+  }).observe(box);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => box.p99Fit());
+  return box;
 }
+function deepIn(e) { const r = e.getRootNode(); return r.activeElement || null; }
 function thread(t) {
   const i = t.issue;
   const manager = team();
@@ -1673,16 +1756,14 @@ function thread(t) {
   const loose = files.filter((a) => !a.comment_id && a.role === "file");
   const edit = can(i);
   const card = h("article", { class: "p99-view", "data-view": "item", "data-status": stateOf(i), "data-kind": i.kind, "data-order": order() },
-    h("header", { class: "p99-item-head" },
-      h("p", { class: "p99-labels" }, h("span", { class: "p99-key", text: i.key }), edit ? markSeats(i) : markBadge(i.mark), markBy(t), h("span", { class: "p99-bar-gap" }), t.url || o.link ? copyLink(t.url || o.link(i.key)) : null, edit || owner() ? moreButton() : null),
+    spaceLine(h("header", { class: "p99-item-head" },
+      h("p", { class: "p99-labels" }, keySaid(i), edit ? kindPick(i) : kindPill(i.kind), edit ? markSeats(i) : markBadge(i.mark), markBy(t), h("span", { class: "p99-bar-gap" }), t.url || o.link ? copyLink(t.url || o.link(i.key)) : null, edit || owner() || o.fields.space ? moreButton() : null),
       edit && i.markable ? whyForm(i) : null,
       edit && !i.markable ? markFirst(i) : null,
       moreMenu(i, t, edit),
-      foldStrip(i)),
+      foldStrip(i))),
     titleLine(i, edit),
-    where(i, edit ? kindPick(i) : kindPill(i.kind)),
-    filed(i, o.fields, pageLink),
-    fields(i, o.fields, t),
+    facts(i, o.fields, t, edit, pageLink),
     linkItems(t),
     landing(i.landing),
     i.commits && i.commits.length ? h("ul", { class: "p99-commits" }, i.commits.map((c) => h("li", { "data-fixes": c.rel === "fixes" }, h("code", { text: String(c.sha || "").slice(0, 7) }), " ", c.subject || ""))) : null,
@@ -1995,7 +2076,9 @@ function moreButton() {
   return b;
 }
 function moreMenu(i, t, edit) {
-  const parts = [].concat(edit ? [dupForm(i), linkBox(i, t, true)] : [], owner() ? [deleteBox(i)] : []);
+  const space = o.fields.space ? h("p", { class: "p99-menu-space" }, tinted(h("i", { "aria-hidden": "true" }), o.fields.spaceKey || o.fields.space), h("span", { text: say("space_said", { space: o.fields.space }) })) : null;
+  const kind = edit ? h("div", { class: "p99-menu-kind" }, h("span", { text: say("filter_kind") }), kindPick(i)) : null;
+  const parts = [].concat(space || [], kind || [], edit ? [dupForm(i), linkBox(i, t, true)] : [], owner() ? [deleteBox(i)] : []);
   if (!parts.length) return null;
   const menu = h("div", { class: "p99-menu", hidden: true }, parts);
   menu.addEventListener("keydown", (e) => {
@@ -2083,8 +2166,8 @@ function pillOf(ev) {
   const obj = ev.detail && typeof ev.detail === "object" ? ev.detail : {};
   const label = (k, v) => (v ? say(k + "_" + v) : "");
   const two = (tone, from, to) => ({ tone, text: from && to ? from + " → " + to : to || from });
-  if (ev.kind === "label") return two("lane", obj.from || "", obj.to || "");
-  if (ev.kind === "status") return two("status", obj.from ? statusWord(obj.from, obj.from_resolution) : "", obj.to ? statusWord(obj.to, obj.resolution) : "");
+  if (ev.kind === "label") return two("lane", laneSaid(obj.from), laneSaid(obj.to, obj.resolution));
+  if (ev.kind === "status") return two("status", laneSaid(obj.from, obj.from_resolution), laneSaid(obj.to, obj.resolution));
   if (ev.kind === "assignee") return { tone: "assign", text: obj.to ? "→ " + handle(obj.to) : say("pill_unassigned") };
   if (ev.kind === "mark") return { tone: "plain", text: say(obj.to === "check" || obj.to === "cross" ? "pill_mark_" + obj.to : "pill_mark_clear") };
   if (ev.kind === "kind") return two("plain", label("kind", obj.from), label("kind", obj.to));
@@ -2096,6 +2179,13 @@ function pillOf(ev) {
   if (ev.kind === "merge") return { tone: "plain", text: obj.into ? say("duplicate_of", { n: obj.into }) : obj.item ? say("pill_merge", { item: obj.item }) : say("into" in obj ? "pill_merge_away" : "pill_merge_other") };
   if (("pill_" + ev.kind) in WORDS) return { tone: "plain", text: say("pill_" + ev.kind) };
   return null;
+}
+const LANE_STORED = Object.fromEntries(Object.entries({ new: "new inbox received", planned: "planned", "in-progress": "in-progress doing confirmed", validating: "validating needs-you", releasing: "releasing stuck", done: "done review in-review waiting resolved fixed abandoned dropped duplicate landed" }).flatMap(([lane, all]) => all.split(" ").map((w) => [w, look.lanes.names[look.lanes.words.indexOf(lane)]])));
+function laneSaid(word, resolution) {
+  const w = String(word || "").trim().toLowerCase().replace(/[_\s]+/g, "-"), lane = LANE_STORED[w];
+  if (!lane) return String(word || "");
+  const end = [resolution, w].map((x) => (x === "abandoned" ? "dropped" : x)).find((x) => x === "dropped" || x === "duplicate");
+  return lane === LANE_STORED.done && end ? lane + ", " + end : lane;
 }
 const RUN_MS = 120000;
 function entries(t, byId, mine) {

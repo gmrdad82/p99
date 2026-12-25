@@ -7,6 +7,7 @@ Rectangle {
     property int tint: -1
     property bool long: false
     property bool dotted: false
+    property int cut: Text.ElideMiddle
     readonly property real lead: dotted ? 11 : 0
     readonly property bool bare: dotted && width < 40 && width < label.implicitWidth + 24
     readonly property bool shortened: bare || label.truncated || label.text !== project
@@ -27,7 +28,7 @@ Rectangle {
         anchors.horizontalCenterOffset: chip.lead / 2
         width: Math.max(0, Math.min(implicitWidth, chip.width - 12 - chip.lead))
         text: chip.long ? chip.project : Backend.shortProject(chip.project)
-        elide: Text.ElideMiddle
+        elide: chip.cut
         size: chip.textSize
         strong: true
         color: Theme.projectInk(chip.tint)

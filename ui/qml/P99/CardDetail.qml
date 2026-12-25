@@ -11,6 +11,8 @@ Rectangle {
     readonly property bool mentioning: typedAt !== null && hushed !== Nav.replyText
     readonly property var card: Backend.card
     readonly property bool writable: card !== null && Backend.canWrite(card.space)
+    readonly property var place: card && Backend.spaces.count > 1 && Backend.spacesRev >= 0 ? Backend.spaceInfo(card.space) : null
+    readonly property string placed: card ? Theme.kindName(card.kind) + (place ? " in " + place.name : "") : ""
     readonly property bool full: mode === "full"
     readonly property real roof: full || Nav.cls !== "wide" ? Nav.safeTop : 0
     readonly property int side: full ? Theme.gapLarge : Theme.gapWide
@@ -162,7 +164,7 @@ Rectangle {
         readonly property real air: (button - 12) / 2
         readonly property real step: Math.max(0, Math.round(Theme.gap - air / 3))
         readonly property real lead: (Theme.gap - step) * 3
-        readonly property bool linkShown: spare >= button + step || !detail.writable
+        readonly property bool linkShown: spare >= button + step || !more.visible
         readonly property bool editShown: detail.writable && spare >= (button + step) * 2
         Tag { name: "detail:head" }
         MouseArea { anchors.fill: parent; z: -1; acceptedButtons: Qt.AllButtons }
@@ -188,7 +190,11 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.gap
             clip: true
-            Words { id: keyWords; objectName: "detail-key"; width: Math.min(implicitWidth, ident.width); text: detail.card ? detail.card.key : Backend.openKey; strong: true; numbers: true; size: Theme.medium; fontSizeMode: Text.HorizontalFit; minimumPixelSize: Math.min(size, 11); anchors.verticalCenter: parent.verticalCenter }
+            HoverHandler { id: identHover }
+            ToolTip.visible: identHover.hovered && detail.place !== null && !Theme.touch
+            ToolTip.delay: 400
+            ToolTip.text: detail.placed
+            Words { id: keyWords; objectName: "detail-key"; width: Math.min(implicitWidth, ident.width); text: detail.card ? detail.card.key : Backend.openKey; Accessible.name: detail.place ? text + ", " + detail.placed : text; strong: true; numbers: true; size: Theme.medium; fontSizeMode: Text.HorizontalFit; minimumPixelSize: Math.min(size, 11); anchors.verticalCenter: parent.verticalCenter }
             Words { id: kindWords; objectName: "detail-kind"; visible: detail.card !== null && ident.width - keyWords.implicitWidth - ident.spacing >= implicitWidth; text: detail.card ? Theme.kindName(detail.card.kind) : ""; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
         }
         Row {
@@ -239,7 +245,7 @@ Rectangle {
             }
             Btn {
                 id: more
-                visible: detail.writable
+                visible: detail.writable || detail.place !== null
                 look: "ghost"
                 glyph: "more"
                 text: ""
@@ -254,7 +260,23 @@ Rectangle {
                 Tag { name: "detail:more" }
             }
         }
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 3; objectName: "detail-kind-line"; color: detail.card ? Theme.kind(detail.card.kind) : Theme.hairline }
+        Rectangle {
+            objectName: "detail-space-line"
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 3
+            color: detail.place ? Theme.spaceEdge(detail.place.tint) : Theme.hairline
+            Accessible.role: Accessible.StaticText
+            Accessible.name: detail.placed
+            Accessible.ignored: detail.placed.length === 0
+            Rectangle {
+                objectName: "detail-kind-line"
+                visible: detail.card !== null
+                width: detail.side + Theme.gapWide * 2
+                height: parent.height
+                color: detail.card ? Theme.kind(detail.card.kind) : Theme.hairline
+            }
+        }
     }
 
     Flickable {
@@ -308,132 +330,235 @@ Rectangle {
                 Tag { name: "edit:title" }
             }
 
-            Flow {
-                objectName: "detail-place"
-                visible: detail.card !== null && (chip.project.length > 0 || Backend.spaces.count > 1)
-                width: parent.width
-                spacing: Theme.gap
-                ProjectChip { id: chip; objectName: "detail-chip"; project: detail.card ? detail.card.project : ""; tint: detail.card ? detail.card.tint : -1; long: true; most: content.width - (place.visible ? Math.min(place.implicitWidth, content.width * 0.4) + Theme.gap : 0); implicitHeight: Theme.fit(26); textSize: Theme.small + 1 }
-                Rectangle {
-                    id: place
-                    objectName: "detail-space"
-                    readonly property var info: detail.card && Backend.spaces.count >= 0 && Backend.spacesRev >= 0 ? Backend.spaceInfo(detail.card.space) : null
-                    readonly property color ink: Theme.spaceAccent(info ? info.tint : 0)
-                    visible: Backend.spaces.count > 1 && info !== null
-                    implicitWidth: spaceName.implicitWidth + 34
-                    width: Math.min(implicitWidth, content.width)
-                    height: Theme.fit(26)
-                    radius: Theme.corner(Theme.radiusChip, height)
-                    color: "transparent"
-                    border.width: 1
-                    border.color: Theme.tint(ink, 0.7)
-                    Rectangle { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4; color: place.ink }
-                    Words { id: spaceName; x: 24; width: parent.width - 34; anchors.verticalCenter: parent.verticalCenter; text: place.info ? place.info.name : ""; size: Theme.small + 1; tone: "soft"; elide: Text.ElideMiddle }
-                }
-            }
-
-            Flow {
-                visible: detail.card !== null
-                width: parent.width
-                spacing: 6
-                Words { text: "Filed by"; size: Theme.small + 1; tone: "faint"; height: Theme.fit(22) }
-                Who { person: detail.card ? detail.card.reporter : ""; space: detail.card ? detail.card.space : ""; fallback: detail.card ? detail.card.reporterName : ""; agent: detail.card ? detail.card.reporterAgent : false; via: detail.card ? detail.card.reporterVia || "" : ""; size: Theme.glyph(22); textSize: Theme.small + 1; tone: "soft"; height: Math.max(implicitHeight, Theme.fit(22)) }
-                Words { text: detail.card ? "· " + Backend.shortDay(detail.card.created) : ""; size: Theme.small + 1; tone: "faint"; height: Theme.fit(22) }
-                Words { visible: detail.card !== null && detail.card.page.length > 0; text: detail.card ? "· " + detail.card.page : ""; size: Theme.small + 1; tone: "faint"; height: Theme.fit(22); width: Math.min(implicitWidth, content.width); elide: Text.ElideMiddle }
-                Handling {
-                    readonly property var h: detail.card ? Backend.handlingOf(detail.card.space, detail.card.key) : null
-                    mode: h ? h.mode : ""
-                    waitingOn: h ? h.on : ""
-                    via: h ? h.via || "" : ""
-                    seed: detail.card ? detail.card.key : ""
-                    textSize: Theme.small + 1
-                    height: Theme.fit(22)
-                }
-            }
-
-            GridLayout {
+            Item {
                 id: facts
+                objectName: "detail-facts"
                 visible: detail.card !== null
                 width: parent.width
-                columns: width < Theme.span(72) + Theme.span(200) + Theme.gapLarge ? 1 : 2
-                columnSpacing: Theme.gapLarge
-                rowSpacing: Theme.gap
+                height: flow.height - air * (loose ? 1 : 2)
+                readonly property real air: (Theme.reach(Theme.control) - Theme.control) / 2
+                readonly property var due: detail.card && detail.card.due.length ? detail.card.due : ""
+                readonly property bool owned: detail.card !== null && detail.card.assignee.length > 0
+                readonly property real most: Math.max(Theme.span(64), width * 0.5)
+                readonly property string filer: !detail.card ? "" : who.folk ? who.folk.username : detail.card.reporter.length ? detail.card.reporter : detail.card.reporterName
+                readonly property string born: detail.card ? Backend.dayOf(detail.card.created) : ""
+                readonly property int stage: {
+                    for (let rows = 1; rows < 3; ++rows)
+                        for (let s = 0; s < 4; ++s)
+                            if (laid(s).rows <= rows)
+                                return s
+                    return 3
+                }
+                readonly property bool loose: laid(stage).loose
+                readonly property real lineHeight: loose ? Theme.control : Theme.reach(Theme.control)
 
-                Words { text: "Lane"; tone: "faint"; Layout.preferredWidth: Theme.span(72) }
-                Combo {
-                    Layout.preferredWidth: Math.min(Theme.span(200), facts.width)
-                    dots: Backend.laneIds.map((_, i) => Theme.laneInk(i))
-                    model: Backend.laneLabels
-                    currentIndex: detail.card ? Backend.laneIndex(detail.card.lane) : 0
-                    enabled: detail.writable
-                    onActivated: i => Backend.move(detail.card.key, Backend.laneIds[i], 0)
-                    Tag { name: "detail:lane" }
+                function laneWidth(s) { return 10 + 6 + laneText.advanceWidth + 1 + (detail.writable ? 16 + (s < 3 ? 16 : 0) : 0) }
+                function ownerWidth(s) { return ownerRow.face + (s < 2 ? 6 + ownerText.implicitWidth : 0) }
+                function dueWidth(s) { return due.length ? dueText.implicitWidth + (s < 2 ? dueRow.sign + 5 : 0) + (detail.writable && s < 3 ? dueBox.cross : 0) : dueRow.sign + (s < 2 ? 5 + dueText.implicitWidth : 0) }
+                function filedWidth(s) { return who.width + 6 + (who.agent ? 4 : 0) + bornText.implicitWidth + (s < 1 ? filedBy.implicitWidth + 6 + filerText.implicitWidth + 6 : 0) }
+
+                function laid(s) {
+                    const pill = w => detail.writable ? Math.max(Theme.reach(Theme.control), w + 16) : w
+                    const all = [Math.min(chip.implicitWidth, most), laneWidth(s), pill(ownerWidth(s))]
+                    if (dueBox.visible)
+                        all.push(pill(dueWidth(s)))
+                    const text = all.length
+                    all.push(filedWidth(s))
+                    if (handled.visible)
+                        all.push(handled.width)
+                    if (page.visible)
+                        all.push(page.width)
+                    let rows = 1, at = 0, loose = false
+                    all.forEach((w, i) => {
+                        if (at > 0 && at + flow.spacing + w > width) {
+                            ++rows
+                            at = w
+                            loose = loose || i === text
+                        } else
+                            at += (at > 0 ? flow.spacing : 0) + w
+                    })
+                    return { rows: rows, loose: loose }
                 }
 
-                Words { text: "Assignee"; tone: "faint" }
-                Item {
-                    Layout.preferredWidth: Math.max(Theme.reach(Theme.control), assignee.width + 20)
-                    Layout.preferredHeight: Theme.reach(Theme.control)
-                    Rectangle {
-                        objectName: "pill"
-                        anchors.centerIn: parent
-                        width: parent.width
-                        height: Theme.control
-                        radius: Theme.corner(Theme.radiusControl, height)
-                        color: assignHover.hovered ? Theme.lifted : Theme.raised
-                        border.width: 1
-                        border.color: Theme.hairline
-                    }
-                    Who { id: assignee; x: 4; anchors.verticalCenter: parent.verticalCenter; person: detail.card ? detail.card.assignee : ""; space: detail.card ? detail.card.space : ""; size: Theme.glyph(20); textSize: Theme.controlText }
-                    HoverHandler { id: assignHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { enabled: detail.writable; onTapped: Nav.sheet = "assign" }
-                    Tag { name: "detail:assign" }
-                }
+                TextMetrics { id: laneText; font.family: Theme.sans; font.pixelSize: Theme.controlText; font.weight: Font.DemiBold; text: detail.card ? Backend.laneLabel(detail.card.lane) : "" }
 
-                Words { text: "Due"; tone: "faint" }
-                Item {
-                    id: dueBox
-                    readonly property real room: facts.width - (facts.columns > 1 ? Theme.span(72) + facts.columnSpacing : 0)
-                    readonly property bool dated: detail.card !== null && detail.card.due.length > 0
-                    Layout.preferredWidth: Math.max(Theme.reach(Theme.control), dueRow.implicitWidth + 12 + (dated && detail.writable ? Theme.control - 4 : 12))
-                    Layout.preferredHeight: Theme.reach(Theme.control)
-                    Rectangle {
-                        objectName: "pill"
-                        anchors.centerIn: parent
-                        width: parent.width
-                        height: Theme.control
-                        radius: Theme.corner(Theme.radiusControl, height)
-                        color: dueHover.hovered ? Theme.lifted : Theme.raised
-                        border.width: 1
-                        border.color: Theme.hairline
+                Flow {
+                    id: flow
+                    objectName: "detail-flow"
+                    y: -facts.air
+                    width: parent.width
+                    spacing: 6
+
+                    Item {
+                        visible: chip.project.length > 0
+                        width: chip.width
+                        height: Theme.reach(Theme.control)
+                        ProjectChip {
+                            id: chip
+                            objectName: "detail-chip"
+                            anchors.verticalCenter: parent.verticalCenter
+                            project: detail.card ? detail.card.project : ""
+                            tint: detail.card ? detail.card.tint : -1
+                            long: true
+                            cut: Text.ElideRight
+                            most: facts.most
+                            implicitHeight: Theme.control
+                            radius: Theme.corner(Theme.radiusControl, height)
+                            textSize: Theme.controlText
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: "Project: " + project
+                            HoverHandler { id: chipHover }
+                            ToolTip.visible: chipHover.hovered && !Theme.touch
+                            ToolTip.delay: 400
+                            ToolTip.text: "Project: " + project
+                        }
                     }
-                    Row {
-                        id: dueRow
-                        x: 4
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
-                        TextMetrics { id: wholeDay; font: dueDay.font; text: dueBox.dated ? Backend.dueLong(detail.card.due) : "" }
-                        Pill { id: duePill; objectName: "detail-due-pill"; visible: parent.parent.dated && detail.card.lane !== "done"; text: detail.card ? Backend.dueLabel(detail.card.due, detail.card.lane) : ""; tone: detail.card ? Backend.dueTone(detail.card.due, detail.card.lane) : "soft"; implicitHeight: Theme.fit(20); anchors.verticalCenter: parent.verticalCenter }
-                        Words { id: dueDay; objectName: "detail-due-day"; leftPadding: parent.parent.dated && detail.card.lane !== "done" ? 0 : 8; text: !dueBox.dated ? "No due day" : (duePill.visible ? duePill.width + dueRow.spacing : 0) + wholeDay.width + Theme.control + 16 <= dueBox.room ? wholeDay.text : Backend.shortDay(detail.card.due); size: Theme.controlText; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+
+                    Combo {
+                        id: laneBox
+                        objectName: "detail-lane"
+                        snug: true
+                        plain: !detail.writable
+                        pointed: detail.writable && facts.stage < 3
+                        width: facts.laneWidth(facts.stage)
+                        dots: Backend.laneIds.map((_, i) => Theme.laneInk(i))
+                        model: Backend.laneLabels
+                        currentIndex: detail.card ? Backend.laneIndex(detail.card.lane) : 0
+                        enabled: detail.writable
+                        Accessible.name: "Lane: " + displayText
+                        ToolTip.visible: hovered && !Theme.touch && !popup.visible
+                        ToolTip.delay: 400
+                        ToolTip.text: "Lane: " + displayText
+                        onActivated: i => Backend.move(detail.card.key, Backend.laneIds[i], 0)
+                        Tag { name: "detail:lane" }
                     }
-                    HoverHandler { id: dueHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { enabled: detail.writable; onTapped: Nav.sheet = "due" }
-                    Tag { name: "detail:due" }
-                    Rectangle {
-                        visible: parent.dated && detail.writable
-                        objectName: "circle"
-                        width: Theme.control - 8
-                        height: width
-                        radius: Theme.pill(height)
-                        anchors.right: parent.right
-                        anchors.rightMargin: 4
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: clearHover.hovered ? Theme.panel : "transparent"
-                        Icon { anchors.centerIn: parent; name: "close"; size: 12; colour: Theme.faint }
-                        HoverHandler { id: clearHover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { gesturePolicy: TapHandler.WithinBounds; margin: 8; onTapped: Backend.setDue(detail.card.key, null) }
-                        Tag { name: "detail:due:clear" }
+
+                    Fact {
+                        id: ownerBox
+                        objectName: "detail-owner"
+                        plain: !detail.writable
+                        quiet: !facts.owned
+                        inner: facts.ownerWidth(facts.stage)
+                        tip: facts.owned ? "Assignee: " + ownerRow.name : detail.writable ? "Assign" : "No one"
+                        onClicked: if (detail.writable) Nav.sheet = "assign"
+                        Tag { name: "detail:assign" }
+                        contentItem: Item {
+                            Row {
+                                id: ownerRow
+                                readonly property real face: Theme.glyph(20)
+                                readonly property var p: facts.owned ? Backend.person(detail.card.assignee, detail.card.space) : null
+                                readonly property string name: p ? p.name : facts.owned ? detail.card.assignee : ""
+                                anchors.centerIn: parent
+                                spacing: 6
+                                Avatar { who: facts.owned ? detail.card.assignee : ""; space: detail.card ? detail.card.space : ""; size: ownerRow.face; anchors.verticalCenter: parent.verticalCenter }
+                                Words {
+                                    id: ownerText
+                                    objectName: "detail-owner-name"
+                                    visible: facts.stage < 2
+                                    text: ownerRow.p ? ownerRow.p.username : facts.owned ? detail.card.assignee : detail.writable ? "Unassigned" : "No one"
+                                    size: Theme.controlText
+                                    strong: facts.owned
+                                    tone: facts.owned ? "ink" : "faint"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+                        }
                     }
+
+                    Fact {
+                        id: dueBox
+                        objectName: "detail-due"
+                        readonly property real cross: facts.due.length && detail.writable ? Theme.glyph(12) + 8 : 0
+                        readonly property bool crossed: cross > 0 && facts.stage < 3
+                        visible: facts.due.length > 0 || detail.writable
+                        plain: !detail.writable
+                        quiet: !facts.due.length
+                        inner: facts.dueWidth(facts.stage)
+                        tip: facts.due.length ? "Due " + Backend.dueLong(facts.due) : "Set a due day"
+                        onClicked: if (detail.writable) Nav.sheet = "due"
+                        Tag { name: "detail:due" }
+                        contentItem: Item {
+                            Row {
+                                id: dueRow
+                                readonly property string tone: facts.due.length ? Backend.dueTone(facts.due, detail.card.lane) : "faint"
+                                readonly property int sign: Theme.glyph(14)
+                                anchors.centerIn: parent
+                                anchors.horizontalCenterOffset: dueBox.crossed ? -dueBox.cross / 2 : 0
+                                spacing: 5
+                                Icon { visible: !facts.due.length || facts.stage < 2; name: "calendar"; size: dueRow.sign; colour: Theme.tone(dueRow.tone); anchors.verticalCenter: parent.verticalCenter }
+                                Words { id: dueText; objectName: "detail-due-day"; visible: facts.due.length > 0 || facts.stage < 2; text: facts.due.length ? Backend.dayOf(facts.due) : "Due day"; size: Theme.controlText; strong: facts.due.length > 0; tone: dueRow.tone === "soft" ? "ink" : dueRow.tone; numbers: true; anchors.verticalCenter: parent.verticalCenter }
+                            }
+                        }
+                        AbstractButton {
+                            id: clearDue
+                            padding: 0
+                            objectName: "detail-due-clear"
+                            visible: dueBox.crossed
+                            width: Math.max(Theme.reach(0), dueBox.cross + 6)
+                            height: parent.height
+                            anchors.right: parent.right
+                            hoverEnabled: true
+                            focusPolicy: Qt.TabFocus
+                            Accessible.name: "Clear the due day"
+                            ToolTip.visible: hovered && !Theme.touch
+                            ToolTip.delay: 400
+                            ToolTip.text: "Clear the due day"
+                            onClicked: Backend.setDue(detail.card.key, null)
+                            background: Item {
+                                Rectangle {
+                                    objectName: "circle"
+                                    x: parent.width - dueBox.pad - Theme.glyph(12) / 2 - width / 2
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Theme.glyph(20)
+                                    height: width
+                                    radius: Theme.pill(height)
+                                    color: clearDue.hovered ? Theme.panel : "transparent"
+                                    FocusRing { shown: clearDue.visualFocus; gap: 0 }
+                                }
+                            }
+                            contentItem: Item { Icon { anchors.right: parent.right; anchors.rightMargin: dueBox.pad; anchors.verticalCenter: parent.verticalCenter; name: "close"; size: Theme.glyph(12); colour: Theme.faint } }
+                            Tag { name: "detail:due:clear" }
+                        }
+                    }
+
+                    Item {
+                        id: filed
+                        objectName: "detail-filed"
+                        readonly property string said: detail.card ? "Filed by " + (detail.card.reporterAgent ? who.said : facts.filer) + ", " + facts.born : ""
+                        width: facts.filedWidth(facts.stage)
+                        height: facts.lineHeight
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: said
+                        HoverHandler { id: filedHover }
+                        ToolTip.visible: filedHover.hovered && !Theme.touch
+                        ToolTip.delay: 400
+                        ToolTip.text: said
+                        Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
+                            Words { id: filedBy; objectName: "detail-filed-by"; visible: facts.stage < 1; text: "Filed by"; size: Theme.small + 1; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+                            Item {
+                                width: who.width + (who.agent ? 4 : 0)
+                                height: who.height
+                                anchors.verticalCenter: parent.verticalCenter
+                                Face { id: who; readonly property var folk: detail.card ? Backend.person(detail.card.reporter, detail.card.space) : null; who: detail.card ? detail.card.reporter : ""; space: detail.card ? detail.card.space : ""; name: folk ? folk.name : detail.card ? detail.card.reporterName : ""; person: facts.filer; agent: detail.card ? detail.card.reporterAgent : false; via: detail.card ? detail.card.reporterVia || "" : ""; size: Theme.glyph(20); hushed: true; Accessible.ignored: true }
+                            }
+                            Words { id: filerText; visible: facts.stage < 1; text: facts.filer; size: Theme.small + 1; strong: true; tone: "soft"; anchors.verticalCenter: parent.verticalCenter }
+                            Words { id: bornText; objectName: "detail-born"; text: facts.born; size: Theme.small + 1; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+                        }
+                    }
+
+                    Handling {
+                        id: handled
+                        readonly property var h: detail.card ? Backend.handlingOf(detail.card.space, detail.card.key) : null
+                        mode: h ? h.mode : ""
+                        waitingOn: h ? h.on : ""
+                        via: h ? h.via || "" : ""
+                        seed: detail.card ? detail.card.key : ""
+                        textSize: Theme.small + 1
+                        height: facts.lineHeight
+                    }
+                    Words { id: page; visible: detail.card !== null && detail.card.page.length > 0; text: detail.card ? detail.card.page : ""; size: Theme.small + 1; tone: "faint"; height: facts.lineHeight; width: Math.min(implicitWidth, Math.max(Theme.span(120), facts.width * 0.4)); elide: Text.ElideMiddle }
                 }
             }
 
@@ -454,8 +579,6 @@ Rectangle {
                     size: Theme.body
                 }
             }
-
-            Rectangle { width: parent.width; height: 1; color: Theme.hairline }
 
             MdView {
                 visible: !Nav.editing

@@ -60,6 +60,35 @@ impl Lane {
         Lane::EVERY.into_iter().find(|lane| lane.word() == word)
     }
 
+    pub fn stored(word: &str) -> Option<Lane> {
+        let word = word.trim().to_lowercase().replace(['_', ' '], "-");
+        match word.as_str() {
+            "inbox" | "received" => Some(Lane::New),
+            "doing" | "confirmed" => Some(Lane::InProgress),
+            "needs-you" => Some(Lane::Validating),
+            "stuck" => Some(Lane::Releasing),
+            "review" | "in-review" | "waiting" | "resolved" | "fixed" | "abandoned" | "dropped"
+            | "duplicate" => Some(Lane::Done),
+            other => Lane::parse(other),
+        }
+    }
+
+    pub fn said(word: &str, resolution: Option<&str>) -> String {
+        let Some(lane) = Lane::stored(word) else {
+            return word.trim().to_owned();
+        };
+        let how = match resolution.unwrap_or(word) {
+            "abandoned" | "dropped" => ", dropped",
+            "duplicate" => ", duplicate",
+            _ => "",
+        };
+        format!(
+            "{}{}",
+            lane.name(),
+            if lane == Lane::Done { how } else { "" }
+        )
+    }
+
     pub fn word(self) -> &'static str {
         match self {
             Lane::New => "new",

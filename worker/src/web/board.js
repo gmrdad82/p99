@@ -856,12 +856,19 @@ function sayOf(id, c, state) {
   return h("div", { class: "say", "data-handling": now.s, "data-said": how, "aria-hidden": state ? null : "true" }, spark(now.by), shimmer(now.text, c.key));
 }
 
-const ROOMS = "abcde";
-const ROOM_FACES = [4, 3, 2, 1, 1];
+const ROOMS = "abcdef";
+const ROOM_FACES = [4, 3, 2, 1, 1, 1];
+const ROOM_FROM = [16.6, 14.7, 12.8, 10.9, 9.7, 7.5];
+const FOOT_MORE = 2;
+const ROOM_CSS = [0, 1, 2, 3, 4].flatMap((more) => {
+  const from = (n) => (ROOM_FROM[n] + more * FOOT_MORE).toFixed(1);
+  const at = (n) => `@container foot${more} ${n < ROOMS.length ? `(min-width:${from(n)}em)` : ""}${n && n < ROOMS.length ? " and " : ""}${n ? `(max-width:${(from(n - 1) - 0.001).toFixed(3)}em)` : ""}`;
+  return [...ROOMS].map((r, n) => `${at(n)}{.faces>:not([data-room~=${r}]){display:none!important}}`).concat(`${at(ROOMS.length)}{.faces{display:none}}`);
+}).join("\n");
 
 function roomFor(n, room) {
   if (room === 0) return Math.min(n, ROOM_FACES[0]);
-  return room < ROOM_FACES.length - 1 && n <= ROOM_FACES[room] + 1 ? n : ROOM_FACES[room];
+  return room < 4 && n <= ROOM_FACES[room] + 1 ? n : ROOM_FACES[room];
 }
 
 function tookPart(c) {
@@ -871,7 +878,6 @@ function tookPart(c) {
 
 function peopleRow(c) {
   const all = tookPart(c);
-  if (!all.length) return null;
   const said = all.map((p) => {
     const k = known({ ...p, space: c.space });
     const name = k.name || k.username;
@@ -886,29 +892,30 @@ function peopleRow(c) {
     return e;
   });
   const left = new Map();
-  rooms.slice(0, -1).forEach((r, n) => {
+  rooms.slice(0, -2).forEach((r, n) => {
     const rest = all.length - roomFor(all.length, n);
     if (rest > 0) left.set(rest, [...(left.get(rest) || []), r]);
   });
   const more = [...left].map(([rest, at]) => h("span", { class: "plus", "data-room": at.join(" "), title: said.slice(-rest).join("; "), text: "+" + rest }));
-  return h("div", { class: "act" }, h("span", { class: "faces", role: "img", "aria-label": t("took_part", { who: said.join("; ") }) }, faces, more), h("span", { class: "faint ago", text: ago(c.changed_at) }));
+  return h("div", { class: "act" }, all.length ? h("span", { class: "faces", role: "img", "aria-label": t("took_part", { who: said.join("; ") }) }, faces, more) : null, talkCount(c), h("span", { class: "faint ago", text: ago(c.changed_at) }));
 }
 
-function dueWord(c, low) {
+function dueWord(c) {
   if (!c.due) return null;
   const open = !closes(lanes()[laneAt(c)]);
   const d = dueShown(c.due, false, open, B.today, c.due_from || null);
   if (!d) return null;
   const from = c.due_from && c.due_from !== c.due ? dueShown(c.due_from, false, false, B.today) : null;
   const said = from ? t("due_span", { from: from.long, when: d.long }) : t("due_said", { when: d.long });
-  const word = open ? d.word : d.long.replace(/^[^,]*, /, "");
-  return h("span", { class: "p99-card-due" + (d.tone === "late" ? " bad" : d.tone === "soon" ? " warn" : "") + (low ? " low" : ""), title: said }, icon("calendar", 13), h("span", { class: "sr", text: said }), h("span", { class: "el", "aria-hidden": "true", text: word[0].toUpperCase() + word.slice(1) }));
+  const eve = d.tone === "late" && B.today && Date.parse(B.today) - Date.parse(c.due) === 864e5;
+  const word = eve ? t("yesterday") : open && d.tone !== "late" ? d.word : d.long.replace(/^[^,]*, /, "");
+  return h("span", { class: "p99-card-due" + (d.tone === "late" ? " bad" : d.tone === "soon" ? " warn" : ""), title: said }, icon("calendar", 13), h("span", { class: "sr", text: said }), h("span", { class: "el", "aria-hidden": "true", text: word[0].toUpperCase() + word.slice(1) }));
 }
 
 function talkCount(c) {
-  if (!Number.isInteger(c.comments)) return null;
-  const said = c.comments === 1 ? t("comments_one") : c.comments ? t("comments_n", { n: c.comments.toLocaleString("en-US") }) : t("comments_none");
-  return h("span", { class: "talk" + (c.comments ? "" : " none"), role: "img", "aria-label": said, title: said }, icon("comment", 14), h("span", { text: shortNum(c.comments) }));
+  if (!(c.comments > 0)) return null;
+  const said = c.comments === 1 ? t("comments_one") : t("comments_n", { n: c.comments.toLocaleString("en-US") });
+  return h("span", { class: "talk", role: "img", "aria-label": said, title: said }, icon("comment", 14), h("span", { text: shortNum(c.comments) }));
 }
 
 function sending(ids, asked) {
@@ -940,16 +947,16 @@ function tile(c, plain) {
   const say = plain ? null : sayOf(id, c, handling(c));
   const act = peopleRow(c);
   const edged = mixed() && !!c.space;
+  const away = unsent.has(id) || c.unsent;
   const more = h("button", { type: "button", class: "more", "aria-label": t("card_menu", { key: c.key }), "aria-haspopup": "menu", "aria-expanded": "false", title: t("card_menu", { key: c.key }), onclick: (e) => { e.stopPropagation(); cardMenu(c, e.currentTarget); } }, icon("more", 18));
   const sign = (cl, glyph, word, size) => h("span", { class: cl, role: "img", "aria-label": t(word), title: t(word) }, icon(glyph, size));
   const e = h("article", {
     class: "tile p99-card", tabindex: "0", role: "button", "data-id": id, "data-key": c.key, "data-word": l ? l.word : "", "data-label": l ? l.label : "", "data-project": c.project || null, "data-order": c.order != null ? String(c.order) : null,
     "aria-current": "false", "data-picked": B.picked.has(id) ? "" : null, "data-pinned": c.pinned ? "" : null, "data-said": say ? say.dataset.said : null, "data-kind": kindOf(c), "data-space": edged ? c.space : null, style: { "--k": KIND_TINT[kindOf(c)], "--se": edged ? spaceEdge(c.space) : null },
   },
-  h("div", { class: "h" }, kindGlyph(kindOf(c), 16), h("span", { class: "key p99-key", text: c.key }), h("span", { class: "spacer" }), markDot(c.mark), dueWord(c), more),
+  h("div", { class: "h" }, kindGlyph(kindOf(c), 16), h("span", { class: "key p99-key", text: c.key }), projectChip(c, true), h("span", { class: "spacer" }), markDot(c.mark), dueWord(c), more),
   h("div", { class: "t p99-card-title", title: c.title, text: c.title }),
-  h("div", { class: "m" }, projectChip(c, true), talkCount(c), h("span", { class: "spacer" }), dueWord(c, true), sign("pk", "tick", "picked_word", 12), unsent.has(id) || c.unsent ? sign("cloud", "cloud", "not_sent", 16) : null, c.pinned ? sign("pinmark", "pin", "pinned_word", 14) : null),
-  h("div", { class: "f" }, act, seatOf(c)), say);
+  h("div", { class: "f", "data-more": String((c.comments > 0 ? 2 : 0) + (away ? 1 : 0) + (c.pinned ? 1 : 0)) }, act, h("span", { class: "signs" }, sign("pk", "tick", "picked_word", 12), away ? sign("cloud", "cloud", "not_sent", 16) : null, c.pinned ? sign("pinmark", "pin", "pinned_word", 14) : null), seatOf(c)), say);
   e.p99Row = c;
   if (c.away) e.dataset.away = "";
   return e;
@@ -2147,7 +2154,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .cards{flex:1;min-height:0;overflow-y:auto;margin-top:calc(-4*var(--u));padding:calc(4*var(--u)) calc(9*var(--u)) calc(9*var(--u));display:flex;flex-direction:column;gap:calc(8*var(--u));scrollbar-width:thin;overscroll-behavior:auto contain}
 .empty{margin:calc(4*var(--u)) calc(6*var(--u));color:var(--d-faint);font-size:calc(13*var(--u))}
 .cards .more{flex:none}
-.tile{--tile:calc(160*var(--u));--line:calc(20*var(--u));--foot:calc(24*var(--u));container:tile/inline-size;position:relative;display:flex;flex-direction:column;height:var(--tile);padding:calc(9*var(--u)) calc(12*var(--u)) 0;border-radius:var(--d-r-card);--face:var(--d-panel);--face-end:var(--d-panel-end);--face-ground:color-mix(in srgb,var(--face) 30%,var(--face-end));background:linear-gradient(170deg,var(--face),var(--face-end));border:1px solid var(--d-hair);border-left-width:calc(4*var(--u));cursor:pointer;text-align:left;flex:none;font-size:calc(14*var(--u));touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:border-color .14s ${EASE}}
+.tile{--line:calc(20*var(--u));--low:calc(10*var(--u));--foot:calc(24*var(--u));container:tile/inline-size;position:relative;display:flex;flex-direction:column;padding:calc(9*var(--u)) calc(12*var(--u)) var(--low);border-radius:var(--d-r-card);--face:var(--d-panel);--face-end:var(--d-panel-end);--face-ground:color-mix(in srgb,var(--face) 30%,var(--face-end));background:linear-gradient(170deg,var(--face),var(--face-end));border:1px solid var(--d-hair);border-left-width:calc(4*var(--u));cursor:pointer;text-align:left;flex:none;font-size:calc(14*var(--u));touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:border-color .14s ${EASE}}
 .tile::after{content:"";position:absolute;inset:0;border-radius:calc(8*var(--u)) calc(11*var(--u)) calc(11*var(--u)) calc(8*var(--u));box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--d-accent);opacity:0;pointer-events:none;transition:opacity .14s ${EASE}}
 .tile[data-space]{border-color:var(--se);border-width:calc(2*var(--u));border-left-width:calc(4*var(--u));padding-top:calc(7*var(--u) + 1px);padding-right:calc(10*var(--u) + 1px)}
 .tile:hover{border-color:color-mix(in srgb,var(--d-soft) 40%,var(--d-hair));--face:var(--d-panel-hover);--face-end:var(--d-panel-hover)}
@@ -2157,40 +2164,38 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .tile:is([aria-current=true],[data-picked])::after{opacity:1}
 .tile[data-kind][data-kind]{border-left-color:var(--k)}
 .tile[data-away]{opacity:.75}
-.tile .h{flex:none;display:flex;align-items:center;gap:calc(6*var(--u));height:calc(22*var(--u));min-width:0}
+.tile[data-said]{padding-bottom:calc(var(--low) + var(--foot))}
+.tile[data-said=in]{animation:foot-in .28s ${EASE}}
+.tile[data-said=out]{padding-bottom:var(--low);animation:foot-out .28s ${EASE}}
+.tile .h{flex:none;display:flex;align-items:center;gap:calc(4*var(--u)) calc(6*var(--u));min-height:calc(22*var(--u));min-width:0}
 .tile .key{flex:none;font-family:var(--font-mono,"P99 Mono",ui-monospace,monospace);font-size:calc(12*var(--u));font-weight:500;color:var(--d-soft);font-variant-numeric:tabular-nums}
 .tile .more{-webkit-mask-image:none;mask-image:none;flex:none;border:0;background:transparent;color:var(--d-soft);width:calc(24*var(--u));height:calc(24*var(--u));margin:0 calc(-6*var(--u)) 0 calc(-2*var(--u));padding:0;display:grid;place-items:center}
 .tile .more:hover{background:var(--d-raised);color:var(--d-ink)}
-.tile .t{flex:none;margin-top:calc(4*var(--u));font-size:calc(15*var(--u));font-weight:600;line-height:var(--line);height:calc(2*var(--line));letter-spacing:-.005em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.tile .m{flex:none;display:flex;align-items:center;gap:calc(8*var(--u));height:calc(20*var(--u));margin-top:calc(4*var(--u));min-width:0;font-size:calc(12*var(--u))}
-.tile .m .spacer{flex:1 0 0}
-.tile .m .chip-p{flex:0 1 auto!important;min-width:calc(36*var(--u));display:inline-flex;align-items:center;max-width:none;line-height:calc(20*var(--u))}
-.tile .m .chip-p{display:block;padding-left:calc(18*var(--u));background-image:radial-gradient(circle at calc(10*var(--u)) 50%,var(--pt) calc(2.6*var(--u)),transparent calc(3.1*var(--u)))}
+.tile .t{flex:none;margin-top:calc(4*var(--u));font-size:calc(15*var(--u));font-weight:600;line-height:var(--line);letter-spacing:-.005em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tile .h .spacer{flex:1 0 0;margin-left:calc(-6*var(--u))}
+.tile .h .chip-p{display:block;flex:0 1 auto!important;min-width:calc(19*var(--u));max-width:none;line-height:calc(20*var(--u));padding-left:calc(18*var(--u));background-image:radial-gradient(circle at calc(10*var(--u)) 50%,var(--pt) calc(2.6*var(--u)),transparent calc(3.1*var(--u)))}
 .p99-card-due,.talk{flex:none;display:inline-flex;align-items:center;gap:calc(4*var(--u));min-width:0;color:var(--d-soft);font-size:calc(12*var(--u));font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
 .p99-card-due{position:relative}
 .p99-card-due.warn{color:var(--d-warn)}
 .p99-card-due.bad{color:var(--d-bad)}
-.p99-card-due.low{display:none}
-.talk.none{color:var(--d-faint)}
 .pk{display:none;flex:none;place-items:center;width:calc(16*var(--u));height:calc(16*var(--u));border-radius:calc(5*var(--u));background:var(--d-accent);color:var(--d-on-accent)}
 .pk .i{stroke-width:2.8}
 .tile[data-picked] .pk{display:grid}
 .cloud{flex:none;display:grid;place-items:center;color:var(--d-warn)}
 .tile .act{display:flex;align-items:center;gap:calc(9*var(--u));font-size:calc(12*var(--u));flex:none;color:var(--d-soft)}
 .tile .act .faint{color:var(--d-soft)}
-@container tile (max-width:14.9em){.p99-card-due:not(.low){display:none}.p99-card-due.low{display:inline-flex}.tile .m{gap:calc(5*var(--u))}.tile .m .spacer{margin-left:calc(-5*var(--u))}.tile .m .chip-p{min-width:calc(19*var(--u))}.tile[data-picked] .low>.i,.tile:has(.cloud) .low>.i{display:none}}
+.tile .signs{flex:none;display:flex;align-items:center;gap:calc(5*var(--u));margin-left:auto}
+@container tile (max-width:15.3em){.tile .h:has(>.chip-p):has(>.p99-card-due){flex-wrap:wrap}.tile .h:has(>.p99-card-due)>.chip-p{order:2;max-width:calc(100% - 90*var(--u))}.tile .h:has(>.p99-card-due)>.p99-card-due{order:3;margin-left:auto}.tile .h:has(>.chip-p):has(>.p99-card-due)::after{content:"";order:1;flex:0 0 100%;height:0;margin-top:calc(-4*var(--u))}}
+@container tile (max-width:17.2em){.tile .h:has(>.p99-tick):has(>.chip-p):has(>.p99-card-due){flex-wrap:wrap}.tile .h:has(>.p99-tick):has(>.p99-card-due)>.chip-p{order:2;max-width:calc(100% - 90*var(--u))}.tile .h:has(>.p99-tick):has(>.p99-card-due)>.p99-card-due{order:3;margin-left:auto}.tile .h:has(>.p99-tick):has(>.chip-p):has(>.p99-card-due)::after{content:"";order:1;flex:0 0 100%;height:0;margin-top:calc(-4*var(--u))}}
 .faces{display:flex;align-items:center;isolation:isolate}
 .faces .p99-face::before{content:"";position:absolute;inset:-7.15%;z-index:-1;border-radius:50%;background:var(--face-under)}
 .faces .p99-face+.p99-face{margin-left:calc(-1*var(--u))}
 .faces .plus{box-sizing:border-box;display:grid;place-items:center;height:var(--fa,calc(24*var(--u)));min-width:var(--fa,calc(24*var(--u)));margin-left:calc(7*var(--u));padding:0 calc(4*var(--u));border-radius:999px;background:var(--d-hair);color:var(--d-soft);font-size:calc(11*var(--u));font-weight:600;line-height:1;white-space:nowrap}
 .tile .ago{white-space:nowrap}
-@container foot (min-width:16.6em){.faces>:not([data-room~=a]){display:none!important}}
-@container foot (min-width:14.7em) and (max-width:16.599em){.faces>:not([data-room~=b]){display:none!important}}
-@container foot (min-width:12.8em) and (max-width:14.699em){.faces>:not([data-room~=c]){display:none!important}}
-@container foot (min-width:10.9em) and (max-width:12.799em){.faces>:not([data-room~=d]){display:none!important}}
-@container foot (max-width:10.899em){.faces>:not([data-room~=e]){display:none!important}}
-.tile .f{container:foot/inline-size;flex:none;display:flex;align-items:center;gap:calc(8*var(--u));margin-top:calc(6*var(--u));font-size:calc(13*var(--u));min-width:0;height:var(--fa,calc(24*var(--u)))}
-.tile .f>.who{margin-left:auto}
+${ROOM_CSS}
+.tile .f{container:foot0/inline-size;flex:none;display:flex;align-items:center;gap:calc(8*var(--u));margin-top:calc(8*var(--u));font-size:calc(13*var(--u));min-width:0;height:var(--fa,calc(24*var(--u)))}
+${[1, 2, 3, 4].map((n) => `.tile .f[data-more="${n}"]{container-name:foot${n}}`).join("")}
+.tile .f>.who{flex:none}
 .tile .f .av{--a:var(--fa,calc(24*var(--u)))!important}
 .tile .av.none{border:0;background:none;overflow:visible;color:var(--d-soft)}
 .tile .av.none .i{width:100%!important;height:100%!important;stroke-width:1.2}
@@ -2217,9 +2222,10 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .worder[data-order=old]::before{translate:100% 0}
 .worder button{position:relative;z-index:1;height:calc(28*var(--u));padding:0 calc(12*var(--u));border:0;background:none;color:var(--d-soft);font-size:calc(13*var(--u));font-weight:600;white-space:nowrap;transition:color .32s ${EASE}}
 .worder button[aria-pressed=true]{color:var(--d-on-accent)}
-.waitgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(var(--col) - 24*var(--u))),1fr));grid-auto-rows:1fr;gap:calc(8*var(--u))}
+.waitgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(var(--col) - 24*var(--u))),1fr));gap:calc(8*var(--u))}
 .waitgrid>.tile{min-width:0}
-.tile.wrow{--pl:calc(12*var(--u));--pr:calc(12*var(--u));--wh:calc(36*var(--u));height:calc(var(--tile) - var(--foot) + var(--wh))}
+.tile.wrow{--pl:calc(12*var(--u));--pr:calc(12*var(--u));--wh:calc(36*var(--u));padding-bottom:0;animation:none}
+.tile.wrow .f{margin-bottom:var(--low)}
 .wact{display:flex;align-items:center;gap:calc(8*var(--u));height:var(--wh);flex:none;margin:auto calc(-1*var(--pr)) 0 calc(-1*var(--pl));padding:0 calc(4*var(--u)) 0 var(--pl);box-sizing:border-box;border-top:1px solid var(--d-hair);border-radius:0 0 calc(11*var(--u)) calc(8*var(--u))/0 0 calc(11*var(--u)) calc(11*var(--u));background:color-mix(in srgb,var(--d-raised) 45%,transparent);font-size:calc(12*var(--u))}
 .wact>.wsay{display:block;flex:1;padding:0;color:var(--d-soft);font-weight:600;line-height:calc(20*var(--u))}
 .wact>.wsay.accent{color:var(--d-accent)}
@@ -2246,6 +2252,8 @@ const CSS = BASE_CSS + FRAME_CSS + `
 @keyframes shim{from{background-position:100% 0}to{background-position:0 0}}
 @keyframes say-in{from{opacity:0}}
 @keyframes say-out{to{opacity:0}}
+@keyframes foot-in{from{padding-bottom:var(--low)}}
+@keyframes foot-out{from{padding-bottom:calc(var(--low) + var(--foot))}}
 .pinmark{display:inline-grid;place-items:center;color:var(--d-accent);flex:none}
 .wrow{touch-action:pan-y}
 .wrow.swiping{overflow:hidden}
@@ -2305,7 +2313,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
   .lane h2>.lname,.lane h2>.p99-count,.lane h2>.lstate{display:none}
   .lane h2:not(:has(.marks)){display:none}
   .cards{margin-top:0;padding:calc(8*var(--u)) calc(8*var(--u)) calc(28*var(--u));gap:calc(8*var(--u))}
-  .tile{--tile:calc(166*var(--u));--line:calc(21*var(--u));--fa:calc(28*var(--u))}
+  .tile{--line:calc(21*var(--u));--fa:calc(28*var(--u))}
   .tile .t{font-size:calc(16*var(--u))}
   .tile .f{font-size:calc(14*var(--u))}
   .page:is([data-view=waiting],[data-view=search]){padding:calc(4*var(--u)) calc(8*var(--u)) calc(24*var(--u))}
@@ -2330,11 +2338,8 @@ const CSS = BASE_CSS + FRAME_CSS + `
 }
 @container p99 (max-width:22.8em){
   .ntitle .p99-live .lword{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .tile{height:auto;min-height:var(--tile);padding-bottom:calc(6*var(--u) + var(--foot))}
-  .tile.wrow{height:auto;min-height:calc(var(--tile) - var(--foot) + var(--wh));padding-bottom:0}
-  .tile .t{-webkit-line-clamp:4;height:auto}
-  .tile :is(.h,.m){flex-wrap:wrap;height:auto;min-height:calc(20*var(--u));row-gap:calc(4*var(--u))}
-  .tile .wact{margin-top:calc(6*var(--u))}
+  .tile .t{-webkit-line-clamp:4}
+  .tile .h{flex-wrap:wrap}
 }
 @container p99 (max-width:17em){
   .nrow{gap:0}

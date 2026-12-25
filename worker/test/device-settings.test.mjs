@@ -127,7 +127,7 @@ for (const [name, host] of [["the shared board", DOOR], ["a space's own address"
 
 const boardNow = (page) => inBoard(page, (r) => {
   const q = (s) => r.querySelector(s), size = (s) => parseFloat(getComputedStyle(q(s)).fontSize);
-  return { cls: q(".p99-board").dataset.cls, title: size(".tile .t"), key: size(".tile .key"), tile: q(".tile").getBoundingClientRect().height, disc: q(".tile .av").getBoundingClientRect().width };
+  return { cls: q(".p99-board").dataset.cls, title: size(".tile .t"), key: size(".tile .key"), tile: q(".tile").getBoundingClientRect().height - q(".tile .t").getBoundingClientRect().height, disc: q(".tile .av").getBoundingClientRect().width };
 });
 
 test("the board's text, rows and pictures grow and shrink with the device's text size, live, and the layout takes the room it has left", async () => {

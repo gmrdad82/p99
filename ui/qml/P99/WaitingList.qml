@@ -11,6 +11,18 @@ Item {
     readonly property int columns: Math.max(1, Math.floor(list.width / (least + Theme.gap)))
     readonly property bool eased: Theme.normal > 0 && !Backend.waitingTurning
     property string chosen: ""
+    property int measured: 0
+    readonly property var most: { measured; Theme.body; Theme.sans; return CardShape.most(Backend.waiting, list.cellWidth - Theme.gap, narrow) }
+
+    function measure() { ++measured }
+
+    Connections {
+        target: Backend.waiting
+        function onDataChanged() { Qt.callLater(page.measure) }
+        function onRowsInserted() { Qt.callLater(page.measure) }
+        function onRowsRemoved() { Qt.callLater(page.measure) }
+        function onModelReset() { Qt.callLater(page.measure) }
+    }
 
     Tag { name: "waiting:page" }
 
@@ -93,6 +105,9 @@ Item {
         visible: false
         ghost: true
         row: page.narrow
+        width: list.cellWidth - Theme.gap
+        blankLines: page.most.lines
+        blankStrip: page.most.strip
         apron: Theme.reach(Theme.control) + (Theme.touch ? 4 : 12)
     }
 
@@ -138,6 +153,7 @@ Item {
         delegate: WaitingSwipe {
             required property var model
             width: list.cellWidth - Theme.gap
+            height: list.cellHeight - Theme.gap
             card: model
             still: Backend.waitingTurning
             selected: model.key === page.chosen

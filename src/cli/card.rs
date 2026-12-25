@@ -714,7 +714,11 @@ fn event_line(event: &CardEvent) -> String {
     };
     let what = match event.kind.as_str() {
         "project" => format!("project {} -> {}", text("from"), text("to")),
-        "label" => format!("lane {} -> {}", text("from"), text("to")),
+        "label" => format!(
+            "lane {} -> {}",
+            crate::card::Lane::said(&text("from"), None),
+            crate::card::Lane::said(&text("to"), None)
+        ),
         "mark" => match event.detail.get("to").and_then(Value::as_str) {
             Some(mark) => format!("marked {}", crate::card::mark_sign(Some(mark))),
             None => "cleared the mark".to_owned(),

@@ -2609,6 +2609,15 @@ QtObject {
         return monthNames[d.getUTCMonth()] + " " + d.getUTCDate()
     }
 
+    function dayOf(at) {
+        const d = new Date(Date.parse(at))
+        if (!at || isNaN(d.getTime()))
+            return ""
+        const t = parseDay(today)
+        const year = d.getUTCFullYear()
+        return monthNames[d.getUTCMonth()] + " " + d.getUTCDate() + (t && t.getUTCFullYear() === year ? "" : ", " + year)
+    }
+
     function dueLong(day) {
         const d = parseDay(day)
         return d ? dayNames[d.getUTCDay()] + " " + d.getUTCDate() + " " + monthNames[d.getUTCMonth()] + " " + d.getUTCFullYear() : ""
