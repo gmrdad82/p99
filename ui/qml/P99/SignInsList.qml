@@ -39,7 +39,7 @@ Column {
             spacing: Theme.gap
             Btn {
                 id: sure
-                look: "primary"
+                look: "danger"
                 text: asked.act
                 onClicked: track(Backend.endSignIn(asked.row, () => { held.ending = "" }))
                 Tag { name: "signin:sure:" + asked.key }

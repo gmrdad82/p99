@@ -7,8 +7,9 @@ Rectangle {
     height: shown ? Theme.fit(52) : 0
     visible: height > 0
     clip: true
-    color: Theme.tint(Theme.accent, Theme.dark ? 0.16 : 0.08)
+    color: Theme.work
     Behavior on height { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hairline }
     Tag { name: "update-bar" }
 
     Words {
@@ -17,7 +18,7 @@ Rectangle {
         width: parent.width - x - restart.width - Theme.gapLarge * 2
         elide: Text.ElideRight
         size: Theme.small + 1
-        tone: "soft"
+        tone: "ink"
         text: "P99 " + Backend.updateStaged + " is ready."
     }
 

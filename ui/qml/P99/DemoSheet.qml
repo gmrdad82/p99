@@ -20,6 +20,8 @@ Item {
         x: (parent.width - width) / 2
         y: narrow ? parent.height - height : (parent.height - height) / 2
         radius: Theme.radiusLarge
+        bottomLeftRadius: narrow ? 0 : radius
+        bottomRightRadius: narrow ? 0 : radius
         color: Theme.panel
         border.width: 1
         border.color: Theme.hairline

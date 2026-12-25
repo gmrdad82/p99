@@ -29,7 +29,7 @@ Column {
             width: parent.width - copyButton.width - Theme.gap
             height: copyText.height + Theme.gap * 2
             anchors.verticalCenter: parent.verticalCenter
-            radius: Theme.radiusSmall
+            radius: Theme.radiusChip
             color: Theme.raised
             TextEdit {
                 id: copyText
@@ -105,7 +105,7 @@ Column {
                     rotation: way.shown ? 180 : 0
                     Behavior on rotation { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
                 }
-                Rectangle { anchors.fill: parent; anchors.margins: 2; radius: Theme.radiusSmall; color: "transparent"; border.width: 2; border.color: Theme.accent; visible: head.activeFocus }
+                Rectangle { anchors.fill: parent; anchors.margins: 2; radius: Theme.radiusChip; color: "transparent"; border.width: 2; border.color: Theme.focus; visible: head.activeFocus }
             }
 
             Item {

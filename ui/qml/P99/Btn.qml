@@ -9,7 +9,7 @@ Button {
     property string mark: ""
     property bool round: false
     readonly property bool circle: round || !text.length
-    property int face: look === "primary" && !circle ? Theme.controlLarge : circle ? Theme.knob : Theme.control
+    property int face: (look === "primary" || look === "danger") && !circle ? Theme.controlLarge : circle ? Theme.knob : Theme.control
 
     property bool busy: false
     readonly property bool waiting: work.waiting
@@ -34,7 +34,7 @@ Button {
     hoverEnabled: true
     Accessible.description: waiting ? "Working" : ""
 
-    property color fore: look === "primary" ? Theme.accentInk : look === "ghost" ? Theme.soft : Theme.ink
+    property color fore: look === "primary" ? Theme.accentInk : look === "danger" ? Theme.dangerInk : look === "ghost" ? Theme.soft : Theme.ink
 
     Keys.onPressed: event => { event.accepted = b.waiting && event.key !== Qt.Key_Escape && event.key !== Qt.Key_Back }
     Keys.onReleased: event => { if (b.waiting) event.accepted = true }
@@ -88,6 +88,7 @@ Button {
         height: b.face
         radius: b.round ? Theme.pill(height) : Theme.corner(Theme.radiusControl, height)
         color: b.look === "primary" ? (b.down ? Theme.accentPress : b.hovered && !b.waiting ? Theme.accentHover : Theme.accent)
+             : b.look === "danger" ? (b.down || b.hovered && !b.waiting ? Theme.dangerPress : Theme.danger)
              : b.look === "plain" ? (b.down || b.hovered && !b.waiting ? Theme.lifted : Theme.raised)
              : (b.down ? Theme.raised : b.hovered && !b.waiting ? Theme.tint(Theme.raised, 0.7) : "transparent")
         border.width: b.look === "plain" ? 1 : 0

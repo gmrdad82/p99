@@ -84,6 +84,7 @@ FilePicker 1.0 ../../desktop/FilePicker.qml
 UpdateDot 1.0 UpdateDot.qml
 UpdateBar 1.0 UpdateBar.qml
 CommandBar 1.0 CommandBar.qml
+Crowd 1.0 Crowd.qml
 SelectBar 1.0 SelectBar.qml
 AgentLog 1.0 AgentLog.qml
 Licences 1.0 Licences.qml

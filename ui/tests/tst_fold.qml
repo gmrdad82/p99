@@ -104,11 +104,12 @@ Item {
             verify(fold, "the panel has its fold control")
             verify(Nav.pick("rail:unfold") === null, "the strip's open control is hidden while the panel is open")
 
-            const row = Nav.pick("rail:space")
+            const row = Nav.pick("rail:brand")
             const r = row.mapToItem(app, 0, 0)
             const f = fold.mapToItem(app, 0, 0)
-            verify(Math.abs((f.y + fold.height / 2) - (r.y + row.height / 2)) <= 0.5, "the fold control is centred on the space row, " + (f.y + fold.height / 2) + " against " + (r.y + row.height / 2))
-            verify(r.x + row.width <= f.x, "the space switcher ends before the fold control")
+            verify(Math.abs((f.y + fold.height / 2) - (r.y + row.height / 2)) <= 0.5, "the fold control is centred on the brand row, " + (f.y + fold.height / 2) + " against " + (r.y + row.height / 2))
+            const mark = findChild(row, "brand-mark")
+            verify(mark.mapToItem(app, mark.width, 0).x <= f.x, "the brand ends before the fold control")
             compare(f.x + fold.width, Theme.railWidth - Theme.gapMedium, "the fold control keeps the panel's right margin")
             verify(fold.width >= (d.touch ? 32 : 28), "the fold control is " + fold.width + " wide")
 
@@ -246,6 +247,8 @@ Item {
                     words.push(c.text)
             verify(words.indexOf(String(Backend.waiting.count)) >= 0, "the badge reads " + words)
 
+            const under = Nav.pick("rail:board")
+            tryVerify(() => waiting.mapToItem(app, 0, 0).y >= under.mapToItem(app, 0, under.height).y, 1000, "the strip is laid out, Waiting on you under the board")
             mouseMove(waiting, waiting.width / 2, waiting.height / 2)
             tryVerify(() => tipProbe.tip && tipProbe.tip.visible && tipProbe.tip.text === waiting.tip, 2000, "the tooltip names the spot")
             mouseMove(app, d.w - 10, d.h - 10)

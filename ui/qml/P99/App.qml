@@ -714,8 +714,8 @@ FocusScope {
                 width: frame.width - x
                 height: frame.height
 
-                TopBar { id: topBar; visible: !root.narrow; width: main.width; height: root.narrow ? 0 : implicitHeight }
-                NarrowTitle { id: ntitle; visible: root.narrow; width: main.width; height: root.narrow ? implicitHeight : 0; implicitHeight: Theme.fit(56) + Nav.safeTop }
+                TopBar { id: topBar; visible: !root.narrow; compact: root.height < 640; width: main.width; height: root.narrow ? 0 : implicitHeight }
+                NarrowTitle { id: ntitle; visible: root.narrow; width: main.width; height: root.narrow ? implicitHeight : 0 }
                 Banner { id: banner; y: root.narrow ? ntitle.height : topBar.height; width: main.width }
                 UpdateBar { id: updateBar; y: banner.y + banner.height; width: main.width }
                 CommandBar { id: commandBar; active: Nav.view !== "door"; y: updateBar.y + updateBar.height; width: main.width }
@@ -738,20 +738,6 @@ FocusScope {
                 }
 
                 BottomTabs { id: tabs; visible: root.narrow; width: main.width; height: root.narrow ? Theme.fit(58) + Nav.safeBottom : 0; anchors.bottom: parent.bottom }
-
-                Btn {
-                    visible: root.narrow && Nav.view === "board" && Backend.canWrite() && !selectBar.shown
-                    look: "primary"
-                    glyph: "plus"
-                    text: ""
-                    round: true
-                    face: Theme.fab
-                    anchors.right: parent.right
-                    anchors.bottom: tabs.top
-                    anchors.margins: Theme.gapLarge
-                    onClicked: Nav.composing = true
-                    Tag { name: "fab" }
-                }
             }
         }
 
@@ -848,7 +834,7 @@ FocusScope {
             z: 55
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: Nav.safeBottom + (root.narrow ? 76 : 20)
+            anchors.bottomMargin: Nav.safeBottom + (root.narrow ? 82 : 20)
             width: Math.min(parent.width - 24, 820)
         }
         EdgeSwipe {
@@ -858,7 +844,7 @@ FocusScope {
             live: Theme.platform === "ios" && !Carry.active && (keys.layered() || root.cardOpen || Nav.view !== "board" && !(Nav.view === "door" && Backend.spaces.count === 0 && doorView.step === "start"))
             onBack: keys.closeTop()
         }
-        Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: Nav.safeBottom + (root.narrow ? 80 : 24); z: 60 }
+        Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: Nav.safeBottom + (root.narrow ? 86 : 24); z: 60 }
 
         Tour {
             id: guide
@@ -1058,7 +1044,7 @@ FocusScope {
             "board.drop": () => boardDrop(),
             "board.pick": () => { if (!Nav.selected.length) return false; Backend.togglePick(Nav.selected) },
             "board.kinds": () => { const kinds = [""].concat(Theme.kinds.filter(x => Backend.figures.kinds[x])); Backend.setKind(kinds[(kinds.indexOf(Backend.kind) + 1) % kinds.length]) },
-            "board.marks": () => { const order = ["", "check", "cross", "none"]; Backend.setMark(order[(order.indexOf(Backend.mark) + 1) % 4]) },
+            "board.marks": () => Backend.cycleMarks(Nav.selected),
             "card.move": () => { Nav.sheet = "move" },
             "card.due": () => { Nav.sheet = "due" },
             "card.assign": () => { Nav.sheet = "assign" },

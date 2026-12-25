@@ -18,6 +18,7 @@ Rectangle {
         property int badge: 0
         property string tip: ""
         property color tint: Theme.accent
+        property bool ringed: false
         signal clicked()
         width: 44
         height: 44
@@ -36,9 +37,11 @@ Rectangle {
             width: Theme.control + 2
             height: width
             radius: Theme.corner(Theme.radiusControl, height)
-            color: spot.selected ? Theme.raised : spotHover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
+            color: spot.selected ? (spot.ringed ? Theme.tint(Theme.accent, 0.15) : Theme.lifted) : spotHover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
+            border.width: spot.selected && spot.ringed ? 1 : 0
+            border.color: Theme.tint(Theme.accent, 0.45)
         }
-        Icon { visible: spot.glyph.length > 0; anchors.centerIn: parent; name: spot.glyph; size: 18; bg: spot.selected ? Theme.raised : Theme.panel; colour: spot.selected ? Theme.ink : Theme.soft }
+        Icon { visible: spot.glyph.length > 0; anchors.centerIn: parent; name: spot.glyph; size: 18; bg: spot.selected ? Theme.lifted : Theme.rail; colour: spot.selected ? (spot.ringed ? Theme.accent : Theme.ink) : Theme.soft }
         Monogram {
             visible: spot.label.length > 0
             anchors.centerIn: parent
@@ -92,8 +95,8 @@ Rectangle {
             TapHandler { onTapped: Nav.spaceSheet = !Nav.spaceSheet }
             Tag { name: "rail:space" }
         }
-        Item { width: 1; height: 6 }
-        Spot { glyph: "waiting"; badge: Backend.waiting.count; tip: "Waiting on you" + (Backend.waiting.count > 0 ? " · " + Backend.waiting.count : ""); selected: Nav.view === "waiting"; onClicked: Nav.go("waiting"); Tag { name: "rail:waiting" } }
+        Spot { visible: rail.height < 1 || rail.height >= 480; glyph: "board"; tip: "Board"; ringed: true; selected: Nav.view === "board"; onClicked: Nav.go("board"); Tag { name: "rail:board" } }
+        Spot { glyph: "waiting"; ringed: true; badge: Backend.waiting.count; tip: "Waiting on you" + (Backend.waiting.count > 0 ? " · " + Backend.waiting.count : ""); selected: Nav.view === "waiting"; onClicked: Nav.go("waiting"); Tag { name: "rail:waiting" } }
         Rectangle { width: 28; height: 1; color: Theme.hairline; anchors.horizontalCenter: parent.horizontalCenter }
         Spot { glyph: "all"; tip: "All projects · " + (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open"; selected: Nav.view === "board" && Backend.project === ""; onClicked: Nav.showAll(); Tag { name: "rail:all" } }
     }
@@ -209,7 +212,7 @@ Rectangle {
                 width: Theme.control + 2
                 height: width
                 radius: Theme.corner(Theme.radiusControl, height)
-                color: Nav.view === "me" ? Theme.raised : "transparent"
+                color: Nav.view === "me" ? Theme.lifted : "transparent"
             }
             Avatar { anchors.centerIn: parent; who: Backend.me.username; name: Backend.me.name; size: 24 }
             readonly property string tip: (Backend.me.name || Backend.me.username || "Me") + " · settings"

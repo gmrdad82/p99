@@ -1,71 +1,79 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import P99
 
 Item {
     id: bar
+    property bool compact: false
     readonly property bool wide: Nav.cls === "wide"
     readonly property bool roomy: wide && width >= 1560
-    readonly property bool tight: wide && width < 940
     readonly property bool whole: Nav.view === "agents"
+    readonly property bool onBoard: Nav.view === "board"
+    readonly property bool headed: !compact && (onBoard || Nav.view === "waiting")
     readonly property var kindOptions: [{ id: "", name: "All kinds" }].concat(Theme.kinds.map(k => ({ id: k, name: Theme.kindName(k) })))
-    readonly property var info: Backend.projectInfo(Backend.project)
-    implicitHeight: wide ? Theme.fit(68) : Theme.fit(60)
+    readonly property string viewName: Nav.view === "waiting" ? "Waiting on you" : Nav.view === "me" ? "Settings" : Nav.view === "newspace" ? "New space" : Nav.view === "agents" ? "What your agents did" : Nav.view === "licences" ? "Licences" : Nav.view === "search" ? "Search" : "Board"
+    readonly property string title: !onBoard ? viewName : Backend.allSpaces ? "All spaces" : Backend.project.length ? Backend.project : "All projects"
+    readonly property string spaceName: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""
+    readonly property int slim: wide ? Theme.fit(56) : compact ? Theme.fit(60) : Theme.fit(56)
+    readonly property int edge: wide ? 22 : Theme.gapLarge
+    implicitHeight: slim + (headed ? heading.height : 0)
 
-    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hairline; visible: bar.wide }
+    function trimmed(line) {
+        return !Backend.allSpaces && spaceName.length && line.indexOf(spaceName + " · ") === 0 ? line.slice(spaceName.length + 3) : line
+    }
 
-    RowLayout {
-        anchors.fill: parent
-        anchors.leftMargin: Theme.gapLarge + (bar.wide ? 4 : 0)
-        anchors.rightMargin: Theme.gapLarge
-        spacing: Theme.gapMedium
-
-        Column {
-            Layout.maximumWidth: bar.wide ? 260 : bar.whole ? -1 : 200
-            Layout.minimumWidth: bar.whole ? implicitWidth : -1
-            Row {
-                spacing: 8
-                SparkWords {
-                    width: bar.whole ? implicitWidth : Math.min(implicitWidth, bar.wide ? 230 : 180)
-                    said: Nav.view === "waiting" ? "Waiting on you" : Nav.view === "me" ? "Settings" : Nav.view === "newspace" ? "New space" : Nav.view === "agents" ? "What your agents did" : Nav.view === "licences" ? "Licences" : Nav.view === "search" ? "Search" : Backend.allSpaces ? "All spaces" : Backend.project.length ? Backend.project : "All projects"
-                    spark: false
-                    Tag { name: "top:title" }
-                    size: bar.wide ? Theme.large : Theme.large - 2
-                    strong: true
-                }
-                Pill { visible: Nav.view === "board" && Backend.isArchived(Backend.project); text: "Archived"; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
-            }
-            Words {
-                width: Math.min(implicitWidth, 260)
-                visible: bar.wide && (Nav.view !== "waiting" || Backend.waiting.count > 0)
-                text: Nav.view === "waiting" ? Backend.waitingLine : Backend.figuresLine
-                Accessible.name: Nav.view === "waiting" ? Backend.waitingLine : Backend.figuresSaid
-                Tag { name: "top:figures" }
-                size: Theme.small
-                tone: "faint"
-            }
+    component Title: Item {
+        id: named
+        property int size: Theme.large
+        property real room: 260
+        readonly property bool picks: bar.onBoard
+        implicitWidth: titleRow.implicitWidth
+        implicitHeight: titleRow.implicitHeight
+        Accessible.role: picks ? Accessible.Button : Accessible.StaticText
+        Accessible.name: bar.title
+        Accessible.description: picks ? "Choose a project" : ""
+        Accessible.onPressAction: if (picks) Nav.projectSheet = true
+        Rectangle {
+            visible: named.picks
+            anchors.fill: parent
+            anchors.margins: -4
+            anchors.leftMargin: -8
+            anchors.rightMargin: -8
+            radius: Theme.radiusControl
+            color: titleHover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
+            Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         }
-
-        Field {
-            Layout.fillWidth: true
-            Layout.preferredWidth: bar.wide ? 140 : 260
-            Layout.maximumWidth: bar.wide ? 300 : -1
-            Layout.horizontalStretchFactor: 1000
-            Layout.minimumWidth: 140
-            glyph: "search"
-            placeholderText: "Search cards"
-            text: Nav.view === "search" ? Backend.query : ""
-            onTextEdited: { Backend.search(text); if (text.length) Nav.view = "search" }
-            Tag { name: "top:search" }
-            Keys.onEscapePressed: e => {
-                focus = false
-                e.accepted = Nav.view !== "search" && !Nav.openKey.length
-            }
-        }
-
         Row {
-            visible: bar.roomy && Nav.view === "board"
+            id: titleRow
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+            Rectangle { visible: bar.onBoard && !Backend.allSpaces && Backend.project.length > 0; width: 12; height: 12; radius: 6; color: Theme.projectInk(Backend.projectInfo(Backend.project) ? Backend.projectInfo(Backend.project).tint : -1); anchors.verticalCenter: parent.verticalCenter }
+            SparkWords {
+                width: bar.whole ? implicitWidth : Math.min(implicitWidth, Math.max(40, named.room - (named.picks ? 28 : 0)))
+                said: bar.title
+                spark: false
+                size: named.size
+                strong: true
+                Tag { name: "top:title" }
+            }
+            Icon { visible: named.picks; name: "down"; size: 18; colour: Theme.soft; anchors.verticalCenter: parent.verticalCenter }
+            Pill { visible: bar.onBoard && Backend.isArchived(Backend.project); text: "Archived"; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+        }
+        HoverHandler { id: titleHover; enabled: named.picks; cursorShape: Qt.PointingHandCursor }
+        TapHandler { enabled: named.picks; margin: Theme.touch ? Math.max(0, (Theme.hit - named.height) / 2) : 4; onTapped: Nav.projectSheet = true }
+        Tag { name: named.picks ? "top:pick" : "" }
+    }
+
+    component Sieve: Row {
+        id: sieve
+        property bool chips: false
+        property real box: 140
+        spacing: Theme.gapMedium
+        Row {
+            visible: sieve.chips
             spacing: 4
+            anchors.verticalCenter: parent.verticalCenter
             Repeater {
                 model: bar.kindOptions
                 Chip {
@@ -77,10 +85,10 @@ Item {
                 }
             }
         }
-
         Combo {
-            visible: !bar.roomy && Nav.view === "board"
-            Layout.preferredWidth: bar.tight ? 108 : 140
+            visible: !sieve.chips
+            width: sieve.box
+            anchors.verticalCenter: parent.verticalCenter
             model: bar.kindOptions
             textRole: "name"
             currentIndex: Math.max(0, bar.kindOptions.findIndex(k => k.id === Backend.kind))
@@ -89,29 +97,136 @@ Item {
             Tag { name: "top:kinds" }
             onActivated: i => Backend.setKind(bar.kindOptions[i].id)
         }
-
         MarkFilter {
-            visible: Nav.view === "board"
             value: Backend.mark
+            anchors.verticalCenter: parent.verticalCenter
             onChose: value => Backend.setMark(value)
             Tag { name: "top:mark" }
         }
+        Btn {
+            visible: Nav.filtersOn > 0
+            anchors.verticalCenter: parent.verticalCenter
+            look: "ghost"
+            glyph: "close"
+            text: ""
+            Accessible.name: "Clear " + (Nav.filtersOn === 1 ? "the filter" : "all " + Nav.filtersOn + " filters")
+            ToolTip.visible: hovered
+            ToolTip.text: Accessible.name
+            ToolTip.delay: 500
+            onClicked: Nav.clearFilters()
+            Tag { name: "top:clear" }
+        }
+    }
 
-        Item { Layout.fillWidth: bar.wide; Layout.horizontalStretchFactor: 1 }
+    Rectangle { anchors.bottom: bar.headed ? undefined : parent.bottom; y: bar.headed ? bar.slim - 1 : 0; width: parent.width; height: 1; color: Theme.hairline; visible: !bar.compact }
+
+    RowLayout {
+        width: parent.width - bar.edge - Theme.gapLarge
+        x: bar.edge
+        height: bar.slim
+        spacing: Theme.gapMedium
+
+        Title {
+            visible: !bar.headed
+            Layout.maximumWidth: bar.whole ? -1 : bar.wide ? 260 : 200
+            Layout.minimumWidth: bar.whole ? implicitWidth : -1
+            room: bar.wide ? 260 : 180
+            size: Theme.large - 2
+        }
+
+        Row {
+            visible: bar.headed
+            Layout.maximumWidth: 320
+            spacing: 10
+            Words { text: bar.spaceName; size: Theme.controlText + 1; tone: "faint"; width: Math.min(implicitWidth, bar.wide ? 200 : 150) }
+            Words { text: "/"; size: Theme.controlText + 1; tone: "faint"; Accessible.ignored: true }
+            Words { text: bar.viewName; size: Theme.controlText + 1; strong: true; Tag { name: "top:crumb" } }
+        }
+
+        Sieve { visible: bar.compact && bar.onBoard; box: Theme.span(112) }
+
+        Item { Layout.fillWidth: true; Layout.horizontalStretchFactor: 1 }
 
         SamplePill { Layout.alignment: Qt.AlignVCenter }
 
         SyncDot { }
+
+        Field {
+            id: find
+            Layout.fillWidth: true
+            Layout.preferredWidth: 200
+            Layout.maximumWidth: bar.wide ? 300 : 340
+            Layout.horizontalStretchFactor: 1000
+            Layout.minimumWidth: bar.compact ? 110 : 140
+            glyph: "search"
+            placeholderText: width < 170 ? "Search" : "Search cards"
+            text: Nav.view === "search" ? Backend.query : ""
+            onTextEdited: { Backend.search(text); if (text.length) Nav.view = "search" }
+            Tag { name: "top:search" }
+            Keys.onEscapePressed: e => {
+                focus = false
+                e.accepted = Nav.view !== "search" && !Nav.openKey.length
+            }
+            Rectangle {
+                visible: !Theme.touch && !find.activeFocus && !find.text.length && find.width >= 190
+                anchors.right: parent.right
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                width: height
+                height: slash.implicitHeight + 4
+                radius: Theme.radiusSmall
+                color: Theme.raised
+                border.width: 1
+                border.color: Theme.hairline
+                Words { id: slash; anchors.centerIn: parent; text: "/"; size: Theme.small; tone: "faint"; Accessible.ignored: true }
+            }
+        }
 
         Btn {
             visible: Backend.canWrite()
             look: "primary"
             glyph: "plus"
             text: bar.wide ? "New card" : ""
+            Accessible.name: "New card"
             Layout.preferredWidth: bar.wide ? -1 : Theme.tap
             Layout.minimumWidth: bar.wide ? implicitWidth : Theme.tap
             onClicked: Nav.composing = true
             Tag { name: "top:new" }
+        }
+    }
+
+    Item {
+        id: heading
+        visible: bar.headed
+        x: bar.edge
+        y: bar.slim
+        width: parent.width - bar.edge - Theme.gapLarge
+        height: Math.max(Theme.fit(68), said.height + Theme.gapLarge)
+
+        Column {
+            id: said
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: 2
+            Title { room: Math.max(90, heading.width - (tools.visible ? tools.width + Theme.gapLarge : 0)); size: bar.wide ? Theme.title - 2 : Theme.large }
+            Words {
+                width: Math.min(implicitWidth, heading.width - (tools.visible ? tools.width + Theme.gapLarge : 0))
+                visible: text.length > 0 && (bar.onBoard || Backend.waiting.count > 0)
+                text: bar.onBoard ? bar.trimmed(Backend.figuresLine) : Backend.waitingLine
+                Accessible.name: bar.onBoard ? Backend.figuresSaid : Backend.waitingLine
+                Tag { name: "top:figures" }
+                size: Theme.small + 1
+                tone: "faint"
+            }
+        }
+
+        Row {
+            id: tools
+            visible: bar.onBoard
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.gapMedium
+            Crowd { anchors.verticalCenter: parent.verticalCenter; visible: heading.width >= Theme.span(720) && !empty }
+            Sieve { chips: bar.roomy; box: Math.max(Theme.span(120), 140) }
         }
     }
 }

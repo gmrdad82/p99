@@ -1120,7 +1120,7 @@ Item {
             compare(f.bugs, bugs)
             const label = Nav.pick("top:figures")
             verify(label)
-            compare(label.text, Backend.spaceInfo("juniper").name + " · " + (f.total - f.done) + " open · " + bugs + " bugs")
+            compare(label.text, (f.total - f.done) + " open · " + bugs + " bugs")
             verify(label.text.indexOf("done") < 0, "the summary line carries no done total")
         }
 
@@ -1846,7 +1846,7 @@ Item {
             verify(p.x + panel.width <= app.width - 7 && p.x >= 7, "inside the window")
             compare(panel.radius, Theme.radiusLarge)
             const edit = Nav.pick("manage:edit")
-            compare(edit.children[0].radius, Theme.radiusSmall, "rounded rows inside the rounded panel")
+            compare(edit.children[0].radius, Theme.radiusChip, "rounded rows inside the rounded panel")
             keyClick(Qt.Key_Escape)
             Nav.sheet = ""
             Nav.close()
@@ -1869,7 +1869,7 @@ Item {
             Nav.projectSheet = true
             tryVerify(() => Nav.pick("psheet:all") !== null, 1000)
             const all = Nav.pick("psheet:all")
-            compare(all.radius, Theme.radiusSmall)
+            compare(all.radius, Theme.radiusChip)
             compare(all.x, 6)
             verify(findChild(all, "psheet-tick").visible, "All projects is the current row")
             Nav.projectSheet = false

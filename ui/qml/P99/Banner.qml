@@ -17,8 +17,9 @@ Rectangle {
     height: shown ? row.implicitHeight + 16 : 0
     visible: height > 0
     clip: true
-    color: Backend.offline ? Theme.tint(Theme.warn, Theme.dark ? 0.18 : 0.12) : Theme.tint(Theme.accent, Theme.dark ? 0.16 : 0.08)
+    color: Backend.offline ? Theme.wait : Theme.work
     Behavior on height { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hairline }
     Tag { name: "banner" }
 
     Row {
@@ -27,7 +28,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width - Theme.gapLarge * 2
         spacing: 10
-        Icon { name: "cloud"; slashed: Backend.offline && !Backend.resting; size: 18; bg: banner.color; colour: Backend.offline ? Theme.warn : Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+        Icon { name: "cloud"; slashed: Backend.offline && !Backend.resting; size: 18; bg: banner.color; colour: Backend.offline ? Theme.waitInk : Theme.workInk; anchors.verticalCenter: parent.verticalCenter }
         Words {
             id: words
             anchors.verticalCenter: parent.verticalCenter
@@ -35,7 +36,7 @@ Rectangle {
             wrapMode: Text.Wrap
             maximumLineCount: Backend.resting ? 4 : 2
             size: Theme.small + 1
-            tone: "soft"
+            tone: "ink"
             text: !Backend.offline && Backend.reading.length ? Backend.reading + (Backend.queued > 0 ? " " + Backend.queued + (Backend.queued === 1 ? " change waits" : " changes wait") + " to go out." : "")
                 : Backend.resting ? Backend.offlineReason + (Backend.queued > 0 ? "\n" + Backend.queued + (Backend.queued === 1 ? " change waits" : " changes wait") + " to go out." : "")
                 : (Backend.offline ? "Offline. " + (Backend.offlineReason.length ? banner.sentences(Backend.offlineReason) + " " : "You can keep working. ") + banner.read : "Sending. ")

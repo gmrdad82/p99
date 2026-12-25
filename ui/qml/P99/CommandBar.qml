@@ -9,8 +9,9 @@ Rectangle {
     height: shown ? Theme.fit(52) : 0
     visible: height > 0
     clip: true
-    color: Theme.tint(Theme.accent, Theme.dark ? 0.16 : 0.08)
+    color: Theme.work
     Behavior on height { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hairline }
     Tag { name: bar.tag }
 
     readonly property bool adding: Backend.commandAdd !== null
@@ -22,7 +23,7 @@ Rectangle {
         width: bar.adding ? Math.min(460, parent.width * 0.45) : parent.width - x - later.width - install.width - Theme.gapLarge * 3
         elide: Text.ElideRight
         size: Theme.small + 1
-        tone: "soft"
+        tone: "ink"
         Tag { name: "command:say" }
         said: bar.adding ? "Your shell does not search ~/.local/bin yet. Add this line to " + Backend.commandAdd.file + ":" : Backend.commandAction === "update" ? Backend.commandSaid + ". Update it and its skill" : "Install the p99 command and its skill for your agents"
     }

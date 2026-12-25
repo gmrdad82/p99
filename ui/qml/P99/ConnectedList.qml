@@ -255,7 +255,7 @@ Column {
                 spacing: Theme.gap
                 Btn {
                     id: sureButton
-                    look: "primary"
+                    look: "danger"
                     text: "Disconnect"
                     onClicked: row.sure(sureButton)
                     Tag { name: "connection:sure:" + row.ref }

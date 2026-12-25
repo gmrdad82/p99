@@ -1,11 +1,24 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import P99
 
 Item {
     id: sheet
     readonly property bool atBottom: Nav.cls === "narrow"
     readonly property bool anchoredLeft: Nav.cls === "wide"
+    readonly property bool strip: Nav.cls === "medium" || Backend.railFolded
+    property rect from: Qt.rect(0, 0, 0, 0)
+    readonly property real most: height - Nav.safeTop - (atBottom ? 40 : Math.max(12, Nav.safeBottom) + 12)
     visible: Nav.spaceSheet || panel.opacity > 0
+
+    function anchor() {
+        const spot = Nav.pick("rail:space")
+        if (spot)
+            from = spot.mapToItem(sheet, 0, 0, spot.width, spot.height)
+    }
+    onVisibleChanged: if (visible) anchor()
+    onWidthChanged: if (visible) anchor()
+    onHeightChanged: if (visible) anchor()
 
     Rectangle {
         anchors.fill: parent
@@ -20,147 +33,162 @@ Item {
     Rectangle {
         id: panel
         width: sheet.atBottom ? sheet.width : Math.min(sheet.width - 32, Theme.span(320))
-        height: list.height + 64 + (sheet.atBottom ? Nav.safeBottom : 8)
-        x: sheet.atBottom ? 0 : sheet.anchoredLeft ? Nav.safeLeft + Theme.gapMedium : Nav.safeLeft + Theme.iconRail + 8
-        y: sheet.atBottom ? (Nav.spaceSheet ? sheet.height - height : sheet.height) : Nav.safeTop + 72
+        height: Math.min(sheet.most, list.height + 44 + (sheet.atBottom ? 20 + Nav.safeBottom : 8))
+        x: sheet.atBottom ? 0 : sheet.strip ? Nav.safeLeft + Theme.iconRail + 8 : sheet.from.x
+        y: sheet.atBottom ? (Nav.spaceSheet ? sheet.height - height : sheet.height) : Math.max(Nav.safeTop + 12, Math.min(sheet.strip ? sheet.from.y : sheet.from.y + sheet.from.height + 6, sheet.height - height - Math.max(12, Nav.safeBottom)))
         opacity: Nav.spaceSheet ? 1 : 0
         radius: Theme.radiusLarge
+        bottomLeftRadius: sheet.atBottom ? 0 : radius
+        bottomRightRadius: sheet.atBottom ? 0 : radius
         color: Theme.panel
         border.width: sheet.atBottom ? 0 : 1
         border.color: Theme.hairline
-        Behavior on y { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+        Behavior on y { enabled: sheet.atBottom; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
         Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         MouseArea { anchors.fill: parent; enabled: Nav.spaceSheet }
 
         Words { x: Theme.gapLarge; y: 18; text: "Spaces"; caps: true; size: Theme.small - 1; strong: true; tone: "faint" }
 
-        Column {
-            id: list
-            property bool showForgotten: !!Backend.quietSpaces[Backend.space]
+        Flickable {
+            id: scroll
+            flickDeceleration: Theme.flickDeceleration
+            maximumFlickVelocity: Theme.flickVelocity
             y: 44
             width: parent.width
-            Rectangle {
-                visible: Backend.spaces.count > 1
-                x: 6
-                width: list.width - 12
-                height: visible ? Theme.fit(52) : 0
-                radius: Theme.radiusSmall
-                color: Backend.allSpaces || allHover.hovered ? Theme.raised : "transparent"
-                Row {
-                    x: Theme.gapLarge
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 12
-                    SpaceFan { size: 28; most: 5; lift: allHover.hovered; ring: Backend.allSpaces || allHover.hovered ? Theme.raised : Theme.panel; anchors.verticalCenter: parent.verticalCenter }
-                    Words { text: "All spaces"; strong: Backend.allSpaces; anchors.verticalCenter: parent.verticalCenter }
-                }
-                Words { anchors.right: parent.right; anchors.rightMargin: Backend.allSpaces ? Theme.gapLarge + 24 : Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: "w a"; size: Theme.small; tone: "faint"; visible: !Theme.touch }
-                Icon { visible: Backend.allSpaces; objectName: "space-tick"; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; name: "check"; size: 16; colour: Theme.accent; bg: parent.color }
-                HoverHandler { id: allHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: { Backend.setAllSpaces(true); Nav.spaceSheet = false; Nav.go("board") } }
-                Tag { name: "space:*" }
-            }
-            Reorder {
-                id: switcherOrder
-                step: Theme.fit(52)
-                model: Backend.spaces
-                keys: { const out = []; for (let i = 0; i < Backend.spaces.count; ++i) if (!Backend.quietSpaces[Backend.spaces.get(i).slug]) out.push(i); return out }
-                onMoved: (a, b) => Backend.moveSpace(Backend.spaces.get(a).slug, b - a)
-            }
-            Repeater {
-                model: Backend.spaces
-                SpaceRow {
-                    required property var model
-                    required property int index
+            height: parent.height - y - (sheet.atBottom ? Nav.safeBottom : 8)
+            contentHeight: list.height
+            readonly property bool long: contentHeight > height + 1
+            interactive: long && !switcherOrder.active
+            clip: long
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: Bar {}
+            Column {
+                id: list
+                property bool showForgotten: !!Backend.quietSpaces[Backend.space]
+                width: parent.width
+                Rectangle {
+                    visible: Backend.spaces.count > 1
                     x: 6
                     width: list.width - 12
-                    row: model
-                    at: index
-                    shown: !Backend.quietSpaces[model.slug]
-                    reorder: switcherOrder
+                    height: visible ? Theme.fit(52) : 0
+                    radius: Theme.radiusChip
+                    color: Backend.allSpaces || allHover.hovered ? Theme.raised : "transparent"
+                    Row {
+                        x: Theme.gapLarge
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 12
+                        SpaceFan { size: 28; most: 5; lift: allHover.hovered; ring: Backend.allSpaces || allHover.hovered ? Theme.raised : Theme.panel; anchors.verticalCenter: parent.verticalCenter }
+                        Words { text: "All spaces"; strong: Backend.allSpaces; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    Words { anchors.right: parent.right; anchors.rightMargin: Backend.allSpaces ? Theme.gapLarge + 24 : Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: "w a"; size: Theme.small; tone: "faint"; visible: !Theme.touch }
+                    Icon { visible: Backend.allSpaces; objectName: "space-tick"; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; name: "check"; size: 16; colour: Theme.accent; bg: parent.color }
+                    HoverHandler { id: allHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: { Backend.setAllSpaces(true); Nav.spaceSheet = false; Nav.go("board") } }
+                    Tag { name: "space:*" }
                 }
-            }
-            Rectangle {
-                readonly property int count: Object.keys(Backend.quietSpaces).filter(k => Backend.quietSpaces[k]).length
-                visible: count > 0
-                width: list.width
-                height: visible ? Theme.fit(48) : 0
-                color: "transparent"
-                Row {
-                    x: Theme.gapLarge
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 12
-                    Icon { name: "waiting"; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
-                    Words { text: "Forgotten · " + parent.parent.count; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
-                    Icon { name: list.showForgotten ? "down" : "right"; size: 14; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
+                Reorder {
+                    id: switcherOrder
+                    step: Theme.fit(52)
+                    model: Backend.spaces
+                    keys: { const out = []; for (let i = 0; i < Backend.spaces.count; ++i) if (!Backend.quietSpaces[Backend.spaces.get(i).slug]) out.push(i); return out }
+                    onMoved: (a, b) => Backend.moveSpace(Backend.spaces.get(a).slug, b - a)
                 }
-                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: list.showForgotten = !list.showForgotten }
-                Tag { name: "space:forgotten" }
-            }
-            Repeater {
-                model: Backend.spaces
-                SpaceRow {
-                    required property var model
-                    required property int index
+                Repeater {
+                    model: Backend.spaces
+                    SpaceRow {
+                        required property var model
+                        required property int index
+                        x: 6
+                        width: list.width - 12
+                        row: model
+                        at: index
+                        shown: !Backend.quietSpaces[model.slug]
+                        reorder: switcherOrder
+                    }
+                }
+                Rectangle {
+                    readonly property int count: Object.keys(Backend.quietSpaces).filter(k => Backend.quietSpaces[k]).length
+                    visible: count > 0
+                    width: list.width
+                    height: visible ? Theme.fit(48) : 0
+                    color: "transparent"
+                    Row {
+                        x: Theme.gapLarge
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 12
+                        Item { width: 28; height: 28; anchors.verticalCenter: parent.verticalCenter; Icon { anchors.centerIn: parent; name: "waiting"; colour: Theme.faint } }
+                        Words { text: "Forgotten · " + parent.parent.count; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+                        Icon { name: list.showForgotten ? "down" : "right"; size: 14; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: list.showForgotten = !list.showForgotten }
+                    Tag { name: "space:forgotten" }
+                }
+                Repeater {
+                    model: Backend.spaces
+                    SpaceRow {
+                        required property var model
+                        required property int index
+                        x: 6
+                        width: list.width - 12
+                        row: model
+                        at: index
+                        shown: !!Backend.quietSpaces[model.slug] && list.showForgotten
+                    }
+                }
+                Rectangle {
+                    visible: Backend.space.length > 0 && !Backend.allSpaces
                     x: 6
                     width: list.width - 12
-                    row: model
-                    at: index
-                    shown: !!Backend.quietSpaces[model.slug] && list.showForgotten
+                    height: visible ? Theme.fit(48) : 0
+                    radius: Theme.radiusChip
+                    color: peopleHover.hovered ? Theme.raised : "transparent"
+                    Row {
+                        x: Theme.gapLarge
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 12
+                        Item { width: 28; height: 28; anchors.verticalCenter: parent.verticalCenter; Icon { anchors.centerIn: parent; name: "me"; colour: Theme.soft } }
+                        Words { text: "People of " + Backend.spaceName(Backend.space); anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, list.width - 80); elide: Text.ElideRight }
+                    }
+                    HoverHandler { id: peopleHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: { Nav.spaceSheet = false; Nav.peopleSpace = Backend.space; Nav.peopleSheet = true } }
+                    Tag { name: "space:people" }
                 }
-            }
-            Rectangle {
-                visible: Backend.space.length > 0 && !Backend.allSpaces
-                x: 6
-                width: list.width - 12
-                height: visible ? Theme.fit(48) : 0
-                radius: Theme.radiusSmall
-                color: peopleHover.hovered ? Theme.raised : "transparent"
-                Row {
-                    x: Theme.gapLarge
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 12
-                    Icon { name: "me"; colour: Theme.soft; anchors.verticalCenter: parent.verticalCenter }
-                    Words { text: "People of " + Backend.spaceName(Backend.space); anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, list.width - 80); elide: Text.ElideRight }
+                Rectangle {
+                    visible: Backend.desktop
+                    x: 6
+                    width: list.width - 12
+                    height: visible ? Theme.fit(48) : 0
+                    radius: Theme.radiusChip
+                    color: newHover.hovered ? Theme.raised : "transparent"
+                    Row {
+                        x: Theme.gapLarge
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 12
+                        Item { width: 28; height: 28; anchors.verticalCenter: parent.verticalCenter; Icon { anchors.centerIn: parent; name: "cloud"; colour: Theme.accent } }
+                        Words { text: "New space"; tone: "accent"; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    HoverHandler { id: newHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: { Nav.spaceSheet = false; Nav.go("newspace") } }
+                    Tag { name: "space:new" }
                 }
-                HoverHandler { id: peopleHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: { Nav.spaceSheet = false; Nav.peopleSpace = Backend.space; Nav.peopleSheet = true } }
-                Tag { name: "space:people" }
-            }
-            Rectangle {
-                visible: Backend.desktop
-                x: 6
-                width: list.width - 12
-                height: visible ? Theme.fit(48) : 0
-                radius: Theme.radiusSmall
-                color: newHover.hovered ? Theme.raised : "transparent"
-                Row {
-                    x: Theme.gapLarge
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 12
-                    Icon { name: "cloud"; colour: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-                    Words { text: "New space"; tone: "accent"; anchors.verticalCenter: parent.verticalCenter }
+                Rectangle {
+                    x: 6
+                    width: list.width - 12
+                    height: Theme.fit(48)
+                    radius: Theme.radiusChip
+                    color: joinHover.hovered ? Theme.raised : "transparent"
+                    Row {
+                        x: Theme.gapLarge
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 12
+                        Item { width: 28; height: 28; anchors.verticalCenter: parent.verticalCenter; Icon { anchors.centerIn: parent; name: "plus"; colour: Theme.accent } }
+                        Words { text: "Join a space"; tone: "accent"; anchors.verticalCenter: parent.verticalCenter }
+                        InviteCount { where: "ssheet"; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    HoverHandler { id: joinHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: { Nav.spaceSheet = false; Nav.view = "door" } }
+                    Tag { name: "space:join" }
                 }
-                HoverHandler { id: newHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: { Nav.spaceSheet = false; Nav.go("newspace") } }
-                Tag { name: "space:new" }
-            }
-            Rectangle {
-                x: 6
-                width: list.width - 12
-                height: Theme.fit(48)
-                radius: Theme.radiusSmall
-                color: joinHover.hovered ? Theme.raised : "transparent"
-                Row {
-                    x: Theme.gapLarge
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 12
-                    Icon { name: "plus"; colour: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-                    Words { text: "Join a space"; tone: "accent"; anchors.verticalCenter: parent.verticalCenter }
-                    InviteCount { where: "ssheet"; anchors.verticalCenter: parent.verticalCenter }
-                }
-                HoverHandler { id: joinHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: { Nav.spaceSheet = false; Nav.view = "door" } }
-                Tag { name: "space:join" }
             }
         }
     }
@@ -179,7 +207,7 @@ Item {
         height: shown ? Theme.fit(52) : 0
         z: lifted ? 2 : 0
         readonly property bool current: row.slug === Backend.space && !Backend.allSpaces
-        radius: lifted ? Theme.radius : Theme.radiusSmall
+        radius: lifted ? Theme.radius : Theme.radiusChip
         color: lifted || current || spaceHover.hovered || activeFocus ? Theme.raised : "transparent"
         activeFocusOnTab: shown
         Accessible.role: Accessible.Button
@@ -235,7 +263,7 @@ Item {
         DragHandler {
             id: spaceDrag
             target: null
-            enabled: spaceRow.movable
+            enabled: spaceRow.movable && !(Theme.touch && scroll.long)
             xAxis.enabled: false
             onActiveChanged: {
                 if (active) {

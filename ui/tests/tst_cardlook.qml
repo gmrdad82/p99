@@ -115,7 +115,7 @@ Item {
         }
 
         function test_the_outline_is_the_space_colour_only_when_several_spaces_show_and_no_card_has_a_space_chip_data() {
-            return [{ tag: "desktop light", w: 1440, h: 1300, args: [], theme: "light" }, { tag: "desktop dark", w: 1440, h: 1300, args: [], theme: "dark" },
+            return [{ tag: "desktop light", w: 1440, h: 1440, args: [], theme: "light" }, { tag: "desktop dark", w: 1440, h: 1440, args: [], theme: "dark" },
                     { tag: "phone light", w: 393, h: 852, args: ["touch=1"], theme: "light" }, { tag: "phone dark", w: 393, h: 852, args: ["touch=1"], theme: "dark" }]
         }
 

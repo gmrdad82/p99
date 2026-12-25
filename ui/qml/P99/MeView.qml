@@ -53,7 +53,7 @@ Page {
         signal chosen()
         width: parent ? parent.width : 0
         height: Theme.touch ? Theme.hit : 34
-        radius: Theme.radiusSmall
+        radius: Theme.radiusChip
         color: activeFocus || rowHover.hovered ? Theme.raised : "transparent"
         activeFocusOnTab: visible
         Accessible.role: Accessible.MenuItem
@@ -71,6 +71,20 @@ Page {
         HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: menuRow.chosen() }
         Tag { name: menuRow.tag }
+    }
+
+    Item {
+        visible: Nav.cls !== "wide"
+        width: parent.width
+        height: visible ? Theme.fit(48) : 0
+        Row {
+            x: Nav.cls === "narrow" ? Theme.gapLarge : 4
+            anchors.bottom: parent.bottom
+            spacing: 10
+            AppIcon { size: 32; anchors.verticalCenter: parent.verticalCenter }
+            Words { text: "P99"; strong: true; size: Theme.large; anchors.verticalCenter: parent.verticalCenter }
+        }
+        Tag { name: "settings:brand" }
     }
 
     Section {
@@ -536,7 +550,7 @@ Page {
                         spacing: Theme.gap
                         Btn {
                             id: leaveSure
-                            look: "primary"
+                            look: "danger"
                             text: "Leave"
                             onClicked: leaveSure.track(Backend.leaveSpace(leaveLine.model.handle))
                             Tag { name: "space:leave:sure:" + leaveLine.model.handle }
