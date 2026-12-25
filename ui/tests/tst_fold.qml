@@ -87,6 +87,15 @@ Item {
             mouseClick(item)
         }
 
+        function ready(app, item) {
+            waitForItemPolished(item.parent)
+            tryVerify(() => {
+                const at = item.mapToItem(app, item.width / 2, item.height / 2)
+                return item.enabled && item.opacity > 0 && at.x > 0 && at.x < side(app).width
+            }, 3000, "the control stands where it can be pressed")
+            waitForRendering(app.contentItem || app, 200)
+        }
+
         function inStrip(app, item, tag) {
             verify(item && item.visible, tag + " shows on the strip")
             const at = item.mapToItem(app, 0, 0)
@@ -116,6 +125,7 @@ Item {
             compare(f.x + fold.width, Theme.railWidth - Theme.gapMedium, "the fold control keeps the panel's right margin")
             verify(fold.width >= (d.touch ? 32 : 28), "the fold control is " + fold.width + " wide")
 
+            ready(app, fold)
             mouseClick(fold)
             tryVerify(() => Backend.railFolded, 1000)
             compare(saved(), "folded", "the fold is kept in the settings")
@@ -125,6 +135,7 @@ Item {
             const unfold = Nav.pick("rail:unfold")
             inStrip(app, unfold, "rail:unfold")
 
+            ready(app, unfold)
             mouseClick(unfold)
             tryVerify(() => !Backend.railFolded, 1000)
             compare(saved(), "open")

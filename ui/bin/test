@@ -54,7 +54,7 @@ my $log = "$repo/tmp/ui-tests/run-$$";
 make_path($log);
 for my $old (glob "$repo/tmp/ui-tests/run-*") {
     my ($pid) = $old =~ /run-(\d+)$/;
-    remove_tree($old) if $pid && $pid != $$ && !kill(0, $pid);
+    remove_tree($old, { error => \my $gone }) if $pid && $pid != $$ && !kill(0, $pid);
 }
 
 my %running;

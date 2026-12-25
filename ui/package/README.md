@@ -61,7 +61,7 @@ Every lane starts at 1.0 from the same commit; the order that keeps every instal
 
 ## What a package step writes
 
-Everything goes under `tmp/package/<platform>/`: the build folders, `logs/`, `stage/` (the release as it is unpacked) and `out/<version>/` (the lane's version), laid out as the keys of the release bucket that releases.pitomd.com serves (`P99_RELEASES_BUCKET` names another) (`docs/updates.md`):
+Everything goes under `tmp/package/<platform>/`: the build folders (Linux and Android keep cargo's own under `cargo/` there, so lanes that run at once never wait for each other and the next release reuses them), `logs/`, `stage/` (the release as it is unpacked) and `out/<version>/` (the lane's version), laid out as the keys of the release bucket that releases.pitomd.com serves (`P99_RELEASES_BUCKET` names another) (`docs/updates.md`):
 
 | Key | What | Written by |
 |---|---|---|
