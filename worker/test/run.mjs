@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { run } from "node:test";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
+import { endGroup } from "./leash.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -38,10 +39,13 @@ const add = (e) => {
   spent.set(basename(e.file), (spent.get(basename(e.file)) ?? 0) + e.details.duration_ms / 1000);
 };
 
+const stops = new Set();
+
 function units() {
   if (!files.length) return Promise.resolve();
   return new Promise((done) => {
     const stop = new AbortController();
+    stops.add(stop);
     const whole = setTimeout(() => {
       count.fail++;
       const open = files.filter((file) => !ended.has(file)).map((file) => basename(file));
@@ -76,6 +80,13 @@ function units() {
   });
 }
 
+const scripts = new Set();
+for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) process.once(name, () => {
+  for (const child of scripts) endGroup(child);
+  for (const stop of stops) stop.abort();
+  setTimeout(() => process.exit(143), 3500);
+});
+
 function script(file) {
   const name = basename(file);
   const out = join(root, ".wrangler", `${name}.log`);
@@ -83,13 +94,15 @@ function script(file) {
   const log = openSync(out, "w");
   const from = performance.now();
   return new Promise((done) => {
-    const child = spawn(process.execPath, [file], { cwd: root, stdio: ["ignore", log, log] });
+    const child = spawn(process.execPath, [file], { cwd: root, stdio: ["ignore", log, log], detached: true });
+    scripts.add(child);
     let late = false;
     const whole = setTimeout(() => {
       late = true;
-      child.kill("SIGTERM");
+      endGroup(child);
     }, WHOLE * 1000);
     child.once("exit", (code, signal) => {
+      scripts.delete(child);
       clearTimeout(whole);
       const text = readFileSync(out, "utf8");
       const bad = text.split("\n").filter((line) => line.startsWith("not ok"));

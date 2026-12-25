@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { minted } from "../src/connector-oauth.js";
 import { emptyDoor } from "./empty-space.mjs";
 import { signKeys } from "./store-keys.mjs";
+import { endGroup, leash } from "./leash.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const wrangler = join(root, "node_modules", ".bin", "wrangler");
@@ -186,16 +187,11 @@ async function startDev(port, pushOrigin) {
     stdio: ["ignore", log, log],
     detached: true,
   });
+  leash(child);
   const exited = new Promise((resolve) => child.once("exit", resolve));
   const stop = async () => {
-    try {
-      process.kill(-child.pid, "SIGTERM");
-    } catch {}
-    const late = setTimeout(() => {
-      try {
-        process.kill(-child.pid, "SIGKILL");
-      } catch {}
-    }, 10000);
+    endGroup(child);
+    const late = setTimeout(() => endGroup(child, "SIGKILL"), 10000);
     await exited;
     clearTimeout(late);
   };

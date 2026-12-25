@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-mkdir -p tmp
-log="$PWD/tmp/gate-worker.log"
+root="$PWD"
+export SCCACHE_SERVER_PORT="${SCCACHE_SERVER_PORT:-4233}"
 export QMAKE="${QMAKE:-qmake6}"
 
 rust() {
@@ -11,26 +11,13 @@ rust() {
   "$root/bin/slowest" "${CARGO_TARGET_DIR:-$PWD/target}/nextest/default/junit.xml" || true
   return "$status"
 }
-root="$PWD"
 
 bin/no-old-words
 bin/notices --check
 cargo fmt --all --check
 (cd ui/bridge && cargo fmt --check)
-(cd worker && { { [ -x node_modules/.bin/wrangler ] && [ -f node_modules/playwright/package.json ]; } || npm ci --no-fund --no-audit; })
-(cd worker && exec timeout 300 npm test) >"$log" 2>&1 &
-worker=$!
-trap 'kill "$worker" 2>/dev/null || true' EXIT
 cargo clippy --workspace --all-targets --locked -- -D warnings
 rust --workspace
 (cd ui/bridge && rust)
-status=0
-wait "$worker" || status=$?
-trap - EXIT
-if [ "$status" -ne 0 ]; then
-  cat "$log"
-  echo "gate: the Worker's tests failed" >&2
-  exit "$status"
-fi
-tail -16 "$log"
+(cd worker && { { [ -x node_modules/.bin/wrangler ] && [ -f node_modules/playwright/package.json ]; } || npm ci --no-fund --no-audit; } && timeout 300 npm test)
 echo "gate: green"

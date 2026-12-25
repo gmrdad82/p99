@@ -9,6 +9,7 @@ import { seal } from "../src/bytes.js";
 import { base32, boardVisitor, digitsOf, visitor } from "./connector-client.mjs";
 import { emptyDoor, emptySpace } from "./empty-space.mjs";
 import { signKeys } from "./store-keys.mjs";
+import { endGroup, leash } from "./leash.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const wrangler = join(root, "node_modules", ".bin", "wrangler");
@@ -159,12 +160,9 @@ function prepared(run) {
 function started(args, dir, env, log) {
   const out = openSync(log, "w");
   const child = spawn(wrangler, ["dev", "--local", "--ip", "127.0.0.1", "--inspector-port", "0", "--show-interactive-dev-session=false", ...args], { cwd: dir, env, stdio: ["ignore", out, out], detached: true });
+  leash(child);
   const exited = new Promise((resolve) => child.once("exit", resolve));
-  const signal = (name) => {
-    try {
-      process.kill(-child.pid, name);
-    } catch {}
-  };
+  const signal = (name) => endGroup(child, name);
   const stop = async () => {
     signal("SIGCONT");
     signal("SIGTERM");

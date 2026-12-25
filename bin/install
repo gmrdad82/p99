@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+export SCCACHE_SERVER_PORT="${SCCACHE_SERVER_PORT:-4233}"
 mkdir -p tmp
 cargo build --release --locked -p p99 >tmp/install-cli.log 2>&1 || {
   echo "FAIL: the release build failed; see tmp/install-cli.log" >&2

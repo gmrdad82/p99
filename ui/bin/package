@@ -2,6 +2,7 @@
 set -euo pipefail
 
 ui="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export SCCACHE_SERVER_PORT="${SCCACHE_SERVER_PORT:-4233}"
 platform="${1:-}"
 case "$platform" in
   linux|macos|android) ;;

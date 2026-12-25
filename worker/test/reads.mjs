@@ -9,6 +9,7 @@ import { digitsOf, visitor } from "./connector-client.mjs";
 import { doorPublic, signedCall } from "../src/connector-wire.js";
 import { cspChecks, getter } from "./csp.mjs";
 import { emptySpace } from "./empty-space.mjs";
+import { endGroup, leash } from "./leash.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const wrangler = join(root, "node_modules", ".bin", "wrangler");
@@ -261,16 +262,11 @@ export async function startDev(port, more = []) {
     stdio: ["ignore", log, log],
     detached: true,
   });
+  leash(child);
   const exited = new Promise((resolve) => child.once("exit", resolve));
   const stop = async () => {
-    try {
-      process.kill(-child.pid, "SIGTERM");
-    } catch {}
-    const late = setTimeout(() => {
-      try {
-        process.kill(-child.pid, "SIGKILL");
-      } catch {}
-    }, 10000);
+    endGroup(child);
+    const late = setTimeout(() => endGroup(child, "SIGKILL"), 10000);
     await exited;
     clearTimeout(late);
   };

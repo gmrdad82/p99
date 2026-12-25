@@ -30,11 +30,13 @@ ui/bin/run                    # build if needed, then run: your spaces, through 
 ui/bin/run p99://card/acme/BUG-12
 ui/bin/run --demo             # made-up data in a throwaway home ($P99_DEMO_HOME, else <state>/p99-demo); no network
 ui/bin/test                   # the QML tests, offscreen, on the fixture
+ui/bin/test tst_board.qml     # one file; Board::test_name is one test, Board::test_name:row one row of it
+ui/bin/busy <dir> board phone dark   # pictures of the busiest screens, eight at a time, only the ones named
 ```
 
 Demo mode (sample data for anyone, reviewers included): "Try P99 with sample data" on the first screen and Settings › Sample data open the sample beside the person's own spaces; [../docs/demo-mode.md](../docs/demo-mode.md) holds the shape.
 
-`ui/bin/build -DP99_FIXTURE_ONLY=ON` (on a fresh build folder, `P99_UI_BUILD=<dir>`) builds without Rust. `P99_OFFLINE=1` opens core without reaching the network. The bridge's own tests: `cargo test --manifest-path ui/bridge/Cargo.toml` with `QMAKE=qmake6`.
+`ui/bin/build -DP99_FIXTURE_ONLY=ON` (on a fresh build folder, `P99_UI_BUILD=<dir>`) builds without Rust. `P99_OFFLINE=1` opens core without reaching the network. The bridge's own tests: `cargo test --manifest-path ui/bridge/Cargo.toml` with `QMAKE=qmake6`. This build is for this machine: link-time optimisation and the QML compiler are off. The packages in `ui/package` call CMake themselves and keep the full release settings.
 
 Demo and still options: `w=`, `h=`, `theme=light|dark|system`, `font=default|system`, `code=jetbrains-mono|system` (the code font), `text=N` (the device's text size, 1 is normal), `motion=still` (the device's reduced motion), `rail=open|folded` (the remembered fold of a wide window's side panel), `screen=board|fold|card|mention|waiting|search|me|door|new|spaces|due|assign|image`, `touch=1`, `safe=top,right,bottom,left`, `tour=1`, `cards=N`, `lane=N` (the lane a phone's board opens on, 0 for New), `offline=1`, `spaces=N` (join only the first N sample spaces), `projects=N` (N more projects in the first space), `door=1`, `update=<version>` (with `staged=1`), `sample=1` (open the sample data as a reviewer does, with `screen=sample-sheet` and `move=<KEY>:<lane>`), `shot=<png>`. Without building: `qml -I ui/qml ui/qml/P99/Main.qml -- --demo`.
 
@@ -71,8 +73,8 @@ p99 setup --json --token-stdin --name <your name> --email <e-mail> --slug <slug>
 ## Times on the PC
 
 - Clean desktop build (configure, core, bridge, QML): about 60 s cold, 20 s with sccache warm.
-- A QML edit: about 3 s (qmlcachegen; the bridge is untouched).
-- `ui/bin/test`: about 50 s for 75 tests, no real-time sleeps (`Theme.still` makes every animation zero), no screenshot goldens.
+- A QML edit: about 3 s (the bridge is untouched).
+- `ui/bin/test`: about 1,000 tests in parts of a few seconds, 16 at once (`P99_UI_JOBS`), each stopped at 30 s (`P99_UI_LIMIT`); a test that films an animation counts frames, not time. No screenshot goldens.
 - Android APK: about 85 s clean.
 
 ## Package

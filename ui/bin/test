@@ -6,10 +6,11 @@ use File::Basename qw(basename dirname);
 use File::Path qw(make_path remove_tree);
 use IO::Select;
 use JSON::PP qw(decode_json encode_json);
-use POSIX qw(ceil setpgid WNOHANG);
+use POSIX qw(ceil WNOHANG);
 use Time::HiRes qw(time sleep);
 
 $| = 1;
+$ENV{SCCACHE_SERVER_PORT} ||= 4233;
 my $ui = abs_path(dirname(abs_path($0)) . "/..");
 my $repo = abs_path("$ui/..");
 my $jobs = $ENV{P99_UI_JOBS} || 16;
@@ -57,7 +58,7 @@ for my $old (glob "$repo/tmp/ui-tests/run-*") {
 }
 
 my %running;
-sub stop { my ($job) = @_; kill "KILL", $job->{pid}; waitpid $job->{pid}, 0 }
+sub stop { my ($job) = @_; return unless ($job->{pid} // 0) > 1; kill "KILL", $job->{pid}; waitpid $job->{pid}, 0 }
 $SIG{INT} = $SIG{TERM} = sub { stop($_) for values %running; exit 130 };
 
 sub start {
