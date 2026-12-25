@@ -284,10 +284,10 @@ Item {
             top.frames = [tiles(lists)]
             top.filming = () => tiles(lists)
             act()
-            wait(ms || 700)
+            const frames = Math.ceil((ms || 700) / 16)
+            tryVerify(() => top.frames.length > frames, 20000, "frames filmed: " + frames)
             top.filming = null
             top.frames.push(tiles(lists))
-            verify(top.frames.length > 12, "frames filmed: " + top.frames.length)
             return top.frames
         }
 

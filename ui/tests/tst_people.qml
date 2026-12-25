@@ -31,7 +31,11 @@ Item {
             Theme.device = handset
         }
 
-        function cleanup() { handset.textScale = 1 }
+        function cleanup() {
+            handset.textScale = 1
+            Theme.touch = false
+            Theme.font = "default"
+        }
 
         function cleanupTestCase() {
             Theme.device = device
@@ -167,6 +171,7 @@ Item {
         }
 
         function test_a_face_says_who_and_when_and_the_row_reads_the_whole_list() {
+            make([], 1440, 900)
             const r = row([p("tomas.r", null, 3), p("mira", "claude", 60), p("lena.b", null, 240), p("jun", "codex", 900), p("mira", null, 2900)], 400)
             compare(faces(r)[1].said, "Claude for Mira Okafor, 1h")
             compare(r.Accessible.name, "Took part: Tomas Reyes, 3m; Claude for Mira Okafor, 1h; Lena Brandt, 4h; Codex for Jun Takahashi, 15h; Mira Okafor, 2d")

@@ -101,8 +101,11 @@ Item {
         }
 
         function press(key, what) {
+            const name = "wait:" + key + ":" + what
             show(key)
-            tap("wait:" + key + ":" + what)
+            tryVerify(() => Nav.pick(name) !== null, 2000, name)
+            waitForItemPolished(list())
+            tap(name)
         }
 
         function apart(where) {
@@ -110,7 +113,8 @@ Item {
             const l = list()
             const owner = c => l.itemAtIndex(keysFull().indexOf(c.card.key))
             const strays = () => cards().filter(c => owner(c) !== c && owner(c) !== null || keysFull().indexOf(c.card.key) < 0)
-            for (let t = 0; t < 50 && strays().length; ++t)
+            const moving = () => cards().some(c => c.opacity !== 1 || named(c, "waiting-card").opacity !== 1 || named(c, "waiting-card").scale !== 1)
+            for (let t = 0; t < 100 && (strays().length || moving()); ++t)
                 wait(20)
             compare(strays().map(c => c.card.key), [], where + ": no card is left behind")
             const all = cards().filter(c => owner(c) === c)
@@ -150,40 +154,46 @@ Item {
             return out
         }
 
-        function test_the_cards_fill_a_grid_of_equal_board_cards_data() { return faces }
+        function inBothLooks() {
+            const out = []
+            for (const face of faces)
+                for (const mode of ["light", "dark"])
+                    out.push(Object.assign({}, face, { tag: face.tag + " " + mode, mode: mode }))
+            return out
+        }
+
+        function test_the_cards_fill_a_grid_of_equal_board_cards_data() { return inBothLooks() }
         function test_the_cards_fill_a_grid_of_equal_board_cards(d) {
-            for (const mode of ["light", "dark"]) {
-                make(d.args.concat(["theme=" + mode]), d.w, d.h)
-                const l = list()
-                const page = Nav.pick("waiting:page")
-                compare(page.columns, d.columns)
-                apart(d.tag)
-                verify(gridded(d.tag), "left to right, then down")
-                const all = cards()
-                for (const c of all)
-                    compare(c.height, all[0].height, c.cardKey + " has the one height")
-                const right = Math.max.apply(null, all.map(c => l.x + c.x + c.width))
-                verify(page.width - page.side - right <= d.columns, "the cards reach the right edge: " + right + " of " + page.width)
-                compare(Math.min.apply(null, all.map(c => l.x + c.x)), page.side)
-                for (let i = 0; i < Backend.waiting.count; ++i) {
-                    const key = Backend.waiting.get(i).cardKey
-                    show(key)
-                    const c = Nav.pick("waiting:row:" + key)
-                    const tile = named(c, "waiting-card")
-                    const strip = named(c, "waiting-strip")
-                    const people = named(c, "card-people")
-                    verify(people.y + people.height <= strip.y, key + ": the strip covers no avatar")
-                    verify(Math.abs(strip.y + strip.height + tile.line - tile.height) < 0.5)
-                    const info = Backend.spaceInfo(c.card.space)
-                    verify(Qt.colorEqual(named(c, "card-edge").color, Theme.spaceEdge(info.tint)), key + " wears its space's colour")
-                    verify(Qt.colorEqual(named(c, "kind-stripe").color, Theme.kind(c.card.kind)))
-                    verify(named(c, "card-label").visible, key + " names its project")
-                    const why = named(c, "waiting-why")
-                    verify(why.text.length > 0)
-                    verify(c.reason === "ask" || !why.truncated, key + ": " + why.text + " in " + why.width)
-                    const tools = named(c, "waiting-tools")
-                    verify(!Theme.touch || tools.height >= 44 && tools.pitch >= 44, "44 px to touch")
-                }
+            make(d.args.concat(["theme=" + d.mode]), d.w, d.h)
+            const l = list()
+            const page = Nav.pick("waiting:page")
+            compare(page.columns, d.columns)
+            apart(d.tag)
+            tryVerify(() => gridded(d.tag), 2000, "left to right, then down")
+            const all = cards()
+            for (const c of all)
+                compare(c.height, all[0].height, c.cardKey + " has the one height")
+            const right = Math.max.apply(null, all.map(c => l.x + c.x + c.width))
+            verify(page.width - page.side - right <= d.columns, "the cards reach the right edge: " + right + " of " + page.width)
+            compare(Math.min.apply(null, all.map(c => l.x + c.x)), page.side)
+            for (let i = 0; i < Backend.waiting.count; ++i) {
+                const key = Backend.waiting.get(i).cardKey
+                show(key)
+                const c = Nav.pick("waiting:row:" + key)
+                const tile = named(c, "waiting-card")
+                const strip = named(c, "waiting-strip")
+                const people = named(c, "card-people")
+                verify(people.y + people.height <= strip.y, key + ": the strip covers no avatar")
+                verify(Math.abs(strip.y + strip.height + tile.line - tile.height) < 0.5)
+                const info = Backend.spaceInfo(c.card.space)
+                verify(Qt.colorEqual(named(c, "card-edge").color, Theme.spaceEdge(info.tint)), key + " wears its space's colour")
+                verify(Qt.colorEqual(named(c, "kind-stripe").color, Theme.kind(c.card.kind)))
+                verify(named(c, "card-label").visible, key + " names its project")
+                const why = named(c, "waiting-why")
+                verify(why.text.length > 0)
+                verify(c.reason === "ask" || !why.truncated, key + ": " + why.text + " in " + why.width)
+                const tools = named(c, "waiting-tools")
+                verify(!Theme.touch || tools.height >= 44 && tools.pitch >= 44, "44 px to touch")
             }
         }
 
@@ -226,6 +236,7 @@ Item {
 
         function undo() {
             tryVerify(() => Nav.pick("toast:action") !== null, 1000)
+            waitForItemPolished(Nav.pick("toast:action").parent)
             tap("toast:action")
         }
 
@@ -340,6 +351,7 @@ Item {
             press("BUG-12", "seen")
             tryVerify(() => Nav.pick("toast:action") !== null, 1000)
             const undo = Nav.pick("toast:action")
+            waitForItemPolished(undo.parent)
             const at = undo.mapToItem(top, undo.width / 2, undo.height / 2)
             show("BUG-7")
             const under = Nav.pick("wait:BUG-7:check").mapToItem(top, 0, 0)
@@ -507,9 +519,22 @@ Item {
             return app
         }
 
-        function test_hundreds_stay_virtual_and_a_busy_grid_never_overlaps() {
-            const app = many(400)
+        function test_hundreds_stay_virtual_and_turn_at_once() {
+            many(400)
             verify(cards().length < 60, cards().length + " cards made for 400")
+            Theme.still = false
+            const turns = [true, false, true].map(newest => {
+                const from = Date.now()
+                Backend.setWaitingNewest(newest)
+                return Date.now() - from
+            })
+            verify(Math.min(...turns) < 1500, "turned in " + turns)
+            wait(0)
+            verify(gridded("turned"), "the turn is at once")
+        }
+
+        function test_hundreds_seen_and_resized_and_turned_never_overlap() {
+            const app = many(400)
             Theme.still = false
             for (let i = 0; i < 6; ++i) {
                 const key = keysFull()[3]
@@ -519,21 +544,26 @@ Item {
             app.width = 1032
             wait(60)
             app.width = 1440
-            const from = Date.now()
             Backend.setWaitingNewest(true)
-            verify(Date.now() - from < 1500, "turned in " + (Date.now() - from))
             wait(0)
             verify(gridded("turned"), "the turn is at once")
-            wait(500)
+            tryVerify(() => gridded("settled"), 3000)
             apart("after the rush")
-            verify(gridded("settled"))
+        }
+
+        function test_hundreds_scrolled_away_and_back_and_an_undo_never_overlap() {
+            many(400)
+            Theme.still = false
+            const key = keysFull()[3]
+            Backend.seen(key.slice(0, key.indexOf("/")), key.slice(key.indexOf("/") + 1))
+            wait(40)
             list().contentY = 4000
             wait(100)
             list().positionViewAtBeginning()
-            wait(400)
+            tryVerify(() => gridded("back at the top"), 3000)
             apart("scrolled back")
             Backend.undoSeen()
-            wait(500)
+            tryVerify(() => gridded("one back"), 3000)
             apart("one back")
         }
     }

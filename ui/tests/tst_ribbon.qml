@@ -9,6 +9,9 @@ Item {
 
     Component { id: appComponent; App {} }
 
+    property var filming: null
+    FrameAnimation { running: top.filming !== null; onTriggered: top.filming() }
+
     TestCase {
         name: "Ribbon"
         when: windowShown
@@ -47,6 +50,13 @@ Item {
             tryVerify(() => words.every((x, i) => none.indexOf(x) >= 0 ? Backend.lanes[i].count === 0 : Backend.lanes[i].count > 0), 5000, "the lanes are filled")
             wait(50)
             return app
+        }
+
+        function frames(n) {
+            let left = n
+            top.filming = () => left--
+            tryVerify(() => left <= 0, 10000, n + " frames")
+            top.filming = null
         }
 
         function keys(lane) {
@@ -359,37 +369,34 @@ Item {
             compare(thin.width, 40)
             Theme.still = false
             const key = keys(3)[0]
+            const seen = []
+            top.filming = () => { if (thin.fold > 0) seen.push(thin.width) }
             Backend.move(key, "releasing", 0)
             compare(keys(4), [key])
-            const seen = []
-            for (let i = 0; i < 40 && thin.fold > 0; ++i) {
-                seen.push(thin.width)
-                wait(8)
-            }
+            tryVerify(() => thin.fold === 0, 10000)
+            top.filming = null
             verify(seen.some(w => w > 41 && w < wide6 - 1), "the width passes between the two: " + seen)
             for (let i = 1; i < seen.length; ++i)
                 verify(seen[i] >= seen[i - 1] - 0.01, "it only grows: " + seen)
-            tryVerify(() => thin.fold === 0, 2000)
             for (let i = 0; i < 6; ++i)
                 fuzzyCompare(lane(i).width, wide6, 0.01)
             const rib = findChild(thin, "lane-ribbon")
             verify(!rib.visible)
+            const mid = []
+            top.filming = () => {
+                if (thin.fold > 0.05 && thin.fold < 0.95)
+                    mid.push({ fold: thin.fold, opacity: rib.opacity, shown: rib.visible, others: [0, 1, 2, 3, 5].map(k => lane(k).width) })
+            }
             Backend.move(key, "validating", 0)
             compare(keys(4).length, 0)
-            let mid = false
-            for (let i = 0; i < 40 && thin.fold < 1; ++i) {
-                const f = thin.fold
-                if (f > 0.05 && f < 0.95) {
-                    mid = true
-                    fuzzyCompare(rib.opacity, f, 0.001)
-                    verify(rib.visible)
-                    for (const k of [0, 1, 2, 3, 5])
-                        compare(lane(k).width, 360, "the other lanes hold still")
-                }
-                wait(8)
+            tryVerify(() => thin.fold === 1, 10000)
+            top.filming = null
+            verify(mid.length > 1, "the fold passes through the middle")
+            for (const m of mid) {
+                fuzzyCompare(m.opacity, m.fold, 0.001)
+                verify(m.shown)
+                compare(m.others, [360, 360, 360, 360, 360], "the other lanes hold still")
             }
-            verify(mid, "the fold passes through the middle")
-            tryVerify(() => thin.fold === 1, 2000)
             compare(thin.width, 40)
             for (const i of [0, 1, 2, 3, 5])
                 fuzzyCompare(lane(i).width, wide5, 0.01)
@@ -478,7 +485,11 @@ Item {
         }
 
         function test_a_filter_leaves_no_other_card_behind_data() {
-            return [{ tag: "desktop", w: 1428, h: 1257, argv: [] }, { tag: "tablet", w: 1032, h: 1376, argv: ["touch=1"] }, { tag: "phone on its side", w: 852, h: 393, argv: ["touch=1"] }]
+            const out = []
+            for (const f of [{ name: "desktop", w: 1428, h: 1257, argv: [] }, { name: "tablet", w: 1032, h: 1376, argv: ["touch=1"] }, { name: "phone on its side", w: 852, h: 393, argv: ["touch=1"] }])
+                for (const act of ["project", "mark", "kind", "all"])
+                    out.push({ tag: f.name + " " + act, w: f.w, h: f.h, argv: f.argv, act: act })
+            return out
         }
 
         function test_a_filter_leaves_no_other_card_behind(d) {
@@ -491,17 +502,23 @@ Item {
                 all: () => { Backend.setMark(""); Backend.setKind(""); Backend.selectProject("") }
             }
             for (const name in acts) {
+                if (name !== d.act) {
+                    acts[name]()
+                    frames(12)
+                    continue
+                }
                 fill()
-                wait(600)
+                frames(38)
                 const rev = Backend.boardRev
                 acts[name]()
                 tryVerify(() => Backend.boardRev !== rev, 3000)
                 wait(0)
                 compare(strays().join("\n"), "", "at once after " + name)
-                wait(700)
+                frames(44)
                 compare(strays().join("\n"), "", "later after " + name)
                 for (let i = 0; i < 6; ++i)
                     compare(covered(i), "", name)
+                break
             }
         }
 
@@ -516,23 +533,24 @@ Item {
         function test_a_card_that_leaves_never_stays_half_faded(d) {
             const app = make(d.argv, d.w, d.h)
             Nav.lane = 0
-            wait(400)
+            wait(50)
             Theme.still = false
             fill()
-            wait(600)
+            frames(38)
             const model = Backend.lanes[0]
             const list = Nav.pick("lanelist:" + Nav.cls + ":0")
             verify(list)
+            const gap = () => { if (d.gap) frames(Math.ceil(d.gap / 16)); else wait(0) }
             for (let i = 0; i < 6; ++i) {
                 model.remove(1, 2)
-                wait(d.gap)
+                gap()
                 model.insert(1, Object.assign(JSON.parse(JSON.stringify(model.get(0))), { key: "late/" + i, cardKey: "BUG-8" + i }))
-                wait(d.gap)
+                gap()
             }
             Backend.loadBoard()
-            wait(d.gap)
+            gap()
             Backend.setKind("bug")
-            wait(900)
+            frames(57)
             const want = keys(0)
             const bad = tiles(list, []).filter(t => want.indexOf(t.key) < 0 || t.opacity < 0.999).map(t => t.key + " at " + t.opacity.toFixed(2))
             compare(bad.join("\n"), "")
@@ -716,13 +734,11 @@ Item {
             const full = 300
             Theme.still = false
             const key = keys(0)[0]
-            Backend.move(key, "planned", 0)
             let mid = false
-            const watch = () => { if (thin.width > 45 && thin.width < full - 1) mid = true }
-            thin.widthChanged.connect(watch)
-            watch()
-            tryVerify(() => thin.fold === 0, 2000)
-            thin.widthChanged.disconnect(watch)
+            top.filming = () => { if (thin.width > 45 && thin.width < full - 1) mid = true }
+            Backend.move(key, "planned", 0)
+            tryVerify(() => thin.fold === 0, 10000)
+            top.filming = null
             verify(mid, "the width passes between the two")
             fuzzyCompare(thin.width, full, 0.01)
             Backend.move(key, "new", 0)

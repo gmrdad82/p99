@@ -348,7 +348,11 @@ Item {
         }
 
         function test_both_font_menus_are_whole_at_every_text_size_data() {
-            return [{ tag: "phone", w: 393, h: 852, touch: true, device: "handset" }, { tag: "tablet", w: 1032, h: 1376, touch: true, device: "handset" }, { tag: "desktop", w: 1440, h: 900, touch: false, device: "display" }]
+            const out = []
+            for (const face of [{ tag: "phone", w: 393, h: 852, touch: true, device: "handset" }, { tag: "tablet", w: 1032, h: 1376, touch: true, device: "handset" }, { tag: "desktop", w: 1440, h: 900, touch: false, device: "display" }])
+                for (const scales of [[0.8, 1], [1.3, 2]])
+                    out.push(Object.assign({}, face, { tag: face.tag + " " + scales.join(" and "), scales: scales }))
+            return out
         }
 
         function test_both_font_menus_are_whole_at_every_text_size(data) {
@@ -356,7 +360,7 @@ Item {
             top.width = data.w
             top.height = data.h
             make(["screen=me"], data.w, data.h)
-            for (const scale of [0.8, 1, 1.3, 2]) {
+            for (const scale of data.scales) {
                 handset.textScale = scale
                 wait(20)
                 for (const [row, picks] of [["font:row", ["font:system", "font:default"]], ["code-font:row", ["code-font:system", "code-font:jetbrains-mono"]]]) {

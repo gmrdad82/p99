@@ -415,8 +415,10 @@ Item {
         }
 
         function test_alt_left_and_right_walk_every_place_once() {
+            Nav.history = []
+            Nav.back = 0
             const app = board(faces[2])
-            wait(0)
+            tryVerify(() => Nav.history.length === 1, 2000, "the first place is kept")
             const go = k => { keyClick(k, Qt.AltModifier); wait(0) }
             Nav.showProject("Checkout")
             wait(0)

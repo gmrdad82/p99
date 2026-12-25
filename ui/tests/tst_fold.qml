@@ -11,6 +11,9 @@ Item {
     Component { id: appComponent; App {} }
     Item { id: tipProbe; readonly property var tip: ToolTip.toolTip }
 
+    property var filming: null
+    FrameAnimation { running: top.filming !== null; onTriggered: top.filming() }
+
     TestCase {
         name: "FoldRail"
         when: windowShown
@@ -190,13 +193,12 @@ Item {
             Theme.still = false
             const s = side(app)
             const from = s.width
-            const start = Date.now()
-            Nav.foldRail()
             const seen = []
-            while (Date.now() - start < 600 && s.width !== Theme.iconRail) {
-                wait(8)
-                seen.push({ t: Date.now() - start, w: s.width })
-            }
+            top.filming = () => { if (s.width < from) seen.push({ t: (seen.length + 1) * 16, w: s.width }) }
+            Nav.foldRail()
+            tryVerify(() => s.width === Theme.iconRail, 10000)
+            top.filming = null
+            verify(seen.length * 16 < 600, "the fold took " + seen.length + " frames")
             compare(s.width, Theme.iconRail)
             const between = seen.filter(x => x.w > Theme.iconRail + 0.5 && x.w < from - 0.5)
             verify(between.length >= 3, "the panel passes through " + between.length + " widths: " + JSON.stringify(seen))

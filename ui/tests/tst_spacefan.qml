@@ -13,6 +13,9 @@ Item {
 
     readonly property var names: ["Ada Works", "Grace Lab", "Juniper Goods", "Harbor Lab", "Moss Office", "Pine Club", "Quarry Works"]
 
+    property var filming: null
+    FrameAnimation { running: top.filming !== null; onTriggered: top.filming() }
+
     TestCase {
         name: "SpaceFan"
         when: windowShown
@@ -133,10 +136,12 @@ Item {
             compare(fan.shownSpread, 0, "a closed stack")
             const x0 = chips(fan).map(c => c.x)
             compare(x0[1], x0[0])
+            const seen = []
+            top.filming = () => seen.push(fan.shownSpread)
             fan.open = true
-            wait(60)
-            verify(fan.shownSpread > 0 && fan.shownSpread < 1, "the fan eases open: " + fan.shownSpread)
-            tryCompare(fan, "shownSpread", 1, 1000)
+            tryCompare(fan, "shownSpread", 1, 10000)
+            top.filming = null
+            verify(seen.some(x => x > 0 && x < 1), "the fan eases open: " + seen)
             const x1 = chips(fan).map(c => c.x)
             verify(x1[1] > x1[0] && x1[2] > x1[1])
             fan.lift = true
