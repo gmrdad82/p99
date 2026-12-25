@@ -2,6 +2,57 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Web 1.8.24
+
+- A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
+- Every card has one height. An agent's status has its own place, so it never covers the people or the date.
+- Each card shows how many comments it has, and its due day with the month.
+- Filters are in one place, with a count and a chip for each. Validating and Done keep their own mark filters.
+- Empty lanes fold into a slim ribbon and still take a drop. New card is on the New lane only, and one key away.
+- A move by key, a turn of the wheel and a card on its way survive a refresh of the board.
+- Tap areas are at least 44 px, and large text cuts nothing.
+
+## Linux 1.7.28
+
+- A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
+- Every card has one height. An agent's status has its own place, so it never covers the people or the date.
+- Each card shows how many comments it has, and its due day with the month.
+- Filters are in one place, with a count and a chip for each. Validating and Done keep their own mark filters.
+- Empty lanes fold into a slim ribbon and still take a drop. New card is on the New lane only, and one key away.
+- Nothing stands under a notch or a home bar, and large text cuts no menu or button.
+- A moved card keeps its agent's status.
+
+## macOS 1.7.28
+
+- A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
+- Every card has one height. An agent's status has its own place, so it never covers the people or the date.
+- Each card shows how many comments it has, and its due day with the month.
+- Filters are in one place, with a count and a chip for each. Validating and Done keep their own mark filters.
+- Empty lanes fold into a slim ribbon and still take a drop. New card is on the New lane only, and one key away.
+- Nothing stands under a notch or a home bar, and large text cuts no menu or button.
+- A moved card keeps its agent's status.
+
+## Android 1.0.24
+
+- A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
+- Every card has one height. An agent's status has its own place, so it never covers the people or the date.
+- Each card shows how many comments it has, and its due day with the month.
+- Filters are in one place, with a count and a chip for each. Validating and Done keep their own mark filters.
+- Empty lanes fold into a slim ribbon and still take a drop. New card is on the New lane only, and one key away.
+- Nothing stands under a notch or a home bar, and large text cuts no menu or button.
+- A moved card keeps its agent's status.
+
+## iOS 1.0.24
+
+- A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
+- Every card has one height. An agent's status has its own place, so it never covers the people or the date.
+- Each card shows how many comments it has, and its due day with the month.
+- Filters are in one place, with a count and a chip for each. Validating and Done keep their own mark filters.
+- Empty lanes fold into a slim ribbon and still take a drop. New card is on the New lane only, and one key away.
+- Nothing stands under a notch or a home bar, and large text cuts no menu or button.
+- A moved card keeps its agent's status.
+- Notifications use P99's own Apple key.
+
 ## Web 1.8.23
 
 - One connector for every space: add `https://p99.pitomd.com/mcp` to Claude, Claude Code or ChatGPT once, sign in, and tick the spaces it may use. It replaces a connector for each space.
