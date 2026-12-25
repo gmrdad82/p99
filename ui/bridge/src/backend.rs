@@ -18,6 +18,13 @@ pub mod qobject {
         fn start(self: Pin<&mut Self>);
 
         #[qinvokable]
+        fn begin(self: Pin<&mut Self>);
+
+        #[qinvokable]
+        #[cxx_name = "atOnce"]
+        fn at_once(self: &Self, what: &QString, args: &QString, warm: bool) -> QString;
+
+        #[qinvokable]
         fn call(self: Pin<&mut Self>, id: i32, what: &QString, args: &QString);
 
         #[qinvokable]
@@ -69,6 +76,7 @@ pub struct CoreBackendRust {
     last_view: QString,
     settings_at_start: QString,
     engine: Option<Arc<CoreEngine>>,
+    begun: bool,
     jobs: Option<Sender<Job>>,
 }
 
@@ -80,6 +88,7 @@ impl Default for CoreBackendRust {
             last_view: QString::default(),
             settings_at_start: QString::default(),
             engine: None,
+            begun: false,
             jobs: None,
         }
     }
@@ -144,6 +153,27 @@ impl qobject::CoreBackend {
         let mut rust = self.as_mut().rust_mut();
         rust.engine = Some(engine);
         rust.jobs = Some(sender);
+    }
+
+    pub fn begin(mut self: Pin<&mut Self>) {
+        if self.begun {
+            return;
+        }
+        if let Some(engine) = self.engine.clone() {
+            self.as_mut().rust_mut().begun = true;
+            let _ = std::thread::Builder::new()
+                .name("p99-app-begin".into())
+                .spawn(move || engine.begin());
+        }
+    }
+
+    pub fn at_once(&self, what: &QString, args: &QString, warm: bool) -> QString {
+        let args = serde_json::from_str(&args.to_string()).unwrap_or(Value::Null);
+        self.engine
+            .as_ref()
+            .and_then(|engine| engine.at_once(&what.to_string(), args, warm))
+            .map(|value| QString::from(&value.to_string()))
+            .unwrap_or_default()
     }
 
     pub fn call(self: Pin<&mut Self>, id: i32, what: &QString, args: &QString) {

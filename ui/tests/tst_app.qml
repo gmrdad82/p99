@@ -2508,7 +2508,10 @@ Item {
             make([])
             const slug = Backend.space
             const name = Backend.spaceInfo(slug).name
+            tryCompare(Backend, "boardKnown", true, 5000)
             Backend.heard(JSON.stringify({ event: "sync", space: slug, state: { state: "reading", read: 0 } }))
+            compare(Backend.reading, "", "a board that is already here is refreshed without a word")
+            Backend.boardUnread = [slug]
             tryVerify(() => Nav.pick("banner") && Nav.pick("banner").height > 0 && Nav.pick("banner:words"), 5000)
             const words = Nav.pick("banner:words")
             compare(words.text.indexOf("Reading " + name + "…"), 0, words.text)

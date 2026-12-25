@@ -89,6 +89,41 @@ QtObject {
     property bool commandBusy: false
     property var commandAdd: null
 
+    property var boardUnread: null
+    property int boardSpaces: 0
+    readonly property bool boardKnown: boardUnread !== null && (!boardUnread.length || boardUnread.length < boardSpaces && boardUnread.every(outOfReach))
+    property bool boardHolds: false
+    property var shutBefore: [false, false, false, false, false, false]
+    property Timer boardClock: Timer { interval: backend.patience; onTriggered: backend.boardHolds = !backend.boardKnown }
+    onBoardKnownChanged: {
+        if (boardKnown) {
+            boardClock.stop()
+            boardHolds = false
+        } else
+            boardClock.restart()
+        applyReading()
+    }
+    property var waitingUnread: null
+    readonly property bool waitingKnown: waiting.count > 0 || waitingUnread !== null && (!waitingUnread.length || waitingUnread.length < spaces.count && waitingUnread.every(outOfReach))
+    property bool waitingHolds: false
+    property Timer waitingClock: Timer { interval: backend.patience; running: true; onTriggered: backend.waitingHolds = !backend.waitingKnown }
+    onWaitingKnownChanged: {
+        waitingHolds = false
+        waitingClock.restart()
+    }
+    readonly property bool cardWaits: openKey.length > 0 && !(card && card.read)
+    property bool cardHolds: false
+    property Timer cardClock: Timer { interval: backend.patience; onTriggered: backend.cardHolds = backend.cardWaits }
+    onCardWaitsChanged: {
+        cardHolds = false
+        cardClock.restart()
+    }
+    readonly property int patience: 120
+    readonly property bool glows: !offline && !Theme.still
+    property bool starting: false
+    property int prompt: 0
+    property string searched: ""
+
     property bool syncing: false
     property bool offline: false
     property string reading: ""
@@ -267,9 +302,9 @@ QtObject {
             seen[waiting.get(i).space] = true
         return Object.keys(seen).length
     }
-    readonly property string figuresLine: (allSpaces ? spaces.count + (spaces.count === 1 ? " space" : " spaces") : (spaceInfo(space) ? spaceInfo(space).name : "")) + " · " + Theme.short(figures.total - figures.done) + " open · " + Theme.short(figures.bugs) + (figures.bugs === 1 ? " bug" : " bugs") + (assignee.length ? " · @" + assignee : "")
-    readonly property string figuresSaid: (allSpaces ? spaces.count + (spaces.count === 1 ? " space" : " spaces") : (spaceInfo(space) ? spaceInfo(space).name : "")) + " · " + (figures.total - figures.done) + " open · " + figures.bugs + (figures.bugs === 1 ? " bug" : " bugs") + (assignee.length ? " · @" + assignee : "")
-    readonly property string waitingLine: waiting.count + (waiting.count === 1 ? " card" : " cards") + " across " + waitingSpaces + (waitingSpaces === 1 ? " space" : " spaces")
+    readonly property string figuresLine: (allSpaces ? spaces.count + (spaces.count === 1 ? " space" : " spaces") : (spaceInfo(space) ? spaceInfo(space).name : "")) + (boardKnown ? " · " + Theme.short(figures.total - figures.done) + " open · " + Theme.short(figures.bugs) + (figures.bugs === 1 ? " bug" : " bugs") : "") + (assignee.length ? " · @" + assignee : "")
+    readonly property string figuresSaid: (allSpaces ? spaces.count + (spaces.count === 1 ? " space" : " spaces") : (spaceInfo(space) ? spaceInfo(space).name : "")) + (boardKnown ? " · " + (figures.total - figures.done) + " open · " + figures.bugs + (figures.bugs === 1 ? " bug" : " bugs") : "") + (assignee.length ? " · @" + assignee : "")
+    readonly property string waitingLine: !waitingKnown ? "" : waiting.count + (waiting.count === 1 ? " card" : " cards") + " across " + waitingSpaces + (waitingSpaces === 1 ? " space" : " spaces")
     readonly property int everyOpen: {
         let n = 0
         for (const k in openBySpace)
@@ -343,16 +378,51 @@ QtObject {
         startAll = /^p99:\/\/board\?(.*&)?all=1(&|$)/.test(startLink.length ? startLink : impl.lastView || "")
         clearAll()
         loading = true
-        call("settings", {}, s => { applySettings(s); loadUpdateState(); loadInstallState(); loadCommandState() })
-        call("signedIn", {}, e => { signedIn = e || ""; if (signedIn.length) loadDoorSpaces() })
-        loadMe()
-        call("spaces", {}, list => {
-            applySpaces(list)
-            loading = false
-            ready = true
-            loadProfile()
+        starting = true
+        promptly(2, () => {
+            call("settings", {}, s => { applySettings(s); loadUpdateState(); loadInstallState(); loadCommandState() })
+            call("signedIn", {}, e => { signedIn = e || ""; if (signedIn.length) loadDoorSpaces() })
+            loadMe()
+            call("spaces", {}, list => {
+                applySpaces(list)
+                starting = false
+                loading = false
+                ready = true
+                loadProfile()
+            })
+            call("queued", {}, q => applyQueue(q))
         })
-        call("queued", {}, q => applyQueue(q))
+    }
+
+    function begin() {
+        if (impl && typeof impl.begin === "function")
+            impl.begin()
+    }
+
+    function promptly(how, run) {
+        const was = prompt
+        prompt = how
+        try {
+            run()
+        } finally {
+            prompt = was
+        }
+    }
+
+    function outOfReach(slug) {
+        return syncName(syncBySpace[slug]) === "offline"
+    }
+
+    function forgetBoard() {
+        shutBefore = laneIds.map((_, i) => laneShut(i))
+        boardUnread = null
+        boardClock.restart()
+    }
+
+    function startSpace() {
+        if (!starting)
+            return ""
+        return linkSpace(parseLink(localLink(startLink.length ? startLink : impl.lastView || "")))
     }
 
     function reread(then) {
@@ -429,6 +499,10 @@ QtObject {
         openRef = ""
         space = ""
         project = ""
+        shutBefore = [false, false, false, false, false, false]
+        boardUnread = null
+        boardClock.restart()
+        waitingUnread = null
         ready = false
     }
 
@@ -444,6 +518,8 @@ QtObject {
         running: Object.keys(backend.flights).length > 0
         onTriggered: backend.overdue()
     }
+
+    readonly property var atOnce: ["settings", "signedIn", "me", "spaces", "projects", "people", "board", "boardAll", "done", "card", "queued"]
 
     function waitsOnNetwork(what) {
         return network.indexOf(what) >= 0 && !(what === "syncNow")
@@ -513,6 +589,14 @@ QtObject {
             for (const id in flights)
                 if (flights[id].about === about && pending[id])
                     return Number(id)
+        }
+        if (prompt > 0 && atOnce.indexOf(what) >= 0 && typeof impl.atOnce === "function") {
+            const held = String(impl.atOnce(what, sent, prompt < 2))
+            if (held.length) {
+                if (done)
+                    done(JSON.parse(held))
+                return 0
+            }
         }
         const id = ++seq
         pending[id] = { done: done, fail: fail, what: what }
@@ -584,6 +668,9 @@ QtObject {
             Qt.callLater(loadWaiting)
             if (query.length)
                 Qt.callLater(runSearch)
+            break
+        case "waiting-changed":
+            Qt.callLater(loadWaiting)
             break
         case "card-changed":
             landAbout("upload " + e.space + "/" + e.key)
@@ -701,7 +788,7 @@ QtObject {
     }
 
     function applyReading() {
-        const slugs = allSpaces ? Object.keys(syncBySpace) : [space]
+        const slugs = boardKnown ? [] : allSpaces ? Object.keys(syncBySpace) : [space]
         for (const slug of slugs) {
             const s = syncBySpace[slug]
             if (syncName(s) === "reading") {
@@ -768,13 +855,10 @@ QtObject {
         for (const s of list || [])
             by[s.slug] = s.sync
         syncBySpace = by
-        for (const s of rows) {
-            if (!peopleBySpace[s.slug])
-                loadPeople(s.slug)
-            loadSpaceActivity(s.slug)
-        }
+        if (!rows.length)
+            boardUnread = []
         if (!rows.some(s => s.slug === space)) {
-            const first = rows.length ? rows[0].slug : ""
+            const first = startSpace() || (rows.length ? rows[0].slug : "")
             if (startAll && !space.length && rows.length > 1) {
                 space = first
                 pickMe()
@@ -785,7 +869,14 @@ QtObject {
             }
         }
         startAll = false
-        loadWaiting()
+        promptly(0, () => {
+            loadWaiting()
+            for (const s of rows) {
+                if (!peopleBySpace[s.slug])
+                    loadPeople(s.slug)
+                loadSpaceActivity(s.slug)
+            }
+        })
     }
 
     function applyQueue(q) {
@@ -854,15 +945,18 @@ QtObject {
         laneMarks = ["", "", "", "", "", ""]
         pickMe()
         applySpaceSync()
+        forgetBoard()
         applyReading()
         for (const m of lanes)
             m.clear()
         laneTotals = [0, 0, 0, 0, 0, 0]
         if (!slug.length)
             return
-        loadProjects()
-        loadBoard()
-        loadPeople(slug)
+        promptly(Math.max(1, prompt), () => {
+            loadBoard()
+            loadProjects()
+            loadPeople(slug)
+        })
     }
 
     function setAllSpaces(on) {
@@ -873,10 +967,11 @@ QtObject {
         applyReading()
         project = ""
         picked = []
+        forgetBoard()
         for (const m of lanes)
             m.clear()
         laneTotals = [0, 0, 0, 0, 0, 0]
-        loadBoard()
+        promptly(Math.max(1, prompt), loadBoard)
     }
 
     function spaceTint(slug) {
@@ -1152,6 +1247,8 @@ QtObject {
     }
 
     function laneShut(lane) {
+        if (!boardKnown && !lanes[lane].count)
+            return !boardHolds && shutBefore[lane]
         return laneCount(lane) === 0 && !laneMarks[lane].length
     }
 
@@ -1313,6 +1410,7 @@ QtObject {
     function layEvery(b, stamp) {
         if (!allSpaces || boardAsked() !== stamp)
             return
+        const missing = b.unread || []
         if (b.done) {
             donePeriods = b.done.periods || []
             doneLabel = b.done.period ? b.done.period.label : ""
@@ -1323,6 +1421,8 @@ QtObject {
         const found = sift(laneIds.map(id => (b.lanes || []).find(l => l.lane === id)))
         keepTotals(found)
         lay(found.map(lv => lv ? lv.cards.map(c => Object.assign(row(c), { key: c.space + "/" + c.key, space: c.space })) : []))
+        boardSpaces = Math.max(spaces.count, (b.spaces || []).length)
+        boardUnread = missing
         boardRev++
     }
 
@@ -1355,6 +1455,8 @@ QtObject {
             lay(found.map(lv => lv ? lv.cards.map(row) : []))
             if (JSON.stringify(labels) !== JSON.stringify(laneLabels))
                 laneLabels = labels
+            boardSpaces = 1
+            boardUnread = got.read_at === null ? [q.space] : []
             boardRev++
         }))
     }
@@ -1368,6 +1470,7 @@ QtObject {
             }
             waitingRows = (list || []).map(w => Object.assign(row(w.card), { reason: w.reason, ask: w.ask || "", pinned: !!w.pinned, pinnedAt: w.pinned_at || "", waitsAt: w.waits_at || "", key: w.card.space + "/" + w.card.key, cardKey: w.card.key })).filter(stillWaits)
             layWaiting()
+            call("waitingUnread", {}, list => waitingUnread = list || [], () => waitingUnread = [])
         })
     }
 
@@ -1458,8 +1561,10 @@ QtObject {
         }
         const q = query
         call("search", { query: q }, list => {
-            if (q === query)
-                syncModel(results, (list || []).map(c => Object.assign(row(c), { key: c.space + "/" + c.key, cardKey: c.key })))
+            if (q !== query)
+                return
+            syncModel(results, (list || []).map(c => Object.assign(row(c), { key: c.space + "/" + c.key, cardKey: c.key })))
+            searched = q
         })
     }
 
@@ -1664,9 +1769,9 @@ QtObject {
         card = null
         thread.clear()
         attachments.clear()
+        promptly(Math.max(1, prompt), loadCard)
         if (openSpace !== space && peopleBySpace[openSpace] === undefined)
             loadPeople(openSpace)
-        loadCard()
     }
 
     function closeCard() {
@@ -1714,7 +1819,7 @@ QtObject {
             reporter: filer ? (filer.username || "") : "", reporterName: filer ? filer.name : "",
             reporterAgent: filer ? !!filer.agent : false, reporterVia: filer ? filer.via || "" : "",
             body: d.body || "", blocks: Md.blocks(d.body || ""),
-            created: d.created_at || "", updated: d.updated_at || "", fresh: d.fresh !== false,
+            created: d.created_at || "", updated: d.updated_at || "", fresh: d.fresh !== false, read: d.read !== false,
             comments: (d.comments || []).length, queued: !!sum.queued,
             links: d.links || (same ? same.links : []), duplicateOf: d.duplicate_of || (same ? same.duplicateOf : "")
         }

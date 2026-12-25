@@ -52,10 +52,10 @@ Flickable {
                 required property int index
                 anchors.verticalCenter: parent.verticalCenter
                 text: modelData
-                count: Math.max(Backend.lanes[index].count, Backend.laneTotals[index] || 0)
+                count: Backend.boardKnown || Backend.lanes[index].count > 0 ? Backend.laneCount(index) : -1
                 mark: Backend.laneMarks[index] || ""
                 filled: Nav.cls === "narrow"
-                aria: modelData + ", " + count + (count === 1 ? " card" : " cards")
+                aria: modelData + (count < 0 ? "" : ", " + count + (count === 1 ? " card" : " cards"))
                 selected: tabs.lit.length ? tabs.lit[index] === "1" : index >= tabs.first && index < tabs.first + tabs.shown
                 onClicked: tabs.picked(index)
                 Tag { name: "lanetab:" + tabs.variant + ":" + index }

@@ -350,9 +350,10 @@ Item {
         function test_an_empty_board_is_six_ribbons() {
             make(["empty=new,planned,in-progress,validating,releasing,done"], 1600, 1000)
             const board = Nav.pick("board:wide")
+            tryCompare(Backend, "boardKnown", true, 5000)
             for (let i = 0; i < 6; ++i) {
-                compare(lane(i).width, 40)
-                compare(Math.round(edge(lane(i)) - edge(board)), i * (40 + Theme.gapMedium))
+                tryCompare(lane(i), "width", 40, 5000)
+                tryVerify(() => Math.round(edge(lane(i)) - edge(board)) === i * (40 + Theme.gapMedium), 5000)
                 compare(lane(i).height, lane(0).height)
                 compare(findChild(lane(i), "ribbon-name").text, Backend.laneLabels[i])
             }

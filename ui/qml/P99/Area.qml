@@ -46,6 +46,8 @@ TextArea {
     wrapMode: TextEdit.Wrap
     padding: Theme.gapMedium
     bottomPadding: padding + (hinted && !beside ? hintLine.implicitHeight + 4 : 0)
+    topPadding: bottomPadding
+    verticalAlignment: contentHeight + topPadding + bottomPadding > height + 1 ? TextEdit.AlignTop : TextEdit.AlignVCenter
     rightPadding: padding + (hinted && beside ? hintLine.implicitWidth + Theme.gap : 0)
     readonly property var editMenu: Theme.touch ? ContextMenu.menu : null
     Binding { target: a.editMenu; property: "popupType"; value: Popup.Item; when: a.editMenu !== null }

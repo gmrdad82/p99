@@ -41,7 +41,7 @@ Item {
                     width: list.width - Theme.gap
                     height: Math.max(Theme.fit(36), implicitHeight + 12)
                     wrapMode: Text.WordWrap
-                    text: Backend.query.trim().length ? Backend.results.count + (Backend.results.count === 1 ? " card matches “" : " cards match “") + Backend.query + "” in " + Backend.spaces.count + (Backend.spaces.count === 1 ? " space" : " spaces") : "Type to search titles, details and comments in every space"
+                    text: Backend.query.trim().length ? Backend.searched !== Backend.query && Backend.results.count === 0 ? "" : Backend.results.count + (Backend.results.count === 1 ? " card matches “" : " cards match “") + Backend.query + "” in " + Backend.spaces.count + (Backend.spaces.count === 1 ? " space" : " spaces") : "Type to search titles, details and comments in every space"
                     tone: "faint"
                 }
             }

@@ -61,12 +61,12 @@ FocusScope {
             } catch (e) {
             }
         }
-        fixture.setup({ busy: args.busy === "1", cards: Number(args.cards || 0), door: args.door === "1", unshared: args.unshared === "1", invites: args.invites === "1", capped: args.capped === "1", longer: args.longer === "1", linked: args.linked || "", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", font: args.font || "", code: args.code || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours), empty: args.empty || "" })
+        fixture.setup({ busy: args.busy === "1", cards: Number(args.cards || 0), door: args.door === "1", unshared: args.unshared === "1", invites: args.invites === "1", capped: args.capped === "1", longer: args.longer === "1", linked: args.linked || "", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", font: args.font || "", code: args.code || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours), empty: args.empty || "", instant: args.instant === "1", cold: args.cold === "1", arrive: Number(args.arrive || 0), thin: args.thin || "" })
         return fixture
     }
 
-    function tick() {
-        if (Backend.mode === "fixture") {
+    function tick(kind) {
+        if ((kind || Backend.mode) === "fixture") {
             Backend.now = Date.parse(Fx.NOW)
             Backend.today = Fx.TODAY
         } else {
@@ -178,8 +178,9 @@ FocusScope {
         if (args.platform)
             Theme.platform = args.platform
         Backend.startLink = args.links.length ? args.links[0] : ""
-        Backend.start(chooseBackend())
-        pendingLink = Backend.startLink.length ? Backend.startLink : Backend.impl.lastView || ""
+        const chosen = chooseBackend()
+        tick(chosen.kind)
+        Backend.start(chosen)
         tick()
         if (Backend.mode === "core" && !Backend.impl.available)
             Nav.view = "door"
@@ -216,6 +217,22 @@ FocusScope {
             }
         }
     }
+
+    property bool begun: false
+
+    function begin() {
+        if (begun)
+            return
+        begun = true
+        Backend.begin()
+    }
+
+    Connections {
+        target: win.begun ? null : win.window
+        ignoreUnknownSignals: true
+        function onFrameSwapped() { win.begin() }
+    }
+    Timer { interval: 400; running: !win.begun; onTriggered: win.begin() }
 
     function askPush() {
         if (Backend.ready && Backend.wantsPush && typeof p99Push !== "undefined" && p99Push)
@@ -269,6 +286,7 @@ FocusScope {
             if (!Backend.ready || win.started)
                 return
             win.started = true
+            win.pendingLink = Backend.startLink.length ? Backend.startLink : Backend.impl.lastView || ""
             win.keepPlace()
             win.applyStart()
         }

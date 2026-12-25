@@ -30,6 +30,10 @@ QtObject {
     property bool pathless: false
     property var held: []
     property var withheld: []
+    property var unread: []
+    property var asked: []
+    property bool instant: false
+    property var thin: []
 
     signal answered(int id, bool ok, string json)
     signal happened(string json)
@@ -114,6 +118,12 @@ QtObject {
             state.settings.look = o.look
         }
         lastView = o.last || ""
+        instant = !!o.instant
+        unread = o.cold ? state.spaces.map(s => s.slug) : []
+        thin = o.thin ? [o.thin] : []
+        arrival.interval = o.arrive || 1
+        arrival.running = o.arrive > 0
+        asked = []
         const role = o.viewer ? "viewer" : o.role || ""
         if (role)
             state.people = state.people.map(p => p.username === "mira" ? Object.assign({}, p, { role: role }) : p)
@@ -218,7 +228,25 @@ QtObject {
         return told[link] || link
     }
 
+    function atOnce(what, json, warm) {
+        if (!instant || held.indexOf(what) >= 0)
+            return ""
+        asked.push({ what: what, json: json, now: true })
+        const out = run(what, JSON.parse(json))
+        return JSON.stringify(out === undefined ? null : out)
+    }
+
+    property Timer arrival: Timer { onTriggered: fx.state.spaces.forEach(s => fx.firstRead(s.slug)) }
+
+    function firstRead(slug) {
+        unread = unread.filter(s => s !== slug)
+        emit({ event: "board-changed", space: slug })
+        emit({ event: "sync", space: slug, state: "live" })
+        emit({ event: "waiting-changed", space: slug })
+    }
+
     function call(id, what, json) {
+        asked.push({ what: what, json: json, now: false })
         if (held.indexOf(what) >= 0) {
             withheld = withheld.concat([{ id: id, what: what, json: json }])
             return
@@ -400,8 +428,10 @@ QtObject {
         case "me":
             return state.spaces.filter(s => joined(s.slug)).map(s => ({ space: s.slug, username: profileView().username, name: profileView().name, email: Fx.EMAIL, avatar: avatar("mira") }))
         case "spaces":
-            return state.spaces.filter(s => joined(s.slug)).map(s => ({ slug: s.slug, name: s.name, tint: colourOf(s), me: s.me, sync: syncOf(), read_at: stamp(), board: s.board || null }))
+            return state.spaces.filter(s => joined(s.slug)).map(s => ({ slug: s.slug, name: s.name, tint: colourOf(s), me: s.me, sync: syncOf(), read_at: unread.indexOf(s.slug) >= 0 ? null : stamp(), board: s.board || null }))
         case "projects":
+            if (unread.indexOf(a.space) >= 0)
+                return []
             return state.projects.filter(p => p.space === a.space).map(p => ({
                 name: p.name, tint: p.tint, archived: !!p.archived,
                 cards: state.cards.filter(c => c.space === a.space && c.project === p.name && c.lane !== "done").length
@@ -410,7 +440,7 @@ QtObject {
             const q = a
             const lanes = Fx.LANES.map((lane, i) => ({ lane: lane, label: Fx.LABELS[i], cards: [] }))
             const visible = c => {
-                if (c.space !== q.space)
+                if (c.space !== q.space || unread.indexOf(q.space) >= 0)
                     return false
                 const p = project(c.space, c.project)
                 if (q.projects.length) {
@@ -436,7 +466,7 @@ QtObject {
                     lv.cards = lv.cards.slice(0, q.done)
                 lv.cards = lv.cards.map(summary)
             }
-            return { space: q.space, lanes: lanes, read_at: stamp(), stale: false }
+            return { space: q.space, lanes: lanes, read_at: unread.indexOf(q.space) >= 0 ? null : stamp(), stale: false }
         }
         case "boardAll": {
             const lanes = Fx.LANES.map((lane, i) => ({ lane: lane, label: Fx.LABELS[i], cards: [] }))
@@ -458,14 +488,14 @@ QtObject {
             }
             if (!a.period && a.done !== undefined && a.done !== null)
                 lanes[5].cards = lanes[5].cards.slice(0, a.done)
-            return { lanes: lanes, spaces: read, missed: [], done: done }
+            return { lanes: lanes, spaces: read, missed: [], unread: unread.slice(), done: done }
         }
         case "done": {
             const now = Date.parse(Fx.NOW)
             const today = Math.floor(now / 86400000)
             const day = new Date(now)
             const from = a.period === "this-year" ? Date.UTC(day.getUTCFullYear(), 0, 1) / 86400000 : a.period === "this-month" ? Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1) / 86400000 : today - ((today + 3) % 7)
-            const cards = state.cards.filter(c => c.space === a.space && c.lane === "done"
+            const cards = state.cards.filter(c => c.space === a.space && c.lane === "done" && unread.indexOf(a.space) < 0
                 && (!a.projects || !a.projects.length || a.projects.indexOf(c.project) >= 0)
                 && (!a.assignee || c.assignee === a.assignee)
                 && (!a.kinds || !a.kinds.length || a.kinds.indexOf(c.kind) >= 0)
@@ -561,6 +591,8 @@ QtObject {
         }
         case "card": {
             const c = find(a)
+            if (thin.indexOf(c.key) >= 0)
+                return { summary: summary(c), page: null, filed_by: null, assignee: c.assignee ? personOf(c.assignee, false) : null, body: "", body_html: "", comments: [], attachments: [], events: [], created_at: c.created, updated_at: stamp(), fresh: false, read: false }
             return {
                 summary: summary(c), page: c.page || null,
                 filed_by: personOf(c.reporter, c.agent, c.via), assignee: c.assignee ? personOf(c.assignee, false) : null,
@@ -571,6 +603,8 @@ QtObject {
                 created_at: c.created, updated_at: stamp(), fresh: true
             }
         }
+        case "waitingUnread":
+            return unread
         case "waiting": {
             const over = (w, c) => w.dismissed || w.reason === "check" && (c.lane !== "validating" || !!c.mark) || w.reason === "due" && (!c.due || c.lane === "done")
             const known = {}
@@ -579,7 +613,7 @@ QtObject {
             const me = profileView().username
             const due = state.cards.filter(c => c.due && c.lane !== "done" && (c.assignee === me || c.reporter === me) && !known[c.space + "/" + c.key] && !(project(c.space, c.project) || {}).archived)
                 .map(c => ({ space: c.space, key: c.key, reason: "due" }))
-            return state.waiting.concat(due).filter(w => joined(w.space)).map(w => {
+            return state.waiting.concat(due).filter(w => joined(w.space) && unread.indexOf(w.space) < 0).map(w => {
                 const c = state.cards.find(x => x.space === w.space && x.key === w.key)
                 if (!c || over(w, c) && !w.pinnedAt)
                     return null

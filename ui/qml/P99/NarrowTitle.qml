@@ -9,7 +9,7 @@ Rectangle {
     readonly property int first: single ? second : Theme.fit(onBoard ? 48 : 54)
     readonly property int second: onBoard ? Math.max(Theme.fit(50), said.implicitHeight + 6) : 0
     readonly property string spaceName: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""
-    readonly property string figures: !single && !Backend.allSpaces && spaceName.length && Backend.figuresLine.indexOf(spaceName + " · ") === 0 ? Backend.figuresLine.slice(spaceName.length + 3) : Backend.figuresLine
+    readonly property string figures: !Backend.boardKnown && Backend.figuresLine === spaceName ? "\u00a0" : !single && !Backend.allSpaces && spaceName.length && Backend.figuresLine.indexOf(spaceName + " · ") === 0 ? Backend.figuresLine.slice(spaceName.length + 3) : Backend.figuresLine
     implicitHeight: Nav.safeTop + first + (single ? 0 : second)
     color: Theme.ground
 

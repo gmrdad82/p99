@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 
+use crate::one_board::OneBoard;
 use crate::wire::item_number;
 
 const SCHEMA: &str = "
@@ -96,6 +97,14 @@ pub struct Kept {
     pub read_at: String,
     pub board: Value,
     pub issues: Vec<Value>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Laid {
+    pub read_at: String,
+    pub board: OneBoard,
+    pub people: Vec<Value>,
+    pub waits: Value,
 }
 
 pub struct Store {
@@ -216,6 +225,91 @@ impl Store {
             board,
             issues,
         }))
+    }
+
+    pub fn version(&self) -> Result<i64, String> {
+        self.db
+            .query_row("PRAGMA data_version", [], |row| row.get(0))
+            .map_err(sql)
+    }
+
+    pub fn read_at(&self, slug: &str) -> Result<Option<String>, String> {
+        self.db
+            .query_row(
+                "SELECT read_at FROM spaces WHERE slug = ?1",
+                [slug],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(sql)
+    }
+
+    pub fn shown(&self, slug: &str) -> Result<Option<Laid>, String> {
+        let row = self
+            .db
+            .query_row(
+                "SELECT read_at, head, people, projects FROM spaces WHERE slug = ?1",
+                [slug],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, bool>(2)?,
+                        row.get::<_, bool>(3)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(sql)?;
+        let Some((read_at, head, people, projects)) = row else {
+            return Ok(None);
+        };
+        let mut head = parsed(&head)?;
+        let waits = head["waits"].take();
+        let mut board: OneBoard = serde_json::from_value(head).unwrap_or_default();
+        board.cards = self.each(
+            slug,
+            "SELECT card FROM cards WHERE space = ?1 AND card IS NOT NULL ORDER BY place",
+        )?;
+        crate::one_board::in_lane_order(&mut board.cards);
+        if projects {
+            board.projects = self.each(
+                slug,
+                "SELECT project FROM projects WHERE space = ?1 ORDER BY place",
+            )?;
+        }
+        let people = if people {
+            self.each(
+                slug,
+                "SELECT person FROM people WHERE space = ?1 ORDER BY place",
+            )?
+        } else {
+            Vec::new()
+        };
+        Ok(Some(Laid {
+            read_at,
+            board,
+            people,
+            waits,
+        }))
+    }
+
+    fn each<T: serde::de::DeserializeOwned>(
+        &self,
+        slug: &str,
+        query: &str,
+    ) -> Result<Vec<T>, String> {
+        let mut statement = self.db.prepare_cached(query).map_err(sql)?;
+        let mut rows = statement.query([slug]).map_err(sql)?;
+        let mut all = Vec::new();
+        while let Some(row) = rows.next().map_err(sql)? {
+            let raw = row.get_ref(0).map_err(sql)?;
+            let raw = raw.as_str().map_err(|e| format!("the local copy: {e}"))?;
+            if let Ok(one) = serde_json::from_str(raw) {
+                all.push(one);
+            }
+        }
+        Ok(all)
     }
 
     pub fn put(&mut self, kept: &Kept) -> Result<(), String> {

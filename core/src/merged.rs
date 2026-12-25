@@ -30,7 +30,7 @@ pub struct Named {
 #[derive(Debug)]
 pub enum News {
     Link(usize, Link),
-    Kept(usize, Box<SpaceCopy>),
+    Kept(usize),
     Read(usize, Box<SpaceCopy>),
     Reading(usize, u64),
     Missed(usize, String),
@@ -930,8 +930,8 @@ impl Seat {
     }
 
     fn kept(&self) {
-        match self.local.copy(&self.slug) {
-            Ok(Some(copy)) => self.tell(News::Kept(self.at, Box::new(copy))),
+        match self.local.read_at(&self.slug) {
+            Ok(Some(_)) => self.tell(News::Kept(self.at)),
             Ok(None) => {}
             Err(why) => self.tell(News::Said(self.at, why)),
         }
@@ -1372,9 +1372,7 @@ impl Seat {
             Ok(Ok(Outcome::Queued { write, why })) => {
                 self.queue();
                 self.missed(why);
-                if let Ok(Some(copy)) = self.local.copy(&self.slug) {
-                    self.tell(News::Kept(self.at, Box::new(copy)));
-                }
+                self.kept();
                 retry.owe(Instant::now());
                 Ok(write.key)
             }

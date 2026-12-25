@@ -95,6 +95,11 @@ const SLOW: [&str; 43] = [
     "refreshCommand",
 ];
 
+const AT_ONCE: [&str; 11] = [
+    "settings", "signedIn", "me", "spaces", "projects", "people", "board", "boardAll", "done",
+    "card", "queued",
+];
+
 pub struct CoreEngine {
     core: Core,
     sample: std::sync::RwLock<Option<Core>>,
@@ -202,7 +207,7 @@ impl CoreEngine {
         let events = Arc::clone(&sink);
         let quiet = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let hushed = Arc::clone(&quiet);
-        let core = Core::open(options, move |event| {
+        let core = Core::open_still(options, move |event| {
             if hushed.load(std::sync::atomic::Ordering::SeqCst) {
                 return;
             }
@@ -312,6 +317,7 @@ impl CoreEngine {
                 out(core.card(&card).map_err(failure)?)
             }
             "waiting" => out(core.waiting().map_err(failure)?),
+            "waitingUnread" => out(core.waiting_unread()),
             "search" => out(core.search(&text(&args, "query")).map_err(failure)?),
             "people" => out(core.people(&text(&args, "space")).map_err(failure)?),
             "queued" => out(core.queued().map_err(failure)?),
@@ -612,6 +618,31 @@ impl CoreEngine {
         }
     }
 
+    pub fn begin(&self) {
+        self.core.begin();
+    }
+
+    pub fn at_once(&self, what: &str, args: Value, warm: bool) -> Option<Value> {
+        if !AT_ONCE.contains(&what) {
+            return None;
+        }
+        if warm && !self.at_hand(&args) {
+            return None;
+        }
+        self.call(what, args).ok()
+    }
+
+    fn at_hand(&self, args: &Value) -> bool {
+        let Ok(held) = self.sample.try_read() else {
+            return false;
+        };
+        let core = held.as_ref().unwrap_or(&self.core);
+        match args.get("space").and_then(Value::as_str) {
+            Some(space) => core.at_hand(space),
+            None => core.space_slugs().iter().all(|slug| core.at_hand(slug)),
+        }
+    }
+
     pub fn note_open(&self) {
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         self.core.note_app_open();
@@ -685,6 +716,7 @@ impl CoreEngine {
         let mut lanes: Vec<Value> = Vec::new();
         let mut read = Vec::new();
         let mut missed = Vec::new();
+        let mut unread = Vec::new();
         let mut done_view = Value::Null;
         for space in core.spaces() {
             base.space = space.slug.clone();
@@ -706,6 +738,9 @@ impl CoreEngine {
                 missed.push(space.slug.clone());
                 continue;
             };
+            if board["read_at"].is_null() {
+                unread.push(space.slug.clone());
+            }
             read.push(space.slug.clone());
             if done_view.is_null() && !view.is_null() {
                 done_view = json!({ "periods": view["periods"], "period": view["period"] });
@@ -746,7 +781,9 @@ impl CoreEngine {
                 cards.truncate(most);
             }
         }
-        Ok(json!({ "lanes": lanes, "spaces": read, "missed": missed, "done": done_view }))
+        Ok(
+            json!({ "lanes": lanes, "spaces": read, "missed": missed, "unread": unread, "done": done_view }),
+        )
     }
 }
 

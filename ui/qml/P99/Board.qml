@@ -409,6 +409,9 @@ Item {
                                     flickableDirection: Flickable.VerticalFlick
                                     bottomMargin: 88
                                     model: Backend.lanes[page.index]
+                                    readonly property bool hollow: Backend.boardHolds && count === 0
+                                    opacity: hollow ? 0 : 1
+                                    Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
                                     Tag { name: "lanelist:narrow:" + page.index }
                                     header: Item {
                                         width: rows.width
@@ -430,6 +433,10 @@ Item {
                                         ListView.onAdd: arrive()
                                     }
                                     readonly property bool shifting: moving.running || pushed.running || aside.running
+                                    remove: Transition {
+                                        enabled: Theme.normal > 0 && !Backend.swapping
+                                        NumberAnimation { property: "enter"; to: 0; duration: Theme.normal; easing.type: Theme.easing }
+                                    }
                                     move: Transition {
                                         id: moving
                                         enabled: Theme.normal > 0 && !Backend.swapping
@@ -465,13 +472,16 @@ Item {
                                     }
 
                                     Words {
-                                        visible: rows.count === 0
+                                        objectName: "lane-empty"
+                                        visible: rows.count === 0 && Backend.boardKnown
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         y: 40
                                         text: Carry.active ? "Drop here" : Backend.laneMarks[page.index].length ? "No cards with this mark" : "No cards in " + Backend.laneLabels[page.index]
                                         tone: "faint"
                                     }
                                 }
+
+                                HollowCards { x: rows.x; y: rows.y; width: rows.width; height: rows.height; row: true; from: page.index; shown: rows.hollow }
                             }
                         }
                     }
