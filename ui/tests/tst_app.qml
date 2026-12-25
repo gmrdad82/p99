@@ -35,6 +35,10 @@ Item {
         function init() {
             Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
             Theme.touch = false
+            Nav.composing = false
+            Nav.peopleSheet = false
+            Nav.spaceSheet = false
+            Nav.sheet = ""
         }
 
         function cleanup() {
