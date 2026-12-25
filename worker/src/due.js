@@ -96,7 +96,7 @@ export const UNSHELVED = "(i.project_id IS NULL OR i.project_id NOT IN (SELECT i
 export function datedParts(email) {
   return [
     { from: "items i INDEXED BY items_due_for", where: `${DUE_FOR} = ${email} AND ${DATED}` },
-    { from: "items i INDEXED BY items_due_filed", where: `${FILED_BY} = ${email} AND i.assignee IS NOT NULL AND lower(i.assignee) <> ${email} AND ${DATED}` },
+    { from: "items i", where: `${FILED_BY} = ${email} AND i.assignee IS NOT NULL AND lower(i.assignee) <> ${email} AND ${DATED}` },
   ];
 }
 

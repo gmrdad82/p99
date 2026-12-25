@@ -17,6 +17,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The cards in Waiting on you and in search fill the shortest column first. The up and down arrows stay in a column, left and right go to the nearest card beside, and j and k follow the reading order.
 - The Due list is gone from Settings: your cards with a due day are in Waiting on you.
 - `p99 cards --waiting` lists the cards in the app's order and follows `p99 settings waiting`.
+- A card whose title gets shorter while others slide no longer makes the ones below it jump.
 
 ## macOS 1.7.32
 
@@ -26,6 +27,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - The cards in Waiting on you and in search fill the shortest column first. The up and down arrows stay in a column, left and right go to the nearest card beside, and j and k follow the reading order.
 - The Due list is gone from Settings: your cards with a due day are in Waiting on you.
 - `p99 cards --waiting` lists the cards in the app's order and follows `p99 settings waiting`.
+- A card whose title gets shorter while others slide no longer makes the ones below it jump.
 
 ## Android 1.0.27
 
@@ -33,6 +35,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - In Waiting on you, pinned cards come first, then the cards with a due day, the most overdue or soonest first, then the rest, oldest or newest first as you chose.
 - In Waiting on you and in search, a card is as tall as what it holds, as on the board: a title of one line takes one line.
 - The Due list is gone from Settings: your cards with a due day are in Waiting on you.
+- A card whose title gets shorter while others slide no longer makes the ones below it jump.
 
 ## iOS 1.0.27
 
@@ -40,6 +43,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - In Waiting on you, pinned cards come first, then the cards with a due day, the most overdue or soonest first, then the rest, oldest or newest first as you chose.
 - In Waiting on you and in search, a card is as tall as what it holds, as on the board: a title of one line takes one line.
 - The Due list is gone from Settings: your cards with a due day are in Waiting on you.
+- A card whose title gets shorter while others slide no longer makes the ones below it jump.
 
 ## Linux 1.7.31
 

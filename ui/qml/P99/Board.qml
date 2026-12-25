@@ -424,13 +424,24 @@ Item {
                                         card: model
                                         row: true
                                         laneIndex: page.index
+                                        shifting: ListView.view ? ListView.view.shifting : false
                                         ListView.onReused: reuse()
                                         ListView.onPooled: pool()
                                         ListView.onAdd: arrive()
                                     }
-                                    move: Transition { enabled: Theme.normal > 0 && !Backend.swapping; NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing } }
-                                    moveDisplaced: Transition { enabled: Theme.normal > 0 && !Backend.swapping; NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing } }
+                                    readonly property bool shifting: moving.running || pushed.running || aside.running
+                                    move: Transition {
+                                        id: moving
+                                        enabled: Theme.normal > 0 && !Backend.swapping
+                                        NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing }
+                                    }
+                                    moveDisplaced: Transition {
+                                        id: pushed
+                                        enabled: Theme.normal > 0 && !Backend.swapping
+                                        NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing }
+                                    }
                                     displaced: Transition {
+                                        id: aside
                                         enabled: Theme.normal > 0 && !Backend.swapping
                                         NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing }
                                     }

@@ -55,6 +55,16 @@ Rectangle {
     readonly property string shaped: shapeNow()
     property string heldShape: ""
     property real words: 0
+    property bool shifting: false
+    onShiftingChanged: {
+        if (shifting) {
+            regrow.stop()
+            fade.stop()
+        } else {
+            reword(false)
+            status.follow(false)
+        }
+    }
     onWantedChanged: reword(false)
     onShapedChanged: Qt.callLater(hold)
     NumberAnimation { id: regrow; target: tile; property: "words"; duration: Theme.normal + 80; easing.type: Theme.easing }
@@ -69,7 +79,8 @@ Rectangle {
         else {
             regrow.from = words
             regrow.to = wanted
-            regrow.start()
+            if (!shifting)
+                regrow.start()
         }
         heldShape = now
     }
@@ -362,7 +373,8 @@ Rectangle {
             else if (shown !== to) {
                 fade.from = shown
                 fade.to = to
-                fade.start()
+                if (!tile.shifting)
+                    fade.start()
             }
             heldKey = tile.key
         }
