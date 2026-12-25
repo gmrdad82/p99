@@ -112,6 +112,52 @@ fn the_ios_notification_extension_is_built_embedded_and_named_the_same_everywher
 }
 
 #[test]
+fn an_app_installed_straight_on_a_device_is_a_production_push_build_like_the_store_one() {
+    let device = read("ui/package/ios/device");
+    let store = read("ui/package/ios/store");
+    let identity = store
+        .lines()
+        .find(|line| line.starts_with("identity() {"))
+        .expect("store finds no signing identity");
+    assert!(identity.contains("Apple Distribution: "));
+    assert!(
+        device.contains(identity),
+        "device signs with another identity than store"
+    );
+    assert!(!device.contains("Apple Development"));
+    assert_eq!(device.matches("--sign \"$hash\"").count(), 3);
+    assert!(device.contains("sdk=iphoneos build=\"$out/build-device\" aps=production"));
+    assert!(device.contains("-DP99_APS_ENVIRONMENT=\"$aps\""));
+    let signs = device.find("--sign \"$hash\"").unwrap();
+    for check in [
+        "-c 'Print :aps-environment' \"$entitlements\" 2>/dev/null)\" = \"$aps\" ]",
+        "-c 'Print :get-task-allow' \"$entitlements\" 2>/dev/null)\" = false ]",
+    ] {
+        let at = device
+            .find(check)
+            .unwrap_or_else(|| panic!("device does not check {check}"));
+        assert!(at < signs, "device signs before it checks {check}");
+    }
+    assert!(device.contains("-c 'Print :get-task-allow' \"$notice_entitlements\""));
+
+    let asc = read("ui/package/ios/asc.mjs");
+    let profile = between(&asc, "async profile(", "async show()");
+    assert!(profile.contains("profileType: \"IOS_APP_ADHOC\""));
+    assert!(profile.contains("devices: { data: devices.map("));
+    assert!(!asc.contains("IOS_APP_DEVELOPMENT"));
+    assert!(asc.contains("async function certificate(cer, type = \"DISTRIBUTION\")"));
+
+    let cmake = read("ui/qml/P99/CMakeLists.txt");
+    let production = between(
+        &cmake,
+        "if(P99_APS_ENVIRONMENT STREQUAL \"production\")",
+        "else()",
+    );
+    assert!(production.contains("P99_APS_ENVIRONMENT=\"production\""));
+    assert!(read("ui/app/push_ios.mm").contains("QStringLiteral(P99_APS_ENVIRONMENT)"));
+}
+
+#[test]
 fn the_ios_banner_names_the_person_then_the_card_and_keeps_the_whole_text_for_the_fallback() {
     let source = read("ui/ios-notifications/NotificationService.m");
     assert!(
