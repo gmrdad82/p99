@@ -9,7 +9,11 @@ const WORDS = LANES.map((l) => l.word);
 const ADA = { name: "Ada Lovelace", email: "ada@example.com", username: "ada.lovelace" };
 const GRACE = { name: "Grace Hopper", email: "grace@example.com", username: "grace.hopper" };
 const AT = "2026-12-01T09:00:00.000Z";
-const fixed = (page) => (page.viewportSize().width >= 2300 ? 360 : 300);
+const share = (page, open, thin) => inBoard(page, (r, [open, thin]) => {
+  const L = r.querySelector(".lanes"), s = getComputedStyle(L);
+  const room = (L.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - parseFloat(s.columnGap) * (open + thin - 1) - 40 * thin) / open;
+  return innerWidth >= 2300 ? 360 : room >= 260 ? Math.min(360, room) : 300;
+}, [open, thin]);
 const SHOTS = process.env.P99_RIBBON_SHOTS || "";
 
 function cards(skip = [], per = 3) {
@@ -145,12 +149,13 @@ test("an empty lane is a 40 px ribbon with its name written down it, and the nex
     assert.equal(thin.radius, l.validating.radius, "the lane's corners");
     assert.equal(thin.radius, "16px");
     assert.ok(near(l.done.x, thin.r + got.gap) && near(thin.x, l.validating.r + got.gap), `Done starts one gap after the ribbon: ${l.done.x} ${thin.r}`);
-    const full = fixed(page);
+    const full = await share(page, 5, 1);
+    assert.ok(full > 300 && full < 360, `the five lanes share the room: ${full}`);
     for (const w of ["new", "planned", "in-progress", "validating", "done"]) {
-      assert.ok(!l[w].thin && near(l[w].w, full, 1), `${w} keeps the fixed width: ${l[w].w} of ${full}`);
+      assert.ok(!l[w].thin && near(l[w].w, full, 1), `${w} takes its share: ${l[w].w} of ${full}`);
       assert.ok(!l[w].rib.shown && l[w].head === "visible", `${w} keeps its header`);
     }
-    assert.ok(l.done.r <= got.right + 1 && got.scroll === 0, "the lanes fit and blank space stays after them");
+    assert.ok(l.done.r <= got.right + 1 && got.scroll === 0, "the lanes fill the board and nothing scrolls");
     assert.ok(thin.rib.shown && near(thin.rib.w, 40), "the ribbon shows");
     assert.equal(thin.name.text, "Releasing");
     assert.equal(thin.name.mode, "vertical-rl", "the name reads from the top down");
@@ -158,8 +163,8 @@ test("an empty lane is a 40 px ribbon with its name written down it, and the nex
     assert.ok(thin.name.x >= thin.x && thin.name.r <= thin.r, "the name stays inside the ribbon");
     assert.ok(near((thin.name.x + thin.name.r) / 2, (thin.x + thin.r) / 2, 1), "the name is centred across it");
     assert.equal(thin.count.text, "0");
-    assert.ok(thin.count.b <= thin.name.y && thin.count.x >= thin.x && thin.count.r <= thin.r && near(thin.count.y - thin.y, 11, 1), "the count sits at the top, above the name");
-    assert.ok(near(thin.name.y - thin.y, 44, 1), "the name starts under the header's height");
+    assert.ok(thin.count.b <= thin.name.y && thin.count.x >= thin.x && thin.count.r <= thin.r && near(thin.count.y - thin.y, 39, 1), "the count sits under the lane's sign, above the name");
+    assert.ok(near(thin.name.y - thin.y, 72, 1), "the name starts under the count");
     assert.equal(thin.head, "hidden");
     assert.equal(thin.list, "hidden");
     assert.equal(thin.tag, "SECTION");
@@ -178,9 +183,10 @@ test("three empty lanes are three ribbons and the lanes with cards share the roo
   try {
     const got = await laid(page);
     const l = byWord(got);
-    const full = fixed(page);
+    const full = await share(page, 3, 3);
+    assert.equal(full, 360, "a lane never grows past 360 px");
     for (const w of ["planned", "validating", "releasing"]) assert.ok(l[w].thin && near(l[w].w, 40) && l[w].rib.shown && l[w].name.text === l[w].label, `${w} is a ribbon: ${l[w].w}`);
-    for (const w of ["new", "in-progress", "done"]) assert.ok(!l[w].thin && near(l[w].w, full, 1), `${w} keeps the fixed width: ${l[w].w} of ${full}`);
+    for (const w of ["new", "in-progress", "done"]) assert.ok(!l[w].thin && near(l[w].w, full, 1), `${w} takes its share: ${l[w].w} of ${full}`);
     assert.ok(near(l.releasing.x, l.validating.r + got.gap) && near(l.done.x, l.releasing.r + got.gap), "two ribbons side by side keep one gap");
     assert.equal(got.scroll, 0);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/web-dark-three-empty-lanes.png` });
@@ -213,7 +219,8 @@ test("a card dragged over a ribbon lights it and opens it, the drop lands there,
   const { ctx, page, errors, moves } = await open(1920, 1080, { skip: ["releasing"] });
   try {
     const first = await laid(page);
-    const full6 = fixed(page);
+    const full6 = await share(page, 5, 1), after = await share(page, 6, 0);
+    assert.ok(after >= 260 && after < full6);
     const key = await inBoard(page, (r) => r.querySelector('.p99-col[data-word="validating"] .p99-card').dataset.key);
     await carry(page, await cardSpot(page, key), await laneSpot(page, "releasing"));
     await until(page, (r) => r.querySelector(".p99-col.is-target")?.dataset.word === "releasing");
@@ -229,10 +236,10 @@ test("a card dragged over a ribbon lights it and opens it, the drop lands there,
     await until(page, (r, key) => r.querySelector(`.p99-card[data-key="${key}"]`)?.closest(".p99-col")?.dataset.word === "releasing" && !r.querySelector("[data-dragging]"), key);
     await settled(page);
     const seen = await watched(page);
-    assert.ok(seen.length > 3 && seen.every((w) => w > full6 - 2), `the lane never jumps back to a ribbon after the drop: ${Math.min(...seen)}`);
+    assert.ok(seen.length > 3 && seen.every((w) => w > after - 2), `the lane never jumps back to a ribbon after the drop: ${Math.min(...seen)}`);
     assert.deepEqual(moves().map((m) => [m[2].key, m[2].to]), [[key, "releasing"]]);
     const got = await laid(page);
-    for (const c of got.lanes) assert.ok(!c.thin && near(c.w, full6, 1) && !c.rib.shown, `${c.word} keeps the fixed width: ${c.w}`);
+    for (const c of got.lanes) assert.ok(!c.thin && near(c.w, after, 1) && !c.rib.shown, `${c.word} takes its share: ${c.w}`);
     assert.equal(byWord(got).releasing.cards, 1);
     assert.deepEqual(errors, []);
   } finally {
@@ -244,7 +251,7 @@ test("a lane keeps its width while its last card is carried out, then eases down
   const { ctx, page, errors } = await open(1920, 1080, { skip: ["releasing"], per: 1 });
   try {
     const first = await laid(page);
-    const full5 = fixed(page);
+    const full5 = await share(page, 5, 1);
     const key = await inBoard(page, (r) => r.querySelector('.p99-col[data-word="validating"] .p99-card').dataset.key);
     await carry(page, await cardSpot(page, key), await laneSpot(page, "new", 400));
     await until(page, (r) => r.querySelector(".p99-col.is-target")?.dataset.word === "new");
@@ -263,7 +270,7 @@ test("a lane keeps its width while its last card is carried out, then eases down
     const steps = fall.slice(1).map((w, i) => fall[i] - w).filter((s) => s > 0.01);
     assert.ok(steps.length >= 3 && steps[0] > steps[steps.length - 1], `it eases out, fast first and slow last: ${steps.map((s) => s.toFixed(1)).join(" ")}`);
     const got = byWord(await laid(page));
-    const full4 = fixed(page);
+    const full4 = await share(page, 4, 2);
     assert.ok(got.validating.rib.shown && got.validating.head === "hidden" && got.releasing.thin);
     for (const w of ["new", "planned", "in-progress", "done"]) assert.ok(near(got[w].w, full4, 1), `${w} shares the freed room: ${got[w].w}`);
     assert.equal(got.new.cards, 2);
@@ -293,11 +300,11 @@ test("a kind filter that empties a lane folds it, and clearing the filter opens 
     const got = byWord(await laid(page));
     assert.ok(got.planned.thin && near(got.planned.w, 40) && got.planned.count.text === "0" && got.planned.rib.label === "Planned, 0 cards", "Planned holds no bug and is a ribbon");
     assert.ok(!got.new.thin && got.new.cards > 0);
-    await inBoard(page, (r) => r.querySelector('.top .chip[data-kind=""]').click());
+    await inBoard(page, (r) => r.querySelector('.bhead .fchip[data-filter="kind"]').click());
     await until(page, (r) => !r.querySelector('.p99-col[data-word="planned"]').classList.contains("thin") && r.querySelectorAll('.p99-col[data-word="planned"] .p99-card').length === 3);
     await settled(page);
     const all = await laid(page);
-    assert.ok(all.lanes.every((c) => !c.thin && c.w >= 300), "every lane is whole again");
+    assert.ok(all.lanes.every((c) => !c.thin && c.w >= 260), "every lane is whole again");
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
@@ -313,7 +320,7 @@ test("a click on a ribbon shows that lane alone, as a click on a lane's name doe
     const got = await laid(page);
     assert.equal(got.lanes.length, 1);
     const only = got.lanes[0];
-    assert.ok(only.word === "releasing" && !only.thin && !only.rib.shown && only.head === "visible" && near(only.w, fixed(page), 1), `the lane alone keeps the fixed width: ${only.w}`);
+    assert.ok(only.word === "releasing" && !only.thin && !only.rib.shown && only.head === "visible" && near(only.w, 360, 1), `the lane alone is as wide as a lane gets: ${only.w}`);
     await inBoard(page, (r) => r.querySelector(".p99-col .lname").click());
     await until(page, (r) => r.querySelectorAll(".p99-col").length === 6);
     await settled(page);
@@ -394,5 +401,22 @@ test("on a phone an empty lane keeps its page and its empty line", async () => {
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
+  }
+});
+
+test("six lanes with cards share the board from 260 px each, and keep 300 px and scroll where they would be narrower", async () => {
+  for (const [width, fits] of [[1950, true], [1920, true], [1700, false], [1440, false]]) {
+    const { ctx, page, errors } = await open(width, 1080);
+    try {
+      const got = await laid(page);
+      const want = await share(page, 6, 0);
+      assert.ok(got.lanes.every((l) => near(l.w, want, 1)), `${width}: ${got.lanes.map((l) => l.w)} of ${want}`);
+      assert.equal(want === 300, !fits, `${width}: ${want}`);
+      assert.equal(got.scroll > 0, !fits, `${width}: ${got.scroll}`);
+      if (fits) assert.ok(want >= 260 && near(got.lanes[5].r, got.right, 1.5), "the last lane ends at the board's edge");
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
   }
 });

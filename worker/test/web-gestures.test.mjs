@@ -131,7 +131,7 @@ test("on a phone a long press lifts a card, a drag reorders it in its lane with 
     const before = await keysIn(page, "new");
     const was = reads();
     const from = await spot(page, before[0], 60);
-    const to = await spot(page, before[3], 60);
+    const to = await spot(page, before[2], 60);
     await finger("touchStart", from);
     await until(page, (r) => !!r.querySelector(".p99-ghost"));
     await glide(finger, from, [to[0], to[1] + 10], 10, 16);
@@ -207,7 +207,7 @@ test("a touch hold picks cards, a tap adds more, and dragging one carries them a
 });
 
 test("with a mouse, Ctrl-click picks several cards and dragging one moves them all; a single drag reorders", async () => {
-  const { ctx, page, errors, moves } = await open(1400, 900);
+  const { ctx, page, errors, moves } = await open(1400, 1080);
   try {
     const keys = await keysIn(page, "new");
     await page.keyboard.down("Control");

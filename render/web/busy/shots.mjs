@@ -26,6 +26,8 @@ const SCREENS = {
   new: async (page) => { await SCREENS.board(page); await page.keyboard.press(NEW_KEY); },
   keys: async (page) => { await SCREENS.board(page); await page.keyboard.press("?"); },
   settings: async (page) => { await SCREENS.board(page); await page.keyboard.press(","); },
+  filters: async (page) => { await SCREENS.board(page); await inBoard(page, (r) => [...r.querySelectorAll(".p99-board.is-open .filters")].find((e) => e.checkVisibility()).click()); },
+  filtered: async (page) => { await page.goto(new URL(home + "?pick=bugs&mark=none", page.url()).href); await boardShown(page); },
   menu: async (page) => { await SCREENS.board(page); await inBoard(page, (r) => r.querySelector('.p99-board.is-open .p99-card[data-key="BUG-12"] .more').click()); },
 };
 

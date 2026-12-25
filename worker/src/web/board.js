@@ -2,7 +2,7 @@ import look, { deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99
 import { composed, doneAt, dropdown, dropStyle, laneOrder, overOf, pressing, shortNum, motion, onUnit, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
-import { B, BASE_CSS, DONE_PAGE, EASE, KINDS, KIND_HEARD, KIND_NAME, KIND_SAID, KIND_TINT, LANE_HEARD, LANE_SAID, MARKS, MARK_FILTER, MEDIUM, SHAPES_CSS, SPANS, TOOLS, WIDE, ago, awaitsMark, clock, closes, cls, coarse, dark, disc, duePill, enc, filtered, folkKey, h, icon, idOf, inSpace, kept, kindDot, kindOf, known, laneAt, laneCards, laneInk, laneOfWord, lanes, markDot, markGlyph, markable, mine, mixed, narrow, norm, note, openCount, openedId, person, projectChip, projectColour, put, qs, real, shownKey, spaceBadge, spaceEdge, spacesNow, spark, t, waitingCards, waitsOf, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
+import { B, BASE_CSS, DONE_PAGE, EASE, KINDS, KIND_HEARD, KIND_NAME, KIND_SAID, KIND_TINT, LANE_HEARD, LANE_SAID, MARKS, MARK_FILTER, MEDIUM, SHAPES_CSS, SPANS, TOOLS, WIDE, ago, awaitsMark, clock, closes, cls, coarse, dark, disc, enc, filtered, folkKey, h, icon, idOf, inSpace, kept, kindOf, known, laneAt, laneCards, laneIcon, laneInk, laneOfWord, lanes, markDot, markGlyph, markable, mine, mixed, narrow, norm, note, openCount, openedId, person, projectChip, projectColour, put, qs, real, shownKey, spaceBadge, spaceEdge, spacesNow, spark, t, waitingCards, waitsOf, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
 import { FRAME_CSS, fanOf, foldRail, inviteBadge, keysSheet, markFold, meNow, mePage, over, overlay, paintIrail, paintRail, paintTabs, picker, projects, railEdges, shutOver, startSort } from "/_p99/board-frame.js?v=__P99_VERSION__";
 
 const LIVE_QUIET = 600;
@@ -18,6 +18,9 @@ const NEAR_MS = 12000;
 const ASKED = "p99:notice-asked";
 const DUE_TOLD = "p99:due-told";
 const REACT_QUIET = 2500;
+const SLOW_MS = 800;
+const HEAD_FACES = 5;
+const unsent = new Map();
 
 export function open(ctx) {
   if (B.el && B.root !== ctx.root) { hang(); B.el = null; B.open = false; B.data = null; }
@@ -142,7 +145,7 @@ function build(root) {
   B.find = h("input", { type: "search", name: "p99-find", class: "field search", placeholder: t("search_cards"), "aria-label": t("search_cards"), autocomplete: "off", spellcheck: "false", enterkeyhint: "search", oninput: typed, onkeydown: findKeys });
   B.find2 = h("input", { type: "search", name: "p99-find-n", class: "field search", placeholder: t("search_cards"), "aria-label": t("search_cards"), autocomplete: "off", spellcheck: "false", enterkeyhint: "search", oninput: typed, onkeydown: findKeys });
   B.find.value = B.find2.value = B.q || "";
-  B.findBox = h("label", { class: "searchwrap p99-find" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find);
+  B.findBox = h("label", { class: "searchwrap p99-find" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find, h("span", { class: "slash", "aria-hidden": "true", text: "/" }));
   B.findPage = null;
   B.live = h("span", { class: "p99-live", role: "status", "data-state": "off", "data-tip-side": "left", "data-tip": t("offline_tip") }, h("span", { class: "ldot", "aria-hidden": "true" }), h("span", { class: "lword", text: t("offline_live") }));
   B.retry = h("button", { type: "button", class: "btn ghost live-retry", hidden: true, title: t("retry_live"), onclick: () => { hang(); listen(); } }, t("retry"));
@@ -151,13 +154,14 @@ function build(root) {
   B.irail = h("nav", { class: "irail", "aria-label": t("projects") });
   B.top = h("header", { class: "top" });
   B.ntitle = h("header", { class: "ntitle" });
+  B.bhead = h("div", { class: "bhead" });
   B.content = h("section", { class: "content" });
   B.tabs = h("nav", { class: "tabs", "aria-label": t("board") });
   B.fab = h("button", { type: "button", class: "fab p99-board-new", "aria-label": t("new_card"), title: t("new_card"), onclick: (e) => addCard(e.currentTarget) }, icon("plus", 26));
   B.say = h("p", { class: "sr", role: "status", "aria-live": "polite" });
   B.notes = h("div", { class: "notes", "aria-live": "polite" });
   B.pickbar = h("div", { class: "pickbar", hidden: true });
-  B.main = h("main", { class: "main" }, B.top, B.ntitle, B.content, B.pickbar, B.tabs, B.fab);
+  B.main = h("main", { class: "main" }, B.top, B.ntitle, B.bhead, B.content, B.pickbar, B.tabs, B.fab);
   B.frame = h("div", { class: "frame" }, B.rail, B.irail, B.main);
   B.el = h("div", { class: "p99-board is-page", role: "region", "aria-label": t("board"), tabindex: "-1" }, B.frame, B.notes, B.say);
   root.append(B.el);
@@ -198,9 +202,7 @@ function keyboardUp() {
 function sized() {
   const w = (B.el.getBoundingClientRect().width || innerWidth) / unit();
   const now = w >= WIDE ? "wide" : w >= MEDIUM ? "medium" : "narrow";
-  const roomy = w >= 1560;
-  if (now === B.cls && B.el.dataset.cls && roomy === B.roomy) return railEdges();
-  B.roomy = roomy;
+  if (now === B.cls && B.el.dataset.cls) return railEdges();
   B.cls = now;
   B.el.dataset.cls = now;
   if (B.data && B.open) paint();
@@ -310,15 +312,17 @@ function paintNow() {
   const held = had && had.closest && had.closest(".p99-card") === had ? had.dataset.id : had && B.content.contains(had) ? null : undefined;
   const inWait = had && had.closest && had.closest(".waitgrid > .p99-card");
   const seat = inWait ? { id: inWait.dataset.id, act: had.dataset.act || "", at: [...inWait.parentNode.children].indexOf(inWait) } : null;
-  const kept = had && had.closest && (had.closest("[data-pick]") ? `[data-pick="${had.closest("[data-pick]").dataset.pick}"] button` : had.closest(".looks") ? ".looks [aria-checked=true]" : had.matches(".cog") ? ".cog" : "");
-  const keptIn = kept ? (had.closest(".rail") ? ".rail " : ".page ") : "";
+  const kept = had && had.closest && (had.closest("[data-pick]") ? `[data-pick="${had.closest("[data-pick]").dataset.pick}"] button` : had.closest("[data-keep]") ? `[data-keep="${qs(had.closest("[data-keep]").dataset.keep)}"]` : had.closest(".looks") ? ".looks [aria-checked=true]" : had.matches(".cog") ? ".cog" : "");
+  const keptIn = kept && !kept.startsWith("[data-keep") ? (had.closest(".rail") ? ".rail " : ".page ") : "";
   B.el.dataset.view = B.view;
   markFold();
   B.el.toggleAttribute("data-single", !!(B.strip && B.strip.now));
   paintRail();
   paintIrail();
+  B.el.toggleAttribute("data-add", adding());
   paintTop();
   paintNtitle();
+  paintHead();
   if (B.view === "waiting") put(B.content, waitingPage());
   else if (B.view === "search") put(B.content, searchPage());
   else if (B.view === "me") put(B.content, mePage());
@@ -533,18 +537,92 @@ function kindsHere() {
   return KINDS.filter((k) => seen.has(k) || k === B.kind);
 }
 
-function kindMenu(kinds, anchor) {
-  const entries = [{ value: "", label: t("all_kinds"), current: !B.kind }, ...kinds.map((k) => ({ value: k, label: KIND_NAME[k], mark: kindDot({ kind: k }), current: B.kind === k }))];
-  picker({ title: t("all_kinds"), centre: true, entries, cursor: Math.max(0, entries.findIndex((e) => e.current)), anchor, pick: (e) => setKind(e.value) });
+function kindGlyph(k, size) {
+  return h("span", { class: "kg", style: { "--k": KIND_TINT[k] }, role: "img", "aria-label": KIND_NAME[k], title: KIND_NAME[k] }, icon("kind-" + k, size));
 }
 
-function markSeats() {
-  return MARK_FILTER.map(([m, word]) => h("button", { type: "button", class: "mseat p99-seat", "data-mark": m, "aria-pressed": String(B.mark === m), "aria-label": t(word), title: t(word), onclick: () => setMarkFilter(B.mark === m ? "" : m) }, markGlyph(m)));
+function filterCount() { return (B.kind ? 1 : 0) + (B.mark ? 1 : 0) + (B.who ? 1 : 0); }
+
+function clearFilters() {
+  B.kind = B.who = B.mark = "";
+  noteView(true);
+  paint();
 }
 
-function markMenu() {
-  const entries = MARK_FILTER.map(([m, word]) => ({ value: m, label: "", aria: t(word), mark: markGlyph(m), current: B.mark === m }));
-  picker({ title: t("mark_filter"), centre: true, entries, cursor: Math.max(0, entries.findIndex((e) => e.current)), pick: (e) => setMarkFilter(B.mark === e.value ? "" : e.value) });
+function setWho(name) {
+  B.who = name || "";
+  B.kind = "";
+  if (B.view !== "board") B.view = "board";
+  noteView(true);
+  paint();
+}
+
+function holders() {
+  const by = new Map();
+  for (const c of B.data ? B.data.cards : []) {
+    const a = person(c.assignee);
+    if (!real(a) || closes(lanes()[laneAt(c)]) || !inSpace(c) || !kept(c)) continue;
+    const key = String(a.username).toLowerCase();
+    const at = by.get(key) || { key, who: { ...a, space: c.space }, n: 0 };
+    at.n++;
+    by.set(key, at);
+  }
+  if (B.who && !by.has(B.who)) by.set(B.who, { key: B.who, who: { username: B.who }, n: 0 });
+  return [...by.values()].sort((a, b) => b.n - a.n || a.key.localeCompare(b.key));
+}
+
+function holderRows(list) {
+  return list.map((x, i) => ({ heading: i ? null : t("assigned_to"), value: "who:" + x.key, label: x.who.username, mark: disc(x.who, 22), note: t("open_n", { n: x.n }), current: B.who === x.key }));
+}
+
+function filterPicked(e) {
+  const [what, v] = [e.value.slice(0, e.value.indexOf(":")), e.value.slice(e.value.indexOf(":") + 1)];
+  if (what === "kind") setKind(v);
+  else if (what === "mark") setMarkFilter(B.mark === v ? "" : v);
+  else setWho(B.who === v ? "" : v);
+}
+
+function filterMenu(anchor) {
+  const entries = [
+    { heading: t("kind"), value: "kind:", label: t("all_kinds"), icon: "all", current: !B.kind },
+    ...kindsHere().map((k) => ({ value: "kind:" + k, label: KIND_NAME[k], mark: kindGlyph(k, 18), current: B.kind === k })),
+    ...MARK_FILTER.map(([m, word], i) => ({ heading: i ? null : t("mark_filter"), value: "mark:" + m, label: "", aria: t(word), mark: markGlyph(m), current: B.mark === m })),
+    ...holderRows(holders()),
+  ];
+  picker({ title: t("filters"), entries, cursor: Math.max(0, entries.findIndex((e) => e.current)), anchor, actions: filterCount() ? [{ id: "clear", label: t("clear_filters"), icon: "close", run: clearFilters }] : null, pick: filterPicked });
+}
+
+function holderMenu(anchor) {
+  const entries = holderRows(holders());
+  picker({ title: t("assigned_to"), entries, search: entries.length > 8, cursor: Math.max(0, entries.findIndex((e) => e.current)), anchor, pick: filterPicked });
+}
+
+function filterButton(bare) {
+  const n = filterCount();
+  const said = n ? t("filters_on", { n }) : t("filters");
+  return h("button", { type: "button", class: "btn filters" + (bare ? " ghost icon" : ""), "data-keep": "filters", "data-on": n ? String(n) : null, "aria-haspopup": "dialog", "aria-expanded": "false", "aria-label": said, title: bare ? said : null, onclick: (e) => filterMenu(e.currentTarget) },
+    icon("filters", bare ? 20 : 16), bare ? null : h("span", { class: "fword", text: t("filters") }), n ? h("span", { class: "fcount", "aria-hidden": "true", text: String(n) }) : null);
+}
+
+function filterChips() {
+  const chip = (id, name, body, off) => h("button", { type: "button", class: "chip on fchip", "data-filter": id, title: id === "who" ? t("clear_who") : t("take_off", { name }), "aria-label": t("take_off", { name }), onclick: off }, body, icon("close", 12));
+  return [
+    B.kind ? chip("kind", KIND_NAME[B.kind], [kindGlyph(B.kind, 14), KIND_NAME[B.kind]], () => setKind("")) : null,
+    B.mark ? chip("mark", t(MARK_FILTER.find(([m]) => m === B.mark)[1]), markGlyph(B.mark), () => setMarkFilter("")) : null,
+    B.who ? chip("who", "@" + B.who, "@" + B.who, () => setWho("")) : null,
+  ].filter(Boolean);
+}
+
+function headFaces() {
+  const all = holders();
+  if (!all.length) return null;
+  const at = all.findIndex((x) => x.key === B.who);
+  const shown = all.slice(0, HEAD_FACES);
+  if (at >= HEAD_FACES) shown[HEAD_FACES - 1] = all[at];
+  const rest = all.length - shown.length;
+  return h("div", { class: "hfaces", role: "group", "aria-label": t("assigned_to") },
+    shown.map((x) => { const said = t("open_of", { who: x.who.username, n: x.n }); return h("button", { type: "button", class: "hface", "data-keep": "who:" + x.key, "data-user": x.who.username, "aria-pressed": String(B.who === x.key), "aria-label": said, title: said, onclick: () => setWho(B.who === x.key ? "" : x.key) }, disc(x.who, 26)); }),
+    rest > 0 ? h("button", { type: "button", class: "hface hmore", "data-keep": "who+", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": t("everyone_n", { n: rest }), title: t("everyone_n", { n: rest }), onclick: (e) => holderMenu(e.currentTarget) }, "+" + rest) : null);
 }
 
 function setMarkFilter(m) {
@@ -562,25 +640,36 @@ function setKind(k) {
   paint();
 }
 
+function adding() { return typeof B.ctx.add === "function" && mine(); }
+
+function projectButton(title, dot) {
+  return h("button", { type: "button", class: "pick", "data-keep": "project", "aria-haspopup": "listbox", "aria-expanded": "false", title, onclick: (e) => projects(e.currentTarget) }, dot, h("span", { class: "el", text: title }), icon("down", 18));
+}
+
+function projectDot() {
+  const s = B.strip;
+  const p = s && s.now ? [...s.list, ...(s.forgotten || []), ...(s.archived || [])].find((x) => x.name === s.now) : null;
+  return p ? h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }) : null;
+}
+
 function paintTop() {
   if (cls() === "narrow") return B.top.replaceChildren();
   const [title, sub] = titleNow();
-  const kinds = kindsHere();
-  const chips = B.view === "board" && cls() === "wide" && B.roomy ? h("div", { class: "chips", role: "group", "aria-label": t("all_kinds") },
-    h("button", { type: "button", class: "chip", "data-kind": "", "aria-pressed": String(!B.kind), onclick: () => setKind("") }, t("all_short")),
-    kinds.map((k) => h("button", { type: "button", class: "chip", "data-kind": k, "aria-pressed": String(B.kind === k), onclick: () => setKind(k) }, kindDot({ kind: k }), KIND_NAME[k]))) : null;
-  const sel = B.view === "board" && (cls() === "medium" || (cls() === "wide" && !B.roomy)) ? h("button", { type: "button", class: "kinds", "data-kind": B.kind, "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": t("all_kinds") + (B.kind ? ": " + KIND_NAME[B.kind] : ""), onclick: (e) => kindMenu(kinds, e.currentTarget) },
-    B.kind ? kindDot({ kind: B.kind }) : null, h("span", { class: "el", text: B.kind ? KIND_NAME[B.kind] : t("all_kinds") }), icon("down", 14)) : null;
-  const markSel = B.view === "board" ? h("div", { class: "markf", role: "group", "aria-label": t("mark_filter") }, markSeats()) : null;
-  const whoChip = B.who && B.view === "board" ? h("button", { type: "button", class: "chip on", title: t("clear_who"), onclick: () => { B.who = ""; noteView(true); paint(); } }, "@" + B.who, icon("close", 14)) : null;
-  const add = typeof B.ctx.add === "function" && mine() ? h("button", { type: "button", class: "btn primary p99-board-new", onclick: (e) => addCard(e.currentTarget) }, icon("plus", 18), h("span", { text: t("new_card") })) : null;
-  put(B.top,
-    h("div", { class: "title" }, h("div", { class: "t el", text: title }), sub ? h("div", { class: "sub small faint el", text: sub }) : null),
-    B.findBox,
-    chips, sel, markSel, whoChip,
-    h("span", { class: "spacer" }),
-    B.liveBox,
-    add);
+  const w = spacesNow();
+  const cur = w && w.pick ? w.spaces.find((x) => x.handle === w.pick) : null;
+  const board = B.view === "board";
+  const name = board && cls() === "medium"
+    ? h("div", { class: "title", title: sub }, projectButton(title, projectDot()))
+    : h("div", { class: "title crumbs" }, w && cls() === "wide" ? [h("span", { class: "crumb el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "cut", "aria-hidden": "true", text: "/" })] : null, h("span", { class: "t el", text: board ? t("board") : title }));
+  const add = adding() ? h("button", { type: "button", class: "btn primary p99-board-new", "aria-label": t("new_card"), title: cls() === "medium" ? t("new_card") : null, onclick: (e) => addCard(e.currentTarget) }, icon("plus", 18), h("span", { text: t("new_card") })) : null;
+  if (cls() === "medium") put(B.top, name, B.findBox, board ? [filterChips(), filterButton()] : null, B.liveBox, add);
+  else put(B.top, name, h("span", { class: "spacer" }), B.liveBox, B.findBox, add);
+}
+
+function paintHead() {
+  if (cls() !== "wide" || B.view !== "board") return put(B.bhead, );
+  const [title, sub] = titleNow();
+  put(B.bhead, h("div", { class: "htitle" }, h("h1", null, projectButton(title, projectDot())), h("p", { class: "sub el", text: sub })), h("span", { class: "spacer" }), filterChips(), headFaces(), filterButton());
 }
 
 function paintNtitle() {
@@ -595,16 +684,16 @@ function paintNtitle() {
   const cur = w && w.pick ? w.spaces.find((x) => x.handle === w.pick) : null;
   const [title] = titleNow();
   if (cur) B.fans.title = false;
-  const s = B.strip;
-  const p = s && s.now ? [...s.list, ...(s.forgotten || []), ...(s.archived || [])].find((x) => x.name === s.now) : null;
-  put(B.ntitle, 
-    h("button", { type: "button", class: "spot sbtn p99-bar-space", "aria-haspopup": "dialog", "aria-label": cur ? cur.name : t("all_spaces"), title: cur ? cur.name : t("all_spaces"), onclick: () => (B.ctx.pick || B.ctx.spaces || (() => {}))() },
-      cur ? spaceBadge(cur.handle, cur.name, 30) : fanOf("title", 30, 3), inviteBadge("badge")),
-    h("button", { type: "button", class: "pick", "aria-haspopup": "listbox", "aria-expanded": "false", onclick: (e) => projects(e.currentTarget) },
-      h("span", { class: "grow" }, h("span", { class: "small faint el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "t" }, p ? h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }) : null, h("span", { class: "el", text: title }), icon("down", 16)))),
-    B.liveBox,
-    h("button", { type: "button", class: "btn ghost icon round markf-n p99-seat" + (B.mark ? " on" : ""), "data-mark": B.mark, "aria-haspopup": "dialog", "aria-label": t("mark_filter") + (B.mark ? ": " + t(MARK_FILTER.find(([m]) => m === B.mark)[1]) : ""), onclick: () => markMenu() }, markGlyph(B.mark || "check")),
-    h("button", { type: "button", class: "btn ghost icon round", "aria-label": t("me"), onclick: () => go("me") }, disc(me, 32)));
+  const space = cur ? cur.name : t("all_spaces");
+  put(B.ntitle,
+    h("div", { class: "nrow" },
+      h("button", { type: "button", class: "nspace p99-bar-space", "data-keep": "space", "aria-haspopup": "dialog", "aria-label": space, title: space, onclick: () => (B.ctx.pick || B.ctx.spaces || (() => {}))() },
+        h("span", { class: "nbadge" }, cur ? spaceBadge(cur.handle, cur.name, 30) : fanOf("title", 30, 3)), h("span", { class: "el nname", text: space }), icon("down", 16), inviteBadge("badge")),
+      B.liveBox,
+      h("span", { class: "spacer" }),
+      h("button", { type: "button", class: "btn ghost icon round", "data-keep": "nsearch", "aria-label": t("search"), title: t("search"), onclick: () => go("search") }, icon("search", 20)),
+      h("button", { type: "button", class: "btn ghost icon round nme", "data-keep": "nme", "aria-label": t("me"), title: t("me"), onclick: () => go("me") }, disc(me, 30))),
+    h("div", { class: "nrow" }, h("h1", null, projectButton(title, projectDot())), filterChips(), h("span", { class: "spacer" }), filterButton(true)));
 }
 
 function boardView() {
@@ -622,8 +711,18 @@ function boardView() {
     return h("p", { class: "away", role: "status", text: a.kept && at ? t("away_kept", { name: a.name, why: a.why, ago: ago(new Date(at).toISOString()) === "now" ? "just now" : ago(new Date(at).toISOString()) + " ago" }) : t("away_none", { name: a.name, why: a.why }) });
   });
   const solo = !narrow() && B.solo && list.some((l) => l.word === B.solo) ? B.solo : "";
-  B.lanesEl = h("div", { class: "lanes p99-cols" + (solo ? " solo" : "") }, list.map((l, i) => (solo && l.word !== solo ? null : column(l, i, n[i], !!solo))));
+  B.lanesEl = h("div", { class: "lanes p99-cols" + (solo ? " solo" : ""), style: laneRoom(list, n, solo) }, list.map((l, i) => (solo && l.word !== solo ? null : column(l, i, n[i], !!solo))));
   return h("div", { class: "board" }, away, tabs, B.lanesEl);
+}
+
+function folds(l, i, cards) {
+  return !narrow() && !cards.length && !(closes(l) && doneCount(cards));
+}
+
+function laneRoom(list, n, solo) {
+  const thin = solo ? 0 : list.filter((l, i) => folds(l, i, n[i])).length;
+  const all = solo ? 1 : list.length;
+  return { "--open": Math.max(1, all - thin), "--thin": thin, "--gaps": Math.max(0, all - 1) };
 }
 
 function laneTab(word) {
@@ -636,7 +735,7 @@ function laneTab(word) {
     return;
   }
   const col = B.lanesEl && B.lanesEl.querySelector(`.p99-col[data-word="${word}"]`);
-  if (col) B.lanesEl.scrollTo({ left: col.offsetLeft - 16, behavior: scrolling() });
+  if (col) B.lanesEl.scrollTo({ left: col.offsetLeft - parseFloat(getComputedStyle(B.lanesEl).paddingLeft), behavior: scrolling() });
 }
 
 function lanesWas() {
@@ -679,9 +778,10 @@ function morphLanes(was) {
 function column(l, i, list, solo) {
   const f = B.marks[l.word] || "all";
   const n = closes(l) ? doneCount(list) : list.length;
-  const thin = !narrow() && !solo && !list.length && n === 0;
-  const head = h("h2", { class: "p99-col-head" }, h("button", { type: "button", class: "lname el", title: l.label, onclick: () => { if (narrow()) return; B.solo = B.solo === l.word ? "" : l.word; paint(); } }, l.label), h("span", { class: "pill p99-count", title: String(n), "aria-label": String(n), text: shortNum(n) }),
-    markable(l) ? h("span", { class: "marks", role: "group", "aria-label": l.label }, MARKS.map((m) => h("button", { type: "button", class: m === "all" ? null : "p99-seat", "data-f": m, "aria-pressed": String(f === m), title: t("mark_tip_" + m), "aria-label": t("mark_tip_" + m), onclick: () => { B.marks[l.word] = m; paint(); } }, m === "all" ? t("mark_all") : markGlyph(m)))) : null);
+  const thin = !solo && folds(l, i, list);
+  const add = !i && norm(l.word) === "new" && adding() && !narrow() ? h("button", { type: "button", class: "btn ghost icon lane-add", "data-keep": "lane-add", "aria-label": t("new_card"), title: t("new_card"), onclick: (e) => addCard(e.currentTarget) }, icon("plus", 16)) : null;
+  const head = h("h2", { class: "p99-col-head" }, h("span", { class: "lstate" }, laneIcon(i, 16)), h("button", { type: "button", class: "lname el", title: l.label, onclick: () => { if (narrow()) return; B.solo = B.solo === l.word ? "" : l.word; paint(); } }, l.label), h("span", { class: "pill p99-count", title: String(n), "aria-label": String(n), text: shortNum(n) }),
+    markable(l) ? h("span", { class: "marks", role: "group", "aria-label": l.label }, MARKS.map((m) => h("button", { type: "button", class: m === "all" ? null : "p99-seat", "data-f": m, "data-keep": "lane:" + l.word + ":" + m, "aria-pressed": String(f === m), title: t("mark_tip_" + m), "aria-label": t("mark_tip_" + m), onclick: () => { B.marks[l.word] = m; paint(); } }, m === "all" ? t("mark_all") : markGlyph(m)))) : null, add);
   const cards = h("div", { class: "p99-cards cards", "data-word": l.word }, list.map((c) => tile(c)));
   if (!list.length) cards.append(h("p", { class: "empty", text: closes(l) ? emptyDone() : t("no_cards") }));
   const extra = [];
@@ -692,8 +792,8 @@ function column(l, i, list, solo) {
     }
   }
   const rib = h("button", { type: "button", class: "rib", title: l.label, "aria-label": t("lane_cards", { lane: l.label, n }), onclick: () => { if (narrow()) return; B.solo = l.word; paint(); } },
-    h("span", { class: "pill rcount", "aria-hidden": "true", text: shortNum(n) }), h("span", { class: "vname", "aria-hidden": "true", text: l.label }));
-  return h("section", { class: "lane p99-col" + (narrow() && B.lane === l.word ? " cur" : "") + (thin ? " thin" : ""), "data-word": l.word, "data-label": l.label, "data-closes": closes(l) ? "" : null, "aria-label": l.label }, head, extra, cards, rib);
+    h("span", { class: "lstate" }, laneIcon(i, 16)), h("span", { class: "pill rcount", "aria-hidden": "true", text: shortNum(n) }), h("span", { class: "vname", "aria-hidden": "true", text: l.label }));
+  return h("section", { class: "lane p99-col" + (narrow() && B.lane === l.word ? " cur" : "") + (thin ? " thin" : ""), "data-word": l.word, "data-label": l.label, "data-closes": closes(l) ? "" : null, "aria-label": l.label, style: { "--li": laneInk(i) } }, head, extra, cards, rib);
 }
 
 function doneCount(list) {
@@ -782,6 +882,42 @@ function peopleRow(c) {
   return h("div", { class: "act" }, h("span", { class: "faces", role: "img", "aria-label": t("took_part", { who: said.join("; ") }) }, faces, more), h("span", { class: "faint ago", text: ago(c.changed_at) }));
 }
 
+function dueWord(c, low) {
+  if (!c.due) return null;
+  const open = !closes(lanes()[laneAt(c)]);
+  const d = dueShown(c.due, false, open, B.today, c.due_from || null);
+  if (!d) return null;
+  const from = c.due_from && c.due_from !== c.due ? dueShown(c.due_from, false, false, B.today) : null;
+  const said = from ? t("due_span", { from: from.long, when: d.long }) : t("due_said", { when: d.long });
+  const word = open ? d.word : d.long.replace(/^[^,]*, /, "");
+  return h("span", { class: "p99-card-due" + (d.tone === "late" ? " bad" : d.tone === "soon" ? " warn" : "") + (low ? " low" : ""), title: said }, icon("calendar", 13), h("span", { class: "sr", text: said }), h("span", { class: "el", "aria-hidden": "true", text: word[0].toUpperCase() + word.slice(1) }));
+}
+
+function talkCount(c) {
+  if (!Number.isInteger(c.comments)) return null;
+  const said = c.comments === 1 ? t("comments_one") : c.comments ? t("comments_n", { n: c.comments.toLocaleString("en-US") }) : t("comments_none");
+  return h("span", { class: "talk" + (c.comments ? "" : " none"), role: "img", "aria-label": said, title: said }, icon("comment", 14), h("span", { text: shortNum(c.comments) }));
+}
+
+function sending(ids, asked) {
+  let shown = false;
+  const timer = setTimeout(() => { shown = true; for (const id of ids) unsent.set(id, (unsent.get(id) || 0) + 1); paint(); }, SLOW_MS);
+  const done = () => {
+    clearTimeout(timer);
+    if (!shown) return;
+    for (const id of ids) if (unsent.get(id) > 1) unsent.set(id, unsent.get(id) - 1); else unsent.delete(id);
+    paint();
+  };
+  asked.then(done, done);
+  return asked;
+}
+
+function seatOf(c) {
+  const e = who(c.assignee ? { ...person(c.assignee), space: c.space } : null, 24, { quiet: !c.assignee, bare: true });
+  if (e.classList.contains("nobody")) e.firstChild.append(icon("nobody", 24));
+  return e;
+}
+
 function tile(c, plain) {
   const id = idOf(c);
   const l = lanes()[laneAt(c)];
@@ -789,13 +925,15 @@ function tile(c, plain) {
   const act = peopleRow(c);
   const edged = mixed() && !!c.space;
   const more = h("button", { type: "button", class: "more", "aria-label": t("card_menu", { key: c.key }), "aria-haspopup": "menu", "aria-expanded": "false", title: t("card_menu", { key: c.key }), onclick: (e) => { e.stopPropagation(); cardMenu(c, e.currentTarget); } }, icon("more", 18));
+  const sign = (cl, glyph, word, size) => h("span", { class: cl, role: "img", "aria-label": t(word), title: t(word) }, icon(glyph, size));
   const e = h("article", {
     class: "tile p99-card", tabindex: "0", role: "button", "data-id": id, "data-key": c.key, "data-word": l ? l.word : "", "data-label": l ? l.label : "", "data-project": c.project || null, "data-order": c.order != null ? String(c.order) : null,
-    "aria-current": "false", "data-picked": B.picked.has(id) ? "" : null, "data-said": say ? say.dataset.said : null, "data-kind": kindOf(c), "data-space": edged ? c.space : null, style: { "--k": KIND_TINT[kindOf(c)], "--se": edged ? spaceEdge(c.space) : null },
+    "aria-current": "false", "data-picked": B.picked.has(id) ? "" : null, "data-pinned": c.pinned ? "" : null, "data-said": say ? say.dataset.said : null, "data-kind": kindOf(c), "data-space": edged ? c.space : null, style: { "--k": KIND_TINT[kindOf(c)], "--se": edged ? spaceEdge(c.space) : null },
   },
-  h("div", { class: "h" }, h("span", { class: "key p99-key", text: c.key }), projectChip(c), h("span", { class: "spacer" }), markDot(c.mark), duePill(c), more),
-  h("div", { class: "t p99-card-title", text: c.title }),
-  h("div", { class: "f" }, act, who(c.assignee ? { ...person(c.assignee), space: c.space } : null, 24, { quiet: !c.assignee, bare: true })), say);
+  h("div", { class: "h" }, kindGlyph(kindOf(c), 16), h("span", { class: "key p99-key", text: c.key }), h("span", { class: "spacer" }), markDot(c.mark), dueWord(c), more),
+  h("div", { class: "t p99-card-title", title: c.title, text: c.title }),
+  h("div", { class: "m" }, projectChip(c, true), talkCount(c), h("span", { class: "spacer" }), dueWord(c, true), sign("pk", "tick", "picked_word", 12), unsent.has(id) || c.unsent ? sign("cloud", "cloud", "not_sent", 16) : null, c.pinned ? sign("pinmark", "pin", "pinned_word", 14) : null),
+  h("div", { class: "f" }, act, seatOf(c)), say);
   e.p99Row = c;
   if (c.away) e.dataset.away = "";
   return e;
@@ -874,10 +1012,6 @@ function waitTile(c) {
     seat("drop", t("drop") + " " + c.key, icon("archive", 18), () => askWhy([c], true)),
   ] : c.pinned ? seat("unpin", t("unpin_label", { key: c.key }), icon("unpin", 18), () => pinCard(c, false)) : seat("seen", t("seen_label", { key: c.key }), icon("eye", 18), () => seenCard(c));
   e.classList.add("wrow");
-  if (c.pinned) {
-    e.dataset.pinned = "";
-    e.querySelector(".h").prepend(h("span", { class: "pinmark", title: t("pinned_word") }, icon("pin", 14)));
-  }
   e.append(h("div", { class: "wact" }, whyWaits(c), h("span", { class: "wbtns", role: "group", "aria-label": t("card_menu", { key: c.key }) }, acts)));
   e.addEventListener("pointerdown", (ev) => swipeRow(ev, e, c, !c.pinned));
   return e;
@@ -1273,7 +1407,7 @@ function moveCard(id, word, before, after) {
   paint();
   const body = { key: id, from: from ? from.label : to.label, to: to.word };
   if (before) body.before = before; else if (after) body.after = after;
-  B.ctx.call("POST", "/move", JSON.stringify(body)).then((r) => {
+  sending([id], B.ctx.call("POST", "/move", JSON.stringify(body))).then((r) => {
     if (r && r.card && "order" in r.card) { c.order = r.card.order; B.data.cards.sort(laneOrder); paint(); }
     if (from !== to) note(t("moved_to", { card: c.key, lane: to.label }));
   }, (err) => {
@@ -1306,7 +1440,7 @@ function moveMany(ids, word) {
   const parts = [];
   for (let i = 0; i < ids.length; i += MOVE_KEYS) parts.unshift(ids.slice(i, i + MOVE_KEYS));
   const got = [];
-  parts.reduce((p, keys) => p.then(() => B.ctx.call("POST", "/move", JSON.stringify({ keys, lane: to.word })).then((r) => { got.push(...((r && r.cards) || [])); })), Promise.resolve()).then(() => {
+  sending(ids, parts.reduce((p, keys) => p.then(() => B.ctx.call("POST", "/move", JSON.stringify({ keys, lane: to.word })).then((r) => { got.push(...((r && r.cards) || [])); })), Promise.resolve())).then(() => {
     const ok = new Set();
     for (const x of got) if (x && !x.error) { ok.add(x.key); const c = find(x.key); if (c && "order" in x) c.order = x.order; }
     const bad = ids.filter((id) => !ok.has(id));
@@ -1404,7 +1538,7 @@ function dropCard(c, why) {
   paint();
   const body = { status: to.word, mark, client_uid: crypto.randomUUID() };
   if (why) body.note = why;
-  return B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/status", JSON.stringify(body)).then(() => soon(), (err) => {
+  return sending([id], B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/status", JSON.stringify(body))).then(() => soon(), (err) => {
     Object.assign(c, was);
     B.data.cards.sort(laneOrder);
     paint();
@@ -1427,7 +1561,7 @@ function setMark(c, mark, why, undo = B.view === "waiting" && !!mark) {
   c.mark = mark;
   easeWaiting();
   paint();
-  B.ctx.call("PATCH", "/issues/" + encodeURIComponent(id), JSON.stringify(why ? { mark, note: why } : { mark })).then(() => {
+  sending([id], B.ctx.call("PATCH", "/issues/" + encodeURIComponent(id), JSON.stringify(why ? { mark, note: why } : { mark }))).then(() => {
     soon();
     if (!undo) return;
     const said = t(mark) + " · " + c.key;
@@ -1860,7 +1994,7 @@ function hotkeys(e) {
     if (B.picked.size) return act(() => { B.picked.clear(); paint(); });
     if (B.view !== "board") return act(leaveView);
     if (B.solo) return act(() => { B.solo = ""; paint(); });
-    if (B.kind || B.who || B.mark) return act(() => { B.kind = ""; B.who = ""; B.mark = ""; noteView(true); paint(); });
+    if (B.kind || B.who || B.mark) return act(clearFilters);
     if (B.strip && B.strip.now && B.ctx.every) return act(B.ctx.every);
     return;
   }
@@ -1904,68 +2038,128 @@ function hotkeys(e) {
 }
 
 const CSS = BASE_CSS + FRAME_CSS + `
-.ntitle .markf-n .i{color:var(--d-faint)}
 .searchwrap{position:relative;display:flex;min-width:0}
 .searchwrap .lead{position:absolute;left:calc(10*var(--u));top:50%;transform:translateY(-50%);display:flex;pointer-events:none}
-.top{flex:none;display:flex;align-items:center;gap:calc(12*var(--u));height:calc(68*var(--u));padding:0 calc(16*var(--u)) 0 calc(20*var(--u));border-bottom:1px solid var(--d-hair)}
-.top .title{flex:0 1 auto;min-width:calc(120*var(--u));max-width:calc(280*var(--u))}
-.top .title .t{font-size:calc(20*var(--u));font-weight:600}
-.top .searchwrap{flex:0 1 calc(300*var(--u));min-width:calc(160*var(--u))}
-.top .chips{display:flex;gap:calc(4*var(--u));min-width:0;overflow:hidden}
-.top select,.top .kinds{--sh:var(--ctl);height:var(--ctl);font-size:calc(13*var(--u));border-radius:var(--d-r-control);border:1px solid var(--d-hair);background-color:var(--d-raised);padding:0 calc(10*var(--u));font-weight:600}
-.top .kinds{flex:none;display:inline-flex;align-items:center;gap:calc(8*var(--u));max-width:calc(200*var(--u));min-width:0;color:var(--d-ink);padding:0 calc(10*var(--u)) 0 calc(14*var(--u))}
-.top .markf{flex:none;display:inline-flex;align-items:center;gap:calc(4*var(--u));height:var(--ctl);padding:0 calc(3*var(--u));border:1px solid var(--d-hair);border-radius:var(--d-r-control);background:var(--d-raised)}
-:is(.top,.wact) .mseat{display:grid;place-items:center;width:calc(var(--ctl) - 8*var(--u));height:calc(var(--ctl) - 8*var(--u));min-height:0;padding:0;border:0;border-radius:var(--d-r-control);background:transparent;transition:background-color .14s cubic-bezier(.33,1,.68,1)}
-:is(.top,.wact) .mseat:hover{background-color:var(--d-panel)}
-.ntitle{flex:none;display:none;align-items:center;gap:calc(4*var(--u));min-height:calc(56*var(--u));padding:0 calc(12*var(--u)) 0 calc(6*var(--u));background:var(--d-panel)}
+.top{flex:none;display:flex;align-items:center;gap:calc(14*var(--u));height:calc(56*var(--u));padding:0 calc(22*var(--u));border-bottom:1px solid var(--d-hair)}
+.top .title{flex:0 1 auto;min-width:calc(120*var(--u));max-width:calc(420*var(--u))}
+.top .title .t{font-size:calc(14*var(--u));font-weight:600}
+.crumbs{display:flex;align-items:center;gap:calc(10*var(--u))}
+.crumbs .crumb{color:var(--d-soft);font-weight:500}
+.crumbs .cut{color:var(--d-faint)}
+.crumbs .t{flex:none}
+.top .searchwrap{flex:0 1 calc(280*var(--u));min-width:calc(160*var(--u))}
+.slash{position:absolute;right:calc(7*var(--u));top:50%;transform:translateY(-50%);display:grid;place-items:center;min-width:calc(18*var(--u));height:calc(18*var(--u));border:1px solid var(--d-edge);border-radius:calc(5*var(--u));color:var(--d-soft);font-size:calc(11*var(--u));font-family:var(--font-mono,"P99 Mono",ui-monospace,monospace);line-height:1;pointer-events:none}
+.searchwrap:has(.field:is(:focus,:not(:placeholder-shown))) .slash{display:none}
+@media (pointer:coarse){.slash{display:none}}
+.bhead{flex:none;display:none;align-items:center;gap:calc(12*var(--u));padding:calc(10*var(--u)) calc(22*var(--u)) 0;min-width:0}
+.bhead:empty{display:none!important}
+.htitle{min-width:0}
+.pick{display:inline-flex;align-items:center;gap:calc(8*var(--u));min-width:0;max-width:100%;border:0;background:transparent;color:var(--d-ink);text-align:left}
+.pick .i{flex:none;color:var(--d-soft);transition:rotate .16s ${EASE}}
+.pick[aria-expanded=true] .i{rotate:180deg}
+.htitle h1,.nrow h1{margin:0 0 0 calc(-6*var(--u));min-width:0;display:flex}
+.htitle .pick{padding:0 calc(6*var(--u));font-size:calc(24*var(--u));font-weight:600;line-height:calc(30*var(--u));letter-spacing:-.015em}
+.pick:hover{background:color-mix(in srgb,var(--d-raised) 70%,transparent)}
+.htitle .sub{margin:calc(1*var(--u)) 0 0;font-size:calc(13*var(--u));line-height:calc(18*var(--u));color:var(--d-soft)}
+.top .title:has(>.pick){margin-left:calc(-6*var(--u))}
+.top .title>.pick{height:var(--ctl);padding:0 calc(6*var(--u));font-size:calc(17*var(--u));font-weight:600}
+.hfaces{flex:none;display:flex;align-items:center;isolation:isolate}
+.hface{position:relative;isolation:isolate;display:grid;place-items:center;width:calc(30*var(--u));height:calc(30*var(--u));padding:0;border:0;background:var(--d-ground);cursor:pointer;transition:translate .16s ${EASE},box-shadow .16s ${EASE}}
+.hface+.hface{margin-left:calc(-5*var(--u))}
+.hface:hover{z-index:2;translate:0 calc(-1*var(--u))}
+.hface[aria-pressed=true]{z-index:3;box-shadow:0 0 0 calc(2*var(--u)) var(--d-accent)}
+.hfaces:has([aria-pressed=true]) .hface[aria-pressed=false] .av{opacity:.55}
+.hmore{color:var(--d-ink);font-size:calc(11*var(--u));font-weight:600}
+.hmore::after{content:"";position:absolute;inset:calc(2*var(--u));z-index:-1;border-radius:50%;background:var(--d-lifted)}
+@media (pointer:coarse){.hface+.hface{margin-left:calc(var(--touch) - 30*var(--u))}}
+.filters{position:relative;color:var(--d-ink);border-color:var(--d-edge)}
+.filters .i{color:var(--d-soft)}
+.filters[data-on]{border-color:var(--d-accent)}
+.filters[data-on] .i{color:var(--d-accent)}
+.fcount{display:grid;place-items:center;min-width:calc(18*var(--u));height:calc(18*var(--u));padding:0 calc(5*var(--u));box-sizing:border-box;border-radius:calc(9*var(--u));background:var(--d-accent);color:var(--d-on-accent);font-size:calc(11*var(--u));font-weight:700;line-height:1}
+.filters.icon .fcount{position:absolute;right:calc(-4*var(--u));top:calc(-4*var(--u));min-width:calc(16*var(--u));height:calc(16*var(--u));padding:0 calc(4*var(--u))}
+.fchip{padding:0 calc(8*var(--u));gap:calc(6*var(--u))}
+.wact .mseat{display:grid;place-items:center;min-height:0;padding:0;border:0;border-radius:var(--d-r-control);background:transparent;transition:background-color .14s ${EASE}}
+.wact .mseat:hover{background-color:var(--d-panel-on)}
+.prow .kg .i{color:inherit}
+.kg{flex:none;display:inline-grid;place-items:center;color:var(--k)}
+.ntitle{flex:none;display:none;align-items:center;gap:calc(4*var(--u));min-height:calc(56*var(--u));padding:0 calc(14*var(--u));background:var(--d-ground)}
 .ntitle.ruled{border-bottom:1px solid var(--d-hair);padding-left:calc(16*var(--u))}
 .ntitle h1{font-size:calc(20*var(--u));margin:0}
-.ntitle .pick{display:flex;align-items:center;gap:calc(10*var(--u));min-height:calc(48*var(--u));padding:0 calc(6*var(--u));border:0;background:transparent;border-radius:var(--d-r-control);text-align:left;min-width:0;flex:1}
-.ntitle .pick .t{font-size:calc(18*var(--u));font-weight:600;display:flex;align-items:center;gap:calc(6*var(--u));min-width:0}
+.nrow{display:flex;align-items:center;gap:calc(6*var(--u));min-width:0;width:100%}
+.nspace{position:relative;flex:0 1 auto;display:inline-flex;align-items:center;gap:calc(8*var(--u));min-width:0;min-height:var(--touch);padding:0 calc(6*var(--u)) 0 calc(2*var(--u));border:0;background:transparent;color:var(--d-ink);font-size:calc(16*var(--u));font-weight:600;text-align:left}
+.nrow>.nspace{flex:0 1 auto!important;min-width:calc(76*var(--u))!important}
+.nrow>h1{flex:0 1 auto}
+.nrow .pick{flex:0 1 auto!important;min-width:0!important}
+.nspace .nbadge{flex:none;display:grid;place-items:center}
+.nspace>.i{color:var(--d-soft)}
+.nspace .badge{flex:none;min-width:calc(18*var(--u));height:calc(18*var(--u));padding:0 calc(5*var(--u));display:grid;place-items:center;background:var(--d-accent);color:var(--d-on-accent);font-size:calc(11*var(--u));font-weight:700}
+.ntitle .btn.icon>.i{width:calc(20*var(--u))!important;height:calc(20*var(--u))!important}
+.ntitle .pick{min-height:var(--touch);padding:0 calc(6*var(--u));font-size:calc(22*var(--u));font-weight:600;letter-spacing:-.015em}
 .pdot{flex:none;width:calc(10*var(--u));height:calc(10*var(--u));border-radius:calc(3*var(--u));background:var(--pt)}
-.board{position:absolute;inset:0;display:flex;flex-direction:column}
+.board{position:absolute;inset:0;display:flex;flex-direction:column;container:lanes/inline-size}
 .away{flex:none;margin:calc(8*var(--u)) calc(16*var(--u)) 0;padding:calc(8*var(--u)) calc(12*var(--u));border-radius:var(--d-r-card);background:color-mix(in srgb,var(--d-warn) 14%,var(--d-panel));color:var(--d-ink);font-size:calc(13*var(--u))}
 .lanetabs{position:relative;flex:none;display:none;gap:calc(6*var(--u));overflow-x:auto;scrollbar-width:none;padding:0 calc(16*var(--u));height:calc(48*var(--u));align-items:center}
 .lanetabs::-webkit-scrollbar{display:none}
 .lanetabs .ink{display:none}
 .lanetabs .chip[data-target],.lanetabs .chip.is-target{background:color-mix(in srgb,var(--d-accent) 22%,transparent);border-color:var(--d-accent);color:var(--d-accent)}
-.lanes{flex:1;min-height:0;display:flex;gap:calc(12*var(--u));padding:calc(16*var(--u));overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:thin}
+.lanes{--rib:calc(40*var(--u));--gut:calc(22*var(--u));--gap:calc(13*var(--u));flex:1;min-height:0;display:flex;gap:var(--gap);padding:calc(12*var(--u)) var(--gut) calc(14*var(--u));scroll-padding-inline:var(--gut);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:thin}
 .lanes.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48*var(--u)),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48*var(--u)),transparent)}
-.lanes{--rib:calc(40*var(--u))}
-.lanes,.waitgrid{--col:calc(300*var(--u))}
+.waitgrid{--col:calc(300*var(--u))}
+.lanes{--share:calc((100cqw - 2*var(--gut) - var(--gaps)*var(--gap) - var(--thin)*var(--rib) - .5px)/var(--open));--col:min(360*var(--u),max(var(--share),300*var(--u) - clamp(0px,(var(--share) - 260*var(--u))*9999,300*var(--u))))}
 @container p99 (min-width:164.2857em){.lanes,.waitgrid{--col:calc(360*var(--u))}}
 @media (pointer:coarse) and (max-height:37.4988em){.lanes,.waitgrid{--col:calc(244*var(--u))}}
-.lane{position:relative;flex:0 0 var(--col);min-width:var(--col);display:flex;flex-direction:column;background:var(--d-lane);border-radius:var(--d-r-lane);min-height:0;scroll-snap-align:start;transition:background-color .14s ${EASE}}
+.lane{position:relative;flex:0 0 var(--col);min-width:var(--col);display:flex;flex-direction:column;background:var(--d-lane);box-shadow:inset 0 0 0 1px var(--d-hair);border-radius:var(--d-r-lane);min-height:0;scroll-snap-align:start;transition:background-color .14s ${EASE},box-shadow .14s ${EASE}}
 .rib{display:none}
+.lstate{flex:none;display:grid;place-items:center;color:var(--li)}
+.p99-count{background:color-mix(in srgb,var(--li) 18%,transparent);color:var(--d-ink)}
 @media (pointer:coarse){.lanes{--rib:var(--touch)}}
-.lane.is-target{background:color-mix(in srgb,var(--d-accent) 14%,var(--d-lane))}
-.lane h2{display:flex;align-items:center;gap:calc(8*var(--u));margin:0;min-height:var(--touch);padding:0 calc(8*var(--u)) 0 calc(12*var(--u));font-size:calc(14*var(--u));font-weight:600;flex:none}
+.lane.is-target{background:color-mix(in srgb,var(--d-accent) 14%,var(--d-lane));box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--d-accent)}
+.lane h2{display:flex;align-items:center;gap:calc(8*var(--u));margin:0;min-height:var(--touch);padding:0 calc(9*var(--u)) 0 calc(14*var(--u));font-size:calc(14*var(--u));font-weight:600;flex:none}
 .lane h2 .lname{border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;min-height:calc(28*var(--u))}
-.lane .marks{margin-left:auto;display:flex;gap:calc(2*var(--u))}
-.lane .marks button{border:0;background:transparent;color:var(--d-soft);min-width:calc(26*var(--u));height:calc(26*var(--u));border-radius:var(--d-r-chip);font-size:calc(12*var(--u));font-weight:600;padding:0 calc(5*var(--u))}
+.lane-add{margin-left:auto}
+.lane .marks{flex:none;margin-left:auto;display:flex;gap:calc(1*var(--u))}
+.lane .marks button{border:0;background:transparent;color:var(--d-soft);min-width:calc(24*var(--u));height:calc(24*var(--u));border-radius:var(--d-r-chip);font-size:calc(12*var(--u));font-weight:600;padding:0 calc(4*var(--u))}
 .lane .marks button[aria-pressed=true]:not(.p99-seat){background:var(--d-accent);color:var(--d-on-accent)}
-.spans{flex:none;display:flex;flex-wrap:wrap;gap:calc(6*var(--u));padding:0 calc(8*var(--u)) calc(8*var(--u))}
+.spans{flex:none;display:flex;flex-wrap:wrap;gap:calc(6*var(--u));padding:0 calc(9*var(--u)) calc(8*var(--u))}
 .spans .p99-dd-btn{font-size:calc(12*var(--u));background:var(--d-panel)}
 .spans select,.spans input{--sh:calc(28*var(--u));height:calc(28*var(--u));border-radius:calc(7*var(--u));border:1px solid var(--d-hair);background:var(--d-panel);padding:0 calc(8*var(--u));font-size:calc(12*var(--u));color:var(--d-ink)}
 .range{display:flex;gap:calc(6*var(--u));flex-wrap:wrap}
-.cards{flex:1;min-height:0;overflow-y:auto;padding:0 calc(8*var(--u)) calc(8*var(--u));display:flex;flex-direction:column;gap:calc(8*var(--u));scrollbar-width:thin;overscroll-behavior:auto contain}
+.cards{flex:1;min-height:0;overflow-y:auto;padding:0 calc(9*var(--u)) calc(9*var(--u));display:flex;flex-direction:column;gap:calc(8*var(--u));scrollbar-width:thin;overscroll-behavior:auto contain}
 .empty{margin:calc(4*var(--u)) calc(6*var(--u));color:var(--d-faint);font-size:calc(13*var(--u))}
 .cards .more{flex:none}
-.tile{position:relative;display:flex;flex-direction:column;gap:calc(8*var(--u));padding:calc(12*var(--u)) calc(10*var(--u)) calc(12*var(--u)) calc(12*var(--u));border-radius:var(--d-r-card);--face-ground:var(--d-panel);background:var(--face-ground);border:1px solid var(--d-hair);border-left-width:calc(4*var(--u));cursor:pointer;text-align:left;flex:none;outline:none;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:box-shadow .14s ${EASE},border-color .14s ${EASE}}
+.tile{--tile:calc(160*var(--u));--line:calc(20*var(--u));--foot:calc(24*var(--u));container:tile/inline-size;position:relative;display:flex;flex-direction:column;height:var(--tile);padding:calc(9*var(--u)) calc(12*var(--u)) 0;border-radius:var(--d-r-card);--face:var(--d-panel);--face-end:var(--d-panel-end);--face-ground:color-mix(in srgb,var(--face) 30%,var(--face-end));background:linear-gradient(170deg,var(--face),var(--face-end));border:1px solid var(--d-hair);border-left-width:calc(4*var(--u));cursor:pointer;text-align:left;flex:none;font-size:calc(14*var(--u));touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:border-color .14s ${EASE}}
+.tile::after{content:"";position:absolute;inset:0;border-radius:calc(8*var(--u)) calc(11*var(--u)) calc(11*var(--u)) calc(8*var(--u));box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--d-accent);opacity:0;pointer-events:none;transition:opacity .14s ${EASE}}
 .tile[data-space]{border-color:var(--se)}
-.tile:hover{border-color:color-mix(in srgb,var(--d-soft) 40%,var(--d-hair))}
+.tile:hover{border-color:color-mix(in srgb,var(--d-soft) 40%,var(--d-hair));--face:var(--d-panel-hover);--face-end:var(--d-panel-hover)}
 .tile[data-space]:where(:hover){border-color:color-mix(in srgb,var(--d-soft) 25%,var(--se))}
-.tile:focus-visible{border-color:color-mix(in srgb,var(--d-accent) 60%,var(--d-hair));--face-ground:color-mix(in srgb,var(--d-accent) 6%,var(--d-panel))}
-.tile[aria-current=true]{border-color:var(--d-accent);--face-ground:color-mix(in srgb,var(--d-accent) 9%,var(--d-panel))}
-.tile[data-picked]{--face-ground:color-mix(in srgb,var(--d-accent) 10%,var(--d-panel));border-color:var(--d-accent)}
-.tile[data-kind]{border-left-color:var(--k)}
+.tile:is([aria-current=true],[data-picked]){--face:var(--d-panel-on);--face-end:var(--d-panel-on)}
+.tile:is([aria-current=true],[data-picked]):not([data-space]){border-color:var(--d-accent)}
+.tile:is([aria-current=true],[data-picked])::after{opacity:1}
+.tile[data-kind][data-kind]{border-left-color:var(--k)}
 .tile[data-away]{opacity:.75}
-.tile .h{display:flex;align-items:center;gap:calc(7*var(--u));min-height:calc(20*var(--u));min-width:0}
-.tile .key{flex:none;font-size:calc(12*var(--u));font-weight:600;color:var(--d-faint);font-variant-numeric:tabular-nums}
-.tile .more{-webkit-mask-image:none;mask-image:none;flex:none;border:0;background:transparent;color:var(--d-faint);width:calc(26*var(--u));height:calc(26*var(--u));margin:calc(-4*var(--u)) calc(-4*var(--u)) calc(-4*var(--u)) 0;padding:0;display:grid;place-items:center}
+.tile .h{flex:none;display:flex;align-items:center;gap:calc(6*var(--u));height:calc(22*var(--u));min-width:0}
+.tile .key{flex:none;font-family:var(--font-mono,"P99 Mono",ui-monospace,monospace);font-size:calc(12*var(--u));font-weight:500;color:var(--d-soft);font-variant-numeric:tabular-nums}
+.tile .more{-webkit-mask-image:none;mask-image:none;flex:none;border:0;background:transparent;color:var(--d-soft);width:calc(24*var(--u));height:calc(24*var(--u));margin:0 calc(-6*var(--u)) 0 calc(-2*var(--u));padding:0;display:grid;place-items:center}
 .tile .more:hover{background:var(--d-raised);color:var(--d-ink)}
-.tile .t{font-weight:500;line-height:1.3;min-height:2.6em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.tile .act{display:flex;align-items:center;gap:calc(12*var(--u));font-size:calc(12*var(--u));flex:none}
+.tile .t{flex:none;margin-top:calc(4*var(--u));font-size:calc(15*var(--u));font-weight:600;line-height:var(--line);height:calc(2*var(--line));letter-spacing:-.005em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tile .m{flex:none;display:flex;align-items:center;gap:calc(8*var(--u));height:calc(20*var(--u));margin-top:calc(4*var(--u));min-width:0;font-size:calc(12*var(--u))}
+.tile .m .spacer{flex:1 0 0}
+.tile .m .chip-p{flex:0 1 auto!important;min-width:calc(36*var(--u));display:inline-flex;align-items:center;max-width:none;line-height:calc(20*var(--u))}
+.tile .m .chip-p{display:block;padding-left:calc(18*var(--u));background-image:radial-gradient(circle at calc(10*var(--u)) 50%,var(--pt) calc(2.6*var(--u)),transparent calc(3.1*var(--u)))}
+.p99-card-due,.talk{flex:none;display:inline-flex;align-items:center;gap:calc(4*var(--u));min-width:0;color:var(--d-soft);font-size:calc(12*var(--u));font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.p99-card-due{position:relative}
+.p99-card-due.warn{color:var(--d-warn)}
+.p99-card-due.bad{color:var(--d-bad)}
+.p99-card-due.low{display:none}
+.talk.none{color:var(--d-faint)}
+.pk{display:none;flex:none;place-items:center;width:calc(16*var(--u));height:calc(16*var(--u));border-radius:calc(5*var(--u));background:var(--d-accent);color:var(--d-on-accent)}
+.pk .i{stroke-width:2.8}
+.tile[data-picked] .pk{display:grid}
+.cloud{flex:none;display:grid;place-items:center;color:var(--d-warn)}
+.tile .act{display:flex;align-items:center;gap:calc(9*var(--u));font-size:calc(12*var(--u));flex:none;color:var(--d-soft)}
+.tile .act .faint{color:var(--d-soft)}
+@container tile (max-width:14.9em){.p99-card-due:not(.low){display:none}.p99-card-due.low{display:inline-flex}.tile .m{gap:calc(5*var(--u))}.tile .m .spacer{margin-left:calc(-5*var(--u))}.tile .m .chip-p{min-width:calc(19*var(--u))}.tile[data-picked] .low>.i,.tile:has(.cloud) .low>.i{display:none}}
 .faces{display:flex;align-items:center;isolation:isolate}
 .faces .p99-face::before{content:"";position:absolute;inset:-7.15%;z-index:-1;border-radius:50%;background:var(--face-under)}
 .faces .p99-face+.p99-face{margin-left:calc(-1*var(--u))}
@@ -1976,17 +2170,17 @@ const CSS = BASE_CSS + FRAME_CSS + `
 @container foot (min-width:12.8em) and (max-width:14.699em){.faces>:not([data-room~=c]){display:none!important}}
 @container foot (min-width:10.9em) and (max-width:12.799em){.faces>:not([data-room~=d]){display:none!important}}
 @container foot (max-width:10.899em){.faces>:not([data-room~=e]){display:none!important}}
-.tile .f{container:foot/inline-size;display:flex;align-items:center;gap:calc(8*var(--u));font-size:calc(13*var(--u));min-width:0;min-height:var(--fa,calc(24*var(--u)))}
+.tile .f{container:foot/inline-size;flex:none;display:flex;align-items:center;gap:calc(8*var(--u));margin-top:calc(6*var(--u));font-size:calc(13*var(--u));min-width:0;height:var(--fa,calc(24*var(--u)))}
 .tile .f>.who{margin-left:auto}
 .tile .f .av{--a:var(--fa,calc(24*var(--u)))!important}
-.tile .h .pill{line-height:calc(20*var(--u))}
-.tile .h .chip-p{flex-shrink:1!important;min-width:calc(28*var(--u))}
+.tile .av.none{border:0;background:none;overflow:visible;color:var(--d-soft)}
+.tile .av.none .i{width:100%!important;height:100%!important;stroke-width:1.2}
 [data-single] .tile .chip-p{display:none}
 .tile.lifted{opacity:.35}
-.tile.ghost{position:fixed;left:0;top:0;z-index:30;pointer-events:none;box-shadow:0 14px 34px rgba(0,0,0,.28);opacity:.97;margin:0;transition:none}
+.tile.ghost{position:fixed;left:0;top:0;z-index:30;pointer-events:none;box-shadow:0 14px 34px var(--d-shadow);opacity:.97;margin:0;transition:none}
 .tile.ghost .count{position:absolute;right:calc(10*var(--u));top:calc(-10*var(--u));min-width:calc(24*var(--u));height:calc(24*var(--u));border-radius:var(--d-r-chip);background:var(--d-accent);color:var(--d-on-accent);font-weight:700;display:grid;place-items:center;font-size:calc(12*var(--u))}
 .slot{flex:none;border-radius:var(--d-r-card);border:calc(2*var(--u)) dashed color-mix(in srgb,var(--d-accent) 55%,transparent);background:color-mix(in srgb,var(--d-accent) 6%,transparent)}
-.tile.ghost.stack{box-shadow:0 6px 0 -3px var(--d-panel),0 6px 0 -2px var(--d-hair),0 12px 0 -6px var(--d-panel),0 12px 0 -5px var(--d-hair),0 14px 34px rgba(0,0,0,.28)}
+.tile.ghost.stack{box-shadow:0 6px 0 -3px var(--d-panel),0 6px 0 -2px var(--d-hair),0 12px 0 -6px var(--d-panel),0 12px 0 -5px var(--d-hair),0 14px 34px var(--d-shadow)}
 [data-dragging] .lanes{scroll-snap-type:none}
 [data-dragging] .tile,[data-dragging] .lanes,[data-dragging] .cards{touch-action:none}
 .board::after{content:"";position:absolute;top:0;bottom:0;left:0;width:var(--touch);z-index:3;pointer-events:none;opacity:0;background:linear-gradient(90deg,color-mix(in srgb,var(--d-accent) 32%,transparent),transparent);transition:opacity .2s ${EASE}}
@@ -1994,7 +2188,9 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .board[data-edge=right]::after{left:auto;right:0;transform:scaleX(-1)}
 [data-dragging]{cursor:grabbing}
 [data-dragging] .tile{cursor:grabbing}
+@container p99 (max-width:20em){.nrow:has(>.nspace)>.btn{display:none!important}.nrow:has(>h1){flex-wrap:wrap}}
 .page:is([data-view=waiting],[data-view=search]){padding:calc(12*var(--u)) calc(16*var(--u)) calc(24*var(--u))}
+@container p99 (min-width:85.71em){.page[data-view=waiting],.page[data-view=search]{padding:calc(20*var(--u)) calc(22*var(--u))}}
 .whead{display:flex;align-items:center;gap:calc(12*var(--u));min-height:var(--touch);margin-bottom:calc(8*var(--u))}
 .whead .note{flex:1;display:block;min-height:0}
 .worder{position:relative;flex:none;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:calc(2*var(--u));background:color-mix(in srgb,var(--d-ink) 7%,transparent)}
@@ -2004,8 +2200,8 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .worder button[aria-pressed=true]{color:var(--d-on-accent)}
 .waitgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(var(--col) - 24*var(--u))),1fr));grid-auto-rows:1fr;gap:calc(8*var(--u))}
 .waitgrid>.tile{min-width:0}
-.tile.wrow{--pl:calc(12*var(--u));--pr:calc(10*var(--u));--wh:calc(36*var(--u));padding-bottom:0}
-.wact{display:flex;align-items:center;gap:calc(8*var(--u));height:var(--wh);flex:none;margin:calc(2*var(--u)) calc(-1*var(--pr)) 0 calc(-1*var(--pl));padding:0 calc(4*var(--u)) 0 var(--pl);box-sizing:border-box;border-top:1px solid var(--d-hair);border-radius:0 0 calc(9*var(--u)) calc(6*var(--u))/0 0 calc(9*var(--u)) calc(9*var(--u));background:color-mix(in srgb,var(--d-raised) 45%,transparent);font-size:calc(12*var(--u))}
+.tile.wrow{--pl:calc(12*var(--u));--pr:calc(12*var(--u));--wh:calc(36*var(--u));height:calc(var(--tile) - var(--foot) + var(--wh))}
+.wact{display:flex;align-items:center;gap:calc(8*var(--u));height:var(--wh);flex:none;margin:auto calc(-1*var(--pr)) 0 calc(-1*var(--pl));padding:0 calc(4*var(--u)) 0 var(--pl);box-sizing:border-box;border-top:1px solid var(--d-hair);border-radius:0 0 calc(11*var(--u)) calc(8*var(--u))/0 0 calc(11*var(--u)) calc(11*var(--u));background:color-mix(in srgb,var(--d-raised) 45%,transparent);font-size:calc(12*var(--u))}
 .wact>.wsay{display:block;flex:1;padding:0;color:var(--d-soft);font-weight:600;line-height:calc(20*var(--u))}
 .wact>.wsay.accent{color:var(--d-accent)}
 .wact>.wsay.warn{color:var(--d-warn)}
@@ -2022,15 +2218,12 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .askfull p{margin:calc(10*var(--u)) 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
 .page .note{min-height:calc(36*var(--u));display:flex;align-items:center;color:var(--d-faint)}
 .askby{display:flex;align-items:center;gap:calc(6*var(--u));min-width:0}
-.tile .say{--sc:var(--d-accent);position:absolute;left:0;right:0;bottom:0;height:calc(12*var(--u) + var(--fa,calc(24*var(--u))) * .36);box-sizing:border-box;display:flex;align-items:center;gap:calc(5*var(--u));padding:calc(1*var(--u)) calc(10*var(--u)) 0 var(--say-left,calc(12*var(--u)));font-size:calc(12*var(--u));font-weight:600;line-height:1;white-space:nowrap;overflow:hidden;pointer-events:none;background:color-mix(in srgb,var(--sc) 12%,var(--d-panel));border-top:1px solid color-mix(in srgb,var(--sc) 30%,transparent);border-radius:0 0 calc(9*var(--u)) calc(6*var(--u))/0 0 calc(9*var(--u)) calc(9*var(--u))}
-.tile .say[data-handling=waiting]{--sc:var(--d-warn)}
-.tile .say .spark{width:calc(12*var(--u));height:calc(12*var(--u))}
+.tile .say{--sc:var(--d-work-ink);position:absolute;left:0;right:0;bottom:0;height:var(--foot);box-sizing:border-box;display:flex;align-items:center;gap:calc(6*var(--u));padding:0 calc(12*var(--u));font-size:calc(12*var(--u));font-weight:600;line-height:1;white-space:nowrap;overflow:hidden;pointer-events:none;background:var(--d-work);border-top:1px solid color-mix(in srgb,var(--sc) 30%,transparent);border-radius:0 0 calc(11*var(--u)) calc(8*var(--u))/0 0 calc(11*var(--u)) calc(11*var(--u))}
+.tile .say[data-handling=waiting]{--sc:var(--d-wait-ink);background:var(--d-wait)}
+.tile .say .spark{width:calc(14*var(--u));height:calc(14*var(--u))}
 .tile .say .shim{min-width:0;overflow:hidden;text-overflow:ellipsis;padding:calc(2*var(--u)) 0;color:transparent;-webkit-background-clip:text;background-clip:text;background-image:linear-gradient(90deg,var(--sc) 38.9%,color-mix(in srgb,var(--d-ink) 10%,var(--sc)) 41.7%,color-mix(in srgb,var(--d-ink) 33%,var(--sc)) 44.4%,color-mix(in srgb,var(--d-ink) 56%,var(--sc)) 47.2%,color-mix(in srgb,var(--d-ink) 66%,var(--sc)) 50%,color-mix(in srgb,var(--d-ink) 56%,var(--sc)) 52.8%,color-mix(in srgb,var(--d-ink) 33%,var(--sc)) 55.6%,color-mix(in srgb,var(--d-ink) 10%,var(--sc)) 58.3%,var(--sc) 61.1%);background-size:300% 100%;background-repeat:no-repeat;background-position:100% 0;animation:shim var(--sp,2300ms) cubic-bezier(.37,0,.63,1) var(--sd,0ms) infinite}
 .tile .say[data-said=in]{animation:say-in .28s ${EASE} both}
 .tile .say[data-said=out]{animation:say-out .28s ${EASE} both}
-.tile[data-said=on] .f .ago,.tile[data-said=on] .f .act .p99-badge{opacity:0}
-.tile[data-said=in] .f .ago,.tile[data-said=in] .f .act .p99-badge{animation:say-out .28s ${EASE} both}
-.tile[data-said=out] .f .ago,.tile[data-said=out] .f .act .p99-badge{animation:say-in .28s ${EASE} both}
 @keyframes shim{from{background-position:100% 0}to{background-position:0 0}}
 @keyframes say-in{from{opacity:0}}
 @keyframes say-out{to{opacity:0}}
@@ -2041,73 +2234,82 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .swipeact.seen{background:var(--d-seen);color:var(--d-on-seen)}
 .swipeact.pin{background:var(--d-accent)}
 .swipeact .i{stroke-width:2.2}
-.pickbar{position:absolute;left:50%;bottom:calc(20*var(--u));transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:calc(10*var(--u));padding:calc(8*var(--u)) calc(8*var(--u)) calc(8*var(--u)) calc(16*var(--u));border-radius:var(--d-r-menu);background:var(--d-panel);border:1px solid var(--d-hair);box-shadow:0 8px 28px rgba(0,0,0,.2);color:var(--d-ink);max-width:calc(100% - 24*var(--u));box-sizing:border-box;white-space:nowrap}
+.pickbar{position:absolute;left:50%;bottom:calc(20*var(--u));transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:calc(10*var(--u));padding:calc(8*var(--u)) calc(8*var(--u)) calc(8*var(--u)) calc(16*var(--u));border-radius:var(--d-r-menu);background:var(--d-panel);border:1px solid var(--d-hair);box-shadow:0 8px 28px var(--d-shadow);color:var(--d-ink);max-width:calc(100% - 24*var(--u));box-sizing:border-box;white-space:nowrap}
 .pickmarks{display:flex;gap:calc(2*var(--u))}
 .pickbar .pickmark{width:var(--tap);height:var(--tap);min-width:var(--tap);min-height:var(--tap)}
 .pickbar .pickmark .p99-tick{width:calc(22*var(--u));height:calc(22*var(--u));font-size:calc(13*var(--u))}
 @media (pointer:coarse){.pickbar .pickmark{width:var(--touch);height:var(--touch);min-width:var(--touch);min-height:var(--touch)}}
-.top .kinds .i{flex:none;color:var(--d-faint);transition:transform .14s cubic-bezier(.33,1,.68,1)}
-.top .kinds[aria-expanded=true] .i{transform:rotate(180deg)}
 .nsearch{padding:calc(12*var(--u)) calc(12*var(--u)) calc(4*var(--u))}
 @container p99 (min-width:50em){
-  .lane{transition:background-color .14s ${EASE},flex-basis ${MORPH_MS}ms ${EASE},flex-grow ${MORPH_MS}ms ${EASE},min-width ${MORPH_MS}ms ${EASE}}
+  .lane.thin{transition:background-color .14s ${EASE},box-shadow .14s ${EASE},flex-basis ${MORPH_MS}ms ${EASE},min-width ${MORPH_MS}ms ${EASE}}
   .lane.thin,.lane.morph{overflow:hidden}
   .lane>:is(h2,.spans,.cards){min-width:var(--col);transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s}
   .lane .rib{display:flex;position:absolute;left:0;top:0;bottom:0;width:var(--rib);flex-direction:column;align-items:center;padding:0;border:0;border-radius:var(--d-r-lane);background:transparent;color:inherit;font:inherit;font-size:calc(14*var(--u));font-weight:600;opacity:0;visibility:hidden;transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s ${MORPH_MS}ms}
-  .rib .rcount{margin-top:calc(11*var(--u))}
+  .rib .lstate{margin-top:calc(14*var(--u))}
+  .rib .rcount{margin-top:calc(9*var(--u));background:color-mix(in srgb,var(--li) 18%,transparent);color:var(--d-ink)}
   .rib .vname{writing-mode:vertical-rl;margin-top:calc(11*var(--u));margin-bottom:calc(12*var(--u));min-height:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .lane.thin:not(.is-target,.held){flex:0 0 var(--rib);min-width:var(--rib)}
   .lane.thin:not(.is-target,.held)>:is(h2,.spans,.cards){opacity:0;visibility:hidden;transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s ${MORPH_MS}ms}
   .lane.thin:not(.is-target,.held) .rib{opacity:1;visibility:visible;transition:opacity ${MORPH_MS}ms ${EASE},visibility 0s}
 }
+@container p99 (min-width:85.7142em){
+  .bhead{display:flex}
+}
 @container p99 (min-width:50em) and (max-width:85.7128em){
-  .top{height:calc(60*var(--u));padding:0 calc(16*var(--u));border-bottom:0;gap:calc(10*var(--u))}
-  .top .title{max-width:calc(200*var(--u))}
-  .top .title .sub{display:none}
+  .top{height:calc(56*var(--u));padding:0 calc(16*var(--u));border-bottom:0;gap:calc(10*var(--u))}
+  .top .title{max-width:calc(220*var(--u))}
   .top .searchwrap{flex:1;width:auto;min-width:calc(140*var(--u))}
-  .top .spacer{display:none}
   .top .btn.primary span{display:none}
   .top .btn.primary{width:var(--tap);min-width:var(--tap);padding:0;aspect-ratio:1}
-  .lanetabs{display:flex}
-  .lanes{padding:calc(4*var(--u)) calc(16*var(--u)) calc(12*var(--u));gap:calc(8*var(--u));scroll-snap-type:x mandatory}
+  .lanetabs{display:flex;height:calc(44*var(--u))}
+  .lanes{--gut:calc(16*var(--u));--gap:calc(8*var(--u));padding:calc(4*var(--u)) var(--gut) calc(12*var(--u));scroll-snap-type:x mandatory}
+}
+@container p99 (min-width:50em) and (max-width:60em){
+  .filters .fword{display:none}
+  .top .fchip{display:none}
 }
 @container p99 (max-width:49.9984em){
-  .ntitle{display:flex;padding-top:0}
+  .ntitle{display:flex}
+  .p99-board[data-view=board] .ntitle{flex-direction:column;align-items:stretch;gap:0;padding-block:calc(4*var(--u)) calc(2*var(--u))}
   .top{display:none}
-  .lanetabs{display:flex;height:calc(52*var(--u));background:var(--d-panel);border-bottom:1px solid var(--d-hair)}
-  .lanetabs .ink{display:block;position:absolute;left:0;top:50%;height:calc(28*var(--u));margin-top:calc(-14*var(--u));box-sizing:border-box;border-radius:var(--d-r-chip);border:1px solid color-mix(in srgb,var(--d-accent) 50%,transparent);background:color-mix(in srgb,var(--d-accent) 13%,transparent);pointer-events:none;will-change:transform,width}
-  .lanetabs[data-ink] .chip[aria-pressed=true]{background:transparent;border-color:transparent}
-  .lanes{padding:0;gap:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
+  .lanetabs{display:flex;height:calc(48*var(--u));padding:0 calc(12*var(--u));border-bottom:1px solid var(--d-hair)}
+  .lanetabs .ink{display:block;position:absolute;left:0;top:50%;height:calc(28*var(--u));margin-top:calc(-14*var(--u));box-sizing:border-box;border-radius:var(--d-r-chip);background:var(--d-accent);pointer-events:none;will-change:transform,width}
+  .lanetabs .chip[aria-pressed=true]{background:var(--d-accent);border-color:transparent;color:var(--d-on-accent)}
+  .lanetabs[data-ink] .chip[aria-pressed=true]{background:transparent}
+  .lanetabs .chip small{opacity:1}
+  .lanes{padding:0;gap:0;scroll-padding-inline:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
   .lanes::-webkit-scrollbar{display:none}
   .lanes.more{-webkit-mask-image:none;mask-image:none}
-  .lane{flex:0 0 100%;min-width:0;display:flex;background:transparent;border-radius:var(--d-r-lane);scroll-snap-align:start;scroll-snap-stop:always}
+  .lane{flex:0 0 100%;min-width:0;display:flex;background:transparent;box-shadow:none;border-radius:var(--d-r-lane);scroll-snap-align:start;scroll-snap-stop:always}
   .lane h2{min-height:calc(40*var(--u));padding:0 calc(8*var(--u)) 0 calc(16*var(--u));color:var(--d-faint);font-size:calc(12*var(--u))}
-  .lane h2>.lname,.lane h2>.p99-count{display:none}
+  .lane h2>.lname,.lane h2>.p99-count,.lane h2>.lstate{display:none}
   .lane h2:not(:has(.marks)){display:none}
-  .cards{padding:calc(8*var(--u)) calc(8*var(--u)) calc(96*var(--u));gap:calc(8*var(--u))}
-  .tile{padding:calc(12*var(--u)) calc(12*var(--u)) calc(12*var(--u)) calc(13*var(--u))}
-  .tile .t{font-size:calc(16*var(--u));font-weight:600}
-  .tile .f{font-size:calc(14*var(--u));--fa:calc(28*var(--u))}
-  .tile{--fa:calc(28*var(--u));--say-left:calc(13*var(--u))}
-  .tile.wrow{--pl:calc(13*var(--u));--pr:calc(12*var(--u))}
+  .cards{padding:calc(8*var(--u)) calc(8*var(--u)) calc(28*var(--u));gap:calc(8*var(--u))}
+  .tile{--tile:calc(166*var(--u));--line:calc(21*var(--u));--fa:calc(28*var(--u))}
+  .tile .t{font-size:calc(16*var(--u))}
+  .tile .f{font-size:calc(14*var(--u))}
   .page:is([data-view=waiting],[data-view=search]){padding:calc(4*var(--u)) calc(8*var(--u)) calc(24*var(--u))}
   .whead .note{padding:0 0 0 calc(8*var(--u))}
   .empty{margin:calc(16*var(--u))}
   .page .note{padding:0 calc(16*var(--u))}
-  .pickbar{bottom:calc(58*var(--u) + var(--sb) + 12*var(--u))}
+  .pickbar{bottom:calc(58*var(--u) + var(--sb) + 18*var(--u))}
+  .p99-board[data-cls=narrow] .fab{display:none;right:auto;left:50%;margin-left:calc(-24*var(--u));bottom:calc(22*var(--u) + var(--sb));box-shadow:0 0 0 calc(4*var(--u)) var(--d-panel),0 calc(6*var(--u)) calc(18*var(--u)) var(--d-shadow)}
+  .p99-board[data-cls=narrow][data-add] .fab{display:grid}
+  [data-add] .tabs button:nth-child(2){margin-right:calc(68*var(--u))}
   .spans{padding:calc(8*var(--u)) calc(16*var(--u))}
 }
 @container p99 (max-width:22.8em){
   .ntitle .p99-live .lword{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .tile .t{-webkit-line-clamp:4;min-height:0}
-  .tile .h{flex-wrap:wrap}
-  .tile .h .chip-p{flex-shrink:0!important;max-width:100%}
+  .tile{height:auto;min-height:var(--tile);padding-bottom:calc(6*var(--u) + var(--foot))}
+  .tile.wrow{height:auto;min-height:calc(var(--tile) - var(--foot) + var(--wh));padding-bottom:0}
+  .tile .t{-webkit-line-clamp:4;height:auto}
+  .tile :is(.h,.m){flex-wrap:wrap;height:auto;min-height:calc(20*var(--u));row-gap:calc(4*var(--u))}
+  .tile .wact{margin-top:calc(6*var(--u))}
 }
 @container p99 (max-width:17em){
-  .ntitle{flex-wrap:wrap;padding-block:calc(4*var(--u))}
-  .ntitle .pick{order:9;flex:1 0 100%}
-  .ntitle .livebox{margin-left:auto}
-  .tile .h .p99-card-due{order:5}
+  .nrow{flex-wrap:wrap}
+  .ntitle{padding-block:calc(4*var(--u))}
+  [data-add] .tabs button:nth-child(2){margin-right:calc(52*var(--u))}
 }
 ` + SHAPES_CSS;
 

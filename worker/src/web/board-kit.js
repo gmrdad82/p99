@@ -239,6 +239,21 @@ export const WORDS = {
   clear_who: "Show everyone's cards",
   all_kinds: "All kinds",
   mark_filter: "Mark",
+  filters: "Filters",
+  filters_on: "Filters, {n} on",
+  clear_filters: "Clear filters",
+  take_off: "Clear the filter {name}",
+  kind: "Kind",
+  assigned_to: "Assigned to",
+  open_of: "@{who} · {n} open",
+  everyone_n: "{n} more people",
+  comments_n: "{n} comments",
+  comments_one: "1 comment",
+  comments_none: "No comments",
+  due_said: "Due {when}",
+  due_span: "Due {from} to {when}",
+  not_sent: "Waiting to be sent",
+  picked_word: "Selected",
   mark_checked: "Worked",
   mark_crossed: "Did not work",
   mark_unmarked: "Unmarked",
@@ -307,6 +322,7 @@ const ICON = {
   eye: '<path d="M1.8 10S4.8 4.5 10 4.5 18.2 10 18.2 10 15.2 15.5 10 15.5 1.8 10 1.8 10z"/><circle cx="10" cy="10" r="2.6"/>',
   pin: '<path d="M7.5 2.5h5M8.5 2.5v4.5L5.5 10.5h9L11.5 7V2.5M10 10.5V17.5"/>',
   unpin: '<path d="M7.5 2.5h5M8.5 2.5v4.5L5.5 10.5h9L11.5 7V2.5M10 10.5V17.5M3 3l14 14"/>',
+  cloud: '<path d="M6 15.5a3.6 3.6 0 0 1-.5-7.1A4.7 4.7 0 0 1 14.4 7a4.1 4.1 0 0 1 .4 8.2M3.2 3.2l13.6 13.6"/>',
   tick: '<path d="M4.5 10.5l3.5 3.5 7.5-8"/>',
   cross: '<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>',
   ring: '<circle cx="10" cy="10" r="6"/>',
@@ -506,14 +522,6 @@ export function spaceBadge(handle, name, size = 18, bare = false) {
   return h("span", { class: "sbadge", style: { "--sa": spaceColour(handle), "--s": len(size) }, title: name || handle }, bare ? null : chipLetters(initialsOfName(name || handle)));
 }
 
-export function duePill(c) {
-  if (!c.due) return null;
-  const l = lanes()[laneAt(c)];
-  const d = dueShown(c.due, false, !closes(l), B.today, c.due_from || null);
-  if (!d) return null;
-  return h("span", { class: "pill p99-card-due" + (d.tone === "late" ? " bad" : d.tone === "soon" ? " warn" : ""), title: d.long, text: d.word === "today" || d.word === "tomorrow" || d.word === "overdue" ? d.word[0].toUpperCase() + d.word.slice(1) : d.word });
-}
-
 export function awaitsMark(c) {
   const l = lanes()[laneAt(c)];
   return !!l && norm(l.word) === "validating" && c.mark !== "check" && c.mark !== "cross";
@@ -606,14 +614,14 @@ export function note(text, bad) {
   setTimeout(() => { n.classList.add("out"); setTimeout(() => n.remove(), 220); }, bad ? 6000 : 3200);
 }
 
-export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".spans input", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".top .kinds", ".top .markf", ".top .mseat", ".wact .mseat", ".worder", ".worder button", ".p99-dd-btn:not(.p99-dd-row)", ".ntitle .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
+export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".spans input", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".top .kinds", ".top .markf", ".top .mseat", ".wact .mseat", ".worder", ".worder button", ".p99-dd-btn:not(.p99-dd-row)", ".ntitle .pick", ".ntitle .nspace", ".bhead .pick", ".top .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
 export const TALL = [".btn.primary", ".field", ".search", "input"];
-export const ROWS = [".rrow", ".space", ".me-row", ".prow", ".ntitle .pick"];
+export const ROWS = [".rrow", ".space", ".me-row", ".prow", ".ntitle .pick", ".ntitle .nspace", ".bhead .pick", ".top .pick"];
 export const PICTURES = [".av", ".sbadge", ".spot .pi"];
 export const SQUARES = [".sbadge", ".sfan i"];
 export const CHIPS = [".chip", ".chip-p", ".pill", ".badge", "kbd", ".seg button", ".worder button", ".lane .marks button", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
 export const ICONS = [".btn.icon", ".btn.round", ".tile .more"];
-export const ROUNDS = [".p99-tick", ".spot", ".spot .pi", ".av", ".fab", ".kind", ".p99-live .ldot", ".rrow .dot", ".pdot", ".prow .dot"];
+export const ROUNDS = [".p99-tick", ".spot", ".spot .pi", ".av", ".fab", ".kind", ".p99-live .ldot", ".rrow .dot", ".pdot", ".prow .dot", ".hface"];
 
 export function put(el, ...kids) {
   const list = kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (k instanceof Node ? k : document.createTextNode(String(k))));

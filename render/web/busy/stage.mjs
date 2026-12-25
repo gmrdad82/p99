@@ -51,6 +51,7 @@ function shown(c, n) {
     key: c.key, kind: c.kind, project: c.project, status: c.lane, label: lane.label, lane: c.lane === "done" ? null : n, title: c.title, host: "shop.example.com",
     assignee: c.assignee || null, order: String(n + 1).padStart(4, "0"), created_at: ago(c.created), changed_at: at, done_at: c.lane === "done" ? ago(c.done ?? c.created) : null,
     changed_by: last, people: took_part, comments: c.comment_count ?? (c.comments || []).length, mark: c.mark || null, due: c.due === undefined || c.due === null ? null : day(c.due), due_from: null,
+    ...(c.queued ? { unsent: true } : {}),
     ...(c.handling ? { handling: { state: c.handling.state, on: c.handling.on || null, at: ago(c.handling.ago) } } : {}),
   };
 }
