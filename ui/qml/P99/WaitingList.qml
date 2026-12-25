@@ -4,6 +4,7 @@ import P99
 
 Item {
     id: page
+    clip: true
     readonly property bool narrow: Nav.cls === "narrow"
     readonly property int side: narrow ? Theme.gapMedium : Theme.gapLarge
     readonly property int least: Theme.laneFixed(width) - Theme.gap * 2
@@ -105,7 +106,6 @@ Item {
         bottomMargin: Theme.gap * 9
         cellWidth: Math.max(1, Math.floor(width / page.columns))
         cellHeight: Math.ceil(ruler.implicitHeight) + Theme.gap
-        clip: true
         reuseItems: true
         cacheBuffer: 400
         boundsBehavior: Flickable.StopAtBounds

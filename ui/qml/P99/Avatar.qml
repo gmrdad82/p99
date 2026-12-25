@@ -31,11 +31,17 @@ Item {
         size: disc.size
         visible: disc.source.length === 0 || face.status !== Image.Ready
         color: disc.label.length ? Theme.tint(Theme.projectInk(disc.hue), Theme.dark ? 0.35 : 0.18) : "transparent"
-        border.width: disc.label.length ? 0 : 1.5
-        border.color: Theme.faint
         text: Backend.initials(disc.label)
         textSize: Math.max(8, Math.round(disc.size * 0.38))
         ink: Theme.projectInk(disc.hue)
+    }
+
+    Loader {
+        objectName: "avatar-nobody"
+        anchors.fill: parent
+        active: disc.label.length === 0
+        visible: active
+        sourceComponent: Component { Icon { name: "nobody"; pen: 1.2; size: disc.size; colour: Theme.faint } }
     }
 
     Image {

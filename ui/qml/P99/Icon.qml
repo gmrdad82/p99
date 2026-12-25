@@ -9,6 +9,7 @@ Item {
     property real size: 20
     property color bg: Theme.panel
     property bool slashed: false
+    property real pen: 1.8
     readonly property real s: size / 20
     readonly property real line: Math.max(1.5, 1.8 * s)
 
@@ -27,20 +28,20 @@ Item {
     Component {
         id: glyphDrawn
         Shape {
-            width: 20
-            height: 20
-            scale: icon.s
-            transformOrigin: Item.TopLeft
+            anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
+            layer.enabled: GraphicsInfo.api === GraphicsInfo.Software
             ShapePath {
+                scale: Qt.size(icon.s, icon.s)
                 fillColor: "transparent"
                 strokeColor: icon.drawing && icon.drawing.line.length ? icon.colour : "transparent"
-                strokeWidth: 1.8
+                strokeWidth: icon.pen * icon.s
                 capStyle: ShapePath.RoundCap
                 joinStyle: ShapePath.RoundJoin
                 PathSvg { path: icon.drawing ? icon.drawing.line : "" }
             }
             ShapePath {
+                scale: Qt.size(icon.s, icon.s)
                 fillColor: icon.colour
                 fillRule: ShapePath.OddEvenFill
                 strokeColor: "transparent"

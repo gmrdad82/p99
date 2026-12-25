@@ -9,6 +9,8 @@ AbstractButton {
     property string aria: text
     property int count: -1
     property bool selected: false
+    property bool filled: false
+    readonly property color lit: filled ? Theme.accentInk : Theme.accent
     readonly property int face: Theme.chip
     readonly property real shown: Math.max(face, row.implicitWidth + Theme.chipPad * 2)
     implicitHeight: Theme.reach(face)
@@ -22,7 +24,7 @@ AbstractButton {
         width: c.shown
         height: c.face
         radius: Theme.corner(Theme.radiusChip, height)
-        color: c.selected ? Theme.toneGround("accent") : c.hovered ? Theme.raised : "transparent"
+        color: c.selected ? c.filled ? Theme.accent : Theme.toneGround("accent") : c.hovered ? Theme.raised : "transparent"
         border.width: 1
         border.color: c.selected ? Theme.accent : Theme.edge
         FocusRing { shown: c.visualFocus }
@@ -35,9 +37,17 @@ AbstractButton {
             anchors.centerIn: parent
             spacing: 5
             KindDot { visible: c.kind.length > 0; kind: c.kind; size: Theme.glyph(14); anchors.verticalCenter: parent.verticalCenter }
-            Mark { objectName: "chip-mark"; value: c.mark; size: Theme.glyph(18); anchors.verticalCenter: parent.verticalCenter }
-            Words { objectName: "chip-text"; visible: c.text.length > 0; text: c.text; size: Theme.chipText; font.weight: Font.DemiBold; color: c.selected ? Theme.accent : Theme.soft; anchors.verticalCenter: parent.verticalCenter }
-            Words { visible: c.count >= 0; text: Theme.short(c.count); Accessible.name: c.count; numbers: true; size: Theme.chipText - 1; color: c.selected ? Theme.accent : Theme.faint; anchors.verticalCenter: parent.verticalCenter }
+            Mark {
+                id: sign
+                objectName: "chip-mark"
+                value: c.mark
+                size: Theme.glyph(18)
+                ring: c.filled && c.selected ? Theme.ink : Theme.faint
+                anchors.verticalCenter: parent.verticalCenter
+                Rectangle { visible: c.filled && c.selected; z: -1; anchors.fill: parent; radius: width / 2; color: Theme.panel }
+            }
+            Words { objectName: "chip-text"; visible: c.text.length > 0; text: c.text; size: Theme.chipText; font.weight: Font.DemiBold; color: c.selected ? c.lit : Theme.soft; anchors.verticalCenter: parent.verticalCenter }
+            Words { visible: c.count >= 0; text: Theme.short(c.count); Accessible.name: c.count; numbers: true; size: Theme.chipText - 1; color: c.selected ? c.lit : Theme.faint; anchors.verticalCenter: parent.verticalCenter }
         }
     }
 }

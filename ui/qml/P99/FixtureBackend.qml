@@ -468,6 +468,8 @@ QtObject {
             const cards = state.cards.filter(c => c.space === a.space && c.lane === "done"
                 && (!a.projects || !a.projects.length || a.projects.indexOf(c.project) >= 0)
                 && (!a.assignee || c.assignee === a.assignee)
+                && (!a.kinds || !a.kinds.length || a.kinds.indexOf(c.kind) >= 0)
+                && (!a.marks || !a.marks.length || a.marks.indexOf(c.mark || "none") >= 0)
                 && Math.floor(Date.parse(c.doneAt || c.created) / 86400000) >= from)
             const periods = ["this-week", "this-month", "this-year"].map(id => ({ id: id, label: id.replace(/-/g, " "), from: "", to: "", count: 0 }))
             return { space: a.space, label: "Done", total: cards.length, period: { id: a.period, label: a.period.replace(/-/g, " "), from: a.from || "", to: a.to || "", count: cards.length }, periods: periods, cards: cards.map(summary) }

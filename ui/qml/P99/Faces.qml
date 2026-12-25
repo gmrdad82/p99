@@ -12,7 +12,6 @@ Item {
     property real size: 28
     property int textSize: Theme.small
     property real room: 1000
-    property real covered: 0
     property bool hushed: false
     readonly property int most: 4
     readonly property var all: people.length ? JSON.parse(people) : []
@@ -72,7 +71,6 @@ Item {
             size: faces.size
             ground: faces.ground
             ringed: true
-            marked: 1 - faces.covered
             hushed: faces.hushed
             said: faces.saidOf(modelData)
             Accessible.ignored: true
@@ -87,7 +85,7 @@ Item {
         width: faces.plusWidth(faces.hidden)
         height: faces.size
         radius: height / 2
-        color: Theme.hairline
+        color: Theme.lifted
         Words {
             id: plusText
             anchors.centerIn: parent
@@ -107,7 +105,6 @@ Item {
         objectName: "card-ago"
         x: (faces.counted ? plus.x + plus.width : faces.size + (faces.count - 1) * faces.step) + faces.unit * 12
         anchors.verticalCenter: parent.verticalCenter
-        opacity: 1 - faces.covered
         text: faces.time
         size: faces.textSize
         tone: "faint"

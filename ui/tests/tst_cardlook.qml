@@ -8,6 +8,7 @@ Item {
     height: 1440
 
     Component { id: appComponent; App {} }
+    Component { id: tileComponent; CardTile { fixed: true } }
 
     TestCase {
         name: "CardLook"
@@ -257,6 +258,118 @@ Item {
                     verify(seen[k], "a card of kind " + k)
             else
                 verify(Object.keys(seen).length >= 4, JSON.stringify(seen))
+        }
+
+        function faces_data() {
+            return [{ tag: "wide", w: 1950, h: 1150, args: ["busy=1"], scale: 1 }, { tag: "wide large text", w: 1950, h: 1150, args: ["busy=1"], scale: 1.5 },
+                    { tag: "laptop", w: 1440, h: 1150, args: ["busy=1"], scale: 1 }, { tag: "phone", w: 393, h: 852, args: ["busy=1", "touch=1"], scale: 1 },
+                    { tag: "small phone", w: 320, h: 720, args: ["busy=1", "touch=1"], scale: 1 }, { tag: "phone large text", w: 393, h: 852, args: ["busy=1", "touch=1"], scale: 1.6 },
+                    { tag: "phone on its side", w: 852, h: 393, args: ["busy=1", "touch=1"], scale: 0.8 }]
+        }
+
+        function test_one_height_and_nothing_on_a_card_meets_anything_else_data() { return faces_data() }
+
+        function test_one_height_and_nothing_on_a_card_meets_anything_else(d) {
+            Theme.textScale = d.scale
+            make(d.args, d.w, d.h)
+            const cards = Nav.cls === "medium" ? shown(Nav.pick("lanelist:medium:0")).concat(shown(Nav.pick("lanelist:medium:3"))) : laneCards()
+            verify(cards.length > 3)
+            const tall = cards[0].height
+            verify(Math.abs(tall - cards[0].natural) < 0.01)
+            if (d.tag === "wide")
+                compare(tall, 160)
+            const below = {}
+            for (const t of cards) {
+                compare(t.height, tall, t.key + " is as tall as every other card")
+                const box = (name) => {
+                    const it = one(t, name)
+                    if (!it || !it.visible || it.width <= 0)
+                        return null
+                    const p = it.mapToItem(t, 0, 0)
+                    return { name: name, x: p.x, y: p.y, r: p.x + it.width, b: p.y + it.height }
+                }
+                const rows = [["card-kind", "card-key", "card-mark", "card-due"], ["card-title"], ["card-label", "card-comments", "card-picked", "card-cloud", "card-pin"], ["card-people"], ["card-status-strip"]]
+                const all = []
+                for (const row of rows)
+                    for (const name of row) {
+                        const b = box(name)
+                        if (b)
+                            all.push(b)
+                    }
+                for (let i = 0; i < all.length; ++i) {
+                    verify(all[i].x >= 3 && all[i].r <= t.width + 0.5 && all[i].y >= 0 && all[i].b <= t.height + 0.5, t.key + " " + all[i].name + " is inside the card")
+                    for (let k = i + 1; k < all.length; ++k)
+                        verify(all[i].r <= all[k].x + 0.5 || all[k].r <= all[i].x + 0.5 || all[i].b <= all[k].y + 0.5 || all[k].b <= all[i].y + 0.5, t.key + ": " + all[i].name + " meets " + all[k].name + " " + JSON.stringify([all[i], all[k]]))
+                }
+                compare(one(t, "card-key").text, t.card.cardKey || t.card.key)
+                verify(!one(t, "card-key").truncated, t.key + " keeps its whole key")
+                if (one(t, "card-due").visible)
+                    below[one(t, "card-due").below] = true
+            }
+            verify(Object.keys(below).length <= 1, "the due day has one place on every card")
+        }
+
+        function test_the_agent_marks_never_fade_under_a_status() {
+            make(["busy=1"], 1950, 1150)
+            let marks = 0
+            for (const t of laneCards().filter(t => t.card.handling && t.card.handling.length)) {
+                const people = one(t, "card-people"), strip = one(t, "card-status-strip")
+                verify(strip.visible, t.key)
+                verify(people.mapToItem(t, 0, people.height).y <= strip.mapToItem(t, 0, 0).y, t.key + " the strip is under the people")
+                for (const m of named(people, "face-badge", []).filter(m => m.visible)) {
+                    let clear = 1
+                    for (let up = m; up && up !== t; up = up.parent)
+                        clear *= up.opacity
+                    compare(clear, 1, t.key + " an agent's mark is whole")
+                    ++marks
+                }
+            }
+            verify(marks > 0, "a card with a status shows an agent's mark")
+        }
+
+        function test_a_card_says_how_many_comments_it_holds_and_nothing_when_nobody_knows() {
+            make(["busy=1"], 1950, 1150)
+            const seen = {}
+            for (const t of laneCards()) {
+                const n = one(t, "card-comments-count")
+                compare(n.text, Theme.short(t.card.comments), t.key)
+                seen[t.card.comments === 0 ? "none" : t.card.comments > 999 ? "many" : "some"] = true
+            }
+            compare(Object.keys(seen).length, 3, JSON.stringify(seen))
+            const t = laneCards()[0]
+            const was = Object.assign({}, t.card)
+            const plain = {}
+            for (const role of ["space", "key", "cardKey", "kind", "lane", "title", "project", "tint", "assignee", "avatar", "due", "mark", "queued", "people", "lastAt", "lastAgent", "lastVia", "handling", "handlingOn"])
+                plain[role] = t.card[role]
+            const bare = createTemporaryObject(tileComponent, top, { card: Object.assign({}, plain, { comments: -1 }), width: 260 })
+            compare(one(bare, "card-comments").visible, false)
+            compare(bare.height, 160)
+            const none = createTemporaryObject(tileComponent, top, { card: Object.assign({}, plain, { comments: 0 }), width: 260 })
+            compare(one(none, "card-comments").visible, true)
+            compare(one(none, "card-comments-count").text, "0")
+        }
+
+        function test_a_chosen_card_has_a_ring_inside_and_the_keyboard_place_one_outside() {
+            make(["busy=1"], 1950, 1150)
+            const key = Backend.lanes[2].get(0).key, other = Backend.lanes[2].get(1).key
+            Backend.picked = [key]
+            Nav.selected = other
+            const a = Nav.pick("tile:" + key), b = Nav.pick("tile:" + other)
+            verify(one(a, "card-ring").visible && one(a, "card-picked").visible && !one(a, "card-focus").visible)
+            verify(sameColour(one(a, "card-ring").border.color, Theme.accent))
+            verify(one(b, "card-focus").visible && !one(b, "card-ring").visible && !one(b, "card-picked").visible)
+            verify(sameColour(one(a, "card-edge").color, Theme.hairline), "its edge keeps its colour")
+            Backend.picked = []
+            Nav.selected = ""
+        }
+
+        function test_a_pinned_card_carries_its_pin_on_the_board() {
+            make(["busy=1"], 1950, 1150)
+            tryVerify(() => Object.keys(Backend.pins).length > 0, 2000)
+            const cards = laneCards()
+            for (const t of cards)
+                compare(one(t, "card-pin").visible, Backend.isPinned(t.card.space, t.cardKey), t.key)
+            verify(cards.some(t => one(t, "card-pin").visible), "one of them is pinned")
         }
 
         function test_the_kind_chips_and_the_drop_down_marks_use_the_same_colours() {

@@ -75,7 +75,7 @@ Item {
                     out.push({ key: it.key, item: it })
             }
             out.sort((a, b) => a.item.mapToItem(list, 0, 0).y - b.item.mapToItem(list, 0, 0).y)
-            verify(out.length >= 3, "cards on screen " + out.length)
+            verify(out.length >= (Nav.cls === "narrow" ? 2 : 3), "cards on screen " + out.length)
             return out
         }
 

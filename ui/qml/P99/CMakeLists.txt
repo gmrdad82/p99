@@ -18,7 +18,7 @@ else()
 endif()
 set_source_files_properties(${P99_PICKER} PROPERTIES QT_RESOURCE_ALIAS FilePicker.qml)
 
-foreach(single Theme Backend Nav Carry Drafts)
+foreach(single Theme Backend Nav Carry Drafts CardShape)
     set_source_files_properties(${single}.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 endforeach()
 

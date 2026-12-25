@@ -234,6 +234,7 @@ QtObject {
     readonly property int railWidth: Math.round(240 * Math.max(1, Math.min(1.5, share)))
     readonly property int iconRail: 64
     readonly property int drawerWidth: Math.round(560 * Math.max(1, Math.min(1.5, share)))
+    readonly property int laneFloor: span(260)
     readonly property int laneMin: span(300)
     readonly property int lanePage: span(300)
     readonly property int lanePhone: span(244)

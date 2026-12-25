@@ -37,7 +37,7 @@ QtObject {
 
     function snapshot(c) {
         const out = {}
-        for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastVia", "lastAt", "lastWhat", "people", "comments", "queued"])
+        for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastVia", "lastAt", "lastWhat", "people", "comments", "queued", "handling", "handlingOn"])
             out[k] = c[k]
         return out
     }
@@ -146,7 +146,7 @@ QtObject {
         }
         for (const l of lists()) {
             const p = l.list.mapFromItem(null, scene.x, scene.y)
-            if (p.x < -6 || p.x > l.list.width + 6 || p.y < -60 || p.y > l.list.height + 6)
+            if (p.x < -6 || p.x > l.list.width + 6 || p.y < -(l.list.above || 60) || p.y > l.list.height + 6)
                 continue
             targetLane = l.lane
             targetList = l.list
@@ -179,9 +179,10 @@ QtObject {
         if (l) {
             const p = l.mapFromItem(null, at.x, at.y)
             const top = 56, bottom = 64
-            const most = Math.max(0, l.contentHeight + (l.bottomMargin || 0) - l.height)
-            if (p.y < top && l.contentY > 0)
-                l.contentY = Math.max(0, l.contentY - k * (2 + 12 * Math.min(1, (top - p.y) / top)))
+            const least = l.originY || 0
+            const most = least + Math.max(0, l.contentHeight + (l.bottomMargin || 0) - l.height)
+            if (p.y < top && l.contentY > least)
+                l.contentY = Math.max(least, l.contentY - k * (2 + 12 * Math.min(1, (top - p.y) / top)))
             else if (p.y > l.height - bottom && l.contentY < most)
                 l.contentY = Math.min(most, l.contentY + k * (2 + 12 * Math.min(1, (p.y - l.height + bottom) / bottom)))
         }

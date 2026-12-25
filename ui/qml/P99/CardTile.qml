@@ -9,7 +9,7 @@ Rectangle {
     property bool ghost: false
     property bool fixed: false
     property bool chosen: false
-    property bool pinned: false
+    property bool pinned: card !== null && Backend.isPinned(card.space, cardKey)
     property string highlight: ""
     property real apron: 0
     property int laneIndex: -1
@@ -17,7 +17,9 @@ Rectangle {
     readonly property string cardKey: card ? (card.cardKey || card.key) : ""
     readonly property bool picked: card !== null && !fixed && Backend.picked.indexOf(key) >= 0
     readonly property bool writable: card !== null && Backend.canWrite(card.space)
-    readonly property bool selected: card !== null && (fixed ? chosen || (Nav.openKey === cardKey && Backend.openSpace === card.space) : (Nav.openKey === cardKey && (!Backend.allSpaces || Backend.openSpace === card.space)) || Nav.selected === key || picked)
+    readonly property bool opened: card !== null && Nav.openKey === cardKey && (!fixed && !Backend.allSpaces || Backend.openSpace === card.space)
+    readonly property bool selected: opened || picked
+    readonly property bool current: card !== null && !ghost && (fixed ? chosen : Nav.selected === key)
 
     property real enter: 1
     opacity: (!ghost && !fixed && card && (Nav.lifted === key || (Carry.active && Carry.keys.indexOf(key) >= 0)) ? 0.3 : 1) * enter
@@ -35,23 +37,33 @@ Rectangle {
     property real lift: !ghost || !Carry.active ? 1 : overTab ? 0.5 : 1.03
     Behavior on lift { enabled: tile.ghost; NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
     Tag { name: tile.ghost || tile.fixed || !tile.card ? "" : "tile:" + tile.key }
-    readonly property int pad: row ? Theme.gapLarge : Theme.gapMedium
 
+    readonly property int pad: row ? 14 : Theme.gapMedium
+    readonly property real inset: pad + 2
+    readonly property real room: width - inset - pad
     readonly property real face: row ? Theme.faceLarge : Theme.face
-    readonly property int lines: Theme.share >= 1.6 ? 3 : 2
+    readonly property int words: row ? CardShape.rowWords : CardShape.deskWords
+    readonly property int crowd: CardShape.crowd(room)
+    readonly property real breath: crowd > 0 ? CardShape.least : CardShape.breath
+    readonly property real metaTop: CardShape.top + CardShape.head + 4 + words + 4
+    readonly property real peopleTop: metaTop + CardShape.meta + 6
+    readonly property real natural: row ? CardShape.row : CardShape.desk
     readonly property string assigneeName: card && card.assignee ? (Backend.person(card.assignee, card.space) ? Backend.person(card.assignee, card.space).name : card.assignee) : ""
+    readonly property int comments: card && card.comments !== undefined ? card.comments : -1
+    readonly property string commentsSaid: comments < 0 ? "" : comments + (comments === 1 ? " comment" : " comments")
+    readonly property string dueSaid: card && card.due && card.due.length ? "due " + Backend.dueLong(card.due) : ""
 
-    readonly property real rest: pad - (row ? 1 : 0)
-    readonly property real strip: Math.max(Math.round(rest + face * 0.36), Math.round(Theme.dense * 1.36) + 2)
-    readonly property real foot: rest + strip - Math.round(rest + face * 0.36)
-    readonly property real natural: upper.y + head.height + body.spacing + titleLine.height * title.lineHeight * tile.lines + body.spacing + face + foot
     property bool settled: false
     implicitHeight: natural + apron
-    FontMetrics { id: titleLine; font: title.font }
     Component.onCompleted: {
         settled = true
         status.follow(true)
     }
+
+    Accessible.role: Accessible.ListItem
+    Accessible.ignored: ghost || card === null
+    Accessible.name: ghost || !card ? "" : [cardKey, card.title, Theme.kindName(card.kind), card.project, dueSaid, card.mark === "check" ? "worked" : card.mark === "cross" ? "did not work" : "", commentsSaid, card.queued === true ? "waiting to be sent" : "", pinned ? "pinned" : "", picked ? "selected" : ""].filter(x => x).join(", ")
+    Accessible.onPressAction: if (card) Nav.open(cardKey, card.space)
 
     function lit(text) {
         const safe = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
@@ -89,15 +101,20 @@ Rectangle {
         visible = false
         settled = false
     }
+
     radius: Theme.radiusCard
-    readonly property color surface: picked ? Qt.tint(Theme.panel, Theme.tint(Theme.accent, Theme.dark ? 0.18 : 0.09)) : hover.hovered ? Qt.lighter(Theme.panel, Theme.dark ? 1.12 : 1.0) : Theme.panel
     color: "transparent"
     border.width: 0
+    property color surface: selected ? Theme.panelOn : hover.hovered ? Theme.panelHover : Theme.panel
+    property color surfaceEnd: selected ? Theme.panelOn : hover.hovered ? Theme.panelHover : Theme.panelEnd
+    Behavior on surface { enabled: tile.settled && !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
+    Behavior on surfaceEnd { enabled: tile.settled && !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
+    readonly property color under: Theme.toward(surface, surfaceEnd, height > 0 ? (peopleTop + face / 2) / height : 0)
     readonly property bool mixed: (fixed || Backend.allSpaces) && Backend.spaces.count > 1
     readonly property var spaceInfo: tile.card && tile.mixed && Backend.spacesRev >= 0 ? Backend.spaceInfo(tile.card.space) : null
-    readonly property color edge: selected ? Theme.accent : tile.spaceInfo ? Theme.spaceEdge(tile.spaceInfo.tint) : Theme.hairline
+    readonly property color edge: tile.spaceInfo ? Theme.spaceEdge(tile.spaceInfo.tint) : Theme.hairline
     readonly property real stripe: Theme.px(Theme.stripe)
-    readonly property real line: Theme.px(selected ? 2 : 1)
+    readonly property real line: Theme.px(1)
 
     Rectangle {
         objectName: "kind-stripe"
@@ -124,6 +141,7 @@ Rectangle {
     }
 
     Rectangle {
+        id: plate
         objectName: "card-face"
         x: tile.stripe
         y: tile.line
@@ -133,84 +151,154 @@ Rectangle {
         bottomLeftRadius: tile.radius - tile.stripe - tile.line
         topRightRadius: tile.radius - tile.line
         bottomRightRadius: tile.radius - tile.line
-        color: tile.surface
-        Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
+        gradient: Gradient {
+            GradientStop { position: 0; color: tile.surface }
+            GradientStop { position: 1; color: tile.surfaceEnd }
+        }
     }
 
     Item {
-        id: upper
-        x: tile.pad + 2
-        y: tile.pad - (tile.row ? 1 : 0)
-        width: tile.width - tile.pad * 2 - 2
-        height: Math.max(0, tile.height - tile.apron - y - body.spacing - tile.face - tile.foot)
+        id: head
+        objectName: "card-head"
+        x: tile.inset
+        y: CardShape.top
+        width: tile.room
+        height: CardShape.head
 
-        Column {
-            id: body
-            width: parent.width
-            spacing: 8
+        Icon {
+            id: sort
+            objectName: "card-kind"
+            name: tile.card ? "kind-" + tile.card.kind : ""
+            size: CardShape.glyph
+            colour: tile.card ? Theme.kind(tile.card.kind) : Theme.soft
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Words {
+            objectName: "card-key"
+            x: sort.width + 6
+            width: Math.min(implicitWidth, (seal.visible ? seal.x : due.visible && !due.below ? due.x - head.x : head.width) - x)
+            text: tile.cardKey
+            font.family: Theme.mono
+            font.weight: Font.Medium
+            size: Theme.dense
+            tone: "soft"
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Mark {
+            id: seal
+            objectName: "card-mark"
+            value: tile.card ? tile.card.mark : ""
+            size: CardShape.mark
+            x: head.width - width - (due.visible && !due.below ? due.width + tile.breath : 0)
+            anchors.verticalCenter: parent.verticalCenter
+        }
+    }
 
-            Item {
-                id: head
-                width: parent.width
-                height: Theme.snug(22)
-                Row {
-                    id: lead
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 7
-                    Words { id: keyText; text: tile.cardKey; size: Theme.dense; strong: true; tone: "faint"; numbers: true; anchors.verticalCenter: parent.verticalCenter }
-                    ProjectChip {
-                        id: label
-                        objectName: "card-label"
-                        readonly property real room: head.width - tail.width - (tail.width > 0 ? 8 : 0) - keyText.width - lead.spacing
-                        visible: (tile.fixed || Backend.project === "") && tile.card !== null && project.length > 0 && room >= 28
-                        width: Math.max(0, Math.min(implicitWidth, room))
-                        project: tile.card ? tile.card.project : ""
-                        tint: tile.card ? tile.card.tint : -1
-                        textSize: Theme.dense
-                        implicitHeight: Theme.snug(20)
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
-                Row {
-                    id: tail
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-                    Icon { visible: tile.picked && !tile.ghost; name: "check"; size: 16; colour: Theme.accent; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
-                    Icon { visible: tile.card !== null && tile.card.queued; name: "cloud"; slashed: true; size: 16; colour: Theme.faint; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
-                    Icon { objectName: "card-pin"; visible: tile.pinned; name: "pin"; size: 16; colour: Theme.accent; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
-                    Mark { value: tile.card ? tile.card.mark : ""; anchors.verticalCenter: parent.verticalCenter }
-                    Pill {
-                        objectName: "card-due"
-                        textSize: Theme.dense
-                        implicitHeight: Theme.snug(22)
-                        visible: tile.card !== null && tile.card.due.length > 0
-                        text: tile.card ? Backend.dueLabel(tile.card.due, tile.card.lane) : ""
-                        tone: tile.card ? Backend.dueTone(tile.card.due, tile.card.lane) : "soft"
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
+    Item {
+        id: due
+        objectName: "card-due"
+        readonly property bool below: tile.crowd > 1
+        readonly property string text: tile.card ? Backend.dueLabel(tile.card.due, tile.card.lane) : ""
+        readonly property string tone: tile.card ? Backend.dueTone(tile.card.due, tile.card.lane) : "soft"
+        visible: text.length > 0
+        width: day.x + day.implicitWidth
+        height: below ? CardShape.meta : CardShape.head
+        x: tile.width - tile.pad - width
+        y: below ? tile.metaTop : CardShape.top
+        Icon { name: "calendar"; size: CardShape.sign; colour: Theme.tone(due.tone); anchors.verticalCenter: parent.verticalCenter }
+        Words { id: day; x: CardShape.sign + 4; text: due.text; size: Theme.dense; strong: due.tone !== "soft"; tone: due.tone; numbers: true; anchors.verticalCenter: parent.verticalCenter }
+        HoverHandler { id: dueHover; enabled: !tile.ghost }
+        ToolTip.visible: dueHover.hovered && due.visible && !tile.ghost
+        ToolTip.delay: 400
+        ToolTip.text: tile.dueSaid
+    }
+
+    Words {
+        id: title
+        objectName: "card-title"
+        x: tile.inset
+        y: CardShape.top + CardShape.head + 4
+        width: tile.room
+        text: !tile.card ? "" : tile.highlight.length ? tile.lit(tile.card.title) : tile.card.title
+        textFormat: tile.highlight.length ? Text.StyledText : Text.PlainText
+        wrapMode: Text.WordWrap
+        maximumLineCount: CardShape.lines
+        size: tile.row ? Theme.medium : Theme.body
+        strong: true
+        lineHeight: CardShape.leading
+    }
+
+    Item {
+        id: meta
+        objectName: "card-meta"
+        x: tile.inset
+        y: tile.metaTop
+        width: tile.room
+        height: CardShape.meta
+
+        ProjectChip {
+            id: label
+            objectName: "card-label"
+            readonly property real spare: meta.width - (signs.width > 0 ? signs.width + signs.anchors.rightMargin + tile.breath : signs.anchors.rightMargin) - (talk.visible ? talk.width + CardShape.breath : 0)
+            visible: (tile.fixed || Backend.project === "") && tile.card !== null && project.length > 0
+            width: Math.max(height, Math.min(implicitWidth, spare))
+            project: tile.card ? tile.card.project : ""
+            tint: tile.card ? tile.card.tint : -1
+            dotted: true
+            textSize: Theme.dense
+            implicitHeight: CardShape.meta
+            Accessible.role: Accessible.StaticText
+            Accessible.name: project
+            HoverHandler { id: labelHover; enabled: !tile.ghost }
+            ToolTip.visible: labelHover.hovered && !tile.ghost && label.shortened
+            ToolTip.delay: 400
+            ToolTip.text: label.project
+        }
+
+        Item {
+            id: talk
+            objectName: "card-comments"
+            visible: tile.comments >= 0
+            x: label.visible ? label.width + CardShape.breath : 0
+            width: said.x + said.implicitWidth
+            height: parent.height
+            Accessible.role: Accessible.StaticText
+            Accessible.name: tile.commentsSaid
+            Icon { name: "comment"; size: CardShape.sign; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
+            Words { id: said; objectName: "card-comments-count"; x: CardShape.sign + 4; text: Theme.short(tile.comments); size: Theme.dense; tone: "faint"; numbers: true; anchors.verticalCenter: parent.verticalCenter }
+            HoverHandler { id: talkHover; enabled: !tile.ghost }
+            ToolTip.visible: talkHover.hovered && !tile.ghost
+            ToolTip.delay: 400
+            ToolTip.text: tile.commentsSaid
+        }
+
+        Row {
+            id: signs
+            objectName: "card-signs"
+            anchors.right: parent.right
+            anchors.rightMargin: due.visible && due.below ? due.width + tile.breath : 0
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
+            Rectangle {
+                objectName: "card-picked"
+                visible: tile.picked && !tile.ghost
+                width: CardShape.glyph
+                height: width
+                radius: 5
+                color: Theme.accent
+                anchors.verticalCenter: parent.verticalCenter
+                Icon { anchors.centerIn: parent; name: "check"; size: parent.width - 4; colour: Theme.accentInk; bg: Theme.accent }
             }
-
-            Words {
-                id: title
-                width: parent.width
-                text: !tile.card ? "" : tile.highlight.length ? tile.lit(tile.card.title) : tile.card.title
-                textFormat: tile.highlight.length ? Text.StyledText : Text.PlainText
-                wrapMode: Text.WordWrap
-                maximumLineCount: tile.lines
-                size: tile.row ? Theme.medium : Theme.body
-                font.weight: tile.row ? Font.DemiBold : Font.Medium
-                lineHeight: 1.15
-            }
+            Icon { objectName: "card-cloud"; visible: tile.card !== null && tile.card.queued; name: "cloud"; slashed: true; size: CardShape.glyph; colour: Theme.soft; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
+            Icon { objectName: "card-pin"; visible: tile.pinned; name: "pin"; size: CardShape.glyph; colour: Theme.accent; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
         }
     }
 
     Item {
         objectName: "card-people"
-        x: upper.x
-        y: tile.height - tile.apron - tile.foot - tile.face
-        width: upper.width
+        x: tile.inset
+        y: tile.peopleTop
+        width: tile.room
         height: tile.face
         Faces {
             people: tile.card && tile.card.people ? tile.card.people : ""
@@ -218,8 +306,7 @@ Rectangle {
             time: tile.card ? Backend.ago(tile.card.lastAt) : ""
             size: tile.face
             room: parent.width - tile.face - Theme.gap
-            ground: tile.surface
-            covered: status.shown
+            ground: tile.under
             hushed: tile.ghost
         }
         Avatar {
@@ -243,7 +330,6 @@ Rectangle {
         id: status
         objectName: "card-status"
         readonly property string now: tile.card && tile.card.handling ? tile.card.handling : ""
-        readonly property color colour: work.mode === "waiting" ? Theme.warn : Theme.accent
         property string held: ""
         property string heldOn: ""
         property string heldVia: ""
@@ -252,7 +338,7 @@ Rectangle {
         x: tile.stripe
         y: tile.height - (tile.apron > 0 ? tile.apron : tile.line) - height
         width: tile.width - tile.stripe - tile.line
-        height: tile.strip
+        height: CardShape.strip
         visible: shown > 0.001
         opacity: shown
         onNowChanged: follow(false)
@@ -284,18 +370,19 @@ Rectangle {
             topRightRadius: 0
             bottomLeftRadius: tile.apron > 0 ? 0 : Math.max(0, tile.radius - tile.stripe - tile.line)
             bottomRightRadius: tile.apron > 0 ? 0 : Math.max(0, tile.radius - tile.line)
-            color: Qt.tint(tile.surface, Theme.tint(status.colour, Theme.dark ? 0.17 : 0.10))
+            color: work.mode === "waiting" ? Theme.wait : Theme.work
         }
         Rectangle {
             width: parent.width
             height: Theme.px(1)
-            color: Theme.tint(status.colour, Theme.dark ? 0.38 : 0.28)
+            color: Theme.tint(work.colour, Theme.dark ? 0.38 : 0.28)
         }
         Handling {
             id: work
+            lying: true
             textSize: Theme.dense
-            x: upper.x - status.x
-            y: Math.round((status.height - height) / 2 + 1) + (1 - status.shown) * 4
+            x: tile.inset - status.x
+            y: Math.round((status.height - height) / 2 + 0.5) + (1 - status.shown) * 4
             room: status.width - work.x - tile.pad
             mode: status.now.length ? status.now : status.held
             waitingOn: status.now.length ? (tile.card.handlingOn || "") : status.heldOn
@@ -304,6 +391,25 @@ Rectangle {
             visible: status.visible
         }
     }
+
+    Rectangle {
+        objectName: "card-ring"
+        visible: tile.selected && !tile.ghost
+        z: 1
+        x: plate.x
+        y: plate.y
+        width: plate.width
+        height: plate.height
+        topLeftRadius: plate.topLeftRadius
+        bottomLeftRadius: plate.bottomLeftRadius
+        topRightRadius: plate.topRightRadius
+        bottomRightRadius: plate.bottomRightRadius
+        color: "transparent"
+        border.width: Theme.px(1.5)
+        border.color: Theme.accent
+    }
+
+    FocusRing { objectName: "card-focus"; z: 1; around: tile; gap: 1; shown: tile.current }
 
     HoverHandler { id: hover; enabled: !tile.ghost; cursorShape: Qt.PointingHandCursor }
 

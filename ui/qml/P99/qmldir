@@ -4,6 +4,7 @@ singleton Backend 1.0 Backend.qml
 singleton Nav 1.0 Nav.qml
 singleton Carry 1.0 Carry.qml
 singleton Drafts 1.0 Drafts.qml
+singleton CardShape 1.0 CardShape.qml
 Main 1.0 Main.qml
 App 1.0 App.qml
 Area 1.0 Area.qml
@@ -34,6 +35,7 @@ KeysSheet 1.0 KeysSheet.qml
 KindDot 1.0 KindDot.qml
 Lane 1.0 Lane.qml
 LaneTabs 1.0 LaneTabs.qml
+LaneMarks 1.0 LaneMarks.qml
 Mark 1.0 Mark.qml
 MenuPanel 1.0 MenuPanel.qml
 MdView 1.0 MdView.qml

@@ -20,27 +20,33 @@ Item {
         Tag { name: "search:field" }
     }
 
-    CardGrid {
-        id: list
-        tag: "found"
-        lanes: true
-        match: Backend.query
-        x: page.side
+    Item {
+        id: pit
         y: page.narrow ? field.height + Theme.gapMedium * 2 : 0
-        width: page.width - page.side * 2 + Theme.gap
+        width: page.width
         height: page.height - y
-        topMargin: page.narrow ? 0 : Theme.gapMedium
-        bottomMargin: Theme.gapWide
         clip: true
-        cacheBuffer: 400
-        model: Backend.results
-        header: Words {
-            width: list.width - Theme.gap
-            height: Math.max(Theme.fit(36), implicitHeight + 12)
-            wrapMode: Text.WordWrap
-            text: Backend.query.trim().length ? Backend.results.count + (Backend.results.count === 1 ? " card matches “" : " cards match “") + Backend.query + "” in " + Backend.spaces.count + (Backend.spaces.count === 1 ? " space" : " spaces") : "Type to search titles, details and comments in every space"
-            tone: "faint"
+
+        CardGrid {
+            id: list
+            tag: "found"
+            lanes: true
+            match: Backend.query
+            x: page.side
+            width: page.width - page.side * 2 + Theme.gap
+            height: pit.height
+            topMargin: page.narrow ? 0 : Theme.gapMedium
+            bottomMargin: Theme.gapWide
+            cacheBuffer: 400
+            model: Backend.results
+            header: Words {
+                width: list.width - Theme.gap
+                height: Math.max(Theme.fit(36), implicitHeight + 12)
+                wrapMode: Text.WordWrap
+                text: Backend.query.trim().length ? Backend.results.count + (Backend.results.count === 1 ? " card matches “" : " cards match “") + Backend.query + "” in " + Backend.spaces.count + (Backend.spaces.count === 1 ? " space" : " spaces") : "Type to search titles, details and comments in every space"
+                tone: "faint"
+            }
+            ScrollBar.vertical: Bar {}
         }
-        ScrollBar.vertical: Bar {}
     }
 }

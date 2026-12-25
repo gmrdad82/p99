@@ -3166,7 +3166,11 @@ Item {
             compare(String(pill.Accessible.name), String(Backend.laneTotals[5]))
             const a = pill.mapToItem(null, 0, 0)
             const b = pick.mapToItem(null, 0, 0)
-            verify(a.x + pill.width + 4 <= b.x, "the chip ends " + (a.x + pill.width) + ", the picker starts " + b.x)
+            const chooser = findChild(lane, "lane-marks")
+            const c = chooser.mapToItem(null, 0, 0)
+            verify(chooser.visible && a.x + pill.width + 4 <= c.x, "the chip ends " + (a.x + pill.width) + ", the mark filter starts " + c.x)
+            verify(a.y + pill.height <= b.y && c.y + chooser.height <= b.y + 0.5, "the picker is under the heading, " + b.y)
+            verify(b.x + pick.width <= lane.mapToItem(null, lane.width, 0).x, "the picker stays inside its lane")
             Backend.setDonePeriod("week")
         }
 

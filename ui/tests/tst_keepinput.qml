@@ -221,6 +221,7 @@ Item {
                     continue
                 go(app, place)
                 choose(app)
+                wait(60)
                 typeInto(app)
                 const was = snap(app)
                 verify(was.focus >= 0, place)
