@@ -164,9 +164,10 @@ p99 deploy --space main
 p99 backups
 p99 restore --date 2026-12-20
 p99 export --to ./main-dump
+p99 backup
 ```
 
-The Worker keeps one backup a day in the space's R2, the last 7. `p99 backups` lists them, and `p99 restore --date` puts the space back as one of them holds it, after you type the space's slug back (`--yes` for scripts; there is no undo). `p99 export --to` dumps every D1 table as SQL and every R2 file into a folder of yours, read-only; run again, it fetches only what changed.
+The Worker keeps one backup a day in the space's R2, the last 7. `p99 backups` lists them, and `p99 restore --date` puts the space back as one of them holds it, after you type the space's slug back (`--yes` for scripts; there is no undo). `p99 export --to` dumps every D1 table as SQL and every R2 file into a folder of yours, read-only; run again, it fetches only what changed. `p99 backup` keeps a night of every space and the profile store in a folder you name once, encrypted to your public key and checked ([deploy.md](deploy.md#keep-a-night-of-every-space)).
 
 ## More than one space
 

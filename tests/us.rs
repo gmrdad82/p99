@@ -2,6 +2,8 @@
 
 #[path = "us/agent.rs"]
 mod agent;
+#[path = "us/backup.rs"]
+mod backup;
 #[path = "us/backups.rs"]
 mod backups;
 #[path = "us/board.rs"]

@@ -362,6 +362,49 @@ fn find_store(cf: &Cloudflare) -> Result<(String, String), String> {
     ))
 }
 
+pub struct Store {
+    pub token: String,
+    pub account: String,
+    pub database: String,
+}
+
+pub fn store(config: &Config) -> Result<Option<Store>, String> {
+    if let Some(token) = store_token() {
+        let (account, database) = find_store(&Cloudflare::new(&token))?;
+        return Ok(Some(Store {
+            token,
+            account,
+            database,
+        }));
+    }
+    let mut asked: Vec<&str> = Vec::new();
+    let mut missed = Vec::new();
+    for (name, space) in &config.accounts {
+        if space.account_id.is_empty() || asked.contains(&space.account_id.as_str()) {
+            continue;
+        }
+        let look = || -> Result<Option<Store>, String> {
+            let token = crate::config::secret(&space.token)?;
+            let held = Cloudflare::new(&token).databases(&space.account_id)?;
+            Ok(held.into_iter().find(|d| d.name == STORE).map(|d| Store {
+                token,
+                account: space.account_id.clone(),
+                database: d.id,
+            }))
+        };
+        match look() {
+            Ok(Some(store)) => return Ok(Some(store)),
+            Ok(None) => asked.push(&space.account_id),
+            Err(why) => missed.push((space.account_id.as_str(), format!("{name}: {why}"))),
+        }
+    }
+    missed.retain(|(account, _)| !asked.contains(account));
+    match missed.first() {
+        None => Ok(None),
+        Some((_, why)) => Err(format!("could not look for it, {why}")),
+    }
+}
+
 const UNLINK: [&str; 4] = [
     "DELETE FROM door_spaces WHERE slug = ?1",
     "DELETE FROM member_checks WHERE slug = ?1",
