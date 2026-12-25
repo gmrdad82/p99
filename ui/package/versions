@@ -1,7 +1,7 @@
-linux = 1.7.28
-macos = 1.7.28
-web = 1.8.24
-android = 1.0.24
-ios = 1.0.24
-android-build = 26
-ios-build = 37
+linux = 1.7.29
+macos = 1.7.29
+web = 1.8.25
+android = 1.0.25
+ios = 1.0.25
+android-build = 27
+ios-build = 38
