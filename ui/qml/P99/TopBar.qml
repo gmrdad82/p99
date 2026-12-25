@@ -11,6 +11,8 @@ Item {
     readonly property bool whole: Nav.view === "agents"
     readonly property bool onBoard: Nav.view === "board"
     readonly property bool headed: !compact && (onBoard || Nav.view === "waiting")
+    readonly property bool listed: headed && onBoard && wide && !Backend.railFolded
+    readonly property bool within: listed && !Backend.allSpaces && Backend.project.length > 0
     readonly property var kindOptions: [{ id: "", name: "All kinds" }].concat(Theme.kinds.map(k => ({ id: k, name: Theme.kindName(k) })))
     readonly property string viewName: Nav.view === "waiting" ? "Waiting on you" : Nav.view === "me" ? "Settings" : Nav.view === "newspace" ? "New space" : Nav.view === "agents" ? "What your agents did" : Nav.view === "licences" ? "Licences" : Nav.view === "search" ? "Search" : "Board"
     readonly property string title: !onBoard ? viewName : Backend.allSpaces ? "All spaces" : Backend.project.length ? Backend.project : "All projects"
@@ -24,6 +26,14 @@ Item {
 
     function trimmed(line) {
         return !Backend.allSpaces && spaceName.length && line.indexOf(spaceName + " · ") === 0 ? line.slice(spaceName.length + 3) : line
+    }
+
+    component ProjectDot: Rectangle {
+        width: 12
+        height: 12
+        radius: 6
+        color: Theme.projectInk(Backend.projectInfo(Backend.project) ? Backend.projectInfo(Backend.project).tint : -1)
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
     }
 
     component Title: Item {
@@ -51,7 +61,7 @@ Item {
             id: titleRow
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
-            Rectangle { visible: bar.onBoard && !Backend.allSpaces && Backend.project.length > 0; width: 12; height: 12; radius: 6; color: Theme.projectInk(Backend.projectInfo(Backend.project) ? Backend.projectInfo(Backend.project).tint : -1); anchors.verticalCenter: parent.verticalCenter }
+            ProjectDot { visible: bar.onBoard && !Backend.allSpaces && Backend.project.length > 0 }
             SparkWords {
                 width: bar.whole ? implicitWidth : Math.min(implicitWidth, Math.max(40, named.room - (named.picks ? 28 : 0)))
                 said: bar.title
@@ -143,7 +153,9 @@ Item {
             spacing: 10
             Words { text: bar.spaceName; size: Theme.controlText + 1; tone: "faint"; width: Math.min(implicitWidth, bar.wide ? Theme.span(200) : Math.max(90, bar.inner * 0.2)) }
             Words { text: "/"; size: Theme.controlText + 1; tone: "faint"; Accessible.ignored: true }
-            Words { text: bar.viewName; size: Theme.controlText + 1; strong: true; Tag { name: "top:crumb" } }
+            ProjectDot { visible: bar.within }
+            Words { text: bar.within ? bar.title : bar.viewName; size: Theme.controlText + 1; strong: true; width: Math.min(implicitWidth, bar.wide ? Theme.span(320) : implicitWidth); Tag { name: "top:crumb" } }
+            Pill { visible: bar.within && Backend.isArchived(Backend.project); text: "Archived"; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
         }
 
         Sieve { id: compactSieve; visible: bar.compact && bar.onBoard; box: Theme.span(112) }
@@ -219,21 +231,22 @@ Item {
         x: bar.edge
         y: bar.slim
         width: parent.width - bar.edge - Theme.gapLarge
-        height: Math.max(Theme.fit(68), said.height + Theme.gapLarge)
+        height: Math.max(Theme.fit(bar.listed ? 56 : 68), said.height + Theme.gapLarge)
 
         Column {
             id: said
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: 2
-            Title { room: Math.max(90, heading.width - (tools.visible ? tools.width + Theme.gapLarge : 0)); size: bar.wide ? Theme.title - 2 : Theme.large }
+            Title { visible: !bar.listed; room: Math.max(90, heading.width - (tools.visible ? tools.width + Theme.gapLarge : 0)); size: bar.wide ? Theme.title - 2 : Theme.large }
             Words {
                 width: Math.min(implicitWidth, heading.width - (tools.visible ? tools.width + Theme.gapLarge : 0))
                 visible: text.length > 0 && (bar.onBoard || Backend.waiting.count > 0)
                 text: bar.onBoard ? bar.trimmed(Backend.figuresLine) : Backend.waitingLine
                 Accessible.name: bar.onBoard ? Backend.figuresSaid : Backend.waitingLine
                 Tag { name: "top:figures" }
-                size: Theme.small + 1
-                tone: "faint"
+                size: bar.listed ? Theme.title - 2 : Theme.small + 1
+                strong: bar.listed
+                tone: bar.listed ? "ink" : "faint"
             }
         }
 

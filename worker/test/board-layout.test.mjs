@@ -137,18 +137,18 @@ test("wide: the rail holds All projects whole, and a long project name ends in a
   }
 });
 
-test("on a wide board the project's name, its totals, the people and Filters stand above the lanes, and the bar holds where you are, the live link, the search and New card", async () => {
+test("on a wide board with its projects listed the totals, the people and Filters stand above the lanes, the project stands in the bar, and the bar holds where you are, the live link, the search and New card", async () => {
   const { ctx, page, errors } = await open(1920, 1080);
   try {
     const got = await inBoard(page, (r) => {
       const b = (sel) => { const x = r.querySelector(sel).getBoundingClientRect(); return { x: x.left, r: x.right, y: x.top, b: x.bottom }; };
-      return { top: b(".top"), head: b(".bhead"), lanes: b(".lanes"), live: b(".top .livebox"), find: b(".top .searchwrap"), add: b(".top .p99-board-new"), crumbs: r.querySelector(".top .crumbs").textContent, name: r.querySelector(".bhead h1").textContent, sub: r.querySelector(".bhead .sub").textContent, faces: [...r.querySelectorAll(".hface")].map((e) => [e.dataset.user, e.getAttribute("aria-label")]), filters: r.querySelector(".bhead .filters").getAttribute("aria-label") };
+      return { top: b(".top"), head: b(".bhead"), lanes: b(".lanes"), live: b(".top .livebox"), find: b(".top .searchwrap"), add: b(".top .p99-board-new"), crumbs: r.querySelector(".top .crumbs").textContent, name: r.querySelector(".bhead h1").textContent, picks: r.querySelectorAll(".bhead .pick").length, faces: [...r.querySelectorAll(".hface")].map((e) => [e.dataset.user, e.getAttribute("aria-label")]), filters: r.querySelector(".bhead .filters").getAttribute("aria-label") };
     });
     assert.ok(got.top.b <= got.head.y + 1 && got.head.b <= got.lanes.y + 1, JSON.stringify(got));
     assert.ok(got.live.r <= got.find.x && got.find.r <= got.add.x && got.add.r <= got.top.r);
     assert.equal(got.crumbs, "All spaces/Board");
-    assert.equal(got.name, "All projects");
-    assert.equal(got.sub, "1 space · 30 open · 10 bugs");
+    assert.equal(got.name, "1 space · 30 open · 10 bugs");
+    assert.equal(got.picks, 0, "no second list of projects beside the one on the left");
     assert.deepEqual(got.faces, [["ada.lovelace", "@ada.lovelace · 10 open"], ["grace.hopper", "@grace.hopper · 10 open"]]);
     assert.equal(got.filters, "Filters");
     const users = () => inBoard(page, (r) => [...new Set([...r.querySelectorAll(".p99-card .f > .who")].map((e) => e.dataset.user || ""))]);
@@ -160,6 +160,16 @@ test("on a wide board the project's name, its totals, the people and Filters sta
     await inBoard(page, (r) => r.querySelector('.hface[data-user="ada.lovelace"]').click());
     await page.waitForTimeout(200);
     assert.equal((await users()).length, 3, "a second press shows everyone's");
+    const row = await inBoard(page, (r) => { const b = r.querySelector('.rail .rrow[data-project]:not([data-project=""])'); b.click(); return b.dataset.project; });
+    await page.waitForTimeout(300);
+    const inside = await inBoard(page, (r) => ({ crumb: r.querySelector(".top .crumbs .t").textContent, dot: !!r.querySelector(".top .crumbs .pdot"), sums: r.querySelector(".bhead h1").textContent }));
+    assert.ok(row.endsWith(inside.crumb), JSON.stringify([row, inside]));
+    assert.ok(inside.dot, "the project's own colour stands by its name");
+    assert.match(inside.sums, /\d+ open · \d+ bugs?$/);
+    await inBoard(page, (r) => r.querySelector('.rail .rrow[data-project=""]').click());
+    await inBoard(page, (r) => r.querySelector(".rail .fold-rail").click());
+    await page.waitForTimeout(600);
+    assert.deepEqual(await inBoard(page, (r) => [r.querySelector(".bhead h1").textContent, r.querySelector(".bhead .sub").textContent]), ["All projects", "1 space · 30 open · 10 bugs"], "with the list folded the name opens the projects");
     await inBoard(page, (r) => r.querySelector(".bhead .pick").click());
     assert.ok(await inBoard(page, (r) => !!r.querySelector('.over .prow[data-value="northwind/Checkout"], .over .prow[data-value="Checkout"]')), "the name opens the projects");
     assert.deepEqual(errors, []);

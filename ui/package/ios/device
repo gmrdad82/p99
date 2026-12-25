@@ -30,8 +30,8 @@ esac
 [ "$(uname -s)" = Darwin ] || fail 'builds on a Mac'
 identifier=com.pitomd.p99
 notice_id=com.pitomd.p99.notifications
-profile_name="${P99_PROFILE_NAME:-P99 Development}"
-notice_profile_name="${P99_NOTICE_PROFILE_NAME:-P99 Notifications Development}"
+profile_name="${P99_PROFILE_NAME:-P99 Ad Hoc}"
+notice_profile_name="${P99_NOTICE_PROFILE_NAME:-P99 Notifications Ad Hoc}"
 qt="${P99_QT_ROOT:-$(dirname "${P99_QT:?P99_QT names the macOS Qt kit; its folder also holds ios and ios_simulator_arm64}")}"
 keychain="${P99_SIGN_KEYCHAIN:?P99_SIGN_KEYCHAIN names the signing keychain}"
 out="${P99_PACKAGE_OUT:-$repo/tmp/package/ios}"
@@ -82,10 +82,15 @@ if [ "$install" = 1 ]; then
   [ "${#ids[@]}" -gt 0 ] || fail 'no device picked'
 fi
 
-cert="$out/development.pem"
-if security find-certificate -c "Apple Development:" -p "$keychain" >"$cert" 2>/dev/null; then
+identity() { security find-identity -v -p codesigning "$keychain" | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "Apple Distribution: .*/\1/p' | head -1; }
+hash="$(identity)" || true
+cert="$out/distribution.pem"
+if [ -n "$hash" ]; then
+  security find-certificate -a -c "Apple Distribution:" -Z -p "$keychain" |
+    awk -v h="$hash" '/^SHA-1 hash:/{on=($3==h)} on&&/BEGIN CERT/{p=1} p{print} p&&/END CERT/{exit}' >"$cert"
+  [ -s "$cert" ] || fail "no certificate for $hash"
   [ -n "${P99_PROFILE_FILE:-}" ] || [ "${#ids[@]}" = 0 ] || for i in "${!ids[@]}"; do asc device "${udids[$i]}" "${names[$i]}"; done
-  provision="$out/development.mobileprovision"
+  provision="$out/adhoc.mobileprovision"
   if [ -n "${P99_PROFILE_FILE:-}" ]; then
     [ -f "$P99_PROFILE_FILE" ] || fail "P99_PROFILE_FILE names no file: $P99_PROFILE_FILE"
     cp "$P99_PROFILE_FILE" "$provision"
@@ -94,7 +99,7 @@ if security find-certificate -c "Apple Development:" -p "$keychain" >"$cert" 2>/
     asc bundle "$identifier" P99 PUSH_NOTIFICATIONS ?USERNOTIFICATIONS_TIMESENSITIVE ?USERNOTIFICATIONS_COMMUNICATION ?ASSOCIATED_DOMAINS
     asc profile "$identifier" "$cert" "$profile_name" "$provision"
   fi
-  notice_provision="$out/notifications.mobileprovision"
+  notice_provision="$out/notifications-adhoc.mobileprovision"
   if [ -n "${P99_NOTICE_PROFILE_FILE:-}" ]; then
     [ -f "$P99_NOTICE_PROFILE_FILE" ] || fail "P99_NOTICE_PROFILE_FILE names no file: $P99_NOTICE_PROFILE_FILE"
     cp "$P99_NOTICE_PROFILE_FILE" "$notice_provision"
@@ -104,15 +109,15 @@ if security find-certificate -c "Apple Development:" -p "$keychain" >"$cert" 2>/
     asc profile "$notice_id" "$cert" "$notice_profile_name" "$notice_provision"
   fi
 else
-  [ "$dry" = 1 ] || fail "no Apple Development certificate in $keychain"
-  say 'dry: no Apple Development certificate in the keychain yet, the device and profile steps are skipped'
+  [ "$dry" = 1 ] || fail "no Apple Distribution identity in $keychain: ui/package/ios/store --no-upload makes it the first time"
+  say 'dry: no Apple Distribution identity in the keychain yet, the device and profile steps are skipped'
   provision=""
 fi
 
 if [ "$dry" = 1 ]; then
-  kit="$qt/ios_simulator_arm64" sdk=iphonesimulator build="$out/build-simulator"
+  kit="$qt/ios_simulator_arm64" sdk=iphonesimulator build="$out/build-simulator" aps=development
 else
-  kit="$qt/ios" sdk=iphoneos build="$out/build-device"
+  kit="$qt/ios" sdk=iphoneos build="$out/build-device" aps=production
 fi
 qmake="$build/qmake-target"
 mkdir -p "$build"
@@ -122,7 +127,8 @@ chmod +x "$qmake"
 start=$(date +%s)
 CARGO_TARGET_DIR="$out/target" cmake -S "$ui" -B "$build" -G Xcode \
   -DCMAKE_TOOLCHAIN_FILE="$kit/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$qt/macos" \
-  -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DP99_QMAKE="$qmake" >"$out/configure.log" 2>&1 \
+  -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DP99_QMAKE="$qmake" \
+  -DP99_APS_ENVIRONMENT="$aps" >"$out/configure.log" 2>&1 \
   || { tail -20 "$out/configure.log"; fail 'configure failed'; }
 CARGO_TARGET_DIR="$out/target" cmake --build "$build" --config Release -- -sdk "$sdk" -arch arm64 CODE_SIGNING_ALLOWED=NO >"$out/build.log" 2>&1 \
   || { grep -E 'error|BUILD FAILED' "$out/build.log" | tail -20; fail 'build failed'; }
@@ -147,23 +153,26 @@ if [ -n "$provision" ] && [ "$dry" = 0 ]; then
   /usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$entitlements" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c 'Add :keychain-access-groups array' -c "Add :keychain-access-groups:0 string $team.$identifier" "$entitlements"
   links "$entitlements" "$identifier"
+  [ "$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$entitlements" 2>/dev/null)" = "$aps" ] || fail "the profile carries no $aps aps-environment"
+  [ "$(/usr/libexec/PlistBuddy -c 'Print :get-task-allow' "$entitlements" 2>/dev/null)" = false ] || fail 'the profile is a development one: get-task-allow is not false'
   optional "$entitlements" com.apple.developer.usernotifications.time-sensitive "Time Sensitive Notifications" "$identifier" "mentions, replies and assignments arrive as active"
   optional "$entitlements" com.apple.developer.usernotifications.communication "Communication Notifications" "$identifier" "a picture shows as the banner's thumbnail, not in place of the app icon"
   cp "$provision" "$app/embedded.mobileprovision"
   if [ -d "$app/Frameworks" ]; then
-    find "$app/Frameworks" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --sign "Apple Development" --keychain "$keychain" --timestamp=none {} \;
+    find "$app/Frameworks" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --sign "$hash" --keychain "$keychain" --timestamp=none {} \;
   fi
   notice_plist="$out/notifications-profile.plist" notice_entitlements="$out/notifications-entitlements.plist"
   security cms -D -i "$notice_provision" >"$notice_plist"
   [ "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$notice_plist")" = "$team.$notice_id" ] || fail "the extension's profile is not for $notice_id"
   /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$notice_plist" >"$notice_entitlements"
   /usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$notice_entitlements" 2>/dev/null || true
+  [ "$(/usr/libexec/PlistBuddy -c 'Print :get-task-allow' "$notice_entitlements" 2>/dev/null)" = false ] || fail "the extension's profile is a development one: get-task-allow is not false"
   optional "$notice_entitlements" com.apple.developer.usernotifications.communication "Communication Notifications" "$notice_id" "a picture shows as the banner's thumbnail, not in place of the app icon"
   cp "$notice_provision" "$notice/embedded.mobileprovision"
-  codesign --force --sign "Apple Development" --keychain "$keychain" --entitlements "$notice_entitlements" --timestamp=none "$notice"
-  codesign --force --sign "Apple Development" --keychain "$keychain" --entitlements "$entitlements" --timestamp=none "$app"
+  codesign --force --sign "$hash" --keychain "$keychain" --entitlements "$notice_entitlements" --timestamp=none "$notice"
+  codesign --force --sign "$hash" --keychain "$keychain" --entitlements "$entitlements" --timestamp=none "$app"
   codesign --verify --deep --strict "$app"
-  say "signed: $(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=\(Apple Development.*\)/\1/p' | head -1)"
+  say "signed: $(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=\(Apple Distribution.*\)/\1/p' | head -1)"
   if [ "$install" = 0 ]; then
     say "not installed: $app"
     exit 0

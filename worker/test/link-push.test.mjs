@@ -572,6 +572,22 @@ test("a dead token answers gone and its registration is deleted; a banner Apple 
   assert.equal(logs.some((l) => l.includes(phone(1)) || l.includes(phone(2)) || l.includes(pixel(3)) || l.includes(ADA) || l.includes("secret words")), false, "no log line holds a token, an e-mail or a banner's words");
 });
 
+test("an answer from Apple that the store's key is wrong keeps the phone registered and tells the space it is not gone", async () => {
+  const w = world();
+  await w.sync("globex", [ADA]);
+  const ada = await w.member(ADA);
+  await w.register(ada, phone(1));
+  for (const [status, reason] of [[403, "BadEnvironmentKeyInToken"], [403, "BadEnvironmentKeyIdInToken"], [400, "TopicDisallowed"], [403, "InvalidProviderToken"]]) {
+    const { answer, sent } = await outside(
+      () => w.push([banner(1, phone(1))]),
+      () => new Response(JSON.stringify({ reason }), { status }),
+    );
+    assert.equal(sent.length, 1);
+    assert.deepEqual(answer.json.results, [{ id: 1, gone: false }], reason);
+    assert.equal(w.devices().length, 1, reason);
+  }
+});
+
 test("an own space's key, a wrong link key and a held link answer 401, and a store with no push key answers 503", async () => {
   const w = world();
   await w.sync("globex", [ADA]);

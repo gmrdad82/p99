@@ -114,7 +114,7 @@ Rectangle {
     readonly property var spaceInfo: tile.card && tile.mixed && Backend.spacesRev >= 0 ? Backend.spaceInfo(tile.card.space) : null
     readonly property color edge: tile.spaceInfo ? Theme.spaceEdge(tile.spaceInfo.tint) : Theme.hairline
     readonly property real stripe: Theme.px(Theme.stripe)
-    readonly property real line: Theme.px(1)
+    readonly property real line: Theme.px(tile.spaceInfo ? 2 : 1)
 
     Rectangle {
         objectName: "kind-stripe"

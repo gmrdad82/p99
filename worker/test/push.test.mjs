@@ -460,6 +460,46 @@ test("APNs gets a signed, silent, collapsed alert, and a dead token is removed",
   assert.equal(K.keyOf("bug", 1), "BUG-1");
 });
 
+test("an answer from Apple that the key is wrong for the environment or the topic is logged and keeps the device", async () => {
+  const { DB } = world();
+  await register(DB, ADA, 1);
+  await register(DB, ALAN, 2, { environment: "production" });
+  const told = await planPushes(context(DB, GRACE), [{ type: "label", key: "BUG-1", to: "Done" }]);
+  assert.deepEqual(told.map((m) => m.device.environment).sort(), ["production", "sandbox"]);
+  const real = { fetch: globalThis.fetch, error: console.error };
+  const pushed = async (answer) => {
+    const hosts = [];
+    const logged = [];
+    globalThis.fetch = async (url) => {
+      hosts.push(new URL(String(url)).host);
+      const [status, reason] = answer(String(url));
+      return new Response(JSON.stringify({ reason }), { status });
+    };
+    console.error = (line) => logged.push(String(line));
+    forgetProviderToken();
+    try {
+      await deliver({ DB, ...SECRETS }, told, Date.parse(AT));
+    } finally {
+      globalThis.fetch = real.fetch;
+      console.error = real.error;
+    }
+    return { hosts: hosts.sort(), logged };
+  };
+  const kept = async () => [(await devicesOf(DB, ADA)).devices.length, (await devicesOf(DB, ALAN)).devices.length];
+  for (const reason of ["BadEnvironmentKeyInToken", "BadEnvironmentKeyIdInToken", "TopicDisallowed", "InvalidProviderToken"]) {
+    for (const status of [400, 403, 410]) {
+      const { hosts, logged } = await pushed(() => [status, reason]);
+      assert.deepEqual(hosts, ["api.push.apple.com", "api.sandbox.push.apple.com"]);
+      assert.deepEqual(await kept(), [1, 1], `${status} ${reason}`);
+      for (const environment of ["sandbox", "production"]) assert.equal(logged.filter((l) => l.startsWith(`Apple refused the push key for ${environment} and com.pitomd.p99: a set-up fault, so device `)).length, 1);
+      assert.equal(logged.filter((l) => l.endsWith(` answered ${status} ${reason}`)).length, 2);
+      assert.equal(logged.some((l) => /[0-9a-f]{64}/.test(l)), false);
+    }
+  }
+  await pushed((url) => (url.includes(token(1)) ? [410, "Unregistered"] : [403, "ExpiredProviderToken"]));
+  assert.deepEqual(await kept(), [0, 1]);
+});
+
 function fcmStub(answer) {
   const sent = [];
   const real = globalThis.fetch;

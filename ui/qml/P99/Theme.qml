@@ -153,7 +153,7 @@ QtObject {
         return rgb((dark ? spaceRgbDark : spaceRgb)[n % 12], 0)
     }
 
-    readonly property real spaceEdgeShare: 0.4
+    readonly property real spaceEdgeShare: 0.85
     function spaceEdge(tint) {
         const c = spaceAccent(tint)
         const e = Qt.color(hairline)

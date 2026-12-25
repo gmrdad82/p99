@@ -2,6 +2,7 @@ const HOSTS = { production: "https://api.push.apple.com", sandbox: "https://api.
 export const TOPIC = "com.pitomd.p99";
 export const CATEGORY = "p99.";
 export const SECRETS = ["APNS_KEY", "APNS_KEY_ID", "APNS_TEAM_ID"];
+export const KEY_FAULTS = ["BadEnvironmentKeyInToken", "BadEnvironmentKeyIdInToken", "TopicDisallowed", "InvalidProviderToken"];
 const TOKEN = /^[0-9a-f]{64,200}$/;
 const JWT_MS = 50 * 60 * 1000;
 const SEND_MS = 5000;
@@ -133,7 +134,9 @@ async function sendOne(env, jwt, message, nowMs) {
     reason = response.status === 200 ? "" : String((await response.json())?.reason ?? "");
   } catch {}
   if (response.status !== 200) console.error(`a push to device ${device.id} answered ${response.status} ${reason}`.trim());
-  return { id: device.id, gone: response.status === 410, status: String(response.status) };
+  const fault = KEY_FAULTS.includes(reason);
+  if (fault) console.error(`Apple refused the push key for ${device.environment} and ${device.bundle}: a set-up fault, so device ${device.id} stays`);
+  return { id: device.id, gone: response.status === 410 && !fault, status: String(response.status) };
 }
 
 async function send(env, messages, nowMs) {

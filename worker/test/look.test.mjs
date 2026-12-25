@@ -107,7 +107,7 @@ test("the card outline mixes a space's colour toward the edge colour by one shar
   const theme = read("ui/qml/P99/Theme.qml");
   const share = Number(/spaceEdgeShare: ([0-9.]+)/.exec(theme)[1]);
   assert.equal(share, look.sizes.space_edge, "Theme.qml spaceEdgeShare is look.json sizes.space_edge");
-  assert.ok(share >= 0.3 && share <= 0.45);
+  assert.ok(share >= 0.7 && share < 1);
   const board = boardText();
   assert.match(board, /Math\.round\(look\.sizes\.space_edge \* 100\) \+ "%,var\(--d-hair\)\)"/);
   assert.match(theme, /spaceAccent\(tint\)/);

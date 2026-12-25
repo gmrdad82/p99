@@ -3,7 +3,7 @@ import { composed, doneAt, dropdown, dropStyle, laneOrder, overOf, pressing, sho
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
 import { B, BASE_CSS, DONE_PAGE, EASE, KINDS, KIND_HEARD, KIND_NAME, KIND_SAID, KIND_TINT, LANE_HEARD, LANE_SAID, MARKS, MARK_FILTER, MEDIUM, SHAPES_CSS, SPANS, TOOLS, WIDE, ago, awaitsMark, clock, closes, cls, coarse, dark, disc, enc, filtered, folkKey, h, icon, idOf, inSpace, kept, kindOf, known, laneAt, laneCards, laneIcon, laneInk, laneOfWord, lanes, markDot, markGlyph, markable, mine, mixed, narrow, norm, note, openCount, openedId, person, projectChip, projectColour, put, qs, real, shownKey, spaceBadge, spaceEdge, spacesNow, spark, t, waitingCards, waitsOf, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
-import { FRAME_CSS, fanOf, foldRail, inviteBadge, keysSheet, markFold, meNow, mePage, over, overlay, paintIrail, paintRail, paintTabs, picker, projects, railEdges, shutOver, startSort } from "/_p99/board-frame.js?v=__P99_VERSION__";
+import { FRAME_CSS, fanOf, foldRail, railFolded, inviteBadge, keysSheet, markFold, meNow, mePage, over, overlay, paintIrail, paintRail, paintTabs, picker, projects, railEdges, shutOver, startSort } from "/_p99/board-frame.js?v=__P99_VERSION__";
 
 const LIVE_QUIET = 600;
 export const HOLD_MS = 380;
@@ -14,13 +14,14 @@ const DWELL_MS = 450;
 const EDGE = 16;
 const SIDE = 36;
 const MOVE_KEYS = 25;
-const NEAR_MS = 12000;
+const ROLL_MS = 160;
 const ASKED = "p99:notice-asked";
 const DUE_TOLD = "p99:due-told";
 const REACT_QUIET = 2500;
 const SLOW_MS = 800;
 const HEAD_FACES = 5;
 const unsent = new Map();
+const flying = new Map();
 
 export function open(ctx) {
   if (B.el && B.root !== ctx.root) { hang(); B.el = null; B.open = false; B.data = null; }
@@ -178,11 +179,13 @@ function build(root) {
   B.el.addEventListener("contextmenu", (e) => { if ((B.drag && B.drag.touch) || B.held) e.preventDefault(); });
   B.el.addEventListener("keydown", tileKeys);
   B.el.addEventListener("touchstart", edgeStart, { passive: true });
+  B.el.addEventListener("scroll", () => { if (B.rolling) rolled(); }, { capture: true, passive: true });
   B.el.addEventListener("touchmove", edgeMove, { passive: false });
   if (!build.wired) {
     build.wired = true;
     addEventListener("keydown", hotkeys);
     addEventListener("touchstart", (e) => { B.touching = e.touches.length; }, { capture: true, passive: true });
+    addEventListener("wheel", rolled, { capture: true, passive: true });
     for (const k of ["touchend", "touchcancel"]) addEventListener(k, (e) => { B.touching = e.touches.length; if (!B.touching) flush(); }, { capture: true, passive: true });
     addEventListener("popstate", () => { shutOver(); queueMicrotask(markOpen); });
     dark.addEventListener("change", () => repaint());
@@ -245,6 +248,7 @@ function load() {
     pinsOf(cards, d.pins);
     seenOf(cards, d.seen);
     dueSoon(cards, d);
+    for (const c of cards) if (flying.has(idOf(c))) Object.assign(c, flying.get(idOf(c)));
     const now = clock();
     for (const s of (spacesNow() || { spaces: [] }).spaces) if (s.joined && !(d.away || []).some((a) => a.space === s.handle)) B.seen[s.handle] = now;
     B.ease = !!B.data && !!B.easeNext;
@@ -300,7 +304,7 @@ function restoreScroll(k) {
 
 function paintNow() {
   if (!B.data || !B.el) return;
-  if ((B.drag && B.drag.up) || B.touching || B.sliding) { B.later = true; return; }
+  if ((B.drag && B.drag.up) || B.touching || B.sliding || B.rolling) { B.later = true; return; }
   B.strip = typeof B.ctx.strip === "function" ? B.ctx.strip(B.data.cards) : null;
   const k = keepScroll();
   const was = B.drawn;
@@ -475,7 +479,7 @@ function glideTabs() {
 }
 
 function flush() {
-  if (!B.later || B.touching || B.sliding || (B.drag && B.drag.up)) return;
+  if (!B.later || B.touching || B.sliding || B.rolling || (B.drag && B.drag.up)) return;
   const L = B.lanesEl, w = L && L.clientWidth;
   if (narrow() && w && L.isConnected && Math.abs(L.scrollLeft - Math.round(L.scrollLeft / w) * w) > 1 && performance.now() - (B.slid || performance.now()) < 3000) {
     if (!B.slid) B.slid = performance.now();
@@ -486,6 +490,11 @@ function flush() {
   B.slid = 0;
   B.later = false;
   paint();
+}
+
+function rolled() {
+  clearTimeout(B.rolling);
+  B.rolling = setTimeout(() => { B.rolling = 0; flush(); }, ROLL_MS);
 }
 
 function settleLane() {
@@ -529,8 +538,10 @@ function titleNow() {
   const b = bugs === 1 ? t("one_bug") : t("n_bugs", { n: shortNum(bugs) });
   const joined = w ? Math.max(1, w.spaces.filter((x) => x.joined).length) : 1;
   const sp = joined === 1 ? t("one_space") : t("n_spaces", { n: shortNum(joined) });
-  return [p ? p.label : t("all_projects"), cur || !w ? t("of_space", { name: cur ? cur.name : t("all_spaces"), n, b }) : t("of_spaces", { s: sp, n, b })];
+  return [p ? p.label : t("all_projects"), cur || !w ? t("of_space", { name: cur ? cur.name : t("all_spaces"), n, b }) : t("of_spaces", { s: sp, n, b }), cur || !w ? t("of_open", { n, b }) : t("of_spaces", { s: sp, n, b })];
 }
+
+function listed() { return cls() === "wide" && B.view === "board" && !railFolded(); }
 
 function kindsHere() {
   const seen = new Set((B.data ? B.data.cards : []).filter(kept).map(kindOf));
@@ -658,9 +669,10 @@ function paintTop() {
   const w = spacesNow();
   const cur = w && w.pick ? w.spaces.find((x) => x.handle === w.pick) : null;
   const board = B.view === "board";
+  const within = listed() && !!(B.strip && B.strip.now);
   const name = board && cls() === "medium"
     ? h("div", { class: "title", title: sub }, projectButton(title, projectDot()))
-    : h("div", { class: "title crumbs" }, w && cls() === "wide" ? [h("span", { class: "crumb el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "cut", "aria-hidden": "true", text: "/" })] : null, h("span", { class: "t el", text: board ? t("board") : title }));
+    : h("div", { class: "title crumbs" }, w && cls() === "wide" ? [h("span", { class: "crumb el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "cut", "aria-hidden": "true", text: "/" })] : null, within ? projectDot() : null, h("span", { class: "t el", text: within ? title : board ? t("board") : title }));
   const add = adding() ? h("button", { type: "button", class: "btn primary p99-board-new", "aria-label": t("new_card"), title: cls() === "medium" ? t("new_card") : null, onclick: (e) => addCard(e.currentTarget) }, icon("plus", 18), h("span", { text: t("new_card") })) : null;
   if (cls() === "medium") put(B.top, name, B.findBox, board ? [filterChips(), filterButton()] : null, B.liveBox, add);
   else put(B.top, name, h("span", { class: "spacer" }), B.liveBox, B.findBox, add);
@@ -668,8 +680,8 @@ function paintTop() {
 
 function paintHead() {
   if (cls() !== "wide" || B.view !== "board") return put(B.bhead, );
-  const [title, sub] = titleNow();
-  put(B.bhead, h("div", { class: "htitle" }, h("h1", null, projectButton(title, projectDot())), h("p", { class: "sub el", text: sub })), h("span", { class: "spacer" }), filterChips(), headFaces(), filterButton());
+  const [title, sub, open] = titleNow();
+  put(B.bhead, listed() ? h("div", { class: "htitle" }, h("h1", { class: "sums el", text: open })) : h("div", { class: "htitle" }, h("h1", null, projectButton(title, projectDot())), h("p", { class: "sub el", text: sub })), h("span", { class: "spacer" }), filterChips(), headFaces(), filterButton());
 }
 
 function paintNtitle() {
@@ -901,9 +913,13 @@ function talkCount(c) {
 
 function sending(ids, asked) {
   let shown = false;
+  const mine = new Map();
+  for (const c of ids.map(find)) if (c) mine.set(idOf(c), { status: c.status, label: c.label, order: c.order, done_at: c.done_at, mark: c.mark });
+  for (const [id, now] of mine) flying.set(id, now);
   const timer = setTimeout(() => { shown = true; for (const id of ids) unsent.set(id, (unsent.get(id) || 0) + 1); paint(); }, SLOW_MS);
   const done = () => {
     clearTimeout(timer);
+    for (const [id, now] of mine) if (flying.get(id) === now) flying.delete(id);
     if (!shown) return;
     for (const id of ids) if (unsent.get(id) > 1) unsent.set(id, unsent.get(id) - 1); else unsent.delete(id);
     paint();
@@ -1408,11 +1424,11 @@ function moveCard(id, word, before, after) {
   const body = { key: id, from: from ? from.label : to.label, to: to.word };
   if (before) body.before = before; else if (after) body.after = after;
   sending([id], B.ctx.call("POST", "/move", JSON.stringify(body))).then((r) => {
-    if (r && r.card && "order" in r.card) { c.order = r.card.order; B.data.cards.sort(laneOrder); paint(); }
+    if (r && r.card && "order" in r.card) { (find(id) || c).order = r.card.order; B.data.cards.sort(laneOrder); paint(); }
     if (from !== to) note(t("moved_to", { card: c.key, lane: to.label }));
   }, (err) => {
     if (err && err.status === 401) return close();
-    Object.assign(c, was);
+    Object.assign(find(id) || c, was);
     B.data.cards.sort(laneOrder);
     paint();
     if (err && err.status === 409) { note(err.message || t("moved"), true); return refresh(); }
@@ -1539,7 +1555,7 @@ function dropCard(c, why) {
   const body = { status: to.word, mark, client_uid: crypto.randomUUID() };
   if (why) body.note = why;
   return sending([id], B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/status", JSON.stringify(body))).then(() => soon(), (err) => {
-    Object.assign(c, was);
+    Object.assign(find(id) || c, was);
     B.data.cards.sort(laneOrder);
     paint();
     if (err && err.status === 401) return close();
@@ -1568,7 +1584,7 @@ function setMark(c, mark, why, undo = B.view === "waiting" && !!mark) {
     if (was === "cross") note(said);
     else undoNote(said, () => setMark(find(id) || c, was, "", false));
   }, (err) => {
-    c.mark = was;
+    (find(id) || c).mark = was;
     easeWaiting();
     paint();
     if (err && err.status === 401) return close();
@@ -2046,7 +2062,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .crumbs{display:flex;align-items:center;gap:calc(10*var(--u))}
 .crumbs .crumb{color:var(--d-soft);font-weight:500}
 .crumbs .cut{color:var(--d-faint)}
-.crumbs .t{flex:none}
+.crumbs .t{flex:0 1 auto;min-width:0}
 .top .searchwrap{flex:0 1 calc(280*var(--u));min-width:calc(160*var(--u))}
 .slash{position:absolute;right:calc(7*var(--u));top:50%;transform:translateY(-50%);display:grid;place-items:center;min-width:calc(18*var(--u));height:calc(18*var(--u));border:1px solid var(--d-edge);border-radius:calc(5*var(--u));color:var(--d-soft);font-size:calc(11*var(--u));font-family:var(--font-mono,"P99 Mono",ui-monospace,monospace);line-height:1;pointer-events:none}
 .searchwrap:has(.field:is(:focus,:not(:placeholder-shown))) .slash{display:none}
@@ -2060,6 +2076,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .htitle h1,.nrow h1{margin:0 0 0 calc(-6*var(--u));min-width:0;display:flex}
 .htitle .pick{padding:0 calc(6*var(--u));font-size:calc(24*var(--u));font-weight:600;line-height:calc(30*var(--u));letter-spacing:-.015em}
 .pick:hover{background:color-mix(in srgb,var(--d-raised) 70%,transparent)}
+.htitle .sums{display:block;margin:0;font-size:calc(24*var(--u));font-weight:600;line-height:calc(36*var(--u));letter-spacing:-.015em}
 .htitle .sub{margin:calc(1*var(--u)) 0 0;font-size:calc(13*var(--u));line-height:calc(18*var(--u));color:var(--d-soft)}
 .top .title:has(>.pick){margin-left:calc(-6*var(--u))}
 .top .title>.pick{height:var(--ctl);padding:0 calc(6*var(--u));font-size:calc(17*var(--u));font-weight:600}
@@ -2118,19 +2135,21 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .lane.is-target{background:color-mix(in srgb,var(--d-accent) 14%,var(--d-lane));box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--d-accent)}
 .lane h2{display:flex;align-items:center;gap:calc(8*var(--u));margin:0;min-height:var(--touch);padding:0 calc(9*var(--u)) 0 calc(14*var(--u));font-size:calc(14*var(--u));font-weight:600;flex:none}
 .lane h2 .lname{border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;min-height:calc(28*var(--u))}
-@media (pointer:coarse){.lane h2 .lname{min-width:var(--touch);min-height:var(--touch)}}
+@media (pointer:coarse){.lane h2{position:relative;z-index:1;flex-wrap:wrap;row-gap:0}.lane h2 .lname{min-width:var(--touch);min-height:var(--touch)}}
 .lane-add{margin-left:auto}
 .lane .marks{flex:none;margin-left:auto;display:flex;gap:calc(1*var(--u))}
 .lane .marks button{border:0;background:transparent;color:var(--d-soft);min-width:calc(24*var(--u));height:calc(24*var(--u));border-radius:var(--d-r-chip);font-size:calc(12*var(--u));font-weight:600;padding:0 calc(4*var(--u))}
 .lane .marks button[aria-pressed=true]:not(.p99-seat){background:var(--d-accent);color:var(--d-on-accent)}
+@media (pointer:coarse){.lane .marks{--side:calc(28*var(--u));gap:max(1px,var(--touch) - var(--side));align-items:center;min-height:var(--touch);margin-right:calc((var(--touch) - var(--side))/2)}.lane .marks button{min-width:var(--side)}}
 .spans{flex:none;display:flex;flex-wrap:wrap;gap:calc(6*var(--u));padding:0 calc(9*var(--u)) calc(8*var(--u))}
 .spans .p99-dd-btn{font-size:calc(12*var(--u));background:var(--d-panel)}
+@media (pointer:coarse){.spans{padding-top:calc(8*var(--u))}}
 .cards{flex:1;min-height:0;overflow-y:auto;margin-top:calc(-4*var(--u));padding:calc(4*var(--u)) calc(9*var(--u)) calc(9*var(--u));display:flex;flex-direction:column;gap:calc(8*var(--u));scrollbar-width:thin;overscroll-behavior:auto contain}
 .empty{margin:calc(4*var(--u)) calc(6*var(--u));color:var(--d-faint);font-size:calc(13*var(--u))}
 .cards .more{flex:none}
 .tile{--tile:calc(160*var(--u));--line:calc(20*var(--u));--foot:calc(24*var(--u));container:tile/inline-size;position:relative;display:flex;flex-direction:column;height:var(--tile);padding:calc(9*var(--u)) calc(12*var(--u)) 0;border-radius:var(--d-r-card);--face:var(--d-panel);--face-end:var(--d-panel-end);--face-ground:color-mix(in srgb,var(--face) 30%,var(--face-end));background:linear-gradient(170deg,var(--face),var(--face-end));border:1px solid var(--d-hair);border-left-width:calc(4*var(--u));cursor:pointer;text-align:left;flex:none;font-size:calc(14*var(--u));touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:border-color .14s ${EASE}}
 .tile::after{content:"";position:absolute;inset:0;border-radius:calc(8*var(--u)) calc(11*var(--u)) calc(11*var(--u)) calc(8*var(--u));box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--d-accent);opacity:0;pointer-events:none;transition:opacity .14s ${EASE}}
-.tile[data-space]{border-color:var(--se)}
+.tile[data-space]{border-color:var(--se);border-width:calc(2*var(--u));border-left-width:calc(4*var(--u));padding-top:calc(7*var(--u) + 1px);padding-right:calc(10*var(--u) + 1px)}
 .tile:hover{border-color:color-mix(in srgb,var(--d-soft) 40%,var(--d-hair));--face:var(--d-panel-hover);--face-end:var(--d-panel-hover)}
 .tile[data-space]:where(:hover){border-color:color-mix(in srgb,var(--d-soft) 25%,var(--se))}
 .tile:is([aria-current=true],[data-picked]){--face:var(--d-panel-on);--face-end:var(--d-panel-on)}
@@ -2282,7 +2301,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
   .lanes::-webkit-scrollbar{display:none}
   .lanes.more{-webkit-mask-image:none;mask-image:none}
   .lane{flex:0 0 100%;min-width:0;display:flex;background:transparent;box-shadow:none;border-radius:var(--d-r-lane);scroll-snap-align:start;scroll-snap-stop:always}
-  .lane h2{min-height:calc(40*var(--u));padding:0 calc(8*var(--u)) 0 calc(16*var(--u));color:var(--d-faint);font-size:calc(12*var(--u))}
+  .lane h2{min-height:var(--touch);padding:0 calc(8*var(--u)) 0 calc(16*var(--u));color:var(--d-faint);font-size:calc(12*var(--u))}
   .lane h2>.lname,.lane h2>.p99-count,.lane h2>.lstate{display:none}
   .lane h2:not(:has(.marks)){display:none}
   .cards{margin-top:0;padding:calc(8*var(--u)) calc(8*var(--u)) calc(28*var(--u));gap:calc(8*var(--u))}
