@@ -87,6 +87,11 @@ p99-root > .front-profile .front-who input { min-height: calc(40*var(--u)); font
 p99-root > .front-order .front-row { min-height: calc(52*var(--u)); box-sizing: border-box; padding: calc(6*var(--u)) calc(16*var(--u)); border-bottom: 1px solid var(--w-line); font: 400 calc(14*var(--u))/1.35 var(--p99-font-text); }
 p99-root > .front-order .front-row:last-child { border-bottom: 0; }
 p99-root > .front-order .front-seg button { min-height: calc(30*var(--u)); padding: 0 calc(14*var(--u)); font-size: calc(13*var(--u)); }
+@media (pointer: coarse) {
+  p99-root > .front-profile .front-who input { min-height: var(--touch); }
+  p99-root > .front-order .front-seg button { position: relative; }
+  p99-root > .front-order .front-seg button::before { content: ""; position: absolute; inset: min(0px, calc(50% - var(--touch) / 2)) 0; }
+}
 p99-root > .front-held { display: grid; }
 p99-root > .front-held .front-help { padding: calc(12*var(--u)) calc(16*var(--u)); font-size: calc(13*var(--u)); }
 .front-held-list { margin: 0; padding: 0; list-style: none; }

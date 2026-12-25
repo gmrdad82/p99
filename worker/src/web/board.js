@@ -2131,13 +2131,15 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .lane.is-target{background:color-mix(in srgb,var(--d-accent) 14%,var(--d-lane));box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--d-accent)}
 .lane h2{display:flex;align-items:center;gap:calc(8*var(--u));margin:0;min-height:var(--touch);padding:0 calc(9*var(--u)) 0 calc(14*var(--u));font-size:calc(14*var(--u));font-weight:600;flex:none}
 .lane h2 .lname{border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;min-height:calc(28*var(--u))}
-@media (pointer:coarse){.lane h2 .lname{min-width:var(--touch);min-height:var(--touch)}}
+@media (pointer:coarse){.lane h2{position:relative;z-index:1;flex-wrap:wrap;row-gap:0}.lane h2 .lname{min-width:var(--touch);min-height:var(--touch)}}
 .lane-add{margin-left:auto}
 .lane .marks{flex:none;margin-left:auto;display:flex;gap:calc(1*var(--u))}
 .lane .marks button{border:0;background:transparent;color:var(--d-soft);min-width:calc(24*var(--u));height:calc(24*var(--u));border-radius:var(--d-r-chip);font-size:calc(12*var(--u));font-weight:600;padding:0 calc(4*var(--u))}
 .lane .marks button[aria-pressed=true]:not(.p99-seat){background:var(--d-accent);color:var(--d-on-accent)}
+@media (pointer:coarse){.lane .marks{--side:calc(28*var(--u));gap:max(1px,var(--touch) - var(--side));align-items:center;min-height:var(--touch);margin-right:calc((var(--touch) - var(--side))/2)}.lane .marks button{min-width:var(--side)}}
 .spans{flex:none;display:flex;flex-wrap:wrap;gap:calc(6*var(--u));padding:0 calc(9*var(--u)) calc(8*var(--u))}
 .spans .p99-dd-btn{font-size:calc(12*var(--u));background:var(--d-panel)}
+@media (pointer:coarse){.spans{padding-top:calc(8*var(--u))}}
 .cards{flex:1;min-height:0;overflow-y:auto;margin-top:calc(-4*var(--u));padding:calc(4*var(--u)) calc(9*var(--u)) calc(9*var(--u));display:flex;flex-direction:column;gap:calc(8*var(--u));scrollbar-width:thin;overscroll-behavior:auto contain}
 .empty{margin:calc(4*var(--u)) calc(6*var(--u));color:var(--d-faint);font-size:calc(13*var(--u))}
 .cards .more{flex:none}
@@ -2295,7 +2297,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
   .lanes::-webkit-scrollbar{display:none}
   .lanes.more{-webkit-mask-image:none;mask-image:none}
   .lane{flex:0 0 100%;min-width:0;display:flex;background:transparent;box-shadow:none;border-radius:var(--d-r-lane);scroll-snap-align:start;scroll-snap-stop:always}
-  .lane h2{min-height:calc(40*var(--u));padding:0 calc(8*var(--u)) 0 calc(16*var(--u));color:var(--d-faint);font-size:calc(12*var(--u))}
+  .lane h2{min-height:var(--touch);padding:0 calc(8*var(--u)) 0 calc(16*var(--u));color:var(--d-faint);font-size:calc(12*var(--u))}
   .lane h2>.lname,.lane h2>.p99-count,.lane h2>.lstate{display:none}
   .lane h2:not(:has(.marks)){display:none}
   .cards{margin-top:0;padding:calc(8*var(--u)) calc(8*var(--u)) calc(28*var(--u));gap:calc(8*var(--u))}

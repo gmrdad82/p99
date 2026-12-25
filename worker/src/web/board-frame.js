@@ -1149,7 +1149,7 @@ li.sorting .prow{background:var(--d-raised);box-shadow:0 4px 14px var(--d-shadow
 .team-roles{align-self:flex-start}
 .team-scope{display:flex;flex-wrap:wrap;gap:calc(6*var(--u))}
 .team-scope .chip{max-width:100%;height:auto;min-height:calc(28*var(--u));padding-block:calc(4*var(--u));line-height:1.3;white-space:normal;text-align:left}
-@media (pointer:coarse){.team-scope{gap:var(--reach) calc(6*var(--u))}.team-acts{row-gap:var(--reach);padding-block:0 calc(8*var(--u))}}
+@media (pointer:coarse){.section.actions{row-gap:var(--reach)}.team-scope{gap:var(--reach) calc(6*var(--u))}.team-acts{row-gap:var(--reach);padding-block:0 calc(8*var(--u))}}
 .team-go{display:flex;align-items:center;justify-content:flex-end;gap:calc(8*var(--u));margin-top:calc(4*var(--u))}
 .team-note{margin:calc(12*var(--u)) calc(16*var(--u))}
 select.team-role{--sh:calc(28*var(--u));flex:none;height:calc(28*var(--u));border:1px solid var(--d-hair);background:var(--d-raised);padding:0 calc(12*var(--u));font-weight:600;font-size:calc(13*var(--u))}
