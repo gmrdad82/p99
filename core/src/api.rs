@@ -1419,6 +1419,14 @@ impl Core {
             return demo.spaces();
         }
         let config = self.config();
+        let mut icons: BTreeMap<&str, PathBuf> = config
+            .accounts
+            .keys()
+            .filter_map(|slug| {
+                let address = self.local.icon(slug).ok().flatten();
+                Some((slug.as_str(), self.icon(slug, address.as_deref())?))
+            })
+            .collect();
         let heard = self.heard();
         let person = self.person();
         let names = self.local.space_names();
@@ -1458,7 +1466,7 @@ impl Core {
                 }),
                 read_at: self.local.read_at(slug).ok().flatten(),
                 board: account.board.clone(),
-                icon: self.icon(slug, self.local.icon(slug).ok().flatten().as_deref()),
+                icon: icons.remove(slug.as_str()),
             })
             .collect()
     }

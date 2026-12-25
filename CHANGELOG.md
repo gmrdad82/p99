@@ -2,6 +2,22 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.36
+
+- P99 opens again in a space that has an icon. The version before this one stopped before its window came up.
+
+## macOS 1.7.36
+
+- P99 opens again in a space that has an icon. The version before this one stopped before its window came up.
+
+## Android 1.0.31
+
+- P99 opens again in a space that has an icon. The version before this one stopped before its window came up.
+
+## iOS 1.0.31
+
+- P99 opens again in a space that has an icon. The version before this one stopped before its window came up.
+
 ## Web 1.8.30
 
 - A project and a space can have an icon. An Owner sets it in the app, or with `p99 projects icon` and `p99 spaces icon`; a project's is a circle and a space's a rounded square, wherever the coloured dot or the initials were.

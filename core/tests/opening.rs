@@ -198,3 +198,33 @@ fn a_space_s_icon_comes_from_its_own_row_without_reading_a_card() {
     let shown = store.shown("acme").unwrap().unwrap().board;
     assert_eq!(shown.icons, [Some("/_p99/api/icons/1?v=cd34".to_owned())]);
 }
+
+#[test]
+fn a_space_and_a_project_with_an_icon_not_kept_yet_are_listed_at_once() {
+    p99_core::paths::sandbox(Path::new(env!("CARGO_MANIFEST_DIR")));
+    let home = home(&["acme", "lab"], &["lab"]);
+    Store::open(&home.join("data"))
+        .unwrap()
+        .put(&Kept {
+            slug: "acme".into(),
+            name: "acme".into(),
+            read_at: "2026-12-18T09:00:00Z".into(),
+            board: json!({
+                "board": {"lanes": []}, "cards": [], "projects": ["Shop"], "tints": [3],
+                "icon": "/_p99/api/icons/space?v=ab12", "icons": ["/_p99/api/icons/1?v=cd34"],
+            }),
+            issues: Vec::new(),
+        })
+        .unwrap();
+    let (said, listed) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let (core, _) = still(&home);
+        for _ in 0..2 {
+            said.send((core.spaces().len(), core.projects("acme").unwrap().len()))
+                .unwrap();
+        }
+    });
+    let wait = std::time::Duration::from_secs(5);
+    assert_eq!(listed.recv_timeout(wait), Ok((2, 1)));
+    assert_eq!(listed.recv_timeout(wait), Ok((2, 1)));
+}
