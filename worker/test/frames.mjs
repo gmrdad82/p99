@@ -26,6 +26,11 @@ const install = () => {
   window.__frames99 = {
     start(read, step99) {
       film = { read, step: step99, seen: [] };
+      for (const a of live()) {
+        if (a.playState !== "running") continue;
+        held.add(a);
+        a.pause();
+      }
       requestAnimationFrame(step);
     },
     stop() {

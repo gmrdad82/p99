@@ -2,6 +2,7 @@ import { describe, test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { doorModule } from "./web-text.mjs";
+import { still } from "./frames.mjs";
 import { launch, stage } from "./sheet-stage.mjs";
 import { inBoard, openSpaces } from "./spaces-stage.mjs";
 
@@ -155,7 +156,7 @@ test("the browser's own font size setting moves the board and the card sheet", a
     for (const [ctx, page] of [[board.ctx, board.page], [sheet.context, sheet.page]]) {
       const cdp = await ctx.newCDPSession(page);
       await cdp.send("Page.setFontSizes", { fontSizes: { standard: 20 } });
-      await page.waitForTimeout(350);
+      await still(page);
       assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "20px");
     }
     assert.equal((await boardNow(board.page)).title, 18.75);
@@ -250,7 +251,7 @@ test("Settings, Appearance: Font style and Code font are two rows, each with a s
     font = await menuOf(page, "font");
     assert.deepEqual(font.rows, [["Default", "true", "visible", "p99", '"P99 Sans"'], ["System", "false", "hidden", "display", '"P99 Sans"']], "the P99 mark and a small device");
     await choose(page, "font", "System");
-    await page.waitForTimeout(100);
+    await still(page);
     font = await menuOf(page, "font");
     assert.deepEqual([font.now, font.open], ["System", false]);
     assert.equal((await menuOf(page, "code-font")).now, "JetBrains Mono", "the code font stays as it was");
@@ -267,16 +268,21 @@ test("Settings, Appearance: Font style and Code font are two rows, each with a s
     assert.equal(await mono(), '"P99 Mono"');
     await press(page, "code-font");
     await choose(page, "code-font", "System");
-    await page.waitForTimeout(100);
+    await still(page);
     assert.equal(await mono(), "ui-monospace");
     await press(page, "font");
     await choose(page, "font", "Default");
-    await page.waitForTimeout(100);
+    await still(page);
     assert.deepEqual([await famOf(page, ".page .lbl"), await mono()], ['"P99 Sans"', "ui-monospace"], "each is chosen apart");
     await press(page, "font");
     await choose(page, "font", "System");
     await page.goto(`https://${DOOR}/northwind/TSK-2`);
-    await page.waitForTimeout(1200);
+    await page.waitForFunction(() => {
+      const has = (r) => [...r.querySelectorAll("*")].some((e) => e.matches(".p99-panel.is-open .p99-body, .p99-panel .p99-body") || (e.shadowRoot && has(e.shadowRoot)));
+      return has(document);
+    }, null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector("p99-root.app-board")?.shadowRoot?.querySelector(".tile .t"), null, { timeout: 15000 });
+    await still(page);
     for (const sel of [".tile .t", ".p99-panel .p99-key", ".p99-panel .p99-body", ".p99-panel button"]) assert.equal(await famOf(page, sel), "system-ui", sel);
     assert.equal(await mono(), "ui-monospace", "kept for the next load");
     const codeInCard = () => page.evaluate(() => {
@@ -310,7 +316,7 @@ test("the connector's address and command follow the Code font", async () => {
       await press(page, "code-font");
       await choose(page, "code-font", text);
       await page.waitForSelector(".connhow");
-      await page.waitForTimeout(100);
+      await still(page);
       assert.deepEqual(await drawn(), both(font), text);
     }
   } finally {
@@ -346,7 +352,7 @@ for (const [name, o, device] of [["phone", { width: 393, height: 852, phone: tru
         for (const [pick, text] of [["font", "System"], ["code-font", "System"], ["font", "Default"], ["code-font", "JetBrains Mono"]]) {
           await inBoard(page, (r) => r.querySelector(".looks-list").scrollIntoView({ block: "center" }));
           await press(page, pick);
-          await page.waitForTimeout(250);
+          await still(page);
           const m = await menuOf(page, pick), at = `${name} at ${scale}, ${pick}`;
           assert.equal(m.open, true, at);
           assert.deepEqual(m.cut, [], `${at}: every word is whole`);
@@ -354,7 +360,7 @@ for (const [name, o, device] of [["phone", { width: 393, height: 852, phone: tru
           if (o.phone) assert.ok(m.high >= 44, `${at}: the row is ${m.high} tall`);
           if (pick === "font") assert.deepEqual(m.rows.map((r) => r[3]), ["p99", device], at);
           await choose(page, pick, text);
-          await page.waitForTimeout(60);
+          await still(page);
           assert.equal((await menuOf(page, pick)).now, text, at);
         }
       } finally {

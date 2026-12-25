@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { boardShown, inBoard, launch, open } from "../../render/web/busy/stage.mjs";
 
 const ROLL_MS = Number(/^const ROLL_MS = (\d+);$/m.exec(readFileSync(new URL("../src/web/board.js", import.meta.url), "utf8"))[1]);
+const HOME = "https://juniper.example.com/_p99/";
 
 let browser;
 before(async () => { browser = await launch(); });
@@ -25,7 +26,7 @@ async function stand() {
   await page.routeWebSocket(/\/_p99\/api\/stream/, (ws) => { st.socks.push(ws); ws.onMessage((m) => { if (m === "ping") ws.send("pong"); }); });
   await page.route(/\/_p99\/api\//, async (route) => {
     const q = route.request(), headers = { "access-control-allow-origin": "https://p99.example.com", "content-type": "application/json" };
-    if (st.board && q.method() === "GET" && /\/api\/board$/.test(new URL(q.url()).pathname)) {
+    if (st.board && q.url().startsWith(HOME) && q.method() === "GET" && /\/api\/board$/.test(new URL(q.url()).pathname)) {
       await st.read?.();
       return route.fulfill({ status: 200, headers, body: JSON.stringify(st.board) });
     }
@@ -35,7 +36,7 @@ async function stand() {
     }
     return route.fallback();
   });
-  const read = page.waitForResponse((r) => /\/api\/board$/.test(new URL(r.url()).pathname) && r.request().method() === "GET");
+  const read = page.waitForResponse((r) => r.url().startsWith(HOME) && /\/api\/board$/.test(new URL(r.url()).pathname) && r.request().method() === "GET");
   await page.reload();
   st.board = await (await read).json();
   await boardShown(page);

@@ -1,0 +1,16 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+
+my ($file) = @ARGV;
+open my $in, '<', $file or die "slowest: no $file\n";
+local $/;
+my $text = <$in>;
+my @tests;
+while ($text =~ /<testcase\b([^>]*)>/g) {
+    my %at = $1 =~ /([\w-]+)="([^"]*)"/g;
+    push @tests, [$at{time}, "$at{classname} $at{name}"] if defined $at{time};
+}
+@tests = sort { $b->[0] <=> $a->[0] } @tests;
+print "slowest:\n";
+printf "  %6.2f s  %s%s\n", @$_, $_->[0] > 5 ? '  over 5 s' : '' for grep { defined } @tests[0 .. 9];

@@ -84,6 +84,9 @@ async function open(width, height, phone = false, o = {}) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.routeWebSocket(/\/_p99\/api\/stream/, (ws) => { (o.lines ||= []).push(ws); ws.onMessage((m) => { if (m === "ping") ws.send("pong"); }); });
+  const flying = new Set();
+  page.on("request", (q) => { if (q.url().startsWith(BASE)) flying.add(q); });
+  for (const end of ["requestfinished", "requestfailed"]) page.on(end, (q) => flying.delete(q));
   await page.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -105,7 +108,11 @@ async function open(width, height, phone = false, o = {}) {
     const r = document.querySelector("p99-root.app-board")?.shadowRoot;
     return document.getElementById("app").dataset.screen === "board" && r && r.querySelectorAll(".p99-board.is-open .p99-card").length >= 5;
   }, null, { timeout: 30000 });
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  if (o.hold) await still(page);
+  else {
+    await page.waitForFunction(() => { const live = document.querySelector("p99-root.app-board").shadowRoot.querySelector(".p99-live"); return !live || live.dataset.state === "live"; }, null, { timeout: 10000 });
+    do await still(page); while (flying.size);
+  }
   return { ctx, page, errors };
 }
 
@@ -154,14 +161,14 @@ test("on a wide board with its projects listed the totals, the people and Filter
     const users = () => inBoard(page, (r) => [...new Set([...r.querySelectorAll(".p99-card .f > .who")].map((e) => e.dataset.user || ""))]);
     await inBoard(page, (r) => r.querySelector('.hface[data-user="ada.lovelace"]').click());
     await page.waitForFunction(() => /pick=@ada\.lovelace/.test(location.search));
-    await page.waitForTimeout(200);
+    await still(page);
     assert.deepEqual(await users(), ["ada.lovelace"], "a face shows that person's cards");
     assert.deepEqual(await inBoard(page, (r) => [r.querySelector('.hface[data-user="ada.lovelace"]').getAttribute("aria-pressed"), r.querySelector(".fchip").textContent, r.querySelector(".filters .fcount").textContent]), ["true", "@ada.lovelace", "1"]);
     await inBoard(page, (r) => r.querySelector('.hface[data-user="ada.lovelace"]').click());
-    await page.waitForTimeout(200);
+    await still(page);
     assert.equal((await users()).length, 3, "a second press shows everyone's");
     const row = await inBoard(page, (r) => { const b = r.querySelector('.rail .rrow[data-project]:not([data-project=""])'); b.click(); return b.dataset.project; });
-    await page.waitForTimeout(300);
+    await still(page);
     const inside = await inBoard(page, (r) => ({ crumb: r.querySelector(".top .crumbs .t").textContent, dot: !!r.querySelector(".top .crumbs .pdot"), sums: r.querySelector(".bhead h1").textContent }));
     assert.ok(row.endsWith(inside.crumb), JSON.stringify([row, inside]));
     assert.ok(inside.dot, "the project's own colour stands by its name");
@@ -724,7 +731,7 @@ for (const look of ["dark", "light"]) {
       await page.waitForFunction(() => { const p = document.querySelector("p99-root.app-sheet")?.shadowRoot?.querySelector(".p99-panel.is-open"); return p && p.querySelector("[data-view=item] .p99-more[aria-expanded]") && p.getAnimations({ subtree: true }).every((a) => a.playState !== "running"); });
       await page.evaluate(() => document.querySelector("p99-root.app-sheet").shadowRoot.querySelector(".p99-panel.is-open [data-view=item] .p99-more[aria-expanded]").click());
       await page.waitForFunction(() => { const m = document.querySelector("p99-root.app-sheet").shadowRoot.querySelector(".p99-panel.is-open .p99-menu:not([hidden])"); return m && m.querySelector(".p99-delete") && m.querySelector("input[name=ref]"); });
-      await page.waitForTimeout(150);
+      await still(page);
       if (process.env.P99_PAD_SHOTS && w === 390) await page.screenshot({ path: `${process.env.P99_PAD_SHOTS}/more-390-${look}.png` });
       const bad = await page.evaluate((src) => (0, eval)(src)(document.querySelector("p99-root.app-sheet").shadowRoot), "(" + String(roomy) + ")");
       assert.deepEqual(bad, [], `${w}x${hgt} ${look}`);
@@ -787,7 +794,7 @@ test("Filters and a card's actions open as the one drop-down under their button:
   try {
     await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector(".top .filters"), null, { timeout: 5000 });
     await inBoard(page, (r) => { const b = r.querySelector(".top .filters"); b.focus(); b.click(); });
-    await page.waitForTimeout(250);
+    await still(page);
     const kinds = await inBoard(page, (r) => {
       const b = r.querySelector(".top .filters");
       const d = r.querySelector(".over.drop .dialog.drop");
@@ -801,10 +808,10 @@ test("Filters and a card's actions open as the one drop-down under their button:
     assert.ok(parseFloat(kinds.rowRadius) >= 6, `rounded rows: ${kinds.rowRadius}`);
     await page.keyboard.press("t");
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(200);
+    await still(page);
     assert.deepEqual(await inBoard(page, (r) => [!!r.querySelector(".over"), r.querySelector(".top .fchip").textContent, r.querySelector(".top .filters").getAttribute("aria-expanded"), r.activeElement === r.querySelector(".top .filters")]), [false, "Task", "false", true], "typing a letter and Enter picks that kind, closes the drop-down and leaves the keyboard on Filters");
     await inBoard(page, (r) => r.querySelector('.p99-card[data-key="TSK-14"] .more').click());
-    await page.waitForTimeout(250);
+    await still(page);
     const acts = await inBoard(page, (r) => {
       const d = r.querySelector(".over.drop .dialog.drop");
       return [...d.querySelectorAll(".prow")].map((x) => [x.dataset.value, (x.querySelector(".lab") || { textContent: "" }).textContent.trim(), !!x.querySelector("svg.i"), x.firstElementChild.matches(".p99-tick") ? x.firstElementChild.className : ""]);
@@ -813,7 +820,7 @@ test("Filters and a card's actions open as the one drop-down under their button:
     assert.ok(acts.every((a) => !/^[✓✕○]/.test(a[1])), "plain labels: " + JSON.stringify(acts));
     assert.deepEqual(acts.map((a) => a[3] || (a[2] ? "icon" : "")), ["icon", "icon", "p99-tick check", "p99-tick cross", "icon", "icon"], "check and cross lead with the card's own mark, the rest with their icon");
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(200);
+    await still(page);
     assert.equal(await inBoard(page, (r) => !!r.querySelector(".over")), false);
     assert.deepEqual(errors, []);
   } finally {
@@ -1012,7 +1019,7 @@ test("New card stands on New alone and in the bar, on the raised + of every phon
         const mid = await inBoard(page, (r) => { const f = r.querySelector(".fab").getBoundingClientRect(); return [Math.abs(f.left + f.width / 2 - innerWidth / 2) < 1, [...r.querySelectorAll(".tabs button")].every((b) => { const x = b.getBoundingClientRect(); return x.right <= f.left || x.left >= f.right; }), f.top < r.querySelector(".tabs").getBoundingClientRect().top]; });
         assert.deepEqual(mid, [true, true, true], "in the middle of the tabs, raised, over none of them");
         await inBoard(page, (r) => r.querySelector('.tabs [data-go="waiting"]').click());
-        await page.waitForTimeout(200);
+        await still(page);
         assert.equal(await inBoard(page, (r) => r.querySelector(".fab").checkVisibility()), true);
       }
       assert.deepEqual(errors, []);

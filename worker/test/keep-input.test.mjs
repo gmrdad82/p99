@@ -63,6 +63,7 @@ const away = (page) => page.evaluate(() => {
   field.dispatchEvent(new FocusEvent("focusin", { bubbles: true, composed: true }));
 });
 
+describe("keep-input", { concurrency: 4 }, () => {
 for (const [face, size] of FACES) {
   const start = async (o = {}) => {
     const W = talk();
@@ -270,7 +271,6 @@ for (const [face, size] of FACES) {
   });
 }
 
-describe("keep-input", { concurrency: 4 }, () => {
 test("a lane scrolled away from the open card stays there when the board changes", async () => {
   const cards = Array.from({ length: 40 }, (_, i) => ({ key: "TSK-" + (i + 1), kind: "bug", project: "Catalog", mark: null, status: "new", label: "New", lane: i + 1, title: "Card " + (i + 1), assignee: null, due: null, order: String((i + 1) / 1000).padEnd(6, "0"), changed_at: "2026-12-01T09:00:00.000Z", done_at: null, changed_by: null }));
   const W = talk();

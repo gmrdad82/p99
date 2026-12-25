@@ -2,6 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { film, filmed } from "./frames.mjs";
 import { DOOR, serveFront } from "./front-stage.mjs";
+import { moved } from "./moved.mjs";
 import { launch } from "./sheet-stage.mjs";
 
 const BASE = "https://99.example.com/_p99/";
@@ -70,7 +71,10 @@ async function open(width, height, o = {}) {
       if (path === "/people") return json(200, { people: [{ ...ADA, role: "owner", avatar: null, projects: null }, { ...GRACE, role: "editor", avatar: null, projects: null }] });
       if (path === "/stream-ticket") return json(200, { ticket: "live-ticket" });
       if (path === "/space") return json(200, { space: { slug: "northwind", name: "Northwind" }, projects: ["Checkout", "Catalog"].map((name) => ({ name, open: 6, closed: 1 })) });
-      if (path === "/move") return json(200, { card: { key: body.key, order: "a50" } });
+      if (path === "/move") {
+        moved(list, LANES, body, { [body.key]: "a50" });
+        return json(200, { card: { key: body.key, order: "a50" } });
+      }
       return json(200, req.method() === "GET" ? {} : { ok: true });
     }
     if (url.origin !== DOOR) return route.fulfill({ status: 404, body: "" });

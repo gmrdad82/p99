@@ -62,6 +62,7 @@ function each(name, body, more = {}) {
   });
 }
 
+describe("back", { concurrency: 4 }, () => {
 for (const way of ["Escape", "back"]) each(`${way} leaves each page for the one it was opened from`, async (page) => {
   const away = () => (way === "back" ? page.goBack() : page.keyboard.press("Escape"));
   await go(page, "waiting");
@@ -141,7 +142,6 @@ each("a list closes when the page goes back", async (page) => {
   await until(page, { over: false }, "no list is left open");
 });
 
-describe("back", { concurrency: 4 }, () => {
 test("phone: the lane chosen on the board is there after a page and after a card", async () => {
   const { ctx, page, errors } = await openSpaces(browser, { width: 393, height: 852, phone: true });
   try {

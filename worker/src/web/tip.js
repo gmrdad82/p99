@@ -339,6 +339,7 @@ export function tips(root) {
   root.addEventListener("pointerdown", (ev) => {
     if (!first(ev)) return;
     hide();
+    T.swallow = false;
     if (ev.pointerType !== "touch") return;
     const t = tipOf(ev.target);
     if (!t) return;
@@ -347,7 +348,7 @@ export function tips(root) {
   });
   root.addEventListener("pointermove", (ev) => {
     if (!first(ev)) return;
-    if (T.from && Math.hypot(ev.clientX - T.from[0], ev.clientY - T.from[1]) > 10) { clearTimeout(T.press); T.from = null; }
+    if (T.from && Math.hypot(ev.clientX - T.from[0], ev.clientY - T.from[1]) > 10) { clearTimeout(T.press); T.from = null; T.swallow = false; }
   });
   const up = () => {
     clearTimeout(T.press);
