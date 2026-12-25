@@ -2332,7 +2332,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .cards .more{flex:none}
 .tile{--line:calc(20*var(--u));--low:calc(10*var(--u));--foot:calc(24*var(--u));container:tile/inline-size;position:relative;display:flex;flex-direction:column;padding:calc(9*var(--u)) calc(12*var(--u)) var(--low);border-radius:var(--d-r-card);--face:var(--d-panel);--face-end:var(--d-panel-end);--face-ground:color-mix(in srgb,var(--face) 30%,var(--face-end));background:linear-gradient(170deg,var(--face),var(--face-end));border:1px solid var(--d-hair);border-left-width:calc(4*var(--u));cursor:pointer;text-align:left;flex:none;font-size:calc(14*var(--u));touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:border-color .14s ${EASE}}
 .tile::after{content:"";position:absolute;inset:0;border-radius:calc(8*var(--u)) calc(11*var(--u)) calc(11*var(--u)) calc(8*var(--u));box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--d-accent);opacity:0;pointer-events:none;transition:opacity .14s ${EASE}}
-.tile[data-space]{border-color:var(--se);border-width:calc(2*var(--u));border-left-width:calc(4*var(--u));padding-top:calc(7*var(--u) + 1px);padding-right:calc(10*var(--u) + 1px)}
+.tile[data-space]{border-color:var(--se)}
 .tile:hover{border-color:color-mix(in srgb,var(--d-soft) 40%,var(--d-hair));--face:var(--d-panel-hover);--face-end:var(--d-panel-hover)}
 .tile[data-space]:where(:hover){border-color:color-mix(in srgb,var(--d-soft) 25%,var(--se))}
 .tile:is([aria-current=true],[data-picked]){--face:var(--d-panel-on);--face-end:var(--d-panel-on)}
