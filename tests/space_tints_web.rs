@@ -49,15 +49,6 @@ fn rgb(hex: &str) -> Rgb {
     [at(0), at(1), at(2)]
 }
 
-fn hex(c: Rgb) -> String {
-    format!(
-        "#{}",
-        c.iter()
-            .map(|v| format!("{:02x}", (v * 255.0).round() as u8))
-            .collect::<String>()
-    )
-}
-
 fn table(value: &Value) -> Vec<Rgb> {
     value
         .as_array()

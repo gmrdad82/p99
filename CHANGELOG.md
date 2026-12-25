@@ -17,7 +17,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
 - Every card has one height. An agent's status has its own place, so it never covers the people or the date.
 - Each card shows how many comments it has, and its due day with the month.
-- Filters are in one place, with a count and a chip for each. Validating and Done keep their own mark filters.
+- Validating and Done keep their own mark filters.
 - Empty lanes fold into a slim ribbon and still take a drop. New card is on the New lane only, and one key away.
 - Nothing stands under a notch or a home bar, and large text cuts no menu or button.
 - A moved card keeps its agent's status.
@@ -27,7 +27,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
 - Every card has one height. An agent's status has its own place, so it never covers the people or the date.
 - Each card shows how many comments it has, and its due day with the month.
-- Filters are in one place, with a count and a chip for each. Validating and Done keep their own mark filters.
+- Validating and Done keep their own mark filters.
 - Empty lanes fold into a slim ribbon and still take a drop. New card is on the New lane only, and one key away.
 - Nothing stands under a notch or a home bar, and large text cuts no menu or button.
 - A moved card keeps its agent's status.
@@ -37,7 +37,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
 - Every card has one height. An agent's status has its own place, so it never covers the people or the date.
 - Each card shows how many comments it has, and its due day with the month.
-- Filters are in one place, with a count and a chip for each. Validating and Done keep their own mark filters.
+- Validating and Done keep their own mark filters.
 - Empty lanes fold into a slim ribbon and still take a drop. New card is on the New lane only, and one key away.
 - Nothing stands under a notch or a home bar, and large text cuts no menu or button.
 - A moved card keeps its agent's status.
@@ -47,7 +47,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
 - Every card has one height. An agent's status has its own place, so it never covers the people or the date.
 - Each card shows how many comments it has, and its due day with the month.
-- Filters are in one place, with a count and a chip for each. Validating and Done keep their own mark filters.
+- Validating and Done keep their own mark filters.
 - Empty lanes fold into a slim ribbon and still take a drop. New card is on the New lane only, and one key away.
 - Nothing stands under a notch or a home bar, and large text cuts no menu or button.
 - A moved card keeps its agent's status.
