@@ -1220,6 +1220,7 @@ pub fn projects(config: &mut Config, global: &Global, args: &ProjectsArgs) -> Re
         Some(ProjectsAction::Rename { old, new }) => project_rename(config, global, old, new),
         Some(ProjectsAction::Archive { name }) => project_archive(config, global, name, true),
         Some(ProjectsAction::Unarchive { name }) => project_archive(config, global, name, false),
+        Some(ProjectsAction::Icon { name, picture }) => project_icon(config, global, name, picture),
         Some(ProjectsAction::Remove { name }) => project_remove(config, global, name),
         Some(ProjectsAction::Order { names, reset }) => {
             project_order(config, global, names, *reset)
@@ -1403,6 +1404,30 @@ fn project_archive(
         out!("archived the project {name} in {account}; p99 projects unarchive brings it back");
     } else {
         out!("the project {name} is back on the board in {account}");
+    }
+    Ok(())
+}
+
+fn project_icon(
+    config: &Config,
+    global: &Global,
+    raw: &str,
+    picture: &super::IconArgs,
+) -> Result<(), String> {
+    let name = crate::card::project(raw)?;
+    let (client, account) = client_for(config, global)?;
+    let reply = super::send_icon(&client, Some(&name), picture).map_err(refusal)?;
+    if global.json {
+        return print_json(&json!({
+            "project": name,
+            "icon": reply["icon"],
+            "space": super::space_ref(config, &account),
+        }));
+    }
+    if picture.remove {
+        out!("the project {name} in {account} has no icon now; it shows its colour");
+    } else {
+        out!("the project {name} in {account} has its icon");
     }
     Ok(())
 }

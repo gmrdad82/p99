@@ -244,6 +244,18 @@ impl Store {
             .map_err(sql)
     }
 
+    pub fn icon(&self, slug: &str) -> Result<Option<String>, String> {
+        self.db
+            .query_row(
+                "SELECT json_extract(head, '$.icon') FROM spaces WHERE slug = ?1",
+                [slug],
+                |row| row.get(0),
+            )
+            .optional()
+            .map(Option::flatten)
+            .map_err(sql)
+    }
+
     pub fn shown(&self, slug: &str) -> Result<Option<Laid>, String> {
         let row = self
             .db

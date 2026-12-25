@@ -1576,6 +1576,11 @@ impl Local {
         self.db()?.read_at(slug)
     }
 
+    pub fn icon(&self, slug: &str) -> Result<Option<String>, String> {
+        segment(slug)?;
+        self.db()?.icon(slug)
+    }
+
     pub fn unread<'a>(&self, slugs: impl Iterator<Item = &'a String>) -> Vec<String> {
         let db = self.db();
         slugs

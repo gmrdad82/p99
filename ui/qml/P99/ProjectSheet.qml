@@ -42,7 +42,7 @@ Item {
                 height: 20
                 anchors.verticalCenter: parent.verticalCenter
                 Icon { visible: row.name === ""; name: "all"; colour: Theme.soft }
-                Rectangle { visible: row.name !== ""; anchors.centerIn: parent; width: 12; height: 12; radius: 6; color: Theme.projectInk(row.tint) }
+                ProjectMark { visible: row.name !== ""; anchors.centerIn: parent; project: row.name; space: row.slug.length ? row.slug : Backend.space; tint: row.tint; size: 24 }
             }
             Words { text: row.label; strong: row.current; tone: row.muted ? "faint" : "ink"; size: Theme.medium; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, list.width - 140) }
         }

@@ -9,6 +9,7 @@ import { peopleOut, tookPart } from "./took-part.js";
 import { findIds, findPhrase, namedBy, sameFolded } from "./text.js";
 import { projectsAsked, requireEditorOf, viewSql } from "./grants.js";
 import { avatarUrl } from "./avatars.js";
+import { projectIcon, spaceIcon } from "./icons.js";
 import { orderedProjects, projectActives, reachedProjects } from "./spaces.js";
 import { shared } from "./etag.js";
 import { DUE_FOR, UNSHELVED, addDays, datedParts, dueFrom, spaceDay, unseenSql } from "./due.js";
@@ -531,7 +532,7 @@ export async function getOneBoard(c) {
   const today = spaceDay(c);
   const [projects, actives, mentioned, { due, dated }, pins, seen, turns] = await Promise.all([orderedProjects(c), projectActives(c, reachedProjects(c).map((p) => p.id)), mentionedKeys(c), datedKeys(c, today), pinnedKeys(c), seenKeys(c), turnKeys(c)]);
   const settled = await settledKeys(c, Object.keys(mentioned.asks));
-  return K.json(200, { ...body, projects: projects.map((p) => p.name), tints: projects.map((p) => p.tint ?? 0), actives: projects.map((p) => actives.get(p.id) ?? null), archived: projects.filter((p) => p.archived).map((p) => p.name), mentioned: mentioned.keys, asks: mentioned.asks, settled, turns, waits: mentioned.waits, today, due, dated, pins, seen });
+  return K.json(200, { ...body, projects: projects.map((p) => p.name), tints: projects.map((p) => p.tint ?? 0), icon: spaceIcon(c.dir), icons: projects.map(projectIcon), actives: projects.map((p) => actives.get(p.id) ?? null), archived: projects.filter((p) => p.archived).map((p) => p.name), mentioned: mentioned.keys, asks: mentioned.asks, settled, turns, waits: mentioned.waits, today, due, dated, pins, seen });
 }
 
 async function datedKeys(c, today) {

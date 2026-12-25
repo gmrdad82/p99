@@ -3,7 +3,9 @@ use serde_json::{Value, json};
 use p99::api::{BoardQuery, CardEdit, CardRef, CardSummary, Core, MoveTo, NewCard, NewComment};
 use p99::demo::Card;
 
-use crate::cli::{Command, Global, PeopleArgs, ProjectsAction, ProjectsArgs, SpacesArgs, named};
+use crate::cli::{
+    Command, Global, PeopleArgs, ProjectsAction, ProjectsArgs, SpacesAction, SpacesArgs, named,
+};
 use crate::wire::{
     self, Assignee, Attachment, Author, Code, Comment, Event, Giver, Grant, Issue, Landing, Member,
     PageRef, Person, Reached, Reaction, Summary, Thread, print_json,
@@ -15,6 +17,19 @@ pub const SAVED: &str = "sample data: nothing is saved";
 
 pub struct Demo {
     core: Core,
+}
+
+fn icon_said(global: &Global, name: &str, removed: bool) -> Result<(), String> {
+    let said = if removed {
+        format!("{name} has no icon now")
+    } else {
+        format!("{name} has its icon")
+    };
+    if global.json {
+        return print_json(&json!({"sample": true, "said": said}));
+    }
+    println!("{said} ({SAVED})");
+    Ok(())
 }
 
 impl Default for Demo {
@@ -528,6 +543,26 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
             }
             println!("{what} {name} ({SAVED})");
             Ok(())
+        }
+        Command::Projects(ProjectsArgs {
+            action: Some(ProjectsAction::Icon { name, picture }),
+        }) => {
+            match &picture.file {
+                Some(file) => core.set_icon(&space, Some(&name), file),
+                None => core.clear_icon(&space, Some(&name)),
+            }
+            .map_err(err)?;
+            icon_said(global, &name, picture.remove)
+        }
+        Command::Spaces(SpacesArgs {
+            action: Some(SpacesAction::Icon { slug, picture }),
+        }) => {
+            match &picture.file {
+                Some(file) => core.set_icon(&slug, None, file),
+                None => core.clear_icon(&slug, None),
+            }
+            .map_err(err)?;
+            icon_said(global, &slug, picture.remove)
         }
         Command::Projects(ProjectsArgs {
             action: Some(ProjectsAction::Order { names, reset }),

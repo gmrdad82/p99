@@ -2,7 +2,7 @@ import look, { deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99
 import { composed, doneAt, dropdown, dropStyle, laneOrder, overOf, pressing, shortNum, motion, onUnit, scrolling, len, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
-import { B, BASE_CSS, awaited, waitBar, waitCard, DONE_PAGE, EASE, KINDS, KIND_HEARD, KIND_NAME, KIND_SAID, KIND_TINT, LANE_HEARD, LANE_SAID, MARKS, MARK_FILTER, MEDIUM, SHAPES_CSS, SPANS, TOOLS, WIDE, ago, awaitsMark, clock, closes, cls, coarse, dark, disc, enc, filtered, folkKey, h, icon, idOf, inSpace, kept, kindOf, known, laneAt, laneCards, laneIcon, laneInk, laneOfWord, lanes, markDot, markGlyph, markable, mine, mixed, narrow, norm, note, openCount, openedId, person, projectChip, projectColour, put, qs, real, shownKey, spaceBadge, spaceEdge, spacesNow, spark, t, waitingCards, waitsOf, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
+import { B, BASE_CSS, awaited, waitBar, waitCard, DONE_PAGE, EASE, KINDS, KIND_HEARD, KIND_NAME, KIND_SAID, KIND_TINT, LANE_HEARD, LANE_SAID, MARKS, MARK_FILTER, MEDIUM, SHAPES_CSS, SPANS, TOOLS, WIDE, ago, awaitsMark, clock, closes, cls, coarse, dark, disc, enc, filtered, folkKey, h, icon, idOf, inSpace, kept, kindOf, known, laneAt, laneCards, laneIcon, laneInk, laneOfWord, lanes, markDot, markGlyph, markable, mine, mixed, narrow, norm, note, openCount, openedId, person, projectChip, projectColour, projectIcon, put, qs, real, shownKey, spaceBadge, spaceEdge, spacesNow, spark, t, waitingCards, waitsOf, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
 import { FRAME_CSS, fanOf, foldRail, railFolded, inviteBadge, keysSheet, markFold, meNow, mePage, over, overlay, paintIrail, paintRail, paintTabs, picker, projects, railEdges, shutOver, startSort } from "/_p99/board-frame.js?v=__P99_VERSION__";
 
 const LIVE_QUIET = 600;
@@ -740,7 +740,7 @@ function projectButton(title, dot) {
 function projectDot() {
   const s = B.strip;
   const p = s && s.now ? [...s.list, ...(s.forgotten || []), ...(s.archived || [])].find((x) => x.name === s.now) : null;
-  return p ? h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }) : null;
+  return p ? projectIcon(h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }), p.tint, p.space) : null;
 }
 
 function paintTop() {
@@ -2350,6 +2350,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .tile .t{flex:none;margin-top:calc(4*var(--u));font-size:calc(15*var(--u));font-weight:600;line-height:var(--line);letter-spacing:-.005em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .tile .h .spacer{flex:1 0 0;margin-left:calc(-6*var(--u))}
 .tile .h .chip-p{display:block;flex:0 1 auto!important;min-width:calc(19*var(--u));max-width:none;line-height:calc(20*var(--u));padding-left:calc(18*var(--u));background-image:radial-gradient(circle at calc(10*var(--u)) 50%,var(--pt) calc(2.6*var(--u)),transparent calc(3.1*var(--u)))}
+.tile .h .chip-p[data-pic]{padding-left:calc(8*var(--u));background-image:none}
 .p99-card-due,.talk{flex:none;display:inline-flex;align-items:center;gap:calc(4*var(--u));min-width:0;color:var(--d-soft);font-size:calc(12*var(--u));font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
 .p99-card-due{position:relative}
 .p99-card-due.warn{color:var(--d-warn)}

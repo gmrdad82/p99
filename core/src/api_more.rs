@@ -583,14 +583,7 @@ impl Core {
         if let Some(demo) = &self.demo {
             return demo.set_picture(file);
         }
-        let bytes = std::fs::read(file)
-            .map_err(|e| invalid(format!("can't read {}: {e}", file.display())))?;
-        let Some(kind) = crate::profile::picture_type(&bytes) else {
-            return Err(invalid(format!(
-                "{} isn't a PNG, JPEG or WebP image",
-                file.display()
-            )));
-        };
+        let (kind, bytes) = crate::profile::picture_in(file).map_err(invalid)?;
         let view = self.ask_profile(&crate::profile::Change {
             picture: Some((kind, &bytes)),
             ..Default::default()
@@ -696,6 +689,42 @@ impl Core {
         let name = crate::card::project(project).map_err(invalid)?;
         let client = self.reach(space)?;
         client.archive_project(&name, archived).map_err(from_door)?;
+        self.changed(space);
+        Ok(())
+    }
+
+    pub fn set_icon(
+        &self,
+        space: &str,
+        project: Option<&str>,
+        file: &Path,
+    ) -> Result<(), CoreError> {
+        let (kind, bytes) = crate::profile::picture_in(file).map_err(invalid)?;
+        if let Some(demo) = &self.demo {
+            return demo.set_icon(space, project, Some(file));
+        }
+        let name = project
+            .map(crate::card::project)
+            .transpose()
+            .map_err(invalid)?;
+        let client = self.reach(space)?;
+        client
+            .set_icon(name.as_deref(), kind, &bytes)
+            .map_err(from_door)?;
+        self.changed(space);
+        Ok(())
+    }
+
+    pub fn clear_icon(&self, space: &str, project: Option<&str>) -> Result<(), CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.set_icon(space, project, None);
+        }
+        let name = project
+            .map(crate::card::project)
+            .transpose()
+            .map_err(invalid)?;
+        let client = self.reach(space)?;
+        client.clear_icon(name.as_deref()).map_err(from_door)?;
         self.changed(space);
         Ok(())
     }

@@ -71,13 +71,7 @@ pub fn run(args: &ProfileArgs, global: &Global) -> Result<(), String> {
         .unwrap_or_default();
     let places = p99::profile::places(&config, named, &order)?;
     let bytes = match &args.picture {
-        Some(path) => {
-            let bytes =
-                std::fs::read(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
-            let kind = p99::profile::picture_type(&bytes)
-                .ok_or_else(|| format!("{} isn't a PNG, JPEG or WebP image", path.display()))?;
-            Some((kind, bytes))
-        }
+        Some(path) => Some(p99::profile::picture_in(path)?),
         None => None,
     };
     let word = |w: &Option<String>| {

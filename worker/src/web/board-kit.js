@@ -1,5 +1,5 @@
 import look, { FOCUS_CSS, PROJECT_CSS, colourOf, dueShown } from "/_p99/look.js?v=__P99_VERSION__";
-import { chipLetters, initialsNode, initialsOf, initialsOfName, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
+import { chipLetters, iconed, initialsNode, initialsOf, initialsOfName, marbleNode, picture, seedOf } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { CHAIN_SVG, FAN_CSS, composed, markDisc, RAIL_FOLD_SVG, RAIL_OPEN_SVG, squareCss, dayOf, doneAt, selectCss, shapeCss, periodFrom, tintOf as tintFor, len } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
 
@@ -516,15 +516,25 @@ export function markGlyph(m) {
 
 export const MARK_FILTER = [["check", "mark_checked"], ["cross", "mark_crossed"], ["none", "mark_unmarked"]];
 
+export function projectIcon(e, name, space) {
+  const path = name && B.ctx && typeof B.ctx.projectIcon === "function" ? B.ctx.projectIcon(name, space) : null;
+  return path ? iconed(e, path, (x) => B.ctx.blob(x, { space })) : e;
+}
+
+export function spaceIcon(e, handle) {
+  const path = B.ctx && typeof B.ctx.spaceIcon === "function" ? B.ctx.spaceIcon(handle) : null;
+  return path ? iconed(e, path, (x) => B.ctx.blob(x, { space: handle })) : e;
+}
+
 export function projectChip(c, long) {
   if (!c.project) return null;
-  return h("span", { class: "chip-p", style: { "--pi": projectColour(c.project, c.space) }, title: c.project, text: long ? c.project : shortName(c.project) });
+  return projectIcon(h("span", { class: "chip-p", style: { "--pi": projectColour(c.project, c.space) }, title: c.project, text: long ? c.project : shortName(c.project) }), c.project, c.space);
 }
 
 function shortName(n) { return [...String(n)].length > 16 ? [...String(n)].slice(0, 15).join("") + "…" : String(n); }
 
 export function spaceBadge(handle, name, size = 18, bare = false) {
-  return h("span", { class: "sbadge", style: { "--sa": spaceColour(handle), "--s": len(size) }, title: name || handle }, bare ? null : chipLetters(initialsOfName(name || handle)));
+  return spaceIcon(h("span", { class: "sbadge", style: { "--sa": spaceColour(handle), "--s": len(size) }, title: name || handle }, bare ? null : chipLetters(initialsOfName(name || handle))), handle);
 }
 
 export function awaitsMark(c) {
@@ -691,6 +701,9 @@ svg.i{flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:ro
 .p99-board{--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px)}
 .chip-p{flex:0 1 auto;display:inline-block;max-width:calc(150*var(--u));padding:0 calc(8*var(--u));border-radius:var(--d-r-chip);font-size:calc(12*var(--u));font-weight:600;line-height:calc(18*var(--u));background:var(--pg);color:var(--pt);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pt) 32%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbadge{flex:none;display:inline-grid;place-items:center;width:var(--s,calc(32*var(--u)));height:var(--s,calc(32*var(--u)));border-radius:var(--space-corner);background:var(--sa,var(--d-accent));color:#fff;font-weight:700;font-size:round(calc(var(--s,32px) * .4),1px)}
+.sbadge[data-pic],.spot .pi[data-pic],.sfan i[data-pic]{background:var(--pic) center/cover;color:transparent}
+.rrow .dot[data-pic],.prow .dot[data-pic],.pdot[data-pic]{width:calc(20*var(--u));height:calc(20*var(--u));margin:0;border-radius:50%;background:var(--pic) center/cover}
+.chip-p[data-pic]::before{content:"";display:inline-block;width:calc(14*var(--u));height:calc(14*var(--u));margin:0 calc(4*var(--u)) 0 calc(-4*var(--u));border-radius:50%;vertical-align:calc(-3*var(--u));background:var(--pic) center/cover}
 .sbadge,.spot .pi,.sfan i{position:relative;line-height:1;letter-spacing:0;white-space:nowrap}
 .ml{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:currentColor;text-rendering:geometricPrecision;pointer-events:none}
 ${FAN_CSS(EASE)}

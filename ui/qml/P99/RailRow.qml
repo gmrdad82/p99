@@ -12,7 +12,8 @@ Item {
     property bool ringed: false
     property bool urgent: false
     property bool muted: false
-    property color dot: "transparent"
+    property string space: Backend.space
+    property int tint: -1
     readonly property int face: Theme.controlLarge
     signal clicked()
 
@@ -44,7 +45,7 @@ Item {
             height: 18
             anchors.verticalCenter: parent.verticalCenter
             Icon { visible: r.glyph.length > 0; name: r.glyph; size: 18; colour: r.selected && r.ringed ? Theme.accent : r.selected ? Theme.ink : r.muted ? Theme.faint : Theme.soft; bg: r.selected ? Theme.lifted : Theme.rail }
-            Rectangle { objectName: "rail-dot"; visible: r.glyph.length === 0; anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: r.dot }
+            ProjectMark { visible: r.glyph.length === 0; anchors.centerIn: parent; dotName: "rail-dot"; project: r.glyph.length ? "" : r.text; space: r.space; tint: r.tint; dot: 10 }
         }
         Words {
             id: nameWords

@@ -664,6 +664,11 @@ function projectColour(name) {
   return p && p.tint !== undefined ? projectTint(p.tint, look.projects) : tintOf(name, look.projects);
 }
 
+function projectIconOf(name) {
+  const p = S.space && Array.isArray(S.space.projects) ? S.space.projects.find((x) => x && x.name === name) : null;
+  return (p && p.icon) || null;
+}
+
 function heard(cards) {
   if (!Array.isArray(cards)) return;
   const one = picked();
@@ -789,7 +794,7 @@ function recolour() {
 function drawBoard() {
   colourSpaces();
   K.showBoard("app-board", (el) => mount("board", h("div", { class: "app-screen app-wide" }, el), null, true), { call: boardCall, listen: (to) => stream("/_p99/api/stream?app=1", () => boardCall("POST", "/stream-ticket"), tracked(to)), spaceKey: () => (S.space && S.space.space && S.space.space.slug) || spaceName(), spaceName, seek: sought, sought: (path) => (S.sought && S.sought.path === path ? S.sought.d : null), me: S.me, blob, query, item: (key, from) => openItem(key, from), ahead: (key) => K.ahead(SHEET + "|" + key, () => call("GET", "/_p99/api/issues/" + encodeURIComponent(key))), add: (from) => openItem(null, from),
-    look: lookPref, font: fontPref, codeFont: codeFontPref, stats: (x) => { S.stats = x; paintSub(); }, live: liveTell, strip: stripOf, projectTint: projectColour, phone: () => ({ space: spaceName(), project: picked(), switchable: switchList().length > 1, homeTitle: say("home") }), projects: () => projectPicker(), spaces: spacePicker, mine, connections: { spaces: () => [{ handle: "here", name: spaceName() }], read: () => boardCall("GET", "/connections"), end: (handle, id) => boardCall("POST", "/connections/" + id + "/end") }, signOut, gear, version: "v" + V.split("-")[0],
+    look: lookPref, font: fontPref, codeFont: codeFontPref, stats: (x) => { S.stats = x; paintSub(); }, live: liveTell, strip: stripOf, projectTint: projectColour, projectIcon: projectIconOf, spaceIcon: () => (S.space && S.space.space && S.space.space.icon) || null, phone: () => ({ space: spaceName(), project: picked(), switchable: switchList().length > 1, homeTitle: say("home") }), projects: () => projectPicker(), spaces: spacePicker, mine, connections: { spaces: () => [{ handle: "here", name: spaceName() }], read: () => boardCall("GET", "/connections"), end: (handle, id) => boardCall("POST", "/connections/" + id + "/end") }, signOut, gear, version: "v" + V.split("-")[0],
     next: () => stepSwitch(1), prev: () => stepSwitch(-1), jump: (n) => (n ? stepTo(n) : null), get spaceKeys() { return switchList().length > 1 ? SPACE_KEYS : []; },
     every: () => narrow(""), addProject }).then(settle, (e) => {
     settle();

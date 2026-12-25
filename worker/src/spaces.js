@@ -5,6 +5,7 @@ import { spaceNamed } from "./text.js";
 import { editReach, grantFromBody, grantOf, manages, ownReach, projectNamed, reachesProject, requireOwnerOf, storedGrant, within } from "./grants.js";
 import { OWNER_ONLY, VIEWER_REFUSED, askedRole, rankOf, roleOf } from "./roles.js";
 import { avatarUrl } from "./avatars.js";
+import { projectIcon, spaceIcon } from "./icons.js";
 
 export const PERSON_GRANTS = "only a person changes a grant";
 export const NOT_YOURS = "an Owner gives only the projects their own code grants";
@@ -47,7 +48,7 @@ export function switchFor(env, owner, seats) {
 
 function projectJson(dir, project, counts) {
   const n = counts ? counts.get(project.id) : null;
-  return { name: project.name, tint: project.tint ?? 0, open: n ? n.open : 0, closed: n ? n.closed : 0, active: n ? n.active : null, ...(project.archived ? { archived: true } : {}) };
+  return { name: project.name, tint: project.tint ?? 0, open: n ? n.open : 0, closed: n ? n.closed : 0, active: n ? n.active : null, ...(project.icon ? { icon: projectIcon(project) } : {}), ...(project.archived ? { archived: true } : {}) };
 }
 
 const ACTIVE = "(SELECT max(activity_at) FROM items WHERE project_id = j.value) AS active";
@@ -98,7 +99,7 @@ async function getSpace(c) {
   K.requireEmptyBody(c);
   const projects = await orderedProjects(c);
   const counts = await projectCounts(c, projects.map((p) => p.id));
-  return K.json(200, { space: spaceOf(c.env), projects: projects.map((p) => projectJson(c.dir, p, counts)) });
+  return K.json(200, { space: { ...spaceOf(c.env), icon: spaceIcon(c.dir) }, projects: projects.map((p) => projectJson(c.dir, p, counts)) });
 }
 
 async function putProjectOrder(c) {
@@ -212,6 +213,7 @@ async function deleteProject(c, raw) {
     K.fail(409, `${project.name} still holds ${results.length === 1 ? "the card" : `${results.length} cards:`} ${keys.join(", ")}${more}; move them to another project first`);
   }
   await DB.prepare("DELETE FROM projects WHERE id = ?1").bind(project.id).run();
+  if (project.icon) await c.env.BUCKET.delete(project.icon);
   K.forgetDirectory();
   return K.json(200, { removed: { name: project.name } });
 }

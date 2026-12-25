@@ -201,8 +201,42 @@ QtObject {
         }
     }
 
+    function keepIcons(slug, list) {
+        const now = {}
+        for (const p of list || [])
+            if (p.icon)
+                now[p.name] = fileUrl(p.icon)
+        if (JSON.stringify(now) === JSON.stringify(iconsBySpace[slug] || {}))
+            return
+        const by = Object.assign({}, iconsBySpace)
+        by[slug] = now
+        iconsBySpace = by
+    }
+
+    function projectIcon(name, slug) {
+        const at = iconsBySpace[slug || space]
+        return at && at[name] || ""
+    }
+
+    function setIcon(slug, name, url) {
+        const files = localFiles([url])
+        return files.length ? iconCall("setIcon", { space: slug, project: name || null, file: files[0] }) : 0
+    }
+
+    function clearIcon(slug, name) {
+        return iconCall("clearIcon", { space: slug, project: name || null })
+    }
+
+    function iconCall(what, args) {
+        return call(what, args, () => {
+            loadSpaceActivity(args.space)
+            call("spaces", {}, list => applySpaces(list))
+        }, err => fail(err))
+    }
+
     function loadSpaceActivity(slug) {
         call("projects", { space: slug }, list => {
+            keepIcons(slug, list)
             const rows = (list || []).map(p => ({ space: slug, name: p.name, tint: p.tint === null || p.tint === undefined ? -1 : p.tint, cards: p.cards || 0, archived: !!p.archived }))
             const by = Object.assign({}, projectsBySpace)
             by[slug] = rows.filter(p => !p.archived).map(p => ({ space: slug, name: p.name, tint: p.tint, cards: p.cards }))
@@ -284,6 +318,7 @@ QtObject {
     property var archivedBySpace: ({})
     property var whenBySpace: ({})
     property var frontBySpace: ({})
+    property var iconsBySpace: ({})
     property ListModel forgottenAll: ListModel {}
     property ListModel archivedAll: ListModel {}
     readonly property var forgottenNow: allSpaces ? forgottenAll : forgotten
@@ -493,6 +528,7 @@ QtObject {
         archivedBySpace = {}
         whenBySpace = {}
         frontBySpace = {}
+        iconsBySpace = {}
         connectionsBySpace = {}
         sharedConnections = noShared
         openKey = ""
@@ -507,8 +543,8 @@ QtObject {
         ready = false
     }
 
-    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "signIns", "endSignIn", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "connections", "endConnection", "sharedConnections", "endSharedConnection", "addToConnection", "removeFromConnection", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "answerAsk", "createSpace", "installCommand", "commandState", "refreshCommand"]
-    readonly property var flightLimits: ({ createSpace: 900000, updateNow: 600000, checkUpdate: 120000, restartToUpdate: 120000, installCommand: 120000, setPicture: 120000, sync: 30000, upload: 180000, file: 90000 })
+    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "signIns", "endSignIn", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setIcon", "clearIcon", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "connections", "endConnection", "sharedConnections", "endSharedConnection", "addToConnection", "removeFromConnection", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "answerAsk", "createSpace", "installCommand", "commandState", "refreshCommand"]
+    readonly property var flightLimits: ({ createSpace: 900000, updateNow: 600000, checkUpdate: 120000, restartToUpdate: 120000, installCommand: 120000, setPicture: 120000, setIcon: 120000, sync: 30000, upload: 180000, file: 90000 })
     readonly property int flightLimit: 45000
     readonly property string tooLong: "P99 heard nothing back in time. Try again."
     property var flights: ({})
@@ -851,7 +887,7 @@ QtObject {
     }
 
     function applySpaces(list) {
-        const rows = (list || []).map(s => ({ key: s.slug, slug: s.slug, name: s.name, tint: s.tint === null || s.tint === undefined ? -1 : s.tint, me: s.me || "", sync: syncName(s.sync), readAt: s.read_at || "", board: s.board || "" }))
+        const rows = (list || []).map(s => ({ key: s.slug, slug: s.slug, name: s.name, tint: s.tint === null || s.tint === undefined ? -1 : s.tint, me: s.me || "", sync: syncName(s.sync), readAt: s.read_at || "", board: s.board || "", icon: fileUrl(s.icon) }))
         syncModel(spaces, rows)
         spacesRev++
         const by = Object.assign({}, syncBySpace)
@@ -1196,6 +1232,12 @@ QtObject {
         return p ? p.role : ""
     }
 
+    function ownsSpace(slug) {
+        const m = meBySpace[slug]
+        const p = m && myRole(slug) === "owner" ? (peopleBySpace[slug] || []).find(x => x.username === m.username) : null
+        return !!p && (p.projects === null || p.projects === undefined)
+    }
+
     function canWrite(slug) {
         return myRole(slug) !== "viewer"
     }
@@ -1328,6 +1370,7 @@ QtObject {
         call("projects", { space: at }, list => {
             if (at !== space)
                 return
+            keepIcons(at, list)
             const rows = (list || []).map(p => ({ key: p.name, name: p.name, tint: p.tint === null || p.tint === undefined ? -1 : p.tint, archived: !!p.archived, cards: p.cards || 0 }))
             syncModel(archived, rows.filter(p => p.archived))
             const open = rows.filter(p => !p.archived)

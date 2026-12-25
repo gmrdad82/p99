@@ -95,6 +95,7 @@ pub struct Space {
     pub sync: SyncState,
     pub read_at: Option<String>,   // when the local copy last heard from the Worker
     pub board: Option<String>,     // the space's own board, for a space joined by its address: its card links open there
+    pub icon: Option<PathBuf>,     // the space's icon, from the pictures cache; None until it is fetched, or with none set
 }
 
 pub struct Project {
@@ -102,6 +103,7 @@ pub struct Project {
     pub tint: usize,           // colour slot 0..=11; the same slot the web board uses
     pub archived: bool,
     pub cards: u64,            // open cards (every lane but Done)
+    pub icon: Option<PathBuf>, // the project's icon, as the space's
 }
 
 pub struct BoardQuery {

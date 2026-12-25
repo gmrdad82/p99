@@ -190,7 +190,7 @@ Item {
         function test_the_fan_is_rounded_squares_with_rings_that_follow_them() {
             const m = createTemporaryObject(listComponent, page)
             for (const name of ["Orbit Studio", "Park Mile", "Kiln", "Fern"])
-                m.append({ slug: name.toLowerCase().replace(" ", "-"), name: name, tint: m.count })
+                m.append({ slug: name.toLowerCase().replace(" ", "-"), name: name, tint: m.count, icon: "" })
             const fan = createTemporaryObject(fanComponent, page, { model: m, most: 3, size: 36 })
             tryVerify(() => fan.children.filter(c => c.objectName === "fan-chip" && c.visible).length === 3, 5000)
             for (const card of fan.children.filter(c => c.objectName === "fan-chip" && c.visible)) {

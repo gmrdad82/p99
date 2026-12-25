@@ -237,6 +237,18 @@ pub struct ProjectsArgs {
     pub action: Option<ProjectsAction>,
 }
 
+#[derive(Debug, clap::Args)]
+pub struct IconArgs {
+    #[arg(
+        required_unless_present = "remove",
+        conflicts_with = "remove",
+        help = "a square PNG, JPEG or WebP of at most 256 KB; 256×256 is plenty"
+    )]
+    pub file: Option<PathBuf>,
+    #[arg(long, help = "remove the icon")]
+    pub remove: bool,
+}
+
 #[derive(Debug, clap::Subcommand)]
 pub enum ProjectsAction {
     #[command(
@@ -264,6 +276,15 @@ pub enum ProjectsAction {
     Unarchive {
         #[arg(help = "the project's name")]
         name: String,
+    },
+    #[command(
+        about = "set a project's icon, shown in a circle beside its name; --remove brings its coloured dot back; Owners only"
+    )]
+    Icon {
+        #[arg(help = "the project's name")]
+        name: String,
+        #[command(flatten)]
+        picture: IconArgs,
     },
     #[command(
         about = "remove an empty project; Owners of the whole space only, and refused while it holds cards"
@@ -677,6 +698,7 @@ fn names_its_space(command: &Command, global: &Global) -> Result<(), String> {
         SpacesAction::Unlink(_) => ("unlink", "slug"),
         SpacesAction::Accept(_) => ("accept", "handle"),
         SpacesAction::Decline(_) => ("decline", "handle"),
+        SpacesAction::Icon { .. } => ("icon", "slug"),
         SpacesAction::Zone { .. } => return Ok(()),
     };
     if global.account.is_none() {
@@ -695,6 +717,9 @@ fn run_one(command: Command, global: &Global) -> Result<(), String> {
             action: Some(SpacesAction::Zone { slug, zone }),
             ..
         }) => spaces_zone(&mut config, global, &slug, zone.as_deref()),
+        Command::Spaces(SpacesArgs {
+            action: Some(SpacesAction::Icon { slug, picture }),
+        }) => space_icon(&config, global, &slug, &picture),
         Command::Spaces(SpacesArgs {
             action: Some(SpacesAction::Delete(a)),
         }) => space_delete::run(&mut config, global, &a),
@@ -1045,6 +1070,15 @@ pub enum SpacesAction {
         zone: Option<String>,
     },
     #[command(
+        about = "set a space's icon, shown in its rounded square for everyone in it; --remove brings its initials back; Owners of the whole space only"
+    )]
+    Icon {
+        #[arg(help = "the space's slug, as p99 spaces lists it")]
+        slug: String,
+        #[command(flatten)]
+        picture: IconArgs,
+    },
+    #[command(
         about = "delete a space this machine set up, for good: its Worker, database, files, routes and config; asks for the slug typed back",
         long_about = space_delete::HELP
     )]
@@ -1067,6 +1101,40 @@ pub enum SpacesAction {
         about = "decline an invitation, or take a space you accepted off your own list on the shared sign-in; a space this machine only joined is also signed out of and removed from it, and one it set up or holds a key for stays"
     )]
     Decline(crate::signin::InviteArgs),
+}
+
+fn space_icon(
+    config: &Config,
+    global: &Global,
+    slug: &str,
+    picture: &IconArgs,
+) -> Result<(), String> {
+    let (slug, _) = config.account(Some(slug))?;
+    let client = Client::for_account(config, slug, &global.agent)?;
+    let reply = send_icon(&client, None, picture).map_err(crate::card::refusal)?;
+    if global.json {
+        return print_json(&json!({"icon": reply["icon"], "space": space_ref(config, slug)}));
+    }
+    if picture.remove {
+        out!("{slug} has no icon now; it shows its initials");
+    } else {
+        out!("{slug} has its icon; everyone in the space sees it");
+    }
+    Ok(())
+}
+
+pub(crate) fn send_icon(
+    client: &Client,
+    project: Option<&str>,
+    picture: &IconArgs,
+) -> Result<Value, String> {
+    match &picture.file {
+        Some(file) => {
+            let (kind, bytes) = p99::profile::picture_in(file)?;
+            client.set_icon(project, kind, &bytes)
+        }
+        None => client.clear_icon(project),
+    }
 }
 
 const ZONES: &str = include_str!("zones.txt");

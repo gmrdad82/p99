@@ -113,3 +113,6 @@ Lazy 1.0 Lazy.qml
 CodeBoxes 1.0 CodeBoxes.qml
 SecretField 1.0 SecretField.qml
 InkCentred 1.0 InkCentred.qml
+Picture 1.0 Picture.qml
+PictureSpot 1.0 PictureSpot.qml
+ProjectMark 1.0 ProjectMark.qml

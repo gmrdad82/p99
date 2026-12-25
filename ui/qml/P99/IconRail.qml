@@ -15,6 +15,8 @@ Rectangle {
         property bool selected: false
         property string glyph: ""
         property string label: ""
+        property string project: ""
+        property string space: Backend.space
         property int badge: 0
         property string tip: ""
         property color tint: Theme.accent
@@ -43,7 +45,7 @@ Rectangle {
         }
         Icon { visible: spot.glyph.length > 0; anchors.centerIn: parent; name: spot.glyph; size: 18; bg: spot.selected ? Theme.lifted : Theme.rail; colour: spot.selected ? (spot.ringed ? Theme.accent : Theme.ink) : Theme.soft }
         Monogram {
-            visible: spot.label.length > 0
+            visible: spot.label.length > 0 && !spotPicture.ready
             anchors.centerIn: parent
             objectName: "circle"
             size: Theme.control
@@ -53,6 +55,14 @@ Rectangle {
             text: spot.label
             textSize: Theme.small
             ink: spot.tint
+        }
+        Picture {
+            id: spotPicture
+            visible: ready
+            anchors.centerIn: parent
+            size: Theme.control
+            source: spot.project.length ? Backend.projectIcon(spot.project, spot.space) : ""
+            Rectangle { visible: spot.selected; anchors.fill: parent; anchors.margins: -3; radius: width / 2; color: "transparent"; border.width: 2; border.color: spot.tint }
         }
         Rectangle {
             visible: spot.badge > 0
@@ -145,6 +155,8 @@ Rectangle {
                         model: group.rows
                         Spot {
                             required property var modelData
+                            project: modelData.name
+                            space: group.model.slug
                             label: Backend.initials(modelData.name)
                             tint: Theme.projectInk(modelData.tint)
                             tip: modelData.name + " · " + group.model.name + " · " + modelData.cards + " open"
@@ -158,6 +170,7 @@ Rectangle {
                 model: Backend.allSpaces ? null : Backend.projects
                 Spot {
                     required property var model
+                    project: model.name
                     label: Backend.initials(model.name)
                     tint: Theme.projectInk(model.tint)
                     tip: model.name + " · " + model.cards + " open"

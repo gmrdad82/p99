@@ -5,6 +5,8 @@ use crate::client::{Client, segment};
 use crate::local::private_dir;
 use crate::paths::{Kind, base, write_private};
 
+pub const ICON: &str = "-icon-";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Face {
     pub bytes: Vec<u8>,
@@ -22,6 +24,13 @@ pub fn version(avatar: &str) -> Option<&str> {
         .split('&')
         .find_map(|pair| pair.strip_prefix("v="))
         .filter(|v| segment(v).is_ok())
+}
+
+pub fn icon(address: &str) -> Option<(String, String)> {
+    let version = version(address)?;
+    let of = address.split_once('?')?.0.rsplit('/').next()?;
+    segment(of).ok()?;
+    Some((format!("{ICON}{of}"), version.to_owned()))
 }
 
 fn parts(space: &str, username: &str, version: &str) -> Result<(), String> {
@@ -95,7 +104,7 @@ impl Faces {
         parts(space, username, version)?;
         if crate::profile::picture_type(bytes).is_none() {
             return Err(format!(
-                "@{username}'s picture isn't a PNG, JPEG or WebP image"
+                "the picture of {username} isn't a PNG, JPEG or WebP image"
             ));
         }
         let bytes = crate::picture::shown(bytes.to_vec())?;
@@ -169,6 +178,20 @@ mod tests {
         assert!(parts("acme", "..", "v1").is_err());
         assert!(parts("acme", "ada/grace", "v1").is_err());
         assert!(parts("acme", "ada.lovelace", "v1").is_ok());
+    }
+
+    #[test]
+    fn an_icon_is_kept_under_a_name_no_person_can_have() {
+        assert_eq!(
+            icon("/_p99/api/icons/12?v=ab12"),
+            Some(("-icon-12".to_owned(), "ab12".to_owned()))
+        );
+        assert_eq!(
+            icon("/_p99/api/icons/space?v=9f"),
+            Some(("-icon-space".to_owned(), "9f".to_owned()))
+        );
+        assert_eq!(icon("/_p99/api/icons/space"), None);
+        assert_eq!(icon("/_p99/api/icons/..?v=9f"), None);
     }
 
     #[test]

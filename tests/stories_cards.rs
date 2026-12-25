@@ -247,6 +247,11 @@ fn answers(method: &str, path: &str, body: &Value) -> (u16, String) {
                 {"name":"Catalog","open":3,"closed":1}]})
         }
         ("POST", "/v1/projects") => json!({"project":{"name":body["name"]}}),
+        ("PUT", "/v1/projects/Paper/icon") => json!({"icon":"/_p99/api/icons/1?v=ab12"}),
+        ("PUT", "/v1/space/icon") => json!({"icon":"/_p99/api/icons/space?v=ab12"}),
+        ("DELETE", "/v1/projects/Paper/icon" | "/v1/space/icon") => {
+            json!({"icon":null,"removed":true})
+        }
         ("PATCH", "/v1/projects/Paper") => json!({"project":{"name":body["name"]}}),
         ("PATCH", "/v1/issues/12") if body["project"].is_string() => {
             let mut made = card.clone();
@@ -901,6 +906,63 @@ fn projects_add_and_rename_call_the_worker_and_keep_the_configs_mapping() {
         "{}",
         blank.stderr
     );
+}
+
+#[test]
+fn an_icon_is_set_and_removed_for_a_project_and_for_the_space() {
+    let worker = Worker::start(answers);
+    let file = config("icons", &worker.url);
+    let folder = file.parent().unwrap();
+    let png = folder.join("icon.png");
+    std::fs::write(&png, b"\x89PNG\r\n\x1a\nmade-up").unwrap();
+    let png = png.to_str().unwrap();
+    let asked = |args: &[&str]| {
+        let out = p99(&file, args, &[], None);
+        assert_eq!(out.code, Some(0), "{args:?}: {}", out.stderr);
+        let seen = worker.last();
+        (out.stdout, format!("{} {}", seen.method, seen.path))
+    };
+    assert_eq!(
+        asked(&["projects", "icon", "Paper", png]),
+        (
+            "the project Paper in main has its icon\n".into(),
+            "PUT /v1/projects/Paper/icon".into()
+        )
+    );
+    assert_eq!(
+        asked(&["spaces", "icon", "main", png]),
+        (
+            "main has its icon; everyone in the space sees it\n".into(),
+            "PUT /v1/space/icon".into()
+        )
+    );
+    assert_eq!(
+        asked(&["projects", "icon", "Paper", "--remove"]).1,
+        "DELETE /v1/projects/Paper/icon"
+    );
+    let (said, path) = asked(&["spaces", "icon", "main", "--remove", "--json"]);
+    assert_eq!(path, "DELETE /v1/space/icon");
+    let said: Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(
+        said,
+        json!({"icon":null,"space":{"slug":"main","name":"main"}})
+    );
+    let calls = worker.seen().len();
+    let svg = folder.join("icon.svg");
+    std::fs::write(&svg, "<svg/>").unwrap();
+    let refused = p99(
+        &file,
+        &["projects", "icon", "Paper", svg.to_str().unwrap()],
+        &[],
+        None,
+    );
+    assert_eq!(refused.code, Some(1));
+    assert!(
+        refused.stderr.contains("isn't a PNG, JPEG or WebP image"),
+        "{}",
+        refused.stderr
+    );
+    assert_eq!(worker.seen().len(), calls);
 }
 
 #[test]

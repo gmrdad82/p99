@@ -420,6 +420,7 @@ Rectangle {
                             objectName: "detail-chip"
                             anchors.verticalCenter: parent.verticalCenter
                             project: detail.card ? detail.card.project : ""
+                            space: detail.card ? detail.card.space : Backend.space
                             tint: detail.card ? detail.card.tint : -1
                             long: true
                             cut: Text.ElideRight

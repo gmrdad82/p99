@@ -236,6 +236,24 @@ export function picture(person, get) {
   });
 }
 
+const shown = new Map();
+
+export function iconed(el, path, get) {
+  if (!path || typeof get !== "function") return el;
+  const show = (url) => {
+    el.style.setProperty("--pic", `url("${url}")`);
+    el.dataset.pic = "";
+  };
+  const had = shown.get(path);
+  if (had) show(had);
+  else picture({ avatar: path }, get).then((url) => {
+    if (!url) return;
+    shown.set(path, url);
+    show(url);
+  });
+  return el;
+}
+
 export function face(person, get, size) {
   return fetched(person, get).then((b) => (b ? createImageBitmap(b) : null)).then((bmp) => {
     if (!bmp) return null;

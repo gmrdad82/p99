@@ -644,6 +644,19 @@ impl Client {
         self.json("PATCH", &pq, Some(json!({"archived": archived})))
     }
 
+    pub fn set_icon(
+        &self,
+        project: Option<&str>,
+        kind: &str,
+        bytes: &[u8],
+    ) -> Result<Value, String> {
+        self.put_bytes(&icon_path(project), kind, bytes)
+    }
+
+    pub fn clear_icon(&self, project: Option<&str>) -> Result<Value, String> {
+        self.json("DELETE", &icon_path(project), None)
+    }
+
     pub fn project_order(&self, names: &[String]) -> Result<Value, String> {
         self.json("PUT", "/v1/project-order", Some(json!({"projects": names})))
     }
@@ -1349,6 +1362,13 @@ fn one_name(value: &[u8]) -> bool {
         && value
             .iter()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn icon_path(project: Option<&str>) -> String {
+    match project {
+        Some(name) => format!("/v1/projects/{}/icon", encode(name)),
+        None => "/v1/space/icon".to_owned(),
+    }
 }
 
 pub fn segment(value: &str) -> Result<&str, String> {

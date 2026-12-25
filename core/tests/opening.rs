@@ -172,3 +172,29 @@ fn a_space_never_read_here_says_so_and_is_not_an_empty_board() {
     assert_eq!(core.waiting_unread(), ["lab"]);
     assert!(core.waiting().unwrap().is_empty());
 }
+
+#[test]
+fn a_space_s_icon_comes_from_its_own_row_without_reading_a_card() {
+    let home = home(&["acme", "lab"], &["acme", "lab"]);
+    let mut store = Store::open(&home.join("data")).unwrap();
+    assert_eq!(store.icon("acme").unwrap(), None);
+    store
+        .put(&Kept {
+            slug: "acme".into(),
+            name: "acme".into(),
+            read_at: "2026-12-18T09:00:00Z".into(),
+            board: json!({
+                "board": {"lanes": []}, "cards": [card(1)], "projects": ["Shop"], "tints": [3],
+                "icon": "/_p99/api/icons/space?v=ab12", "icons": ["/_p99/api/icons/1?v=cd34"],
+            }),
+            issues: Vec::new(),
+        })
+        .unwrap();
+    assert_eq!(
+        store.icon("acme").unwrap().as_deref(),
+        Some("/_p99/api/icons/space?v=ab12")
+    );
+    assert_eq!(store.icon("lab").unwrap(), None);
+    let shown = store.shown("acme").unwrap().unwrap().board;
+    assert_eq!(shown.icons, [Some("/_p99/api/icons/1?v=cd34".to_owned())]);
+}

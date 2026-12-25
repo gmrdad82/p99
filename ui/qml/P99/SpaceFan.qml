@@ -37,6 +37,7 @@ Item {
             required property string slug
             required property string name
             required property int tint
+            required property string icon
             readonly property real middle: (fan.shown - 1) / 2
             readonly property real angle: (index - middle) * fan.tilt * fan.shownSpread
             visible: index < fan.shown
@@ -55,7 +56,7 @@ Item {
                 color: fan.ring
                 visible: fan.shown > 1
             }
-            SpaceBadge { anchors.fill: parent; letters: card.index === 0 || fan.shown === 1; size: fan.chip; space: card.slug; row: ({ slug: card.slug, name: card.name, tint: card.tint }) }
+            SpaceBadge { anchors.fill: parent; letters: card.index === 0 || fan.shown === 1; size: fan.chip; space: card.slug; row: ({ slug: card.slug, name: card.name, tint: card.tint, icon: card.icon }) }
         }
     }
 

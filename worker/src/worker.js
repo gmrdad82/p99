@@ -27,6 +27,7 @@ import { pushLinkRoute } from "./push-links.js";
 import { EVERYWHERE, edits, manages, ownReach, owns, requireEditorOf, within, projectFilterSql, grantFromBody, grantJson, grantOf, parked, projectNamed, projectNames, projectsAsked, reachOf, reachesItem, reachesProject, rolesIn, rolesTold, storedGrant, unionReach, viewSql } from "./grants.js";
 import { CODE_GONE, LAST_OWNER, NOT_YOURS, PEOPLE_ROUTES, PROJECT_ROUTES, SIGNED_SPACE_ROUTES, SPACE_ROUTES, spaceOf } from "./spaces.js";
 import { AVATAR_READS, AVATAR_ROUTES, withAvatars } from "./avatars.js";
+import { ICON_ROUTES, SPACE_ICON, iconsNow } from "./icons.js";
 import { askedShift, realNow, shiftClock } from "./clock.js";
 import { deleteGithub, githubDelivery, githubLinks, githubLinksStatement, listGithub, openGithubIssue, putGithub } from "./github.js";
 import { PURGE_ROUTES } from "./purge.js";
@@ -236,15 +237,17 @@ let directory = null;
 
 async function loadDirectory(env) {
   if (directory && Date.now() - directory.at < DIRECTORY_TTL_MS) return directory;
-  const [mail, projects] = await env.DB.batch([
+  const [mail, projects, icon] = await env.DB.batch([
     env.DB.prepare("SELECT provider, sender FROM mail WHERE id = 1"),
-    env.DB.prepare("SELECT id, name, created_at, archived_at FROM projects ORDER BY name COLLATE NOCASE, id"),
+    env.DB.prepare("SELECT id, name, created_at, archived_at, icon FROM projects ORDER BY name COLLATE NOCASE, id"),
+    env.DB.prepare("SELECT value FROM settings WHERE key = ?1").bind(SPACE_ICON),
   ]);
   const at = Date.now();
   directory = {
     at,
     mail: mail.results[0] ?? null,
-    projects: new Map(projects.results.map((r) => [r.id, { id: r.id, name: r.name, created_at: r.created_at, archived: r.archived_at !== null && r.archived_at !== undefined, tint: 0 }])),
+    icon: icon?.results?.[0]?.value ?? null,
+    projects: new Map(projects.results.map((r) => [r.id, { id: r.id, name: r.name, created_at: r.created_at, archived: r.archived_at !== null && r.archived_at !== undefined, tint: 0, icon: r.icon ?? null }])),
   };
   [...directory.projects.values()].sort((a, b) => a.id - b.id).forEach((p, n) => { p.tint = n; });
   return directory;
@@ -2671,6 +2674,7 @@ const BROWSER_ROUTES = [
   ...PROJECT_ROUTES.map(([method, pattern, handler]) => [method, pattern, handler, { wholeSpace: method !== "PATCH" }]),
   ...AVATAR_ROUTES,
   ...AVATAR_READS,
+  ...ICON_ROUTES,
   ...DEVICE_ROUTES,
   ...LINK_ROUTES,
   ...CONNECTION_ROUTES,
@@ -2687,7 +2691,7 @@ const SIGNED_ROUTES = [
   ["GET", /^\/stream$/, openStream, { listed: true }],
   ...ITEM_ROUTES.map(([method, pattern, handler]) => [method, pattern, handler, { listed: handler === listIssues }]),
   ...withOptions([...ONE_BOARD_ROUTES, ...BOARD_ROUTES, ...CARD_ROUTES], { listed: true }),
-  ...withOptions([...SPACE_ROUTES, ...PROJECT_ROUTES, ...AVATAR_READS, ...AVATAR_ROUTES, ...SIGNED_SPACE_ROUTES], {}),
+  ...withOptions([...SPACE_ROUTES, ...PROJECT_ROUTES, ...AVATAR_READS, ...AVATAR_ROUTES, ...ICON_ROUTES, ...SIGNED_SPACE_ROUTES], {}),
   ["GET", /^\/today$/, todayGone, {}],
   ["PUT", /^\/today$/, todayGone, {}],
   ...PURGE_ROUTES,
@@ -2778,7 +2782,8 @@ const TAGGED = new Map([
 async function runHandler(c, handler, args) {
   const named = nameOf(c);
   if (c.request.method === "GET" && TAGGED.has(handler)) {
-    [c.tag] = await Promise.all([answerTag(c, TAGGED.get(handler), handler === getIssue && c.browser ? `${expiry(c.now)}|${c.code?.id ?? ""}` : null), named]);
+    const extra = handler === getOneBoard ? iconsNow(c.dir) : handler === getIssue && c.browser ? `${expiry(c.now)}|${c.code?.id ?? ""}` : null;
+    [c.tag] = await Promise.all([answerTag(c, TAGGED.get(handler), extra), named]);
     if (unchanged(c.request, c.tag.etag)) return notModified(c.tag.etag);
   }
   if (!c.connector) c.ctx.waitUntil(freshen(c.env, c.now));

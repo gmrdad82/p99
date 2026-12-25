@@ -180,12 +180,13 @@ function backoff(n) { return Math.min(30000, 1000 * Math.pow(2, n || 0)) * (0.75
 const byProject = (d, list, field) => new Map((Array.isArray(d.projects) ? d.projects : []).map((p, i) => [typeof p === "string" ? p : p && p.name, Array.isArray(d[list]) ? d[list][i] : p && p[field]]));
 const tintsOf = (d) => byProject(d, "tints", "tint");
 const activesOf = (d) => byProject(d, "actives", "active");
+const iconsOf = (d) => byProject(d, "icons", "icon");
 const archivedOf = (d) => new Set(Array.isArray(d.archived) ? d.archived : []);
 
 function merged(was, d) {
   const drop = new Set([...(d.gone || []), ...(d.deleted || []), ...d.cards.map((c) => c.key)].map(numOf));
   const cards = was.cards.filter((c) => !drop.has(numOf(c.key))).concat(d.cards).sort(laneOrder);
-  return Object.assign({}, d, { cards, projects: Array.isArray(d.projects) ? d.projects : was.projects, tints: Array.isArray(d.projects) ? d.tints : was.tints, actives: Array.isArray(d.projects) ? d.actives : was.actives, archived: Array.isArray(d.projects) ? d.archived : was.archived, done: d.done && Array.isArray(d.done.groups) ? d.done : was.done });
+  return Object.assign({}, d, { cards, projects: Array.isArray(d.projects) ? d.projects : was.projects, tints: Array.isArray(d.projects) ? d.tints : was.tints, icon: Array.isArray(d.projects) ? d.icon : was.icon, icons: Array.isArray(d.projects) ? d.icons : was.icons, actives: Array.isArray(d.projects) ? d.actives : was.actives, archived: Array.isArray(d.projects) ? d.archived : was.archived, done: d.done && Array.isArray(d.done.groups) ? d.done : was.done });
 }
 
 function lost(e) { return !e || !e.status || e.page || e.status >= 500 || e.status === 429; }
@@ -287,6 +288,8 @@ export function many(o) {
         s.lanes = any.d.board.lanes;
         s.projects = Array.isArray(any.d.projects) ? any.d.projects : [];
         s.tints = tintsOf(any.d);
+        s.icon = any.d.icon || null;
+        s.icons = iconsOf(any.d);
         s.actives = activesOf(any.d);
         s.archived = archivedOf(any.d);
       }
@@ -370,6 +373,8 @@ export function many(o) {
       s.lanes = now.board.lanes;
       s.projects = Array.isArray(now.projects) ? now.projects : [];
       s.tints = tintsOf(now);
+      s.icon = now.icon || null;
+      s.icons = iconsOf(now);
       s.actives = activesOf(now);
       s.archived = archivedOf(now);
       clearTimeout(s.retry);
@@ -468,6 +473,8 @@ export function many(o) {
         s.lanes = d.board.lanes;
         s.projects = Array.isArray(d.projects) ? d.projects : [];
         s.tints = tintsOf(d);
+        s.icon = d.icon || null;
+        s.icons = iconsOf(d);
         s.actives = activesOf(d);
         s.archived = archivedOf(d);
         for (const c of d.cards) cards.push(decorated(s, lanes, c));

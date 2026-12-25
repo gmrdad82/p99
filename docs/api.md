@@ -47,7 +47,7 @@ The actor of a browser request is the code's person: `{email, name, role}`. A co
 | `GET /_p99/api/projects` | any code | as the signed API, over the projects the code reaches |
 | `GET /_p99/api/people` | any code | `{"people":[{"username","name","role","avatar","projects","roles"}]}`, `name` the person's display name or "", `avatar` the person's avatar URL or null, `projects` null for a person who reaches every project, else the names of the projects they reach among the ones asked about, `roles` there only for someone whose role differs by project (each role with its projects, null for every other project): the people with a live code reaching any project the asking code reaches and the e-mails in `MANAGERS`, by username; never an e-mail, a code or a hint. Each space answers only for its own people, so a card's mention list and assignee picker offer only the people of its space whose `projects` hold the card's project. A space linked to a profile store pulls it first when its last pull is over 30 seconds old, and when a pull or `PATCH /me` changes someone's name, username or picture the live board gets `{"type":"people"}`, so an open board or window fetches people again |
 | `PATCH /_p99/api/me` | any code | any of `{"name","username","email_me"}`; 200 `{"username"}` with the fields it set, 409 when the username is taken or too close to someone's: changes the code's own person only ([usernames](#usernames)). `name` (1 to 80 characters) renames the person on every live code of their e-mail in this space; `email_me` (true or false) is their Email me switch in this space |
-| `GET /_p99/api/space` | any code | `{"space":{"slug","name"},"projects":[{"name","tint","open","closed","active"}]}`: the projects the code reaches, in the person's own [order](#project-order), else by name |
+| `GET /_p99/api/space` | any code | `{"space":{"slug","name","icon"},"projects":[{"name","tint","open","closed","active"}]}`, with `icon` on a project that has one, as [Icons](#icons) describes: the projects the code reaches, in the person's own [order](#project-order), else by name |
 | `PUT /_p99/api/project-order` | any code | as the signed API, for the person of the code |
 | `POST /_p99/api/projects` | Owners and Editors | as the signed API; a Viewer answers 403 `a Viewer sees cards and comments on them; only an Editor or an Owner changes a card`, and a code that reaches only some projects can't make one (403) |
 | `PATCH …/projects/{name}`, `DELETE …/projects/{name}` | Owners | as the signed API; a code that reaches only some projects can't remove one (403) |
@@ -62,7 +62,20 @@ The actor of a browser request is the code's person: `{email, name, role}`. A co
 | `DELETE /_p99/api/me/avatar` | any code | 200 `{"avatar":null,"removed"}` |
 | `GET /_p99/api/avatars/{username}?v=` | any code | the person's avatar, `Cache-Control: private, max-age=86400` at its current `v`, and `private, no-cache` without it or at an old one; 404 when they have none, and the page draws the generated disc. A code that reaches only some projects gets the picture of someone with a live code for one of them (or a person in `MANAGERS`), its own person's, and any other only at its current `v`, which the answers give where they show that person, such as on a card they filed; for everyone else the answer is the same 404 |
 
-### Usernames
+#### Icons
+
+A project and a space can each carry an icon. The app and the web board draw a project's in a circle where its coloured dot was, and a space's in its rounded square where its initials were; with none, the dot and the initials stay.
+
+| Request | Who | What |
+| --- | --- | --- |
+| `PUT /_p99/api/projects/{name}/icon` | the project's Owners, an agent too | the image as the raw body, `Content-Type` `image/png`, `image/jpeg` or `image/webp`, at most 256 KB; 200 `{"icon":"<url>"}`; another type, or content that doesn't look like its type, answers 400, a larger body 413 |
+| `DELETE /_p99/api/projects/{name}/icon` | the project's Owners, an agent too | 200 `{"icon":null,"removed"}` |
+| `PUT /_p99/api/space/icon`, `DELETE /_p99/api/space/icon` | Owners of the whole space, an agent too | the same for the space |
+| `GET /_p99/api/icons/{project id}?v=`, `GET /_p99/api/icons/space?v=` | any code | the icon, cached as an avatar is; 404 when there is none, or for a project the code doesn't reach |
+
+The signed API takes the same requests under `/_p99/v1`. An icon is kept in the bucket under `icons/<project id or space>/<version>`, and its URL carries `?v=<version>`; a new one deletes the one before. `GET /board` answers `icon`, the space's URL or null, and `icons`, one URL or null for each name in `projects`.
+
+## Usernames
 
 Every person (an e-mail with a code, an e-mail in `MANAGERS`, an assignee) has a username, unique in the space: 3 to 30 of `a-z 0-9 . _ -`, starting and ending with a letter or digit, stored lowercase. P99 makes the first one from the person's name (`Zoë Ångström` is `zoe.angstrom`, then `zoe.angstrom2`), and the person changes it with `PATCH /me`. `admin`, `p99`, `root`, `support`, `manager`, `system`, `null`, `me`, `everyone`, `here` and `channel` are reserved, and a username is refused when, with dots, dashes and underscores taken out and look-alikes folded (`0` and `o`; `1`, `i` and `l`; `3` and `e`; `4` and `a`; `5` and `s`; `7` and `t`; `8` and `b`; `rn` and `m`; `vv` and `w`), it matches someone else's or a reserved word. A card keeps its assignee by e-mail, so a new username shows everywhere at once; every answer shows the assignee as `{"username"}`, never the e-mail. An agent acts as its person, so it has the person's username. A space linked to a profile store ([One profile for every space](docs/guides/deploy.md#one-profile-for-every-space)) writes a new name, username or picture there first, so a username is unique across every linked space and the change shows in each of them. The panel and the board draw each person's disc from the username with `/_p99/avatar.js`.
 

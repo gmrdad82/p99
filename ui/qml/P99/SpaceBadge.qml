@@ -9,7 +9,15 @@ Monogram {
     size: 32
     objectName: "space-chip"
     square: true
-    color: Theme.spaceAccent(info ? info.tint : 0)
-    text: info ? Backend.initials(info.name) : ""
+    color: picture.ready ? "transparent" : Theme.spaceAccent(info ? info.tint : 0)
+    text: info && !picture.ready ? Backend.initials(info.name) : ""
     ink: Theme.dark ? "#131417" : "#ffffff"
+
+    Picture {
+        id: picture
+        faceName: "space-picture"
+        size: badge.size
+        corner: badge.radius
+        source: badge.info && badge.info.icon ? badge.info.icon : ""
+    }
 }

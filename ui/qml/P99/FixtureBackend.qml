@@ -436,12 +436,12 @@ QtObject {
         case "me":
             return state.spaces.filter(s => joined(s.slug)).map(s => ({ space: s.slug, username: profileView().username, name: profileView().name, email: Fx.EMAIL, avatar: avatar("mira") }))
         case "spaces":
-            return state.spaces.filter(s => joined(s.slug)).map(s => ({ slug: s.slug, name: s.name, tint: colourOf(s), me: s.me, sync: syncOf(), read_at: unread.indexOf(s.slug) >= 0 ? null : stamp(), board: s.board || null }))
+            return state.spaces.filter(s => joined(s.slug)).map(s => ({ slug: s.slug, name: s.name, tint: colourOf(s), me: s.me, sync: syncOf(), read_at: unread.indexOf(s.slug) >= 0 ? null : stamp(), board: s.board || null, icon: s.icon || null }))
         case "projects":
             if (unread.indexOf(a.space) >= 0)
                 return []
             return state.projects.filter(p => p.space === a.space).map(p => ({
-                name: p.name, tint: p.tint, archived: !!p.archived,
+                name: p.name, tint: p.tint, archived: !!p.archived, icon: p.icon || null,
                 cards: state.cards.filter(c => c.space === a.space && c.project === p.name && c.lane !== "done").length
             }))
         case "board": {
@@ -556,6 +556,18 @@ QtObject {
                 fail("NotFound", "There is no project " + a.project + " in that space.")
             p.archived = a.archived
             emit({ event: "board-changed", space: a.space })
+            return null
+        }
+        case "setIcon":
+        case "clearIcon": {
+            if (myRole() !== "owner")
+                fail("Refused", "Only an Owner can do this.")
+            const of = a.project ? project(a.space, a.project) : state.spaces.find(s => s.slug === a.space)
+            if (!of)
+                fail("NotFound", "There is no project " + a.project + " in that space.")
+            of.icon = a.file || null
+            emit({ event: "board-changed", space: a.space })
+            emit({ event: "spaces-changed" })
             return null
         }
         case "profile":

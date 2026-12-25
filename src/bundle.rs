@@ -104,6 +104,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("spaces.js", ES),
     worker!("space-colours.js", ES),
     worker!("avatars.js", ES),
+    worker!("icons.js", ES),
     worker!("usernames.js", ES),
     worker!("profiles.js", ES),
     worker!("profile-store.js", ES),
@@ -222,6 +223,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("0058_connector_link.sql"),
     migration!("0059_due_filed.sql"),
     migration!("0060_turns.sql"),
+    migration!("0061_icons.sql"),
 ];
 
 pub const GATED: &[&str] = &[

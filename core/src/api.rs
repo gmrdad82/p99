@@ -141,6 +141,8 @@ pub struct Space {
     pub read_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board: Option<String>,
+    #[serde(default)]
+    pub icon: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,6 +151,8 @@ pub struct Project {
     pub tint: usize,
     pub archived: bool,
     pub cards: u64,
+    #[serde(default)]
+    pub icon: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1218,6 +1222,15 @@ impl Core {
             .map(|kept| crate::profile::Profile::read(&kept["profile"]))
     }
 
+    fn icon(&self, space: &str, address: Option<&str>) -> Option<PathBuf> {
+        let (name, version) = crate::faces::icon(address?)?;
+        let kept = Faces::here().shown(space, &name, &version);
+        if kept.is_none() {
+            self.ask_face(space, &name, &version);
+        }
+        kept.map(|face| face.path)
+    }
+
     fn ask_face(&self, space: &str, username: &str, version: &str) {
         let asked = (space.to_owned(), username.to_owned(), version.to_owned());
         if !self.heard().faces_asked.insert(asked) {
@@ -1445,6 +1458,7 @@ impl Core {
                 }),
                 read_at: self.local.read_at(slug).ok().flatten(),
                 board: account.board.clone(),
+                icon: self.icon(slug, self.local.icon(slug).ok().flatten().as_deref()),
             })
             .collect()
     }
@@ -1473,6 +1487,7 @@ impl Core {
                 tint: tints.get(name).copied().unwrap_or(n % 12),
                 archived: board.archived.contains(name),
                 cards: open.get(name.as_str()).copied().unwrap_or(0),
+                icon: self.icon(space, board.icons.get(n).and_then(|i| i.as_deref())),
             })
             .collect())
     }
@@ -2854,8 +2869,16 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
             }
         },
         News::Face(at, username, version, Ok(_)) => {
+            let icon = username.starts_with(crate::faces::ICON);
             heard.faces_asked.remove(&(slug(at), username, version));
-            vec![Event::PeopleChanged { space: slug(at) }]
+            if icon {
+                vec![
+                    Event::BoardChanged { space: slug(at) },
+                    Event::SpacesChanged,
+                ]
+            } else {
+                vec![Event::PeopleChanged { space: slug(at) }]
+            }
         }
         News::Face(at, username, version, Err(_)) => {
             heard.faces_asked.remove(&(slug(at), username, version));

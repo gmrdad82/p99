@@ -150,6 +150,10 @@ pub struct OneBoard {
     pub actives: Vec<Option<String>>,
     #[serde(default, skip_serializing)]
     pub archived: Vec<String>,
+    #[serde(default, skip_serializing)]
+    pub icon: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub icons: Vec<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -682,6 +686,8 @@ mod tests {
             tints: Vec::new(),
             actives: Vec::new(),
             archived: Vec::new(),
+            icon: None,
+            icons: Vec::new(),
             people: Vec::new(),
             today: None,
             mentioned: Vec::new(),
@@ -730,6 +736,8 @@ mod tests {
             tints: Vec::new(),
             actives: Vec::new(),
             archived: Vec::new(),
+            icon: None,
+            icons: Vec::new(),
             people: Vec::new(),
             today: None,
             mentioned: Vec::new(),
@@ -759,6 +767,8 @@ mod tests {
             tints: Vec::new(),
             actives: Vec::new(),
             archived: Vec::new(),
+            icon: None,
+            icons: Vec::new(),
             people: Vec::new(),
             today: None,
             mentioned: Vec::new(),

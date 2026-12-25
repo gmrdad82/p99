@@ -2,7 +2,7 @@ import look, { APP_DOWNLOAD, deepFocus } from "/_p99/look.js?v=__P99_VERSION__";
 import { chipLetters, initialsOfName } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { FAN_OPEN_MS, spaceFan, dropdown, glyph, lookRadios, sortable, pressing, shortNum, watchBack, len, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
-import { B, EASE, SAID, WORDS, addPlaces, adds, ago, awaited, closes, cls, disc, h, icon, inSpace, laneAt, lanes, markDot, narrow, note, openCount, person, projectColour, put, qs, real, said, spaceBadge, spaceColour, spacesNow, t, waitingCards, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
+import { B, EASE, SAID, WORDS, addPlaces, adds, ago, awaited, closes, cls, disc, h, icon, inSpace, laneAt, lanes, markDot, narrow, note, openCount, person, projectColour, projectIcon, spaceIcon, put, qs, real, said, spaceBadge, spaceColour, spacesNow, t, waitingCards, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
 import { HOLD_MS, fuzzy, go, noteView, paint } from "/_p99/board.js?v=__P99_VERSION__";
 
 const FOLD_KEYS = { forgotten: "p99:forgotten", archived: "p99:archived", spaces: "p99:forgotten-spaces" };
@@ -124,6 +124,7 @@ export function fanOf(slot, size, most, order, tight) {
   const past = left >= 1 ? FAN_OPEN_MS - left : 0;
   const open = !was || (run ? left >= 1 : !was.shown);
   const el = spaceFan(list.map((s) => ({ handle: s.handle, name: s.name, colour: spaceColour(s.handle), initials: initialsOfName(s.name) })), { size, most, open, past, chip: tight ? 0.66 : 0, step: tight ? 0.24 : 0, letters: chipLetters });
+  for (const i of el.querySelectorAll("i[data-space]")) spaceIcon(i, i.dataset.space);
   const rec = { el, shown: !!(run || (was && was.shown)) };
   if (open) el.addEventListener("animationstart", () => { rec.shown = true; });
   if (slot) B.fans[slot] = rec;
@@ -166,8 +167,8 @@ function projectRows(compact) {
     const cur = s.now === p.name && B.view === "board";
     const tint = projectColour(p.tint, p.space);
     const label = s.grouped ? p.short : p.label;
-    if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "data-space": p.space, "aria-current": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint }, onclick: () => { if (!B.swallow) pickProject(p.name); } }, h("span", { class: "pi" }, chipLetters(initialsOfName(label))));
-    return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "data-space": p.space, "aria-current": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint }, onclick: () => { if (!B.swallow) pickProject(p.name); } }, h("span", { class: "dot" }), h("span", { class: "el", text: label }), quiet && s.grouped ? h("span", { class: "rnote small faint el", text: p.group }) : null, p.open ? h("span", { class: "pill", text: shortNum(p.open) }) : null);
+    if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "data-space": p.space, "aria-current": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint }, onclick: () => { if (!B.swallow) pickProject(p.name); } }, projectIcon(h("span", { class: "pi" }, chipLetters(initialsOfName(label))), p.tint, p.space));
+    return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "data-space": p.space, "aria-current": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint }, onclick: () => { if (!B.swallow) pickProject(p.name); } }, projectIcon(h("span", { class: "dot" }), p.tint, p.space), h("span", { class: "el", text: label }), quiet && s.grouped ? h("span", { class: "rnote small faint el", text: p.group }) : null, p.open ? h("span", { class: "pill", text: shortNum(p.open) }) : null);
   };
   let group = null;
   for (const p of s.list) {
@@ -195,7 +196,7 @@ function projectRows(compact) {
 
 function foldPicker(label, list, anchor) {
   const s = B.strip;
-  picker({ title: label, entries: list.map((p) => ({ value: p.name, label: s.grouped ? p.short : p.label, note: [s.grouped ? p.group : "", p.open ? t("open_n", { n: shortNum(p.open) }) : ""].filter(Boolean).join(" · "), current: s.now === p.name, tint: projectColour(p.tint, p.space) })), anchor: anchor instanceof Element ? anchor : null, pick: (e) => pickProject(e.value) });
+  picker({ title: label, entries: list.map((p) => ({ value: p.name, label: s.grouped ? p.short : p.label, note: [s.grouped ? p.group : "", p.open ? t("open_n", { n: shortNum(p.open) }) : ""].filter(Boolean).join(" · "), current: s.now === p.name, project: p.tint, space: p.space, tint: projectColour(p.tint, p.space) })), anchor: anchor instanceof Element ? anchor : null, pick: (e) => pickProject(e.value) });
 }
 
 function pickProject(id) {
@@ -621,10 +622,10 @@ export function projects(anchor) {
     for (const p of s.list) {
       const head = s.grouped && p.space !== group ? p.group : null;
       group = p.space;
-      entries.push({ heading: head, headSpace: head ? p.space : null, value: p.name, label: label(p), current: s.now === p.name, note: p.open ? String(p.open) : "", tint: projectColour(p.tint, p.space) });
+      entries.push({ heading: head, headSpace: head ? p.space : null, value: p.name, label: label(p), current: s.now === p.name, note: p.open ? String(p.open) : "", project: p.tint, space: p.space, tint: projectColour(p.tint, p.space) });
     }
-    for (const p of s.forgotten || []) entries.push({ value: p.name, label: label(p), current: s.now === p.name, note: where(p, p.open ? String(p.open) : ""), tint: projectColour(p.tint, p.space), forgot: true });
-    (s.archived || []).forEach((p, i) => entries.push({ heading: i === 0 ? t("archived") : null, value: p.name, label: label(p), current: s.now === p.name, note: where(p, ""), tint: projectColour(p.tint, p.space) }));
+    for (const p of s.forgotten || []) entries.push({ value: p.name, label: label(p), current: s.now === p.name, note: where(p, p.open ? String(p.open) : ""), project: p.tint, space: p.space, tint: projectColour(p.tint, p.space), forgot: true });
+    (s.archived || []).forEach((p, i) => entries.push({ heading: i === 0 ? t("archived") : null, value: p.name, label: label(p), current: s.now === p.name, note: where(p, ""), project: p.tint, space: p.space, tint: projectColour(p.tint, p.space) }));
   }
   if (s && adds()) entries.push({ value: "~new", label: t("new_project"), icon: "plus", tone: "add" });
   entries.push(...spaceLine);
@@ -711,7 +712,7 @@ export function picker(o) {
     if (entry.forgot) nForgot++;
     const moves = !!(o.move && entry.movable);
     const counts = entry.counts ? h("span", { class: "counts" }, h("b", { class: "w", title: entry.counts[0] + " " + t("waiting"), text: shortNum(entry.counts[0]) }), h("b", { class: "o", title: entry.counts[1] + " " + SAID.open, text: shortNum(entry.counts[1]) })) : null;
-    const dot = entry.mark ? entry.mark : entry.icon ? icon(entry.icon, 18) : entry.tint ? h("span", { class: "dot", style: { "--pi": entry.tint } }) : entry.spot !== undefined ? (entry.spot ? spaceBadge(entry.spot, entry.name || entry.label, 24) : fanOf("", 24, 5)) : null;
+    const dot = entry.mark ? entry.mark : entry.icon ? icon(entry.icon, 18) : entry.tint ? projectIcon(h("span", { class: "dot", style: { "--pi": entry.tint } }), entry.project, entry.space) : entry.spot !== undefined ? (entry.spot ? spaceBadge(entry.spot, entry.name || entry.label, 24) : fanOf("", 24, 5)) : null;
     const count = !!entry.note && !entry.why && /^\d+$/.test(entry.note);
     const b = h("button", { type: "button", class: "prow", role: "option", "aria-selected": String(!!entry.current), "aria-label": entry.aria || null, "data-value": entry.value, "data-forgot": entry.forgot ? "" : null },
       dot, h("span", { class: "grow" }, h("span", { class: "el lab", text: entry.label || "" }), entry.why || (entry.note && !count) ? h("span", { class: "small faint el", title: entry.why || null, text: entry.note || "" }) : null),
@@ -993,6 +994,7 @@ export const FRAME_CSS = `
 .rrow.sorting{background:var(--d-panel);box-shadow:0 4px 14px var(--d-shadow);position:relative;z-index:1}
 .rlist{display:flex;flex-direction:column;gap:calc(2*var(--u))}
 .rgroup{display:flex;align-items:center;gap:calc(16*var(--u));margin:calc(10*var(--u)) 0 calc(2*var(--u));padding:0 calc(8*var(--u)) 0 calc(16*var(--u));min-height:calc(24*var(--u));font-size:calc(11*var(--u));font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
+.rgroup .sbadge[data-pic]{--s:calc(20*var(--u))!important;margin:0 calc(-6*var(--u))}
 .rrow .rnote{flex:none;max-width:45%}
 .sgroup{display:flex;justify-content:center;margin:calc(8*var(--u)) 0 0;padding:calc(8*var(--u)) 0}
 .sgroup .sbadge{font-size:calc(12*var(--u))}

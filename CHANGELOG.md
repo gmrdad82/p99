@@ -4,23 +4,27 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## Web 1.8.30
 
+- A project and a space can have an icon. An Owner sets it in the app, or with `p99 projects icon` and `p99 spaces icon`; a project's is a circle and a space's a rounded square, wherever the coloured dot or the initials were.
 - Waiting on you holds only what waits for you. A card in Validating or with a due day waits for the person it is assigned to, or for whoever filed it when nobody is assigned.
 - P99 says hasn't, can't and isn't where it said has not, cannot and is not. A card another agent hasn't replied to says "hasn't answered yet".
 
 ## Linux 1.7.35
 
+- A project and a space can have an icon. An Owner picks it in Settings, or with `p99 projects icon` and `p99 spaces icon`; a project's is a circle and a space's a rounded square, wherever the coloured dot or the initials were.
 - Waiting on you holds only what waits for you. A card in Validating or with a due day waits for the person it is assigned to, or for whoever filed it when nobody is assigned.
 - The Offline line says when the cards were last read, not when the app was opened.
 - P99 says hasn't, can't and isn't where it said has not, cannot and is not. A card another agent hasn't replied to says "hasn't answered yet".
 
 ## macOS 1.7.35
 
+- A project and a space can have an icon. An Owner picks it in Settings, or with `p99 projects icon` and `p99 spaces icon`; a project's is a circle and a space's a rounded square, wherever the coloured dot or the initials were.
 - Waiting on you holds only what waits for you. A card in Validating or with a due day waits for the person it is assigned to, or for whoever filed it when nobody is assigned.
 - The Offline line says when the cards were last read, not when the app was opened.
 - P99 says hasn't, can't and isn't where it said has not, cannot and is not. A card another agent hasn't replied to says "hasn't answered yet".
 
 ## Android 1.0.30
 
+- A project and a space can have an icon. An Owner picks it in Settings; a project's is a circle and a space's a rounded square, wherever the coloured dot or the initials were.
 - Held upright, a phone shows the board as it does on its side: lanes as wide as a card needs, scrolled sideways, an empty lane as a thin strip. The tab of every lane in view is lit.
 - Coming back to P99 reads every space at once. It could go on saying Offline for minutes after the phone had cut its connection in the background.
 - The Offline line says when the cards were last read, not when the app was opened.
@@ -29,6 +33,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## iOS 1.0.30
 
+- A project and a space can have an icon. An Owner picks it in Settings; a project's is a circle and a space's a rounded square, wherever the coloured dot or the initials were.
 - Held upright, a phone shows the board as it does on its side: lanes as wide as a card needs, scrolled sideways, an empty lane as a thin strip. The tab of every lane in view is lit.
 - Coming back to P99 reads every space at once. It could go on saying Offline for minutes after the phone had cut its connection in the background.
 - The Offline line says when the cards were last read, not when the app was opened.

@@ -49,7 +49,7 @@ impl Failure {
 
 pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
-const SLOW: [&str; 44] = [
+const SLOW: [&str; 46] = [
     "answerAsk",
     "askCode",
     "pushToken",
@@ -68,6 +68,8 @@ const SLOW: [&str; 44] = [
     "setProfile",
     "setPicture",
     "clearPicture",
+    "setIcon",
+    "clearIcon",
     "setSorts",
     "archiveProject",
     "addProject",
@@ -455,6 +457,15 @@ impl CoreEngine {
                 .set_picture(&path_of(&text(&args, "file")))
                 .map_err(failure)?),
             "clearPicture" => out(core.clear_picture().map_err(failure)?),
+            "setIcon" => done(core.set_icon(
+                &text(&args, "space"),
+                some_text(&args, "project").as_deref(),
+                &path_of(&text(&args, "file")),
+            )),
+            "clearIcon" => done(core.clear_icon(
+                &text(&args, "space"),
+                some_text(&args, "project").as_deref(),
+            )),
             "setSorts" => {
                 let prefs: SortPrefs = whole(&args)?;
                 out(core.set_sorts(&prefs).map_err(failure)?)

@@ -28,11 +28,9 @@ Item {
         return !Backend.allSpaces && spaceName.length && line.indexOf(spaceName + " · ") === 0 ? line.slice(spaceName.length + 3) : line
     }
 
-    component ProjectDot: Rectangle {
-        width: 12
-        height: 12
-        radius: 6
-        color: Theme.projectInk(Backend.projectInfo(Backend.project) ? Backend.projectInfo(Backend.project).tint : -1)
+    component ProjectDot: ProjectMark {
+        project: Backend.project
+        tint: (Backend.projectInfo(Backend.project) ? Backend.projectInfo(Backend.project).tint : -1)
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
     }
 

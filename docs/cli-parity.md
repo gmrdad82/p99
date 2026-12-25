@@ -64,6 +64,8 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `projectActivity` when each project last moved | the rail's Smart order and Forgotten fold | `p99 projects` | `active` `forgotten` |
 | `addProject` adds a project | Settings › Projects | `p99 projects add <NAME>` | the project |
 | `archiveProject` archives or brings back a project | Settings › Projects | `p99 projects archive <NAME>`, `p99 projects unarchive <NAME>` | `projects` |
+| `setIcon` sets the icon of a project or a space | Settings › Projects, Settings › Spaces | `p99 projects icon <NAME> <file>`, `p99 spaces icon <slug> <file>` | `icon` |
+| `clearIcon` removes the icon of a project or a space | Settings › Projects, Settings › Spaces | `p99 projects icon <NAME> --remove`, `p99 spaces icon <slug> --remove` | `icon` |
 | `codes` the people and invites of a space | Settings › People | `p99 invites` | `codes` with `role` `projects` `resend` |
 | `connections` who is connected through Claude or ChatGPT in a space, and how to connect one | Settings › Agents | `p99 connections --space <slug>`, `p99 connections add` | `spaces` with `everyone` `address` `connections`, `connect` |
 | `endConnection` disconnects one in that space alone | Settings › Agents, Disconnect under a space | `p99 connections end <ID> --space <slug>` | `space` `id` `ended` |

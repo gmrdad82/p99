@@ -38,7 +38,7 @@ Item {
         function listOf(n) {
             const m = createTemporaryObject(listComponent, top)
             for (let i = 0; i < n; ++i)
-                m.append({ slug: "s" + i, name: top.names[i], tint: i })
+                m.append({ slug: "s" + i, name: top.names[i], tint: i, icon: "" })
             return m
         }
 
@@ -121,7 +121,7 @@ Item {
             m.setProperty(1, "tint", 9)
             const badge = findChild(chips(fan)[1], "space-chip")
             tryVerify(() => Qt.colorEqual(badge.color, Theme.spaceAccent(9)), 5000)
-            m.append({ slug: "s5", name: "Pine Club", tint: 3 })
+            m.append({ slug: "s5", name: "Pine Club", tint: 3, icon: "" })
             compare(more(fan), "+3")
             m.remove(0, 4)
             tryCompare(chips(fan), "length", 2)

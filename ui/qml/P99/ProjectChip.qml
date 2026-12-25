@@ -8,8 +8,10 @@ Rectangle {
     property bool long: false
     property bool dotted: false
     property int cut: Text.ElideMiddle
-    readonly property real lead: dotted ? 11 : 0
-    readonly property bool bare: dotted && width < 40 && width < label.implicitWidth + 24
+    property string space: Backend.space
+    readonly property real seen: mark.pictured ? mark.size : 6
+    readonly property real lead: mark.pictured ? mark.size + 4 : dotted ? 11 : 0
+    readonly property bool bare: lead > 0 && width < 40 && width < label.implicitWidth + 24
     readonly property bool shortened: bare || label.truncated || label.text !== project
     property real most: 180
     property int textSize: Theme.small
@@ -33,14 +35,16 @@ Rectangle {
         strong: true
         color: Theme.projectInk(chip.tint)
     }
-    Rectangle {
-        objectName: "chip-dot"
-        visible: chip.dotted
-        width: 6
-        height: 6
-        radius: 3
+    ProjectMark {
+        id: mark
+        visible: chip.dotted || pictured
+        dotName: "chip-dot"
+        project: chip.project
+        space: chip.space
+        tint: chip.tint
+        dot: 6
+        size: Math.max(12, Math.round(chip.height * 0.7))
         x: chip.bare ? (chip.width - width) / 2 : label.x - chip.lead
         anchors.verticalCenter: parent.verticalCenter
-        color: Theme.projectInk(chip.tint)
     }
 }

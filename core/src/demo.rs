@@ -131,6 +131,8 @@ struct SpaceRow {
     slug: String,
     name: String,
     tint: usize,
+    #[serde(default)]
+    icon: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -142,6 +144,8 @@ struct ProjectRow {
     archived: bool,
     #[serde(default)]
     quiet: bool,
+    #[serde(default)]
+    icon: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -1101,6 +1105,7 @@ impl Demo {
                 sync: SyncState::Live,
                 read_at: Some(self.clock.stamp()),
                 board: None,
+                icon: s.icon.clone(),
             })
             .collect()
     }
@@ -1116,6 +1121,7 @@ impl Demo {
                 name: p.name.clone(),
                 tint: p.tint,
                 archived: p.archived,
+                icon: p.icon.clone(),
                 cards: state
                     .cards
                     .iter()
@@ -1528,14 +1534,7 @@ impl Demo {
     }
 
     pub fn set_picture(&self, file: &Path) -> Result<ProfileView, CoreError> {
-        let bytes = std::fs::read(file)
-            .map_err(|e| invalid(format!("can't read {}: {e}", file.display())))?;
-        if crate::profile::picture_type(&bytes).is_none() {
-            return Err(invalid(format!(
-                "{} isn't a PNG, JPEG or WebP image",
-                file.display()
-            )));
-        }
+        crate::profile::picture_in(file).map_err(invalid)?;
         let mut state = self.state();
         state.me.avatar = Some(file.display().to_string());
         Ok(self.profile_view(&state))
@@ -1653,7 +1652,40 @@ impl Demo {
                 tint,
                 archived: false,
                 quiet: false,
+                icon: None,
             });
+        }
+        self.tell(vec![Event::BoardChanged {
+            space: space.to_owned(),
+        }]);
+        Ok(())
+    }
+
+    pub fn set_icon(
+        &self,
+        space: &str,
+        project: Option<&str>,
+        file: Option<&Path>,
+    ) -> Result<(), CoreError> {
+        {
+            let mut state = self.state();
+            Demo::space_known(&state, space)?;
+            let icon = file.map(Path::to_path_buf);
+            match project {
+                Some(name) => {
+                    state
+                        .projects
+                        .iter_mut()
+                        .find(|p| p.space == space && p.name == name)
+                        .ok_or_else(|| invalid(format!("{space} has no project {name}")))?
+                        .icon = icon;
+                }
+                None => {
+                    for row in state.spaces.iter_mut().filter(|s| s.slug == space) {
+                        row.icon = icon.clone();
+                    }
+                }
+            }
         }
         self.tell(vec![Event::BoardChanged {
             space: space.to_owned(),

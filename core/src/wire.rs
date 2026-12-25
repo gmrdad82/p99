@@ -1117,6 +1117,12 @@ pub struct SpaceRef {
     pub slug: String,
     #[serde(default, deserialize_with = "lenient")]
     pub name: String,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1130,6 +1136,12 @@ pub struct ProjectRow {
     pub tint: u64,
     #[serde(default, deserialize_with = "lenient")]
     pub active: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub icon: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
     pub archived: bool,
     #[serde(default, deserialize_with = "lenient")]

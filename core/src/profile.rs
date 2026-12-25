@@ -105,6 +105,13 @@ pub fn picture_type(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+pub fn picture_in(file: &std::path::Path) -> Result<(&'static str, Vec<u8>), String> {
+    let bytes = std::fs::read(file).map_err(|e| format!("can't read {}: {e}", file.display()))?;
+    let kind = picture_type(&bytes)
+        .ok_or_else(|| format!("{} isn't a PNG, JPEG or WebP image", file.display()))?;
+    Ok((kind, bytes))
+}
+
 pub const SHARED: &str = "shared";
 
 pub fn read(client: &Client) -> Result<Value, String> {
@@ -428,8 +435,12 @@ pub fn door_picture(base: &str, token: &str) -> Result<Vec<u8>, String> {
     Ok(crate::door::ask("GET", &format!("{base}/id/api/avatar"), None, token)?.bytes)
 }
 
-pub fn picture(client: &Client, username: &str) -> Result<Vec<u8>, String> {
-    client.bytes(&format!("/v1/avatars/{}", segment(username)?))
+pub fn picture(client: &Client, who: &str) -> Result<Vec<u8>, String> {
+    let who = segment(who)?;
+    match who.strip_prefix(crate::faces::ICON) {
+        Some(of) => client.bytes(&format!("/v1/icons/{of}")),
+        None => client.bytes(&format!("/v1/avatars/{who}")),
+    }
 }
 
 #[cfg(test)]

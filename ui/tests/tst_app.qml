@@ -2702,6 +2702,49 @@ Item {
             tryVerify(() => Nav.pick("profile:picture") === null, 5000)
         }
 
+        function pictured(item, name) {
+            const found = item.objectName === name ? [item] : []
+            for (const c of item.children)
+                found.push(...pictured(c, name))
+            return found
+        }
+
+        function test_a_project_and_a_space_take_an_icon_in_settings_and_show_it() {
+            const app = make([], 2560, 1440)
+            Nav.go("me")
+            tryVerify(() => Nav.pick("projecticon:Checkout:avatar") !== null, 5000)
+            const spot = Nav.pick("projecticon:Checkout:avatar")
+            compare(spot.Accessible.name, "Change the icon of Checkout")
+            const asked = top.chooserAsked
+            spot.choose()
+            compare(top.chooserAsked, asked + 1)
+            tryVerify(() => Backend.projectIcon("Checkout").length > 0, 5000)
+            const shown = pictured(Nav.pick("rail:Checkout"), "project-picture")
+            compare(shown.length, 1)
+            compare(String(shown[0].source), Backend.projectIcon("Checkout"))
+            verify(Backend.projectIcon("Checkout", "lantern") === "", "a project of the same name elsewhere keeps its dot")
+            tryVerify(() => !Nav.pick("projecticon:Checkout:avatar").work.waiting, 5000)
+            Nav.pick("projecticon:Checkout:avatar").cleared()
+            tryVerify(() => Backend.projectIcon("Checkout") === "", 5000)
+            const slug = Backend.space
+            verify(Backend.ownsSpace(slug))
+            Nav.pick("spaceicon:" + slug + ":avatar").choose()
+            tryVerify(() => Backend.spaceInfo(slug).icon.length > 0, 5000)
+            const badge = pictured(Nav.pick("rail:space"), "space-picture").find(p => p.visible)
+            verify(badge && String(badge.source).length > 0)
+            tryVerify(() => !Nav.pick("spaceicon:" + slug + ":avatar").work.waiting, 5000)
+            Nav.pick("spaceicon:" + slug + ":avatar").cleared()
+            tryVerify(() => Backend.spaceInfo(slug).icon.length === 0, 5000)
+        }
+
+        function test_only_an_owner_can_change_an_icon() {
+            make(["role=editor"], 2560, 1440)
+            Nav.go("me")
+            tryVerify(() => Nav.pick("projecticon:Checkout:avatar") !== null, 5000)
+            verify(!Nav.pick("projecticon:Checkout:avatar").enabled)
+            verify(!Nav.pick("spaceicon:" + Backend.space + ":avatar").enabled)
+        }
+
         function test_profile_has_no_picture_buttons() {
             const app = make([], 2560, 1440)
             Nav.go("me")
@@ -2900,7 +2943,7 @@ Item {
         function test_an_avatar_shows_a_picture_converted_from_webp() {
             const face = createTemporaryObject(faceComponent, top, { url: Qt.resolvedUrl("faces/face.png").toString() })
             verify(face)
-            const image = face.children.find(c => c.source !== undefined && c.status !== undefined && String(c.source).indexOf("face.png") >= 0)
+            const image = pictured(face, "avatar-picture").find(c => String(c.source).indexOf("face.png") >= 0)
             verify(image)
             tryCompare(image, "status", Image.Ready, 5000)
             compare(image.sourceSize.width > 0, true)

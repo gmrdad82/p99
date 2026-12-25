@@ -216,7 +216,8 @@ Rectangle {
                         RailRow {
                             required property var modelData
                             width: upper.width
-                            dot: Theme.projectInk(modelData.tint)
+                            space: group.model.slug
+                            tint: modelData.tint
                             text: modelData.name
                             count: String(modelData.cards)
                             onClicked: Nav.showProjectIn(group.model.slug, modelData.name)
@@ -231,7 +232,7 @@ Rectangle {
                 RailRow {
                     required property var model
                     width: upper.width
-                    dot: Theme.projectInk(model.tint)
+                    tint: model.tint
                     text: model.name
                     count: String(model.cards)
                     selected: Nav.view === "board" && Backend.project === model.name
@@ -264,7 +265,8 @@ Rectangle {
                 RailRow {
                     required property var model
                     width: upper.width
-                    dot: Theme.projectInk(model.tint)
+                    space: Backend.allSpaces ? model.space : Backend.space
+                    tint: model.tint
                     text: model.name
                     muted: true
                     note: Backend.allSpaces ? model.spaceName : ""
@@ -291,7 +293,8 @@ Rectangle {
                 RailRow {
                     required property var model
                     width: upper.width
-                    dot: Theme.projectInk(model.tint)
+                    space: Backend.allSpaces ? model.space : Backend.space
+                    tint: model.tint
                     text: model.name
                     muted: true
                     note: Backend.allSpaces ? model.spaceName : ""

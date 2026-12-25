@@ -44,7 +44,7 @@ function answer(space, at, path, extra) {
   return {};
 }
 
-export async function openSpaces(browser, { width, height, phone = false, look = "light", path = "/", scale = 1, colours = { northwind: 0, lab: 2, docs: 5, harbor: 7, moss: 3, pine: 9, quarry: 1 }, boards = {}, prefs = {}, folds = false, count = 3, ribbon = false, slugs = {}, init = null, reply = null, door = null }) {
+export async function openSpaces(browser, { width, height, phone = false, look = "light", path = "/", scale = 1, colours = { northwind: 0, lab: 2, docs: 5, harbor: 7, moss: 3, pine: 9, quarry: 1 }, boards = {}, pictures = null, prefs = {}, folds = false, count = 3, ribbon = false, slugs = {}, init = null, reply = null, door = null }) {
   const SPACES = ALL.slice(0, count);
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: look, hasTouch: phone, isMobile: phone });
   await ctx.addInitScript(([look, handles]) => {
@@ -69,6 +69,8 @@ export async function openSpaces(browser, { width, height, phone = false, look =
     const at = SPACES.findIndex((s) => req.url().startsWith(s.url));
     if (at >= 0) {
       if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+      const pic = pictures && pictures(SPACES[at], url.pathname.replace(/^\/_p99\/api/, "") + url.search);
+      if (pic) return route.fulfill({ status: 200, headers: { ...cors, "content-type": "image/png" }, body: pic });
       const own = reply && reply(SPACES[at], req.method(), url.pathname.replace(/^\/_p99\/api/, ""), req.postData());
       if (own) return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(own) });
       return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(req.method() === "GET" ? answer(SPACES[at], at, url.pathname + url.search, boards[SPACES[at].handle]) : { ok: true }) });

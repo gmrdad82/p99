@@ -290,6 +290,7 @@ Rectangle {
         y: tile.lower ? CardShape.top + CardShape.head + 4 : CardShape.top + (CardShape.head - height) / 2
         width: Math.max(height, Math.min(implicitWidth, (tile.lower ? due.visible ? due.x - tile.breath : tile.inset + tile.room : head.x + head.edge) - x))
         project: tile.card ? tile.card.project : ""
+        space: tile.card ? tile.card.space : Backend.space
         tint: tile.card ? tile.card.tint : -1
         dotted: true
         cut: Text.ElideRight

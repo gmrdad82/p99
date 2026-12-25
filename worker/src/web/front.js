@@ -2,7 +2,7 @@ import look, { APP_DOWNLOAD, FOCUS_CSS, PROJECT_CSS, colourOf, forgetColours, sy
 import { PICTURE_BYTES, busy, desktopFirst, digits, drafts, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, codeFontPref, fontPref, gear, h, liveTell, lookPref, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { LONGER, LONG_INPUT, ask, askCode, checkCode, forgetAll, handleOf, hostOf, idOf, many, shelveSpaces, splitId, typedCode } from "/id/web/many.js?v=__P99_VERSION__";
 import { openShelf, shelve } from "/_p99/shelf.js?v=__P99_VERSION__";
-import { chipLetters, initialsOfName } from "/_p99/avatar.js?v=__P99_VERSION__";
+import { chipLetters, iconed, initialsOfName } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 tips(document);
 
@@ -838,7 +838,7 @@ function badgeOf(s) {
   const e = h("i", { class: "front-badge", "aria-hidden": "true" }, chipLetters(initialsOfName(s.name || s.handle)));
   e.style.background = tintOf(s);
   e.style.borderRadius = Math.round(look.sizes.space_corner * 1000) / 10 + "%";
-  return e;
+  return iconed(e, s.icon, (path) => M.blob(s, path));
 }
 
 function paintBadges() {
@@ -1205,6 +1205,8 @@ function drawBoard() {
     add: (from) => newCard(from),
     strip: stripOf,
     projectTint: projectColour,
+    projectIcon: (name, handle) => { const s = M.find(handle); return (s && s.icons && s.icons.get(name)) || null; },
+    spaceIcon: (handle) => (M.find(handle) || {}).icon || null,
     phone: () => ({ space: spaceName(), project: (projectNow() || {}).label || "", switchable: true, homeTitle: say("home"), spaceTitle: say("filter_space"), settingsTitle: say("settings") }),
     gear,
     blob: (path, p) => M.blob(M.from(p), path),

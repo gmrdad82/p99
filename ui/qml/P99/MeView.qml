@@ -23,56 +23,6 @@ Page {
 
     Component.onCompleted: Backend.loadProfile()
 
-    function choosePicture() {
-        if (Backend.pictureChooser) {
-            const url = Backend.pictureChooser()
-            if (url)
-                pictureWork.track(Backend.setPicture(url))
-            return
-        }
-        picture.active = true
-        picture.item.open()
-    }
-
-    Loader {
-        id: picture
-        active: false
-        sourceComponent: Component {
-            FilePicker {
-                onAccepted: if (selectedFiles.length) pictureWork.track(Backend.setPicture(String(selectedFiles[0])))
-            }
-        }
-    }
-
-    component MenuRow: Rectangle {
-        id: menuRow
-        property string text: ""
-        property string tone: "ink"
-        property string tag: ""
-        property string glyph: ""
-        signal chosen()
-        width: parent ? parent.width : 0
-        height: Theme.touch ? Theme.hit : 34
-        radius: Theme.radiusChip
-        color: activeFocus || rowHover.hovered ? Theme.raised : "transparent"
-        activeFocusOnTab: visible
-        Accessible.role: Accessible.MenuItem
-        Accessible.name: text
-        Accessible.onPressAction: chosen()
-        Keys.onPressed: e => {
-            if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) {
-                e.accepted = true
-                chosen()
-            }
-        }
-        Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
-        Icon { visible: menuRow.glyph.length > 0; x: 12; anchors.verticalCenter: parent.verticalCenter; name: menuRow.glyph; size: 16; colour: menuRow.tone === "bad" ? Theme.bad : Theme.soft; bg: menuRow.color.a > 0 ? menuRow.color : Theme.panel }
-        Words { x: menuRow.glyph.length ? 38 : 12; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - 12; text: menuRow.text; tone: menuRow.tone }
-        HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: menuRow.chosen() }
-        Tag { name: menuRow.tag }
-    }
-
     Item {
         visible: Nav.cls !== "wide"
         width: parent.width
@@ -119,121 +69,18 @@ Page {
             width: parent.width
             height: Math.max(face + pad, footer.y + footer.height) + pad
 
-            Item {
+            PictureSpot {
                 id: avatarButton
-                width: card.face
-                height: card.face
+                tag: "profile"
+                size: card.face
                 x: card.stacked ? (card.width - width) / 2 : card.pad
                 y: card.stacked ? card.pad : card.pad + Math.max(0, (form.height - height) / 2)
-                enabled: Backend.profile !== null && !pictureWork.waiting
-                activeFocusOnTab: Backend.profile !== null
-                readonly property bool lit: enabled && (faceHover.hovered || activeFocus || pictureMenu.opened)
-                Accessible.role: Accessible.Button
-                Accessible.name: "Change picture"
-                Accessible.onPressAction: pictureMenu.show(true)
-                Keys.onPressed: e => {
-                    if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) {
-                        e.accepted = true
-                        pictureMenu.show(true)
-                    }
-                }
-                Tag { name: "profile:avatar" }
-
-                Busy { id: pictureWork }
-                Avatar { objectName: "profile:face"; anchors.fill: parent; size: card.face; who: Backend.me.username; url: Backend.me.avatar; name: Backend.me.name; opacity: pictureWork.showing ? pictureWork.breath : 1 }
-                Rectangle {
-                    anchors.fill: parent
-                    radius: width / 2
-                    color: Theme.scrim
-                    opacity: avatarButton.lit && !Theme.touch ? 0.55 : 0
-                    Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
-                }
-                Rectangle {
-                    objectName: "profile:badge"
-                    readonly property int size: Theme.touch ? 30 : 26
-                    width: size
-                    height: size
-                    radius: width / 2
-                    x: parent.width - width + 2
-                    y: parent.height - height + 2
-                    color: Theme.accent
-                    border.width: 2
-                    border.color: Theme.panel
-                    visible: avatarButton.enabled && opacity > 0
-                    opacity: Theme.touch || avatarButton.lit ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
-                    Icon { anchors.centerIn: parent; name: "pencil"; size: 14; colour: Theme.accentInk }
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    radius: width / 2
-                    color: "transparent"
-                    border.width: 2
-                    border.color: Theme.accent
-                    visible: avatarButton.activeFocus
-                }
-                HoverHandler { id: faceHover; enabled: avatarButton.enabled; cursorShape: Qt.PointingHandCursor }
-                TapHandler { enabled: avatarButton.enabled; gesturePolicy: TapHandler.WithinBounds; onTapped: pictureMenu.show(false) }
-
-                Popup {
-                    id: pictureMenu
-                    objectName: "profile:pictureMenu"
-                    popupType: Popup.Item
-                    property bool byKeys: false
-                    function show(keys) {
-                        byKeys = keys
-                        open()
-                    }
-                    width: 224
-                    x: card.stacked ? (avatarButton.width - width) / 2 : 0
-                    y: avatarButton.height + Theme.gap
-                    padding: 6
-                    focus: true
-                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-                    transformOrigin: card.stacked ? Popup.Top : Popup.TopLeft
-                    onOpened: {
-                        Nav.menu = pictureMenu
-                        if (byKeys)
-                            chooseRow.forceActiveFocus()
-                    }
-                    onClosed: {
-                        if (Nav.menu === pictureMenu)
-                            Nav.menu = null
-                        if (byKeys)
-                            avatarButton.forceActiveFocus()
-                    }
-                    enter: Transition {
-                        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.fast; easing.type: Theme.easing }
-                        NumberAnimation { property: "scale"; from: 0.96; to: 1; duration: Theme.fast; easing.type: Theme.easing }
-                    }
-                    exit: Transition {
-                        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.fast; easing.type: Theme.easing }
-                    }
-                    background: MenuPanel { objectName: "profile:menuPanel" }
-                    contentItem: Column {
-                        objectName: "profile:menu"
-                        spacing: 2
-                        MenuRow {
-                            id: chooseRow
-                            text: "Choose a picture…"
-                            glyph: "image"
-                            tag: "profile:picture"
-                            KeyNavigation.down: removeRow.visible ? removeRow : null
-                            onChosen: { pictureMenu.close(); me.choosePicture() }
-                        }
-                        MenuRow {
-                            id: removeRow
-                            visible: Backend.profile !== null && !!Backend.profile.avatar
-                            text: "Remove picture"
-                            glyph: "trash"
-                            tone: "bad"
-                            tag: "profile:nopicture"
-                            KeyNavigation.up: chooseRow
-                            onChosen: { pictureMenu.close(); pictureWork.track(Backend.clearPicture()) }
-                        }
-                    }
-                }
+                able: Backend.profile !== null
+                has: Backend.profile !== null && !!Backend.profile.avatar
+                centred: card.stacked
+                onChosen: url => work.track(Backend.setPicture(url))
+                onCleared: work.track(Backend.clearPicture())
+                Avatar { objectName: "profile:face"; size: card.face; who: Backend.me.username; url: Backend.me.avatar; name: Backend.me.name }
             }
 
             Column {
@@ -475,7 +322,19 @@ Page {
                     x: spaceGrip.visible ? spaceGrip.x + spaceGrip.width + 4 : Theme.gapLarge
                     y: (Theme.fit(56) - height) / 2
                     spacing: 12
-                    SpaceBadge { space: model.slug; size: 30; anchors.verticalCenter: parent.verticalCenter }
+                    PictureSpot {
+                        tag: "spaceicon:" + model.slug
+                        says: "Change the icon of " + model.name
+                        size: 32
+                        corner: Theme.spaceRadius(size)
+                        quiet: true
+                        able: Backend.ownsSpace(model.slug)
+                        has: model.icon.length > 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        onChosen: url => work.track(Backend.setIcon(model.slug, "", url))
+                        onCleared: work.track(Backend.clearIcon(model.slug, ""))
+                        SpaceBadge { space: model.slug; size: 32 }
+                    }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         Words { text: model.name; strong: model.slug === Backend.space; width: Math.min(implicitWidth, spaceLine.width - parent.parent.x - 42 - (me.spaceStacks ? Theme.gapLarge : spaceActs.width + Theme.gap * 2)) }
@@ -633,19 +492,29 @@ Page {
                     required property int index
                     readonly property bool last: index === group.count - 1 && [Backend.forgotten, Backend.archived].slice(group.index).every(m => m.count === 0)
                     width: parent ? parent.width : 0
-                    readonly property bool stacked: projectActs.width > 0 && width - projectActs.width - Theme.gapLarge * 2 - 22 < Theme.span(90)
+                    readonly property bool stacked: projectActs.width > 0 && width - projectActs.width - Theme.gapLarge * 2 - 38 < Theme.span(90)
                     height: Math.max(Theme.fit(52), projectNames.height + (stacked ? projectActs.height + 4 : 0) + Theme.gap * 2)
                     Grid {
                         id: projectNames
-                        readonly property real room: parent.width - (projectLine.stacked ? 0 : projectActs.width) - Theme.gapLarge * 2 - 22
+                        readonly property real room: parent.width - (projectLine.stacked ? 0 : projectActs.width) - Theme.gapLarge * 2 - 38
                         columns: group.index === 0 || room > Theme.span(180) ? 3 : 2
                         verticalItemAlignment: Grid.AlignVCenter
                         x: Theme.gapLarge
                         y: projectLine.stacked ? Theme.gap + 4 : (parent.height - height) / 2
                         spacing: 10
-                        Rectangle { objectName: "circle"; width: 12; height: 12; radius: Theme.pill(height); color: Theme.projectInk(model.tint) }
+                        PictureSpot {
+                            tag: "projecticon:" + model.name
+                            says: "Change the icon of " + model.name
+                            size: 28
+                            quiet: true
+                            able: Backend.myRole(Backend.space) === "owner"
+                            has: Backend.projectIcon(model.name).length > 0
+                            onChosen: url => work.track(Backend.setIcon(Backend.space, model.name, url))
+                            onCleared: work.track(Backend.clearIcon(Backend.space, model.name))
+                            ProjectMark { project: model.name; tint: model.tint; size: 28; lettered: true }
+                        }
                         Words { text: model.name; tone: group.index === 0 ? "ink" : "faint"; width: Math.min(implicitWidth, Math.max(0, projectNames.room - (group.index === 0 || projectNames.columns === 2 ? 0 : projectState.width + 10))) }
-                        Item { visible: projectNames.columns === 2; width: 12; height: 1 }
+                        Item { visible: projectNames.columns === 2; width: 28; height: 1 }
                         Pill { id: projectState; visible: group.index > 0; text: group.index === 1 ? "Forgotten" : "Archived"; tone: "faint" }
                     }
                     Row {
@@ -658,7 +527,7 @@ Page {
                         Btn { look: "ghost"; glyph: "down"; text: ""; visible: group.index < 2 && Backend.sorts.projects === "manual" && Backend.canWrite(); onClicked: Backend.moveProject(model.name, 1); Tag { name: "project:down:" + model.name } }
                         Btn { look: "ghost"; text: group.index === 2 ? "Unarchive" : "Archive"; visible: Backend.myRole(Backend.space) === "owner"; onClicked: track(Backend.archiveProject(model.name, group.index !== 2)); Tag { name: "project:archive:" + model.name } }
                     }
-                    Rectangle { visible: !projectLine.last; anchors.bottom: parent.bottom; x: 44; width: parent.width - x; height: 1; color: Theme.hairline }
+                    Rectangle { visible: !projectLine.last; anchors.bottom: parent.bottom; x: 60; width: parent.width - x; height: 1; color: Theme.hairline }
                 }
             }
         }
