@@ -11,6 +11,7 @@ before(async () => { browser = await launch(); });
 after(async () => { await browser?.close(); });
 
 const open = (size, issue, more = {}) => stage(browser, { ...size, body: SHORT, world: { issue, ...more } });
+const answered = (body) => { const { talk_at, ...rest } = JSON.parse(body); assert.ok(Date.parse(talk_at), "the answer names the talk that was on screen"); return rest; };
 const broke = (s) => s.errors.filter((e) => !e.startsWith("Failed to load resource"));
 const texts = (page, sel) => page.locator(sel).allInnerTexts().then((all) => all.map((x) => x.replace(/\s+/g, " ").trim()));
 
@@ -79,7 +80,7 @@ test("an agreed plan stands outside the fold, and go on the card sends one go", 
   assert.ok(high >= 28);
   await s.page.locator(".p99-gate-go").click();
   await s.page.locator(".p99-gate-go").waitFor({ state: "detached", timeout: 3000 });
-  assert.deepEqual(s.posts.filter(([, path]) => path.endsWith("/answer")), [["POST", `/_p99/api/cards/${KEY}/answer`, JSON.stringify({ go: true })]]);
+  assert.deepEqual(s.posts.filter(([, path]) => path.endsWith("/answer")).map(([method, path, body]) => [method, path, answered(body)]), [["POST", `/_p99/api/cards/${KEY}/answer`, { go: true }]]);
   await s.context.close();
 });
 
@@ -89,7 +90,7 @@ test("a stopped talk shows both positions and what is recommended", async () => 
   assert.deepEqual(said.map((line) => line.split(":")[0]), ["Codex", "Claude", "Claude recommends"]);
   await s.page.locator(".p99-gate-no").click();
   await s.page.waitForTimeout(100);
-  assert.deepEqual(s.posts.filter(([, path]) => path.endsWith("/answer")).map(([, , body]) => body), [JSON.stringify({ go: false })]);
+  assert.deepEqual(s.posts.filter(([, path]) => path.endsWith("/answer")).map(([, , body]) => answered(body)), [{ go: false }]);
   await s.context.close();
 });
 
@@ -138,7 +139,7 @@ for (const [name, size] of [["wide", WIDE], ["phone", PHONE]]) test(`Waiting on 
   await s.page.locator(".askfull input[name=note]").fill("Smaller steps");
   await s.page.locator('.askfull [data-act="no"]').click();
   await s.page.waitForTimeout(100);
-  assert.deepEqual(s.posts.filter(([, path]) => path.endsWith("/answer")).map(([, path, body]) => [path.split("/").at(-2), body]), [["TSK-216", JSON.stringify({ go: true })], ["TSK-217", JSON.stringify({ go: false, note: "Smaller steps" })]]);
+  assert.deepEqual(s.posts.filter(([, path]) => path.endsWith("/answer")).map(([, path, body]) => [path.split("/").at(-2), answered(body)]), [["TSK-216", { go: true }], ["TSK-217", { go: false, note: "Smaller steps" }]]);
   assert.deepEqual(broke(s), []);
   await s.context.close();
 });

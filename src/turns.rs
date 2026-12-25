@@ -281,6 +281,17 @@ pub(crate) fn answer(
             thread.issue.key
         ));
     };
+    if args
+        .comment
+        .is_some_and(|read| read != asked.comment.unwrap_or(0))
+    {
+        return Err(format!(
+            "{} waits for an answer on {} now, not the one you read: read it with p99 show {} and ask your person; nothing was written",
+            crate::card::who(&asked.author),
+            thread.issue.key,
+            args.key
+        ));
+    }
     let internal = asked.comment.is_some_and(|id| {
         thread
             .comments

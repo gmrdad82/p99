@@ -586,9 +586,12 @@ pub fn answer(
     key: &str,
     go: bool,
     note: Option<&str>,
+    talk_at: Option<&str>,
 ) -> Result<Value, String> {
     let note = note.map(str::trim).filter(|n| !n.is_empty());
-    let done = client.answer(key, go, note).map_err(crate::card::refusal)?;
+    let done = client
+        .answer(key, go, note, talk_at)
+        .map_err(crate::card::refusal)?;
     let word = if go { "go" } else { "no" };
     let text = match note {
         Some(note) => format!("{word}: {note}"),

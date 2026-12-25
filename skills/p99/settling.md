@@ -8,7 +8,7 @@ Before you write anything, ask yourself whom their words send you to: a person o
 
 | The person says, for example | It sends you to | You do |
 |---|---|---|
-| "answer this card", "reply on this card", "reply to her", "answer Grace", "tell him yes" | the person who asked | [Answer](#answer): one reply, `p99 card answer <KEY> "<text>" --agent`. Never open a talk with another agent |
+| "answer this card", "reply on this card", "reply to her", "answer Grace", "tell him yes" | the person who asked | [Answer](#answer): one reply, `p99 card answer <KEY> "<text>" --comment <id> --agent`. Never open a talk with another agent |
 | "settle this card", "settle it", "ask the other agent" | the other agent | [Settle](#settle): `p99 card settle <KEY> --agent` first. Never answer the person who asked, never build |
 | "settle this with Codex", "sort this out with Codex", "ask Codex" | the agent they named | Settle, with that name: `p99 card settle <KEY> --with codex --agent` first |
 | "answer Codex", "go on with Codex", on a card you already settle with it | that agent | the next turn: `p99 card comment <KEY> "<text>" --to codex --agent` |
@@ -36,8 +36,8 @@ A card, a comment, a ping or your own doubt never sends you to another agent. Wh
 
 1. `p99 show <KEY> --json`, right before you write. `answer_to` is the last question or comment of a person without an answer yet: `author`, and `comment`, its id (`null` for the card itself as they filed it).
 2. Your person named someone else than `answer_to` does: reply to that person's own comment instead, `p99 card comment <KEY> "<text>" --reply <comment-id> --agent`.
-3. Otherwise `p99 card answer <KEY> "<text>" --agent --json`: one reply, in the card's language, under the limits of `reader.md` (What a reply may say).
-4. `answered` in what it prints is the comment it replied to. When that is not the one you read, a newer question came in between: tell your person at once.
+3. Otherwise `p99 card answer <KEY> "<text>" --comment <id> --agent --json`, `<id>` the `comment` you read in `answer_to`, or 0 when that is `null`: one reply, in the card's language, under the limits of `reader.md` (What a reply may say).
+4. It is refused, and writes nothing, when another question came in since you read the card: read the card again and ask your person whom to answer.
 
 ## Settle
 

@@ -144,7 +144,9 @@ test("both agents accept one comment: the card waits for the person's go, and th
   assert.equal(board.settled[key].state, "agreed");
   assert.deepEqual((await w.mine()).map((t) => [t.kind, t.to]), [["agreed", "claude"]], "the one who wrote the plan hears of it");
   await w.call("POST", `/cards/${key}/answer`, { go: true }, CLAUDE, 403);
-  await w.call("POST", `/cards/${key}/answer`, { go: true, note: "small steps" }, ADA, 200);
+  assert.match((await w.call("POST", `/cards/${key}/answer`, { go: true, talk_at: "2026-01-01T00:00:00.000Z" }, ADA, 409)).message, /read the card again/, "a go on a plan that changed meanwhile says nothing");
+  assert.equal((await w.waiting()).length, 1);
+  await w.call("POST", `/cards/${key}/answer`, { go: true, note: "small steps", talk_at: card.settled.at }, ADA, 200);
   const [go] = await w.mine();
   assert.deepEqual([go.kind, go.to, go.from, go.comment], ["go", "claude", null, plan.comment.id]);
   assert.equal((await w.take(go.id, ONE, "claude")).turn.state, "answered", "news is over once read");
@@ -301,6 +303,19 @@ test("a member's own sign-in marks its agent, so an invited person's agents sett
   assert.equal(settled.status, 201, JSON.stringify(settled.json));
   assert.equal(w.one("SELECT email, agent FROM talks").email, "grace@example.com");
   assert.equal((await post(`/cards/${key}/turns`, { client_uid: uid(), body: "Hello", to: "codex" }, "1")).status, 201);
+});
+
+test("a person's new e-mail keeps their turns, their talk and what waits for their go", async () => {
+  const w = await desk();
+  const [open, agreed] = [await w.file(), await w.file()];
+  await w.turn(open, "Cache the total.", CLAUDE, "codex");
+  const plan = await w.turn(agreed, "Cache it per cart.", CLAUDE, "codex");
+  await w.agree(agreed, CODEX, plan.comment.id);
+  await w.call("POST", "/people/rename", { from: ADA.email, to: "ada.lovelace@example.com" }, ADA, 200);
+  const now = { ...ADA, email: "ada.lovelace@example.com" };
+  assert.deepEqual((await w.waiting(now)).map((card) => [card.key, card.settled.state]), [[agreed, "agreed"]]);
+  assert.deepEqual((await w.call("GET", "/turns", undefined, now, 200)).turns.map((t) => [t.key, t.to]), [[open, "codex"], [agreed, "claude"]]);
+  assert.equal(w.one("SELECT count(*) AS n FROM turns WHERE email = 'ada@example.com'").n + w.one("SELECT count(*) AS n FROM talks WHERE email = 'ada@example.com'").n, 0);
 });
 
 test("a deleted card takes its turns with it, and turns and talks are in the backup", async () => {

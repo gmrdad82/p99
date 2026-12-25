@@ -300,7 +300,7 @@ impl Core {
     pub fn dismiss(&self, card: &CardRef) -> Result<(), CoreError>;   // off my waiting list
     pub fn undismiss(&self, card: &CardRef) -> Result<(), CoreError>; // take that back
     pub fn pin(&self, card: &CardRef, on: bool) -> Result<(), CoreError>; // top of my waiting list, privately
-    pub fn answer_ask(&self, card: &CardRef, go: bool, note: Option<&str>) -> Result<(), CoreError>;
+    pub fn answer_ask(&self, card: &CardRef, go: bool, note: Option<&str>, talk_at: Option<&str>) -> Result<(), CoreError>;
     pub fn drop_queued(&self, n: u64) -> Result<(), CoreError>;       // `p99 offline drop`
     pub fn add_project(&self, space: &str, project: &str) -> Result<String, CoreError>; // the name as made; an Owner or an Editor of the whole space, never queued
 }
@@ -336,7 +336,7 @@ pub struct CardEdit {          // None: unchanged
 }
 ```
 
-`answer_ask` is the go and no buttons on an agreed plan or a stopped talk, on the card and in Waiting on you (the bridge's `answerAsk`): it is sent at once, not queued (offline it answers `Offline`), and the reader hears it as a ping of reason `owner-answer`. `mark` is `"check"`, `"cross"` or `None` (clear). `due` is `YYYY-MM-DD` or `None` (clear). `assign(None)` unassigns.
+`answer_ask` is the go and no buttons on an agreed plan or a stopped talk, on the card and in Waiting on you (the bridge's `answerAsk`), with `talk_at` the `at` of the talk on screen, so a go on a plan that changed meanwhile is refused: it is sent at once, not queued (offline it answers `Offline`), and the reader hears it as a ping of reason `owner-answer`. `mark` is `"check"`, `"cross"` or `None` (clear). `due` is `YYYY-MM-DD` or `None` (clear). `assign(None)` unassigns.
 
 ## Events
 

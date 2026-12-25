@@ -2067,6 +2067,12 @@ async function renamePerson(c) {
     run("DELETE FROM pins WHERE email = ?1 AND ?2 = ?2"),
     run("UPDATE OR IGNORE seen SET email = ?2 WHERE email = ?1"),
     run("DELETE FROM seen WHERE email = ?1 AND ?2 = ?2"),
+    run("UPDATE OR IGNORE mentions SET email = ?2 WHERE email = ?1"),
+    run("DELETE FROM mentions WHERE email = ?1 AND ?2 = ?2"),
+    run("UPDATE OR IGNORE turns SET email = ?2 WHERE email = ?1"),
+    run("DELETE FROM turns WHERE email = ?1 AND ?2 = ?2"),
+    run("UPDATE OR IGNORE talks SET email = ?2 WHERE email = ?1"),
+    run("DELETE FROM talks WHERE email = ?1 AND ?2 = ?2"),
     run(RENAME_PEOPLE_SQL),
   ])).slice(placeholderNames.length);
   forgetCodes();

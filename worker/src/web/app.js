@@ -167,8 +167,9 @@ const BOARD_SHELF = "here|";
 const RETRY_MS = 15000;
 
 function readBoard(path) {
+  const whose = shelf;
   return call("GET", at(path)).then((d) => {
-    if (d && d.board && Array.isArray(d.board.lanes) && Array.isArray(d.cards)) {
+    if (whose === shelf && d && d.board && Array.isArray(d.board.lanes) && Array.isArray(d.cards)) {
       const kept = { d, at: Date.now() };
       S.boards.set(path, kept);
       shelvePage(BOARD_SHELF + path, kept);
@@ -177,6 +178,14 @@ function readBoard(path) {
   }, (e) => {
     signedOut(e);
     throw e;
+  });
+}
+
+function sought(path, stop) {
+  const whose = shelf;
+  return call("GET", at(path), undefined, undefined, stop).then((d) => {
+    if (whose === shelf) shelve("~sought", { path, d });
+    return d;
   });
 }
 
@@ -779,7 +788,7 @@ function recolour() {
 
 function drawBoard() {
   colourSpaces();
-  K.showBoard("app-board", (el) => mount("board", h("div", { class: "app-screen app-wide" }, el), null, true), { call: boardCall, listen: (to) => stream("/_p99/api/stream?app=1", () => boardCall("POST", "/stream-ticket"), tracked(to)), spaceKey: () => (S.space && S.space.space && S.space.space.slug) || spaceName(), spaceName, seek: (path, stop) => call("GET", at(path), undefined, undefined, stop).then((d) => { shelve("~sought", { path, d }); return d; }), sought: (path) => (S.sought && S.sought.path === path ? S.sought.d : null), me: S.me, blob, query, item: (key, from) => openItem(key, from), ahead: (key) => K.ahead(SHEET + "|" + key, () => call("GET", "/_p99/api/issues/" + encodeURIComponent(key))), add: (from) => openItem(null, from),
+  K.showBoard("app-board", (el) => mount("board", h("div", { class: "app-screen app-wide" }, el), null, true), { call: boardCall, listen: (to) => stream("/_p99/api/stream?app=1", () => boardCall("POST", "/stream-ticket"), tracked(to)), spaceKey: () => (S.space && S.space.space && S.space.space.slug) || spaceName(), spaceName, seek: sought, sought: (path) => (S.sought && S.sought.path === path ? S.sought.d : null), me: S.me, blob, query, item: (key, from) => openItem(key, from), ahead: (key) => K.ahead(SHEET + "|" + key, () => call("GET", "/_p99/api/issues/" + encodeURIComponent(key))), add: (from) => openItem(null, from),
     look: lookPref, font: fontPref, codeFont: codeFontPref, stats: (x) => { S.stats = x; paintSub(); }, live: liveTell, strip: stripOf, projectTint: projectColour, phone: () => ({ space: spaceName(), project: picked(), switchable: switchList().length > 1, homeTitle: say("home") }), projects: () => projectPicker(), spaces: spacePicker, mine, connections: { spaces: () => [{ handle: "here", name: spaceName() }], read: () => boardCall("GET", "/connections"), end: (handle, id) => boardCall("POST", "/connections/" + id + "/end") }, signOut, gear, version: "v" + V.split("-")[0],
     next: () => stepSwitch(1), prev: () => stepSwitch(-1), jump: (n) => (n ? stepTo(n) : null), get spaceKeys() { return switchList().length > 1 ? SPACE_KEYS : []; },
     every: () => narrow(""), addProject }).then(settle, (e) => {

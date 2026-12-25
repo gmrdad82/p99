@@ -380,7 +380,7 @@ Item {
             }
             function answer(go, button) {
                 const keep = note.keep, said = note.text
-                button.track(Backend.answerAsk(sheet.key, go, said, () => Drafts.drop(keep, said)))
+                button.track(Backend.answerAsk(sheet.key, go, said, asked.settled ? asked.settled.at : "", () => Drafts.drop(keep, said)))
                 sheet.leave()
             }
             Row {

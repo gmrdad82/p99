@@ -21,6 +21,7 @@ const MOVED_ON = `that question is not the open one any more: ${ASK_AGAIN}`;
 const STOPPED = "this talk stopped and waits for the person: nothing more goes to the other agent until they answer or comment";
 const ALONE = "you work on this card alone: bring your proposal to the person with p99 reader ask";
 const NO_TURN = "no such turn";
+const PLAN_MOVED = "what you read here changed meanwhile, so nothing was said: read the card again";
 
 const mailOf = (c) => c.actor.email.toLowerCase();
 const nameOf = (agent) => agentOf(agent).name;
@@ -356,6 +357,12 @@ export function goStatements(c, itemId, go) {
     ).bind(itemId, mailOf(c), c.now, go ? "go" : "no"),
     DB.prepare(`UPDATE talks SET state = 'ended', at = ?3 WHERE item_id = ?1 AND email = ?2 AND state <> 'ended' AND ${asked}`).bind(itemId, mailOf(c), c.now),
   ];
+}
+
+export async function samePlan(c, itemId, at) {
+  if (at === undefined || at === null) return;
+  const talk = await talkStatement(c, itemId).first();
+  if (!talk || !isSettled(talk) || talk.at !== at) K.fail(409, PLAN_MOVED);
 }
 
 export function toldGo(c, row, turn) {

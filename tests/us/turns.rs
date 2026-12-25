@@ -361,9 +361,30 @@ fn us_turns_006_answer_replies_to_the_one_who_asked_and_never_opens_a_talk() {
         (&sent["parent"], &sent["answers"], &sent["internal"]),
         (&json!(30), &json!(30), &json!(true))
     );
+    claude(
+        &home,
+        &["card", "answer", "BUG-12", "Twenty.", "--comment", "29", "--agent"],
+    )
+    .refused("Grace Hopper waits for an answer on BUG-12 now, not the one you read: read it with p99 show BUG-12 and ask your person; nothing was written");
+    assert_eq!(
+        home.stub.calls("POST", "/_p99/v1/cards/12/comments").len(),
+        1
+    );
     card.lock().unwrap().answer_to =
         json!({"comment": null, "author": {"name": "Grace Hopper", "username": "grace"}, "at": AT});
-    claude(&home, &["card", "answer", "BUG-12", "Twenty.", "--agent"]).ok();
+    claude(
+        &home,
+        &[
+            "card",
+            "answer",
+            "BUG-12",
+            "Twenty.",
+            "--comment",
+            "0",
+            "--agent",
+        ],
+    )
+    .ok();
     let sent = home.stub.calls("POST", "/_p99/v1/cards/12/comments")[1].json();
     assert_eq!((sent.get("parent"), &sent["answers"]), (None, &json!(0)));
     assert!(

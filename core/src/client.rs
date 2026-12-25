@@ -477,13 +477,19 @@ impl Client {
         self.json("POST", &pq, Some(serde_json::json!({ "text": text })))
     }
 
-    pub fn answer(&self, key: &str, go: bool, note: Option<&str>) -> Result<Value, String> {
+    pub fn answer(
+        &self,
+        key: &str,
+        go: bool,
+        note: Option<&str>,
+        talk_at: Option<&str>,
+    ) -> Result<Value, String> {
         let pq = format!("/v1/cards/{}/answer", segment(key)?);
-        self.json(
-            "POST",
-            &pq,
-            Some(serde_json::json!({ "go": go, "note": note })),
-        )
+        let mut body = json!({ "go": go, "note": note });
+        if let Some(at) = talk_at {
+            body["talk_at"] = json!(at);
+        }
+        self.json("POST", &pq, Some(body))
     }
 
     pub fn turns(&self) -> Result<Vec<crate::turns::Turn>, String> {

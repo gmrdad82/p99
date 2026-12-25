@@ -1469,7 +1469,7 @@ QtObject {
                 Qt.callLater(loadWaiting)
                 return
             }
-            waitingRows = (list || []).map(w => Object.assign(row(w.card), { reason: w.reason, ask: w.ask || "", settled: w.settled ? JSON.stringify({ state: w.settled.state, agents: pairOf(w.settled) }) : "", pinned: !!w.pinned, pinnedAt: w.pinned_at || "", waitsAt: w.waits_at || "", key: w.card.space + "/" + w.card.key, cardKey: w.card.key })).filter(stillWaits)
+            waitingRows = (list || []).map(w => Object.assign(row(w.card), { reason: w.reason, ask: w.ask || "", settled: w.settled ? JSON.stringify({ state: w.settled.state, agents: pairOf(w.settled), at: w.settled.at || "" }) : "", pinned: !!w.pinned, pinnedAt: w.pinned_at || "", waitsAt: w.waits_at || "", key: w.card.space + "/" + w.card.key, cardKey: w.card.key })).filter(stillWaits)
             layWaiting()
             call("waitingUnread", {}, list => waitingUnread = list || [], () => waitingUnread = [])
         })
@@ -2273,11 +2273,11 @@ QtObject {
         write("dismiss", { card: { space: slug, key: key } })
     }
 
-    function answerAsk(key, go, note, done, refused) {
+    function answerAsk(key, go, note, talkAt, done, refused) {
         const r = ref(key)
         const full = r.space + "/" + r.key
         const text = String(note || "").trim()
-        return write("answerAsk", { card: r, go: go, note: text.length ? text : null }, () => {
+        return write("answerAsk", { card: r, go: go, note: text.length ? text : null, talkAt: talkAt || null }, () => {
             waitingWrites++
             const w = waitingRow(full)
             if (w && w.reason === "ask") {

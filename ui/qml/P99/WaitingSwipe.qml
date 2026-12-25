@@ -250,7 +250,7 @@ Item {
                 anchors.rightMargin: Theme.touch ? 4 : 6
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Theme.touch ? 4 : 6
-                Btn { id: goButton; look: "primary"; face: Theme.control - 2; text: "Go"; Accessible.name: "Go on " + swipe.cardKey; onClicked: goButton.track(Backend.answerAsk(swipe.card.key, true, "")); Tag { name: swipe.settled ? "wait:" + swipe.cardKey + ":go" : "" } }
+                Btn { id: goButton; look: "primary"; face: Theme.control - 2; text: "Go"; Accessible.name: "Go on " + swipe.cardKey; onClicked: goButton.track(Backend.answerAsk(swipe.card.key, true, "", swipe.settled ? swipe.settled.at : "")); Tag { name: swipe.settled ? "wait:" + swipe.cardKey + ":go" : "" } }
                 Btn { face: Theme.control - 2; text: "No"; enabled: !goButton.waiting; Accessible.name: "No on " + swipe.cardKey; onClicked: Nav.ask("ask:note", swipe.card.key); Tag { name: swipe.settled ? "wait:" + swipe.cardKey + ":no" : "" } }
             }
             MouseArea {

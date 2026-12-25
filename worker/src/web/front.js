@@ -1186,7 +1186,10 @@ function drawBoard() {
       const lost = picked(e && e.away);
       throw lost ? Object.assign(new Error(say("cant_reach", { name: lost.name })), { status: 503 }) : e;
     }),
-    seek: (path, stop) => M.seek(path.split("?")[1] || "", stop).then((d) => { shelve("~sought", { path, d }); return d; }),
+    seek: (path, stop) => {
+      const whose = S.door;
+      return M.seek(path.split("?")[1] || "", stop).then((d) => { if (whose === S.door) shelve("~sought", { path, d }); return d; });
+    },
     sought: (path) => (S.sought && S.sought.path === path && S.sought.d ? S.sought.d : null),
     folks: () => M.folk || null,
     me: M.mine(),

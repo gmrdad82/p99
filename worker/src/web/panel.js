@@ -2316,11 +2316,11 @@ function gateRow(t) {
       const row = e.currentTarget.parentNode;
       if (row.p99Busy) return;
       row.p99Busy = true;
-      pressing(e.currentTarget, () => call("POST", "/cards/" + enc(t.issue.key) + "/answer", JSON.stringify({ go })).then(() => {
+      pressing(e.currentTarget, () => call("POST", "/cards/" + enc(t.issue.key) + "/answer", JSON.stringify({ go, talk_at: talk.at })).then(() => {
         tell(say(go ? "said_go" : "said_no", { key: t.issue.key }));
         if (o.refresh) o.refresh();
         later(t.issue.key, true);
-      }, (err) => { row.p99Busy = false; tell(problem(err), true); }));
+      }, (err) => { row.p99Busy = false; tell(problem(err), true); if (err && err.status === 409) later(t.issue.key, true); }));
     } });
     const to = talk.state === "agreed" ? "c" + talk.comment : "stop";
     return h("div", { class: "p99-gate-row", "data-state": talk.state }, h("span", { class: "p99-gate-marks" }, who.map(agentMark)), h("button", { type: "button", class: "p99-gate-read", title: say("read_it"), onclick: () => flashEntry(to) }, say(talk.state, { who: agentNames(who) })), answer(true), answer(false));

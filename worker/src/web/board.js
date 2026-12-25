@@ -1153,7 +1153,7 @@ function answerCard(c, go, said) {
   const was = { ask: c.ask, settled: c.settled };
   const show = (v) => { Object.assign(find(id) || c, v); B.ease = true; paint(); };
   show({ ask: null, settled: null });
-  return B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/answer", said ? { go, note: said } : { go }).then(() => { note(t(go ? "said_go" : "said_no", { key: c.key })); soon(); }, (err) => failed(err, () => show(was)));
+  return B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/answer", { go, ...(said ? { note: said } : {}), ...(was.settled && was.settled.at ? { talk_at: was.settled.at } : {}) }).then(() => { note(t(go ? "said_go" : "said_no", { key: c.key })); soon(); }, (err) => { failed(err, () => show(was)); if (err && err.status === 409) soon(); });
 }
 
 function waitTile(c) {

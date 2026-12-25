@@ -1868,6 +1868,7 @@ impl Core {
         card: &CardRef,
         go: bool,
         note: Option<&str>,
+        talk_at: Option<&str>,
     ) -> Result<(), CoreError> {
         if let Some(demo) = &self.demo {
             return demo.answer_ask(card, go, note);
@@ -1875,7 +1876,8 @@ impl Core {
         self.known(&card.space)?;
         let client = crate::client::Client::for_account(&self.config(), &card.space, &None)
             .map_err(from_space)?;
-        crate::inbox::answer(&client, &self.mailbox, &card.key, go, note).map_err(from_space)?;
+        crate::inbox::answer(&client, &self.mailbox, &card.key, go, note, talk_at)
+            .map_err(from_space)?;
         Ok(())
     }
 

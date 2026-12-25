@@ -464,7 +464,7 @@ fn answer(
     let config = crate::config::Config::load()?;
     let (client, space) = crate::cli::client_for(&config, global)?;
     crate::cli::write_key(key, &space)?;
-    let done = p99::inbox::answer(&client, mailbox, key, go, note)?;
+    let done = p99::inbox::answer(&client, mailbox, key, go, note, None)?;
     if global.json {
         return crate::cli::print_json(&done);
     }

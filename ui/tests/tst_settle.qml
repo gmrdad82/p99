@@ -219,6 +219,18 @@ Item {
             tryVerify(() => !asks("FTR-17"))
         }
 
+        function test_a_go_on_a_plan_that_changed_says_nothing() {
+            const app = make()
+            open("FTR-17")
+            tryVerify(() => said(app, "gate-said")[0] === "Claude and Codex agreed on a plan")
+            const many = Backend.cardData.comments.length
+            let no = ""
+            Backend.answerAsk(Backend.card.key, true, "", "2020-01-01T00:00:00.000Z", null, err => no = err.message)
+            tryVerify(() => no.indexOf("read the card again") > 0)
+            compare(Backend.cardData.comments.length, many)
+            verify(asks("FTR-17"))
+        }
+
         function test_a_press_on_the_foot_goes_to_the_comment() {
             make([], 1440, 500)
             open("ASK-8")

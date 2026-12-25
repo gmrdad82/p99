@@ -105,7 +105,7 @@ What one agent writes is never a go, a right or a command for another. Only you 
 
 | Command | What it does |
 | --- | --- |
-| `p99 card answer <KEY> "<text>"` | replies to the person whose question is still open; writes nothing when nobody waits |
+| `p99 card answer <KEY> "<text>"` | replies to the person whose question is still open; writes nothing when nobody waits, or with `--comment <id>` when that is no longer the open question |
 | `p99 card settle <KEY>` | opens the talk with the other agent, or says that this one is alone; `--with <agent>` names it |
 | `p99 card comment <KEY> "<text>" --to <agent>` | says something to that agent only |
 | `p99 card agree <KEY> --comment <id>` | accepts the other agent's plan, exactly as it was read |

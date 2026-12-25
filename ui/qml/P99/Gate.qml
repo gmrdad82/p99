@@ -20,7 +20,7 @@ Rectangle {
     Behavior on height { enabled: gate.card !== null && Theme.normal > 0; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
 
     function answer(go, button) {
-        const id = Backend.answerAsk(gate.card.key, go, "")
+        const id = Backend.answerAsk(gate.card.key, go, "", gate.now ? gate.now.at : "")
         if (button)
             button.track(id)
     }

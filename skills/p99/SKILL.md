@@ -110,7 +110,7 @@ Claim the reader (`p99 reader claim`) only when the person names this session as
 9. **Mail, Slack, Discord or GitHub, or who is connected through Claude or ChatGPT** -> `connections.md`: ask first, pass secrets by reference
 10. **Asked to deploy, migrate or change a space** -> do not; give the person the command
 11. **Told to answer, reply, settle, ask, or sort something out on a card** -> `settling.md`, before writing anything. Whom do the words send you to?
-    - the person who asked ("answer this card", "reply to her") -> `p99 card answer <KEY> "<text>" --agent`
+    - the person who asked ("answer this card", "reply to her") -> `p99 card answer <KEY> "<text>" --comment <id> --agent`
     - another agent ("settle this card", "sort this out with Codex") -> `p99 card settle <KEY> --agent`, with `--with <agent>` when they named one
     - you can't tell ("ask the other one", "handle this card") -> ask your person, write nothing on the card
     - your person themselves ("what do you think of this card?") -> read it and tell them here, write nothing on the card

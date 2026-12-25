@@ -127,6 +127,12 @@ pub struct CardAnswerArgs {
         help = "the answer, or - to read it from standard input"
     )]
     pub text: String,
+    #[arg(
+        long,
+        value_name = "comment-id",
+        help = "the question you read, answer_to.comment in p99 show --json, or 0 for the card itself; refused when a newer question came in, so the answer never reaches another person"
+    )]
+    pub comment: Option<i64>,
 }
 
 #[derive(Debug, clap::Args)]

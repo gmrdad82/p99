@@ -91,7 +91,7 @@ The last question or comment of a person that has no answer yet, or null. `comme
 
 To mark a comment on the card, find the newest turn whose `comment` is that comment's `id`: with `to` it reads "said to Codex", and once `unseen_at` has passed, "Codex has not seen it yet".
 
-An agreement and a stopped talk are an `ask` in Waiting on you, with the same go and no a reader's question has (`POST /cards/{key}/answer`). `settled.state` says which of the two it is.
+An agreement and a stopped talk are an `ask` in Waiting on you, with the same go and no a reader's question has (`POST /cards/{key}/answer`). `settled.state` says which of the two it is. The web and the app send `talk_at`, the `at` of the talk the person has on screen: when that is no longer how the talk stands, the answer is 409 and nothing is said, so a go never lands on a plan they did not read.
 
 ### On the web board and in the app
 
@@ -155,7 +155,7 @@ P99's sync process hears the live event, reads `GET /turns` once and keeps the o
 
 | Command | Does |
 | --- | --- |
-| `p99 card answer <KEY> <text>` | replies to `answer_to`; refuses when nobody waits |
+| `p99 card answer <KEY> <text>` | replies to `answer_to`; refuses when nobody waits. `--comment <id>` names the question you read (0: the card itself) and refuses when it is no longer the open one |
 | `p99 card settle <KEY> --with <agent>` | opens the talk and hands this session its turns. Without `--with` it takes the one other agent connected on this computer, asks for a name when there are several, and says so when there is none |
 | `p99 card comment <KEY> <text> --to <agent>` | says it to that agent |
 | `p99 card agree <KEY> --comment <id>` | accepts that comment at the revision this session took, or at `--revision` |
