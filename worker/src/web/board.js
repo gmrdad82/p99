@@ -1437,7 +1437,14 @@ function lift(d, ev) {
   d.ghost = ghost;
   motion(ghost, [{ scale: "1" }, { scale: "1.03" }], { duration: 160, easing: EASE, fill: "forwards" });
   for (const k of d.carried) k.classList.add("lifted");
-  d.slot = h("div", { class: "slot", style: { height: r.height + "px" } });
+  const shade = d.card.cloneNode(true);
+  shade.classList.add("shade");
+  shade.classList.remove("lifted");
+  shade.removeAttribute("tabindex");
+  shade.removeAttribute("data-picked");
+  shade.removeAttribute("data-id");
+  shade.setAttribute("aria-hidden", "true");
+  d.slot = h("div", { class: "slot", style: { height: r.height + "px" } }, shade);
   B.el.setAttribute("data-dragging", "");
   if (d.touch) {
     try { d.card.releasePointerCapture(d.pointer); } catch (x) {}
@@ -1468,18 +1475,32 @@ function follow(d, ev) {
   for (const e of B.root.querySelectorAll(".is-target")) if (!hit || (e !== hit.col && e !== hit.tab)) e.classList.remove("is-target");
   d.word = hit ? hit.word : null;
   for (const b of B.root.querySelectorAll(".lanetabs [data-lane]")) b.toggleAttribute("data-target", b.dataset.lane === d.word);
-  if (!hit) { d.slot.remove(); return; }
+  if (!hit) return seat(d, d.card.parentNode, d.card.nextSibling);
   (hit.col || hit.tab).classList.add("is-target");
-  if (hit.tab) { d.slot.remove(); d.before = null; d.after = null; return; }
+  if (hit.tab) { seat(d, d.card.parentNode, d.card.nextSibling); d.before = null; d.after = null; return; }
   const list = hit.col.querySelector(".p99-cards");
-  if (d.many) { if (list.firstChild !== d.slot) list.prepend(d.slot); d.before = null; d.after = null; return; }
+  if (d.many) { seat(d, list, list.firstChild === d.slot ? d.slot.nextSibling : list.firstChild); d.before = null; d.after = null; return; }
   const kids = [...list.querySelectorAll(":scope > .p99-card:not(.lifted)")];
   let next = null;
-  for (const k of kids) { const r = k.getBoundingClientRect(); if (ev.clientY < r.top + r.height / 2) { next = k; break; } }
+  const top = list.getBoundingClientRect().top - list.scrollTop;
+  for (const k of kids) if (ev.clientY < top + (k.offsetParent === list ? k.offsetTop : k.offsetTop - list.offsetTop) + k.offsetHeight / 2) { next = k; break; }
   const em = next || list.querySelector(":scope > .empty, :scope > .more");
-  if (d.slot.parentNode !== list || d.slot.nextSibling !== em) list.insertBefore(d.slot, em);
+  seat(d, list, em);
   d.before = next ? next.dataset.id : null;
   d.after = !next && kids.length ? kids[kids.length - 1].dataset.id : null;
+}
+
+function seat(d, list, before) {
+  if (!list || (d.slot.parentNode === list && d.slot.nextSibling === before)) return;
+  const near = [...new Set([d.slot.parentNode, list])].filter(Boolean);
+  const kids = near.flatMap((l) => [...l.querySelectorAll(":scope > .p99-card:not(.lifted)")]).slice(0, 80);
+  const was = kids.map((k) => k.getBoundingClientRect().top);
+  for (const a of d.sliding || []) a.cancel();
+  list.insertBefore(d.slot, before);
+  d.sliding = kids.map((k, i) => {
+    const by = was[i] - k.getBoundingClientRect().top;
+    return Math.abs(by) < 1 ? null : motion(k, [{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 200, easing: EASE });
+  }).filter(Boolean);
 }
 
 function autoScroll(d) {
@@ -1543,7 +1564,8 @@ function endDrag(cancelled) {
 function drop(d) {
   const { word, before, after, many, home } = d;
   const g = d.ghost;
-  const at = d.slot && d.slot.isConnected ? d.slot.getBoundingClientRect() : null;
+  const lanes = d.slot && d.slot.closest(".p99-col");
+  const at = lanes && (!word || lanes.dataset.word === word) ? d.slot.getBoundingClientRect() : null;
   d.ghost = null;
   const opened = word && B.lanesEl ? B.lanesEl.querySelector(".p99-col.thin.is-target") : null;
   endDrag(false);
@@ -2354,7 +2376,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .tile .more:hover{background:var(--d-raised);color:var(--d-ink)}
 .tile .t{flex:none;margin-top:calc(4*var(--u));font-size:calc(15*var(--u));font-weight:600;line-height:var(--line);letter-spacing:-.005em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .tile .h .spacer{flex:1 0 0;margin-left:calc(-6*var(--u))}
-.tile .h .chip-p{display:block;flex:0 1 auto!important;min-width:calc(19*var(--u));max-width:none;line-height:calc(20*var(--u));padding-left:calc(18*var(--u));background-image:radial-gradient(circle at calc(10*var(--u)) 50%,var(--pt) calc(2.6*var(--u)),transparent calc(3.1*var(--u)))}
+.tile .h .chip-p{display:block;flex:0 1 auto!important;min-width:calc(19*var(--u));max-width:none;line-height:calc(20*var(--u));padding-top:calc(1*var(--u));margin-bottom:calc(-1*var(--u));padding-left:calc(18*var(--u));background-image:radial-gradient(circle at calc(10*var(--u)) 50%,var(--pt) calc(2.6*var(--u)),transparent calc(3.1*var(--u)))}
 .tile .h .chip-p[data-pic]{padding-left:calc(8*var(--u));background-image:none}
 .p99-card-due,.talk{flex:none;display:inline-flex;align-items:center;gap:calc(4*var(--u));min-width:0;color:var(--d-soft);font-size:calc(12*var(--u));font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
 .p99-card-due{position:relative}
@@ -2382,10 +2404,12 @@ ${[1, 2, 3, 4].map((n) => `.tile .f[data-more="${n}"]{container-name:foot${n}}`)
 .tile .av.none{border:0;background:none;overflow:visible;color:var(--d-soft)}
 .tile .av.none .i{width:100%!important;height:100%!important;stroke-width:1.2}
 [data-single] .tile .chip-p{display:none}
-.tile.lifted{opacity:.35}
+.tile.lifted{position:absolute;opacity:0;pointer-events:none}
 .tile.ghost{position:fixed;left:0;top:0;z-index:30;pointer-events:none;box-shadow:0 14px 34px var(--d-shadow);opacity:.97;margin:0;transition:none}
 .tile.ghost .count{position:absolute;right:calc(10*var(--u));top:calc(-10*var(--u));min-width:calc(24*var(--u));height:calc(24*var(--u));border-radius:var(--d-r-chip);background:var(--d-accent);color:var(--d-on-accent);font-weight:700;display:grid;place-items:center;font-size:calc(12*var(--u))}
-.slot{flex:none;border-radius:var(--d-r-card);border:calc(2*var(--u)) dashed color-mix(in srgb,var(--d-accent) 55%,transparent);background:color-mix(in srgb,var(--d-accent) 6%,transparent)}
+.slot{position:relative;flex:none;border-radius:var(--d-r-card);background:color-mix(in srgb,var(--d-accent) 14%,transparent)}
+.slot::after{content:"";position:absolute;inset:0;border-radius:inherit;border:calc(2*var(--u)) solid var(--d-accent);pointer-events:none}
+.slot>.shade{height:100%;margin:0;opacity:.45;pointer-events:none}
 .tile.ghost.stack{box-shadow:0 6px 0 -3px var(--d-panel),0 6px 0 -2px var(--d-hair),0 12px 0 -6px var(--d-panel),0 12px 0 -5px var(--d-hair),0 14px 34px var(--d-shadow)}
 [data-dragging] .lanes{scroll-snap-type:none}
 [data-dragging] .tile,[data-dragging] .lanes,[data-dragging] .cards{touch-action:none}

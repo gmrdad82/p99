@@ -872,13 +872,12 @@ FocusScope {
         CardTile {
             id: ghost
             ghost: true
-            visible: Carry.active && Carry.card !== null
+            visible: (Carry.active || Carry.flying) && Carry.card !== null
             card: Carry.card
             width: Carry.tileWidth
-            x: Carry.at.x - Carry.grab.x
-            y: Carry.at.y - Carry.grab.y
-            rotation: 1.5
-            opacity: 0.92
+            x: Carry.shown.x
+            y: Carry.shown.y
+            rotation: Carry.flying ? 1.5 * (1 - Carry.flown) : 1.5
             z: 50
             Rectangle { anchors.fill: parent; anchors.margins: -1; z: -1; radius: Theme.radius + 2; color: "transparent"; border.width: 8; border.color: Theme.shadow }
         }

@@ -2,6 +2,35 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.39
+
+- While you carry a card, a faded copy of it shows exactly where it will land and the other cards move aside, also at the top of a column. Let go and it glides into place; outside every column it goes back home. Before, a thin line was drawn, often across a card or not at all.
+- A card can be carried from the foot of a long column to its head.
+- The names in project chips and the numbers in badges sit exactly in the middle; they were half a pixel too high.
+
+## macOS 1.7.39
+
+- While you carry a card, a faded copy of it shows exactly where it will land and the other cards move aside, also at the top of a column. Let go and it glides into place; outside every column it goes back home. Before, a thin line was drawn, often across a card or not at all.
+- A card can be carried from the foot of a long column to its head.
+- The names in project chips and the numbers in badges sit exactly in the middle; they were half a pixel too high.
+
+## Web 1.8.32
+
+- While you carry a card, a faded copy of it shows exactly where it will land and the other cards slide aside. The place it left closes, and outside every column it goes back home.
+- The names in project chips sit exactly in the middle; they were half a pixel too high.
+
+## Android 1.0.34
+
+- While you carry a card, a faded copy of it shows exactly where it will land and the other cards move aside, also at the top of a column. Let go and it glides into place; outside every column it goes back home. Before, a thin line was drawn, often across a card or not at all.
+- A card can be carried from the foot of a long column to its head.
+- The names in project chips and the numbers in badges sit exactly in the middle; they were half a pixel too high.
+
+## iOS 1.0.34
+
+- While you carry a card, a faded copy of it shows exactly where it will land and the other cards move aside, also at the top of a column. Let go and it glides into place; outside every column it goes back home. Before, a thin line was drawn, often across a card or not at all.
+- A card can be carried from the foot of a long column to its head.
+- The names in project chips and the numbers in badges sit exactly in the middle; they were half a pixel too high.
+
 ## Linux 1.7.38
 
 - A card can be dragged above or below any other in its column, also when All spaces shows several spaces together, and it stays there on every device. Before, a move within a column in All spaces was lost.

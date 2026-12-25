@@ -406,11 +406,11 @@ Item {
                                     anchors.rightMargin: Theme.gapMedium
                                     spacing: Theme.gap
                                     reuseItems: true
-                                    cacheBuffer: 400
+                                    cacheBuffer: Carry.active && Carry.fromLane === page.index ? 40000 : 400
                                     interactive: !Carry.active
                                     boundsBehavior: Theme.touch ? Flickable.DragOverBounds : Flickable.StopAtBounds
                                     flickableDirection: Flickable.VerticalFlick
-                                    bottomMargin: 88
+                                    bottomMargin: 88 + (Carry.active && Carry.slotList === rows && Carry.fromLane !== page.index ? Carry.slotTall + spacing : 0)
                                     model: Backend.lanes[page.index]
                                     readonly property bool hollow: Backend.boardHolds && count === 0
                                     opacity: hollow ? 0 : 1
@@ -430,6 +430,8 @@ Item {
                                         card: model
                                         row: true
                                         laneIndex: page.index
+                                        spot: model.index
+                                        home: ListView.view
                                         shifting: ListView.view ? ListView.view.shifting : false
                                         ListView.onReused: reuse()
                                         ListView.onPooled: pool()
@@ -437,22 +439,22 @@ Item {
                                     }
                                     readonly property bool shifting: moving.running || pushed.running || aside.running
                                     remove: Transition {
-                                        enabled: Theme.normal > 0 && !Backend.swapping
+                                        enabled: Theme.normal > 0 && !Backend.swapping && !Carry.landing
                                         NumberAnimation { property: "enter"; to: 0; duration: Theme.normal; easing.type: Theme.easing }
                                     }
                                     move: Transition {
                                         id: moving
-                                        enabled: Theme.normal > 0 && !Backend.swapping
+                                        enabled: Theme.normal > 0 && !Backend.swapping && !Carry.landing
                                         NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing }
                                     }
                                     moveDisplaced: Transition {
                                         id: pushed
-                                        enabled: Theme.normal > 0 && !Backend.swapping
+                                        enabled: Theme.normal > 0 && !Backend.swapping && !Carry.landing
                                         NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing }
                                     }
                                     displaced: Transition {
                                         id: aside
-                                        enabled: Theme.normal > 0 && !Backend.swapping
+                                        enabled: Theme.normal > 0 && !Backend.swapping && !Carry.landing
                                         NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing }
                                     }
                                     Connections {
@@ -464,19 +466,14 @@ Item {
                                     onContentYChanged: if (dragging && contentY < originY - 72) pulled = true
                                     onDraggingChanged: if (!dragging && pulled) { pulled = false; Backend.refresh() }
 
-                                    Rectangle {
-                                        visible: Carry.active && Carry.targetList === rows && Carry.targetTab < 0
-                                        x: 2
-                                        width: rows.width - 4
-                                        height: 3
-                                        radius: 1.5
-                                        y: rows.contentY + Math.max(0, Math.min(rows.height - 3, Carry.lineY - 1.5))
-                                        color: Theme.accent
+                                    Loader {
+                                        active: Carry.active && Carry.slotList === rows
+                                        sourceComponent: Component { DropSpot { width: rows.width; row: true } }
                                     }
 
                                     Words {
                                         objectName: "lane-empty"
-                                        visible: rows.count === 0 && Backend.boardKnown
+                                        visible: rows.count === 0 && Backend.boardKnown && Carry.slotList !== rows
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         y: 40
                                         text: Carry.active ? "Drop here" : Backend.laneMarks[page.index].length ? "No cards with this mark" : "No cards in " + Backend.laneLabels[page.index]

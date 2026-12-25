@@ -4,6 +4,7 @@ singleton Backend 1.0 Backend.qml
 singleton Nav 1.0 Nav.qml
 singleton Carry 1.0 Carry.qml
 singleton Drafts 1.0 Drafts.qml
+DropSpot 1.0 DropSpot.qml
 singleton CardShape 1.0 CardShape.qml
 Main 1.0 Main.qml
 App 1.0 App.qml

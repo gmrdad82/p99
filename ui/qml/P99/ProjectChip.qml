@@ -17,7 +17,7 @@ Rectangle {
     property int textSize: Theme.small
     objectName: "pill"
     implicitWidth: Math.max(implicitHeight, Math.min(Math.ceil(label.implicitWidth) + 16 + lead, most))
-    implicitHeight: Theme.fit(20)
+    implicitHeight: Theme.around(Theme.fit(20), textSize, Font.DemiBold)
     visible: project.length > 0
     radius: Theme.corner(Theme.radiusChip, height)
     color: Theme.projectGround(tint)
@@ -26,8 +26,9 @@ Rectangle {
     Words {
         id: label
         visible: !chip.bare
-        anchors.centerIn: parent
+        anchors.horizontalCenter: parent.horizontalCenter
         anchors.horizontalCenterOffset: chip.lead / 2
+        y: Theme.seat(chip.height, size, font.weight)
         width: Math.max(0, Math.min(implicitWidth, chip.width - 12 - chip.lead))
         text: chip.long ? chip.project : Backend.shortProject(chip.project)
         elide: chip.cut
@@ -42,7 +43,7 @@ Rectangle {
         project: chip.project
         space: chip.space
         tint: chip.tint
-        dot: 6
+        dot: 6 + chip.height % 2
         size: Math.max(12, Math.round(chip.height * 0.7))
         x: Math.round(chip.bare ? (chip.width - width) / 2 : label.x - chip.lead)
         anchors.verticalCenter: parent.verticalCenter

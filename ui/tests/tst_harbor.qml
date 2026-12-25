@@ -112,6 +112,7 @@ Item {
             for (let i = 1; i <= 10; ++i)
                 mouseMove(top, from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10, 0, Qt.LeftButton)
             verify(Carry.active)
+            wait(Theme.normal + 120)
             const places = () => lane.slice(0, 2).map(k => Nav.pick("tile:" + k)).map(t => [t.mapToItem(top, 0, 0).y, t.height].join())
             const before = places()
             const aim = [Carry.targetLane, Carry.targetIndex]

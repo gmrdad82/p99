@@ -176,9 +176,9 @@ Rectangle {
             anchors.leftMargin: 4
             anchors.rightMargin: 4
             spacing: 8
-            bottomMargin: 4
+            bottomMargin: 4 + (Carry.active && Carry.slotList === list && Carry.fromLane !== col.lane ? Carry.slotTall + spacing : 0)
             reuseItems: true
-            cacheBuffer: 400
+            cacheBuffer: Carry.active && Carry.fromLane === col.lane ? 40000 : 400
             boundsBehavior: col.tugs ? Flickable.DragOverBounds : Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
             property bool pulled: false
@@ -194,6 +194,8 @@ Rectangle {
                 width: ListView.view.width
                 card: model
                 laneIndex: col.lane
+                spot: model.index
+                home: ListView.view
                 shifting: ListView.view ? ListView.view.shifting : false
                 ListView.onReused: reuse()
                 ListView.onPooled: pool()
@@ -207,22 +209,22 @@ Rectangle {
                 list.spacing = 8
             }
             remove: Transition {
-                enabled: Theme.normal > 0 && !Backend.swapping
+                enabled: Theme.normal > 0 && !Backend.swapping && !Carry.landing
                 NumberAnimation { property: "enter"; to: 0; duration: Theme.normal; easing.type: Theme.easing }
             }
             move: Transition {
                 id: moving
-                enabled: Theme.normal > 0 && !Backend.swapping
+                enabled: Theme.normal > 0 && !Backend.swapping && !Carry.landing
                 NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing }
             }
             moveDisplaced: Transition {
                 id: pushed
-                enabled: Theme.normal > 0 && !Backend.swapping
+                enabled: Theme.normal > 0 && !Backend.swapping && !Carry.landing
                 NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing }
             }
             displaced: Transition {
                 id: aside
-                enabled: Theme.normal > 0 && !Backend.swapping
+                enabled: Theme.normal > 0 && !Backend.swapping && !Carry.landing
                 NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing }
             }
             Connections {
@@ -232,14 +234,9 @@ Rectangle {
             ScrollBar.vertical: Bar {}
             Behavior on contentY { enabled: false }
 
-            Rectangle {
-                visible: col.target && Carry.targetList === list
-                x: 2
-                width: list.width - 4
-                height: 3
-                radius: 1.5
-                y: list.contentY + Math.max(0, Math.min(list.height - 3, Carry.lineY - 1.5))
-                color: Theme.accent
+            Loader {
+                active: Carry.active && Carry.slotList === list
+                sourceComponent: Component { DropSpot { width: list.width; row: false } }
             }
         }
 
@@ -267,7 +264,7 @@ Rectangle {
 
     Words {
         objectName: "lane-empty"
-        visible: col.cards.count === 0 && Backend.boardKnown && opacity > 0
+        visible: col.cards.count === 0 && Backend.boardKnown && opacity > 0 && Carry.slotList !== list
         opacity: 1 - col.fold
         anchors.horizontalCenter: parent.horizontalCenter
         y: head.height + 16

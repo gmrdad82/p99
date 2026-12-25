@@ -245,6 +245,19 @@ QtObject {
     readonly property int dense: Math.min(small, Math.round((phone ? 11 : 12) * phoneBase * 1.5))
     function snug(height) { return height + Math.round((dense - (phone ? 11 : 12)) * 1.36) }
     readonly property int chip: control
+    property FontMetrics ruler: FontMetrics {}
+    property var capsKept: ({})
+    function caps(size, weight) {
+        const key = sans + size + "/" + weight
+        if (!capsKept[key]) {
+            ruler.font = Qt.font({ family: sans, pixelSize: size, weight: weight })
+            const ink = ruler.tightBoundingRect("H")
+            capsKept[key] = { "top": Math.round(ruler.ascent) + Math.round(ink.y), "tall": Math.max(1, Math.round(ink.height)) }
+        }
+        return capsKept[key]
+    }
+    function around(height, size, weight) { return height + (Math.round(height) + caps(size, weight).tall) % 2 }
+    function seat(height, size, weight) { const ink = caps(size, weight); return Math.round((height - ink.tall) / 2 - ink.top) }
     readonly property int chipPad: 11
     readonly property int chipText: sp(phone ? 12 : 13)
     readonly property int body: sp(phone ? 12 : 14)

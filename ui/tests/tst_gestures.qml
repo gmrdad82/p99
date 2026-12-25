@@ -187,7 +187,7 @@ Item {
             verify(there.length >= 2)
             const first = Nav.pick("tile:" + there[0])
             tryVerify(() => first && first.mapToItem(strip, 0, 0).x >= 0 && first.mapToItem(strip, first.width, 0).x <= strip.width && !strip.moving, 5000, "lane 3 slid in")
-            const to = centre(first, 0.5, 0.8)
+            const to = centre(first, 0.5, 1.2)
             slide(t, edge, to, 8)
             compare(Carry.targetLane, 3)
             compare(Carry.targetIndex, 1)
@@ -237,9 +237,9 @@ Item {
             phone()
             const lane = keys(2)
             Backend.picked = [lane[3], lane[0]]
+            const to = centre(tile(lane[1]), 0.5, 0.8)
             const t = holdAt(centre(tile(lane[0])))
             compare(Carry.keys, [lane[0], lane[3]])
-            const to = centre(tile(lane[1]), 0.5, 0.8)
             slide(t, centre(tile(lane[0])), to, 8)
             compare(Carry.targetIndex, 2)
             t.release(0, top, to.x, to.y).commit()
@@ -335,6 +335,82 @@ Item {
             for (let i = 1; i <= 10; ++i)
                 mouseMove(top, from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10, 0, Qt.LeftButton)
             mouseRelease(top, to.x, to.y)
+        }
+
+        function aim(from, to) {
+            mousePress(top, from.x, from.y)
+            for (let i = 1; i <= 10; ++i)
+                mouseMove(top, from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10, 0, Qt.LeftButton)
+        }
+
+        function top_of(item) { return item.mapToItem(top, 0, 0).y }
+
+        function parted(lane, index) {
+            const spot = Nav.pick("drop:spot")
+            verify(spot && spot.visible, "the ghost shows")
+            const list = Nav.pick("lanelist:wide:" + lane)
+            tryVerify(() => Math.abs(top_of(spot) - (index === 0 ? list.mapToItem(top, 0, -list.contentY).y : top_of(tile(shown(lane)[index - 1])) + tile(shown(lane)[index - 1]).height + list.spacing)) < 1, 2000, "the ghost stands at place " + index)
+            const under = shown(lane)[index]
+            if (under)
+                tryVerify(() => Math.abs(top_of(tile(under)) - top_of(spot) - spot.height - list.spacing) < 1, 2000, "the card under the ghost makes room")
+            return spot
+        }
+
+        function shown(lane) { return keys(lane).filter(k => Carry.keys.indexOf(k) < 0) }
+
+        function test_a_ghost_of_the_card_shows_where_it_will_land_and_the_others_make_room() {
+            make([], 2560, 1440)
+            Theme.still = false
+            const lane = keys(1), key = lane[1]
+            const from = centre(tile(key))
+            aim(from, centre(tile(lane[2]), 0.5, 0.9))
+            compare(tile(key).opacity, 0)
+            parted(1, 2)
+            const other = Nav.pick("lanelist:wide:3")
+            let to = other.mapToItem(top, other.width / 2, -40)
+            mouseMove(top, to.x, to.y, 0, Qt.LeftButton)
+            compare(Carry.targetLane, 3)
+            const spot = parted(3, 0)
+            const y = top_of(spot)
+            tryVerify(() => Math.abs(top_of(tile(shown(1)[1])) - top_of(tile(shown(1)[0])) - tile(shown(1)[0]).height - 8) < 1, 2000, "the lane it left closes")
+            const under = shown(3)[0], stands = top_of(tile(under))
+            mouseRelease(top, to.x, to.y)
+            compare(keys(3)[0], key)
+            fuzzyCompare(top_of(tile(under)), stands, 1)
+            verify(Carry.flying, "the card glides into its place")
+            tryVerify(() => !Carry.flying && tile(key).opacity === 1, 2000)
+            fuzzyCompare(top_of(tile(key)), y, 1)
+            verify(!Nav.pick("drop:spot"))
+        }
+
+        function test_a_card_let_go_outside_every_lane_goes_back_to_its_place() {
+            make([], 2560, 1440)
+            Theme.still = false
+            const lane = keys(1), key = lane[1], was = lane.map(k => top_of(tile(k)))
+            aim(centre(tile(key)), Qt.point(1200, 4))
+            compare(Carry.targetLane, -1)
+            parted(1, 1)
+            mouseRelease(top, 1200, 4)
+            compare(keys(1), lane)
+            tryVerify(() => !Carry.flying, 2000)
+            compare(lane.map(k => top_of(tile(k))), was)
+        }
+
+        function test_a_card_is_carried_from_the_foot_of_a_long_lane_to_its_head() {
+            make(["cards=300"], 1950, 900)
+            const list = Nav.pick("lanelist:wide:0")
+            verify(list && list.contentHeight > list.height * 3)
+            list.positionViewAtEnd()
+            wait(80)
+            const key = keys(0)[keys(0).length - 1]
+            const from = centre(tile(key))
+            const to = list.mapToItem(top, list.width / 2, 2)
+            aim(from, to)
+            tryVerify(() => list.contentY <= list.originY + 1, 20000, "the lane scrolls to its head")
+            verify(Carry.active, "the card stays in the hand")
+            compare(Carry.targetIndex, 0)
+            mouseRelease(top, to.x, to.y)
+            compare(keys(0)[0], key)
         }
 
         function reloaded(lane, was) {

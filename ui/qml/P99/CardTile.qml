@@ -7,6 +7,13 @@ Rectangle {
     property var card: null
     property bool row: false
     property bool ghost: false
+    property bool slot: false
+    property int spot: -1
+    property Item home: null
+    readonly property bool floating: ghost && !slot
+    readonly property bool carried: card !== null && !ghost && !fixed && (Carry.active || Carry.flying) && Carry.keys.indexOf(key) >= 0
+    property real shove: !Carry.active || ghost || fixed || spot < 0 || carried ? 0 : Carry.shove(laneIndex, spot, home)
+    Behavior on shove { enabled: Carry.easing && tile.settled; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
     property bool fixed: false
     property bool chosen: false
     property bool pinned: card !== null && Backend.isPinned(card.space, cardKey)
@@ -22,9 +29,9 @@ Rectangle {
     readonly property bool current: card !== null && !ghost && (fixed ? chosen : Nav.selected === key)
 
     property real enter: 1
-    opacity: (!ghost && !fixed && card && (Nav.lifted === key || (Carry.active && Carry.keys.indexOf(key) >= 0)) ? 0.3 : 1) * enter
+    opacity: (carried ? 0 : !ghost && !fixed && card && Nav.lifted === key ? 0.3 : 1) * enter
     scale: 0.94 + 0.06 * enter
-    readonly property bool overTab: ghost && Carry.active && Carry.targetTab >= 0
+    readonly property bool overTab: floating && Carry.active && Carry.targetTab >= 0
     transform: [
         Scale {
             origin.x: Carry.grab.x
@@ -32,10 +39,11 @@ Rectangle {
             xScale: tile.lift
             yScale: tile.lift
         },
-        Translate { y: tile.overTab ? Carry.grab.y * tile.lift + 28 : 0; Behavior on y { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } } }
+        Translate { y: tile.overTab ? Carry.grab.y * tile.lift + 28 : 0; Behavior on y { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } } },
+        Translate { y: tile.shove }
     ]
-    property real lift: !ghost || !Carry.active ? 1 : overTab ? 0.5 : 1.03
-    Behavior on lift { enabled: tile.ghost; NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
+    property real lift: !floating || !Carry.active ? 1 : overTab ? 0.5 : 1.03
+    Behavior on lift { enabled: tile.floating; NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
     Tag { name: tile.ghost || tile.fixed || !tile.card ? "" : "tile:" + tile.key }
 
     readonly property int pad: CardShape.pad(row)
@@ -287,7 +295,7 @@ Rectangle {
         objectName: "card-label"
         visible: (tile.fixed || Backend.project === "") && tile.card !== null && project.length > 0
         x: Math.round(tile.lower ? tile.inset : head.x + keyWords.x + keyWords.width + tile.breath)
-        y: tile.lower ? CardShape.top + CardShape.head + 4 : CardShape.top + (CardShape.head - height) / 2
+        y: tile.lower ? CardShape.top + CardShape.head + 4 : CardShape.top + Math.floor((CardShape.head - height) / 2)
         width: Math.max(height, Math.min(implicitWidth, (tile.lower ? due.visible ? due.x - tile.breath : tile.inset + tile.room : head.x + head.edge) - x))
         project: tile.card ? tile.card.project : ""
         space: tile.card ? tile.card.space : Backend.space
@@ -530,7 +538,7 @@ Rectangle {
     }
 
     Repeater {
-        model: tile.ghost && Carry.keys.length > 1 ? Math.min(2, Carry.keys.length - 1) : 0
+        model: tile.floating && Carry.keys.length > 1 ? Math.min(2, Carry.keys.length - 1) : 0
         delegate: Rectangle {
             required property int index
             z: -1 - index
@@ -546,7 +554,7 @@ Rectangle {
     }
 
     Rectangle {
-        visible: tile.ghost && Carry.keys.length > 1
+        visible: tile.floating && Carry.keys.length > 1
         width: Math.max(28, many.implicitWidth + 14)
         height: Theme.fit(28)
         radius: 14
@@ -554,6 +562,6 @@ Rectangle {
         y: -10
         color: Theme.accent
         Words { id: many; anchors.centerIn: parent; text: Carry.keys.length; color: Theme.accentInk; strong: true; numbers: true; size: Theme.small + 1 }
-        Tag { name: tile.ghost ? "carry:count" : "" }
+        Tag { name: tile.floating ? "carry:count" : "" }
     }
 }

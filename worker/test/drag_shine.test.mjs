@@ -159,6 +159,48 @@ test("a touch long press lifts the card, a drag over the second lane lights that
   }
 });
 
+test("a ghost of the carried card shows where it will land, the others make room, and it goes home when let go outside", async () => {
+  const { ctx, page, errors } = await open(2560, 1440, false);
+  try {
+    const lanes = await laneSpots(page);
+    const id = await firstIn(page, lanes[0].word);
+    const look = (word) => inBoard(page, (r, word) => {
+      const list = r.querySelector(`.p99-col[data-word="${word}"] .p99-cards`), slot = list.querySelector(":scope > .slot");
+      const box = (e) => { const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; };
+      const next = slot && slot.nextElementSibling;
+      return { slot: slot && box(slot), shade: slot ? slot.querySelectorAll(".shade").length : 0, first: slot === [...list.children].filter((e) => !e.classList.contains("lifted"))[0], next: next && next.matches(".p99-card:not(.lifted)") ? box(next) : null, slots: r.querySelectorAll(".slot").length };
+    }, word);
+    const go = async (from, to) => { for (let i = 1; i <= 10; i++) await page.mouse.move(from[0] + ((to[0] - from[0]) * i) / 10, from[1] + ((to[1] - from[1]) * i) / 10); };
+    const from = lanes[0].card, there = lanes[2].card;
+    const head = await inBoard(page, (r, word) => { const b = r.querySelector(`.p99-col[data-word="${word}"] .p99-col-head`).getBoundingClientRect(); return [b.left + b.width / 2, b.top + 4]; }, lanes[2].word);
+    await page.mouse.move(from[0], from[1]);
+    await page.mouse.down();
+    await go(from, head);
+    await lit(page, lanes[2].word);
+    await page.waitForTimeout(300);
+    const over = await look(lanes[2].word);
+    await still(page, "web-ghost-top.png");
+    assert.ok(over.slot && over.first, "the ghost stands at the top of the lane");
+    assert.equal(over.shade, 1, "it shows the card");
+    assert.equal(over.slots, 1);
+    assert.ok(over.next.top >= over.slot.bottom, "the card under it makes room");
+    await go(head, [there[0], there[1] + 130]);
+    await page.waitForTimeout(300);
+    assert.equal((await look(lanes[2].word)).first, false, "it follows the pointer down the lane");
+    await still(page, "web-ghost-lower.png");
+    await go(there, [head[0], 6]);
+    await lit(page, null);
+    assert.ok((await look(lanes[0].word)).slot, "outside every lane the ghost is back home");
+    await page.mouse.up();
+    await page.waitForFunction(() => { const r = document.querySelector("p99-root.app-board").shadowRoot; return !r.querySelector(".p99-ghost") && !r.querySelector(".slot"); }, null, { timeout: 5000 });
+    assert.equal(await laneOf(page, id), lanes[0].word);
+    assert.equal(await firstIn(page, lanes[0].word), id);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
 test("a card dropped on a lane's head or empty space moves to that lane, as in the desktop app", async () => {
   const { ctx, page, errors } = await open(2560, 1440, false);
   try {

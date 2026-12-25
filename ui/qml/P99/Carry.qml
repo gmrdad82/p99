@@ -17,8 +17,23 @@ QtObject {
     property int targetLane: -1
     property int targetIndex: -1
     property int targetTab: -1
-    property real lineY: 0
     property Item targetList: null
+    property int slotLane: -1
+    property int slotIndex: -1
+    property Item slotList: null
+    property real slotY: 0
+    property real slotTall: 0
+    property real tall: 0
+    property real spacing: 8
+    property var talls: ({})
+    property var taken: []
+    property bool easing: false
+    property bool landing: false
+    property bool flying: false
+    property real flown: 0
+    property point leaves: Qt.point(0, 0)
+    property point lands: Qt.point(0, 0)
+    readonly property point shown: flying ? Qt.point(leaves.x + (lands.x - leaves.x) * flown, leaves.y + (lands.y - leaves.y) * flown) : Qt.point(at.x - grab.x, at.y - grab.y)
     property int edge: 0
     property int hold: 380
     property int dwellFor: 550
@@ -28,6 +43,16 @@ QtObject {
     property FrameAnimation ticker: FrameAnimation {
         running: carry.active
         onTriggered: carry.step(frameTime)
+    }
+
+    property NumberAnimation flight: NumberAnimation {
+        target: carry
+        property: "flown"
+        from: 0
+        to: 1
+        duration: Theme.normal
+        easing.type: Theme.easing
+        onFinished: carry.rest()
     }
 
     property Timer dwell: Timer {
@@ -81,14 +106,23 @@ QtObject {
     }
 
     function lift(tile, scene, offset) {
-        const where = Backend.findCard(tile.key)
-        if (!where)
+        if (!Backend.findCard(tile.key))
             return
+        flight.stop()
+        rest()
         card = snapshot(tile.card)
         key = tile.key
         keys = carried(tile.key)
-        fromLane = where.lane
-        fromIndex = where.index
+        tall = tile.height
+        spacing = tile.ListView.view ? tile.ListView.view.spacing : Theme.gap
+        const sizes = {}
+        for (const k of keys) {
+            const seen = Nav.pick("tile:" + k)
+            sizes[k] = seen ? seen.height : tall
+        }
+        talls = sizes
+        slotTall = keys.slice(0, 3).reduce((sum, k) => sum + sizes[k] + spacing, -spacing)
+        gather()
         const inset = tile.row ? Theme.gapMedium : 0
         grab = Qt.point(offset.x - inset, offset.y)
         tileWidth = tile.width - inset * 2
@@ -97,6 +131,7 @@ QtObject {
         active = true
         Nav.lifted = key
         follow(scene)
+        easing = Theme.normal > 0
     }
 
     function tabAt(scene) {
@@ -121,14 +156,80 @@ QtObject {
         return 0
     }
 
+    function gather() {
+        const out = []
+        for (const k of keys) {
+            const w = Backend.findCard(k)
+            if (w)
+                out.push({ key: k, lane: w.lane, index: w.index, tall: talls[k] || tall })
+        }
+        const lead = out.find(t => t.key === key)
+        fromLane = lead ? lead.lane : -1
+        fromIndex = lead ? lead.index : -1
+        taken = out
+    }
+
+    function held() {
+        return taken.length > 0 && taken.every(t => {
+            const row = t.index < Backend.lanes[t.lane].count ? Backend.lanes[t.lane].get(t.index) : null
+            return row !== null && row.key === t.key
+        })
+    }
+
+    function closed(lane, index) {
+        let by = 0
+        for (const t of taken)
+            if (t.lane === lane && t.index < index)
+                by += t.tall + spacing
+        return by
+    }
+
+    function shove(lane, index, list) {
+        return (slotList === list && slotLane === lane && index >= slotIndex ? slotTall + spacing : 0) - closed(lane, index)
+    }
+
+    function listAt(scene) {
+        let best = null, off = 25
+        for (const l of lists()) {
+            const p = l.list.mapFromItem(null, scene.x, scene.y)
+            const beside = Math.max(0, -p.x, p.x - l.list.width)
+            if (beside >= off || p.y < -(l.list.above || 60) - Math.max(0, tall - grab.y) || p.y > l.list.height + Math.max(6, grab.y))
+                continue
+            best = { lane: l.lane, list: l.list, y: p.y }
+            off = beside
+        }
+        return best
+    }
+
+    function spotIn(lane, list, y) {
+        const model = Backend.lanes[lane]
+        const first = (list.originY || 0) + (list.headerItem ? list.headerItem.height : 0)
+        let end = first
+        for (let i = 0; i < model.count; ++i) {
+            if (taken.some(t => t.lane === lane && t.index === i))
+                continue
+            const item = list.itemAtIndex(i)
+            if (!item)
+                continue
+            const top = item.y - closed(lane, i)
+            if (y < top + (item.height + spacing) / 2)
+                return { index: i, y: top }
+            end = top + item.height + spacing
+        }
+        return { index: model.count, y: end }
+    }
+
+    function homeSpot(list) {
+        const item = fromLane >= 0 ? list.itemAtIndex(fromIndex) : null
+        return item ? item.y - closed(fromLane, fromIndex) : slotY
+    }
+
     function follow(scene) {
         if (!active)
             return
         at = scene
-        targetLane = -1
-        targetIndex = -1
-        targetTab = -1
-        targetList = null
+        if (!held())
+            gather()
         const e = edgeAt(scene)
         if (e !== edge) {
             edge = e
@@ -138,37 +239,17 @@ QtObject {
                 dwell.stop()
         }
         const tab = tabAt(scene)
-        if (tab >= 0) {
-            targetTab = tab
-            targetLane = tab
-            targetIndex = 0
-            return
-        }
-        for (const l of lists()) {
-            const p = l.list.mapFromItem(null, scene.x, scene.y)
-            if (p.x < -6 || p.x > l.list.width + 6 || p.y < -(l.list.above || 60) || p.y > l.list.height + 6)
-                continue
-            targetLane = l.lane
-            targetList = l.list
-            const model = Backend.lanes[l.lane]
-            let index = model.count
-            let line = 0
-            for (let i = 0; i < model.count; ++i) {
-                const item = l.list.itemAtIndex(i)
-                if (!item)
-                    continue
-                const mid = item.y - l.list.contentY + item.height / 2
-                if (p.y < mid) {
-                    index = i
-                    line = item.y - l.list.contentY - l.list.spacing / 2
-                    break
-                }
-                line = item.y - l.list.contentY + item.height + l.list.spacing / 2
-            }
-            targetIndex = index
-            lineY = line
-            break
-        }
+        const hit = tab >= 0 ? null : listAt(scene)
+        const spot = hit ? spotIn(hit.lane, hit.list, hit.y - grab.y + hit.list.contentY) : null
+        targetTab = tab
+        targetLane = tab >= 0 ? tab : hit ? hit.lane : -1
+        targetIndex = tab >= 0 ? 0 : spot ? spot.index : -1
+        targetList = hit ? hit.list : null
+        const home = hit || fromLane < 0 ? null : Nav.pick("lanelist:" + Nav.cls + ":" + fromLane)
+        slotLane = hit ? hit.lane : fromLane
+        slotIndex = spot ? spot.index : fromIndex
+        slotY = spot ? spot.y : home ? homeSpot(home) : slotY
+        slotList = hit ? hit.list : home
     }
 
     function step(seconds) {
@@ -261,20 +342,50 @@ QtObject {
         const list = keys.slice()
         const home = fromLane
         const was = fromIndex
+        const what = card
+        const from = shown
+        const seen = slotList
+        easing = false
+        landing = true
         finish()
-        if (lane < 0)
-            return
-        if (list.length > 1) {
+        if (lane >= 0 && list.length > 1) {
             Backend.picked = []
             place(list, lane, index)
-            return
+        } else if (lane >= 0 && !(tab && lane === home)) {
+            if (lane === home && index > was)
+                index -= 1
+            if (!(lane === home && index === was))
+                Backend.move(k, Backend.laneIds[lane], index)
         }
-        if (tab && lane === home)
+        for (const l of lists())
+            l.list.forceLayout()
+        landing = false
+        if (!tab)
+            fly(what, k, list, from, seen)
+    }
+
+    function fly(what, lead, list, from, seen) {
+        const tile = Theme.normal > 0 && seen ? Nav.pick("tile:" + lead) : null
+        if (!tile || !tile.visible)
             return
-        if (lane === home && index > was)
-            index -= 1
-        if (!(lane === home && index === was))
-            Backend.move(k, Backend.laneIds[lane], index)
+        const p = tile.mapToItem(null, tile.row ? Theme.gapMedium : 0, 0)
+        card = what
+        key = lead
+        keys = list
+        leaves = from
+        lands = p
+        flown = 0
+        flying = true
+        flight.restart()
+    }
+
+    function rest() {
+        if (!flying)
+            return
+        flying = false
+        card = null
+        key = ""
+        keys = []
     }
 
     function cancel() {
@@ -283,6 +394,10 @@ QtObject {
 
     function finish() {
         active = false
+        slotLane = -1
+        slotIndex = -1
+        slotList = null
+        taken = []
         dwell.stop()
         dwell.interval = dwellFor
         edge = 0
