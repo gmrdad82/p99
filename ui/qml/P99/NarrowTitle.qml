@@ -9,7 +9,7 @@ Rectangle {
     readonly property string spaceName: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""
     readonly property string figures: !Backend.allSpaces && spaceName.length && Backend.figuresLine.indexOf(spaceName + " · ") === 0 ? Backend.figuresLine.slice(spaceName.length + 3) : Backend.figuresLine
     implicitHeight: Nav.safeTop + first + second
-    color: onBoard ? Theme.ground : Theme.panel
+    color: Theme.ground
 
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hairline; visible: !bar.onBoard }
 
