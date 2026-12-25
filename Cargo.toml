@@ -1,6 +1,6 @@
 [workspace]
 members = [".", "core"]
-default-members = ["."]
+default-members = [".", "core"]
 
 [workspace.package]
 version = "1.0.0"

@@ -257,7 +257,7 @@ fn shown(host: &str, handle: &str, key: &str) -> Result<(), String> {
     let mut last = String::new();
     for n in 0..=PROOF_WAITS.len() {
         if n > 0 {
-            std::thread::sleep(Duration::from_secs(PROOF_WAITS[n - 1]));
+            p99::pace::pause(Duration::from_secs(PROOF_WAITS[n - 1]));
         }
         match AGENT.get(&url).call() {
             Ok(mut r) if r.status().as_u16() == 200 => {
@@ -354,7 +354,7 @@ pub fn confirm(door: &str, handle: &str, host: &str) -> Confirm {
     let mut wait = WAIT;
     for n in 0..TRIES {
         if n > 0 {
-            std::thread::sleep(wait);
+            p99::pace::pause(wait);
         }
         let said = match post(door, "confirm", &body) {
             Ok(said) => said,
@@ -394,7 +394,7 @@ pub fn unlink(door: &str, handle: &str) -> Unlinked {
     let mut wait = WAIT;
     for n in 0..TRIES {
         if n > 0 {
-            std::thread::sleep(wait);
+            p99::pace::pause(wait);
         }
         let said = match post(door, "unlink", &body) {
             Ok(said) => said,

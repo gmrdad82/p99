@@ -182,7 +182,7 @@ pub fn spaces_invites(config: &Config, quiet: bool) -> (Vec<serde_json::Value>, 
     if session(config).is_err() {
         return (Vec::new(), Asked::Skipped);
     }
-    let (invites, asked) = match waiting_within(config, DOOR_WAIT) {
+    let (invites, asked) = match waiting_within(config, p99::pace::limit(DOOR_WAIT)) {
         Some(Ok(invites)) => (invites, Asked::Answered),
         Some(Err(why)) => {
             eprintln!("the shared sign-in could not be asked for invitations: {why}");
@@ -555,4 +555,15 @@ pub fn join(args: &JoinArgs, global: &Global) -> Result<(), String> {
         joined.role
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_shared_sign_in_is_given_the_three_seconds_the_line_says() {
+        assert_eq!(DOOR_WAIT, std::time::Duration::from_secs(3));
+        assert!(NO_ANSWER.contains(&format!("in {} seconds", DOOR_WAIT.as_secs())));
+    }
 }

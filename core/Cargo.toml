@@ -33,6 +33,9 @@ unicode-normalization = "0.1"
 ureq = { version = "3", default-features = false, features = ["json", "gzip", "rustls-no-provider", "rustls-webpki-roots"] }
 webpki-roots = "1"
 
+[dev-dependencies]
+p99-core = { path = ".", features = ["clap"] }
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 

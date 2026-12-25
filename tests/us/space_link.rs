@@ -510,7 +510,7 @@ fn us_space_link_008_a_shared_sign_in_that_answers_from_its_last_reading_is_aske
     let started = std::time::Instant::now();
     let said = h.p99(&["spaces", "link", "main", "--json"]).ok().json();
     assert!(
-        started.elapsed() >= std::time::Duration::from_secs(3),
+        started.elapsed() >= std::time::Duration::from_millis(300),
         "the next try came before the reading ran out"
     );
     assert_eq!(said["state"], "linked");
