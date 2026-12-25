@@ -9,6 +9,7 @@ import markdownSource from "./web/markdown.js";
 import htmlSource from "./web/html.js";
 import liveSource from "./web/live.js";
 import tipSource from "./web/tip.js";
+import shelfSource from "./web/shelf.js";
 import agentsSource from "./web/agents.js";
 import cssSource from "./web/p99.css";
 import lookSource from "./web/look.json";
@@ -47,6 +48,7 @@ export const SHARED_FILES = {
   "html.js": { source: htmlSource, type: JS_TYPE },
   "live.js": { source: liveSource, type: JS_TYPE },
   "tip.js": { source: tipSource, type: JS_TYPE },
+  "shelf.js": { source: shelfSource, type: JS_TYPE },
   "agents.js": { source: agentsSource, type: JS_TYPE },
   "look.js": { source: lookModule(lookSource), type: JS_TYPE },
   "p99.css": { source: P99_CSS, type: CSS_TYPE },

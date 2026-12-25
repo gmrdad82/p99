@@ -565,6 +565,21 @@ function inSpan(c) {
   return day >= periodFrom(SPANS.includes(B.span) ? B.span : "week", dayOf(clock()));
 }
 
+export function awaited() {
+  const w = spacesNow();
+  return !!B.data && (B.data.pending || []).some((s) => !w || !w.pick || w.pick === s);
+}
+
+const bar = (wide, tall, cls = "") => h("span", { class: "p99-shimmer wb" + (cls ? " " + cls : ""), style: { "--ww": wide, "--wt": len(tall) } });
+export const waitBar = bar;
+
+export function waitCard(n = 0) {
+  return h("div", { class: "tile waits", "aria-hidden": "true" },
+    h("div", { class: "h" }, bar(len(16), 16), bar(len(50), 11), bar(len([72, 92, 60][n % 3]), 16)),
+    h("div", { class: "t" }, bar(["92%", "74%", "86%"][n % 3], 12), n % 3 === 1 ? null : bar(["56%", "", "34%"][n % 3], 12)),
+    h("div", { class: "f" }, bar(len(24), 24, "wd"), bar(len(42), 10), h("span", { class: "spacer" }), bar(len(24), 24, "wd")));
+}
+
 export function openCount(pred) {
   let n = 0;
   for (const c of B.data ? B.data.cards : []) {
@@ -642,6 +657,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,.prow:focus-visible{ba
 [hidden]{display:none!important}
 .p99-board{--reach:calc(16*var(--u));--tap:calc(32*var(--u));--ctl:calc(28*var(--u));container:p99 / inline-size;position:relative;height:100%;width:100%;font:400 calc(14*var(--u))/1.35 var(--font-sans,"P99 Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);color:var(--d-ink);background:var(--d-ground);outline:none;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
+textarea{align-content:safe center}
 button{cursor:pointer}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .el{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
@@ -717,6 +733,8 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .page .inner.full{max-width:none}
 .toast.undo .btn{height:var(--ctl);min-height:var(--ctl);color:inherit}
 .actions .btn:not(.icon):not(.small){height:var(--tap);min-height:var(--tap)}
+.wb{display:block;flex:none;width:var(--ww);height:var(--wt)}
+.wb.wd{border-radius:50%}
 .blank{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:calc(12*var(--u));color:var(--d-faint);text-align:center;padding:calc(24*var(--u))}
 .notes{position:absolute;left:50%;bottom:calc(24*var(--u) + var(--sb));transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;gap:calc(8*var(--u));align-items:center;pointer-events:none;width:min(560*var(--u),calc(100% - 32*var(--u)))}
 .toast{pointer-events:auto;margin:0;padding:calc(10*var(--u)) calc(14*var(--u));border-radius:var(--d-r-card);background:var(--d-toast);color:var(--d-on-toast);box-shadow:0 8px 28px var(--d-shadow);font-size:calc(13*var(--u));line-height:1.35;display:flex;align-items:center;gap:calc(10*var(--u));animation:toast-in .18s ${EASE};transition:opacity .2s ${EASE},transform .2s ${EASE}}

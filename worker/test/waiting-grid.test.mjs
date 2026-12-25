@@ -327,7 +327,7 @@ test("the columns follow the window and a card that grows, and a card that leave
     packed(await boxes(page), cols);
     await page.locator('.waitgrid > .tile[data-key="TSK-12"] [data-act="seen"]').click();
     await until(page, (r) => !r.querySelector('.waitgrid > .tile[data-key="TSK-12"]'));
-    assert.ok(await inBoard(page, (r) => [...r.querySelectorAll(".waitgrid > .tile")].some((e) => e.getAnimations().some((a) => a.effect.getTiming().easing !== "linear" && a.effect.getTiming().duration === 280))), "the rest move, eased");
+    assert.ok(await inBoard(page, (r) => [...r.querySelectorAll(".waitgrid > .tile")].some((e) => e.getAnimations().some((a) => a.effect.getTiming().easing !== "linear" && a.effect.getTiming().duration === 220))), "the rest move, eased");
     await settle(page);
     packed(await boxes(page), cols);
   });
@@ -366,7 +366,7 @@ for (const [w, hgt, cols, touch, name] of [[1428, 1257, 4, false, "desktop"], [1
           await inBoard(page, (r) => [...r.querySelectorAll('[data-go="search"]')].find((e) => e.checkVisibility()).click());
           await page.locator('input[name="p99-find-n"]').fill("price");
         } else await page.locator('input[name="p99-find"]').fill("price");
-        await until(page, (r) => r.querySelector('.page[data-view="search"] .p99-card'));
+        await until(page, (r) => r.querySelector('.page[data-view="search"]:not([data-hunting]) .p99-card'));
         await settle(page);
         await page.screenshot({ path: join(SHOTS, `found-${name}-${look}.png`) });
         const got = await inBoard(page, (r) => ({

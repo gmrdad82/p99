@@ -1,6 +1,7 @@
 import look, { APP_DOWNLOAD, FOCUS_CSS, PROJECT_CSS, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
 import { PICTURE_BYTES, busy, desktopFirst, digits, drafts, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, codeFontPref, fontPref, gear, h, liveTell, lookPref, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
-import { LONGER, LONG_INPUT, ask, askCode, checkCode, forgetAll, handleOf, hostOf, idOf, many, shelved, shelveSpaces, splitId, typedCode } from "/id/web/many.js?v=__P99_VERSION__";
+import { LONGER, LONG_INPUT, ask, askCode, checkCode, forgetAll, handleOf, hostOf, idOf, many, shelveSpaces, splitId, typedCode } from "/id/web/many.js?v=__P99_VERSION__";
+import { openShelf, shelve } from "/_p99/shelf.js?v=__P99_VERSION__";
 import { chipLetters, initialsOfName } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 tips(document);
@@ -18,6 +19,7 @@ const BOARD = ":host{color-scheme:light;display:flex;flex-direction:column;min-h
 const ROUTE = /^\/([a-z0-9][a-z0-9-]{0,62})(?:\/([A-Za-z]{1,10}-\d{1,15}))?\/?$/;
 const LINK = /^#p99=([\w-]+)/i;
 const FRESH_MS = 120000;
+const BACKS_MS = 240;
 const FRESH_FOCUS_MS = 15000;
 const FRESH_TICK_MS = 30000;
 const FRESH_WAIT_MS = 12000;
@@ -165,8 +167,12 @@ const M = many({
   },
   me: () => { if (S.ctx) S.ctx.me = M.mine(); },
   back: () => {
-    paintWhere();
-    if (S.board) boardModule().then((m) => m.reload(), () => {});
+    if (S.backs) return;
+    S.backs = setTimeout(() => {
+      S.backs = 0;
+      paintWhere();
+      if (S.board) boardModule().then((m) => { M.again(); return m.reload(true); }, () => {});
+    }, M.late() ? BACKS_MS : 0);
   },
 });
 
@@ -270,7 +276,9 @@ function pressingNow() {
 function freshened(d) {
   const moved = listSign(d.spaces) !== listSign(S.list);
   const had = S.invites.map((v) => v.handle);
+  const known = S.door.email;
   S.door.email = (typeof d.email === "string" && d.email) || S.door.email;
+  if (S.door.email !== known) openShelf(S.door.email);
   listed(d, true);
   const now = S.invites.map((v) => v.handle);
   const more = now.some((x) => !had.includes(x));
@@ -463,6 +471,7 @@ function loadPrefs() {
     if (!d || !d.prefs) return;
     S.prefs = { ...SORTED, ...d.prefs };
     S.prefsRead = true;
+    shelve("~prefs", S.prefs);
     colourSpaces();
     paintBadges();
     paintWhere();
@@ -474,7 +483,7 @@ function savePrefs(change) {
   S.prefs = { ...S.prefs, ...change };
   paintWhere();
   repaint();
-  return door("PATCH", "/id/api/prefs", change).then((d) => { if (d && d.prefs) S.prefs = { ...SORTED, ...d.prefs }; }, (e) => tell(problem(e), true));
+  return door("PATCH", "/id/api/prefs", change).then((d) => { if (d && d.prefs) S.prefs = { ...SORTED, ...d.prefs }; shelve("~prefs", S.prefs); }, (e) => tell(problem(e), true));
 }
 
 function spaceGroups(cards) {
@@ -598,6 +607,7 @@ function profileBox() {
   const paint = (p) => {
     const old = me || {};
     me = S.me = p;
+    shelve("~me", p);
     for (const [f, was, now] of [[full, old.name || "", p.name || ""], [user, old.username || "", p.username || ""]]) if (f.value === was && was !== now) f.value = now;
     full.disabled = user.disabled = ctl.button.disabled = false;
     if (p.email) mail.textContent = p.email;
@@ -671,6 +681,7 @@ function mount(screen, view, focus) {
   if (S.join && S.join !== view && S.join.isConnected) S.join.remove();
   wipe();
   if (screen !== "board") leaveBoard();
+  if (screen !== "board" && screen !== "wait") K.warm();
   if (root.dataset.screen !== screen || root.querySelector(".app-wait")) view.classList.add("app-in");
   root.dataset.screen = screen;
   root.replaceChildren(...(screen === "signin" ? [view] : [head(), view]));
@@ -687,6 +698,7 @@ function follow(e, path) {
 }
 
 function signIn() {
+  S.seq++;
   leaveBoard();
   closeSheet();
   const field = h("input", { name: "email", type: "email", autocomplete: "username", inputmode: "email", required: true });
@@ -748,6 +760,7 @@ function codeStep(email, said, long = false) {
       S.door = { token: d.token, email: d.email || email };
       S.fresh = { at: Date.now(), tag: null, busy: false };
       write(DOOR_KEY, JSON.stringify(S.door));
+      openShelf(S.door.email);
       listed(d, true);
       loadPrefs();
       return door("GET", "/id/api/profile").then((r) => (r && r.profile && r.profile.chosen === false ? nameStep(r.profile) : route()), () => route());
@@ -1137,6 +1150,7 @@ function board(handle, key) {
     return;
   }
   waiting("board");
+  if (!M.joined().some((s) => s.copy || (s.kept && s.kept.size))) K.cold(K.viewAsked());
   busy(true);
   boardModule().catch(() => {});
   const each = M.joined().map((s) => M.me(s).catch(() => null));
@@ -1165,14 +1179,15 @@ function drawBoard() {
       if (method !== "GET" || !d || !Array.isArray(d.cards)) return d;
       S.data = d;
       paintWhere();
-      checkProject();
+      if (!d.cold && !(d.pending || []).length) checkProject();
       const lost = picked(d.away, true);
       return lost ? Object.assign({}, d, { down: say("cant_reach", { name: lost.name }) }) : d;
     }, (e) => {
       const lost = picked(e && e.away);
       throw lost ? Object.assign(new Error(say("cant_reach", { name: lost.name })), { status: 503 }) : e;
     }),
-    seek: (path, stop) => M.seek(path.split("?")[1] || "", stop),
+    seek: (path, stop) => M.seek(path.split("?")[1] || "", stop).then((d) => { shelve("~sought", { path, d }); return d; }),
+    sought: (path) => (S.sought && S.sought.path === path && S.sought.d ? S.sought.d : null),
     folks: () => M.folk || null,
     me: M.mine(),
     query: () => "",
@@ -1258,8 +1273,8 @@ function pickSpace(anchor) {
   const list = g.front.concat(g.forgotten, g.rest);
   const gone = new Set(g.forgotten);
   const counts = new Map(list.map((s) => [s, spaceCounts(s)]));
-  const sum = [0, 0];
-  for (const n of counts.values()) if (n) { sum[0] += n[0]; sum[1] += n[1]; }
+  const sum = M.joined().some((s) => !counts.get(s) && !s.down) ? null : [0, 0];
+  if (sum) for (const n of counts.values()) if (n) { sum[0] += n[0]; sum[1] += n[1]; }
   boardModule().then((m) => m.picker({
     title: say("filter_space"),
     centre: true,
@@ -1325,6 +1340,8 @@ function openItem(id, from, pick) {
     from,
     row: key && from && from.p99Row ? from.p99Row : null,
     early: key ? K.taken(id) : null,
+    kept: (k) => M.cardKept(s, k),
+    keep: (k, t) => M.keepCard(s, k, t),
     project: pick ? pick.project : null,
     fields: Object.assign({ space: s.name, spaceKey: s.slug || s.handle, tint: wordsOf, projectTint: (name) => projectColour(name, s.handle) }, SAID),
     link: (k) => location.origin + "/" + handle + "/" + k,
@@ -1366,6 +1383,7 @@ function signedOut() {
   S.declined = [];
   S.known = false;
   S.fresh = { at: 0, tag: null, busy: false };
+  S.sought = null;
   S.prefs = { ...SORTED };
   S.prefsRead = false;
   forgetColours();
@@ -1419,6 +1437,10 @@ function route() {
   return board(s.handle, m[2] ? m[2].toUpperCase() : null);
 }
 
+function tokened() {
+  try { return Object.keys(localStorage).some((k) => k.startsWith(DOOR_KEY + ":")); } catch (x) { return false; }
+}
+
 function start() {
   lookPref.set(lookPref.now());
   fontPref.set(fontPref.now());
@@ -1432,12 +1454,19 @@ function start() {
   }
   waiting();
   loadPrefs();
-  const kept = shelved();
+  const kept = openShelf(S.door.email || "");
   const sign = listSign;
   let early = null;
   kept.then((k) => {
     const list = k.get("~spaces");
-    if (early !== null || !Array.isArray(list) || !list.length) return;
+    S.sought = k.get("~sought") || null;
+    if (!S.prefsRead && k.has("~prefs")) S.prefs = { ...SORTED, ...k.get("~prefs") };
+    if (!S.me && k.has("~me")) S.me = k.get("~me");
+    if (early !== null) return;
+    if (!Array.isArray(list) || !list.length) {
+      if (!S.link && root.dataset.screen === "wait" && tokened()) K.cold(K.viewAsked());
+      return;
+    }
     early = sign(list);
     listed({ spaces: list }, false);
     M.warm(k);
@@ -1456,16 +1485,21 @@ function start() {
     } else if (S.link) route();
     else if (S.invites.length && root.dataset.screen === "spaces") spacesScreen();
     inviteHint();
-  }), (e) => {
+  }), (e) => kept.then(() => {
     if (e && e.status === 401) {
       forgetAll();
       S.door = null;
+      S.me = null;
+      S.sought = null;
+      S.prefs = { ...SORTED };
+      S.list = [];
+      M.set([]);
       dropJoin();
       K.forget();
       return signIn();
     }
-    failed(e);
-  });
+    if (early === null || S.link) failed(e);
+  }));
 }
 
 addEventListener("hashchange", () => {

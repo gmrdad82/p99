@@ -1,11 +1,13 @@
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
-import { flight, laneOrder, numOf, overOf, tracked } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { flight, laneOrder, numOf, overOf, tracked, whyOf } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { cardPage, pageOf, shelfEdit, shelve, shelvePage, shutShelf, spaceOfPage, unshelve, unshelveSpace } from "/_p99/shelf.js?v=__P99_VERSION__";
 const PREFIX = "p99:door:";
 const WORDS = ["new", "planned", "in progress", "validating", "releasing", "done"];
 const RANK = { viewer: 0, editor: 1, owner: 2 };
 const WAIT = 12000;
 const FIRST = 250;
-const FORM = "__P99_VERSION__";
+const KEEP_MS = 300;
+const V = "__P99_VERSION__";
 
 function stored(name) {
   try { return localStorage.getItem(name); } catch (x) { return null; }
@@ -17,6 +19,7 @@ function store(name, value) {
   } catch (x) {}
 }
 
+export { whyOf };
 export const OLDEST_SPACE = "1.8.11";
 const HANDLE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
@@ -69,46 +72,8 @@ export function splitId(id) {
   return at < 0 ? [null, String(id)] : [id.slice(0, at), id.slice(at + 1)];
 }
 
-const SHELF = "p99-boards";
-let shelfDb = null;
-function shelfOpen() {
-  if (!shelfDb) shelfDb = new Promise((ok, no) => {
-    const r = indexedDB.open(SHELF, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("b");
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => no(r.error);
-  }).catch(() => null);
-  return shelfDb;
-}
-function shelf(mode, fn) {
-  return Promise.resolve().then(shelfOpen).then((d) => d && new Promise((ok) => {
-    const t = d.transaction("b", mode);
-    const got = fn(t.objectStore("b"));
-    t.oncomplete = () => ok(got && got.result);
-    t.onerror = t.onabort = () => ok(null);
-  })).catch(() => null);
-}
-const shelfSpan = (handle) => IDBKeyRange.bound(handle + "|", handle + "|\uffff");
-
-export function shelved() {
-  let keys = null;
-  return shelf("readonly", (st) => {
-    const k = st.getAllKeys();
-    k.onsuccess = () => { keys = k.result; };
-    return st.getAll();
-  }).then((vals) => {
-    const out = new Map();
-    if (keys && vals) keys.forEach((k, n) => out.set(k, vals[n]));
-    return out;
-  });
-}
-
 export function shelveSpaces(list) {
-  if (Array.isArray(list)) shelf("readwrite", (st) => st.put(list.filter((s) => s && typeof s === "object").map((s) => ({ handle: s.handle, name: s.name, url: s.url, slug: s.slug, linked: s.linked === true, version: typeof s.version === "string" ? s.version : null })), "~spaces"));
-}
-
-function unshelve(handle) {
-  shelf("readwrite", (st) => { st.delete(handle); st.delete(shelfSpan(handle)); });
+  if (Array.isArray(list)) shelve("~spaces", list.filter((s) => s && typeof s === "object").map((s) => ({ handle: s.handle, name: s.name, url: s.url, slug: s.slug, linked: s.linked === true, version: typeof s.version === "string" ? s.version : null })));
 }
 
 function folkOf(r, keep) {
@@ -134,12 +99,12 @@ function sweep(keep, joined) {
     }
   } catch (x) {}
   for (const k of gone) store(k, null);
-  shelf("readwrite", (st) => {
+  shelfEdit((st) => {
     const all = st.getAllKeys();
     all.onsuccess = () => {
       for (const k of all.result) {
-        const handle = String(k).split("|")[0];
-        if (handle[0] !== "~" && !keep.has(handle)) st.delete(k);
+        const handle = spaceOfPage(k);
+        if (handle !== null && !keep.has(handle)) st.delete(k);
       }
     };
     trimFolk(st, joined);
@@ -147,7 +112,7 @@ function sweep(keep, joined) {
 }
 
 export function forgetAll() {
-  shelf("readwrite", (st) => st.clear());
+  shutShelf();
   const gone = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {
@@ -225,15 +190,6 @@ function merged(was, d) {
 
 function lost(e) { return !e || !e.status || e.page || e.status >= 500 || e.status === 429; }
 
-export function whyOf(s, e) {
-  const over = overOf(e);
-  if (over) return over;
-  const host = s.host || String(s.url || "").replace(/^\w+:\/\//, "").split("/")[0];
-  if (!e || !e.status) return e && e.name === "TypeError" ? "The browser or an extension blocked the call to " + host + ". Allow it and reload." : "No answer from " + host + ". Check the connection; P99 keeps trying.";
-  if (e.page) return host + " sent a web page instead of P99. Check the space's address.";
-  return e.bare || !e.message ? host + " refused the request. Try again in a minute." : e.message;
-}
-
 export function wordOf(card) {
   const at = WORDS.indexOf(String(card.status || ""));
   return at < 0 ? null : WORDS[at];
@@ -268,7 +224,7 @@ export function many(o) {
       s.token = s.old ? null : tokenOf(s.handle, s.origin, s.linked);
       if (raw && !s.token && !s.old) {
         store(PREFIX + s.handle, null);
-        unshelve(s.handle);
+        unshelveSpace(s.handle);
         Object.assign(s, { me: null, copy: null, kept: null });
         M.hang(s);
       }
@@ -294,10 +250,10 @@ export function many(o) {
     s.copy = null;
     s.kept = null;
     keepToken(s.handle, null, null);
-    unshelve(s.handle);
+    unshelveSpace(s.handle);
     const joined = new Set(M.joined().map((x) => x.handle));
     if (M.folk) M.folk = folkOf(M.folk, joined);
-    shelf("readwrite", (st) => trimFolk(st, joined));
+    shelfEdit((st) => trimFolk(st, joined));
     M.hang(s);
     if (o.dropped) o.dropped(s);
   };
@@ -309,6 +265,8 @@ export function many(o) {
     return ask(s.url + "app/session", "POST", body, null).then((d) => {
       if (!d || typeof d.token !== "string" || !d.token || d.token.length > 4096) throw new Error("That space did not sign you in. Try again.");
       if (M.find(s.handle) !== s) throw Object.assign(new Error("Open that space from your list."), { status: 409 });
+      unshelveSpace(s.handle);
+      Object.assign(s, { copy: null, kept: null });
       s.token = d.token;
       s.me = { email: d.email, name: d.name, role: d.role };
       keepToken(s.handle, s.origin, d.token);
@@ -322,8 +280,8 @@ export function many(o) {
       const me = kept.get(s.handle);
       if (me && !s.me) { s.me = me; s.meCold = true; }
       const views = new Map();
-      for (const [k, v] of kept) if (k.startsWith(s.handle + "|") && v && v.d && v.form === FORM) views.set(k.slice(s.handle.length + 1), v);
-      s.kept = views;
+      for (const [k, v] of kept) if (k.startsWith(s.handle + "|") && v && v.o === s.origin && v.d && v.d.board && Array.isArray(v.d.board.lanes) && Array.isArray(v.d.cards)) views.set(k.slice(s.handle.length + 1), v);
+      if (!s.copy) s.kept = views;
       const any = views.values().next().value;
       if (any && !s.lanes) {
         s.lanes = any.d.board.lanes;
@@ -335,20 +293,31 @@ export function many(o) {
     }
   };
 
+  const keepNow = (s) => {
+    clearTimeout(s.keeping);
+    s.keeping = 0;
+    const c = s.copy;
+    if (!s.token || !c || c.cold || M.find(s.handle) !== s) return;
+    shelvePage(s.handle + "|" + c.base, { v: V, o: s.origin, cursor: c.cursor, d: c.d, at: c.at || null });
+  };
   const keep = (s) => {
     clearTimeout(s.keeping);
-    s.keeping = setTimeout(() => {
-      const c = s.copy;
-      if (!s.token || !c || c.cold || M.find(s.handle) !== s) return;
-      shelf("readwrite", (st) => st.put({ form: FORM, base: c.base, cursor: c.cursor, d: c.d, at: c.at || null }, s.handle + "|" + c.base));
-    }, 1500);
+    s.keeping = setTimeout(keepNow, KEEP_MS, s);
+  };
+  addEventListener("pagehide", () => { for (const s of M.spaces) if (s.keeping) keepNow(s); });
+
+  M.cardKept = (s, key) => pageOf(cardPage(s.handle, key)).then((v) => (v && v.o === s.origin && s.token && v.t && v.t.issue ? v : null));
+  M.keepCard = (s, key, t) => {
+    if (!s.token || M.find(s.handle) !== s) return;
+    if (t) shelvePage(cardPage(s.handle, key), { o: s.origin, t, at: Date.now() });
+    else unshelve([cardPage(s.handle, key)]);
   };
 
   const asked = (s) => {
     if (!s.meAsked) s.meAsked = M.call(s, "GET", "/me").then((m) => {
       s.me = Object.assign({}, s.me || {}, m || {});
       s.meCold = false;
-      if (s.token && M.find(s.handle) === s) shelf("readwrite", (st) => st.put(s.me, s.handle));
+      if (s.token && M.find(s.handle) === s) shelve(s.handle, s.me);
       if (o.me) o.me(s);
       return s.me;
     }).finally(() => { s.meAsked = null; });
@@ -365,9 +334,11 @@ export function many(o) {
     if (s.copy || !s.kept || !s.kept.has(base)) return;
     const v = s.kept.get(base);
     s.kept.delete(base);
-    s.copy = { base, cursor: v.cursor || null, d: v.d, cold: true, at: v.at || null };
+    s.copy = { base, cursor: (v.v === V && v.cursor) || null, d: v.d, cold: true, at: v.at || null };
   };
 
+  M.again = () => { M.still = true; };
+  M.late = () => M.spaces.some((s) => s.late);
   M.landed = (s) => (s.flight ? s.flight.p.then(() => {}, () => {}) : Promise.resolve());
 
   M.mine = () => {
@@ -437,6 +408,8 @@ export function many(o) {
     const list = M.joined();
     if (!list.length) return Promise.resolve({ board: { lanes: M.lanes || [] }, cards: [], projects: [], away: [] });
     const rows = new Map();
+    const still = M.still;
+    M.still = false;
     const kept = (s, e) => (lost(e) && s.copy ? { s, d: s.copy.d, stale: true } : { s, e });
     return new Promise((done) => {
       let grace = 0;
@@ -446,7 +419,7 @@ export function many(o) {
       };
       for (const s of list) {
         cold(s, base);
-        if (s.copy && s.copy.base === base && (s.ready || s.copy.cold)) {
+        if (s.copy && s.copy.base === base && (still || s.ready || s.copy.cold)) {
           s.ready = false;
           rows.set(s, { s, d: s.copy.d, stale: !!s.down });
         } else if (s.down && s.retry && !s.flight) rows.set(s, kept(s, s.fail));
@@ -471,6 +444,7 @@ export function many(o) {
         if (hard) throw hard.e;
         throw Object.assign(new Error(`Can't reach ${away.map((x) => x.name).join(", ")} right now. P99 keeps trying.`), { status: 503, away });
       }
+      const pending = list.filter((s) => !s.down && !ok.some((r) => r.s === s)).map((s) => s.handle);
       const lanes = ok[0].d.board.lanes;
       M.lanes = lanes;
       const cards = [];
@@ -505,7 +479,7 @@ export function many(o) {
         for (const k of Array.isArray(d.seen) ? d.seen : []) seen.push(idOf(s.handle, k));
         if (!today && typeof d.today === "string") today = d.today;
       }
-      return { board: { lanes }, cards, projects: [], done, away, mentioned, asks, waits, pins, seen, due, dated, today };
+      return { board: { lanes }, cards, projects: [], done, away, mentioned, asks, waits, pins, seen, due, dated, today, pending, cold: ok.some((r) => r.s.copy && r.s.copy.cold) };
     });
   };
 
@@ -580,7 +554,7 @@ export function many(o) {
     const fresh = askPeople().then((r) => {
       if (!M.joined().length) return r;
       M.folk = r;
-      shelf("readwrite", (st) => st.put(r, "~people"));
+      shelve("~people", r);
       if (was && JSON.stringify(was) !== JSON.stringify(r) && M.live && M.live.event) M.live.event({ type: "people" });
       return r;
     });

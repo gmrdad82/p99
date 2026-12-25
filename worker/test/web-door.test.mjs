@@ -410,7 +410,7 @@ test("a handle that left the list loses its token and its shelf", async () => {
     await screen(t.page, "spaces");
     await until("the kept people to go with the last space", async () => (await shelfPeople(t.page)) === null);
     assert.deepEqual(await stored(t.page), {});
-    assert.deepEqual((await shelfKeys(t.page)).filter((k) => k !== "~spaces"), []);
+    assert.deepEqual((await shelfKeys(t.page)).filter((k) => !k.startsWith("~")), []);
     assert.deepEqual(t.errors, []);
   } finally { await t.ctx.close(); }
 });

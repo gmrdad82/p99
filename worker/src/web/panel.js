@@ -127,6 +127,7 @@ const WORDS = {
   live: "Live",
   connecting: "Connecting…",
   offline_live: "Offline",
+  card_kept: "{why} Showing what was read {ago}.",
   new_above: "New above",
   new_below: "New below",
   filed_by: "Filed by {who}, {when}",
@@ -447,6 +448,7 @@ function call(method, path, body, type, signal) {
   const headers = Object.assign(auth(), { Accept: "application/json" });
   if (body != null) headers["Content-Type"] = type || "application/json";
   const card = S.living && "/issues/" + enc(S.living.key);
+  if (method !== "GET") S.wrote = (S.wrote || 0) + 1;
   if (method !== "GET" && card && (path === card || path.startsWith(card + "/"))) S.living.stop.abort();
   return fly(fetch(api(path), { method, headers, body, credentials: kept(), signal }).then((r) =>
     r.text().then((t) => {
@@ -1394,18 +1396,35 @@ function item(key) {
   const pre = o.early ? o.early(key) : null;
   o.row = null;
   const box = row ? peek(row) : skeleton();
-  const late = shown && !row ? setTimeout(() => { if (seq === S.seq) mount(box); }, 250) : 0;
+  const wrote = S.wrote;
+  const held = Promise.resolve(o.kept ? o.kept(key) : null).catch(() => null);
+  let late = 0;
   const slide = small.matches ? [] : panel.getAnimations().filter((a) => a.playState === "running");
   let got = false, sliding = slide.length > 0;
   const landed = Promise.all(slide.map((a) => a.finished.catch(() => {}))).then(() => { sliding = false; });
-  if (!shown || row) {
+  const wait = () => {
+    if (seq !== S.seq || got) return;
     if (slide.length) landed.then(() => { if (seq === S.seq && !got) mount(box); });
     else mount(box);
-  }
+  };
+  if (!shown && !row) clear(scroller);
+  if (!row) late = setTimeout(wait, shown ? 250 : 120);
+  else if (o.kept) held.then((k) => { if (!k) wait(); });
+  else wait();
   const done = patience(seq, box, ask, () => item(key));
   const asked = () => call("GET", "/issues/" + enc(key), null, null, ask.signal);
-  return (pre ? pre.catch(asked) : asked()).then((t) => {
+  const net = pre ? pre.catch(asked) : asked();
+  const keep = (t) => { if (o.keep && t && t.issue) o.keep(t.issue.key, t); };
+  let cold = null;
+  net.then((t) => { if (!cold) keep(t); }, () => {});
+  const first = Promise.any([net, held.then((k) => {
+    if (!k) throw new Error();
+    if (!got) cold = k;
+    return k.t;
+  })]).catch(() => net);
+  return first.then((t) => {
     got = true;
+    if (cold && cold.t !== t) cold = null;
     return sliding ? frames(3).then(() => t) : t;
   }).then((t) => {
     const view = seq === S.seq && S.open && t && t.issue ? thread(t) : null;
@@ -1420,14 +1439,16 @@ function item(key) {
   }).then(([t, view, rest]) => {
     clearTimeout(late);
     if (seq !== S.seq) return;
-    done();
+    if (!cold) done();
     if (!S.open) return;
     if (!view) throw new Error();
-    if (row) view.classList.add("p99-filled");
+    if (row && !cold) view.classList.add("p99-filled");
     const title = view.querySelector("#p99-title");
     if (rest.length) {
       view.style.visibility = "";
       rest.shift().style.contentVisibility = "";
+      const form = rest.findIndex((e) => e.matches(".p99-comment-form"));
+      if (form >= 0) rest.splice(form, 1)[0].style.contentVisibility = "";
       focusIn(title);
     } else mount(view, title);
     const unfold = () => {
@@ -1450,6 +1471,7 @@ function item(key) {
     pointed(t.issue.key);
     if (o.shown) o.shown(t.issue.key);
     o.refresh && o.refresh();
+    if (cold) freshen(key, seq, cold, net, wrote, done, keep);
   }).catch((e) => {
     got = true;
     clearTimeout(late);
@@ -1463,6 +1485,27 @@ function frames(n) {
   return new Promise((done) => {
     const next = () => (n-- > 0 ? requestAnimationFrame(next) : done());
     next();
+  });
+}
+function freshen(key, seq, cold, net, wrote, done, keep) {
+  net.then((t) => {
+    done();
+    if (!t || !t.issue) return;
+    if (wrote !== S.wrote) return seq === S.seq ? later(key, true) : undefined;
+    keep(t);
+    if (seq !== S.seq || !S.open || S.lived === seq || JSON.stringify(t) === JSON.stringify(cold.t)) return;
+    refit(key, t, true);
+  }, (e) => {
+    done();
+    const gone = e && (e.status === 404 || e.status === 403);
+    if (gone && o.keep) o.keep(key, null);
+    if (seq !== S.seq || !S.open || S.lived === seq || (e && e.status === 401)) return;
+    if (gone) {
+      if (e.status === 404) e.message = say("no_card", { key: String(key).toUpperCase() });
+      return failure(e, () => item(key));
+    }
+    const old = scroller.querySelector('[data-view="item"]');
+    if (old) old.insertBefore(h("p", { class: "p99-slow p99-kept", role: "status" }, h("span", { text: say("card_kept", { why: loadProblem(e), ago: ago(cold.at) }) }), " ", h("button", { type: "button", class: "p99-retry", text: say("retry"), onclick: (e) => pressing(e.currentTarget, () => live(key)) })), old.querySelector(":scope > #p99-title, :scope > .p99-title-line") || old.children[1] || null);
   });
 }
 function num(k) { return String(k == null ? "" : k).replace(/^.*-/, ""); }
@@ -1499,49 +1542,66 @@ function live(key) {
   S.own = false;
   const living = (S.living = { key, stop: new AbortController() });
   return call("GET", "/issues/" + enc(key), null, null, living.stop.signal).then((t) => {
-    const old = scroller.querySelector('[data-view="item"]');
-    if (!t || !t.issue || S.view !== "item" || num(S.key) !== num(key) || !old) return;
-    const fresh = thread(t);
-    const was = old.querySelector(".p99-thread");
-    const now = fresh.querySelector(".p99-thread");
-    if (!was || !now) return;
-    const view = scroller.getBoundingClientRect();
-    const lasting = Array.from(was.children).concat(Array.from(old.children).filter((e) => e.tagName === "FORM" || e.tagName === "SECTION"));
-    const typing = lasting.find((e) => e.tagName === "FORM" && e.contains(root.activeElement));
-    const anchor = typing || lasting.map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.bottom > view.top).sort((a, b) => a[1].top - b[1].top).map(([e]) => e)[0] || null;
-    const before = anchor ? anchor.getBoundingClientRect().top : 0;
-    const ahead = (list, end) => list.filter((e) => e !== end && end.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_PRECEDING);
-    const inside = old.contains(root.activeElement);
-    const menu = old.querySelector(".p99-menu"), menuNow = fresh.querySelector(".p99-menu");
-    if (menu && menuNow && !menu.hidden) {
-      menuNow.hidden = false;
-      const more = fresh.querySelector(".p99-labels .p99-more");
-      if (more) more.setAttribute("aria-expanded", "true");
-    }
-    const fhead = fresh.querySelector(":scope > .p99-item-head");
-    const head = old.querySelector(":scope > .p99-item-head");
-    if (head && fhead && Array.from(head.children).some(holds)) {
-      blend(head, Array.from(head.children), Array.from(fhead.children), null);
-      fhead.replaceWith(h("header", { class: head.className }));
-    }
-    blend(old, ahead(Array.from(old.children), was), ahead(Array.from(fresh.children), now), was);
-    if (inside && !root.activeElement) focusIn(old.querySelector("#p99-title"));
-    const arrived = merge(was, now);
-    for (const cls of ["p99-manage", "p99-links", "p99-edit"]) {
-      const a = old.querySelector(`:scope > .${cls}`);
-      const b = fresh.querySelector(`:scope > .${cls}`);
-      if (a && b && !a.contains(root.activeElement) && !Object.keys(changed(a)).length && !a.p99Busy && a.dataset.save !== "busy") a.replaceWith(b);
-    }
-    old.dataset.status = fresh.dataset.status;
-    old.dataset.kind = fresh.dataset.kind;
-    const shifted = anchor && anchor.isConnected ? anchor.getBoundingClientRect().top - before : 0;
-    if (Math.abs(shifted) > 0.5) scroller.scrollTop += shifted;
-    const below = arrived.filter((e) => e.getBoundingClientRect().top >= view.bottom - 1);
-    const above = arrived.filter((e) => e.getBoundingClientRect().bottom <= view.top + 1);
-    if (own) return;
-    if (below.length) tidings("below", below[0]);
-    else if (above.length || (!arrived.length && Math.abs(shifted) > 0.5)) tidings("above", above[0] || old.querySelector(".p99-item-head"));
+    if (t && t.issue && o.keep) o.keep(t.issue.key, t);
+    if (num(S.key) === num(key)) S.lived = S.seq;
+    refit(key, t, own);
   }, () => null).finally(() => { if (S.living === living) S.living = null; });
+}
+function refit(key, t, own) {
+  const old = scroller.querySelector('[data-view="item"]');
+  if (!t || !t.issue || S.view !== "item" || num(S.key) !== num(key) || !old) return;
+  const fresh = thread(t);
+  const was = old.querySelector(".p99-thread");
+  const now = fresh.querySelector(".p99-thread");
+  if (!was || !now) return;
+  const view = scroller.getBoundingClientRect();
+  const lasting = Array.from(was.children).concat(Array.from(old.children).filter((e) => e.tagName === "FORM" || e.tagName === "SECTION"));
+  const typing = lasting.find((e) => e.tagName === "FORM" && e.contains(root.activeElement) && getComputedStyle(e).position !== "sticky");
+  const anchor = typing || lasting.map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.bottom > view.top).sort((a, b) => a[1].top - b[1].top).map(([e]) => e)[0] || null;
+  const before = anchor ? anchor.getBoundingClientRect().top : 0;
+  const ahead = (list, end) => list.filter((e) => e !== end && end.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_PRECEDING);
+  const inside = old.contains(root.activeElement);
+  const menu = old.querySelector(".p99-menu"), menuNow = fresh.querySelector(".p99-menu");
+  if (menu && menuNow && !menu.hidden) {
+    menuNow.hidden = false;
+    const more = fresh.querySelector(".p99-labels .p99-more");
+    if (more) more.setAttribute("aria-expanded", "true");
+  }
+  const fhead = fresh.querySelector(":scope > .p99-item-head");
+  const head = old.querySelector(":scope > .p99-item-head");
+  if (head && fhead && Array.from(head.children).some(holds)) {
+    blend(head, Array.from(head.children), Array.from(fhead.children), null);
+    fhead.replaceWith(h("header", { class: head.className }));
+  }
+  const said = new Map(CHANGES.map((q) => [q, saidIn(old, q)]));
+  blend(old, ahead(Array.from(old.children), was), ahead(Array.from(fresh.children), now), was);
+  for (const [q, text] of said) {
+    const e = old.querySelector(q);
+    if (e && text !== null && saidIn(old, q) !== text) motion(e, [{ opacity: 0.15 }, { opacity: 1 }], { duration: 200, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+  }
+  if (inside && !root.activeElement) focusIn(old.querySelector("#p99-title"));
+  const arrived = merge(was, now);
+  for (const cls of ["p99-manage", "p99-links", "p99-edit"]) {
+    const a = old.querySelector(`:scope > .${cls}`);
+    const b = fresh.querySelector(`:scope > .${cls}`);
+    if (a && b && !a.contains(root.activeElement) && !Object.keys(changed(a)).length && !a.p99Busy && a.dataset.save !== "busy") a.replaceWith(b);
+  }
+  old.dataset.status = fresh.dataset.status;
+  old.dataset.kind = fresh.dataset.kind;
+  const row = old.querySelector(".p99-facts");
+  if (row && row.p99Fit) row.p99Fit();
+  const shifted = anchor && anchor.isConnected ? anchor.getBoundingClientRect().top - before : 0;
+  if (Math.abs(shifted) > 0.5) scroller.scrollTop += shifted;
+  const below = arrived.filter((e) => e.getBoundingClientRect().top >= view.bottom - 1);
+  const above = arrived.filter((e) => e.getBoundingClientRect().bottom <= view.top + 1);
+  if (own) return;
+  if (below.length) tidings("below", below[0]);
+  else if (above.length || (!arrived.length && Math.abs(shifted) > 0.5)) tidings("above", above[0] || old.querySelector(".p99-item-head"));
+}
+const CHANGES = ["#p99-title", ".p99-labels", ".p99-field-status", ".p99-field-owner", ".p99-field-due", ".p99-body", ".p99-discussion > span"];
+function saidIn(box, q) {
+  const e = box.querySelector(q);
+  return e ? e.textContent : null;
 }
 function holds(e) {
   if (e.matches(".p99-item-head")) return Array.from(e.children).some(holds);
@@ -1551,7 +1611,8 @@ function holds(e) {
 }
 function blend(box, was, now, end) {
   const kin = (e) => e.tagName + "." + e.classList[0] + "#" + e.id;
-  const stay = was.filter(holds);
+  const same = (e) => e.p99Sum !== undefined && now.some((x) => x.p99Sum === e.p99Sum && kin(x) === kin(e));
+  const stay = was.filter((e) => holds(e) || same(e));
   was.forEach((e) => { if (!stay.includes(e)) e.remove(); });
   for (const e of now) {
     const at = stay.findIndex((x) => kin(x) === kin(e));
@@ -1742,6 +1803,7 @@ function facts(i, w, t, edit, pageLink) {
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => box.p99Fit());
   return box;
 }
+function summed(e, what) { e.p99Sum = JSON.stringify(what); return e; }
 function deepIn(e) { const r = e.getRootNode(); return r.activeElement || null; }
 function thread(t) {
   const i = t.issue;
@@ -1770,10 +1832,10 @@ function thread(t) {
     manager && i.github && i.github.length ? h("ul", { class: "p99-commits" }, i.github.filter((g) => /^https:\/\//.test(g.url || "")).map((g) => h("li", { "data-fixes": g.rel !== "refs" }, h("a", { href: g.url, target: "_blank", rel: "noopener noreferrer", text: say(g.kind === "pull" ? "github_pull" : "github_issue", { n: g.number }) })))) : null,
     detailsHead(i, edit),
     !i.body ? h("p", { class: "p99-empty-body", text: o.fields.no_details }) : null,
-    h("div", { class: "p99-body", hidden: !i.body, onclick: zoom }, markdown(i.body || "", document, byId, !!(i.reporter && i.reporter.agent))),
-    shots.length ? h("div", { class: "p99-shots" }, shots.map((a) =>
+    summed(h("div", { class: "p99-body", hidden: !i.body, onclick: zoom }, markdown(i.body || "", document, byId, !!(i.reporter && i.reporter.agent))), [i.body, files.map((a) => a.id)]),
+    shots.length ? summed(h("div", { class: "p99-shots" }, shots.map((a) =>
       h("figure", { class: "p99-shot", "data-role": a.role }, lensable(a, thumb(a)), h("figcaption", { text: say("shot_" + a.role, { n: (a.mark || 0) + 1 }) }))
-    )) : null,
+    )), shots) : null,
     loose.length ? fileList(loose, true) : null,
     edit ? attachBox(i) : null,
     h("h3", { class: "p99-discussion" }, h("span", { text: say("comments", { count: (t.comments || []).length }, (t.comments || []).length) }), orderPick()),
@@ -2690,6 +2752,7 @@ function rebuilt(key, cls) {
   const was = scroller.querySelector("." + cls);
   const at = was ? Array.from(was.elements || []).indexOf(root.activeElement) : -1;
   return call("GET", "/issues/" + enc(key)).then((t) => {
+    if (t && t.issue && o.keep) o.keep(t.issue.key, t);
     if (!t || !t.issue || S.view !== "item") return;
     S.key = key;
     const view = thread(t);
@@ -2729,6 +2792,7 @@ function deleteBox(i) {
     box.p99Busy = true;
     status(box, say("sending"));
     pressing(btn, () => call("DELETE", "/issues/" + enc(i.key)).then(() => {
+      if (o.keep) o.keep(i.key, null);
       o.refresh && o.refresh();
       list(S.list || defaultList());
     }, (e) => {

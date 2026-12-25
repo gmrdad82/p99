@@ -14,6 +14,7 @@ import { companionMay, hopEmail, hopTicket, keepSetUp, seatsOf } from "./profile
 
 const COOKIE = "__Host-p99";
 const DEVICE_COOKIE = "__Host-p99-device";
+const KEPT_COOKIE = "__Host-p99-kept";
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const DEVICE_MS = 365 * 24 * 60 * 60 * 1000;
 const TRY_SLOT_MS = 15 * 60 * 1000;
@@ -145,9 +146,18 @@ async function route(request, env, ctx, url, style) {
   return files(request, env, url, method);
 }
 
-function page(request, env, method, style) {
+async function keptMark(env, held) {
+  return (await K.codeHash(env, "kept:" + held)).slice(0, 43);
+}
+
+async function keptOf(request, env) {
+  return cookieToken(request, KEPT_COOKIE) || keptMark(env, cookieToken(request));
+}
+
+async function page(request, env, method, style) {
   const v = stampOf(env);
   const known = cookieToken(request) !== null;
+  const kept = known ? ` data-kept="${await keptOf(request, env)}"` : "";
   const body = known ? '<div class="app-wait" role="status" aria-busy="true" aria-label="Loading…"></div>' : signInMarkup(v);
   const html = `<!doctype html>
 <html lang="en" data-look="auto" data-font="default" data-code-font="jetbrains-mono">
@@ -163,9 +173,10 @@ function page(request, env, method, style) {
 <script>${HOP_SCRIPT}</script>
 <link rel="stylesheet" id="app-css" href="/_p99/app.css?v=${v}" media="print">
 <script type="module" src="/_p99/app.js?v=${v}"></script>
+${known ? ["board", "board-kit", "board-frame", "avatar"].map((n) => `<link rel="modulepreload" href="/_p99/${n}.js?v=${v}">`).join("\n") : ""}
 </head>
 <body>
-<main id="app" class="app" data-screen="${known ? "spaces" : "signin"}">${body}</main>
+<main id="app" class="app" data-screen="${known ? "spaces" : "signin"}"${kept}>${body}</main>
 ${handMarkup(spaceOf(env).name)}
 </body>
 </html>
@@ -435,7 +446,9 @@ async function session(request, env, codeId, nowMs, claim, refusal, device = nul
   ]);
   if (!claimed.meta || claimed.meta.changes !== 1) K.fail(401, refusal);
   if (answer) return K.json(200, { ...answer, token, expires_at: new Date(nowMs + SESSION_MS).toISOString() });
-  const done = K.json(200, { ok: true }, { "set-cookie": cookie(token, SESSION_MS / 1000) });
+  const kept = await keptMark(env, codeId);
+  const done = K.json(200, { ok: true, kept }, { "set-cookie": cookie(token, SESSION_MS / 1000) });
+  done.headers.append("set-cookie", cookie(kept, SESSION_MS / 1000, KEPT_COOKIE));
   if (device) done.headers.append("set-cookie", cookie(device, DEVICE_MS / 1000, DEVICE_COOKIE));
   return done;
 }
@@ -494,6 +507,7 @@ async function signOut(request, env, url) {
   if (held) await env.DB.prepare("DELETE FROM code_devices WHERE token_hash = ?1").bind(held).run();
   const done = K.json(200, { ok: true }, { "set-cookie": cookie("", 0) });
   done.headers.append("set-cookie", cookie("", 0, DEVICE_COOKIE));
+  done.headers.append("set-cookie", cookie("", 0, KEPT_COOKIE));
   return done;
 }
 
