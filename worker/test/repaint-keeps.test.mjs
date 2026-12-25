@@ -93,7 +93,8 @@ test("a status that arrives while the wheel is turning a lane loses none of the 
   };
   await reread("TSK-41");
   await rolling;
-  await page.waitForTimeout(400);
+  const lane = (r, want) => Math.abs(r.querySelector(".p99-col[data-word=done] .p99-cards").scrollTop - want) <= 1;
+  for (const end = Date.now() + 10000; !(await inBoard(page, lane, turns * step)) && Date.now() < end; ) await page.waitForTimeout(30);
   const at = await inBoard(page, (r) => r.querySelector(".p99-col[data-word=done] .p99-cards").scrollTop);
   assert.ok(Math.abs(at - turns * step) <= 1, `scrolled ${at} of ${turns * step}`);
   assert.deepEqual(errors, []);

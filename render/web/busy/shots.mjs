@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { still } from "../../../worker/test/frames.mjs";
 import { boardShown, busy, cardShown, inBoard, launch, open } from "./stage.mjs";
 
 const out = resolve(process.argv[2] || "tmp/show/web");
@@ -34,24 +35,36 @@ const SCREENS = {
 mkdirSync(out, { recursive: true });
 const browser = await launch();
 let bad = 0;
-try {
-  for (const look of ["light", "dark"]) for (const [size, width, height, touch] of SIZES) for (const [name, go] of Object.entries(SCREENS)) {
-    if (only.length && !only.every((x) => [look, size, name].includes(x) || x.split(",").some((y) => [look, size, name].includes(y)))) continue;
-    if (name === "keys" && touch) continue;
-    const { ctx, page, errors } = await open(browser, { width, height, look, touch, path: home });
-    const file = join(out, `web-${name}-${size}-${look}.png`);
-    try {
-      await go(page);
-      await page.mouse.move(1, 1);
-      await page.waitForTimeout(700);
-    } catch (e) {
-      bad++;
-      console.error(file, String(e && e.message).split("\n")[0]);
-    }
-    await page.screenshot({ path: file });
-    if (errors.length) { bad++; console.error(file, errors.join("\n")); }
-    await ctx.close();
+const wanted = [];
+for (const look of ["light", "dark"]) for (const size of SIZES) for (const name of Object.keys(SCREENS)) {
+  const said = [look, size[0], name];
+  if (only.length && !only.every((x) => x.split(",").some((y) => said.includes(y)))) continue;
+  if (name === "keys" && size[3]) continue;
+  wanted.push({ look, size, name });
+}
+
+async function shoot({ look, size: [size, width, height, touch], name }) {
+  const { ctx, page, errors } = await open(browser, { width, height, look, touch, path: home, settle: 0 });
+  const file = join(out, `web-${name}-${size}-${look}.png`);
+  try {
+    await still(page);
+    await SCREENS[name](page);
+    await page.mouse.move(1, 1);
+    await page.waitForLoadState("networkidle");
+    await still(page);
+  } catch (e) {
+    bad++;
+    console.error(file, String(e && e.message).split("\n")[0]);
   }
+  await page.screenshot({ path: file });
+  if (errors.length) { bad++; console.error(file, errors.join("\n")); }
+  await ctx.close();
+}
+
+try {
+  await Promise.all(Array.from({ length: Number(process.env.P99_SHOT_JOBS || 8) }, async () => {
+    for (let one = wanted.shift(); one; one = wanted.shift()) await shoot(one);
+  }));
 } finally {
   await browser.close();
 }
