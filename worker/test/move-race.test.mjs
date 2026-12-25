@@ -249,6 +249,21 @@ test("two cards raced to the top of one lane each get a place of their own, and 
   assert.equal(moved.body.card.order, column[1].key);
 });
 
+test("a card dropped between cards of other spaces lands between their places, in its own lane and in a new one", async () => {
+  const db = world();
+  item(db, 121, NEW, "T5187001");
+  item(db, 122, NEW, "T5187002");
+  for (const [to, from, over, under] of [["new", "new", "T7251003", "T7251004"], ["new", "new", null, "T2000001"], ["in-progress", "new", "T7251001", "T7251002"]]) {
+    const out = await answer(() => postMove(context(d1(db), { key: "BUG-122", from, to, over, under })));
+    assert.equal(out.status, 200);
+    const [{ label_id: lane, key }] = positions(db, 122);
+    assert.equal(lane, to === "new" ? NEW : WORKING);
+    assert.ok((over === null || over < key) && key < under, `${over} ${key} ${under}`);
+    assert.equal(out.body.card.order, key);
+  }
+  assert.deepEqual(positions(db, 121), [{ label_id: NEW, key: "T5187001" }]);
+});
+
 test("placing between two cards that share a key rebalances the whole column in order, before or after the anchor", () => {
   const column = [{ id: 1, key: "Zz" }, { id: 2, key: "Zz" }, { id: 3, key: "a0" }];
   for (const [side, anchorId] of [["after", 1], ["before", 2]]) {
