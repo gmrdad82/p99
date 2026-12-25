@@ -16,6 +16,7 @@ BottomTabs 1.0 BottomTabs.qml
 Btn 1.0 Btn.qml
 Busy 1.0 Busy.qml
 CardDetail 1.0 CardDetail.qml
+CardFlow 1.0 CardFlow.qml
 CardGrid 1.0 CardGrid.qml
 CardTile 1.0 CardTile.qml
 Chip 1.0 Chip.qml

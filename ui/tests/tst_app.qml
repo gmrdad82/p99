@@ -3071,14 +3071,14 @@ Item {
             compare(all.mapToItem(top, 0, 0).y, y)
         }
 
-        function test_due_list_in_settings_and_no_usage_meter() {
+        function test_settings_has_no_due_list_and_no_usage_meter() {
             make([], 2560, 1440)
             Nav.go("me")
-            tryVerify(() => Backend.dueCards.count > 0, 5000)
+            tryVerify(() => Backend.profile !== null, 5000)
+            verify(!findChild(top, "due"))
             verify(Backend.quota === undefined)
             verify(!Nav.pick("quota:juniper"))
-            for (let i = 1; i < Backend.dueCards.count; ++i)
-                verify(Backend.dueCards.get(i - 1).due <= Backend.dueCards.get(i).due)
+            Nav.go("board")
         }
 
         function gridCards(item, out) {
@@ -3089,76 +3089,6 @@ Item {
                     gridCards(kid, out)
             }
             return out
-        }
-
-        function test_the_due_list_is_made_of_the_boards_cards_data() {
-            return [
-                { tag: "desktop light", argv: ["theme=light"], w: 2560, h: 1440, columns: 2, row: false },
-                { tag: "desktop dark", argv: ["theme=dark"], w: 1440, h: 900, columns: 2, row: false },
-                { tag: "tablet", argv: ["touch=1", "theme=light"], w: 1032, h: 1376, columns: 2, row: false },
-                { tag: "phone", argv: ["touch=1", "theme=dark"], w: 393, h: 852, columns: 1, row: true }
-            ]
-        }
-
-        function test_the_due_list_is_made_of_the_boards_cards(d) {
-            make(d.argv, d.w, d.h)
-            Nav.view = "me"
-            tryVerify(() => Backend.dueCards.count > 2, 5000)
-            const section = findChild(top, "due")
-            tryVerify(() => gridCards(section, []).length === Backend.dueCards.count, 5000)
-            const cards = gridCards(section, []).sort((a, b) => a.index - b.index)
-            const at = c => c.mapToItem(section, 0, 0)
-            compare(new Set(cards.map(c => Math.round(at(c).x))).size, d.columns)
-            compare(new Set(cards.map(c => c.height)).size, 1)
-            for (const c of cards) {
-                const want = Backend.dueCards.get(c.index)
-                compare(c.key, want.key)
-                compare(c.row, d.row)
-                compare(c.radius, Theme.radiusCard)
-                const due = findChild(c, "card-due")
-                verify(due.visible)
-                compare(due.text, Backend.dueLabel(want.due, want.lane))
-                verify(Qt.colorEqual(findChild(c, "card-edge").color, Theme.spaceEdge(Backend.spaceInfo(want.space).tint)), "the card shows its space as Waiting does")
-            }
-            if (d.columns > 1) {
-                compare(at(cards[1]).y, at(cards[0]).y)
-                compare(at(cards[1]).x - at(cards[0]).x - cards[0].width, Theme.gap)
-            }
-            compare(at(cards[d.columns]).y - at(cards[0]).y - cards[0].height, Theme.gap)
-            verify(at(cards[d.columns - 1]).x + cards[0].width <= section.width)
-            tryVerify(() => {
-                if (!Nav.openKey.length)
-                    mouseClick(reach("due:" + cards[0].key))
-                return Nav.openKey === cards[0].cardKey
-            }, 2000)
-            Nav.close()
-            Nav.view = "board"
-        }
-
-        function test_the_due_cards_are_walked_and_opened_from_the_keyboard() {
-            make([], 1440, 900)
-            Nav.view = "me"
-            tryVerify(() => Backend.dueCards.count > 3, 5000)
-            const section = findChild(top, "due")
-            tryVerify(() => gridCards(section, []).length === Backend.dueCards.count, 5000)
-            const cards = gridCards(section, []).sort((a, b) => a.index - b.index)
-            const grid = cards[0].parent.parent
-            verify(grid.activeFocusOnTab)
-            grid.forceActiveFocus()
-            verify(cards[0].chosen)
-            const seen = c => { const y = c.mapToItem(top, 0, 0).y; return y >= 0 && y + c.height <= top.height }
-            verify(seen(cards[0]), "the page scrolls to the card")
-            keyClick(Qt.Key_Right)
-            verify(cards[1].chosen && !cards[0].chosen)
-            keyClick(Qt.Key_Down)
-            verify(cards[3].chosen)
-            verify(seen(cards[3]))
-            keyClick(Qt.Key_K)
-            verify(cards[2].chosen)
-            keyClick(Qt.Key_Return)
-            compare(Nav.openKey, cards[2].cardKey)
-            Nav.close()
-            Nav.view = "board"
         }
 
         function test_found_cards_are_the_boards_cards_in_waitings_grid_data() {
@@ -3179,13 +3109,22 @@ Item {
             Backend.search("coupon")
             tryVerify(() => Backend.results.count === 2, 5000)
             tryVerify(() => gridCards(top, []).length === 2, 5000)
-            const cards = gridCards(top, []).sort((a, b) => a.index - b.index)
+            const cards = [0, 1].map(i => gridCards(top, []).find(c => c.key === Backend.results.get(i).key))
             compare(box(cards[0]), like, "the first found card sits where Waiting's does")
             for (const c of cards) {
-                const want = Backend.results.get(c.index)
+                const want = Backend.results.get(cards.indexOf(c))
+                compare(c.height, c.natural + c.apron, c.key + " is as tall as what it holds")
                 compare(findChild(c, "grid-lane").text, Backend.laneLabel(want.lane))
-                verify(c.lit(want.title).toLowerCase().indexOf(">coupon</font>") > 0)
+                verify(CardShape.lit(want.title, "coupon").toLowerCase().indexOf(">coupon</font>") > 0)
             }
+            cards[0].parent.parent.forceActiveFocus()
+            verify(cards[0].chosen && !cards[1].chosen)
+            keyClick(Qt.Key_J)
+            verify(cards[1].chosen && !cards[0].chosen)
+            keyClick(Qt.Key_K)
+            keyClick(Qt.Key_Return)
+            compare(Nav.openKey, cards[0].cardKey)
+            Nav.close()
             mouseClick(cards[1])
             compare(Nav.openKey, cards[1].cardKey)
             Nav.close()

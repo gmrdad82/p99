@@ -1267,7 +1267,9 @@ impl Demo {
                     .find(|c| c.space == w.space && same(&c.key, &w.key))?;
                 let answered = card.mark.is_some()
                     && matches!(w.reason.as_str(), "check" | crate::waits::VALIDATING);
-                let over = w.dismissed || answered;
+                let undated =
+                    w.reason == crate::waits::DUE && (card.due.is_none() || card.lane == "done");
+                let over = w.dismissed || answered || undated;
                 if over && w.pinned_at.is_none() {
                     return None;
                 }
@@ -1285,9 +1287,31 @@ impl Demo {
                 })
             })
             .collect();
-        found.sort_by_cached_key(|w| {
-            crate::waits::first(w.pinned, w.pinned_at.as_deref(), &w.reason)
-        });
+        let mine = |who: &str| who == state.me.username;
+        for card in &state.cards {
+            let owned = card.assignee.as_deref().is_some_and(mine) || mine(&card.reporter);
+            let shelved = state
+                .projects
+                .iter()
+                .any(|p| p.space == card.space && p.name == card.project && p.archived);
+            let known = state
+                .waiting
+                .iter()
+                .any(|w| w.space == card.space && same(&w.key, &card.key));
+            if card.due.is_none() || card.lane == "done" || !owned || shelved || known {
+                continue;
+            }
+            found.push(WaitingCard {
+                card: self.summary(&state, card),
+                reason: crate::waits::DUE.to_owned(),
+                ask: None,
+                pinned: false,
+                pinned_at: None,
+                waits_at: None,
+            });
+        }
+        let way = state.settings.waiting;
+        found.sort_by(|a, b| crate::waits::order(a.place(), b.place(), way));
         Ok(found)
     }
 
@@ -1719,23 +1743,6 @@ impl Demo {
             periods,
             cards,
         })
-    }
-
-    pub fn due_cards(&self) -> Result<Vec<CardSummary>, CoreError> {
-        let state = self.state();
-        let mut found: Vec<CardSummary> = state
-            .cards
-            .iter()
-            .filter(|c| c.lane != "done" && c.due.is_some())
-            .map(|c| self.summary(&state, c))
-            .collect();
-        found.sort_by(|a, b| {
-            a.due
-                .cmp(&b.due)
-                .then_with(|| a.space.cmp(&b.space))
-                .then_with(|| a.key.cmp(&b.key))
-        });
-        Ok(found)
     }
 
     pub fn card_more(&self, card: &CardRef) -> Result<CardMore, CoreError> {
@@ -2202,12 +2209,20 @@ impl Demo {
 
     pub fn dismiss(&self, card: &CardRef) -> Result<(), CoreError> {
         self.waits(card, |state, _| {
-            for w in state
+            match state
                 .waiting
                 .iter_mut()
-                .filter(|w| w.space == card.space && same(&w.key, &card.key))
+                .find(|w| w.space == card.space && same(&w.key, &card.key))
             {
-                w.dismissed = true;
+                Some(w) => w.dismissed = true,
+                None => state.waiting.push(Wait {
+                    space: card.space.clone(),
+                    key: card.key.clone(),
+                    reason: crate::waits::DUE.to_owned(),
+                    ask: None,
+                    pinned_at: None,
+                    dismissed: true,
+                }),
             }
         })
     }

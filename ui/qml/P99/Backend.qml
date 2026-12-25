@@ -36,7 +36,6 @@ QtObject {
     property bool allSpaces: false
     property bool newestFirst: false
     property bool waitingNewest: false
-    property bool waitingTurning: false
     property var waitingRows: []
     property int waitingRev: 0
     property var lastSeen: null
@@ -115,7 +114,6 @@ QtObject {
     property ListModel spaces: ListModel {}
     property ListModel projects: ListModel {}
     property ListModel forgotten: ListModel {}
-    property ListModel dueCards: ListModel {}
     property var profile: null
     onProfileChanged: pickMe()
     property var pictureChooser: null
@@ -1060,10 +1058,6 @@ QtObject {
         return call("archiveProject", { space: space, project: name, archived: archived }, () => { loadProjects(); loadBoard() }, err => fail(err))
     }
 
-    function loadDue() {
-        call("dueList", {}, list => syncModel(dueCards, (list || []).map(c => Object.assign(row(c), { key: c.space + "/" + c.key, cardKey: c.key }))))
-    }
-
     function deleteCard(key, then) {
         const r = ref(key)
         return write("deleteCard", { card: r }, () => {
@@ -1382,7 +1376,7 @@ QtObject {
     }
 
     function stillWaits(w) {
-        if (!checks(w) || !w.mark.length && w.lane === "validating")
+        if (checks(w) ? !w.mark.length && w.lane === "validating" : w.reason !== "due" || w.due.length && w.lane !== "done")
             return true
         if (w.pinned)
             w.reason = "pinned"
@@ -1390,10 +1384,12 @@ QtObject {
     }
 
     function waitingOrder(rows, newest) {
-        const time = w => Date.parse(w.waitsAt) || (w.reason === "due" && w.due ? Date.parse(w.due) - 86400000 : 0) || Date.parse(w.lastAt) || 0
+        const time = w => Date.parse(w.waitsAt) || Date.parse(w.lastAt) || 0
+        const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0
+        const dated = (a, b) => !!b.due - !!a.due || compare(a.due, b.due)
         return rows.map((w, at) => ({ w: w, at: at, time: time(w) }))
             .sort((a, b) => b.w.pinned - a.w.pinned
-                || (a.w.pinned ? (a.w.pinnedAt < b.w.pinnedAt ? -1 : a.w.pinnedAt > b.w.pinnedAt ? 1 : 0) : (a.time - b.time) * (newest ? -1 : 1))
+                || (a.w.pinned ? compare(a.w.pinnedAt, b.w.pinnedAt) : dated(a.w, b.w) || (a.time - b.time) * (newest ? -1 : 1))
                 || a.at - b.at)
             .map(x => x.w)
     }
@@ -1413,10 +1409,8 @@ QtObject {
         if (waitingNewest === newest)
             return
         waitingNewest = newest
-        waitingTurning = true
         layWaiting()
         waitingLaid()
-        waitingTurning = false
     }
 
     function setWaitingNewest(on) {
@@ -2663,7 +2657,7 @@ QtObject {
         case "assigned": return "assigned it to you"
         case "check":
         case "validating": return "waits on your ✓ or ✗"
-        case "due": return "yours, due soon"
+        case "due": return "yours, with a due day"
         case "pinned": return "pinned"
         default: return reason
         }

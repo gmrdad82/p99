@@ -6,7 +6,7 @@ Item {
     id: swipe
     property var card: null
     property bool selected: false
-    property bool still: false
+    property real apron: 0
     readonly property string cardKey: card && card.cardKey ? card.cardKey : ""
     readonly property string reason: card && card.reason ? card.reason : ""
     readonly property bool pinned: card !== null && !!card.pinned
@@ -29,8 +29,7 @@ Item {
     Component.onCompleted: visible = true
 
     function arrive() {
-        if (!still)
-            tile.arrive()
+        tile.arrive()
     }
 
     function reuse() {
@@ -163,7 +162,7 @@ Item {
         fixed: true
         chosen: swipe.selected
         pinned: swipe.pinned
-        apron: Theme.reach(Theme.control) + (Theme.touch ? 4 : 12)
+        apron: swipe.apron
 
         Item {
             id: strip

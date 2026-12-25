@@ -38,12 +38,10 @@ Rectangle {
     Behavior on lift { enabled: tile.ghost; NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
     Tag { name: tile.ghost || tile.fixed || !tile.card ? "" : "tile:" + tile.key }
 
-    readonly property int pad: row ? 14 : Theme.gapMedium
+    readonly property int pad: CardShape.pad(row)
     readonly property real inset: pad + 2
-    readonly property real room: width - inset - pad
+    readonly property real room: CardShape.room(width, row)
     readonly property real face: row ? Theme.faceLarge : Theme.face
-    property int blankLines: CardShape.lines
-    property bool blankStrip: true
     readonly property bool blank: card === null
     readonly property int crowd: CardShape.crowd(room)
     readonly property real marks: (due.visible ? due.width : 0) + (seal.visible ? seal.width : 0)
@@ -53,7 +51,7 @@ Rectangle {
     readonly property bool lower: fixed || blank ? crowd > 1 : tight + seams * CardShape.least > room
     readonly property real titleTop: CardShape.top + CardShape.head + (lower ? 4 + CardShape.meta : 0) + 4
     readonly property real body: CardShape.tall(row, words, lower)
-    readonly property real wanted: CardShape.words(row, blank ? blankLines : Math.max(1, title.lineCount))
+    readonly property real wanted: CardShape.words(row, Math.max(1, title.lineCount))
     readonly property string shaped: shapeNow()
     property string heldShape: ""
     property real words: 0
@@ -66,7 +64,7 @@ Rectangle {
     function reword(snap) {
         const now = shapeNow()
         regrow.stop()
-        if (snap || !settled || fixed || ghost || blank || Theme.normal === 0 || now !== heldShape)
+        if (snap || !settled || ghost || blank || Theme.normal === 0 || now !== heldShape)
             words = wanted
         else {
             regrow.from = words
@@ -75,7 +73,7 @@ Rectangle {
         }
         heldShape = now
     }
-    readonly property real strip: Math.round(CardShape.strip * (blank ? blankStrip ? 1 : 0 : status.shown))
+    readonly property real strip: Math.round(CardShape.strip * status.shown)
     readonly property real natural: body + strip
     readonly property real peopleTop: Math.max(body, height - apron - strip) - CardShape.foot(face) - face
     readonly property string assigneeName: card && card.assignee ? (Backend.person(card.assignee, card.space) ? Backend.person(card.assignee, card.space).name : card.assignee) : ""
@@ -95,15 +93,6 @@ Rectangle {
     Accessible.ignored: ghost || card === null
     Accessible.name: ghost || !card ? "" : [cardKey, card.title, Theme.kindName(card.kind), card.project, dueSaid, card.mark === "check" ? "worked" : card.mark === "cross" ? "did not work" : "", commentsSaid, card.queued === true ? "waiting to be sent" : "", pinned ? "pinned" : "", picked ? "selected" : ""].filter(x => x).join(", ")
     Accessible.onPressAction: if (card) Nav.open(cardKey, card.space)
-
-    function lit(text) {
-        const safe = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-        const q = highlight.trim().toLowerCase()
-        const at = q.length ? text.toLowerCase().indexOf(q) : -1
-        if (at < 0)
-            return safe(text)
-        return safe(text.slice(0, at)) + "<font color=\"" + Theme.accent + "\">" + safe(text.slice(at, at + q.length)) + "</font>" + safe(text.slice(at + q.length))
-    }
 
     NumberAnimation { id: coming; target: tile; property: "enter"; from: 0; to: 1; duration: Theme.normal + 80; easing.type: Theme.easing }
     Connections {
@@ -257,7 +246,7 @@ Rectangle {
             id: title
             objectName: "card-title"
             width: tile.room
-            text: !tile.card ? "" : tile.highlight.length ? tile.lit(tile.card.title) : tile.card.title
+            text: !tile.card ? "" : tile.highlight.length ? CardShape.lit(tile.card.title, tile.highlight) : tile.card.title
             textFormat: tile.highlight.length ? Text.StyledText : Text.PlainText
             wrapMode: Text.WordWrap
             maximumLineCount: CardShape.lines

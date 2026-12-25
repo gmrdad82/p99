@@ -39,18 +39,55 @@ QtObject {
         return top + head + (lower ? 4 + meta : 0) + 4 + words + 8 + face + foot(face)
     }
 
-    function most(list, width, row) {
+    property Words sample: Words { wrapMode: Text.WordWrap; maximumLineCount: shape.lines; strong: true; lineHeight: shape.leading }
+    property var counted: ({})
+    property int countedSize: 0
+
+    function pad(row) {
+        return row ? 14 : Theme.gapMedium
+    }
+
+    function room(width, row) {
+        return width - pad(row) * 2 - 2
+    }
+
+    function lit(text, match) {
+        const safe = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        const q = match.trim().toLowerCase()
+        const at = q.length ? text.toLowerCase().indexOf(q) : -1
+        if (at < 0)
+            return safe(text)
+        return safe(text.slice(0, at)) + "<font color=\"" + Theme.accent + "\">" + safe(text.slice(at, at + q.length)) + "</font>" + safe(text.slice(at + q.length))
+    }
+
+    function face(row) {
         const font = row ? rowTitle : deskTitle
-        const room = width - (row ? 14 : Theme.gapMedium) * 2 - 2
-        const out = { lines: 1, strip: false }
-        for (let i = 0; list && i < list.count && (out.lines < lines || !out.strip); ++i) {
-            const card = list.get(i)
-            if (out.lines < lines && (card.title.indexOf("\n") >= 0 || Math.ceil(font.advanceWidth(card.title)) + 1 > room))
-                out.lines = lines
-            if (card.handling && card.handling.length)
-                out.strip = true
+        return [font.font.family, font.font.pixelSize, font.height, font.averageCharacterWidth, lines].join(" ")
+    }
+
+    function stamp(width, row) {
+        return [room(width, row), face(row), tall(row, words(row, 1), crowd(room(width, row)) > 1), strip].join(" ")
+    }
+
+    function linesOf(title, room, row, match) {
+        const at = [room, face(row), match, title].join("\n")
+        if (counted[at])
+            return counted[at]
+        if (countedSize > 6000) {
+            counted = {}
+            countedSize = 0
         }
-        return out
+        sample.size = row ? Theme.medium : Theme.body
+        sample.width = room
+        sample.textFormat = match.length ? Text.StyledText : Text.PlainText
+        sample.text = match.length ? lit(title, match) : title
+        ++countedSize
+        return counted[at] = Math.max(1, sample.lineCount)
+    }
+
+    function natural(card, width, row, match) {
+        const inside = room(width, row)
+        return tall(row, words(row, linesOf(card.title, inside, row, match)), crowd(inside) > 1) + (card.handling && card.handling.length ? strip : 0)
     }
 
     readonly property real key: { Theme.dense; Theme.mono; return Math.ceil(code.advanceWidth("IMP-88888")) }

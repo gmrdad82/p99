@@ -4,9 +4,8 @@ import P99
 Column {
     id: sec
     property string title: ""
-    property bool bare: false
     default property alias rows: box.data
-    readonly property real side: Nav.cls === "narrow" && !bare ? Theme.gapMedium : 0
+    readonly property real side: Nav.cls === "narrow" ? Theme.gapMedium : 0
     width: parent ? parent.width : 0
     spacing: 0
     topPadding: Theme.gapWide
@@ -16,9 +15,9 @@ Column {
         x: sec.side
         width: parent.width - x * 2
         height: box.height
-        radius: sec.bare ? 0 : Theme.radiusCard
-        color: sec.bare ? "transparent" : Theme.panel
-        border.width: sec.bare ? 0 : 1
+        radius: Theme.radiusCard
+        color: Theme.panel
+        border.width: 1
         border.color: Theme.hairline
         Column { id: box; width: parent.width }
     }

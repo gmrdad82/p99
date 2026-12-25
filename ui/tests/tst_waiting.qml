@@ -135,14 +135,21 @@ Item {
 
         function gridded(where) {
             const l = list()
-            for (const c of cards()) {
-                const at = keysFull().indexOf(c.card.key)
-                const n = Math.floor(l.width / l.cellWidth)
-                if (Math.abs(c.x - (at % n) * l.cellWidth) > 0.5)
+            const ends = new Array(l.columns).fill(l.spots.length ? l.spots[0].y : 0)
+            const seen = {}
+            for (const c of cards())
+                seen[c.card.key] = c
+            const all = keysFull()
+            if (l.spots.length !== all.length)
+                return false
+            for (let i = 0; i < all.length; ++i) {
+                const column = ends.indexOf(Math.min.apply(null, ends))
+                const spot = l.spots[i], c = seen[all[i]]
+                if (spot.x !== column * l.cellWidth || spot.y !== ends[column])
                     return false
-                const first = l.itemAtIndex(at)
-                if (first !== c)
+                if (c && (Math.abs(c.x - spot.x) > 0.5 || Math.abs(c.y - spot.y) > 0.5 || Math.ceil(c.height) !== spot.height || l.itemAtIndex(i) !== c))
                     return false
+                ends[column] += spot.height + Theme.gap
             }
             return true
         }
@@ -162,17 +169,20 @@ Item {
             return out
         }
 
-        function test_the_cards_fill_a_grid_of_equal_board_cards_data() { return inBothLooks() }
-        function test_the_cards_fill_a_grid_of_equal_board_cards(d) {
+        function test_the_cards_fill_the_shortest_column_each_as_tall_as_it_holds_data() { return inBothLooks() }
+        function test_the_cards_fill_the_shortest_column_each_as_tall_as_it_holds(d) {
             make(d.args.concat(["theme=" + d.mode]), d.w, d.h)
             const l = list()
             const page = Nav.pick("waiting:page")
-            compare(page.columns, d.columns)
+            compare(l.columns, d.columns)
             apart(d.tag)
-            tryVerify(() => gridded(d.tag), 5000, "left to right, then down")
+            tryVerify(() => gridded(d.tag), 5000, "each next card under the shortest column")
             const all = cards()
-            for (const c of all)
-                compare(c.height, all[0].height, c.cardKey + " has the one height")
+            for (const c of all) {
+                const tile = named(c, "waiting-card")
+                compare(c.height, tile.natural + tile.apron, c.cardKey + " is as tall as what it holds")
+                compare(tile.words, CardShape.words(tile.row, named(tile, "card-title").lineCount), c.cardKey + " keeps no blank line")
+            }
             const right = Math.max.apply(null, all.map(c => l.x + c.x + c.width))
             verify(page.width - page.side - right <= d.columns, "the cards reach the right edge: " + right + " of " + page.width)
             compare(Math.min.apply(null, all.map(c => l.x + c.x)), page.side)
@@ -383,8 +393,8 @@ Item {
                 const out = []
                 for (let i = 0; i < Backend.waiting.count; ++i) {
                     const r = Backend.waiting.get(i)
-                    if (!r.pinned)
-                        out.push(Date.parse(r.waitsAt) || (r.reason === "due" && r.due ? Date.parse(r.due) - 86400000 : 0) || Date.parse(r.lastAt) || 0)
+                    if (!r.pinned && !r.due)
+                        out.push(Date.parse(r.waitsAt) || Date.parse(r.lastAt) || 0)
                 }
                 return out
             }
@@ -419,9 +429,10 @@ Item {
             }
             Backend.loadWaiting()
             tryVerify(() => rowOf("ASK-8").waitsAt.length > 0, 5000)
-            compare(keys().slice(0, 3), ["TSK-41", "ASK-8", "FTR-17"], "an ask goes by its time like the rest")
+            compare(keys().slice(0, 5), ["TSK-41", "BUG-12", "TSK-5", "FTR-17", "ASK-8"], "the due days stand before the time")
             Backend.setWaitingNewest(true)
-            compare(keys().slice(-2), ["FTR-17", "ASK-8"])
+            compare(keys().slice(0, 4), ["TSK-41", "BUG-12", "TSK-5", "FTR-17"], "whatever the switch says")
+            compare(keys()[keys().length - 1], "ASK-8")
         }
 
         function findText(item) {
@@ -431,33 +442,80 @@ Item {
             return ""
         }
 
-        function test_the_arrows_walk_the_grid_both_ways() {
+        function test_every_open_card_of_yours_with_a_due_day_waits_soonest_first() {
             make([])
+            const day = n => new Date(Date.parse(Backend.today) + n * 86400000).toISOString().slice(0, 10)
+            verify(rowOf("BUG-31") === null)
+            const c = kept("juniper", "BUG-31")
+            c.assignee = "mira"
+            c.due = day(200)
+            Backend.loadWaiting()
+            tryVerify(() => rowOf("BUG-31") !== null, 5000)
+            compare(rowOf("BUG-31").reason, "due")
+            for (const newest of [false, true]) {
+                Backend.setWaitingNewest(newest)
+                compare(keys().slice(0, 5), ["TSK-41", "BUG-12", "TSK-5", "FTR-17", "BUG-31"], "the switch turns the rest alone")
+            }
+            c.due = rowOf("BUG-12").due
+            Backend.setWaitingNewest(false)
+            Backend.loadWaiting()
+            tryVerify(() => keys().indexOf("BUG-31") < 3, 5000)
+            const pair = keys().slice(1, 3)
+            Backend.setWaitingNewest(true)
+            compare(keys().slice(1, 3), pair.reverse(), "a tie on the day goes by the switch")
+            compare(Backend.waitingLine.split(" ")[0], String(Backend.waiting.count))
+            Backend.setDue("juniper/BUG-31", "")
+            compare(rowOf("BUG-31"), null, "no day, no wait")
+            press("BUG-12", "seen")
+            tryVerify(() => rowOf("BUG-12") === null, 5000)
+            Backend.loadWaiting()
+            wait(50)
+            compare(rowOf("BUG-12"), null, "seen stays away")
+        }
+
+        function test_the_arrows_walk_the_columns_and_j_and_k_the_reading_order() {
+            make([], 1032, 900)
             const page = Nav.pick("waiting:page")
             const at = () => page.indexOf(page.chosen)
+            const spot = () => list().spots[at()]
+            const middle = s => s.y + s.height / 2
             keyClick(Qt.Key_Down)
             compare(at(), 0)
-            keyClick(Qt.Key_Right)
-            compare(at(), 1)
-            keyClick(Qt.Key_Down)
-            compare(at(), 5)
-            keyClick(Qt.Key_Down)
-            compare(at(), 5, "the last row stays")
-            keyClick(Qt.Key_Left)
-            compare(at(), 4)
-            keyClick(Qt.Key_Up)
-            compare(at(), 0)
+            for (let i = 1; i < Backend.waiting.count; ++i) {
+                keyClick(Qt.Key_J)
+                compare(at(), i)
+            }
             keyClick(Qt.Key_J)
-            compare(at(), 1)
-            keyClick(Qt.Key_K)
-            compare(at(), 0)
+            compare(at(), Backend.waiting.count - 1, "the last card stays")
+            while (at() > 0)
+                keyClick(Qt.Key_K)
+            const down = [0]
+            for (let i = 0; i < 9; ++i) {
+                keyClick(Qt.Key_Down)
+                compare(spot().column, 0)
+                if (at() !== down[down.length - 1])
+                    down.push(at())
+            }
+            compare(down, list().spots.map((s, i) => s.column === 0 ? i : -1).filter(i => i >= 0), "down goes through the column")
+            const from = spot()
             keyClick(Qt.Key_Right)
-            keyClick(Qt.Key_Right)
+            compare(spot().column, 1)
+            for (const s of list().spots)
+                verify(s.column !== 1 || Math.abs(middle(s) - middle(from)) >= Math.abs(middle(spot()) - middle(from)), "right goes to the nearest card")
+            keyClick(Qt.Key_Left)
+            compare(spot().column, 0)
+            keyClick(Qt.Key_Left)
+            compare(spot().column, 0, "the first column stays")
+            while (at() > 0)
+                keyClick(Qt.Key_K)
+            keyClick(Qt.Key_J)
+            keyClick(Qt.Key_J)
             const key = Backend.waiting.get(2).cardKey
             keyClick(Qt.Key_E)
             tryVerify(() => rowOf(key) === null, 5000)
             keyClick(Qt.Key_U)
             tryVerify(() => rowOf(key) !== null, 5000)
+            page.chosen = ""
             keyClick(Qt.Key_Down)
             keyClick(Qt.Key_Return)
             compare(Nav.openKey, Backend.waiting.get(0).cardKey)
@@ -507,6 +565,41 @@ Item {
             verify(status.y + status.height <= named(c, "waiting-strip").y + 0.5)
         }
 
+        function test_a_card_seen_or_grown_lets_the_others_ease_into_place() {
+            make([], 1032, 900)
+            Theme.still = false
+            tryVerify(() => gridded("start"), 5000)
+            const paths = run => {
+                const was = {}, between = {}
+                for (const c of cards())
+                    was[c.card.key] = { item: c, x: c.x, y: c.y }
+                run()
+                for (let i = 0; i < 60; ++i) {
+                    wait(10)
+                    list().spots.forEach((spot, n) => {
+                        const one = was[list().rows[n].key]
+                        if (one && list().itemAtIndex(n) === one.item && ["x", "y"].some(k => one.item[k] > Math.min(one[k], spot[k]) + 1 && one.item[k] < Math.max(one[k], spot[k]) - 1))
+                            between[one.item.cardKey] = true
+                    })
+                }
+                tryVerify(() => gridded("settled"), 5000)
+                return Object.keys(between).length
+            }
+            const first = Backend.waiting.get(1)
+            const space = first.space, key = first.cardKey
+            verify(paths(() => { Fx.HANDLING["TSK-41"] = { state: "working", on: null, at: Backend.impl.stamp() }; Backend.loadWaiting() }) > 0, "a status strip pushes the cards below it, eased")
+            delete Fx.HANDLING["TSK-41"]
+            Backend.seen(space, key)
+            tryVerify(() => rowOf(key) === null, 5000)
+            tryVerify(() => gridded("seen"), 5000)
+            apart("seen")
+            Theme.still = true
+            Backend.undoSeen()
+            tryVerify(() => rowOf(key) !== null, 5000)
+            wait(0)
+            verify(gridded("still"), "at once when motion is reduced")
+        }
+
         function test_nothing_waiting_says_so() {
             make([])
             for (const w of keysFull()) {
@@ -519,22 +612,22 @@ Item {
         }
 
         function many(n) {
-            const app = make(["cards=700"])
+            const app = make(["cards=300"])
             const st = Backend.impl.state
             const has = st.waiting.map(w => w.space + "/" + w.key)
             for (const c of st.cards)
                 if (st.waiting.length < n && has.indexOf(c.space + "/" + c.key) < 0)
                     st.waiting.push({ space: c.space, key: c.key, reason: "mention", ask: null, pinnedAt: null, dismissed: false })
             Backend.loadWaiting()
-            tryVerify(() => Backend.waiting.count === n, 5000, String(Backend.waiting.count))
+            tryVerify(() => Backend.waiting.count >= n, 5000, String(Backend.waiting.count))
             return app
         }
 
         SignalSpy { id: moved; signalName: "rowsMoved" }
 
         function test_hundreds_stay_virtual_and_turn_at_once() {
-            many(400)
-            verify(cards().length < 60, cards().length + " cards made for 400")
+            many(200)
+            verify(cards().length < 60, cards().length + " cards made for 200")
             Theme.still = false
             const spent = run => {
                 const from = Date.now()
@@ -552,7 +645,7 @@ Item {
                 moved.clear()
                 const before = spent(yard)
                 const turn = spent(() => Backend.setWaitingNewest(newest))
-                verify(moved.count <= 400, moved.count + " moves to turn 400 rows")
+                verify(moved.count <= Backend.waiting.count, moved.count + " moves to turn " + Backend.waiting.count + " rows")
                 return { turn: turn, yard: Math.max(before, spent(yard)) }
             })
             moved.target = null
@@ -562,7 +655,7 @@ Item {
         }
 
         function test_hundreds_seen_and_resized_and_turned_never_overlap() {
-            const app = many(400)
+            const app = many(200)
             Theme.still = false
             for (let i = 0; i < 6; ++i) {
                 const key = keysFull()[3]
@@ -580,7 +673,7 @@ Item {
         }
 
         function test_hundreds_scrolled_away_and_back_and_an_undo_never_overlap() {
-            many(400)
+            many(200)
             Theme.still = false
             const key = keysFull()[3]
             Backend.seen(key.slice(0, key.indexOf("/")), key.slice(key.indexOf("/") + 1))

@@ -1,7 +1,8 @@
 use super::{Global, client_for, key_of, offline, print_json, write_key};
-use crate::config::Config;
-use crate::local::{Draft, Pending};
+use crate::config::{Config, Order};
+use crate::local::{Draft, Local, Pending};
 use crate::one_board::Waiting;
+use crate::waits::Place;
 use crate::wire::out;
 
 #[derive(Debug, clap::Args)]
@@ -55,25 +56,29 @@ pub fn lines(list: &Waiting, now: i64) -> Vec<String> {
     lines
 }
 
-pub fn asks_first(list: &mut Waiting) {
-    list.cards.sort_by_cached_key(|c| {
-        crate::waits::first(
-            c.pinned,
-            c.pinned_at.as_deref(),
-            c.reason.as_deref().unwrap_or_default(),
-        )
+fn in_order(list: &mut Waiting, board: Option<&serde_json::Value>, way: Order) {
+    list.cards.sort_by(|a, b| {
+        let [a, b] = [a, b].map(|c| Place {
+            pinned: c.pinned,
+            pinned_at: c.pinned_at.as_deref(),
+            due: c.due.as_deref(),
+            since: board
+                .and_then(|b| crate::waits::began(b, &c.key))
+                .or(Some(c.changed_at.as_str())),
+        });
+        crate::waits::order(a, b, way)
     });
 }
 
 pub fn waiting(config: &Config, global: &Global) -> Result<(), String> {
-    let mut list = match global.demo {
-        true => super::demo::Demo::new().waiting(),
-        false => {
-            let (client, _) = client_for(config, global)?;
-            client.waiting().map_err(crate::card::refusal)?
-        }
-    };
-    asks_first(&mut list);
+    let (client, space) = client_for(config, global)?;
+    let mut list = client.waiting().map_err(crate::card::refusal)?;
+    let copy = Local::open().copy(&space).ok().flatten();
+    in_order(
+        &mut list,
+        copy.as_ref().map(|c| &c.board),
+        config.window.waiting,
+    );
     if global.json {
         return print_json(&list);
     }

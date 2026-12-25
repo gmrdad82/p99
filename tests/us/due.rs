@@ -139,15 +139,17 @@ fn us_due_001_p99_show_and_its_json_carry_due_and_overdue() {
 }
 
 #[test]
-fn us_due_001_p99_cards_waiting_shows_the_reason_due_with_its_day() {
+fn us_due_001_p99_cards_waiting_puts_the_due_days_first_soonest_first_with_the_day() {
     let h = Home::new("us-due-001-waiting", |req: &Req| {
         if req.is("GET", "/_p99/v1/cards/waiting") {
+            let mut asked = super::mention::waiting_card("BUG-9", "new", "mention");
+            asked["changed_at"] = json!("2026-10-01T09:00:00.000Z");
             let mut soon = super::mention::waiting_card("BUG-12", "new", "due");
-            soon["due"] = json!("2026-12-24");
+            soon["due"] = json!("2027-12-24");
             let mut late = super::mention::waiting_card("BUG-14", "planned", "due");
             late["due"] = json!("2026-12-20");
             late["overdue"] = json!(true);
-            Reply::ok(json!({"count": 2, "cards": [soon, late]}))
+            Reply::ok(json!({"count": 3, "cards": [asked, soon, late]}))
         } else {
             fake::any(req)
         }
@@ -155,19 +157,20 @@ fn us_due_001_p99_cards_waiting_shows_the_reason_due_with_its_day() {
     let text = h.p99(&["cards", "--waiting"]);
     text.ok();
     let lines: Vec<&str> = text.stdout.lines().collect();
-    assert_eq!(lines[0], "2 cards wait on you");
+    assert_eq!(lines[0], "3 cards wait on you");
     assert!(
-        lines[1].starts_with("BUG-12") && lines[1].ends_with("due 2026-12-24"),
+        lines[1].starts_with("BUG-14") && lines[1].ends_with("overdue since 2026-12-20"),
         "{}",
         text.stdout
     );
     assert!(
-        lines[2].starts_with("BUG-14") && lines[2].ends_with("overdue since 2026-12-20"),
+        lines[2].starts_with("BUG-12") && lines[2].ends_with("due 2027-12-24"),
         "{}",
         text.stdout
     );
+    assert!(lines[3].starts_with("BUG-9"), "{}", text.stdout);
     let json = h.p99(&["cards", "--waiting", "--json"]);
     json.ok();
-    assert_eq!(json.json()["cards"][0]["reason"], "due");
-    assert_eq!(json.json()["cards"][1]["overdue"], true);
+    assert_eq!(json.json()["cards"][0]["overdue"], true);
+    assert_eq!(json.json()["cards"][1]["reason"], "due");
 }

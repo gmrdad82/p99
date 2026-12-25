@@ -847,8 +847,7 @@ fn spaces(demo: &Demo, global: &Global) -> Result<(), String> {
 
 fn cards(demo: &Demo, global: &Global, space: &str, args: &CardsArgs) -> Result<(), String> {
     if args.waiting {
-        let mut list = demo.waiting();
-        super::waiting::asks_first(&mut list);
+        let list = demo.waiting();
         if global.json {
             return print_json(&list);
         }
@@ -858,38 +857,32 @@ fn cards(demo: &Demo, global: &Global, space: &str, args: &CardsArgs) -> Result<
         return Ok(());
     }
     let core = demo.core();
-    let found: Vec<CardSummary> = if args.due {
-        core.due_cards()
-            .map_err(|e| e.message)?
-            .into_iter()
-            .filter(|c| c.space == space)
-            .collect()
-    } else {
-        let board = core
-            .board(&BoardQuery {
-                space: space.to_owned(),
-                projects: args.project.clone(),
-                ..BoardQuery::default()
-            })
-            .map_err(|e| e.message)?;
-        let lanes: Vec<String> = args.status.iter().map(|l| l.word().to_owned()).collect();
-        board
-            .lanes
-            .into_iter()
-            .filter(|l| {
-                if lanes.is_empty() {
-                    l.lane != "done"
-                } else {
-                    lanes.contains(&l.lane)
-                }
-            })
-            .flat_map(|l| l.cards)
-            .filter(|c| {
-                args.mark.is_empty() || args.mark.iter().any(|m| m.word() == c.mark.as_deref())
-            })
-            .take(args.limit as usize)
-            .collect()
-    };
+    let board = core
+        .board(&BoardQuery {
+            space: space.to_owned(),
+            projects: args.project.clone(),
+            ..BoardQuery::default()
+        })
+        .map_err(|e| e.message)?;
+    let lanes: Vec<String> = args.status.iter().map(|l| l.word().to_owned()).collect();
+    let mut found: Vec<CardSummary> = board
+        .lanes
+        .into_iter()
+        .filter(|l| {
+            if lanes.is_empty() {
+                l.lane != "done"
+            } else {
+                lanes.contains(&l.lane)
+            }
+        })
+        .flat_map(|l| l.cards)
+        .filter(|c| args.mark.is_empty() || args.mark.iter().any(|m| m.word() == c.mark.as_deref()))
+        .filter(|c| !args.due || c.due.is_some())
+        .collect();
+    if args.due {
+        found.sort_by(|a, b| (&a.due, &a.key).cmp(&(&b.due, &b.key)));
+    }
+    found.truncate(args.limit as usize);
     if global.json {
         let cards: Vec<p99::card::Card> = found
             .iter()

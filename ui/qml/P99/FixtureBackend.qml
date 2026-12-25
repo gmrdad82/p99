@@ -551,8 +551,6 @@ QtObject {
             if (state.profile.sort_spaces === "manual" && state.profile.space_order.length)
                 state.spaces.sort((x, y) => state.profile.space_order.indexOf(x.slug) - state.profile.space_order.indexOf(y.slug))
             return profileView()
-        case "dueList":
-            return state.cards.filter(c => joined(c.space) && c.lane !== "done" && c.due).sort((x, y) => x.due < y.due ? -1 : 1).map(summary)
         case "relink": {
             const s = state.spaces.find(x => x.slug === a.space)
             if (!s)
@@ -574,15 +572,19 @@ QtObject {
             }
         }
         case "waiting": {
-            const answered = (w, c) => w.dismissed || w.reason === "check" && (c.lane !== "validating" || !!c.mark)
-            return state.waiting.filter(w => joined(w.space) && (!w.dismissed || w.pinnedAt)).map((w, at) => ({ w: w, at: at }))
-                .sort((a, b) => !!b.w.pinnedAt - !!a.w.pinnedAt || String(a.w.pinnedAt || "").localeCompare(String(b.w.pinnedAt || "")) || a.at - b.at)
-                .map(({ w }) => {
-                    const c = state.cards.find(x => x.space === w.space && x.key === w.key)
-                    if (!c || answered(w, c) && !w.pinnedAt)
-                        return null
-                    return { card: summary(c), waits_at: w.at || null, reason: answered(w, c) ? "pinned" : w.reason, ask: w.ask || null, pinned: !!w.pinnedAt, pinned_at: w.pinnedAt || null }
-                }).filter(x => x)
+            const over = (w, c) => w.dismissed || w.reason === "check" && (c.lane !== "validating" || !!c.mark) || w.reason === "due" && (!c.due || c.lane === "done")
+            const known = {}
+            for (const w of state.waiting)
+                known[w.space + "/" + w.key] = true
+            const me = profileView().username
+            const due = state.cards.filter(c => c.due && c.lane !== "done" && (c.assignee === me || c.reporter === me) && !known[c.space + "/" + c.key] && !(project(c.space, c.project) || {}).archived)
+                .map(c => ({ space: c.space, key: c.key, reason: "due" }))
+            return state.waiting.concat(due).filter(w => joined(w.space)).map(w => {
+                const c = state.cards.find(x => x.space === w.space && x.key === w.key)
+                if (!c || over(w, c) && !w.pinnedAt)
+                    return null
+                return { card: summary(c), waits_at: w.at || null, reason: over(w, c) ? "pinned" : w.reason, ask: w.ask || null, pinned: !!w.pinnedAt, pinned_at: w.pinnedAt || null }
+            }).filter(x => x)
         }
         case "search": {
             const q = String(a.query || "").toLowerCase().trim()
@@ -709,6 +711,8 @@ QtObject {
             return null
         }
         case "dismiss":
+            if (!state.waiting.some(w => w.space === a.card.space && w.key === a.card.key))
+                state.waiting.push({ space: a.card.space, key: a.card.key, reason: "due", ask: null, pinnedAt: null, dismissed: true })
             for (const w of state.waiting)
                 if (w.space === a.card.space && w.key === a.card.key)
                     w.dismissed = true

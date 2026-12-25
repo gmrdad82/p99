@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::{
     BoardQuery, CardRef, CardSummary, Core, CoreError, ErrorKind, Event, Person, Space, board_of,
-    config_error, from_door, invalid, store_error, tints_of,
+    config_error, from_door, invalid, store_error,
 };
 use crate::card::{Lane, Mark, civil_day, day_name};
 use crate::client::Client;
@@ -788,35 +788,6 @@ impl Core {
             periods,
             cards,
         })
-    }
-
-    pub fn due_cards(&self) -> Result<Vec<CardSummary>, CoreError> {
-        if let Some(demo) = &self.demo {
-            return demo.due_cards();
-        }
-        let mut found = Vec::new();
-        for slug in self.config().accounts.keys() {
-            let Some(copy) = self.local.copy(slug).map_err(store_error)? else {
-                continue;
-            };
-            let board = board_of(&copy.board);
-            let tints = tints_of(&board);
-            let folks = self.folks(slug, &copy.board);
-            let queued = self.queued_keys(slug);
-            let today = Core::today(&board);
-            for card in &board.cards {
-                if card.status != Lane::Done && card.due.as_deref().is_some_and(|d| !d.is_empty()) {
-                    found.push(self.summary(slug, card, &tints, &folks, &queued, Some(&today)));
-                }
-            }
-        }
-        found.sort_by(|a, b| {
-            a.due
-                .cmp(&b.due)
-                .then_with(|| a.space.cmp(&b.space))
-                .then_with(|| a.key.cmp(&b.key))
-        });
-        Ok(found)
     }
 
     pub fn card_more(&self, card: &CardRef) -> Result<CardMore, CoreError> {
@@ -2651,19 +2622,6 @@ mod tests {
         .unwrap();
         assert_eq!(json.board.marks, ["cross"]);
         assert!(h.core.done(&json).unwrap().cards.is_empty());
-    }
-
-    #[test]
-    fn due_cards_lists_open_cards_with_a_due_day_across_spaces_soonest_first() {
-        let h = home(None, false);
-        let due = h.core.due_cards().unwrap();
-        let keys: Vec<(&str, &str)> = due
-            .iter()
-            .map(|c| (c.key.as_str(), c.due.as_deref().unwrap_or_default()))
-            .collect();
-        assert_eq!(keys, [("BUG-1", "2026-12-20")]);
-        assert!(!due[0].overdue);
-        assert_eq!(due[0].space, "acme");
     }
 
     #[test]

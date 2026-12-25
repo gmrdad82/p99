@@ -307,6 +307,20 @@ pub struct WaitingCard {
     pub waits_at: Option<String>,
 }
 
+impl WaitingCard {
+    pub(crate) fn place(&self) -> crate::waits::Place<'_> {
+        crate::waits::Place {
+            pinned: self.pinned,
+            pinned_at: self.pinned_at.as_deref(),
+            due: self.card.due.as_deref(),
+            since: self
+                .waits_at
+                .as_deref()
+                .or(self.card.last.as_ref().map(|l| l.at.as_str())),
+        }
+    }
+}
+
 pub const PINNED: &str = crate::waits::PINNED;
 
 pub type AgentEntry = crate::mailbox::LogEntry;
@@ -1761,16 +1775,15 @@ impl Core {
                     ask: kept.and_then(|c| c.ask.clone()),
                     waits_at: copy
                         .as_ref()
-                        .and_then(|c| c.board["waits"][&wait.key]["at"].as_str())
+                        .and_then(|c| crate::waits::began(&c.board, &wait.key))
                         .map(str::to_owned),
                     pinned: wait.pinned,
                     pinned_at: wait.pinned_at,
                 });
             }
         }
-        waiting.sort_by_cached_key(|w| {
-            crate::waits::first(w.pinned, w.pinned_at.as_deref(), &w.reason)
-        });
+        let way = self.config().window.waiting;
+        waiting.sort_by(|a, b| crate::waits::order(a.place(), b.place(), way));
         Ok(waiting)
     }
 
