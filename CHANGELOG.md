@@ -2,6 +2,45 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Web 1.8.27
+
+- Waiting on you now holds every open card with a due day that is assigned to you or that you filed, however far the day is. Notices still come only when a card is due by tomorrow.
+- In Waiting on you, pinned cards come first, then the cards with a due day, the most overdue or soonest first, then the rest, oldest or newest first as you chose.
+- In Waiting on you and in search, a card is as tall as what it holds, as on the board: a title of one line takes one line.
+- The cards in Waiting on you and in search fill the shortest column first. The up and down arrows stay in a column, left and right go to the nearest card beside, and j and k follow the reading order.
+
+## Linux 1.7.32
+
+- Waiting on you now holds every open card with a due day that is assigned to you or that you filed, however far the day is. Notices still come only when a card is due by tomorrow.
+- In Waiting on you, pinned cards come first, then the cards with a due day, the most overdue or soonest first, then the rest, oldest or newest first as you chose.
+- In Waiting on you and in search, a card is as tall as what it holds, as on the board: a title of one line takes one line.
+- The cards in Waiting on you and in search fill the shortest column first. The up and down arrows stay in a column, left and right go to the nearest card beside, and j and k follow the reading order.
+- The Due list is gone from Settings: your cards with a due day are in Waiting on you.
+- `p99 cards --waiting` lists the cards in the app's order and follows `p99 settings waiting`.
+
+## macOS 1.7.32
+
+- Waiting on you now holds every open card with a due day that is assigned to you or that you filed, however far the day is. Notices still come only when a card is due by tomorrow.
+- In Waiting on you, pinned cards come first, then the cards with a due day, the most overdue or soonest first, then the rest, oldest or newest first as you chose.
+- In Waiting on you and in search, a card is as tall as what it holds, as on the board: a title of one line takes one line.
+- The cards in Waiting on you and in search fill the shortest column first. The up and down arrows stay in a column, left and right go to the nearest card beside, and j and k follow the reading order.
+- The Due list is gone from Settings: your cards with a due day are in Waiting on you.
+- `p99 cards --waiting` lists the cards in the app's order and follows `p99 settings waiting`.
+
+## Android 1.0.27
+
+- Waiting on you now holds every open card with a due day that is assigned to you or that you filed, however far the day is. Notices still come only when a card is due by tomorrow.
+- In Waiting on you, pinned cards come first, then the cards with a due day, the most overdue or soonest first, then the rest, oldest or newest first as you chose.
+- In Waiting on you and in search, a card is as tall as what it holds, as on the board: a title of one line takes one line.
+- The Due list is gone from Settings: your cards with a due day are in Waiting on you.
+
+## iOS 1.0.27
+
+- Waiting on you now holds every open card with a due day that is assigned to you or that you filed, however far the day is. Notices still come only when a card is due by tomorrow.
+- In Waiting on you, pinned cards come first, then the cards with a due day, the most overdue or soonest first, then the rest, oldest or newest first as you chose.
+- In Waiting on you and in search, a card is as tall as what it holds, as on the board: a title of one line takes one line.
+- The Due list is gone from Settings: your cards with a due day are in Waiting on you.
+
 ## Linux 1.7.31
 
 - `p99 backup` keeps a night of every space and the shared profile store in a folder you name once, encrypted to your age public key, each table and file checked before the night counts; `--status`, `--verify`, `--restore <night|newest> --into <folder>`, `--dry-run` and `--to` for a trial. The last whole night is never removed.
