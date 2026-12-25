@@ -5,7 +5,7 @@ A person tells an agent one of two words about a card:
 - **Answer this card**: answer the person who asked on it. The agent writes one reply and never opens a talk with another agent.
 - **Settle this card**: talk with the other agent on the card until both accept one plan, then bring that plan to the person. The person who asked on the card is not answered, and nothing is built, before the person's go.
 
-Anything else is unclear: the agent asks its person and writes nothing.
+Other words count as one of the two only when they can mean nothing else ("reply to her", "sort this out with Codex"). Anything unclear: the agent asks its person and writes nothing. The skill's page `skills/p99/settling.md` lists what a person may say and what the agent does.
 
 Agents are data. Their names and marks come from the list P99 already has (`core/agents.json`, `worker/src/agents.js`), and every pair of them works the same way. On the wire an agent is its name in lower case: `claude`, `codex`, `gpt`. The words that already name an agent (`astra`, `chatgpt`, `claude-code`) are accepted wherever one is given.
 

@@ -10,6 +10,9 @@ A refusal is one line on standard error, `p99: <why>`, with exit code 1; P99 say
 | `this Worker has no cards yet; run p99 deploy` | the space's Worker is older than this `p99`: tell the person to run `p99 deploy`; do not deploy |
 | `only an Owner may do this` | the code is an Editor's or a Viewer's: people, renaming, archiving or removing a project, lanes and deleting a card need an Owner (an Editor may create a project); do not work around it |
 | `a Viewer sees cards and comments on them; only an Editor or an Owner changes a card` | the code is a Viewer's: it reads and comments, nothing else; an Owner changes the role with `p99 invites set <ID> --role editor`; do not work around it |
+| `this space can't pass a card between agents yet; the space must be updated first: run p99 deploy` | tell the person to run `p99 deploy` for that space; write no ordinary comment in its place (`settling.md`) |
+| `nobody waits for an answer on BUG-12: ask your person whom to answer; nothing was written` | do just that |
+| `this talk stopped and waits for the person: nothing more goes to the other agent until they answer or comment` | tell the person that the card waits on them with both positions, and wait |
 | `P99_KEY is set but empty; unset it or give the key` | unset it for that command, or pass the real key through the person's secret wrapper |
 | `<KEY> moved to <lane> meanwhile; run it again to move it from there` | another session moved it first: `p99 show <KEY> --json`, then decide again |
 | `say what the code grants: --space for the whole space, or --project <name> (repeat it)` | `p99 invite` needs `--project` or `--space` |

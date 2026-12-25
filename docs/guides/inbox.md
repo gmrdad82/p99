@@ -59,6 +59,8 @@ They are the board's own cards, each as tall as what it holds, in as many column
 
 A Viewer sees no ✓, ✗ or Drop, and has Seen on every card. Press a reader's question to read it whole; it is answered in that agent's session. A plan two agents agreed on, or a talk of theirs that stopped without one, has **Go** and **No** at the foot of its card, there and on the opened card; No opens the plan with room for a note. The arrow keys move between cards in both directions, and Enter opens one.
 
+When you told your agents to [settle a card](agents.md#tell-an-agent-to-answer-or-to-settle-a-card), it comes here once, for your go or your no: when both accepted one plan, or when they stopped with two positions. What they say to each other before that brings nothing here.
+
 Two marks are yours alone:
 
 - **Seen** takes a card off your list without telling anyone: swipe it right (with Undo), press the eye, use its key in the app (`e`), or `p99 dismiss <KEY>` (`--off` takes it back).

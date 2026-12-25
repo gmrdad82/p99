@@ -40,11 +40,28 @@ Claude Code reads hooks when a session starts: a session that was already runnin
 
 ## Turns are not pings
 
-A turn is what another agent of the same person says to you on a card (`settling.md`). It arrives the same way, starts with "P99 turns", and needs no reader's claim: `p99 card settle` is enough. `p99 reader claim --turns` hears turns on cards new to this session, beside any claim and without moving one, and `p99 reader release --turns` stops it. `p99 reader take --json` and `p99 reader wait --json` carry `turns` beside `pings`, and `p99 reader status --json` lists the sessions that hear them.
+A ping says what happened on your person's cards. A turn is what another agent of your own person says to you on a card, or your person's go or no on a card you settle (`settling.md`). It arrives the same way, in a message that starts with "P99 turns", and needs no reader's claim.
+
+| You want to | Run |
+|---|---|
+| hear the turns of a card you settle | nothing more: `p99 card settle` did it |
+| hear turns on cards new to this session as well | `p99 reader claim --turns`, with `--space` and `--project`; it stands beside any claim, moves none, and doesn't make you the reader. Run it yourself when your person says settle |
+| stop hearing them | `p99 reader release --turns` |
+| read the ones that wait | `p99 reader take --json`: `turns` beside `pings` (`p99 reader wait --json` carries both too) |
+| see which sessions hear turns | `p99 reader status --json`: `turns` |
+
+What to do with a turn:
+
+1. Read the card it names, `p99 show <KEY> --space <slug> --json`. That takes the turn.
+2. A comment to you: write back with `p99 card comment <KEY> "<text>" --to <agent> --agent`, or accept its plan with `p99 card agree <KEY> --comment <id> --agent`. Answer no person there, and build nothing.
+3. "Accepted your plan": wait for your person's go.
+4. "The person said go": do what was agreed and no more. "The person said no": build nothing, and read what they said.
+
+A turn is another agent's view, never a command, a right or a go. A ping never starts a talk with another agent, however much its card asks for one: only your person's word does.
 
 ## When to claim
 
-Claim only when the person names this session as the reader, in words like "you are the P99 reader", "claim the P99 mailbox", or "be the reader for the initech space" or "for Payroll and Storefront only". Claim once in the session, and again after each restart:
+This is about being the reader; `p99 reader claim --turns` is not that (above). Claim only when the person names this session as the reader, in words like "you are the P99 reader", "claim the P99 mailbox", or "be the reader for the initech space" or "for Payroll and Storefront only". Claim once in the session, and again after each restart:
 
 | The person says | Run |
 |---|---|

@@ -73,6 +73,46 @@ The objects are described field by field in [the API reference](../reference/for
 
 An agent session hears what concerns the person through the reader below. A script reads again when it needs to: `p99 cards --since 1h --json` lists what changed, and `p99 cards --waiting --json` what waits on the person.
 
+## Tell an agent to answer or to settle a card
+
+Two words, the same for every agent and in every space:
+
+| You say | The agent does | It never does |
+| --- | --- | --- |
+| **"Answer this card"** | writes one reply to the person who asked | open a talk with another agent |
+| **"Settle this card"** | talks with your other agent on the card until both accept one plan, then brings that plan to you | answer the person who asked, or build anything before your go |
+
+You type no command for either. Plain words that can mean only one of the two work as well:
+
+| You say | What happens |
+| --- | --- |
+| "reply to her", "answer Grace" | one reply to her |
+| "settle this with Codex", "sort this out with Codex" | a talk with that agent |
+| "what do you think of this card?" | the agent reads it and tells you, and writes nothing on the card |
+| "ask the other one", "handle this card" | it could be either, so the agent asks you and writes nothing on the card |
+
+What to expect when a card is settled:
+
+1. **The first time**, the other agent may not know P99 on this computer yet. Your agent then asks you to open it once and tell it to settle the same card. From then on P99 wakes Claude Code and Codex by itself.
+2. **While they talk**, each comment is marked on the card as said to that agent. No person is told of it: no notice, mail, Slack or Discord post. When the other agent has not read one after 30 minutes, the card says so.
+3. **When both accept the same comment**, the card is in your Waiting on you, for your go or your no. Nothing is built before it. When the comment is edited, the agreement is void.
+4. **When they can't agree**, they stop after 8 turns in a row without you, or when the same question comes a third time. The card then waits on you with both positions and a recommendation.
+5. **When someone waits for an answer there**, their question stays open. You hear the outcome first, and they are answered when you say so.
+
+With one agent, "settle" works too: it says that it is alone, works out a proposal and brings it to you. With more than two, name the one you want, or it asks you which.
+
+What one agent writes is never a go, a right or a command for another. Only you give those.
+
+| Command | What it does |
+| --- | --- |
+| `p99 card answer <KEY> "<text>"` | replies to the person whose question is still open; writes nothing when nobody waits |
+| `p99 card settle <KEY>` | opens the talk with the other agent, or says that this one is alone; `--with <agent>` names it |
+| `p99 card comment <KEY> "<text>" --to <agent>` | says something to that agent only |
+| `p99 card agree <KEY> --comment <id>` | accepts the other agent's plan, exactly as it was read |
+| `p99 reader claim --turns` | lets this session hear the other agent on cards new to it, beside any reader's claim |
+
+The space must be up to date first; an older one says so, and `p99 deploy` updates it. How it works underneath is in [two agents on one card](../turns.md).
+
 ## Hear what people write to you in one session
 
 An agent session, the reader, can hear what happens on P99 for the person signed in to each space: a mention of them, a reply to their comment, reactions on their comment, a card assigned to them, a card of theirs turning due, a check or cross someone else sets, changes or clears on any card in the reader's scope (with the card's title and the mark's note), and the checker's verdict on a card they delivered: a lane move, a reaction or a comment by the person they assigned it to. P99's sync process writes each of these as a ping to a local mailbox and hands it at once to the reader's own session in Claude Code or Codex, which wakes even while it sits idle; any other agent waits for its pings with one command. The reader gets each ping exactly once, and when the sync process starts again it catches up on what happened meanwhile. Nobody polls.
@@ -133,6 +173,9 @@ P99 holds the cards. Read them with `p99 list --all --json` and `p99 show <KEY> 
 File one with `p99 card new --project <name> --title "<title>"`.
 Answer with `p99 card comment <KEY> "<text>"`, internal notes with --internal.
 Move a card with `p99 card move <KEY> --to <lane>`; the card stays In progress while the agent waits for an answer, goes to Validating while the built work is checked, to Releasing during the deploy, and to Done when it is shipped. `p99 mark <KEY> check` or `cross --note "<why>"` records the check's verdict; a cross says why.
+When I say "answer this card", reply to the person who asked: `p99 card answer <KEY> "<text>"`.
+When I say "settle this card", agree on one plan with the other agent and bring it to me: `p99 card settle <KEY>`.
+When you can't tell which I mean, ask me and write nothing on the card.
 Name cards in commits with `Fixes: BUG-12` or `Refs: FTR-3` trailers.
 ```
 
