@@ -1,5 +1,5 @@
-linux = 1.7.39
-macos = 1.7.39
+linux = 1.7.40
+macos = 1.7.40
 web = 1.8.32
 android = 1.0.34
 ios = 1.0.34

@@ -2,6 +2,14 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.40
+
+- Scrolling, drags and drawers draw at most 120 frames a second, 30 when the window is not in front, and nothing when nothing moves. On a very fast screen P99 drew every refresh, for no visible gain.
+
+## macOS 1.7.40
+
+- Scrolling, drags and drawers draw at most 120 frames a second, 30 when the window is not in front, and nothing when nothing moves. On a very fast screen P99 drew every refresh, for no visible gain.
+
 ## Linux 1.7.39
 
 - While you carry a card, a faded copy of it shows exactly where it will land and the other cards move aside, also at the top of a column. Let go and it glides into place; outside every column it goes back home. Before, a thin line was drawn, often across a card or not at all.
