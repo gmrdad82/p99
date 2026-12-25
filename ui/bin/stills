@@ -7,7 +7,7 @@ out="${1:-$repo/tmp/ui-stills}"
 qml="$(command -v qml6 || echo /usr/lib/qt6/bin/qml)"
 home="$repo/tmp/ui-home"
 
-mkdir -p "$out" "$home/config" "$home/state" "$home/data"
+mkdir -p "$out"
 
 sizes=(
   "desktop 2560 1440 0 0,0,0,0"
@@ -18,22 +18,32 @@ sizes=(
 )
 
 shoot() {
+  local file=$1 own
+  own="$home/$(basename "$file" .png)"
+  shift
+  mkdir -p "$own/config" "$own/state" "$own/data"
   env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_CURRENT_DESKTOP DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent QT_QPA_PLATFORMTHEME=none \
     QT_QPA_PLATFORM=offscreen QML_XHR_ALLOW_FILE_READ=1 QT_ACCESSIBILITY=0 QT_SCALE_FACTOR=1 \
-    XDG_CONFIG_HOME="$home/config" XDG_STATE_HOME="$home/state" XDG_DATA_HOME="$home/data" \
-    prlimit --core=1:1 -- timeout 120 "$qml" -I "$ui/qml" "$ui/qml/P99/Main.qml" -- --demo "$@" 2>&1 | grep -v atspi || true
+    XDG_CONFIG_HOME="$own/config" XDG_STATE_HOME="$own/state" XDG_DATA_HOME="$own/data" \
+    prlimit --core=1:1 -- timeout 30 "$qml" -I "$ui/qml" "$ui/qml/P99/Main.qml" -- --demo "$@" "shot=$file" 2>&1 | grep -v atspi || true
 }
 
+jobs="${P99_SHOT_JOBS:-8}"
+running=0
 for theme in light dark; do
   list=()
   for size in "${sizes[@]}"; do
     read -r name w h touch safe <<<"$size"
     for screen in board card; do
       file="$out/$theme-$name-$screen.png"
-      shoot "w=$w" "h=$h" "touch=$touch" "safe=$safe" "theme=$theme" "screen=$screen" "shot=$file"
+      if [ "$running" -ge "$jobs" ]; then wait -n; running=$((running - 1)); fi
+      shoot "$file" "w=$w" "h=$h" "touch=$touch" "safe=$safe" "theme=$theme" "screen=$screen" &
+      running=$((running + 1))
       list+=("$file|$name $w×$h · $screen")
     done
   done
+  wait
+  running=0
   joined="$(printf '%s;' "${list[@]}")"
   QT_QPA_PLATFORM=offscreen QT_ACCESSIBILITY=0 prlimit --core=1:1 -- timeout 120 "$qml" -I "$ui/qml" "$ui/bin/contact.qml" -- \
     "shots=$joined" "theme=$theme" "out=$out/contact-$theme.png" 2>&1 | grep -v atspi || true

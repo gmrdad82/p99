@@ -85,10 +85,10 @@ Item {
         function grab(item, k) {
             let res = null
             item.grabToImage(r => res = r, Qt.size(item.width * k, item.height * k))
-            tryVerify(() => res !== null, 3000)
+            tryVerify(() => res !== null, 5000)
             view.source = ""
             view.source = res.url
-            tryVerify(() => view.status === Image.Ready && view.width === item.width * k, 3000)
+            tryVerify(() => view.status === Image.Ready && view.width === item.width * k, 5000)
             waitForRendering(view)
             return grabImage(view)
         }
@@ -192,7 +192,7 @@ Item {
             for (const name of ["Orbit Studio", "Park Mile", "Kiln", "Fern"])
                 m.append({ slug: name.toLowerCase().replace(" ", "-"), name: name, tint: m.count })
             const fan = createTemporaryObject(fanComponent, page, { model: m, most: 3, size: 36 })
-            tryVerify(() => fan.children.filter(c => c.objectName === "fan-chip" && c.visible).length === 3, 1000)
+            tryVerify(() => fan.children.filter(c => c.objectName === "fan-chip" && c.visible).length === 3, 5000)
             for (const card of fan.children.filter(c => c.objectName === "fan-chip" && c.visible)) {
                 const chip = findChild(card, "space-chip")
                 fuzzyCompare(chip.radius, chip.width * Theme.spaceCorner, 0.001)

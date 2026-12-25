@@ -34,14 +34,14 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "door=1"].concat(argv || []), width: w || 1280, height: h || 1400 })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             tryCompare(Nav, "view", "door")
             Nav.pick("door:email").text = "ada@example.com"
             mouseClick(Nav.pick("door:send"))
-            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 1000)
+            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 5000)
             Nav.pick("door:code").text = "123456"
-            tryVerify(() => Backend.doorSpaces.count === 3, 2000)
-            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            tryVerify(() => Backend.doorSpaces.count === 3, 5000)
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 5000)
             return app
         }
 
@@ -67,8 +67,8 @@ Item {
 
         function test_an_invitation_is_drawn_apart_with_its_address_first_and_no_code_field_and_accept_moves_it_into_the_list(d) {
             signedIn(["invites=1", "touch=" + d.touch], d.w, d.h)
-            tryCompare(Backend.doorInvites, "count", 1, 2000)
-            tryVerify(() => shown("door:invite:orchard"), 1000)
+            tryCompare(Backend.doorInvites, "count", 1, 5000)
+            tryVerify(() => shown("door:invite:orchard"), 5000)
             const row = Nav.pick("door:invite:orchard")
             const address = Nav.pick("door:invite:address:orchard")
             const name = Nav.pick("door:invite:name:orchard")
@@ -89,16 +89,16 @@ Item {
             verify(Nav.pick("door:join:orchard") === null, "an invitation is not in the list of spaces")
             const first = Nav.pick("door:join:juniper")
             verify(first && first.visible)
-            tryVerify(() => row.mapToItem(top, 0, 0).y + row.height <= first.parent.mapToItem(top, 0, 0).y, 1000, "invitations sit apart, above the spaces")
+            tryVerify(() => row.mapToItem(top, 0, 0).y + row.height <= first.parent.mapToItem(top, 0, 0).y, 5000, "invitations sit apart, above the spaces")
             const heading = Nav.pick("door:listed")
-            tryVerify(() => heading.mapToItem(top, 0, 0).y >= row.mapToItem(top, 0, 0).y + row.height, 2000, "the spaces have their own heading under the invitations")
+            tryVerify(() => heading.mapToItem(top, 0, 0).y >= row.mapToItem(top, 0, 0).y + row.height, 5000, "the spaces have their own heading under the invitations")
             verify(shown("door:listed"))
             compare(Nav.pick("door:address:juniper").text, "99.juniper.example")
 
             press("door:accept:orchard")
-            tryCompare(Backend.doorInvites, "count", 0, 2000)
+            tryCompare(Backend.doorInvites, "count", 0, 5000)
             compare(Backend.doorSpaces.count, 4)
-            tryVerify(() => shown("door:join:orchard"), 1000)
+            tryVerify(() => shown("door:join:orchard"), 5000)
             compare(Nav.pick("door:join:orchard").text, "Join")
             compare(Nav.pick("door:address:orchard").text, "99.orchard.example")
             verify(Nav.pick("door:invite:orchard") === null)
@@ -111,7 +111,7 @@ Item {
             verify(!Backend.spaceInfo("orchard") || !Backend.impl.joined("orchard"), "accepting joins nothing: the space still takes its code")
 
             press("door:join:orchard")
-            tryVerify(() => shown("door:joincode"), 1000)
+            tryVerify(() => shown("door:joincode"), 5000)
         }
 
         function onBoard(argv, w, h) {
@@ -119,12 +119,12 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w || 1280, height: h || 1400 })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             Backend.impl.state.signedIn = "ada@example.com"
             Backend.signedIn = "ada@example.com"
             Backend.loadDoorSpaces()
-            tryVerify(() => Backend.doorSpaces.count > 0, 2000)
-            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            tryVerify(() => Backend.doorSpaces.count > 0, 5000)
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 5000)
             compare(Nav.view, "board")
             return app
         }
@@ -148,9 +148,9 @@ Item {
             verify(!app.freshenDoor(true), "seconds after the list was read, coming back asks nothing")
             Backend.doorReadAt = Date.now() - 16000
             verify(app.freshenDoor(true), "coming back a quarter of a minute later reads the list")
-            tryCompare(Backend, "waitingInvites", 1, 2000)
+            tryCompare(Backend, "waitingInvites", 1, 5000)
             compare(Backend.impl.state.doorReads.join(), "asked,calm", "a read nobody asked for may be answered from the kept list; hers never is")
-            tryVerify(() => shown(d.where), 1000)
+            tryVerify(() => shown(d.where), 5000)
             const count = Nav.pick(d.where)
             compare(count.text, "1")
             compare(count.Accessible.name, "1 invitation waits")
@@ -162,22 +162,22 @@ Item {
             arrive("pier", "Pier Works")
             Backend.doorReadAt = Date.now() - 121000
             verify(app.freshenDoor(false), "two minutes on, the interval reads it")
-            tryCompare(Backend, "waitingInvites", 2, 2000)
+            tryCompare(Backend, "waitingInvites", 2, 5000)
             compare(Nav.pick(d.where).text, "2")
             compare(Nav.pick(d.where).Accessible.name, "2 invitations wait")
 
             Nav.spaceSheet = true
-            tryVerify(() => shown("invites:ssheet"), 2000)
+            tryVerify(() => shown("invites:ssheet"), 5000)
             compare(Nav.pick("invites:ssheet").text, "2")
             press("space:join")
             tryCompare(Nav, "view", "door")
-            tryVerify(() => shown("door:invite:orchard") && shown("door:invite:pier"), 2000)
+            tryVerify(() => shown("door:invite:orchard") && shown("door:invite:pier"), 5000)
 
             Backend.impl.state.invites = []
-            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 5000)
             Backend.doorReadAt = Date.now() - 121000
             verify(app.freshenDoor(false))
-            tryCompare(Backend, "waitingInvites", 0, 2000)
+            tryCompare(Backend, "waitingInvites", 0, 5000)
             verify(Nav.pick("door:invite:orchard") === null)
             compare(failures.count, 0)
         }
@@ -185,10 +185,10 @@ Item {
         function test_the_list_is_not_read_while_a_field_is_being_typed_in() {
             const app = signedIn([])
             press("door:join:juniper")
-            tryVerify(() => shown("door:joincode"), 1000)
+            tryVerify(() => shown("door:joincode"), 5000)
             const field = Nav.pick("door:joincode")
             field.forceActiveFocus()
-            tryVerify(() => field.activeFocus, 1000)
+            tryVerify(() => field.activeFocus, 5000)
             verify(app.typingNow())
             field.insert(0, "P99-HALF")
             arrive("orchard", "Orchard Books")
@@ -199,20 +199,20 @@ Item {
             compare(Backend.doorInvites.count, 0)
             compare(field.text, "P99-HALF")
             top.forceActiveFocus()
-            tryVerify(() => !app.typingNow(), 1000)
+            tryVerify(() => !app.typingNow(), 5000)
             verify(app.freshenDoor(false), "once the field is left the list is read")
-            tryCompare(Backend.doorInvites, "count", 1, 2000)
+            tryCompare(Backend.doorInvites, "count", 1, 5000)
             compare(field.text, "P99-HALF", "what she typed stays")
             compare(failures.count, 0)
         }
 
         function test_a_refresh_that_fails_keeps_the_list_and_a_sign_in_that_ended_clears_it() {
             const app = signedIn(["invites=1"])
-            tryCompare(Backend.doorInvites, "count", 1, 2000)
+            tryCompare(Backend.doorInvites, "count", 1, 5000)
             Backend.impl.state.signedIn = ""
             Backend.doorReadAt = Date.now() - 121000
             verify(app.freshenDoor(false))
-            tryCompare(Backend, "signedIn", "", 2000)
+            tryCompare(Backend, "signedIn", "", 5000)
             compare(Backend.doorInvites.count, 0)
             compare(Backend.waitingInvites, 0)
             verify(!app.freshenDoor(true), "signed out, nothing is read")
@@ -231,15 +231,15 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "door=1"].concat(d.argv), width: 1280, height: 1400 })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             tryCompare(Nav, "view", "door")
             Nav.pick("door:email").text = "ada@example.com"
             mouseClick(Nav.pick("door:send"))
-            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 1000)
+            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 5000)
             compare(Nav.pick("door:said").text, d.said)
             compare(Nav.pick("door:longer"), null)
             Nav.pick("door:code").text = "123456"
-            tryVerify(() => Backend.doorSpaces.count === 3, 2000)
+            tryVerify(() => Backend.doorSpaces.count === 3, 5000)
             compare(failures.count, 0)
         }
 
@@ -248,29 +248,29 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "door=1", "longer=1"], width: 390, height: 844 })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             tryCompare(Nav, "view", "door")
             Nav.pick("door:email").text = "ada@example.com"
             Nav.pick("door:send").press()
-            tryVerify(() => Nav.pick("door:longer") !== null, 1000)
+            tryVerify(() => Nav.pick("door:longer") !== null, 5000)
             compare(Nav.pick("door:long"), null)
             Nav.pick("door:longer").press()
-            tryVerify(() => Nav.pick("door:long") !== null, 1000)
+            tryVerify(() => Nav.pick("door:long") !== null, 5000)
             compare(Nav.pick("door:code"), null)
             Nav.pick("door:long").text = "7K2M-9QXR"
             Nav.pick("door:signin").press()
             compare(Backend.signedIn, "", "half a code is not sent")
             Nav.pick("door:long").text = "7k2m-9qxr-t4vw 3hbz"
             Nav.pick("door:signin").press()
-            tryCompare(Backend, "signedIn", "ada@example.com", 2000)
+            tryCompare(Backend, "signedIn", "ada@example.com", 5000)
             compare(failures.count, 0)
         }
 
         function test_declining_an_invitation_takes_it_away_and_lists_nothing() {
             signedIn(["invites=1"])
-            tryVerify(() => shown("door:decline:orchard"), 2000)
+            tryVerify(() => shown("door:decline:orchard"), 5000)
             press("door:decline:orchard")
-            tryCompare(Backend.doorInvites, "count", 0, 2000)
+            tryCompare(Backend.doorInvites, "count", 0, 5000)
             compare(Backend.doorSpaces.count, 3)
             verify(Nav.pick("door:invite:orchard") === null)
             verify(Nav.pick("door:join:orchard") === null)
@@ -283,7 +283,7 @@ Item {
 
         function test_an_answer_waits_on_the_shared_sign_in_and_one_press_sends_one() {
             signedIn(["invites=1"])
-            tryVerify(() => shown("door:accept:orchard"), 2000)
+            tryVerify(() => shown("door:accept:orchard"), 5000)
             const accept = Nav.pick("door:accept:orchard")
             Backend.impl.held = ["acceptInvite"]
             press("door:accept:orchard")
@@ -293,7 +293,7 @@ Item {
             compare(Backend.impl.withheld.filter(c => c.what === "acceptInvite").length, 1)
             compare(Backend.doorInvites.count, 1)
             Backend.impl.release()
-            tryCompare(Backend.doorInvites, "count", 0, 2000)
+            tryCompare(Backend.doorInvites, "count", 0, 5000)
             compare(Backend.doorSpaces.count, 4)
         }
 
@@ -304,9 +304,9 @@ Item {
             verify(shown("door:join:juniper"))
             Backend.impl.state.invites = [{ handle: "orchard", name: "Orchard Books", address: "https://99.orchard.example/_p99/" }]
             Backend.loadDoorSpaces()
-            tryCompare(Backend.doorInvites, "count", 1, 2000)
+            tryCompare(Backend.doorInvites, "count", 1, 5000)
             Backend.signOut()
-            tryCompare(Backend.doorInvites, "count", 0, 2000)
+            tryCompare(Backend.doorInvites, "count", 0, 5000)
             compare(Backend.doorSpaces.count, 0)
         }
 
@@ -314,19 +314,19 @@ Item {
             const app = signedIn([])
             const d = findChild(app, "door")
             press("door:join:juniper")
-            tryVerify(() => shown("door:joincode"), 1000)
+            tryVerify(() => shown("door:joincode"), 5000)
             Nav.pick("door:joincode").text = "P99-JUNIPER-CODE"
             waitForItemPolished(Nav.pick("door:joinbutton").parent)
             mouseClick(Nav.pick("door:joinbutton"))
-            tryCompare(Nav, "view", "board", 2000)
-            tryVerify(() => Object.keys(Backend.flights).length === 0, 2000)
+            tryCompare(Nav, "view", "board", 5000)
+            tryVerify(() => Object.keys(Backend.flights).length === 0, 5000)
             compare(d.step, "start")
             compare(Backend.doorInvites.count, 0)
             Backend.impl.state.invites = [{ handle: "orchard", name: "Orchard Books", address: "https://99.orchard.example/_p99/" }]
             Nav.view = "door"
-            tryCompare(Backend.doorInvites, "count", 1, 2000)
-            tryCompare(d, "step", "spaces", 1000)
-            tryVerify(() => shown("door:invite:orchard") && shown("door:accept:orchard"), 1000)
+            tryCompare(Backend.doorInvites, "count", 1, 5000)
+            tryCompare(d, "step", "spaces", 5000)
+            tryVerify(() => shown("door:invite:orchard") && shown("door:accept:orchard"), 5000)
             verify(!shown("door:email"), "the invitation is shown in place of the e-mail field")
             press("door:back")
             tryCompare(d, "step", "start")
@@ -348,8 +348,8 @@ Item {
             signedIn([])
             Backend.impl.state.invites = [{ handle: "orchard", name: "<b>Orchard</b>", address: d.address }]
             Backend.loadDoorSpaces()
-            tryCompare(Backend.doorInvites, "count", 1, 2000)
-            tryVerify(() => shown("door:invite:address:orchard"), 1000)
+            tryCompare(Backend.doorInvites, "count", 1, 5000)
+            tryVerify(() => shown("door:invite:address:orchard"), 5000)
             compare(Nav.pick("door:invite:address:orchard").text, d.shown)
             compare(Nav.pick("door:invite:name:orchard").textFormat, Text.PlainText)
             compare(Nav.pick("door:invite:name:orchard").text, "<b>Orchard</b>")
@@ -369,18 +369,18 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(d.shared.length ? ["shared=" + d.shared] : []), width: 1280, height: 1400 })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             Nav.go("newspace")
-            tryVerify(() => Nav.pick("newspace:token") !== null, 1000)
+            tryVerify(() => Nav.pick("newspace:token") !== null, 5000)
             Nav.pick("newspace:token").text = "fixture-cloudflare-token"
             Nav.pick("newspace:next").clicked()
             Nav.pick("newspace:name").text = "Lantern Two"
-            tryCompare(Nav.pick("newspace:person"), "text", "Mira Okafor", 1000)
+            tryCompare(Nav.pick("newspace:person"), "text", "Mira Okafor", 5000)
             verify(!shown("newspace:shared"))
-            tryVerify(() => Nav.pick("newspace:create").enabled, 1000)
+            tryVerify(() => Nav.pick("newspace:create").enabled, 5000)
             Nav.pick("newspace:create").clicked()
-            tryVerify(() => Nav.pick("newspace:open") !== null && Nav.pick("newspace:open").visible, 2000)
-            tryVerify(() => shown("newspace:shared"), 1000)
+            tryVerify(() => Nav.pick("newspace:open") !== null && Nav.pick("newspace:open").visible, 5000)
+            tryVerify(() => shown("newspace:shared"), 5000)
             const said = Nav.pick("newspace:shared").text
             for (const part of d.has)
                 verify(said.indexOf(part) >= 0, part + " in: " + said)

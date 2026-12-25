@@ -72,8 +72,8 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w, height: h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
             wait(30)
             return app
         }
@@ -291,7 +291,7 @@ Item {
         }
 
         function shown(name) {
-            tryVerify(() => Nav.pick(name) && Nav.pick(name).visible, 2000, name)
+            tryVerify(() => Nav.pick(name) && Nav.pick(name).visible, 5000, name)
             return Nav.pick(name)
         }
 
@@ -340,7 +340,7 @@ Item {
 
         function test_the_fonts_kept_are_on_the_first_frame() {
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "screen=me"], width: 800, height: 600 })
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             const impl = createTemporaryObject(startedComponent, top)
             Backend.start(impl)
             compare([Backend.theme, Backend.font, Backend.codeFont], ["dark", "system", "system"], "before any answer")

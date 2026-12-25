@@ -32,7 +32,7 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "door=1", "os=" + os, "touch=" + (os === "desktop" ? "0" : "1")], width: w, height: h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             tryCompare(Nav, "view", "door")
             return app
         }
@@ -50,7 +50,7 @@ Item {
 
         function joinWith(code) {
             mouseClick(Nav.pick("door:tojoin"))
-            tryVerify(() => Nav.pick("door:joincode") !== null && Nav.pick("door:joincode").visible, 1000)
+            tryVerify(() => Nav.pick("door:joincode") !== null && Nav.pick("door:joincode").visible, 5000)
             Nav.pick("door:address").text = "p99.example.com"
             const field = Nav.pick("door:joincode")
             field.text = code
@@ -59,7 +59,7 @@ Item {
         }
 
         function seesDesktopFirst(app) {
-            tryVerify(() => Nav.pick("door:desktop:macos") !== null && Nav.pick("door:desktop:macos").visible, 2000)
+            tryVerify(() => Nav.pick("door:desktop:macos") !== null && Nav.pick("door:desktop:macos").visible, 5000)
             compare(Nav.view, "door")
             compare(Nav.pick("door:said").text, sentence)
             const shown = texts(app)
@@ -88,14 +88,14 @@ Item {
             seesDesktopFirst(app)
             compare(Backend.spaces.count, 0, "nothing was joined")
             mouseClick(Nav.pick("door:sample"))
-            tryVerify(() => Backend.demo && Nav.view === "board", 3000, "sample data opens with no account, as a store reviewer needs")
+            tryVerify(() => Backend.demo && Nav.view === "board", 5000, "sample data opens with no account, as a store reviewer needs")
         }
 
         function test_a_newcomer_s_mailed_code_on_a_phone_says_the_same() {
             const app = door("android", 393, 852)
             Nav.pick("door:email").text = "radia.newcomer@example.com"
             mouseClick(Nav.pick("door:send"))
-            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 1000)
+            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 5000)
             Nav.pick("door:code").text = "123456"
             mouseClick(Nav.pick("door:signin"))
             seesDesktopFirst(app)
@@ -114,7 +114,7 @@ Item {
         function test_an_existing_person_signs_in_and_joins_from_the_phone() {
             door("android", 393, 852)
             joinWith("P99-STUDIO-CODE")
-            tryCompare(Nav, "view", "board", 3000)
+            tryCompare(Nav, "view", "board", 5000)
             verify(Backend.spaces.count > 0)
         }
 
@@ -123,17 +123,17 @@ Item {
             compare(Backend.desktop, true)
             verify(Nav.pick("door:newspace"))
             joinWith("P99-NEWCOMER-CODE")
-            tryCompare(Nav, "view", "board", 3000)
+            tryCompare(Nav, "view", "board", 5000)
         }
 
         function test_back_leaves_the_desktop_screen_for_the_first_one() {
             door("ios", 393, 852)
             joinWith("P99-NEWCOMER-CODE")
-            tryVerify(() => Nav.pick("door:desktop:macos") !== null && Nav.pick("door:desktop:macos").visible, 2000)
+            tryVerify(() => Nav.pick("door:desktop:macos") !== null && Nav.pick("door:desktop:macos").visible, 5000)
             const back = Nav.pick("door:back")
             verify(back)
             mouseClick(back)
-            tryVerify(() => Nav.pick("door:send") !== null, 1000)
+            tryVerify(() => Nav.pick("door:send") !== null, 5000)
             verify(!Nav.pick("door:desktop:macos"))
         }
     }

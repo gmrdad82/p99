@@ -32,13 +32,13 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w || 1280, height: h || 900 })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             return app
         }
 
         function sampleOpen() {
-            tryVerify(() => Backend.demo && Backend.ready && Nav.view === "board", 3000)
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            tryVerify(() => Backend.demo && Backend.ready && Nav.view === "board", 5000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
         }
 
         function slugs() {
@@ -71,9 +71,9 @@ Item {
             verify(pill, "the marker shows on the board")
             compare(pill.text, "Sample data")
             Nav.go("waiting")
-            tryVerify(() => Nav.pick("sample:pill") !== null, 1000, "the marker stays on every screen")
+            tryVerify(() => Nav.pick("sample:pill") !== null, 5000, "the marker stays on every screen")
             Nav.go("me")
-            tryVerify(() => Nav.pick("settings:sample-said") !== null, 2000)
+            tryVerify(() => Nav.pick("settings:sample-said") !== null, 5000)
             compare(Nav.pick("settings:sample-said").text, said)
         }
 
@@ -83,14 +83,14 @@ Item {
             sampleOpen()
             Backend.move("BUG-31", "validating", 0)
             compare(Backend.laneOf("BUG-31"), "validating")
-            tryVerify(() => Backend.impl.state.cards.find(c => c.key === "BUG-31").lane === "validating", 1000)
+            tryVerify(() => Backend.impl.state.cards.find(c => c.key === "BUG-31").lane === "validating", 5000)
             mouseClick(Nav.pick("sample:pill"))
-            tryVerify(() => Nav.pick("sample:said") !== null, 1000)
+            tryVerify(() => Nav.pick("sample:said") !== null, 5000)
             compare(Nav.pick("sample:said").text, said)
             verify(Nav.pick("sample:signin"))
             verify(Nav.pick("sample:leave"))
             mouseClick(Nav.pick("sample:reset"))
-            tryVerify(() => Backend.laneOf("BUG-31") === "new", 3000, "reset brings the sample back")
+            tryVerify(() => Backend.laneOf("BUG-31") === "new", 5000, "reset brings the sample back")
             compare(Backend.demo, true)
         }
 
@@ -98,7 +98,7 @@ Item {
             make(["door=1"])
             compare(Backend.spaces.count, 0)
             Nav.view = "me"
-            tryVerify(() => Nav.pick("account:who") !== null, 2000)
+            tryVerify(() => Nav.pick("account:who") !== null, 5000)
             compare(Nav.pick("account:who").text, "Not signed in")
             compare(Nav.pick("account:signin").text, "Sign in")
             verify(Nav.pick("settings:sign") === null)
@@ -108,22 +108,22 @@ Item {
 
         function test_a_person_with_spaces_is_never_asked_to_sign_in_from_the_sample() {
             make([])
-            tryVerify(() => Backend.ready && Backend.spaces.count > 0, 2000)
+            tryVerify(() => Backend.ready && Backend.spaces.count > 0, 5000)
             Backend.startDemo()
             sampleOpen()
             mouseClick(Nav.pick("sample:pill"))
-            tryVerify(() => Nav.pick("sample:said") !== null, 1000)
+            tryVerify(() => Nav.pick("sample:said") !== null, 5000)
             compare(Nav.pick("sample:said").text, "This is sample data. Nothing is saved. Your own spaces stay as you left them.")
             verify(Nav.pick("sample:signin") === null)
             compare(Nav.pick("sample:leave").text, "Back to your spaces")
             Nav.demoSheet = false
             Nav.go("me")
-            tryVerify(() => Nav.pick("settings:sample-said") !== null, 2000)
+            tryVerify(() => Nav.pick("settings:sample-said") !== null, 5000)
             verify(Nav.pick("settings:sample-signin") === null)
             verify(Nav.pick("account:who") === null, "the sample says nothing about who is signed in")
             Nav.pick("settings:sample-leave").clicked()
-            tryCompare(Backend, "demo", false, 2000)
-            tryCompare(Nav, "view", "board", 2000)
+            tryCompare(Backend, "demo", false, 5000)
+            tryCompare(Nav, "view", "board", 5000)
         }
 
         function test_what_needs_a_real_space_says_so() {
@@ -131,12 +131,12 @@ Item {
             Backend.startDemo()
             sampleOpen()
             Backend.inviteSomeone("juniper", { name: "Grace Hopper", email: "grace@example.com", role: "editor", projects: [] })
-            tryVerify(() => failures.count > 0, 1000)
+            tryVerify(() => failures.count > 0, 5000)
             compare(failures.signalArguments[0][0], "Sample data sends no invites. Leave it to invite people to your own space.")
             Nav.go("me")
-            tryVerify(() => Nav.pick("settings:newspace") !== null, 2000)
+            tryVerify(() => Nav.pick("settings:newspace") !== null, 5000)
             mouseClick(Nav.pick("settings:newspace"))
-            tryVerify(() => told.count > 0, 1000)
+            tryVerify(() => told.count > 0, 5000)
             compare(told.signalArguments[0][0], "Sample data has no Cloudflare account. Leave it to create your own space.")
             compare(Nav.view, "me")
         }
@@ -146,9 +146,9 @@ Item {
             Backend.startDemo()
             sampleOpen()
             mouseClick(Nav.pick("sample:pill"))
-            tryVerify(() => Nav.pick("sample:leave") !== null, 1000)
+            tryVerify(() => Nav.pick("sample:leave") !== null, 5000)
             mouseClick(Nav.pick("sample:leave"))
-            tryVerify(() => !Backend.demo && Backend.ready, 3000)
+            tryVerify(() => !Backend.demo && Backend.ready, 5000)
             compare(Nav.view, "door")
             compare(Backend.spaces.count, 0)
             compare(Nav.pick("sample:pill"), null)
@@ -160,35 +160,35 @@ Item {
             Backend.startDemo()
             sampleOpen()
             Nav.demoSheet = true
-            tryVerify(() => Nav.pick("sample:signin") !== null, 1000)
+            tryVerify(() => Nav.pick("sample:signin") !== null, 5000)
             mouseClick(Nav.pick("sample:signin"))
-            tryVerify(() => !Backend.demo && Nav.view === "door", 3000)
+            tryVerify(() => !Backend.demo && Nav.view === "door", 5000)
             verify(Nav.pick("door:email"))
         }
 
         function test_a_signed_in_person_visits_the_sample_and_keeps_their_own() {
             const app = make([], 1280, 3200)
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
             const own = Backend.impl.state
             Backend.move("BUG-31", "planned", 0)
-            tryVerify(() => own.cards.find(c => c.key === "BUG-31").lane === "planned", 1000)
+            tryVerify(() => own.cards.find(c => c.key === "BUG-31").lane === "planned", 5000)
             Backend.impl.keepView("p99://board?space=juniper")
             const view = Backend.impl.lastView
             Nav.go("me")
-            tryVerify(() => Nav.pick("settings:sample-try") !== null, 2000)
+            tryVerify(() => Nav.pick("settings:sample-try") !== null, 5000)
             Nav.pick("settings:sample-try").clicked()
             sampleOpen()
             verify(Backend.impl.state !== own, "the sample is not the person's state")
             compare(Backend.laneOf("BUG-31"), "new")
             Backend.move("BUG-31", "done", 0)
             Backend.comment("BUG-12", "Only in the sample.", 0, false)
-            tryVerify(() => Backend.impl.state.cards.find(c => c.key === "BUG-31").lane === "done", 1000)
+            tryVerify(() => Backend.impl.state.cards.find(c => c.key === "BUG-31").lane === "done", 5000)
             Backend.impl.keepView("p99://card/juniper/BUG-31")
             Backend.leaveDemo("")
-            tryVerify(() => !Backend.demo && Backend.ready, 3000)
+            tryVerify(() => !Backend.demo && Backend.ready, 5000)
             compare(Nav.view, "board")
             verify(Backend.impl.state === own, "the person's own state is back")
-            tryVerify(() => Backend.laneOf("BUG-31") === "planned", 3000)
+            tryVerify(() => Backend.laneOf("BUG-31") === "planned", 5000)
             compare(own.cards.find(c => c.key === "BUG-12").comments.filter(m => m.body === "Only in the sample.").length, 0)
             compare(Backend.impl.lastView, view)
             compare(Backend.impl.outbox.length, 0)

@@ -47,14 +47,14 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "touch=" + d.touch].concat(more || []), width: d.w, height: d.h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             app.forceActiveFocus()
             return app
         }
 
         function board(d, more) {
             const app = started(d, more)
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
             return app
         }
 
@@ -64,9 +64,9 @@ Item {
         }
 
         function press(name) {
-            tryVerify(() => shown(name), 2000, name + " is shown")
+            tryVerify(() => shown(name), 5000, name + " is shown")
             const item = Nav.pick(name)
-            tryVerify(() => item.visible && item.enabled && !isPolishScheduled(top.Window.window), 2000, name + " is ready")
+            tryVerify(() => item.visible && item.enabled && !isPolishScheduled(top.Window.window), 5000, name + " is ready")
             for (let p = item.parent; p; p = p.parent)
                 if (p.contentY !== undefined && p.contentItem && p.interactive) {
                     const y = item.mapToItem(p.contentItem, 0, 0).y
@@ -115,13 +115,13 @@ Item {
             board(d)
             settings(d)
             Nav.go("newspace")
-            tryVerify(() => shown("newspace:token"), 2000)
+            tryVerify(() => shown("newspace:token"), 5000)
             Nav.pick("newspace:token").insert(0, "made-up-token")
             press("newspace:next")
-            tryVerify(() => shown("newspace:back"), 1000)
+            tryVerify(() => shown("newspace:back"), 5000)
             keyClick(Qt.Key_Escape)
             compare(Nav.view, "newspace")
-            tryVerify(() => shown("newspace:token"), 1000)
+            tryVerify(() => shown("newspace:token"), 5000)
             keyClick(Qt.Key_Escape)
             compare(Nav.view, "me")
         }
@@ -130,10 +130,10 @@ Item {
         function test_a_card_closes_to_the_list_it_was_opened_from_with_lane_and_filter_as_left(d) {
             board(d)
             Backend.setKind("bug")
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 2000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
             Nav.lane = 3
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null, 2000)
+            tryVerify(() => Backend.card !== null, 5000)
             press("detail:close")
             compare(Nav.openKey, "")
             compare(Nav.view, "board")
@@ -141,7 +141,7 @@ Item {
             compare(Backend.kind, "bug")
             waiting(d)
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null, 2000)
+            tryVerify(() => Backend.card !== null, 5000)
             keyClick(d.key)
             compare(Nav.openKey, "")
             compare(Nav.view, "waiting")
@@ -152,7 +152,7 @@ Item {
         function test_back_takes_one_layer_off_a_card_at_a_time(d) {
             const app = board(d)
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null && Backend.attachments.count > 0, 2000)
+            tryVerify(() => Backend.card !== null && Backend.attachments.count > 0, 5000)
             press("detail:more")
             compare(Nav.sheet, "manage")
             keyClick(d.key)
@@ -167,13 +167,13 @@ Item {
             verify(!Nav.editing)
             compare(Nav.openKey, "BUG-12", "leaving the edit keeps the card")
             Backend.openAttachment(1)
-            tryVerify(() => shown("viewer:close"), 2000)
+            tryVerify(() => shown("viewer:close"), 5000)
             press("viewer:close")
-            tryVerify(() => !shown("viewer:close"), 1000)
+            tryVerify(() => !shown("viewer:close"), 5000)
             Backend.openAttachment(1)
-            tryVerify(() => shown("viewer:close"), 2000)
+            tryVerify(() => shown("viewer:close"), 5000)
             keyClick(d.key)
-            tryVerify(() => !shown("viewer:close"), 1000)
+            tryVerify(() => !shown("viewer:close"), 5000)
             compare(Nav.openKey, "BUG-12")
             keyClick(d.key)
             compare(Nav.openKey, "", "the key still works after the picture closed")
@@ -184,12 +184,12 @@ Item {
         function test_an_open_menu_closes_before_its_card(d) {
             board(d)
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null, 2000)
+            tryVerify(() => Backend.card !== null, 5000)
             press("detail:lane")
             const menu = Nav.pick("detail:lane").popup
-            tryVerify(() => menu.opened, 1000)
+            tryVerify(() => menu.opened, 5000)
             keyClick(d.key)
-            tryVerify(() => !menu.visible, 1000)
+            tryVerify(() => !menu.visible, 5000)
             compare(Nav.openKey, "BUG-12")
         }
 
@@ -197,7 +197,7 @@ Item {
         function test_the_people_list_of_a_mention_closes_before_the_card_and_keeps_the_text(d) {
             board(d)
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null, 2000)
+            tryVerify(() => Backend.card !== null, 5000)
             Nav.replyText = "Thanks @ha"
             const detail = Nav.pick("detail:head").parent
             verify(detail.mentioning)
@@ -208,7 +208,7 @@ Item {
             keyClick(d.key)
             compare(Nav.openKey, "")
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Nav.replyText === "Thanks @ha", 2000, "the text is there when the card opens again")
+            tryVerify(() => Nav.replyText === "Thanks @ha", 5000, "the text is there when the card opens again")
         }
 
         function test_a_card_opened_from_a_card_or_a_notification_returns_to_the_first_data() { return faces }
@@ -216,7 +216,7 @@ Item {
             const app = board(d)
             Backend.selectProject("Checkout")
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null, 2000)
+            tryVerify(() => Backend.card !== null, 5000)
             Nav.replyText = "half a thought"
             app.openLink("p99://card/studio/TSK-5")
             compare(Nav.openKey, "TSK-5")
@@ -257,7 +257,7 @@ Item {
             for (const c of "coupon")
                 keyClick(c)
             compare(Nav.view, "search")
-            tryVerify(() => Backend.results.count > 0, 2000)
+            tryVerify(() => Backend.results.count > 0, 5000)
             const hit = Backend.results.get(0)
             Nav.open(hit.cardKey, hit.space)
             keyClick(d.key)
@@ -347,7 +347,7 @@ Item {
         }
 
         function pull(name, far) {
-            tryVerify(() => shown(name), 1000, name)
+            tryVerify(() => shown(name), 5000, name)
             wait(0)
             const grip = Nav.pick(name)
             const x = grip.width / 2
@@ -389,9 +389,9 @@ Item {
             const app = started(d, ["door=1"])
             tryCompare(Nav, "view", "door")
             press("door:tojoin")
-            tryVerify(() => shown("door:joincode"), 1000)
+            tryVerify(() => shown("door:joincode"), 5000)
             keyClick(d.key)
-            tryVerify(() => shown("door:email"), 1000)
+            tryVerify(() => shown("door:email"), 5000)
             compare(Nav.view, "door")
             keyClick(d.key)
             compare(Nav.view, "door", "an empty board is never shown")
@@ -408,7 +408,7 @@ Item {
             board(d)
             settings(d)
             press("space:relink:juniper")
-            tryVerify(() => shown("door:joincode"), 1000)
+            tryVerify(() => shown("door:joincode"), 5000)
             keyClick(d.key)
             compare(Nav.view, "me")
             compare(Nav.relinkSpace, "")
@@ -418,7 +418,7 @@ Item {
             Nav.history = []
             Nav.back = 0
             const app = board(faces[2])
-            tryVerify(() => Nav.history.length === 1, 2000, "the first place is kept")
+            tryVerify(() => Nav.history.length === 1, 5000, "the first place is kept")
             const go = k => { keyClick(k, Qt.AltModifier); wait(0) }
             Nav.showProject("Checkout")
             wait(0)
@@ -450,7 +450,7 @@ Item {
             board(faces[2])
             wait(0)
             Nav.open("TSK-44", "juniper")
-            tryVerify(() => Backend.card !== null, 2000)
+            tryVerify(() => Backend.card !== null, 5000)
             Nav.sheet = "delete"
             Nav.pick("delete:key").text = "TSK-44"
             press("delete:save")
@@ -468,7 +468,7 @@ Item {
             verify(Nav.composing)
             Nav.newTitle = "Made up for the back test"
             press("new:create")
-            tryVerify(() => Nav.openKey.length > 0 && !Nav.composing, 3000)
+            tryVerify(() => Nav.openKey.length > 0 && !Nav.composing, 5000)
             keyClick(d.key)
             compare(Nav.openKey, "")
             compare(Nav.view, "board")

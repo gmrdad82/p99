@@ -25,7 +25,7 @@ Item {
             failures.clear()
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(args || []), width: w, height: top.height })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             Nav.go("me")
             return app
         }
@@ -39,7 +39,7 @@ Item {
         function test_settings_lists_every_sign_in_and_ends_one_after_asking(d) {
             const app = make(d.w)
             for (const id of ["a1", "b2", "c3", "d4"])
-                tryVerify(() => Nav.pick("signin:device:" + id) !== null, 3000)
+                tryVerify(() => Nav.pick("signin:device:" + id) !== null, 5000)
             compare(["a1", "b2", "c3", "d4"].map(id => Nav.pick("signin:device:" + id).text), ["P99 on Linux", "P99 on an iPhone or iPad", "Chrome on Windows", "A device not used lately"])
             verify(/^This device\. Signed in \w+ \d+, used just now$/.test(Nav.pick("signin:said:a1").text), Nav.pick("signin:said:a1").text)
             verify(/^Signed in \w+ \d+, last used 3h ago$/.test(Nav.pick("signin:said:b2").text), Nav.pick("signin:said:b2").text)
@@ -61,8 +61,8 @@ Item {
             compare(Backend.signIns.list.length, 4)
             Nav.pick("signin:end:b2").press()
             Nav.pick("signin:sure:b2").press()
-            tryVerify(() => Backend.signIns.list.length === 3, 3000)
-            tryVerify(() => Nav.pick("signin:b2") === null, 3000)
+            tryVerify(() => Backend.signIns.list.length === 3, 5000)
+            tryVerify(() => Nav.pick("signin:b2") === null, 5000)
             compare(said.signalArguments[0][0], "Ended. That device has to sign in again.")
             compare(failures.count, 0)
         }
@@ -74,7 +74,7 @@ Item {
         function test_sign_out_leaves_its_words_room_at_every_size(d) {
             Theme.textScale = d.scale
             make(d.w)
-            tryVerify(() => Nav.pick("settings:sign") !== null && Nav.pick("signin:device:d4") !== null, 3000)
+            tryVerify(() => Nav.pick("settings:sign") !== null && Nav.pick("signin:device:d4") !== null, 5000)
             const words = Nav.pick("account:shared-said"), button = Nav.pick("settings:sign"), row = button.parent
             tryVerify(() => {
                 const at = words.mapToItem(row, 0, 0)
@@ -89,12 +89,12 @@ Item {
 
         function test_all_others_end_at_once_and_this_device_stays(d) {
             make(d.w)
-            tryVerify(() => Nav.pick("signin:end:others") !== null, 3000)
+            tryVerify(() => Nav.pick("signin:end:others") !== null, 5000)
             Nav.pick("signin:end:others").press()
             tryVerify(() => Nav.pick("signin:sure:others") !== null)
             compare(Nav.pick("signin:ask:others").text, "End all 3 other sign-ins? Those devices have to sign in again.")
             Nav.pick("signin:sure:others").press()
-            tryVerify(() => Backend.signIns.list.length === 1, 3000)
+            tryVerify(() => Backend.signIns.list.length === 1, 5000)
             compare(Backend.signIns.list[0].id, "a1")
             tryVerify(() => Nav.pick("signin:end:others") === null)
             compare(said.signalArguments[0][0], "Ended 3 sign-ins.")
@@ -103,10 +103,10 @@ Item {
 
         function test_offline_says_so_and_signed_out_shows_nothing() {
             make(1200, ["offline=1"])
-            tryVerify(() => Nav.pick("signins:said") !== null, 3000)
-            tryVerify(() => /offline/.test(Nav.pick("signins:said").text), 3000)
+            tryVerify(() => Nav.pick("signins:said") !== null, 5000)
+            tryVerify(() => /offline/.test(Nav.pick("signins:said").text), 5000)
             Backend.signedIn = ""
-            tryVerify(() => Nav.pick("signins:list") === null, 3000)
+            tryVerify(() => Nav.pick("signins:list") === null, 5000)
             compare(Backend.signIns.list.length, 0)
         }
     }

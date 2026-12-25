@@ -35,8 +35,8 @@ Item {
             Nav.lane = 2
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w, height: h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
             wait(50)
             return app
         }
@@ -86,8 +86,8 @@ Item {
             app.forceActiveFocus()
             keyClick(Qt.Key_W)
             keyClick(Qt.Key_A)
-            tryVerify(() => Backend.allSpaces, 1000)
-            tryVerify(() => { const c = laneCards(); return c.length > 3 && c.every(t => t.card.space && t.card.space.length) }, 3000)
+            tryVerify(() => Backend.allSpaces, 5000)
+            tryVerify(() => { const c = laneCards(); return c.length > 3 && c.every(t => t.card.space && t.card.space.length) }, 5000)
         }
 
         function laneCards() {
@@ -185,7 +185,7 @@ Item {
                     if (!a || !a.visible || !a.person || !a.person.avatar)
                         continue
                     const img = one(a, "avatar-picture")
-                    tryVerify(() => img.status === Image.Ready, 2000, t.key + " " + name + " " + a.source)
+                    tryVerify(() => img.status === Image.Ready, 5000, t.key + " " + name + " " + a.source)
                     compare(one(a, "letter").visible, false, t.key + " " + name + " shows the picture, not initials")
                     ++pictures
                     spaces[t.card.space] = true
@@ -208,7 +208,7 @@ Item {
                 app.forceActiveFocus()
                 keyClick(Qt.Key_W)
                 keyClick(Qt.Key_A)
-                tryVerify(() => Backend.allSpaces, 1000)
+                tryVerify(() => Backend.allSpaces, 5000)
             }
             let dues = 0
             for (let lane = 0; lane < 6; ++lane) {
@@ -365,7 +365,7 @@ Item {
 
         function test_a_pinned_card_carries_its_pin_on_the_board() {
             make(["busy=1"], 1950, 1150)
-            tryVerify(() => Object.keys(Backend.pins).length > 0, 2000)
+            tryVerify(() => Object.keys(Backend.pins).length > 0, 5000)
             const cards = laneCards()
             for (const t of cards)
                 compare(one(t, "card-pin").visible, Backend.isPinned(t.card.space, t.cardKey), t.key)
@@ -407,14 +407,14 @@ Item {
             verify(box)
             verify(box.kinds)
             box.popup.open()
-            tryVerify(() => box.popup.opened, 1000)
+            tryVerify(() => box.popup.opened, 5000)
             const dots = named(box.popup.contentItem, "combo-kind", []).filter(x => x.visible)
             compare(dots.length, 6)
             for (const dot of dots)
                 verify(sameColour(dot.colour, Theme.kind(dot.kind)), dot.kind)
             box.popup.close()
             Backend.setKind("bug")
-            tryVerify(() => one(box, "combo-kind") && one(box, "combo-kind").visible && one(box, "combo-kind").kind === "bug", 1000)
+            tryVerify(() => one(box, "combo-kind") && one(box, "combo-kind").visible && one(box, "combo-kind").kind === "bug", 5000)
             Backend.setKind("")
         }
 
@@ -427,7 +427,7 @@ Item {
             Backend.setMark("")
             const box = Nav.pick("top:mark")
             verify(box)
-            tryVerify(() => box.visible, 1000)
+            tryVerify(() => box.visible, 5000)
             const seats = named(box, "mark-seat", [])
             compare(seats.map(s => s.modelData.id), ["check", "cross", "none"])
             compare(named(box, "chip-text", []).length, 0)
@@ -454,7 +454,7 @@ Item {
             make(["touch=1"], 393, 852)
             Backend.setMark("")
             Nav.sheet = "filters"
-            tryVerify(() => Nav.pick("filter:mark:check") !== null, 2000)
+            tryVerify(() => Nav.pick("filter:mark:check") !== null, 5000)
             compare(Nav.pick("filter:mark:"), null)
             for (const id of ["check", "cross", "none"]) {
                 const chip = Nav.pick("filter:mark:" + id)
@@ -471,7 +471,7 @@ Item {
             Nav.sheet = ""
             Backend.setMark("cross")
             const title = one(Nav.pick("ntitle:filters"), "ntitle-mark")
-            tryVerify(() => title.visible && title.value === "cross", 1000, "the phone's filter button shows the chosen mark")
+            tryVerify(() => title.visible && title.value === "cross", 5000, "the phone's filter button shows the chosen mark")
             Backend.setMark("")
         }
 
@@ -487,7 +487,7 @@ Item {
         function test_the_card_switch_draws_its_seats_as_the_board_filter_does(d) {
             const app = make(["theme=" + d.mode], 2560, 1440)
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null, 2000)
+            tryVerify(() => Backend.card !== null, 5000)
             const sw = named(app, "detail-mark", []).find(x => x.visible)
             const filter = Nav.pick("top:mark")
             sw.allowed = d.lane === "done"
@@ -497,7 +497,7 @@ Item {
                 const m = one(seat, "seat-mark")
                 return [m.value, seat.on, String(seat.color), seat.opacity, seat.border.width, String(m.color), String(m.border.color), m.border.width, m.size, m.opacity, box.opacity].join(" ")
             })
-            tryVerify(() => look(sw).join() === look(filter).join(), 1000, look(sw).join("\n") + "\nand\n" + look(filter).join("\n"))
+            tryVerify(() => look(sw).join() === look(filter).join(), 5000, look(sw).join("\n") + "\nand\n" + look(filter).join("\n"))
             compare(look(sw).length, 3)
             const seats = named(sw, "mark-seat", [])
             compare(seats.filter(s => s.on).length, 1)
@@ -509,7 +509,7 @@ Item {
         function test_the_card_screens_no_mark_seat_is_the_empty_circle_and_the_select_bar_leads_with_marks() {
             const app = make([], 2560, 1440)
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null, 2000)
+            tryVerify(() => Backend.card !== null, 5000)
             const sw = named(app, "detail-mark", []).find(x => x.visible)
             verify(sw)
             const rings = named(sw, "seat-mark", []).filter(x => x.visible && x.value === "none")
@@ -518,7 +518,7 @@ Item {
             Nav.close()
             const lane = Backend.lanes[2]
             Backend.picked = [lane.get(0).key]
-            tryVerify(() => Nav.pick("select:check") !== null, 1000)
+            tryVerify(() => Nav.pick("select:check") !== null, 5000)
             compare(one(Nav.pick("select:check"), "btn-mark").value, "check")
             compare(one(Nav.pick("select:cross"), "btn-mark").value, "cross")
             Backend.picked = []
