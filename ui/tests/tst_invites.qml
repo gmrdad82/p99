@@ -154,7 +154,7 @@ Item {
             const count = Nav.pick(d.where)
             compare(count.text, "1")
             compare(count.Accessible.name, "1 invitation waits")
-            verify(count.width >= count.height && Math.abs(count.radius - count.height / 2) <= 0.5)
+            verify(count.width >= count.height && Math.abs(count.radius - Math.min(Theme.radiusChip, count.height / 2)) <= 0.5)
             compare(Nav.view, "board", "the board stays where it was")
             verify(!app.freshenDoor(false), "the interval reads nothing so soon")
             Backend.doorReadAt = Date.now() - 61000

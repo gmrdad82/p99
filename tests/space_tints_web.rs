@@ -49,15 +49,6 @@ fn rgb(hex: &str) -> Rgb {
     [at(0), at(1), at(2)]
 }
 
-fn hex(c: Rgb) -> String {
-    format!(
-        "#{}",
-        c.iter()
-            .map(|v| format!("{:02x}", (v * 255.0).round() as u8))
-            .collect::<String>()
-    )
-}
-
 fn table(value: &Value) -> Vec<Rgb> {
     value
         .as_array()
@@ -85,10 +76,10 @@ fn colour(value: &Value) -> Rgb {
     [all[0], all[1], all[2]]
 }
 
-fn grounds(look: &Value, part: &str) -> Vec<Rgb> {
-    ["paper", "raised", "hover"]
+fn grounds(look: &Value, dark: bool) -> Vec<Rgb> {
+    ["ground", "panel", "panel_hover"]
         .iter()
-        .map(|name| rgb(&hex(colour(&look[part][name]))))
+        .map(|name| rgb(look["roles"][name][usize::from(dark)].as_str().unwrap()))
         .collect()
 }
 
@@ -103,8 +94,8 @@ fn space_tints_distinct_web_in_light_and_dark_for_2_to_12_spaces() {
     colours::check(
         &table(&web["day"]),
         &table(&web["night"]),
-        &grounds(&look, "colors"),
-        &grounds(&look, "dark"),
+        &grounds(&look, false),
+        &grounds(&look, true),
     )
     .unwrap();
 }
@@ -118,7 +109,7 @@ fn space_tints_distinct_web_names_in_the_card_panel_read_at_4_5_to_1() {
     let web = served();
     let look = look();
     let (day, night) = (table(&web["words"]), table(&web["wordsDark"]));
-    let light = grounds(&look, "colors");
+    let light = grounds(&look, false);
     for word in &day {
         let chip: Vec<Rgb> = light.iter().map(|g| mix(*g, *word, 0.11)).collect();
         colours::reads(&[*word], &[light.clone(), chip].concat()).unwrap();
@@ -127,7 +118,7 @@ fn space_tints_distinct_web_names_in_the_card_panel_read_at_4_5_to_1() {
         .iter()
         .map(|word| mix(*word, [1.0; 3], 0.55))
         .collect();
-    colours::reads(&shown, &grounds(&look, "dark")).unwrap();
+    colours::reads(&shown, &grounds(&look, true)).unwrap();
     let named: Vec<String> = web["named"]
         .as_array()
         .unwrap()
@@ -343,7 +334,7 @@ fn a_space_chip_has_one_corner_token_on_the_app_and_the_web() {
         (0.28..=0.30).contains(&web),
         "a space chip's corner is 28 to 30 percent of its side"
     );
-    let board = std::fs::read_to_string(root.join("worker/src/web/board.js")).unwrap();
+    let board = std::fs::read_to_string(root.join("worker/src/web/board-kit.js")).unwrap();
     assert!(
         board.contains("--space-corner:${Math.round(look.sizes.space_corner * 1000) / 10}%"),
         "the web board draws the corner from look.json"

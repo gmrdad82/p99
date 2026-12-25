@@ -15,9 +15,42 @@ Item {
                 flickDeceleration: Theme.flickDeceleration
                 maximumFlickVelocity: Theme.flickVelocity
                 id: wide
-                readonly property int full: Theme.laneFixed(board.width)
+                property int full: Theme.lanePage
+                property int spread: -1
+                property bool easing: false
+                readonly property int unfolded: {
+                    if (Nav.oneLane)
+                        return 1
+                    let n = 0
+                    for (let i = 0; i < columns.count; ++i)
+                        n += columns.itemAt(i) && columns.itemAt(i).ribbon ? 0 : 1
+                    return n
+                }
+                readonly property int fair: {
+                    if (board.width >= Theme.laneLargeFrom)
+                        return Theme.laneLarge
+                    const thin = Nav.oneLane ? 0 : 6 - unfolded
+                    const gaps = Nav.oneLane ? 0 : 5 * Theme.gapMedium
+                    const each = Math.floor((width - gaps - thin * Theme.ribbon) / Math.max(1, unfolded))
+                    return each >= Theme.laneFloor ? Math.min(each, Theme.laneLarge) : Theme.lanePage
+                }
                 function laneWidth(open) {
                     return Theme.ribbon + open * (full - Theme.ribbon)
+                }
+                function share() {
+                    if (Carry.active)
+                        return
+                    easing = spread >= 0 && spread !== unfolded
+                    spread = unfolded
+                    full = fair
+                    easing = false
+                }
+                onFairChanged: share()
+                Component.onCompleted: share()
+                Behavior on full { enabled: wide.easing && Theme.normal > 0 && !Backend.loading; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+                Connections {
+                    target: Carry
+                    function onActiveChanged() { wide.share() }
                 }
                 contentWidth: lanes.width
                 contentHeight: height
@@ -33,6 +66,7 @@ Item {
                     spacing: Theme.gapMedium
                     height: wide.height - (wide.contentWidth > wide.width ? 14 : 0)
                     Repeater {
+                        id: columns
                         model: 6
                         Lane {
                             required property int index
@@ -74,7 +108,7 @@ Item {
                 readonly property var open: {
                     const out = []
                     for (let i = 0; i < 6; ++i)
-                        out.push(Math.max(Backend.lanes[i].count, Backend.laneTotals[i] || 0) > 0 || (Carry.active && Carry.targetLane === i))
+                        out.push(!Backend.laneShut(i) || (Carry.active && Carry.targetLane === i))
                     return out
                 }
                 readonly property var spots: {
@@ -265,7 +299,7 @@ Item {
 
                 Rectangle {
                     id: pullMark
-                    readonly property real pull: narrow.rows ? Math.max(0, -narrow.rows.contentY) : 0
+                    readonly property real pull: narrow.rows ? Math.max(0, narrow.rows.originY - narrow.rows.contentY) : 0
                     z: 10
                     width: 40
                     height: 40
@@ -356,6 +390,7 @@ Item {
                                 required property int index
                                 width: strip.width
                                 height: strip.height
+                                clip: true
                                 Binding { target: narrow; property: "rows"; value: rows; when: page.index === Nav.lane; restoreMode: Binding.RestoreNone }
 
                                 ListView {
@@ -367,7 +402,6 @@ Item {
                                     anchors.leftMargin: Theme.gapMedium
                                     anchors.rightMargin: Theme.gapMedium
                                     spacing: Theme.gap
-                                    clip: true
                                     reuseItems: true
                                     cacheBuffer: 400
                                     interactive: !Carry.active
@@ -378,9 +412,10 @@ Item {
                                     Tag { name: "lanelist:narrow:" + page.index }
                                     header: Item {
                                         width: rows.width
-                                        height: page.index === 5 ? Theme.reach(Theme.control) + Theme.gap : 0
-                                        visible: page.index === 5
-                                        DonePeriod { anchors.right: parent.right; anchors.top: parent.top }
+                                        height: visible ? Theme.reach(Theme.control) + Theme.gap : 0
+                                        visible: Backend.markable(page.index)
+                                        LaneMarks { lane: page.index; room: parent.width - (span.visible ? span.width + Theme.gap : 0); height: span.height }
+                                        DonePeriod { id: span; visible: page.index === 5; anchors.right: parent.right; anchors.top: parent.top }
                                     }
                                     Tag { name: page.index === Nav.lane ? "board:rows" : "" }
                                     delegate: CardTile {
@@ -405,7 +440,7 @@ Item {
                                     }
                                     ScrollBar.vertical: Bar {}
                                     property bool pulled: false
-                                    onContentYChanged: if (dragging && contentY < -72) pulled = true
+                                    onContentYChanged: if (dragging && contentY < originY - 72) pulled = true
                                     onDraggingChanged: if (!dragging && pulled) { pulled = false; Backend.refresh() }
 
                                     Rectangle {
@@ -414,7 +449,7 @@ Item {
                                         width: rows.width - 4
                                         height: 3
                                         radius: 1.5
-                                        y: Math.max(0, Math.min(rows.height - 3, Carry.lineY - 1.5))
+                                        y: rows.contentY + Math.max(0, Math.min(rows.height - 3, Carry.lineY - 1.5))
                                         color: Theme.accent
                                     }
 
@@ -422,7 +457,7 @@ Item {
                                         visible: rows.count === 0
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         y: 40
-                                        text: Carry.active ? "Drop here" : "No cards in " + Backend.laneLabels[page.index]
+                                        text: Carry.active ? "Drop here" : Backend.laneMarks[page.index].length ? "No cards with this mark" : "No cards in " + Backend.laneLabels[page.index]
                                         tone: "faint"
                                     }
                                 }
@@ -469,7 +504,7 @@ Item {
         active: !board.warmed
         asynchronous: true
         visible: false
-        width: Theme.laneMin
+        width: Theme.laneFloor
         sourceComponent: Component {
             CardTile {
                 ghost: true

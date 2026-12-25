@@ -5,17 +5,18 @@ import P99
 Item {
     id: dot
     readonly property string link: Backend.resting ? "resting" : Backend.offline ? "offline" : Backend.syncing ? "connecting" : "live"
+    property bool brief: false
     property bool wasLive: false
     onLinkChanged: if (link === "live") wasLive = true
     Component.onCompleted: if (link === "live") wasLive = true
-    readonly property string word: link === "resting" ? "Taking a break" : link === "offline" ? "Offline" : link === "connecting" ? (wasLive ? "Reconnecting…" : "Connecting…") : "Live"
+    readonly property string word: link === "resting" ? (brief ? "Resting" : "Taking a break") : link === "offline" ? "Offline" : link === "connecting" ? brief ? "Connecting" : (wasLive ? "Reconnecting…" : "Connecting…") : "Live"
     readonly property string meaning: link === "resting" ? "Showing the kept copy" : link === "offline" ? "No connection. Changes go out when you are back." : link === "connecting" ? (wasLive ? "Connection lost. Trying again." : "Connecting") : "Realtime events"
-    implicitWidth: row.implicitWidth + 12
-    implicitHeight: Theme.reach(Theme.fit(28))
+    implicitWidth: row.implicitWidth + (brief ? 0 : 12)
+    implicitHeight: brief ? Theme.fit(28) : Theme.reach(Theme.fit(28))
 
     Row {
         id: row
-        x: 6
+        x: dot.brief ? 0 : 6
         anchors.verticalCenter: parent.verticalCenter
         spacing: 4
         Item {
@@ -48,7 +49,7 @@ Item {
             Tag { name: "sync:label" }
         }
         Btn {
-            visible: dot.link === "offline"
+            visible: dot.link === "offline" && !dot.brief
             anchors.verticalCenter: parent.verticalCenter
             look: "ghost"
             text: "Retry"

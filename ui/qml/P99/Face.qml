@@ -15,7 +15,6 @@ Item {
     property string via: ""
     property color ground: Theme.panel
     property bool ringed: false
-    property real marked: 1
     property string said: agent ? Agents.agentOf(via).name + (person.length ? " for " + person : "") : ""
     property bool hushed: false
     readonly property real unit: size / 28
@@ -48,7 +47,6 @@ Item {
         objectName: "face-badge"
         active: face.agent
         visible: face.agent
-        opacity: face.marked
         x: face.size + face.unit * 5 - width
         y: face.size + face.unit * 4 - height
         width: face.badge

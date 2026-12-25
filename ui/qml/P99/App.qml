@@ -61,7 +61,7 @@ FocusScope {
             } catch (e) {
             }
         }
-        fixture.setup({ cards: Number(args.cards || 0), door: args.door === "1", unshared: args.unshared === "1", invites: args.invites === "1", capped: args.capped === "1", longer: args.longer === "1", linked: args.linked || "", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", font: args.font || "", code: args.code || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours), empty: args.empty || "" })
+        fixture.setup({ busy: args.busy === "1", cards: Number(args.cards || 0), door: args.door === "1", unshared: args.unshared === "1", invites: args.invites === "1", capped: args.capped === "1", longer: args.longer === "1", linked: args.linked || "", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", font: args.font || "", code: args.code || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours), empty: args.empty || "" })
         return fixture
     }
 
@@ -478,7 +478,7 @@ FocusScope {
         if (args.lane)
             Nav.lane = Number(args.lane)
         if (screen === "card" || screen === "mention" || screen.indexOf("card-") === 0)
-            Nav.open("BUG-12", "juniper")
+            Nav.open(args.open || "BUG-12", "juniper")
         if (screen.indexOf("card-") === 0)
             cardPose.restart()
         if (screen === "mention")
@@ -513,7 +513,7 @@ FocusScope {
                 Nav.view = "me"
             dropPose.restart()
         }
-        if (screen === "picked" || screen.indexOf("picked-") === 0)
+        if (screen === "picked" || screen.indexOf("picked-") === 0 || args.picked)
             pickedPose.restart()
         if (screen === "due" || screen === "assign" || screen === "react:104") {
             Nav.open("BUG-12", "juniper")
@@ -689,6 +689,16 @@ FocusScope {
             anchors.bottomMargin: root.narrow ? 0 : Nav.safeBottom
             visible: Nav.view !== "door"
 
+            Rectangle {
+                x: -Nav.safeLeft
+                y: -Nav.safeTop
+                width: Nav.safeLeft + side.width
+                height: root.height
+                color: Theme.rail
+                visible: side.visible
+                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.hairline }
+            }
+
             Item {
                 id: side
                 objectName: "side"
@@ -714,8 +724,8 @@ FocusScope {
                 width: frame.width - x
                 height: frame.height
 
-                TopBar { id: topBar; visible: !root.narrow; width: main.width; height: root.narrow ? 0 : implicitHeight }
-                NarrowTitle { id: ntitle; visible: root.narrow; width: main.width; height: root.narrow ? implicitHeight : 0; implicitHeight: Theme.fit(56) + Nav.safeTop }
+                TopBar { id: topBar; visible: !root.narrow; compact: root.height < 640; width: main.width; height: root.narrow ? 0 : implicitHeight }
+                NarrowTitle { id: ntitle; visible: root.narrow; shallow: root.height < 480; width: main.width; height: root.narrow ? implicitHeight : 0 }
                 Banner { id: banner; y: root.narrow ? ntitle.height : topBar.height; width: main.width }
                 UpdateBar { id: updateBar; y: banner.y + banner.height; width: main.width }
                 CommandBar { id: commandBar; active: Nav.view !== "door"; y: updateBar.y + updateBar.height; width: main.width }
@@ -738,20 +748,6 @@ FocusScope {
                 }
 
                 BottomTabs { id: tabs; visible: root.narrow; width: main.width; height: root.narrow ? Theme.fit(58) + Nav.safeBottom : 0; anchors.bottom: parent.bottom }
-
-                Btn {
-                    visible: root.narrow && Nav.view === "board" && Backend.canWrite() && !selectBar.shown
-                    look: "primary"
-                    glyph: "plus"
-                    text: ""
-                    round: true
-                    face: Theme.fab
-                    anchors.right: parent.right
-                    anchors.bottom: tabs.top
-                    anchors.margins: Theme.gapLarge
-                    onClicked: Nav.composing = true
-                    Tag { name: "fab" }
-                }
             }
         }
 
@@ -803,19 +799,25 @@ FocusScope {
             }
             Rectangle { visible: !root.narrow; width: 1; height: parent.height; color: Theme.hairline; z: 2 }
 
+            Rectangle { anchors.fill: parent; z: -1; color: Theme.panel }
+
             Loader {
                 id: detailLoader
                 anchors.fill: parent
-                anchors.rightMargin: root.narrow ? 0 : Nav.safeRight
+                anchors.leftMargin: root.narrow ? Nav.safeLeft : 0
+                anchors.rightMargin: Nav.safeRight
                 active: root.cardOpen || drawer.visible
                 sourceComponent: CardDetail { mode: root.narrow ? "full" : "drawer" }
             }
         }
 
+        Rectangle { anchors.fill: parent; visible: Nav.composing && root.narrow; color: Theme.panel }
+
         Lazy {
             shown: Nav.composing
             visible: shown
-            width: root.narrow ? root.width : Math.min(600, root.width - 48)
+            anchors.horizontalCenterOffset: root.narrow ? (Nav.safeLeft - Nav.safeRight) / 2 : 0
+            width: root.narrow ? root.width - Nav.safeLeft - Nav.safeRight : Math.min(600, root.width - 48)
             height: root.narrow ? root.height : item ? Math.min(item.implicitHeight, root.height - 48) : 0
             anchors.centerIn: parent
             sourceComponent: Component { NewCard { full: root.narrow } }
@@ -848,8 +850,9 @@ FocusScope {
             z: 55
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: Nav.safeBottom + (root.narrow ? 76 : 20)
-            width: Math.min(parent.width - 24, 820)
+            anchors.bottomMargin: Nav.safeBottom + (root.narrow ? 82 : 20)
+            anchors.horizontalCenterOffset: (Nav.safeLeft - Nav.safeRight) / 2
+            width: Math.min(parent.width - Nav.safeLeft - Nav.safeRight - 24, Math.max(820, selectBar.wish))
         }
         EdgeSwipe {
             objectName: "edge-swipe"
@@ -858,7 +861,7 @@ FocusScope {
             live: Theme.platform === "ios" && !Carry.active && (keys.layered() || root.cardOpen || Nav.view !== "board" && !(Nav.view === "door" && Backend.spaces.count === 0 && doorView.step === "start"))
             onBack: keys.closeTop()
         }
-        Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: Nav.safeBottom + (root.narrow ? 80 : 24); z: 60 }
+        Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: Nav.safeBottom + (root.narrow ? 86 : 24); z: 60 }
 
         Tour {
             id: guide
@@ -1033,7 +1036,7 @@ FocusScope {
             "window.rail": () => Nav.foldRail(),
             "window.settings": () => { if (Nav.view === "me") Nav.retreat(); else Nav.go("me") },
             "window.notifications": () => { Backend.setNotifications(!Backend.notifications); toast.show(Backend.notifications ? "Notifications on" : "Notifications off") },
-            "search": () => { if (Nav.cls === "narrow") Nav.go("search"); else { const f = Nav.pick("top:search"); if (f) f.forceActiveFocus() } },
+            "search": () => { if (Nav.cls === "narrow") Nav.go("search"); else { const f = Nav.pick("top:search"); if (f) f.forceActiveFocus(); else { Nav.go("search"); Qt.callLater(() => { const g = Nav.pick("top:search"); if (g) g.forceActiveFocus() }) } } },
             "projects": () => { Nav.projectSheet = true },
             "project.new": () => { if (Backend.canAddProject()) Nav.sheet = "project" },
             "card.new": () => { if (Backend.canWrite()) Nav.composing = true },
@@ -1058,7 +1061,7 @@ FocusScope {
             "board.drop": () => boardDrop(),
             "board.pick": () => { if (!Nav.selected.length) return false; Backend.togglePick(Nav.selected) },
             "board.kinds": () => { const kinds = [""].concat(Theme.kinds.filter(x => Backend.figures.kinds[x])); Backend.setKind(kinds[(kinds.indexOf(Backend.kind) + 1) % kinds.length]) },
-            "board.marks": () => { const order = ["", "check", "cross", "none"]; Backend.setMark(order[(order.indexOf(Backend.mark) + 1) % 4]) },
+            "board.marks": () => Backend.cycleMarks(Nav.selected),
             "card.move": () => { Nav.sheet = "move" },
             "card.due": () => { Nav.sheet = "due" },
             "card.assign": () => { Nav.sheet = "assign" },
@@ -1240,7 +1243,7 @@ FocusScope {
                 restart()
                 return
             }
-            Backend.picked = keys
+            Backend.picked = win.args.picked ? win.args.picked.split(",") : keys
             const screen = win.args.screen || ""
             if (screen.indexOf("picked-") === 0)
                 bulkPose.restart()

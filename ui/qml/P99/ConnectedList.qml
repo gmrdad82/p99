@@ -143,7 +143,7 @@ Column {
                                 objectName: "pill"
                                 width: Math.min(chipRow.implicitWidth + Theme.gap * 2, names.width)
                                 height: Theme.fit(26)
-                                radius: Theme.pill(height)
+                                radius: Theme.corner(Theme.radiusChip, height)
                                 color: Theme.raised
                                 Row {
                                     id: chipRow
@@ -255,7 +255,7 @@ Column {
                 spacing: Theme.gap
                 Btn {
                     id: sureButton
-                    look: "primary"
+                    look: "danger"
                     text: "Disconnect"
                     onClicked: row.sure(sureButton)
                     Tag { name: "connection:sure:" + row.ref }

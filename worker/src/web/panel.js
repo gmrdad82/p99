@@ -4,6 +4,7 @@ import look, { dueShown, dueTinted, joinNames, typing, watchFields } from "/_p99
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
+import { icon, laneIcon, laneInk } from "/_p99/board-kit.js?v=__P99_VERSION__";
 import { CHAIN_SVG, PEN_SVG, composed, drafts, markDisc, dropdown, dropStyle, pressed, pressing, stillIn, watchBack, len, motion, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 
 const V = "__P99_VERSION__";
@@ -364,11 +365,10 @@ function ghost(p) {
   if (typeof p === "string") return p === "unknown@users.invalid" || p === "johndoe";
   return p.username === "johndoe" || String(p.email || "").toLowerCase() === "unknown@users.invalid";
 }
-function where(c) {
-  const p = o.fields && c.project ? tinted(h("span", { class: "p99-field-project", title: c.project, text: c.project }), c.project, true) : null;
-  const sp = o.fields && o.fields.space ? tinted(h("span", { class: "p99-field-space", title: o.fields.space, text: o.fields.space }), o.fields.spaceKey || o.fields.space) : null;
-  if (!p && !sp) return null;
-  return h("p", { class: "p99-where" }, p, p && sp ? h("span", { class: "p99-where-dot", "aria-hidden": "true" }) : null, sp, h("span", { class: "p99-where-rule", "aria-hidden": "true" }));
+function where(c, kind) {
+  const p = c.project ? tinted(h("span", { class: "p99-field-project", title: c.project, text: c.project }), c.project, true) : null;
+  const sp = o.fields.space ? tinted(h("span", { class: "p99-field-space", title: o.fields.space, text: o.fields.space }), o.fields.spaceKey || o.fields.space) : null;
+  return h("p", { class: "p99-where" }, kind, p, sp);
 }
 function tinted(e, key, project) {
   const f = o.fields && (project && typeof o.fields.projectTint === "function" ? o.fields.projectTint : o.fields.tint);
@@ -488,6 +488,11 @@ function thumb(a) {
 }
 function closer(onclick) {
   return h("button", { type: "button", class: "p99-x", "aria-label": say("close"), title: say("close"), onclick }, h("span", { "aria-hidden": "true", text: "×" }));
+}
+function drawn(name, size, cls) {
+  const e = icon(name, size);
+  if (cls) e.classList.add(cls);
+  return e;
 }
 function unview() { if (S.viewer) S.viewer(); }
 function viewer(label, cls, kids, gone) {
@@ -692,6 +697,7 @@ function chrome() {
   scroller = h("div", { class: "p99-scroll" });
   scroller.addEventListener("scroll", () => scroller.style.setProperty("--top", Math.min(110, Math.round(scroller.scrollTop)) + "px"), { passive: true });
   const x = closer(() => close());
+  x.append(drawn("back", 20));
   const grip = h("div", { class: "p99-grip", "aria-hidden": "true" });
   const head = h("div", { class: "p99-head" }, grip, brand(), boardOpen(), x);
   panel = h("div", { class: "p99-panel", role: "dialog", "aria-modal": "true", "aria-labelledby": "p99-title", tabindex: "-1", hidden: true }, head, scroller, foot());
@@ -834,10 +840,9 @@ function skeleton() {
 function peek(c) {
   const box = h("article", { class: "p99-view p99-peek", "data-view": "peek", "data-status": stateOf(c), "data-kind": c.kind, "aria-busy": "true" },
     h("header", { class: "p99-item-head" },
-      h("div", { class: "p99-item-top" }, back()),
-      where(c),
-      h("p", { class: "p99-labels" }, h("span", { class: "p99-key", text: c.key }), " ", kindPill(c.kind), " ", statusPill(c)),
-      h("h2", { id: "p99-title", tabindex: "-1", text: c.title })));
+      h("p", { class: "p99-labels" }, h("span", { class: "p99-key", text: c.key }))),
+    h("h2", { id: "p99-title", tabindex: "-1", text: c.title }),
+    where(c, kindPill(c.kind)));
   for (let i = 0; i < 3; i++) box.append(h("div", { class: "p99-shimmer" }));
   return box;
 }
@@ -976,7 +981,11 @@ function verbed(e, label) {
   return e;
 }
 const LANE_VERBS = Object.fromEntries(look.lanes.names.map((name, i) => [name.toLowerCase(), look.lanes.verbs[i]]));
-function kindPill(k) { return pill("p99-kind", "data-kind", k, say("kind_" + k)); }
+function kindPill(k) {
+  const e = pill("p99-kind", "data-kind", k, say("kind_" + k));
+  if (KINDS.includes(k)) e.prepend(drawn("kind-" + k, 14, "p99-kind-i"));
+  return e;
+}
 function landing(l) {
   if (!l) return null;
   const hosts = Array.isArray(l.hosts) ? l.hosts : [];
@@ -1438,7 +1447,6 @@ function frames(n) {
 }
 function num(k) { return String(k == null ? "" : k).replace(/^.*-/, ""); }
 function liveWord(s) { return say(s === "live" ? "live" : s === "off" ? "offline_live" : "connecting"); }
-function liveDot() { return team() ? h("span", { class: "p99-live", role: "status", "data-state": S.link, text: liveWord(S.link) }) : null; }
 function liveSet(s) {
   S.link = s;
   const d = scroller && scroller.querySelector('[data-view="item"] .p99-live');
@@ -1631,17 +1639,25 @@ function handlingNow(t) {
   if (!by) return null;
   return { by, agent: last.agent !== false, via: last.via, state: last.kind === "ask" ? "waiting" : "working", text: last.kind === "ask" ? say("waiting_on", { who: by.username }) : say("working_on_it") };
 }
+function bornOn(at) {
+  const born = new Date(at);
+  return Number.isNaN(born.getTime()) ? "" : born.toLocaleDateString("en-US", { month: "short", day: "numeric", year: born.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+}
+function filed(i, w, pageLink) {
+  return h("div", { class: "p99-meta p99-filed" },
+    h("span", { class: "p99-filed-by" }, sayWho("filed_by", { when: bornOn(i.created_at) }, i.reporter)),
+    h("span", null, w.updated + " ", h("time", { title: when(i.updated_at), text: ago(i.updated_at) })),
+    i.duplicate_of ? h("a", { href: "#p99=" + enc(i.duplicate_of), text: say("duplicate_of", { n: i.duplicate_of }), onclick: (e) => { e.preventDefault(); item(i.duplicate_of); } }) : null,
+    pageLink);
+}
 function fields(i, w, t) {
   const now = handlingNow(t);
-  const born = new Date(i.created_at);
-  const day = Number.isNaN(born.getTime()) ? "" : born.toLocaleDateString("en-US", { month: "short", day: "numeric", year: born.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+  const lane = look.lanes.names.findIndex((n) => n.toLowerCase() === String(i.label || "").toLowerCase());
   const part = (name, value, extra) => h("div", {}, h("dt", { text: name }), h("dd", extra || {}, value));
   return h("dl", { class: "p99-fields" },
     can(i) ? part(w.assignee, assigneeTop(i), { class: "p99-field-owner" }) : part(w.assignee, i.assignee ? [faceOf(i.assignee), ownerName(i.assignee)] : w.no_one, i.assignee ? {} : { "data-none": true }),
-    part(w.status, i.label || "", { class: "p99-field-status", "data-lane": i.status }),
+    part(w.status, [lane < 0 ? null : laneIcon(lane, 16), h("span", { text: i.label || "" })], { class: "p99-field-status", "data-lane": i.status, style: lane < 0 ? null : "--li:" + laneInk(lane) }),
     part(w.due || say("due"), dueBox(i), { class: "p99-field-due" }),
-    part(w.created, day),
-    part(w.updated, ago(i.updated_at)),
     now ? part(say("agent_now"), [faced(disc(now.by, 20), now.by, now.agent, now.via), h("b", null, named(now.by, now.agent, now.via)), h("span", { class: "p99-pill p99-handling", "data-tone": "handling", "data-handling": now.state, text: now.text })], { class: "p99-field-handling" }) : null);
 }
 function thread(t) {
@@ -1650,57 +1666,42 @@ function thread(t) {
   const mine = !!(me && i.reporter && i.reporter.email && me.email && i.reporter.email.toLowerCase() === me.email.toLowerCase());
   const files = t.attachments || [];
   const byId = new Map(files.map((a) => [a.id, a]));
-  const meta = o.fields ? null : [...sayWho("filed_by", { when: when(i.created_at) }, i.reporter), "\u00a0· ", say("updated", { when: when(i.updated_at) })];
-  if (meta && i.assignee && !ghost(i.assignee)) meta.push("\u00a0· ", h("span", { class: "p99-person" }, disc(i.assignee, 16), say("assigned_to", { who: handle(i.assignee) })));
-  if (meta && i.duplicate_of) meta.push("\u00a0· ", h("a", { href: "#p99=" + enc(i.duplicate_of), text: say("duplicate_of", { n: i.duplicate_of }), onclick: (e) => { e.preventDefault(); item(i.duplicate_of); } }));
   const page = i.page || {};
   const dest = pageUrl(page.path, i.host);
-  const pageLink = dest ? h("p", { class: "p99-page" }, h("a", { href: dest.origin + dest.pathname + "#p99=" + enc(i.key), target: "_blank", rel: "noopener noreferrer", text: page.title || dest.pathname })) : null;
+  const pageLink = dest ? h("a", { class: "p99-page", href: dest.origin + dest.pathname + "#p99=" + enc(i.key), target: "_blank", rel: "noopener noreferrer", text: page.title || dest.pathname }) : null;
   const shots = files.filter((a) => !a.comment_id && a.role !== "file");
   const loose = files.filter((a) => !a.comment_id && a.role === "file");
-  const sheet = !!o.fields;
-  const edit = sheet && can(i);
+  const edit = can(i);
   const card = h("article", { class: "p99-view", "data-view": "item", "data-status": stateOf(i), "data-kind": i.kind, "data-order": order() },
     h("header", { class: "p99-item-head" },
-      h("div", { class: "p99-item-top" }, back(), liveDot()),
-      where(i),
-      sheet
-        ? h("p", { class: "p99-labels" }, h("span", { class: "p99-key", text: i.key }), t.url || o.link ? copyLink(t.url || o.link(i.key)) : null, edit ? kindPick(i) : kindPill(i.kind), statusPill(i), edit ? markSeats(i) : markBadge(i.mark), markBy(t), edit || owner() ? moreButton() : null)
-        : h("p", { class: "p99-labels" }, h("span", { class: "p99-key", text: i.key }), t.url || o.link ? copyLink(t.url || o.link(i.key)) : null, " ", kindPill(i.kind), " ", statusPill(i), markBadge(i.mark), markBy(t)),
+      h("p", { class: "p99-labels" }, h("span", { class: "p99-key", text: i.key }), edit ? markSeats(i) : markBadge(i.mark), markBy(t), h("span", { class: "p99-bar-gap" }), t.url || o.link ? copyLink(t.url || o.link(i.key)) : null, edit || owner() ? moreButton() : null),
       edit && i.markable ? whyForm(i) : null,
       edit && !i.markable ? markFirst(i) : null,
-      sheet ? titleLine(i, edit) : h("h2", { id: "p99-title", text: i.title }),
-      sheet ? moreMenu(i, t, edit) : null,
-      sheet ? fields(i, o.fields, t) : null,
-      sheet ? foldStrip(i) : null,
-      sheet ? null : meta ? h("p", { class: "p99-meta" }, meta) : null,
-      sheet ? null : h("p", { class: "p99-due-line" }, h("span", { text: say("due") }), dueBox(i)),
-      sheet ? null : pageLink),
-    sheet && meta ? h("p", { class: "p99-meta" }, meta) : null,
-    sheet ? pageLink : null,
-    sheet ? linkItems(t) : null,
+      moreMenu(i, t, edit),
+      foldStrip(i)),
+    titleLine(i, edit),
+    where(i, edit ? kindPick(i) : kindPill(i.kind)),
+    filed(i, o.fields, pageLink),
+    fields(i, o.fields, t),
+    linkItems(t),
     landing(i.landing),
     i.commits && i.commits.length ? h("ul", { class: "p99-commits" }, i.commits.map((c) => h("li", { "data-fixes": c.rel === "fixes" }, h("code", { text: String(c.sha || "").slice(0, 7) }), " ", c.subject || ""))) : null,
     manager && i.github && i.github.length ? h("ul", { class: "p99-commits" }, i.github.filter((g) => /^https:\/\//.test(g.url || "")).map((g) => h("li", { "data-fixes": g.rel !== "refs" }, h("a", { href: g.url, target: "_blank", rel: "noopener noreferrer", text: say(g.kind === "pull" ? "github_pull" : "github_issue", { n: g.number }) })))) : null,
-    sheet ? detailsHead(i, edit) : null,
-    o.fields && !i.body ? h("p", { class: "p99-empty-body", text: o.fields.no_details }) : null,
+    detailsHead(i, edit),
+    !i.body ? h("p", { class: "p99-empty-body", text: o.fields.no_details }) : null,
     h("div", { class: "p99-body", hidden: !i.body, onclick: zoom }, markdown(i.body || "", document, byId, !!(i.reporter && i.reporter.agent))),
     shots.length ? h("div", { class: "p99-shots" }, shots.map((a) =>
       h("figure", { class: "p99-shot", "data-role": a.role }, lensable(a, thumb(a)), h("figcaption", { text: say("shot_" + a.role, { n: (a.mark || 0) + 1 }) }))
     )) : null,
-    loose.length ? fileList(loose) : null,
+    loose.length ? fileList(loose, true) : null,
     edit ? attachBox(i) : null,
     h("h3", { class: "p99-discussion" }, h("span", { text: say("comments", { count: (t.comments || []).length }, (t.comments || []).length) }), orderPick()),
     h("ol", { class: "p99-thread" }, entries(t, byId, mine)),
-    commentForm(i, can(i)));
+    commentForm(i, edit));
   const details = edit ? drafts.get(draftId(i.key)).details : undefined;
   if (details !== undefined) editDetails(i, card, details);
-  if (sheet) {
-    folds();
-    card.p99Fold = () => folded(card);
-    return card;
-  }
-  card.append(...[].concat(can(i) ? [manageForm(i), linkBox(i, t), editForm(i)] : [], owner() ? [deleteBox(i)] : []));
+  folds();
+  card.p99Fold = () => folded(card);
   return card;
 }
 const PENCIL = `<svg viewBox="0 0 20 20" aria-hidden="true">${PEN_SVG}</svg>`;
@@ -1724,7 +1725,12 @@ function kindPick(i) {
       tell(problem(e), true);
     });
   });
-  return dropdown(sel, { mark: kindMark, cls: "p99-kind p99-kind-pick", plain: true, paint: (btn, opt) => { btn.dataset.kind = opt ? opt.value : ""; } });
+  return dropdown(sel, { mark: kindMark, cls: "p99-kind p99-kind-pick", plain: true, paint: (btn, opt) => {
+    btn.dataset.kind = opt ? opt.value : "";
+    const was = btn.querySelector(".p99-kind-i");
+    if (was) was.remove();
+    if (opt) btn.prepend(drawn("kind-" + opt.value, 14, "p99-kind-i"));
+  } });
 }
 function kindMark(v) {
   const at = KINDS.indexOf(v);
@@ -1948,9 +1954,22 @@ function editDetails(i, view, typed) {
   grow();
   field.focus();
 }
+const CLIP = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" d="M15.6 9.2L10 14.8A3.7 3.7 0 0 1 4.8 9.6L10.9 3.5A2.5 2.5 0 0 1 14.4 7L8.6 12.8A1.2 1.2 0 0 1 6.9 11.1L12 6"/></svg>';
+const LOCK = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M5.4 9H14.6A1.2 1.2 0 0 1 15.8 10.2V15.6A1.2 1.2 0 0 1 14.6 16.8H5.4A1.2 1.2 0 0 1 4.2 15.6V10.2A1.2 1.2 0 0 1 5.4 9ZM6.9 9V6.3A3.1 3.1 0 0 1 13.1 6.3V9"/></svg>';
+const SHIP = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" d="M10 16V4.4M5 9.2L10 4.2L15 9.2"/></svg>';
+function clip() {
+  const e = h("span", { class: "p99-clip-i", "aria-hidden": "true" });
+  e.innerHTML = CLIP;
+  return e;
+}
+function toolLabel(cls, art, input, words) {
+  const face = h("span", { class: "p99-tool-i", "aria-hidden": "true" });
+  face.innerHTML = art;
+  return h("label", { class: "p99-tool " + cls, title: words }, input, face, h("span", { class: "p99-sr", text: words }));
+}
 function attachBox(i) {
   const input = h("input", { type: "file", multiple: true, "aria-label": say("attach_file") });
-  const box = h("div", { class: "p99-details-attach" }, h("label", { class: "p99-attach" }, input, h("span", { text: say("attach_file") })), statusLine());
+  const box = h("div", { class: "p99-details-attach" }, h("label", { class: "p99-attach" }, input, clip(), h("span", { text: say("attach_file") })), statusLine());
   input.addEventListener("change", () => {
     const items = Array.from(input.files || []).map((f) => ({ uid: uid(), role: "file", name: f.name || "file", blob: f }));
     input.value = "";
@@ -2028,9 +2047,8 @@ export function leap() {
   const head = card && card.querySelector(".p99-item-head");
   const to = card && card.querySelector(card.hasAttribute("data-folded") ? ".p99-details" : ".p99-discussion");
   if (!to || !head) return;
-  const last = head.querySelector(":scope > .p99-fields") || head.querySelector("#p99-title");
   const at = scroller.getBoundingClientRect().top;
-  const lid = last.getBoundingClientRect().bottom - at + parseFloat(getComputedStyle(head).paddingBottom) + (to.matches(".p99-details") ? 6 : FOLD_HIGH + 4) * unit();
+  const lid = head.getBoundingClientRect().height + (to.matches(".p99-details") ? 6 : FOLD_HIGH + 4) * unit();
   const top = scroller.scrollTop + to.getBoundingClientRect().top - at - lid;
   scroller.scrollTo({ top: Math.max(0, top), behavior: scrolling() });
 }
@@ -2038,9 +2056,15 @@ function pdfChip(a) {
   if (a.type !== "application/pdf") return null;
   return h("span", { class: "p99-chip", "data-pages": a.pages || null, text: a.pages ? say("pdf_pages", { count: a.pages }, a.pages) : say("pdf") });
 }
-function fileList(list) {
-  return h("ul", { class: "p99-files" }, list.map((a) => h("li", null,
-    media(a),
+const FILE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M5.5 2.8H11.6L15.5 6.7V15.6A1.6 1.6 0 0 1 13.9 17.2H6.1A1.6 1.6 0 0 1 4.5 15.6V3.8A1 1 0 0 1 5.5 2.8ZM11.4 2.8V7H15.5M7.4 10.4H12.6M7.4 13.4H12.6"/></svg>';
+function fileFace() {
+  const e = h("span", { class: "p99-file-i", "aria-hidden": "true" });
+  e.innerHTML = FILE;
+  return e;
+}
+function fileList(list, tiles) {
+  return h("ul", { class: "p99-files" + (tiles ? " p99-tiles" : "") }, list.map((a) => h("li", { "data-of": /^(image|video|audio)\//.test(a.type || "") ? a.type.split("/")[0] : "file" },
+    media(a) || fileFace(),
     pdfChip(a),
     h("a", { href: "#", onclick: download(a), text: a.name || "file" }), " ", h("small", { text: size(a.bytes || 0) }),
     a.view ? h("button", { type: "button", class: "p99-look", onclick: seal(a), text: say("view") }) : null)));
@@ -2322,14 +2346,19 @@ function takeFiles(form, target, input, list, count, after) {
   return add;
 }
 function commentForm(i, manager) {
+  const send = h("button", { type: "submit", class: "p99-ship", title: say("comment_send") });
+  send.innerHTML = SHIP;
+  send.append(h("span", { class: "p99-sr", text: say("comment_send") }));
   const input = h("input", { type: "file", name: "files", multiple: true });
   const form = h("form", { class: "p99-comment-form", novalidate: true },
-    h("label", { class: "p99-field" }, h("span", { text: say("comment_label") }), sendKey(h("textarea", { name: "body", maxlength: "40000", rows: "3", placeholder: say("comment_hint") }), "comment")),
-    h("label", { class: "p99-field" }, h("span", { text: say("comment_files") }), input),
     h("ul", { class: "p99-file-list" }),
-    manager ? h("label", { class: "p99-check" }, h("input", { type: "checkbox", name: "internal" }), " ", say("internal_note")) : null,
-    statusLine(),
-    h("button", { type: "submit", text: say("comment_send") }));
+    h("div", { class: "p99-compose" },
+      manager ? toolLabel("p99-lock", LOCK, h("input", { type: "checkbox", name: "internal" }), say("internal_note")) : null,
+      toolLabel("p99-clip", CLIP, input, say("comment_files")),
+      h("label", { class: "p99-field" }, h("span", { class: "p99-sr", text: say("comment_label") }), sendKey(h("textarea", { name: "body", maxlength: "40000", rows: "1", placeholder: say("comment_hint") }), "comment")),
+      send),
+    manager ? h("p", { class: "p99-lock-said", "aria-hidden": "true", text: say("internal_note") }) : null,
+    statusLine());
   const pending = (form.p99Files = []);
   const add = takeFiles(form, form, input, pending, () => pending.length, () => form.p99Keep && form.p99Keep());
   mentionPick(form, i);
@@ -2534,15 +2563,6 @@ function markBadge(m) {
   if (m !== "check" && m !== "cross") return null;
   return [" ", markDisc(m, say("mark_" + m))];
 }
-function markPick(i) {
-  if (!i.markable) return null;
-  const now = markNow(i);
-  return [h("fieldset", { class: "p99-verdicts" }, h("legend", { text: say("mark_label") }),
-    MARKS.map((v) => h("label", { title: say("mark_" + (v || "none")) },
-      h("input", { type: "radio", name: "mark", value: v, checked: now === v, "aria-label": say("mark_" + (v || "none")) }),
-      h("span", { class: "p99-seat", "data-mark": v || "none", "aria-hidden": "true" }, markDisc(v))))),
-    h("label", null, h("span", { text: say("mark_why_label") }), h("input", { type: "text", name: "why", maxlength: 2000, placeholder: say("mark_why") }))];
-}
 function markBy(t) {
   const e = (t.events || []).filter((x) => x.kind === "mark").pop();
   return t.issue.mark && e && actorOf(e) ? [" ", h("span", { class: "p99-mark-by", text: say("mark_by", { who: nameOf(actorOf(e)) }) })] : null;
@@ -2592,71 +2612,6 @@ function rebuilt(key, cls) {
     if (f) f.focus({ preventScroll: true });
   });
 }
-function manageForm(i) {
-  const form = h("form", { class: "p99-manage", novalidate: true },
-    h("h3", { text: say("manage") }),
-    moveTo(i),
-    h("label", null, h("span", { text: say("filter_kind") }), dropdown(h("select", { name: "kind" }, options(KINDS, (k) => say("kind_" + k), i.kind)), { mark: kindMark })),
-    o.fields ? null : assigneePick(i),
-    duplicatePick(i),
-    markPick(i));
-  const asked = () => {
-    const data = changed(form);
-    delete data.mark;
-    delete data.why;
-    if ("duplicate_of" in data) data.duplicate_of = data.duplicate_of || null;
-    if ("assignee" in data && !data.assignee) data.assignee = null;
-    const m = form.querySelector("input[name=mark]:checked");
-    const mark = m && m.value ? m.value : null;
-    const why = form.elements.why ? form.elements.why.value.trim() : "";
-    if (mark !== (i.mark || null) && (mark !== "cross" || why)) {
-      data.mark = mark;
-      if (mark && why) data.note = why;
-    }
-    const into = data.duplicate_of;
-    if (into) delete data.duplicate_of;
-    const to = form.querySelector(".p99-move-to select");
-    const drop = to && to.selectedOptions[0] && to.selectedOptions[0].dataset.drop;
-    const move = !!to && (!!drop || to.value !== i.label);
-    return { data, into, drop, move, to: to && to.value, why: data.note ? "" : why };
-  };
-  const keep = saver(form, {
-    key: () => i.key,
-    box: () => scroller.querySelector(".p99-manage"),
-    ready: () => {
-      const a = asked();
-      return a.move || a.into || Object.keys(a.data).length ? null : false;
-    },
-    send: () => {
-      const a = asked();
-      const said = a.why ? { note: a.why } : {};
-      const moved = a.move ? call("POST", "/move", JSON.stringify(a.drop ? { key: i.key, from: i.label, to: a.drop, resolution: "abandoned", ...said } : { key: i.key, from: i.label, to: a.to, ...said })) : Promise.resolve();
-      return moved
-        .then(() => (a.into ? call("POST", "/merge", JSON.stringify({ into: a.into, items: [i.key] })) : null))
-        .then(() => (Object.keys(a.data).length ? patch(i, a.data) : null))
-        .then((res) => {
-          const key = (res && res.key) || i.key;
-          if (o.refresh) o.refresh();
-          if (key !== i.key || a.drop || a.into) return rebuilt(key, "p99-manage").then(() => say("saved", { key }));
-          if (form.elements.why && a.data.note) form.elements.why.value = "";
-          if (a.move) i.label = a.to;
-          if (res && res.key) Object.assign(i, res);
-          else if ("mark" in a.data) i.mark = a.data.mark;
-          settle(form);
-          later(key, true);
-        }, (e) => {
-          if (e.status !== 409) throw e;
-          return rebuilt(i.key, "p99-manage").then(() => { throw Object.assign(new Error(e.message || say("moved")), { say: e.message || say("moved") }); });
-        });
-    },
-  });
-  form.addEventListener("change", () => keep.now());
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    keep.now();
-  });
-  return form;
-}
 function landed(i, cls) {
   if (o.refresh) o.refresh();
   tell(say("saved", { key: i.key }));
@@ -2669,26 +2624,6 @@ function assigneeTop(i) {
     patch(i, { assignee: who }).then(() => landed(i, "p99-field-owner"), (e) => tell(problem(e), true));
   });
   return [i.assignee ? faceOf(i.assignee) : null, pick];
-}
-function laneOptions(i) {
-  return lanes().then((labels) => {
-    const seen = new Set([i.label.toLowerCase()]);
-    const more = [];
-    let shut = null;
-    for (const l of labels) {
-      if (!shut && l.closes) shut = l.name;
-      if (seen.has(l.name.toLowerCase())) continue;
-      seen.add(l.name.toLowerCase());
-      more.push(h("option", { value: l.name, text: l.name }));
-    }
-    if (shut && i.resolution !== "abandoned") more.push(h("option", { value: "", "data-drop": shut, text: say("move_drop") }));
-    return more;
-  });
-}
-function moveTo(i) {
-  const sel = h("select", null, h("option", { value: i.label, selected: true, text: i.label }));
-  laneOptions(i).then((more) => sel.append(...more), () => {});
-  return h("label", { class: "p99-move-to" }, h("span", { text: say("move_to") }), dropdown(sel));
 }
 function deleteBox(i) {
   const id = "p99-d" + ++seqId;
@@ -2764,37 +2699,6 @@ function linkBox(i, t, bare) {
   });
   return form;
 }
-function editForm(i) {
-  const title = h("input", { name: "title", maxlength: "400", value: i.title, required: true });
-  const body = h("textarea", { name: "body", maxlength: "40000", rows: "4", text: i.body || "" });
-  const form = h("form", { class: "p99-edit", novalidate: true },
-    h("h3", { text: say("edit_any") }),
-    h("label", { class: "p99-field" }, h("span", { text: say("new_title_label") }), title),
-    h("label", { class: "p99-field" }, h("span", { text: say("new_body_label") }), sendKey(body, "save")));
-  const keep = saver(form, {
-    key: () => i.key,
-    ready: () => {
-      const data = changed(form);
-      if (!Object.keys(data).length) return false;
-      return "title" in data && !data.title ? say("title_needed") : null;
-    },
-    send: () => {
-      const data = changed(form);
-      return patch(i, data).then((res) => {
-        for (const f of [title, body]) if (f.name in data && f.value.trim() === data[f.name]) f.defaultValue = f.value;
-        if (res && res.key) Object.assign(i, res);
-        later(i.key, true);
-      });
-    },
-  });
-  form.addEventListener("input", () => keep.soon());
-  form.addEventListener("focusout", (e) => { if (!form.contains(e.relatedTarget)) keep.left(); });
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    keep.now();
-  });
-  return form;
-}
 function changed(form) {
   const out = {};
   Array.from(form.elements).forEach((f) => {
@@ -2866,7 +2770,7 @@ function rgbOf(color) {
   return /^rgb/.test(c) ? c : null;
 }
 function accent() {
-  return (panel && getComputedStyle(panel).getPropertyValue("--p99-blue").trim()) || "#114aff";
+  return (panel && getComputedStyle(panel).getPropertyValue("--p99-blue").trim()) || "#164fd0";
 }
 function legible() {
   o.host.style.removeProperty("--p99-on-accent");
@@ -2908,11 +2812,11 @@ function projectPick(form, project) {
 function newForm(d, was) {
   const kinds = KINDS.filter((k) => !EDITOR_KINDS.has(k) || edits());
   const input = h("input", { type: "file", name: "files", multiple: true });
-  const drop = h("div", { class: "p99-drop" }, h("label", null, h("span", { text: say("new_files_hint") }), input));
+  const drop = h("div", { class: "p99-drop" }, h("label", null, clip(), h("span", { text: say("new_files_hint") }), input));
   const form = h("form", { class: "p99-view p99-new", "data-view": "card", novalidate: true },
     h("h2", { id: "p99-title", text: say("new_card") }),
     h("fieldset", { class: "p99-kinds" }, h("legend", { text: say("new_kind") }), kinds.map((k, i) =>
-      h("label", null, h("input", { type: "radio", name: "kind", value: k, checked: was.kind ? k === was.kind : i === 0 }), " ", h("span", { text: say("kind_" + k) })))),
+      h("label", { "data-kind": k }, h("input", { type: "radio", name: "kind", value: k, checked: was.kind ? k === was.kind : i === 0 }), drawn("kind-" + k, 16), h("span", { text: say("kind_" + k) })))),
     h("label", { class: "p99-field" }, h("span", { text: say("new_title_label") }), h("input", { name: "title", value: was.title || "", maxlength: "400", required: true, autocomplete: "off", placeholder: say("new_title_hint") })),
     h("label", { class: "p99-field" }, h("span", { text: say("new_body_label") }), sendKey(h("textarea", { name: "body", maxlength: "40000", rows: "5", text: was.body || "", placeholder: say("new_body_hint") }), "send")),
     h("section", { class: "p99-attach", "aria-label": say("new_files") }, drop, h("ul", { class: "p99-file-list" })),

@@ -14,8 +14,9 @@ and protanopia (Machado 2009), in both looks. Each colour is clear and
 saturated in both looks (src/colours.rs vivid: OKLCH chroma at least 0.12,
 lightness between 0.45 and 0.72 light and 0.62 and 0.88 dark, no yellow or
 olive, an orange at least 0.55 light and 0.14 chroma, so no browns, no
-near-black, no near-white) and at 3:1 or more on its look's paper, raised and
-hover, each bound kept with a little slack so the 8-bit colours the web
+near-black, no near-white) and at 3:1 or more on the grounds the twelve were
+first picked on, so a space keeps its colour when the look's surfaces change
+(tests/space_tints_web.rs measures them on the surfaces of look.json), each bound kept with a little slack so the 8-bit colours the web
 gets still meet it. It prints the smallest difference each prefix keeps.
 
 --write puts the sequence into look.json as tints.spaces (light) and
@@ -129,9 +130,9 @@ def vivid(rgb, span):
     return not (ORANGE[0] - 2 <= h < ORANGE[1] + 2 and (L < ORANGE_L + SLACK or C < ORANGE_C + SLACK))
 
 
-def grounds(look):
-    light = [back(look["colors"][k]) for k in ("paper", "raised", "hover")]
-    dark = [back(look["dark"][k]) for k in ("paper", "raised", "hover")]
+def grounds():
+    light = [back(c) for c in ([1.0, 1.0, 1.0], [0.945, 0.953, 0.965])]
+    dark = [back(c) for c in ([0.055, 0.059, 0.075], [0.086, 0.094, 0.114], [0.11, 0.118, 0.141])]
     return light, dark
 
 
@@ -275,7 +276,7 @@ def written(text, all_, chosen, light, dark):
 
 def main():
     text = LOOK.read_text()
-    light, dark = grounds(json.loads(text))
+    light, dark = grounds()
     all_ = pool(light, dark)
     F = np.array([c["seen"] for c in all_])
     chosen = sequence(F)

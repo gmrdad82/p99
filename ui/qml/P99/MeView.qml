@@ -53,7 +53,7 @@ Page {
         signal chosen()
         width: parent ? parent.width : 0
         height: Theme.touch ? Theme.hit : 34
-        radius: Theme.radiusSmall
+        radius: Theme.radiusChip
         color: activeFocus || rowHover.hovered ? Theme.raised : "transparent"
         activeFocusOnTab: visible
         Accessible.role: Accessible.MenuItem
@@ -71,6 +71,20 @@ Page {
         HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: menuRow.chosen() }
         Tag { name: menuRow.tag }
+    }
+
+    Item {
+        visible: Nav.cls !== "wide"
+        width: parent.width
+        height: visible ? Theme.fit(48) : 0
+        Row {
+            x: Nav.cls === "narrow" ? Theme.gapLarge : 4
+            anchors.bottom: parent.bottom
+            spacing: 10
+            AppIcon { size: 32; anchors.verticalCenter: parent.verticalCenter }
+            Words { text: "P99"; strong: true; size: Theme.large; anchors.verticalCenter: parent.verticalCenter }
+        }
+        Tag { name: "settings:brand" }
     }
 
     Section {
@@ -536,7 +550,7 @@ Page {
                         spacing: Theme.gap
                         Btn {
                             id: leaveSure
-                            look: "primary"
+                            look: "danger"
                             text: "Leave"
                             onClicked: leaveSure.track(Backend.leaveSpace(leaveLine.model.handle))
                             Tag { name: "space:leave:sure:" + leaveLine.model.handle }
@@ -614,17 +628,20 @@ Page {
                 required property int index
                 model: modelData
                 Item {
+                    id: projectLine
                     required property var model
                     required property int index
+                    readonly property bool last: index === group.count - 1 && [Backend.forgotten, Backend.archived].slice(group.index).every(m => m.count === 0)
                     width: parent ? parent.width : 0
-                    height: Math.max(Theme.fit(52), projectNames.height + Theme.gap * 2)
+                    readonly property bool stacked: projectActs.width > 0 && width - projectActs.width - Theme.gapLarge * 2 - 22 < Theme.span(90)
+                    height: Math.max(Theme.fit(52), projectNames.height + (stacked ? projectActs.height + 4 : 0) + Theme.gap * 2)
                     Grid {
                         id: projectNames
-                        readonly property real room: parent.width - projectActs.width - Theme.gapLarge * 2 - 22
+                        readonly property real room: parent.width - (projectLine.stacked ? 0 : projectActs.width) - Theme.gapLarge * 2 - 22
                         columns: group.index === 0 || room > Theme.span(180) ? 3 : 2
                         verticalItemAlignment: Grid.AlignVCenter
                         x: Theme.gapLarge
-                        anchors.verticalCenter: parent.verticalCenter
+                        y: projectLine.stacked ? Theme.gap + 4 : (parent.height - height) / 2
                         spacing: 10
                         Rectangle { objectName: "circle"; width: 12; height: 12; radius: Theme.pill(height); color: Theme.projectInk(model.tint) }
                         Words { text: model.name; tone: group.index === 0 ? "ink" : "faint"; width: Math.min(implicitWidth, Math.max(0, projectNames.room - (group.index === 0 || projectNames.columns === 2 ? 0 : projectState.width + 10))) }
@@ -635,13 +652,13 @@ Page {
                         id: projectActs
                         anchors.right: parent.right
                         anchors.rightMargin: Theme.gap
-                        anchors.verticalCenter: parent.verticalCenter
+                        y: projectLine.stacked ? parent.height - height - Theme.gap / 2 : (parent.height - height) / 2
                         spacing: 2
                         Btn { look: "ghost"; glyph: "up"; text: ""; visible: group.index < 2 && Backend.sorts.projects === "manual" && Backend.canWrite(); onClicked: Backend.moveProject(model.name, -1); Tag { name: "project:up:" + model.name } }
                         Btn { look: "ghost"; glyph: "down"; text: ""; visible: group.index < 2 && Backend.sorts.projects === "manual" && Backend.canWrite(); onClicked: Backend.moveProject(model.name, 1); Tag { name: "project:down:" + model.name } }
                         Btn { look: "ghost"; text: group.index === 2 ? "Unarchive" : "Archive"; visible: Backend.myRole(Backend.space) === "owner"; onClicked: track(Backend.archiveProject(model.name, group.index !== 2)); Tag { name: "project:archive:" + model.name } }
                     }
-                    Rectangle { anchors.bottom: parent.bottom; x: 44; width: parent.width - x; height: 1; color: Theme.hairline }
+                    Rectangle { visible: !projectLine.last; anchors.bottom: parent.bottom; x: 44; width: parent.width - x; height: 1; color: Theme.hairline }
                 }
             }
         }

@@ -59,14 +59,16 @@ Item {
         id: panel
         MouseArea { anchors.fill: parent; enabled: sheet.open }
         objectName: "sheet:panel"
-        width: sheet.atBottom ? sheet.width : sheet.dropped ? Math.min(330, sheet.width - 16) : Math.min(420, sheet.width - 48)
+        width: sheet.atBottom ? sheet.width - Nav.safeLeft - Nav.safeRight : sheet.dropped ? Math.min(Theme.span(330), sheet.width - 16) : Math.min(Theme.span(420), sheet.width - 48)
         height: Math.min(sheet.height - (sheet.atBottom ? Nav.safeTop + 40 : sheet.dropped ? sheet.fromBox.y + sheet.fromBox.height + 12 : 80), body.implicitHeight + (sheet.dropped ? 42 : 72) + (sheet.atBottom ? Nav.lift : 0))
-        x: sheet.dropped ? Math.max(8, Math.min(sheet.fromBox.x + sheet.fromBox.width - width, sheet.width - width - 8)) : (sheet.width - width) / 2
+        x: sheet.dropped ? Math.max(8, Math.min(sheet.fromBox.x + sheet.fromBox.width - width, sheet.width - width - 8)) : (sheet.width - width) / 2 + (sheet.atBottom ? (Nav.safeLeft - Nav.safeRight) / 2 : 0)
         y: sheet.atBottom ? (sheet.open ? sheet.height - height + grip.pull : sheet.height) : sheet.dropped ? sheet.fromBox.y + sheet.fromBox.height + 4 : (sheet.height - height) / 2
         transformOrigin: Item.Top
         scale: sheet.open || !sheet.dropped ? 1 : 0.97
         Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         radius: Theme.radiusLarge
+        bottomLeftRadius: sheet.atBottom ? 0 : radius
+        bottomRightRadius: sheet.atBottom ? 0 : radius
         color: Theme.panel
         border.width: sheet.atBottom ? 0 : 1
         border.color: Theme.hairline
@@ -143,7 +145,7 @@ Item {
                 x: 6
                 width: parent.width - 12
                 height: Theme.touch ? Theme.fit(52) : Theme.fit(44)
-                radius: Theme.radiusSmall
+                radius: Theme.radiusChip
                 color: unHover.hovered ? Theme.raised : "transparent"
                 Row {
                     x: Theme.gapLarge
@@ -163,7 +165,7 @@ Item {
                     x: 6
                     width: col.width - 12
                     height: Theme.touch ? Theme.fit(52) : Theme.fit(44)
-                    radius: Theme.radiusSmall
+                    radius: Theme.radiusChip
                     color: rowHover.hovered || (sheet.card && sheet.card.assignee === modelData.username) ? Theme.raised : "transparent"
                     Row {
                         x: Theme.gapLarge
@@ -248,11 +250,11 @@ Item {
                         width: parent.cell
                         height: Theme.fit(40)
                         Rectangle {
-                            objectName: "circle"
+                            objectName: "pill"
                             anchors.centerIn: parent
                             width: Math.min(parent.width, Theme.control + 2)
                             height: width
-                            radius: Theme.pill(height)
+                            radius: Theme.corner(Theme.radiusControl, height)
                             color: dayCell.chosen ? Theme.accent : dayHover.hovered && dayCell.day > 0 ? Theme.raised : "transparent"
                             border.width: dayCell.today && !dayCell.chosen ? 1 : 0
                             border.color: Theme.accent
@@ -445,7 +447,7 @@ Item {
                     x: 6
                     width: parent.width - 12
                     height: Theme.touch ? Theme.fit(52) : Theme.fit(44)
-                    radius: Theme.radiusSmall
+                    radius: Theme.radiusChip
                     color: Backend.laneIds[index] === parent.at || laneHover.hovered ? Theme.raised : "transparent"
                     Rectangle { objectName: "move-dot"; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; radius: 5; color: Theme.laneInk(index) }
                     Words { x: Theme.gapLarge + 22; anchors.verticalCenter: parent.verticalCenter; text: Backend.laneLabels[index]; strong: Backend.laneIds[index] === parent.parent.at; size: Theme.medium }
@@ -494,6 +496,7 @@ Item {
                     Chip { required property var modelData; text: modelData.username === "" ? "Anyone" : modelData.username; selected: Backend.assignee === modelData.username; onClicked: Backend.setAssignee(modelData.username); Tag { name: "filter:person:" + modelData.username } }
                 }
             }
+            Btn { x: Theme.gapLarge; visible: Nav.filtersOn > 0; look: "plain"; glyph: "close"; text: Nav.filtersOn === 1 ? "Clear the filter" : "Clear " + Nav.filtersOn + " filters"; onClicked: Nav.clearFilters(); Tag { name: "filter:clear" } }
         }
     }
 
@@ -515,7 +518,7 @@ Item {
             anchors.fill: parent
             anchors.leftMargin: 6
             anchors.rightMargin: 6
-            radius: Theme.radiusSmall
+            radius: Theme.radiusChip
             color: choiceHover.hovered ? Theme.raised : "transparent"
         }
         Icon { visible: choice.glyph.length > 0; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; name: choice.glyph; size: 18; colour: choice.tone === "bad" ? Theme.bad : Theme.soft; bg: choiceHover.hovered ? Theme.raised : Theme.panel }
@@ -612,7 +615,7 @@ Item {
             Row {
                 x: Theme.gapLarge
                 spacing: Theme.gap
-                Btn { look: "primary"; fore: Theme.accentInk; text: "Delete " + sheet.key; enabled: typed.text.trim().toUpperCase() === sheet.key.toUpperCase(); opacity: enabled ? 1 : 0.5; onClicked: track(Backend.deleteCard(sheet.key, () => sheet.close())); Tag { name: "delete:save" } }
+                Btn { look: "danger"; text: "Delete " + sheet.key; enabled: typed.text.trim().toUpperCase() === sheet.key.toUpperCase(); opacity: enabled ? 1 : 0.5; onClicked: track(Backend.deleteCard(sheet.key, () => sheet.close())); Tag { name: "delete:save" } }
                 Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: sheet.close() }
             }
         }

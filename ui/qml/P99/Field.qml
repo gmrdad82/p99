@@ -52,10 +52,10 @@ TextField {
     background: Rectangle {
         objectName: Theme.shape("pill", f.face)
         implicitHeight: f.face
-        radius: Theme.pill(height)
+        radius: Theme.corner(Theme.radiusControl, height)
         color: Theme.panel
         border.width: f.activeFocus ? 2 : 1
-        border.color: f.activeFocus ? Theme.accent : Theme.hairline
+        border.color: f.activeFocus ? Theme.focus : Theme.edge
         Icon { visible: f.glyph.length > 0; name: f.glyph; size: 18; colour: Theme.faint; x: 14; anchors.verticalCenter: parent.verticalCenter }
     }
 }

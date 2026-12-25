@@ -41,8 +41,8 @@ const ground = (page) => page.evaluate(() => {
   const card = getComputedStyle(document.querySelector(".app-signin"));
   return { scheme: s.colorScheme, card: card.backgroundColor, ink: card.color, logo: getComputedStyle(document.querySelector(".app-logo")).content.includes("p99-dark") };
 });
-const LIGHT = { scheme: "light", card: "rgb(255, 255, 255)", ink: "rgb(11, 12, 16)", logo: false };
-const DARK = { scheme: "dark", card: "rgb(14, 15, 19)", ink: "rgb(242, 243, 245)", logo: true };
+const LIGHT = { scheme: "light", card: "rgb(255, 255, 255)", ink: "rgb(13, 32, 60)", logo: false };
+const DARK = { scheme: "dark", card: "rgb(29, 45, 69)", ink: "rgb(244, 247, 255)", logo: true };
 
 for (const [name, host] of [["the shared board", DOOR], ["a space's own address", OWN]]) {
   test(`${name}: sign-in shows the device's look at start, live, after two quick changes, after a freeze and back on Match system; a look picked by hand stays`, async () => {
@@ -89,7 +89,7 @@ for (const [name, host] of [["the shared board", DOOR], ["a space's own address"
       });
       const seen = async () => { await page.waitForFunction(() => window.frames1.length > 5); return page.evaluate(() => [...new Set(window.frames1)]); };
       await open();
-      assert.deepEqual(await seen(), ['"P99 Verb"/default']);
+      assert.deepEqual(await seen(), ['"P99 Sans"/default']);
       await page.evaluate(() => localStorage.setItem("p99:font", "system"));
       await open();
       assert.deepEqual(await seen(), ["system-ui/system"]);
@@ -140,7 +140,7 @@ test("the board's text, rows and pictures grow and shrink with the device's text
       at[scale] = got;
       if (at[1]) for (const k of ["title", "key", "disc", "tile"]) assert.ok(Math.abs(got[k] / at[1][k] - u) < 0.03, `${scale}: ${k} is ${got[k]} against ${at[1][k]} at ${u}`);
     }
-    assert.deepEqual([at[1].cls, at[1].title, at[1].key], ["wide", 14, 12], "today's sizes at 1");
+    assert.deepEqual([at[1].cls, at[1].title, at[1].key], ["wide", 15, 12], "today's sizes at 1");
     assert.deepEqual([at[0.8].cls, at[2].cls], ["wide", "medium"]);
   } finally {
     await ctx.close();
@@ -157,7 +157,7 @@ test("the browser's own font size setting moves the board and the card sheet", a
       await page.waitForTimeout(350);
       assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "20px");
     }
-    assert.equal((await boardNow(board.page)).title, 17.5);
+    assert.equal((await boardNow(board.page)).title, 18.75);
     const key = await sheet.page.evaluate(() => {
       const find = (r) => { for (const e of r.querySelectorAll("*")) { if (e.matches(".p99-labels .p99-key")) return e; const x = e.shadowRoot && find(e.shadowRoot); if (x) return x; } return null; };
       return parseFloat(getComputedStyle(find(document)).fontSize);

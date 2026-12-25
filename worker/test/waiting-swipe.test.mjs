@@ -114,7 +114,7 @@ test("a swipe right on a mention reveals the blue Seen block, takes the card off
     for (let i = 1; i <= 4; i++) await finger("touchMove", [from[0] + 15 * i, from[1]]);
     const block = await inBoard(page, (r) => { const b = r.querySelector(".swipeact.seen"); const s = getComputedStyle(b); return { left: b.getBoundingClientRect().left, radius: s.borderTopLeftRadius, colour: s.backgroundColor, ink: s.color, icon: !!b.querySelector("svg.i"), text: b.textContent }; });
     assert.equal(block.radius, "0px");
-    assert.equal(block.ink, "rgb(17, 17, 17)");
+    assert.equal(block.ink, "rgb(255, 255, 255)");
     assert.equal(block.colour, "rgb(47, 115, 184)");
     assert.ok(block.icon && block.text === "");
     for (let i = 5; i <= 10; i++) await finger("touchMove", [from[0] + 15 * i, from[1]]);
@@ -151,7 +151,7 @@ test("a short swipe springs back, and a vertical drag and a start at the left ed
   }
 });
 
-test("a swipe left reveals the violet Pin block and pins the card under the older pins; on a pinned card it unpins", async () => {
+test("a swipe left reveals the accent Pin block and pins the card under the older pins; on a pinned card it unpins", async () => {
   const { ctx, page, errors, sent, finger } = await open(390, 844, true);
   try {
     const from = await rowAt(page, "TSK-3", -40);
@@ -159,7 +159,7 @@ test("a swipe left reveals the violet Pin block and pins the card under the olde
     for (let i = 1; i <= 4; i++) await finger("touchMove", [from[0] - 15 * i, from[1]]);
     const block = await inBoard(page, (r) => { const b = r.querySelector(".swipeact.pin"); const row = b.parentElement.getBoundingClientRect(); return { right: Math.round(row.right - b.getBoundingClientRect().right), colour: getComputedStyle(b).backgroundColor }; });
     assert.equal(block.right, 1, "the block sits at the card's right end, inside its outline");
-    assert.equal(block.colour, "rgb(75, 68, 214)");
+    assert.equal(block.colour, "rgb(22, 79, 208)");
     for (let i = 5; i <= 12; i++) await finger("touchMove", [from[0] - 15 * i, from[1]]);
     await finger("touchEnd");
     await until(page, (r) => r.querySelector('.tile[data-key="TSK-3"]')?.hasAttribute("data-pinned"));

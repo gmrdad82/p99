@@ -1649,6 +1649,75 @@ mod tests {
     }
 
     #[test]
+    fn a_card_says_how_many_comments_it_holds_and_an_older_worker_or_copy_leaves_it_unknown() {
+        let knows = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let new = knows.clone();
+        let space = Stub::new(move |req| {
+            if !req.is("GET", "/api/board") {
+                return Reply::problem(503, "away");
+            }
+            let since = req.target.contains("since=");
+            let new = new.load(std::sync::atomic::Ordering::SeqCst);
+            let card = |key: &str, n: u64| {
+                let mut card = json!({"key": key, "kind": "bug", "status": "done", "label": "Done", "title": key,
+                    "changed_at": "2026-12-01T00:00:00.000Z", "done_at": "2026-12-01T00:00:00.000Z", "created_at": "2026-11-01T00:00:00.000Z",
+                    "changed_by": {"name": "Ada Lovelace", "username": "ada", "agent": false, "via": null}});
+                if new {
+                    card["comments"] = json!(n);
+                }
+                card
+            };
+            let mut answer = json!({
+                "board": {"lanes": [{"word": "new", "label": "New"}, {"word": "done", "label": "Done", "closes": true}]},
+                "cards": if since { json!([]) } else { json!([card("BUG-11", 4), card("BUG-12", 0)]) },
+                "projects": ["Shop"], "cursor": "2026-12-01T00:00:00.000Z|1", "took_part": true,
+            });
+            if new {
+                answer["comment_counts"] = json!(true);
+            }
+            Reply::ok(answer)
+        });
+        let h = home(Some(&space.base), false);
+        let client = Client::for_account(&h.config(), "acme", &None).unwrap();
+        let catch_up = || h.core.local.catch_up(&client, "acme", "Acme").unwrap();
+        let said = || ["BUG-11", "BUG-12"].map(|key| shown(&h.core, key).comments);
+        catch_up();
+        catch_up();
+        assert_eq!(said(), [None, None]);
+        let comment = |key: &str| {
+            h.core
+                .local
+                .push(
+                    &client,
+                    crate::local::Draft {
+                        space: "acme".into(),
+                        key: key.into(),
+                        write: crate::local::Pending::Comment {
+                            client_uid: format!("made-up-{key}"),
+                            body: "On it.".into(),
+                            internal: false,
+                            parent: None,
+                        },
+                    },
+                )
+                .unwrap();
+        };
+        comment("BUG-12");
+        assert_eq!(
+            said(),
+            [None, None],
+            "one of ours never turns unknown into one"
+        );
+        knows.store(true, std::sync::atomic::Ordering::SeqCst);
+        catch_up();
+        assert_eq!(said(), [Some(4), Some(1)], "ours waits on top of zero");
+        comment("BUG-11");
+        assert_eq!(said(), [Some(5), Some(1)]);
+        catch_up();
+        assert_eq!(said(), [Some(5), Some(1)]);
+    }
+
+    #[test]
     fn a_companion_refusal_is_its_own_kind_and_every_call_says_which_client_asks() {
         let space = Stub::new(|req| {
             if req.header("x-p99-client") == Some(crate::platform::CLIENT) {

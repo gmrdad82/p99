@@ -19,7 +19,8 @@ Switch {
         radius: Theme.pill(height)
         color: s.checked ? Theme.accent : Theme.lifted
         border.width: s.checked ? 0 : 1
-        border.color: Theme.tint(Theme.faint, Theme.dark ? 0.7 : 0.55)
+        border.color: Theme.edge
+        FocusRing { shown: s.visualFocus }
         Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         Rectangle {
             width: 18
@@ -28,7 +29,7 @@ Switch {
             radius: Theme.pill(height)
             y: 3
             x: s.checked ? parent.width - width - 3 : 3
-            color: s.checked ? "#ffffff" : Theme.faint
+            color: s.checked ? Theme.accentInk : Theme.faint
             Behavior on x { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
             Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         }

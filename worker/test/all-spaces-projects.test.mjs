@@ -53,8 +53,8 @@ for (const look of ["light", "dark"]) {
       assert.equal(rows[arch].pill, "2", "two archived projects across the spaces");
       const quiet = rows.slice(fold + 1, arch).map((r) => [r.text, r.note]);
       assert.deepEqual(quiet, [["Quiet lab", "Ada Lab"], ["Quiet docs", "Docs Desk"]]);
-      const gone = rows.slice(arch + 1).filter((r) => r.text !== "New project").map((r) => [r.text, r.note]);
-      assert.equal(rows.at(-1).text, "New project", "New project closes the list in All spaces too");
+      const gone = rows.slice(arch + 1).map((r) => [r.text, r.note]);
+      assert.equal(await inBoard(page, (r) => r.querySelector(".rail .rlabel .add-project").textContent), "New project", "New project sits beside Projects in All spaces too");
       assert.deepEqual(gone, [["Old shop", "Northwind"], ["Old docs", "Docs Desk"]]);
       for (const g of groups) {
         const d = listed.find((r) => r.space === g.group).dot;

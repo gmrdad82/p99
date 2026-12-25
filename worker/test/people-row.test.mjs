@@ -157,11 +157,13 @@ test("the narrower the card, the fewer the faces and the larger the count, and t
   assert.deepEqual(five, [[4, "+1"], [3, "+2"], [2, "+3"], [1, "+4"]]);
 });
 
-test("while an agent works on a card its line covers the marks and the time, and the faces stay", async () => {
+test("while an agent works on a card its line has its own place, and the faces, the marks and the time stay whole", async () => {
   await run(await open(1440, 900), async ({ page }) => {
     await page.waitForFunction(() => document.querySelector("p99-root.app-board").shadowRoot.querySelector('[data-key="TSK-6"] .say').dataset.said);
-    const got = await inBoard(page, (r) => { const e = r.querySelector('[data-key="TSK-6"]'); return { said: e.dataset.said, say: e.querySelector(".say").textContent, faces: e.querySelectorAll(".faces .p99-face").length }; });
+    const got = await inBoard(page, (r) => { const e = r.querySelector('[data-key="TSK-6"]'); return { said: e.dataset.said, say: e.querySelector(".say").textContent, faces: e.querySelectorAll(".faces .p99-face").length, clear: Math.max(...[...e.querySelectorAll(".faces .p99-face, .faces .p99-badge, .ago, .f > .who")].map((x) => x.getBoundingClientRect().bottom)) - e.querySelector(".say").getBoundingClientRect().top, faded: [...e.querySelectorAll(".p99-badge, .ago")].map((x) => getComputedStyle(x).opacity) }; });
     assert.equal(got.faces, 3);
+    assert.ok(got.clear <= 0, `the line lies under the people: ${got.clear}`);
+    assert.ok(got.faded.length > 1 && got.faded.every((x) => x === "1"), "no mark and no time fades");
     assert.equal(got.say, "working on it");
     assert.ok(["in", "on"].includes(got.said));
   });
@@ -190,16 +192,16 @@ const markLook = (seats) => seats.map((b) => {
   return { mark: g.className.replace("p99-tick ", ""), ink: c.color, ground: c.backgroundColor, ring: c.boxShadow, seat: s.backgroundColor, fade: s.opacity, size: Math.round(g.getBoundingClientRect().width), round: c.borderRadius };
 });
 
-test("check, cross and circle look the same in the board's filter and the card's switch, always in colour, the chosen one on the accent", async () => {
+test("check, cross and circle look the same in a lane's filter and the card's switch, always in colour, the chosen one on the accent", async () => {
   for (const look of ["light", "dark"]) await run(await open(1440, 1100, { look, scale: 2 }), async ({ page }) => {
-    const filter = () => inBoard(page, (r, f) => (0, eval)(f)([...r.querySelectorAll(".top .markf .p99-seat")]), String(markLook));
+    const filter = () => inBoard(page, (r, f) => (0, eval)(f)([...r.querySelectorAll('.p99-col[data-word="validating"] .marks .p99-seat')]), String(markLook));
     const free = await filter();
     assert.deepEqual(free.map((x) => x.mark), ["check", "cross", "none"]);
-    await inBoard(page, (r) => r.querySelector('.top .mseat[data-mark="none"]').click());
+    await inBoard(page, (r) => r.querySelector('.p99-col[data-word="validating"] .marks [data-f="none"]').click());
     await page.waitForTimeout(400);
     const chosen = await filter();
     assert.notEqual(chosen[2].seat, free[2].seat);
-    if (process.env.P99_SHOTS) await page.locator("p99-root.app-board .markf").screenshot({ path: join(SHOTS, `marks-filter-${look}.png`) });
+    if (process.env.P99_SHOTS) await page.locator('p99-root.app-board .p99-col[data-word="validating"] .marks').screenshot({ path: join(SHOTS, `marks-filter-${look}.png`) });
     await inBoard(page, (r) => r.querySelector('.p99-card[data-key="TSK-6"]').click());
     const inCard = (fn, arg) => page.evaluate(([src, arg]) => (0, eval)(src)(document.querySelector("p99-root.app-sheet").shadowRoot, arg), [String(fn), arg]);
     await page.waitForFunction(() => document.querySelector("p99-root.app-sheet")?.shadowRoot?.querySelectorAll(".p99-panel.is-open .p99-marks .p99-seat").length === 3);
@@ -213,10 +215,12 @@ test("check, cross and circle look the same in the board's filter and the card's
   });
 });
 
-test("on a phone the mark filter's button is in colour before anything is chosen", async () => {
+test("on a phone the marks in Filters are in colour before anything is chosen", async () => {
   for (const look of ["light", "dark"]) await run(await open(411, 900, { phone: true, look }), async ({ page }) => {
-    const got = await inBoard(page, (r) => { const g = r.querySelector(".markf-n .p99-tick.check"); return g && { ink: getComputedStyle(g).color, good: getComputedStyle(g).getPropertyValue("--tick-good").trim(), shown: g.getBoundingClientRect().width > 0 }; });
-    assert.ok(got && got.shown, "the button shows the check's own mark");
+    await inBoard(page, (r) => r.querySelector(".ntitle .filters").click());
+    await page.waitForTimeout(300);
+    const got = await inBoard(page, (r) => { const g = r.querySelector('.over .prow[data-value="mark:check"] .p99-tick.check'); return g && { ink: getComputedStyle(g).color, good: getComputedStyle(g).getPropertyValue("--tick-good").trim(), shown: g.getBoundingClientRect().width > 0 }; });
+    assert.ok(got && got.shown, "the row shows the check's own mark");
     const [r, g, b] = got.ink.match(/[\d.]+/g).map(Number);
     assert.ok(g > r && g > b, `${look}: green, not grey: ${got.ink}`);
   });

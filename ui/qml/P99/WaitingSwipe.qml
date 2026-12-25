@@ -131,10 +131,10 @@ Item {
         id: seenBlock
         width: Math.max(swipe.block, swipe.offset)
         height: swipe.height
-        radius: Theme.radius
+        radius: Theme.radiusCard
         visible: swipe.offset > 0
-        color: Theme.kind("task")
-        Icon { anchors.centerIn: parent; name: "eye"; size: 34; colour: "#1b1c1f"; bg: seenBlock.color }
+        color: Theme.seen
+        Icon { anchors.centerIn: parent; name: "eye"; size: 34; colour: Theme.seenInk; bg: seenBlock.color }
         TapHandler { onTapped: swipe.seen() }
         Tag { name: swipe.cardKey.length ? "swipe:seen:" + swipe.cardKey : "" }
     }
@@ -144,10 +144,10 @@ Item {
         anchors.right: parent.right
         width: Math.max(swipe.block, -swipe.offset)
         height: swipe.height
-        radius: Theme.radius
+        radius: Theme.radiusCard
         visible: swipe.offset < 0
         color: Theme.accent
-        Icon { anchors.centerIn: parent; name: swipe.pinned ? "unpin" : "pin"; size: 28; colour: "#1b1c1f"; bg: pinBlock.color }
+        Icon { anchors.centerIn: parent; name: swipe.pinned ? "unpin" : "pin"; size: 28; colour: Theme.accentInk; bg: pinBlock.color }
         TapHandler { onTapped: swipe.togglePin() }
         Tag { name: swipe.cardKey.length ? "swipe:pin:" + swipe.cardKey : "" }
     }
@@ -177,7 +177,7 @@ Item {
                 anchors.fill: parent
                 bottomLeftRadius: Math.max(0, tile.radius - tile.stripe - tile.line)
                 bottomRightRadius: Math.max(0, tile.radius - tile.line)
-                color: Qt.tint(tile.surface, Theme.tint(strip.colour, (Theme.dark ? 0.12 : 0.06) * (strip.colour === Theme.soft ? 0.6 : 1)))
+                color: Qt.tint(tile.surfaceEnd, Theme.tint(strip.colour, (Theme.dark ? 0.12 : 0.06) * (strip.colour === Theme.soft ? 0.6 : 1)))
             }
             Rectangle {
                 width: parent.width
@@ -187,7 +187,7 @@ Item {
             Spark {
                 id: asker
                 visible: swipe.reason === "ask"
-                x: tile.pad + 2 - tile.stripe
+                x: tile.inset - tile.stripe
                 anchors.verticalCenter: parent.verticalCenter
                 size: Theme.small + 2
                 via: swipe.card && swipe.card.lastAgent ? swipe.card.lastVia : ""
@@ -195,7 +195,7 @@ Item {
             Words {
                 id: why
                 objectName: "waiting-why"
-                x: tile.pad + 2 - tile.stripe + (asker.visible ? asker.width + 6 : 0)
+                x: tile.inset - tile.stripe + (asker.visible ? asker.width + 6 : 0)
                 width: Math.max(0, (pinTool.visible ? pinTool.x : tools.x) - x - Theme.gap)
                 anchors.verticalCenter: parent.verticalCenter
                 text: swipe.card && swipe.reason.length ? Backend.whyWaits(swipe.card).replace(/\s+/g, " ") : ""

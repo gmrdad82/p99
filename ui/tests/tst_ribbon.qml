@@ -128,7 +128,7 @@ Item {
         function test_three_empty_lanes_leave_their_room_to_the_others() {
             make(["empty=planned,validating,releasing"], 1600, 1000)
             const board = Nav.pick("board:wide")
-            const full = 300
+            const full = 360
             for (const i of [1, 3, 4])
                 compare(lane(i).width, 40)
             for (const i of [0, 2, 5])
@@ -137,18 +137,18 @@ Item {
             compare(board.contentWidth <= board.width + 0.5, true)
         }
 
-        function test_columns_have_one_fixed_width_and_never_stretch_data() {
+        function test_a_lane_alone_is_360_wide_and_never_wider_data() {
             return [
                 { tag: "large", w: 2560, h: 1440, full: 360 },
-                { tag: "desktop", w: 1920, h: 1080, full: 300 },
-                { tag: "his window", w: 1428, h: 1257, full: 300 },
-                { tag: "small desktop", w: 1200, h: 800, full: 300 },
+                { tag: "desktop", w: 1920, h: 1080, full: 360 },
+                { tag: "his window", w: 1428, h: 1257, full: 360 },
+                { tag: "small desktop", w: 1200, h: 800, full: 360 },
                 { tag: "tablet", w: 1095, h: 1166, full: 300 },
                 { tag: "small tablet", w: 760, h: 1000, full: 300 }
             ]
         }
 
-        function test_columns_have_one_fixed_width_and_never_stretch(d) {
+        function test_a_lane_alone_is_360_wide_and_never_wider(d) {
             make(["empty=planned,in-progress,validating,releasing,done"], d.w, d.h)
             const app = Nav.cls === "wide" ? Nav.pick("board:wide") : Nav.pick("board:pages")
             verify(app)
@@ -160,6 +160,108 @@ Item {
                 compare(lane(0).width, d.full, "one lane alone")
                 Nav.oneLane = false
             }
+        }
+
+        function test_lanes_share_the_room_between_260_and_360_and_scroll_at_300_data() {
+            return [
+                { tag: "his screen", w: 1950, h: 1150, empty: "", scrolls: false },
+                { tag: "a full hd window", w: 1920, h: 1080, empty: "", scrolls: false },
+                { tag: "too narrow for six", w: 1860, h: 1080, empty: "", scrolls: true },
+                { tag: "laptop", w: 1440, h: 900, empty: "", scrolls: true },
+                { tag: "three ribbons", w: 1500, h: 900, empty: "new,planned,releasing", scrolls: false },
+                { tag: "largest", w: 2560, h: 1440, empty: "", scrolls: false }
+            ]
+        }
+
+        function test_lanes_share_the_room_between_260_and_360_and_scroll_at_300(d) {
+            make(d.empty.length ? ["empty=" + d.empty] : [], d.w, d.h)
+            const board = Nav.pick("board:wide")
+            const thin = d.empty.length ? d.empty.split(",").length : 0
+            const each = Math.floor((board.width - 5 * Theme.gapMedium - thin * Theme.ribbon) / (6 - thin))
+            const want = d.w >= 2560 ? 360 : each >= 260 ? Math.min(360, each) : 300
+            for (let i = 0; i < 6; ++i)
+                fuzzyCompare(lane(i).width, lane(i).ribbon ? Theme.ribbon : want, 0.01, "lane " + i)
+            compare(board.contentWidth > board.width + 0.5, d.scrolls, board.contentWidth + " in " + board.width)
+            compare(want === 300, d.scrolls)
+        }
+
+        function test_a_carried_card_never_moves_the_lanes_under_it() {
+            make(["empty=planned,releasing"], 1950, 1150)
+            const before = [0, 1, 2, 3, 4, 5].map(i => edge(lane(i)))
+            const wide = lane(0).width
+            const from = centre(tile(Backend.lanes[0].get(0).key), 0.5, 0.2)
+            drag(from, Qt.point(from.x + 60, from.y + 30))
+            tryVerify(() => Carry.active, 1000)
+            wait(100)
+            for (let i = 0; i < 6; ++i) {
+                fuzzyCompare(edge(lane(i)), before[i], 0.5, "lane " + i)
+                verify(lane(i).ribbon || Math.abs(lane(i).width - wide) < 0.01)
+            }
+            keyClick(Qt.Key_Escape)
+            mouseRelease(top, from.x + 60, from.y + 30)
+            tryVerify(() => !Carry.active, 1000)
+        }
+
+        function named(root, name) {
+            const it = findChild(root, name)
+            return it && it.visible ? it : null
+        }
+
+        function test_only_new_offers_a_plus_and_it_stays_on_its_ribbon() {
+            make([], 1950, 1150)
+            for (let i = 0; i < 6; ++i)
+                compare(!!named(lane(i), "lane-plus"), i === 0, "lane " + i)
+            mouseClick(named(lane(0), "lane-plus"))
+            verify(Nav.composing)
+            Nav.composing = false
+        }
+
+        function test_the_plus_stays_on_new_when_it_is_a_ribbon() {
+            make(["empty=new"], 1950, 1150)
+            verify(lane(0).ribbon)
+            const add = named(lane(0), "ribbon-plus")
+            verify(add)
+            mouseClick(add)
+            verify(Nav.composing)
+            Nav.composing = false
+        }
+
+        function test_validating_and_done_keep_their_own_mark_filter() {
+            make([], 1950, 1150)
+            for (let i = 0; i < 6; ++i)
+                compare(!!named(lane(i), "lane-marks"), i === 3 || i === 5, "lane " + i)
+            const all = [0, 1, 2, 3, 4, 5].map(i => Backend.lanes[i].count)
+            const only = (i, m) => { for (let n = 0; n < Backend.lanes[i].count; ++n) if (Backend.lanes[i].get(n).mark !== m) return false; return true }
+            Backend.setLaneMark(3, "check")
+            tryVerify(() => only(3, "check") && Backend.lanes[3].count < all[3], 1000)
+            compare(Backend.mark, "", "the board's own filter is not touched")
+            for (const i of [0, 1, 2, 4, 5])
+                compare(Backend.lanes[i].count, all[i], "lane " + i + " keeps every card")
+            Backend.setLaneMark(5, "cross")
+            tryVerify(() => only(5, "cross"), 1000)
+            compare(Backend.laneMarks[3], "check")
+            verify(!lane(3).ribbon && !lane(5).ribbon, "a lane under its own filter never folds away")
+            Backend.setLaneMark(3, "")
+            Backend.setLaneMark(5, "")
+            tryVerify(() => [0, 1, 2, 3, 4, 5].every(i => Backend.lanes[i].count === all[i]), 1000)
+            Backend.setLaneMark(0, "check")
+            compare(Backend.laneMarks[0], "", "only Validating and Done have one")
+        }
+
+        function test_f_turns_the_marks_of_the_lane_the_chosen_card_is_in() {
+            const app = make([], 1950, 1150)
+            app.forceActiveFocus()
+            Nav.selected = Backend.lanes[3].get(0).key
+            keyClick(Qt.Key_F)
+            compare(Backend.laneMarks[3], "check")
+            compare(Backend.mark, "")
+            keyClick(Qt.Key_F)
+            compare(Backend.laneMarks[3], "cross")
+            Backend.setLaneMark(3, "")
+            Nav.selected = ""
+            keyClick(Qt.Key_F)
+            compare(Backend.mark, "check", "with no card chosen it is the whole board's filter")
+            Backend.setMark("")
         }
 
         function test_a_phone_on_its_side_has_ribbons_and_fixed_columns_data() {
@@ -464,7 +566,7 @@ Item {
             verify(thin.target)
             verify(thin.border.width > 0, "it lights like a lane")
             compare(thin.fold, 0)
-            verify(thin.width > Theme.laneMin, "it opens under the card: " + thin.width)
+            verify(thin.width > Theme.lanePage, "it opens under the card: " + thin.width)
             const at = thin.mapFromItem(top, to.x, to.y)
             verify(at.x >= 0 && at.x <= thin.width, "the pointer is still over it")
             mouseRelease(top, to.x, to.y)
@@ -549,7 +651,7 @@ Item {
             mouseClick(done, 20, 400)
             tryVerify(() => pick.popup.visible, 2000)
             compare(done.fold, 0)
-            verify(done.width > Theme.laneMin)
+            verify(done.width > Theme.lanePage)
             pick.popup.close()
             tryVerify(() => !pick.popup.visible, 2000)
             compare(done.fold, 1)

@@ -15,11 +15,13 @@ Item {
         id: panel
         objectName: "sample:sheet"
         readonly property bool narrow: Nav.cls === "narrow"
-        width: narrow ? parent.width : Math.min(parent.width - 48, 440)
+        width: narrow ? parent.width - Nav.safeLeft - Nav.safeRight : Math.min(parent.width - 48, 440)
         height: body.implicitHeight + Theme.gapWide * 2 + (narrow ? Nav.safeBottom : 0)
-        x: (parent.width - width) / 2
+        x: (parent.width - width) / 2 + (narrow ? (Nav.safeLeft - Nav.safeRight) / 2 : 0)
         y: narrow ? parent.height - height : (parent.height - height) / 2
         radius: Theme.radiusLarge
+        bottomLeftRadius: narrow ? 0 : radius
+        bottomRightRadius: narrow ? 0 : radius
         color: Theme.panel
         border.width: 1
         border.color: Theme.hairline

@@ -1,6 +1,6 @@
 import { hashOf } from "./etag.js";
 
-const VERSION = 2;
+const VERSION = 3;
 const HOURS = 6;
 export const GONE_SQL = "SELECT seq, item_id FROM gone_items WHERE seq > ?1 ORDER BY seq";
 export const SEQ_SQL = "SELECT COALESCE(max(seq), 0) AS seq FROM gone_items";

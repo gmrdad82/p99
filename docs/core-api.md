@@ -137,6 +137,7 @@ pub struct CardSummary {
     pub mark: Option<String>,              // "check" | "cross"
     pub last: Option<Activity>,
     pub people: Vec<Activity>,             // everyone who took part, newest first, each person once alone and once per agent; the first is `last`. Empty from an older Worker: show `last`
+    pub comments: Option<u64>,             // how many comments the card holds, a waiting one of ours counted; None when an older Worker or an older copy does not say, which is not zero
     pub queued: bool,                      // a write of ours on it waits in the queue
     pub done_at: Option<String>,           // when it reached Done (Done cards only)
 }

@@ -120,7 +120,7 @@ Item {
                                                             radius: 6
                                                             color: Theme.raised
                                                             border.width: 1
-                                                            border.color: Theme.hairline
+                                                            border.color: Theme.edge
                                                             Words { id: cap; anchors.centerIn: parent; text: parent.modelData; strong: true; size: Theme.small }
                                                         }
                                                     }

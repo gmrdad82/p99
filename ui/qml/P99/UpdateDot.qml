@@ -115,11 +115,10 @@ Item {
     Rectangle {
         visible: dot.asIcon && (hit.activeFocus || over.hovered)
         anchors.fill: parent
-        objectName: "circle"
-        radius: Theme.pill(height)
-        color: over.hovered ? Theme.tint(Theme.accent, Theme.dark ? 0.2 : 0.12) : "transparent"
-        border.width: hit.activeFocus ? 2 : 0
-        border.color: Theme.accent
+        objectName: "pill"
+        radius: Theme.corner(Theme.radiusControl, height)
+        color: over.hovered ? Theme.toneGround("accent") : "transparent"
+        FocusRing { shown: hit.activeFocus }
     }
     Icon {
         id: glyph

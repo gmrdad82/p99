@@ -53,6 +53,9 @@ Flickable {
                 anchors.verticalCenter: parent.verticalCenter
                 text: modelData
                 count: Math.max(Backend.lanes[index].count, Backend.laneTotals[index] || 0)
+                mark: Backend.laneMarks[index] || ""
+                filled: Nav.cls === "narrow"
+                aria: modelData + ", " + count + (count === 1 ? " card" : " cards")
                 selected: tabs.lit.length ? tabs.lit[index] === "1" : index >= tabs.first && index < tabs.first + tabs.shown
                 onClicked: tabs.picked(index)
                 Tag { name: "lanetab:" + tabs.variant + ":" + index }
@@ -63,7 +66,7 @@ Flickable {
                     anchors.centerIn: parent
                     width: parent.background.width + 4
                     height: parent.background.height + 4
-                    radius: height / 2
+                    radius: parent.background.radius + 2
                     color: Theme.tint(Theme.accent, Theme.dark ? 0.3 : 0.16)
                     border.width: 2
                     border.color: Theme.accent

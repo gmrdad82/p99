@@ -266,6 +266,18 @@ QtObject {
         Backend.fromAll = all
     }
 
+    readonly property int filtersOn: (Backend.kind.length ? 1 : 0) + (Backend.mark.length ? 1 : 0) + (Backend.assignee.length ? 1 : 0) + Backend.laneMarks.filter(m => m.length).length
+
+    function clearFilters() {
+        Backend.laneMarks.forEach((m, lane) => { if (m.length) Backend.setLaneMark(lane, "") })
+        if (Backend.mark.length)
+            Backend.setMark("")
+        if (Backend.kind.length)
+            Backend.setKind("")
+        if (Backend.assignee.length)
+            Backend.setAssignee("")
+    }
+
     signal railFolding()
 
     function foldRail() {

@@ -207,11 +207,24 @@ fn a_phone_signed_in_at_the_shared_sign_in_registers_there_once_and_leaves_befor
         json!({ "platform": "ios", "token": first, "environment": "sandbox", "bundle": "com.pitomd.p99" }),
         "the door is told no device name"
     );
-    core.set_push_token(&second, "sandbox", "iPhone").unwrap();
+    core.set_push_token(&second, "production", "iPhone")
+        .unwrap();
     let at_door = stub.calls("PUT", "/id/api/device");
     assert_eq!(at_door.len(), 2);
     assert_eq!(at_door[1].json()["replaces"], json!(first));
     assert_eq!(at_door[1].json()["token"], json!(second));
+    let mut moved = vec![at_door[1].json()];
+    for path in ["/_p99/v1/devices", "/shop/_p99/v1/devices"] {
+        moved.push(stub.calls("PUT", path)[1].json());
+    }
+    for told in moved {
+        assert_eq!(told["environment"], json!("production"));
+        assert_eq!(
+            told["replaces"],
+            json!(first),
+            "a build that moves to production takes its sandbox registration back"
+        );
+    }
     core.accept_invite("harbor").unwrap();
     let at_door = stub.calls("PUT", "/id/api/device");
     assert_eq!(

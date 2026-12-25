@@ -12,6 +12,7 @@ Rectangle {
     readonly property var card: Backend.card
     readonly property bool writable: card !== null && Backend.canWrite(card.space)
     readonly property bool full: mode === "full"
+    readonly property real roof: full || Nav.cls !== "wide" ? Nav.safeTop : 0
     readonly property int side: full ? Theme.gapLarge : Theme.gapWide
     readonly property var replyRow: {
         Backend.thread.count
@@ -153,7 +154,7 @@ Rectangle {
         id: head
         objectName: "detail-head"
         width: parent.width
-        y: detail.full ? Nav.safeTop : 0
+        y: detail.roof
         height: Theme.fit(48)
         readonly property real button: Theme.reach(Theme.knob)
         readonly property real identLeast: Math.min(keyWords.implicitWidth, Theme.phone ? 65 : 80)
@@ -262,6 +263,7 @@ Rectangle {
         id: scroller
         anchors.top: head.bottom
         anchors.bottom: detail.writable ? reply.top : detail.bottom
+        anchors.bottomMargin: detail.writable ? 0 : Nav.safeBottom
         width: parent.width
         contentHeight: content.height + Theme.gapWide
         clip: true
@@ -321,7 +323,7 @@ Rectangle {
                     implicitWidth: spaceName.implicitWidth + 34
                     width: Math.min(implicitWidth, content.width)
                     height: Theme.fit(26)
-                    radius: Theme.pill(height)
+                    radius: Theme.corner(Theme.radiusChip, height)
                     color: "transparent"
                     border.width: 1
                     border.color: Theme.tint(ink, 0.7)
@@ -377,7 +379,7 @@ Rectangle {
                         anchors.centerIn: parent
                         width: parent.width
                         height: Theme.control
-                        radius: Theme.pill(height)
+                        radius: Theme.corner(Theme.radiusControl, height)
                         color: assignHover.hovered ? Theme.lifted : Theme.raised
                         border.width: 1
                         border.color: Theme.hairline
@@ -400,7 +402,7 @@ Rectangle {
                         anchors.centerIn: parent
                         width: parent.width
                         height: Theme.control
-                        radius: Theme.pill(height)
+                        radius: Theme.corner(Theme.radiusControl, height)
                         color: dueHover.hovered ? Theme.lifted : Theme.raised
                         border.width: 1
                         border.color: Theme.hairline
@@ -687,7 +689,7 @@ Rectangle {
                                     width: rx.implicitWidth + 16
                                     height: Theme.fit(28)
                                     objectName: "pill"
-                                    radius: Theme.pill(height)
+                                    radius: Theme.corner(Theme.radiusChip, height)
                                     color: modelData.mine ? Theme.tint(Theme.accent, Theme.dark ? 0.22 : 0.1) : Theme.raised
                                     border.width: 1
                                     border.color: modelData.mine ? Theme.tint(Theme.accent, 0.55) : Theme.hairline
@@ -701,7 +703,7 @@ Rectangle {
                                 objectName: "pill"
                                 width: 36
                                 height: Theme.fit(28)
-                                radius: Theme.pill(height)
+                                radius: Theme.corner(Theme.radiusChip, height)
                                 color: "transparent"
                                 border.width: 1
                                 border.color: Theme.hairline
@@ -713,7 +715,7 @@ Rectangle {
                                 objectName: "pill"
                                 width: replyLabel.implicitWidth + 40
                                 height: Theme.fit(28)
-                                radius: Theme.pill(height)
+                                radius: Theme.corner(Theme.radiusControl, height)
                                 color: "transparent"
                                 Row {
                                     anchors.centerIn: parent
@@ -749,10 +751,11 @@ Rectangle {
         id: reply
         visible: detail.writable
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: detail.full ? Nav.lift - pad : Nav.keyboard
-        readonly property real pad: detail.full && Nav.keyboard <= 0 ? Nav.safeBottom : 0
+        anchors.bottomMargin: Nav.lift - pad
+        readonly property real pad: Nav.keyboard <= 0 ? Nav.safeBottom : 0
+        readonly property real step: replyHead.height > 0 ? 4 : 0
         width: parent.width
-        height: replyHead.height + box.height + Theme.gapMedium * 2 + pad
+        height: replyHead.height + step + box.height + Theme.gapMedium * 2 + pad
         color: Theme.panel
         Rectangle { width: parent.width; height: 1; color: Theme.hairline }
 
@@ -779,7 +782,7 @@ Rectangle {
             anchors.top: replyHead.bottom
             anchors.leftMargin: detail.full ? Theme.gapMedium : detail.side - 4
             anchors.rightMargin: detail.full ? Theme.gapMedium : detail.side - 4
-            anchors.topMargin: replyHead.height > 0 ? 4 : Theme.gapMedium
+            anchors.topMargin: reply.step
             spacing: Theme.gap
             Btn {
                 look: Nav.replyInternal ? "plain" : "ghost"

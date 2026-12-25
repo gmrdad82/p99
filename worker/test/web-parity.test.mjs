@@ -100,7 +100,7 @@ async function settingsOpen(page) {
   await settled(page);
 }
 
-test("the look switch is three icons in a radio group with names and tips, a thin separator, then a cogwheel that opens the one Settings page", async () => {
+test("the look switch is three icons in a radio group with names and tips, under the account and a cogwheel that opens the one Settings page", async () => {
   const { ctx, page, errors } = await front(1440, 900);
   try {
     const bar = await inBoard(page, (r) => {
@@ -111,7 +111,6 @@ test("the look switch is three icons in a radio group with names and tips, a thi
         names: radios.map((b) => [b.getAttribute("role"), b.getAttribute("aria-label"), b.getAttribute("data-tip"), b.textContent.trim(), !!b.querySelector("svg")]),
         checked: radios.map((b) => b.getAttribute("aria-checked")),
         tabs: radios.map((b) => b.tabIndex),
-        sep: !!r.querySelector(".rail .lookbar .vsep"),
         cog: [r.querySelector(".rail .lookbar .cog").getAttribute("aria-label"), r.querySelector(".rail .lookbar .cog").textContent.trim()],
         words: [...r.querySelectorAll(".rail .seg")].length,
       };
@@ -120,7 +119,6 @@ test("the look switch is three icons in a radio group with names and tips, a thi
     assert.deepEqual(bar.names, [["radio", "Light", "Light", "", true], ["radio", "Dark", "Dark", "", true], ["radio", "Match system", "Match system", "", true]], "icons only, each named and with a tip");
     assert.equal(bar.checked.filter((c) => c === "true").length, 1, "one look is chosen");
     assert.equal(bar.tabs.filter((n) => n === 0).length, 1, "the group is one tab stop");
-    assert.equal(bar.sep, true, "a thin separator before the cogwheel");
     assert.deepEqual(bar.cog, ["Settings", ""], "the cogwheel has a name and no word");
     assert.equal(bar.words, 0, "no worded Light / Dark / Auto switch is left");
     await inBoard(page, (r) => { window.__clicked = r.querySelector('.rail .looks [data-look="dark"]'); window.__clicked.click(); });
@@ -196,11 +194,11 @@ test("the profile-and-settings page is called Settings, as in the app, and its s
     await settingsOpen(page);
     const names = await inBoard(page, (r) => ({
       title: r.querySelector(".top .title .t").textContent,
-      avatar: r.querySelector(".me-row .small").textContent,
+      role: r.querySelector(".me-row .small").textContent,
       cog: r.querySelector(".rail .lookbar .cog").getAttribute("aria-label"),
       keys: [...r.querySelectorAll("*")].some((e) => e.textContent === "Me"),
     }));
-    assert.deepEqual(names, { title: "Settings", avatar: "Settings", cog: "Settings", keys: false });
+    assert.deepEqual(names, { title: "Settings", role: "Owner", cog: "Settings", keys: false });
     for (const look of ["light", "dark"]) {
       await page.evaluate((v) => { document.documentElement.dataset.look = v; }, look);
       await settled(page);

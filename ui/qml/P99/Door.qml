@@ -183,16 +183,29 @@ Rectangle {
         anchors.fill: parent
         anchors.topMargin: Nav.safeTop + offer.height
         anchors.bottomMargin: Nav.lift
-        contentHeight: Math.max(height, box.height + 80)
+        contentHeight: Math.max(height, box.height + (hall.visible ? 160 : 80))
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+
+        Rectangle {
+            id: hall
+            visible: door.width >= 600 && door.height >= 560
+            x: box.x - 40
+            y: box.y - 40
+            width: box.width + 80
+            height: box.height + 80
+            radius: Theme.radiusLane
+            color: Theme.panel
+            border.width: 1
+            border.color: Theme.hairline
+        }
 
         Column {
             id: box
             readonly property bool tight: Nav.keyboard > 0 && parent.height < 600
             width: Math.min(420, parent.width - 48)
             x: (parent.width - width) / 2
-            y: Math.max(tight ? Theme.gapMedium : 32, (parent.height - height) / 2 - (tight ? 0 : 40))
+            y: Math.max(tight ? Theme.gapMedium : hall.visible ? 80 : 32, (parent.height - height) / 2 - (tight || hall.visible ? 0 : 40))
             spacing: Theme.gapMedium
 
             AppIcon { size: 64; height: box.tight ? 0 : 64; opacity: box.tight ? 0 : 1; visible: height > 0; clip: true; anchors.horizontalCenter: parent.horizontalCenter; Behavior on height { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } } }
@@ -267,6 +280,7 @@ Rectangle {
                 visible: (door.step === "start" || door.step === "desktop") && !Backend.demo
                 width: parent.width
                 look: "plain"
+                face: Theme.controlLarge
                 text: "Try P99 with sample data"
                 onClicked: { door.error = ""; Backend.startDemo() }
                 Tag { name: "door:sample" }
@@ -303,6 +317,7 @@ Rectangle {
                 visible: door.step === "code" && (Backend.codeLonger || door.longer)
                 width: parent.width
                 look: "plain"
+                face: Theme.controlLarge
                 text: door.longer ? "I have a 6-digit code" : "I have a longer code"
                 onClicked: { door.error = ""; door.longer = !door.longer; if (door.longer) longField.forceActiveFocus(); else codeBoxes.take() }
                 Tag { name: "door:longer" }

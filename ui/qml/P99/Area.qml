@@ -63,7 +63,7 @@ TextArea {
         radius: Theme.radiusEditor
         color: Theme.panel
         border.width: a.activeFocus ? 2 : 1
-        border.color: a.activeFocus ? Theme.accent : Theme.hairline
+        border.color: a.activeFocus ? Theme.focus : Theme.edge
     }
     Words {
         id: hintLine

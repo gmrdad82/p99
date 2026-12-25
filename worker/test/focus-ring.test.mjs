@@ -3,10 +3,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { focusCss, lookCss } from "../src/look.js";
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "../src/web");
 const files = readdirSync(WEB).filter((f) => /\.(css|js)$/.test(f)).sort();
-const ROOTS = ["app-first.css", "front.css", "p99.css", "board.js", "sheet.js", "avatar.js"];
+const ROOTS = ["app-first.css", "front.css", "p99.css", "board-kit.js", "sheet.js", "avatar.js"];
 
 const STATE = /:focus|:checked|\[aria-selected|\[aria-pressed=("?)true\1\]|\[aria-current|\[data-cursor\]|\[data-picked\]|\[data-selected\]|\.is-(?:selected|picked|cursor|over|lifted|drag|target)(?![\w-])|\.at(?![\w-])/;
 
@@ -80,15 +81,18 @@ test("the stylesheets are read and their focus and selected rules found", () => 
   }
 });
 
-test("no focus or selected state draws an outline or a ring", () => {
-  const bad = stated.flatMap((r) => rings(r.body).map((ring) => `${r.file}: ${r.selector} { ${ring} }`));
-  assert.deepEqual(bad, []);
+test("the one focus ring is 2 px of the focus colour, and every page, the board, the open card and the panel carry it", () => {
+  const ring = focusCss();
+  assert.match(ring, /:focus-visible[^{]*\{outline:2px solid var\(--d-focus\)!important;outline-offset:2px\}/);
+  assert.ok(lookCss(readFileSync(join(WEB, "look.json"), "utf8")).includes(focusCss(":host ")), "the panel and, through its tokens, every page");
+  const text = (f) => readFileSync(join(WEB, f), "utf8");
+  assert.ok(text("board-kit.js").includes("${FOCUS_CSS}"), "the board");
+  assert.ok(text("sheet.js").includes('(o.shared || "")') && text("front.js").includes("shared: FOCUS_CSS + PROJECT_CSS") && text("app.js").includes("shared: FOCUS_CSS + PROJECT_CSS"), "the open card");
 });
 
-test("every stylesheet root turns off the browser's own focus outline", () => {
-  for (const f of ROOTS) {
-    const off = rules(f).some((r) =>
-      r.selector.split(",").some((s) => /^(?:\S+\s+)?:focus-visible$/.test(s.trim())) && /(?:^|[;\s])outline\s*:\s*(none|0)\b/.test(r.body));
-    assert.ok(off, `${f} has no rule turning off the focus outline`);
-  }
+test("no rule hides the focus ring, and a ring on a focused or selected thing is drawn in the shared colours", () => {
+  const hides = all.filter((r) => /:focus-visible/.test(dropNot(r.selector)) && /(?:^|[;\s])outline\s*:\s*(none|0)\b/.test(r.body)).map((r) => `${r.file}: ${r.selector}`);
+  assert.deepEqual(hides, []);
+  const bad = stated.flatMap((r) => rings(r.body).filter((ring) => !/var\(--(?:d|w|p99)-/.test(ring)).map((ring) => `${r.file}: ${r.selector} { ${ring} }`));
+  assert.deepEqual(bad, []);
 });

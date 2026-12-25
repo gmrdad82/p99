@@ -123,6 +123,8 @@ Push needs a key from Apple's developer account for the app's team, once per spa
 
 3. Run `p99 deploy --space main`. It hands the Worker the secrets `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID` and says so. Set all three or none: two of them alone is refused.
 
+Apple can limit a key to one environment and to chosen topics. A key for production and the topic `com.pitomd.p99` is enough: every build the scripts put on a device, from `ui/package/ios/device`, TestFlight or the App Store, registers in production, and `com.pitomd.p99` is the only topic P99 sends to.
+
 Without them a space works as before, and sends nothing to iPhones and iPads unless it is linked to the shared sign-in by itself ([above](#a-space-with-no-keys)). One key serves every space of the same app.
 
 ### Android
@@ -171,7 +173,7 @@ p99 devices --json          # {"space","devices":[{"id","platform","environment"
 p99 devices remove 3        # stop push to device 3 (--json: {"space","id","removed"})
 ```
 
-The list shows only the last six characters of a device's token. A device Apple says is gone (410), or Firebase says is unregistered (404, `UNREGISTERED`), is removed by itself, also when the shared sign-in passes that answer on. A device the shared sign-in did not send to stays in the list. Each person keeps at most ten devices per space; registering an eleventh drops the one seen longest ago.
+The list shows only the last six characters of a device's token. A device Apple says is gone (410), or Firebase says is unregistered (404, `UNREGISTERED`), is removed by itself, also when the shared sign-in passes that answer on. A device the shared sign-in did not send to stays in the list. So does one whose banner Apple refuses because of the key (`BadEnvironmentKeyInToken`, `BadEnvironmentKeyIdInToken`, `TopicDisallowed`, `InvalidProviderToken`): that is a fault in the set-up, and the Worker's log names the environment and the topic. Each person keeps at most ten devices per space; registering an eleventh drops the one seen longest ago.
 
 ## The Worker's side
 

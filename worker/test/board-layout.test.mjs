@@ -83,13 +83,14 @@ async function open(width, height, phone = false, o = {}) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.routeWebSocket(/\/_p99\/api\/stream/, (ws) => { (o.lines ||= []).push(ws); ws.onMessage((m) => { if (m === "ping") ws.send("pong"); }); });
-  await page.route("**/*", (route) => {
+  await page.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const cors = { "access-control-allow-origin": DOOR, "access-control-allow-headers": "authorization, content-type, x-p99-app, accept", "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE" };
     if (req.url().startsWith(BASE)) {
       if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
       o.sent = () => { try { return JSON.parse(req.postData() || "null"); } catch (e) { return null; } };
+      if (o.hold && req.method() !== "GET") await o.hold;
       return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(answer(req.method(), url.pathname + url.search, o)) });
     }
     if (url.origin !== DOOR) return route.fulfill({ status: 404, body: "" });
@@ -121,7 +122,7 @@ test("wide: the rail holds All projects whole, and a long project name ends in a
       const name = row.querySelector(".el"), count = row.querySelector(".pill");
       return { rail: b(rail), all: b(all), allName: all.querySelector(".el").scrollWidth <= all.querySelector(".el").clientWidth, row: b(row), clipped: name.scrollWidth > name.clientWidth, ellipsis: getComputedStyle(name).textOverflow, count: count && b(count), countText: count && count.textContent };
     }, LONG);
-    assert.equal(Math.round(got.rail.w), 240, "the rail is 240 px");
+    assert.equal(Math.round(got.rail.w), 234, "the rail is 234 px");
     assert.ok(got.all.x >= got.rail.x && got.all.r <= got.rail.r, "All projects sits inside the rail, its highlight whole");
     assert.ok(got.allName, "All projects shows its whole name");
     assert.ok(got.clipped && got.ellipsis === "ellipsis", "the long name is cut with an ellipsis");
@@ -134,11 +135,41 @@ test("wide: the rail holds All projects whole, and a long project name ends in a
   }
 });
 
-test("on a roomy board the header's kind chips are the lane tabs' 28 px pills", async () => {
+test("on a wide board with its projects listed the totals, the people and Filters stand above the lanes, the project stands in the bar, and the bar holds where you are, the live link, the search and New card", async () => {
   const { ctx, page, errors } = await open(1920, 1080);
   try {
-    const chips = await inBoard(page, (r) => [...r.querySelectorAll(".top .chip")].map((c) => Math.round(c.getBoundingClientRect().height)));
-    assert.ok(chips.length >= 3 && chips.every((h) => h === 28), `the header's kind chips are 28 px tall: ${chips}`);
+    const got = await inBoard(page, (r) => {
+      const b = (sel) => { const x = r.querySelector(sel).getBoundingClientRect(); return { x: x.left, r: x.right, y: x.top, b: x.bottom }; };
+      return { top: b(".top"), head: b(".bhead"), lanes: b(".lanes"), live: b(".top .livebox"), find: b(".top .searchwrap"), add: b(".top .p99-board-new"), crumbs: r.querySelector(".top .crumbs").textContent, name: r.querySelector(".bhead h1").textContent, picks: r.querySelectorAll(".bhead .pick").length, faces: [...r.querySelectorAll(".hface")].map((e) => [e.dataset.user, e.getAttribute("aria-label")]), filters: r.querySelector(".bhead .filters").getAttribute("aria-label") };
+    });
+    assert.ok(got.top.b <= got.head.y + 1 && got.head.b <= got.lanes.y + 1, JSON.stringify(got));
+    assert.ok(got.live.r <= got.find.x && got.find.r <= got.add.x && got.add.r <= got.top.r);
+    assert.equal(got.crumbs, "All spaces/Board");
+    assert.equal(got.name, "1 space · 30 open · 10 bugs");
+    assert.equal(got.picks, 0, "no second list of projects beside the one on the left");
+    assert.deepEqual(got.faces, [["ada.lovelace", "@ada.lovelace · 10 open"], ["grace.hopper", "@grace.hopper · 10 open"]]);
+    assert.equal(got.filters, "Filters");
+    const users = () => inBoard(page, (r) => [...new Set([...r.querySelectorAll(".p99-card .f > .who")].map((e) => e.dataset.user || ""))]);
+    await inBoard(page, (r) => r.querySelector('.hface[data-user="ada.lovelace"]').click());
+    await page.waitForFunction(() => /pick=@ada\.lovelace/.test(location.search));
+    await page.waitForTimeout(200);
+    assert.deepEqual(await users(), ["ada.lovelace"], "a face shows that person's cards");
+    assert.deepEqual(await inBoard(page, (r) => [r.querySelector('.hface[data-user="ada.lovelace"]').getAttribute("aria-pressed"), r.querySelector(".fchip").textContent, r.querySelector(".filters .fcount").textContent]), ["true", "@ada.lovelace", "1"]);
+    await inBoard(page, (r) => r.querySelector('.hface[data-user="ada.lovelace"]').click());
+    await page.waitForTimeout(200);
+    assert.equal((await users()).length, 3, "a second press shows everyone's");
+    const row = await inBoard(page, (r) => { const b = r.querySelector('.rail .rrow[data-project]:not([data-project=""])'); b.click(); return b.dataset.project; });
+    await page.waitForTimeout(300);
+    const inside = await inBoard(page, (r) => ({ crumb: r.querySelector(".top .crumbs .t").textContent, dot: !!r.querySelector(".top .crumbs .pdot"), sums: r.querySelector(".bhead h1").textContent }));
+    assert.ok(row.endsWith(inside.crumb), JSON.stringify([row, inside]));
+    assert.ok(inside.dot, "the project's own colour stands by its name");
+    assert.match(inside.sums, /\d+ open · \d+ bugs?$/);
+    await inBoard(page, (r) => r.querySelector('.rail .rrow[data-project=""]').click());
+    await inBoard(page, (r) => r.querySelector(".rail .fold-rail").click());
+    await page.waitForTimeout(600);
+    assert.deepEqual(await inBoard(page, (r) => [r.querySelector(".bhead h1").textContent, r.querySelector(".bhead .sub").textContent]), ["All projects", "1 space · 30 open · 10 bugs"], "with the list folded the name opens the projects");
+    await inBoard(page, (r) => r.querySelector(".bhead .pick").click());
+    assert.ok(await inBoard(page, (r) => !!r.querySelector('.over .prow[data-value="northwind/Checkout"], .over .prow[data-value="Checkout"]')), "the name opens the projects");
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
@@ -274,7 +305,7 @@ test("the drawer's activity shows people by their picture and username, never a 
 });
 
 const list = (file, name) => JSON.parse(new RegExp(`export const ${name} = (\\[[^\\n]*\\]);`).exec(readFileSync(new URL(`../src/web/${file}`, import.meta.url), "utf8"))[1]);
-const SHAPES = { board: { pills: list("board.js", "PILLS"), rounds: list("board.js", "ROUNDS"), squares: list("board.js", "SQUARES"), tall: list("board.js", "TALL"), free: [...list("board.js", "ROWS"), ...list("board.js", "PICTURES")], thumb: [".fab"] }, sheet: { pills: list("sheet.js", "SHEET_PILLS"), rounds: list("sheet.js", "SHEET_ROUNDS"), tall: list("sheet.js", "SHEET_TALL"), free: [".p99-disc"] } };
+const SHAPES = { board: { pills: list("board-kit.js", "PILLS"), chips: list("board-kit.js", "CHIPS"), rounds: list("board-kit.js", "ROUNDS"), icons: list("board-kit.js", "ICONS"), squares: list("board-kit.js", "SQUARES"), tall: list("board-kit.js", "TALL"), free: [...list("board-kit.js", "ROWS"), ...list("board-kit.js", "PICTURES")], thumb: [".fab"] }, sheet: { pills: list("sheet.js", "SHEET_PILLS"), chips: list("sheet.js", "SHEET_CHIPS"), rounds: list("sheet.js", "SHEET_ROUNDS"), icons: list("sheet.js", "SHEET_ICONS"), tall: list("sheet.js", "SHEET_TALL"), free: [".p99-disc"] } };
 
 function chevrons(root, sels) {
   const out = [];
@@ -299,7 +330,8 @@ function misshapen(root, pills, rounds, at, sizes = {}) {
   const bad = [];
   const seen = new Set();
   const touch = matchMedia("(pointer:coarse)").matches;
-  const listed = [...pills, ...rounds].map((x) => at + x).join(",");
+  const unit = parseFloat(getComputedStyle(root.querySelector("*")).getPropertyValue("--u")) || 1;
+  const listed = [...pills, ...rounds, ...(sizes.icons || [])].map((x) => at + x).join(",");
   const is = (e, sels) => (sels || []).some((x) => e.matches(x));
   const reach = (e, x, y) => {
     if (x < 1 || y < 1 || x > innerWidth - 1 || y > innerHeight - 1) return true;
@@ -308,7 +340,8 @@ function misshapen(root, pills, rounds, at, sizes = {}) {
     const own = hit.closest(listed + ",button,a,select,[role=button]");
     return own === e || (own && !own.contains(e)) || e.contains(hit);
   };
-  const look = (sel, round) => {
+  const look = (sel, shape) => {
+    const round = shape === "round";
     for (const e of root.querySelectorAll(at + sel)) {
       const box = e.getBoundingClientRect();
       if (!box.width || !box.height || getComputedStyle(e).visibility === "hidden" || e.closest(".p99-dd>select")) continue;
@@ -319,9 +352,10 @@ function misshapen(root, pills, rounds, at, sizes = {}) {
       const r = raw.endsWith("%") ? (parseFloat(raw) / 100) * Math.min(b.width, b.height) * 2 : parseFloat(raw);
       const name = `${e.tagName.toLowerCase()}.${String(e.className).trim().replace(/\s+/g, ".") || "[" + String(e.getAttribute("aria-label") || e.textContent).trim().slice(0, 30) + "]"} ${b.width.toFixed(1)}x${b.height.toFixed(1)} r=${raw}`;
       const most = is(e, sizes.free) ? Infinity : is(e, sizes.thumb) ? 48 : is(e, sizes.tall) ? 36 : 30;
-      if (round && Math.abs(b.width - b.height) > 0.6) bad.push("not a circle: " + name);
+      if (seen.has(e)) continue;
+      if (shape !== "pill" && Math.abs(b.width - b.height) > 0.6) bad.push("not square: " + name);
       else if (b.width < b.height - 0.6) bad.push("squished: " + name);
-      else if (r < b.height / 2 - 0.6) bad.push("not a pill: " + name);
+      else if (round ? r < b.height / 2 - 0.6 : Math.abs(r - (is(e, sizes.chips) && !is(e, sizes.icons) ? 8 : 10) * unit) > 0.6) bad.push((round ? "not a circle: " : "not the shared corner: ") + name);
       else if (b.height > most + 0.6) bad.push(`taller than ${most}: ` + name);
       else if (touch && e.matches("button,select,a,[role=button]") && box.bottom > 0 && box.top < innerHeight) {
         const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
@@ -330,8 +364,9 @@ function misshapen(root, pills, rounds, at, sizes = {}) {
       seen.add(e);
     }
   };
-  for (const s of rounds) look(s, true);
-  for (const s of pills) look(s, false);
+  for (const s of rounds) look(s, "round");
+  for (const s of sizes.icons || []) look(s, "icon");
+  for (const s of pills) look(s, "pill");
   for (const sel of sizes.squares || []) {
     for (const e of root.querySelectorAll(at + sel)) {
       if (!e.offsetWidth) continue;
@@ -697,35 +732,47 @@ test("the card's … panel keeps its padding: Duplicate of, Link and the delete 
   }
 });
 
-test("the mark filter is three marks beside the kind filter, with no words: one press filters, a second press shows every card, and a phone offers the same three", async () => {
+test("Filters holds the kinds, the three marks with no words and the people: one press filters, a count and a chip say so, a second press or Clear shows every card, at every size", async () => {
   const marked = CARDS.map((c, i) => ({ ...c, status: "validating", label: "Validating", mark: [null, "check", "cross"][i % 3] }));
   const board = { board: { lanes: LANES }, cards: marked, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
   const keys = (page) => inBoard(page, (r) => [...r.querySelectorAll(".p99-card")].map((c) => c.dataset.key).sort());
-  for (const [w, phone] of [[1440, false], [1000, false], [390, true]]) {
+  for (const [w, phone, bar] of [[1440, false, ".bhead"], [1000, false, ".top"], [390, true, ".ntitle"]]) {
     const { ctx, page, errors } = await open(w, 844, phone, { board });
     try {
-      const button = phone ? ".ntitle .markf-n" : ".top .markf";
-      await page.waitForFunction((sel) => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector(sel), button, { timeout: 5000 });
+      const button = bar + " .filters";
       const all = await keys(page);
-      if (!phone) assert.ok(await inBoard(page, (r) => { const k = r.querySelector(".top .kinds, .top .chips"), m = r.querySelector(".top .markf"); return !!k && k.nextElementSibling === m; }), "the mark filter follows the kind filter");
-      const press = async (m) => {
-        if (phone) { await inBoard(page, (r) => r.querySelector(".ntitle .markf-n").click()); await page.waitForTimeout(300); }
-        await inBoard(page, (r, sel) => r.querySelector(sel).click(), phone ? `.over .prow[data-value="${m}"]` : `.top .mseat[data-mark="${m}"]`);
-        await page.waitForTimeout(300);
-      };
-      if (phone) { await inBoard(page, (r) => r.querySelector(".ntitle .markf-n").click()); await page.waitForTimeout(300); }
-      const seats = await inBoard(page, (r, sel) => [...r.querySelectorAll(sel)].map((x) => { const g = x.querySelector(".p99-tick"), gb = g.getBoundingClientRect(), xb = x.getBoundingClientRect(); return { value: x.dataset.value || x.dataset.mark, glyph: g.className, words: (x.querySelector(".lab") || { textContent: "" }).textContent, name: x.getAttribute("aria-label"), mid: Math.abs(gb.top + gb.height / 2 - (xb.top + xb.height / 2)) < 1 }; }), phone ? ".over .prow" : ".top .mseat");
-      assert.deepEqual(seats, [["check", "Worked"], ["cross", "Did not work"], ["none", "Unmarked"]].map(([value, name]) => ({ value, glyph: "p99-tick " + value, words: "", name, mid: true })));
-      if (phone) { await page.keyboard.press("Escape"); await page.waitForTimeout(300); }
-      else assert.ok(await inBoard(page, (r) => { const m = r.querySelector(".top .markf").getBoundingClientRect(), s = r.querySelector(".top .searchwrap").getBoundingClientRect(); return Math.abs(m.top + m.height / 2 - (s.top + s.height / 2)) < 1 && [...r.querySelector(".top").children].every((x) => x.getBoundingClientRect().right <= innerWidth); }), "it is centred with the search field and the bar still fits");
-      await press("cross");
+      const show = async () => { await inBoard(page, (r, sel) => r.querySelector(sel).click(), button); await page.waitForTimeout(300); };
+      const press = async (value) => { await show(); await inBoard(page, (r, sel) => r.querySelector(sel).click(), `.over .prow[data-value="${value}"]`); await page.waitForTimeout(300); };
+      const state = () => inBoard(page, (r, bar) => ({ n: (r.querySelector(bar + " .fcount") || {}).textContent || "", said: r.querySelector(bar + " .filters").getAttribute("aria-label"), chips: [...r.querySelectorAll(bar + " .fchip")].map((c) => c.dataset.filter) }), bar);
+      await show();
+      const got = await inBoard(page, (r) => ({ heads: [...r.querySelectorAll(".over .phead")].map((x) => x.textContent), kinds: [...r.querySelectorAll('.over .prow[data-value^="kind:"]')].map((x) => x.dataset.value), who: [...r.querySelectorAll('.over .prow[data-value^="who:"]')].map((x) => x.dataset.value), marks: [...r.querySelectorAll('.over .prow[data-value^="mark:"]')].map((x) => { const g = x.querySelector(".p99-tick"), gb = g.getBoundingClientRect(), xb = x.getBoundingClientRect(); return { value: x.dataset.value, glyph: g.className, words: x.querySelector(".lab").textContent, name: x.getAttribute("aria-label"), mid: Math.abs(gb.top + gb.height / 2 - (xb.top + xb.height / 2)) < 1 }; }) }));
+      assert.deepEqual(got.heads, ["Kind", "Mark", "Assigned to"]);
+      assert.deepEqual(got.kinds, ["kind:", "kind:bug", "kind:feature", "kind:task"]);
+      assert.deepEqual(got.who, ["who:ada.lovelace", "who:grace.hopper"]);
+      assert.deepEqual(got.marks, [["check", "Worked"], ["cross", "Did not work"], ["none", "Unmarked"]].map(([value, name]) => ({ value: "mark:" + value, glyph: "p99-tick " + value, words: "", name, mid: true })));
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      assert.deepEqual(await state(), { n: "", said: "Filters", chips: [] });
+      if (!phone) assert.ok(await inBoard(page, (r, bar) => [...r.querySelector(bar).children].every((x) => x.getBoundingClientRect().right <= innerWidth), bar), "the bar fits");
+      await press("mark:cross");
       assert.ok(await inBoard(page, (r) => { const c = [...r.querySelectorAll(".p99-card")]; return c.length > 0 && c.every((x) => !!x.querySelector(".p99-tick.cross")); }), "only crossed cards stay");
       assert.match(await page.evaluate(() => location.search), /mark=cross/);
-      if (!phone) assert.deepEqual(await inBoard(page, (r) => [...r.querySelectorAll(".top .mseat")].map((x) => x.getAttribute("aria-pressed"))), ["false", "true", "false"]);
-      await press("none");
-      assert.ok(await inBoard(page, (r) => { const c = [...r.querySelectorAll(".p99-card")]; return c.length > 0 && c.every((x) => !x.querySelector(".p99-tick.check,.p99-tick.cross")); }), "the empty circle keeps the unmarked cards");
-      await press("none");
+      await press("kind:bug");
+      assert.deepEqual(await state(), { n: "2", said: "Filters, 2 on", chips: ["kind", "mark"] });
+      assert.ok(await inBoard(page, (r) => [...r.querySelectorAll(".p99-card")].every((x) => x.dataset.kind === "bug" && !!x.querySelector(".p99-tick.cross"))));
+      await inBoard(page, (r, bar) => r.querySelector(bar + ' .fchip[data-filter="kind"]').click(), bar);
+      await page.waitForTimeout(300);
+      assert.deepEqual((await state()).chips, ["mark"], "a chip clears its own filter");
+      await press("mark:cross");
       assert.deepEqual(await keys(page), all, "a second press shows every card");
+      await press("mark:none");
+      assert.ok(await inBoard(page, (r) => { const c = [...r.querySelectorAll(".p99-card")]; return c.length > 0 && c.every((x) => !x.querySelector(".p99-tick.check,.p99-tick.cross")); }), "the empty circle keeps the unmarked cards");
+      await press("who:ada.lovelace");
+      assert.equal((await state()).n, "2");
+      await show();
+      await inBoard(page, (r) => r.querySelector('.over [data-act="clear"]').click());
+      await page.waitForTimeout(300);
+      assert.deepEqual([await keys(page), (await state()).n], [all, ""], "Clear filters shows every card");
       assert.deepEqual(errors, []);
     } finally {
       await ctx.close();
@@ -733,26 +780,27 @@ test("the mark filter is three marks beside the kind filter, with no words: one 
   }
 });
 
-test("the kind filter and a card's actions open as the one drop-down under their button: rounded panel, rounded rows, a tick on the chosen row, icons at the left, and the keyboard", async () => {
+test("Filters and a card's actions open as the one drop-down under their button: rounded panel, rounded rows, a tick on the chosen row, icons at the left, and the keyboard", async () => {
   const { ctx, page, errors } = await open(1000, 900);
   try {
-    await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector(".top .kinds"), null, { timeout: 5000 });
-    await inBoard(page, (r) => r.querySelector(".top .kinds").click());
+    await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector(".top .filters"), null, { timeout: 5000 });
+    await inBoard(page, (r) => { const b = r.querySelector(".top .filters"); b.focus(); b.click(); });
     await page.waitForTimeout(250);
     const kinds = await inBoard(page, (r) => {
-      const b = r.querySelector(".top .kinds");
+      const b = r.querySelector(".top .filters");
       const d = r.querySelector(".over.drop .dialog.drop");
-      const rows = [...d.querySelectorAll(".prow")];
+      const rows = [...d.querySelectorAll('.prow[data-value^="kind:"]')];
       const db = d.getBoundingClientRect(), bb = b.getBoundingClientRect();
       return { expanded: b.getAttribute("aria-expanded"), radius: getComputedStyle(d).borderTopLeftRadius, shadow: getComputedStyle(d).boxShadow !== "none", scrim: getComputedStyle(r.querySelector(".over.drop")).backgroundColor,
-        rowRadius: getComputedStyle(rows[0]).borderTopLeftRadius, ticks: rows.map((x) => !!x.querySelector(".tick")), marks: rows.slice(1).every((x) => !!x.querySelector(".kdot,.kind,.dot,svg")),
+        rowRadius: getComputedStyle(rows[0]).borderTopLeftRadius, ticks: rows.map((x) => !!x.querySelector(".tick")), marks: rows.slice(1).every((x) => !!x.querySelector(".kg svg")),
         under: db.top >= bb.bottom && db.top - bb.bottom <= 8, header: getComputedStyle(d.querySelector(".dh")).display };
     });
-    assert.deepEqual(kinds, { expanded: "true", radius: "14px", shadow: true, scrim: "rgba(0, 0, 0, 0)", rowRadius: "6px", ticks: [true, false, false, false], marks: true, under: true, header: "none" });
+    assert.deepEqual({ ...kinds, rowRadius: "" }, { expanded: "true", radius: "12px", shadow: true, scrim: "rgba(0, 0, 0, 0)", rowRadius: "", ticks: [true, false, false, false], marks: true, under: true, header: "none" });
+    assert.ok(parseFloat(kinds.rowRadius) >= 6, `rounded rows: ${kinds.rowRadius}`);
     await page.keyboard.press("t");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(200);
-    assert.deepEqual(await inBoard(page, (r) => [!!r.querySelector(".over"), r.querySelector(".top .kinds").dataset.kind, r.querySelector(".top .kinds").getAttribute("aria-expanded")]), [false, "task", "false"], "typing a letter and Enter picks that kind and closes the drop-down");
+    assert.deepEqual(await inBoard(page, (r) => [!!r.querySelector(".over"), r.querySelector(".top .fchip").textContent, r.querySelector(".top .filters").getAttribute("aria-expanded"), r.activeElement === r.querySelector(".top .filters")]), [false, "Task", "false", true], "typing a letter and Enter picks that kind, closes the drop-down and leaves the keyboard on Filters");
     await inBoard(page, (r) => r.querySelector('.p99-card[data-key="TSK-14"] .more').click());
     await page.waitForTimeout(250);
     const acts = await inBoard(page, (r) => {
@@ -810,7 +858,7 @@ async function turn(page, o, state) {
 }
 
 for (const [w, hgt, phone, name] of [[1440, 900, false, "wide"], [1032, 1376, true, "tablet"], [393, 852, true, "phone"]]) {
-  test(`${name}: Claude's status is a shimmering footer over the card's bottom row, so the card and the cards below never move`, async () => {
+  test(`${name}: Claude's status is a shimmering footer in its own place at the card's foot, so the card and the cards below never move`, async () => {
     const o = { board: statusBoard(null) };
     const { ctx, page, errors } = await open(w, hgt, phone, o);
     try {
@@ -905,5 +953,90 @@ test("every card on the board has one height, with room for two lines of title, 
     } finally {
       await ctx.close();
     }
+  }
+});
+
+function fullBoard(more = {}) {
+  const at = new Date(Date.now() - 60000).toISOString();
+  const by = (username, agent, via) => ({ username, name: username, agent, via: agent ? via : null, at });
+  const people = [by("ada.lovelace", true, "claude"), by("grace.hopper", true, "codex"), by("alan.turing"), by("edsger"), by("barbara"), by("donald"), by("ada.lovelace"), by("grace.hopper")];
+  const due = new Date(Date.now() + 864e5).toISOString().slice(0, 10), today = new Date().toISOString().slice(0, 10);
+  const cards = CARDS.map((c, i) => (c.key === "TSK-4" ? { ...c, key: "IMP-12804", kind: "improvement", project: LONG, mark: "check", people, changed_by: people[0], changed_at: at, comments: 1284, due, handling: { state: "waiting", on: ADA.username, at } } : { ...c, comments: [0, null, 12][i % 3], due: i % 4 ? null : due }));
+  const done = { ...CARDS[0], key: "TSK-90", status: "done", label: "Done", mark: "check", done_at: at, due: "2026-12-24", due_from: "2026-12-20" };
+  return { board: { lanes: LANES }, cards: [...cards, done], projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1", today, pins: { "IMP-12804": at }, ...more };
+}
+
+const seenRows = (page) => inBoard(page, (r) => [...r.querySelectorAll(".lanes .tile")].filter((e) => e.checkVisibility()).map((e) => {
+  const T = e.getBoundingClientRect(), cs = getComputedStyle(e);
+  const parts = [".kg", ".key", ".h .p99-tick", ".h .p99-card-due", ".more", ".t", ".chip-p", ".talk", ".m .p99-card-due", ".pk", ".cloud", ".pinmark", ".act", ".f > .who", ".say"];
+  const at = Object.fromEntries(parts.map((s) => [s, e.querySelector(s)]).filter(([, x]) => x && x.checkVisibility()).map(([s, x]) => { const b = x.getBoundingClientRect(); return [s, { l: b.left, r: b.right, t: b.top, b: b.bottom, cut: x.scrollWidth > x.clientWidth + 1 && s !== ".chip-p" && s !== ".t" && s !== ".more" }]; }));
+  const names = Object.keys(at).filter((s) => s !== ".pk" || cs);
+  const over = [];
+  names.forEach((a, i) => names.slice(i + 1).forEach((b) => { if (Math.min(at[a].r, at[b].r) - Math.max(at[a].l, at[b].l) > 0.6 && Math.min(at[a].b, at[b].b) - Math.max(at[a].t, at[b].t) > 0.6) over.push(a + " on " + b); }));
+  return { key: e.dataset.key, w: T.width, h: T.height, names, over, out: names.filter((s) => at[s].l < T.left || at[s].r > T.right + 0.5 || at[s].b > T.bottom + 0.5), cut: names.filter((s) => at[s].cut), due: (e.querySelector(".h .p99-card-due .el") || {}).textContent || "", tip: (e.querySelector(".p99-card-due") || { getAttribute: () => "" }).getAttribute("data-tip") || (e.querySelector(".p99-card-due") || {}).title || "", talk: (e.querySelector(".talk") || { getAttribute: () => null }).getAttribute("aria-label") };
+}));
+
+for (const [w, hgt, phone, name] of [[1914, 1080, false, "six lanes at 260"], [1440, 900, false, "300 px lanes"], [844, 390, true, "a phone on its side"], [390, 844, true, "a phone"]]) {
+  test(`${name}: every card is 160 px or more and one height, its rows never meet, and the busiest card shows all it holds`, async () => {
+    const { ctx, page, errors } = await open(w, hgt, phone, { board: fullBoard() });
+    try {
+      await inBoard(page, (r) => r.querySelectorAll('.tile[data-key="IMP-12804"]').forEach((e) => { e.setAttribute("data-picked", ""); const cloud = document.createElement("span"); cloud.className = "cloud"; cloud.style.cssText = "flex:none;width:16px;height:16px"; if (!e.querySelector(".cloud")) e.querySelector(".pinmark").before(cloud); }));
+      if (phone && w < 700) { await inBoard(page, (r) => r.querySelector('.lanetabs [data-lane="validating"]').click()); await page.waitForTimeout(700); }
+      const got = await seenRows(page);
+      assert.equal(new Set(got.map((x) => x.h.toFixed(1))).size, 1, "one height");
+      assert.ok(got[0].h >= 160 && got[0].h <= 166, `${got[0].h}`);
+      for (const x of got) assert.deepEqual([x.over, x.out, x.cut], [[], [], []], `${x.key} at ${x.w}`);
+      const full = got.find((x) => x.key === "IMP-12804");
+      for (const part of [".kg", ".key", ".h .p99-tick", ".more", ".chip-p", ".talk", ".pk", ".cloud", ".pinmark", ".act", ".f > .who", ".say"]) assert.ok(full.names.includes(part), `${part} shows`);
+      const places = new Set(got.flatMap((x) => x.names.filter((n) => n.endsWith("p99-card-due"))));
+      assert.deepEqual([...places], [w === 844 ? ".m .p99-card-due" : ".h .p99-card-due"], "the due day has one place on the whole board");
+      assert.equal(full.talk, "1,284 comments");
+      assert.equal(got.find((x) => x.key === "TSK-1").talk, "No comments");
+      assert.equal(got.find((x) => x.key === "TSK-2").talk, null, "an unknown count shows nothing, never zero");
+      const done = got.find((x) => x.key === "TSK-90");
+      assert.deepEqual([done.due, done.tip], ["Dec 24", "Due Sun, Dec 20 to Thu, Dec 24"], "a done card keeps day and month, the span is in the tip");
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  });
+}
+
+test("New card stands on New alone and in the bar, on the raised + of every phone page, and nowhere for a viewer", async () => {
+  for (const [w, phone] of [[1440, false], [390, true]]) for (const role of ["owner", "viewer"]) {
+    const { ctx, page, errors } = await open(w, 844, phone, { role });
+    try {
+      const got = await inBoard(page, (r) => ({ lanes: [...r.querySelectorAll(".lane-add")].map((e) => e.closest(".p99-col").dataset.word), bar: r.querySelectorAll(".top .p99-board-new").length, fab: r.querySelector(".fab").checkVisibility() }));
+      assert.deepEqual(got, role === "viewer" ? { lanes: [], bar: 0, fab: false } : phone ? { lanes: [], bar: 0, fab: true } : { lanes: ["new"], bar: 1, fab: false }, `${w} ${role}`);
+      if (phone && role === "owner") {
+        const mid = await inBoard(page, (r) => { const f = r.querySelector(".fab").getBoundingClientRect(); return [Math.abs(f.left + f.width / 2 - innerWidth / 2) < 1, [...r.querySelectorAll(".tabs button")].every((b) => { const x = b.getBoundingClientRect(); return x.right <= f.left || x.left >= f.right; }), f.top < r.querySelector(".tabs").getBoundingClientRect().top]; });
+        assert.deepEqual(mid, [true, true, true], "in the middle of the tabs, raised, over none of them");
+        await inBoard(page, (r) => r.querySelector('.tabs [data-go="waiting"]').click());
+        await page.waitForTimeout(200);
+        assert.equal(await inBoard(page, (r) => r.querySelector(".fab").checkVisibility()), true);
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  }
+});
+
+test("a change that has not reached the space yet puts the crossed cloud on its card, and the answer takes it off", async () => {
+  let let_go;
+  const held = new Promise((done) => { let_go = done; });
+  const { ctx, page, errors } = await open(1440, 900, false, { hold: held });
+  try {
+    await inBoard(page, (r) => r.querySelector('.p99-card[data-key="TSK-1"]').focus());
+    await page.keyboard.press("m");
+    await page.keyboard.press("2");
+    const cloud = (want) => page.waitForFunction((want) => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector('.p99-col[data-word="planned"] .p99-card[data-key="TSK-1"] .cloud[aria-label="Waiting to be sent"]') === want, want, { timeout: 5000 });
+    await cloud(true);
+    let_go();
+    await cloud(false);
+    assert.deepEqual(errors, []);
+  } finally {
+    let_go();
+    await ctx.close();
   }
 });

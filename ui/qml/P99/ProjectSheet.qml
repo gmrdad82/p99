@@ -31,7 +31,7 @@ Item {
         x: 6
         width: list.width - 12
         height: Theme.fit(52)
-        radius: Theme.radiusSmall
+        radius: Theme.radiusChip
         color: current || rowHover.hovered ? Theme.raised : "transparent"
         Row {
             x: Theme.gapLarge
@@ -68,12 +68,14 @@ Item {
     Rectangle {
         id: panel
         MouseArea { anchors.fill: parent; enabled: Nav.projectSheet }
-        width: sheet.atBottom ? sheet.width : Math.min(420, sheet.width - 48)
+        width: sheet.atBottom ? sheet.width - Nav.safeLeft - Nav.safeRight : Math.min(Theme.span(420), sheet.width - 48)
         height: Math.min(sheet.height - Nav.safeTop - 40, list.height + 72 + allRow.height + (sheet.atBottom ? Nav.safeBottom : 12))
-        x: (sheet.width - width) / 2
+        x: (sheet.width - width) / 2 + (sheet.atBottom ? (Nav.safeLeft - Nav.safeRight) / 2 : 0)
         y: sheet.atBottom ? (Nav.projectSheet ? sheet.height - height + grip.pull : sheet.height) : (sheet.height - height) / 2
         opacity: Nav.projectSheet ? 1 : 0
         radius: Theme.radiusLarge
+        bottomLeftRadius: sheet.atBottom ? 0 : radius
+        bottomRightRadius: sheet.atBottom ? 0 : radius
         color: Theme.panel
         border.width: sheet.atBottom ? 0 : 1
         border.color: Theme.hairline
@@ -153,10 +155,10 @@ Item {
                     height: Theme.fit(48)
                     color: "transparent"
                     Row {
-                        x: Theme.gapLarge
+                        x: Theme.gapLarge + 6
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 12
-                        Icon { name: "waiting"; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
+                        Item { width: 20; height: 20; anchors.verticalCenter: parent.verticalCenter; Icon { anchors.centerIn: parent; name: "waiting"; colour: Theme.faint } }
                         Words { text: "Forgotten · " + Backend.forgottenNow.count; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
                         Icon { name: sheet.showForgotten ? "down" : "right"; size: 14; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
                     }
@@ -173,10 +175,10 @@ Item {
                     height: Theme.fit(48)
                     color: "transparent"
                     Row {
-                        x: Theme.gapLarge
+                        x: Theme.gapLarge + 6
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 12
-                        Icon { name: "archive"; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
+                        Item { width: 20; height: 20; anchors.verticalCenter: parent.verticalCenter; Icon { anchors.centerIn: parent; name: "archive"; colour: Theme.faint } }
                         Words { text: "Archived · " + Backend.archivedNow.count; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
                         Icon { name: sheet.showArchived ? "down" : "right"; size: 14; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
                     }
@@ -193,7 +195,7 @@ Item {
                     x: 6
                     width: list.width - 12
                     height: Theme.fit(52)
-                    radius: Theme.radiusSmall
+                    radius: Theme.radiusChip
                     color: addHover.hovered ? Theme.raised : "transparent"
                     Row {
                         x: Theme.gapLarge

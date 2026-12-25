@@ -96,11 +96,13 @@ Item {
 
     Rectangle {
         id: panel
-        width: sheet.atBottom ? sheet.width : Math.min(600, sheet.width - 48)
+        width: sheet.atBottom ? sheet.width - Nav.safeLeft - Nav.safeRight : Math.min(600, sheet.width - 48)
         height: Math.min(sheet.height - (sheet.atBottom ? Nav.safeTop + 40 : 80), body.implicitHeight + 76 + (sheet.atBottom ? Nav.lift : 0))
-        x: (sheet.width - width) / 2
+        x: (sheet.width - width) / 2 + (sheet.atBottom ? (Nav.safeLeft - Nav.safeRight) / 2 : 0)
         y: sheet.atBottom ? (sheet.open ? sheet.height - height + grip.pull : sheet.height) : (sheet.height - height) / 2
         radius: Theme.radiusLarge
+        bottomLeftRadius: sheet.atBottom ? 0 : radius
+        bottomRightRadius: sheet.atBottom ? 0 : radius
         color: Theme.panel
         border.width: sheet.atBottom ? 0 : 1
         border.color: Theme.hairline
@@ -124,7 +126,6 @@ Item {
         Btn {
             look: "ghost"
             glyph: "close"
-            round: true
             anchors.right: parent.right
             anchors.rightMargin: Theme.gap
             y: 14
@@ -268,7 +269,7 @@ Item {
                     width: parent.width
                     height: visible ? handCol.implicitHeight + Theme.gapLarge * 2 : 0
                     radius: Theme.radius
-                    color: Theme.tint(Theme.warn, 0.12)
+                    color: Theme.toneGround("warn")
                     border.width: 1
                     border.color: Theme.tint(Theme.warn, 0.4)
                     Tag { name: "people:handover" }
@@ -449,7 +450,7 @@ Item {
                 Row {
                     spacing: Theme.gap
                     Btn {
-                        look: "primary"
+                        look: "danger"
                         text: person.waiting ? "Delete" : "Revoke"
                         onClicked: {
                             const id = person.entry.id

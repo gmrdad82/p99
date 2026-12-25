@@ -4,9 +4,10 @@ import P99
 Item {
     id: filter
     property string value: ""
-    readonly property int face: Theme.controlLarge
+    property string tag: "top:mark:"
+    property int face: Theme.controlLarge
     readonly property int seat: face - 8
-    readonly property int gap: Theme.touch ? 14 : 4
+    property int gap: Theme.touch ? 14 : 4
     signal chose(string value)
 
     implicitWidth: seats.implicitWidth + 4 + gap
@@ -17,7 +18,7 @@ Item {
         anchors.centerIn: parent
         width: parent.width
         height: filter.face
-        radius: Theme.pill(height)
+        radius: Theme.corner(Theme.radiusControl, height)
         color: Theme.raised
         border.width: 1
         border.color: Theme.hairline
@@ -36,7 +37,7 @@ Item {
                 on: filter.value === modelData.id
                 side: filter.seat
                 around: filter.gap / 2
-                tag: "top:mark:" + modelData.id
+                tag: filter.tag + modelData.id
                 onPressed: filter.chose(on ? "" : modelData.id)
             }
         }

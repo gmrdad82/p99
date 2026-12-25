@@ -34,7 +34,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 
 | Feature | Where in the app | State |
 |---|---|---|
-| Several spaces, each with its own board | space menu (rail header, `w`, `shift+w`) | done |
+| Several spaces, each with its own board | space menu, opened under the space selector (under the P99 row of the rail, the icon rail's first chip, the first row of the phone header, `w`, `shift+w`) | done |
 | All spaces on one board | `w a`, space menu | done |
 | All spaces is drawn as a fan of the person's space chips in their order, the first in front and leftmost, each chip a rounded square ringed in the surface colour, tilted 5°: up to 3 in the icon rail, the phone and tablet header and the project sheet, up to 5 in the rail's space switcher and the space sheet's All spaces row, with a quiet +N nub when there are more; it opens eased when All spaces is chosen, spreads a little on hover and follows a reorder or a new colour at once; the lanes glyph stays for the board tab; the web board draws the same fan in its rail, icon rail, phone header and space picker (`SpaceFan.qml`, `spaceFan` in `worker/src/web/sheet.js`) | rail, icon rail, narrow title, project sheet, space sheet; web rail, icon rail, phone header, picker | done |
 | A space's chip is a rounded square (corner 28% of its side, one token: `Theme.spaceCorner` and look.json `sizes.space_corner`) and a project's chip a disc, in the app and on the web board alike (rail switcher, icon rail, space sheet or picker, phone header, All spaces headings and fan, card space marks, Settings, the new card's space dots); people's pictures stay discs | `Monogram.qml`, `SpaceBadge.qml`; web `.sbadge`, `.sfan i`, `.spot .pi` | done |
@@ -61,6 +61,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 
 | Feature | Where in the app | State |
 |---|---|---|
+| Board and Waiting on you as rows of their own, the open one ringed in the accent | rail, icon rail (Board steps aside under 480 px of height, All projects opens it), phone tabs | done |
 | Projects with open counts | rail, icon rail, title picker, `p` | done |
 | Fold the rail to the icon rail on a wide window and open it again, eased, the board sliding into the room; remembered on the device (`[window] rail`, `p99 settings rail`), never synced; the icon rail keeps every rail entry (All spaces groups too) with counts and names on hover; medium keeps its icon rail with no fold, phones unchanged; the web board folds the same, remembered in the browser | the rail's header button, the icon rail's top button, `[`; web rail and icon rail, `[` | done |
 | Projects in All spaces: the rail, icon rail and project sheet are headed All spaces (Switch space stays), All projects counts every space's open cards and is the checked row, and each space's projects sit under its badge and name in the person's space order (a space with none listed shows no heading); picking one enters its space with that project; the web board's rail, icon rail and picker group them the same and keep All spaces with the project filter | rail, icon rail, project sheet; web rail, icon rail, picker | done |
@@ -75,16 +76,18 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Feature | Where in the app | State |
 |---|---|---|
 | Six lanes, labels per space; paged on medium, one lane on narrow, swiped left and right with the finger | `Board.qml` | done |
-| A lane that shows no cards (after the filters too) is a narrow ribbon, 40 px wide and 44 on a touch screen, with its count at the top and its name written down it, and the lanes after it move closer: the lanes with cards share the freed room on a wide window, and keep their page width on medium, where more lanes fit a page. It is still a lane: a card carried over it lights and opens it and drops there, it grows with its first card and shrinks when its last one leaves, eased, and never while that card is still carried; a tap on the Done ribbon opens its period. One lane alone (`shift+l`) and the phone's one-lane pages are never ribbons. The web board does the same on its wide and medium layouts, and a click on a ribbon shows that lane alone | `Lane.qml`, `Board.qml`, `tst_ribbon.qml`; web `column` and `morphLanes` in `worker/src/web/board.js`, `lane-ribbon.test.mjs` | done |
+| Every card is one height, 160 px at the usual text size, with an agent's status in its own strip at the bottom: it never covers the people, their agent marks never fade, and nothing moves when it comes or goes. A card says how many comments it holds, and nothing when the copy does not know | `CardTile.qml`, `CardShape.qml`, `tst_cardlook.qml`, `tst_jump.qml`; web `tile` in `worker/src/web/board.js` | done |
+| Validating and Done each keep their own mark filter beside their name, apart from the board's. `f` turns the one of the lane the chosen card is in, and the board's when no such card is chosen. A lane under its own filter never folds into a ribbon | `LaneMarks.qml`, `Backend.qml`, `tst_ribbon.qml` | done |
+| A lane that shows no cards (after the filters too) is a narrow ribbon, 40 px wide and 44 on a touch screen, with its count at the top and its name written down it, and the lanes after it move closer: the lanes with cards share the freed room on a wide window, from 260 to 360 px each and 300 with a scroll when they do not fit at 260, always 360 on the largest windows, and keep their page width on medium, where more lanes fit a page. It is still a lane: a card carried over it lights and opens it and drops there, it grows with its first card and shrinks when its last one leaves, eased, and never while that card is still carried; a tap on the Done ribbon opens its period. One lane alone (`shift+l`) and the phone's one-lane pages are never ribbons. The web board does the same on its wide and medium layouts, and a click on a ribbon shows that lane alone | `Lane.qml`, `Board.qml`, `tst_ribbon.qml`; web `column` and `morphLanes` in `worker/src/web/board.js`, `lane-ribbon.test.mjs` | done |
 | Lanes keep their place when the drawer opens | test `drawer_keeps_lanes` | done |
 | A card shows at its left everyone who took part, newest first, the agent's mark in a white disc on the corner of the face (`Face.qml`), up to four and then "+N", fewer when the card is narrow, then the newest activity's time; the assignee stays at the right. One composed face everywhere a person stands with an agent; on the web board too (`composed` in `sheet.js`) | `Faces.qml` in `CardTile.qml` | done |
 | Drag and drop, mouse and long-press: reorder in a lane, drop on a lane or a lane tab, hold at the edge to reach the next lane or page | `Carry` | done |
 | Select several and move together | Ctrl or Shift click, or a long press released without moving and taps after it; dragging one carries them all, in board order; `x`, select bar | done |
-| Kind, mark and person filters; each mark row led by the card's own mark (✓, ✗, an empty circle for No mark), on the web board too | top bar, filter sheet | done |
+| Kind, mark and person filters; each kind wears its own drawn sign, as on the cards; each mark row led by the card's own mark (✓, ✗, an empty circle for No mark), on the web board too | top bar (the faces filter by person, not on a phone on its side), filter sheet on an upright phone and from the faces, with Clear in both | done |
 | Done lane periods (this week, month, year, 35 days, a range) | `shift+d`, `shift+r` | done |
-| Header figures | top bar, narrow title | done |
-| Search across spaces | `/` | done |
-| New card | `n`, the + on narrow | done |
+| Header figures | top bar and narrow title, under the project's name | done |
+| Search across spaces | `/`; the top bar's field, a button with a glass on a phone on its side | done |
+| New card | `n`, the top bar's New card, the raised + between the tabs on every phone view | done |
 | Live updates, the Live dot, pull to refresh | | done |
 | 3,500 cards smoothly | test `big_board_virtualizes` | done |
 | Viewers get no write controls | | done |

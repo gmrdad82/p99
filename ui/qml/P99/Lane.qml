@@ -11,8 +11,11 @@ Rectangle {
     property bool folds: true
     property bool held: false
     property bool live: false
-    readonly property int shown: Math.max(cards.count, Backend.laneTotals[lane] || 0)
-    readonly property bool empty: folds && shown === 0
+    readonly property int shown: Backend.laneCount(lane)
+    readonly property bool closes: lane === 5
+    readonly property bool starts: lane === 0 && Backend.canWrite()
+    readonly property bool marked: Backend.markable(lane)
+    readonly property bool empty: folds && Backend.laneShut(lane)
     readonly property bool ribbon: empty && !target && !held
     property real fold: ribbon ? 1 : 0
     Behavior on fold { enabled: Theme.normal > 0 && col.live && !Backend.loading; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
@@ -28,33 +31,63 @@ Rectangle {
     clip: fold > 0
     Accessible.role: Accessible.Grouping
     Accessible.name: Backend.laneLabels[lane] + ", " + shown + (shown === 1 ? " card" : " cards")
-    radius: Theme.radiusLarge
-    color: target ? Theme.tint(Theme.accent, Theme.dark ? 0.12 : 0.07) : Theme.lane
-    border.width: target ? 1.5 : 0
-    border.color: Theme.tint(Theme.accent, 0.5)
+    radius: Theme.radiusLane
+    color: target ? Qt.tint(Theme.lane, Theme.tint(Theme.accent, Theme.dark ? 0.12 : 0.07)) : Theme.lane
+    border.width: target ? 1.5 : 1
+    border.color: target ? Theme.tint(Theme.accent, 0.5) : Theme.hairline
     Tag { name: "lane:" + col.variant + ":" + col.lane }
 
     Item {
         id: head
         x: Theme.gapMedium
-        width: Math.max(parent.width, Theme.laneMin) - Theme.gapMedium * 2
-        height: Theme.fit(44)
+        width: Math.max(parent.width, Theme.phone ? Theme.lanePhone : Theme.laneFloor) - Theme.gapMedium * 2
+        height: col.closes && !within ? Theme.fit(44) + period.height + Theme.gap : Theme.fit(44)
         opacity: 1 - col.fold
         enabled: col.fold < 0.5
+        readonly property real least: Theme.span(100)
+        readonly property bool within: col.closes && Theme.phone && title.width + 6 + least + 4 + marks.least <= width
+
         Row {
             id: title
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
-            Words { text: Backend.laneLabels[col.lane]; strong: true; anchors.verticalCenter: parent.verticalCenter }
-            Pill { objectName: "lane-count"; readonly property int n: Math.max(col.cards.count, Backend.laneTotals[col.lane] || 0); text: Theme.short(n); Accessible.name: n; anchors.verticalCenter: parent.verticalCenter }
+            height: Theme.fit(44)
+            spacing: 6
+            Icon { objectName: "lane-sign"; visible: !(col.closes && Theme.phone); name: Theme.laneIcon(col.lane); size: CardShape.glyph + 2; colour: Theme.laneInk(col.lane); anchors.verticalCenter: parent.verticalCenter }
+            Words { objectName: "lane-name"; text: Backend.laneLabels[col.lane]; strong: true; anchors.verticalCenter: parent.verticalCenter }
+            Pill { objectName: "lane-count"; text: Theme.short(col.shown); tone: "ink"; color: Theme.laneTint(col.lane); Accessible.name: col.shown; anchors.verticalCenter: parent.verticalCenter }
+        }
+        Btn {
+            id: add
+            objectName: "lane-plus"
+            visible: col.starts
+            look: "ghost"
+            glyph: "plus"
+            text: ""
+            anchors.right: parent.right
+            anchors.rightMargin: -6
+            anchors.verticalCenter: title.verticalCenter
+            Accessible.name: "New card"
+            ToolTip.visible: hovered && !Theme.touch
+            ToolTip.delay: 400
+            ToolTip.text: "New card"
+            onClicked: Nav.composing = true
+            Tag { name: "lane:add" }
+        }
+        LaneMarks {
+            id: marks
+            visible: col.marked
+            lane: col.lane
+            room: head.within ? 0 : head.width - title.width - Theme.gap
+            anchors.right: parent.right
+            anchors.rightMargin: whole ? -4 : -6
+            anchors.verticalCenter: title.verticalCenter
         }
         DonePeriod {
             id: period
             objectName: "lane-period"
-            visible: col.lane === 5
-            width: Math.max(0, Math.min(implicitWidth, head.width - title.width - Theme.gap))
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
+            visible: col.closes
+            x: head.within ? title.width + 6 : -4
+            y: head.within ? (title.height - height) / 2 : title.height
+            width: head.within ? head.width - x - marks.width - 4 + 6 : head.width + 8
         }
         Connections {
             target: period.popup
@@ -69,14 +102,42 @@ Rectangle {
         z: 1
         opacity: col.fold
         visible: opacity > 0
+        Icon {
+            objectName: "ribbon-sign"
+            name: Theme.laneIcon(col.lane)
+            size: CardShape.glyph + 2
+            colour: Theme.laneInk(col.lane)
+            x: (Theme.ribbon - width) / 2
+            y: (title.height - height) / 2
+        }
         Pill {
+            id: tally
             objectName: "ribbon-count"
             x: (Theme.ribbon - width) / 2
-            y: (head.height - height) / 2
+            y: title.height - 4
             width: Math.min(implicitWidth, Theme.ribbon - 8)
             height: implicitHeight
             text: Theme.short(col.shown)
+            tone: "ink"
+            color: Theme.laneTint(col.lane)
             Accessible.name: col.shown
+        }
+        Btn {
+            id: thinAdd
+            objectName: "ribbon-plus"
+            visible: col.starts
+            enabled: col.fold === 1
+            look: "ghost"
+            glyph: "plus"
+            text: ""
+            x: (Theme.ribbon - width) / 2
+            y: tally.y + tally.height + 4
+            Accessible.name: "New card"
+            ToolTip.visible: hovered && !Theme.touch
+            ToolTip.delay: 400
+            ToolTip.text: "New card"
+            onClicked: Nav.composing = true
+            Tag { name: "ribbon:add" }
         }
         Words {
             objectName: "ribbon-name"
@@ -85,8 +146,8 @@ Rectangle {
             rotation: 90
             transformOrigin: Item.TopLeft
             x: (Theme.ribbon + height) / 2
-            y: head.height
-            width: Math.min(implicitWidth, Math.max(0, col.height - head.height - Theme.gapMedium))
+            y: thinAdd.visible ? thinAdd.y + thinAdd.height + 6 : tally.y + tally.height + 10
+            width: Math.min(implicitWidth, Math.max(0, col.height - y - Theme.gapMedium))
         }
         TapHandler {
             enabled: col.fold === 1
@@ -94,54 +155,61 @@ Rectangle {
         }
     }
 
-    ListView {
-        flickDeceleration: Theme.flickDeceleration
-        maximumFlickVelocity: Theme.flickVelocity
-        id: list
-        anchors.top: head.bottom
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.leftMargin: 8
-        anchors.rightMargin: 8
+    Item {
+        id: pit
+        anchors.fill: parent
+        anchors.topMargin: head.height - 4
+        anchors.leftMargin: 4
+        anchors.rightMargin: 4
         clip: true
-        spacing: 8
-        bottomMargin: 8
-        reuseItems: true
-        cacheBuffer: 400
-        boundsBehavior: Flickable.StopAtBounds
-        model: col.cards
-        Tag { name: "lanelist:" + col.variant + ":" + col.lane }
-        delegate: CardTile {
-            required property var model
-            width: ListView.view.width
-            card: model
-            laneIndex: col.lane
-            ListView.onReused: reuse()
-            ListView.onPooled: pool()
-            ListView.onAdd: arrive()
-        }
-        move: Transition { enabled: Theme.normal > 0 && !Backend.swapping; NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing } }
-        moveDisplaced: Transition { enabled: Theme.normal > 0 && !Backend.swapping; NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing } }
-        displaced: Transition {
-            enabled: Theme.normal > 0 && !Backend.swapping
-            NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing }
-        }
-        Connections {
-            target: Backend
-            function onLaid() { list.forceLayout() }
-        }
-        ScrollBar.vertical: Bar {}
-        Behavior on contentY { enabled: false }
 
-        Rectangle {
-            visible: col.target && Carry.targetList === list
-            x: 2
-            width: list.width - 4
-            height: 3
-            radius: 1.5
-            y: Math.max(0, Math.min(list.height - 3, Carry.lineY - 1.5))
-            color: Theme.accent
+        ListView {
+            flickDeceleration: Theme.flickDeceleration
+            maximumFlickVelocity: Theme.flickVelocity
+            id: list
+            readonly property real above: head.height + 16
+            anchors.fill: parent
+            anchors.topMargin: 4
+            anchors.leftMargin: 4
+            anchors.rightMargin: 4
+            spacing: 8
+            bottomMargin: 8
+            reuseItems: true
+            cacheBuffer: 400
+            boundsBehavior: Flickable.StopAtBounds
+            model: col.cards
+            Tag { name: "lanelist:" + col.variant + ":" + col.lane }
+            delegate: CardTile {
+                required property var model
+                width: ListView.view.width
+                card: model
+                laneIndex: col.lane
+                ListView.onReused: reuse()
+                ListView.onPooled: pool()
+                ListView.onAdd: arrive()
+            }
+            move: Transition { enabled: Theme.normal > 0 && !Backend.swapping; NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing } }
+            moveDisplaced: Transition { enabled: Theme.normal > 0 && !Backend.swapping; NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing } }
+            displaced: Transition {
+                enabled: Theme.normal > 0 && !Backend.swapping
+                NumberAnimation { properties: "x,y"; duration: Theme.normal + 80; easing.type: Theme.easing }
+            }
+            Connections {
+                target: Backend
+                function onLaid() { list.forceLayout() }
+            }
+            ScrollBar.vertical: Bar {}
+            Behavior on contentY { enabled: false }
+
+            Rectangle {
+                visible: col.target && Carry.targetList === list
+                x: 2
+                width: list.width - 4
+                height: 3
+                radius: 1.5
+                y: list.contentY + Math.max(0, Math.min(list.height - 3, Carry.lineY - 1.5))
+                color: Theme.accent
+            }
         }
     }
 
@@ -150,17 +218,20 @@ Rectangle {
         opacity: 1 - col.fold
         anchors.horizontalCenter: parent.horizontalCenter
         y: head.height + 16
-        text: Carry.active ? "Drop here" : "No cards"
+        text: Carry.active ? "Drop here" : Backend.laneMarks[col.lane].length ? "No cards with this mark" : "No cards"
         tone: "faint"
         size: Theme.small + 1
     }
 
     Rectangle {
         visible: list.contentHeight > list.height && !list.atYEnd
-        anchors.left: list.left
-        anchors.right: list.right
-        anchors.bottom: list.bottom
+        objectName: "lane-fade"
+        x: pit.x
+        width: pit.width
+        anchors.bottom: parent.bottom
         height: Theme.fit(36)
+        bottomLeftRadius: Theme.radiusLane - 4
+        bottomRightRadius: Theme.radiusLane - 4
         gradient: Gradient {
             GradientStop { position: 0; color: Theme.tint(col.color, 0) }
             GradientStop { position: 1; color: col.color }

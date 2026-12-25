@@ -1,0 +1,50 @@
+{
+  "projects": [
+    { "space": "juniper", "name": "Returns, refunds and exchanges desk", "tint": 6 }
+  ],
+  "cards": [
+    {
+      "key": "IMP-12804", "space": "juniper", "kind": "improvement", "lane": "validating", "project": "Returns, refunds and exchanges desk",
+      "title": "Refund notes keep the reason, the photo and the name of the person who opened the parcel",
+      "assignee": "lena.b", "due": 5, "mark": "check", "comment_count": 1284, "queued": true, "reporter": "noor", "created": 20160,
+      "body": "A refund note today keeps **only the amount**. Keep the reason, the photo and who opened the parcel.\n\nWhat done means: a refund opened from the desk shows all three.",
+      "last": { "who": "mira", "ago": 2, "agent": true, "via": "claude", "what": "commented" },
+      "people": [
+        { "who": "mira", "ago": 2, "agent": true, "via": "claude" },
+        { "who": "tomas.r", "ago": 9, "agent": true, "via": "codex" },
+        { "who": "lena.b", "ago": 21 },
+        { "who": "jun", "ago": 44 },
+        { "who": "sami.h", "ago": 90 },
+        { "who": "noor", "ago": 400 },
+        { "who": "tomas.r", "ago": 600 },
+        { "who": "mira", "ago": 900 }
+      ],
+      "handling": { "state": "waiting", "on": "tomas.r", "ago": 12 }
+    },
+    {
+      "key": "BUG-12", "space": "juniper", "comment_count": 128,
+      "last": { "who": "mira", "ago": 1, "agent": true, "via": "claude", "what": "commented" },
+      "handling": { "state": "working", "ago": 1 }
+    },
+    {
+      "key": "BUG-26", "space": "juniper", "comment_count": 12,
+      "last": { "who": "mira", "ago": 6, "agent": true, "via": "codex", "what": "commented" },
+      "people": [ { "who": "jun", "ago": 30 }, { "who": "noor", "ago": 60 } ],
+      "handling": { "state": "waiting", "on": "tomas.r", "ago": 6 }
+    },
+    { "key": "ASK-9", "space": "juniper", "comment_count": 3 },
+    { "key": "FTR-18", "space": "juniper", "comment_count": 0 },
+    { "key": "TSK-44", "space": "juniper", "comment_count": 1, "people": [ { "who": "lena.b", "ago": 5000 } ] },
+    { "key": "BUG-31", "space": "juniper", "comment_count": 7, "queued": true },
+    { "key": "FTR-17", "space": "juniper", "comment_count": 24 },
+    { "key": "TSK-39", "space": "juniper", "comment_count": 5 },
+    { "key": "BUG-24", "space": "juniper", "comment_count": 46 },
+    { "key": "TSK-37", "space": "juniper", "comment_count": 2 },
+    { "key": "TSK-36", "space": "juniper", "comment_count": 9 },
+    { "key": "BUG-7", "space": "studio", "comment_count": 4 }
+  ],
+  "waiting": [
+    { "space": "juniper", "key": "IMP-12804", "reason": "check", "pinned": 700 }
+  ],
+  "picked": [ "TSK-39", "BUG-31" ]
+}

@@ -31,14 +31,15 @@ ComboBox {
         Item {
             id: shownMark
             visible: box.shownKind.length > 0 || box.dotAt(box.currentIndex) !== null
-            width: 14
+            width: 16
             height: width
             anchors.verticalCenter: parent.verticalCenter
             KindDot {
                 objectName: "combo-kind"
                 visible: box.shownKind.length > 0
                 kind: box.shownKind.length ? box.shownKind : "task"
-                size: 14
+                size: 16
+                anchors.centerIn: parent
             }
             Rectangle {
                 objectName: "combo-dot"
@@ -78,10 +79,10 @@ ComboBox {
         anchors.centerIn: parent
         width: parent.width
         height: box.face
-        radius: Theme.pill(height)
+        radius: Theme.corner(Theme.radiusControl, height)
         color: box.down || box.popup.visible ? Theme.lifted : hoverArea.hovered ? Theme.lifted : Theme.raised
         border.width: box.visualFocus ? 2 : 1
-        border.color: box.visualFocus ? Theme.accent : Theme.hairline
+        border.color: box.visualFocus ? Theme.focus : Theme.edge
         HoverHandler { id: hoverArea; enabled: box.enabled; cursorShape: Qt.PointingHandCursor }
     }
 
@@ -101,7 +102,7 @@ ComboBox {
             Item {
                 id: mark
                 x: 12
-                width: 14
+                width: 16
                 height: width
                 anchors.verticalCenter: parent.verticalCenter
                 visible: (box.kinds && !!option.modelData.id) || box.dotAt(option.index) !== null
@@ -109,7 +110,8 @@ ComboBox {
                     objectName: "combo-kind"
                     visible: box.kinds && !!option.modelData.id
                     kind: box.kinds && option.modelData.id ? option.modelData.id : "task"
-                    size: 14
+                    size: 16
+                    anchors.centerIn: parent
                 }
                 Rectangle {
                     objectName: "combo-dot"

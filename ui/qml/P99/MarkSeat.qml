@@ -19,7 +19,7 @@ Rectangle {
     objectName: "mark-seat"
     width: side
     height: side
-    radius: Theme.pill(height)
+    radius: Theme.corner(Theme.radiusChip, height)
     color: on ? Theme.tint(Theme.accent, Theme.dark ? 0.36 : 0.22) : hover.hovered ? Theme.panel : "transparent"
     Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
     Accessible.role: role

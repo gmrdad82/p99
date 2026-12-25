@@ -11,7 +11,7 @@ Item {
     height: Theme.fit(56)
     visible: Nav.cls === "narrow"
 
-    Rectangle { width: 36; height: 5; radius: 2.5; color: Theme.lifted; anchors.horizontalCenter: parent.horizontalCenter; y: 8 }
+    Rectangle { width: 36; height: 5; radius: 2.5; color: Theme.edge; anchors.horizontalCenter: parent.horizontalCenter; y: 8 }
 
     DragHandler {
         id: drag

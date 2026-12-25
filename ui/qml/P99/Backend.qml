@@ -29,6 +29,9 @@ QtObject {
     property string project: ""
     property string kind: ""
     property string mark: ""
+    property var laneMarks: ["", "", "", "", "", ""]
+    property int markLane: -1
+    property var pins: ({})
     property string query: ""
     property bool allSpaces: false
     property bool newestFirst: false
@@ -411,6 +414,7 @@ QtObject {
         card = null
         profile = null
         waitingRows = []
+        pins = {}
         lastSeen = null
         markedAway = {}
         waitingRev++
@@ -847,6 +851,7 @@ QtObject {
         project = ""
         kind = ""
         mark = ""
+        laneMarks = ["", "", "", "", "", ""]
         pickMe()
         applySpaceSync()
         applyReading()
@@ -1118,6 +1123,65 @@ QtObject {
         loadBoard()
     }
 
+    function markable(lane) {
+        return laneIds[lane] === "validating" || laneIds[lane] === "done"
+    }
+
+    function setLaneMark(lane, m) {
+        if (!markable(lane) || laneMarks[lane] === m)
+            return
+        const next = laneMarks.slice()
+        next[lane] = m
+        laneMarks = next
+        loadBoard()
+    }
+
+    function nextMark(m) {
+        const order = ["", "check", "cross", "none"]
+        return order[(order.indexOf(m) + 1) % order.length]
+    }
+
+    function cycleMarks(key) {
+        const at = key.length ? findCard(key) : null
+        const lane = at ? at.lane : key.length ? markLane : -1
+        markLane = markable(lane) ? lane : -1
+        if (markLane < 0)
+            setMark(nextMark(mark))
+        else
+            setLaneMark(lane, nextMark(laneMarks[lane]))
+    }
+
+    function laneCount(lane) {
+        return Math.max(lanes[lane].count, laneTotals[lane] || 0)
+    }
+
+    function laneShut(lane) {
+        return laneCount(lane) === 0 && !laneMarks[lane].length
+    }
+
+    function marksIn(q, lane) {
+        const own = laneMarks[lane]
+        return !own.length ? q.marks : !q.marks.length || q.marks[0] === own ? [own] : null
+    }
+
+    function sift(found) {
+        const own = laneMarks[3]
+        const lv = found[3]
+        if (own.length && lv) {
+            lv.cards = lv.cards.filter(c => (c.mark || "none") === own)
+            lv.total = lv.cards.length
+        }
+        return found
+    }
+
+    function boardAsked() {
+        return JSON.stringify([boardQuery(), donePeriod, laneMarks])
+    }
+
+    function isPinned(slug, key) {
+        return pins[(slug || space) + "/" + key] === true
+    }
+
     function projectInfo(name, inSpace) {
         const want = inSpace || space
         if (want === space) {
@@ -1186,10 +1250,11 @@ QtObject {
     }
 
     function withDone(q, cards) {
-        call("done", doneQuery(q), view => {
+        const marks = marksIn(q, 5)
+        call("done", Object.assign(doneQuery(q), { marks: marks || q.marks }), view => {
             donePeriods = view.periods || []
             doneLabel = view.period ? view.period.label : ""
-            cards(view.cards || [], view.period ? view.period.count : null)
+            cards(marks ? view.cards || [] : [], !marks ? 0 : view.period ? view.period.count : null)
         }, () => cards(null, null))
     }
 
@@ -1208,7 +1273,7 @@ QtObject {
     signal laid()
 
     function lay(rows) {
-        const asked = JSON.stringify([allSpaces, allSpaces ? "" : space, project, kind, mark, assignee, donePeriod])
+        const asked = JSON.stringify([allSpaces, allSpaces ? "" : space, project, kind, mark, laneMarks, assignee, donePeriod])
         swapping = asked !== laidFor
         laidFor = asked
         for (let i = 0; i < 6; ++i)
@@ -1222,22 +1287,47 @@ QtObject {
         const q = boardQuery()
         const ask = doneQuery(q)
         delete ask.space
-        const stamp = JSON.stringify(q) + donePeriod
+        const stamp = boardAsked()
+        const marks = marksIn(q, 5)
         call("boardAll", ask, b => {
-            if (!allSpaces || JSON.stringify(boardQuery()) + donePeriod !== stamp)
-                return
-            if (b.done) {
-                donePeriods = b.done.periods || []
-                doneLabel = b.done.period ? b.done.period.label : ""
-                const lv = (b.lanes || []).find(l => l.lane === "done")
-                if (lv && b.done.period && b.done.period.count !== undefined)
-                    lv.total = b.done.period.count
-            }
-            const found = laneIds.map(id => (b.lanes || []).find(l => l.lane === id))
-            keepTotals(found)
-            lay(found.map(lv => lv ? lv.cards.map(c => Object.assign(row(c), { key: c.space + "/" + c.key, space: c.space })) : []))
-            boardRev++
+            if (marks && marks.length === q.marks.length)
+                return layEvery(b, stamp)
+            if (!marks)
+                return layEvery(withoutDone(b), stamp)
+            call("boardAll", Object.assign({}, ask, { marks: marks }), only => {
+                const own = (only.lanes || []).find(l => l.lane === "done")
+                b.lanes = (b.lanes || []).filter(l => l.lane !== "done").concat(own ? [own] : [])
+                b.done = only.done
+                layEvery(b, stamp)
+            })
         })
+    }
+
+    function withoutDone(b) {
+        const lv = (b.lanes || []).find(l => l.lane === "done")
+        if (lv) {
+            lv.cards = []
+            lv.total = 0
+        }
+        if (b.done && b.done.period)
+            b.done.period.count = 0
+        return b
+    }
+
+    function layEvery(b, stamp) {
+        if (!allSpaces || boardAsked() !== stamp)
+            return
+        if (b.done) {
+            donePeriods = b.done.periods || []
+            doneLabel = b.done.period ? b.done.period.label : ""
+            const lv = (b.lanes || []).find(l => l.lane === "done")
+            if (lv && b.done.period && b.done.period.count !== undefined)
+                lv.total = b.done.period.count
+        }
+        const found = sift(laneIds.map(id => (b.lanes || []).find(l => l.lane === id)))
+        keepTotals(found)
+        lay(found.map(lv => lv ? lv.cards.map(c => Object.assign(row(c), { key: c.space + "/" + c.key, space: c.space })) : []))
+        boardRev++
     }
 
     function loadBoard() {
@@ -1246,6 +1336,7 @@ QtObject {
         if (!space.length)
             return
         const q = boardQuery()
+        const stamp = boardAsked()
         call("board", q, got => withDone(q, (cards, count) => {
             const b = got
             if (cards) {
@@ -1255,9 +1346,9 @@ QtObject {
                     lv.total = count === null || count === undefined ? cards.length : count
                 }
             }
-            if (q.space !== space || JSON.stringify(q) !== JSON.stringify(boardQuery()))
+            if (q.space !== space || boardAsked() !== stamp)
                 return
-            const found = laneIds.map(id => (b.lanes || []).find(l => l.lane === id))
+            const found = sift(laneIds.map(id => (b.lanes || []).find(l => l.lane === id)))
             keepTotals(found)
             const labels = laneLabels.slice()
             for (let i = 0; i < 6; ++i) {
@@ -1306,6 +1397,12 @@ QtObject {
     }
 
     function layWaiting() {
+        const on = {}
+        for (const w of waitingRows)
+            if (w.pinned)
+                on[w.key] = true
+        if (JSON.stringify(on) !== JSON.stringify(pins))
+            pins = on
         syncModel(waiting, waitingOrder(waitingRows, waitingNewest))
         waitingRev++
     }
@@ -1455,6 +1552,7 @@ QtObject {
             lastAt: last ? (last.at || "") : "",
             lastWhat: last ? (last.what || "") : "",
             people: peopleOf(c.people && c.people.length ? c.people : last ? [last] : []),
+            comments: c.comments === null || c.comments === undefined ? -1 : c.comments,
             queued: !!c.queued,
             handling: c.handling ? c.handling.state || "" : "",
             handlingOn: c.handling && c.handling.on ? c.handling.on : "",
@@ -1689,7 +1787,7 @@ QtObject {
         if (at && to >= 0) {
             const item = lanes[at.lane].get(at.index)
             const copy = {}
-            for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastVia", "lastAt", "lastWhat", "people", "queued", "reason"])
+            for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastVia", "lastAt", "lastWhat", "people", "comments", "queued", "handling", "handlingOn", "reason"])
                 copy[k] = item[k]
             copy.lane = laneId
             if (extra && extra.mark)
@@ -2593,7 +2691,7 @@ QtObject {
     function shortProject(name) {
         if (!name || name.length <= 12)
             return name || ""
-        return name.split(" ")[0]
+        return name.split(" ")[0].replace(/[,;:]+$/, "")
     }
 
     function initials(name) {

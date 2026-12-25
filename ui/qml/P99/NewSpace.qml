@@ -154,7 +154,7 @@ Page {
                 width: parent.width
                 height: visible ? errorWords.implicitHeight + Theme.gapLarge * 2 : 0
                 radius: Theme.radius
-                color: Theme.tint(Theme.bad, 0.1)
+                color: Theme.toneGround("bad")
                 border.width: 1
                 border.color: Theme.tint(Theme.bad, 0.4)
                 Words {

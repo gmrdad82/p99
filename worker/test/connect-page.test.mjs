@@ -232,7 +232,7 @@ test("a space that says no or is away is named before going on, and none at all 
     await w.row("lab").getByText("Can't be added").waitFor();
     await page.getByRole("button", { name: "Allow" }).click();
     await w.at("over");
-    assert.equal(await page.locator("h1").innerText(), (await page.locator("h1").innerText()).toUpperCase());
+    assert.equal(await page.locator("h1").innerText(), "Connected, with a space missing");
     assert.match(await page.locator(".way-missed").innerText(), /Shop: Your code for P99 Shop has no authenticator; an Owner adds one with p99 invites totp\.$/);
     assert.match(await page.locator("#connect").innerText(), /Add it later in P99, Settings, Agents\./);
     await w.shot("missed-wide-light");

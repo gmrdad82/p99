@@ -325,7 +325,7 @@ Item {
         ghost: true
         opacity: 0
         visible: opacity > 0
-        Rectangle { anchors.fill: parent; anchors.margins: -1; z: -1; radius: Theme.radius + 2; color: "transparent"; border.width: 8; border.color: Theme.dark ? "#55000000" : "#22000000" }
+        Rectangle { anchors.fill: parent; anchors.margins: -1; z: -1; radius: Theme.radius + 2; color: "transparent"; border.width: 8; border.color: Theme.shadow }
     }
 
     Rectangle {
@@ -341,8 +341,8 @@ Item {
         scale: 1 - press * 0.22
         opacity: 0
         visible: opacity > 0
-        color: Qt.rgba(0.47, 0.47, 1, 0.26 + press * 0.2)
+        color: Theme.tint(Theme.accent, 0.26 + press * 0.2)
         border.width: 2
-        border.color: Qt.rgba(0.47, 0.47, 1, 0.65)
+        border.color: Theme.tint(Theme.accent, 0.65)
     }
 }

@@ -970,10 +970,8 @@ Item {
             Nav.view = "me"
             tryVerify(() => Nav.pick("settings:version") !== null, 2000)
             const icon = Nav.pick("settings:app-icon")
-            const face = icon.children.find(c => c.source !== undefined && String(c.source).indexOf("p99-icon") >= 0)
-            verify(face)
-            tryCompare(face, "status", Image.Ready)
-            verify(face.visible || icon.masked, "the icon is drawn")
+            tryCompare(icon, "status", Image.Ready)
+            verify(icon.visible && icon.width > 0, "the icon is drawn")
             const version = Nav.pick("settings:version")
             verify(version.mapToItem(null, version.width, 0).x <= 320 - Theme.gapLarge, "the version stays inside the row")
             verify(version.implicitWidth > version.width ? version.lineCount > 1 : true, "a long version wraps")
@@ -1120,8 +1118,19 @@ Item {
             compare(f.bugs, bugs)
             const label = Nav.pick("top:figures")
             verify(label)
-            compare(label.text, Backend.spaceInfo("juniper").name + " · " + (f.total - f.done) + " open · " + bugs + " bugs")
+            compare(label.text, (f.total - f.done) + " open · " + bugs + " bugs")
             verify(label.text.indexOf("done") < 0, "the summary line carries no done total")
+            compare(Nav.pick("top:pick"), null, "no second list of projects beside the one on the left")
+            verify(label.size > Theme.large, "the totals are the heading")
+            const name = Backend.projects.get(0).name
+            Backend.selectProject(name)
+            tryVerify(() => Nav.pick("top:crumb") && Nav.pick("top:crumb").text === name, 1000)
+            Backend.selectProject("")
+            tryCompare(Nav.pick("top:crumb"), "text", "Board", 1000)
+            Backend.setRailFolded(true)
+            tryVerify(() => Nav.pick("top:pick") !== null, 2000, "with the list folded the name opens the projects")
+            verify(label.size < Theme.large)
+            Backend.setRailFolded(false)
         }
 
         function test_select_several_and_move() {
@@ -1478,7 +1487,7 @@ Item {
         function shapes(root, where) {
             const seen = { pill: 0, circle: 0, avatar: 0 }
             const bad = []
-            const most = { pill: 30, circle: 30, "pill-large": 36, "circle-large": 36, "circle-fab": 48 }
+            const most = { control: 30, pill: 30, circle: 30, "pill-large": 36, "circle-large": 36, "circle-fab": 48 }
             const walk = item => {
                 if (!item || !item.visible)
                     return
@@ -1490,12 +1499,12 @@ Item {
                     const control = item.parent && item.parent.clicked !== undefined && item.parent.enabled !== undefined ? item.parent : null
                     if (Theme.touch && control && control.visible && (control.height < 43.5 || control.width < 43.5))
                         bad.push(label + " has a hit area of " + control.width.toFixed(1) + "×" + control.height.toFixed(1))
-                    kind = kind.indexOf("pill") === 0 ? "pill" : "circle"
+                    kind = kind.indexOf("circle") === 0 ? "circle" : "pill"
                 }
                 if ((kind === "pill" || kind === "circle" || kind === "avatar") && item.width > 0 && item.height > 0) {
                     seen[kind] += 1
                     const label = where + " " + kind + " " + item.width.toFixed(1) + "×" + item.height.toFixed(1) + " r" + (item.radius !== undefined ? item.radius.toFixed(1) : "-") + " in " + String(item.parent)
-                    if (kind === "pill" && (Math.abs(item.radius - item.height / 2) > 0.5 || item.width < item.height - 0.5))
+                    if (kind === "pill" && ([Theme.radiusControl, Theme.radiusChip, Theme.radiusMenu, item.height].every(r => Math.abs(item.radius - Math.min(r, item.height / 2)) > 0.5) || item.width < item.height - 0.5))
                         bad.push(label)
                     if (kind === "circle" && (Math.abs(item.width - item.height) > 0.5 || Math.abs(item.radius - item.height / 2) > 0.5))
                         bad.push(label)
@@ -1524,7 +1533,7 @@ Item {
             return seen
         }
 
-        function test_every_control_is_a_pill_or_a_circle_data() {
+        function test_every_control_has_a_shared_corner_or_is_a_circle_data() {
             return [
                 { tag: "wide", w: 2560, h: 1440, args: [] },
                 { tag: "medium", w: 1032, h: 1376, args: [] },
@@ -1533,17 +1542,17 @@ Item {
             ]
         }
 
-        function test_every_control_is_a_pill_or_a_circle(d) {
+        function test_every_control_has_a_shared_corner_or_is_a_circle(d) {
             const app = make(d.args, d.w, d.h)
             const board = shapes(app, d.tag + " board")
-            verify(board.pill > 0 && board.circle > 0 && board.avatar > 0 && board.space > 0, JSON.stringify(board))
+            verify(board.pill > 0 && board.avatar > 0 && board.space > 0, JSON.stringify(board))
             Nav.sheet = "filters"
             shapes(app, d.tag + " filters")
             Nav.sheet = ""
             Nav.open("BUG-12", "juniper")
             tryVerify(() => Backend.card !== null && Backend.thread.count > 0, 2000)
             const card = shapes(app, d.tag + " card")
-            verify(card.pill > 3 && card.chevron > 0, JSON.stringify(card))
+            verify(card.pill > 3 && card.circle > 0 && card.chevron > 0, JSON.stringify(card))
             for (const s of ["due", "assign", "manage", "move", "react:0", "link"]) {
                 Nav.sheet = s
                 shapes(app, d.tag + " " + s)
@@ -1846,7 +1855,7 @@ Item {
             verify(p.x + panel.width <= app.width - 7 && p.x >= 7, "inside the window")
             compare(panel.radius, Theme.radiusLarge)
             const edit = Nav.pick("manage:edit")
-            compare(edit.children[0].radius, Theme.radiusSmall, "rounded rows inside the rounded panel")
+            compare(edit.children[0].radius, Theme.radiusChip, "rounded rows inside the rounded panel")
             keyClick(Qt.Key_Escape)
             Nav.sheet = ""
             Nav.close()
@@ -1869,7 +1878,7 @@ Item {
             Nav.projectSheet = true
             tryVerify(() => Nav.pick("psheet:all") !== null, 1000)
             const all = Nav.pick("psheet:all")
-            compare(all.radius, Theme.radiusSmall)
+            compare(all.radius, Theme.radiusChip)
             compare(all.x, 6)
             verify(findChild(all, "psheet-tick").visible, "All projects is the current row")
             Nav.projectSheet = false
@@ -2064,24 +2073,18 @@ Item {
             Theme.mode = mode
         }
 
-        TextMetrics { id: ink }
         Component { id: kindDot; KindDot {} }
 
-        function test_kind_letters_sit_on_the_centre_of_their_circle_at_every_size() {
+        function test_each_kind_has_its_own_drawn_sign_in_its_own_colour() {
             make([])
-            for (const size of [14, 16, 18, 20, 24, 28, 36]) {
-                for (const kind of ["bug", "feature", "improvement", "question", "task", "video"]) {
-                    const dot = createTemporaryObject(kindDot, top, { kind: kind, size: size })
-                    const letter = findChild(dot, "letter")
-                    ink.font = letter.font
-                    ink.text = letter.text
-                    const box = ink.tightBoundingRect
-                    const cx = letter.x + box.x + box.width / 2
-                    const cy = letter.y + letter.baselineOffset + box.y + box.height / 2
-                    verify(Math.abs(cx - size / 2) <= 0.5, kind + " " + size + " x " + cx)
-                    verify(Math.abs(cy - size / 2) <= 0.5, kind + " " + size + " y " + cy)
-                }
+            const lines = []
+            for (const kind of Theme.kinds) {
+                const sign = createTemporaryObject(kindDot, top, { kind: kind })
+                verify(sign.drawing, kind)
+                lines.push(sign.drawing.line + sign.drawing.fill)
+                verify(Qt.colorEqual(sign.colour, Theme.kind(kind)), kind)
             }
+            compare(new Set(lines).size, Theme.kinds.length)
         }
 
         function test_the_drawer_header_never_overlaps_its_tools() {
@@ -2835,6 +2838,7 @@ Item {
             compare(names(Backend.forgotten), ["Print catalog", "Merch shop", "Podcast"])
             compare(names(Backend.archived), ["Old site"])
             if (d.tag === "wide") {
+                waitForItemPolished(Nav.pick("rail:forgotten").parent)
                 mouseClick(Nav.pick("rail:forgotten"))
                 verify(Nav.pick("rail:Print catalog"))
             } else {
@@ -3037,7 +3041,7 @@ Item {
                 const want = Backend.dueCards.get(c.index)
                 compare(c.key, want.key)
                 compare(c.row, d.row)
-                compare(c.radius, Theme.radius)
+                compare(c.radius, Theme.radiusCard)
                 const due = findChild(c, "card-due")
                 verify(due.visible)
                 compare(due.text, Backend.dueLabel(want.due, want.lane))
@@ -3131,7 +3135,7 @@ Item {
             verify(tab, "a lane tab")
             compare(tab.height, d.hit)
             compare(tab.background.height, 28)
-            compare(tab.background.radius, 14)
+            compare(tab.background.radius, 8)
             verify(tab.background.width >= 28)
         }
 
@@ -3166,7 +3170,11 @@ Item {
             compare(String(pill.Accessible.name), String(Backend.laneTotals[5]))
             const a = pill.mapToItem(null, 0, 0)
             const b = pick.mapToItem(null, 0, 0)
-            verify(a.x + pill.width + 4 <= b.x, "the chip ends " + (a.x + pill.width) + ", the picker starts " + b.x)
+            const chooser = findChild(lane, "lane-marks")
+            const c = chooser.mapToItem(null, 0, 0)
+            verify(chooser.visible && a.x + pill.width + 4 <= c.x, "the chip ends " + (a.x + pill.width) + ", the mark filter starts " + c.x)
+            verify(a.y + pill.height <= b.y && c.y + chooser.height <= b.y + 0.5, "the picker is under the heading, " + b.y)
+            verify(b.x + pick.width <= lane.mapToItem(null, lane.width, 0).x, "the picker stays inside its lane")
             Backend.setDonePeriod("week")
         }
 

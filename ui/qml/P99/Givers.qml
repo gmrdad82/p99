@@ -12,7 +12,7 @@ ToolTip {
     topPadding: 7
     bottomPadding: 7
     margins: 8
-    background: MenuPanel { radius: Theme.radius }
+    background: MenuPanel { radius: Theme.radiusMenu }
     contentItem: Item {
         implicitWidth: Math.min(names.whole, 336)
         implicitHeight: names.height

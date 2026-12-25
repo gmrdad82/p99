@@ -9,6 +9,7 @@ var LANES = ["new", "planned", "in-progress", "validating", "releasing", "done"]
 var LABELS = ["New", "Planned", "In progress", "Validating", "Releasing", "Done"]
 
 var SAMPLE = null
+var CROWDED = false
 var BASE = ""
 var PEOPLE = []
 var SPACES = []
@@ -36,8 +37,25 @@ function read(url) {
     return x.status === 200 || x.status === 0 ? x.responseText || "" : ""
 }
 
-function load(here) {
-    if (SAMPLE)
+function crowd(here) {
+    var text = read(here + "../../../render/web/busy/cards.json")
+    if (!text.length)
+        return
+    CROWDED = true
+    var more = JSON.parse(text)
+    more.cards.forEach(function (c) {
+        var at = SAMPLE.cards.findIndex(function (x) { return x.key === c.key && x.space === c.space })
+        if (at >= 0)
+            SAMPLE.cards[at] = Object.assign({}, SAMPLE.cards[at], c)
+        else
+            SAMPLE.cards.unshift(c)
+    })
+    SAMPLE.projects = SAMPLE.projects.concat(more.projects)
+    SAMPLE.waiting = more.waiting.concat(SAMPLE.waiting)
+}
+
+function load(here, busy) {
+    if (SAMPLE && (CROWDED || !busy))
         return SAMPLE
     var tries = [here + "demo/", here + "../../../core/demo/"]
     for (var i = 0; i < tries.length && !SAMPLE; ++i) {
@@ -49,6 +67,8 @@ function load(here) {
     }
     if (!SAMPLE)
         throw new Error("the sample data is missing: core/demo/sample.json")
+    if (busy)
+        crowd(here)
     EMAIL = SAMPLE.email
     PEOPLE = SAMPLE.people
     SPACES = SAMPLE.spaces.map(function (s) { return { slug: s.slug, name: s.name, tint: s.tint, me: SAMPLE.me } })
@@ -98,7 +118,8 @@ function cardOf(c, rank) {
             return { id: x.id, name: x.name, content_type: x.content_type, bytes: x.bytes, role: x.role, comment: null, created_at: minutesAgo(x.ago), file: x.file || "" }
         }),
         landings: (c.landed || []).map(function (l) { return { host: l.host, at: minutesAgo(l.ago), sha: l.sha, version: l.version || null } }),
-        queued: false
+        commentCount: c.comment_count,
+        queued: !!c.queued
     }
 }
 

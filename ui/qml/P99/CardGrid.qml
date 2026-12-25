@@ -92,12 +92,12 @@ GridView {
                 anchors.fill: parent
                 bottomLeftRadius: Math.max(0, tile.radius - tile.stripe - tile.line)
                 bottomRightRadius: Math.max(0, tile.radius - tile.line)
-                color: Qt.tint(tile.surface, Theme.tint(Theme.soft, Theme.dark ? 0.07 : 0.036))
+                color: Qt.tint(tile.surfaceEnd, Theme.tint(Theme.soft, Theme.dark ? 0.07 : 0.036))
             }
             Rectangle { width: parent.width; height: Theme.px(1); color: Theme.tint(Theme.soft, Theme.dark ? 0.3 : 0.2) }
             Words {
                 objectName: "grid-lane"
-                x: tile.pad + 2 - tile.stripe
+                x: tile.inset - tile.stripe
                 width: parent.width - x - tile.pad
                 anchors.verticalCenter: parent.verticalCenter
                 text: tile.card ? Backend.laneLabel(tile.card.lane) : ""

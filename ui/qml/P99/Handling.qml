@@ -10,7 +10,8 @@ Row {
     property int textSize: Theme.small
     property bool marked: true
     property real room: -1
-    readonly property color colour: mode === "waiting" ? Theme.warn : Theme.accent
+    property bool lying: false
+    readonly property color colour: mode === "waiting" ? (lying ? Theme.waitInk : Theme.warn) : lying ? Theme.workInk : Theme.accent
     objectName: "handling"
     visible: mode.length > 0
     spacing: 5

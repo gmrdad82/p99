@@ -93,7 +93,7 @@ const der = (path) => {
   return text.includes("-----BEGIN") ? text.replace(/-----[^-]+-----|\s/g, "") : fs.readFileSync(path).toString("base64");
 };
 
-async function certificate(cer, type = "DEVELOPMENT") {
+async function certificate(cer, type = "DISTRIBUTION") {
   const content = der(cer);
   const list = await call("GET", `/v1/certificates?filter[certificateType]=${type}&limit=200`);
   const hit = list.data.find((c) => c.attributes.certificateContent === content);
@@ -141,7 +141,7 @@ const commands = {
     if (!identifier || !cer || !name || !out) fail("store-profile <identifier> <certificate.cer> <name> <out.mobileprovision> [entitlement...]");
     const b = await bundle(identifier, identifier);
     if (b.created && !dry) fail(`${identifier} was not registered`);
-    const cert = await certificate(cer, "DISTRIBUTION");
+    const cert = await certificate(cer);
     const old = await call("GET", `/v1/profiles?filter[name]=${encodeURIComponent(name)}&filter[profileType]=IOS_APP_STORE&include=certificates&limit=10`);
     const live = old.data.find(
       (p) =>
@@ -195,7 +195,7 @@ const commands = {
     for (const p of old.data.filter((p) => p.attributes.name === name)) await call("DELETE", `/v1/profiles/${p.id}`);
     const made = await call("POST", "/v1/profiles", {
       type: "profiles",
-      attributes: { name, profileType: "IOS_APP_DEVELOPMENT" },
+      attributes: { name, profileType: "IOS_APP_ADHOC" },
       relationships: {
         bundleId: one({ type: "bundleIds", id: b.id }),
         certificates: { data: [{ type: "certificates", id: cert }] },
@@ -203,7 +203,7 @@ const commands = {
       },
     });
     if (!dry) fs.writeFileSync(out, Buffer.from(made.data.attributes.profileContent, "base64"));
-    console.log(`profile "${name}" for ${devices.length} device(s): ${devices.map((d) => d.attributes.name).join(", ")}`);
+    console.log(`ad hoc profile "${name}" for ${devices.length} device(s): ${devices.map((d) => d.attributes.name).join(", ")}`);
   },
   async show() {
     const certs = await call("GET", "/v1/certificates?limit=200");

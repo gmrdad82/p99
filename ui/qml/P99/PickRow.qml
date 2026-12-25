@@ -141,7 +141,7 @@ Item {
                     objectName: "pick-option"
                     width: choices.width
                     height: Theme.touch ? Math.max(Theme.hit, Theme.fit(34)) : Theme.fit(34)
-                    radius: Theme.radiusSmall
+                    radius: Theme.radiusChip
                     color: over.hovered || menu.at === index ? Theme.raised : "transparent"
                     Accessible.role: Accessible.RadioButton
                     Accessible.name: modelData.name

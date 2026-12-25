@@ -14,6 +14,7 @@ QtObject {
     readonly property string desktopFirst: "Set up P99 on your computer first, then sign in here."
     property bool companion: false
     readonly property string noSpace: "Sample data has no Cloudflare account. Leave it to create your own space."
+    property bool busy: false
     property bool offline: false
     property bool resting: false
     readonly property string pause: "This space reached its Cloudflare daily limit. It comes back at the daily reset, or once the Cloudflare plan is upgraded. Your cards are safe."
@@ -58,6 +59,7 @@ QtObject {
     function setup(options) {
         const o = options || {}
         kept = null
+        busy = !!o.busy
         state = fresh(o.cards || 0)
         door = !!o.door
         state.invites = o.invites ? [{ handle: "orchard", name: "Orchard Books", address: "https://99.orchard.example/_p99/" }] : []
@@ -133,7 +135,7 @@ QtObject {
     }
 
     function fresh(extra) {
-        Fx.load(Qt.resolvedUrl("FixtureData.js").toString().replace(/FixtureData\.js$/, ""))
+        Fx.load(Qt.resolvedUrl("FixtureData.js").toString().replace(/FixtureData\.js$/, ""), busy)
         const s = Fx.seed(extra)
         s.joined = s.spaces.map(x => x.slug)
         return s
@@ -298,7 +300,7 @@ QtObject {
             space: c.space, key: c.key, kind: c.kind, title: c.title, lane: c.lane, project: c.project,
             tint: p ? p.tint : null, assignee: c.assignee || null, assignee_avatar: c.assignee ? avatar(c.assignee) : null,
             due: c.due || null, overdue: !!c.due && c.due < Fx.TODAY && c.lane !== "done", mark: c.mark || null,
-            last: people[0], people: people,
+            last: people[0], people: people, comments: c.commentCount === undefined ? c.comments.length : c.commentCount,
             queued: !!c.queued,
             handling: Fx.HANDLING[c.key] || null
         }
@@ -466,6 +468,8 @@ QtObject {
             const cards = state.cards.filter(c => c.space === a.space && c.lane === "done"
                 && (!a.projects || !a.projects.length || a.projects.indexOf(c.project) >= 0)
                 && (!a.assignee || c.assignee === a.assignee)
+                && (!a.kinds || !a.kinds.length || a.kinds.indexOf(c.kind) >= 0)
+                && (!a.marks || !a.marks.length || a.marks.indexOf(c.mark || "none") >= 0)
                 && Math.floor(Date.parse(c.doneAt || c.created) / 86400000) >= from)
             const periods = ["this-week", "this-month", "this-year"].map(id => ({ id: id, label: id.replace(/-/g, " "), from: "", to: "", count: 0 }))
             return { space: a.space, label: "Done", total: cards.length, period: { id: a.period, label: a.period.replace(/-/g, " "), from: a.from || "", to: a.to || "", count: cards.length }, periods: periods, cards: cards.map(summary) }

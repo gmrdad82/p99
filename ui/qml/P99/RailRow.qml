@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import P99
 
 Item {
@@ -8,20 +9,28 @@ Item {
     property string count: ""
     property string note: ""
     property bool selected: false
+    property bool ringed: false
     property bool urgent: false
     property bool muted: false
     property color dot: "transparent"
+    readonly property int face: Theme.controlLarge
     signal clicked()
 
-    height: Theme.reach(Theme.fit(32))
+    height: Theme.reach(face)
+    Accessible.role: Accessible.Button
+    Accessible.name: r.text
+    Accessible.description: r.count.length ? r.count : r.note
+    Accessible.onPressAction: r.clicked()
 
     Rectangle {
-        objectName: "pill"
+        objectName: Theme.shape("pill", r.face)
         anchors.centerIn: parent
         width: parent.width
-        height: Theme.control
-        radius: Theme.pill(height)
-        color: r.selected ? Theme.raised : hover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
+        height: r.face
+        radius: Theme.corner(Theme.radiusControl, height)
+        color: r.selected ? (r.ringed ? Theme.tint(Theme.accent, 0.15) : Theme.lifted) : hover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
+        border.width: r.selected && r.ringed ? 1 : 0
+        border.color: Theme.tint(Theme.accent, 0.45)
         Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
     }
 
@@ -34,15 +43,16 @@ Item {
             width: 18
             height: 18
             anchors.verticalCenter: parent.verticalCenter
-            Icon { visible: r.glyph.length > 0; name: r.glyph; size: 18; colour: r.selected ? Theme.ink : Theme.soft }
+            Icon { visible: r.glyph.length > 0; name: r.glyph; size: 18; colour: r.selected && r.ringed ? Theme.accent : r.selected ? Theme.ink : r.muted ? Theme.faint : Theme.soft; bg: r.selected ? Theme.lifted : Theme.rail }
             Rectangle { objectName: "rail-dot"; visible: r.glyph.length === 0; anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: r.dot }
         }
         Words {
+            id: nameWords
             text: r.text
             size: Theme.controlText + 1
             strong: r.selected || r.urgent
             tone: r.selected ? "ink" : r.muted ? "faint" : "soft"
-            width: Math.min(implicitWidth, r.width - (r.note.length ? 60 + Math.min(noteWords.implicitWidth, r.width * 0.4) : 90))
+            width: Math.min(implicitWidth, r.width - 42 - 14 - (countWords.visible ? countWords.width + 8 : badge.visible ? badge.width + 8 : noteWords.visible ? noteWords.width + 8 : 0))
             anchors.verticalCenter: parent.verticalCenter
         }
     }
@@ -51,7 +61,7 @@ Item {
         id: noteWords
         visible: r.note.length > 0 && r.count.length === 0
         anchors.right: parent.right
-        anchors.rightMargin: 8
+        anchors.rightMargin: 14
         anchors.verticalCenter: parent.verticalCenter
         width: Math.min(implicitWidth, r.width * 0.4)
         text: r.note
@@ -59,17 +69,36 @@ Item {
         tone: "faint"
     }
 
+    readonly property string said: /^[0-9]+$/.test(r.count) ? Theme.short(Number(r.count)) : r.count
+
+    Words {
+        id: countWords
+        visible: r.count.length > 0 && !r.urgent
+        anchors.right: parent.right
+        anchors.rightMargin: 14
+        anchors.verticalCenter: parent.verticalCenter
+        text: r.said
+        Accessible.name: r.count
+        numbers: true
+        size: Theme.small + 1
+        tone: r.selected ? "soft" : "faint"
+    }
+
     Pill {
-        visible: r.count.length > 0
+        id: badge
+        visible: r.count.length > 0 && r.urgent
         anchors.right: parent.right
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
-        text: /^[0-9]+$/.test(r.count) ? Theme.short(Number(r.count)) : r.count
+        text: r.said
         Accessible.name: r.count
-        filled: r.urgent
-        tone: r.urgent ? "accent" : "faint"
+        filled: true
+        tone: "accent"
     }
 
+    ToolTip.visible: hover.hovered && nameWords.truncated
+    ToolTip.text: r.text
+    ToolTip.delay: 500
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: r.clicked() }
 }
