@@ -82,6 +82,16 @@ export const BOUNDS = {
   "seen a Validating card (CLI)": 80,
   "waiting list with 5 seen (CLI)": 3200,
   "answer the ask (CLI)": 80,
+  "two agents settle a card (CLI)": 50,
+  "an agent writes to another (CLI)": 90,
+  "the open turns (sync)": 20,
+  "a turn is sent (sync)": 50,
+  "a turn is taken (CLI)": 50,
+  "board after a turn (hub since)": 300,
+  "an agent accepts the plan (CLI)": 100,
+  "read a card two agents settle (hub, issues)": 120,
+  "waiting list with an agreed plan (CLI)": 3250,
+  "go on an agreed plan (CLI)": 110,
   "an agent says it works on a card (CLI)": 60,
   "web me": 330,
   "web profile": 250,
@@ -383,6 +393,18 @@ export async function measure(port) {
   await note("waiting list with 5 seen (CLI)", () => signed("GET", "/_p99/v1/cards/waiting"));
   for (const k of seen) await signed("DELETE", `/_p99/v1/cards/${k}/dismiss`);
   await note("answer the ask (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/answer`, { body: { go: true }, actor: { email: "ada@example.com", name: "Ada Lovelace" } }));
+  const by = (via) => ({ email: "ada@example.com", name: "Ada Lovelace", agent: true, via });
+  await note("two agents settle a card (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/settle`, { body: { with: "codex" }, actor: by("claude") }));
+  const said = await note("an agent writes to another (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/turns`, { body: { client_uid: randomUUID(), body: "Cache the total per cart.", to: "codex" }, actor: by("claude") }));
+  await note("the open turns (sync)", () => signed("GET", "/_p99/v1/turns"));
+  await note("a turn is sent (sync)", () => signed("POST", `/_p99/v1/turns/${said.json.turn.id}/sent`, { body: { revision: 1, session: "session-one" } }));
+  await note("a turn is taken (CLI)", () => signed("POST", `/_p99/v1/turns/${said.json.turn.id}/take`, { body: { revision: 1, session: "session-one", agent: "codex" }, actor: by("codex") }));
+  await note("board after a turn (hub since)", () => signed("GET", since));
+  await note("an agent accepts the plan (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/agree`, { body: { comment: said.json.comment.id, revision: 1 }, actor: by("codex") }));
+  await note("read a card two agents settle (hub, issues)", () => signed("GET", `/_p99/v1/issues/${real}`));
+  const plan = await note("waiting list with an agreed plan (CLI)", () => signed("GET", "/_p99/v1/cards/waiting"));
+  const talk = plan.json.cards.find((c) => c.key === real)?.settled;
+  await note("go on an agreed plan (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/answer`, { body: { go: true, talk_at: talk?.at }, actor: { email: "ada@example.com", name: "Ada Lovelace" } }));
   await note("an agent says it works on a card (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/handling`, { body: { state: "working" } }));
   await note("CLI me/profile", () => signed("GET", "/_p99/v1/me/profile"));
   await note("CLI space", () => signed("GET", "/_p99/v1/space"));

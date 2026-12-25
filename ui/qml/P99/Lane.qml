@@ -194,6 +194,12 @@ Rectangle {
                 ListView.onAdd: arrive()
             }
             readonly property bool shifting: moving.running || pushed.running || aside.running
+            readonly property bool quiet: !shifting && col.fold === 0
+            onQuietChanged: if (quiet) Qt.callLater(list.mend)
+            function mend() {
+                list.spacing = 7
+                list.spacing = 8
+            }
             remove: Transition {
                 enabled: Theme.normal > 0 && !Backend.swapping
                 NumberAnimation { property: "enter"; to: 0; duration: Theme.normal; easing.type: Theme.easing }

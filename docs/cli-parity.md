@@ -10,6 +10,8 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | --- | --- | --- | --- |
 | `start` opens the core and its events | the app's start | `p99 sync` | `spaces` `left` |
 | `call` runs one of the calls below by name | every screen | each row below | each row below |
+| `begin` starts syncing once the first frame shows the kept cards | the app's start | window-only, see below | - |
+| `atOnce` answers a read from the kept copy in the same frame | the first frame of the board, a card and Waiting on you | window-only, see below | - |
 | `keepView` keeps the last view for the next start | every screen | window-only, see below | - |
 | `localLink` names the space a link opens by this device's own slug | a link followed from outside | window-only, see below | - |
 | `notify` shows a system notification | a ping while the app runs | window-only, see below; `p99 reader wait` reads the same pings | `{"pings"}` |
@@ -23,6 +25,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `board` one space's board, filtered | the board and its filter sheet | `p99 board --project <name> --kind <kind> --mark <word> --assignee <username>` | `board` `cards` `done` |
 | `card` one card with its thread | the card | `p99 show <KEY>`, `p99 card show <KEY>` | `issue` `comments` `events` `attachments` |
 | `waiting` the cards waiting on the person | Waiting on you | `p99 cards --waiting` | `count` `cards` with `reason` |
+| `waitingUnread` names the spaces whose waiting list was never read on this device | Waiting on you, before it says nothing waits | window-only, see below | - |
 | `search` cards by words, done ones too | Search | `p99 list --all --status any --query <words>` | `issues` |
 | `people` a space's people | the assignee and mention lists | `p99 people` | `people` |
 | `queued` the writes waiting to send | Settings › Waiting to send | `p99 queue` | `writes` |
@@ -176,6 +179,8 @@ These work in QML on what a call above already gave.
 
 These cannot exist in a terminal. The row names the command that reaches the same result.
 
+- `begin` and `atOnce`: a window paints what this device kept, then asks the space; a command prints once, when it has its answer.
+- `waitingUnread`: it keeps the window from saying that nothing waits before it was read; `p99 cards --waiting` answers only once it has read the list.
 - `keepView`: a window reopens at its last screen; a terminal has no screen to reopen.
 - `localLink`: a window follows a link to a space of its own list; a terminal names the space with `--space`.
 - `notify`: a system notification belongs to a running window; `p99 reader wait` and `p99 reader take` read the same pings.

@@ -36,6 +36,10 @@ The seed must not follow the calendar. Its due days are written from the day the
 | Catch-up after a write (`board?since`) | 227 |
 | The changed card read after a write | 82 |
 | Comment (write) | 113 |
+| An agent writes to another on a card / accepts its plan | 80 / 84 |
+| The open turns of a person's agents / one is sent or taken | 4 / 37 |
+| Catch-up after a turn (`board?since`) | 229 |
+| Go on an agreed plan | 90 |
 | Cron, first four runs of the daily backup | 43,556 |
 | An assistant lists the projects ([the connector](connector.md)) | 38 |
 | An assistant lists 25 cards, cold / warm | 5,785 / 15 |

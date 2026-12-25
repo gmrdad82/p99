@@ -49,7 +49,8 @@ impl Failure {
 
 pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
-const SLOW: [&str; 43] = [
+const SLOW: [&str; 44] = [
+    "answerAsk",
     "askCode",
     "pushToken",
     "pushProof",
