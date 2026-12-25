@@ -685,7 +685,6 @@ button:focus-visible,a:focus-visible,select:focus-visible,.prow:focus-visible{ba
 [hidden]{display:none!important}
 .p99-board{--reach:calc(16*var(--u));--tap:calc(32*var(--u));--ctl:calc(28*var(--u));container:p99 / inline-size;position:relative;height:100%;width:100%;font:400 calc(14*var(--u))/1.35 var(--font-sans,"P99 Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);color:var(--d-ink);background:var(--d-ground);outline:none;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
-textarea{align-content:safe center}
 button{cursor:pointer}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .el{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}

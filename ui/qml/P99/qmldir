@@ -60,6 +60,7 @@ RailRow 1.0 RailRow.qml
 Reorder 1.0 Reorder.qml
 SearchView 1.0 SearchView.qml
 ScrollFade 1.0 ScrollFade.qml
+SideFades 1.0 SideFades.qml
 Section 1.0 Section.qml
 ConnectedList 1.0 ConnectedList.qml
 ConnectWays 1.0 ConnectWays.qml

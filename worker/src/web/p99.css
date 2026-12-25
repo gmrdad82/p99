@@ -295,7 +295,7 @@
   color: var(--p99-ink);
   font: var(--p99-text-md)/var(--p99-leading-normal) var(--p99-font-text);
 }
-.p99-panel textarea { align-content: safe center; resize: vertical; min-height: calc(96*var(--u)); }
+.p99-panel textarea { resize: vertical; min-height: calc(96*var(--u)); }
 .p99-panel select,
 .p99-panel .p99-combo > input {
   padding-right: calc(36*var(--u));
@@ -312,7 +312,7 @@
 .p99-send > textarea { display: block; }
 .p99-send-hint { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  .p99-panel .p99-send > textarea { padding-block: calc(24*var(--u)); }
+  .p99-panel .p99-send > textarea { padding-bottom: calc(24*var(--u)); }
   .p99-send-hint { display: block; position: absolute; right: calc(22*var(--u)); bottom: calc(7*var(--u)); color: var(--p99-muted); font: 400 var(--p99-text-xs)/1 var(--p99-font-text); white-space: nowrap; pointer-events: none; user-select: none; opacity: 0.8; transition: opacity var(--p99-motion-hover-out) var(--p99-ease-in-out); }
   .p99-send:focus-within > .p99-send-hint { opacity: 1; transition-duration: var(--p99-motion-hover-in); transition-timing-function: var(--p99-ease-enter); }
 }

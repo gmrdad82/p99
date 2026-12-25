@@ -514,7 +514,18 @@ function after(was) {
 function afterPaint() {
   const L = B.lanesEl;
   if (!L || !L.isConnected) return;
-  const hint = () => L.classList.toggle("more", L.scrollLeft + L.clientWidth < L.scrollWidth - 2);
+  const shade = 3 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const hint = () => {
+    const at = L.scrollLeft;
+    L.classList.toggle("more", at + L.clientWidth < L.scrollWidth - 2);
+    const lane = [...L.children].find((c) => c.offsetLeft - L.offsetLeft < at - 2 && c.offsetLeft - L.offsetLeft + c.offsetWidth > at);
+    const less = !!lane && !narrow();
+    L.classList.toggle("less", less);
+    if (!less) return;
+    const from = lane.offsetLeft - L.offsetLeft;
+    L.style.setProperty("--cut", Math.min(shade, from + lane.offsetWidth - at).toFixed(1) + "px");
+    L.style.setProperty("--seen", Math.max(0, 1 - (at - from) / shade).toFixed(2));
+  };
   if (narrow()) {
     const i = [...L.children].findIndex((c) => c.dataset.word === B.lane);
     if (i >= 0 && L.clientWidth && Math.round(L.scrollLeft / L.clientWidth) !== i) L.scrollLeft = i * L.clientWidth;
@@ -2332,7 +2343,9 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .lanetabs .ink{display:none}
 .lanetabs .chip[data-target],.lanetabs .chip.is-target{background:color-mix(in srgb,var(--d-accent) 22%,transparent);border-color:var(--d-accent);color:var(--d-accent)}
 .lanes{--rib:calc(40*var(--u));--gut:calc(22*var(--u));--gap:calc(13*var(--u));flex:1;min-height:0;display:flex;gap:var(--gap);padding:calc(12*var(--u)) var(--gut) calc(14*var(--u));scroll-padding-inline:var(--gut);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:thin}
-.lanes.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48*var(--u)),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48*var(--u)),transparent)}
+.lanes.more{--right:linear-gradient(270deg,transparent,#000 calc(48*var(--u)))}
+.lanes.less{--left:linear-gradient(90deg,rgb(0 0 0/var(--seen)),#000 var(--cut))}
+.lanes:is(.more,.less){--sides:var(--left,linear-gradient(#000 0 0)),var(--right,linear-gradient(#000 0 0));-webkit-mask-image:var(--sides);mask-image:var(--sides);-webkit-mask-composite:source-in;mask-composite:intersect}
 .waitgrid{--col:calc(300*var(--u))}
 .lanes{--share:calc((100cqw - 2*var(--gut) - var(--gaps)*var(--gap) - var(--thin)*var(--rib) - .5px)/var(--open));--col:min(360*var(--u),max(var(--share),300*var(--u) - clamp(0px,(var(--share) - 260*var(--u))*9999,300*var(--u))))}
 @container p99 (min-width:164.2857em){.lanes,.waitgrid{--col:calc(360*var(--u))}}
@@ -2532,7 +2545,7 @@ ${[1, 2, 3, 4].map((n) => `.tile .f[data-more="${n}"]{container-name:foot${n}}`)
   .lanetabs .chip small{opacity:1}
   .lanes{padding:0;gap:0;scroll-padding-inline:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
   .lanes::-webkit-scrollbar{display:none}
-  .lanes.more{-webkit-mask-image:none;mask-image:none}
+  .lanes:is(.more,.less){-webkit-mask-image:none;mask-image:none}
   .lane{flex:0 0 100%;min-width:0;display:flex;background:transparent;box-shadow:none;border-radius:var(--d-r-lane);scroll-snap-align:start;scroll-snap-stop:always}
   .lane h2{min-height:var(--touch);padding:0 calc(8*var(--u)) 0 calc(16*var(--u));color:var(--d-faint);font-size:calc(12*var(--u))}
   .lane h2>.lname,.lane h2>.p99-count,.lane h2>.lstate{display:none}

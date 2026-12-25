@@ -80,17 +80,7 @@ Item {
                     }
                 }
 
-                Rectangle {
-                    visible: wide.contentX + wide.width < wide.contentWidth - 2
-                    x: wide.contentX + wide.width - width
-                    width: 56
-                    height: wide.height
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0; color: Theme.tint(Theme.ground, 0) }
-                        GradientStop { position: 1; color: Theme.ground }
-                    }
-                }
+                SideFades { view: wide; held: lanes }
             }
         }
     }
@@ -262,17 +252,7 @@ Item {
                         }
                     }
 
-                    Rectangle {
-                        visible: pages.contentX + pages.width < pages.contentWidth - 2
-                        x: pages.contentX + pages.width - width
-                        width: 56
-                        height: pages.height
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0; color: Theme.tint(Theme.ground, 0) }
-                            GradientStop { position: 1; color: Theme.ground }
-                        }
-                    }
+                    SideFades { view: pages; held: row }
                 }
             }
         }

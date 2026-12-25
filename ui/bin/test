@@ -2,6 +2,7 @@
 use strict;
 use warnings;
 use Cwd qw(abs_path);
+use Fcntl qw(:flock);
 use File::Basename qw(basename dirname);
 use File::Path qw(make_path remove_tree);
 use IO::Select;
@@ -46,6 +47,19 @@ if (@asked) {
 }
 my $every = !@files;
 if ($every) { @files = sort glob("$ui/tests/tst_*.qml") }
+
+my $turn;
+if ($every && !$ENV{TESTS_TURN}) {
+    my $cache = $ENV{XDG_CACHE_HOME} || "$ENV{HOME}/.cache";
+    make_path($cache);
+    if (open $turn, ">>", "$cache/tests.turn") {
+        if (!flock($turn, LOCK_EX | LOCK_NB)) {
+            print STDERR "ui tests: another run is on, waiting for its end\n";
+            flock($turn, LOCK_EX);
+        }
+    }
+    $began = time;
+}
 
 sub slurp { my ($path) = @_; open my $in, "<", $path or return ""; local $/; my $text = <$in>; return $text }
 sub spill { my ($path, $text) = @_; open my $out, ">", $path or die "$path: $!\n"; print $out $text; close $out }

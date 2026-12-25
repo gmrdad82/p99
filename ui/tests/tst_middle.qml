@@ -35,22 +35,24 @@ Item {
             return null
         }
 
-        function middles(item, what) {
+        function middles(item, what, top) {
             const hint = hintOf(item)
             verify(hint, what + " has a hint")
             const line = hint.y + (hint.height - hint.implicitHeight) / 2 + hint.implicitHeight / 2
-            compare(hint.verticalAlignment, Text.AlignVCenter, what)
+            const want = top ? item.topPadding + hint.implicitHeight / 2 : item.height / 2
+            const at = hint.verticalAlignment === Text.AlignTop ? hint.y + hint.implicitHeight / 2 : line
             verify(hint.implicitHeight <= hint.height + 0.5, what + " leaves the hint its height, " + hint.implicitHeight + " in " + hint.height)
-            verify(Math.abs(line - item.height / 2) <= 1, what + " hint sits at " + line + " of " + item.height)
+            verify(Math.abs(at - want) <= 1, what + " hint sits at " + at + ", not " + want + ", of " + item.height)
             item.text = "Hg"
             wait(0)
             item.cursorPosition = 0
             const typed = item.cursorRectangle
-            verify(Math.abs(typed.y + typed.height / 2 - item.height / 2) <= 1, what + " text sits at " + (typed.y + typed.height / 2) + " of " + item.height)
+            const starts = top || item.sends !== undefined && item.height - item.topPadding - item.bottomPadding >= typed.height * 2 ? item.topPadding + typed.height / 2 : item.height / 2
+            verify(Math.abs(typed.y + typed.height / 2 - starts) <= 1, what + " text sits at " + (typed.y + typed.height / 2) + ", not " + starts + ", of " + item.height)
             item.text = ""
         }
 
-        function test_one_line_sits_in_the_middle_of_every_kind_of_field_data() {
+        function test_one_line_sits_in_the_middle_of_a_field_and_at_the_top_of_a_tall_box_data() {
             const rows = []
             for (const font of ["default", "system"])
                 for (const scale of [0.8, 1, 1.3, 2])
@@ -58,7 +60,7 @@ Item {
             return rows
         }
 
-        function test_one_line_sits_in_the_middle_of_every_kind_of_field(d) {
+        function test_one_line_sits_in_the_middle_of_a_field_and_at_the_top_of_a_tall_box(d) {
             Theme.font = d.font
             Theme.textScale = d.scale
             for (const touch of [false, true]) {
@@ -71,13 +73,13 @@ Item {
                 for (const tall of [0, 200]) {
                     const beside = createTemporaryObject(areaComponent, top, { width: 420, placeholderText: "Comment… type @ to mention someone", sends: button, verb: "comment", beside: true })
                     beside.height = Math.max(tall, Theme.tap, beside.implicitHeight)
-                    middles(beside, said + tall + " comment box")
+                    middles(beside, said + tall + " comment box", tall > 0)
                     const under = createTemporaryObject(areaComponent, top, { width: 420, placeholderText: "What happened", sends: button, verb: "save" })
                     under.height = Math.max(tall, under.implicitHeight)
-                    middles(under, said + tall + " editor")
+                    middles(under, said + tall + " editor", true)
                     const bare = createTemporaryObject(areaComponent, top, { width: 420, placeholderText: "Why" })
                     bare.height = Math.max(tall, bare.implicitHeight)
-                    middles(bare, said + tall + " area")
+                    middles(bare, said + tall + " area", tall > 0)
                 }
             }
         }

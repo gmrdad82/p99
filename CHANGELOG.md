@@ -2,6 +2,31 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.41
+
+- A column cut by the left edge of the board fades there, as it does on the right. A column you see whole never fades.
+- In a big text box the hint and what you type start at the top, instead of in the middle. A box of one line keeps its text centred.
+
+## macOS 1.7.41
+
+- A column cut by the left edge of the board fades there, as it does on the right. A column you see whole never fades.
+- In a big text box the hint and what you type start at the top, instead of in the middle. A box of one line keeps its text centred.
+
+## Web 1.8.33
+
+- A column cut by the left edge of the board fades there, as it does on the right. A column you see whole never fades.
+- In a big text box the hint and what you type start at the top, instead of in the middle. A box of one line keeps its text centred.
+
+## Android 1.0.35
+
+- A column cut by the left edge of the board fades there, as it does on the right. A column you see whole never fades.
+- In a big text box the hint and what you type start at the top, instead of in the middle. A box of one line keeps its text centred.
+
+## iOS 1.0.35
+
+- A column cut by the left edge of the board fades there, as it does on the right. A column you see whole never fades.
+- In a big text box the hint and what you type start at the top, instead of in the middle. A box of one line keeps its text centred.
+
 ## Linux 1.7.40
 
 - Scrolling, drags and drawers draw at most 120 frames a second, 30 when the window is not in front, and nothing when nothing moves. On a very fast screen P99 drew every refresh, for no visible gain.

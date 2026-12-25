@@ -2,6 +2,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
+if [ -z "${TESTS_TURN:-}" ] && command -v flock >/dev/null; then
+  turn="${XDG_CACHE_HOME:-$HOME/.cache}/tests.turn"
+  mkdir -p "$(dirname "$turn")"
+  flock -n "$turn" true || echo "gate: another run is on, waiting for its end" >&2
+  export TESTS_TURN=1
+  exec flock -o "$turn" "$root/bin/gate" "$@"
+fi
+renice -n 10 -p $$ >/dev/null 2>&1 || true
+{ echo 10 >/proc/self/autogroup; } 2>/dev/null || true
+cores="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 8)"
+export NEXTEST_TEST_THREADS="${NEXTEST_TEST_THREADS:-$((cores * 5 / 8 > 4 ? cores * 5 / 8 : 4))}"
 export SCCACHE_SERVER_PORT="${SCCACHE_SERVER_PORT:-4233}"
 export QMAKE="${QMAKE:-qmake6}"
 
