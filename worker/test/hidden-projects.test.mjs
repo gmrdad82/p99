@@ -224,14 +224,14 @@ test("the board names no card of a project taken from someone, whatever still wa
   await comment("ada", keys.mentioned, "@grace look");
   const board = async () => {
     const { json } = await w.as("grace", "GET", "/board");
-    return { mentioned: json.mentioned.sort(), asks: Object.keys(json.asks), waits: Object.keys(json.waits).sort(), due: json.due, pins: Object.keys(json.pins).sort(), seen: json.seen };
+    return { mentioned: json.mentioned.sort(), asks: Object.keys(json.asks), waits: Object.keys(json.waits).sort(), due: json.due, dated: json.dated, pins: Object.keys(json.pins).sort(), seen: json.seen };
   };
   const grant = async (value) => assert.equal((await w.as("ada", "PATCH", `/codes/${w.codeId("grace")}`, { grant: value })).status, 200);
   const before = await board();
-  assert.deepEqual(before, { mentioned: [keys.asked, keys.mentioned].sort(), asks: [keys.asked], waits: [keys.asked, keys.mentioned].sort(), due: [keys.due], pins: [keys.pinned, open].sort(), seen: [keys.dismissed] });
+  assert.deepEqual(before, { mentioned: [keys.asked, keys.mentioned].sort(), asks: [keys.asked], waits: [keys.asked, keys.mentioned].sort(), due: [keys.due], dated: [keys.due], pins: [keys.pinned, open].sort(), seen: [keys.dismissed] });
   await grant({ projects: ["Catalog"] });
   await comment("ada", keys.replied, "Fixed now", { parent: old });
-  assert.deepEqual(await board(), { mentioned: [], asks: [], waits: [], due: [], pins: [open], seen: [] });
+  assert.deepEqual(await board(), { mentioned: [], asks: [], waits: [], due: [], dated: [], pins: [open], seen: [] });
   const text = (await w.as("grace", "GET", "/board")).text;
   for (const key of Object.values(keys)) assert.ok(!text.includes(`"${key}"`), key);
   await grant({ space: true });

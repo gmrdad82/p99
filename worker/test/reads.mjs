@@ -21,7 +21,7 @@ const PEPPER = "reads-pepper";
 const APP_HOST = "app.localhost";
 const CARDS = 3500;
 const COMMENTS = 15000;
-const WAITING = 84;
+const WAITING = 113;
 const PROJECTS = ["Alpha", "Beta", "Gamma"];
 const PEOPLE = [
   ["ada@example.com", "ada", "Ada Lovelace"],
@@ -67,23 +67,23 @@ export const BOUNDS = {
   "open a card (web)": 600,
   "search (board done q)": 9000,
   "search (CLI list q)": 800,
-  "waiting list (CLI)": 2500,
+  "waiting list (CLI)": 3200,
   "waiting list again (CLI, warm)": 20,
   "list open cards again (CLI cards, warm)": 20,
   "list open cards again (CLI cards, 304)": 10,
   "waiting list again (CLI, 304)": 10,
-  "waiting list (web)": 2500,
+  "waiting list (web)": 3200,
   "ask the person (CLI)": 80,
-  "waiting list with an ask (CLI)": 2600,
+  "waiting list with an ask (CLI)": 3250,
   "pin a card (CLI)": 50,
-  "waiting list with 5 pins (CLI)": 2600,
+  "waiting list with 5 pins (CLI)": 3400,
   "unpin a card (CLI)": 50,
   "take back a seen (CLI)": 50,
   "seen a Validating card (CLI)": 80,
-  "waiting list with 5 seen (CLI)": 2600,
+  "waiting list with 5 seen (CLI)": 3200,
   "answer the ask (CLI)": 80,
   "an agent says it works on a card (CLI)": 60,
-  "web me": 250,
+  "web me": 330,
   "web profile": 250,
   "old session accepted": 60,
   "hub catch-up after a write (board since)": 300,

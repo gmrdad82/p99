@@ -526,8 +526,8 @@ export function waitsOf(c) {
   const l = lanes()[laneAt(c)];
   if (closes(l)) return c.pinned ? "pinned" : "";
   if (c.mention) return "mention";
-  if (c.dueSoon) return "due";
   if (awaitsMark(c)) return "check";
+  if (c.dated) return "due";
   return c.pinned ? "pinned" : "";
 }
 

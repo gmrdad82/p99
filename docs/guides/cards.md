@@ -52,7 +52,7 @@ A cross holds a card in Validating: moving it on, to Releasing or Done, needs a 
 
 On the web board, a card in Validating also carries ✓, ✗ and Drop on its own foot in [Waiting on you](inbox.md#waiting-on-you).
 
-`p99 cards --waiting` lists the cards that wait on you, newest change first: the ones in `validating` with no mark yet, and the ones that wait for a mention, a reply, an ask or a due day; its text output starts with the count (`3 cards wait on you`, or `nothing waits on you`). `--waiting` takes no other filter. A Worker deployed before this answers `p99: this Worker has no cards yet; run p99 deploy`.
+`p99 cards --waiting` lists the cards that wait on you, the same ones as the window and in its order: pinned cards, then the ones with a due day, soonest first, then the rest. They are the ones in `validating` with no mark yet, the ones that wait for a mention, a reply or an ask, and every open card with a due day that you are assigned or filed; its text output starts with the count (`3 cards wait on you`, or `nothing waits on you`). `--waiting` takes no other filter. A Worker deployed before this answers `p99: this Worker has no cards yet; run p99 deploy`.
 
 ## Commands
 

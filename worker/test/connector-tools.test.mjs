@@ -139,7 +139,7 @@ test("the reading tools say what the web board says, in the board's order", asyn
   ]) assert.deepEqual(keys((await use(v, "list_cards", given)).cards), (await web(path)).cards.map((c) => c.key), path);
 
   const waiting = await use(v, "waiting_cards");
-  assert.deepEqual([waiting.count, waiting.cards.map((c) => [c.key, c.reason])], [1, [["example/BUG-5", "validating"]]]);
+  assert.deepEqual([waiting.count, waiting.cards.map((c) => [c.key, c.reason])], [2, [["example/BUG-6", "due"], ["example/BUG-5", "validating"]]]);
 
   const found = await use(v, "search_cards", { text: "card" });
   assert.deepEqual(keys(found.cards), ["BUG-6", "BUG-5", "BUG-3", "BUG-2", "BUG-1"]);

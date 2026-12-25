@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { K } from "../src/kit.js";
 import { DUE_RULE, DUE_TURN_SQL, addDays, dayIn, dueAsked, dueTurn, isOverdue, zoneOf } from "../src/due.js";
 import { fieldStatements } from "../src/patch.js";
-import { dueListSql, waitingCountStatement, waitingListStatement } from "../src/cards-read.js";
+import { dueListSql, waitReasonStatement, waitingCountStatement, waitingListStatement } from "../src/cards-read.js";
 import { d1, migrated } from "./backup-kit.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -66,16 +66,45 @@ test("both edges of the day: Madrid's midnight is 23:00 UTC in winter and 22:00 
   assert.equal(isOverdue("2026-12-24", "2026-12-24"), false);
 });
 
-test("the card waits on its assignee from the day before, at the space's midnight, not a minute early", async () => {
+test("a card with a due day waits on its assignee and on who filed it, however far the day is, and on nobody else", async () => {
   const { db, DB } = world();
-  due(db, 2, "2026-12-25", ADA.email);
-  const before = await waiting(DB, ADA, "2026-12-23T22:59:59.000Z");
-  assert.deepEqual(before, { cards: [], count: 0 }, "on the 23rd in Madrid the 25th is two days off");
-  const after = await waiting(DB, ADA, "2026-12-23T23:00:00.000Z");
-  assert.deepEqual(after, { cards: [[2, "due"]], count: 1 }, "the 24th in Madrid: the day before");
-  assert.deepEqual(await waiting(DB, GRACE, "2026-12-23T23:00:00.000Z"), { cards: [], count: 0 }, "Grace filed it but Ada is assigned");
-  const utc = context(DB, ADA, "2026-12-23T23:00:00.000Z", "UTC");
-  assert.equal((await waitingListStatement(utc).all()).results.length, 0, "in UTC it is still the 23rd");
+  due(db, 2, "2027-06-25", ADA.email);
+  due(db, 4, "2027-01-02", GRACE.email);
+  const at = "2026-12-01T09:00:00.000Z";
+  assert.deepEqual(await waiting(DB, ADA, at), { cards: [[2, "due"]], count: 1 }, "assigned to Ada");
+  assert.deepEqual(await waiting(DB, GRACE, at), { cards: [[2, "due"], [4, "due"]], count: 2 }, "filed by Grace, each once");
+  assert.deepEqual(await waiting(DB, { email: "alan@example.com", name: "Alan Turing", agent: false }, at), { cards: [], count: 0 });
+});
+
+test("a card in an archived project or one marked seen does not wait for its due day, a pin counts it once, and a new day brings it back", async () => {
+  const { db, DB } = world();
+  const at = "2026-12-01T09:00:00.000Z";
+  due(db, 1, "2026-12-01");
+  due(db, 3, "2027-02-01");
+  db.prepare("INSERT INTO projects (id, name, created_at, archived_at) VALUES (7, 'Shelf', ?, ?)").run(AT, AT);
+  db.prepare("UPDATE items SET project_id = 7 WHERE id = 1").run();
+  assert.deepEqual(await waiting(DB, ADA, at), { cards: [[3, "due"]], count: 1 });
+  db.prepare("INSERT INTO pins (email, item_id, at) VALUES (?, 3, ?)").run(ADA.email, AT);
+  assert.equal((await waiting(DB, ADA, at)).count, 1);
+  db.prepare("DELETE FROM pins").run();
+  assert.equal((await waitReasonStatement(context(DB, ADA, at), { id: 3 }).first()).reason, "due");
+  assert.equal((await waitReasonStatement(context(DB, ADA, at), { id: 1 }).first()).reason, null);
+  db.prepare("INSERT INTO seen (email, item_id, at) VALUES (?, 3, ?)").run(ADA.email, AT);
+  assert.deepEqual(await waiting(DB, ADA, at), { cards: [], count: 0 });
+  due(db, 3, "2027-02-02");
+  assert.deepEqual(await waiting(DB, ADA, at), { cards: [[3, "due"]], count: 1 });
+});
+
+test("the list goes by due day, the soonest first, whatever the reason; the rest follow, newest change first", async () => {
+  const { db, DB } = world(8);
+  const say = db.prepare("INSERT INTO mentions (email, item_id, comment_id, at, reason) VALUES (?, ?, 0, ?, 'mention')");
+  for (const id of [2, 4, 6]) say.run(ADA.email, id, AT);
+  due(db, 1, "2027-03-01");
+  due(db, 3, "2026-11-20");
+  due(db, 4, "2026-12-24");
+  db.prepare("INSERT INTO events (item_id, actor_email, kind, detail_json, at) VALUES (2, ?, 'title', '{}', '2026-12-05T09:00:00.000Z')").run(GRACE.email);
+  const { results } = await waitingListStatement(context(DB, ADA, "2026-12-07T09:00:00.000Z")).all();
+  assert.deepEqual(results.map((r) => r.id), [3, 4, 1, 2, 6]);
 });
 
 test("with nobody assigned it waits on its filer, and stays past its date until Done or the date is cleared", async () => {
@@ -137,7 +166,8 @@ test("on a 3,300-card space Waiting, the due list and the due turn read through 
   const c = context(DB, ADA, "2026-12-10T09:00:00.000Z");
   const plans = [waitingListStatement(c), waitingCountStatement(c)].map((s) => db.prepare(`EXPLAIN QUERY PLAN ${s.sql}`).all(...s.args).map((r) => r.detail));
   for (const plan of plans) {
-    assert.ok(plan.some((d) => /USING INDEX items_due_for /.test(d)), plan.join("\n"));
+    for (const index of ["items_due_for", "items_due_filed"]) assert.ok(plan.some((d) => d.includes(`USING INDEX ${index} `)), plan.join("\n"));
+    assert.ok(plan.every((d) => !/^SCAN i\b/.test(d)), plan.join("\n"));
   }
   const listed = db.prepare(`EXPLAIN QUERY PLAN ${dueListSql(() => "1", [], "50")}`).all().map((r) => r.detail);
   assert.ok(listed.some((d) => /^SEARCH i USING INDEX items_due \(open=\? AND due>\?\)/.test(d)), listed.join("\n"));

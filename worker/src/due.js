@@ -2,7 +2,6 @@ import { K } from "./kit.js";
 
 export const DUE_RULE = "due must be a day like 2026-12-24, today, tomorrow, a weekday such as fri, or none";
 export const DUE_FOR = "lower(COALESCE(i.assignee, i.reporter_email))";
-export const DUE_ITEMS = "items i INDEXED BY items_due_for";
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SHORT = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -90,9 +89,23 @@ export function unseenSql(email) {
   return `NOT EXISTS (SELECT 1 FROM seen s WHERE s.email = ${email} AND s.item_id = i.id)`;
 }
 
-export function dueWaitingSql(email, tomorrow, besideMentions = false) {
-  const due = `${DUE_FOR} = ${email} AND i.due IS NOT NULL AND i.open = 1 AND i.due <= ${tomorrow}`;
-  return besideMentions ? `${due} AND NOT EXISTS (SELECT 1 FROM mentions m WHERE m.email = ${email} AND m.item_id = i.id AND m.dismissed_at IS NULL)` : due;
+const DATED = "i.due IS NOT NULL AND i.open = 1";
+const FILED_BY = "lower(i.reporter_email)";
+export const UNSHELVED = "(i.project_id IS NULL OR i.project_id NOT IN (SELECT id FROM projects WHERE archived_at IS NOT NULL))";
+
+export function datedParts(email) {
+  return [
+    { from: "items i INDEXED BY items_due_for", where: `${DUE_FOR} = ${email} AND ${DATED}` },
+    { from: "items i INDEXED BY items_due_filed", where: `${FILED_BY} = ${email} AND i.assignee IS NOT NULL AND lower(i.assignee) <> ${email} AND ${DATED}` },
+  ];
+}
+
+export function dueWaitingSql(email) {
+  return `(${DUE_FOR} = ${email} OR ${FILED_BY} = ${email}) AND ${DATED} AND ${UNSHELVED}`;
+}
+
+export function noMentionSql(email) {
+  return `NOT EXISTS (SELECT 1 FROM mentions m WHERE m.email = ${email} AND m.item_id = i.id AND m.dismissed_at IS NULL)`;
 }
 
 export function turned(zone, at) {

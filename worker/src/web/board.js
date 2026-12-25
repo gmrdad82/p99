@@ -247,7 +247,7 @@ function load() {
     marked(cards, d.mentioned, d.asks, d.waits);
     pinsOf(cards, d.pins);
     seenOf(cards, d.seen);
-    dueSoon(cards, d);
+    datedOf(cards, d);
     for (const c of cards) if (flying.has(idOf(c))) Object.assign(c, flying.get(idOf(c)));
     const now = clock();
     for (const s of (spacesNow() || { spaces: [] }).spaces) if (s.joined && !(d.away || []).some((a) => a.space === s.handle)) B.seen[s.handle] = now;
@@ -336,6 +336,7 @@ function paintNow() {
     B.said = B.sayNext;
     B.sayNext = null;
   }
+  layTiles();
   paintTabs();
   paintPickbar();
   restoreScroll(was === B.view ? k : B.seenAt[B.view] || k);
@@ -351,6 +352,32 @@ function paintNow() {
   if (kept && !had.isConnected) { const back = B.root.querySelector(keptIn + kept); if (back) back.focus({ preventScroll: true }); }
   afterPaint();
   markOpen();
+}
+
+function layTiles() {
+  if (!B.tileSizes) B.tileSizes = new ResizeObserver(placeTiles);
+  B.tileSizes.disconnect();
+  const grid = placeTiles();
+  if (!grid) return;
+  B.tileSizes.observe(grid.closest(".page"));
+  for (const e of grid.children) B.tileSizes.observe(e);
+}
+
+function placeTiles() {
+  const grid = B.content.querySelector(".waitgrid");
+  if (!grid || !grid.children.length) return null;
+  const tiles = [...grid.children];
+  for (const e of tiles) e.style.gridColumn = "1";
+  const s = getComputedStyle(grid), gap = parseFloat(s.columnGap) || 0;
+  const ends = s.gridTemplateColumns.split(" ").map(() => 0);
+  const tall = tiles.map((e) => parseFloat(getComputedStyle(e).height) || 0);
+  tiles.forEach((e, i) => {
+    const at = ends.reduce((low, end, n) => (end < ends[low] - 0.5 ? n : low), 0);
+    e.style.gridColumn = String(at + 1);
+    e.style.marginTop = ends[at] + "px";
+    ends[at] += tall[i] + gap;
+  });
+  return grid;
 }
 
 function focusSeat(seat) {
@@ -999,10 +1026,14 @@ function dueSince(c) {
   return c.due_from && c.due_from > eve ? c.due_from : eve;
 }
 
+function byDue(a, b) {
+  return !!b.due - !!a.due || String(a.due || "").localeCompare(String(b.due || ""));
+}
+
 function waitingList() {
   const way = waitOrder() === "new" ? -1 : 1;
   const byKey = (a, b) => idOf(a).localeCompare(idOf(b), "en", { numeric: true });
-  return waitingCards().sort((a, b) => !!b.pinned - !!a.pinned || (a.pinned ? String(a.pinnedAt).localeCompare(String(b.pinnedAt)) || byKey(a, b) : way * (waitedSince(a) - waitedSince(b) || byKey(a, b))));
+  return waitingCards().sort((a, b) => !!b.pinned - !!a.pinned || (a.pinned ? String(a.pinnedAt).localeCompare(String(b.pinnedAt)) || byKey(a, b) : byDue(a, b) || way * (waitedSince(a) - waitedSince(b) || byKey(a, b))));
 }
 
 function marksHere(c) {
@@ -1804,11 +1835,10 @@ function folks() {
   }, () => {});
 }
 
-function dueSoon(list, d) {
-  if (!Array.isArray(d.due)) return;
-  const set = new Set(d.due);
-  for (const x of list) x.dueSoon = set.has(idOf(x));
-  toldDue(list.filter((x) => x.dueSoon));
+function datedOf(list, d) {
+  const dated = new Set(Array.isArray(d.dated) ? d.dated : []), soon = new Set(Array.isArray(d.due) ? d.due : []);
+  for (const x of list) x.dated = dated.has(idOf(x));
+  toldDue(list.filter((x) => soon.has(idOf(x))));
 }
 
 function seenOf(list, seen) {
@@ -1924,15 +1954,24 @@ function focusedCard() {
   return at && at.closest && at.closest(".p99-card") ? at.closest(".p99-card") : null;
 }
 
-function stepFocus(dx, dy) {
+function columnOf(e) { return Number(e.style.gridColumnStart); }
+
+function inColumn(cards, at) { return cards.filter((e) => columnOf(e) === at); }
+
+function nearest(cards, to) {
+  const top = to.getBoundingClientRect().top;
+  const off = (e) => Math.abs(e.getBoundingClientRect().top - top);
+  return cards.sort((a, b) => off(a) - off(b))[0];
+}
+
+function stepFocus(dx, dy, flow) {
   const cards = [...B.content.querySelectorAll(".p99-card")].filter((e) => e.offsetParent !== null);
   if (!cards.length) return false;
   const cur = focusedCard();
   if (!cur) { cards[0].focus(); return true; }
   if (B.view === "waiting" || B.view === "search") {
-    const i = cards.indexOf(cur), top = cards[0].offsetTop, cols = cards.filter((e) => e.offsetTop === top).length;
-    const row = Math.floor(i / cols) + dy, last = Math.floor((cards.length - 1) / cols);
-    const n = dy ? (row >= 0 && row <= last ? cards[Math.min(i + dy * cols, cards.length - 1)] : null) : cards[i + dx];
+    const run = flow ? cards : inColumn(cards, columnOf(cur) + dx);
+    const n = dy ? run[run.indexOf(cur) + dy] : nearest(run, cur);
     if (n) { n.focus(); n.scrollIntoView({ block: "nearest" }); }
     return true;
   }
@@ -1948,8 +1987,7 @@ function stepFocus(dx, dy) {
   while (cols[i] && !cols[i].querySelector(".p99-card")) i += dx;
   const into = cols[i];
   if (!into) return true;
-  const r = cur.getBoundingClientRect();
-  const best = [...into.querySelectorAll(".p99-card")].sort((a, b) => Math.abs(a.getBoundingClientRect().top - r.top) - Math.abs(b.getBoundingClientRect().top - r.top))[0];
+  const best = nearest([...into.querySelectorAll(".p99-card")], cur);
   if (best) { best.focus(); best.scrollIntoView({ block: "nearest", inline: "nearest" }); }
   if (narrow() && into.dataset.word) laneTab(into.dataset.word);
   return true;
@@ -2050,7 +2088,7 @@ function hotkeys(e) {
       if (next) next.focus({ preventScroll: true });
     });
   }
-  const steps = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], k: [0, -1], j: [0, 1], h: [-1, 0], l: [1, 0] };
+  const steps = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], k: [0, -1, true], j: [0, 1, true], h: [-1, 0], l: [1, 0] };
   if (steps[e.key] && B.view !== "me") return act(() => stepFocus(...steps[e.key]));
   if (e.key === "Enter") {
     const at = deepFocus(B.root);
@@ -2222,11 +2260,11 @@ ${[1, 2, 3, 4].map((n) => `.tile .f[data-more="${n}"]{container-name:foot${n}}`)
 .worder[data-order=old]::before{translate:100% 0}
 .worder button{position:relative;z-index:1;height:calc(28*var(--u));padding:0 calc(12*var(--u));border:0;background:none;color:var(--d-soft);font-size:calc(13*var(--u));font-weight:600;white-space:nowrap;transition:color .32s ${EASE}}
 .worder button[aria-pressed=true]{color:var(--d-on-accent)}
-.waitgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(var(--col) - 24*var(--u))),1fr));gap:calc(8*var(--u))}
-.waitgrid>.tile{min-width:0}
+.waitgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(var(--col) - 24*var(--u))),1fr));align-items:start;gap:calc(8*var(--u))}
+.waitgrid>.tile{grid-row:1;min-width:0}
 .tile.wrow{--pl:calc(12*var(--u));--pr:calc(12*var(--u));--wh:calc(36*var(--u));padding-bottom:0;animation:none}
 .tile.wrow .f{margin-bottom:var(--low)}
-.wact{display:flex;align-items:center;gap:calc(8*var(--u));height:var(--wh);flex:none;margin:auto calc(-1*var(--pr)) 0 calc(-1*var(--pl));padding:0 calc(4*var(--u)) 0 var(--pl);box-sizing:border-box;border-top:1px solid var(--d-hair);border-radius:0 0 calc(11*var(--u)) calc(8*var(--u))/0 0 calc(11*var(--u)) calc(11*var(--u));background:color-mix(in srgb,var(--d-raised) 45%,transparent);font-size:calc(12*var(--u))}
+.wact{display:flex;align-items:center;gap:calc(8*var(--u));height:var(--wh);flex:none;margin:0 calc(-1*var(--pr)) 0 calc(-1*var(--pl));padding:0 calc(4*var(--u)) 0 var(--pl);box-sizing:border-box;border-top:1px solid var(--d-hair);border-radius:0 0 calc(11*var(--u)) calc(8*var(--u))/0 0 calc(11*var(--u)) calc(11*var(--u));background:color-mix(in srgb,var(--d-raised) 45%,transparent);font-size:calc(12*var(--u))}
 .wact>.wsay{display:block;flex:1;padding:0;color:var(--d-soft);font-weight:600;line-height:calc(20*var(--u))}
 .wact>.wsay.accent{color:var(--d-accent)}
 .wact>.wsay.warn{color:var(--d-warn)}

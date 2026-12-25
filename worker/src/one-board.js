@@ -10,7 +10,7 @@ import { projectsAsked, requireEditorOf, viewSql } from "./grants.js";
 import { avatarUrl } from "./avatars.js";
 import { orderedProjects, projectActives, reachedProjects } from "./spaces.js";
 import { shared } from "./etag.js";
-import { DUE_ITEMS, addDays, dueFrom, dueWaitingSql, spaceDay, unseenSql } from "./due.js";
+import { DUE_FOR, UNSHELVED, addDays, datedParts, dueFrom, spaceDay, unseenSql } from "./due.js";
 import { GONE_SQL, SEQ_SQL, applyDelta, keepSnap, readSnap, shiftGroups, trimDone } from "./snapshot.js";
 import { generateNKeysBetween } from "./order.js";
 import { LANES_SQL, lastChangeSql, markSql, marksOf, sourceOf, statusesOf } from "./lanes.js";
@@ -528,16 +528,19 @@ export async function getOneBoard(c) {
   K.requireEmptyBody(c);
   const body = await shared(c, JSON.stringify([boardView(c)]), () => oneBoard(c));
   const today = spaceDay(c);
-  const [projects, actives, mentioned, due, pins, seen] = await Promise.all([orderedProjects(c), projectActives(c, reachedProjects(c).map((p) => p.id)), mentionedKeys(c), dueKeys(c, today), pinnedKeys(c), seenKeys(c)]);
-  return K.json(200, { ...body, projects: projects.map((p) => p.name), tints: projects.map((p) => p.tint ?? 0), actives: projects.map((p) => actives.get(p.id) ?? null), archived: projects.filter((p) => p.archived).map((p) => p.name), mentioned: mentioned.keys, asks: mentioned.asks, waits: mentioned.waits, today, due, pins, seen });
+  const [projects, actives, mentioned, { due, dated }, pins, seen] = await Promise.all([orderedProjects(c), projectActives(c, reachedProjects(c).map((p) => p.id)), mentionedKeys(c), datedKeys(c, today), pinnedKeys(c), seenKeys(c)]);
+  return K.json(200, { ...body, projects: projects.map((p) => p.name), tints: projects.map((p) => p.tint ?? 0), actives: projects.map((p) => actives.get(p.id) ?? null), archived: projects.filter((p) => p.archived).map((p) => p.name), mentioned: mentioned.keys, asks: mentioned.asks, waits: mentioned.waits, today, due, dated, pins, seen });
 }
 
-async function dueKeys(c, today) {
+async function datedKeys(c, today) {
   const email = c.actor && c.actor.email ? String(c.actor.email).toLowerCase() : "";
-  if (!email) return [];
+  if (!email) return { due: [], dated: [] };
   const q = K.query([email, addDays(today, 1)]);
-  const { results } = await c.env.DB.prepare(`SELECT i.kind, i.id FROM ${DUE_ITEMS} WHERE ${dueWaitingSql("?1", "?2")} AND ${unseenSql("?1")} AND ${viewSql(boardView(c), q.bind)} ORDER BY i.due, i.id`).bind(...q.binds).all();
-  return results.map((row) => K.keyOf(row.kind, row.id));
+  const view = viewSql(boardView(c), q.bind);
+  const parts = datedParts("?1").map(({ from, where }) => `SELECT i.kind, i.id, i.due, i.due <= ?2 AND ${DUE_FOR} = ?1 AS soon, ${UNSHELVED} AS live FROM ${from} WHERE ${where} AND ${unseenSql("?1")} AND ${view}`);
+  const { results } = await c.env.DB.prepare(`${parts.join(" UNION ALL ")} ORDER BY due, id`).bind(...q.binds).all();
+  const keys = (rows) => rows.map((row) => K.keyOf(row.kind, row.id));
+  return { due: keys(results.filter((row) => row.soon)), dated: keys(results.filter((row) => row.live)) };
 }
 
 export async function pinnedKeys(c) {
