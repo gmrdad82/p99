@@ -387,6 +387,29 @@ fn a_home_of_three_kept_spaces_reads_every_board_and_waits_across_them() {
 }
 
 #[test]
+fn the_window_reads_its_page_at_once_and_a_warm_ask_never_reads_the_disk() {
+    let engine = engine_at(&many_spaces("at-once"));
+    let of = |slug: &str| json!({ "space": slug, "projects": [], "kinds": [], "marks": [], "assignee": null });
+    let every = json!({ "projects": [], "kinds": [], "marks": [], "assignee": null });
+    assert!(engine.at_once("board", of("acme"), true).is_none());
+    let board = engine.at_once("board", of("acme"), false).unwrap();
+    assert_eq!(board, engine.call("board", of("acme")).unwrap());
+    assert!(engine.at_once("board", of("acme"), true).is_some());
+    assert!(engine.at_once("board", of("lab"), true).is_none());
+    assert!(engine.at_once("boardAll", every.clone(), true).is_none());
+    let all = engine.at_once("boardAll", every.clone(), false).unwrap();
+    assert_eq!(all["unread"], json!([]), "{all}");
+    assert!(engine.at_once("boardAll", every, true).is_some());
+    assert!(
+        engine
+            .at_once("comment", json!({ "space": "acme" }), false)
+            .is_none(),
+        "a write never runs in the window's own turn"
+    );
+    assert!(engine.call("waitingUnread", json!({})).unwrap().is_array());
+}
+
+#[test]
 fn all_spaces_is_one_read_of_every_kept_copy_with_each_card_marked_with_its_space() {
     let engine = engine_at(&many_spaces("every-kept"));
     let all = engine

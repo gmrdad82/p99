@@ -1252,6 +1252,7 @@ impl Demo {
                 .as_ref()
                 .map_or_else(|| c.created_at.clone(), |l| l.at.clone()),
             fresh: true,
+            read: true,
         })
     }
 

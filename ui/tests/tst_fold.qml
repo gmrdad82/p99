@@ -308,7 +308,7 @@ Item {
             Nav.foldRail()
             tryCompare(side(app), "width", Theme.iconRail)
             Backend.setAllSpaces(true)
-            tryVerify(() => Backend.allSpaces && Object.keys(Backend.frontBySpace).length > 1, 5000)
+            tryVerify(() => Backend.allSpaces && Backend.boardKnown && Object.keys(Backend.frontBySpace).length > 1, 5000)
             const all = Nav.pick("rail:all")
             verify(all.tip.indexOf("All projects · " + Backend.everyOpen) === 0, all.tip)
             verify(Nav.pick("rail:space").tip === "All spaces")

@@ -65,7 +65,7 @@ fn in_order(list: &mut Waiting, board: Option<&serde_json::Value>, way: Order) {
             pinned_at: c.pinned_at.as_deref(),
             due: c.due.as_deref(),
             since: board
-                .and_then(|b| crate::waits::began(b, &c.key))
+                .and_then(|b| crate::waits::began(&b["waits"], &c.key))
                 .or(Some(c.changed_at.as_str())),
         });
         crate::waits::order(a, b, way)

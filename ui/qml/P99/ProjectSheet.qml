@@ -102,7 +102,7 @@ Item {
             InviteCount { where: "psheet"; anchors.verticalCenter: parent.verticalCenter }
         }
 
-        Row99 { id: allRow; y: 60; name: ""; count: (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open" }
+        Row99 { id: allRow; y: 60; name: ""; count: Backend.boardKnown ? (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open" : "" }
 
         Flickable {
             id: plist

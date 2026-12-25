@@ -136,8 +136,20 @@ Item {
         ScrollBar.vertical: Bar {}
     }
 
+    HollowCards {
+        x: page.side
+        y: Theme.reach(Theme.control) + (Theme.touch ? 0 : Theme.gap)
+        width: list.width - Theme.gap
+        height: page.height - y
+        row: page.narrow
+        columns: list.columns
+        apron: list.apron
+        shown: Backend.waitingHolds && Backend.waiting.count === 0
+    }
+
     Column {
-        visible: Backend.waiting.count === 0
+        objectName: "waiting-empty"
+        visible: Backend.waiting.count === 0 && Backend.waitingKnown
         anchors.centerIn: parent
         spacing: 8
         Icon { name: "check"; size: 40; colour: Theme.good; anchors.horizontalCenter: parent.horizontalCenter }

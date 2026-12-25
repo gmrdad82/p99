@@ -92,6 +92,19 @@ Rectangle {
     readonly property string commentsSaid: comments < 0 ? "" : comments + (comments === 1 ? " comment" : " comments")
     readonly property string dueSaid: card && card.due && card.due.length ? "due " + Backend.dueLong(card.due) : ""
 
+    property real renewed: 1
+    property string saidOf: ""
+    readonly property string said: card ? [key, card.title, card.due, card.mark].join("\n") : ""
+    onSaidChanged: {
+        const same = saidOf.length > 0 && card !== null && saidOf.split("\n")[0] === key
+        saidOf = said
+        renew.stop()
+        renewed = 1
+        if (same && settled && !ghost && !highlight.length && Theme.normal > 0)
+            renew.restart()
+    }
+    NumberAnimation { id: renew; target: tile; property: "renewed"; from: 0.15; to: 1; duration: Theme.normal + 40; easing.type: Theme.easing }
+
     property bool settled: false
     implicitHeight: natural + apron
     Component.onCompleted: {
@@ -231,6 +244,7 @@ Rectangle {
     Item {
         id: due
         objectName: "card-due"
+        opacity: tile.renewed
         readonly property bool below: tile.lower
         readonly property string text: tile.card ? Backend.dueLabel(tile.card.due, tile.card.lane) : ""
         readonly property string tone: tile.card ? Backend.dueTone(tile.card.due, tile.card.lane) : "soft"
@@ -263,6 +277,7 @@ Rectangle {
             maximumLineCount: CardShape.lines
             size: tile.row ? Theme.medium : Theme.body
             strong: true
+            opacity: tile.renewed
             lineHeight: CardShape.leading
         }
     }

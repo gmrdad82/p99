@@ -609,7 +609,13 @@ Rectangle {
                 blocks: detail.card ? detail.card.blocks : []
             }
 
-            Words { visible: !Nav.editing && detail.card !== null && detail.card.body.trim().length === 0; text: "No details yet."; tone: "faint" }
+            Words { objectName: "detail-empty"; visible: !Nav.editing && detail.card !== null && detail.card.body.trim().length === 0 && (detail.card.read || Backend.offline); text: detail.card && detail.card.read ? "No details yet." : "The details are not on this device yet."; tone: "faint" }
+
+            HollowText {
+                width: parent.width
+                titled: detail.card === null
+                shown: Backend.cardHolds && !Nav.editing && !Backend.offline
+            }
 
             Area {
                 id: bodyEdit
@@ -750,6 +756,7 @@ Rectangle {
             }
 
             Item {
+                visible: detail.card !== null && detail.card.read
                 width: parent.width
                 height: activityHead.implicitHeight
                 Words {

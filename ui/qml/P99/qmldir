@@ -98,6 +98,11 @@ AgentLog 1.0 AgentLog.qml
 Licences 1.0 Licences.qml
 Handling 1.0 Handling.qml
 SheetGrip 1.0 SheetGrip.qml
+Hollow 1.0 Hollow.qml
+HollowCard 1.0 HollowCard.qml
+HollowCards 1.0 HollowCards.qml
+HollowText 1.0 HollowText.qml
+Sheen 1.0 Sheen.qml
 Shimmer 1.0 Shimmer.qml
 NewSpace 1.0 NewSpace.qml
 PeopleSheet 1.0 PeopleSheet.qml

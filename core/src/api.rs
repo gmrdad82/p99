@@ -9,10 +9,11 @@ use serde_json::Value;
 use crate::card::{Lane, NewComment as WireComment, StatusChange};
 use crate::config::{Config, Look};
 use crate::faces::Faces;
-use crate::local::{Local, Queued, same_card};
+use crate::local::{Local, Queued, Shelf, same_card};
 use crate::markdown::{Align, Block, Inline};
 use crate::merged::{Merged, News, Order, Pace};
 use crate::one_board::{BoardCard, OneBoard};
+use crate::store::Laid;
 use crate::stream::Link;
 use crate::wire::{Change, RoleIn, Thread};
 
@@ -302,6 +303,12 @@ pub struct CardDetail {
     pub talk: Option<crate::turns::Talk>,
     #[serde(default)]
     pub answer_to: Option<AskedView>,
+    #[serde(default = "yes")]
+    pub read: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -633,6 +640,7 @@ pub struct Core {
     config_file: PathBuf,
     config: RwLock<Config>,
     local: Local,
+    shelf: Mutex<Shelf>,
     offline: bool,
     listener: Listener,
     heard: Arc<Mutex<Heard>>,
@@ -911,18 +919,6 @@ pub(crate) fn once_each(all: Vec<Activity>) -> Vec<Activity> {
         .collect()
 }
 
-fn people_of(board: &Value) -> Vec<Value> {
-    board["people"].as_array().cloned().unwrap_or_default()
-}
-
-fn board_of(copy_board: &Value) -> OneBoard {
-    let mut board: OneBoard = serde_json::from_value(copy_board.clone()).unwrap_or_default();
-    for card in &mut board.cards {
-        card.turn = board.turns.get(&card.key).cloned();
-    }
-    board
-}
-
 fn board_card_of(card: &crate::card::Card) -> Option<BoardCard> {
     let mut value = serde_json::to_value(card).ok()?;
     let fields = value.as_object_mut()?;
@@ -957,6 +953,15 @@ impl Core {
         options: OpenOptions,
         listener: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Core, CoreError> {
+        let core = Core::open_still(options, listener)?;
+        core.begin();
+        Ok(core)
+    }
+
+    pub fn open_still(
+        options: OpenOptions,
+        listener: impl Fn(Event) + Send + Sync + 'static,
+    ) -> Result<Core, CoreError> {
         crate::client::ring();
         let config_file = options.config.unwrap_or_else(crate::config::path);
         let config = Config::load_from(&config_file).map_err(config_error)?;
@@ -977,6 +982,7 @@ impl Core {
             config_file,
             config: RwLock::new(config),
             local,
+            shelf: Mutex::default(),
             offline: options.offline,
             listener: Arc::new(listener),
             heard: Arc::new(Mutex::new(Heard::default())),
@@ -984,9 +990,20 @@ impl Core {
             started: AtomicBool::new(false),
             demo: None,
         };
-        core.keep_sessions();
-        core.start();
         Ok(core)
+    }
+
+    pub fn begin(&self) {
+        let begun = self
+            .merged
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .is_some();
+        if self.demo.is_some() || begun {
+            return;
+        }
+        self.keep_sessions();
+        self.start();
     }
 
     fn config(&self) -> Config {
@@ -1103,6 +1120,7 @@ impl Core {
             config_file: PathBuf::new(),
             config: RwLock::new(Config::default()),
             local: Local::at(PathBuf::new()),
+            shelf: Mutex::default(),
             offline: true,
             listener: Arc::new(|_| {}),
             heard: Arc::new(Mutex::new(Heard::default())),
@@ -1144,8 +1162,8 @@ impl Core {
         }
     }
 
-    fn folks(&self, space: &str, board: &Value) -> Folks {
-        let shown: HashMap<String, String> = people_of(board)
+    fn folks(&self, space: &str, people: &[Value]) -> Folks {
+        let shown: HashMap<String, String> = people
             .iter()
             .filter_map(|p| {
                 Some((
@@ -1348,9 +1366,39 @@ impl Core {
             .unwrap_or_else(|| crate::card::iso(crate::client::now())[..10].to_owned())
     }
 
-    fn copy_of(&self, space: &str) -> Result<Option<crate::local::SpaceCopy>, CoreError> {
+    fn shown(&self, space: &str) -> Result<Option<Arc<Laid>>, CoreError> {
         self.known(space)?;
-        self.local.copy(space).map_err(store_error)
+        self.shelf
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take(&self.local, space)
+            .map_err(store_error)
+    }
+
+    pub fn shelf_reads(&self) -> u64 {
+        self.shelf
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .reads
+    }
+
+    pub fn at_hand(&self, space: &str) -> bool {
+        self.demo.is_some()
+            || self
+                .shelf
+                .try_lock()
+                .is_ok_and(|mut shelf| shelf.warm(&self.local, space))
+    }
+
+    pub fn space_slugs(&self) -> Vec<String> {
+        self.config().accounts.keys().cloned().collect()
+    }
+
+    pub fn waiting_unread(&self) -> Vec<String> {
+        if self.demo.is_some() {
+            return Vec::new();
+        }
+        self.local.unread(self.config().accounts.keys())
     }
 
     pub fn spaces(&self) -> Vec<Space> {
@@ -1395,12 +1443,7 @@ impl Core {
                 } else {
                     SyncState::Connecting
                 }),
-                read_at: self
-                    .local
-                    .copy(slug)
-                    .ok()
-                    .flatten()
-                    .map(|copy| copy.read_at),
+                read_at: self.local.read_at(slug).ok().flatten(),
                 board: account.board.clone(),
             })
             .collect()
@@ -1410,11 +1453,11 @@ impl Core {
         if let Some(demo) = &self.demo {
             return demo.projects(space);
         }
-        let Some(copy) = self.copy_of(space)? else {
+        let Some(copy) = self.shown(space)? else {
             return Ok(Vec::new());
         };
-        let board = board_of(&copy.board);
-        let tints = tints_of(&board);
+        let board = &copy.board;
+        let tints = tints_of(board);
         let mut open: BTreeMap<&str, u64> = BTreeMap::new();
         for card in board.cards.iter().filter(|c| c.status != Lane::Done) {
             if let Some(project) = &card.project {
@@ -1446,7 +1489,7 @@ impl Core {
                 )));
             }
         }
-        let Some(copy) = self.copy_of(&query.space)? else {
+        let Some(copy) = self.shown(&query.space)? else {
             return Ok(Board {
                 space: query.space.clone(),
                 lanes: Lane::EVERY
@@ -1462,12 +1505,11 @@ impl Core {
                 stale: true,
             });
         };
-        let mut board = board_of(&copy.board);
-        crate::one_board::in_lane_order(&mut board.cards);
-        let tints = tints_of(&board);
-        let folks = self.folks(&query.space, &copy.board);
+        let board = &copy.board;
+        let tints = tints_of(board);
+        let folks = self.folks(&query.space, &copy.people);
         let queued = self.queued_keys(&query.space);
-        let today = Core::today(&board);
+        let today = Core::today(board);
         let keeps = |card: &BoardCard| {
             let project_ok = match &card.project {
                 _ if query.projects.is_empty() => card
@@ -1529,32 +1571,27 @@ impl Core {
         Ok(Board {
             space: query.space.clone(),
             lanes,
-            read_at: Some(copy.read_at),
+            read_at: Some(copy.read_at.clone()),
             stale,
         })
     }
 
-    fn board_card(
-        &self,
-        card: &CardRef,
-    ) -> Result<(OneBoard, Value, Option<BoardCard>), CoreError> {
-        let Some(copy) = self.copy_of(&card.space)? else {
-            return Ok((OneBoard::default(), Value::Null, None));
-        };
-        let board = board_of(&copy.board);
-        let found = board
+    fn board_card(&self, card: &CardRef) -> Result<(Arc<Laid>, Option<BoardCard>), CoreError> {
+        let copy = self.shown(&card.space)?.unwrap_or_default();
+        let found = copy
+            .board
             .cards
             .iter()
             .find(|c| same_card(&c.key, &card.key))
             .cloned();
-        Ok((board, copy.board, found))
+        Ok((copy, found))
     }
 
     pub fn card(&self, card: &CardRef) -> Result<CardDetail, CoreError> {
         if let Some(demo) = &self.demo {
             return demo.card(card);
         }
-        let (board, raw, found) = self.board_card(card)?;
+        let (copy, found) = self.board_card(card)?;
         let thread = self.local.kept_thread(&card.space, &card.key);
         if found.is_none() && thread.is_none() {
             return Err(CoreError::new(
@@ -1571,10 +1608,10 @@ impl Core {
         {
             merged.open_card(at, &card.key);
         }
-        let tints = tints_of(&board);
-        let folks = self.folks(&card.space, &raw);
+        let tints = tints_of(&copy.board);
+        let folks = self.folks(&card.space, &copy.people);
         let queued = self.queued_keys(&card.space);
-        let today = Core::today(&board);
+        let today = Core::today(&copy.board);
         let summary = match &found {
             Some(found) => self.summary(&card.space, found, &tints, &folks, &queued, Some(&today)),
             None => {
@@ -1633,6 +1670,7 @@ impl Core {
                     .map(|c| c.changed_at.clone())
                     .unwrap_or_default(),
                 fresh: false,
+                read: false,
                 summary,
             },
         })
@@ -1782,6 +1820,7 @@ impl Core {
             created_at: issue.created_at,
             updated_at: issue.updated_at,
             fresh: false,
+            read: true,
             summary,
         }
     }
@@ -1795,19 +1834,13 @@ impl Core {
             let Some(answer) = self.local.kept_waiting(slug) else {
                 continue;
             };
-            let copy = self.local.copy(slug).map_err(store_error)?;
-            let board = copy
-                .as_ref()
-                .map(|c| board_of(&c.board))
-                .unwrap_or_default();
-            let tints = tints_of(&board);
-            let folks = match &copy {
-                Some(copy) => self.folks(slug, &copy.board),
-                None => self.folks(slug, &Value::Null),
-            };
+            let copy = self.shown(slug)?.unwrap_or_default();
+            let board = &copy.board;
+            let tints = tints_of(board);
+            let folks = self.folks(slug, &copy.people);
             let queued = self.queued_keys(slug);
             let held = self.held_waits(slug);
-            let today = Core::today(&board);
+            let today = Core::today(board);
             for wait in crate::waits::waits(&answer.cards, &held) {
                 let kept = answer.cards.iter().find(|c| same_card(&c.key, &wait.key));
                 let found = board.cards.iter().find(|c| same_card(&c.key, &wait.key));
@@ -1819,10 +1852,7 @@ impl Core {
                     reason: wait.reason,
                     ask: kept.and_then(|c| c.ask.clone()),
                     settled: kept.and_then(|c| c.settled.clone()),
-                    waits_at: copy
-                        .as_ref()
-                        .and_then(|c| crate::waits::began(&c.board, &wait.key))
-                        .map(str::to_owned),
+                    waits_at: crate::waits::began(&copy.waits, &wait.key).map(str::to_owned),
                     pinned: wait.pinned,
                     pinned_at: wait.pinned_at,
                 });
@@ -1868,15 +1898,15 @@ impl Core {
         }
         let mut found = Vec::new();
         for slug in self.config().accounts.keys() {
-            let Some(copy) = self.local.copy(slug).map_err(store_error)? else {
+            let Some(copy) = self.shown(slug)? else {
                 continue;
             };
             let numbers = self.local.search(slug, query).map_err(store_error)?;
-            let board = board_of(&copy.board);
-            let tints = tints_of(&board);
-            let folks = self.folks(slug, &copy.board);
+            let board = &copy.board;
+            let tints = tints_of(board);
+            let folks = self.folks(slug, &copy.people);
             let queued = self.queued_keys(slug);
-            let today = Core::today(&board);
+            let today = Core::today(board);
             for card in &board.cards {
                 if crate::wire::item_number(&card.key).is_some_and(|n| numbers.contains(&n)) {
                     found.push(self.summary(slug, card, &tints, &folks, &queued, Some(&today)));
@@ -1895,11 +1925,12 @@ impl Core {
         if let Some(demo) = &self.demo {
             return demo.people(space);
         }
-        let Some(copy) = self.copy_of(space)? else {
+        let Some(copy) = self.shown(space)? else {
             return Ok(Vec::new());
         };
-        let folks = self.folks(space, &copy.board);
-        Ok(people_of(&copy.board)
+        let folks = self.folks(space, &copy.people);
+        Ok(copy
+            .people
             .iter()
             .filter_map(|p| {
                 let username = p["username"].as_str()?.to_owned();
@@ -2033,7 +2064,7 @@ impl Core {
     }
 
     fn located(&self, card: &CardRef) -> Result<BoardCard, CoreError> {
-        let (_, _, found) = self.board_card(card)?;
+        let (_, found) = self.board_card(card)?;
         let found = found.ok_or_else(|| {
             CoreError::new(
                 ErrorKind::NoCard,
@@ -2083,8 +2114,9 @@ impl Core {
         let lane = lane_of(&to.lane)?;
         let mark = moved_mark(lane, to)?;
         let found = self.located(card)?;
-        let (board, _, _) = self.board_card(card)?;
-        let label = board
+        let (copy, _) = self.board_card(card)?;
+        let label = copy
+            .board
             .board
             .lanes
             .iter()
@@ -2697,7 +2729,7 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
                 state,
             }]
         }
-        News::Kept(at, _) => vec![Event::BoardChanged { space: slug(at) }],
+        News::Kept(at) => vec![Event::BoardChanged { space: slug(at) }],
         News::Read(at, _) => {
             let mut events = vec![Event::BoardChanged { space: slug(at) }];
             let state = if heard.live.contains(&slug(at)) {

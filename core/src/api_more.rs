@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    BoardQuery, CardRef, CardSummary, Core, CoreError, ErrorKind, Event, Person, Space, board_of,
+    BoardQuery, CardRef, CardSummary, Core, CoreError, ErrorKind, Event, Person, Space,
     config_error, from_door, invalid, store_error,
 };
 use crate::card::{Lane, Mark, civil_day, day_name};
@@ -654,10 +654,10 @@ impl Core {
         if let Some(demo) = &self.demo {
             return demo.project_activity(space);
         }
-        let Some(copy) = self.copy_of(space)? else {
+        let Some(copy) = self.shown(space)? else {
             return Ok(Vec::new());
         };
-        let board = board_of(&copy.board);
+        let board = &copy.board;
         Ok(board
             .projects
             .iter()
@@ -711,10 +711,10 @@ impl Core {
             .into_iter()
             .find(|l| l.lane == Lane::Done.word())
             .ok_or_else(|| CoreError::new(ErrorKind::Store, "the board has no Done lane"))?;
-        let mut board = match self.copy_of(&query.board.space)? {
-            Some(copy) => board_of(&copy.board),
-            None => Default::default(),
-        };
+        let mut board = self
+            .shown(&query.board.space)?
+            .map(|copy| copy.board.clone())
+            .unwrap_or_default();
         board.cards.retain(|c| {
             c.status != Lane::Done || lane.cards.iter().any(|s| same_card(&s.key, &c.key))
         });
@@ -794,7 +794,7 @@ impl Core {
         if let Some(demo) = &self.demo {
             return demo.card_more(card);
         }
-        let (_, raw, found) = self.board_card(card)?;
+        let (copy, found) = self.board_card(card)?;
         let thread = self.local.kept_thread(&card.space, &card.key);
         if found.is_none() && thread.is_none() {
             return Err(CoreError::new(
@@ -830,7 +830,7 @@ impl Core {
                 fresh: false,
             });
         };
-        let folks = self.folks(&card.space, &raw);
+        let folks = self.folks(&card.space, &copy.people);
         let actor = |e: &crate::wire::Event| {
             let by = e.by.as_ref();
             (by.is_some() || e.actor_name.is_some()).then(|| {
@@ -2759,8 +2759,8 @@ mod tests {
         .unwrap();
         h.core.local.keep_read("acme", &thread);
         let summary = h.core.card(&card("BUG-1")).unwrap().summary;
-        let board = json!({"people": [{"username": "ada", "avatar": "/_p99/api/avatars/ada?v=7"}]});
-        let folks = h.core.folks("acme", &board);
+        let people = [json!({"username": "ada", "avatar": "/_p99/api/avatars/ada?v=7"})];
+        let folks = h.core.folks("acme", &people);
         let filed = |reporter: Option<&str>| {
             h.core
                 .detail(

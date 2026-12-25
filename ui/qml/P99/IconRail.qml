@@ -98,7 +98,7 @@ Rectangle {
         Spot { visible: rail.height < 1 || rail.height >= 480; glyph: "board"; tip: "Board"; ringed: true; selected: Nav.view === "board"; onClicked: Nav.go("board"); Tag { name: "rail:board" } }
         Spot { glyph: "waiting"; ringed: true; badge: Backend.waiting.count; tip: "Waiting on you" + (Backend.waiting.count > 0 ? " · " + Backend.waiting.count : ""); selected: Nav.view === "waiting"; onClicked: Nav.go("waiting"); Tag { name: "rail:waiting" } }
         Rectangle { width: 28; height: 1; color: Theme.hairline; anchors.horizontalCenter: parent.horizontalCenter }
-        Spot { glyph: "all"; tip: "All projects · " + (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open"; selected: Nav.view === "board" && Backend.project === ""; onClicked: Nav.showAll(); Tag { name: "rail:all" } }
+        Spot { glyph: "all"; tip: "All projects" + (Backend.boardKnown ? " · " + (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open" : ""); selected: Nav.view === "board" && Backend.project === ""; onClicked: Nav.showAll(); Tag { name: "rail:all" } }
     }
 
     Flickable {

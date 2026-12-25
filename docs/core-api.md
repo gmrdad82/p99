@@ -26,12 +26,20 @@ impl Core {
         options: OpenOptions,
         listener: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Core, CoreError>;
+    pub fn open_still(options: OpenOptions, listener: impl Fn(Event) + Send + Sync + 'static) -> Result<Core, CoreError>; // the local copy alone: no sync, no keychain
+    pub fn begin(&self);                          // what `open` does after that: the keychain and the sync threads; a second call does nothing
     pub fn sync_now(&self);                       // ask every space to read again now
     pub fn close(self);                           // stops the sync threads; Drop does the same
 }
 ```
 
 `open` never waits on the network: it loads the config, opens the local copy and starts one sync thread per space (`p99_core::merged::Merged`) plus the live link to the Worker's hub. With no space in the config it still opens: `spaces()` is empty and the app shows sign-in or join.
+
+The app opens with `open_still`, draws its first frame from the local copy, and calls `begin` after that frame, so neither the network nor the keychain stands in front of the first cards.
+
+One parsed copy of each space stays in memory (`p99_core::local::Shelf`) and is read again only when the database file has changed since, so the board, its counts, the projects, the people and an opened card come from one reading. `at_hand(space)` says whether that copy is in memory and current, `space_slugs()` lists the spaces without reading a card, and `shelf_reads()` counts the readings. The app's bridge answers the reads of the page on show in the window's own turn (`at_once`): at the start in any case, later only when the copy is at hand.
+
+`Board.read_at` and `Space.read_at` are `None` for a space this device has never read, and `waiting_unread()` lists the spaces whose waiting list it has never read. A screen says "no cards" or a count only once these say the answer is known.
 
 ## Sample data (demo mode)
 
@@ -70,7 +78,7 @@ impl Core {
 }
 ```
 
-- `card` answers from the local copy when the card has been read before (`CardDetail::fresh == false`) and asks the space to read it again; `Event::CardChanged` follows when the read lands. A card never read before comes back with what the board knows (title, lane, people) and an empty thread, then the event.
+- `card` answers from the local copy when the card has been read before (`CardDetail::fresh == false`) and asks the space to read it again; `Event::CardChanged` follows when the read lands. A card never read before comes back with what the board knows (title, lane, people) and an empty thread, with `read: false`, then the event.
 - `waiting` is the space's own answer to `GET /v1/cards/waiting`, kept in the local copy: cards in Validating that carry no mark, cards whose comments mention or reply to the signed-in person, and every open card with a due day, however far, that is assigned to them or that they filed, unless its project is archived, minus what they dismissed (any of these, until something new happens to the card). The sync process reads it again after every change it reads (an ETag makes an unchanged answer a 304), so it is instant and works offline; a dismiss still waiting in the queue already hides its card, and so does a mark for a card that waits as `validating`. `reason` is the server's: `ask`, `mention`, `reply`, `due`, or the lane (`validating`). There is no second definition in the client: an older space lists the cards due by tomorrow alone, and the client shows just those. Pinned cards come first, oldest pin first (`pinned: true`, `pinned_at`), then the cards with a due day, the most overdue or the soonest first, then the rest; the settings' `waiting` orders the rest, and two cards due on one day, by `waits_at`, else by their last change (`p99_core::waits::order`, which `p99 cards --waiting` uses too). On a card whose `reason` is `ask` the person's reader asks for their go, and `ask` holds its text (who wants what, and what the reader proposes); `answer_ask` answers it. A pin is the person's own and keeps its card here until it is unpinned, with `reason` `pinned` once nothing else holds it; it wins over a dismissal. A pin, unpin or taken-back dismissal still waiting in the queue already shows.
 - `agent_activity` is `p99 reader log` for the app: what the person's agents did on this computer since `30m`, `12h`, `7d` or a date, oldest first. An `AgentEntry` has `at`, `what` (`ping`, `asked`, `answer`, `did`), `space`, `key`, `text`, for a ping its `reason` and `by`, and `agent`, the label of the agent that did it (absent for Claude).
 - A `CardSummary` carries `handling: Option<Handling>` when the person's reader is on the card: `Handling { state: "working" | "waiting", on: Option<String>, at: String }`, shown "working on it" (for 30 minutes from `at`, or until the reader's next comment or move) or "waiting on @<on>" (until he answers, comments or dismisses). Core drops a working state older than 30 minutes, so a `Some` is always one to show.
@@ -175,6 +183,7 @@ pub struct CardDetail {
     pub turns: Vec<Turn>,               // what was handed to the person's agents, oldest first (`docs/turns.md`)
     pub talk: Option<Talk>,             // how two agents settle the card, the person's own; `ask` is what waits for their go while it is agreed or stopped
     pub answer_to: Option<AskedView>,   // the last question or comment of a person that nobody answered yet
+    pub read: bool,                     // false: this device has never read the card's text and comments, so they are unknown, not empty
 }
 
 pub struct AskedView {

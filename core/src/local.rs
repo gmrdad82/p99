@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -10,7 +11,7 @@ use serde_json::{Value, json};
 use crate::card::{Lane, NewCard, NewComment, ProjectChange, StatusChange, iso, refusal};
 use crate::client::{Client, now, segment};
 use crate::one_board::{BoardQuery, LaneInfo, OneBoard, lane_name, meanwhile, raced};
-use crate::store::{Kept, Store};
+use crate::store::{Kept, Laid, Store};
 use crate::wire::{Attachment, Change, Download, ListQuery, MoveTo, SpaceRef, Thread, item_number};
 
 const PAGE: i64 = 100;
@@ -22,6 +23,54 @@ pub struct SpaceCopy {
     pub read_at: String,
     pub board: Value,
     pub issues: Vec<Value>,
+}
+
+#[derive(Default)]
+pub struct Shelf {
+    reader: Option<Store>,
+    version: i64,
+    held: BTreeMap<String, Arc<Laid>>,
+    pub reads: u64,
+}
+
+impl Shelf {
+    fn turn(&mut self, local: &Local) -> Result<&Store, String> {
+        if !local.db_file().exists() {
+            self.reader = None;
+        }
+        let reader = match self.reader.take() {
+            Some(reader) => reader,
+            None => {
+                self.held.clear();
+                local.db()?
+            }
+        };
+        let version = reader.version()?;
+        if version != self.version {
+            self.held.clear();
+            self.version = version;
+        }
+        Ok(self.reader.insert(reader))
+    }
+
+    pub fn warm(&mut self, local: &Local, slug: &str) -> bool {
+        self.turn(local).is_ok() && self.held.contains_key(slug)
+    }
+
+    pub fn take(&mut self, local: &Local, slug: &str) -> Result<Option<Arc<Laid>>, String> {
+        segment(slug)?;
+        self.turn(local)?;
+        if let Some(shown) = self.held.get(slug) {
+            return Ok(Some(Arc::clone(shown)));
+        }
+        let Some(shown) = self.turn(local)?.shown(slug)? else {
+            return Ok(None);
+        };
+        self.reads += 1;
+        let shown = Arc::new(shown);
+        self.held.insert(slug.to_owned(), Arc::clone(&shown));
+        Ok(Some(shown))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -1520,6 +1569,22 @@ impl Local {
     pub fn copy(&self, slug: &str) -> Result<Option<SpaceCopy>, String> {
         segment(slug)?;
         self.db()?.kept(slug)?.map(copy_of).transpose()
+    }
+
+    pub fn read_at(&self, slug: &str) -> Result<Option<String>, String> {
+        segment(slug)?;
+        self.db()?.read_at(slug)
+    }
+
+    pub fn unread<'a>(&self, slugs: impl Iterator<Item = &'a String>) -> Vec<String> {
+        let db = self.db();
+        slugs
+            .filter(|slug| {
+                !db.as_ref()
+                    .is_ok_and(|db| db.waiting(slug).is_ok_and(|kept| kept.is_some()))
+            })
+            .cloned()
+            .collect()
     }
 
     pub fn current(

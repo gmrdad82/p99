@@ -167,7 +167,7 @@ Rectangle {
             width: parent.width
             glyph: "all"
             text: "All projects"
-            count: String(Backend.allSpaces ? Backend.everyOpen : Backend.openCount())
+            count: Backend.boardKnown ? String(Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) : ""
             selected: Nav.view === "board" && Backend.project === ""
             onClicked: Nav.showAll()
             Tag { name: "rail:all" }

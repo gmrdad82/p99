@@ -30,7 +30,7 @@ Rectangle {
 
     clip: fold > 0
     Accessible.role: Accessible.Grouping
-    Accessible.name: Backend.laneLabels[lane] + ", " + shown + (shown === 1 ? " card" : " cards")
+    Accessible.name: Backend.laneLabels[lane] + (Backend.boardKnown || shown > 0 ? ", " + shown + (shown === 1 ? " card" : " cards") : "")
     radius: Theme.radiusLane
     color: target ? Qt.tint(Theme.lane, Theme.tint(Theme.accent, Theme.dark ? 0.12 : 0.07)) : Theme.lane
     border.width: target ? 1.5 : 1
@@ -53,7 +53,7 @@ Rectangle {
             spacing: 6
             Icon { objectName: "lane-sign"; visible: !(col.closes && Theme.phone); name: Theme.laneIcon(col.lane); size: CardShape.glyph + 2; colour: Theme.laneInk(col.lane); anchors.verticalCenter: parent.verticalCenter }
             Words { objectName: "lane-name"; text: Backend.laneLabels[col.lane]; strong: true; anchors.verticalCenter: parent.verticalCenter }
-            Pill { objectName: "lane-count"; text: Theme.short(col.shown); tone: "ink"; color: Theme.laneTint(col.lane); Accessible.name: col.shown; anchors.verticalCenter: parent.verticalCenter }
+            Pill { objectName: "lane-count"; visible: Backend.boardKnown || col.shown > 0; text: Theme.short(col.shown); tone: "ink"; color: Theme.laneTint(col.lane); Accessible.name: col.shown; anchors.verticalCenter: parent.verticalCenter }
         }
         Btn {
             id: add
@@ -113,6 +113,7 @@ Rectangle {
         Pill {
             id: tally
             objectName: "ribbon-count"
+            visible: Backend.boardKnown || col.shown > 0
             x: (Theme.ribbon - width) / 2
             y: title.height - 4
             width: Math.min(implicitWidth, Theme.ribbon - 8)
@@ -178,6 +179,9 @@ Rectangle {
             cacheBuffer: 400
             boundsBehavior: Flickable.StopAtBounds
             model: col.cards
+            readonly property bool hollow: Backend.boardHolds && count === 0
+            opacity: hollow ? 0 : 1
+            Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
             Tag { name: "lanelist:" + col.variant + ":" + col.lane }
             delegate: CardTile {
                 required property var model
@@ -190,6 +194,10 @@ Rectangle {
                 ListView.onAdd: arrive()
             }
             readonly property bool shifting: moving.running || pushed.running || aside.running
+            remove: Transition {
+                enabled: Theme.normal > 0 && !Backend.swapping
+                NumberAnimation { property: "enter"; to: 0; duration: Theme.normal; easing.type: Theme.easing }
+            }
             move: Transition {
                 id: moving
                 enabled: Theme.normal > 0 && !Backend.swapping
@@ -222,10 +230,13 @@ Rectangle {
                 color: Theme.accent
             }
         }
+
+        HollowCards { x: list.x; y: list.y; width: list.width; height: list.height; gap: list.spacing; from: col.lane; shown: list.hollow && col.fold < 0.5 }
     }
 
     Words {
-        visible: col.cards.count === 0 && opacity > 0
+        objectName: "lane-empty"
+        visible: col.cards.count === 0 && Backend.boardKnown && opacity > 0
         opacity: 1 - col.fold
         anchors.horizontalCenter: parent.horizontalCenter
         y: head.height + 16

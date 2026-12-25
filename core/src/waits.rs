@@ -130,8 +130,8 @@ fn by_key(place: Place<'_>) -> (&str, &str, u64) {
     (place.space, kind, number.parse().unwrap_or_default())
 }
 
-pub fn began<'a>(board: &'a Value, key: &str) -> Option<&'a str> {
-    board["waits"][key]["at"].as_str()
+pub fn began<'a>(waits: &'a Value, key: &str) -> Option<&'a str> {
+    waits[key]["at"].as_str()
 }
 
 #[cfg(test)]
