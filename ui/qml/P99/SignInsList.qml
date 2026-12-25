@@ -144,6 +144,7 @@ Column {
             Btn {
                 id: othersButton
                 visible: held.ending !== "others"
+                x: Math.min(0, (parent.width - width) / 2)
                 look: "plain"
                 text: "End all but this device"
                 onClicked: { const why = held.reason(othersButton); held.ending = "others"; all.take(why) }
