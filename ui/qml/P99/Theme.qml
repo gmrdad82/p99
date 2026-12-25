@@ -92,7 +92,6 @@ QtObject {
 
     readonly property var kinds: ["bug", "feature", "improvement", "question", "task", "video"]
     readonly property var kindNames: ({ bug: "Bug", feature: "Feature", improvement: "Improvement", question: "Question", task: "Task", video: "Video" })
-    readonly property var kindLetters: ({ bug: "B", feature: "F", improvement: "I", question: "Q", task: "T", video: "V" })
     readonly property var kindRgb: [[0.86, 0.2, 0.24], [0.55, 0.3, 0.88], [0.0, 0.55, 0.52], [0.8, 0.5, 0.0], [0.2, 0.42, 0.9], [0.82, 0.18, 0.55]]
     readonly property var projectRgb: [[0.426, 0.259, 0.016], [0.003, 0.327, 0.467], [0.641, 0.35, 0.801], [0.008, 0.37, 0.062], [0.552, 0.012, 0.314], [0.409, 0.13, 0.588], [0.513, 0.53, 0.043], [0.032, 0.581, 0.53], [0.762, 0.295, 0.633], [0.217, 0.597, 0.107], [0.041, 0.354, 0.296], [0.501, 0.052, 0.467], [0.648, 0.466, 0.064], [0.294, 0.325, 0.007], [0.014, 0.596, 0.39], [0.75, 0.395, 0.024], [0.549, 0.388, 0.868], [0.395, 0.566, 0.025], [0.027, 0.343, 0.38], [0.017, 0.363, 0.207], [0.351, 0.162, 0.632], [0.699, 0.324, 0.736], [0.459, 0.095, 0.532], [0.368, 0.294, 0.007], [0.531, 0.025, 0.391], [0.587, 0.498, 0.054], [0.204, 0.349, 0.01], [0.047, 0.601, 0.308], [0.698, 0.435, 0.025], [0.732, 0.309, 0.686], [0.597, 0.368, 0.838], [0.03, 0.588, 0.472]]
     readonly property var spaceRgb: [[0.439, 0.212, 0.818], [0.88, 0.372, 0.038], [0.008, 0.62, 0.448], [0.698, 0.008, 0.42], [0.721, 0.42, 0.722], [0.007, 0.529, 0.943], [0.087, 0.419, 0.008], [0.891, 0.179, 0.91], [0.502, 0.242, 0.551], [0.888, 0.041, 0.222], [0.71, 0.011, 0.689], [0.994, 0.192, 0.517]]
@@ -235,7 +234,6 @@ QtObject {
     readonly property int iconRail: 64
     readonly property int drawerWidth: Math.round(560 * Math.max(1, Math.min(1.5, share)))
     readonly property int laneFloor: span(260)
-    readonly property int laneMin: span(300)
     readonly property int lanePage: span(300)
     readonly property int lanePhone: span(244)
     readonly property int laneLarge: span(360)

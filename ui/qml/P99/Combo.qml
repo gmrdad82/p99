@@ -31,14 +31,15 @@ ComboBox {
         Item {
             id: shownMark
             visible: box.shownKind.length > 0 || box.dotAt(box.currentIndex) !== null
-            width: 14
+            width: 16
             height: width
             anchors.verticalCenter: parent.verticalCenter
             KindDot {
                 objectName: "combo-kind"
                 visible: box.shownKind.length > 0
                 kind: box.shownKind.length ? box.shownKind : "task"
-                size: 14
+                size: 16
+                anchors.centerIn: parent
             }
             Rectangle {
                 objectName: "combo-dot"
@@ -101,7 +102,7 @@ ComboBox {
             Item {
                 id: mark
                 x: 12
-                width: 14
+                width: 16
                 height: width
                 anchors.verticalCenter: parent.verticalCenter
                 visible: (box.kinds && !!option.modelData.id) || box.dotAt(option.index) !== null
@@ -109,7 +110,8 @@ ComboBox {
                     objectName: "combo-kind"
                     visible: box.kinds && !!option.modelData.id
                     kind: box.kinds && option.modelData.id ? option.modelData.id : "task"
-                    size: 14
+                    size: 16
+                    anchors.centerIn: parent
                 }
                 Rectangle {
                     objectName: "combo-dot"

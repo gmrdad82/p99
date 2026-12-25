@@ -59,9 +59,9 @@ Item {
         id: panel
         MouseArea { anchors.fill: parent; enabled: sheet.open }
         objectName: "sheet:panel"
-        width: sheet.atBottom ? sheet.width : sheet.dropped ? Math.min(330, sheet.width - 16) : Math.min(420, sheet.width - 48)
+        width: sheet.atBottom ? sheet.width - Nav.safeLeft - Nav.safeRight : sheet.dropped ? Math.min(Theme.span(330), sheet.width - 16) : Math.min(Theme.span(420), sheet.width - 48)
         height: Math.min(sheet.height - (sheet.atBottom ? Nav.safeTop + 40 : sheet.dropped ? sheet.fromBox.y + sheet.fromBox.height + 12 : 80), body.implicitHeight + (sheet.dropped ? 42 : 72) + (sheet.atBottom ? Nav.lift : 0))
-        x: sheet.dropped ? Math.max(8, Math.min(sheet.fromBox.x + sheet.fromBox.width - width, sheet.width - width - 8)) : (sheet.width - width) / 2
+        x: sheet.dropped ? Math.max(8, Math.min(sheet.fromBox.x + sheet.fromBox.width - width, sheet.width - width - 8)) : (sheet.width - width) / 2 + (sheet.atBottom ? (Nav.safeLeft - Nav.safeRight) / 2 : 0)
         y: sheet.atBottom ? (sheet.open ? sheet.height - height + grip.pull : sheet.height) : sheet.dropped ? sheet.fromBox.y + sheet.fromBox.height + 4 : (sheet.height - height) / 2
         transformOrigin: Item.Top
         scale: sheet.open || !sheet.dropped ? 1 : 0.97

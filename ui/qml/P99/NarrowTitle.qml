@@ -3,12 +3,14 @@ import P99
 
 Rectangle {
     id: bar
+    property bool shallow: false
     readonly property bool onBoard: Nav.view === "board"
-    readonly property int first: Theme.fit(onBoard ? 48 : 54)
+    readonly property bool single: shallow && onBoard
+    readonly property int first: single ? second : Theme.fit(onBoard ? 48 : 54)
     readonly property int second: onBoard ? Math.max(Theme.fit(50), said.implicitHeight + 6) : 0
     readonly property string spaceName: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""
-    readonly property string figures: !Backend.allSpaces && spaceName.length && Backend.figuresLine.indexOf(spaceName + " · ") === 0 ? Backend.figuresLine.slice(spaceName.length + 3) : Backend.figuresLine
-    implicitHeight: Nav.safeTop + first + second
+    readonly property string figures: !single && !Backend.allSpaces && spaceName.length && Backend.figuresLine.indexOf(spaceName + " · ") === 0 ? Backend.figuresLine.slice(spaceName.length + 3) : Backend.figuresLine
+    implicitHeight: Nav.safeTop + first + (single ? 0 : second)
     color: Theme.ground
 
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hairline; visible: !bar.onBoard }
@@ -61,7 +63,7 @@ Rectangle {
                     SpaceBadge { visible: !Backend.allSpaces; size: 30 }
                     SpaceFan { id: fan; visible: Backend.allSpaces; size: 30; ring: chooserTap.pressed ? Theme.raised : Theme.ground }
                 }
-                Words { text: bar.spaceName; strong: true; size: Theme.medium; width: Math.min(implicitWidth, Math.max(24, bar.width - Nav.cornerLeft - chooser.x - tail.width - tail.anchors.rightMargin - chooserRow.taken)); anchors.verticalCenter: parent.verticalCenter }
+                Words { visible: !bar.single; text: bar.spaceName; strong: true; size: Theme.medium; width: Math.min(implicitWidth, Math.max(24, bar.width - Nav.cornerLeft - chooser.x - tail.width - tail.anchors.rightMargin - chooserRow.taken)); anchors.verticalCenter: parent.verticalCenter }
                 InviteCount { id: invites; where: "title"; shown: bar.onBoard; anchors.verticalCenter: parent.verticalCenter }
                 Icon { name: "down"; size: 16; colour: Theme.soft; bg: Theme.ground; anchors.verticalCenter: parent.verticalCenter }
                 SyncDot { id: sync; brief: true; anchors.verticalCenter: parent.verticalCenter }
@@ -107,9 +109,9 @@ Rectangle {
 
     Item {
         visible: bar.onBoard
-        y: Nav.safeTop + bar.first
-        x: Nav.cornerLeft
-        width: parent.width - Nav.cornerLeft
+        y: Nav.safeTop + (bar.single ? 0 : bar.first)
+        x: Nav.cornerLeft + (bar.single ? chooser.x + chooser.width : 0)
+        width: parent.width - x - (bar.single ? tail.width + tail.anchors.rightMargin : 0)
         height: bar.second
 
         Item {
@@ -126,7 +128,7 @@ Rectangle {
                 id: said
                 x: 8
                 anchors.verticalCenter: parent.verticalCenter
-                readonly property real room: bar.width - Nav.cornerLeft - 76
+                readonly property real room: pick.parent.width - 76
                 Row {
                     id: titleRow
                     spacing: 8

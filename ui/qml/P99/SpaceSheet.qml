@@ -32,9 +32,9 @@ Item {
 
     Rectangle {
         id: panel
-        width: sheet.atBottom ? sheet.width : Math.min(sheet.width - 32, Theme.span(320))
+        width: sheet.atBottom ? sheet.width - Nav.safeLeft - Nav.safeRight : Math.min(sheet.width - 32, Theme.span(320))
         height: Math.min(sheet.most, list.height + 44 + (sheet.atBottom ? 20 + Nav.safeBottom : 8))
-        x: sheet.atBottom ? 0 : sheet.strip ? Nav.safeLeft + Theme.iconRail + 8 : sheet.from.x
+        x: sheet.atBottom ? Nav.safeLeft : sheet.strip ? Nav.safeLeft + Theme.iconRail + 8 : sheet.from.x
         y: sheet.atBottom ? (Nav.spaceSheet ? sheet.height - height : sheet.height) : Math.max(Nav.safeTop + 12, Math.min(sheet.strip ? sheet.from.y : sheet.from.y + sheet.from.height + 6, sheet.height - height - Math.max(12, Nav.safeBottom)))
         opacity: Nav.spaceSheet ? 1 : 0
         radius: Theme.radiusLarge

@@ -970,10 +970,8 @@ Item {
             Nav.view = "me"
             tryVerify(() => Nav.pick("settings:version") !== null, 2000)
             const icon = Nav.pick("settings:app-icon")
-            const face = icon.children.find(c => c.source !== undefined && String(c.source).indexOf("p99-icon") >= 0)
-            verify(face)
-            tryCompare(face, "status", Image.Ready)
-            verify(face.visible || icon.masked, "the icon is drawn")
+            tryCompare(icon, "status", Image.Ready)
+            verify(icon.visible && icon.width > 0, "the icon is drawn")
             const version = Nav.pick("settings:version")
             verify(version.mapToItem(null, version.width, 0).x <= 320 - Theme.gapLarge, "the version stays inside the row")
             verify(version.implicitWidth > version.width ? version.lineCount > 1 : true, "a long version wraps")
@@ -1536,14 +1534,14 @@ Item {
         function test_every_control_has_a_shared_corner_or_is_a_circle(d) {
             const app = make(d.args, d.w, d.h)
             const board = shapes(app, d.tag + " board")
-            verify(board.pill > 0 && board.circle > 0 && board.avatar > 0 && board.space > 0, JSON.stringify(board))
+            verify(board.pill > 0 && board.avatar > 0 && board.space > 0, JSON.stringify(board))
             Nav.sheet = "filters"
             shapes(app, d.tag + " filters")
             Nav.sheet = ""
             Nav.open("BUG-12", "juniper")
             tryVerify(() => Backend.card !== null && Backend.thread.count > 0, 2000)
             const card = shapes(app, d.tag + " card")
-            verify(card.pill > 3 && card.chevron > 0, JSON.stringify(card))
+            verify(card.pill > 3 && card.circle > 0 && card.chevron > 0, JSON.stringify(card))
             for (const s of ["due", "assign", "manage", "move", "react:0", "link"]) {
                 Nav.sheet = s
                 shapes(app, d.tag + " " + s)
@@ -2064,24 +2062,18 @@ Item {
             Theme.mode = mode
         }
 
-        TextMetrics { id: ink }
         Component { id: kindDot; KindDot {} }
 
-        function test_kind_letters_sit_on_the_centre_of_their_circle_at_every_size() {
+        function test_each_kind_has_its_own_drawn_sign_in_its_own_colour() {
             make([])
-            for (const size of [14, 16, 18, 20, 24, 28, 36]) {
-                for (const kind of ["bug", "feature", "improvement", "question", "task", "video"]) {
-                    const dot = createTemporaryObject(kindDot, top, { kind: kind, size: size })
-                    const letter = findChild(dot, "letter")
-                    ink.font = letter.font
-                    ink.text = letter.text
-                    const box = ink.tightBoundingRect
-                    const cx = letter.x + box.x + box.width / 2
-                    const cy = letter.y + letter.baselineOffset + box.y + box.height / 2
-                    verify(Math.abs(cx - size / 2) <= 0.5, kind + " " + size + " x " + cx)
-                    verify(Math.abs(cy - size / 2) <= 0.5, kind + " " + size + " y " + cy)
-                }
+            const lines = []
+            for (const kind of Theme.kinds) {
+                const sign = createTemporaryObject(kindDot, top, { kind: kind })
+                verify(sign.drawing, kind)
+                lines.push(sign.drawing.line + sign.drawing.fill)
+                verify(Qt.colorEqual(sign.colour, Theme.kind(kind)), kind)
             }
+            compare(new Set(lines).size, Theme.kinds.length)
         }
 
         function test_the_drawer_header_never_overlaps_its_tools() {
@@ -2835,6 +2827,7 @@ Item {
             compare(names(Backend.forgotten), ["Print catalog", "Merch shop", "Podcast"])
             compare(names(Backend.archived), ["Old site"])
             if (d.tag === "wide") {
+                waitForItemPolished(Nav.pick("rail:forgotten").parent)
                 mouseClick(Nav.pick("rail:forgotten"))
                 verify(Nav.pick("rail:Print catalog"))
             } else {

@@ -1787,7 +1787,7 @@ QtObject {
         if (at && to >= 0) {
             const item = lanes[at.lane].get(at.index)
             const copy = {}
-            for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastVia", "lastAt", "lastWhat", "people", "comments", "queued", "reason"])
+            for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastVia", "lastAt", "lastWhat", "people", "comments", "queued", "handling", "handlingOn", "reason"])
                 copy[k] = item[k]
             copy.lane = laneId
             if (extra && extra.mark)

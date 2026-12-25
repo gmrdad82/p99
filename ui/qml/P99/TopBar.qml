@@ -17,6 +17,9 @@ Item {
     readonly property string spaceName: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""
     readonly property int slim: wide ? Theme.fit(56) : compact ? Theme.fit(60) : Theme.fit(56)
     readonly property int edge: wide ? 22 : Theme.gapLarge
+    readonly property real inner: width - edge - Theme.gapLarge
+    readonly property real beside: compactSieve.implicitWidth + sync.implicitWidth + add.implicitWidth + (pill.visible ? pill.implicitWidth + line.spacing : 0) + line.spacing * 5
+    readonly property bool tight: compact && onBoard && inner < beside + find.Layout.minimumWidth + Theme.span(120)
     implicitHeight: slim + (headed ? heading.height : 0)
 
     function trimmed(line) {
@@ -118,41 +121,55 @@ Item {
         }
     }
 
-    Rectangle { anchors.bottom: bar.headed ? undefined : parent.bottom; y: bar.headed ? bar.slim - 1 : 0; width: parent.width; height: 1; color: Theme.hairline; visible: !bar.compact }
+    Rectangle { y: bar.slim - 1; width: parent.width; height: 1; color: Theme.hairline; visible: !bar.compact }
 
     RowLayout {
-        width: parent.width - bar.edge - Theme.gapLarge
+        id: line
+        width: bar.inner
         x: bar.edge
         height: bar.slim
-        spacing: Theme.gapMedium
+        spacing: bar.compact ? Theme.gap : Theme.gapMedium
 
         Title {
             visible: !bar.headed
-            Layout.maximumWidth: bar.whole ? -1 : bar.wide ? 260 : 200
+            Layout.maximumWidth: bar.whole ? -1 : room
             Layout.minimumWidth: bar.whole ? implicitWidth : -1
-            room: bar.wide ? 260 : 180
+            room: bar.compact && bar.onBoard ? Math.max(60, Math.min(260, bar.inner - bar.beside - (bar.tight ? Theme.tap : find.Layout.minimumWidth))) : bar.wide ? 260 : 200
             size: Theme.large - 2
         }
 
         Row {
             visible: bar.headed
-            Layout.maximumWidth: 320
             spacing: 10
-            Words { text: bar.spaceName; size: Theme.controlText + 1; tone: "faint"; width: Math.min(implicitWidth, bar.wide ? 200 : 150) }
+            Words { text: bar.spaceName; size: Theme.controlText + 1; tone: "faint"; width: Math.min(implicitWidth, bar.wide ? Theme.span(200) : Math.max(90, bar.inner * 0.2)) }
             Words { text: "/"; size: Theme.controlText + 1; tone: "faint"; Accessible.ignored: true }
             Words { text: bar.viewName; size: Theme.controlText + 1; strong: true; Tag { name: "top:crumb" } }
         }
 
-        Sieve { visible: bar.compact && bar.onBoard; box: Theme.span(112) }
+        Sieve { id: compactSieve; visible: bar.compact && bar.onBoard; box: Theme.span(112) }
 
         Item { Layout.fillWidth: true; Layout.horizontalStretchFactor: 1 }
 
-        SamplePill { Layout.alignment: Qt.AlignVCenter }
+        SamplePill { id: pill; Layout.alignment: Qt.AlignVCenter }
 
-        SyncDot { }
+        SyncDot { id: sync }
+
+        Btn {
+            visible: bar.tight
+            glyph: "search"
+            text: ""
+            Accessible.name: "Search"
+            Layout.preferredWidth: Theme.tap
+            onClicked: {
+                Nav.go("search")
+                find.forceActiveFocus()
+            }
+            Tag { name: "top:seek" }
+        }
 
         Field {
             id: find
+            visible: !bar.tight
             Layout.fillWidth: true
             Layout.preferredWidth: 200
             Layout.maximumWidth: bar.wide ? 300 : 340
@@ -183,6 +200,7 @@ Item {
         }
 
         Btn {
+            id: add
             visible: Backend.canWrite()
             look: "primary"
             glyph: "plus"

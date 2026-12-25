@@ -34,7 +34,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - 40
             wrapMode: Text.Wrap
-            maximumLineCount: Backend.resting ? 4 : 2
+            maximumLineCount: Backend.resting ? 4 : 3
             size: Theme.small + 1
             tone: "ink"
             text: !Backend.offline && Backend.reading.length ? Backend.reading + (Backend.queued > 0 ? " " + Backend.queued + (Backend.queued === 1 ? " change waits" : " changes wait") + " to go out." : "")

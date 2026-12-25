@@ -36,7 +36,7 @@ AbstractButton {
             id: row
             anchors.centerIn: parent
             spacing: 5
-            KindDot { visible: c.kind.length > 0; kind: c.kind; size: Theme.glyph(14); anchors.verticalCenter: parent.verticalCenter }
+            KindDot { objectName: "chip-kind"; visible: c.kind.length > 0; kind: c.kind; size: Theme.glyph(16); anchors.verticalCenter: parent.verticalCenter }
             Mark {
                 id: sign
                 objectName: "chip-mark"

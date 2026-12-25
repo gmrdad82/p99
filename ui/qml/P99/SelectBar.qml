@@ -5,6 +5,7 @@ Item {
     id: bar
     readonly property bool shown: Backend.picked.length > 0
     readonly property bool writable: Backend.picked.every(k => Backend.canWrite(Backend.ref(k).space))
+    readonly property real wish: count.x + count.implicitWidth + actions.implicitWidth + Theme.gapMedium * 2
     visible: shown && opacity > 0
     opacity: Carry.active || (Nav.cls === "narrow" && Nav.sheet.length > 0) ? 0 : 1
     Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }

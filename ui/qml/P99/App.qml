@@ -689,6 +689,16 @@ FocusScope {
             anchors.bottomMargin: root.narrow ? 0 : Nav.safeBottom
             visible: Nav.view !== "door"
 
+            Rectangle {
+                x: -Nav.safeLeft
+                y: -Nav.safeTop
+                width: Nav.safeLeft + side.width
+                height: root.height
+                color: Theme.rail
+                visible: side.visible
+                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.hairline }
+            }
+
             Item {
                 id: side
                 objectName: "side"
@@ -715,7 +725,7 @@ FocusScope {
                 height: frame.height
 
                 TopBar { id: topBar; visible: !root.narrow; compact: root.height < 640; width: main.width; height: root.narrow ? 0 : implicitHeight }
-                NarrowTitle { id: ntitle; visible: root.narrow; width: main.width; height: root.narrow ? implicitHeight : 0 }
+                NarrowTitle { id: ntitle; visible: root.narrow; shallow: root.height < 480; width: main.width; height: root.narrow ? implicitHeight : 0 }
                 Banner { id: banner; y: root.narrow ? ntitle.height : topBar.height; width: main.width }
                 UpdateBar { id: updateBar; y: banner.y + banner.height; width: main.width }
                 CommandBar { id: commandBar; active: Nav.view !== "door"; y: updateBar.y + updateBar.height; width: main.width }
@@ -789,19 +799,25 @@ FocusScope {
             }
             Rectangle { visible: !root.narrow; width: 1; height: parent.height; color: Theme.hairline; z: 2 }
 
+            Rectangle { anchors.fill: parent; z: -1; color: Theme.panel }
+
             Loader {
                 id: detailLoader
                 anchors.fill: parent
-                anchors.rightMargin: root.narrow ? 0 : Nav.safeRight
+                anchors.leftMargin: root.narrow ? Nav.safeLeft : 0
+                anchors.rightMargin: Nav.safeRight
                 active: root.cardOpen || drawer.visible
                 sourceComponent: CardDetail { mode: root.narrow ? "full" : "drawer" }
             }
         }
 
+        Rectangle { anchors.fill: parent; visible: Nav.composing && root.narrow; color: Theme.panel }
+
         Lazy {
             shown: Nav.composing
             visible: shown
-            width: root.narrow ? root.width : Math.min(600, root.width - 48)
+            anchors.horizontalCenterOffset: root.narrow ? (Nav.safeLeft - Nav.safeRight) / 2 : 0
+            width: root.narrow ? root.width - Nav.safeLeft - Nav.safeRight : Math.min(600, root.width - 48)
             height: root.narrow ? root.height : item ? Math.min(item.implicitHeight, root.height - 48) : 0
             anchors.centerIn: parent
             sourceComponent: Component { NewCard { full: root.narrow } }
@@ -835,7 +851,8 @@ FocusScope {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Nav.safeBottom + (root.narrow ? 82 : 20)
-            width: Math.min(parent.width - 24, 820)
+            anchors.horizontalCenterOffset: (Nav.safeLeft - Nav.safeRight) / 2
+            width: Math.min(parent.width - Nav.safeLeft - Nav.safeRight - 24, Math.max(820, selectBar.wish))
         }
         EdgeSwipe {
             objectName: "edge-swipe"
@@ -1019,7 +1036,7 @@ FocusScope {
             "window.rail": () => Nav.foldRail(),
             "window.settings": () => { if (Nav.view === "me") Nav.retreat(); else Nav.go("me") },
             "window.notifications": () => { Backend.setNotifications(!Backend.notifications); toast.show(Backend.notifications ? "Notifications on" : "Notifications off") },
-            "search": () => { if (Nav.cls === "narrow") Nav.go("search"); else { const f = Nav.pick("top:search"); if (f) f.forceActiveFocus() } },
+            "search": () => { if (Nav.cls === "narrow") Nav.go("search"); else { const f = Nav.pick("top:search"); if (f) f.forceActiveFocus(); else { Nav.go("search"); Qt.callLater(() => { const g = Nav.pick("top:search"); if (g) g.forceActiveFocus() }) } } },
             "projects": () => { Nav.projectSheet = true },
             "project.new": () => { if (Backend.canAddProject()) Nav.sheet = "project" },
             "card.new": () => { if (Backend.canWrite()) Nav.composing = true },

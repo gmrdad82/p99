@@ -248,7 +248,7 @@ Item {
                     const stripe = one(t, "kind-stripe")
                     verify(stripe, t.key)
                     verify(sameColour(stripe.color, Theme.kind(t.card.kind)), t.key + " " + t.card.kind + " " + stripe.color)
-                    compare(named(t, "circle").filter(c => c.kind !== undefined && one(c, "letter") !== null).length, 0, t.key + " has no kind letter chip")
+                    verify(sameColour(one(t, "card-kind").colour, Theme.kind(t.card.kind)), t.key + " has its kind's sign")
                     verify(t.radius > 0, t.key + " has rounded corners")
                     seen[t.card.kind] = true
                 }
@@ -394,8 +394,8 @@ Item {
                 compare(t.font.pixelSize, text.font.pixelSize, c.text)
                 compare(t.font.weight, text.font.weight, c.text)
                 if (c.kind.length) {
-                    const dot = one(c, "circle")
-                    verify(sameColour(dot.color, Theme.kind(c.kind)), c.kind)
+                    const dot = one(c, "chip-kind")
+                    verify(sameColour(dot.colour, Theme.kind(c.kind)), c.kind)
                 }
             }
             Backend.setKind("")
@@ -411,7 +411,7 @@ Item {
             const dots = named(box.popup.contentItem, "combo-kind", []).filter(x => x.visible)
             compare(dots.length, 6)
             for (const dot of dots)
-                verify(sameColour(dot.color, Theme.kind(dot.kind)), dot.kind)
+                verify(sameColour(dot.colour, Theme.kind(dot.kind)), dot.kind)
             box.popup.close()
             Backend.setKind("bug")
             tryVerify(() => one(box, "combo-kind") && one(box, "combo-kind").visible && one(box, "combo-kind").kind === "bug", 1000)

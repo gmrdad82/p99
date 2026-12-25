@@ -33,8 +33,8 @@ Rectangle {
     Accessible.name: Backend.laneLabels[lane] + ", " + shown + (shown === 1 ? " card" : " cards")
     radius: Theme.radiusLane
     color: target ? Qt.tint(Theme.lane, Theme.tint(Theme.accent, Theme.dark ? 0.12 : 0.07)) : Theme.lane
-    border.width: target ? 1.5 : 0
-    border.color: Theme.tint(Theme.accent, 0.5)
+    border.width: target ? 1.5 : 1
+    border.color: target ? Theme.tint(Theme.accent, 0.5) : Theme.hairline
     Tag { name: "lane:" + col.variant + ":" + col.lane }
 
     Item {

@@ -58,7 +58,7 @@ Rectangle {
             objectName: "brand-mark"
             x: 6
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 10
+            spacing: 8
             AppIcon { size: 28; anchors.verticalCenter: parent.verticalCenter }
             Words { text: "P99"; strong: true; size: Theme.medium + 1; anchors.verticalCenter: parent.verticalCenter }
         }
@@ -100,12 +100,12 @@ Rectangle {
         }
         Row {
             anchors.left: parent.left
-            anchors.leftMargin: 7
+            anchors.leftMargin: 9
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 10
+            spacing: 11
             SpaceBadge { visible: !Backend.allSpaces; size: 22; anchors.verticalCenter: parent.verticalCenter }
             SpaceFan { id: railFan; visible: Backend.allSpaces; size: 22; most: 5; lift: spaceHover.hovered; ring: spaceHover.hovered || Nav.spaceSheet ? Theme.raised : Theme.rail; anchors.verticalCenter: parent.verticalCenter }
-            Words { id: spaceName; text: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""; strong: true; size: Theme.controlText + 1; width: Math.min(implicitWidth, spaceRow.width - 51 - (Backend.allSpaces ? railFan.width : 22) - (railInvites.visible ? railInvites.width + 6 : 0)); anchors.verticalCenter: parent.verticalCenter }
+            Words { id: spaceName; text: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""; strong: true; size: Theme.controlText + 1; width: Math.min(implicitWidth, spaceRow.width - 54 - (Backend.allSpaces ? railFan.width : 22) - (railInvites.visible ? railInvites.width + 6 : 0)); anchors.verticalCenter: parent.verticalCenter }
         }
         Icon { name: "down"; size: 14; colour: Theme.soft; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter }
         InviteCount { id: railInvites; where: "rail"; anchors.right: parent.right; anchors.rightMargin: 34; anchors.verticalCenter: parent.verticalCenter }

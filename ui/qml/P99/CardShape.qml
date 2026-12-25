@@ -25,6 +25,10 @@ QtObject {
     readonly property real leading: 1.15
     readonly property int deskWords: Math.ceil(deskTitle.height * leading * lines)
     readonly property int rowWords: Math.ceil(rowTitle.height * leading * lines)
+    function hang(face) {
+        return Math.max(6, Math.ceil(face / 28 * 6) + 1)
+    }
+
     readonly property int desk: Math.max(Theme.share >= 1 ? 160 : 0, tall(deskWords, Theme.face))
     readonly property int row: tall(rowWords, Theme.faceLarge)
 
@@ -32,7 +36,7 @@ QtObject {
     readonly property real due: { Theme.dense; Theme.sans; return sign + 4 + Math.ceil(Math.max(small.advanceWidth("Tomorrow"), small.advanceWidth("Yesterday"), small.advanceWidth("Dec 28"))) }
 
     function tall(words, face) {
-        return top + head + 4 + words + 4 + meta + 6 + face + 6 + strip
+        return top + head + 4 + words + 4 + meta + 6 + face + hang(face) + strip
     }
 
     function crowd(room) {

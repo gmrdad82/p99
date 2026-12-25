@@ -68,9 +68,9 @@ Item {
     Rectangle {
         id: panel
         MouseArea { anchors.fill: parent; enabled: Nav.projectSheet }
-        width: sheet.atBottom ? sheet.width : Math.min(420, sheet.width - 48)
+        width: sheet.atBottom ? sheet.width - Nav.safeLeft - Nav.safeRight : Math.min(Theme.span(420), sheet.width - 48)
         height: Math.min(sheet.height - Nav.safeTop - 40, list.height + 72 + allRow.height + (sheet.atBottom ? Nav.safeBottom : 12))
-        x: (sheet.width - width) / 2
+        x: (sheet.width - width) / 2 + (sheet.atBottom ? (Nav.safeLeft - Nav.safeRight) / 2 : 0)
         y: sheet.atBottom ? (Nav.projectSheet ? sheet.height - height + grip.pull : sheet.height) : (sheet.height - height) / 2
         opacity: Nav.projectSheet ? 1 : 0
         radius: Theme.radiusLarge

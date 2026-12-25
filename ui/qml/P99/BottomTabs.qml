@@ -7,8 +7,19 @@ Rectangle {
     color: Theme.panel
     readonly property bool writes: Backend.canWrite()
     readonly property int seats: writes ? 5 : 4
+    readonly property int wish: Theme.sp(Theme.phone ? 10 : 11)
+    readonly property int words: Math.max(8, Math.min(wish, Math.floor(wish * (width / seats - 6) / Math.max(1, ruler.advanceWidth("Settings")))))
 
-    Rectangle { width: parent.width; height: 1; color: Theme.hairline }
+    FontMetrics { id: ruler; font.family: Theme.sans; font.pixelSize: tabs.wish; font.weight: Font.DemiBold }
+
+    Rectangle {
+        x: -Nav.safeLeft
+        z: -1
+        width: parent.width + Nav.safeLeft + Nav.safeRight
+        height: parent.height
+        color: tabs.color
+        Rectangle { width: parent.width; height: 1; color: Theme.hairline }
+    }
 
     Repeater {
         model: [{ id: "board", name: "Board", glyph: "board" }, { id: "waiting", name: "Waiting", glyph: "waiting" }, { id: "search", name: "Search", glyph: "search" }, { id: "me", name: "Settings", glyph: "cog" }]
@@ -46,7 +57,7 @@ Rectangle {
                         Words { id: waitCount; anchors.centerIn: parent; text: Theme.short(Backend.waiting.count); Accessible.name: Backend.waiting.count; size: Theme.glyph(Theme.phone ? 10 : 11); strong: true; color: Theme.accentInk }
                     }
                 }
-                Words { anchors.horizontalCenter: parent.horizontalCenter; width: tab.width - 6; horizontalAlignment: Text.AlignHCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8; text: tab.modelData.name; size: Theme.sp(Theme.phone ? 10 : 11); strong: tab.on; color: tab.on ? Theme.accent : Theme.faint }
+                Words { anchors.horizontalCenter: parent.horizontalCenter; width: tab.width - 4; horizontalAlignment: Text.AlignHCenter; text: tab.modelData.name; size: tabs.words; strong: tab.on; color: tab.on ? Theme.accent : Theme.faint }
             }
             TapHandler { onTapped: Nav.go(tab.modelData.id) }
             Tag { name: "tab:" + tab.modelData.id }

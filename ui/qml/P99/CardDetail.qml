@@ -12,6 +12,7 @@ Rectangle {
     readonly property var card: Backend.card
     readonly property bool writable: card !== null && Backend.canWrite(card.space)
     readonly property bool full: mode === "full"
+    readonly property real roof: full || Nav.cls !== "wide" ? Nav.safeTop : 0
     readonly property int side: full ? Theme.gapLarge : Theme.gapWide
     readonly property var replyRow: {
         Backend.thread.count
@@ -153,7 +154,7 @@ Rectangle {
         id: head
         objectName: "detail-head"
         width: parent.width
-        y: detail.full ? Nav.safeTop : 0
+        y: detail.roof
         height: Theme.fit(48)
         readonly property real button: Theme.reach(Theme.knob)
         readonly property real identLeast: Math.min(keyWords.implicitWidth, Theme.phone ? 65 : 80)
@@ -262,6 +263,7 @@ Rectangle {
         id: scroller
         anchors.top: head.bottom
         anchors.bottom: detail.writable ? reply.top : detail.bottom
+        anchors.bottomMargin: detail.writable ? 0 : Nav.safeBottom
         width: parent.width
         contentHeight: content.height + Theme.gapWide
         clip: true
@@ -749,10 +751,11 @@ Rectangle {
         id: reply
         visible: detail.writable
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: detail.full ? Nav.lift - pad : Nav.keyboard
-        readonly property real pad: detail.full && Nav.keyboard <= 0 ? Nav.safeBottom : 0
+        anchors.bottomMargin: Nav.lift - pad
+        readonly property real pad: Nav.keyboard <= 0 ? Nav.safeBottom : 0
+        readonly property real step: replyHead.height > 0 ? 4 : 0
         width: parent.width
-        height: replyHead.height + box.height + Theme.gapMedium * 2 + pad
+        height: replyHead.height + step + box.height + Theme.gapMedium * 2 + pad
         color: Theme.panel
         Rectangle { width: parent.width; height: 1; color: Theme.hairline }
 
@@ -779,7 +782,7 @@ Rectangle {
             anchors.top: replyHead.bottom
             anchors.leftMargin: detail.full ? Theme.gapMedium : detail.side - 4
             anchors.rightMargin: detail.full ? Theme.gapMedium : detail.side - 4
-            anchors.topMargin: replyHead.height > 0 ? 4 : Theme.gapMedium
+            anchors.topMargin: reply.step
             spacing: Theme.gap
             Btn {
                 look: Nav.replyInternal ? "plain" : "ghost"
