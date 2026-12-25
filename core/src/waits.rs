@@ -1,8 +1,13 @@
+use std::cmp::Ordering;
+
+use serde_json::Value;
+
 use crate::card::Card;
+use crate::config::Order;
 use crate::local::{Pending, Queued, same_card};
 
 pub const PINNED: &str = "pinned";
-pub const ASKED: &str = "ask";
+pub const DUE: &str = "due";
 pub const VALIDATING: &str = "validating";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -92,12 +97,41 @@ pub fn waits(cards: &[Card], held: &[(String, Held)]) -> Vec<Wait> {
     out
 }
 
-pub fn first(pinned: bool, pinned_at: Option<&str>, reason: &str) -> (u8, Option<String>) {
-    match (pinned, reason == ASKED) {
-        (true, _) => (0, Some(pinned_at.unwrap_or_default().to_owned())),
-        (false, true) => (1, None),
-        (false, false) => (2, None),
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Place<'a> {
+    pub space: &'a str,
+    pub key: &'a str,
+    pub pinned: bool,
+    pub pinned_at: Option<&'a str>,
+    pub due: Option<&'a str>,
+    pub since: Option<&'a str>,
+}
+
+pub fn order(a: Place, b: Place, way: Order) -> Ordering {
+    let day = |p: Place<'_>| p.due.filter(|d| !d.is_empty()).map(str::to_owned);
+    let named = by_key(a).cmp(&by_key(b));
+    let turned = match way {
+        Order::Oldest => a.since.cmp(&b.since).then(named),
+        Order::Newest => a.since.cmp(&b.since).then(named).reverse(),
+    };
+    let dated = match (day(a), day(b)) {
+        (Some(a), Some(b)) => a.cmp(&b),
+        (a, b) => b.is_some().cmp(&a.is_some()),
+    };
+    match (a.pinned, b.pinned) {
+        (true, true) => a.pinned_at.cmp(&b.pinned_at).then(named),
+        (false, false) => dated.then(turned),
+        _ => b.pinned.cmp(&a.pinned),
     }
+}
+
+fn by_key(place: Place<'_>) -> (&str, &str, u64) {
+    let (kind, number) = place.key.split_once('-').unwrap_or((place.key, ""));
+    (place.space, kind, number.parse().unwrap_or_default())
+}
+
+pub fn began<'a>(board: &'a Value, key: &str) -> Option<&'a str> {
+    board["waits"][key]["at"].as_str()
 }
 
 #[cfg(test)]
@@ -245,17 +279,26 @@ mod tests {
     }
 
     #[test]
-    fn pinned_come_first_oldest_pin_first_then_asks_then_the_rest() {
-        let mut rows = [
-            ("rest", first(false, None, "mention")),
-            ("ask", first(false, None, ASKED)),
-            ("late", first(true, Some("2026-10-03T09:00:00Z"), "mention")),
-            ("early", first(true, Some("2026-10-01T09:00:00Z"), PINNED)),
-        ];
-        rows.sort_by(|a, b| a.1.cmp(&b.1));
-        assert_eq!(
-            rows.iter().map(|r| r.0).collect::<Vec<_>>(),
-            ["early", "late", "ask", "rest"]
-        );
+    fn pinned_come_first_then_the_due_days_then_the_rest_by_the_switch_as_the_web_and_the_app_do() {
+        let shared: Value =
+            serde_json::from_str(include_str!("../../worker/test/waiting-order.json")).unwrap();
+        let mut rows: Vec<Place> = shared["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| Place {
+                space: "acme",
+                key: c["key"].as_str().unwrap(),
+                pinned: c["pinned_at"].is_string(),
+                pinned_at: c["pinned_at"].as_str(),
+                due: c["due"].as_str(),
+                since: c["waits_at"].as_str().or(c["changed_at"].as_str()),
+            })
+            .collect();
+        for (way, word) in [(Order::Oldest, "oldest"), (Order::Newest, "newest")] {
+            rows.sort_by(|a, b| order(*a, *b, way));
+            let keys: Vec<&str> = rows.iter().map(|r| r.key).collect();
+            assert_eq!(serde_json::json!(keys), shared[word], "{word}");
+        }
     }
 }

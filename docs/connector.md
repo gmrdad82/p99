@@ -575,7 +575,7 @@ Rows are those `worker/test/reads.mjs` measures on the seeded space of `docs/d1-
 | Tool and title | Input | Output | Command | Rows read |
 | --- | --- | --- | --- | ---: |
 | `list_cards`, List cards in Example | `project`, `lanes`, `mark`, `changed_since`, `limit` 1 to 50 (25), `cursor` | `cards`, `next_cursor`; every lane but Done unless named | `p99 cards` | 5,785; 15 again; 670 for one short lane; 19,620 for Done |
-| `waiting_cards`, Cards waiting on you in Example | none | `count`, the first 50 `cards` with `reason` | `p99 cards --waiting` | 1,739; 19 again |
+| `waiting_cards`, Cards waiting on you in Example | none | `count`, the first 50 `cards` with `reason` | `p99 cards --waiting` | 2,435; 19 again |
 | `search_cards`, Search cards in Example | `text`, `state` open, closed or any (open), `project`, `limit` 1 to 50 (20) | `cards`, `more` | `p99 list -q` | 274; 14,397 for a word on every card, open and closed |
 | `read_card`, Read a card in Example | `key`, `before` (a comment's id) | `card` with its text, `comments` newest first, `older` | `p99 card show` | 528 to 853, more the lower it stands in its lane |
 | `list_projects`, Projects in Example | none | `projects` with open and done counts | `p99 projects` | 38 |

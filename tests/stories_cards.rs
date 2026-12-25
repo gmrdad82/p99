@@ -1249,26 +1249,28 @@ fn an_unknown_lane_word_lists_the_six_and_waiting_conflicts_with_every_filter() 
 }
 
 #[test]
-fn cards_waiting_in_json_is_the_workers_list_in_its_order() {
+fn cards_waiting_in_json_is_the_workers_list_oldest_or_newest_first() {
     let worker = Worker::start(waiting);
     let doc = json_of(&run(
         &worker,
         "waiting_json",
         &["cards", "--waiting", "--json"],
     ));
-    assert_eq!(doc, waiting_list());
+    let served = waiting_list();
+    assert_eq!(
+        doc,
+        json!({"count": 2, "cards": [served["cards"][1], served["cards"][0]]})
+    );
     let seen = worker.last();
     assert_eq!(
         (seen.method.as_str(), seen.path.as_str()),
         ("GET", "/v1/cards/waiting")
     );
-    let keys: Vec<&str> = doc["cards"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| c["key"].as_str().unwrap())
-        .collect();
-    assert_eq!(keys, ["FTR-43", "FTR-41"]);
+    let file = config("waiting_newest", &worker.url);
+    let kept = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, format!("{kept}\n[window]\nwaiting = \"newest\"\n")).unwrap();
+    let newest = json_of(&p99(&file, &["cards", "--waiting", "--json"], &[], None));
+    assert_eq!(newest, served);
 }
 
 #[test]
@@ -1280,14 +1282,14 @@ fn cards_waiting_text_puts_the_count_first_then_one_line_a_card() {
     assert_eq!(lines.len(), 3, "{}", out.stdout);
     assert_eq!(lines[0], "2 cards wait on you");
     assert!(
-        lines[1].starts_with("FTR-43   validating  Catalog      Export keeps every audio track"),
-        "{}",
-        lines[1]
-    );
-    assert!(
-        lines[2].starts_with("FTR-41   releasing   Catalog "),
+        lines[2].starts_with("FTR-43   validating  Catalog      Export keeps every audio track"),
         "{}",
         lines[2]
+    );
+    assert!(
+        lines[1].starts_with("FTR-41   releasing   Catalog "),
+        "{}",
+        lines[1]
     );
 
     let empty = Worker::start(nothing_waiting);

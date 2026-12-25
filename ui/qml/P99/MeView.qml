@@ -21,7 +21,7 @@ Page {
         }))
     }
 
-    Component.onCompleted: { Backend.loadProfile(); Backend.loadDue() }
+    Component.onCompleted: Backend.loadProfile()
 
     function choosePicture() {
         if (Backend.pictureChooser) {
@@ -661,22 +661,6 @@ Page {
                     Rectangle { visible: !projectLine.last; anchors.bottom: parent.bottom; x: 44; width: parent.width - x; height: 1; color: Theme.hairline }
                 }
             }
-        }
-    }
-
-    Section {
-        objectName: "due"
-        title: "Due"
-        bare: true
-        visible: Backend.dueCards.count > 0
-        CardGrid {
-            readonly property int side: narrow ? Theme.gapMedium : 0
-            whole: true
-            tag: "due"
-            x: side
-            width: (parent ? parent.width : 0) - side * 2 + Theme.gap
-            model: Backend.dueCards
-            onStepped: tile => me.reveal(tile)
         }
     }
 

@@ -218,6 +218,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("0056_connector.sql"),
     migration!("0057_agent_reads.sql"),
     migration!("0058_connector_link.sql"),
+    migration!("0059_due_filed.sql"),
 ];
 
 pub const GATED: &[&str] = &[

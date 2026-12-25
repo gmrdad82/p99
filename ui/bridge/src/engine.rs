@@ -512,7 +512,6 @@ impl CoreEngine {
                 let query: DoneQuery = whole(&args)?;
                 out(core.done(&query).map_err(failure)?)
             }
-            "dueList" => out(core.due_cards().map_err(failure)?),
             "cardMore" => {
                 let card: CardRef = whole(&args)?;
                 out(core.card_more(&card).map_err(failure)?)

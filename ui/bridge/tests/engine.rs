@@ -119,8 +119,6 @@ fn the_facade_additions_read_through_the_engine() {
     let more = engine.call("cardMore", card.clone()).unwrap();
     assert_eq!(more["key"], "BUG-1");
     assert!(more["links"].is_array());
-    let due = engine.call("dueList", json!({})).unwrap();
-    assert!(due.is_array());
     let done = engine
         .call(
             "done",

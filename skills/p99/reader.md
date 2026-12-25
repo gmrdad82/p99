@@ -91,7 +91,7 @@ When the reader is not sure, or the answer would need anything outside that proj
 
 | Who | Runs | What happens |
 |---|---|---|
-| the reader | `p99 reader ask BUG-12 "Grace wants a CSV export; I propose adding --csv to p99 export"` | the card goes to the top of the person's Waiting list (`p99 cards --waiting`, the app, the web), with the text in `ask` and a notice; everyone sees the card "waiting on @ada" beside the agent-marked name |
+| the reader | `p99 reader ask BUG-12 "Grace wants a CSV export; I propose adding --csv to p99 export"` | the card goes on the person's Waiting list (`p99 cards --waiting`, the app, the web), with the text in `ask` and a notice; everyone sees the card "waiting on @ada" beside the agent-marked name |
 | the person | `p99 reader go BUG-12 "CSV only"`, or the go button on the waiting item | the reader gets a ping of reason `owner-answer` and kind `go`, with the note, and does what it proposed |
 | the person | `p99 reader no BUG-12 "not this month"`, or the no button | a ping of reason `owner-answer` and kind `no`; the reader tells the colleague on the card if a reply helps, and does nothing else |
 

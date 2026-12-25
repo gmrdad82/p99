@@ -293,13 +293,13 @@ fn waiting_is_the_spaces_own_answer_kept_in_the_copy_and_read_offline() {
     assert_eq!(
         shown,
         [
-            ("FTR-2", "validating"),
+            ("TSK-40", "due"),
             ("BUG-1", "mention"),
-            ("TSK-40", "due")
+            ("FTR-2", "validating")
         ]
     );
     assert!(waiting[1].card.queued);
-    assert_eq!(waiting[2].card.title, "Only on the server");
+    assert_eq!(waiting[0].card.title, "Only on the server");
     assert!(waiting.iter().all(|w| w.waits_at.is_none()));
 }
 

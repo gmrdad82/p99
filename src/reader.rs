@@ -93,7 +93,7 @@ pub enum Action {
     )]
     Channel,
     #[command(
-        about = "put a question on the person's own Waiting list, at its top, with a notice: who wants what on this card and what the reader proposes; the card shows the reader waiting on him until he answers (p99 reader go or no, the app or the web), comments on the card, or dismisses it"
+        about = "put a question on the person's own Waiting list, with a notice: who wants what on this card and what the reader proposes; the card shows the reader waiting on him until he answers (p99 reader go or no, the app or the web), comments on the card, or dismisses it"
     )]
     Ask {
         #[arg(value_name = "key", help = "the card's key, such as BUG-12")]

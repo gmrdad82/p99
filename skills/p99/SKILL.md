@@ -59,7 +59,7 @@ p99 card status --help
 
 | Command | What it does |
 |---------|--------------|
-| `p99 cards`, `p99 board` | the one board: cards in lane order, `--waiting` for the ones waiting on you (in Validating with no mark yet, mentioning you, replying to your comment, or yours and due by tomorrow), `--due` for the open cards with a date, soonest first |
+| `p99 cards`, `p99 board` | the one board: cards in lane order, `--waiting` for the ones waiting on you (in Validating with no mark yet, mentioning you, replying to your comment, or yours with a due day), `--due` for the open cards with a date, soonest first |
 | `p99 list`, `p99 show <KEY>` | find cards by words, kind, label or page; read one with its comments, files, events and landings |
 | `p99 card status`, `p99 card move`, `p99 card drop`, `p99 card comment`, `p99 card link`, `p99 card attach`, `p99 card new` | work a card, attach files to it, or file one |
 | `p99 react`, `p99 dismiss`, `p99 pin` | react to a comment with 👍 👎 👀 ✅ 🎉 (`--off` takes it back); take a card off your waiting list without telling anyone (`--off` takes it back); pin a card at the top of your waiting list until you unpin it (`--off`), privately |

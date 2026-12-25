@@ -32,8 +32,8 @@ fn us_pin_001_p99_cards_waiting_shows_pinned_cards_first_in_the_order_pinned_wit
     assert!(lines[1].starts_with("📌 BUG-16"), "{}", text.stdout);
     assert!(lines[1].ends_with("mentioned you"), "{}", text.stdout);
     assert!(lines[2].starts_with("📌 BUG-20"), "{}", text.stdout);
-    assert!(lines[3].starts_with("BUG-14"), "{}", text.stdout);
-    assert!(lines[4].starts_with("BUG-12"), "{}", text.stdout);
+    assert!(lines[3].starts_with("BUG-12"), "{}", text.stdout);
+    assert!(lines[4].starts_with("BUG-14"), "{}", text.stdout);
 
     let listed = h.p99(&["cards", "--waiting", "--json"]);
     listed.ok();

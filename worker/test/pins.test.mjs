@@ -177,7 +177,7 @@ test("seen works on every waiting row: Validating, due and ask, and is mine alon
   assert.deepEqual(keys(after), []);
   assert.equal(after.count, 0);
   assert.deepEqual((await postDismiss(context(DB, ADA), "BUG-4")).body, { key: "BUG-4", dismissed: false, reason: null }, "a card that waits on nobody is not marked");
-  assert.deepEqual(keys(await waiting(DB, GRACE)), ["BUG-1"], "Grace still has the Validating card");
+  assert.deepEqual(keys(await waiting(DB, GRACE)), ["BUG-2", "BUG-1"], "Grace still has the Validating card and the dated one she filed");
   const board = (await getOneBoard(context(DB, ADA, { url: new URL("https://p99.example.com/board") }))).body;
   assert.deepEqual(board.seen.sort(), ["BUG-1", "BUG-2", "BUG-3"]);
   assert.deepEqual(board.mentioned, []);

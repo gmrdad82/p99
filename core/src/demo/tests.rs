@@ -249,6 +249,36 @@ fn every_write_lands_in_memory_and_reset_brings_the_sample_back() {
 }
 
 #[test]
+fn every_open_card_of_yours_with_a_due_day_waits_soonest_first_until_seen_undated_or_done() {
+    let (demo, _) = demo("due-waits");
+    let mine = card("juniper", "BUG-31");
+    let listed = || demo.waiting().unwrap();
+    let at = |key: &str| listed().iter().position(|w| w.card.key == key);
+    assert_eq!(at("BUG-31"), None);
+    demo.set_due(&mine, Some("2027-06-01")).unwrap();
+    assert_eq!(at("BUG-31"), None, "someone else's card");
+    demo.assign(&mine, Some("mira")).unwrap();
+    let found = listed();
+    let place = found.iter().position(|w| w.card.key == "BUG-31").unwrap();
+    assert_eq!(found[place].reason, "due");
+    let days: Vec<_> = found
+        .iter()
+        .skip_while(|w| w.pinned)
+        .map(|w| w.card.due.clone())
+        .collect();
+    let dated = days.iter().take_while(|d| d.is_some()).count();
+    assert!(dated >= 4, "{days:?}");
+    assert!(days[..dated].is_sorted(), "{days:?}");
+    assert!(days[dated..].iter().all(Option::is_none), "{days:?}");
+    demo.dismiss(&mine).unwrap();
+    assert_eq!(at("BUG-31"), None, "seen");
+    demo.undismiss(&mine).unwrap();
+    assert!(at("BUG-31").is_some());
+    demo.set_due(&mine, None).unwrap();
+    assert_eq!(at("BUG-31"), None, "no day");
+}
+
+#[test]
 fn a_mark_ends_the_wait_for_one_and_clearing_it_brings_the_card_back() {
     let (demo, _) = demo("marked");
     let reason = |key: &str| {
@@ -361,7 +391,6 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
     let _ = core.add_to_connection(9, "lantern");
     let _ = core.remove_from_connection(9, "lantern");
     let _ = core.end_shared_connection(9);
-    let _ = core.due_cards();
     let _ = core.project_activity(space);
     let _ = core.attachment(&bug, 1);
     core.sync_now();

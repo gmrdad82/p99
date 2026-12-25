@@ -73,7 +73,6 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `revokeCode` takes a person's access | Settings › People, Revoke | `p99 revoke <ID>` | the invite: `id` `revoked_at` |
 | `deleteCode` deletes an invite never used | Settings › People, Delete | `p99 invites delete <ID>` | `id` `deleted` |
 | `done` the Done lane by period | the board's Done strip | `p99 board --this-week --this-month --this-year --from <YYYY-MM-DD> --to <YYYY-MM-DD> --all` | `done` with `period` `periods` |
-| `dueList` the open cards with a due day | Settings › Due | `p99 cards --due` | `cards` |
 | `cardMore` a card's mark note, links, commits and merges | the card's More | `p99 show <KEY>`, `p99 card show <KEY>` | `marks` `commits` `landing` `github` `merged` `links` |
 | `addLink` links a card to a request, commit or tag | the card's Links | `p99 card link <KEY> <REF>` | `link` |
 | `merge` folds duplicates into one card | the card's Duplicate of | `p99 merge --into <KEY> <KEYS>` | `into` `merged` `unchanged` |
