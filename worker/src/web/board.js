@@ -1998,10 +1998,10 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .whead{display:flex;align-items:center;gap:calc(12*var(--u));min-height:var(--touch);margin-bottom:calc(8*var(--u))}
 .whead .note{flex:1;display:block;min-height:0}
 .worder{position:relative;flex:none;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:calc(2*var(--u));background:color-mix(in srgb,var(--d-ink) 7%,transparent)}
-.worder::before{content:"";position:absolute;top:calc(2*var(--u));bottom:calc(2*var(--u));left:calc(2*var(--u));width:calc(50% - 2*var(--u));border-radius:var(--d-r-chip);background:var(--d-ink);transition:translate .32s ${EASE}}
+.worder::before{content:"";position:absolute;top:calc(2*var(--u));bottom:calc(2*var(--u));left:calc(2*var(--u));width:calc(50% - 2*var(--u));border-radius:var(--d-r-chip);background:var(--d-accent);transition:translate .32s ${EASE}}
 .worder[data-order=old]::before{translate:100% 0}
 .worder button{position:relative;z-index:1;height:calc(28*var(--u));padding:0 calc(12*var(--u));border:0;background:none;color:var(--d-soft);font-size:calc(13*var(--u));font-weight:600;white-space:nowrap;transition:color .32s ${EASE}}
-.worder button[aria-pressed=true]{color:var(--d-ground)}
+.worder button[aria-pressed=true]{color:var(--d-on-accent)}
 .waitgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(var(--col) - 24*var(--u))),1fr));grid-auto-rows:1fr;gap:calc(8*var(--u))}
 .waitgrid>.tile{min-width:0}
 .tile.wrow{--pl:calc(12*var(--u));--pr:calc(10*var(--u));--wh:calc(36*var(--u));padding-bottom:0}
