@@ -1233,17 +1233,23 @@ impl Core {
 
     fn ask_face(&self, space: &str, username: &str, version: &str) {
         let asked = (space.to_owned(), username.to_owned(), version.to_owned());
-        if !self.heard().faces_asked.insert(asked) {
+        if !self.heard().faces_asked.insert(asked.clone()) {
             return;
         }
-        let merged = self
+        let given = self
             .merged
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(merged) = merged.as_ref()
-            && let Some(at) = merged.spaces.iter().position(|s| s.slug == space)
-        {
-            merged.face(at, username, version);
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+            .is_some_and(|merged| {
+                merged
+                    .spaces
+                    .iter()
+                    .position(|s| s.slug == space)
+                    .is_some_and(|at| merged.face(at, username, version))
+            });
+        if !given {
+            self.heard().faces_asked.remove(&asked);
         }
     }
 
@@ -2900,6 +2906,30 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
 #[cfg(test)]
 mod shown_tests {
     use super::*;
+
+    #[test]
+    fn an_icon_wanted_before_the_spaces_are_connected_is_asked_for_again() {
+        crate::paths::sandbox(Path::new(env!("CARGO_MANIFEST_DIR")));
+        let home = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tmp/test-asks")
+            .join(std::process::id().to_string());
+        std::fs::create_dir_all(&home).unwrap();
+        let core = Core::open_still(
+            OpenOptions {
+                config: Some(home.join("config.toml")),
+                data: Some(home.join("data")),
+                offline: false,
+            },
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(
+            core.icon("acme", Some("/_p99/api/icons/space?v=ab12")),
+            None
+        );
+        assert!(core.heard().faces_asked.is_empty());
+        std::fs::remove_dir_all(&home).unwrap();
+    }
 
     #[test]
     fn an_outside_picture_is_a_link_that_names_its_site_and_is_never_loaded() {

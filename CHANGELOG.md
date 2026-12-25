@@ -2,6 +2,22 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.37
+
+- Pictures show again when they arrive after the card is drawn: the small face beside an agent's mark, and the icons of projects and spaces, which are now fetched as soon as P99 is connected.
+
+## macOS 1.7.37
+
+- Pictures show again when they arrive after the card is drawn: the small face beside an agent's mark, and the icons of projects and spaces, which are now fetched as soon as P99 is connected.
+
+## Android 1.0.32
+
+- Pictures show again when they arrive after the card is drawn: the small face beside an agent's mark, and the icons of projects and spaces, which are now fetched as soon as P99 is connected.
+
+## iOS 1.0.32
+
+- Pictures show again when they arrive after the card is drawn: the small face beside an agent's mark, and the icons of projects and spaces, which are now fetched as soon as P99 is connected.
+
 ## Linux 1.7.36
 
 - P99 opens again in a space that has an icon. The version before this one stopped before its window came up.

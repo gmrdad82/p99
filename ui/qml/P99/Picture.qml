@@ -42,7 +42,7 @@ Item {
         width: picture.size
         height: picture.size
         visible: false
-        layer.enabled: picture.masked && picture.source.length > 0
+        layer.enabled: picture.masked
         layer.smooth: true
         Rectangle { anchors.fill: parent; radius: picture.corner; color: "black" }
     }
