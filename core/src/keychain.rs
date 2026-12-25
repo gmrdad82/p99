@@ -82,7 +82,7 @@ pub fn valid(name: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "{name:?} is not a keychain name: use letters, digits, . _ - and @, at most 128"
+            "{name:?} isn't a keychain name: use letters, digits, . _ - and @, at most 128"
         ))
     }
 }
@@ -166,7 +166,7 @@ impl Store {
                 let read = crate::vault::read(&reference)?;
                 if read.trim() != plain.trim() {
                     return Err(format!(
-                        "{reference} does not hold this value; put it in your password manager under {held} first"
+                        "{reference} doesn't hold this value; put it in your password manager under {held} first"
                     ));
                 }
                 Ok(Secret::Text(reference))

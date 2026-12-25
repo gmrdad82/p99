@@ -242,7 +242,7 @@ test("a member invited or revoked makes the next freshen post the new list once,
 
   await linkFreshen(w.env, T0 + LINK_FRESH_MS + 1);
   await linkFreshen(w.env, T0 + 10 * LINK_FRESH_MS);
-  assert.equal(w.calls.length, 1, "an unchanged list is not sent again");
+  assert.equal(w.calls.length, 1, "an unchanged list isn't sent again");
 
   w.member(GRACE);
   await linkFreshen(w.env, T0 + 10 * LINK_FRESH_MS + 5);
@@ -347,7 +347,7 @@ test("the sync route refuses an editor and a viewer, and syncs for an owner and 
   assert.equal(w.calls.length, 2, "the route sends the list each time it is asked");
   assert.equal((await refused(() => sync({ env: w.env, browser: false, signed: true, bodyHash: sha("{}"), actor: null, ...rights(null) }))).status, 401);
   await linkFreshen(w.env, T0);
-  assert.equal(w.calls.length, 2, "the list the route sent is not sent again");
+  assert.equal(w.calls.length, 2, "the list the route sent isn't sent again");
 
   const unlinked = await refused(() => sync({ env: { ...w.env, LINK_KEY: undefined }, browser: true, signed: false, bodyHash: null, ...rights("owner") }));
   assert.equal(unlinked.status, 404);
@@ -371,7 +371,7 @@ test("an invite on a self-linked space sends the list at once, and its answer sa
   assert.equal(w.calls.length, 1, "the list went to the shared sign-in before the answer");
   assert.equal(w.calls[0].path, "/id/link/seats");
   await linkFreshen(w.env, T0 + 1, true);
-  assert.equal(w.calls.length, 1, "and is not sent a second time for the same invite");
+  assert.equal(w.calls.length, 1, "and isn't sent a second time for the same invite");
 
   let asked = 0;
   const env = { ...w.env, LINK: { fetch: async () => { asked += 1; return Response.json({ seats: 2, name: "Acme", v: 1, sign_in_mails: "spent" }); } } };
@@ -390,7 +390,7 @@ test("an invite on a self-linked space sends the list at once, and its answer sa
   const first = await withMails(dark, minted(), T0 + 5);
   assert.deepEqual([first.status, await first.json()], [201, { code: { id: 7, email: GRACE }, mail: "sent" }], "a shared sign-in that doesn't answer never fails the invite");
   await withMails(dark, minted(), T0 + 6);
-  assert.equal(down, 1, "and is not asked again for a quarter of an hour");
+  assert.equal(down, 1, "and isn't asked again for a quarter of an hour");
   await withMails(dark, minted(), T0 + 6 + LINK_RETRY_MS);
   assert.equal(down, 2);
   forgetLink();

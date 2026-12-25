@@ -320,14 +320,14 @@ fn us_space_link_003_a_space_linked_with_the_stores_token_is_refused_and_nothing
         &cf,
         &["spaces", "link", "main"],
         &[],
-        "the database of main waits for changes this p99 brings, so the space is not linked; run this first, then p99 spaces link main:\n  p99 deploy --space main",
+        "the database of main waits for changes this p99 brings, so the space isn't linked; run this first, then p99 spaces link main:\n  p99 deploy --space main",
     );
     let out = h.p99(&["spaces", "link", "main", "--json"]);
     assert_eq!(out.code, Some(1), "{}", all(&out));
     assert_eq!(
         out.json(),
         json!({ "space": "main", "state": "refused", "reason": "deploy_first",
-            "why": "the database of main waits for changes this p99 brings, so the space is not linked",
+            "why": "the database of main waits for changes this p99 brings, so the space isn't linked",
             "next": ["p99 deploy --space main", "p99 spaces link main"] })
     );
     assert!(
@@ -404,7 +404,7 @@ fn us_space_link_004_a_new_shared_sign_in_that_refuses_leaves_the_space_on_the_o
     assert_eq!(out.code, Some(1), "{}", all(&out));
     assert!(
         out.stderr.contains(&format!(
-            "the shared sign-in {} did not take the space main: the shared sign-in holds as many spaces as it takes for now; it stays on the shared sign-in https://p99.pitomd.com as example, and nothing was changed",
+            "the shared sign-in {} didn't take the space main: the shared sign-in holds as many spaces as it takes for now; it stays on the shared sign-in https://p99.pitomd.com as example, and nothing was changed",
             other.base
         )),
         "{}",
@@ -551,7 +551,7 @@ fn us_space_link_004_a_listing_a_move_left_behind_is_taken_off_by_unlink_and_by_
     assert_eq!(
         out.ok().json(),
         json!({ "space": "main", "state": "none", "unlinked": false,
-            "why": "it was not on the shared sign-in; it is off the shared sign-in https://p99.pitomd.com, where it was listed as example" })
+            "why": "it wasn't on the shared sign-in; it is off the shared sign-in https://p99.pitomd.com, where it was listed as example" })
     );
     assert_eq!(h.stub.calls("POST", UNLINK).len(), 1);
     assert!(h.toml()["spaces"]["main"].get("leaving").is_none());

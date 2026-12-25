@@ -53,7 +53,7 @@ fn joined(client: &Client, space: &str, key: &str) -> Option<Joined> {
     ) {
         Ok(party) => party,
         Err(why) => {
-            eprintln!("p99: this session could not be kept, so it is handed no turns: {why}");
+            eprintln!("p99: this session couldn't be kept, so it is handed no turns: {why}");
             return None;
         }
     };
@@ -83,13 +83,13 @@ fn hears(joined: Option<&Joined>) {
     match joined {
         Some(joined) if !matches!(joined.sync.as_str(), "running" | "started" | "off") => {
             eprintln!(
-                "p99: the sync process did not start, so the other agent's answer is not handed to you: {}",
+                "p99: the sync process didn't start, so the other agent's answer isn't handed to you: {}",
                 joined.sync
             )
         }
         Some(joined) if joined.inbox => {}
         _ => eprintln!(
-            "p99: P99 cannot wake this session; the other agent's answer comes with p99 reader take, or at the next prompt or tool call in Claude Code"
+            "p99: P99 can't wake this session; the other agent's answer comes with p99 reader take, or at the next prompt or tool call in Claude Code"
         ),
     }
 }
@@ -250,7 +250,7 @@ pub(crate) fn agree(config: &Config, global: &Global, args: &CardAgreeArgs) -> R
     }
     match &done.waits_for {
         Some(other) => println!(
-            "comment {} is your own plan on {}; {} has not accepted it yet",
+            "comment {} is your own plan on {}; {} hasn't accepted it yet",
             args.comment,
             done.key,
             agent_name(other)

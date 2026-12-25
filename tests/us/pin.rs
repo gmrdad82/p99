@@ -81,7 +81,7 @@ fn us_pin_002_p99_pin_pins_and_off_unpins_privately_and_dismiss_off_takes_a_seen
     );
     let never = h.p99(&["pin", "BUG-14", "--off"]);
     never.ok();
-    assert_eq!(never.stdout, "BUG-14 was not pinned\n");
+    assert_eq!(never.stdout, "BUG-14 wasn't pinned\n");
     let back = h.p99(&["dismiss", "BUG-12", "--off"]);
     back.ok();
     assert_eq!(back.stdout, "BUG-12 waits on you again\n");

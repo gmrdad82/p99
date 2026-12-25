@@ -1147,7 +1147,7 @@ mod tests {
         assert_eq!(
             heard_now(&mut rig, &thread_of(vec![]), 21),
             of(&[("commented", "your-card")]),
-            "a request for a fix pings the reader; its seen reply does not"
+            "a request for a fix pings the reader; its seen reply doesn't"
         );
         let asked = event("ask", "ada-agent", 22, json!({}));
         assert_eq!(

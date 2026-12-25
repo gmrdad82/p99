@@ -81,6 +81,12 @@ FocusScope {
     Connections {
         target: Nav
         function onAppStateChanged() {
+            if (Nav.appState === Qt.ApplicationSuspended || Nav.appState === Qt.ApplicationHidden)
+                win.away = true
+            if (Nav.appState === Qt.ApplicationActive && win.away) {
+                win.away = false
+                Backend.back()
+            }
             if (Nav.appState === Qt.ApplicationActive && Backend.ready) {
                 Backend.loadInstallState()
                 Backend.loadUpdateState()
@@ -97,6 +103,8 @@ FocusScope {
         function onActiveChanged() { if (win.Window.window && win.Window.window.active) win.freshenDoor(true) }
     }
     Timer { interval: 30000; repeat: true; running: Backend.ready && Backend.signedIn.length > 0 && !Backend.demo; onTriggered: win.freshenDoor(false) }
+
+    property bool away: false
 
     function typingNow() {
         const item = win.Window.activeFocusItem
@@ -495,7 +503,7 @@ FocusScope {
         if (args.project)
             Nav.showProject(args.project)
         if (args.lane)
-            Nav.lane = Number(args.lane)
+            Nav.lane = Nav.page = Number(args.lane)
         if (screen === "card" || screen === "mention" || screen.indexOf("card-") === 0)
             Nav.open(args.open || "BUG-12", "juniper")
         if (screen.indexOf("card-") === 0)
@@ -967,10 +975,10 @@ FocusScope {
         function laneJump(n) {
             if (Nav.openKey.length)
                 Nav.close()
-            if (Nav.cls === "narrow")
-                Nav.lane = n
-            else if (Nav.cls === "medium")
+            if (Nav.paged)
                 Nav.page = n
+            else if (Nav.cls === "narrow")
+                Nav.lane = n
             if (Backend.lanes[n].count)
                 Nav.selected = Backend.lanes[n].get(0).key
         }

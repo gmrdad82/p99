@@ -246,7 +246,7 @@ test("the footer has one link that turns this space's Email me off", async () =>
   assert.equal(mail.headers["List-Unsubscribe"], `<${links[0][1].replace(/&amp;/g, "&")}>`);
 });
 
-test("only what matters: nothing for a switched-off person, nobody hears of their own actions, and an Owner is not mailed for being one", async () => {
+test("only what matters: nothing for a switched-off person, nobody hears of their own actions, and an Owner isn't mailed for being one", async () => {
   const w = world();
   setOn(w.s, ADA, GRACE, MARY);
   card(w.s, 12, { title: "Login fails on staging", reporter: GRACE });
@@ -254,7 +254,7 @@ test("only what matters: nothing for a switched-off person, nobody hears of thei
   const t = at("2026-11-27T09:00:00Z");
   await act(w, GRACE, 12, { what: "comment", body: "Mine." }, t);
   assert.equal(stateOf(w, GRACE), undefined, "her own comment queues nothing for her");
-  assert.equal(stateOf(w, ADA), undefined, "Ada owns the space but is not on the card");
+  assert.equal(stateOf(w, ADA), undefined, "Ada owns the space but isn't on the card");
   await act(w, ADA, 20, { what: "comment", body: "For Katherine." }, t);
   assert.equal(stateOf(w, KATHERINE), undefined, "Email me is off for Katherine");
   await act(w, KATHERINE, 20, { what: "created", body: "New" }, t);
@@ -365,7 +365,7 @@ test("a queued mail never reaches someone revoked, regranted away or whose card 
   assert.deepEqual(await deliver(w, at("2026-11-27T14:00:00Z")), []);
 });
 
-test("an internal note queued for an Owner who is no longer one is not mailed", async () => {
+test("an internal note queued for an Owner who is no longer one isn't mailed", async () => {
   const w = world();
   setOn(w.s, MARY);
   card(w.s, 14, { title: "Notes stay inside", host: ABBEY, project: 2, assignee: MARY });

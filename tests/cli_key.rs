@@ -382,7 +382,7 @@ fn p99_key_never_signs_an_account_it_does_not_belong_to() {
     let reads = asked(&bin);
     assert!(
         !reads.is_empty(),
-        "the other account's reference was not read"
+        "the other account's reference wasn't read"
     );
     assert!(
         reads.iter().all(|r| r == &asked_of(OTHER_REF)),
@@ -568,7 +568,7 @@ fn the_card_commands_sign_each_account_with_its_own_key_and_p99_key_only_its_own
         let reads = asked(&bin);
         assert!(
             !reads.is_empty(),
-            "the other account's reference was not read"
+            "the other account's reference wasn't read"
         );
         assert!(
             reads.iter().all(|r| r == &asked_of(OTHER_REF)),

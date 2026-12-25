@@ -115,7 +115,7 @@ Rectangle {
 
     Accessible.role: Accessible.ListItem
     Accessible.ignored: ghost || card === null
-    Accessible.name: ghost || !card ? "" : [cardKey, card.title, Theme.kindName(card.kind), card.project, dueSaid, card.mark === "check" ? "worked" : card.mark === "cross" ? "did not work" : "", commentsSaid, card.queued === true ? "waiting to be sent" : "", pinned ? "pinned" : "", picked ? "selected" : ""].filter(x => x).join(", ")
+    Accessible.name: ghost || !card ? "" : [cardKey, card.title, Theme.kindName(card.kind), card.project, dueSaid, card.mark === "check" ? "worked" : card.mark === "cross" ? "didn't work" : "", commentsSaid, card.queued === true ? "waiting to be sent" : "", pinned ? "pinned" : "", picked ? "selected" : ""].filter(x => x).join(", ")
     Accessible.onPressAction: if (card) Nav.open(cardKey, card.space)
 
     NumberAnimation { id: coming; target: tile; property: "enter"; from: 0; to: 1; duration: Theme.normal + 80; easing.type: Theme.easing }

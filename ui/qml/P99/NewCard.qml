@@ -57,8 +57,11 @@ Rectangle {
         }
         Backend.newCard({ space: chosen.space, project: chosen.name, kind: kind, title: Nav.newTitle.trim(), body: details.text, assignee: assignee, due: due.text.trim(), files: files.map(f => String(f).replace(/^file:\/\//, "")) }, r => {
             Nav.composing = false
-            if (r.space === Backend.space)
+            if (r.space === Backend.space) {
                 Nav.lane = 0
+                if (Nav.cls === "narrow")
+                    Nav.page = 0
+            }
         })
     }
 

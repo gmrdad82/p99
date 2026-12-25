@@ -230,8 +230,8 @@ test("a space Worker and the shared sign-in, wired to each other through their o
     w.crossed.length = 0;
     const before = await file("Sent before Ada accepted");
     assert.equal(before.status, 201, before.text);
-    assert.deepEqual(w.crossed.map((c) => [c.to, c.method, c.path, c.link]), [["door", "POST", "/id/link/seats", "globex"]], "Ada has not accepted, so the space asks who accepted and posts her phone's token nowhere");
-    assert.deepEqual(apple(), [], "a person who has not accepted the space gets no banner through the shared sign-in");
+    assert.deepEqual(w.crossed.map((c) => [c.to, c.method, c.path, c.link]), [["door", "POST", "/id/link/seats", "globex"]], "Ada hasn't accepted, so the space asks who accepted and posts her phone's token nowhere");
+    assert.deepEqual(apple(), [], "a person who hasn't accepted the space gets no banner through the shared sign-in");
 
     const accepted = await w.atDoor("POST", "/id/api/accept", { token: ada, body: { handle: "globex" } });
     assert.equal(accepted.status, 200, accepted.text);

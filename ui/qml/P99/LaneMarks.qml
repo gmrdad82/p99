@@ -8,7 +8,7 @@ Item {
     property real room: 1000
     readonly property string value: Backend.laneMarks[lane] || ""
     readonly property bool whole: full.implicitWidth <= room
-    readonly property string said: value === "check" ? "Worked" : value === "cross" ? "Did not work" : value === "none" ? "Unmarked" : "Every mark"
+    readonly property string said: value === "check" ? "Worked" : value === "cross" ? "Didn't work" : value === "none" ? "Unmarked" : "Every mark"
     readonly property real least: Theme.reach(Theme.knob)
 
     objectName: "lane-marks"

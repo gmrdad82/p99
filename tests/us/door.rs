@@ -842,7 +842,7 @@ fn us_keys_002_secrets_move_takes_a_secret_out_of_the_config_and_never_prints_it
     let pass = bin.join("fake-pass");
     std::fs::write(
         &pass,
-        format!("#!/bin/sh\n[ \"$1\" = show ] && [ \"$2\" = door.token ] && echo '{TOKEN}' && exit 0\necho \"p99/$2 is not there\" >&2\nexit 1\n"),
+        format!("#!/bin/sh\n[ \"$1\" = show ] && [ \"$2\" = door.token ] && echo '{TOKEN}' && exit 0\necho \"p99/$2 isn't there\" >&2\nexit 1\n"),
     )
     .unwrap();
     use std::os::unix::fs::PermissionsExt;
@@ -854,7 +854,7 @@ fn us_keys_002_secrets_move_takes_a_secret_out_of_the_config_and_never_prints_it
     );
     h.write(&text);
     h.p99(&["secrets", "move", "door.token", "--to", "command:elsewhere"])
-        .refused("secret:elsewhere: p99/elsewhere is not there");
+        .refused("secret:elsewhere: p99/elsewhere isn't there");
     let moved = h.p99(&["secrets", "move", "door.token", "--to", "command"]);
     let out = moved.ok();
     assert!(!out.stdout.contains(TOKEN));
@@ -1133,7 +1133,7 @@ fn us_door_008_an_invitation_shows_apart_with_its_address_until_she_accepts_or_d
         "the door was asked with no sign-in"
     );
     h.p99_env(&["spaces", "accept", "harbor"], &door)
-        .refused("the shared sign-in is not set up on this device; run p99 signin <your e-mail>");
+        .refused("the shared sign-in isn't set up on this device; run p99 signin <your e-mail>");
     assert!(h.stub.seen().is_empty());
 
     h.p99_env(&["signin", "ada@example.com"], &door).ok();
@@ -1144,7 +1144,7 @@ fn us_door_008_an_invitation_shows_apart_with_its_address_until_she_accepts_or_d
         )
         .ok()
         .json();
-    assert_eq!(signed["spaces"], json!([]), "a pending space is not listed");
+    assert_eq!(signed["spaces"], json!([]), "a pending space isn't listed");
     let harbor = json!({ "handle": "harbor", "name": "Harbor Bikes", "url": "https://p99.harbor.example.net/_p99/" });
     let lab =
         json!({ "handle": "lab", "name": "The Lab", "url": "https://board.lab.example.org/_p99/" });
@@ -1326,7 +1326,7 @@ fn us_door_008_spaces_still_lists_when_the_shared_sign_in_fails_or_ended_the_sig
         );
         assert_eq!(h.stub.calls("GET", "/id/api/spaces").len(), 1);
         assert_eq!(
-            out.stderr.contains("could not be asked for invitations"),
+            out.stderr.contains("couldn't be asked for invitations"),
             status == 500,
             "{}",
             out.stderr
@@ -1359,7 +1359,7 @@ fn us_door_008_spaces_waits_three_seconds_for_the_shared_sign_in_then_lists_what
         ("P99_DOOR", h.stub.base.as_str()),
         ("P99_TEST_LIMITS", "0.1"),
     ];
-    let said = "the shared sign-in did not answer in 3 seconds; the spaces above are the ones this machine knows, and invitations are not shown";
+    let said = "the shared sign-in didn't answer in 3 seconds; the spaces above are the ones this machine knows, and invitations aren't shown";
     let began = std::time::Instant::now();
     let out = h.p99_env(&["spaces", "--json"], &env);
     let took = began.elapsed();

@@ -66,7 +66,7 @@ fn card_keys_refuse_an_unknown_prefix() {
     let out = p99(&["--demo", "show", "XYZ-23"]);
     assert_ne!(out.status.code(), Some(0));
     assert!(
-        String::from_utf8_lossy(&out.stderr).contains("XYZ-23 is not a card key"),
+        String::from_utf8_lossy(&out.stderr).contains("XYZ-23 isn't a card key"),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );

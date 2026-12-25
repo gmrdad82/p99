@@ -11,6 +11,7 @@ Rectangle {
     property bool folds: true
     property bool held: false
     property bool live: false
+    readonly property bool tugs: Theme.phone && Nav.cls === "narrow"
     readonly property int shown: Backend.laneCount(lane)
     readonly property bool closes: lane === 5
     readonly property bool starts: lane === 0 && Backend.canWrite()
@@ -178,7 +179,11 @@ Rectangle {
             bottomMargin: 4
             reuseItems: true
             cacheBuffer: 400
-            boundsBehavior: Flickable.StopAtBounds
+            boundsBehavior: col.tugs ? Flickable.DragOverBounds : Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            property bool pulled: false
+            onContentYChanged: if (col.tugs && dragging && contentY < originY - 72) pulled = true
+            onDraggingChanged: if (!dragging && pulled) { pulled = false; Backend.refresh() }
             model: col.cards
             readonly property bool hollow: Backend.boardHolds && count === 0
             opacity: hollow ? 0 : 1
@@ -236,6 +241,25 @@ Rectangle {
                 y: list.contentY + Math.max(0, Math.min(list.height - 3, Carry.lineY - 1.5))
                 color: Theme.accent
             }
+        }
+
+        Rectangle {
+            id: pullMark
+            readonly property real pull: col.tugs ? Math.max(0, list.originY - list.contentY) : 0
+            z: 10
+            width: 40
+            height: 40
+            radius: 20
+            color: Theme.ground
+            border.width: 1
+            border.color: Theme.hairline
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 8 + Math.min(pull, 72) * 0.25
+            opacity: Math.min(1, pull / 28)
+            scale: 0.7 + 0.3 * Math.min(1, pull / 72)
+            visible: opacity > 0.02
+            Tag { name: "lanepull:" + col.lane }
+            Icon { anchors.centerIn: parent; name: "refresh"; size: 22; bg: Theme.ground; colour: list.pulled ? Theme.accent : Theme.faint; rotation: Math.min(1, pullMark.pull / 72) * 270 }
         }
 
         HollowCards { x: list.x; y: list.y; width: list.width; height: list.height; gap: list.spacing; from: col.lane; shown: list.hollow && col.fold < 0.5 }

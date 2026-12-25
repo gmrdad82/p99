@@ -121,7 +121,7 @@ test("words in any alphabet or in signs are left out and said to be where the bo
   }
 });
 
-test("a tag the board does not draw is left out, and the words stay as people read them", () => {
+test("a tag the board doesn't draw is left out, and the words stay as people read them", () => {
   for (const [body, text] of [
     ["Pay <del>not</del> the invoice; <strike>do not</strike> close it.", "Pay not the invoice; do not close it."],
     ["The limit is 10<sup>6</sup> euro, and 2<SUP>10</SUP> users in CO<sub>2</sub>.", "The limit is 106 euro, and 210 users in CO2."],
@@ -159,7 +159,7 @@ test("words the board moves to another place in a table are left out and said to
 });
 
 for (const [what, body] of Object.entries(HIDES)) {
-  test(`words the board does not show are left out and said to be: ${what}`, () => {
+  test(`words the board doesn't show are left out and said to be: ${what}`, () => {
     const got = bodyShown(body);
     assert.equal(got.hidden, true);
     assert.doesNotMatch(got.text, /move|every|done|\u{e0000}/iu, got.text);

@@ -609,7 +609,7 @@ Rectangle {
                 blocks: detail.card ? detail.card.blocks : []
             }
 
-            Words { objectName: "detail-empty"; visible: !Nav.editing && detail.card !== null && detail.card.body.trim().length === 0 && (detail.card.read || Backend.offline); text: detail.card && detail.card.read ? "No details yet." : "The details are not on this device yet."; tone: "faint" }
+            Words { objectName: "detail-empty"; visible: !Nav.editing && detail.card !== null && detail.card.body.trim().length === 0 && (detail.card.read || Backend.offline); text: detail.card && detail.card.read ? "No details yet." : "The details aren't on this device yet."; tone: "faint" }
 
             HollowText {
                 width: parent.width

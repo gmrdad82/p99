@@ -532,7 +532,7 @@ fn us_sync_001_a_write_refused_for_another_reason_stays_named_and_the_ones_behin
 #[test]
 fn us_sync_001_an_answer_that_may_pass_keeps_every_write_waiting_in_order() {
     let d = Desk::with("us-sync-001-passing", World::new(items()), |req, _| {
-        (req.method == "PATCH").then(|| Reply::problem(401, "the signature does not match"))
+        (req.method == "PATCH").then(|| Reply::problem(401, "the signature doesn't match"))
     });
     offline(&d);
     queued(&d.home, &["edit", "BUG-1", "--title", "First"]);
@@ -1631,7 +1631,7 @@ fn us_sync_001_every_kind_of_write_lands_once_through_a_cut_or_a_lost_answer_and
         2,
         "the lost file is sent again"
     );
-    assert_eq!(moves_sent(&d), 1, "a move that landed is not sent again");
+    assert_eq!(moves_sent(&d), 1, "a move that landed isn't sent again");
     let worker = d.world(|w| {
         assert_eq!(
             w.items

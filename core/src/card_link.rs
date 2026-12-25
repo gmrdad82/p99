@@ -309,7 +309,7 @@ mod tests {
         assert_eq!(
             local_link(&config, "p99://card/main/BUG-1"),
             "p99://card/main-2/BUG-1",
-            "an entry that is not joined comes after one that is"
+            "an entry that isn't joined comes after one that is"
         );
         config.accounts.remove("main-2");
         assert_eq!(

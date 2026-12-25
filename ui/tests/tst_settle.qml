@@ -143,7 +143,7 @@ Item {
             tryVerify(() => all(app, "talk-note").length === 1)
             compare(rows("talk").length, 0)
             const note = all(app, "talk-note")[0]
-            verify(!Nav.pick("reply:" + d.comments[1].id), "a person does not answer it here")
+            verify(!Nav.pick("reply:" + d.comments[1].id), "a person doesn't answer it here")
             verify(Nav.pick("reply:" + d.comments[0].id), "a person's comment keeps Reply")
             const words = root => root.blocks !== undefined ? [root] : Array.from(root.children || []).reduce((out, c) => out.concat(words(c)), [])
             compare(words(note)[0].tone, "soft")
@@ -174,7 +174,7 @@ Item {
             compare(said(app, "gate-question")[0], "Lena Brandt still waits for an answer")
             verify(!Nav.pick("gate:go"))
             open("FTR-15")
-            tryVerify(() => said(app, "gate-said")[0] === "Claude has not seen it yet")
+            tryVerify(() => said(app, "gate-said")[0] === "Claude hasn't answered yet")
             compare(tileOf(2, "TSK-39").handling, "turn")
             compare(tileOf(2, "FTR-15").handling, "unseen")
             compare(tileOf(2, "FTR-15").handlingVia, "claude")
@@ -193,7 +193,7 @@ Item {
             const was = Backend.now
             Backend.now = was + 61000
             Backend.turnsPassed()
-            tryVerify(() => said(app, "gate-said")[0] === "Claude has not seen it yet")
+            tryVerify(() => said(app, "gate-said")[0] === "Claude hasn't answered yet")
             compare(tileOf(2, "FTR-15").handling, "unseen")
             Backend.now = was
         }

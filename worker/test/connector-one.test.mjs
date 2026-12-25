@@ -126,7 +126,7 @@ test("one space down or slow leaves the other's answer, and a signed call of one
   const { b, example, shop } = s;
   const v = await both(s);
   shop.space.mode = "down";
-  assert.deepEqual((await v.use("list_projects")).value.away, [{ space: "shop", name: "Shop", why: "It did not answer." }]);
+  assert.deepEqual((await v.use("list_projects")).value.away, [{ space: "shop", name: "Shop", why: "It didn't answer." }]);
   shop.space.mode = "slow";
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const ticking = setInterval(() => t.mock.timers.tick(1000), 5);

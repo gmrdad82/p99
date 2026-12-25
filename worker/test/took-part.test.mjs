@@ -166,7 +166,7 @@ test("an answer kept before cards had people is never taken for one with them", 
   assert.match((await answerTag(c)).etag, /^"/);
 });
 
-test("a board's card says how many comments it holds from its own row, and a row that does not know says null, never zero", async () => {
+test("a board's card says how many comments it holds from its own row, and a row that doesn't know says null, never zero", async () => {
   const db = migrated(root);
   addItem(db, 1);
   addItem(db, 2);

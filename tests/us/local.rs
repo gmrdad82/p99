@@ -420,7 +420,7 @@ fn us_local_001_a_clashing_edit_whose_answer_was_lost_lands_once() {
     assert_eq!(
         d.calls("PATCH", "/_p99/v1/issues/1").len(),
         2,
-        "the edit already on the card is not sent again"
+        "the edit already on the card isn't sent again"
     );
     assert_eq!(d.world(|w| w.get(1).title), "Theirs, later");
     assert!(outbox(&d.home).is_empty());
@@ -1173,7 +1173,7 @@ fn us_local_001_two_machines_and_the_web_writing_one_card_lose_nothing_and_land_
     assert_eq!(
         titles_sent("Ada's title"),
         1,
-        "an edit already on the card is not sent again"
+        "an edit already on the card isn't sent again"
     );
     assert_eq!(titles_sent("Grace's title"), 1);
     assert_eq!(

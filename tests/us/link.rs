@@ -44,7 +44,7 @@ fn us_link_001_p99_link_opens_the_board_with_her_code() {
     let refusing = script(&h.dir, "refuse", "exit 3");
     h.p99_env(&["link"], &[("P99_BROWSER", refusing.to_str().unwrap())])
         .refused(&format!(
-            "{} could not open the browser; p99 link --print prints the link instead",
+            "{} couldn't open the browser; p99 link --print prints the link instead",
             refusing.display()
         ));
     let json = h.p99(&["link", "--print", "--json"]).json();
@@ -100,7 +100,7 @@ fn us_link_001_a_code_kept_by_a_command_a_file_or_an_env_var_is_read_then_and_ne
     assert!(!by_env.config().contains("abcdefghjkmn"));
     by_env
         .p99(&["link", "--print"])
-        .refused("US_LINK_CODE: the variable is not set");
+        .refused("US_LINK_CODE: the variable isn't set");
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn us_link_001_a_bad_or_missing_code_is_refused() {
     h.p99(&["link", "shop.example.com"])
         .clap("unexpected argument 'shop.example.com' found");
     h.p99(&["link", "--print"])
-        .refused("the code kept for the space main is not a 12-character P99 code");
+        .refused("the code kept for the space main isn't a 12-character P99 code");
     let none = Home::new("us-link-none", fake::any);
     none.p99(&["link", "--print"]).refused(&format!(
         "the space main keeps no code of yours; add code = \"<your code>\" under [spaces.main] in {} (the file at mode 600), or code = {{ file = \"…\" }}, {{ env = \"…\" }} or {{ command = [\"…\"] }} to read it from elsewhere",

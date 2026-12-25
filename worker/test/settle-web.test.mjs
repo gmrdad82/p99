@@ -22,7 +22,7 @@ for (const [name, size] of [["wide", WIDE], ["phone", PHONE]]) test(`a run of wh
   const inside = s.page.locator(".p99-talk-list .p99-comment");
   assert.equal(await inside.count(), 6);
   assert.equal(await inside.first().isVisible(), false);
-  assert.equal(await s.page.locator(".p99-thread > .p99-comment[data-entry=c20]").isVisible(), true, "the person's question is not in the fold");
+  assert.equal(await s.page.locator(".p99-thread > .p99-comment[data-entry=c20]").isVisible(), true, "the person's question isn't in the fold");
   await s.page.locator(".p99-talk-line").click();
   await s.page.waitForTimeout(500);
   assert.equal(await inside.first().isVisible(), true);
@@ -63,8 +63,8 @@ test("the foot of the card says whose turn it is, and turns to not seen by itsel
   const soon = await open(PHONE, talked("soon"));
   await soon.page.locator(".p99-talk-line").click();
   await soon.page.locator(".p99-gate-row[data-state=unseen]").waitFor({ timeout: 4000 });
-  assert.equal(await soon.page.locator(".p99-gate-row[data-state=unseen]").innerText(), "Claude has not seen it yet");
-  assert.equal(await soon.page.locator("[data-entry=c35] .p99-unseen").innerText(), "Claude has not seen it yet");
+  assert.equal(await soon.page.locator(".p99-gate-row[data-state=unseen]").innerText(), "Claude hasn't answered yet");
+  assert.equal(await soon.page.locator("[data-entry=c35] .p99-unseen").innerText(), "Claude hasn't answered yet");
   assert.equal(await soon.page.locator("[data-entry=c30] .p99-unseen").count(), 0);
   assert.equal(await soon.page.locator(".p99-talk").getAttribute("data-open"), "", "a reading fold stays open when the card is read again");
   await soon.context.close();
@@ -108,7 +108,7 @@ test("the board's tiles carry the turn in their foot, and a space without turns 
   const foot = (key) => s.page.locator(`.tile[data-key="${key}"] .say`);
   assert.equal(await foot("TSK-214").innerText(), "Codex’s turn");
   assert.equal(await foot("TSK-214").locator(".spark").getAttribute("data-agent"), "openai");
-  assert.equal(await foot("TSK-215").innerText(), "Claude has not seen it yet");
+  assert.equal(await foot("TSK-215").innerText(), "Claude hasn't answered yet");
   assert.equal(await foot("TSK-216").innerText(), "waiting on @ada");
   assert.equal(await foot(KEY).count(), 0);
   await s.context.close();

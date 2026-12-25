@@ -9,7 +9,7 @@ const UNDER: [&str; 3] = ["bin", "lib", "share"];
 pub const VERSIONS: &str = "opt/p99";
 
 fn plain(name: &str) -> Result<PathBuf, String> {
-    let bad = || format!("the archive holds {name}, which is not a plain relative path");
+    let bad = || format!("the archive holds {name}, which isn't a plain relative path");
     let path = Path::new(name);
     let mut out = PathBuf::new();
     for part in path.components() {
@@ -150,7 +150,7 @@ pub fn untar(archive: &Path, into: &Path) -> Result<Vec<PathBuf>, String> {
         }
         if kind != b'0' && kind != 0 {
             return Err(format!(
-                "the archive holds {name}, which is not a plain file or folder"
+                "the archive holds {name}, which isn't a plain file or folder"
             ));
         }
         total += size;
@@ -164,13 +164,13 @@ pub fn untar(archive: &Path, into: &Path) -> Result<Vec<PathBuf>, String> {
         }
         let mut out = File::create(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let copied = std::io::copy(&mut (&mut tar).take(size), &mut out)
-            .map_err(|_| "the archive did not unpack".to_owned())?;
+            .map_err(|_| "the archive didn't unpack".to_owned())?;
         if copied != size {
             return Err("the archive ended inside a file".to_owned());
         }
         let skip = padded(size) - size;
         std::io::copy(&mut (&mut tar).take(skip), &mut std::io::sink())
-            .map_err(|_| "the archive did not unpack".to_owned())?;
+            .map_err(|_| "the archive didn't unpack".to_owned())?;
         out.flush().map_err(|e| e.to_string())?;
         let mode = octal(&header[100..108]).unwrap_or(0o644) as u32 & 0o777;
         set_mode(&path, if mode & 0o111 != 0 { 0o755 } else { 0o644 })
@@ -209,7 +209,7 @@ fn stays_inside(link: &Path, target: &str) -> bool {
 
 pub fn unzip(archive: &Path, into: &Path) -> Result<Vec<PathBuf>, String> {
     let bytes = fs::read(archive).map_err(|e| format!("{}: {e}", archive.display()))?;
-    let torn = || "the archive is not a readable zip".to_owned();
+    let torn = || "the archive isn't a readable zip".to_owned();
     let tail = bytes.len().saturating_sub(22 + 65_535);
     let end = (tail..bytes.len().saturating_sub(21))
         .rev()
@@ -263,7 +263,7 @@ pub fn unzip(archive: &Path, into: &Path) -> Result<Vec<PathBuf>, String> {
         }
         total += size as u64;
         if flags & 1 != 0 || total > MAX_BYTES || packed == u32::MAX as usize {
-            return Err("the archive holds a file this update will not take".to_owned());
+            return Err("the archive holds a file this update won't take".to_owned());
         }
         if !bytes
             .get(local..)
@@ -283,14 +283,14 @@ pub fn unzip(archive: &Path, into: &Path) -> Result<Vec<PathBuf>, String> {
                 flate2::read::DeflateDecoder::new(packed)
                     .take(size as u64 + 1)
                     .read_to_end(&mut body)
-                    .map_err(|_| "the archive did not unpack".to_owned())?;
+                    .map_err(|_| "the archive didn't unpack".to_owned())?;
             }
-            _ => return Err("the archive uses a compression this update does not read".to_owned()),
+            _ => return Err("the archive uses a compression this update doesn't read".to_owned()),
         }
         let mut sum = flate2::Crc::new();
         sum.update(&body);
         if body.len() != size || sum.sum() as usize != crc {
-            return Err("the archive's file does not match its checksum".to_owned());
+            return Err("the archive's file doesn't match its checksum".to_owned());
         }
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;

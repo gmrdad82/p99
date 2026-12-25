@@ -61,7 +61,7 @@ export const TOOLS = [
   {
     name: "read_card",
     title: "Read a card in",
-    description: (at) => `Reads one card in ${at} with its text and its comments, newest first. When older is in the answer, pass it as before to read the comments before those. hidden_text: true says that a text holds parts the board does not show people; they are left out. The address of a link is given here, while the board may show people only its words. It changes nothing.`,
+    description: (at) => `Reads one card in ${at} with its text and its comments, newest first. When older is in the answer, pass it as before to read the comments before those. hidden_text: true says that a text holds parts the board doesn't show people; they are left out. The address of a link is given here, while the board may show people only its words. It changes nothing.`,
     hints: READS,
     input: { key: KEY, before: whole(Number.MAX_SAFE_INTEGER, "older of the answer before.") },
     required: ["key"],
@@ -76,7 +76,7 @@ export const TOOLS = [
   {
     name: "list_people",
     title: "People in",
-    description: (at) => `Lists the people in ${at} you share a project with: username, name, role and projects, where null means every project. Someone whose role is not the same everywhere has roles in place of those two: each role with its projects, where null means every other project. Two people can have the same name; the username tells them apart. It changes nothing.`,
+    description: (at) => `Lists the people in ${at} you share a project with: username, name, role and projects, where null means every project. Someone whose role isn't the same everywhere has roles in place of those two: each role with its projects, where null means every other project. Two people can have the same name; the username tells them apart. It changes nothing.`,
     hints: READS,
     input: {},
   },
@@ -160,14 +160,14 @@ export function toolList(at, edit) {
   return TOOLS.filter((tool) => edit || !tool.edit).map((tool) => listed(tool, `${tool.title} ${at.space}`, `the P99 space ${at.space}`, keyLike(tool, at.handle)));
 }
 
-const EVERY = "Leave space out to ask all of them at once; the answer has one part for each space, and away names a space that did not answer. With more: true in a part not all of it fitted: name that space to read more of it.";
+const EVERY = "Leave space out to ask all of them at once; the answer has one part for each space, and away names a space that didn't answer. With more: true in a part not all of it fitted: name that space to read more of it.";
 
 export function sharedToolList(handles) {
   return TOOLS.map((tool) => {
     const title = tool.title.replace(/ in$/, "");
     if (tool.input.key) return listed(tool, title, "one of your P99 spaces, the one its key starts with", keyLike(tool, handles[0]));
     const only = tool.writes;
-    const space = oneOf(handles, only ? "The space to file it in. Ask the person when they did not say which." : `Only this space. ${tool.input.cursor ? "cursor needs it. " : ""}${EVERY}`);
+    const space = oneOf(handles, only ? "The space to file it in. Ask the person when they didn't say which." : `Only this space. ${tool.input.cursor ? "cursor needs it. " : ""}${EVERY}`);
     return listed(tool, title, only ? "one of your P99 spaces, the one space names" : "your P99 spaces", { space, ...tool.input }, only ? ["space", ...tool.required] : tool.required);
   });
 }

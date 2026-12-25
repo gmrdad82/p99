@@ -817,7 +817,7 @@ fn relink_refuses_what_names_no_single_code() {
     h.p99(&["relink", "bob"])
         .refused("bob is neither a code id nor an e-mail; p99 invites lists both");
     h.p99(&["relink", "99999999999999999999"])
-        .refused("99999999999999999999 is not a code id");
+        .refused("99999999999999999999 isn't a code id");
     assert!(h.stub.under("POST", "/_p99/").is_empty());
     let stub = Stub::new(fake::any);
     let text = format!(
@@ -862,7 +862,7 @@ fn link_prints_your_own_link_from_the_code_the_config_keeps() {
 fn link_refuses_a_bad_or_missing_code() {
     let h = with_code("link-bad", "abcd-efgh");
     h.p99(&["link", "--print"])
-        .refused("the code kept for the space main is not a 12-character P99 code");
+        .refused("the code kept for the space main isn't a 12-character P99 code");
     let none = home("link-none");
     let out = none.p99(&["link", "--print"]);
     out.refused(&format!(
@@ -907,7 +907,7 @@ fn link_opens_the_browser_the_environment_names() {
     let refusing = script(&h.dir, "refuse", "exit 3");
     h.p99_env(&["link"], &[("P99_BROWSER", refusing.to_str().unwrap())])
         .refused(&format!(
-            "{} could not open the browser; p99 link --print prints the link instead",
+            "{} couldn't open the browser; p99 link --print prints the link instead",
             refusing.display()
         ));
     let missing = h.dir.join("no-browser");
@@ -1309,7 +1309,7 @@ fn invites_set_changes_a_grant_and_never_mails() {
     parked.ok();
     assert_eq!(
         parked.stdout,
-        "code 4 of Grace Hopper <grace@example.com> is parked: it opens nothing and is not revoked; no one was mailed\n"
+        "code 4 of Grace Hopper <grace@example.com> is parked: it opens nothing and isn't revoked; no one was mailed\n"
     );
     assert_eq!(
         h.stub.calls("PATCH", "/_p99/v1/codes/4")[2].json(),
@@ -1628,7 +1628,7 @@ The purge runs in 7 steps, each one short request: p99 hosts purge --space main 
 Nothing else in this Cloudflare account is touched: only the D1 database `p99` of this space.
 "#;
 
-const NOT_READY: &str = "migration 0047 is not applied here yet; deploy this Worker with p99 deploy (its plan included) first, then purge";
+const NOT_READY: &str = "migration 0047 isn't applied here yet; deploy this Worker with p99 deploy (its plan included) first, then purge";
 
 #[test]
 fn hosts_purge_dry_run_says_what_goes_per_site_what_stays_behind_and_changes_nothing() {

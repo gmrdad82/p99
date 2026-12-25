@@ -420,7 +420,7 @@ test("no table and no log line holds a raw token, a challenge or a sign-in while
   for (const word of secrets) assert.equal(logs.includes(word), false, `a log line holds ${word}`);
 });
 
-test("a challenge Apple or Firebase does not take registers nothing, and a space cannot push a challenge of its own through the shared sign-in", async () => {
+test("a challenge Apple or Firebase doesn't take registers nothing, and a space cannot push a challenge of its own through the shared sign-in", async () => {
   const w = world();
   await w.sync([ADA]);
   const ada = await w.member(ADA);

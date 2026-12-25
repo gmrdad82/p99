@@ -542,7 +542,7 @@ impl World {
                     let asked = raw.trim().trim_start_matches('@').to_lowercase();
                     let asked = if asked == "me" { me } else { asked };
                     if !people.contains(&asked) {
-                        let said = format!("@{asked} is not a member of {}", item.project);
+                        let said = format!("@{asked} isn't a member of {}", item.project);
                         return Reply::problem(400, "bad_request", &said);
                     }
                     item.assignee = Some(asked);
@@ -588,7 +588,7 @@ impl World {
         let Some((_, _, label, closes)) = lane_of(&to) else {
             let words: Vec<&str> = LANES.iter().map(|l| l.0).collect();
             let said = format!(
-                "{to} is not a lane; give {} or a lane's name",
+                "{to} isn't a lane; give {} or a lane's name",
                 words.join(", ")
             );
             return Reply::problem(400, "bad_request", &said);
@@ -1322,7 +1322,7 @@ fn a_move_sends_the_label_it_read_and_a_bad_key_or_label_is_refused_before_harm(
 
     let before = stub.seen().len();
     let bad = home.run(&["card", "move", "BUG-", "--to", "in-progress"]);
-    lone_error(&bad, "BUG- is not a card key; try BUG-12 or 12");
+    lone_error(&bad, "BUG- isn't a card key; try BUG-12 or 12");
     assert_eq!(
         stub.seen().len(),
         before,
@@ -1332,7 +1332,7 @@ fn a_move_sends_the_label_it_read_and_a_bad_key_or_label_is_refused_before_harm(
     let stray = home.run(&["card", "move", "12", "--to", "Shipped"]);
     lone_error(
         &stray,
-        "Shipped is not a lane; give new, planned, in-progress, validating, releasing, done or a lane's name",
+        "Shipped isn't a lane; give new, planned, in-progress, validating, releasing, done or a lane's name",
     );
     assert!(!stray.err.contains("(400)"), "{}", stray.err);
     assert_eq!(stub.world(|w| w.get(12).label), "In progress");
@@ -1461,7 +1461,7 @@ fn a_move_that_loses_the_race_names_the_label_the_card_moved_to() {
     assert_eq!(
         stub.seen().iter().filter(|r| r.on_item("GET", 12)).count(),
         2,
-        "the card was not read again after the refused move"
+        "the card wasn't read again after the refused move"
     );
 }
 
@@ -1621,7 +1621,7 @@ fn an_owner_assigns_by_username_to_me_or_to_no_one_and_a_stranger_is_refused_pla
         ]
     );
     let stranger = home.run(&["assign", "12", "@nobody"]);
-    lone_error(&stranger, "@nobody is not a member of Shop (400)");
+    lone_error(&stranger, "@nobody isn't a member of Shop (400)");
     assert_eq!(stub.world(|w| w.get(12).assignee), None);
     let listed = home.ok(&["list"]);
     assert!(!listed.contains("->"), "{listed}");

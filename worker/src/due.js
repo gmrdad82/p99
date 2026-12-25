@@ -90,18 +90,14 @@ export function unseenSql(email) {
 }
 
 const DATED = "i.due IS NOT NULL AND i.open = 1";
-const FILED_BY = "lower(i.reporter_email)";
 export const UNSHELVED = "(i.project_id IS NULL OR i.project_id NOT IN (SELECT id FROM projects WHERE archived_at IS NOT NULL))";
 
 export function datedParts(email) {
-  return [
-    { from: "items i INDEXED BY items_due_for", where: `${DUE_FOR} = ${email} AND ${DATED}` },
-    { from: "items i", where: `${FILED_BY} = ${email} AND i.assignee IS NOT NULL AND lower(i.assignee) <> ${email} AND ${DATED}` },
-  ];
+  return [{ from: "items i INDEXED BY items_due_for", where: `${DUE_FOR} = ${email} AND ${DATED}` }];
 }
 
 export function dueWaitingSql(email) {
-  return `(${DUE_FOR} = ${email} OR ${FILED_BY} = ${email}) AND ${DATED} AND ${UNSHELVED}`;
+  return `${DUE_FOR} = ${email} AND ${DATED} AND ${UNSHELVED}`;
 }
 
 export function noMentionSql(email) {

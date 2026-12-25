@@ -22,7 +22,7 @@ async function desk() {
     if (want !== null) assert.equal(got.status, want, JSON.stringify(got.json));
     return got.json;
   };
-  w.file = async (actor = ADA) => (await w.call("POST", "/cards", { client_uid: uid(), project: "Checkout", title: "The total does not update" }, actor, 201)).card.key;
+  w.file = async (actor = ADA) => (await w.call("POST", "/cards", { client_uid: uid(), project: "Checkout", title: "The total doesn't update" }, actor, 201)).card.key;
   w.say = (key, body, actor, more = {}, want = 201) => w.call("POST", `/issues/${key}/comments`, { client_uid: uid(), body, ...more }, actor, want);
   w.turn = (key, body, actor, to, more = {}, want = 201) => w.call("POST", `/cards/${key}/turns`, { client_uid: uid(), body, to, ...more }, actor, want);
   w.settle = (key, actor, other, want = 201) => w.call("POST", `/cards/${key}/settle`, other ? { with: other } : {}, actor, want);
@@ -162,7 +162,7 @@ test("the board says whose turn it is on each card, for the person's own agents 
   assert.deepEqual((await board()).turns, {});
   const { turn } = await w.turn(key, "Cache the total.", CLAUDE, "codex");
   assert.deepEqual((await board()).turns, { [key]: { kind: "comment", from: "claude", to: "codex", state: "waiting", unseen_at: turn.unseen_at } });
-  assert.deepEqual((await board(GRACE)).turns, {}, "another person's agents are not on it");
+  assert.deepEqual((await board(GRACE)).turns, {}, "another person's agents aren't on it");
   await w.take(turn.id, ONE, "codex");
   assert.deepEqual([(await board()).turns[key].state, (await board()).turns[key].unseen_at], ["taken", null]);
   const plan = await w.turn(key, "Cache it per cart.", CODEX, "claude");
@@ -204,7 +204,7 @@ test("eight turns without the person stop the talk, and the person starts it aga
   const [card] = await w.waiting();
   assert.equal(card.settled.state, "stopped");
   assert.deepEqual(card.ask.split("\n"), ["Claude and Codex stopped: 8 turns without one plan.", "Codex: Point 8.", "Claude: Point 7.", "Claude recommends: Point 9: take the cart cache."]);
-  assert.equal(w.one("SELECT count(*) AS n FROM comments").n, 8, "the ninth is not written");
+  assert.equal(w.one("SELECT count(*) AS n FROM comments").n, 8, "the ninth isn't written");
   assert.deepEqual(await w.mine(), []);
   await w.turn(key, "Point 10.", CODEX, "claude", {}, 409);
   await w.settle(key, CODEX, "gpt", 409);

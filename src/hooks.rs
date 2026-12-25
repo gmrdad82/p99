@@ -248,6 +248,6 @@ fn test(config: &Config, global: &Global, project: &str) -> Result<(), String> {
     if sent.results.iter().all(|s| s.ok) {
         Ok(())
     } else {
-        Err(format!("a hook of {project} did not take the test message"))
+        Err(format!("a hook of {project} didn't take the test message"))
     }
 }

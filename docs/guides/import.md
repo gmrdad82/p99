@@ -111,5 +111,5 @@ Each card keeps its Jira number with the prefix for its kind (Bug `BUG`, Story a
 
 ### 4. Import
 
-Run the same command without `--dry-run`. A second run fetches only the issues that changed since the first, keeps the keys it gave, and changes nothing that already landed. `--download-only` fetches into the cache and imports nothing, to keep a copy of issues that are not moving to P99.
+Run the same command without `--dry-run`. A second run fetches only the issues that changed since the first, keeps the keys it gave, and changes nothing that already landed. `--download-only` fetches into the cache and imports nothing, to keep a copy of issues that aren't moving to P99.
 

@@ -14,7 +14,7 @@ const CARDS = Object.entries(LANE_OF).map(([n, at]) => {
   const lane = LANES[at];
   return {
     key: `TSK-${n}`, kind: "task", project: "Checkout", mark: null, status: lane.word, label: lane.label, lane: Number(n), title: `Card ${n} on the sample shop`,
-    host: "shop.example.com", assignee: null, order: String(n / 1000).padEnd(6, "0"), changed_at: `2026-12-01T0${n}:00:00.000Z`, done_at: null,
+    host: "shop.example.com", assignee: ADA.username, order: String(n / 1000).padEnd(6, "0"), changed_at: `2026-12-01T0${n}:00:00.000Z`, done_at: null,
     changed_by: { name: GRACE.name, username: GRACE.username, agent: false, via: null },
   };
 });

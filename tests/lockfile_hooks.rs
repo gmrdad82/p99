@@ -63,7 +63,7 @@ fn unpinned(lock: &Value) -> Vec<String> {
         };
         for (platform, wanted) in platforms {
             let Some(locked) = packages.get(&format!("node_modules/{platform}")) else {
-                found.push(format!("{platform} is not in the lockfile"));
+                found.push(format!("{platform} isn't in the lockfile"));
                 continue;
             };
             if wanted.as_str() != Some(version) || locked["version"].as_str() != Some(version) {
@@ -200,7 +200,7 @@ fn a_platform_package_off_the_pin_or_without_a_hash_is_named() {
         unpinned(&lock),
         vec![
             "@esbuild/b is not pinned by hash",
-            "@esbuild/c is not in the lockfile",
+            "@esbuild/c isn't in the lockfile",
             "@esbuild/d is not at esbuild's version 2.0.0",
             "workerd is not pinned by version and hash",
             "workerd names no platform packages",

@@ -251,7 +251,7 @@ fn answer(cf: &mut Cf, method: &str, path: &str, body: &str) -> (u16, Value) {
             if cf.worker {
                 ok(json!({ "bindings": cf.bindings }))
             } else {
-                refused(404, 10007, "This Worker does not exist on your account.")
+                refused(404, 10007, "This Worker doesn't exist on your account.")
             }
         }
         ("GET", ["accounts", _, "workers", "scripts", _, "secrets"]) => {
@@ -385,7 +385,7 @@ impl Out {
 
     fn json(&self) -> Value {
         serde_json::from_str(&self.stdout)
-            .unwrap_or_else(|e| panic!("stdout is not JSON ({e}): {}", self.stdout))
+            .unwrap_or_else(|e| panic!("stdout isn't JSON ({e}): {}", self.stdout))
     }
 }
 
@@ -1535,7 +1535,7 @@ fn a_hand_broken_config_line_never_echoes_the_token_or_a_key_in_its_error() {
     never_shows_a_secret(&[&out], &[]);
     assert!(out.stderr.contains("line 3, key token"), "{}", out.stderr);
     assert!(
-        out.stderr.contains("the value is not shown"),
+        out.stderr.contains("the value isn't shown"),
         "{}",
         out.stderr
     );
@@ -1562,7 +1562,7 @@ fn a_hand_broken_config_line_never_echoes_the_token_or_a_key_in_its_error() {
     never_shows_a_secret(&[&out], &[]);
     assert!(out.stderr.contains("line 3, key token"), "{}", out.stderr);
     assert!(
-        out.stderr.contains("the value is not shown"),
+        out.stderr.contains("the value isn't shown"),
         "{}",
         out.stderr
     );

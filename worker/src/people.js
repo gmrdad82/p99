@@ -166,7 +166,7 @@ export async function assigneeEmail(c, row, raw) {
   )
     .bind(asked, row.project_id ?? null, JSON.stringify(K.managersOf(c.env)))
     .first();
-  if (!found) K.fail(400, `@${asked} is not a member of ${(!c.connector && c.dir.projects.get(row.project_id)?.name) || "this card's project"}`);
+  if (!found) K.fail(400, `@${asked} isn't a member of ${(!c.connector && c.dir.projects.get(row.project_id)?.name) || "this card's project"}`);
   return found.email;
 }
 

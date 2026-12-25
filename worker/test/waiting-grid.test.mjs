@@ -22,7 +22,7 @@ const CARDS = Array.from({ length: 14 }, (_, i) => {
   const lane = LANES[n <= 9 ? 3 : n % 2 ? 2 : 0];
   return {
     key: `TSK-${n}`, kind: ["bug", "feature", "task", "video", "question"][n % 5], project: PROJECTS[n % 3], mark: n === 4 ? "check" : n === 5 ? "cross" : null, status: lane.word, label: lane.label, lane: n, title: TITLES[n % 3],
-    host: "shop.example.com", assignee: [ADA, GRACE, null][n % 3]?.username ?? null, order: String(n / 1000).padEnd(6, "0"), changed_at: day(1 + ((n * 5) % 14)), created_at: day(1), done_at: null,
+    host: "shop.example.com", assignee: (n <= 9 ? ADA : [ADA, GRACE, null][n % 3])?.username ?? null, order: String(n / 1000).padEnd(6, "0"), changed_at: day(1 + ((n * 5) % 14)), created_at: day(1), done_at: null,
     due: DUE[n] ?? null, due_from: DUE[n] ? "2026-12-02" : null,
     changed_by: { name: GRACE.name, username: GRACE.username, agent: n % 4 === 0 || n === 10, via: n % 4 === 0 || n === 10 ? "claude-code" : null },
     handling: n === 10 ? { state: "waiting", on: ADA.username, at: day(8) } : null,

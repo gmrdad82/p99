@@ -94,4 +94,4 @@ Tell us about a vulnerability privately, as [SECURITY.md](SECURITY.md) says: thr
 
 ## Licence
 
-MIT, © 2026 Catalin Ilinca ([LICENSE](LICENSE)). The P99 and PITOMD names and logos are not covered by it ([TRADEMARKS.md](TRADEMARKS.md)). Third-party code and its licences are in [NOTICE](NOTICE), and the app's (Qt, fonts, marks) in [ui/NOTICE.md](ui/NOTICE.md).
+MIT, © 2026 Catalin Ilinca ([LICENSE](LICENSE)). The P99 and PITOMD names and logos aren't covered by it ([TRADEMARKS.md](TRADEMARKS.md)). Third-party code and its licences are in [NOTICE](NOTICE), and the app's (Qt, fonts, marks) in [ui/NOTICE.md](ui/NOTICE.md).

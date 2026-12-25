@@ -767,7 +767,7 @@ fn no_card(card: &CardRef) -> CoreError {
 fn no_space(space: &str) -> CoreError {
     CoreError {
         kind: ErrorKind::NoSpace,
-        message: format!("{space} is not a space of the sample data"),
+        message: format!("{space} isn't a space of the sample data"),
     }
 }
 
@@ -1129,7 +1129,7 @@ impl Demo {
         for kind in &query.kinds {
             if !KINDS.contains(&kind.as_str()) {
                 return Err(invalid(format!(
-                    "{kind} is not a kind: {}",
+                    "{kind} isn't a kind: {}",
                     KINDS.join(", ")
                 )));
             }
@@ -1271,10 +1271,12 @@ impl Demo {
                     .cards
                     .iter()
                     .find(|c| c.space == w.space && same(&c.key, &w.key))?;
-                let answered = card.mark.is_some()
+                let owner = card.assignee.as_ref().unwrap_or(&card.reporter);
+                let others = *owner != state.me.username;
+                let answered = (card.mark.is_some() || others)
                     && matches!(w.reason.as_str(), "check" | crate::waits::VALIDATING);
-                let undated =
-                    w.reason == crate::waits::DUE && (card.due.is_none() || card.lane == "done");
+                let undated = w.reason == crate::waits::DUE
+                    && (card.due.is_none() || card.lane == "done" || others);
                 let over = w.dismissed || answered || undated;
                 if over && w.pinned_at.is_none() {
                     return None;
@@ -1296,7 +1298,7 @@ impl Demo {
             .collect();
         let mine = |who: &str| who == state.me.username;
         for card in &state.cards {
-            let owned = card.assignee.as_deref().is_some_and(mine) || mine(&card.reporter);
+            let owned = mine(card.assignee.as_ref().unwrap_or(&card.reporter));
             let shelved = state
                 .projects
                 .iter()
@@ -1527,10 +1529,10 @@ impl Demo {
 
     pub fn set_picture(&self, file: &Path) -> Result<ProfileView, CoreError> {
         let bytes = std::fs::read(file)
-            .map_err(|e| invalid(format!("cannot read {}: {e}", file.display())))?;
+            .map_err(|e| invalid(format!("can't read {}: {e}", file.display())))?;
         if crate::profile::picture_type(&bytes).is_none() {
             return Err(invalid(format!(
-                "{} is not a PNG, JPEG or WebP image",
+                "{} isn't a PNG, JPEG or WebP image",
                 file.display()
             )));
         }
@@ -1554,7 +1556,7 @@ impl Demo {
             None => Ok(None),
             Some("smart" | "activity") => Ok(Some("smart".to_owned())),
             Some("manual") => Ok(Some("manual".to_owned())),
-            Some(other) => Err(invalid(format!("{other} is not a sort: smart or manual"))),
+            Some(other) => Err(invalid(format!("{other} isn't a sort: smart or manual"))),
         };
         let spaces = word(prefs.sort_spaces.as_deref())?;
         let projects = word(prefs.sort_projects.as_deref())?;
@@ -1811,7 +1813,7 @@ impl Demo {
     pub fn new_card(&self, card: &NewCard) -> Result<String, CoreError> {
         if !KINDS.contains(&card.kind.as_str()) {
             return Err(invalid(format!(
-                "{} is not a kind: {}",
+                "{} isn't a kind: {}",
                 card.kind,
                 KINDS.join(", ")
             )));
@@ -1907,7 +1909,7 @@ impl Demo {
     pub fn move_card(&self, card: &CardRef, to: &MoveTo) -> Result<(), CoreError> {
         if !LANES.contains(&to.lane.as_str()) {
             return Err(invalid(format!(
-                "{} is not a lane: {}",
+                "{} isn't a lane: {}",
                 to.lane,
                 LANES.join(", ")
             )));
@@ -2009,7 +2011,7 @@ impl Demo {
     ) -> Result<(), CoreError> {
         if !REACTIONS.contains(&emoji) {
             return Err(invalid(format!(
-                "{emoji} is not a reaction: {}",
+                "{emoji} isn't a reaction: {}",
                 REACTIONS.join(" ")
             )));
         }
@@ -2057,7 +2059,7 @@ impl Demo {
             if let Some(who) = &who
                 && !state.people.iter().any(|p| p.username == *who)
             {
-                return Err(invalid(format!("{who} is not a person of {}", card.space)));
+                return Err(invalid(format!("{who} isn't a person of {}", card.space)));
             }
             state.cards[at].assignee = who.clone();
             let said = match &who {
@@ -2074,7 +2076,7 @@ impl Demo {
         if let Some(day) = due
             && crate::card::civil_day(day).is_none()
         {
-            return Err(invalid(format!("{day} is not a day: use YYYY-MM-DD")));
+            return Err(invalid(format!("{day} isn't a day: use YYYY-MM-DD")));
         }
         self.write(card, |demo, state, at| {
             state.cards[at].due = due.map(str::to_owned);
@@ -2101,7 +2103,7 @@ impl Demo {
             && word != "cross"
         {
             return Err(invalid(format!(
-                "{word} is not a mark: check, cross or none"
+                "{word} isn't a mark: check, cross or none"
             )));
         }
         self.write(card, |demo, state, at| {
@@ -2124,7 +2126,7 @@ impl Demo {
             && !KINDS.contains(&kind.as_str())
         {
             return Err(invalid(format!(
-                "{kind} is not a kind: {}",
+                "{kind} isn't a kind: {}",
                 KINDS.join(", ")
             )));
         }
@@ -2469,7 +2471,7 @@ impl Demo {
         state.codes.retain(|c| c.id != id || c.state != "revoked");
         if state.codes.len() == before {
             return Err(invalid(format!(
-                "invite {id} is not a revoked one in {space}; revoke it first"
+                "invite {id} isn't a revoked one in {space}; revoke it first"
             )));
         }
         Ok(())

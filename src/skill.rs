@@ -227,7 +227,7 @@ fn report(
         match *word {
             Standing::Installed => println!("{label}: installed, matches p99 {VERSION}"),
             Standing::Outdated => println!(
-                "{label}: installed, does not match p99 {VERSION}; p99 skill install refreshes it"
+                "{label}: installed, doesn't match p99 {VERSION}; p99 skill install refreshes it"
             ),
             Standing::Missing => println!("{label}: not installed"),
         }
@@ -236,7 +236,7 @@ fn report(
         let said = match for_tool(home, tool) {
             Standing::Installed => "has the skill",
             Standing::Outdated => "has an older skill",
-            Standing::Missing => "does not have the skill",
+            Standing::Missing => "doesn't have the skill",
         };
         println!("{} on this computer: {said}", tool.name);
     }

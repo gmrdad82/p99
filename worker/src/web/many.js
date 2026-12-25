@@ -263,7 +263,7 @@ export function many(o) {
     if (totp) body.totp = String(totp).replace(/\s/g, "");
     if (!s.origin || s.old || M.find(s.handle) !== s) return Promise.reject(Object.assign(new Error("Open that space from your list."), { status: 409 }));
     return ask(s.url + "app/session", "POST", body, null).then((d) => {
-      if (!d || typeof d.token !== "string" || !d.token || d.token.length > 4096) throw new Error("That space did not sign you in. Try again.");
+      if (!d || typeof d.token !== "string" || !d.token || d.token.length > 4096) throw new Error("That space didn't sign you in. Try again.");
       if (M.find(s.handle) !== s) throw Object.assign(new Error("Open that space from your list."), { status: 409 });
       unshelveSpace(s.handle);
       Object.assign(s, { copy: null, kept: null });
@@ -605,7 +605,7 @@ export function many(o) {
       if (m.keys) return M.moveMany(m);
       return M.move(m);
     }
-    return Promise.reject(Object.assign(new Error("This card is not on the shared board."), { status: 404 }));
+    return Promise.reject(Object.assign(new Error("This card isn't on the shared board."), { status: 404 }));
   };
 
   M.listen = (to) => {

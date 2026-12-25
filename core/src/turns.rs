@@ -188,7 +188,7 @@ pub fn on_comment(turns: &[Turn], comment: i64) -> Option<&Turn> {
 pub fn line_of(turn: &Turn, now: i64) -> Option<String> {
     let to = agent_name(&turn.to);
     match turn.state.as_str() {
-        "waiting" | "sent" if turn.unseen(now) => Some(format!("{to} has not seen it yet")),
+        "waiting" | "sent" if turn.unseen(now) => Some(format!("{to} hasn't answered yet")),
         "waiting" => Some(format!("waits for {to}")),
         "sent" => Some(format!("sent to {to}")),
         "taken" => Some(format!("{to} reads it")),
@@ -1395,7 +1395,7 @@ mod tests {
         assert!(!held.turn.unseen(START + UNSEEN - 1) && held.turn.unseen(START + UNSEEN));
         assert_eq!(
             line_of(&held.turn, START + UNSEEN).as_deref(),
-            Some("Codex has not seen it yet")
+            Some("Codex hasn't answered yet")
         );
     }
 
@@ -1438,7 +1438,7 @@ mod tests {
         rig.event(1);
         rig.door.busy.set(true);
         rig.pass();
-        assert_eq!(rig.space.state(1), "waiting", "held is not sent");
+        assert_eq!(rig.space.state(1), "waiting", "held isn't sent");
         assert!(rig.desk.hand("claude-1", START, |_| true).is_empty());
         let handed = rig.desk.hand("codex-1", START + 5, |_| true);
         assert_eq!(handed.len(), 1);

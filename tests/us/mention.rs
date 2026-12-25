@@ -22,7 +22,7 @@ fn us_mention_001_p99_cards_waiting_marks_a_mention_and_p99_show_json_carries_me
                 waiting_card("BUG-14", "validating", "validating")
             ]}))
         } else if req.is("GET", "/_p99/v1/issues/12") {
-            let mut shown = thread(12, "The total does not update");
+            let mut shown = thread(12, "The total doesn't update");
             shown["comments"] = json!([{"id": 7, "client_uid": "a", "parent_id": null,
                 "author": {"email": "grace@example.com", "name": "Grace Hopper"},
                 "body": "@ada can you check?", "internal": false, "created_at": "2026-10-02T09:00:00.000Z",

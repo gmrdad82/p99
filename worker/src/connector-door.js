@@ -25,11 +25,11 @@ const API_BYTES = 4096;
 const GRANT = /^p99g_([A-Za-z0-9_-]{22})\.[A-Za-z0-9_-]{43}\.[0-9a-f]{64}$/;
 const OWN_KEY = /^([a-z0-9][a-z0-9-]{0,62})\/[A-Za-z]{1,10}-\d{1,15}$/;
 const API = "/id/api/connections";
-const NO_ANSWER = "It did not answer.";
+const NO_ANSWER = "It didn't answer.";
 const NO_ROOM = "Its answer was too long.";
-const NOT_READ = "Its answer was not one P99 can read.";
+const NOT_READ = "Its answer wasn't one P99 can read.";
 const NOT_YOURS = "It isn't in your list of spaces, or it can't be reached right now.";
-const QUIET = "P99's shared board has not heard from it for days.";
+const QUIET = "P99's shared board hasn't heard from it for days.";
 const MOVED_ON = "It is no longer linked the way it was when you allowed it. Take it off and add it again in P99's Settings, Agents.";
 const LEFT = "You are no longer in it on P99's shared board.";
 const ENDED_THERE = "The connection was ended there. Add the space again in P99's Settings, Agents.";
@@ -252,7 +252,7 @@ async function called(env, ctx, id, spaces, tool, sent) {
     if (space.why) return { space, why: space.why };
     const answer = await asked(env, space, { op: "tool", ref: space.ref, tool: tool.name, given, room });
     if (answer === null) return { space, why: NO_ANSWER, lost: true };
-    if (answer.state === "said") return { space, said: saidOf(answer, "It refused, and did not say why.") };
+    if (answer.state === "said") return { space, said: saidOf(answer, "It refused, and didn't say why.") };
     if (answer.state === "gone") return { space, why: ENDED_THERE, gone: true };
     return fitted(space, answer.answer, room);
   }));
@@ -285,7 +285,7 @@ function single(tool, given, part) {
   if (said) return { ...textOf({ space: space.handle, name: space.name, note: NOTE, said }), isError: true };
   if (why && tool.writes) {
     const look = given.key ? "Read the card" : "Look for the card";
-    const heard = why === NO_ANSWER ? "did not answer" : "answered, but not in a way P99 can read";
+    const heard = why === NO_ANSWER ? "didn't answer" : "answered, but not in a way P99 can read";
     return plainResult(lost ? `${space.name} ${heard}. The change may have been made. ${look} before you send it again; sent again with the same input within about 10 minutes, it writes nothing twice.` : `Nothing was changed in ${space.name}. ${why}`);
   }
   if (why) return plainResult(`${space.name} can't be read right now. ${why}`);
@@ -377,7 +377,7 @@ async function addSpace(env, ctx, email, id, given, nowMs) {
   }
   if (!added) {
     await later(ctx, tell(env, "x.handle = ?1 AND x.ref = ?2", [one.space, one.ref]));
-    K.fail(answer ? 409 : 503, answer ? "this connection changed meanwhile; look at the list again" : `${place.name} did not answer; try again in a minute`);
+    K.fail(answer ? 409 : 503, answer ? "this connection changed meanwhile; look at the list again" : `${place.name} didn't answer; try again in a minute`);
   }
   return K.json(200, { id, space: one.space, added: true });
 }
@@ -389,7 +389,7 @@ async function takeOff(env, ctx, email, id, handle, nowMs) {
     env.DB.prepare("UPDATE connection_spaces SET ended_at = ?3, ended_by = 'removed' WHERE connection_id = ?1 AND handle = ?2 AND ended_at IS NULL").bind(id, handle, now),
     endIfEmpty(env.DB, id, now, "person"),
   ]);
-  if (off.meta.changes !== 1) K.fail(404, "this connection does not have that space");
+  if (off.meta.changes !== 1) K.fail(404, "this connection doesn't have that space");
   await endedRecord(env, ctx, over.results, now, "person");
   const left = await env.DB.prepare("SELECT count(*) AS n FROM connection_spaces WHERE connection_id = ?1 AND ended_at IS NULL").bind(id).first();
   await later(ctx, tell(env, "x.connection_id = ?1", [id]));

@@ -12,7 +12,7 @@ const STORE_LINE: &str = "The profile store's backups: one a day, keeping the la
 pub const RESTORE_HELP: &str = "Puts the space back as it was at one of its daily backups (p99 backups lists them). \
 Its cards, comments, events, lanes, projects, hosts, codes, people, hooks and settings are replaced by the backup's rows, \
 so everything changed since that backup is lost. Card keys used since are never handed out again. \
-Files are not part of it: screenshots and attachments stay in R2 as they are, so the files of a card deleted since the backup are gone for good. \
+Files aren't part of it: screenshots and attachments stay in R2 as they are, so the files of a card deleted since the backup are gone for good. \
 Sign-ins on the P99 page stay for the codes the backup holds. \
 Backups pause while it runs; if it stops half-way, run it again with the same date. \
 It needs the space's key, so it runs where p99 setup ran. It shows what it will do and asks for the space's slug typed back; --yes skips that. \

@@ -284,6 +284,6 @@ fn sample(command: Command, global: &cli::Global) -> Result<(), String> {
         Command::Email(_) | Command::Reader(_) => Err(p99::demo::NO_CONNECTION.to_owned()),
         Command::Licences => licences(global.json),
         Command::Keys => keys(global.json),
-        _ => Err("this command does not use the sample data; run it without --demo".to_owned()),
+        _ => Err("this command doesn't use the sample data; run it without --demo".to_owned()),
     }
 }

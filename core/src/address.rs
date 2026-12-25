@@ -36,7 +36,7 @@ pub fn own(account: &Account, sites: &[&str]) -> Result<Option<Address>, String>
     let host = raw.trim().trim_end_matches('.').to_ascii_lowercase();
     if !is_hostname(&host) {
         return Err(format!(
-            "app = \"{raw}\" is not a host name; give a host such as p99.example.com"
+            "app = \"{raw}\" isn't a host name; give a host such as p99.example.com"
         ));
     }
     let site = sites.iter().any(|h| h.eq_ignore_ascii_case(&host));

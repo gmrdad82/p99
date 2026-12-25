@@ -14,7 +14,7 @@ pub const HELP: &str = "Deletes a space this machine set up, for good: the route
 the Worker with its Durable Object and secrets, the D1 database, every file in the R2 bucket and the bucket, \
 its listing on the shared sign-in when it linked itself there, its link in the shared profile store when a token reaches the store, then its [spaces.<slug>] table, the secrets kept for it and its local copy. \
 It only deletes the Worker, database and bucket the config names, and refuses a Worker of that name that uses another database. \
-A space you only joined is refused: leaving a joined space is not deleting it. \
+A space you only joined is refused: leaving a joined space isn't deleting it. \
 The space that holds the profile store is refused while other spaces are linked to that store. \
 Every step checks what exists first, so if it stops half-way, run it again. \
 There is no undo: p99 export --to <dir> --space <slug> keeps a copy. \
@@ -172,7 +172,7 @@ fn survey(
             .is_some_and(|db| !account.database_id.is_empty() && d1_id(db) == account.database_id);
         if !ours {
             return Err(format!(
-                "a Worker called {} {TAKEN}: it is not this space's Worker, so nothing is deleted",
+                "a Worker called {} {TAKEN}: it isn't this space's Worker, so nothing is deleted",
                 account.worker
             ));
         }
@@ -403,7 +403,7 @@ fn delete(config: &mut Config, global: &Global, args: &SpaceDeleteArgs) -> Resul
     };
     if !set_up_here(&account) {
         return Err(format!(
-            "{slug} is a space you joined, not one this machine set up: leaving a joined space is not deleting it"
+            "{slug} is a space you joined, not one this machine set up: leaving a joined space isn't deleting it"
         ));
     }
     if !args.yes && !args.dry_run && !io::stdin().is_terminal() {
@@ -571,7 +571,7 @@ fn delete(config: &mut Config, global: &Global, args: &SpaceDeleteArgs) -> Resul
         told.left(
             "database",
             format!(
-                "a D1 database called {} that is not the one the config names by id: it stays",
+                "a D1 database called {} that isn't the one the config names by id: it stays",
                 account.database
             ),
         );

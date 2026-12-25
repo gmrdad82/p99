@@ -53,7 +53,7 @@ fn fields(answer: &Value) -> Vec<&String> {
 fn us_mark_001_p99_mark_sets_and_clears_it_from_the_terminal() {
     let desk = Desk::new(
         "us-mark-001-cli",
-        vec![Item::new(12, "The total does not update")],
+        vec![Item::new(12, "The total doesn't update")],
     );
     let set = desk
         .home
@@ -107,7 +107,7 @@ fn us_mark_001_p99_mark_needs_a_note_and_card_show_names_who_set_it() {
     let desk = Desk::new(
         "us-mark-001-why",
         vec![
-            Item::new(12, "The total does not update")
+            Item::new(12, "The total doesn't update")
                 .in_lane("Validating")
                 .marked("cross")
                 .marked_by("Ada Lovelace", false),
@@ -163,7 +163,7 @@ fn us_mark_001_p99_mark_needs_a_note_and_card_show_names_who_set_it() {
 fn us_mark_001_p99_card_status_done_takes_a_mark_with_its_note() {
     let desk = Desk::new(
         "us-mark-001-status",
-        vec![Item::new(12, "The total does not update").in_lane("Validating")],
+        vec![Item::new(12, "The total doesn't update").in_lane("Validating")],
     );
     let bare = desk
         .home
@@ -242,7 +242,7 @@ fn us_mark_001_p99_card_move_and_status_move_several_cards_at_once() {
     let desk = Desk::new(
         "us-mark-001-several",
         vec![
-            Item::new(12, "The total does not update").in_lane("Validating"),
+            Item::new(12, "The total doesn't update").in_lane("Validating"),
             Item::new(13, "The coupon is refused").in_lane("Validating"),
             Item::new(14, "The cart empties itself").in_lane("Validating"),
         ],
@@ -495,7 +495,7 @@ fn us_mark_003_a_mark_leaves_the_lane_alone_and_drop_moves_cards_from_several_la
     let desk = Desk::new(
         "us-mark-003-drop",
         vec![
-            Item::new(12, "The total does not update").in_lane("Validating"),
+            Item::new(12, "The total doesn't update").in_lane("Validating"),
             Item::new(13, "The coupon is refused"),
             Item::new(14, "The cart empties itself").in_lane("Planned"),
             Item::new(15, "The banner flickers").in_lane("In progress"),

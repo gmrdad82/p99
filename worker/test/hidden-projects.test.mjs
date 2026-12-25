@@ -43,7 +43,7 @@ async function stage() {
 
 const GRACE = { email: "grace@example.com", name: "Grace Hopper" };
 
-test("a card merged from a project a person cannot see is left out of the card for them", async () => {
+test("a card merged from a project a person can't see is left out of the card for them", async () => {
   const w = await stage();
   const kept = await w.file("Checkout", "The total is wrong");
   const seen = await w.file("Checkout", "The total is off");
@@ -58,7 +58,7 @@ test("a card merged from a project a person cannot see is left out of the card f
   assert.deepEqual(whole.json.issue.merged.map((m) => m.key), [seen, hidden]);
 });
 
-test("a card's history names no project and no card the reader cannot see", async () => {
+test("a card's history names no project and no card the reader can't see", async () => {
   const w = await stage();
   const card = await w.file("Catalog", "The total is wrong");
   const hidden = await w.file("Catalog", "Secret shelf");
@@ -78,7 +78,7 @@ test("a card's history names no project and no card the reader cannot see", asyn
   }
 });
 
-test("a duplicate of a card a person cannot see does not name it, and neither does the refusal to merge into it", async () => {
+test("a duplicate of a card a person can't see does not name it, and neither does the refusal to merge into it", async () => {
   const w = await stage();
   const card = await w.file("Checkout", "The total is wrong");
   const other = await w.file("Checkout", "The total is off");
@@ -162,7 +162,7 @@ test("an Owner of one project learns nothing of the others' names from an invite
   const renamed = await w.as("barbara", "PATCH", "/projects/Checkout", { name: "catalog" });
   assert.equal(renamed.status, 409);
   assert.doesNotMatch(renamed.text, /catalog|exist/i);
-  assert.equal(renamed.json.said, "This name cannot be used here. Pick another name.");
+  assert.equal(renamed.json.said, "This name can't be used here. Pick another name.");
   const plain = await w.as("ada", "PATCH", "/projects/Checkout", { name: "Catalog" });
   assert.equal(plain.json.message, "a project called Catalog exists");
   assert.equal((await w.as("barbara", "PATCH", "/projects/Checkout", { name: "Tills" })).status, 200);
@@ -244,7 +244,9 @@ test("the number on a phone's icon counts only cards its person reaches", async 
   const near = await w.file("Checkout", "The total is wrong");
   const far = await w.file("Catalog", "Secret shelf");
   for (const key of [near, far]) assert.equal((await w.as("ada", "POST", `/cards/${key}/status`, { status: "validating" })).status, 200);
+  const wait = w.db.prepare("INSERT INTO mentions (email, item_id, comment_id, at, reason) VALUES (?, ?, 0, ?, 'mention')");
   const at = new Date().toISOString();
+  for (const who of ["edsger", "alan"]) for (const key of [near, far]) wait.run(w.email(who), Number(key.split("-")[1]), at);
   const phone = "a".repeat(64);
   const pair = generateKeyPairSync("ec", { namedCurve: "P-256" });
   Object.assign(w.env, { APNS_KEY: pair.privateKey.export({ type: "pkcs8", format: "pem" }), APNS_KEY_ID: "KEYID12345", APNS_TEAM_ID: "TEAM123456" });
@@ -259,5 +261,5 @@ test("the number on a phone's icon counts only cards its person reaches", async 
 
 test("the sentences for these refusals are plain", () => {
   assert.equal(said("BUG-3 is merged into another card; pick a different one"), "BUG-3 is already merged into another card. Pick a different one.");
-  assert.equal(said("this name can't be used here; pick another"), "This name cannot be used here. Pick another name.");
+  assert.equal(said("this name can't be used here; pick another"), "This name can't be used here. Pick another name.");
 });

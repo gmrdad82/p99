@@ -62,7 +62,7 @@ test("a card filed into a name that looks like a project's goes into that projec
   assert.deepEqual(w.names(), ["Checkout", "Catalog"]);
 });
 
-test("a rename onto a name that looks like a hidden project's says no more than that it cannot be used", async () => {
+test("a rename onto a name that looks like a hidden project's says no more than that it can't be used", async () => {
   const w = await stage();
   const refused = await w.as("barbara", "PATCH", "/projects/Checkout", { name: "Cata\u200dlog" });
   assert.deepEqual([refused.status, refused.json.message], [409, "this name can't be used here; pick another"]);

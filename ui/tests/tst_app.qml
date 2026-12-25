@@ -437,6 +437,35 @@ Item {
             tryVerify(() => !Backend.offline && Backend.queued === 0, 5000)
         }
 
+        function test_coming_back_to_the_app_reads_every_space_at_once() {
+            make([])
+            const before = Backend.impl.synced
+            Nav.appState = Qt.ApplicationInactive
+            Nav.appState = Qt.ApplicationActive
+            compare(Backend.impl.synced, before, "a look at another window asks for nothing")
+            for (const away of [Qt.ApplicationSuspended, Qt.ApplicationHidden]) {
+                const was = Backend.impl.synced
+                Nav.appState = Qt.ApplicationInactive
+                Nav.appState = away
+                Nav.appState = Qt.ApplicationInactive
+                compare(Backend.impl.synced, was)
+                Nav.appState = Qt.ApplicationActive
+                tryCompare(Backend.impl, "synced", was + 1)
+            }
+            Nav.appState = Qt.binding(() => Qt.application.state)
+        }
+
+        function test_going_offline_says_when_the_cards_were_last_read_not_when_the_app_opened() {
+            make([])
+            for (let i = 0; i < Backend.spaces.count; ++i)
+                Backend.spaces.setProperty(i, "readAt", "2020-01-01T00:00:00.000Z")
+            Backend.impl.setOffline(true)
+            tryVerify(() => Backend.offline, 5000)
+            tryVerify(() => Backend.spaceInfo(Backend.space).readAt.indexOf("2020") < 0, 5000)
+            Backend.impl.setOffline(false)
+            tryVerify(() => !Backend.offline, 5000)
+        }
+
         function test_a_paused_space_says_it_reached_its_cloudflare_daily_limit_and_the_reset_or_an_upgrade_brings_it_back_data() {
             return [{ tag: "owner", argv: ["paused=1"] }, { tag: "viewer", argv: ["paused=1", "viewer=1"] }]
         }
@@ -728,7 +757,7 @@ Item {
         function test_settings_row_installs_a_missing_command_from_the_keyboard() {
             make(["install=1"], 1440, 900)
             commandRow()
-            compare(Nav.pick("settings:command-said").text, "p99 and its skill are not installed")
+            compare(Nav.pick("settings:command-said").text, "p99 and its skill aren't installed")
             const button = Nav.pick("settings:command-install")
             verify(button.visible)
             compare(button.text, "Install")
@@ -1827,7 +1856,7 @@ Item {
             verify(Object.keys(rows).length <= 2, "two rows at most at " + d.w + ": " + JSON.stringify(rows))
             compare(texts(facts, []).filter(t => ["Lane", "Assignee", "Due"].indexOf(t) >= 0).length, 0, "no labels")
             compare(findChild(facts, "detail-due-day").text, Backend.dayOf(Backend.card.due))
-            verify(Backend.dayOf(Backend.card.due).indexOf(",") < 0 && /, 2031$/.test(Backend.dayOf("2031-02-03")), "a year shows only when it is not this year")
+            verify(Backend.dayOf(Backend.card.due).indexOf(",") < 0 && /, 2031$/.test(Backend.dayOf("2031-02-03")), "a year shows only when it isn't this year")
             verify(findChild(facts, "detail-filed").Accessible.name.indexOf("Filed by tomas.r") === 0, findChild(facts, "detail-filed").Accessible.name)
             mouseClick(Nav.pick("detail:assign"))
             tryCompare(Nav, "sheet", "assign")
@@ -3429,7 +3458,7 @@ Item {
             compare(Nav.pick("newspace:email").text, "mira@example.com")
             reach("newspace:create").clicked()
             tryVerify(() => Nav.pick("newspace:error") !== null && Nav.pick("newspace:token") !== null, 5000)
-            verify(Nav.pick("newspace:error").text.indexOf("does not know this token") >= 0)
+            verify(Nav.pick("newspace:error").text.indexOf("doesn't know this token") >= 0)
             compare(Nav.pick("newspace:token").text, "")
             Nav.pick("newspace:token").text = "fixture-cloudflare-token"
             reach("newspace:next").clicked()

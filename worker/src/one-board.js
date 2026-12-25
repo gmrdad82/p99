@@ -597,7 +597,7 @@ export function anchorOf(body) {
   if (before === null && after === null) return null;
   const anchor = before !== null ? { side: "before", raw: String(before) } : { side: "after", raw: String(after) };
   const id = K.parseKey(anchor.raw);
-  if (id === null) K.fail(400, `${anchor.raw} is not a card key`);
+  if (id === null) K.fail(400, `${anchor.raw} isn't a card key`);
   return { ...anchor, id };
 }
 
@@ -632,7 +632,7 @@ export async function moveByLane(c, body) {
   let place = null;
   if (anchor !== null || (row.label_id !== to.id && !to.closes)) {
     const near = await placeNear(DB, one.board, to.id, row.id, anchor);
-    if (anchor !== null && (!near.anchor || !inView(v, near.anchor))) K.fail(400, `${anchor.raw} is not in that lane`);
+    if (anchor !== null && (!near.anchor || !inView(v, near.anchor))) K.fail(400, `${anchor.raw} isn't in that lane`);
     place = near.place ?? placeIn((await DB.prepare(LANE_ROWS).bind(one.board, to.id).all()).results, row.id, anchor, anchor?.id ?? null);
   }
   const statements = [...plan.statements];
@@ -676,7 +676,7 @@ async function laneTarget(c, raw) {
   if (!one || one.lanes.length !== LANES.length) K.fail(409, "this space's board has no six lanes yet; run p99 deploy");
   const target = laneOf(one.lanes, raw);
   if (!target && namedBy(one.lanes, raw, (l) => l.name).length > 1) K.fail(400, `${raw} names more than one lane; give its exact name`);
-  if (!target) K.fail(400, `${raw} is not a lane; give ${LANES.join(", ")} or a lane's name`);
+  if (!target) K.fail(400, `${raw} isn't a lane; give ${LANES.join(", ")} or a lane's name`);
   return { one, to: { id: target.id, name: target.name, role: target.role, closes: target.closes, at: one.lanes.indexOf(target) } };
 }
 

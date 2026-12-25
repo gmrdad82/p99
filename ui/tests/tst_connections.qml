@@ -71,7 +71,7 @@ Item {
             compare(ended.height, words.height + Theme.gapMedium * 2, "an ended one is as tall as its words")
             const uses = texts(Nav.pick("connection:uses:p99:9").parent, [])
             verify(uses.indexOf("Juniper Goods") >= 0 && uses.indexOf("Side Studio") >= 0, uses.join())
-            compare(Nav.pick("connection:juniper:4"), null, "one's own part is not shown again under the space")
+            compare(Nav.pick("connection:juniper:4"), null, "one's own part isn't shown again under the space")
             compare(Nav.pick("connections:studio"), null, "a space with nobody else is left out")
             compare(Nav.pick("connections:whose:juniper").text, "Other people's")
             compare(Nav.pick("connection:who:juniper:3").text.indexOf("ChatGPT · "), 0)

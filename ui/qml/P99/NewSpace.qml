@@ -35,8 +35,8 @@ Page {
                 : "It is on the shared sign-in" + at + as + ". Sign in there with your e-mail and accept its invitation to see it in your list; the people you invite do the same."
         }
         if (shared.state === "failed")
-            return "It is not on the shared sign-in" + at + " yet" + (shared.why ? ": " + shared.why : "") + ". It works without, and people join it with its own address."
-        return "It is not on the shared sign-in. People join it with its own address."
+            return "It isn't on the shared sign-in" + at + " yet" + (shared.why ? ": " + shared.why : "") + ". It works without, and people join it with its own address."
+        return "It isn't on the shared sign-in. People join it with its own address."
     }
 
     function slugOf(name) {

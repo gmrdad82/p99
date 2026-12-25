@@ -21,7 +21,7 @@ const PEPPER = "reads-pepper";
 const APP_HOST = "app.localhost";
 const CARDS = 3500;
 const COMMENTS = 15000;
-const WAITING = 113;
+const WAITING = 42;
 const PROJECTS = ["Alpha", "Beta", "Gamma"];
 const PEOPLE = [
   ["ada@example.com", "ada", "Ada Lovelace"],
@@ -288,7 +288,7 @@ export async function startDev(port, more = []) {
     await new Promise((res) => setTimeout(res, 200));
   }
   await stop();
-  throw new Error("wrangler dev did not answer");
+  throw new Error("wrangler dev didn't answer");
 }
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -631,7 +631,7 @@ export async function compat(port) {
   await expect("a signature for another path is refused", () => raw("/_p99/v1/space", head("p99", auth(KEY, now(), "/_p99/v1/codes"))), (r) => r.status === 401);
   await expect("an unknown key id is refused", () => raw("/_p99/v1/space", head("nokey", auth(KEY, now(), "/_p99/v1/space"))), (r) => r.status === 401);
   await expect("the test key works only for its own tests, never with another secret", () => raw("/_p99/v1/space", head("test", auth(KEY, now(), "/_p99/v1/space"))), (r) => r.status === 401);
-  await expect("a body that does not match its signed hash is refused", () => fetch(`http://127.0.0.1:${port}/_p99/v1/cards/BUG-1/comments`, { method: "POST", headers: { ...head("p99", auth(KEY, now(), "/_p99/v1/cards/BUG-1/comments", "POST")), "content-type": "application/json" }, body: JSON.stringify({ body: "Swapped." }) }).then(answer), (r) => r.status === 401 || r.status === 400);
+  await expect("a body that doesn't match its signed hash is refused", () => fetch(`http://127.0.0.1:${port}/_p99/v1/cards/BUG-1/comments`, { method: "POST", headers: { ...head("p99", auth(KEY, now(), "/_p99/v1/cards/BUG-1/comments", "POST")), "content-type": "application/json" }, body: JSON.stringify({ body: "Swapped." }) }).then(answer), (r) => r.status === 401 || r.status === 400);
   const aged = (version) => ({ ...head("p99", auth(KEY, now(), "/_p99/v1/space")), "x-p99-version": version });
   await expect("a signed client older than 5.0.0 is told to update, in one line", () => raw("/_p99/v1/space", aged("4.2.16")), (r) => r.status === 426 && r.json?.error === "update_required" && r.json?.message === "update P99: this space needs version 5 or newer");
   await expect("a signed client that names no version is told the same", () => raw("/_p99/v1/space", { ...aged("") }), (r) => r.status === 426);

@@ -3,7 +3,7 @@ title: Updates
 description: How an installed P99 finds, checks, stages and applies a newer release from releases.pitomd.com, per platform, and what a release must upload and sign.
 ---
 
-An install from releases.pitomd.com (Linux and macOS, not a store) updates itself. The code also handles a Windows installer, but no Windows package is built yet. The unit that updates is the whole install: the app, `p99` and the P99 skill move together, at one version. A build from source is not an install: it updates by building again, and `p99 update` says it can't tell where P99 is installed. An install under a package manager's folder (`/usr/`, `/nix/`, `/snap/`, `/app/`) is refused and left to that package manager.
+An install from releases.pitomd.com (Linux and macOS, not a store) updates itself. The code also handles a Windows installer, but no Windows package is built yet. The unit that updates is the whole install: the app, `p99` and the P99 skill move together, at one version. A build from source isn't an install: it updates by building again, and `p99 update` says it can't tell where P99 is installed. An install under a package manager's folder (`/usr/`, `/nix/`, `/snap/`, `/app/`) is refused and left to that package manager.
 
 The code is `p99_core::update` (`core/src/update.rs`), on desktop only: iOS and Android builds leave it out.
 
@@ -47,7 +47,7 @@ A lane version has two numbers (`1.0`, `1.1`, `2.0`); every version before the l
 
 ### Installs from before the lanes
 
-An install of 5.0.7 or older reads `version` and `releases`, refuses the whole list when one of them is not three numbers, and takes the newest that is above its own. `version` is therefore `5.0.8+<release>`: it reads 5.0.8, above every 5.0.x, and installs the same files as a lane install would. It applies them as any update; the restart runs the lane version. No bridge release is built, and the lists of every later lane release keep the same form, so a 5.0.x install left behind still reaches the newest. A `p99` of a lane says `p99 1.1 (linux)`, which a 5.0.x app cannot read, so it never replaces it.
+An install of 5.0.7 or older reads `version` and `releases`, refuses the whole list when one of them isn't three numbers, and takes the newest that is above its own. `version` is therefore `5.0.8+<release>`: it reads 5.0.8, above every 5.0.x, and installs the same files as a lane install would. It applies them as any update; the restart runs the lane version. No bridge release is built, and the lists of every later lane release keep the same form, so a 5.0.x install left behind still reaches the newest. A `p99` of a lane says `p99 1.1 (linux)`, which a 5.0.x app can't read, so it never replaces it.
 
 Each file named has a 64-hex `sha256` and a `size` between 1 byte and 1 GiB. Lists are read over https only, at most 1 MiB, with 4 KiB for a signature.
 
@@ -63,11 +63,11 @@ Every download is read whole, its size and SHA-256 compared with the signed list
 
 ## Where an install is
 
-On Linux the install is the folder above `bin/`: `~/.local` for `~/.local/bin/p99`. A program in `~/.local/opt/p99/<version>/`, where the launchers `~/.local/bin/p99` and `p99-app` start it, belongs to the install at `~/.local` too; the background service and the app's restart after an update start the launcher, so they follow the update. A build folder such as `target/release/` is not an install.
+On Linux the install is the folder above `bin/`: `~/.local` for `~/.local/bin/p99`. A program in `~/.local/opt/p99/<version>/`, where the launchers `~/.local/bin/p99` and `p99-app` start it, belongs to the install at `~/.local` too; the background service and the app's restart after an update start the launcher, so they follow the update. A build folder such as `target/release/` isn't an install.
 
 ## Staging
 
-`download_and_stage` stages under the local copy's folder: `~/.local/share/p99/update/` on Linux and macOS (`$XDG_DATA_HOME/p99/update/` when set), `%LOCALAPPDATA%\p99\update\` on Windows. It works in `<version>.part/`, unpacks there, writes `ready.json` (version, platform, kind, path) and then renames the folder to `<version>/`, so a version is staged whole or not at all. A file lock (`update/lock`) keeps two processes from staging or applying at once. A version already staged is not downloaded again; staging a version removes the older staged ones.
+`download_and_stage` stages under the local copy's folder: `~/.local/share/p99/update/` on Linux and macOS (`$XDG_DATA_HOME/p99/update/` when set), `%LOCALAPPDATA%\p99\update\` on Windows. It works in `<version>.part/`, unpacks there, writes `ready.json` (version, platform, kind, path) and then renames the folder to `<version>/`, so a version is staged whole or not at all. A file lock (`update/lock`) keeps two processes from staging or applying at once. A version already staged isn't downloaded again; staging a version removes the older staged ones.
 
 - Linux: the tarball is unpacked into `tree/`, laid out as it will sit in `~/.local`: `p99` and `p99-app` in `bin/`, other plain files in `share/p99/`, paths under `bin/`, `lib/`, `share/` and `opt/p99/<version>/` as they are. Anything else (an absolute path, `..`, a link) is refused.
 - macOS: the zip is unpacked into `P99.app/`, links kept when they stay inside the bundle; `__MACOSX/` and `._` entries are skipped. The archive must hold exactly one `.app`. Files downloaded by P99 never carry the quarantine attribute.
@@ -75,7 +75,7 @@ On Linux the install is the folder above `bin/`: `~/.local` for `~/.local/bin/p9
 
 ## Applying at the next start
 
-`apply_staged_at_start` runs when the app starts, before it opens `Core`. It first removes any staged version that is not newer than the running one, then applies the newest staged one:
+`apply_staged_at_start` runs when the app starts, before it opens `Core`. It first removes any staged version that isn't newer than the running one, then applies the newest staged one:
 
 - Linux: each file of `tree/` is moved beside its place in `~/.local` as `<name>.p99-new` and renamed over the old one (one rename per file; libraries and shared files first, `bin/` last). Then every version folder in `~/.local/opt/p99/` but the new one and the running one is removed. Then the new `~/.local/bin/p99 skill install` refreshes the skill.
 - macOS: the staged `P99.app` is moved beside the installed bundle as `P99.app.p99-new` (copied when it sits on another volume), the old bundle renamed to `P99.app.p99-old`, the new one renamed into place, and the old one removed; when the second rename fails the old bundle is put back. `xattr -dr com.apple.quarantine` clears the attribute in case anything set it. Then `P99.app/Contents/MacOS/p99 skill install` refreshes the skill. The installed bundle is the one the running program sits in, else `/Applications/P99.app`, else `~/Applications/P99.app`.
@@ -114,7 +114,7 @@ The lists are signed with the release minisign key, kept in the releaser's secre
 
 ## Tests
 
-`core/src/update/tests.rs` and `tests/update.rs` serve signed lists and archives from a local stand-in on `127.0.0.1` with a test key; debug builds read `P99_UPDATE_TEST_FEED`, `P99_UPDATE_TEST_KEY` and `P99_UPDATE_TEST_EXE`, which release builds ignore. They cover a release that is or is not newer, the reset (a 5.0.7 install, read with the 5.0.7 comparison kept in `core/src/update/field.rs`, takes 1.0; 1.0 takes 1.1; 1.1 never goes back to 5.0.7, and a 5.0.x staged copy is dropped), a list of another lane, a changed list, another key's signature, another app's list, a wrong checksum, an unreachable server, a packaged install, staging then applying on Linux, the macOS bundle swap, the Windows installer started once, and auto-update on and off.
+`core/src/update/tests.rs` and `tests/update.rs` serve signed lists and archives from a local stand-in on `127.0.0.1` with a test key; debug builds read `P99_UPDATE_TEST_FEED`, `P99_UPDATE_TEST_KEY` and `P99_UPDATE_TEST_EXE`, which release builds ignore. They cover a release that is or isn't newer, the reset (a 5.0.7 install, read with the 5.0.7 comparison kept in `core/src/update/field.rs`, takes 1.0; 1.0 takes 1.1; 1.1 never goes back to 5.0.7, and a 5.0.x staged copy is dropped), a list of another lane, a changed list, another key's signature, another app's list, a wrong checksum, an unreachable server, a packaged install, staging then applying on Linux, the macOS bundle swap, the Windows installer started once, and auto-update on and off.
 
 ## A newer P99 installed under an open window
 

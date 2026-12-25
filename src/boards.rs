@@ -126,7 +126,7 @@ pub fn pick_of(args: &BoardArgs) -> Result<crate::done::Pick, String> {
     if let (Some(from), Some(to)) = (&args.from, &args.to) {
         let day = |text: &str| {
             crate::card::civil_day(text.trim()).ok_or_else(|| {
-                format!("{text} is not a day; write it as YYYY-MM-DD, such as 2026-12-03")
+                format!("{text} isn't a day; write it as YYYY-MM-DD, such as 2026-12-03")
             })
         };
         return Ok(Pick::range(day(from)?, day(to)?));

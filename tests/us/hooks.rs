@@ -26,7 +26,7 @@ fn us_hooks_001_hooks_test_says_which_hook_posted() {
         }
     });
     let out = failing.p99(&["hooks", "test", "shop.example.com"]);
-    out.refused("a hook of shop.example.com did not take the test message");
+    out.refused("a hook of shop.example.com didn't take the test message");
     assert_eq!(
         out.lines(),
         ["slack ...x9Qz  posted", "discord ...Aa12  failed (404)"]

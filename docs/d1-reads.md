@@ -6,7 +6,7 @@ A space must stay on Cloudflare's free plan: 5,000,000 D1 rows read a day. This 
 
 `worker/test/reads.mjs` seeds a space on a local `wrangler dev` (made-up data: 3 projects, 5 people, 3,500 cards of which about 750 are open, 15,000 comments, their events and reads) and reads D1's `meta.rows_read` for every request through the `x-p99-rows` header that `LOOP_TEST` turns on. It runs in `npm test` and fails when a request reads more than its bound: idle sync, opening the board, opening a card, a search and the waiting list. It seeds once and measures on two copies of the space at the same time, one of them after the old rows are purged and with an empty cache, against the same bounds, and ends with `PRAGMA foreign_key_check` on the database file.
 
-The seed must not follow the calendar. Its due days are written from the day the test runs: of the open cards with a due day, one in six is 1 to 5 days overdue and the rest are due 8 to 32 days ahead, so the same 32 of Ada's cards wait for their due day on any day and the waiting list always holds 113 cards (69 in Validating, 12 mentions, 32 with a due day). `reads.mjs` fails when that count moves. A card with a due day waits however far the day is since 2026-12-25; before, only one due by tomorrow did, 3 of them, and the list held 84. Until 2026-12-23 the seed wrote fixed due days from 2026-12-22 to 2027-01-19: before the first of them no card was due, and from then on each passing day put more of Ada's cards on the waiting list, at about 58 rows a card. That alone took "waiting list with 5 pins" from 2,441 rows to 2,615, over its bound of 2,600, with no change to a query: the commit that first measured 2,441 measures 2,613 when run on 2026-12-23.
+The seed must not follow the calendar. Its due days are written from the day the test runs: of the open cards with a due day, one in six is 1 to 5 days overdue and the rest are due 8 to 32 days ahead, so the same cards of Ada's wait for their due day on any day and the waiting list always holds 42 cards. `reads.mjs` fails when that count moves. A card with a due day waits however far the day is since 2026-12-25; before, only one due by tomorrow did, 3 of them, and the list held 84. It held 113 until a card in Validating or with a due day came to wait only on the person it is assigned to, or on its filer when nobody is assigned. Until 2026-12-23 the seed wrote fixed due days from 2026-12-22 to 2027-01-19: before the first of them no card was due, and from then on each passing day put more of Ada's cards on the waiting list, at about 58 rows a card. That alone took "waiting list with 5 pins" from 2,441 rows to 2,615, over its bound of 2,600, with no change to a query: the commit that first measured 2,441 measures 2,613 when run on 2026-12-23.
 
 ## Per request
 
@@ -25,13 +25,13 @@ The seed must not follow the calendar. Its due days are written from the day the
 | Card list again, nothing changed | 5 |
 | Search (`GET /v1/issues?q=`) | 683 |
 | Search on the board (`board?done=50&q=`) | 8,371 |
-| Waiting list (`GET /v1/cards/waiting`), cold, 113 cards | 2,809 |
+| Waiting list (`GET /v1/cards/waiting`), cold, 42 cards | 1,251 |
 | Waiting list again, nothing changed | 9 |
 | `GET /v1/space` and `GET /v1/projects` | 26 |
 | `GET /app/spaces` (signed in) | 12 |
 | Web `GET /api/me` | 284 |
 | Web board `done=50`, cold / warm / 304 | 2,766 / 121 / 12 |
-| Web waiting list, cold | 2,812 |
+| Web waiting list, cold | 1,254 |
 | Web card (`GET /api/cards/{key}`) | 523 |
 | Catch-up after a write (`board?since`) | 227 |
 | The changed card read after a write | 82 |
@@ -59,12 +59,12 @@ An assistant's change writes 27 to 53 rows, its count among them; the first card
 
 How it stays low:
 
-- Reading a card does not move the space's tag. `reads` is written only when the card has activity the reader has not seen, or when a person (not their agent) opens one with a mention of them, so one person reading a card does not make every other client's next sync recompute.
+- Reading a card doesn't move the space's tag. `reads` is written only when the card has activity the reader hasn't seen, or when a person (not their agent) opens one with a mention of them, so one person reading a card doesn't make every other client's next sync recompute.
 - `board?since=<cursor>` reads the open cards from a kept snapshot plus what changed since (`updated_at`, deletions by seq), and only the Done cards changed after the cursor. The answer is every open card, the changed Done cards, `deleted` and a new cursor.
 - The board's tag follows cards and mentions only; the card list and a card follow cards and reads; the waiting list follows cards, mentions and pins. Repeated answers come from the Cache API by that tag, and `If-None-Match` answers 304. `GET /v1/issues/{key}` carries an ETag.
 - Open counts come from `open_counts`, `done_counts` and `follow_counts`, tables kept by triggers per project, not from counting open cards.
 - A list of cards reads the board's lanes once (`lane_map`, a materialized row every part of the query reads, about 27 rows) in place of once per part, finds each card's last change once and carries it from the pick to the page, and finds links through `events_link`, an index of the link events alone (migration 0053), so a card with no link costs a lookup, not a walk over its events. On the seed these took the waiting list from 2,382 rows to 1,957 and the cold card list from 8,508 to 8,034. A card has since come to say who it is assigned to, which costs one row for each assigned card: 8,158 and 2,008.
-- The cards with a due day come through two partial indexes on open cards alone: `items_due_for`, by who a card is for, and `items_due_filed` (migration 0059), by who filed a card assigned to someone else. Each costs about 25 rows on the waiting list, as any other card there, about 4 in its count and about 3 on the board, so what they add grows with the person's own dated cards and never with the board. That took the seed's list from 84 cards and 2,008 rows to 113 cards and 2,809, and its bound from 2,500 to 3,200.
+- The cards with a due day come through a partial index on open cards alone, `items_due_for`, by who a card is for (`items_due_filed`, migration 0059, is no longer read). Each costs about 25 rows on the waiting list, as any other card there, about 4 in its count and about 3 on the board, so what they add grows with the person's own dated cards and never with the board. The seed's list is 42 cards and 1,251 rows.
 - Search finds its candidates through `items_find`, an FTS5 trigram index on `search_text`, then checks the exact match; words under 3 characters, and words with a digit or a dash on the board (card keys), still scan.
 
 - Who took part in a card is a column of the card (`items.people`, migration 0055), so the board, the card list, a card and the waiting list read no row more for it. The trigger that keeps it adds 3 to 5 rows read and 2 written to each activity: a comment went from 126 rows to 131, an ask from 54 to 57, an answer from 57 to 61.
@@ -161,7 +161,7 @@ What the first measurement showed, and what changed:
 
 - A member list that dropped one person read 6,627 rows: the store looked for profiles no seat holds any more by reading every profile, every own seat and every self-linked seat. It now looks only at the e-mails that list dropped, and asks for each through the seats' own indexes (`NOT EXISTS` in place of `NOT IN` over the whole table), so the call reads what an unchanged list reads. The same rewrite serves a decline, a leave and an unlink.
 - The cron read every link twice in each run, 404 rows every 15 minutes, to find a reservation that ran out and a space silent for 30 days. Two partial indexes answer both: `links_held` on `held_until` for held rows, and `links_seen` on `coalesce(seen_at, linked_at)` for live ones. An idle run now reads 9 rows, and a reservation 208 in place of 406; what it still reads is the count of links, once.
-- The list of a person's spaces needed no index: it goes from the person's seats (`link_seats_email`) to each link by its handle, about 4 rows a seat, and does not grow with the number of links or of other people's seats. A 304 reads the same rows, since the tag is made from them; it saves the answer, not the reads.
+- The list of a person's spaces needed no index: it goes from the person's seats (`link_seats_email`) to each link by its handle, about 4 rows a seat, and doesn't grow with the number of links or of other people's seats. A 304 reads the same rows, since the tag is made from them; it saves the answer, not the reads.
 - A member list costs about 8 rows an e-mail, so the largest one a space may send, 200 e-mails, reads about 1,700.
 
 A day at this size: 1,000 people who each read their list 30 times (the app reads it at start, on coming back to the front and every two minutes while open, mostly as a 304) is about 1,470,000 rows; 199 spaces syncing a list of 26 five times is 214,000; 2,000 relayed banners are about 17,000; the cron is 864 idle and one backup of 13,912. About 1,710,000 of the 5,000,000 a day the free plan gives, nearly all of it the list.

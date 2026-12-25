@@ -268,7 +268,7 @@ impl CoreEngine {
             }
             "demoReset" => Some(match held.as_ref() {
                 Some(core) => done(core.reset_demo()),
-                None => Err(Failure::new("Refused", "The sample data is not open.")),
+                None => Err(Failure::new("Refused", "The sample data isn't open.")),
             }),
             "demoLeave" => {
                 held.take();
@@ -287,7 +287,7 @@ impl CoreEngine {
         let held = self
             .sample
             .read()
-            .map_err(|_| Failure::new("Store", "P99 could not read that."))?;
+            .map_err(|_| Failure::new("Store", "P99 couldn't read that."))?;
         if held.is_some() {
             match what {
                 "createSpace" | "installCommand" | "dismissCommand" | "restartToUpdate" => {
@@ -625,7 +625,7 @@ impl CoreEngine {
                 "Refused",
                 "The store updates P99 on this device.",
             )),
-            other => Err(bad(format!("P99's core does not know {other}."))),
+            other => Err(bad(format!("P99's core doesn't know {other}."))),
         }
     }
 
@@ -711,7 +711,7 @@ pub fn options() -> OpenOptions {
 impl CoreEngine {
     fn guarded(&self, what: &str, args: Value) -> Result<Value, Failure> {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.answer(what, args)))
-            .unwrap_or_else(|_| Err(Failure::new("Store", "P99 could not read that.")))
+            .unwrap_or_else(|_| Err(Failure::new("Store", "P99 couldn't read that.")))
     }
 
     fn every_board(core: &Core, args: &Value) -> Result<Value, Failure> {

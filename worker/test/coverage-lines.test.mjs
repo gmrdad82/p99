@@ -241,7 +241,7 @@ test("a workerd script whose source map can't be found fails the run instead of 
   }
 });
 
-test("a map reference on another scheme than the script's file: url is not found rather than thrown", () => {
+test("a map reference on another scheme than the script's file: url isn't found rather than thrown", () => {
   const url = pathToFileURL(join(root, ".wrangler", "tmp", "dev-1", "index.js")).href;
   assert.equal(sourceMapOf({ url, sourceMapURL: "http://127.0.0.1:9229/index.js.map", source: "x();" }, null), null);
   assert.equal(sourceMapOf({ url, sourceMapURL: "data-less.js.map", source: "x();" }, null), null);

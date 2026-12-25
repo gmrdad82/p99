@@ -383,7 +383,7 @@ fn every_environment_variable_the_skill_names_is_read_by_p99() {
                 named += 1;
                 assert!(
                     code.contains(&format!("\"{word}\"")),
-                    "{name} names {word}, which p99 does not read"
+                    "{name} names {word}, which p99 doesn't read"
                 );
             }
         }
@@ -513,7 +513,7 @@ fn cards_route(world: &Mutex<World>, req: &Req, parts: &[&str]) -> Option<Reply>
 
 fn fixture(name: &str) -> Home {
     let world = Mutex::new(World::new(vec![
-        Item::new(12, "The total does not update"),
+        Item::new(12, "The total doesn't update"),
         Item::new(14, "The cart forgets an item").in_lane("Validating"),
         Item::new(15, "The coupon field rejects lowercase codes").in_lane("In progress"),
     ]));

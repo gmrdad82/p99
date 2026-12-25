@@ -74,7 +74,7 @@ const serve = (first, second) => served(first, () => startBoth(first, second), (
 
 const serveShared = (first) => served(first, () => startEstate([0, 1, 2, 3].map((n) => first + n), (email, code) => console.log(`mailed to ${email}: ${code}`)), ({ board }) => {
   const { origin } = reachBoard(board);
-  return `The shared board, over Example and Shop; Other is not linked
+  return `The shared board, over Example and Shop; Other isn't linked
   connector   ${origin}/mcp
   sign-in     ${origin}/connect/authorize, with a mailed code that is printed here
   documents   ${origin}/.well-known/oauth-protected-resource/mcp
@@ -229,6 +229,6 @@ else if (Object.hasOwn(commands, command)) {
     process.exitCode = 1;
   }
 } else {
-  console.error(`${command} is not known; use serve, shared, digits, connect, clock or api`);
+  console.error(`${command} isn't known; use serve, shared, digits, connect, clock or api`);
   process.exitCode = 1;
 }

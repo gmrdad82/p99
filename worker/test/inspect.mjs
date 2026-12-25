@@ -32,7 +32,7 @@ export async function coverWorker(port, searchDir, { connect = open, limit = CAL
     socket = await connect(`ws://127.0.0.1:${port}/ws`).catch(() => null);
     if (!socket) await new Promise((r) => setTimeout(r, 200));
   }
-  if (!socket) throw new Error(`the Worker's inspector did not answer on ${port}`);
+  if (!socket) throw new Error(`the Worker's inspector didn't answer on ${port}`);
   let next = 1_000_000;
   let context = null;
   let counting = false;

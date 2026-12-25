@@ -122,7 +122,7 @@ fn us_invite_003_invites_set_without_a_choice_or_with_an_unknown_project_is_refu
     parked.ok();
     assert_eq!(
         parked.stdout,
-        "code 4 of Grace Hopper <grace@example.com> is parked: it opens nothing and is not revoked; no one was mailed\n"
+        "code 4 of Grace Hopper <grace@example.com> is parked: it opens nothing and isn't revoked; no one was mailed\n"
     );
     assert!(h.stub.calls("POST", "/_p99/v1/codes").is_empty());
 }

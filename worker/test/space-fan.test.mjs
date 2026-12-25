@@ -123,7 +123,7 @@ test("the fan opens eased from a closed stack, spreads on hover and follows a re
     const sheet = await inBoard(page, (r) => [...r.querySelectorAll(".plist .prow .sfan i")].map((i) => i.dataset.space).join());
     assert.equal(sheet, "lab,northwind,docs,harbor,moss", "the picker's fan follows too");
     const again = await inBoard(page, (r) => getComputedStyle(r.querySelector(".rail .space .sfan i")).animationName);
-    assert.equal(again, "none", "a repaint while All spaces stays does not open it again");
+    assert.equal(again, "none", "a repaint while All spaces stays doesn't open it again");
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
@@ -160,7 +160,7 @@ const redrawnFan = () => {
   };
 };
 
-test("a rail drawn again while the fan opens leaves it opening from where it was, and one drawn after it opened does not open it again", async () => {
+test("a rail drawn again while the fan opens leaves it opening from where it was, and one drawn after it opened doesn't open it again", async () => {
   const { ctx, page, errors } = await openSpaces(browser, { width: 1400, height: 900, count: 5, init: redrawnFan });
   try {
     await page.waitForFunction(() => window.__began !== null && window.__fans.some((f, i) => i > 0 && f.delay <= -60));

@@ -93,14 +93,14 @@ pub fn blake2b512(data: &[u8]) -> [u8; 64] {
     out
 }
 
-pub const BAD: &str = "the release list's signature does not verify";
+pub const BAD: &str = "the release list's signature doesn't verify";
 
 fn decoded(text: &str) -> Option<Vec<u8>> {
     STANDARD.decode(text.trim()).ok()
 }
 
 pub fn public_key(text: &str) -> Result<([u8; 8], [u8; 32]), String> {
-    let bad = || "the release key is not a minisign public key".to_owned();
+    let bad = || "the release key isn't a minisign public key".to_owned();
     let raw = decoded(text).ok_or_else(bad)?;
     if raw.len() != 42 || &raw[..2] != b"Ed" {
         return Err(bad());

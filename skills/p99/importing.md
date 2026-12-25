@@ -35,7 +35,7 @@ The same token reads Jira and Confluence. The person sets `JIRA_EMAIL` to the e-
 5. **Dry run.** Run the same command with your flags and `--dry-run`. It prints the cards, comments and files; the lane each Jira status went to; each number `--offset` moves; the files left out; and what the space would do, as new, existing and conflicting, type by type. Show the person that plan.
 6. **Import.** On their word, run the same command without `--dry-run`. It ends with the counts. Read a few cards back with `p99 show <key>`, including one that only had a screenshot.
 
-Files of any type go in. A file over 20 MB or past 30 on one card stays in the cache. Its card names it, says it's still in Jira and gives its place in the cache. A Jira issue closed as won't do, cannot reproduce, declined or iceboxed lands in Done marked `cross`, a duplicate as a duplicate, and any other closed issue as done with `check`.
+Files of any type go in. A file over 20 MB or past 30 on one card stays in the cache. Its card names it, says it's still in Jira and gives its place in the cache. A Jira issue closed as won't do, can't reproduce, declined or iceboxed lands in Done marked `cross`, a duplicate as a duplicate, and any other closed issue as done with `check`.
 
 ## John Doe
 

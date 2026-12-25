@@ -40,7 +40,7 @@ In progress holds the work, waiting for anyone's answer included. A card goes to
 p99 --agent=ci card status FTR-41 validating --note "Look at the export clip: https://example.com/clip"
 ```
 
-A card in Validating or Done may carry a mark: a check, a cross or none. An Editor or an Owner sets it with `p99 mark FTR-41 check`, `cross --note "…"` or `none`, or in the app or on the web board; a Viewer cannot. A check needs no comment, though `--note` still adds one; a cross comes with a comment saying why. The card names who set it, the history records each change, and the board shows the mark on the card. A mark leaves when the card changes lane, except into Done, where it stays. A card reaches Done with or without a mark; one dropped or a duplicate gets a cross. On the web board and in the app each lane's head carries its own mark filter beside its count, All, ✓, ✗ and No mark, and Waiting and Open count only what each lane's filter shows; Done's No mark lists the Done cards that carry none. `p99 card status FTR-41 done --mark cross --note "Iceboxed"` closes a card with its mark in one write.
+A card in Validating or Done may carry a mark: a check, a cross or none. An Editor or an Owner sets it with `p99 mark FTR-41 check`, `cross --note "…"` or `none`, or in the app or on the web board; a Viewer can't. A check needs no comment, though `--note` still adds one; a cross comes with a comment saying why. The card names who set it, the history records each change, and the board shows the mark on the card. A mark leaves when the card changes lane, except into Done, where it stays. A card reaches Done with or without a mark; one dropped or a duplicate gets a cross. On the web board and in the app each lane's head carries its own mark filter beside its count, All, ✓, ✗ and No mark, and Waiting and Open count only what each lane's filter shows; Done's No mark lists the Done cards that carry none. `p99 card status FTR-41 done --mark cross --note "Iceboxed"` closes a card with its mark in one write.
 
 On the web board and in the app, a card in Validating or Done is also marked from its row: the ⋯ beside the assignee's face, shown on hover and on the chosen row, or `.` on the chosen row, opens in place into ✓ and ✗, with ○ to clear a mark already set and the current one filled. ✓ and ○ apply at once; ✗ turns the strip into a "Why the cross" field, and Enter sets the cross with it. The arrows walk the strip, Escape or moving away folds it back.
 
@@ -52,13 +52,13 @@ A cross holds a card in Validating: moving it on, to Releasing or Done, needs a 
 
 On the web board, a card in Validating also carries ✓, ✗ and Drop on its own foot in [Waiting on you](inbox.md#waiting-on-you).
 
-`p99 cards --waiting` lists the cards that wait on you in the order the app shows them (pinned, then by due day, soonest first, then oldest or newest first as `p99 settings waiting` says): the ones in `validating` with no mark yet, the ones that wait for a mention, a reply or an ask, and every open card with a due day that is assigned to you or that you filed; its text output starts with the count (`3 cards wait on you`, or `nothing waits on you`). `--waiting` takes no other filter. A Worker deployed before this answers `p99: this Worker has no cards yet; run p99 deploy`.
+`p99 cards --waiting` lists the cards that wait on you in the order the app shows them (pinned, then by due day, soonest first, then oldest or newest first as `p99 settings waiting` says): the ones in `validating` with no mark yet that are assigned to you, or that you filed and nobody is assigned, the ones that wait for a mention, a reply or an ask, and every open card with a due day that is assigned to you, or that you filed and nobody is assigned; its text output starts with the count (`3 cards wait on you`, or `nothing waits on you`). `--waiting` takes no other filter. A Worker deployed before this answers `p99: this Worker has no cards yet; run p99 deploy`.
 
 ## Commands
 
 ```sh
 p99 card new --project Catalog --title "Export keeps every audio track" --body -
-p99 card new --project Storefront --kind bug --title "The total does not update" --page https://shop.example.com/cart --attach receipt.png
+p99 card new --project Storefront --kind bug --title "The total doesn't update" --page https://shop.example.com/cart --attach receipt.png
 p99 cards --project Catalog --status releasing --since 6h
 p99 cards --waiting
 p99 board --project Catalog
@@ -87,7 +87,7 @@ In text, an agent's action reads as the person's name with that agent's mark: th
 
 ## While a space is out of reach
 
-`p99 sync` keeps a copy of each space's board and card summaries on your computer. When a space does not answer, `p99 card move`, `p99 card status` to a lane, `p99 card comment`, `p99 edit` and `p99 assign` wait in a queue instead of failing, and `p99 sync` sends them in order once it answers. `p99 queue` lists what waits and `p99 queue drop <n>` drops one. A move of a card that someone else moved meanwhile stays in the queue and says where the card is now ([the details](../config.md#the-local-copy-and-the-queue)).
+`p99 sync` keeps a copy of each space's board and card summaries on your computer. When a space doesn't answer, `p99 card move`, `p99 card status` to a lane, `p99 card comment`, `p99 edit` and `p99 assign` wait in a queue instead of failing, and `p99 sync` sends them in order once it answers. `p99 queue` lists what waits and `p99 queue drop <n>` drops one. A move of a card that someone else moved meanwhile stays in the queue and says where the card is now ([the details](../config.md#the-local-copy-and-the-queue)).
 
 ```sh
 p99 sync

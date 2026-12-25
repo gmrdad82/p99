@@ -558,7 +558,7 @@ fn us_deploy_001_a_page_host_whose_dns_records_cant_be_read_stops_the_deploy_nam
     ] {
         let (h, cf) = paged(story, cloud, "example.com");
         let why =
-            "couldn't read the DNS records of example.com, so the space main is not deployed: ";
+            "couldn't read the DNS records of example.com, so the space main isn't deployed: ";
         let out = refuses_and_changes_nothing(&h, &cf, &["deploy"], why);
         assert!(out.stderr.contains(said), "{}", out.stderr);
         assert_eq!(
@@ -964,7 +964,7 @@ fn us_push_004_the_deploy_that_holds_the_profile_store_hands_it_the_push_keys() 
     }));
 }
 
-const HINT: &str = "  --  this space is not on the shared sign-in https://p99.pitomd.com; p99 spaces link main lists it there for the people it invites";
+const HINT: &str = "  --  this space isn't on the shared sign-in https://p99.pitomd.com; p99 spaces link main lists it there for the people it invites";
 
 fn door_calls(h: &crate::home::Home) -> usize {
     h.stub
@@ -1123,13 +1123,13 @@ fn us_deploy_003_the_stores_token_never_links_a_name_a_self_linked_space_holds_o
             &h,
             &cf,
             &format!(
-                "the shared sign-in already knows {row} as a space that linked itself, so main cannot be linked under it with the profile store's token; set handle = \"<another name>\" under [spaces.main] in the config and deploy again"
+                "the shared sign-in already knows {row} as a space that linked itself, so main can't be linked under it with the profile store's token; set handle = \"<another name>\" under [spaces.main] in the config and deploy again"
             ),
         );
         let asked = sqls(&h)
             .into_iter()
             .find(|(sql, _)| sql.contains("FROM links"))
-            .expect("the store was not asked");
+            .expect("the store wasn't asked");
         assert_eq!(
             asked.1,
             json!(["main", if handle.is_empty() { "main" } else { "acme" }])

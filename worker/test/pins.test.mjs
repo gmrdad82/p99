@@ -164,7 +164,7 @@ const VALIDATING = "(SELECT id FROM labels WHERE name = 'Validating')";
 
 test("seen works on every waiting row: Validating, due and ask, and is mine alone", async () => {
   const { db, DB } = world();
-  db.prepare(`UPDATE items SET label_id = ${VALIDATING} WHERE id = 1`).run();
+  db.prepare(`UPDATE items SET label_id = ${VALIDATING}, assignee = ? WHERE id = 1`).run(ADA.email);
   db.prepare("UPDATE items SET assignee = ?, due = '2026-12-07' WHERE id = 2").run(ADA.email);
   mention(db, ADA.email, 3, "ask");
   const before = await waiting(DB);
@@ -177,7 +177,7 @@ test("seen works on every waiting row: Validating, due and ask, and is mine alon
   assert.deepEqual(keys(after), []);
   assert.equal(after.count, 0);
   assert.deepEqual((await postDismiss(context(DB, ADA), "BUG-4")).body, { key: "BUG-4", dismissed: false, reason: null }, "a card that waits on nobody is not marked");
-  assert.deepEqual(keys(await waiting(DB, GRACE)), ["BUG-2", "BUG-1"], "Grace still has the Validating card and the dated one she filed");
+  assert.deepEqual(keys(await waiting(DB, GRACE)), [], "a dated card Grace filed for Ada waits on Ada alone");
   const board = (await getOneBoard(context(DB, ADA, { url: new URL("https://p99.example.com/board") }))).body;
   assert.deepEqual(board.seen.sort(), ["BUG-1", "BUG-2", "BUG-3"]);
   assert.deepEqual(board.mentioned, []);
@@ -188,7 +188,7 @@ test("seen works on every waiting row: Validating, due and ask, and is mine alon
 
 test("seen goes away when something new happens to the card: a move, a new due day, a new mention", async () => {
   const { db, DB } = world();
-  db.prepare(`UPDATE items SET label_id = ${VALIDATING} WHERE id = 1`).run();
+  db.prepare(`UPDATE items SET label_id = ${VALIDATING}, assignee = ? WHERE id = 1`).run(ADA.email);
   db.prepare("UPDATE items SET assignee = ?, due = '2026-12-07' WHERE id = 2").run(ADA.email);
   mention(db, ADA.email, 3, "mention");
   for (const key of ["BUG-1", "BUG-2", "BUG-3"]) await postDismiss(context(DB, ADA), key);
@@ -217,7 +217,7 @@ test("pin wins over seen on a Validating card, and the count holds it once", asy
 
 test("a mark on a Validating card ends the wait for one everywhere, and clearing it makes the card wait again", async () => {
   const { db, DB } = world(8);
-  db.prepare(`UPDATE items SET label_id = ${VALIDATING} WHERE id <= 7`).run();
+  db.prepare(`UPDATE items SET label_id = ${VALIDATING}, assignee = ? WHERE id <= 7`).run(ADA.email);
   db.prepare("UPDATE items SET assignee = ?, due = '2026-12-07' WHERE id = 5").run(ADA.email);
   mention(db, ADA.email, 3);
   mention(db, ADA.email, 4, "ask");
@@ -236,4 +236,28 @@ test("a mark on a Validating card ends the wait for one everywhere, and clearing
   mark(null, [1, 2]);
   assert.deepEqual((await agree()).filter(([key]) => /-[12]$/.test(key)), [["BUG-1", "validating"], ["BUG-2", "validating"]]);
   assert.deepEqual((await postDismiss(context(DB, ADA), "BUG-1")).body, { key: "BUG-1", dismissed: true, reason: "validating" });
+});
+
+test("a Validating card waits on the person it is assigned to, and on who filed it when it is assigned to no one", async () => {
+  const { db, DB } = world(5);
+  db.prepare(`UPDATE items SET label_id = ${VALIDATING}`).run();
+  const assign = (id, email) => db.prepare("UPDATE items SET assignee = ? WHERE id = ?").run(email, id);
+  assign(1, GRACE.email);
+  assign(2, "Ada@Example.com");
+  assign(3, GRACE.email);
+  assign(5, ADA.email);
+  db.prepare("UPDATE items SET reporter_email = ? WHERE id IN (1, 3)").run(ADA.email);
+  mention(db, ADA.email, 3);
+  const reasons = async (who) => {
+    const body = await waiting(DB, who);
+    assert.equal(body.count, body.cards.length, "the count, which is also the badge, holds what the list shows");
+    return body.cards.map((c) => [c.key, c.reason]).sort();
+  };
+  assert.deepEqual(await reasons(ADA), [["BUG-2", "validating"], ["BUG-3", "mention"], ["BUG-5", "validating"]]);
+  assert.deepEqual(await reasons(GRACE), [["BUG-1", "validating"], ["BUG-3", "validating"], ["BUG-4", "validating"]]);
+  assert.deepEqual((await postDismiss(context(DB, ADA), "BUG-1")).body, { key: "BUG-1", dismissed: false, reason: null }, "a card Ada handed to Grace has nothing of hers to dismiss");
+  assign(1, ADA.email);
+  assert.ok((await reasons(ADA)).some(([key]) => key === "BUG-1"), "handed back, it waits on her again");
+  await putPin(context(DB, ADA), "BUG-4");
+  assert.ok((await reasons(ADA)).some(([key, why]) => key === "BUG-4" && why === "pinned"), "a pin still holds a card that waits on someone else");
 });

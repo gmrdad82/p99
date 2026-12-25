@@ -212,7 +212,7 @@ fn us_board_003_a_month_a_year_or_a_range_lists_its_own_done_cards() {
     );
     assert_eq!(bad.code, Some(1), "{}", bad.stderr);
     assert!(
-        bad.stderr.contains("2026-13-01 is not a day"),
+        bad.stderr.contains("2026-13-01 isn't a day"),
         "{}",
         bad.stderr
     );

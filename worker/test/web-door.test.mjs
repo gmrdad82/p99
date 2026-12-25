@@ -282,7 +282,7 @@ test("Settings shows Leave only on a self-linked space; Cancel sends nothing, an
   } finally { await t.ctx.close(); }
 });
 
-test("Leave still takes the space off the list when the space refuses or cannot be reached to end its session, and a space with no session is asked nothing", async () => {
+test("Leave still takes the space off the list when the space refuses or can't be reached to end its session, and a space with no session is asked nothing", async () => {
   for (const how of ["refuses", "is gone"]) {
     const t = await open({ path: "/?view=me", spaces: [NORTH, GLOBEX], tokens: { northwind: bound("token-north", NORTH.url), globex: bound("token-globex", GLOBEX.url) } });
     try {
@@ -350,7 +350,7 @@ test("a person who left a space comes back on the board by opening its link: the
   } finally { await t.ctx.close(); }
 });
 
-test("a token kept for acme at one origin is not sent when the list gives acme at another, and is removed", async () => {
+test("a token kept for acme at one origin isn't sent when the list gives acme at another, and is removed", async () => {
   const there = { handle: "acme", slug: "acme", name: "Acme", url: "https://b.example.com/_p99/", linked: true, version: "1.8.11" };
   const t = await open({ spaces: [there], tokens: { acme: bound("token-from-a", "https://a.example.com/_p99/") } });
   try {
@@ -659,7 +659,7 @@ test("the People sheet of one space asks that space alone for its people's pictu
   }
 });
 
-test("a listed address that is http, has a port, a sign-in, a query or a path other than /_p99/ is not listed and never called", async () => {
+test("a listed address that is http, has a port, a sign-in, a query or a path other than /_p99/ isn't listed and never called", async () => {
   const bad = [
     ["plain", "http://plain.example.com/_p99/"],
     ["port", "https://port.example.com:8443/_p99/"],
@@ -685,7 +685,7 @@ test("a listed address that is http, has a port, a sign-in, a query or a path ot
     await screen(t.page, "spaces");
     const m = await model(t.page);
     assert.deepEqual(m.spaces.map((s) => [s.handle, s.at]), [["northwind", "99.example.com"]]);
-    assert.deepEqual(m.invites.map((v) => [v.handle, v.lines[0][1]]), [["initech", "p99.initech.example"]], "an invitation with another address shape, or the handle of a listed space, is not shown");
+    assert.deepEqual(m.invites.map((v) => [v.handle, v.lines[0][1]]), [["initech", "p99.initech.example"]], "an invitation with another address shape, or the handle of a listed space, isn't shown");
     assert.deepEqual(await stored(t.page), { northwind: bound("token-north", NORTH.url) }, "their tokens are gone");
     for (const s of bad) {
       await t.page.goto(DOOR + "/" + s.handle);
@@ -793,7 +793,7 @@ for (const [width, where] of [[1280, "space"], [390, "p99-bar-space"]]) {
   });
 }
 
-test("the list is not read while a field is being typed in, and is read once the field is left", async () => {
+test("the list isn't read while a field is being typed in, and is read once the field is left", async () => {
   const t = await open({ spaces: [NORTH], path: "/northwind", clock: true });
   try {
     await screen(t.page, "join");

@@ -59,7 +59,7 @@ useKit({
   MAX_BODY_CHARS: 65536,
   MAX_JSON_BYTES: 1 << 20,
   MAX_TITLE_CHARS: 200,
-  PAGE_RULE: "page is not valid",
+  PAGE_RULE: "page isn't valid",
   clean: (v) => v,
   fail,
   forgetDirectory: () => {},
@@ -189,7 +189,7 @@ test("a filing, a status move and a comment by one person all show the profile n
   const acme = w.space("acme", 0);
   const abbey = w.space("abbey", 1);
 
-  const filed = await acme.as(agent, postCard, [], { body: { client_uid: "uid-filed", project: "Shop", kind: "bug", title: "The total does not update" } });
+  const filed = await acme.as(agent, postCard, [], { body: { client_uid: "uid-filed", project: "Shop", kind: "bug", title: "The total doesn't update" } });
   assert.equal(filed.card.key, "BUG-1");
   assert.equal(acme.db.prepare("SELECT reporter_name FROM items WHERE id = 1").get().reporter_name, OLD, "a card filed before any profile keeps the name it was filed with");
 

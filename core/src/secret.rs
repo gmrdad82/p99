@@ -213,7 +213,7 @@ fn exposed(file: &Path, meta: &fs::Metadata) -> Option<String> {
             )
         } else {
             format!(
-                "{}: P99 cannot tell who can read a file outside your user profile folder; keep it under that folder",
+                "{}: P99 can't tell who can read a file outside your user profile folder; keep it under that folder",
                 file.display()
             )
         }
@@ -242,7 +242,7 @@ fn from_env(name: &str) -> Result<String, String> {
     match std::env::var(name) {
         Ok(value) if !value.trim().is_empty() => Ok(value.trim().to_owned()),
         Ok(_) => Err(format!("{name}: the variable is empty")),
-        Err(_) => Err(format!("{name}: the variable is not set")),
+        Err(_) => Err(format!("{name}: the variable isn't set")),
     }
 }
 
@@ -316,7 +316,7 @@ fn from_command(words: &[String], wait: Duration) -> Result<String, String> {
             (None, None) => format!("{name}: stopped by a signal"),
         });
     }
-    let text = String::from_utf8(stdout).map_err(|_| format!("{name}: its output is not UTF-8"))?;
+    let text = String::from_utf8(stdout).map_err(|_| format!("{name}: its output isn't UTF-8"))?;
     let text = text.trim();
     if text.is_empty() {
         return Err(format!("{name}: printed nothing"));
@@ -574,7 +574,7 @@ mod tests {
         let name = "P99_SECRET_TEST_VARIABLE_UNSET";
         assert_eq!(
             Secret::Env(name.into()).read().unwrap_err(),
-            format!("{name}: the variable is not set")
+            format!("{name}: the variable isn't set")
         );
         assert_eq!(
             Secret::Env("PATH".into()).read().unwrap(),

@@ -41,7 +41,7 @@ test("done periods: short numbers keep three figures, as the window says them", 
   }
 });
 
-test("done periods: a range says its days, with the year only when it is not this one", () => {
+test("done periods: a range says its days, with the year only when it isn't this one", () => {
   const today = day("2026-12-12");
   const said = (a, b) => rangeSaid(day(a), day(b), today);
   assert.equal(said("2026-12-03", "2026-12-12"), "3–12 Dec");

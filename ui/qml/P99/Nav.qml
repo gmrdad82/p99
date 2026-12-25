@@ -80,6 +80,7 @@ QtObject {
     property bool peopleSheet: false
     property string peopleSpace: ""
     property bool oneLane: false
+    readonly property bool paged: cls === "medium" || (cls === "narrow" && Theme.phone)
     property string picking: ""
     property var history: []
     property int back: 0

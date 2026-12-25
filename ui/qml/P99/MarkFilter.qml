@@ -29,7 +29,7 @@ Item {
         anchors.centerIn: parent
         spacing: filter.gap
         Repeater {
-            model: [{ id: "check", name: "Worked" }, { id: "cross", name: "Did not work" }, { id: "none", name: "Unmarked" }]
+            model: [{ id: "check", name: "Worked" }, { id: "cross", name: "Didn't work" }, { id: "none", name: "Unmarked" }]
             MarkSeat {
                 required property var modelData
                 mark: modelData.id

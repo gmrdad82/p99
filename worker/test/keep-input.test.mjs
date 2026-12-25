@@ -250,7 +250,7 @@ for (const [face, size] of FACES) {
     } finally { await t.ctx.close(); }
   });
 
-  test(`${face}: a name typed in the profile is not replaced when the stored profile arrives or the board repaints`, async () => {
+  test(`${face}: a name typed in the profile isn't replaced when the stored profile arrives or the board repaints`, async () => {
     let late = null;
     const t = await start({ door: (method, path) => (path === "/id/api/avatar" && method === "PUT" ? { profile: { ...ADA, chosen: true } } : path === "/id/api/profile" ? (late ? new Promise((ok) => { late.push(() => ok({ profile: { ...ADA, chosen: true } })); }) : null) : null) });
     try {

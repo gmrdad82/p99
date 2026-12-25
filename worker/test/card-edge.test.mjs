@@ -37,7 +37,7 @@ for (const [look, w, h, phone] of [["light", 1440, 900, false], ["dark", 1440, 9
       for (const t of out) {
         assert.equal(t.badges, 0, `${t.key} has no space chip`);
         assert.ok(t.space, `${t.key} names its space`);
-        assert.notEqual(t.top, hair, `${t.key} outline is not the neutral one`);
+        assert.notEqual(t.top, hair, `${t.key} outline isn't the neutral one`);
         assert.equal(t.top, t.right, `${t.key} one outline colour all round`);
         assert.equal(t.width, "1px", `${t.key} the outline is one pixel`);
         stripe(t);

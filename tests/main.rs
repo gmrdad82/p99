@@ -99,8 +99,5 @@ fn every_test_file_is_a_module_of_main() {
             missing.push(name);
         }
     }
-    assert!(
-        missing.is_empty(),
-        "tests/main.rs does not list {missing:?}"
-    );
+    assert!(missing.is_empty(), "tests/main.rs doesn't list {missing:?}");
 }

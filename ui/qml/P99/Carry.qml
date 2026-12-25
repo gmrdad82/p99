@@ -110,7 +110,7 @@ QtObject {
     }
 
     function edgeAt(scene) {
-        const host = Nav.cls === "narrow" ? Nav.pick("board:strip") : Nav.cls === "medium" ? Nav.pick("board:pages") : null
+        const host = Nav.paged ? Nav.pick("board:pages") : Nav.cls === "narrow" ? Nav.pick("board:strip") : null
         if (!host || !inside(host, scene, 0))
             return 0
         const p = host.mapFromItem(null, scene.x, scene.y)
@@ -201,14 +201,14 @@ QtObject {
     function turn() {
         if (!active || edge === 0)
             return
-        if (Nav.cls === "narrow") {
-            const n = Nav.lane + edge
-            if (n >= 0 && n < 6)
-                Nav.lane = n
-        } else if (Nav.cls === "medium") {
+        if (Nav.paged) {
             const pages = Nav.pick("board:pages")
             const last = pages ? pages.last : 5
             Nav.page = Math.max(0, Math.min(last, Nav.page + edge))
+        } else if (Nav.cls === "narrow") {
+            const n = Nav.lane + edge
+            if (n >= 0 && n < 6)
+                Nav.lane = n
         }
         dwell.interval = dwellFor + 250
         dwell.restart()

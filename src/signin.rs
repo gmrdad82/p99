@@ -97,9 +97,9 @@ fn space_lines(config: &Config, spaces: &[door::Space]) {
 }
 
 pub const NO_SHARED: &str =
-    "the shared sign-in is not set up on this device; run p99 signin <your e-mail>";
+    "the shared sign-in isn't set up on this device; run p99 signin <your e-mail>";
 pub const NOT_SIGNED_IN: &str = "you're not signed in on this device; run p99 signin <your e-mail>, or join a space with p99 join";
-const SHARED_FOR: &str = "The shared sign-in is not set up here: p99 signin <your e-mail> finds your spaces on another device";
+const SHARED_FOR: &str = "The shared sign-in isn't set up here: p99 signin <your e-mail> finds your spaces on another device";
 
 pub(crate) fn ended(mut config: Config, why: &str) -> String {
     door::forget(&mut config);
@@ -147,7 +147,7 @@ pub fn waiting(config: &Config) -> Result<Vec<door::Invite>, String> {
 }
 
 pub const DOOR_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
-pub const NO_ANSWER: &str = "the shared sign-in did not answer in 3 seconds; the spaces above are the ones this machine knows, and invitations are not shown";
+pub const NO_ANSWER: &str = "the shared sign-in didn't answer in 3 seconds; the spaces above are the ones this machine knows, and invitations aren't shown";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Asked {
@@ -185,7 +185,7 @@ pub fn spaces_invites(config: &Config, quiet: bool) -> (Vec<serde_json::Value>, 
     let (invites, asked) = match waiting_within(config, p99::pace::limit(DOOR_WAIT)) {
         Some(Ok(invites)) => (invites, Asked::Answered),
         Some(Err(why)) => {
-            eprintln!("the shared sign-in could not be asked for invitations: {why}");
+            eprintln!("the shared sign-in couldn't be asked for invitations: {why}");
             (Vec::new(), Asked::NoAnswer)
         }
         None => {
@@ -371,12 +371,12 @@ fn list_spaces(config: &Config, global: &Global) -> Result<(), String> {
             through(config)
         ),
         None => out!(
-            "Signed in {}, which {} not say who you are right now",
+            "Signed in {}, which {} say who you are right now",
             through(config),
             if config.accounts.len() == 1 {
-                "does"
+                "doesn't"
             } else {
-                "do"
+                "don't"
             }
         ),
     }

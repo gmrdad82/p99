@@ -116,7 +116,7 @@ test("a wrong hash, another handle, a 404, a redirect, an oversized answer or no
     "no answer": undefined,
     "a redirect": () => new Response(null, { status: 302, headers: { location: "https://elsewhere.example.com/_p99/link" } }),
     "an oversized answer": big,
-    "a page that is not JSON": () => new Response("<html>", { status: 200 }),
+    "a page that isn't JSON": () => new Response("<html>", { status: 200 }),
     "a server error": () => new Response("{}", { status: 500 }),
   };
   for (const [name, said] of Object.entries(cases)) {
@@ -586,7 +586,7 @@ test("strangers who keep asking to unlink a linked space never shut out its owne
   assert.deepEqual(w.gone(), [{ handle: "initech", host: "board.initech.com" }]);
 });
 
-test("a space that does not answer is asked again only in the next window, and the caller is told to wait for it", async () => {
+test("a space that doesn't answer is asked again only in the next window, and the caller is told to wait for it", async () => {
   const w = world();
   await w.link("board.initech.com", "initech");
   w.proofs.delete("board.initech.com");
@@ -645,7 +645,7 @@ test("a space's member list lands as pending seats, and a later list drops who l
   assert.deepEqual({ ...w.db.prepare("SELECT name, version, seen_at FROM links WHERE handle = ?").get(handle) }, { name: "Initech Boards", version: "5.1.1", seen_at: later(70) });
   const close = await w.sync(handle, ["ada@example.com"], { body: { name: "Acme Co" }, at: later(80) });
   assert.equal(close.status, 200);
-  assert.deepEqual(await close.json(), { seats: 1, name: "Initech Boards", accepted: ["ada@example.com"], v: 1 }, "a name too close to an own space's is not taken, and the list still lands");
+  assert.deepEqual(await close.json(), { seats: 1, name: "Initech Boards", accepted: ["ada@example.com"], v: 1 }, "a name too close to an own space's isn't taken, and the list still lands");
   assert.deepEqual(
     w.seats(handle),
     [
@@ -687,7 +687,7 @@ test("more than 200 e-mails answer 413 and change nothing, and an answer names o
   const full = await w.sync(handle, many.slice(1), { at: later(3) });
   assert.equal(full.status, 200);
   const fullText = await full.text();
-  assert.deepEqual(JSON.parse(fullText), { seats: CAPS.seats, name: "Initech", accepted: [], v: 1 }, "ada accepted, but this list did not send her, so she is not named");
+  assert.deepEqual(JSON.parse(fullText), { seats: CAPS.seats, name: "Initech", accepted: [], v: 1 }, "ada accepted, but this list didn't send her, so she is not named");
   assert.equal(w.seats(handle).length, CAPS.seats);
   const back = await w.sync(handle, ["ada@example.com", "grace@example.com"], { at: later(4) });
   const backText = await back.text();

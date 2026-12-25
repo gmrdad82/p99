@@ -536,7 +536,7 @@ fn echoing_door() -> String {
             let asked: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
             let code = asked["code"].as_str().unwrap_or_default();
             let answer =
-                json!({ "error": "refused", "message": format!("{code} is not a code we know") })
+                json!({ "error": "refused", "message": format!("{code} isn't a code we know") })
                     .to_string();
             let mut out = &stream;
             let _ = write!(

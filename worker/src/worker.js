@@ -842,9 +842,9 @@ async function postBuilds(c) {
   for (const entry of listed) {
     if (!entry || typeof entry !== "object") fail(400, "every entry of items must be an object");
     const itemId = parseKey(entry.id);
-    if (itemId === null) fail(400, "an entry's id is not a card key or a number");
+    if (itemId === null) fail(400, "an entry's id isn't a card key or a number");
     if (entry.rel !== "fixes" && entry.rel !== "refs") fail(400, "rel must be fixes or refs");
-    if (!isText(entry.sha, 7, 64) || !/^[0-9a-f]+$/.test(entry.sha)) fail(400, "an entry's sha is not a commit id");
+    if (!isText(entry.sha, 7, 64) || !/^[0-9a-f]+$/.test(entry.sha)) fail(400, "an entry's sha isn't a commit id");
     const subject = typeof entry.subject === "string" ? clean(entry.subject).slice(0, 300) : "";
     const unique = `${itemId} ${entry.rel} ${entry.sha}`;
     if (seen.has(unique)) continue;
@@ -1072,11 +1072,11 @@ async function listIssues(c) {
   const cursor = params.get("cursor");
   if (cursor && dueOnly) {
     const m = /^(\d{4}-\d{2}-\d{2})~(\d{1,15})$/.exec(cursor);
-    if (!m) fail(400, "cursor is not valid");
+    if (!m) fail(400, "cursor isn't valid");
     where.push(`(i.due, i.id) > (${q.bind(m[1])}, ${q.bind(Number(m[2]))})`);
   } else if (cursor) {
     const after = parseKey(cursor);
-    if (after === null) fail(400, "cursor is not valid");
+    if (after === null) fail(400, "cursor isn't valid");
     where.push(`i.id < ${q.bind(after)}`);
   }
   const order = dueOnly ? "i.due, i.id" : "i.id DESC";
@@ -1257,8 +1257,8 @@ async function postMerge(c) {
   const named = new Map();
   for (const raw of body.items) {
     const id = parseKey(raw);
-    if (id === null) fail(400, `${String(raw).slice(0, 40)} is not a card key`);
-    if (id === into) fail(400, "a card cannot merge into itself");
+    if (id === null) fail(400, `${String(raw).slice(0, 40)} isn't a card key`);
+    if (id === into) fail(400, "a card can't merge into itself");
     named.set(id, String(raw));
   }
   const { DB } = c.env;
@@ -1364,7 +1364,7 @@ async function patchIssue(c, rawKey) {
   let role = null;
   if (has("status")) {
     const legacy = statusOf(body.status, body.resolution ?? undefined);
-    if (!legacy) fail(400, "status is not known; set the label with POST /move");
+    if (!legacy) fail(400, "status isn't known; set the label with POST /move");
     if (legacy.role === "done") wanted = legacy.resolution;
     else {
       role = legacy.role;
@@ -1474,7 +1474,7 @@ async function commentAttachmentIds(c, itemId, commentId) {
 
 function checkSignature(type, head) {
   const check = FILE_SIGNATURES[type];
-  if (!check || !check(head)) fail(400, `the content does not look like ${type}`);
+  if (!check || !check(head)) fail(400, `the content doesn't look like ${type}`);
 }
 
 async function streamToBucket(c, key, length, type, name, mark) {
@@ -2228,7 +2228,7 @@ function importItem(r) {
   const lane = r.lane === undefined || r.lane === null ? null : LANES.indexOf(r.lane);
   if (lane === -1) fail(400, `lane must be one of ${LANES.join(", ")}`);
   const asked = statusOf(r.status ?? (lane === null ? "inbox" : lane === DONE_AT ? "done" : lane === 0 ? "inbox" : "doing"), r.resolution ?? null);
-  if (!asked) fail(400, "status is not known");
+  if (!asked) fail(400, "status isn't known");
   const role = lane === null ? asked.role : lane === DONE_AT ? "done" : lane === 0 ? "inbox" : "doing";
   const resolution = role === "done" ? (asked.resolution ?? (r.duplicate_of ? "duplicate" : "fixed")) : null;
   const title = validTitle(r.title);
@@ -2840,7 +2840,7 @@ async function signedRequest(request, env, ctx, url, path) {
   let actor = null;
   if (signed.actorHeader !== "") {
     actor = decodeActor(signed.actorHeader);
-    if (!actor) fail(400, "X-P99-Actor is not a valid actor");
+    if (!actor) fail(400, "X-P99-Actor isn't a valid actor");
   }
   const found = findRoute(SIGNED_ROUTES, request.method, path);
   if (!found) fail(404, "no such route");

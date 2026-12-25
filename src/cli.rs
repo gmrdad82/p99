@@ -354,10 +354,7 @@ pub struct GrantArgs {
         help = "grant exactly these projects; repeat it for several (--space alone grants the whole space)"
     )]
     pub project: Vec<String>,
-    #[arg(
-        long,
-        help = "grant nothing: the code opens nothing and is not revoked"
-    )]
+    #[arg(long, help = "grant nothing: the code opens nothing and isn't revoked")]
     pub park: bool,
 }
 
@@ -822,7 +819,7 @@ pub(crate) fn key_of(raw: &str, space: &str) -> Result<String, String> {
     let real = real_key(raw, space)?;
     crate::wire::item_number(&real)
         .map(|n| n.to_string())
-        .ok_or_else(|| format!("{raw} is not a card key; try BUG-12 or 12"))
+        .ok_or_else(|| format!("{raw} isn't a card key; try BUG-12 or 12"))
 }
 
 pub(crate) fn write_key(raw: &str, space: &str) -> Result<String, String> {
@@ -832,7 +829,7 @@ pub(crate) fn write_key(raw: &str, space: &str) -> Result<String, String> {
     }
     let real = real_key(raw, space)?;
     crate::wire::item_number(&real)
-        .ok_or_else(|| format!("{raw} is not a card key; try BUG-12 or 12"))?;
+        .ok_or_else(|| format!("{raw} isn't a card key; try BUG-12 or 12"))?;
     Ok(real)
 }
 
@@ -1087,7 +1084,7 @@ fn spaces_zone(
     if let Some(z) = set {
         if !ZONES.lines().any(|l| l == z) {
             return Err(format!(
-                "{z} is not an IANA time zone; use a name such as Europe/Madrid, America/New_York or UTC"
+                "{z} isn't an IANA time zone; use a name such as Europe/Madrid, America/New_York or UTC"
             ));
         }
         space.zone = Some(z.to_string());
@@ -1247,7 +1244,7 @@ fn grant_set(config: &Config, global: &Global, args: &GrantArgs) -> Result<(), S
     let given = args.role.map_or(String::new(), |_| format!(" as {role}"));
     match held {
         Some(held) if held.parked() => out!(
-            "code {} of {} <{}> is parked: it opens nothing and is not revoked; no one was mailed",
+            "code {} of {} <{}> is parked: it opens nothing and isn't revoked; no one was mailed",
             code.id,
             code.name,
             code.email
@@ -1415,7 +1412,7 @@ fn resend(config: &Config, global: &Global, id: i64) -> Result<(), String> {
     let email = answer["code"]["email"].as_str().unwrap_or("the person");
     match answer["mail"].as_str() {
         Some("sent") => out!("mailed the invite to {email} again"),
-        Some(why) => out!("the invite to {email} was not mailed: {why}"),
+        Some(why) => out!("the invite to {email} wasn't mailed: {why}"),
         None => out!("mailed the invite to {email} again"),
     }
     Ok(())
@@ -1567,7 +1564,7 @@ fn picture(
         .people()?
         .into_iter()
         .find(|m| m.username == username)
-        .ok_or_else(|| format!("@{username} is not among the people of {space}"))?;
+        .ok_or_else(|| format!("@{username} isn't among the people of {space}"))?;
     let Some(version) = member.avatar.as_deref().and_then(p99::faces::version) else {
         if global.json {
             return print_json(&json!({

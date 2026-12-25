@@ -115,7 +115,7 @@ fn app_install(app: &Path) -> Result<String, String> {
         crate::appservice::State::NeedsApproval => Ok(format!(
             "P99 waits for your approval: turn it on in System Settings > General > Login Items{from}"
         )),
-        state => Err(format!("macOS did not register the agent ({state:?})")),
+        state => Err(format!("macOS didn't register the agent ({state:?})")),
     }
 }
 
@@ -182,7 +182,7 @@ fn install(os: Os, exe: &Path) -> Result<String, String> {
             };
             if !started {
                 return Err(format!(
-                    "wrote {} but the service did not start",
+                    "wrote {} but the service didn't start",
                     path.display()
                 ));
             }
@@ -198,7 +198,7 @@ fn install(os: Os, exe: &Path) -> Result<String, String> {
                 &["/Create", "/F", "/SC", "ONLOGON", "/TN", NAME, "/TR", &run],
             )? && call("schtasks", &["/Run", "/TN", NAME])?;
             if !made {
-                return Err("schtasks did not register the logon task".to_owned());
+                return Err("schtasks didn't register the logon task".to_owned());
             }
             Ok(format!(
                 "the sync process runs at every logon as the task {NAME}"

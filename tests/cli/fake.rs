@@ -355,12 +355,12 @@ pub fn worker(req: &Req) -> Reply {
         })),
         ("GET", ["issues"]) => Reply::ok(json!({
             "issues": [
-                summary(12, "The total does not update", "2026-10-02T10:00:00.000Z"),
+                summary(12, "The total doesn't update", "2026-10-02T10:00:00.000Z"),
                 summary(14, "The cart forgets an item", "2026-10-04T10:00:00.000Z"),
             ],
             "next_cursor": null,
         })),
-        ("GET", ["issues", n]) => Reply::ok(thread(number(n), "The total does not update")),
+        ("GET", ["issues", n]) => Reply::ok(thread(number(n), "The total doesn't update")),
         ("POST", ["issues"]) => {
             let mut made = issue(21, body["title"].as_str().unwrap_or(""));
             made["kind"] = body["kind"].clone();
@@ -368,7 +368,7 @@ pub fn worker(req: &Req) -> Reply {
             Reply::json(201, made)
         }
         ("PATCH", ["issues", n]) => {
-            let mut changed = issue(number(n), "The total does not update");
+            let mut changed = issue(number(n), "The total doesn't update");
             if let Some(title) = body["title"].as_str() {
                 changed["title"] = json!(title);
             }
@@ -480,7 +480,7 @@ pub fn worker(req: &Req) -> Reply {
         ("POST", ["move"]) => Reply::ok(json!({"card": {
             "key": format!("BUG-{}", body["key"].as_str().unwrap_or("")),
             "kind": "bug",
-            "title": "The total does not update",
+            "title": "The total doesn't update",
             "label": body["to"],
             "assignee": null,
             "order": null,

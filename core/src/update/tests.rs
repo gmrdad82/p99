@@ -396,7 +396,7 @@ fn a_lane_list_served_for_another_lane_is_refused() {
     let r = release("other-lane", LINUX, "1.1", Fault::OtherLane);
     assert_eq!(
         check(&with_running(&r.source, "1.0")).unwrap_err(),
-        "the release list is not the linux lane's, so it was served at the wrong url"
+        "the release list isn't the linux lane's, so it was served at the wrong url"
     );
 }
 
@@ -454,7 +454,7 @@ fn a_changed_list_another_key_or_another_apps_list_is_refused() {
         (
             "wrong-app",
             Fault::WrongApp,
-            format!("the release list is not {APP}'s, so it was served at the wrong url"),
+            format!("the release list isn't {APP}'s, so it was served at the wrong url"),
         ),
     ] {
         let r = release(name, LINUX, NEWER, fault);
@@ -473,7 +473,7 @@ fn a_download_whose_checksum_is_not_the_signed_one_stages_nothing() {
     let r = release("sha", LINUX, NEWER, Fault::WrongSha);
     assert_eq!(
         download_and_stage(&r.source).unwrap_err(),
-        "the checksum does not match the published one"
+        "the checksum doesn't match the published one"
     );
     assert_eq!(staged(&r.source), None);
     let left: Vec<_> = fs::read_dir(&r.source.staging)
@@ -817,7 +817,7 @@ fn the_shipped_source_reads_test_overrides_only_in_a_debug_build() {
     assert_eq!(
         root_of(LINUX, Path::new("/x/target/release/p99"), None),
         None,
-        "a build folder is not an install"
+        "a build folder isn't an install"
     );
 }
 

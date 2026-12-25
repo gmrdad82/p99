@@ -94,7 +94,7 @@ You type no command for either. Plain words that can mean only one of the two wo
 What to expect when a card is settled:
 
 1. **The first time**, the other agent may not know P99 on this computer yet. Your agent then asks you to open it once and tell it to settle the same card. From then on P99 wakes Claude Code and Codex by itself.
-2. **While they talk**, each comment is marked on the card as said to that agent. No person is told of it: no notice, mail, Slack or Discord post. When the other agent has not read one after 30 minutes, the card says so.
+2. **While they talk**, each comment is marked on the card as said to that agent. No person is told of it: no notice, mail, Slack or Discord post. When the other agent hasn't read one after 30 minutes, the card says so.
 3. **When both accept the same comment**, the card is in your Waiting on you, for your go or your no. Nothing is built before it. When the comment is edited, the agreement is void.
 4. **When they can't agree**, they stop after 8 turns in a row without you, or when the same question comes a third time. The card then waits on you with both positions and a recommendation.
 5. **When someone waits for an answer there**, their question stays open. You hear the outcome first, and they are answered when you say so.
@@ -122,11 +122,11 @@ An agent session, the reader, can hear what happens on P99 for the person signed
 | `p99 reader claim` | makes this session a reader, once per session start: for everything, one space (`--space`, one claim per project of it, and a project added later joins it) or projects of a space (`--project`, repeated, which moves just those projects); each ping goes to the narrowest claim that covers it, and a claim lives only while its session does; Claude Code and Codex are known by their own session ids, any other agent gives `--session <a name of its own>` |
 | `p99 reader status` | every claim, one per project of a claimed space, with its session, whether that session is alive, its scope and waiting pings, and how many pings wait and are taken |
 | `p99 reader take`, `p99 reader ack` | hand this session its waiting pings, and clear them once handled (`--all` for every one it took) |
-| `p99 reader wait` | blocks until a ping for this session lands, prints it, acknowledges it and exits: how an agent P99 cannot wake hears its pings, run again after each one; a claimed Claude Code or Codex session needs none |
+| `p99 reader wait` | blocks until a ping for this session lands, prints it, acknowledges it and exits: how an agent P99 can't wake hears its pings, run again after each one; a claimed Claude Code or Codex session needs none |
 | `p99 reader log --since 7d` | what your agents did on this computer, each with the agent that did it |
 | `p99 reader test` | writes one test ping (`--space`, `--project`), so the message, the hook or the waiting command shows the pipe works end to end |
 | `p99 reader release` | drops this session's claims, or with `--space` and `--project` the claim of that scope; with no claim left, pings wait for the next claim |
-| `p99 reader hook` | Claude Code's hook: in a reader's session it adds the pings the post did not deliver to its context at the next prompt or tool call and acknowledges them; anywhere else it prints nothing |
+| `p99 reader hook` | Claude Code's hook: in a reader's session it adds the pings the post didn't deliver to its context at the next prompt or tool call and acknowledges them; anywhere else it prints nothing |
 | `p99 reader channel` | an MCP server for Claude Code's channels, for a session started with that channel: pushes each ping to the reader as it lands |
 
 `p99 skill install`, which the app's installer runs, adds the hook to Claude Code's `settings.json` once (`~/.claude/settings.json`, and `$CLAUDE_CONFIG_DIR/settings.json` when that is set), beside your own hooks and without changing anything else; `p99 skill status` shows it and `p99 skill uninstall` removes only P99's entries. Until a session claims, the hook does nothing. Claude Code reads hooks when a session starts: a session already running when `p99 skill install` added the hook picks it up once you review it in `/hooks` or restart the session. A ping names the space and the card, and the agent reads the card with `p99 show <KEY> --space <slug>`:
@@ -154,15 +154,15 @@ An agent at a terminal uses the `p99` command. A person who works in Claude on t
 - `p99 connections` lists their connections and the spaces each one uses, since when and last used. An Owner of a whole space also sees everyone's part in that space.
 - `p99 connections add <ID> --space <slug>` lets a connection use one more space, and `p99 connections remove <ID> --space <slug>` takes one off.
 - `p99 connections end <ID>` disconnects one everywhere at once; with `--space` it ends the one with that id in that space's own list. Only a person can run these.
-- A space that is not linked to the shared sign-in has a connector of its own at its own address, for that space alone.
+- A space that isn't linked to the shared sign-in has a connector of its own at its own address, for that space alone.
 
-[The connector](../connector.md) says what it can and cannot do.
+[The connector](../connector.md) says what it can and can't do.
 
 ## Exit codes
 
 - `0`: done.
 - `1`: refused or failed after the command was understood; one line on standard error, `p99: <why>`, such as `p99: this card moved; refreshed`.
-- `2`: the command line could not be parsed; standard error carries clap's message and the usage line.
+- `2`: the command line couldn't be parsed; standard error carries clap's message and the usage line.
 
 ## Point an agent at its tools
 

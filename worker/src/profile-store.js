@@ -90,7 +90,7 @@ function image(type, bytes) {
   if (!TYPES[type]) fail(400, "an avatar is a PNG, JPEG or WebP image");
   if (bytes.length === 0) fail(400, "the image is empty");
   if (bytes.length > MAX_AVATAR_BYTES) fail(413, PICTURE_RULE);
-  if (!TYPES[type](bytes)) fail(400, `the content does not look like ${type}`);
+  if (!TYPES[type](bytes)) fail(400, `the content doesn't look like ${type}`);
 }
 
 async function signer(env) {
@@ -258,7 +258,7 @@ async function claim(env, space, request, now) {
     try {
       bytes = Uint8Array.from(atob(given.avatar.data), (ch) => ch.charCodeAt(0));
     } catch {
-      fail(400, "the avatar is not base64");
+      fail(400, "the avatar isn't base64");
     }
     await storeAvatar(env, row, given.avatar.type, bytes);
     row = await profile(env, email);

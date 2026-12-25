@@ -65,7 +65,7 @@ export function problems(dir, files) {
   const dumps = existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith("worker-") && name.endsWith(".json")) : [];
   if (dumps.length === 0) return ["coverage: no Worker dump was saved; the inspector never answered or its save failed"];
   const main = files.get(join(src, "worker.js"));
-  if (!main || ![...main.values()].some(Boolean)) return ["coverage: worker.js maps no covered line; the bundle's source map is not the Worker's"];
+  if (!main || ![...main.values()].some(Boolean)) return ["coverage: worker.js maps no covered line; the bundle's source map isn't the Worker's"];
   return [];
 }
 

@@ -184,7 +184,7 @@ impl qobject::CoreBackend {
             answer(
                 &self.qt_thread(),
                 id,
-                Err(Failure::new("Offline", "P99's core is not running.")),
+                Err(Failure::new("Offline", "P99's core isn't running.")),
             );
             return;
         };

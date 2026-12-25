@@ -20,7 +20,7 @@ pub struct ExportArgs {
     pub to: PathBuf,
     #[arg(
         long,
-        help = "every space in the config, each with the token its own entry names (P99_TOKEN is not read): <space>-d1.sql, <space>-files.tar and <space>-manifest.json in the folder"
+        help = "every space in the config, each with the token its own entry names (P99_TOKEN isn't read): <space>-d1.sql, <space>-files.tar and <space>-manifest.json in the folder"
     )]
     pub all: bool,
 }
@@ -241,7 +241,7 @@ pub const BLOCK: usize = 512;
 
 fn header(name: &[u8], size: u64, kind: u8) -> Result<[u8; BLOCK], String> {
     if size >= 1 << 33 {
-        return Err("a file of 8 GiB or more does not fit the tar".into());
+        return Err("a file of 8 GiB or more doesn't fit the tar".into());
     }
     let mut block = [0u8; BLOCK];
     let mut put = |at: usize, bytes: &[u8]| block[at..at + bytes.len()].copy_from_slice(bytes);

@@ -46,7 +46,7 @@ fn answer(card: &Shared, req: &Req) -> Reply {
     }
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/_p99/v1/issues/12") => {
-            let mut shown = thread(12, "The total does not update");
+            let mut shown = thread(12, "The total doesn't update");
             shown["comments"] = json!([
                 {"id": 30, "author": {"email": "grace@example.com", "name": "Grace Hopper"}, "body": "Which tax rate?",
                  "internal": true, "created_at": AT, "revision": 1, "to": null},
@@ -282,7 +282,7 @@ fn us_turns_004_a_second_session_of_the_agent_is_told_the_turn_is_held() {
         read.stderr
     );
     assert!(
-        read.stdout.contains("Codex has not seen it yet"),
+        read.stdout.contains("Codex hasn't answered yet"),
         "{}",
         read.stdout
     );
@@ -447,7 +447,7 @@ fn us_turns_008_a_session_hears_turns_beside_the_reader_and_hands_them_over() {
 
     let mut open = turn(5, "codex", "waiting", 2);
     open["key"] = json!("BUG-12");
-    open["title"] = json!("The total does not update");
+    open["title"] = json!("The total doesn't update");
     open["project"] = json!("Shop");
     card.lock().unwrap().turns = vec![turn(5, "codex", "waiting", 2)];
     let dir = home.dir.join("state/p99/mailbox/turns/open");
@@ -477,7 +477,7 @@ fn us_turns_008_a_session_hears_turns_beside_the_reader_and_hands_them_over() {
     );
     assert!(
         home.stub.under("POST", "/_p99/v1/turns/").is_empty(),
-        "handed over is not taken"
+        "handed over isn't taken"
     );
     let taken = codex(&home, &["reader", "take", "--json"]);
     taken.ok();
@@ -564,11 +564,11 @@ fn us_turns_009_the_sync_process_hands_a_live_turn_to_the_session_and_says_sent(
     }
     let mut open = turn(5, "claude", "waiting", 2);
     open["key"] = json!("BUG-12");
-    open["title"] = json!("The total does not update");
+    open["title"] = json!("The total doesn't update");
     open["project"] = json!("Shop");
     card.lock().unwrap().turns = vec![open];
     line.say(
-        &json!({"type": "turn", "key": "BUG-12", "title": "The total does not update", "space": "main", "project": "Shop",
+        &json!({"type": "turn", "key": "BUG-12", "title": "The total doesn't update", "space": "main", "project": "Shop",
                 "at": AT, "turn": {"id": 5, "kind": "comment", "comment": 31, "revision": 2, "from": "codex", "to": "claude", "state": "waiting"}, "talk": "talking"})
         .to_string(),
     );

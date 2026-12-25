@@ -189,7 +189,7 @@ fn us_night_001_a_night_holds_every_space_and_the_profile_store_and_comes_back()
     assert!(none.stderr.contains("standard input"), "{}", none.stderr);
     let wrong = desk.ask(&["--verify"], FIRST, &[], Some("AGE-SECRET-KEY-1NOPE\n"));
     assert_eq!(wrong.code, Some(1));
-    assert!(wrong.stdout.contains("does not open it"), "{}", all(&wrong));
+    assert!(wrong.stdout.contains("doesn't open it"), "{}", all(&wrong));
     let checked = desk.ask(&["--verify"], FIRST, &[], Some(KEY));
     checked.ok();
     assert!(checked.stdout.contains("shop: whole"), "{}", checked.stdout);
@@ -220,7 +220,7 @@ fn us_night_001_a_night_holds_every_space_and_the_profile_store_and_comes_back()
     );
     assert_eq!(again.code, Some(1));
     assert!(
-        again.stderr.contains("not an empty folder"),
+        again.stderr.contains("isn't an empty folder"),
         "{}",
         again.stderr
     );
@@ -243,7 +243,7 @@ fn us_night_001_a_space_that_fails_is_named_and_the_others_are_kept() {
     assert_eq!(out.code, Some(1), "{}", all(&out));
     assert_eq!(said["ok"], false);
     let warnings = said["warnings"].to_string();
-    assert!(warnings.contains("shop is not kept tonight"), "{warnings}");
+    assert!(warnings.contains("shop isn't kept tonight"), "{warnings}");
     assert!(warnings.contains("P99_US_UNSET_TOKEN"), "{warnings}");
     assert_eq!(said["spaces"][0]["state"], "kept");
     assert_eq!(said["spaces"][1]["state"], "failed");
@@ -268,7 +268,7 @@ fn us_night_001_only_a_real_mount_counts() {
             said["warnings"][0]
                 .as_str()
                 .unwrap()
-                .contains("is not mounted")
+                .contains("isn't mounted")
         );
         assert!(listed(&desk.disk).is_empty(), "{kind}");
     }
@@ -331,7 +331,7 @@ fn us_night_001_the_last_whole_night_stays_whatever_its_age() {
     let rotten = desk.ask(&["--verify"], FIRST, &[], Some(KEY));
     assert_eq!(rotten.code, Some(1));
     assert!(
-        rotten.stdout.contains("is not the file that was written"),
+        rotten.stdout.contains("isn't the file that was written"),
         "{}",
         all(&rotten)
     );

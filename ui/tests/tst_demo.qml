@@ -178,7 +178,7 @@ Item {
             tryVerify(() => Nav.pick("settings:sample-try") !== null, 5000)
             Nav.pick("settings:sample-try").clicked()
             sampleOpen()
-            verify(Backend.impl.state !== own, "the sample is not the person's state")
+            verify(Backend.impl.state !== own, "the sample isn't the person's state")
             compare(Backend.laneOf("BUG-31"), "new")
             Backend.move("BUG-31", "done", 0)
             Backend.comment("BUG-12", "Only in the sample.", 0, false)

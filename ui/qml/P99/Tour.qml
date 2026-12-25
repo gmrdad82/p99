@@ -89,13 +89,13 @@ Item {
             tap("lanetab:medium:3", () => Nav.page = 3)
             wait(1000)
         } else {
-            tap("lanetab:narrow:3", () => Nav.lane = 3)
+            tap("lanetab:narrow:3", () => Nav.lane = Nav.page = 3)
             wait(900)
-            tap("lanetab:narrow:5", () => Nav.lane = 5)
+            tap("lanetab:narrow:5", () => Nav.lane = Nav.page = 5)
             wait(700)
         }
 
-        const doneList = c0 === "narrow" ? "board:rows" : "lanelist:" + c0 + ":5"
+        const doneList = c0 === "narrow" && !Nav.paged ? "board:rows" : "lanelist:" + c0 + ":5"
         moveTo(doneList, 700)
         scroll(doneList, "contentY", f => Math.max(0, f.contentHeight - f.height + f.bottomMargin), 1000, "fling")
         wait(700)
@@ -141,7 +141,7 @@ Item {
             tap("lanetab:medium:0", () => Nav.page = 0)
             wait(700)
         } else {
-            tap("lanetab:narrow:2", () => Nav.lane = 2)
+            tap("lanetab:narrow:2", () => Nav.lane = Nav.page = 2)
             wait(700)
         }
 

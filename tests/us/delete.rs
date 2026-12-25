@@ -9,7 +9,7 @@ use crate::stub::{Reply, Req, thread};
 fn delete_home(name: &str) -> Home {
     Home::new(name, |req: &Req| {
         if req.is("GET", "/_p99/v1/issues/12") {
-            let mut found = thread(12, "The total does not update");
+            let mut found = thread(12, "The total doesn't update");
             found["issue"]["comments"] = json!(1);
             found["attachments"] = json!([{"id": 1, "name": "a.png"}, {"id": 2, "name": "b.png"}]);
             Reply::ok(found)

@@ -253,7 +253,7 @@ test("a space with no push key plans a banner, the shared sign-in sends it with 
   const env = {
     DB: d1(db),
     HANDLE: "globex",
-    SPACE_NAME: "A name the shared sign-in does not use",
+    SPACE_NAME: "A name the shared sign-in doesn't use",
     CODE_PEPPER: "a-test-pepper-that-is-long-enough-0123456789",
     DOOR: "https://p99.example.com",
     PROFILES_LINK: "self",
@@ -276,7 +276,7 @@ test("a space with no push key plans a banner, the shared sign-in sends it with 
   assert.deepEqual(sent.map((s) => s.url).sort(), [`https://api.sandbox.push.apple.com/3/device/${phone(1)}`, `https://api.sandbox.push.apple.com/3/device/${phone(5)}`].sort());
   const apple = sent.find((s) => s.url.endsWith(phone(1)));
   const body = JSON.parse(apple.init.body);
-  assert.deepEqual(body.aps.alert, { title: "BUG-12 · Checkout button does nothing", subtitle: "A name the shared sign-in does not use · Checkout", body: "Grace commented: can you look, @alan?" });
+  assert.deepEqual(body.aps.alert, { title: "BUG-12 · Checkout button does nothing", subtitle: "A name the shared sign-in doesn't use · Checkout", body: "Grace commented: can you look, @alan?" });
   assert.deepEqual([body.link, body.space, body.key, body.kind, body.who, body.initials, body.person, body.read_url], ["p99://card/globex/BUG-12", "globex", "BUG-12", "update", "Grace", "GH", "grace", `https://${HOST}/_p99/push/read`]);
   assert.match(body.read, /^12\.\d{1,12}\.[A-Za-z0-9_-]{43}$/);
   assert.equal(JSON.parse(Buffer.from(apple.init.headers.authorization.replace(/^bearer /, "").split(".")[0], "base64url")).kid, "STOREKEY01");
@@ -286,7 +286,7 @@ test("a space with no push key plans a banner, the shared sign-in sends it with 
   assert.equal(logs.includes("relay: 3 asked, 2 sent, 1 gone, 1 refused"), true, logs.join("\n"));
 });
 
-test("a banner is refused, with no outside fetch, for a phone that is not registered or whose owner has not accepted the space", async () => {
+test("a banner is refused, with no outside fetch, for a phone that is not registered or whose owner hasn't accepted the space", async () => {
   const w = world();
   await w.sync("globex", [ADA, GRACE]);
   const refused = async (why, messages = [banner(1, phone(1))]) => {
@@ -349,12 +349,12 @@ test("a space that knows a phone's token cannot reach it by registering it under
   assert.deepEqual(w.devices(), [], "a registration nobody proved is no registration");
   const tried = await outside(() => w.push([banner(1, phone(1))]));
   assert.deepEqual(tried.answer.json.results, [{ id: 1, refused: true }]);
-  assert.equal(tried.sent.length, 0, "nothing reaches a phone its registrant does not hold");
+  assert.equal(tried.sent.length, 0, "nothing reaches a phone its registrant doesn't hold");
   const ada = await w.signIn(ADA);
   await w.register(ada, phone(1));
   assert.deepEqual(w.devices(), [{ token_hash: sha(`door-device:${phone(1)}`), email: ADA, platform: "ios", environment: "sandbox" }], "the owner registers her phone all the same");
   const after = await outside(() => w.push([banner(1, phone(1))]));
-  assert.deepEqual(after.answer.json.results, [{ id: 1, refused: true }], "and the space she did not accept still reaches nothing");
+  assert.deepEqual(after.answer.json.results, [{ id: 1, refused: true }], "and the space she didn't accept still reaches nothing");
   assert.equal(after.sent.length, 0);
 });
 
@@ -439,7 +439,7 @@ test("a banner goes out with the caller's own handle, the fixed bundle, the regi
   );
   const bodies = odd.sent.map((s) => JSON.parse(s.init.body));
   assert.equal(bodies.length, 4);
-  for (const b of bodies.slice(0, 2)) assert.deepEqual([b.picture, b.picture_v, b.read, b.read_url], [undefined, undefined, undefined, undefined], "a link that is not under /_p99/push/ of the linked host is dropped");
+  for (const b of bodies.slice(0, 2)) assert.deepEqual([b.picture, b.picture_v, b.read, b.read_url], [undefined, undefined, undefined, undefined], "a link that isn't under /_p99/push/ of the linked host is dropped");
   assert.equal(bodies[2].aps.alert.title, "BUG-12 · Checkout button does nothing", "quiet goes only with the kind read");
   assert.deepEqual(bodies[3], { aps: { badge: 3, "content-available": 1 }, type: "read", tag: "globex/BUG-12", space: "globex", key: "BUG-12" });
   assert.equal(odd.sent[3].init.headers["apns-priority"], "5");
@@ -506,7 +506,7 @@ test("the 26th banner of a call, the 2,001st of a space's day, the 20,001st over
   assert.equal(over.answer.status, 429);
   assert.equal(over.answer.json.code, SPACE_CAP);
   assert.deepEqual(over.answer.json.results, [{ id: 7, refused: true }]);
-  assert.equal(over.sent.length, 0, "the 2,001st banner of the day is not sent");
+  assert.equal(over.sent.length, 0, "the 2,001st banner of the day isn't sent");
   const tally = () => w.db.prepare("SELECT n FROM door_devices WHERE token_hash = ?").get(sha(`door-device:${phones[0]}`)).n;
   const before = tally();
   await outside(() => w.push([banner(7, phones[0]), banner(8, phones[0])]));
@@ -527,7 +527,7 @@ test("the 26th banner of a call, the 2,001st of a space's day, the 20,001st over
   assert.equal(hour.answer.status, 429);
   assert.equal(hour.answer.json.code, DEVICE_CAP);
   assert.deepEqual(hour.answer.json.results, [{ id: 1, refused: true }]);
-  assert.equal(hour.sent.length, CAPS.bannersPerDeviceHour, "the 61st banner to one phone in an hour is not sent");
+  assert.equal(hour.sent.length, CAPS.bannersPerDeviceHour, "the 61st banner to one phone in an hour isn't sent");
   const mixed = await outside(() => hourly.push([banner(1, phone(1)), banner(2, phone(2))]));
   assert.equal(mixed.answer.status, 200);
   assert.deepEqual(mixed.answer.json.results, [{ id: 1, refused: true }, { id: 2, gone: false }], "another phone still gets its banner");
@@ -544,7 +544,7 @@ test("the 26th banner of a call, the 2,001st of a space's day, the 20,001st over
   const full = await outside(() => whole.push([banner(1, phone(1))]));
   assert.equal(full.answer.status, 429);
   assert.equal(full.answer.json.code, SPACE_CAP);
-  assert.equal(full.sent.length, 0, "the 20,001st does not");
+  assert.equal(full.sent.length, 0, "the 20,001st doesn't");
 });
 
 test("a dead token answers gone and its registration is deleted; a banner Apple refuses tells nothing of Apple's answer", async () => {

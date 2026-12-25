@@ -210,7 +210,7 @@ fn door_checking_codes() -> Stub {
             }]}))
         } else if req.is("POST", "/news/app/session") {
             if body["code"] != "abcdefghjkmn" {
-                return Reply::problem(401, "that P99 code is not one of this space's");
+                return Reply::problem(401, "that P99 code isn't one of this space's");
             }
             Reply::ok(json!({
                 "token": SESSION, "expires_at": "2027-01-01T00:00:00Z",

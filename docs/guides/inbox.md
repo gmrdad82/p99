@@ -48,7 +48,7 @@ By touch and mouse, in the app and on the P99 page:
 
 ### Waiting on you
 
-The Waiting list holds the cards that wait on you: a mention, a reply to your comment, a card in Validating that carries no ✓ or ✗ yet, a reader's ask, and every open card with a due day that is assigned to you or that you filed, however far the day is. A notice about a due day still comes only the day before and on the day. A mark answers a card in Validating, so it leaves everyone's list; clear the mark and it waits again. A marked card still waits for a mention, a reply, a due day or an ask of its own, and a pinned one stays.
+The Waiting list holds the cards that wait on you: a mention, a reply to your comment, a card in Validating that is assigned to you and carries no ✓ or ✗ yet (one assigned to nobody waits on whoever filed it), a reader's ask, and every open card with a due day that is assigned to you, or that you filed and nobody is assigned, however far the day is. A notice about a due day still comes only the day before and on the day. A mark answers a card in Validating, so it leaves the list; clear the mark and it waits again. A marked card still waits for a mention, a reply, a due day or an ask of its own, and a pinned one stays.
 
 They are the board's own cards, each as tall as what it holds, in as many columns as fit (one on a phone held upright). Each next card goes to the column that is shortest at that point, the leftmost on a tie, and search lays its cards the same way. The up and down keys walk a column, left and right go to the nearest card of the next one, and `j` and `k` go through the cards in order. Pinned cards come first, the oldest pin first; then the cards with a due day, the soonest or most overdue first; the rest follow by when each began to wait, or by its last change when that isn't known, the oldest first. **Newest first** and **Oldest first** above the cards turn the rest round, and two cards due the same day, remembered apart from the order of a card's comments: by the browser on the web, and on that machine in the app (`p99 settings waiting`). The foot of each card says why it waits, and its buttons act without opening the card:
 
@@ -87,7 +87,7 @@ p99 assign BUG-12 --none
 p99 list --all --label "In progress"
 p99 cards --waiting
 p99 mark BUG-12 check
-p99 edit BUG-12 --title "The total does not update after removing a line"
+p99 edit BUG-12 --title "The total doesn't update after removing a line"
 p99 card link BUG-12 https://example.com/pull/12
 p99 card new --project Catalog --kind task --title "Move product images to the new bucket"
 p99 download 41 -o receipt.png
@@ -100,7 +100,7 @@ p99 delete BUG-16
 `p99 list` takes `--project <name>` (repeatable); without it it lists every project of the space, and `--all` every space in the config. `--status` is `open` (the default), `closed` or `any`, `--label` keeps one label, and `--limit` caps the lines at 50 unless you raise it. Its lines read:
 
 ```text
-*BUG-11   New         shop.example.com The total does not update after removing a line  [4 comments]
+*BUG-11   New         shop.example.com The total doesn't update after removing a line  [4 comments]
  TSK-6   In progress shop.example.com Move product images to the new bucket  -> ada@example.com
  BUG-8    In progress dev.example.com Search box loses focus on mobile  -> ada@example.com  [3 comments]  fixed on a branch
  IMP-5    In progress shop.example.com Show delivery dates on product pages  -> ada@example.com  landed: dev.example.com

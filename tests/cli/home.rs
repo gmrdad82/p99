@@ -21,7 +21,7 @@ pub struct Out {
 impl Out {
     pub fn json(&self) -> Value {
         serde_json::from_str(&self.stdout)
-            .unwrap_or_else(|e| panic!("stdout is not JSON ({e}): {}{}", self.stdout, self.stderr))
+            .unwrap_or_else(|e| panic!("stdout isn't JSON ({e}): {}{}", self.stdout, self.stderr))
     }
 
     pub fn ok(&self) -> &Out {

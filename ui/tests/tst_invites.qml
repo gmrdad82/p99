@@ -86,7 +86,7 @@ Item {
             }
             verify(!shown("door:joincode"), "an invitation asks for no code")
             verify(!shown("door:address"), "an invitation asks for no address")
-            verify(Nav.pick("door:join:orchard") === null, "an invitation is not in the list of spaces")
+            verify(Nav.pick("door:join:orchard") === null, "an invitation isn't in the list of spaces")
             const first = Nav.pick("door:join:juniper")
             verify(first && first.visible)
             tryVerify(() => row.mapToItem(top, 0, 0).y + row.height <= first.parent.mapToItem(top, 0, 0).y, 5000, "invitations sit apart, above the spaces")
@@ -259,7 +259,7 @@ Item {
             compare(Nav.pick("door:code"), null)
             Nav.pick("door:long").text = "7K2M-9QXR"
             Nav.pick("door:signin").press()
-            compare(Backend.signedIn, "", "half a code is not sent")
+            compare(Backend.signedIn, "", "half a code isn't sent")
             Nav.pick("door:long").text = "7k2m-9qxr-t4vw 3hbz"
             Nav.pick("door:signin").press()
             tryCompare(Backend, "signedIn", "ada@example.com", 5000)
@@ -359,8 +359,8 @@ Item {
             return [
                 { tag: "in the owner's list", shared: "", has: ["on the shared sign-in p99.example.com as lantern-two", "in your own list there"], lacks: ["not on"] },
                 { tag: "waits for the owner", shared: "waiting", has: ["on the shared sign-in p99.example.com as lantern-two", "accept its invitation"], lacks: ["in your own list there", "not on"] },
-                { tag: "link failed", shared: "failed", has: ["not on the shared sign-in p99.example.com yet", "the shared sign-in did not answer", "works without"], lacks: ["as lantern-two"] },
-                { tag: "kept off", shared: "none", has: ["not on the shared sign-in", "its own address"], lacks: ["p99.example.com", "yet"] }
+                { tag: "link failed", shared: "failed", has: ["isn't on the shared sign-in p99.example.com yet", "the shared sign-in didn't answer", "works without"], lacks: ["as lantern-two"] },
+                { tag: "kept off", shared: "none", has: ["isn't on the shared sign-in", "its own address"], lacks: ["p99.example.com", "yet"] }
             ]
         }
 

@@ -363,7 +363,7 @@ function newDevice(env, email, device, nowMs) {
   const lines = [
     `Someone signed in to P99 with your e-mail, from ${device}, at ${when}.`,
     "If it was you, there is nothing to do.",
-    `If it was not you, end that sign-in now: ${page ? `open ${page} and look under Signed in on, or run` : "run"} p99 signins. Then change the password of your mailbox, because the sign-in used a code mailed to you, and ask the Owner of each of your spaces for a new P99 code.`,
+    `If it wasn't you, end that sign-in now: ${page ? `open ${page} and look under Signed in on, or run` : "run"} p99 signins. Then change the password of your mailbox, because the sign-in used a code mailed to you, and ask the Owner of each of your spaces for a new P99 code.`,
   ];
   return posted(env, email, {
     subject: "New sign-in to P99",
@@ -423,7 +423,7 @@ async function check(request, env, ctx, nowMs, memberOf) {
     ...(companion ? [] : [env.DB.prepare("INSERT INTO set_up (email, at) VALUES (?1, ?2) ON CONFLICT (email) DO NOTHING").bind(email, now)]),
   ]);
   if (!asker.known) {
-    const told = newDevice(env, email, device, nowMs).catch(() => console.error("a mail about a new sign-in did not leave"));
+    const told = newDevice(env, email, device, nowMs).catch(() => console.error("a mail about a new sign-in didn't leave"));
     if (ctx && ctx.waitUntil) ctx.waitUntil(told);
     else await told;
   }

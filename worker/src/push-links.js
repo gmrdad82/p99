@@ -36,7 +36,7 @@ export function reaches(env, platform, nowMs = Date.now()) {
   const transport = TRANSPORTS.get(platform);
   return Boolean(transport) && (transport.ready(env) || relayOn(env, nowMs));
 }
-const NOT_YOURS = "this action is not for this person or this card";
+const NOT_YOURS = "this action isn't for this person or this card";
 const EXPIRED = "this action has expired; open the card in P99";
 
 export function collapseOf(handle, key) {
@@ -103,7 +103,7 @@ async function relay(env, all, nowMs) {
     try {
       response = await linkPost(env, LINK_PUSH, { messages: chunk }, RELAY_MS);
     } catch (error) {
-      console.error(`relay: the shared sign-in did not take ${chunk.length} banners: ${error && error.name === "TimeoutError" ? "timeout" : "error"}`);
+      console.error(`relay: the shared sign-in didn't take ${chunk.length} banners: ${error && error.name === "TimeoutError" ? "timeout" : "error"}`);
       open = false;
       left(chunk, "error");
       continue;

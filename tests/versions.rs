@@ -184,7 +184,7 @@ fn each_package_and_the_app_build_read_their_own_lane() {
         let text = read(script);
         assert!(
             text.contains(&format!("package/version\" {name}")),
-            "{script} does not read the {name} lane"
+            "{script} doesn't read the {name} lane"
         );
         assert!(
             !text.contains("rev-list --count"),

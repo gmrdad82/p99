@@ -178,7 +178,7 @@ const APP_BODY: &str = "Cut from zine://item/launch-night and `zine://in/code`.\
 fn app_desk(name: &str) -> Desk {
     Desk::with(
         name,
-        World::new(vec![Item::new(12, "The total does not update")]),
+        World::new(vec![Item::new(12, "The total doesn't update")]),
         |req, world| match (req.method.as_str(), req.path.as_str()) {
             ("GET", "/_p99/v1/issues/BUG-12" | "/_p99/v1/issues/12") => {
                 let mut issue = world.get(12).issue();

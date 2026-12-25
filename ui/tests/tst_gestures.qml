@@ -35,7 +35,7 @@ Item {
             Nav.sheet = ""
             Nav.view = "board"
             Nav.lane = 2
-            Nav.page = 0
+            Nav.page = w < 700 ? 2 : 0
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w, height: h })
             verify(app)
             tryVerify(() => Backend.ready && app.started, 5000)
@@ -97,39 +97,41 @@ Item {
 
         function test_a_swipe_left_shows_the_next_lane_and_right_the_one_before() {
             phone()
-            compare(Nav.lane, 2)
+            compare(Nav.page, 2)
             const list = Nav.pick("lanelist:narrow:2")
-            stroke(centre(list, 0.8, 0.5), centre(list, 0.15, 0.52), 8, 16)
-            tryCompare(Nav, "lane", 3, 5000)
-            const strip = Nav.pick("board:strip")
-            tryVerify(() => Math.abs(strip.contentX - 3 * strip.width) < 1, 5000, "the strip settles on lane 3")
-            verify(Nav.pick("lanetab:narrow:3").selected)
             const next = Nav.pick("lanelist:narrow:3")
+            const strip = Nav.pick("board:pages")
+            const first = list.mapToItem(strip, 0, 0).x
+            stroke(centre(list, 0.8, 0.5), centre(list, 0.15, 0.52), 8, 16)
+            tryCompare(Nav, "page", 3, 5000)
+            tryVerify(() => Math.abs(next.mapToItem(strip, 0, 0).x - first) < 1, 5000, "lane 3 settles where lane 2 stood")
+            verify(Nav.pick("lanetab:narrow:3").selected)
             stroke(centre(next, 0.2, 0.5), centre(next, 0.85, 0.48), 8, 16)
-            tryCompare(Nav, "lane", 2, 5000)
+            tryCompare(Nav, "page", 2, 5000)
         }
 
         function test_a_slow_short_drag_springs_back_and_a_quick_flick_turns() {
             phone()
             const list = Nav.pick("lanelist:narrow:2")
-            const strip = Nav.pick("board:strip")
+            const strip = Nav.pick("board:pages")
             stroke(centre(list, 0.6, 0.5), centre(list, 0.4, 0.5), 10, 60)
             tryVerify(() => !strip.moving, 5000)
-            compare(Nav.lane, 2)
+            compare(Nav.page, 2)
             stroke(centre(list, 0.6, 0.5), centre(list, 0.36, 0.5), 6, 8)
-            tryCompare(Nav, "lane", 3, 5000)
+            tryCompare(Nav, "page", 3, 5000)
         }
 
         function test_scrolling_down_a_lane_never_changes_the_lane() {
             phone(["cards=200"])
             const list = Nav.pick("lanelist:narrow:2")
             verify(list.contentHeight > list.height * 1.5)
+            const across = Nav.pick("board:pages").contentX
             stroke(centre(list, 0.5, 0.8), centre(list, 0.56, 0.25), 10, 16)
             tryVerify(() => !list.moving, 4000)
-            verify(list.contentY > 100, "contentY " + list.contentY + " strip " + Nav.pick("board:strip").contentX)
-            compare(Nav.lane, 2)
-            const strip = Nav.pick("board:strip")
-            verify(Math.abs(strip.contentX - 2 * strip.width) < 1)
+            verify(list.contentY > 100, "contentY " + list.contentY + " strip " + Nav.pick("board:pages").contentX)
+            compare(Nav.page, 2)
+            const strip = Nav.pick("board:pages")
+            compare(strip.contentX, across)
         }
 
         function test_a_long_press_lifts_a_row_and_drops_it_lower_in_its_lane() {
@@ -168,7 +170,7 @@ Item {
             wait(30)
             compare(keys(3)[0], key)
             verify(keys(2).indexOf(key) < 0)
-            compare(Nav.lane, 2)
+            compare(Nav.page, 2)
         }
 
         function test_holding_a_carried_row_at_the_edge_slides_to_the_next_lane_to_drop_it_there() {
@@ -176,15 +178,15 @@ Item {
             const key = keys(2)[0]
             const t = holdAt(centre(tile(key)))
             verify(Carry.active)
-            const strip = Nav.pick("board:strip")
+            const strip = Nav.pick("board:pages")
             const edge = strip.mapToItem(top, strip.width - 8, strip.height * 0.4)
             slide(t, centre(tile(key)), edge, 8)
             compare(Carry.edge, 1)
-            tryCompare(Nav, "lane", 3, Carry.dwellFor + 1500)
+            tryCompare(Nav, "page", 3, Carry.dwellFor + 1500)
             const there = keys(3)
             verify(there.length >= 2)
             const first = Nav.pick("tile:" + there[0])
-            tryVerify(() => first && Math.abs(first.mapToItem(strip, 0, 0).x - Theme.gapMedium) < 1, 5000, "lane 3 slid in")
+            tryVerify(() => first && first.mapToItem(strip, 0, 0).x >= 0 && first.mapToItem(strip, first.width, 0).x <= strip.width && !strip.moving, 5000, "lane 3 slid in")
             const to = centre(first, 0.5, 0.8)
             slide(t, edge, to, 8)
             compare(Carry.targetLane, 3)
@@ -257,7 +259,7 @@ Item {
             compare(keys(2)[0], key)
             const list = Nav.pick("lanelist:narrow:2")
             stroke(centre(list, 0.8, 0.5), centre(list, 0.15, 0.5), 8, 16)
-            tryCompare(Nav, "lane", 3, 5000)
+            tryCompare(Nav, "page", 3, 5000)
         }
 
         function test_on_a_tablet_a_long_press_carries_a_card_to_another_lane() {

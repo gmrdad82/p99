@@ -193,7 +193,7 @@ impl Core {
         self.push_at_door(&config);
         door_spaces_listed(&config, std::slice::from_ref(&space))
             .pop()
-            .ok_or_else(|| CoreError::new(ErrorKind::Refused, "the invitation was not accepted"))
+            .ok_or_else(|| CoreError::new(ErrorKind::Refused, "the invitation wasn't accepted"))
     }
 
     pub(super) fn decline_invite_at(&self, door: &str, handle: &str) -> Result<(), CoreError> {

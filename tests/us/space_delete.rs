@@ -255,7 +255,7 @@ fn us_space_delete_004_a_joined_space_is_refused_in_one_line() {
     ] {
         let out = h.p99(args);
         out.refused(
-            "team is a space you joined, not one this machine set up: leaving a joined space is not deleting it",
+            "team is a space you joined, not one this machine set up: leaving a joined space isn't deleting it",
         );
         assert!(out.stdout.is_empty(), "{}", out.stdout);
         never_shows(&[&out], &[SESSION]);
@@ -270,7 +270,7 @@ fn us_space_delete_005_a_worker_of_that_name_on_another_database_is_never_delete
     other.bindings[0] = json!({"type": "d1", "name": "DB", "database_id": "db2"});
     let (h, cf) = home("us-space-delete-005", other);
     let config = h.config();
-    let why = "a Worker called p99 already exists in the account and uses another database: it is not this space's Worker, so nothing is deleted";
+    let why = "a Worker called p99 already exists in the account and uses another database: it isn't this space's Worker, so nothing is deleted";
     let before = cf.lock().unwrap().state();
     refuses_and_changes_nothing(&h, &cf, &["spaces", "delete", "main", "--yes"], why);
     refuses_and_changes_nothing(&h, &cf, &["spaces", "delete", "main", "--dry-run"], why);

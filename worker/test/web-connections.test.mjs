@@ -340,7 +340,7 @@ test("a space's own board lists who is connected there, with the one address, an
     assert.equal(await page.locator(".connhow").count(), 0, "the steps start closed");
     await page.locator('[data-end="here/7"]').dispatchEvent("click");
     await page.locator('[data-conn="here/7"] [data-sure="end"]').dispatchEvent("click");
-    await page.waitForFunction(() => [...document.querySelectorAll("p99-root")].some((x) => /You are not connected through/.test(x.shadowRoot?.querySelector(".conns")?.innerText || "")));
+    await page.waitForFunction(() => [...document.querySelectorAll("p99-root")].some((x) => /You aren't connected through/.test(x.shadowRoot?.querySelector(".conns")?.innerText || "")));
     assert.deepEqual(asked, [["GET", "/_p99/api/connections"], ["POST", "/_p99/api/connections/7/end"], ["GET", "/_p99/api/connections"]]);
   } finally {
     await context.close();

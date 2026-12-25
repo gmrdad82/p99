@@ -132,7 +132,7 @@ function rolesSaid(roles, role) {
 function earlierCards(open, client) {
   return `<section class="way-earlier" aria-labelledby="way-have">
 <h2 id="way-have">${e(client)} is connected already</h2>
-<p class="soft">End one you no longer use, or did not make.</p>
+<p class="soft">End one you no longer use, or didn't make.</p>
 <ul class="way-list way-have">${open
     .map((c) => `<li><span class="way-name"><b>Since ${e(day(c.started_at))}</b><small>${c.last_used_at ? `last used ${e(day(c.last_used_at))}` : "not used yet"}</small></span><button type="submit" form="allow" name="decision" value="end:${Number(c.id)}" aria-label="End the connection of ${e(day(c.started_at))}">End</button></li>`)
     .join("")}</ul>
@@ -159,7 +159,7 @@ async function consentPage(env, at, asked, email, { code, dir }, pass, { ended =
 <h2>It can never</h2>
 <ul><li>delete anything or invite anyone</li><li>change people, projects or settings</li></ul>
 ${ended ? `<p class="box" role="status">That connection has ended.</p>\n` : ""}${open.length === 0 ? "" : earlierCards(open, client)}<p><strong>Allow this only if you started it yourself, just now.</strong> P99's Settings, Agents, lists your connections and ends them; so does <code>p99 connections</code>.</p>
-<p class="soft">${e(client)} reads what people wrote on cards and can be misled by it. Let it ask you before each change, and do not use the connectors of two spaces in one chat.</p>
+<p class="soft">${e(client)} reads what people wrote on cards and can be misled by it. Let it ask you before each change, and don't use the connectors of two spaces in one chat.</p>
 <form id="allow" method="post" action="${at.path}/allow">
 <input type="hidden" name="pass" value="${e(pass)}">
 <div class="row"><button type="submit" name="decision" value="cancel">Cancel</button><button class="main" type="submit" name="decision" value="allow">Allow</button></div>
@@ -201,7 +201,7 @@ export async function allow(request, env, at) {
   if (resource !== at.resource || Number(end) <= nowMs) return stopped(TOO_OLD);
   const client = CLIENTS[name];
   const decision = form.get("decision");
-  if (decision === "cancel") return goingBack(`${client.name} is not connected`, client, "stopped", backTo(at, address, { error: "access_denied", state }));
+  if (decision === "cancel") return goingBack(`${client.name} isn't connected`, client, "stopped", backTo(at, address, { error: "access_denied", state }));
   const ending = END.exec(decision ?? "");
   if (ending) return endEarlier(env, at, { name, id, address, challenge, resource, state }, { id: Number(ending[1]), codeId: Number(codeId), seal, pass: form.get("pass") });
   if (decision !== "allow") return stopped("Choose Cancel or Allow.", 400, client);

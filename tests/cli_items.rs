@@ -20,7 +20,7 @@ fn all_signed(home: &Home) {
         .collect();
     assert!(!calls.is_empty(), "the Worker was never called");
     for call in calls {
-        assert!(call.signed, "{} {} is not signed", call.method, call.target);
+        assert!(call.signed, "{} {} isn't signed", call.method, call.target);
         assert_eq!(call.actor()["email"], "ada@example.com", "{}", call.target);
         assert_eq!(call.actor()["name"], "Ada Lovelace");
     }
@@ -42,13 +42,7 @@ fn list_asks_the_space_for_open_items_and_prints_the_newest_first() {
         out.lines(),
         [
             row(false, "BUG-14", "Inbox", "Shop", "The cart forgets an item"),
-            row(
-                false,
-                "BUG-12",
-                "Inbox",
-                "Shop",
-                "The total does not update"
-            ),
+            row(false, "BUG-12", "Inbox", "Shop", "The total doesn't update"),
         ]
     );
     assert!(out.stderr.is_empty(), "{}", out.stderr);
@@ -337,7 +331,7 @@ fn list_arguments_clap_cannot_parse_answer_like_clap() {
 }
 
 fn full_thread() -> Value {
-    let mut t = thread(12, "The total does not update");
+    let mut t = thread(12, "The total doesn't update");
     let i = &mut t["issue"];
     i["reporter"] = json!({"email": "grace@example.com", "name": "Grace Hopper", "agent": true});
     i["assignee"] = json!({"username": "ada.lovelace"});
@@ -380,7 +374,7 @@ fn show_prints_the_whole_thread_in_order() {
     out.ok();
     let expected = "\
 BUG-12  Bug  Inbox
-The total does not update
+The total doesn't update
 filed by Grace Hopper ✻ in Shop  2026-10-01 09:30
 link: https://p99.pitomd.com/main/BUG-12
 app:  p99://card/main/BUG-12
@@ -468,9 +462,9 @@ fn show_refuses_a_bad_key_before_any_call_and_says_a_missing_item_plainly() {
         }
     });
     h.p99(&["show", "BUG-x"])
-        .refused("BUG-x is not a card key; try BUG-12 or 12");
+        .refused("BUG-x isn't a card key; try BUG-12 or 12");
     h.p99(&["show", "../etc"])
-        .refused("../etc is not a card key; try BUG-12 or 12");
+        .refused("../etc isn't a card key; try BUG-12 or 12");
     assert!(h.stub.seen().is_empty());
     h.p99(&["show", "BUG-99"]).refused("no such item (404)");
     h.p99(&["show"])
@@ -491,7 +485,7 @@ fn file_sends_the_card_with_its_page_and_then_each_attachment() {
             "--kind",
             "bug",
             "--title",
-            "The total does not update",
+            "The total doesn't update",
             "--body",
             "-",
             "--page",
@@ -507,7 +501,7 @@ fn file_sends_the_card_with_its_page_and_then_each_attachment() {
     assert_eq!(
         out.lines(),
         [
-            "BUG-21 filed in Shop: The total does not update",
+            "BUG-21 filed in Shop: The total doesn't update",
             "attached notes.txt as 41",
             "attached cart.PNG as 41",
         ]
@@ -517,7 +511,7 @@ fn file_sends_the_card_with_its_page_and_then_each_attachment() {
     let body = filed.json();
     assert_eq!(body["project"], "Shop");
     assert_eq!(body["kind"], "bug");
-    assert_eq!(body["title"], "The total does not update");
+    assert_eq!(body["title"], "The total doesn't update");
     assert_eq!(body["body"], "It stays at zero.");
     assert!(body.get("host").is_none());
     assert_eq!(
@@ -722,7 +716,7 @@ fn comment_json_and_a_plain_public_comment() {
     let plain = h.p99(&["card", "comment", "12", "Thanks"]);
     assert_eq!(plain.stdout, "commented on 12\n");
     h.p99(&["card", "comment", "twelve", "x"])
-        .refused("twelve is not a card key; try BUG-12 or 12");
+        .refused("twelve isn't a card key; try BUG-12 or 12");
 }
 
 #[test]
@@ -812,7 +806,7 @@ fn assign_to_a_username_to_no_one_and_the_clap_errors() {
     h.p99(&["assign", "12"])
         .refused("say who after the card's key, or --none to leave it unassigned");
     h.p99(&["assign", "12", "ada", "--none"])
-        .refused("ada is not a card key; try BUG-12 or 12");
+        .refused("ada isn't a card key; try BUG-12 or 12");
     h.p99(&["assign"])
         .clap("the following required arguments were not provided:");
 }
@@ -821,13 +815,13 @@ fn assign_to_a_username_to_no_one_and_the_clap_errors() {
 fn assign_to_a_stranger_is_refused_by_the_worker_in_one_line() {
     let h = Home::new("assign-stranger", |req: &Req| {
         if req.under("PATCH", "/_p99/v1/issues/") {
-            Reply::problem(422, "@linus is not a member of shop.example.com")
+            Reply::problem(422, "@linus isn't a member of shop.example.com")
         } else {
             fake::any(req)
         }
     });
     h.p99(&["assign", "12", "@linus"])
-        .refused("@linus is not a member of shop.example.com (422)");
+        .refused("@linus isn't a member of shop.example.com (422)");
 }
 
 #[test]
@@ -1006,10 +1000,10 @@ fn merge_folds_items_into_one_and_names_those_already_there() {
     assert_eq!(out.json()["unchanged"], json!(["BUG-14"]));
     already
         .p99(&["merge", "14", "x", "--into", "12"])
-        .refused("x is not a card key; try BUG-12 or 12");
+        .refused("x isn't a card key; try BUG-12 or 12");
     already
         .p99(&["merge", "14", "--into", "nope"])
-        .refused("nope is not a card key; try BUG-12 or 12");
+        .refused("nope isn't a card key; try BUG-12 or 12");
     already
         .p99(&["merge", "--into", "12"])
         .clap("the following required arguments were not provided:");
@@ -1031,7 +1025,7 @@ fn delete_needs_yes_off_a_terminal_and_reports_what_went() {
         json!({"key": "BUG-12", "comments": 2, "files": 1, "retrying": 0, "unlinked": []})
     );
     h.p99(&["delete", "x", "--yes"])
-        .refused("x is not a card key; try BUG-12 or 12");
+        .refused("x isn't a card key; try BUG-12 or 12");
 }
 
 #[test]

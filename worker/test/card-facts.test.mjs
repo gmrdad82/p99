@@ -17,7 +17,7 @@ async function card(size, change = {}, events = []) {
     if (method === "POST" && path === "/move") { sent.push(JSON.parse(body)); return { ok: true }; }
     if (method !== "GET" || path !== "/issues/TSK-1") return null;
     return {
-      issue: { key: "TSK-1", id: 1, kind: "bug", title: "The total does not update after a coupon is removed", body: "See the cart.", status: "in-progress", stage: "in-progress", label: "In progress", project: "Checkout", host: "shop.example.com", created_at: `${year}-01-05T12:00:00Z`, updated_at: `${year}-01-06T12:00:00Z`, due: `${year}-01-10`, overdue: true, reporter: { ...ADA, agent: true, via: "claude" }, assignee: GRACE, markable: false, editable: true, page: {}, ...change },
+      issue: { key: "TSK-1", id: 1, kind: "bug", title: "The total doesn't update after a coupon is removed", body: "See the cart.", status: "in-progress", stage: "in-progress", label: "In progress", project: "Checkout", host: "shop.example.com", created_at: `${year}-01-05T12:00:00Z`, updated_at: `${year}-01-06T12:00:00Z`, due: `${year}-01-10`, overdue: true, reporter: { ...ADA, agent: true, via: "claude" }, assignee: GRACE, markable: false, editable: true, page: {}, ...change },
       comments: [], events: events.map((e, n) => ({ at: `${year}-01-05T1${n}:00:00Z`, actor: ADA.email, by: ADA, ...e })), attachments: [],
     };
   };

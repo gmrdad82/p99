@@ -293,7 +293,7 @@ impl Cloudflare {
                 Ok(_) => Err(ApiError {
                     status: 0,
                     codes: Vec::new(),
-                    message: format!("Cloudflare {path}: the answer could not be read"),
+                    message: format!("Cloudflare {path}: the answer couldn't be read"),
                 }),
             },
         }
@@ -649,7 +649,7 @@ fn whole(
         return Err(ApiError {
             status,
             codes: Vec::new(),
-            message: format!("Cloudflare {bare}: the answer could not be read"),
+            message: format!("Cloudflare {bare}: the answer couldn't be read"),
         });
     }
     let body = read.unwrap_or_else(|| json!({ "success": false }));

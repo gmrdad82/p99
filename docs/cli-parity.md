@@ -1,6 +1,6 @@
 # CLI parity
 
-Everything the P99 app and the web board do, and the `p99` command that does the same. The audit is read from code: each call the app's bridge answers (`ui/bridge/src/engine.rs`, with the bridge's own invokables in `ui/bridge/src/backend.rs`) and each action the web board offers (`worker/src/web`). `tests/cli_parity.rs` holds this page to the code. It fails when a bridge call has no row, when a row names a call that is gone, or when a command or flag named here is not in `p99 docs-cli`.
+Everything the P99 app and the web board do, and the `p99` command that does the same. The audit is read from code: each call the app's bridge answers (`ui/bridge/src/engine.rs`, with the bridge's own invokables in `ui/bridge/src/backend.rs`) and each action the web board offers (`worker/src/web`). `tests/cli_parity.rs` holds this page to the code. It fails when a bridge call has no row, when a row names a call that is gone, or when a command or flag named here isn't in `p99 docs-cli`.
 
 Every command answers `--json`. The JSON column names the fields to read. "the card" means the card's object as `p99 show --json` gives it in `issue`. Several keys give an array, one per card.
 
@@ -177,7 +177,7 @@ These work in QML on what a call above already gave.
 
 ## Window-only
 
-These cannot exist in a terminal. The row names the command that reaches the same result.
+These can't exist in a terminal. The row names the command that reaches the same result.
 
 - `begin` and `atOnce`: a window paints what this device kept, then asks the space; a command prints once, when it has its answer.
 - `waitingUnread`: it keeps the window from saying that nothing waits before it was read; `p99 cards --waiting` answers only once it has read the list.
@@ -205,7 +205,7 @@ These cannot exist in a terminal. The row names the command that reaches the sam
 - `p99 show --order` sets both the comments and the events. Without it, `--json` keeps the Worker's oldest-first order and the text keeps comments newest first.
 - `p99 merge --off` refuses a card closed as a duplicate, as the Worker does, and says to move it back to a lane first.
 - `p99 signout` forgets this device's push token only when the space is reachable, as the app does.
-- The sample data does not take a card out of a merge (`p99 --demo merge --off` is refused).
+- The sample data doesn't take a card out of a merge (`p99 --demo merge --off` is refused).
 - `p99 spaces decline <handle>` also takes an accepted space off the person's list again; in the app and on the web board that is Leave, in Settings under Spaces, on a space that linked itself. All three also sign out of the space: the command and the app remove a space the machine only joined (`removed`) and keep one it set up or holds a key for (`kept`), and the web board ends its session there and drops what the browser kept. The app accepts, by itself, the invitation of a space the person joins by its address while signed in, as `p99 join` does.
 - `p99 shared`, `p99 shared shut` and `p99 shared open` have no button in the app or on the web board: they need the key of the space that holds the shared profile store.
 - `p99 spaces link <slug>`, `p99 spaces unlink <slug>` and `p99 spaces delete <slug>` have no button in the app or on the web board: they need the space's Cloudflare token, which only the machine that set the space up holds.

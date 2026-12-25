@@ -42,8 +42,8 @@ Flickable {
         id: row
         height: tabs.height
         spacing: 6
-        leftPadding: Nav.cls === "narrow" ? Theme.gapLarge : 0
-        rightPadding: Nav.cls === "narrow" ? Theme.gapLarge : 0
+        leftPadding: tabs.variant === "narrow" ? Theme.gapLarge : 0
+        rightPadding: tabs.variant === "narrow" ? Theme.gapLarge : 0
         Repeater {
             id: rep
             model: Backend.laneLabels
@@ -54,7 +54,7 @@ Flickable {
                 text: modelData
                 count: Backend.boardKnown || Backend.lanes[index].count > 0 ? Backend.laneCount(index) : -1
                 mark: Backend.laneMarks[index] || ""
-                filled: Nav.cls === "narrow"
+                filled: tabs.variant === "narrow" && !Nav.paged
                 aria: modelData + (count < 0 ? "" : ", " + count + (count === 1 ? " card" : " cards"))
                 selected: tabs.lit.length ? tabs.lit[index] === "1" : index >= tabs.first && index < tabs.first + tabs.shown
                 onClicked: tabs.picked(index)

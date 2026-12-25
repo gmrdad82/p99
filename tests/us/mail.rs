@@ -52,7 +52,7 @@ fn us_mail_001_a_sender_resend_will_not_send_from_is_refused() {
         "example.org is pending with Resend, not verified; finish it at https://resend.com/domains and run this again",
     );
     email_set(&h, "p99@example.net").refused(
-        "example.net is not a domain of this Resend account; add and verify it at https://resend.com/domains",
+        "example.net isn't a domain of this Resend account; add and verify it at https://resend.com/domains",
     );
     email_set(&h, "nobody").refused("nobody is not an e-mail address");
     nothing_stored(&h);

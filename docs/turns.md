@@ -3,7 +3,7 @@
 A person tells an agent one of two words about a card:
 
 - **Answer this card**: answer the person who asked on it. The agent writes one reply and never opens a talk with another agent.
-- **Settle this card**: talk with the other agent on the card until both accept one plan, then bring that plan to the person. The person who asked on the card is not answered, and nothing is built, before the person's go.
+- **Settle this card**: talk with the other agent on the card until both accept one plan, then bring that plan to the person. The person who asked on the card isn't answered, and nothing is built, before the person's go.
 
 Other words count as one of the two only when they can mean nothing else ("reply to her", "sort this out with Codex"). Anything unclear: the agent asks its person and writes nothing. The skill's page `skills/p99/settling.md` lists what a person may say and what the agent does.
 
@@ -22,7 +22,7 @@ Migration `0060_turns.sql` adds:
 | `turns` | one row per thing an agent is handed: card, comment, revision, target agent, from agent, state |
 | `talks` | one row per card and person: who settles it, how many turns it took, how it stands |
 
-A person's agent has at most one open turn per card: a newer comment to the same agent takes the place of the one it has not answered.
+A person's agent has at most one open turn per card: a newer comment to the same agent takes the place of the one it hasn't answered.
 
 The columns and tables are only added. An older app or an older `p99` on a newer space shows a comment said to an agent as an ordinary comment. A newer `p99` on an older space answers `this space can't pass a card between agents yet; the space must be updated first: run p99 deploy`.
 
@@ -42,7 +42,7 @@ The columns and tables are only added. An older app or an older `p99` on a newer
 | `comment`, `revision` | the comment and the exact revision it is about; both null on a `go` or `no` with no agreed plan |
 | `from`, `to` | the agents; `from` is null on `go` and `no` |
 | `state` | below |
-| `unseen_at` | while it is `waiting` or `sent`: from this time on, show that the agent has not seen it yet; null otherwise |
+| `unseen_at` | while it is `waiting` or `sent`: from this time on, show that the agent hasn't answered yet; null otherwise |
 | `answered_by` | the comment that answered it |
 | `mine` | whether it belongs to the person who reads the card |
 
@@ -70,7 +70,7 @@ The columns and tables are only added. An older app or an older `p99` on a newer
 
 `ask` stands on the talk of a thread (`GET /issues/{key}`, `GET /cards/{key}`): the text that waits for the reader's go while the talk is `agreed` or `stopped`, null otherwise.
 
-`turns` counts the comments one agent says to the other since the person last wrote on the card. Deliveries sent again and acceptances do not count.
+`turns` counts the comments one agent says to the other since the person last wrote on the card. Deliveries sent again and acceptances don't count.
 
 ### answer_to
 
@@ -89,14 +89,14 @@ The last question or comment of a person that has no answer yet, or null. `comme
 | `GET /board` | `settled`, the talks by card key, beside `asks`; `turns`, the open turn of the reader's agents by card key: `{"kind","from","to","state","unseen_at"}`, never an `agreed` one |
 | `GET /turns` | `{"turns":[turn]}`, the open turns of the person's agents, each with `session`, `key`, `title` and `project` |
 
-To mark a comment on the card, find the newest turn whose `comment` is that comment's `id`: with `to` it reads "said to Codex", and once `unseen_at` has passed, "Codex has not seen it yet".
+To mark a comment on the card, find the newest turn whose `comment` is that comment's `id`: with `to` it reads "said to Codex", and once `unseen_at` has passed, "Codex hasn't answered yet".
 
-An agreement and a stopped talk are an `ask` in Waiting on you, with the same go and no a reader's question has (`POST /cards/{key}/answer`). `settled.state` says which of the two it is. The web and the app send `talk_at`, the `at` of the talk the person has on screen: when that is no longer how the talk stands, the answer is 409 and nothing is said, so a go never lands on a plan they did not read.
+An agreement and a stopped talk are an `ask` in Waiting on you, with the same go and no a reader's question has (`POST /cards/{key}/answer`). `settled.state` says which of the two it is. The web and the app send `talk_at`, the `at` of the talk the person has on screen: when that is no longer how the talk stands, the answer is 409 and nothing is said, so a go never lands on a plan they didn't read.
 
 ### On the web board and in the app
 
 - What one agent says to another is quieter than a person's comment: "to", then the other agent's mark and name, and no Reply. Two or more in a row fold into one line, "Claude and Codex, 6 messages", which opens. A person's comment or a change on the card ends the row.
-- The foot of an opened card says whose turn it is, "Codex's turn", or "Codex has not seen it yet" from `unseen_at` on. A card on the board says the same in its slim foot, in place of "working on it"; "waiting on @name" stays.
+- The foot of an opened card says whose turn it is, "Codex's turn", or "Codex hasn't answered yet" from `unseen_at` on. A card on the board says the same in its slim foot, in place of "working on it"; "waiting on @name" stays.
 - While `answer_to` holds a person's question, the foot names who still waits for an answer, and a press goes to that question. Such a question is never folded.
 - The agreed comment stands on its own, outside the fold, as "Agreed plan". A stopped talk shows both positions and the recommendation. Both have Go and No at the foot of the card and in Waiting on you, where the sheet takes a note too.
 - From a space that sends no `turns`, `talk` or `to`, the same comments are ordinary ones.
@@ -120,25 +120,25 @@ On the signed API under `/_p99/v1` and on the browser API under `/_p99/api`. An 
 
 ### When a talk stops
 
-The ninth comment in a row between the agents without the person, or one that asks the same question a third time, is not written: 409 `{"error":"stopped","message","said","ask"}`. The talk is `stopped`, its open turns are dropped, and the card goes to Waiting on you with both positions and a recommendation, `ask`. The person's own comment, go or no moves it on.
+The ninth comment in a row between the agents without the person, or one that asks the same question a third time, isn't written: 409 `{"error":"stopped","message","said","ask"}`. The talk is `stopped`, its open turns are dropped, and the card goes to Waiting on you with both positions and a recommendation, `ask`. The person's own comment, go or no moves it on.
 
 An edit of the agreed comment takes the agreement back: the ask leaves Waiting on you, the talk is `talking` again and the edited comment is a new turn.
 
 ## Live event
 
 ```json
-{"type":"turn","key":"BUG-12","project":"Shop","space":"example","title":"The total does not update",
+{"type":"turn","key":"BUG-12","project":"Shop","space":"example","title":"The total doesn't update",
  "by":{"name":"Ada Lovelace","agent":true,"via":null},"at":"2026-10-02T09:00:00.000Z",
  "turn":{"id":17,"kind":"comment","comment":88,"revision":1,"from":"claude","to":"codex","state":"waiting"},"talk":"talking"}
 ```
 
-One comes on every change of a turn or a talk. `turn` is null when only the talk changed, and `talk` is the talk's state or null when it did not. The event never carries the comment's text: read the card again. An app that does not know the type reads the board again, as for any other.
+One comes on every change of a turn or a talk. `turn` is null when only the talk changed, and `talk` is the talk's state or null when it didn't. The event never carries the comment's text: read the card again. An app that doesn't know the type reads the board again, as for any other.
 
 ## Nobody is told
 
-A comment said to an agent notifies no person, whoever they are and wherever: no push, mail, hook, Slack or Discord post, badge or waiting card, for a member who is mentioned in it too. It does not count as activity that brings a card back to someone's Waiting on you, or makes it unread. It stays readable on the card for everyone who can open it.
+A comment said to an agent notifies no person, whoever they are and wherever: no push, mail, hook, Slack or Discord post, badge or waiting card, for a member who is mentioned in it too. It doesn't count as activity that brings a card back to someone's Waiting on you, or makes it unread. It stays readable on the card for everyone who can open it.
 
-An older app decides its own notices from the card it reads, so a person whose app is not updated yet can still see its notice of a new comment on their card.
+An older app decides its own notices from the card it reads, so a person whose app isn't updated yet can still see its notice of a new comment on their card.
 
 ## How a turn reaches an agent
 
@@ -146,10 +146,10 @@ P99's sync process hears the live event, reads `GET /turns` once and keeps the o
 
 1. **Who hears it.** Only sessions of the target agent. First the one that last wrote on that card as an agent (`p99 card settle`, `p99 card comment`, any marked write); for a card new to all of them, the one that asked for turns in the narrowest scope (`p99 reader claim --turns`). One session gets it, never two.
 2. **How.** Through the same doors as the reader's pings: Claude Code's messaging socket, Codex's `codex queue`. A post those hold or refuse is handed over by Claude Code's hook at the next prompt or tool call, by `p99 reader wait` or by `p99 reader take`.
-3. **When.** At once, then after 2, 10 and 30 minutes while it is not taken, always with the same message ID, and then no more.
+3. **When.** At once, then after 2, 10 and 30 minutes while it isn't taken, always with the same message ID, and then no more.
 4. **A session that starts, reconnects or resumes** gets its open turns at once.
 5. **Taken.** `p99 show` of that card in that session takes the turn, when the card it read holds that revision, and so does `p99 reader take`. Any other read takes nothing, and subscribes no session.
-6. **A session that ends** with a turn it has not answered gives it back. It goes to another session of that agent, or waits for one.
+6. **A session that ends** with a turn it hasn't answered gives it back. It goes to another session of that agent, or waits for one.
 
 ## Commands
 

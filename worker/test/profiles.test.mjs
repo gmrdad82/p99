@@ -443,7 +443,7 @@ test("a companion's join waits for a store that doesn't answer, and a space with
   acme.member("Ada Lovelace", ADA.email);
   w.store.up = false;
   const said = await refusal(() => companionMay(asking(ANDROID), acme.env, ADA.email, NOW));
-  assert.equal(said?.status, 503, "a store that is down is not taken for a newcomer");
+  assert.equal(said?.status, 503, "a store that is down isn't taken for a newcomer");
   const alone = { ...acme.env, PROFILES_KEY: undefined };
   assert.equal((await refusal(() => companionMay(asking(ANDROID), alone, ADA.email, NOW)))?.code, DESKTOP_FIRST_CODE);
   await keepSetUp(alone, ADA.email, NOW);

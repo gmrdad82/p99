@@ -363,7 +363,7 @@ fn us_setup_001_the_walk_at_a_terminal_explains_each_permission_and_hides_the_to
     assert_eq!(
         h.toml()["spaces"]["main"]["token"].as_str(),
         Some(TOKEN),
-        "the pasted token was not kept"
+        "the pasted token wasn't kept"
     );
     assert!(cf.lock().unwrap().worker);
     assert!(
@@ -674,7 +674,7 @@ fn us_setup_002_a_secret_source_that_cannot_be_read_is_named_and_nothing_is_made
 
     let (h, _cf) = blank("us-setup-source-unset", fresh());
     let out = run(&h, &["--token", "env:P99_STORY_UNSET"], &[]);
-    out.refused("P99_STORY_UNSET: the variable is not set");
+    out.refused("P99_STORY_UNSET: the variable isn't set");
     assert!(h.stub.seen().is_empty());
 
     let (h, _cf) = blank("us-setup-source-failed", fresh());
@@ -1380,7 +1380,7 @@ fn us_setup_005_a_link_the_door_cannot_confirm_leaves_the_space_set_up_and_the_n
     assert!(h.stub.calls("POST", SYNC).is_empty());
     assert!(
         out.stderr
-            .contains("  --  the space is not on the shared sign-in https://p99.pitomd.com yet: "),
+            .contains("  --  the space isn't on the shared sign-in https://p99.pitomd.com yet: "),
         "{}",
         out.stderr
     );
@@ -1494,7 +1494,7 @@ fn us_setup_005_a_space_that_existed_before_is_not_linked_by_a_later_setup() {
     assert_eq!(shared["state"], "none");
     assert_eq!(
         shared["why"],
-        "this space is not on the shared sign-in https://p99.pitomd.com; p99 spaces link acme lists it there for the people it invites"
+        "this space isn't on the shared sign-in https://p99.pitomd.com; p99 spaces link acme lists it there for the people it invites"
     );
     assert!(door_calls(&h).is_empty(), "a later setup linked the space");
     assert!(h.stub.calls("POST", SYNC).is_empty());
@@ -1617,10 +1617,10 @@ fn us_setup_006_a_second_run_at_a_terminal_asks_before_mailing_another_code_and_
     );
     assert!(
         no.stdout
-            .contains("you have not accepted it yet\r\n      under ada@example.com")
+            .contains("you haven't accepted it yet\r\n      under ada@example.com")
             || no
                 .stdout
-                .contains("you have not accepted it yet\n      under ada@example.com"),
+                .contains("you haven't accepted it yet\n      under ada@example.com"),
         "{}",
         no.stdout
     );

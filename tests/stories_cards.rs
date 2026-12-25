@@ -195,7 +195,7 @@ fn answers(method: &str, path: &str, body: &Value) -> (u16, String) {
         | ("POST", "/v1/cards/BUG-12/comments") => {
             return (
                 409,
-                r#"{"message":"BUG-12 is not a card; give it a project with p99 edit BUG-12 --project <name>"}"#.into(),
+                r#"{"message":"BUG-12 isn't a card; give it a project with p99 edit BUG-12 --project <name>"}"#.into(),
             );
         }
         ("GET", "/v1/cards/FTR-41") | ("GET", "/v1/cards/41") => {
@@ -586,7 +586,7 @@ fn the_contracts_refusals_come_through_as_one_line() {
     );
     refused(
         &run(&worker, "refusals", &["card", "show", "BUG-12", "--json"]),
-        "BUG-12 is not a card; give it a project with p99 edit BUG-12 --project <name>",
+        "BUG-12 isn't a card; give it a project with p99 edit BUG-12 --project <name>",
     );
     for args in [
         vec!["card", "status", "BUG-12", "releasing"],
@@ -594,7 +594,7 @@ fn the_contracts_refusals_come_through_as_one_line() {
     ] {
         refused(
             &run(&worker, "refusals", &args),
-            "BUG-12 is not a card; give it a project with p99 edit BUG-12 --project <name>",
+            "BUG-12 isn't a card; give it a project with p99 edit BUG-12 --project <name>",
         );
     }
     let run = run(&worker, "refusals", &["card", "show", "FE AT"]);

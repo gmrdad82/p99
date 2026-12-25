@@ -8,7 +8,7 @@ fn echoing(name: &str) -> Home {
     Home::new(name, |req: &Req| {
         if req.method == "PATCH" && req.path.starts_with("/_p99/v1/issues/") {
             let n: i64 = req.path.rsplit('/').next().unwrap().parse().unwrap();
-            let mut changed = crate::stub::issue(n, "The total does not update");
+            let mut changed = crate::stub::issue(n, "The total doesn't update");
             let body = req.json();
             if let Some(kind) = body["kind"].as_str() {
                 changed["kind"] = json!(kind);
@@ -128,13 +128,13 @@ fn us_parity_003_mark_assign_and_due_take_several_cards_as_the_select_bar_does()
         );
     let before = h.stub.writes().len();
     h.p99(&["mark", "12", "nope", "check"])
-        .refused("nope is not a card key; try BUG-12 or 12");
+        .refused("nope isn't a card key; try BUG-12 or 12");
     assert_eq!(h.stub.writes().len(), before, "a bad key stops every write");
 }
 
 #[test]
 fn us_parity_004_board_narrows_by_kind_and_person_as_the_filter_sheet_does() {
-    let mut given = crate::desk::Item::new(12, "The total does not update").in_lane("Planned");
+    let mut given = crate::desk::Item::new(12, "The total doesn't update").in_lane("Planned");
     given.assignee = Some("ada.lovelace".to_owned());
     let desk = crate::desk::Desk::new(
         "us-parity-004-board",
@@ -197,7 +197,7 @@ fn us_parity_005_the_sample_board_shows_every_space_and_its_filters() {
 fn us_parity_006_show_reads_the_thread_newest_or_oldest_first_as_the_card_can() {
     let h = Home::new("us-parity-006-newest", |req: &Req| {
         if req.is("GET", "/_p99/v1/issues/12") {
-            let mut thread = crate::stub::thread(12, "The total does not update");
+            let mut thread = crate::stub::thread(12, "The total doesn't update");
             thread["comments"] = json!([
                 {"id": 1, "author": {"email": "ada@example.com", "name": "Ada Lovelace"}, "body": "First", "internal": false, "created_at": "2026-10-01T09:00:00.000Z"},
                 {"id": 2, "author": {"email": "grace@example.com", "name": "Grace Hopper"}, "body": "Second", "internal": false, "created_at": "2026-10-02T09:00:00.000Z"},

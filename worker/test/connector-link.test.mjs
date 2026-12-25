@@ -97,7 +97,7 @@ test("a person's grant opens the space once for the shared board, and a tool ans
   assert.deepEqual(logs, []);
 });
 
-test("a call that is not signed by the board, changed, late, or for another space or link gets 404 and changes nothing", async () => {
+test("a call that isn't signed by the board, changed, late, or for another space or link gets 404 and changes nothing", async () => {
   const w = await space();
   const other = await space({ handle: "shop", name: "Shop", host: "shop.example.com" });
   const ref = await w.open();
@@ -234,7 +234,7 @@ test("each call has the rights the person has at that moment, and stops with the
   assert.deepEqual(await names(), ["Checkout"]);
   set("grant_json", '{"projects":[2]}');
   assert.deepEqual(await names(), ["Catalog"]);
-  assert.match((await w.tool(ref, "move_card", { key: "example/BUG-1", lane: "planned" })).said, /not on this board/);
+  assert.match((await w.tool(ref, "move_card", { key: "example/BUG-1", lane: "planned" })).said, /isn't on this board/);
   set("grant_json", '{"projects":[1]}');
   set("role", "viewer");
   assert.match((await w.tool(ref, "move_card", { key: "example/BUG-1", lane: "planned" })).said, /Only an Editor or an Owner/);
@@ -366,7 +366,7 @@ test("a list cut to a small room is read to its end by its cursor, every card on
   }
 });
 
-test("an answer keeps to the room it is given, and a tool or input that is not ours is refused in words", async () => {
+test("an answer keeps to the room it is given, and a tool or input that isn't ours is refused in words", async () => {
   const w = await space();
   for (let n = 0; n < 30; n++) await w.file(`Card ${n} ${"long ".repeat(30)}`);
   const ref = await w.open();
@@ -375,7 +375,7 @@ test("an answer keeps to the room it is given, and a tool or input that is not o
   assert.ok((await size(10 ** 9)) > 8000);
   for (const tool of ["delete_card", "constructor", undefined, 7]) assert.match((await w.tool(ref, tool)).said ?? "no answer", /There is no such tool here|no answer/);
   assert.match((await w.tool(ref, "list_projects", { path: "/codes" })).said, /takes no path/);
-  assert.match((await w.tool(ref, "read_card", { key: "shop/BUG-1" })).said, /is not a card of this space/);
+  assert.match((await w.tool(ref, "read_card", { key: "shop/BUG-1" })).said, /isn't a card of this space/);
   assert.equal((await w.tool(ref, "list_projects", "text")).state, "said");
 });
 
@@ -394,7 +394,7 @@ test("a self-linked space learns the board's key from its member list, and a gra
   forgetLink();
   assert.equal((await w.answer(await w.sent({ op: "end", ref: refOf(grant), by: "person" }, { link: sha(before.LINK_KEY) }))).status, 404, "a call under the link before");
   assert.equal((await w.tool(refOf(grant))).state, "gone", "a row made under the link before");
-  assert.deepEqual((await w.signed("GET", "/_p99/v1/connections")).json.connections, [], "and it is not listed");
+  assert.deepEqual((await w.signed("GET", "/_p99/v1/connections")).json.connections, [], "and it isn't listed");
   Object.assign(w.env, before, { PROFILES_LINK: "" });
   assert.equal((await w.answer(await w.sent({ op: "tool", ref: refOf(grant), tool: "list_projects", given: {} }, { link: sha(before.LINK_KEY) }))).status, 404, "a space that unlinked");
 
@@ -449,7 +449,7 @@ test("a linked space's own address names the one connector on its pages and writ
   }
 });
 
-test("a connection made before the space was linked goes on, renews and ends, and is not a shared one", async () => {
+test("a connection made before the space was linked goes on, renews and ends, and isn't a shared one", async () => {
   const w = await world();
   const v = await w.connect("ada");
   Object.assign(w.env, byStore());
@@ -465,7 +465,7 @@ test("a connection made before the space was linked goes on, renews and ends, an
   assert.equal((await again.open()).status, 200, "once unlinked its own connector opens again");
 });
 
-test("a space whose address is not set still answers the shared board", async () => {
+test("a space whose address isn't set still answers the shared board", async () => {
   const w = await space();
   w.env.APP_HOST = "";
   const ref = await w.open();

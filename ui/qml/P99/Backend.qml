@@ -683,8 +683,10 @@ QtObject {
             break
         case "sync":
             setSync(e.space, e.state)
-            if (syncName(e.state) === "offline")
+            if (syncName(e.state) === "offline") {
                 landAbout("sync")
+                Qt.callLater(loadReadAt)
+            }
             break
         case "queue":
             queued = e.count
@@ -692,7 +694,7 @@ QtObject {
             break
         case "write-failed":
             landAbout("upload " + e.space + "/" + e.key)
-            failed((e.key ? e.key + " was not saved. " : "") + e.reason)
+            failed((e.key ? e.key + " wasn't saved. " : "") + e.reason)
             Qt.callLater(loadBoard)
             break
         case "attachment-ready":
@@ -759,7 +761,7 @@ QtObject {
             updateNews("P99 " + updateStaged + " is ready. Restart to update.")
             break
         case "update-failed":
-            updateError = e.why || "The update did not download."
+            updateError = e.why || "The update didn't download."
             updateNews(updateError)
             break
         }
@@ -919,7 +921,7 @@ QtObject {
     readonly property string knownThrough: {
         const n = knownIn.length
         const here = n === 1 ? "your space on this device, " + knownIn[0] : n > 3 ? "your " + n + " spaces on this device" : "your spaces on this device: " + listed(knownIn)
-        const through = signedIn.length ? "Signed in through the shared sign-in, " + signedIn + (n ? ", and " + here : "") + "." : n ? "Signed in through " + here + "." : known ? "Your spaces here have not said who you are yet." : ""
+        const through = signedIn.length ? "Signed in through the shared sign-in, " + signedIn + (n ? ", and " + here : "") + "." : n ? "Signed in through " + here + "." : known ? "Your spaces here haven't said who you are yet." : ""
         return [through, refusedSaid].filter(part => part.length).join(" ")
     }
 
@@ -1301,6 +1303,15 @@ QtObject {
         for (let i = 0; i < projects.count; ++i)
             n += projects.get(i).cards
         return n
+    }
+
+    function loadReadAt() {
+        call("spaces", {}, list => {
+            for (const s of list || [])
+                for (let i = 0; i < spaces.count; ++i)
+                    if (spaces.get(i).slug === s.slug)
+                        spaces.setProperty(i, "readAt", s.read_at || "")
+        }, () => {})
     }
 
     function spaceInfo(slug) {
@@ -2313,6 +2324,11 @@ QtObject {
         write("dropQueued", { n: n })
     }
 
+    function back() {
+        if (ready)
+            call("syncNow", {}, () => {}, () => {})
+    }
+
     function refresh() {
         write("syncNow", {})
         return demo || !spaces.count ? 0 : lift("sync", flightLimits.sync)
@@ -2469,7 +2485,7 @@ QtObject {
             applyUpdate(r)
         }, err => {
             updateChecking = false
-            updateError = err && err.message ? err.message : "The update did not download."
+            updateError = err && err.message ? err.message : "The update didn't download."
         })
     }
 

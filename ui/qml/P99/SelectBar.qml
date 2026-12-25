@@ -53,7 +53,7 @@ Item {
         Btn { visible: bar.writable; look: "ghost"; fore: Theme.ink; text: "Assign…"; onClicked: bar.bulk("assign"); Tag { name: "select:assign" } }
         Btn { visible: bar.writable; look: "ghost"; fore: Theme.ink; text: "Due…"; onClicked: bar.bulk("due"); Tag { name: "select:due" } }
         Btn { objectName: "select-mark"; visible: bar.writable; look: "ghost"; mark: "check"; text: ""; Accessible.name: "Worked"; onClicked: bar.markAll("check"); Tag { name: "select:check" } }
-        Btn { objectName: "select-mark"; visible: bar.writable; look: "ghost"; mark: "cross"; text: ""; Accessible.name: "Did not work"; onClicked: bar.bulk("cross"); Tag { name: "select:cross" } }
+        Btn { objectName: "select-mark"; visible: bar.writable; look: "ghost"; mark: "cross"; text: ""; Accessible.name: "Didn't work"; onClicked: bar.bulk("cross"); Tag { name: "select:cross" } }
         Btn { objectName: "select-mark"; visible: bar.writable; look: "ghost"; mark: "none"; text: ""; Accessible.name: "No mark"; onClicked: bar.markAll(""); Tag { name: "select:unmark" } }
         Btn { visible: bar.writable; look: "ghost"; fore: Theme.ink; text: "Drop…"; onClicked: bar.bulk("drop"); Tag { name: "select:drop" } }
         Btn { look: "ghost"; fore: Theme.ink; text: "Clear"; onClicked: Backend.picked = []; Tag { name: "select:clear" } }

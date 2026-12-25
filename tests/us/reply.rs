@@ -5,7 +5,7 @@ use crate::home::Home;
 use crate::stub::{Reply, Req, thread};
 
 fn replied_thread() -> serde_json::Value {
-    let mut shown = thread(12, "The total does not update");
+    let mut shown = thread(12, "The total doesn't update");
     shown["comments"] = json!([
         {"id": 7, "client_uid": "a", "parent_id": null, "author": {"email": "grace@example.com", "name": "Grace Hopper"},
          "body": "It stays at zero after I add a second item to the cart and reload the page twice.", "internal": false,

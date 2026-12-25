@@ -285,7 +285,7 @@ pub fn ask(
     let what = if change.reads_only() { "read" } else { "saved" };
     let why: Vec<String> = skips.into_iter().map(|s| s.said).collect();
     Err(Missed {
-        said: format!("your profile could not be {what}: {}", why.join("; ")),
+        said: format!("your profile couldn't be {what}: {}", why.join("; ")),
         offline,
         refused: false,
     })
@@ -302,7 +302,7 @@ fn skipped(place: &Place, why: &str, version: impl FnOnce() -> Option<String>) -
     let named = place.named();
     if why.starts_with("cannot reach ") {
         return Some(Skip {
-            said: format!("{named} did not answer ({})", crate::reach::reason(why)),
+            said: format!("{named} didn't answer ({})", crate::reach::reason(why)),
             offline: true,
         });
     }
@@ -315,9 +315,9 @@ fn skipped(place: &Place, why: &str, version: impl FnOnce() -> Option<String>) -
             Some(429) => format!("{named} asked to slow down for a minute"),
             Some(404) if bare(why) == "no such route" => match version() {
                 Some(version) => {
-                    format!("{named} runs an older P99 ({version}) that does not keep your profile")
+                    format!("{named} runs an older P99 ({version}) that doesn't keep your profile")
                 }
-                None => format!("{named} runs an older P99 that does not keep your profile"),
+                None => format!("{named} runs an older P99 that doesn't keep your profile"),
             },
             Some(426) => format!("{named} needs a newer P99 here: {}", bare(why)),
             Some(401 | 403 | 404) => format!("{named} refused: {}", bare(why)),

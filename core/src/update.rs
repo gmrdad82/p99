@@ -264,7 +264,7 @@ impl Entry {
         let hex = found.sha256.len() == 64 && found.sha256.bytes().all(|b| b.is_ascii_hexdigit());
         if !hex || found.size == 0 || found.size > unpack::MAX_BYTES {
             return Err(format!(
-                "the release list's {what} for {platform} is not sane"
+                "the release list's {what} for {platform} isn't sane"
             ));
         }
         Ok(found)
@@ -403,10 +403,10 @@ fn listed(source: &Source) -> Result<Found, String> {
         .ok_or_else(|| minisign::BAD.to_owned())?;
     minisign::verify(&raw, &signature, &source.key)?;
     let list: List =
-        serde_json::from_slice(&raw).map_err(|_| "the release list did not parse".to_owned())?;
+        serde_json::from_slice(&raw).map_err(|_| "the release list didn't parse".to_owned())?;
     if list.app.as_deref() != Some(APP) {
         return Err(format!(
-            "the release list is not {APP}'s, so it was served at the wrong url"
+            "the release list isn't {APP}'s, so it was served at the wrong url"
         ));
     }
     let lane = lane_of(&source.platform);
@@ -414,11 +414,11 @@ fn listed(source: &Source) -> Result<Found, String> {
         Some(release) => {
             if list.lane.as_deref() != Some(lane) {
                 return Err(format!(
-                    "the release list is not the {lane} lane's, so it was served at the wrong url"
+                    "the release list isn't the {lane} lane's, so it was served at the wrong url"
                 ));
             }
             if !is_lane(release) {
-                return Err("the release list did not parse".to_owned());
+                return Err("the release list didn't parse".to_owned());
             }
             vec![(release, &list.platforms)]
         }
@@ -433,7 +433,7 @@ fn listed(source: &Source) -> Result<Found, String> {
     let mut best: Option<(String, Entry)> = None;
     for (version, platforms) in candidates {
         if version_parts(version).is_none() {
-            return Err("the release list did not parse".to_owned());
+            return Err("the release list didn't parse".to_owned());
         }
         let Some(entry) = platforms.get(&source.platform) else {
             continue;
@@ -549,7 +549,7 @@ fn hex(bytes: &[u8]) -> String {
 
 fn download(artifact: &Artifact, to: &Path) -> Result<(), String> {
     let mut response = reach(&artifact.url, DOWNLOAD_WAIT)?
-        .ok_or_else(|| format!("{} is not there", artifact.url))?;
+        .ok_or_else(|| format!("{} isn't there", artifact.url))?;
     let mut out = File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
     let mut reader = response
         .body_mut()
@@ -562,7 +562,7 @@ fn download(artifact: &Artifact, to: &Path) -> Result<(), String> {
     loop {
         let n = reader
             .read(&mut buffer)
-            .map_err(|_| "the download did not arrive whole".to_owned())?;
+            .map_err(|_| "the download didn't arrive whole".to_owned())?;
         if n == 0 {
             break;
         }
@@ -577,10 +577,10 @@ fn download(artifact: &Artifact, to: &Path) -> Result<(), String> {
     out.sync_all()
         .map_err(|e| format!("{}: {e}", to.display()))?;
     if got != artifact.size {
-        return Err("the download did not arrive whole".to_owned());
+        return Err("the download didn't arrive whole".to_owned());
     }
     if !hex(&sum.finalize()).eq_ignore_ascii_case(&artifact.sha256) {
-        return Err("the checksum does not match the published one".to_owned());
+        return Err("the checksum doesn't match the published one".to_owned());
     }
     Ok(())
 }
@@ -617,7 +617,7 @@ fn unpacked(kind: Kind, archive: &Path, part: &Path) -> Result<String, String> {
                 {
                     Ok(top.to_string_lossy().into_owned())
                 }
-                _ => Err("the app archive does not hold one .app bundle".to_owned()),
+                _ => Err("the app archive doesn't hold one .app bundle".to_owned()),
             }
         }
         Kind::Installer => {
@@ -626,7 +626,7 @@ fn unpacked(kind: Kind, archive: &Path, part: &Path) -> Result<String, String> {
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default();
             if !name.to_ascii_lowercase().ends_with(".exe") {
-                return Err(format!("the installer {name} is not an .exe"));
+                return Err(format!("the installer {name} isn't an .exe"));
             }
             unpack::set_mode(archive, 0o755).map_err(|e| format!("{}: {e}", archive.display()))?;
             Ok(name)
@@ -724,7 +724,7 @@ fn put_tree(tree: &Path, root: &Path) -> Result<(), String> {
         }
         fs::rename(&next, &to).map_err(|e| {
             remove(&next);
-            format!("{} is not writable by this user: {e}", to.display())
+            format!("{} isn't writable by this user: {e}", to.display())
         })?;
     }
     Ok(())
@@ -765,7 +765,7 @@ fn swap_bundle(staged: &Path, bundle: &Path) -> Result<(), String> {
     if had {
         fs::rename(bundle, &old).map_err(|e| {
             remove(&next);
-            format!("{} is not writable by this user: {e}", bundle.display())
+            format!("{} isn't writable by this user: {e}", bundle.display())
         })?;
     }
     if let Err(e) = fs::rename(&next, bundle) {
@@ -774,7 +774,7 @@ fn swap_bundle(staged: &Path, bundle: &Path) -> Result<(), String> {
         }
         remove(&next);
         return Err(format!(
-            "{} is not writable by this user: {e}",
+            "{} isn't writable by this user: {e}",
             bundle.display()
         ));
     }
@@ -827,7 +827,7 @@ fn launch(installer: &Path) -> Result<(), String> {
     quiet(&mut run);
     run.spawn()
         .map(|_| ())
-        .map_err(|e| format!("the P99 installer did not start: {e}"))
+        .map_err(|e| format!("the P99 installer didn't start: {e}"))
 }
 
 fn drop_stale(source: &Source) {

@@ -16,6 +16,7 @@ QtObject {
     readonly property string noSpace: "Sample data has no Cloudflare account. Leave it to create your own space."
     property bool busy: false
     property bool offline: false
+    property int synced: 0
     property bool resting: false
     readonly property string pause: "This space reached its Cloudflare daily limit. It comes back at the daily reset, or once the Cloudflare plan is upgraded. Your cards are safe."
     property bool door: false
@@ -44,7 +45,7 @@ QtObject {
         const base = { agents: agents("installed"), app: app, path: "/home/ada/.local/bin/p99", installed: true, version: app, older: false, newer: false, skill: "installed", other: null, fix_command: false, fix_skill: false, action: "", offer: false, refresh: false, toast: "", linked: true }
         switch (commandMode) {
         case "missing":
-            return Object.assign(base, { installed: false, version: null, skill: "missing", fix_command: true, fix_skill: true, action: "install", offer: commandOffer, linked: false, said: "p99 and its skill are not installed" })
+            return Object.assign(base, { installed: false, version: null, skill: "missing", fix_command: true, fix_skill: true, action: "install", offer: commandOffer, linked: false, said: "p99 and its skill aren't installed" })
         case "older":
             return Object.assign(base, { version: "4.0.99", older: true, skill: "outdated", fix_command: true, fix_skill: true, action: "update", refresh: true, linked: false, said: "p99 4.0.99 is older than this app", toast: "p99 4.0.99 and its skill were updated to " + app })
         case "stale":
@@ -54,7 +55,7 @@ QtObject {
         case "codex":
             return Object.assign(base, { agents: agents("missing"), skill: "outdated", fix_skill: true, action: "update", said: "p99 " + app + " is installed; its skill needs an update for Codex" })
         case "hand":
-            return Object.assign(base, { installed: false, version: null, fix_command: true, action: "install", linked: false, other: { path: "/usr/local/bin/p99", version: "4.0.99" }, said: "p99 is not installed. Your PATH also has p99 4.0.99 at /usr/local/bin/p99, installed by hand, which is left as it is; this app installs its own at ~/.local/bin/p99" })
+            return Object.assign(base, { installed: false, version: null, fix_command: true, action: "install", linked: false, other: { path: "/usr/local/bin/p99", version: "4.0.99" }, said: "p99 isn't installed. Your PATH also has p99 4.0.99 at /usr/local/bin/p99, installed by hand, which is left as it is; this app installs its own at ~/.local/bin/p99" })
         default:
             return Object.assign(base, { said: "p99 " + app + " and its skill are installed for Claude Code and Codex" })
         }
@@ -167,7 +168,7 @@ QtObject {
             return { on: true, said: Fx.SAID }
         case "demoReset":
             if (!sampling)
-                fail("Refused", "The sample data is not open.")
+                fail("Refused", "The sample data isn't open.")
             state = fresh(0)
             for (const s of state.spaces)
                 emit({ event: "board-changed", space: s.slug })
@@ -560,7 +561,7 @@ QtObject {
         case "profile":
             if (offline) {
                 if (!state.profileRead)
-                    fail("Offline", "Your profile could not be read: no network.")
+                    fail("Offline", "Your profile couldn't be read: no network.")
                 return Object.assign({}, profileView(), { fresh: false, read_at: Fx.NOW, note: "no network" })
             }
             state.profileRead = true
@@ -579,7 +580,7 @@ QtObject {
             return profileView()
         case "setSorts":
             if (offline)
-                fail("Offline", "Your profile could not be saved: no network.")
+                fail("Offline", "Your profile couldn't be saved: no network.")
             const prefs = {}
             for (const k of ["sort_spaces", "sort_projects", "space_order"])
                 if (a[k] !== null && a[k] !== undefined)
@@ -614,12 +615,12 @@ QtObject {
         case "waitingUnread":
             return unread
         case "waiting": {
-            const over = (w, c) => w.dismissed || w.reason === "check" && (c.lane !== "validating" || !!c.mark) || w.reason === "due" && (!c.due || c.lane === "done")
+            const others = c => (c.assignee || c.reporter) !== profileView().username
+            const over = (w, c) => w.dismissed || w.reason === "check" && (c.lane !== "validating" || !!c.mark || others(c)) || w.reason === "due" && (!c.due || c.lane === "done" || others(c))
             const known = {}
             for (const w of state.waiting)
                 known[w.space + "/" + w.key] = true
-            const me = profileView().username
-            const due = state.cards.filter(c => c.due && c.lane !== "done" && (c.assignee === me || c.reporter === me) && !known[c.space + "/" + c.key] && !(project(c.space, c.project) || {}).archived)
+            const due = state.cards.filter(c => c.due && c.lane !== "done" && !others(c) && !known[c.space + "/" + c.key] && !(project(c.space, c.project) || {}).archived)
                 .map(c => ({ space: c.space, key: c.key, reason: "due" }))
             return state.waiting.concat(due).filter(w => joined(w.space) && unread.indexOf(w.space) < 0).map(w => {
                 const c = state.cards.find(x => x.space === w.space && x.key === w.key)
@@ -802,6 +803,7 @@ QtObject {
             emit({ event: "queue", count: outbox.length })
             return null
         case "syncNow":
+            synced++
             for (const s of state.spaces)
                 emit({ event: "board-changed", space: s.slug })
             return null
@@ -843,7 +845,7 @@ QtObject {
         }
         case "signIn":
             if (!/^(\d{6}|[0-9A-Za-z]{4}(-?[0-9A-Za-z]{4}){3})$/.test(a.code || "") || a.code === "000000")
-                fail("Refused", "That code is not the one we mailed. Codes are six digits.")
+                fail("Refused", "That code isn't the one we mailed. Codes are six digits.")
             if (companion && /newcomer/i.test(a.email || ""))
                 fail("DesktopFirst", desktopFirst)
             state.signedIn = a.email
@@ -934,7 +936,7 @@ QtObject {
             const c = find(a.card)
             const other = state.cards.find(x => x.space === c.space && x.key === a.into)
             if (!other)
-                fail("NotFound", a.into + " is not a card in this space.")
+                fail("NotFound", a.into + " isn't a card in this space.")
             c.duplicateOf = a.into
             c.lane = "done"
             emit({ event: "card-changed", space: c.space, key: c.key })
@@ -1080,7 +1082,7 @@ QtObject {
             const token = String(a.token || "").trim()
             const slug = String(a.slug || "").trim()
             if (token === "bad-token")
-                fail("BadToken", "Cloudflare does not know this token. Copy it again from the token page.")
+                fail("BadToken", "Cloudflare doesn't know this token. Copy it again from the token page.")
             if (token === "short-token")
                 fail("MissingPermission", "The token lacks Account › D1: Edit. Add it on Cloudflare's token page and paste the token again.")
             if (!String(a.person || "").trim().length || String(a.email || "").indexOf("@") < 1)
@@ -1100,7 +1102,7 @@ QtObject {
             state.createdToken = token.length
             const door = "https://p99.example.com"
             const shared = state.shared === "none" ? { state: "none", why: "this machine has no shared sign-in address ([door] address is none)" }
-                : state.shared === "failed" ? { state: "failed", door: door, why: "the shared sign-in did not answer" }
+                : state.shared === "failed" ? { state: "failed", door: door, why: "the shared sign-in didn't answer" }
                 : state.shared === "waiting" ? { state: "linked", handle: slug, door: door, accepted: false, next: ["p99 signin " + a.email, "p99 spaces accept " + slug] }
                 : { state: "linked", handle: slug, door: door, accepted: true }
             return { slug: slug, name: space.name, shared_sign_in: shared }
@@ -1132,6 +1134,6 @@ QtObject {
             restarted = true
             return null
         }
-        fail("Invalid", "The fixture does not know " + what + ".")
+        fail("Invalid", "The fixture doesn't know " + what + ".")
     }
 }

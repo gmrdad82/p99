@@ -63,6 +63,7 @@ pub struct Order {
 
 enum Job {
     Sync,
+    Wake,
     Local,
     Move(Order),
     MoveMany(Vec<Order>),
@@ -247,6 +248,11 @@ impl Retry {
     fn missed_card(&mut self, now: Instant) {
         self.unread = true;
         self.owe(now);
+    }
+
+    fn wake(&mut self) {
+        self.due = None;
+        self.step = 0;
     }
 
     fn synced(&mut self, owed: bool, now: Instant) {
@@ -467,7 +473,7 @@ struct Watch {
 pub fn still_connecting(host: &str, keyed: bool, grace: Duration, hub: Option<&str>) -> String {
     let secs = grace.as_secs().max(1);
     let said = if keyed {
-        format!("its key is not read yet: the secrets command has not answered in {secs} s")
+        format!("its key isn't read yet: the secrets command hasn't answered in {secs} s")
     } else {
         format!("no answer from {host} in {secs} s; still trying")
     };
@@ -680,7 +686,7 @@ impl Merged {
 
     pub fn sync(&self) {
         for space in 0..self.jobs.len() {
-            self.give(space, Job::Sync);
+            self.give(space, Job::Wake);
         }
     }
 
@@ -969,7 +975,7 @@ impl Seat {
                 Err(RecvTimeoutError::Disconnected) => return false,
             };
             match job {
-                Job::Sync => return true,
+                Job::Sync | Job::Wake => return true,
                 Job::Local => self.tell(News::Missed(self.at, why.to_owned())),
                 Job::Me => self.tell(News::Me(self.at, Err(why.to_owned()))),
                 Job::Face { username, version } => {
@@ -1049,9 +1055,13 @@ impl Seat {
             let _working = Working::on(self);
             match job {
                 Job::Sync => {
-                    waiting.retain(|job| !matches!(job, Job::Sync | Job::Local));
+                    waiting.retain(|job| !matches!(job, Job::Sync | Job::Wake | Job::Local));
                     self.sync(client, &mut retry);
                     next = Instant::now() + every;
+                }
+                Job::Wake => {
+                    retry.wake();
+                    waiting.push_front(Job::Sync);
                 }
                 Job::Local => {
                     if waiting.iter().any(|job| matches!(job, Job::Sync)) {
@@ -1525,7 +1535,7 @@ impl Seat {
         if item_number(&order.key).is_none() && !order.key.starts_with('~') {
             self.tell(News::Said(
                 self.at,
-                format!("{} is not a card key", order.key),
+                format!("{} isn't a card key", order.key),
             ));
             return false;
         }
@@ -1536,7 +1546,7 @@ impl Seat {
         };
         let (before, after) = (beside(&order.before), beside(&order.after));
         let direct = |key: &str| {
-            let number = item_number(key).ok_or_else(|| format!("{key} is not a card key"))?;
+            let number = item_number(key).ok_or_else(|| format!("{key} isn't a card key"))?;
             client.move_to(&MoveTo {
                 key: number.to_string(),
                 from: order.from.clone(),
@@ -1906,7 +1916,7 @@ mod tests {
         );
         assert_eq!(
             still_connecting("p99.example.com", true, grace, Some("no sync process runs")),
-            "its key is not read yet: the secrets command has not answered in 20 s; the sync process: no sync process runs"
+            "its key isn't read yet: the secrets command hasn't answered in 20 s; the sync process: no sync process runs"
         );
     }
 
@@ -1953,6 +1963,69 @@ mod tests {
         assert_eq!(retry.left(at), None);
         retry.synced(true, at);
         assert_eq!(retry.left(at), Some(Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn a_person_back_in_the_app_ends_the_wait_and_starts_the_gaps_over() {
+        let mut at = Instant::now();
+        let mut retry = Retry::new(Pace::default());
+        for _ in 0..5 {
+            retry.synced(true, at);
+            at += retry.left(at).unwrap();
+            assert!(retry.ripe(at));
+        }
+        retry.synced(true, at);
+        assert_eq!(retry.left(at), Some(Duration::from_secs(900)));
+        retry.wake();
+        assert_eq!(retry.left(at), None);
+        retry.synced(true, at);
+        assert_eq!(retry.left(at), Some(Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn a_space_that_failed_is_read_at_once_when_the_person_is_back() {
+        use super::stub::{Reply, Stub};
+        static HOUR: [Duration; 1] = [Duration::from_secs(3600)];
+        let back = Arc::new(AtomicBool::new(false));
+        let up = Arc::clone(&back);
+        let worker = Stub::new(move |req| {
+            if up.load(Ordering::SeqCst) && req.under("GET", "/_p99/v1/board") {
+                return Reply::ok(serde_json::json!({
+                    "board": {"lanes": [{"word": "new", "label": "New"}]},
+                    "cards": [],
+                    "projects": [],
+                    "cursor": "2026-12-01T00:00:00.000Z|1",
+                }));
+            }
+            Reply::problem(503, "away")
+        });
+        let (config, local) = space_at(worker.worker(), "back-in-the-app");
+        let (send, take) = channel();
+        let send = Mutex::new(send);
+        let pace = Pace {
+            gaps: &HOUR,
+            ..pace(true)
+        };
+        let merged = Merged::start(config, local, pace, move |news| {
+            let read = match news {
+                News::Read(..) => Some(true),
+                News::Missed(..) => Some(false),
+                _ => None,
+            };
+            if let Some(read) = read {
+                let _ = send.lock().unwrap().send(read);
+            }
+        })
+        .unwrap();
+        assert!(!take.recv_timeout(Duration::from_secs(5)).unwrap());
+        back.store(true, Ordering::SeqCst);
+        merged.sync();
+        let end = Instant::now() + Duration::from_secs(5);
+        while !take
+            .recv_timeout(end.saturating_duration_since(Instant::now()))
+            .expect("the space is read without waiting out the hour")
+        {}
+        drop(merged);
     }
 
     #[test]

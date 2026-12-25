@@ -657,7 +657,7 @@ fn caught_up(old: &Value, mut fresh: Value) -> Value {
 fn number(key: &str) -> Result<String, String> {
     item_number(key)
         .map(|n| n.to_string())
-        .ok_or_else(|| format!("{key} is not a card key; try BUG-12 or 12"))
+        .ok_or_else(|| format!("{key} isn't a card key; try BUG-12 or 12"))
 }
 
 fn deliver(client: &Client, entry: &Queued) -> Result<Option<String>, String> {
@@ -1812,7 +1812,7 @@ impl Local {
         db.kept(slug)?
             .map(copy_of)
             .transpose()?
-            .ok_or_else(|| format!("the local copy of {slug} was not kept"))
+            .ok_or_else(|| format!("the local copy of {slug} wasn't kept"))
     }
 
     pub(crate) fn stand(
@@ -2709,7 +2709,7 @@ mod tests {
             let kind = entry["kind"].as_str().unwrap();
             assert!(
                 OLDER_KINDS.contains(&kind),
-                "an older p99 cannot read {kind}"
+                "an older p99 can't read {kind}"
             );
         }
         let newer: i64 = db

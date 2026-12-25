@@ -149,7 +149,7 @@ fn cloud(cf: &mut Cloud, req: &Req) -> Reply {
             } else if let Some((_, b)) = cf.others.iter().find(|(n, _)| n == name) {
                 Reply::cf(json!({"bindings": b}))
             } else {
-                Reply::cf_error(404, 10007, "This Worker does not exist on your account.")
+                Reply::cf_error(404, 10007, "This Worker doesn't exist on your account.")
             }
         }
         ("GET", ["accounts", _, "workers", "scripts", _, "secrets"]) => Reply::cf(Value::Array(
@@ -850,11 +850,11 @@ fn each_setup_refusal_is_one_line_and_makes_nothing_on_cloudflare() {
     }
 
     for (name, host, said) in [
-        ("refuse-host", "shop", "shop is not a hostname"),
+        ("refuse-host", "shop", "shop isn't a hostname"),
         (
             "refuse-empty-label",
             "shop..example.com",
-            "shop..example.com is not a hostname",
+            "shop..example.com isn't a hostname",
         ),
     ] {
         let (h, _) = refuses(name, fresh(), &me(&["--host", host]), true, said);
@@ -1724,7 +1724,7 @@ mod sources {
         out.dropped("p99-no-such-secret-tool");
         let (h, _cf) = blank("setup-src-unset", fresh());
         run(&h, &["--token", "env:CF_STORY_UNSET", "--no-mail"], &[])
-            .refused("CF_STORY_UNSET: the variable is not set");
+            .refused("CF_STORY_UNSET: the variable isn't set");
         assert!(h.stub.seen().is_empty());
         let (h, _cf) = blank("setup-src-bare", fresh());
         run(&h, &["--token", "command:", "--no-mail"], &[])
@@ -2042,7 +2042,7 @@ fn the_interactive_walk_refuses_a_host_that_is_not_a_hostname() {
         Some("Ada Lovelace\nada@example.com\n\n-bad\n"),
     );
     assert_eq!(out.code, Some(1), "{}", out.stderr);
-    assert!(out.stderr.contains("is not a hostname"), "{}", out.stderr);
+    assert!(out.stderr.contains("isn't a hostname"), "{}", out.stderr);
     assert!(cf.lock().unwrap().routes.is_empty());
 }
 

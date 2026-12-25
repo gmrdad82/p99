@@ -27,7 +27,7 @@ What the command makes and checks, and why:
 | Not debuggable | A release build: `androiddeployqt --release` and Gradle's release type; the command fails if the merged manifest says `debuggable`. "set the release build to `isDebuggable = false`" | https://developer.android.com/studio/publish/preparing |
 | One permission, `INTERNET` | The Rust core's HTTPS to each space. The manifest drops what Qt adds: `WRITE_EXTERNAL_STORAGE` (Qt Core; files are picked with the system picker) `ACCESS_NETWORK_STATE` (Qt Network's network-information backend, which P99 never loads) and androidx.core's own signature permission `com.pitomd.p99.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (used only below Android 13; P99 starts at Android 15). Neither needs a Play declaration either way; the command fails if the merged manifest asks for anything else. | https://support.google.com/googleplay/android-developer/answer/14115180 |
 | The P99 icon and the label "P99" | The adaptive launcher icon from `ui/android/res/` and `QT_ANDROID_APP_NAME`. | — |
-| Signed with `jarsigner` | "You cannot use `apksigner` to sign your app bundle." | https://developer.android.com/build/building-cmdline |
+| Signed with `jarsigner` | "You can't use `apksigner` to sign your app bundle." | https://developer.android.com/build/building-cmdline |
 | `bundletool validate`, then `build-apks` and `get-size total` | bundletool's estimate of the download per device: for 5.0.0 the bundle is 37.6 MB and an arm64 phone downloads about 29 MB, far under every limit. Play's limits count the compressed download: 500 MB for the base module, 4 GB for everything installed; above 200 MB, people on mobile data see a warning. | https://support.google.com/googleplay/android-developer/answer/9859372 |
 
 ## Push (Firebase)
@@ -68,19 +68,19 @@ keytool asks for the keystore password (a PKCS12 keystore has one password for t
 4. **Testers join.** Send them the link. Each opens it on the phone, signed in with the address on the list, taps Accept, then the Google Play link to install. The first link "can take several hours to become available to testers", and the Play page shows a temporary name for up to 48 hours. A phone that has a debug build from `ui/bin/package android` must uninstall it first: Play's build is signed with another key.
 5. **Updates.** Bump `android = ` (or `android-build = ` for another build of the same version) in `ui/package/versions`, add its `## Android <version>` section to `CHANGELOG.md`, commit, build again (a new versionCode), Create new release on the same track, upload, roll out. Testers get it as a Play update.
 
-## What blocks an internal release, and what does not
+## What blocks an internal release, and what doesn't
 
 Before the first rollout:
 
 - **The app's creation fields** above, and the three declarations accepted there.
-- **Device check, personal accounts:** "personal account owners must verify access to an Android device using the Play Console mobile app before publishing apps", on a non-rooted phone with Android 10 or later (https://support.google.com/googleplay/android-developer/answer/6112435, https://support.google.com/googleplay/android-developer/answer/14316361). Google does not say whether an internal release counts as publishing; do it once anyway.
+- **Device check, personal accounts:** "personal account owners must verify access to an Android device using the Play Console mobile app before publishing apps", on a non-rooted phone with Android 10 or later (https://support.google.com/googleplay/android-developer/answer/6112435, https://support.google.com/googleplay/android-developer/answer/14316361). Google doesn't say whether an internal release counts as publishing; do it once anyway.
 - **The account's trader declaration**, already made at registration (Account details > About you; https://support.google.com/googleplay/android-developer/answer/17594752).
 - **Anything else the Dashboard names.** If "Create new release" is greyed out, Google says to "complete any outstanding setup tasks listed on your Dashboard page" (https://support.google.com/googleplay/android-developer/answer/9845334); no Google page lists which, so fill only what it names.
 
 Not needed for the internal track:
 
 - Google's table of tracks gives the internal test's requirements as "None", against "Complete app setup" for a closed test: "You can start an internal test before completing app setup" (https://support.google.com/googleplay/android-developer/answer/14151465).
-- So the store listing (descriptions, icon, feature graphic, screenshots), the content rating, the target audience, the privacy policy, app access, ads and the other App content declarations wait for the closed test. Apps only on internal testing "do not need to complete the Data safety form" (https://support.google.com/googleplay/android-developer/answer/10787469).
+- So the store listing (descriptions, icon, feature graphic, screenshots), the content rating, the target audience, the privacy policy, app access, ads and the other App content declarations wait for the closed test. Apps only on internal testing "don't need to complete the Data safety form" (https://support.google.com/googleplay/android-developer/answer/10787469).
 - Review: "Internal tests might not be subject to standard Play policy or security reviews."
 - The personal account's 12 testers for 14 days gate production only, not internal testing (https://support.google.com/googleplay/android-developer/answer/14151465).
 

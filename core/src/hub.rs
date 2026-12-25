@@ -1012,7 +1012,7 @@ fn knock(dir: &Path, print: &str) -> Result<Line, String> {
             Ok((conn, reader))
         }
         Ok(Said::Stale) => Err("the sync process runs with another config file".to_owned()),
-        _ => Err(format!("port {port} is not P99's sync process")),
+        _ => Err(format!("port {port} isn't P99's sync process")),
     }
 }
 
@@ -1055,8 +1055,8 @@ fn spawn(exe: &Path, dir: &Path) -> Result<(), String> {
             let mut why = String::new();
             let _ = File::open(&log).and_then(|mut f| f.read_to_string(&mut why));
             Err(match why.trim() {
-                "" => "the sync process did not start".to_owned(),
-                why => format!("the sync process did not start: {why}"),
+                "" => "the sync process didn't start".to_owned(),
+                why => format!("the sync process didn't start: {why}"),
             })
         }
     }
@@ -1383,7 +1383,7 @@ mod tests {
                     503,
                     "This space's Cloudflare account reached its free daily D1 read limit",
                 ),
-                2 => Reply::problem(401, "this key is not known here"),
+                2 => Reply::problem(401, "this key isn't known here"),
                 3 => Reply::problem(426, "this p99 is too old; update it"),
                 _ => Reply::socket(&[], false),
             }

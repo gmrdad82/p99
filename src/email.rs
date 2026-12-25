@@ -11,7 +11,7 @@ const RESEND_API: &str = "https://api.resend.com";
 const KEY_SECRET: &str = "RESEND_API_KEY";
 const UPSERT: &str = "INSERT INTO mail (id, provider, sender, note, updated_at) VALUES (1, ?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT (id) DO UPDATE SET provider = excluded.provider, sender = excluded.sender, note = excluded.note, updated_at = excluded.updated_at";
 const SENDING_ONLY: &str =
-    "the key can only send mail, so the sender's domain was not checked with Resend";
+    "the key can only send mail, so the sender's domain wasn't checked with Resend";
 
 #[derive(clap::Args)]
 pub struct EmailArgs {
@@ -319,7 +319,7 @@ pub fn check_sender(key: &str, from: &str) -> Result<Option<String>, String> {
     let status = response.status().as_u16();
     let body: Value = response.body_mut().read_json().unwrap_or(Value::Null);
     if (200..300).contains(&status) && !body["data"].is_array() {
-        return Err("Resend's answer for its domains could not be read".to_owned());
+        return Err("Resend's answer for its domains couldn't be read".to_owned());
     }
     match domain_verdict(status, &body, &domain) {
         Domain::Verified => Ok(None),
@@ -334,7 +334,7 @@ pub fn check_sender(key: &str, from: &str) -> Result<Option<String>, String> {
             Err(format!("Resend answered {status} for its domains"))
         }
         Domain::Unknown => Err(format!(
-            "{domain} is not a domain of this Resend account; add and verify it at https://resend.com/domains"
+            "{domain} isn't a domain of this Resend account; add and verify it at https://resend.com/domains"
         )),
     }
 }

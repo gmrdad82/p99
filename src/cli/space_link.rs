@@ -45,7 +45,7 @@ fn ours(account: &Account, bindings: &[Value]) -> Result<(), String> {
         return Ok(());
     }
     Err(format!(
-        "a Worker called {} {TAKEN}: it is not this space's Worker, so nothing is changed",
+        "a Worker called {} {TAKEN}: it isn't this space's Worker, so nothing is changed",
         account.worker
     ))
 }
@@ -106,7 +106,7 @@ fn waits(global: &Global, slug: &str) -> String {
     let deploy = format!("p99 deploy --space {slug}");
     let again = format!("p99 spaces link {slug}");
     let why = format!(
-        "the database of {slug} waits for changes this p99 brings, so the space is not linked"
+        "the database of {slug} waits for changes this p99 brings, so the space isn't linked"
     );
     if global.json {
         let _ = print_json(&json!({
@@ -195,7 +195,7 @@ pub fn link(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Resul
                     Some((!said.is_empty()).then(|| said.join("; ")))
                 }
                 Resume::Trouble(why) => Some(Some(format!(
-                    "the shared sign-in could not be checked for it: {why}"
+                    "the shared sign-in couldn't be checked for it: {why}"
                 ))),
                 Resume::Gone => None,
             };
@@ -273,17 +273,17 @@ pub fn link(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Resul
         }
         Attempt::Unreserved(why) => Err(match stays {
             Some(stays) => format!(
-                "the shared sign-in {door} did not take the space {slug}: {why}; {stays}, and nothing was changed"
+                "the shared sign-in {door} didn't take the space {slug}: {why}; {stays}, and nothing was changed"
             ),
-            None => format!("the shared sign-in {door} did not take the space {slug}: {why}"),
+            None => format!("the shared sign-in {door} didn't take the space {slug}: {why}"),
         }),
         Attempt::Unconfirmed(why) => Err(match from {
             Some(from) => format!(
-                "the space {slug} is not on the shared sign-in {door} yet: {why}; its listing as {} on the shared sign-in {} stays until p99 spaces link {slug} finishes the move",
+                "the space {slug} isn't on the shared sign-in {door} yet: {why}; its listing as {} on the shared sign-in {} stays until p99 spaces link {slug} finishes the move",
                 from.handle, from.door
             ),
             None => format!(
-                "the space {slug} is not on the shared sign-in {door} yet: {why}; it works without, and p99 spaces link {slug} finishes it"
+                "the space {slug} isn't on the shared sign-in {door} yet: {why}; it works without, and p99 spaces link {slug} finishes it"
             ),
         }),
         Attempt::Broken(why) => Err(why),
@@ -314,8 +314,8 @@ pub fn unlink(config: &mut Config, global: &Global, args: &SpaceLinkArgs) -> Res
         }
         OnWorker::Never => {
             record(config, slug, None, LINK_NONE)?;
-            let why = "it was not on the shared sign-in".to_owned();
-            let line = format!("The space {slug} was not on the shared sign-in; it stays off.");
+            let why = "it wasn't on the shared sign-in".to_owned();
+            let line = format!("The space {slug} wasn't on the shared sign-in; it stays off.");
             let (line, why) = and_left(config, slug, line, Some(why));
             let shared = Shared::off(None, None, why);
             return told(global, slug, &shared, ("unlinked", false), &line);

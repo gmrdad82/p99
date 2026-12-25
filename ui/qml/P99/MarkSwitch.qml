@@ -8,7 +8,7 @@ Item {
     property bool editable: true
     property bool allowed: true
     property bool lively: false
-    property var seats: [{ id: "check", name: "Worked" }, { id: "cross", name: "Did not work" }, { id: "", name: "No mark" }]
+    property var seats: [{ id: "check", name: "Worked" }, { id: "cross", name: "Didn't work" }, { id: "", name: "No mark" }]
     property real pitch: dot + 2
     readonly property int face: Theme.knob
     readonly property int dot: face - 4

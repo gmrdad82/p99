@@ -367,13 +367,13 @@ test("a 503 from the shared sign-in stops further calls for an hour and deletes 
   status = 500;
   const before = calls.length;
   await deliver(at(later).env, again, later);
-  assert.equal(calls.length, before + 2, "an error that is not a refusal skips its chunk only");
+  assert.equal(calls.length, before + 2, "an error that isn't a refusal skips its chunk only");
   assert.equal(pushReady(env, later + 1000), true);
   assert.equal(tokensOf(db).length, 30);
   forgetRelay();
 });
 
-test("a shared sign-in that does not answer loses that call only, and an answer naming a device that was not asked about deletes nothing; no key or token is logged", async () => {
+test("a shared sign-in that doesn't answer loses that call only, and an answer naming a device that wasn't asked about deletes nothing; no key or token is logged", async () => {
   forgetRelay();
   const { DB, db } = world();
   for (let n = 0; n < 30; n += 1) db.prepare("INSERT INTO devices (email, platform, token, environment, bundle, name, created_at, last_seen) VALUES (?, 'ios', ?, 'production', 'com.pitomd.p99', '', ?, ?)").run(ADA.email, String(n).padStart(2, "0").repeat(32), AT, AT);
@@ -382,7 +382,7 @@ test("a shared sign-in that does not answer loses that call only, and an answer 
   const start = Date.parse(AT);
   let mode = "throw";
   const { env, calls } = relayStand((body) => {
-    if (mode === "throw") throw new Error(`could not reach the door with ${LINK_KEY}`);
+    if (mode === "throw") throw new Error(`couldn't reach the door with ${LINK_KEY}`);
     if (mode === "stranger") return Response.json({ results: [...body.messages.map((m) => ({ id: m.id, gone: false })), { id: bystander, gone: true }, null, "x"], v: 1 });
     return new Response("<html>", { status: 200 });
   });
@@ -638,7 +638,7 @@ test("FCM removes a device it says is unregistered, keeps one that failed otherw
     console.error = realError;
   }
   assert.deepEqual(asked, ["https://oauth2.googleapis.com/token"]);
-  assert.match(errors.at(-1), /the Firebase key could not sign in: Google answered 400 invalid_grant/);
+  assert.match(errors.at(-1), /the Firebase key couldn't sign in: Google answered 400 invalid_grant/);
 });
 
 test("with only an Android device and no Firebase key nothing is read or sent", async () => {
@@ -876,15 +876,15 @@ test("the apps know every channel and category the Worker sends", async () => {
     assert.ok(java.includes(`"${id}"`), `P99Push.java lacks the channel ${id}`);
     assert.ok(java.includes(`"${name}"`), `P99Push.java lacks the channel name ${name}`);
   }
-  for (const field of ["title", "subtitle", "body", "channel", "tag", "group", "space_name", "initials", "face", "link", "badge", "agent", "person", "picture", "picture_v", "read", "read_url"]) assert.ok(java.includes(`"${field}"`), `P99Push.java does not read ${field}`);
+  for (const field of ["title", "subtitle", "body", "channel", "tag", "group", "space_name", "initials", "face", "link", "badge", "agent", "person", "picture", "picture_v", "read", "read_url"]) assert.ok(java.includes(`"${field}"`), `P99Push.java doesn't read ${field}`);
   const ios = await readFile(join(root, "..", "ui", "app", "push_ios.mm"), "utf8");
   for (const kind of PUSH_KINDS) assert.ok(ios.includes(`@"p99.${kind}"`), `push_ios.mm lacks the category p99.${kind}`);
-  for (const field of ["read", "read_url", "key", "type", "tag"]) assert.ok(ios.includes(`@"${field}"`), `push_ios.mm does not read ${field}`);
+  for (const field of ["read", "read_url", "key", "type", "tag"]) assert.ok(ios.includes(`@"${field}"`), `push_ios.mm doesn't read ${field}`);
   assert.ok(ios.includes(`@"p99.read"`) && ios.includes(`@"Mark as read"`), "push_ios.mm has no Mark as read action");
   const messaging = await readFile(join(root, "..", "ui", "android-push", "firebase", "src", "com", "pitomd", "p99", "P99Messaging.java"), "utf8");
   assert.ok(messaging.includes(`"read".equals(data.get("type"))`), "the Android messaging service does not clear a card read elsewhere");
   const service = await readFile(join(root, "..", "ui", "ios-notifications", "NotificationService.m"), "utf8");
-  for (const field of ["picture", "picture_v", "person", "who", "agent", "initials", "face"]) assert.ok(service.includes(`@"${field}"`), `the iOS notification service does not read ${field}`);
+  for (const field of ["picture", "picture_v", "person", "who", "agent", "initials", "face"]) assert.ok(service.includes(`@"${field}"`), `the iOS notification service doesn't read ${field}`);
 });
 
 test("a push names the agent that acted, so the phone can put its mark on the face, and a person's own action names none", async () => {
@@ -935,7 +935,7 @@ function doorStand(accepted, { silent = false } = {}) {
 const posted = (calls) => calls.filter((c) => c.path === "/id/link/push").map((c) => c.body.messages.map((m) => m.token));
 const asks = (calls) => calls.filter((c) => c.path === "/id/link/seats").length;
 
-test("a self-linked space with no push key posts only the phones of people the shared sign-in says accepted, and asks again when someone is not among them", async () => {
+test("a self-linked space with no push key posts only the phones of people the shared sign-in says accepted, and asks again when someone isn't among them", async () => {
   forgetRelay();
   forgetLink();
   const { DB, db } = world();
@@ -956,7 +956,7 @@ test("a self-linked space with no push key posts only the phones of people the s
     const told = await planPushes(c, [{ type: "comment", key: "BUG-1", internal: false, comment: 11, mentions: ["alan"], reply_to: null }]);
     assert.deepEqual(told.map((m) => m.device.token).sort(), [token(1), token(3), fcmToken(4)].sort());
     const first = await deliver(c.env, told, start + 1000);
-    assert.equal(asks(calls), 2, "Alan is not among them, so the space asks once more");
+    assert.equal(asks(calls), 2, "Alan isn't among them, so the space asks once more");
     assert.deepEqual(posted(calls), [[token(1)]], "Alan's two tokens never leave the space");
     assert.deepEqual(
       first.map((o) => [o.id, o.gone, o.status]).sort((a, b) => a[0] - b[0]),
@@ -985,7 +985,7 @@ test("a self-linked space with no push key posts only the phones of people the s
   forgetLink();
 });
 
-test("a space that asked who accepted 200 times in a day asks once in 15 minutes after that, and a shared sign-in that does not say who accepted is posted every phone as before", async () => {
+test("a space that asked who accepted 200 times in a day asks once in 15 minutes after that, and a shared sign-in that doesn't say who accepted is posted every phone as before", async () => {
   forgetRelay();
   forgetLink();
   const { DB, db } = world();
@@ -1016,11 +1016,11 @@ test("a space that asked who accepted 200 times in a day asks once in 15 minutes
     const old = doorStand(() => [], { silent: true });
     const before = context(DB, GRACE, old.env);
     await syncSeats(before.env, { at: start + 1000 });
-    assert.equal(await linkAccepted(before.env), null, "an answer that does not say who accepted leaves nothing kept");
+    assert.equal(await linkAccepted(before.env), null, "an answer that doesn't say who accepted leaves nothing kept");
     assert.equal(db.prepare("SELECT count(*) AS n FROM settings WHERE key = 'link_accepted'").get().n, 0);
     old.calls.length = 0;
     const outcomes = await deliver(before.env, told, start + 2000);
-    assert.deepEqual(posted(old.calls).map((list) => list.sort()), [[token(1), token(3)].sort()], "every phone is posted, and the shared sign-in refuses the ones that did not accept");
+    assert.deepEqual(posted(old.calls).map((list) => list.sort()), [[token(1), token(3)].sort()], "every phone is posted, and the shared sign-in refuses the ones that didn't accept");
     assert.equal(asks(old.calls), 0);
     assert.equal(outcomes.every((o) => o.status === "relayed"), true);
   });

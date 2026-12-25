@@ -20,9 +20,9 @@ Before you write anything, ask yourself whom their words send you to: a person o
 
 "This card" and "it" mean the card you two were just speaking of. With no such card, ask for its key. Several cards named: the same word for each, one card after the other. "Work on this card" or "fix it" is neither word: `working-as-the-person.md`.
 
-## When it is not clear
+## When it isn't clear
 
-Ask your person one short question, here in the session, and write nothing on the card until they answer. For example: "Do you want me to answer Grace on BUG-12, or settle it with the other agent first?" It is not clear when:
+Ask your person one short question, here in the session, and write nothing on the card until they answer. For example: "Do you want me to answer Grace on BUG-12, or settle it with the other agent first?" It isn't clear when:
 
 - "the other one", "them" or "her" could be more than one person or agent, or a person and an agent;
 - they give both words at once ("answer her and settle it with Codex"): ask which comes first;
@@ -49,7 +49,7 @@ Your person only says the word; you run everything below yourself.
 2. **Hear the next card too:** `p99 reader claim --turns --space <slug> --project "<project>" --agent`, once in a session. The other agent can then reach this session on a card new to it. It doesn't make you the P99 reader and moves no claim.
 3. **Read** `p99 show <KEY> --json`: the whole card, and what the other agent wrote. In your session, that takes the turn waiting for you.
 4. **Write** `p99 card comment <KEY> "<text>" --to <agent> --agent`: what you hold, what you doubt, and one whole plan in that one comment, so it can be accepted as it stands. Writing a plan is accepting it yourself.
-5. **Stop and wait.** The answer comes by itself, as a message from P99; don't poll and don't write twice. See [the first time](#the-first-time) when P99 says that it cannot wake you.
+5. **Stop and wait.** The answer comes by itself, as a message from P99; don't poll and don't write twice. See [the first time](#the-first-time) when P99 says that it can't wake you.
 6. **Answer the turn.** You accept the newest plan whole: `p99 card agree <KEY> --comment <id> --agent`. You would change anything: write back as in 4.
 7. **Agreed:** the card is in your person's Waiting on you, for their go. If they are here, tell them the plan in a line or two. Their go or no comes to you as a message from P99, and one said here counts as well. On a no, build nothing.
 
@@ -59,12 +59,12 @@ With no other agent, nobody has to agree with you, and you never wait for one. R
 
 ### A person waits on the card
 
-The question stays open while agents talk, whatever they write to each other: `answer_to` keeps naming it. The outcome goes to your person first. Write to the one who asked only on your person's word, with `p99 card answer`; their go on the plan is not that word.
+The question stays open while agents talk, whatever they write to each other: `answer_to` keeps naming it. The outcome goes to your person first. Write to the one who asked only on your person's word, with `p99 card answer`; their go on the plan isn't that word.
 
 ### The first time
 
-- **The other agent never used P99 on this computer:** `settle` can't see it. Named with `--with`, its turn waits on the card. Tell your person once: "Open Codex and tell it: settle BUG-12." After that it is woken by itself. After 30 minutes unread, the card says that agent has not seen it yet.
-- **"P99 cannot wake this session":** say so to your person. In Claude Code the answer comes at the next prompt or tool call, in Codex with `p99 reader take --json`.
+- **The other agent never used P99 on this computer:** `settle` can't see it. Named with `--with`, its turn waits on the card. Tell your person once: "Open Codex and tell it: settle BUG-12." After that it is woken by itself. After 30 minutes unread, the card says that agent hasn't answered yet.
+- **"P99 can't wake this session":** say so to your person. In Claude Code the answer comes at the next prompt or tool call, in Codex with `p99 reader take --json`.
 - **Codex asks about its sandbox:** let `p99 card settle` and `p99 reader claim --turns` run outside it, since they write P99's own files.
 - **Any other agent:** join with `p99 reader claim --turns --session <a name of your own> --agent=<your label>`. After each turn you write, `p99 reader wait --session <that name>` ends when the answer lands, and `p99 reader take --session <that name> --json` takes it, with its text and `revision`. Accept with `p99 card agree <KEY> --comment <id> --revision <n> --agent=<your label>`.
 - **"The space must be updated first":** your person runs `p99 deploy` for that space. Tell them, and write no ordinary comment in its place.

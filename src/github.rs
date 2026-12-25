@@ -151,7 +151,7 @@ impl Github {
         let status = response.status().as_u16();
         let read = response.body_mut().read_json().ok();
         if (200..300).contains(&status) && read.is_none() {
-            return Err(format!("GitHub {bare}: the answer could not be read"));
+            return Err(format!("GitHub {bare}: the answer couldn't be read"));
         }
         Ok((status, read.unwrap_or(Value::Null)))
     }
@@ -207,7 +207,7 @@ fn set(
 ) -> Result<(), String> {
     let project = crate::card::project(raw)?;
     if !valid_repo(repo) {
-        return Err(format!("{repo} is not a repository; give owner/name"));
+        return Err(format!("{repo} isn't a repository; give owner/name"));
     }
     let token = crate::vault::resolve_ref(token_ref)?;
     let github = Github::new(&token);

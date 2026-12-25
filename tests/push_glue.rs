@@ -135,7 +135,7 @@ fn an_app_installed_straight_on_a_device_is_a_production_push_build_like_the_sto
     ] {
         let at = device
             .find(check)
-            .unwrap_or_else(|| panic!("device does not check {check}"));
+            .unwrap_or_else(|| panic!("device doesn't check {check}"));
         assert!(at < signs, "device signs before it checks {check}");
     }
     assert!(device.contains("-c 'Print :get-task-allow' \"$notice_entitlements\""));
@@ -245,7 +245,7 @@ fn the_android_banner_reads_what_the_worker_sends_and_mark_as_read_is_declared()
     ] {
         assert!(
             push.contains(&format!("\"{field}\"")) || receiver.contains(&format!("\"{field}\"")),
-            "Android does not read {field}"
+            "Android doesn't read {field}"
         );
         assert!(
             fcm.contains(&format!("{field}:")),
@@ -335,7 +335,7 @@ fn a_proof_challenge_is_pushed_with_nothing_to_show_and_both_phones_hand_it_to_t
     );
     assert!(
         attach.contains("heldChallenge = null;\n            challengeArrived(challenge);"),
-        "a challenge that came before the app attached is not handed on"
+        "a challenge that came before the app attached isn't handed on"
     );
     let jni = read("ui/app/push_android.cpp");
     assert!(jni.contains(
@@ -365,7 +365,7 @@ fn a_proof_challenge_is_pushed_with_nothing_to_show_and_both_phones_hand_it_to_t
     let present = between(&ios, "willPresentNotification:", "\n}\n");
     let quiet = present
         .find("if (tellChallenge(notification.request.content.userInfo)) {\n        completionHandler(UNNotificationPresentationOptionNone);\n        return;\n    }")
-        .expect("a challenge in the foreground is not kept off the screen");
+        .expect("a challenge in the foreground isn't kept off the screen");
     assert!(
         quiet
             < present

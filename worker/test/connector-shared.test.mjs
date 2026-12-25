@@ -55,7 +55,7 @@ test("a changed, old or unsigned call opens nothing", async () => {
   await assert.rejects(signedCall(door, SPACE, { op: "delete" }), /no such op/);
 });
 
-test("the test clock of a space does not make a call old", async () => {
+test("the test clock of a space doesn't make a call old", async () => {
   const sent = await signedCall(door, SPACE, { op: "end", ref: "r", by: "person" });
   shiftClock(86400000);
   try {

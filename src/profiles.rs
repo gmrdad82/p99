@@ -73,9 +73,9 @@ pub fn run(args: &ProfileArgs, global: &Global) -> Result<(), String> {
     let bytes = match &args.picture {
         Some(path) => {
             let bytes =
-                std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+                std::fs::read(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
             let kind = p99::profile::picture_type(&bytes)
-                .ok_or_else(|| format!("{} is not a PNG, JPEG or WebP image", path.display()))?;
+                .ok_or_else(|| format!("{} isn't a PNG, JPEG or WebP image", path.display()))?;
             Some((kind, bytes))
         }
         None => None,
@@ -210,7 +210,7 @@ pub fn sign_key() -> Result<(String, String), String> {
     let mut seed = [0u8; 32];
     p99::random::random(&mut seed)?;
     let pair = ring::signature::Ed25519KeyPair::from_seed_unchecked(&seed)
-        .map_err(|_| "could not make the profile store's signing key".to_owned())?;
+        .map_err(|_| "couldn't make the profile store's signing key".to_owned())?;
     let x = URL_SAFE_NO_PAD.encode(pair.public_key().as_ref());
     let jwk = json!({ "kty": "OKP", "crv": "Ed25519", "d": URL_SAFE_NO_PAD.encode(seed), "x": x });
     Ok((jwk.to_string(), x))
@@ -288,7 +288,7 @@ fn put_store(
             bindings.push(json!({ "type": "plain_text", "name": "MAIL_FROM", "text": from }))
         }
         None => notes.push(
-            "the profile store has no sender, so sign-in codes are not mailed: set one with p99 email set, then deploy again".to_owned(),
+            "the profile store has no sender, so sign-in codes aren't mailed: set one with p99 email set, then deploy again".to_owned(),
         ),
     }
     let front = env("P99_DOOR_HOST").map(|h| h.to_ascii_lowercase());
@@ -401,7 +401,7 @@ pub fn store(config: &Config) -> Result<Option<Store>, String> {
     missed.retain(|(account, _)| !asked.contains(account));
     match missed.first() {
         None => Ok(None),
-        Some((_, why)) => Err(format!("could not look for it, {why}")),
+        Some((_, why)) => Err(format!("couldn't look for it, {why}")),
     }
 }
 
@@ -531,7 +531,7 @@ pub fn guard(
 
 fn clash(space: &str, taken: &str) -> String {
     format!(
-        "the shared sign-in already knows {taken} as a space that linked itself, so {space} cannot be linked under it with the profile store's token; set handle = \"<another name>\" under [spaces.{space}] in the config and deploy again"
+        "the shared sign-in already knows {taken} as a space that linked itself, so {space} can't be linked under it with the profile store's token; set handle = \"<another name>\" under [spaces.{space}] in the config and deploy again"
     )
 }
 

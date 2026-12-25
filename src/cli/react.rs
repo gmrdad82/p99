@@ -21,7 +21,7 @@ fn not_a_reaction(raw: &str) -> String {
         .map(|(emoji, word)| format!("{emoji} {word}"))
         .collect::<Vec<_>>()
         .join(", ");
-    format!("{raw} is not a reaction; give one of {five}")
+    format!("{raw} isn't a reaction; give one of {five}")
 }
 
 pub(super) fn counts(reactions: &[Reaction]) -> String {

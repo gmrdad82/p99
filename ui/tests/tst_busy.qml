@@ -167,7 +167,7 @@ Item {
             const key = Backend.lanes.find(m => m.count > 0).get(0).key
             const id = Backend.write("comment", { card: Backend.ref(key), comment: { body: "Later." } })
             verify(id > 0)
-            verify(!Backend.flying(id), "a queued write is not a network flight")
+            verify(!Backend.flying(id), "a queued write isn't a network flight")
             compare(Object.keys(Backend.flights).length, 0)
             Backend.impl.setOffline(false)
         }

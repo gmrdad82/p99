@@ -747,15 +747,49 @@ Item {
             compare(thin.width, 44)
         }
 
-        function test_on_a_phone_an_empty_lane_keeps_its_page() {
-            make(["empty=releasing", "touch=1"], 393, 852)
+        function test_a_phone_held_upright_shows_the_lanes_as_it_does_on_its_side() {
+            const app = make(["empty=releasing", "touch=1"], 393, 852)
             compare(Nav.cls, "narrow")
-            const strip = Nav.pick("board:strip")
-            compare(strip.contentWidth, strip.width * 6)
-            const list = Nav.pick("lanelist:narrow:4")
-            verify(list)
-            compare(list.width, strip.width - 2 * Theme.gapMedium)
-            verify(!Nav.pick("lane:narrow:4"))
+            const pages = Nav.pick("board:pages")
+            const box = i => Nav.pick("lane:narrow:" + i)
+            Nav.page = 0
+            tryVerify(() => pages.contentX === 0 && box(4).fold === 1, 5000)
+            const wide = box(0).width
+            verify(wide < pages.width * 0.9, "the next lane shows beside the first")
+            compare(box(4).width, 44, "an empty lane is a thin strip")
+            const lit = () => [0, 1, 2, 3, 4, 5].filter(i => Nav.pick("lanetab:narrow:" + i).selected)
+            const tabs = Nav.pick("lanetabs:narrow")
+            const whole = i => { const c = Nav.pick("lanetab:narrow:" + i); const x = c.mapToItem(tabs, 0, 0).x; return x >= -0.5 && x + c.width <= tabs.width + 0.5 }
+            tryCompare({ get now() { return lit().join() } }, "now", "0,1")
+            for (let i = 0; i < 6; ++i)
+                verify(!Nav.pick("lanetab:narrow:" + i).filled, "the tabs look as they do on its side")
+            verify(whole(0) && whole(1))
+            Nav.page = 5
+            tryVerify(() => Math.abs(pages.contentX + pages.width - pages.contentWidth) < 1, 5000)
+            compare(lit().join(), "3,4,5", "a part of Validating shows too")
+            tryVerify(() => whole(4) && whole(5), 3000, "the tabs of the lanes at the end are in view")
+            app.width = 852
+            app.height = 393
+            tryCompare(Nav, "cls", "medium")
+            tryVerify(() => Nav.pick("lane:medium:0") && Nav.pick("lane:medium:0").width === wide, 5000, "the lanes are as wide on the side")
+        }
+
+        function test_on_a_phone_held_upright_a_pull_down_reads_the_board_again() {
+            make(["touch=1"], 393, 852)
+            Nav.page = 2
+            const list = Nav.pick("lanelist:narrow:2")
+            compare(list.boundsBehavior, Flickable.DragOverBounds)
+            const at = list.mapToItem(top, list.width / 2, 40)
+            const before = Backend.impl.synced
+            const t = touchEvent(top)
+            t.press(0, top, at.x, at.y).commit()
+            for (let i = 1; i <= 20; ++i) {
+                wait(16)
+                t.move(0, top, at.x, at.y + i * 16).commit()
+            }
+            tryVerify(() => list.pulled, 2000)
+            t.release(0, top, at.x, at.y + 320).commit()
+            tryVerify(() => !list.pulled && Backend.impl.synced > before, 5000)
         }
     }
 }

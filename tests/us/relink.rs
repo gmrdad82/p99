@@ -28,7 +28,7 @@ fn us_relink_001_a_relink_that_names_no_single_code_is_refused() {
     h.p99(&["relink", "bob"])
         .refused("bob is neither a code id nor an e-mail; p99 invites lists both");
     h.p99(&["relink", "99999999999999999999"])
-        .refused("99999999999999999999 is not a code id");
+        .refused("99999999999999999999 isn't a code id");
     let posts = h.stub.under("POST", "/_p99/");
     assert_eq!(posts.len(), 1, "{posts:?}");
     assert!(posts[0].is("POST", "/_p99/v1/codes/5/relink"));

@@ -17,7 +17,7 @@ const SESSION_RULE = "session must be 8 to 64 letters, digits, dashes or undersc
 const COMMENT_RULE = "comment and revision must be whole numbers from 1";
 const ANSWERS_RULE = "answers must be the comment the card's answer_to names, or 0 for the card itself";
 const ASK_AGAIN = "read the card again";
-const MOVED_ON = `that question is not the open one any more: ${ASK_AGAIN}`;
+const MOVED_ON = `that question isn't the open one any more: ${ASK_AGAIN}`;
 const STOPPED = "this talk stopped and waits for the person: nothing more goes to the other agent until they answer or comment";
 const ALONE = "you work on this card alone: bring your proposal to the person with p99 reader ask";
 const NO_TURN = "no such turn";
@@ -217,7 +217,7 @@ async function stop(c, row, { talk, said, me, to, text, again }) {
   ]);
   K.push(c, "change", row, { what: ["ask"] });
   told(c, row, null, { state: "stopped" });
-  const message = `${why}: this comment was not written. The card waits for the person with both positions and your recommendation; p99 reader ask puts better words there`;
+  const message = `${why}: this comment wasn't written. The card waits for the person with both positions and your recommendation; p99 reader ask puts better words there`;
   return K.json(409, { error: "stopped", message, said: message, ask });
 }
 

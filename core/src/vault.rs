@@ -79,7 +79,7 @@ pub const NO_COMMAND: &str = "needs a secret command: set [secrets] command in t
 pub fn argv(template: &[String], name: &str) -> Result<Vec<String>, String> {
     if name.is_empty() || name.starts_with('-') || name.chars().any(char::is_control) {
         return Err(format!(
-            "{name:?} is not a secret name: give one that starts with no dash"
+            "{name:?} isn't a secret name: give one that starts with no dash"
         ));
     }
     if template.is_empty() {
@@ -218,12 +218,12 @@ pub fn resolve_ref(raw: &str) -> Result<String, String> {
     let value = if is_reference(raw) {
         read(raw)?
     } else if let Some(name) = raw.strip_prefix("env:") {
-        std::env::var(name).map_err(|_| format!("{raw}: {name} is not set"))?
+        std::env::var(name).map_err(|_| format!("{raw}: {name} isn't set"))?
     } else if raw.starts_with("file:") || raw.starts_with("command:") {
         crate::secret::Secret::from_spec(raw)?.read()?
     } else {
         return Err(format!(
-            "{raw} is not a reference; give env:NAME, file:PATH, command:WORDS, secret:NAME or keychain:NAME"
+            "{raw} isn't a reference; give env:NAME, file:PATH, command:WORDS, secret:NAME or keychain:NAME"
         ));
     };
     let value = value.trim().to_owned();
@@ -285,7 +285,7 @@ mod tests {
     fn resolve_ref_names_an_unset_variable() {
         assert_eq!(
             resolve_ref("env:P99_SURELY_NEVER_SET_7F3A").unwrap_err(),
-            "env:P99_SURELY_NEVER_SET_7F3A: P99_SURELY_NEVER_SET_7F3A is not set"
+            "env:P99_SURELY_NEVER_SET_7F3A: P99_SURELY_NEVER_SET_7F3A isn't set"
         );
     }
 
@@ -295,7 +295,7 @@ mod tests {
             assert_eq!(
                 resolve_ref(raw).unwrap_err(),
                 format!(
-                    "{raw} is not a reference; give env:NAME, file:PATH, command:WORDS, secret:NAME or keychain:NAME"
+                    "{raw} isn't a reference; give env:NAME, file:PATH, command:WORDS, secret:NAME or keychain:NAME"
                 )
             );
         }

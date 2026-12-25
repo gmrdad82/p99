@@ -145,7 +145,7 @@ async function send(env, messages, nowMs) {
   try {
     jwt = await providerToken(env, nowMs);
   } catch (error) {
-    console.error(`the push key could not sign: ${error && error.message ? error.message : String(error)}`);
+    console.error(`the push key couldn't sign: ${error && error.message ? error.message : String(error)}`);
     return [];
   }
   return Promise.all(messages.map((m) => sendOne(env, jwt, m, nowMs)));

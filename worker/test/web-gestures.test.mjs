@@ -129,7 +129,7 @@ test("on a phone a swipe slides to the next lane under the finger, the lane tabs
     await glide(finger, [6, y], [200, y + 4], 8, 16);
     await finger("touchEnd");
     await wait(400);
-    assert.equal(await inView(page), "planned", "a swipe from the edge does not move the lanes");
+    assert.equal(await inView(page), "planned", "a swipe from the edge doesn't move the lanes");
     await finger("touchStart", [90, y]);
     await glide(finger, [90, y], [330, y + 4], 8, 16);
     await finger("touchEnd");

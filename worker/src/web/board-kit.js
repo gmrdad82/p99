@@ -121,7 +121,7 @@ export const WORDS = {
   working_on_it: "working on it",
   waiting_on: "waiting on @{who}",
   turn_of: "{agent}’s turn",
-  turn_unseen: "{agent} has not seen it yet",
+  turn_unseen: "{agent} hasn't answered yet",
   agreed_on: "Agreed: {plan}",
   stopped_on: "Stopped: {why}",
   go: "Go",
@@ -134,7 +134,7 @@ export const WORDS = {
   said_no: "No · {key}",
   move_lane: "Move to another lane…",
   check: "Worked",
-  cross: "Did not work",
+  cross: "Didn't work",
   clear_mark: "No mark",
   copy_link: "Copy link",
   copied: "Copied the link",
@@ -161,7 +161,7 @@ export const WORDS = {
   conns_others: "Other people's",
   conns_yours: "Yours",
   conns_none: "No one is connected through {claude} or ChatGPT.",
-  conns_none_yours: "You are not connected through {claude} or ChatGPT.",
+  conns_none_yours: "You aren't connected through {claude} or ChatGPT.",
   conns_reading: "Reading…",
   conns_failed: "Couldn't read this space's connections. {why}",
   conns_failed_mine: "Couldn't read your connections. {why}",
@@ -245,7 +245,7 @@ export const WORDS = {
   mark_all: "All",
   mark_tip_all: "Every card",
   mark_tip_check: "Cards that worked",
-  mark_tip_cross: "Cards that did not work",
+  mark_tip_cross: "Cards that didn't work",
   mark_tip_none: "Unmarked cards",
   showing_who: "Cards of @{who}",
   clear_who: "Show everyone's cards",
@@ -267,7 +267,7 @@ export const WORDS = {
   not_sent: "Waiting to be sent",
   picked_word: "Selected",
   mark_checked: "Worked",
-  mark_crossed: "Did not work",
+  mark_crossed: "Didn't work",
   mark_unmarked: "Unmarked",
   all_short: "All",
   lanes: "Lanes",
@@ -532,13 +532,19 @@ export function awaitsMark(c) {
   return !!l && norm(l.word) === "validating" && c.mark !== "check" && c.mark !== "cross";
 }
 
+function onMe(c) {
+  const name = (p) => String((person(p) || {}).username || "").toLowerCase();
+  const me = name(B.ctx && B.ctx.me);
+  return !!me && (name(c.assignee) || name(c.reporter)) === me;
+}
+
 export function waitsOf(c) {
   if (c.seen && !c.pinned) return "";
   if (c.ask != null) return "ask";
   const l = lanes()[laneAt(c)];
   if (closes(l)) return c.pinned ? "pinned" : "";
   if (c.mention) return "mention";
-  if (awaitsMark(c)) return "check";
+  if (awaitsMark(c) && onMe(c)) return "check";
   if (c.dated && c.due) return "due";
   return c.pinned ? "pinned" : "";
 }

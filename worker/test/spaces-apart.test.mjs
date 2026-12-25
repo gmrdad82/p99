@@ -123,7 +123,7 @@ test("a live push reaches an open board only within the scope it opened with, no
   assert.match(body("src/spaces.js", "patchCode"), /if \(grant\) await K\.socketsRescoped\(c\.env, row\.id\);/);
 });
 
-test("a mail queued before a revoke is not sent after it", async () => {
+test("a mail queued before a revoke isn't sent after it", async () => {
   const world = withCode("shop");
   const env = { DB: world.DB, RESEND_API_KEY: "test", RESEND_API_URL: "http://127.0.0.1:9", CODE_PEPPER: "a test pepper" };
   world.raw.prepare("INSERT INTO email_on (email, at) VALUES (?, 'x')").run(GRACE);

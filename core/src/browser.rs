@@ -30,7 +30,7 @@ pub fn launch(url: &str, instead: &str) -> Result<(), String> {
         .map_err(|e| format!("{name}: {e}; {instead} prints the link instead"))?;
     if !status.success() {
         return Err(format!(
-            "{name} could not open the browser; {instead} prints the link instead"
+            "{name} couldn't open the browser; {instead} prints the link instead"
         ));
     }
     Ok(())

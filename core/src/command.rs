@@ -181,10 +181,10 @@ pub fn judge(seen: &Seen) -> State {
     let shown = tilde(&seen.place, &seen.home);
     let mut said = match (&seen.at, version.as_deref()) {
         (At::Missing, _) if seen.skill == Skill::Missing => {
-            "p99 and its skill are not installed".to_owned()
+            "p99 and its skill aren't installed".to_owned()
         }
-        (At::Missing, _) => "p99 is not installed".to_owned(),
-        (_, None) => format!("{shown} is not a p99 this app can run, so it is left as it is"),
+        (At::Missing, _) => "p99 isn't installed".to_owned(),
+        (_, None) => format!("{shown} isn't a p99 this app can run, so it is left as it is"),
         (_, Some(v)) if older => format!("p99 {v} is older than this app"),
         (_, Some(v)) if newer => format!("p99 {v} is newer than this app"),
         (_, Some(v)) => match seen.skill {
@@ -375,7 +375,7 @@ pub fn install(path: &Path, exe: &Path, app: &str) -> Result<(), String> {
             Some(version) if is_newer(app, &version) => link(path, exe),
             Some(_) => Ok(()),
             None => Err(format!(
-                "{} is not a p99 this one can run, so it was left as it is",
+                "{} isn't a p99 this one can run, so it was left as it is",
                 path.display()
             )),
         };
@@ -485,12 +485,12 @@ mod tests {
         let state = judge(&seen(At::Missing, Skill::Missing));
         assert!(!state.installed && state.offer && !state.refresh);
         assert_eq!(state.action, "install");
-        assert_eq!(state.said, "p99 and its skill are not installed");
+        assert_eq!(state.said, "p99 and its skill aren't installed");
         let mut gone = seen(At::Missing, Skill::Outdated);
         gone.mark = Some("installed".to_owned());
         let state = judge(&gone);
         assert!(!state.offer && !state.refresh);
-        assert_eq!(state.said, "p99 is not installed");
+        assert_eq!(state.said, "p99 isn't installed");
     }
 
     #[test]
@@ -512,13 +512,13 @@ mod tests {
         );
         assert_eq!(
             state.said,
-            "p99 is not installed. Your PATH also has p99 4.0.99 at /usr/local/bin/p99, installed by hand, which is left as it is; this app installs its own at ~/.local/bin/p99"
+            "p99 isn't installed. Your PATH also has p99 4.0.99 at /usr/local/bin/p99, installed by hand, which is left as it is; this app installs its own at ~/.local/bin/p99"
         );
         let unknown = judge(&seen(At::Other(None), Skill::Outdated));
         assert!(!unknown.refresh && !unknown.fix_command && !unknown.older);
         assert_eq!(
             unknown.said,
-            "~/.local/bin/p99 is not a p99 this app can run, so it is left as it is"
+            "~/.local/bin/p99 isn't a p99 this app can run, so it is left as it is"
         );
     }
 

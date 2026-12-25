@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const BACKGROUND: [&str; 12] = [
+const BACKGROUND: [&str; 13] = [
+    "back",
     "loadProfile",
     "loadCommandState",
     "refreshCommand",
@@ -22,12 +23,13 @@ const BOUND: [(&str, &str); 2] = [
     ("attach", "Backend.uploading("),
 ];
 
-const UNTRACKED: [(&str, &str); 5] = [
+const UNTRACKED: [(&str, &str); 6] = [
     ("App.qml", "askCode"),
     ("App.qml", "openAttachment"),
     ("CardDetail.qml", "openAttachment"),
     ("Sheet.qml", "attach"),
     ("Board.qml", "refresh"),
+    ("Lane.qml", "refresh"),
 ];
 
 fn root() -> PathBuf {

@@ -14,7 +14,7 @@ test("a space over Cloudflare's daily limit says it reached the limit and comes 
 test("the board shows the same words to every role, and nothing for any other failure", () => {
   const e = { code: "limit", status: 503, body: { error: "limit", message: PAUSE, limit: true, space: { slug: "acme", name: "Acme" } } };
   assert.equal(overOf(e), PAUSE);
-  assert.equal(overOf({ ...e, body: { ...e.body, today: { percent: 100, resets_at: "2026-12-21T00:00:00.000Z" } } }), PAUSE, "an older Worker's today is not read");
+  assert.equal(overOf({ ...e, body: { ...e.body, today: { percent: 100, resets_at: "2026-12-21T00:00:00.000Z" } } }), PAUSE, "an older Worker's today isn't read");
   assert.equal(overOf({ code: "limit", status: 503, body: { error: "limit", message: "This space's database is full; delete old cards or upgrade the Cloudflare plan" } }), null);
   assert.equal(overOf({ code: "internal", status: 500, body: {} }), null);
   assert.equal(overOf(undefined), null);

@@ -203,7 +203,7 @@ async function startDev(port, pushOrigin) {
     await new Promise((res) => setTimeout(res, 200));
   }
   await stop();
-  throw new Error("wrangler dev did not answer");
+  throw new Error("wrangler dev didn't answer");
 }
 
 function rowsOf(header) {

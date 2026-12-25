@@ -941,7 +941,7 @@ fn parse_error(file: &Path, text: &str, error: &toml::de::Error) -> String {
         None => format!("{}: line {number}", file.display()),
     };
     if secret || leaks {
-        format!("{place}: not valid TOML; the value is not shown")
+        format!("{place}: not valid TOML; the value isn't shown")
     } else {
         format!("{place}: {message}")
     }
@@ -998,7 +998,7 @@ fn key_from(given: Option<std::ffi::OsString>, configured: &Secret) -> Result<St
     match given.into_string() {
         Ok(v) if !v.trim().is_empty() => Ok(v),
         Ok(_) => Err("P99_KEY is set but empty; unset it or give the key".to_owned()),
-        Err(_) => Err("P99_KEY is not text; unset it or give the key".to_owned()),
+        Err(_) => Err("P99_KEY isn't text; unset it or give the key".to_owned()),
     }
 }
 
@@ -1045,7 +1045,7 @@ fn exposed(file: &Path) -> Option<String> {
             )
         } else {
             format!(
-                "{} holds a secret and sits outside your user profile folder, where P99 cannot tell who can read it; keep it under that folder",
+                "{} holds a secret and sits outside your user profile folder, where P99 can't tell who can read it; keep it under that folder",
                 file.display()
             )
         }
@@ -1109,7 +1109,7 @@ mod tests {
                     message.starts_with(&format!("config.toml: line 3, key {key}: ")),
                     "{line}: {message}"
                 );
-                assert!(message.ends_with("the value is not shown"), "{message}");
+                assert!(message.ends_with("the value isn't shown"), "{message}");
             }
         }
     }
@@ -1145,7 +1145,7 @@ mod tests {
                 "{line}: {message}"
             );
             assert!(
-                message.ends_with("the value is not shown"),
+                message.ends_with("the value isn't shown"),
                 "{line}: {message}"
             );
         }
@@ -1169,7 +1169,7 @@ mod tests {
             message.starts_with("config.toml: line 3, key me: "),
             "{message}"
         );
-        assert!(message.ends_with("the value is not shown"), "{message}");
+        assert!(message.ends_with("the value isn't shown"), "{message}");
     }
 
     #[test]
@@ -1351,7 +1351,7 @@ mod tests {
         for key in &keys {
             assert!(
                 KNOWN_KEYS.contains(&key.as_str()),
-                "{key} is not in KNOWN_KEYS"
+                "{key} isn't in KNOWN_KEYS"
             );
             let credential = [
                 "token",
@@ -1631,7 +1631,7 @@ mod tests {
         use std::os::unix::ffi::OsStringExt;
         let raw = std::ffi::OsString::from_vec(vec![b'k', 0xff, b'y']);
         let why = key_from(Some(raw), &"inline".into()).unwrap_err();
-        assert_eq!(why, "P99_KEY is not text; unset it or give the key");
+        assert_eq!(why, "P99_KEY isn't text; unset it or give the key");
     }
 
     fn scratch(name: &str) -> PathBuf {

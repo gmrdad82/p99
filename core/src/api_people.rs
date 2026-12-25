@@ -59,7 +59,7 @@ fn why_unmailed(mail: Option<&str>) -> String {
         Some("off") | Some("skipped") | None => {
             "this space sends no mail, so hand the link over yourself".to_owned()
         }
-        Some(other) => format!("the mail was not sent ({other}), so hand the link over yourself"),
+        Some(other) => format!("the mail wasn't sent ({other}), so hand the link over yourself"),
     }
 }
 

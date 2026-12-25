@@ -5,7 +5,7 @@ use crate::stub::{Reply, Req, Stub};
 
 const PERSON: &str = "only a person changes what Claude or ChatGPT may use; run it without --agent, at your own terminal";
 const NOT_SIGNED_IN: &str =
-    "the shared sign-in is not set up on this device; run p99 signin <your e-mail>";
+    "the shared sign-in isn't set up on this device; run p99 signin <your e-mail>";
 const OLD: &str = "this space's Worker can't connect Claude or ChatGPT yet; it needs its Worker updated: run p99 deploy";
 
 fn listed() -> Value {
@@ -208,7 +208,7 @@ fn us_connector_005_the_one_connector_is_listed_once_with_the_spaces_it_uses() {
     );
     assert!(
         !text.contains("(you)"),
-        "their own part is not shown twice: {text}"
+        "their own part isn't shown twice: {text}"
     );
     let one = h.p99(&["connections", "--space", "main"]);
     let text = &one.ok().stdout;

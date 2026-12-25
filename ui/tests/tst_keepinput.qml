@@ -419,7 +419,7 @@ Item {
             compare(Backend.impl.withheld.length, 1)
             const sent = JSON.parse(Backend.impl.withheld[0].json).edit
             compare(sent.title, "A better title")
-            compare(sent.body, null, "what the person did not touch is not sent")
+            compare(sent.body, null, "what the person did not touch isn't sent")
             Backend.answer(Backend.impl.withheld[0].id, false, JSON.stringify({ kind: "Offline", message: "No answer." }))
             wait(40)
             compare(Nav.editing, true, "a refused edit opens again")

@@ -508,7 +508,7 @@ Item {
             const a = child(Nav.pick("tile:" + shown[0].key), "handling-text")
             const b = child(Nav.pick("tile:" + shown[1].key), "handling-text")
             verify(a.text === b.text)
-            verify(Math.abs(a.at - b.at) > 0.05, "two cards are not in step: " + a.at + " and " + b.at)
+            verify(Math.abs(a.at - b.at) > 0.05, "two cards aren't in step: " + a.at + " and " + b.at)
             verify(a.band >= a.implicitWidth / 3 - 0.5, "the band is a third of the text wide")
             verify(a.period !== b.period, "each card has its own pace")
             Theme.still = false

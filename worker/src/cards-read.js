@@ -9,7 +9,7 @@ import { peopleOut, readPeople, tookPart } from "./took-part.js";
 import { lastChangeSql, markSql, marksOf, sourceOf, statusesOf } from "./lanes.js";
 import { mentionPeople, mentionsIn } from "./tallies.js";
 import { reactionsByComment, reactionsStatement } from "./reactions.js";
-import { UNSHELVED, datedParts, dueFields, dueWaitingSql, noMentionSql, spaceDay, unseenSql } from "./due.js";
+import { DUE_FOR, UNSHELVED, datedParts, dueFields, dueWaitingSql, noMentionSql, spaceDay, unseenSql } from "./due.js";
 import { shared, viewer } from "./etag.js";
 import { answerOut, answerTo, talkOut, talkStatement, turnOut, turnsStatement } from "./turns.js";
 
@@ -88,8 +88,8 @@ const PAGE_ORDER = "ORDER BY lane, keyed, COALESCE(ord, ''), id DESC";
 const LANE_ORDER = "r.lane, r.keyed, COALESCE(r.ord, ''), r.id DESC";
 const WAITING_ORDER = "ORDER BY due IS NULL, due, changed_at DESC, changed_event DESC, id DESC";
 
-function awaitsMarkSql(lanes) {
-  return `(i.label_id IN ${lanes} AND i.mark IS NULL)`;
+function awaitsMarkSql(lanes, email) {
+  return `(i.label_id IN ${lanes} AND i.mark IS NULL AND ${DUE_FOR} = ${email})`;
 }
 
 function poolSql(scope, wanted, q, mention = null) {
@@ -99,18 +99,18 @@ function poolSql(scope, wanted, q, mention = null) {
   const join = keyJoin(KEPT_MAP);
   const columns = `i.id, ${laneSql("i", KEPT_MAP)} AS lane, bp.key AS ord`;
   const pick = `SELECT ${columns}${mention === null ? "" : ", NULL AS why"} FROM items i ${join}`;
-  const unseen = mention === null ? "" : ` AND ${unseenSql(q.bind(String(mention).toLowerCase()))}`;
-  const parts = [`${pick} WHERE i.label_id IN ${lanes}${mention === null ? "" : " AND i.mark IS NULL"} AND ${scope("i")}${unseen}`];
+  const mine = mention === null ? null : q.bind(String(mention).toLowerCase());
+  const unseen = mention === null ? "" : ` AND ${unseenSql(mine)}`;
+  const parts = [`${pick} WHERE ${mention === null ? `i.label_id IN ${lanes}` : awaitsMarkSql(lanes, mine)} AND ${scope("i")}${unseen}`];
   if (wanted.includes(0)) parts.push(`${pick} WHERE +i.open = 1 AND i.label_id IN ${unlaned} AND ${scope("i")}`);
   if (wanted.includes(DONE_LANE)) parts.push(`${pick} WHERE +i.open = 0 AND i.label_id IN ${unlaned} AND ${scope("i")}`);
   if (mention !== null) {
     parts.push(`SELECT ${columns}, m.reason AS why FROM mentions m CROSS JOIN items i ON i.id = m.item_id ${join}
-      WHERE m.email = ${q.bind(mention)} AND m.dismissed_at IS NULL AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")}${unseen}`);
+      WHERE m.email = ${q.bind(mention)} AND m.dismissed_at IS NULL AND NOT ${awaitsMarkSql(lanes, mine)} AND ${scope("i")}${unseen}`);
     parts.push(`SELECT ${columns}, '${PINNED}' AS why FROM pins p CROSS JOIN items i ON i.id = p.item_id ${join}
-      WHERE p.email = ${q.bind(String(mention).toLowerCase())} AND ${scope("i")}`);
-    const mine = q.bind(String(mention).toLowerCase());
+      WHERE p.email = ${mine} AND ${scope("i")}`);
     for (const { from, where } of datedParts(mine)) parts.push(`SELECT ${columns}, 'due' AS why FROM ${from} ${join}
-      WHERE ${where} AND ${UNSHELVED} AND ${noMentionSql(mine)} AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")}${unseen}`);
+      WHERE ${where} AND ${UNSHELVED} AND ${noMentionSql(mine)} AND NOT ${awaitsMarkSql(lanes, mine)} AND ${scope("i")}${unseen}`);
   }
   return parts.join("\n      UNION ALL ");
 }
@@ -360,7 +360,7 @@ export function decodeCursor(text) {
   try {
     value = JSON.parse(atob(text.replace(/-/g, "+").replace(/_/g, "/")));
   } catch {
-    K.fail(400, "cursor is not valid");
+    K.fail(400, "cursor isn't valid");
   }
   const ok =
     Array.isArray(value) &&
@@ -371,7 +371,7 @@ export function decodeCursor(text) {
     value[2].length <= 200 &&
     Number.isSafeInteger(value[3]) &&
     value[3] < 0;
-  if (!ok) K.fail(400, "cursor is not valid");
+  if (!ok) K.fail(400, "cursor isn't valid");
   return value;
 }
 
@@ -521,14 +521,14 @@ export function waitingCountStatement(c, words = WAITING_LANES) {
   const email = q.bind(c.actor.email);
   const mine = q.bind(String(c.actor.email).toLowerCase());
   const unseen = unseenSql(mine);
-  const dated = datedParts(mine).map(({ from, where }) => `(SELECT count(*) FROM ${from} WHERE ${where} AND ${UNSHELVED} AND ${noMentionSql(mine)} AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")} AND ${unseen})`);
+  const dated = datedParts(mine).map(({ from, where }) => `(SELECT count(*) FROM ${from} WHERE ${where} AND ${UNSHELVED} AND ${noMentionSql(mine)} AND NOT ${awaitsMarkSql(lanes, mine)} AND ${scope("i")} AND ${unseen})`);
   return c.env.DB.prepare(
     `WITH ${LANE_MAP_CTE}
-     SELECT (SELECT count(*) FROM items i WHERE i.label_id IN ${lanes} AND i.mark IS NULL AND ${scope("i")} AND ${unseen})
-      + (SELECT count(*) FROM mentions m CROSS JOIN items i ON i.id = m.item_id WHERE m.email = ${email} AND m.dismissed_at IS NULL AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")} AND ${unseen})
+     SELECT (SELECT count(*) FROM items i WHERE ${awaitsMarkSql(lanes, mine)} AND ${scope("i")} AND ${unseen})
+      + (SELECT count(*) FROM mentions m CROSS JOIN items i ON i.id = m.item_id WHERE m.email = ${email} AND m.dismissed_at IS NULL AND NOT ${awaitsMarkSql(lanes, mine)} AND ${scope("i")} AND ${unseen})
       + ${dated.join("\n      + ")}
       + (SELECT count(*) FROM pins p CROSS JOIN items i ON i.id = p.item_id WHERE p.email = ${mine} AND ${scope("i")}
-        AND (NOT ${unseen} OR (NOT ${awaitsMarkSql(lanes)}
+        AND (NOT ${unseen} OR (NOT ${awaitsMarkSql(lanes, mine)}
           AND ${noMentionSql(mine)}
           AND NOT (${dueWaitingSql(mine)})))) AS n`,
   ).bind(...q.binds);
@@ -541,7 +541,7 @@ export function waitReasonStatement(c, row) {
   const id = q.bind(row.id);
   return c.env.DB.prepare(
     `SELECT COALESCE((SELECT m.reason FROM mentions m WHERE m.email = ${email} AND m.item_id = i.id AND m.dismissed_at IS NULL),
-        CASE WHEN ${awaitsMarkSql(lanes)} THEN 'validating' WHEN ${dueWaitingSql(email)} THEN 'due' END) AS reason,
+        CASE WHEN ${awaitsMarkSql(lanes, email)} THEN 'validating' WHEN ${dueWaitingSql(email)} THEN 'due' END) AS reason,
       NOT ${unseenSql(email)} AS seen
      FROM items i WHERE i.id = ${id}`,
   ).bind(...q.binds);

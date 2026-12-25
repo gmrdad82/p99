@@ -97,7 +97,7 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: Nav.cls === "medium"
+        active: Nav.paged
         visible: active
         sourceComponent: Component {
             Item {
@@ -142,8 +142,10 @@ Item {
                     const from = pages.contentX
                     const to = from + pages.width
                     let out = ""
-                    for (let i = 0; i < 6; ++i)
-                        out += Math.min(to, spots[i + 1]) - Math.max(from, spots[i]) >= (spots[i + 1] - spots[i]) / 4 ? "1" : "0"
+                    for (let i = 0; i < 6; ++i) {
+                        const part = (spots[i + 1] - spots[i]) / 4
+                        out += Math.min(to, spots[i + 1]) - Math.max(from, spots[i]) >= (Nav.cls === "narrow" ? Math.min(part, Theme.ribbon) : part) ? "1" : "0"
+                    }
                     return out
                 }
                 function spot(i) {
@@ -159,12 +161,13 @@ Item {
 
                 LaneTabs {
                     id: mediumTabs
-                    variant: "medium"
+                    variant: Nav.cls
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.leftMargin: Theme.gapLarge
-                    anchors.rightMargin: Theme.gapLarge
+                    anchors.leftMargin: Nav.cls === "narrow" ? 0 : Theme.gapLarge
+                    anchors.rightMargin: anchors.leftMargin
                     first: medium.lead
+                    at: Nav.cls === "narrow" && medium.lit.indexOf("1") >= 0 ? (medium.lit.indexOf("1") + medium.lit.lastIndexOf("1")) / 2 : medium.lead
                     shown: medium.span
                     lit: medium.lit
                     onPicked: lane => Nav.page = Math.min(lane, medium.last)
@@ -254,7 +257,7 @@ Item {
                                 required property int index
                                 width: lane.fold * medium.thinWidth + (1 - lane.fold) * medium.pageWidth
                                 height: pages.height
-                                Lane { id: lane; lane: slot.index; variant: "medium"; anchors.fill: parent; anchors.leftMargin: Theme.gap / 2; anchors.rightMargin: Theme.gap / 2 }
+                                Lane { id: lane; lane: slot.index; variant: Nav.cls; anchors.fill: parent; anchors.leftMargin: Theme.gap / 2; anchors.rightMargin: Theme.gap / 2 }
                             }
                         }
                     }
@@ -277,7 +280,7 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: Nav.cls === "narrow"
+        active: Nav.cls === "narrow" && !Nav.paged
         visible: active
         sourceComponent: Component {
             Item {
@@ -529,7 +532,7 @@ Item {
         sourceComponent: Component {
             CardTile {
                 ghost: true
-                row: Nav.cls === "narrow"
+                row: Nav.cls === "narrow" && !Nav.paged
                 card: Backend.row({ key: "warm", kind: "bug", title: "Warm 0123", project: "Warm", tint: 1, assignee: "warm", due: "2026-01-01", overdue: true, mark: "check", last: { username: "warm", name: "Warm" } })
             }
         }

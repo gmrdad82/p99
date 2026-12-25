@@ -66,17 +66,17 @@ test("both edges of the day: Madrid's midnight is 23:00 UTC in winter and 22:00 
   assert.equal(isOverdue("2026-12-24", "2026-12-24"), false);
 });
 
-test("a card with a due day waits on its assignee and on who filed it, however far the day is, and on nobody else", async () => {
+test("a card with a due day waits on its assignee, however far the day is, and on who filed it only when it is assigned to no one", async () => {
   const { db, DB } = world();
   due(db, 2, "2027-06-25", ADA.email);
   due(db, 4, "2027-01-02", GRACE.email);
   const at = "2026-12-01T09:00:00.000Z";
   assert.deepEqual(await waiting(DB, ADA, at), { cards: [[2, "due"]], count: 1 }, "assigned to Ada");
-  assert.deepEqual(await waiting(DB, GRACE, at), { cards: [[2, "due"], [4, "due"]], count: 2 }, "filed by Grace, each once");
+  assert.deepEqual(await waiting(DB, GRACE, at), { cards: [[4, "due"]], count: 1 }, "not the one Grace filed for Ada");
   assert.deepEqual(await waiting(DB, { email: "alan@example.com", name: "Alan Turing", agent: false }, at), { cards: [], count: 0 });
 });
 
-test("a card in an archived project or one marked seen does not wait for its due day, a pin counts it once, and a new day brings it back", async () => {
+test("a card in an archived project or one marked seen doesn't wait for its due day, a pin counts it once, and a new day brings it back", async () => {
   const { db, DB } = world();
   const at = "2026-12-01T09:00:00.000Z";
   due(db, 1, "2026-12-01");
@@ -166,7 +166,7 @@ test("on a 3,300-card space Waiting, the due list and the due turn read through 
   const c = context(DB, ADA, "2026-12-10T09:00:00.000Z");
   const plans = [waitingListStatement(c), waitingCountStatement(c)].map((s) => db.prepare(`EXPLAIN QUERY PLAN ${s.sql}`).all(...s.args).map((r) => r.detail));
   for (const plan of plans) {
-    for (const index of ["items_due_for", "items_due_filed"]) assert.ok(plan.some((d) => d.includes(`USING INDEX ${index} `)), plan.join("\n"));
+    assert.ok(plan.some((d) => d.includes("USING INDEX items_due_for ")), plan.join("\n"));
     assert.ok(plan.every((d) => !/^SCAN i\b/.test(d)), plan.join("\n"));
   }
   const listed = db.prepare(`EXPLAIN QUERY PLAN ${dueListSql(() => "1", [], "50")}`).all().map((r) => r.detail);

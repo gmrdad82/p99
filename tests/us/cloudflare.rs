@@ -114,12 +114,12 @@ pub fn sha256_hex(text: &str) -> String {
 
 fn link_sync(cf: &mut Cloud, req: &Req) -> Reply {
     if !cf.secret("KEY_P99").is_some_and(|key| req.signed_by(&key)) {
-        return Reply::problem(401, "the signature does not match");
+        return Reply::problem(401, "the signature doesn't match");
     }
     if !cf.self_linked() {
         return Reply::problem(
             404,
-            "this space is not on the shared sign-in; run p99 spaces link",
+            "this space isn't on the shared sign-in; run p99 spaces link",
         );
     }
     let proves = |links: &super::door::Links, proof: &super::door::Proof| {
@@ -341,7 +341,7 @@ fn cloud(cf: &mut Cloud, req: &Req) -> Reply {
             } else if let Some((_, b)) = cf.others.iter().find(|(n, _)| n == name) {
                 Reply::cf(json!({"bindings": b}))
             } else {
-                Reply::cf_error(404, 10007, "This Worker does not exist on your account.")
+                Reply::cf_error(404, 10007, "This Worker doesn't exist on your account.")
             }
         }
         ("GET", ["accounts", _, "workers", "scripts", _, "secrets"]) => Reply::cf(Value::Array(
@@ -430,7 +430,7 @@ fn cloud(cf: &mut Cloud, req: &Req) -> Reply {
             let key = crate::stub::decode(key);
             match cf.objects.iter().find(|(k, _, _)| *k == key) {
                 Some((_, _, bytes)) => Reply::raw(200, "application/octet-stream", bytes),
-                None => Reply::cf_error(404, 10007, "The specified key does not exist."),
+                None => Reply::cf_error(404, 10007, "The specified key doesn't exist."),
             }
         }
         ("POST", ["accounts", _, "r2", "buckets"]) => {
@@ -563,7 +563,7 @@ fn answer(state: &Shared, req: &Req) -> Reply {
 
 fn codes(cf: &mut Cloud, req: &Req, route: &str) -> Reply {
     if !cf.secret("KEY_P99").is_some_and(|key| req.signed_by(&key)) {
-        return Reply::problem(401, "the signature does not match");
+        return Reply::problem(401, "the signature doesn't match");
     }
     let body = req.json();
     let parts: Vec<&str> = route.split('/').filter(|s| !s.is_empty()).collect();

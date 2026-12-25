@@ -358,7 +358,7 @@ impl World {
         let body = req.json();
         let to = body["status"].as_str().unwrap_or_default().to_owned();
         let Some((_, _, label, closes)) = lane_of(&to) else {
-            return Reply::problem(400, "status is not known");
+            return Reply::problem(400, "status isn't known");
         };
         let Some(item) = self.item(key) else {
             return Reply::problem(404, &format!("no card {key}"));
@@ -383,7 +383,7 @@ impl World {
 
     fn shift_many(&mut self, keys: &[Value], lane: &str) -> Reply {
         let Some((_, _, label, closes)) = lane_of(lane) else {
-            return Reply::problem(400, &format!("{lane} is not a lane"));
+            return Reply::problem(400, &format!("{lane} isn't a lane"));
         };
         let cards: Vec<Value> = keys
             .iter()
@@ -417,7 +417,7 @@ impl World {
         };
         let (key, from, to) = (text("key"), text("from"), text("to"));
         let Some((_, _, label, closes)) = lane_of(&to) else {
-            return Reply::problem(400, &format!("{to} is not a lane"));
+            return Reply::problem(400, &format!("{to} isn't a lane"));
         };
         let Some(item) = self.item(&key) else {
             return Reply::problem(404, &format!("no item {key}"));
@@ -614,7 +614,7 @@ impl Desk {
             .collect();
         assert!(!calls.is_empty(), "the Worker was never called");
         for call in calls {
-            assert!(call.signed, "{} {} is not signed", call.method, call.target);
+            assert!(call.signed, "{} {} isn't signed", call.method, call.target);
         }
     }
 }

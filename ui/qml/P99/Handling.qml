@@ -23,7 +23,7 @@ Row {
         anchors.verticalCenter: parent.verticalCenter
         width: handling.room < 0 ? implicitWidth : Math.max(0, Math.min(implicitWidth, handling.room - (spark.visible ? spark.width + handling.spacing : 0)))
         height: implicitHeight
-        text: handling.mode === "turn" ? spark.known.name + "’s turn" : handling.mode === "unseen" ? spark.known.name + " has not seen it yet" : handling.mode === "waiting" ? (handling.waitingOn.length ? "waiting on @" + handling.waitingOn : "waiting on you") : "working on it"
+        text: handling.mode === "turn" ? spark.known.name + "’s turn" : handling.mode === "unseen" ? spark.known.name + " hasn't answered yet" : handling.mode === "waiting" ? (handling.waitingOn.length ? "waiting on @" + handling.waitingOn : "waiting on you") : "working on it"
         size: handling.textSize
         colour: handling.colour
         seed: handling.seed

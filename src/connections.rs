@@ -365,7 +365,7 @@ fn show(read: &Read, global: &Global) -> Result<(), String> {
         Ok(shared) if whole => {
             out!("Your connections ({})", shared.connect.address);
             if shared.connections.is_empty() {
-                out!("  you are not connected through Claude or ChatGPT");
+                out!("  you aren't connected through Claude or ChatGPT");
             }
             for c in &shared.connections {
                 out!("{}", shared_line(c));

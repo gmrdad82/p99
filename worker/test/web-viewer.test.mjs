@@ -102,7 +102,7 @@ async function frame(from, to, answer, csp) {
   }
 }
 
-test("no other site can frame a space's file, nor can the shared board of a space that is not linked to it", async () => {
+test("no other site can frame a space's file, nor can the shared board of a space that isn't linked to it", async () => {
   const linked = space(DOOR);
   const apart = space(null);
   assert.ok(await frame(`${DOOR}/`, linked.url, linked.answer));

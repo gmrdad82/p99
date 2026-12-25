@@ -68,7 +68,7 @@ fn us_reaction_001_p99_react_refuses_anything_outside_the_five_and_sends_nothing
     let h = Home::new("us-reaction-001-refused", fake::any);
     for raw in ["❤️", "+1", "thanks"] {
         h.p99(&["react", "BUG-12", "7", raw]).refused(&format!(
-            "{raw} is not a reaction; give one of 👍 agree, 👎 disagree, 👀 looking, ✅ done, 🎉 nice"
+            "{raw} isn't a reaction; give one of 👍 agree, 👎 disagree, 👀 looking, ✅ done, 🎉 nice"
         ));
     }
     assert!(
@@ -84,7 +84,7 @@ fn us_reaction_001_p99_react_refuses_anything_outside_the_five_and_sends_nothing
 fn us_reaction_001_p99_show_json_carries_each_comments_reactions() {
     let h = Home::new("us-reaction-001-show", |req: &Req| {
         if req.is("GET", "/_p99/v1/issues/12") {
-            let mut shown = thread(12, "The total does not update");
+            let mut shown = thread(12, "The total doesn't update");
             shown["comments"] = json!([{"id": 7, "client_uid": "a", "parent_id": null,
                 "author": {"email": "grace@example.com", "name": "Grace Hopper"},
                 "body": "Fixed on staging.", "internal": false, "created_at": "2026-10-02T09:00:00.000Z",
@@ -144,7 +144,7 @@ fn us_reaction_002_show_json_names_the_agent_of_each_giver() {
     let given = by.clone();
     let h = Home::new("us-reaction-002-show", move |req: &Req| {
         if req.is("GET", "/_p99/v1/issues/12") {
-            let mut shown = thread(12, "The total does not update");
+            let mut shown = thread(12, "The total doesn't update");
             shown["comments"] = json!([{"id": 7, "author": {"name": "Grace Hopper"}, "body": "Fixed.",
                 "created_at": "2026-10-02T09:00:00.000Z",
                 "reactions": [{"emoji": "👍", "count": 1, "mine": true, "by": given.clone()}]}]);

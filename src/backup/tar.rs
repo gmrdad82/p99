@@ -54,7 +54,7 @@ pub fn read(
             b'5' => long = None,
             kind => {
                 return Err(format!(
-                    "it holds an entry of a kind P99 does not read ({})",
+                    "it holds an entry of a kind P99 doesn't read ({})",
                     char::from(kind)
                 ));
             }

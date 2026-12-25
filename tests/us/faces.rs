@@ -103,5 +103,5 @@ fn us_faces_001_a_picture_is_fetched_once_per_version_and_served_from_the_cache(
         "@grace.hopper has no picture; P99 shows their marble"
     );
     h.p99(&["people", "picture", "nobody"])
-        .refused("@nobody is not among the people of main");
+        .refused("@nobody isn't among the people of main");
 }

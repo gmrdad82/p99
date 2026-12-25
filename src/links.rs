@@ -160,7 +160,7 @@ pub fn relink(config: &Config, global: &Global, args: &RelinkArgs) -> Result<(),
     let id = match args.target.as_deref().map(str::trim) {
         Some(raw) if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) => raw
             .parse::<i64>()
-            .map_err(|_| format!("{raw} is not a code id"))?,
+            .map_err(|_| format!("{raw} isn't a code id"))?,
         Some(email) if email.contains('@') => pick(codes.clone(), email, project)?,
         Some(raw) => {
             return Err(format!(
@@ -218,7 +218,7 @@ fn code_of(config: &Config, account: &str) -> Result<String, String> {
         .to_ascii_lowercase();
     if code.len() != 12 || !code.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(format!(
-            "the code kept for the space {account} is not a 12-character P99 code"
+            "the code kept for the space {account} isn't a 12-character P99 code"
         ));
     }
     Ok(code)

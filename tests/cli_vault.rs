@@ -76,7 +76,7 @@ fn a_vault_value_with_a_trailing_newline_does_not_sign() {
     assert!(!h.stub.seen().is_empty(), "{}", out.stderr);
     assert!(
         h.stub.seen().iter().all(|c| !c.signed),
-        "a key with a newline is not the key: {}",
+        "a key with a newline isn't the key: {}",
         out.stderr
     );
 }

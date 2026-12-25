@@ -151,7 +151,7 @@ export async function deleteGithub(c, rawProject) {
   K.requireEmptyBody(c);
   const project = projectIn(c, rawProject);
   const row = await c.env.DB.prepare("SELECT * FROM project_github WHERE project_id = ?1").bind(project.id).first();
-  if (!row) K.fail(404, "GitHub is not set for this project");
+  if (!row) K.fail(404, "GitHub isn't set for this project");
   const names = await secretNames(row.seed);
   let hookRemoved = false;
   if (row.hook_id !== null && present(c.env[names.token])) {
@@ -179,7 +179,7 @@ export async function openGithubIssue(c, rawKey) {
   }
   const name = c.dir.projects.get(row.project_id)?.name ?? null;
   const setup = row.project_id === null ? null : await DB.prepare("SELECT * FROM project_github WHERE project_id = ?1").bind(row.project_id).first();
-  if (!setup) K.fail(409, name ? `GitHub is not set for ${name}; run p99 github set ${name}` : "this card is in no project, so no repository is linked to it");
+  if (!setup) K.fail(409, name ? `GitHub isn't set for ${name}; run p99 github set ${name}` : "this card is in no project, so no repository is linked to it");
   const token = c.env[(await secretNames(setup.seed)).token];
   if (!present(token)) K.fail(409, `the Worker has no GitHub token for ${name}; run p99 github set ${name}`);
   let claim;
@@ -225,10 +225,10 @@ async function verifyDelivery(request, secret, bytes) {
 async function deliveredBy(env, request, bytes) {
   const payload = K.parseJson(new TextDecoder().decode(bytes), null);
   const repo = K.isObject(payload) && K.isObject(payload.repository) ? payload.repository.full_name : null;
-  if (typeof repo !== "string") K.fail(404, "GitHub is not set for this repository");
+  if (typeof repo !== "string") K.fail(404, "GitHub isn't set for this repository");
   const setup = await env.DB.prepare("SELECT * FROM project_github WHERE lower(repo) = lower(?1)").bind(repo).first();
   const secret = setup ? env[(await secretNames(setup.seed)).hook] : null;
-  if (!present(secret)) K.fail(404, "GitHub is not set for this repository");
+  if (!present(secret)) K.fail(404, "GitHub isn't set for this repository");
   await verifyDelivery(request, secret, bytes);
   return setup;
 }

@@ -412,7 +412,7 @@ mod tests {
             }
         }
         for file in wanted {
-            assert!(bundled.contains(&file.as_str()), "{file} is not bundled");
+            assert!(bundled.contains(&file.as_str()), "{file} isn't bundled");
         }
     }
 
@@ -470,7 +470,7 @@ mod tests {
         for base in ["concrete", "concrete-dark"] {
             for tail in [".webp", "-2x.webp"] {
                 let name = format!("web/art/{base}{tail}");
-                assert!(MODULES.iter().any(|m| m.0 == name), "{name} is not bundled");
+                assert!(MODULES.iter().any(|m| m.0 == name), "{name} isn't bundled");
             }
         }
         assert!(!MODULES.iter().any(|m| m.0.contains("owner")));
@@ -486,7 +486,7 @@ mod tests {
             "apns.js",
             "fcm.js",
         ] {
-            assert!(store.contains(&name), "{name} is not in the store's upload");
+            assert!(store.contains(&name), "{name} isn't in the store's upload");
         }
         for name in [
             "connector.js",
@@ -501,7 +501,7 @@ mod tests {
         assert!(!store.contains(&"devices.js"));
         let spaces: Vec<&str> = modules().iter().map(|m| m.name).collect();
         for name in ["caps.js", "link.js"] {
-            assert!(spaces.contains(&name), "{name} is not in a space's upload");
+            assert!(spaces.contains(&name), "{name} isn't in a space's upload");
         }
         for (name, _, bytes) in MODULES
             .iter()
@@ -532,7 +532,7 @@ mod tests {
             .skip(1)
         {
             let path = &part[..part.find('"').unwrap()];
-            assert!(store.contains(&path), "{path} is not in the door's upload");
+            assert!(store.contains(&path), "{path} isn't in the door's upload");
         }
         let spaces: Vec<&str> = modules().iter().map(|m| m.name).collect();
         for name in [

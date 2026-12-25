@@ -15,7 +15,7 @@ const MARY = { email: "mary@example.com", name: "Mary Jackson" };
 const KATE = { email: "kate@example.com", name: "Katherine Johnson" };
 const LANES = { planned: "Planned", wip: "In progress", val: "Validating", rel: "Releasing", done: "Done" };
 const SIZES = [[2560, 1440], [1440, 900], [1280, 1440], [1032, 1376], [1376, 1032], [393, 852], [852, 393]];
-const RICH = "The total does not update after a coupon is removed";
+const RICH = "The total doesn't update after a coupon is removed";
 const BODY = [
   "Removing a coupon from the cart leaves the old total on screen.",
   "",
@@ -129,7 +129,7 @@ async function talk(space, key, me) {
   const say = (who, body, agent = false) => signed(space, "POST", `/_p99/v1/cards/${key}/comments`, { client_uid: randomUUID(), body }, who, agent);
   const a = await say(ALAN, "Happens every time on the cart page. The checkout page itself is right.");
   await signed(space, "PUT", `/_p99/v1/issues/${key}/attachments/${randomUUID()}?name=cart-total.png&comment=${a.id}`, PNG, ALAN).catch(() => null);
-  const b = await say(MARY, "Reproduced. The cart keeps the discount it read when the page opened, and removing the coupon does not ask for the total again.", true);
+  const b = await say(MARY, "Reproduced. The cart keeps the discount it read when the page opened, and removing the coupon doesn't ask for the total again.", true);
   await say(KATE, "Customers wrote about this twice today. Can it go out before the weekend?");
   await say(GRACE, `Fix is on the test shop. @${me} can you check it there?`);
   for (const [who, emoji] of [[ADA, "👍"], [KATE, "👍"], [ALAN, "🎉"]]) await signed(space, "PUT", `/_p99/v1/issues/${key}/comments/${b.id}/reactions/${encodeURIComponent(emoji)}`, undefined, who).catch(() => null);

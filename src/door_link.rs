@@ -171,7 +171,7 @@ pub fn store_path() -> bool {
 
 pub fn hint(space: &str, door: &str) -> String {
     format!(
-        "this space is not on the shared sign-in {door}; p99 spaces link {space} lists it there for the people it invites"
+        "this space isn't on the shared sign-in {door}; p99 spaces link {space} lists it there for the people it invites"
     )
 }
 
@@ -280,7 +280,7 @@ fn shown(host: &str, handle: &str, key: &str) -> Result<(), String> {
                     .unwrap_or("");
                 if r.status().is_redirection() && crate::client::is_access(location) {
                     return Err(format!(
-                        "{host} is behind Cloudflare Access, so the shared sign-in cannot read its link"
+                        "{host} is behind Cloudflare Access, so the shared sign-in can't read its link"
                     ));
                 }
                 last = format!("answers HTTP {}", r.status().as_u16());
@@ -365,7 +365,7 @@ pub fn confirm(door: &str, handle: &str, host: &str) -> Confirm {
                 Confirm::Live
             } else {
                 Confirm::Trouble(format!(
-                    "the shared sign-in {door} did not say the link is live"
+                    "the shared sign-in {door} didn't say the link is live"
                 ))
             };
         }
@@ -538,7 +538,7 @@ pub fn left(config: &mut Config, space: &str, now: Option<(&str, &str)>) -> Vec<
     {
         entry.leaving = kept;
         if let Err(why) = config.save() {
-            said.push(format!("the config was not updated: {why}"));
+            said.push(format!("the config wasn't updated: {why}"));
         }
     }
     said
@@ -621,7 +621,7 @@ fn signed_in(
                     .unwrap_or_else(|| p99::keychain::Store::default_of(config));
                 let unkept = config.keep_secret("door.token", &store).err();
                 if let Err(why) = config.save() {
-                    say(Line::Note(format!("your sign-in was not kept: {why}")));
+                    say(Line::Note(format!("your sign-in wasn't kept: {why}")));
                 } else if let Some(why) = unkept {
                     say(Line::Note(format!(
                         "your sign-in is kept in the config file (mode 0600): {why}"
@@ -677,7 +677,7 @@ pub fn welcome(
             }
             Err(why) => {
                 say(Line::Note(format!(
-                    "the shared sign-in {door} could not be asked for your invitation: {}",
+                    "the shared sign-in {door} couldn't be asked for your invitation: {}",
                     crate::wire::cut(&why, MAX_WHY_CHARS)
                 )));
                 shared.next = vec![accept];
@@ -725,7 +725,7 @@ pub fn welcome(
         }
         Err(why) => {
             say(Line::Note(format!(
-                "the shared sign-in {door} did not take your acceptance of {handle}: {}",
+                "the shared sign-in {door} didn't take your acceptance of {handle}: {}",
                 crate::wire::cut(&why, MAX_WHY_CHARS)
             )));
             shared.next = vec![accept];

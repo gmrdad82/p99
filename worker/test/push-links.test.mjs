@@ -218,7 +218,7 @@ test("Mark as read marks that one card read for that one person, refuses anythin
   assert.deepEqual(await again.json(), { key: "BUG-1", read: false, badge: 1, cleared: 1 });
   const notWaiting = await markRead(asking({ key: "BUG-3", token: await readToken(env, ADA.email, 3, NOW), device: fcmToken(2) }), env, null, NOW);
   assert.deepEqual(await notWaiting.json(), { key: "BUG-3", read: false, badge: 1, cleared: 1 });
-  assert.deepEqual(waits(ADA.email), [1], "a card that does not wait for Ada is left as it was");
+  assert.deepEqual(waits(ADA.email), [1], "a card that doesn't wait for Ada is left as it was");
   assert.equal(phone.platform, "ios");
 });
 

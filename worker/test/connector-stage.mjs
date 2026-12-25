@@ -207,7 +207,7 @@ async function startSpace(space, port, run, from, more = []) {
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   await stop();
-  throw new Error(`${space.name} did not answer on port ${port}; see ${log}`);
+  throw new Error(`${space.name} didn't answer on port ${port}; see ${log}`);
 }
 
 export async function startBoth(first, second) {
@@ -319,7 +319,7 @@ ${Object.entries(vars).map(([name, value]) => `${name} = ${JSON.stringify(value)
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   await stop();
-  throw new Error(`the shared board did not answer on port ${port}; see ${log}`);
+  throw new Error(`the shared board didn't answer on port ${port}; see ${log}`);
 }
 
 export function reachBoard(held) {

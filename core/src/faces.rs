@@ -95,7 +95,7 @@ impl Faces {
         parts(space, username, version)?;
         if crate::profile::picture_type(bytes).is_none() {
             return Err(format!(
-                "@{username}'s picture is not a PNG, JPEG or WebP image"
+                "@{username}'s picture isn't a PNG, JPEG or WebP image"
             ));
         }
         let bytes = crate::picture::shown(bytes.to_vec())?;

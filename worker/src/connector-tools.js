@@ -130,11 +130,11 @@ function keyAsked(raw, at) {
   const how = `This is ${at.title}, and its cards are written like ${at.handle}/BUG-12.`;
   const cut = raw.trim().indexOf("/");
   if (cut < 0) K.fail(400, `${shown} names no space. ${how}`);
-  if (raw.trim().slice(0, cut) !== at.handle) K.fail(400, `${shown} is not a card of this space. ${how}`);
+  if (raw.trim().slice(0, cut) !== at.handle) K.fail(400, `${shown} isn't a card of this space. ${how}`);
   const found = /^([A-Za-z]{1,10})-(\d{1,15})$/.exec(raw.trim().slice(cut + 1));
   const kind = found ? K.kindOfPrefix(found[1]) : null;
   const id = kind ? K.parseKey(found[0]) : null;
-  if (id === null) K.fail(400, `${shown} is not a card's key. ${how}`);
+  if (id === null) K.fail(400, `${shown} isn't a card's key. ${how}`);
   return { id, kind, shown };
 }
 

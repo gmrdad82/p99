@@ -176,7 +176,7 @@ impl Demo {
             .parse::<i64>()
             .ok()
             .or_else(|| wire::item_number(key))
-            .ok_or_else(|| format!("{key} is not a card key; try BUG-12 or 12"))?;
+            .ok_or_else(|| format!("{key} isn't a card key; try BUG-12 or 12"))?;
         self.cards_of(Some(space))
             .into_iter()
             .find(|(_, c)| wire::item_number(&c.key) == Some(number))
@@ -454,7 +454,7 @@ fn text_of(
         (Some(text), _) => super::text_arg(text).map(Some),
         (None, Some(file)) => std::fs::read_to_string(file)
             .map(Some)
-            .map_err(|e| format!("cannot read {}: {e}", file.display())),
+            .map_err(|e| format!("can't read {}: {e}", file.display())),
         (None, None) => Ok(None),
     }
 }
@@ -574,7 +574,7 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
                 .filter(|s| s.reporter.email == demo.email() && s.title == a.title.trim())
                 .map(|s| s.key)
                 .next()
-                .ok_or_else(|| format!("the sample card {uid} was not filed"))?;
+                .ok_or_else(|| format!("the sample card {uid} wasn't filed"))?;
             demo.said(global, &space, &key, &format!("filed {key}"))
         }
         Command::Card(CardArgs {
@@ -603,7 +603,7 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
                 })
                 .ok_or_else(|| {
                     format!(
-                        "{} is not a lane the sample data moves to: new, planned, in-progress, validating, releasing or done",
+                        "{} isn't a lane the sample data moves to: new, planned, in-progress, validating, releasing or done",
                         a.status
                     )
                 })?;
@@ -637,7 +637,7 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
             action: CardAction::Move(a),
         }) => {
             let lane =
-                p99::card::Lane::parse(&a.to).ok_or_else(|| format!("{} is not a lane", a.to))?;
+                p99::card::Lane::parse(&a.to).ok_or_else(|| format!("{} isn't a lane", a.to))?;
             for raw in &a.keys {
                 let key = demo.real(&space, raw)?;
                 core.move_card(

@@ -365,7 +365,7 @@ Column {
 
             Said {
                 visible: room.failed || room.own && !room.rows.length
-                text: room.failed ? room.held.error : room.held && room.held.everyone ? "No one is connected through Claude or ChatGPT." : "You are not connected through Claude or ChatGPT."
+                text: room.failed ? room.held.error : room.held && room.held.everyone ? "No one is connected through Claude or ChatGPT." : "You aren't connected through Claude or ChatGPT."
                 tag: "connections:said:" + room.slug
             }
 

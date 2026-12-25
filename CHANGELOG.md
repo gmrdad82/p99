@@ -2,6 +2,39 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Web 1.8.30
+
+- Waiting on you holds only what waits for you. A card in Validating or with a due day waits for the person it is assigned to, or for whoever filed it when nobody is assigned.
+- P99 says hasn't, can't and isn't where it said has not, cannot and is not. A card another agent hasn't replied to says "hasn't answered yet".
+
+## Linux 1.7.35
+
+- Waiting on you holds only what waits for you. A card in Validating or with a due day waits for the person it is assigned to, or for whoever filed it when nobody is assigned.
+- The Offline line says when the cards were last read, not when the app was opened.
+- P99 says hasn't, can't and isn't where it said has not, cannot and is not. A card another agent hasn't replied to says "hasn't answered yet".
+
+## macOS 1.7.35
+
+- Waiting on you holds only what waits for you. A card in Validating or with a due day waits for the person it is assigned to, or for whoever filed it when nobody is assigned.
+- The Offline line says when the cards were last read, not when the app was opened.
+- P99 says hasn't, can't and isn't where it said has not, cannot and is not. A card another agent hasn't replied to says "hasn't answered yet".
+
+## Android 1.0.30
+
+- Held upright, a phone shows the board as it does on its side: lanes as wide as a card needs, scrolled sideways, an empty lane as a thin strip. The tab of every lane in view is lit.
+- Coming back to P99 reads every space at once. It could go on saying Offline for minutes after the phone had cut its connection in the background.
+- The Offline line says when the cards were last read, not when the app was opened.
+- Waiting on you holds only what waits for you. A card in Validating or with a due day waits for the person it is assigned to, or for whoever filed it when nobody is assigned.
+- P99 says hasn't, can't and isn't where it said has not, cannot and is not. A card another agent hasn't replied to says "hasn't answered yet".
+
+## iOS 1.0.30
+
+- Held upright, a phone shows the board as it does on its side: lanes as wide as a card needs, scrolled sideways, an empty lane as a thin strip. The tab of every lane in view is lit.
+- Coming back to P99 reads every space at once. It could go on saying Offline for minutes after the phone had cut its connection in the background.
+- The Offline line says when the cards were last read, not when the app was opened.
+- Waiting on you holds only what waits for you. A card in Validating or with a due day waits for the person it is assigned to, or for whoever filed it when nobody is assigned.
+- P99 says hasn't, can't and isn't where it said has not, cannot and is not. A card another agent hasn't replied to says "hasn't answered yet".
+
 ## Web 1.8.29
 
 - The space's colour around a card is a one-pixel line. The kind's stripe on the left stays as wide as it was.

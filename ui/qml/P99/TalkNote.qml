@@ -49,7 +49,7 @@ Item {
         }
         Words { text: "· " + Backend.ago(note.said.at || ""); height: head.line; size: Theme.small; tone: "faint" }
         Words { objectName: "talk-agreed"; visible: note.plan; text: "Agreed plan"; height: head.line; size: Theme.small + 1; strong: true; tone: "accent" }
-        Words { objectName: "talk-late"; visible: !!note.said.late; text: other.known.name + " has not seen it yet"; height: head.line; size: Theme.small; tone: "warn" }
+        Words { objectName: "talk-late"; visible: !!note.said.late; text: other.known.name + " hasn't answered yet"; height: head.line; size: Theme.small; tone: "warn" }
     }
     MdView {
         id: words

@@ -192,7 +192,7 @@ pub fn run(args: &Args, json: bool) -> Result<(), String> {
         String::new()
     } else {
         let (file, line) = line_for(&shell());
-        format!("; your shell does not search ~/.local/bin yet: add {line} to {file}")
+        format!("; your shell doesn't search ~/.local/bin yet: add {line} to {file}")
     };
     if now.linked {
         out!("{} runs {}{hint}", path.display(), exe.display());
@@ -202,7 +202,7 @@ pub fn run(args: &Args, json: bool) -> Result<(), String> {
             None => out!("{} is a p99 installed another way", path.display()),
         }
     } else {
-        out!("{} is not linked", path.display());
+        out!("{} isn't linked", path.display());
     }
     Ok(())
 }

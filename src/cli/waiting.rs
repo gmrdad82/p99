@@ -122,7 +122,7 @@ pub fn dismiss(config: &Config, global: &Global, args: &DismissArgs) -> Result<(
     } else if done.dismissed {
         out!("{} is off your waiting list; nobody is told", done.key);
     } else {
-        out!("{} does not wait on you", done.key);
+        out!("{} doesn't wait on you", done.key);
     }
     Ok(())
 }
@@ -152,7 +152,7 @@ pub fn pin(config: &Config, global: &Global, args: &PinArgs) -> Result<(), Strin
             done.key
         ),
         (false, Some(true)) => out!("{} is unpinned", done.key),
-        (false, _) => out!("{} was not pinned", done.key),
+        (false, _) => out!("{} wasn't pinned", done.key),
     }
     Ok(())
 }

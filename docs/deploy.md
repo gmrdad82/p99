@@ -9,7 +9,7 @@ Every secret reaches `p99` through the environment or the config, never on the c
 | Variable | What it is |
 | --- | --- |
 | `P99_TOKEN` | the Cloudflare API token of the space's account; it wins over the token the config names |
-| `P99_KEY` | the space's own key (key id `p99`), when the config does not hold it |
+| `P99_KEY` | the space's own key (key id `p99`), when the config doesn't hold it |
 | `P99_KEY_SPACE` | the slug of the space `P99_KEY` belongs to; a key for another space is refused |
 | `P99_PROFILES` | the host of the shared profile store, for a space linked to it; without it the profile store is neither uploaded nor linked |
 | `P99_PROFILES_TOKEN` | a Cloudflare token that reaches the profile store, for a linked space on another account than the store's |
@@ -27,7 +27,7 @@ A wrapper that puts values in the environment works the same way: `P99_TOKEN`, `
 ## The order
 
 1. Check the build: `p99 bundle` names the Web version you mean to ship and lists its files and migrations.
-2. Read the plan, read-only, for each space: `p99 migrate --plan --space <slug>`. It names the data-changing migrations (`GATED` in `src/bundle.rs`) this space has not run and ends with a hash. "Nothing to migrate" means `p99 deploy` needs no `--accept-plan`.
+2. Read the plan, read-only, for each space: `p99 migrate --plan --space <slug>`. It names the data-changing migrations (`GATED` in `src/bundle.rs`) this space hasn't run and ends with a hash. "Nothing to migrate" means `p99 deploy` needs no `--accept-plan`.
 3. Deploy the space that holds the profile store first, with `P99_PROFILES` and `P99_DOOR_HOST` set: it uploads the store and the shared board on that account and links itself to it. When that space's config holds push keys (`apns_key`, `apns_kid` and `apns_team`, or `fcm_key`), the same deploy puts them on the store as its own secrets, and the store then forwards phone banners for the spaces that linked themselves ([privacy.md](privacy.md#the-shared-sign-in)); without them it forwards none, and the deploy says so.
 4. Then each linked space, one at a time, with the same `P99_PROFILES` and `P99_DOOR_HOST`, and `P99_PROFILES_TOKEN` when the space is on another account. Each gets a new key of its own for the store.
 5. A space whose plan listed migrations deploys with `p99 deploy --space <slug> --accept-plan <hash>`, the hash its own plan printed. A plan that changed meanwhile is refused: read it again.
@@ -36,7 +36,7 @@ A space that linked itself to the shared sign-in when `p99 setup` made it needs 
 
 The two kinds of link never overwrite each other. A deploy with `P99_PROFILES` set stops before it writes anything when the space's Worker linked itself (`unlink it first with p99 spaces unlink <slug>`), and when the space's slug or handle is one a self-linked space holds or held on that store; set another `handle` for the space in the config then. A handle another token-linked space already uses is refused in words too. `p99 spaces link` refuses a Worker that holds `PROFILES_KEY`, and the store itself never grants a self-linked space the slug or handle of a token-linked one.
 
-`p99 deploy` migrates before it uploads, so a Worker still on the old version keeps working while the database moves on. A deploy that stops half-way keeps what it applied: run the same command again and it goes on from there. Additive migrations (a new table, index or trigger, filled from rows already there) are not gated and need no plan.
+`p99 deploy` migrates before it uploads, so a Worker still on the old version keeps working while the database moves on. A deploy that stops half-way keeps what it applied: run the same command again and it goes on from there. Additive migrations (a new table, index or trigger, filled from rows already there) aren't gated and need no plan.
 
 ## Check a deploy, read-only
 

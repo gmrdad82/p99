@@ -112,7 +112,7 @@ fn at(value: &Value, depth: usize) -> String {
 }
 
 fn parse<'a, T: Deserialize<'a>>(text: &'a str, what: &str) -> Result<T, String> {
-    serde_json::from_str(text).map_err(|e| format!("{what} is not what Claude Code writes: {e}"))
+    serde_json::from_str(text).map_err(|e| format!("{what} isn't what Claude Code writes: {e}"))
 }
 
 fn event_groups(name: &str, raw: &str, add: bool) -> Result<Option<Vec<String>>, String> {

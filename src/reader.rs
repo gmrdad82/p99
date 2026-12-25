@@ -20,7 +20,7 @@ pub struct Args {
 #[derive(clap::Subcommand)]
 pub enum Action {
     #[command(
-        about = "make this agent session the reader, once per session start: for everything, one space (--space, kept as one claim per project of the space, and a project added later joins it) or projects of a space (--project, repeated, which moves just those projects); P99's sync process (started by the claim when it is not running) hands each event in the scope to a Claude Code or Codex session itself at once, waking it even when idle; any other agent claims with --session <a name of its own> and hears its pings with p99 reader wait; the claim ends when the session closes or with release"
+        about = "make this agent session the reader, once per session start: for everything, one space (--space, kept as one claim per project of the space, and a project added later joins it) or projects of a space (--project, repeated, which moves just those projects); P99's sync process (started by the claim when it isn't running) hands each event in the scope to a Claude Code or Codex session itself at once, waking it even when idle; any other agent claims with --session <a name of its own> and hears its pings with p99 reader wait; the claim ends when the session closes or with release"
     )]
     Claim {
         #[arg(
@@ -49,7 +49,7 @@ pub enum Action {
         session: Option<String>,
     },
     #[command(
-        about = "block until a ping for this session's claims lands (narrowed with --space and --project), then print it, acknowledge it and exit; for an agent P99 cannot wake, run again after each ping; a claimed Claude Code or Codex session needs none, the sync process wakes it by itself"
+        about = "block until a ping for this session's claims lands (narrowed with --space and --project), then print it, acknowledge it and exit; for an agent P99 can't wake, run again after each ping; a claimed Claude Code or Codex session needs none, the sync process wakes it by itself"
     )]
     Wait {
         #[arg(
@@ -97,7 +97,7 @@ pub enum Action {
         project: Option<String>,
     },
     #[command(
-        about = "Claude Code's hook (UserPromptSubmit and PostToolUse, which p99 skill install adds): reads the hook's JSON on stdin and, only in a session holding a claim, hands it the pings the sync process's post did not deliver as added context and acknowledges them; anywhere else it prints nothing"
+        about = "Claude Code's hook (UserPromptSubmit and PostToolUse, which p99 skill install adds): reads the hook's JSON on stdin and, only in a session holding a claim, hands it the pings the sync process's post didn't deliver as added context and acknowledges them; anywhere else it prints nothing"
     )]
     Hook,
     #[command(
@@ -299,14 +299,14 @@ fn claim_turns(global: &Global, session: &str, projects: &[String]) -> Result<()
         return Ok(());
     }
     if !matches!(sync.as_str(), "running" | "started" | "off") {
-        eprintln!("p99: the sync process did not start, so no turns come yet: {sync}");
+        eprintln!("p99: the sync process didn't start, so no turns come yet: {sync}");
     }
     println!("{}", crate::turns::party_text(&party, waiting, true));
     if party.door.is_some() {
         println!("inbox: P99's sync process hands each turn to this session at once");
     } else {
         println!(
-            "inbox: none found, so P99 cannot wake this session: Claude Code hears its turns at the next prompt or tool call, any other agent with p99 reader wait"
+            "inbox: none found, so P99 can't wake this session: Claude Code hears its turns at the next prompt or tool call, any other agent with p99 reader wait"
         );
     }
     Ok(())
@@ -599,9 +599,9 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
                     "started" => {
                         println!("sync: started P99's sync process; it stays while a reader claims")
                     }
-                    why => eprintln!(
-                        "p99: the sync process did not start, so no pings come yet: {why}"
-                    ),
+                    why => {
+                        eprintln!("p99: the sync process didn't start, so no pings come yet: {why}")
+                    }
                 }
                 for claim in &made {
                     println!("{}", claim_text(claim, None));
@@ -610,7 +610,7 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
                     println!("inbox: P99's sync process hands each event to this session at once");
                 } else {
                     println!(
-                        "inbox: none found, so P99 cannot wake this session: Claude Code hears its pings at the next prompt or tool call, any other agent with p99 reader wait"
+                        "inbox: none found, so P99 can't wake this session: Claude Code hears its pings at the next prompt or tool call, any other agent with p99 reader wait"
                     );
                 }
             }

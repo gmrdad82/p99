@@ -53,7 +53,7 @@ fn us_page_001_a_space_with_no_address_says_how_to_get_one() {
         &home::config(&stub.base).replace("url = ", "app = \"not a host\"\nurl = "),
     );
     let named = bad.p99(&["app"]);
-    named.refused("app = \"not a host\" is not a host name; give a host such as p99.example.com");
+    named.refused("app = \"not a host\" isn't a host name; give a host such as p99.example.com");
     assert!(named.stdout.is_empty());
     assert!(bad.stub.seen().is_empty());
 }
@@ -63,7 +63,7 @@ fn us_page_010_p99_show_answers_the_cards_address() {
     use crate::desk::{Desk, Item, World};
     let desk = Desk::with(
         "us-page-010-show",
-        World::new(vec![Item::new(935, "The total does not update")]),
+        World::new(vec![Item::new(935, "The total doesn't update")]),
         |req, world| {
             (req.method == "GET" && req.path.starts_with("/_p99/v1/issues/")).then(|| {
                 Reply::ok(json!({

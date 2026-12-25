@@ -272,7 +272,7 @@ export function placeIn(column, selfId, anchor, anchorId) {
   let slot = 0;
   if (anchor) {
     const at = list.findIndex((r) => r.id === anchorId);
-    if (at < 0) K.fail(400, `${anchor.raw} is not in that column of the board`);
+    if (at < 0) K.fail(400, `${anchor.raw} isn't in that column of the board`);
     slot = anchor.side === "before" ? at : at + 1;
   }
   const unkeyed = list.filter((r) => r.key === null).length;

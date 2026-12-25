@@ -247,7 +247,7 @@ export async function readJsonValue(c, maxBytes) {
   try {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
-    fail(400, "the body is not valid JSON");
+    fail(400, "the body isn't valid JSON");
   }
 }
 
@@ -259,7 +259,7 @@ export async function readJson(c, maxBytes) {
 
 export async function storeBody(request, maxBytes) {
   const value = parseJson(new TextDecoder().decode(await readBody(request, maxBytes)), null);
-  if (!isObject(value)) fail(400, "the body is not a JSON object");
+  if (!isObject(value)) fail(400, "the body isn't a JSON object");
   return value;
 }
 

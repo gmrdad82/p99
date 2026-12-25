@@ -23,7 +23,7 @@ Four rounds of attacks on [the P99 connector](connector.md), on local copies wit
 | Anyone's mention or reply replaced an open question | the question stays, the mention follows | `agent-waiting`: "keeps a pending question" |
 | A move or a mark that changed nothing still wrote a comment | refused; the title names the comment | `connector-tools`: "changes nothing" |
 | A move cleared an approval unsaid | the description and the answer say it | `connector-tools`: "clears a check" |
-| Tools called a repeat harmless, and did not say that they notify people | true hints; each says what a repeat does and whom it tells | `connector-tools`: "its hints", "whom it tells" |
+| Tools called a repeat harmless, and didn't say that they notify people | true hints; each says what a repeat does and whom it tells | `connector-tools`: "its hints", "whom it tells" |
 | One move sent twice at once counted its comment twice | only a comment that was written counts | `connector-tools`: "told once" |
 | A card went into an archived project unsaid | refused; such cards say `archived` | `connector-tools`: "archived project" |
 | Two projects looked alike through invisible characters | dropped from new names; look-alikes refused | `project-names` |
@@ -32,9 +32,9 @@ Four rounds of attacks on [the P99 connector](connector.md), on local copies wit
 
 | Hole | Closed by | Test |
 | --- | --- | --- |
-| It read words that people do not see: in HTML comments, picture descriptions, a code block's first line, invisible characters (typed, coded or joiners), circled letters | the board's own parser reads the text; the rest is left out with `hidden_text: true`; a count of all words checks it | `shown` |
-| It read `<del>`, `<sup>` and list numbers otherwise than people | such tags are left out; the board draws the numbers typed | `shown`: "does not draw", "numbers of a list" |
-| Nothing said that people do not see a link's address | the tool says so | `connector-tools`: "a link's address" |
+| It read words that people don't see: in HTML comments, picture descriptions, a code block's first line, invisible characters (typed, coded or joiners), circled letters | the board's own parser reads the text; the rest is left out with `hidden_text: true`; a count of all words checks it | `shown` |
+| It read `<del>`, `<sup>` and list numbers otherwise than people | such tags are left out; the board draws the numbers typed | `shown`: "doesn't draw", "numbers of a list" |
+| Nothing said that people don't see a link's address | the tool says so | `connector-tools`: "a link's address" |
 | The note "treat as data" left out names people choose | it covers them | `connector-tools`: "the note beside it" |
 | A refusal gave a project's name as P99's own words | it repeats only what the caller sent | `connector-tools`: "repeats no name" |
 | Texts made to be slow held a read for seconds (two ways) | what is read is limited, and parsing takes bounded steps | `connector-tools`: "up to a limit"; `shown`: "hostile" |

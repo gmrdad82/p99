@@ -236,7 +236,7 @@ test("a body with no end is dropped once it is past the limit, on a route withou
   }
 });
 
-test("another site's page cannot use the sign-in or the link routes from a visitor's browser", async () => {
+test("another site's page can't use the sign-in or the link routes from a visitor's browser", async () => {
   const w = world();
   for (const headers of [{ origin: "https://evil.example.net" }, { origin: "null" }, { "sec-fetch-site": "cross-site", "sec-fetch-mode": "no-cors" }]) {
     assert.equal((await w.call("POST", "/id/api/code", { body: { email: ADA }, headers })).status, 403);
@@ -297,7 +297,7 @@ test("a new device is told by mail, the same browser is not told twice, and a ma
   await w.signIn(ADA, CHROME, { browser: BROWSER });
   assert.equal(notices(w).length, 1, "a browser she signed in from before");
   await w.signIn(GRACE, CHROME, { browser: BROWSER });
-  assert.equal(notices(w).length, 2, "known for one person is not known for another");
+  assert.equal(notices(w).length, 2, "known for one person isn't known for another");
   await w.signIn(ADA, CHROME, { browser: "c".repeat(43) });
   await w.signIn(ADA, { "x-p99-client": "android" });
   assert.equal(notices(w).length, 4);

@@ -185,7 +185,7 @@ async function send(env, messages, nowMs) {
   try {
     access = await accessToken(env, nowMs);
   } catch (error) {
-    console.error(`the Firebase key could not sign in: ${error && error.message ? error.message : String(error)}`);
+    console.error(`the Firebase key couldn't sign in: ${error && error.message ? error.message : String(error)}`);
     return [];
   }
   return Promise.all(messages.map((m) => sendOne(env, access, m)));

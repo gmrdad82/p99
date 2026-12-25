@@ -196,7 +196,7 @@ fn a_phone_signed_in_at_the_shared_sign_in_registers_there_once_and_leaves_befor
     let told = core.set_push_token(&first, "sandbox", "iPhone").unwrap();
     let mut spaces: Vec<&str> = told.iter().map(|t| t.space.as_str()).collect();
     spaces.sort_unstable();
-    assert_eq!(spaces, ["main", "shop"], "the door is not a space");
+    assert_eq!(spaces, ["main", "shop"], "the door isn't a space");
     assert!(told.iter().all(|t| t.error.is_none()));
     assert_eq!(stub.calls("PUT", "/_p99/v1/devices").len(), 1);
     assert_eq!(stub.calls("PUT", "/shop/_p99/v1/devices").len(), 1);
@@ -539,7 +539,7 @@ fn leaving_a_space_this_phone_only_joined_takes_its_token_back_there_ends_its_se
     assert!(!home.join("data").join("files").join("lab").exists());
     assert!(
         core.forget_space("den").unwrap(),
-        "a space that cannot be reached is still removed"
+        "a space that can't be reached is still removed"
     );
     assert!(p99_core::keychain::read("den.session").is_err());
     let slugs: Vec<String> = core.spaces().into_iter().map(|s| s.slug).collect();

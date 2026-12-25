@@ -111,7 +111,7 @@ export async function messageOf(request) {
   const told = meta[`${META}protocolVersion`];
   const versions = { supported: SERVED, requested: String(told ?? version).slice(0, 40) };
   if (told !== undefined && version !== told) return { wrong: wrong(400, HEADERS, "MCP-Protocol-Version and the message name different versions", id) };
-  if (version !== null && !SERVED.includes(version) && method !== "initialize") return { wrong: wrong(400, VERSION, "this protocol version is not served", id, versions) };
+  if (version !== null && !SERVED.includes(version) && method !== "initialize") return { wrong: wrong(400, VERSION, "this protocol version isn't served", id, versions) };
   const modern = version === NEWEST && method !== "initialize";
   if (modern) {
     if (told === undefined || !K.isObject(meta[`${META}clientCapabilities`])) return { wrong: wrong(400, PARAMS, "_meta must carry the protocol version and the client's capabilities", id) };

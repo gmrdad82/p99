@@ -73,7 +73,7 @@ test("an invite by an Owner of one project takes no other project from anyone, o
   assert.equal((await w.as("grace", "DELETE", "/issues/1")).status, 403);
 });
 
-test("when the code that did not sign in is revoked, a live connection reads and changes nothing more of its project", async () => {
+test("when the code that didn't sign in is revoked, a live connection reads and changes nothing more of its project", async () => {
   const w = await stage();
   const second = await w.invite("ada", "edsger", "editor", ["Catalog"]);
   const v = await w.connect("edsger");
@@ -88,7 +88,7 @@ test("when the code that did not sign in is revoked, a live connection reads and
   assert.deepEqual([await names("list_projects", "projects"), await names("list_cards", "cards")], [["Checkout"], ["example/BUG-1"]]);
   assert.deepEqual((await use(v, "search_cards", { text: "Catalog", state: "any" })).cards, []);
   for (const [name, given] of [["read_card", {}], ["comment_on_card", { text: "x" }], ["move_card", { lane: "planned" }], ["assign_card", { person: "me" }], ["mark_card", { mark: "check" }]]) {
-    assert.equal((await use(v, name, { key, ...given })).refused, `${key} is not on this board. It may have been deleted or merged.`, name);
+    assert.equal((await use(v, name, { key, ...given })).refused, `${key} isn't on this board. It may have been deleted or merged.`, name);
   }
   assert.match((await use(v, "create_card", { project: "Catalog", title: "x" })).refused, /Catalog/);
   assert.equal(w.rows(), before);

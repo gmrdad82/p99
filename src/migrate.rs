@@ -263,7 +263,7 @@ pub fn plan(
         let prefix = crate::wire::prefix_of(&kind);
         if prefix.is_none() {
             decisions.push(format!(
-                "{} cards have the kind {kind}, which is not one of {}: change their kind first",
+                "{} cards have the kind {kind}, which isn't one of {}: change their kind first",
                 count(&row, "items"),
                 crate::wire::KINDS.join(", ")
             ));

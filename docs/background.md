@@ -10,7 +10,7 @@ One process per machine keeps P99 current: the sync process, `p99 sync --serve`.
   - when another process already keeps the local copy (the app, between a restart of the service), it says `running; this one takes over when it stops` and takes over within five seconds of that one ending;
   - a stream closed by a redeploy, refused (401, 426) or held back by a daily limit is tried again with backoff;
   - it ends only on a fatal error, with a non-zero status, and the service starts it again.
-- The app starts a registered service that is not running (`systemctl --user start`, `launchctl kickstart`), and syncs inside itself meanwhile. A space still connecting after 20 seconds says why: no answer from its host, its key not read yet by the secrets command, or what the sync process said.
+- The app starts a registered service that isn't running (`systemctl --user start`, `launchctl kickstart`), and syncs inside itself meanwhile. A space still connecting after 20 seconds says why: no answer from its host, its key not read yet by the secrets command, or what the sync process said.
 
 While the stream is healthy it reads nothing on a timer: a change event brings one catch-up read, and an idle space costs almost no D1 rows. A dropped stream reconnects with backoff.
 

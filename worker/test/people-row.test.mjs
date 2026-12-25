@@ -14,7 +14,7 @@ const ALAN = { name: "Alan Turing", email: "alan@example.com", username: "alan.t
 const ago = (minutes) => new Date(Date.now() - minutes * 60000 - 5000).toISOString();
 const took = (p, via, minutes) => ({ name: p.name, username: p.username, agent: via !== null, via, avatar: null, at: ago(minutes) });
 const FIVE = [took(ALAN, null, 3), took(ADA, "claude", 60), took(ADA, null, 240), took(GRACE, "claude-code", 1500), took(ADA, "codex", 2900)];
-const TITLES = ["Assess portable projects, timeline takes and shared editing feedback", "Hear the capture card through the mixer while recording, like monitoring", "The password mail: silent drops, lockout when the email does not leave", "A card with many people on it", "A card from a Worker that knows only the last one", "Export the report as CSV from the orders page"];
+const TITLES = ["Assess portable projects, timeline takes and shared editing feedback", "Hear the capture card through the mixer while recording, like monitoring", "The password mail: silent drops, lockout when the email doesn't leave", "A card with many people on it", "A card from a Worker that knows only the last one", "Export the report as CSV from the orders page"];
 const PEOPLE = [[took(ADA, "claude", 1), took(ADA, "astra", 660)], [took(ADA, null, 5), took(ADA, "claude", 720)], [took(GRACE, null, 120), took(ADA, "claude", 2900)], FIVE, null, [took(ADA, "claude", 2), took(GRACE, null, 90), took(ADA, "astra·cards", 200)]];
 const CARDS = PEOPLE.map((people, i) => {
   const first = people ? people[0] : took(ADA, "claude", 7);

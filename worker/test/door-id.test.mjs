@@ -367,7 +367,7 @@ test("the author and a stranger each see only their own spaces, and a quiet, hel
   const both = await w.call("GET", "/id/api/spaces", { token: ada.token });
   assert.deepEqual(both.json.spaces.map((s) => s.handle), ["acme", "initech", "globex", "hooli"], "own spaces first in their own order, then the accepted ones by name");
   w.later(3 * DAY);
-  assert.deepEqual((await w.call("GET", "/id/api/spaces", { token: ada.token })).json.spaces.map((s) => s.handle), ["acme", "initech"], "a link not heard from for 3 days is not listed");
+  assert.deepEqual((await w.call("GET", "/id/api/spaces", { token: ada.token })).json.spaces.map((s) => s.handle), ["acme", "initech"], "a link not heard from for 3 days isn't listed");
 });
 
 test("a code request, a check and a list ask no self-linked space for anything", async () => {
@@ -577,7 +577,7 @@ test("accept and decline wait while the store is being restored from a backup, a
   assert.equal((await w.call("POST", "/id/api/decline", { token, body: { handle: "hooli" } })).status, 200);
 });
 
-test("an oversized name or version is cut when a space sends it and when the list is read, and a row with a misshapen address is not listed", async () => {
+test("an oversized name or version is cut when a space sends it and when the list is read, and a row with a misshapen address isn't listed", async () => {
   const w = world();
   w.link("globex", "board.globex.net", "Globex");
   w.link("hooli", "hooli.example.net", "Hooli");
@@ -596,13 +596,13 @@ test("an oversized name or version is cut when a space sends it and when the lis
   w.db.prepare("UPDATE links SET name = ?, version = ? WHERE handle = 'hooli'").run("H".repeat(100000), "5".repeat(100000));
   w.db.prepare("UPDATE links SET url = ? WHERE handle = 'vast'").run(`https://vast.example.net/_p99/${"a".repeat(100000)}`);
   const eve = await w.signIn("eve@example.net");
-  assert.deepEqual(eve.invites.map((v) => [v.handle, [...v.name].length, v.url]), [["globex", 64, "https://board.globex.net/_p99/"], ["hooli", 64, "https://hooli.example.net/_p99/"]], "a pending row is cut, and the misshapen address is not listed");
+  assert.deepEqual(eve.invites.map((v) => [v.handle, [...v.name].length, v.url]), [["globex", 64, "https://board.globex.net/_p99/"], ["hooli", 64, "https://hooli.example.net/_p99/"]], "a pending row is cut, and the misshapen address isn't listed");
   const ada = await w.signIn("ada@example.net");
   assert.deepEqual(ada.spaces.map((s) => [s.handle, [...s.name].length, s.version.length]), [["globex", 64, 32], ["hooli", 64, 32]]);
   assert.ok(JSON.stringify(ada).length < 2000 && JSON.stringify(eve).length < 2000, "the answers stay small");
   w.db.prepare("UPDATE links SET url = 'http://hooli.example.net/_p99/' WHERE handle = 'hooli'").run();
   const listed = await w.call("GET", "/id/api/spaces", { token: ada.token });
-  assert.deepEqual(listed.json.spaces.map((s) => s.handle), ["globex"], "an address that is not https is not listed");
+  assert.deepEqual(listed.json.spaces.map((s) => s.handle), ["globex"], "an address that is not https isn't listed");
 });
 
 test("a seat sync tells the space when its day's sign-in mails, or everyone's, are used up, and nothing on a calm day", async () => {
@@ -841,7 +841,7 @@ test("a person who accepted a space that has been quiet for more than 3 days sti
   assert.deepEqual(w.mails.splice(1).map((m) => m.subject), ["New sign-in to P99"]);
   assert.equal(w.mails.length, 1, "her only space is quiet, and her code is still mailed");
   assert.deepEqual(w.mails[0].to, ["ada@example.net"]);
-  assert.deepEqual([signed.spaces, signed.invites], [[], []], "the quiet space is not listed");
+  assert.deepEqual([signed.spaces, signed.invites], [[], []], "the quiet space isn't listed");
   assert.deepEqual((await w.call("GET", "/id/api/spaces", { token: signed.token })).json, { email: "ada@example.net", spaces: [], invites: [] });
   for (const email of ["grace@example.net", "linus@example.net", "nobody@example.net"]) {
     w.later(61 * 1000);

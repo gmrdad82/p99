@@ -197,7 +197,7 @@ fn hooks_test_says_which_hook_posted_and_fails_when_one_did_not() {
         }
     });
     let out = failing.p99(&["hooks", "test", "Shop"]);
-    out.refused("a hook of Shop did not take the test message");
+    out.refused("a hook of Shop didn't take the test message");
     assert_eq!(
         out.lines(),
         ["slack ...x9Qz  posted", "discord ...Aa12  failed (404)"]
@@ -447,9 +447,9 @@ fn github_set_refusals_stop_before_any_secret_is_stored() {
         ],
         &TOKEN,
     )
-    .refused("acme is not a repository; give owner/name");
+    .refused("acme isn't a repository; give owner/name");
     h.p99(&SET)
-        .refused("env:P99_TEST_GH: P99_TEST_GH is not set");
+        .refused("env:P99_TEST_GH: P99_TEST_GH isn't set");
     h.p99_env(&SET, &[("P99_TEST_GH", "  ")])
         .refused("env:P99_TEST_GH is empty");
     h.p99(&[
@@ -461,7 +461,7 @@ fn github_set_refusals_stop_before_any_secret_is_stored() {
         "--token-ref",
         "ghp_raw",
     ])
-    .refused("ghp_raw is not a reference; give env:NAME, file:PATH, command:WORDS, secret:NAME or keychain:NAME");
+    .refused("ghp_raw isn't a reference; give env:NAME, file:PATH, command:WORDS, secret:NAME or keychain:NAME");
     assert!(h.stub.seen().is_empty());
 }
 
@@ -798,7 +798,7 @@ fn github_open_opens_an_issue_or_names_the_one_an_item_has() {
     let answer = existing.p99(&["github", "open", "12", "--json"]).json();
     assert_eq!(answer["existing"], true);
     h.p99(&["github", "open", "x"])
-        .refused("x is not a card key; try BUG-12 or 12");
+        .refused("x isn't a card key; try BUG-12 or 12");
     h.p99(&["github"])
         .clap("'p99 github' requires a subcommand but one was not provided");
 }
@@ -897,11 +897,11 @@ fn email_set_with_a_sending_only_key_notes_the_sender_was_not_checked() {
     out.ok();
     assert_eq!(
         out.lines()[2],
-        "note: the key can only send mail, so the sender's domain was not checked with Resend"
+        "note: the key can only send mail, so the sender's domain wasn't checked with Resend"
     );
     assert_eq!(
         d1(&h)[0].json()["params"][2],
-        "the key can only send mail, so the sender's domain was not checked with Resend"
+        "the key can only send mail, so the sender's domain wasn't checked with Resend"
     );
 }
 
@@ -939,7 +939,7 @@ fn email_set_refuses_a_sender_resend_would_not_send_from() {
         "example.org is pending with Resend, not verified; finish it at https://resend.com/domains and run this again",
     );
     run(&h, "p99@example.net").refused(
-        "example.net is not a domain of this Resend account; add and verify it at https://resend.com/domains",
+        "example.net isn't a domain of this Resend account; add and verify it at https://resend.com/domains",
     );
     run(&h, "nobody").refused("nobody is not an e-mail address");
     run(&h, "a b@example.com").refused("a b@example.com is not an e-mail address");
@@ -964,7 +964,7 @@ fn email_set_refuses_a_sender_resend_would_not_send_from() {
         "--from",
         FROM,
     ])
-    .refused("env:P99_NO_SUCH_VAR: P99_NO_SUCH_VAR is not set");
+    .refused("env:P99_NO_SUCH_VAR: P99_NO_SUCH_VAR isn't set");
     h.p99(&[
         "email",
         "set",
@@ -1163,7 +1163,7 @@ fn app_prints_the_page_address_from_the_config_or_the_workers_dev_subdomain() {
         &home::config(&stub.base).replace("url = ", "app = \"not a host\"\nurl = "),
     );
     bad.p99(&["app"])
-        .refused("app = \"not a host\" is not a host name; give a host such as p99.example.com");
+        .refused("app = \"not a host\" isn't a host name; give a host such as p99.example.com");
     let none = Home::new("app-none", |req: &Req| {
         if req.under("GET", "/cf/accounts/acc1/workers/subdomain") {
             Reply::cf_error(404, 10007, "no subdomain")
@@ -1199,7 +1199,7 @@ fn cloudflare_drops_and_garbled_answers_end_in_one_plain_line() {
     });
     garbled
         .p99(&["email", "show"])
-        .refused("Cloudflare /accounts/acc1/d1/database/db1/query: the answer could not be read");
+        .refused("Cloudflare /accounts/acc1/d1/database/db1/query: the answer couldn't be read");
     let bare = Home::new("cf-bare-502", |req: &Req| {
         if req.is("POST", QUERY) {
             Reply::raw(502, "text/html", b"<html>bad gateway</html>")
@@ -1245,7 +1245,7 @@ fn github_drops_and_garbled_answers_end_in_one_plain_line() {
         Reply::raw(200, "application/json", b"{\"full_name\": ")
     });
     h.p99_env(&SET, &TOKEN)
-        .refused("GitHub /repos/acme/shop: the answer could not be read");
+        .refused("GitHub /repos/acme/shop: the answer couldn't be read");
     nothing_stored(&h);
     assert!(h.stub.calls("GET", "/_p99/v1/github").is_empty());
     let h = answering("gh-repo-502-html", "GET", "/gh/repos/acme/shop", || {
@@ -1267,7 +1267,7 @@ fn github_drops_and_garbled_answers_end_in_one_plain_line() {
         || Reply::raw(201, "application/json", b"not json"),
     );
     h.p99_env(&SET, &TOKEN)
-        .refused("GitHub /repos/acme/shop/hooks: the answer could not be read");
+        .refused("GitHub /repos/acme/shop/hooks: the answer couldn't be read");
     removed_both_secrets(&h);
     assert!(h.stub.calls("PUT", "/_p99/v1/github/Shop").is_empty());
 }
@@ -1346,14 +1346,14 @@ fn resend_drops_and_garbled_answers_store_nothing() {
     });
     garbled
         .p99_env(&EMAIL_SET, &RESEND_KEY)
-        .refused("Resend's answer for its domains could not be read");
+        .refused("Resend's answer for its domains couldn't be read");
     let shapeless = resend_answers("resend-shapeless", 200, json!({"data": "none"}));
     shapeless
         .p99_env(&EMAIL_SET, &RESEND_KEY)
-        .refused("Resend's answer for its domains could not be read");
+        .refused("Resend's answer for its domains couldn't be read");
     let empty = resend_answers("resend-empty", 200, json!({"data": []}));
     empty.p99_env(&EMAIL_SET, &RESEND_KEY).refused(
-        "example.com is not a domain of this Resend account; add and verify it at https://resend.com/domains",
+        "example.com isn't a domain of this Resend account; add and verify it at https://resend.com/domains",
     );
     for h in [&dropped, &gone, &garbled, &shapeless, &empty] {
         assert!(d1(h).is_empty());

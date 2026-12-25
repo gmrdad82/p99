@@ -74,7 +74,7 @@ pub struct BackupArgs {
         long,
         value_name = "DIR",
         requires = "folder",
-        help = "with --folder: the mount point it is under; nothing is written while that is not mounted"
+        help = "with --folder: the mount point it is under; nothing is written while that isn't mounted"
     )]
     pub mount: Option<PathBuf>,
     #[arg(
@@ -172,7 +172,7 @@ fn set(folder: &Path, args: &BackupArgs) -> Result<Value, String> {
         && (!place.folder.starts_with(mount) || place.folder == *mount)
     {
         return Err(format!(
-            "{} is not under {}",
+            "{} isn't under {}",
             place.folder.display(),
             mount.display()
         ));
@@ -242,7 +242,7 @@ fn key() -> Result<String, String> {
         return Err(ask.into());
     }
     std::io::read_to_string(input)
-        .map_err(|_| "the key could not be read from standard input".to_owned())?
+        .map_err(|_| "the key couldn't be read from standard input".to_owned())?
         .lines()
         .map(str::trim)
         .find(|l| l.starts_with("AGE-SECRET-KEY-"))
@@ -397,7 +397,7 @@ fn night(place: &Place, config: &Config) -> Result<Value, String> {
         if !place.trial {
             match place.prune(started) {
                 Ok(aged) => warnings.extend(aged),
-                Err(why) => warnings.push(format!("the old nights were not looked at: {why}")),
+                Err(why) => warnings.push(format!("the old nights weren't looked at: {why}")),
             }
         }
     }
@@ -440,7 +440,7 @@ fn keep_all(
                     false
                 }
                 Err(why) => {
-                    eprintln!("p99: {name} is not kept: {why}");
+                    eprintln!("p99: {name} isn't kept: {why}");
                     rows.insert(
                         i,
                         json!({ "space": name, "state": "failed", "said": crate::cli::calm(why) }),
@@ -464,7 +464,7 @@ fn keep_all(
     }
     for i in &left {
         warnings.push(format!(
-            "{} is not kept tonight: {}",
+            "{} isn't kept tonight: {}",
             names[*i],
             rows[i]["said"].as_str().unwrap_or_default()
         ));
@@ -473,7 +473,7 @@ fn keep_all(
         let lines = kept.keys().map(|&i| names[i].to_owned()).collect();
         let files = kept.into_values().flatten().collect();
         if let Err(why) = place.write_night(&stage.0, at, lines, files) {
-            warnings.push(format!("the list of this night's files is not kept: {why}"));
+            warnings.push(format!("the list of this night's files isn't kept: {why}"));
         } else if let Some(last) = before.last() {
             for space in spaces_of(last) {
                 let there = rows.values().any(|row| row["space"] == space);
@@ -551,7 +551,7 @@ fn agrees(sql: &Path, tar: &Path, manifest: &Path) -> Result<(), String> {
     let dump = text(sql)?;
     db.execute_batch("PRAGMA foreign_keys=OFF")
         .and_then(|()| db.execute_batch(&dump))
-        .map_err(|e| format!("its tables do not load: {e}"))?;
+        .map_err(|e| format!("its tables don't load: {e}"))?;
     for (table, want) in tables {
         if table.starts_with("sqlite_") || table.starts_with("_cf_") {
             continue;
@@ -579,7 +579,7 @@ fn agrees(sql: &Path, tar: &Path, manifest: &Path) -> Result<(), String> {
             Some(_) => Err(format!(
                 "the file {name} has another size than its list says"
             )),
-            None => Err(format!("the file {name} is not in its list")),
+            None => Err(format!("the file {name} isn't in its list")),
         }
     })?;
     match left.keys().next() {
@@ -618,7 +618,7 @@ fn opened(
                 let sealed = dir.join("sealed");
                 let (bytes, sum) = keep::fetch(&place.folder.join(&file.name), &sealed)?;
                 if bytes != file.bytes || sum != file.sum {
-                    return Err(format!("{} is not the file that was written", file.name));
+                    return Err(format!("{} isn't the file that was written", file.name));
                 }
                 keep::unseal(&program, key, &sealed, &dir.join(kind))
                     .map_err(|why| format!("{}: {why}", file.name))?;
@@ -674,7 +674,7 @@ fn restore(place: &Place, wanted: &str, into: &Path, key: &str) -> Result<Value,
         Err(e) => e.kind() == std::io::ErrorKind::NotFound,
     };
     if !empty {
-        return Err(format!("{} is not an empty folder", into.display()));
+        return Err(format!("{} isn't an empty folder", into.display()));
     }
     let night = find(place, wanted)?;
     made(into)?;

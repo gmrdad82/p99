@@ -79,7 +79,7 @@ impl Place {
         };
         let away = |why: &str| {
             format!(
-                "the backup folder is not there: {} {why}, so nothing was written",
+                "the backup folder isn't there: {} {why}, so nothing was written",
                 mount.display()
             )
         };
@@ -89,14 +89,14 @@ impl Place {
             let _ = tell.send(fs::read_dir(root).map(drop).map_err(|e| e.to_string()));
         });
         match told.recv_timeout(ANSWERS_WITHIN) {
-            Err(_) => return Err(away("does not answer")),
-            Ok(Err(error)) => return Err(away(&format!("cannot be opened ({error})"))),
+            Err(_) => return Err(away("doesn't answer")),
+            Ok(Err(error)) => return Err(away(&format!("can't be opened ({error})"))),
             Ok(Ok(())) => {}
         }
         if mounted(mount) {
             Ok(())
         } else {
-            Err(away("is not mounted"))
+            Err(away("isn't mounted"))
         }
     }
 
@@ -421,13 +421,13 @@ pub fn seal(program: &Path, recipient: &Path, plain: &Path, to: &Path) -> Result
         .arg("-o")
         .arg(to)
         .arg(plain);
-    ended(command, None).map_err(|e| format!("could not encrypt it: {e}"))
+    ended(command, None).map_err(|e| format!("couldn't encrypt it: {e}"))
 }
 
 pub fn unseal(program: &Path, key: &str, sealed: &Path, to: &Path) -> Result<(), String> {
     let mut command = Command::new(program);
     command.args(["-d", "-i", "-", "-o"]).arg(to).arg(sealed);
-    ended(command, Some(key)).map_err(|e| format!("the key does not open it: {e}"))
+    ended(command, Some(key)).map_err(|e| format!("the key doesn't open it: {e}"))
 }
 
 #[cfg(test)]

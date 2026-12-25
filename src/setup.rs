@@ -514,7 +514,7 @@ fn hidden(quiet: Echo) -> Result<String, String> {
     drop(quiet);
     say!();
     read.map_err(|e| e.to_string())?;
-    String::from_utf8(value).map_err(|_| "the answer is not text".to_owned())
+    String::from_utf8(value).map_err(|_| "the answer isn't text".to_owned())
 }
 
 #[cfg(unix)]
@@ -992,8 +992,11 @@ fn reach(cf: &Cloudflare) -> Result<Vec<Named>, String> {
 
 fn inactive(verified: &Value) -> String {
     format!(
-        "the token is {}",
-        verified["status"].as_str().unwrap_or("not active")
+        "the token {}",
+        verified["status"].as_str().map_or_else(
+            || "isn't active".to_owned(),
+            |status| format!("is {status}")
+        )
     )
 }
 
@@ -1390,7 +1393,7 @@ fn parse_host(spec: &str) -> Result<HostSpec, String> {
         return Err(format!("the host is missing in --host {spec:?}"));
     }
     if !is_hostname(&host) {
-        return Err(format!("{host} is not a hostname"));
+        return Err(format!("{host} isn't a hostname"));
     }
     Ok(HostSpec { host })
 }
@@ -1787,7 +1790,7 @@ fn place_root(
         } else {
             String::new()
         };
-        format!("couldn't read the DNS records of {host}, so the space {space} is not deployed: {e}{allow}")
+        format!("couldn't read the DNS records of {host}, so the space {space} isn't deployed: {e}{allow}")
     })?;
     if !originless(&records) {
         return Ok(None);
@@ -1865,8 +1868,8 @@ fn said_board(board: &Board) {
     match board.status {
         _ if board.access => done(&format!("{url} is behind Cloudflare Access")),
         Some(status) if board.ok => done(&format!("{url} answers {status}")),
-        _ if board.site => say!("  !!  the bare host {url} does not answer"),
-        _ => say!("  !!  the board at {url} does not answer 200"),
+        _ if board.site => say!("  !!  the bare host {url} doesn't answer"),
+        _ => say!("  !!  the board at {url} doesn't answer 200"),
     }
 }
 
@@ -2434,7 +2437,7 @@ fn set_up(args: &SetupArgs, global: &Global, given: Option<String>) -> Result<()
         for host in answer.split([',', ' ']).filter(|h| !h.is_empty()) {
             let host = p99::config::host_key(host);
             if !is_hostname(&host) {
-                return Err(format!("{host} is not a hostname"));
+                return Err(format!("{host} isn't a hostname"));
             }
             specs.push(HostSpec { host });
         }
@@ -2733,7 +2736,7 @@ fn share(
             Resume::Trouble(why) => {
                 send(&account, bindings)?;
                 note(&format!(
-                    "the shared sign-in could not be checked for this space: {why}; run p99 setup again"
+                    "the shared sign-in couldn't be checked for this space: {why}; run p99 setup again"
                 ));
                 return Ok(Shared::failed(door.as_deref(), &why));
             }
@@ -2791,13 +2794,13 @@ fn share(
         Attempt::Unreserved(why) => {
             send(&account, &plain)?;
             note(&format!(
-                "the space is not on the shared sign-in {door}: {why}; it works without, and p99 setup tries again"
+                "the space isn't on the shared sign-in {door}: {why}; it works without, and p99 setup tries again"
             ));
             Ok(Shared::failed(Some(&door), &why))
         }
         Attempt::Unconfirmed(why) => {
             note(&format!(
-                "the space is not on the shared sign-in {door} yet: {why}; it works without, and p99 setup tries again"
+                "the space isn't on the shared sign-in {door} yet: {why}; it works without, and p99 setup tries again"
             ));
             Ok(Shared::failed(Some(&door), &why))
         }
@@ -2844,7 +2847,7 @@ fn own_list(s: &Session, config: &mut Config, name: &str, shared: &mut Shared, j
         &mut |email: &str| {
             say!("\nYour own list on the shared sign-in");
             say!(
-                "      This space is already on the shared sign-in and you have not accepted it yet\n      under {email}. Accepting it takes a 6-digit code mailed to that address."
+                "      This space is already on the shared sign-in and you haven't accepted it yet\n      under {email}. Accepting it takes a 6-digit code mailed to that address."
             );
             s.ask
                 .confirm(&format!("Mail a code to {email} now?"), false)
@@ -3476,7 +3479,7 @@ mod tests {
         let spec = |s: &str| parse_host(s).map(|h| h.host);
         assert_eq!(spec(" Shop.Example.com "), Ok("shop.example.com".into()));
         assert_eq!(spec("shop.example.com="), Ok("shop.example.com".into()));
-        assert_eq!(spec("shop"), Err("shop is not a hostname".into()));
+        assert_eq!(spec("shop"), Err("shop isn't a hostname".into()));
         assert_eq!(
             spec("=dev"),
             Err("the host is missing in --host \"=dev\"".into())
@@ -3503,7 +3506,7 @@ mod tests {
             ("example.com/*", "shop.example.com"),
             ("*.example.org/*", "shop.example.com"),
         ] {
-            assert!(!covers(pattern, host), "{pattern} should not cover {host}");
+            assert!(!covers(pattern, host), "{pattern} shouldn't cover {host}");
         }
     }
 
@@ -3513,8 +3516,8 @@ mod tests {
             inactive(&json!({"status": "disabled"})),
             "the token is disabled"
         );
-        assert_eq!(inactive(&json!({"status": 3})), "the token is not active");
-        assert_eq!(inactive(&json!({})), "the token is not active");
+        assert_eq!(inactive(&json!({"status": 3})), "the token isn't active");
+        assert_eq!(inactive(&json!({})), "the token isn't active");
     }
 
     #[test]

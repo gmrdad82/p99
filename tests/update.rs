@@ -293,7 +293,7 @@ fn update_a_changed_or_forged_list_is_refused_and_the_old_install_kept() {
     ] {
         let r = release(name, NEWER, fault);
         r.run(&[]).refused(&format!(
-            "the release list's signature does not verify; p99 {RUNNING} was kept"
+            "the release list's signature doesn't verify; p99 {RUNNING} was kept"
         ));
         r.kept();
     }
@@ -304,7 +304,7 @@ fn update_a_changed_or_forged_list_is_refused_and_the_old_install_kept() {
 fn update_an_archive_whose_sha256_is_not_the_signed_one_is_refused() {
     let r = release("update-sha", NEWER, Fault::WrongSha);
     r.run(&[]).refused(&format!(
-        "the checksum does not match the published one; p99 {RUNNING} was kept"
+        "the checksum doesn't match the published one; p99 {RUNNING} was kept"
     ));
     r.kept();
 }

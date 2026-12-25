@@ -60,8 +60,8 @@ Item {
             Backend.impl.release()
             tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
             if (d.tag === "phone") {
-                Nav.lane = 2
-                tryVerify(() => every(app, "lane-empty", []).some(c => c.text === "No cards in In progress"), 5000, "an answer with no card says so")
+                Nav.page = 2
+                tryVerify(() => { const l = Nav.pick("lane:narrow:2"); return l && l.ribbon && l.shown === 0 }, 5000, "an answer with no card makes the lane a thin strip")
             }
         }
 
@@ -166,7 +166,7 @@ Item {
             Nav.open("BUG-12", "juniper")
             verify(Backend.card !== null && Backend.card.title.length > 0)
             tryVerify(() => every(app, "hollow-text", []).length === 1, 3000, Backend.cardHolds + " " + Backend.card.read + " " + every(app, "hollow-text", []).length)
-            compare(every(app, "detail-empty", []).length, 0, "it does not say the card has no details")
+            compare(every(app, "detail-empty", []).length, 0, "it doesn't say the card has no details")
             Backend.impl.thin = []
             Backend.heard(JSON.stringify({ event: "card-changed", space: "juniper", key: "BUG-12" }))
             tryVerify(() => Backend.card.read && Backend.thread.count > 0, 5000)

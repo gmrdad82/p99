@@ -1,6 +1,6 @@
 # Companions
 
-P99 is a closed app. Accounts and first setup happen only on a computer: the desktop app (Linux, macOS) and `p99`, which can do everything. The Android and iOS app (phone and tablet) and the web board are companions. A companion can sign in to a profile that already exists, see and switch its spaces, and do everything inside them that it did before. It cannot make a profile, redeem a first code for a person who has none yet, or make a space. Someone already set up may join another space from a companion.
+P99 is a closed app. Accounts and first setup happen only on a computer: the desktop app (Linux, macOS) and `p99`, which can do everything. The Android and iOS app (phone and tablet) and the web board are companions. A companion can sign in to a profile that already exists, see and switch its spaces, and do everything inside them that it did before. It can't make a profile, redeem a first code for a person who has none yet, or make a space. Someone already set up may join another space from a companion.
 
 Where a companion meets a closed door it says one calm sentence, "Set up P99 on your computer first, then sign in here.", with the two desktop downloads (macOS <https://releases.pitomd.com/dl/p99-app/mac>, Linux <https://releases.pitomd.com/p99/install.sh>) and, in the app, "Try P99 with sample data". It shows no error code and leaves no dead end.
 
@@ -10,7 +10,7 @@ How the server tells a computer from a companion, and where that stops, is in [s
 
 | Door | Where | Before | Now |
 | --- | --- | --- | --- |
-| E-mail and mailed code on the shared sign-in (`POST /id/api/check`) | App on phone and tablet (first screen), shared sign-in web page | The right code opened a session for any e-mail, the first time included. | From a companion the code opens a session only for an e-mail already set up on a computer. Otherwise the answer is 403 `desktop_first` with the sentence, and the code is not used up, so the same code still works on the computer. |
+| E-mail and mailed code on the shared sign-in (`POST /id/api/check`) | App on phone and tablet (first screen), shared sign-in web page | The right code opened a session for any e-mail, the first time included. | From a companion the code opens a session only for an e-mail already set up on a computer. Otherwise the answer is 403 `desktop_first` with the sentence, and the code isn't used up, so the same code still works on the computer. |
 | Joining a space with a personal code or an invite link (`POST /_p99/app/session`) | App on phone and tablet (Join a space, a pasted invite link, a space under Your spaces), shared sign-in web page (a space's code step) | Any live code made a newcomer a member. | A companion joins only for an e-mail already set up: on that space, as one of its Owners, or, through the profile store, on any space. A person already set up can join another space from a companion. A newcomer gets the sentence. |
 | A space's own web sign-in, e-mail and authenticator (`POST /_p99/app/signin`) | Web board on any device | The first sign-in with a code's authenticator opened a session. | Refused for an e-mail not yet set up, with the sentence and the downloads in place of an error. |
 | An invite link opened in a browser (`…/<handle>#p99=…` on the shared sign-in, `…/#p99=…` on a space's own page) | Web, on any device | The page asked for the e-mail and opened the space after sign-in. | Above the sign-in form the page shows the sentence and the downloads. A person already signed in goes straight through to the space's code step, as before. |
@@ -19,7 +19,7 @@ How the server tells a computer from a companion, and where that stops, is in [s
 | Deploying or setting up a space (`p99 setup`, `p99 deploy`, the desktop's setup sheet) | Computer only | Computer only. | Unchanged. |
 | Deep links (`p99://card`, `p99://board`) | App | They open a card or a board. None joins, signs in or makes anything, and the phone and tablet builds register no scheme. | Unchanged. |
 | Switching spaces on the web (`/_p99/app/hop`) | Web board | It restores a browser the space already knows, never a first sign-in. | Unchanged. |
-| A profile in the store (`/claim` at a space's pull) | Server | It comes from a space's codes, never from a client. | Unchanged. A profile existing is not the same as being set up. |
+| A profile in the store (`/claim` at a space's pull) | Server | It comes from a space's codes, never from a client. | Unchanged. A profile existing isn't the same as being set up. |
 
 ## Set up
 

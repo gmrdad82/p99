@@ -56,7 +56,7 @@ async function putAvatar(c) {
   }
   if (c.signed && (await K.sha256Hex(bytes)) !== c.bodyHash) K.fail(401, "the body does not match X-Content-SHA256");
   if (bytes.length === 0) K.fail(400, "the image is empty");
-  if (!K.looksLike(type, bytes.subarray(0, 1024))) K.fail(400, `the content does not look like ${type}`);
+  if (!K.looksLike(type, bytes.subarray(0, 1024))) K.fail(400, `the content doesn't look like ${type}`);
   await pushAvatar(c, type, bytes);
   const me = await person(c);
   const key = `avatars/${me.id}/${(await K.sha256Hex(bytes)).slice(0, 16)}`;

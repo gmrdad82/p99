@@ -148,7 +148,7 @@ fn us_spaces_001_a_list_across_spaces_names_the_one_out_of_reach_and_shows_the_o
     let text = h.p99(&["list", "--all"]);
     text.ok();
     assert!(
-        text.stdout.contains("The total does not update"),
+        text.stdout.contains("The total doesn't update"),
         "{}",
         text.stdout
     );
@@ -214,7 +214,7 @@ fn us_spaces_001_p99_spaces_zone_shows_a_spaces_zone_and_sets_only_a_real_iana_o
     let shown = h.p99(&["spaces", "zone", "work", "--json"]).json();
     assert_eq!(shown, json!({"slug": "work", "zone": "UTC", "set": false}));
     h.p99(&["spaces", "zone", "work", "Mars/Olympus"])
-        .refused("Mars/Olympus is not an IANA time zone; use a name such as Europe/Madrid, America/New_York or UTC");
+        .refused("Mars/Olympus isn't an IANA time zone; use a name such as Europe/Madrid, America/New_York or UTC");
     assert!(!h.config().contains("Mars"), "a refused zone is not saved");
     let set = h
         .p99(&["spaces", "zone", "work", "Europe/Madrid", "--json"])

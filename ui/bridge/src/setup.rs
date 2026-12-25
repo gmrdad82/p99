@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::engine::Failure;
 
-pub const MISSING: &str = "P99's command line was not found beside the app or on PATH. Install P99 again with its installer, which puts p99 beside the app, then try once more.";
+pub const MISSING: &str = "P99's command line wasn't found beside the app or on PATH. Install P99 again with its installer, which puts p99 beside the app, then try once more.";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct NewSpace {

@@ -10,7 +10,7 @@ const COUNT_TABLES = ["open_counts", "done_counts", "follow_counts"];
 const DROPPED_COLUMNS = ["items", "follows", "boards"];
 const OLD_INDEXES = ["items_host", "items_host_reporter", "boards_host"];
 const NOTHING = "nothing to purge: the sites and their columns are already gone";
-const NOT_READY = "migration 0047 is not applied here yet; deploy this Worker with p99 deploy (its plan included) first, then purge";
+const NOT_READY = "migration 0047 isn't applied here yet; deploy this Worker with p99 deploy (its plan included) first, then purge";
 const ASK_YES = "the purge drops the site tables and columns for good; look at p99 hosts purge --dry-run, then send p99 hosts purge --yes";
 const KEY_ONLY = "only the space's key purges";
 

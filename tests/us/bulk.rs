@@ -7,7 +7,7 @@ fn us_bulk_001_p99_card_status_moves_several_cards_in_one_write_and_answers_per_
     let desk = Desk::new(
         "us-bulk-001-cli",
         vec![
-            Item::new(12, "The total does not update").in_lane("Planned"),
+            Item::new(12, "The total doesn't update").in_lane("Planned"),
             Item::new(13, "The coupon is refused").in_lane("In progress"),
             Item::new(14, "The cart empties itself").in_lane("Validating"),
         ],

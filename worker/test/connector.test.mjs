@@ -454,7 +454,7 @@ test("a renewal repeated within 60 seconds voids the first pair, and using that 
   assert.equal(ended(w), "old_token");
 });
 
-test("the 60 seconds do not start again with each repeat", async () => {
+test("the 60 seconds don't start again with each repeat", async () => {
   const w = await world();
   const v = await w.connect();
   const old = v.pair;
@@ -711,7 +711,7 @@ test("the pages name the space, the person, the role, the client and what it may
   const first = plain(await v.open());
   for (const text of ["Claude Code wants to connect to P99 Example", "https://board.example.com", "Authenticator code", "The 6 digits your authenticator shows for P99 Example (board.example.com)."]) assert.ok(first.includes(text), text);
   const consent = plain(await v.signIn("ada@example.com", w.digits("ada")));
-  for (const text of ["Let Claude Code into P99 Example?", "Ada Lovelace, ada@example.com, Owner", "a program on this computer that says it is Claude Code", "file, move, assign and mark cards", "delete anything or invite anyone", "Allow this only if you started it yourself, just now.", "do not use the connectors of two spaces in one chat"]) assert.ok(consent.includes(text), text);
+  for (const text of ["Let Claude Code into P99 Example?", "Ada Lovelace, ada@example.com, Owner", "a program on this computer that says it is Claude Code", "file, move, assign and mark cards", "delete anything or invite anyone", "Allow this only if you started it yourself, just now.", "don't use the connectors of two spaces in one chat"]) assert.ok(consent.includes(text), text);
   assert.ok(address(consent) === v.address && /^http:\/\/localhost:\d+\/callback$/.test(v.address), "the whole return address");
   assert.equal(consent.includes("is connected already"), false);
   const alan = plain((await until(w, "alan", { client: "chatgpt" })).page);
@@ -727,7 +727,7 @@ test("the consent page shows an earlier live connection of the same client as a 
   later(31 * SECOND);
   const again = plain((await until(w, "ada")).page);
   assert.match(again, /Claude is connected already[\s\S]*<b>Since \d{1,2} \w{3,4} \d{4}<\/b><small>last used \d{1,2} \w{3,4} \d{4}<\/small><\/span><button type="submit" form="allow" name="decision" value="end:1"/);
-  assert.equal(plain((await until(w, "grace")).page).includes("is connected already"), false, "another person's is not shown");
+  assert.equal(plain((await until(w, "grace")).page).includes("is connected already"), false, "another person's isn't shown");
   later(31 * SECOND);
   assert.equal(plain((await until(w, "ada", { client: "chatgpt" })).page).includes("is connected already"), false);
   await v.revoke();

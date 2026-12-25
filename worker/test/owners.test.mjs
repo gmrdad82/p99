@@ -61,7 +61,7 @@ const owner = (id) => ({ id, role: "owner", manager: 1, grant_json: '{"space":tr
 const ask = (env, code, id, role) =>
   patchCode({ env, actor: { email: "ada@example.com", agent: false }, manager: true, reach: EVERYWHERE, dir: { projects: new Map(), hosts: new Map() }, code, body: { role } }, String(id));
 
-test("an Owner cannot make their own code an Editor or a Viewer, and nothing is written", async () => {
+test("an Owner can't make their own code an Editor or a Viewer, and nothing is written", async () => {
   const { env, updates } = space([owner(1), owner(2)]);
   for (const role of ["editor", "viewer"]) {
     await assert.rejects(ask(env, { id: 1 }, 1, role), (e) => e.status === 403 && e.message === SELF_DEMOTE);

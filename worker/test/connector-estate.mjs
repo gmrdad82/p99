@@ -88,7 +88,7 @@ export async function walk(estate) {
   const slow = (await v.use("list_projects", {})).value;
   const took = Date.now() - from;
   shop.resume();
-  assert.deepEqual([slow.spaces.map((one) => one.space), slow.away], [["example"], [{ space: "shop", name: "Shop", why: "It did not answer." }]]);
+  assert.deepEqual([slow.spaces.map((one) => one.space), slow.away], [["example"], [{ space: "shop", name: "Shop", why: "It didn't answer." }]]);
   assert.ok(took > 9000 && took < 13000, `${took} ms`);
   assert.equal((await v.use("list_projects", {})).value.spaces.length, 2);
   ok("a space that hangs is named after 10 seconds, the other answered, and it is back when it answers again");
@@ -122,6 +122,6 @@ export async function walk(estate) {
   await shop.stop();
   const down = (await g.use("list_projects", {})).value;
   assert.deepEqual([down.spaces.map((one) => one.space), down.away.map((one) => one.space)], [["example"], ["shop"]]);
-  assert.match((await g.use("comment_on_card", { key: card("shop"), text: "Hello." })).text, /^Shop did not answer\. The change may have been made/);
+  assert.match((await g.use("comment_on_card", { key: card("shop"), text: "Hello." })).text, /^Shop didn't answer\. The change may have been made/);
   ok("with one space down the other answers, and a change that got no answer says so");
 }

@@ -156,7 +156,7 @@ export function generateKeyBetween(a, b, digits = DIGITS) {
     }
     const res = decrementInteger(ib, digits);
     if (res == null) {
-      throw new Error("cannot decrement any more");
+      throw new Error("can't decrement any more");
     }
     return res;
   }
@@ -177,7 +177,7 @@ export function generateKeyBetween(a, b, digits = DIGITS) {
   }
   const i = incrementInteger(ia, digits);
   if (i == null) {
-    throw new Error("cannot increment any more");
+    throw new Error("can't increment any more");
   }
   if (i < b) {
     return i;

@@ -758,7 +758,7 @@ for (const [w, phone, bar] of [[1440, false, ".bhead"], [1000, false, ".top"], [
       assert.deepEqual(got.heads, ["Kind", "Mark", "Assigned to"]);
       assert.deepEqual(got.kinds, ["kind:", "kind:bug", "kind:feature", "kind:task"]);
       assert.deepEqual(got.who, ["who:ada.lovelace", "who:grace.hopper"]);
-      assert.deepEqual(got.marks, [["check", "Worked"], ["cross", "Did not work"], ["none", "Unmarked"]].map(([value, name]) => ({ value: "mark:" + value, glyph: "p99-tick " + value, words: "", name, mid: true })));
+      assert.deepEqual(got.marks, [["check", "Worked"], ["cross", "Didn't work"], ["none", "Unmarked"]].map(([value, name]) => ({ value: "mark:" + value, glyph: "p99-tick " + value, words: "", name, mid: true })));
       await page.keyboard.press("Escape");
       await still(page);
       assert.deepEqual(await state(), { n: "", said: "Filters", chips: [] });

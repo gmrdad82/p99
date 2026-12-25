@@ -55,7 +55,7 @@ pub fn listed(
     platform: &str,
 ) -> Result<Option<(String, String)>, String> {
     if list["app"] != "p99-app" {
-        return Err("the release list is not p99-app's".to_owned());
+        return Err("the release list isn't p99-app's".to_owned());
     }
     let mut candidates = vec![(&list["version"], &list["platforms"])];
     if let Some(older) = list["releases"].as_array() {
@@ -65,7 +65,7 @@ pub fn listed(
     for (version, platforms) in candidates {
         let version = version.as_str().unwrap_or_default();
         if version_parts(version).is_none() {
-            return Err("the release list did not parse".to_owned());
+            return Err("the release list didn't parse".to_owned());
         }
         let Some(entry) = platforms.get(platform) else {
             continue;

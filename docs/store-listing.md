@@ -1,6 +1,6 @@
 # Store listing: App Store and Google Play
 
-The text for P99's listing on the App Store (iPhone and iPad) and Google Play (phone and tablets), for the first store version of each app, Android 1.0 and iOS 1.0 (each phone app is a lane with its own version, `ui/package/versions`). Everything here is a fact about what the app does today; nothing promises a feature that does not exist. The screenshots are made from the app's own demo data (`ui/bin/stills`, the `--demo` sample spaces), never from a real space.
+The text for P99's listing on the App Store (iPhone and iPad) and Google Play (phone and tablets), for the first store version of each app, Android 1.0 and iOS 1.0 (each phone app is a lane with its own version, `ui/package/versions`). Everything here is a fact about what the app does today; nothing promises a feature that doesn't exist. The screenshots are made from the app's own demo data (`ui/bin/stills`, the `--demo` sample spaces), never from a real space.
 
 Limits were read on 2026-12-21:
 
@@ -16,7 +16,7 @@ Limits were read on 2026-12-21:
 
 ## Subtitle (App Store, 30)
 
-`Issues on your own Cloudflare` (29). It does not repeat "Board" from the name.
+`Issues on your own Cloudflare` (29). It doesn't repeat "Board" from the name.
 
 ## Promotional text (App Store, 170)
 
@@ -26,7 +26,7 @@ Your team's cards, lanes and comments on a board that runs on your own Cloudflar
 
 `issue,issues,tracker,kanban,bug,cards,cloudflare,feedback,tasks,lanes,team,self-hosted,open source`
 
-The words of the name (P99, Board) are not repeated; words are split by commas with no spaces.
+The words of the name (P99, Board) aren't repeated; words are split by commas with no spaces.
 
 ## Short description (Google Play, 80)
 
@@ -92,7 +92,7 @@ The first release of the P99 app in the store.
 
 - Marketing URL (App Store) and website (Google Play): https://pitomd.com/p99
 - Support URL (App Store, required): https://pitomd.com/p99. Apple asks that the support page lets people reach you, so the page needs a way to ask for help (an e-mail address or a form).
-- Privacy policy URL: required by both stores and does not exist yet. See below.
+- Privacy policy URL: required by both stores and doesn't exist yet. See below.
 
 ## Privacy policy: it must exist before submission
 
@@ -104,7 +104,7 @@ Apple requires a privacy policy URL for every app, and Google requires one in th
 - **Push notifications (iPhone and iPad).** After sign-in and only with the person's permission, the app registers its device token with each space's Worker, which sends banners through Apple's push service (`docs/push.md`). Tokens are removed at sign-out. There is no push on Android today.
 - **On the device.** The app keeps a copy of the person's spaces (SQLite) and their sign-in on the device.
 - **Security counters.** A space counts sign-in tries per e-mail and per client address to slow down guessing (`docs/security.md`).
-- **What it does not do.** No analytics, no advertising, no tracking across apps or sites, no sale of data; the app asks for no location, contacts, camera roll or microphone. The Android build's only permission is `INTERNET`.
+- **What it doesn't do.** No analytics, no advertising, no tracking across apps or sites, no sale of data; the app asks for no location, contacts, camera roll or microphone. The Android build's only permission is `INTERNET`.
 - **Who to contact**, and the date of the policy.
 
 For Apple's App Privacy answers and Google's Data safety form, the data the developer itself receives is only through the shared sign-in: the e-mail address (account management), and the name, username and picture when the shared profile is used. Data in a space belongs to the space's owner. Nothing is used for tracking.
@@ -116,7 +116,7 @@ For Apple's App Privacy answers and Google's Data safety form, the data the deve
 
 ## Assets
 
-The store images are made outside the repo (`tmp/store/`) and are not committed. Each device has two sets: plain (the raw app screens, light and dark) and captioned (a designed sequence cut from one wide artboard, so neighbouring screenshots join when the store shows them side by side; frames 1 and 2 form one opening picture with a device across the seam, and each frame still reads alone). The iPhone set has 9 frames, the iPad sets (portrait and landscape) 8, and the Google sets 8, Google's limit:
+The store images are made outside the repo (`tmp/store/`) and aren't committed. Each device has two sets: plain (the raw app screens, light and dark) and captioned (a designed sequence cut from one wide artboard, so neighbouring screenshots join when the store shows them side by side; frames 1 and 2 form one opening picture with a device across the seam, and each frame still reads alone). The iPhone set has 9 frames, the iPad sets (portrait and landscape) 8, and the Google sets 8, Google's limit:
 
 - App Store screenshots: iPhone with Dynamic Island, medium display (1206x2622, required) and large display (1320x2868); iPad 13-inch (2064x2752 portrait, 2752x2064 landscape, required for an app that runs on iPad). Up to 10 per size, PNG without alpha.
 - Google Play screenshots: phone 1080x1920 (9:16, 2 to 8), 7-inch tablet 2560x1440, 10-inch tablet 2880x1620 (16:9, sides between 1080 and 7680, up to 8 each); 24-bit PNG without alpha. Four or more at 1080 px or above, 9:16 or 16:9, keep the app eligible for promotion.

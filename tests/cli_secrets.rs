@@ -103,7 +103,7 @@ fn a_key_in_an_environment_variable_signs_and_an_unset_one_is_named() {
     let unset = with_key("secret-env-unset", "{ env = \"P99_STORY_KEY\" }");
     unset
         .p99(&["list"])
-        .refused("P99_STORY_KEY: the variable is not set");
+        .refused("P99_STORY_KEY: the variable isn't set");
     assert!(unset.stub.seen().is_empty());
 }
 

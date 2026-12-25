@@ -74,7 +74,7 @@ Item {
         }
 
         function test_a_card_shows_everyone_who_took_part_newest_first_then_one_time_data() {
-            return [{ tag: "phone", w: 411, h: 900, args: ["touch=1"], scale: 0.8, size: 28 }, { tag: "tablet", w: 1032, h: 1376, args: ["touch=1"], scale: 1, size: 24 }, { tag: "desktop", w: 1440, h: 1100, args: [], scale: 1, size: 24 }]
+            return [{ tag: "phone", w: 411, h: 900, args: ["touch=1"], scale: 0.8, size: 24 }, { tag: "tablet", w: 1032, h: 1376, args: ["touch=1"], scale: 1, size: 24 }, { tag: "desktop", w: 1440, h: 1100, args: [], scale: 1, size: 24 }]
         }
 
         function test_a_card_shows_everyone_who_took_part_newest_first_then_one_time(d) {
@@ -87,7 +87,7 @@ Item {
             compare(JSON.parse(Backend.lanes[three.lane].get(three.index).people).map(x => x.who + (x.agent ? "+" + x.via : "")), ["mira+claude", "mira+astra", "mira"])
             const narrow = Nav.cls === "narrow"
             if (narrow)
-                Nav.lane = at.lane
+                Nav.lane = Nav.page = at.lane
             let list = null
             tryVerify(() => (list = Nav.pick("lanelist:" + Nav.cls + ":" + at.lane)) !== null, 5000)
             let tile = null
@@ -141,8 +141,8 @@ Item {
         }
 
         function test_the_faces_grow_with_the_text_to_half_again_and_keep_the_time_and_the_owner_clear_data() {
-            return [{ tag: "phone 0.8", w: 411, scale: 0.8, face: 28 }, { tag: "phone 1.0", w: 411, scale: 1, face: 35 }, { tag: "phone 1.3", w: 411, scale: 1.3, face: 42 }, { tag: "phone 2.0", w: 411, scale: 2, face: 42 },
-                    { tag: "small phone 1.3", w: 320, scale: 1.3, face: 42 }, { tag: "small phone 2.0", w: 320, scale: 2, face: 42 },
+            return [{ tag: "phone 0.8", w: 411, scale: 0.8, face: 24 }, { tag: "phone 1.0", w: 411, scale: 1, face: 30 }, { tag: "phone 1.3", w: 411, scale: 1.3, face: 36 }, { tag: "phone 2.0", w: 411, scale: 2, face: 36 },
+                    { tag: "small phone 1.3", w: 320, scale: 1.3, face: 36 }, { tag: "small phone 2.0", w: 320, scale: 2, face: 36 },
                     { tag: "desktop 0.8", w: 1440, scale: 0.8, face: 24 }, { tag: "desktop 1.3", w: 1440, scale: 1.3, face: 31 }, { tag: "desktop 2.0", w: 1440, scale: 2, face: 36 }]
         }
 
@@ -151,7 +151,7 @@ Item {
             make(d.w < 600 ? ["touch=1"] : [], d.w, 1000)
             const at = Backend.findCard("BUG-24")
             if (Nav.cls === "narrow")
-                Nav.lane = at.lane
+                Nav.lane = Nav.page = at.lane
             let tile = null
             tryVerify(() => { if (Nav.pick("lanelist:" + Nav.cls + ":" + at.lane)) Nav.pick("lanelist:" + Nav.cls + ":" + at.lane).positionViewAtIndex(at.index, ListView.Beginning); return (tile = Nav.pick("tile:BUG-24")) !== null && tile.width > 0 }, 5000)
             const shown = faces(tile)

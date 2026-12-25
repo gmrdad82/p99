@@ -31,7 +31,7 @@ bundle/
 | `read` | `item`, `email`, `at` |
 | `manager` | `email` |
 
-`via` is the label of the agent that acted (`ci`, say), kept only when `agent` is true and cut to 80 characters. The limits are P99's own: a title of 1 to 200 characters, a body of up to 20 000, files of any type, up to 20 MB and 30 per card; only a picture, clip, audio file, PDF or HTML page must match its `content_type` in its first bytes, and every other file is only ever downloaded. A card that is not open gets `closed_at` from `updated_at` when the bundle leaves it out. Imported cards land in the lane their `lane` names; with no `lane`, by their status (`inbox` in `New`, `doing` in `In progress`, `review` and `done` in `Done`). They have no place of their own, so each sits at the top of its lane, newest first. A card in `Done` is closed, with its `resolution`.
+`via` is the label of the agent that acted (`ci`, say), kept only when `agent` is true and cut to 80 characters. The limits are P99's own: a title of 1 to 200 characters, a body of up to 20 000, files of any type, up to 20 MB and 30 per card; only a picture, clip, audio file, PDF or HTML page must match its `content_type` in its first bytes, and every other file is only ever downloaded. A card that isn't open gets `closed_at` from `updated_at` when the bundle leaves it out. Imported cards land in the lane their `lane` names; with no `lane`, by their status (`inbox` in `New`, `doing` in `In progress`, `review` and `done` in `Done`). They have no place of their own, so each sits at the top of its lane, newest first. A card in `Done` is closed, with its `resolution`.
 
 A `manager` line imports nothing. It names an Owner: P99's Owners are people with an Owner code, or e-mails in the Worker's `MANAGERS` secret; the summary lists every Owner in the bundle who has neither yet, with the `p99 invite --owner` line to mint one.
 
@@ -94,7 +94,7 @@ Before it sends anything, `p99 import` reads the whole bundle and checks every l
 An import can stop and run again at any point, and running it twice changes nothing the second time:
 
 - a card whose key already exists with the same title is left as it is; with another title it is a conflict, listed and never overwritten;
-- comments and attachments are matched by `uid`, so keep each `uid` stable between runs; a file is uploaded only when the Worker does not hold it yet;
+- comments and attachments are matched by `uid`, so keep each `uid` stable between runs; a file is uploaded only when the Worker doesn't hold it yet;
 - events are matched by card, kind and time, landings by card and target, reads by card and person.
 
 The command ends with a summary (JSON with `--json`) and exits with an error when there were conflicts.
@@ -131,7 +131,7 @@ The login is your Atlassian e-mail and an API token, read from `JIRA_EMAIL` and 
 | `--download-only` | fetch into the cache and import nothing |
 | `--dry-run` | fetch, show the plan (cards, the lane each status went to, the moved numbers, the files left out) and what the Worker would do, and write nothing to P99 |
 
-Each card keeps its Jira number with P99's prefix for its kind: Bug `BUG`, Story and New Feature `FTR`, Improvement `IMP`, anything else `TSK`. Its text starts with the Jira key and link and its components, then the description, turned from Jira's format into Markdown; comments keep their author and time, and a file a comment shows is attached to that comment. A file of any type goes in; one whose name or Jira type says picture, clip, PDF or HTML page but whose bytes are not goes in as a plain download. A file over 20 MB or past 30 on one card stays in the cache and is named at the end of the card's text, which says it is still in Jira and where it sits in the cache. Jira issues resolved as won't do, cannot reproduce or declined, or in an icebox status, close as abandoned, duplicates as duplicate, the rest as fixed.
+Each card keeps its Jira number with P99's prefix for its kind: Bug `BUG`, Story and New Feature `FTR`, Improvement `IMP`, anything else `TSK`. Its text starts with the Jira key and link and its components, then the description, turned from Jira's format into Markdown; comments keep their author and time, and a file a comment shows is attached to that comment. A file of any type goes in; one whose name or Jira type says picture, clip, PDF or HTML page but whose bytes aren't goes in as a plain download. A file over 20 MB or past 30 on one card stays in the cache and is named at the end of the card's text, which says it is still in Jira and where it sits in the cache. Jira issues resolved as won't do, can't reproduce or declined, or in an icebox status, close as abandoned, duplicates as duplicate, the rest as fixed.
 
 To add your own note to an imported card, put a `notes.md` in that issue's cache folder (`<project>/<key>/notes.md`): its text goes in the card's text under the description, or in its place when there is none.
 
@@ -143,6 +143,6 @@ The CLI talks to three signed routes, which take the key `p99` only:
 
 | Route | Does |
 | --- | --- |
-| `POST /_p99/v1/import?project=&dry_run=1\|0` (`project=` on all three) | a JSON array of up to 500 records (the CLI sends 200); answers `{"dry_run","counts":{"<type>":{"new","existing","conflicts":[{"ref","reason"}]}},"upload":[uid],"managers":[email]}`. `attachment` records are only checked here: `upload` lists the ones whose files the Worker does not hold yet. |
+| `POST /_p99/v1/import?project=&dry_run=1\|0` (`project=` on all three) | a JSON array of up to 500 records (the CLI sends 200); answers `{"dry_run","counts":{"<type>":{"new","existing","conflicts":[{"ref","reason"}]}},"upload":[uid],"managers":[email]}`. `attachment` records are only checked here: `upload` lists the ones whose files the Worker doesn't hold yet. |
 | `PUT /_p99/v1/import/attachments/{uid}?project=&item=&comment=&role=&mark=&name=&internal=&created_at=` | one file as the raw body, `Content-Type` its type; `comment` is the comment's `uid`; 201 attachment, or 200 when it is already stored |
 | `POST /_p99/v1/import/finish?project=` | `{"items":[key],"duplicates":[{"item","duplicate_of"}]}` links duplicates and recounts the cards' comments, files and activity; answers `{"recounted","duplicates":{"linked","conflicts"}}` |

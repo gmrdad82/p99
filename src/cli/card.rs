@@ -69,7 +69,7 @@ pub struct CardsArgs {
     #[arg(
         long,
         conflicts_with_all = ["project", "status", "since", "source", "mark", "limit", "cursor"],
-        help = "only the cards waiting on you, in the order of the app: in Validating with no mark yet, mentioning or answering you since you last opened them, or with a due day and assigned to you or filed by you"
+        help = "only the cards waiting on you, in the order of the app: assigned to you in Validating with no mark yet, mentioning or answering you since you last opened them, or with a due day and assigned to you; one assigned to nobody waits on whoever filed it"
     )]
     pub waiting: bool,
 }
@@ -336,7 +336,7 @@ pub use crate::client::now;
 fn key(raw: &str, space: &str) -> Result<String, String> {
     let real = super::real_key(raw, space)?;
     crate::wire::item_number(&real)
-        .ok_or_else(|| format!("{raw} is not a card key; try BUG-12 or 12"))?;
+        .ok_or_else(|| format!("{raw} isn't a card key; try BUG-12 or 12"))?;
     Ok(segment(&real)?.to_owned())
 }
 

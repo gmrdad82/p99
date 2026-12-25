@@ -131,7 +131,7 @@ pub fn run(config: &Config, global: &Global, args: &JiraArgs) -> Result<(), Stri
             eprintln!("jira: {key}: {why}");
         }
         return Err(format!(
-            "{} issues could not be fetched; run it again to fetch the rest",
+            "{} issues couldn't be fetched; run it again to fetch the rest",
             fetched.failed.len()
         ));
     }
@@ -495,7 +495,7 @@ impl Jira {
                 .map_err(|e| format!("Jira {shown}: {e}"))?;
             return serde_json::from_slice(&bytes)
                 .map(Got::Json)
-                .map_err(|e| format!("Jira {shown}: the answer is not JSON: {e}"));
+                .map_err(|e| format!("Jira {shown}: the answer isn't JSON: {e}"));
         }
         Err(last)
     }

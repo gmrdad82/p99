@@ -207,7 +207,7 @@ fn sort_word(word: Option<&str>) -> Result<Option<&'static str>, CoreError> {
     match word.map(str::trim) {
         None => Ok(None),
         Some(w @ ("smart" | "manual" | "activity")) => Ok(Some(Sort::from_word(w).word())),
-        Some(other) => Err(invalid(format!("{other} is not a sort: smart or manual"))),
+        Some(other) => Err(invalid(format!("{other} isn't a sort: smart or manual"))),
     }
 }
 
@@ -233,7 +233,7 @@ pub(crate) fn pick_of(query: &DoneQuery) -> Result<Option<Pick>, CoreError> {
         }
         other => {
             return Err(invalid(format!(
-                "{other} is not a period: this-week, this-month, this-year, last-35-days or range"
+                "{other} isn't a period: this-week, this-month, this-year, last-35-days or range"
             )));
         }
     };
@@ -367,7 +367,7 @@ impl Core {
         };
         crate::wire::item_number(&real)
             .map(|n| n.to_string())
-            .ok_or_else(|| invalid(format!("{raw} is not a card key; try BUG-12 or 12")))
+            .ok_or_else(|| invalid(format!("{raw} isn't a card key; try BUG-12 or 12")))
     }
 
     fn changed(&self, space: &str) {
@@ -584,10 +584,10 @@ impl Core {
             return demo.set_picture(file);
         }
         let bytes = std::fs::read(file)
-            .map_err(|e| invalid(format!("cannot read {}: {e}", file.display())))?;
+            .map_err(|e| invalid(format!("can't read {}: {e}", file.display())))?;
         let Some(kind) = crate::profile::picture_type(&bytes) else {
             return Err(invalid(format!(
-                "{} is not a PNG, JPEG or WebP image",
+                "{} isn't a PNG, JPEG or WebP image",
                 file.display()
             )));
         };
@@ -1180,7 +1180,7 @@ mod tests {
                     "space": {"slug": "news", "name": "News", "handle": "news"},
                 }))
             } else {
-                Reply::problem(401, "that code is not known")
+                Reply::problem(401, "that code isn't known")
             }
         });
         let listing = Stub::new({
@@ -1242,7 +1242,7 @@ mod tests {
             } else if req.is("POST", "/two/app/session") {
                 named("two")
             } else {
-                Reply::problem(401, "that code is not known")
+                Reply::problem(401, "that code isn't known")
             }
         });
         let listing = Stub::new({
@@ -1427,7 +1427,7 @@ mod tests {
                     "space": {"slug": "harbor", "name": "Harbor Bikes", "handle": "harbor"},
                 }))
             } else {
-                Reply::problem(401, "that code is not known")
+                Reply::problem(401, "that code isn't known")
             }
         })
     }
@@ -1924,7 +1924,7 @@ mod tests {
         assert_eq!(seen_soon(&elsewhere, "GET", "/id/api/spaces").len(), 1);
         std::thread::sleep(std::time::Duration::from_millis(200));
         let seen = elsewhere.seen();
-        assert_eq!(seen.len(), 1, "an address no invitation names is not sent");
+        assert_eq!(seen.len(), 1, "an address no invitation names isn't sent");
         let host = space.base.trim_start_matches("http://");
         assert!(!seen[0].text().contains(host) && !seen[0].path.contains(host));
     }
@@ -2070,7 +2070,7 @@ mod tests {
                     "space": {"slug": "acme", "name": "Acme", "handle": "acme"},
                 }))
             } else {
-                Reply::problem(401, "that code is not known")
+                Reply::problem(401, "that code isn't known")
             }
         });
         let h = home(Some(&stub.base), false);
@@ -2383,7 +2383,7 @@ mod tests {
             })
             .unwrap_err();
         assert_eq!(err.kind, ErrorKind::Refused);
-        assert!(err.message.starts_with("Your profile could not be saved: "));
+        assert!(err.message.starts_with("Your profile couldn't be saved: "));
         assert!(
             err.message
                 .contains("the space acme runs an older P99 (4.2.16)"),
@@ -2393,7 +2393,7 @@ mod tests {
         assert!(
             err.message
                 .to_lowercase()
-                .contains("the space lab did not answer")
+                .contains("the space lab didn't answer")
         );
         assert!(!err.message.contains("run p99 deploy"));
         let unread = h.core.profile().unwrap_err();

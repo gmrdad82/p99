@@ -21,7 +21,7 @@ Every config that worked before keeps working as it is: nothing moves a secret b
 `keychain:NAME` reads the entry of the service `p99` and the account `NAME`:
 
 - **macOS and iOS:** the Keychain, as a generic password. On iOS it is readable after the first unlock, on this device only, and never synced through iCloud.
-- **macOS:** each entry's access list names both programs of the bundle, the P99 app and the `p99` command beside it (the background sync), by their code signature, so either reads what the other saved and an update keeps access. P99 never lets macOS ask for leave: an entry it cannot read without asking is shared by the program that saved it the next time that program reads it.
+- **macOS:** each entry's access list names both programs of the bundle, the P99 app and the `p99` command beside it (the background sync), by their code signature, so either reads what the other saved and an update keeps access. P99 never lets macOS ask for leave: an entry it can't read without asking is shared by the program that saved it the next time that program reads it.
 - **Linux:** the Secret Service on the session's D-Bus (GNOME Keyring, KWallet, KeePassXC). When none answers, P99 says so and names the other sources. It never falls back to a file.
 - **Windows:** the Credential Manager, as the generic credential `p99:NAME`.
 - **Android:** a key in the Android Keystore seals the value, which is kept in the app's private files.

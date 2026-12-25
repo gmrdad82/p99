@@ -661,7 +661,7 @@ struct DoorKept {
 }
 
 pub(crate) fn lane_of(word: &str) -> Result<Lane, CoreError> {
-    Lane::parse(word).ok_or_else(|| invalid(format!("{word} is not a lane: {}", LANES.join(", "))))
+    Lane::parse(word).ok_or_else(|| invalid(format!("{word} isn't a lane: {}", LANES.join(", "))))
 }
 
 pub(crate) fn moved_mark(lane: Lane, to: &MoveTo) -> Result<Option<String>, CoreError> {
@@ -669,7 +669,7 @@ pub(crate) fn moved_mark(lane: Lane, to: &MoveTo) -> Result<Option<String>, Core
         return Ok(None);
     };
     if mark != "check" && mark != "cross" {
-        return Err(invalid(format!("{mark} is not a mark")));
+        return Err(invalid(format!("{mark} isn't a mark")));
     }
     if !matches!(lane, Lane::Validating | Lane::Done) {
         return Err(invalid("✓ and ✗ go only on a card in Validating or Done"));
@@ -1484,7 +1484,7 @@ impl Core {
         for kind in &query.kinds {
             if !KINDS.contains(&kind.as_str()) {
                 return Err(invalid(format!(
-                    "{kind} is not a kind: {}",
+                    "{kind} isn't a kind: {}",
                     KINDS.join(", ")
                 )));
             }
@@ -2089,7 +2089,7 @@ impl Core {
         }
         if !KINDS.contains(&card.kind.as_str()) {
             return Err(invalid(format!(
-                "{} is not a kind: {}",
+                "{} isn't a kind: {}",
                 card.kind,
                 KINDS.join(", ")
             )));
@@ -2175,7 +2175,7 @@ impl Core {
             return demo.react(card, comment, emoji, on);
         }
         let emoji = crate::wire::reaction_of(emoji)
-            .ok_or_else(|| invalid(format!("{emoji} is not one of {}", REACTIONS.join(" "))))?;
+            .ok_or_else(|| invalid(format!("{emoji} isn't one of {}", REACTIONS.join(" "))))?;
         let found = self.located(card)?;
         self.with_space(&card.space, |merged, at| {
             merged.react(at, &found.key, comment, emoji, on)
@@ -2234,7 +2234,7 @@ impl Core {
             Some(m @ ("check" | "cross")) => Some(m.to_owned()),
             Some(other) => {
                 return Err(invalid(format!(
-                    "{other} is not a mark: check, cross or none"
+                    "{other} isn't a mark: check, cross or none"
                 )));
             }
         };
@@ -2256,7 +2256,7 @@ impl Core {
             && !KINDS.contains(&kind.as_str())
         {
             return Err(invalid(format!(
-                "{kind} is not a kind: {}",
+                "{kind} isn't a kind: {}",
                 KINDS.join(", ")
             )));
         }
@@ -2306,7 +2306,7 @@ impl Core {
         }
         for file in files {
             if !file.is_file() {
-                return Err(invalid(format!("{} is not a file", file.display())));
+                return Err(invalid(format!("{} isn't a file", file.display())));
             }
         }
         let found = self.located(card)?;

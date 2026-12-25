@@ -78,7 +78,7 @@ fn us_profile_001_p99_profile_sets_name_username_and_picture_and_reads_them_back
     let picture_puts = h.stub.calls("PUT", "/_p99/v1/me/avatar").len();
     h.p99(&["profile", "--picture", not_a_picture.to_str().unwrap()])
         .refused(&format!(
-            "{} is not a PNG, JPEG or WebP image",
+            "{} isn't a PNG, JPEG or WebP image",
             not_a_picture.display()
         ));
     assert_eq!(
@@ -157,7 +157,7 @@ fn us_profile_002_p99_profile_skips_a_space_on_an_older_p99_and_never_says_deplo
     assert_eq!(read.json()["sort_spaces"], "manual");
     assert!(
         read.stderr.contains(
-            "skipped the space main runs an older P99 (4.2.16) that does not keep your profile"
+            "skipped the space main runs an older P99 (4.2.16) that doesn't keep your profile"
         ),
         "{}",
         read.stderr
@@ -165,7 +165,7 @@ fn us_profile_002_p99_profile_skips_a_space_on_an_older_p99_and_never_says_deplo
 
     let only = h.p99(&["profile", "--space", "main", "--sort-spaces", "manual"]);
     only.refused(
-        "your profile could not be saved: the space main runs an older P99 (4.2.16) that does not keep your profile",
+        "your profile couldn't be saved: the space main runs an older P99 (4.2.16) that doesn't keep your profile",
     );
     assert!(!only.stderr.contains("run p99 deploy"));
 }
@@ -219,7 +219,7 @@ fn us_profile_004_a_person_her_space_knows_is_signed_in_without_the_shared_sign_
         said.ok().lines(),
         [
             "Signed in as Ada Lovelace @ada.lovelace through your space on this device: Acme Co",
-            "The shared sign-in is not set up here: p99 signin <your e-mail> finds your spaces on another device",
+            "The shared sign-in isn't set up here: p99 signin <your e-mail> finds your spaces on another device",
         ]
     );
     let json = h
@@ -275,6 +275,6 @@ fn us_profile_005_a_person_with_a_space_out_of_reach_is_still_signed_in() {
     let door = [("P99_DOOR", h.stub.base.as_str())];
     assert_eq!(
         h.p99_env(&["signin", "--list"], &door).ok().lines()[0],
-        "Signed in through your space on this device: Acme Co, which does not say who you are right now"
+        "Signed in through your space on this device: Acme Co, which doesn't say who you are right now"
     );
 }

@@ -112,10 +112,10 @@ pub fn kick_label_with(
     match run(program, &args) {
         Ok(true) => Kick::Kicked,
         Ok(false) => Kick::Failed(format!(
-            "the background sync service did not start: {program} {} failed",
+            "the background sync service didn't start: {program} {} failed",
             args.join(" ")
         )),
-        Err(why) => Kick::Failed(format!("the background sync service did not start: {why}")),
+        Err(why) => Kick::Failed(format!("the background sync service didn't start: {why}")),
     }
 }
 
@@ -240,7 +240,7 @@ mod tests {
         assert_eq!(
             kick_with(Os::Linux, true, false, "501", &refused),
             Kick::Failed(
-                "the background sync service did not start: systemctl --user start p99-sync.service failed"
+                "the background sync service didn't start: systemctl --user start p99-sync.service failed"
                     .into()
             )
         );
