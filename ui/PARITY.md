@@ -83,7 +83,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | A card shows at its left everyone who took part, newest first, the agent's mark in a white disc on the corner of the face (`Face.qml`), up to four and then "+N", fewer when the card is narrow, then the newest activity's time; the assignee stays at the right. One composed face everywhere a person stands with an agent; on the web board too (`composed` in `sheet.js`) | `Faces.qml` in `CardTile.qml` | done |
 | Drag and drop, mouse and long-press: reorder in a lane, drop on a lane or a lane tab, hold at the edge to reach the next lane or page | `Carry` | done |
 | Select several and move together | Ctrl or Shift click, or a long press released without moving and taps after it; dragging one carries them all, in board order; `x`, select bar | done |
-| Kind, mark and person filters; each mark row led by the card's own mark (✓, ✗, an empty circle for No mark), on the web board too | top bar (the faces filter by person), filter sheet on every size, with Clear in both | done |
+| Kind, mark and person filters; each mark row led by the card's own mark (✓, ✗, an empty circle for No mark), on the web board too | top bar (the faces filter by person, not on a phone on its side), filter sheet on an upright phone and from the faces, with Clear in both | done |
 | Done lane periods (this week, month, year, 35 days, a range) | `shift+d`, `shift+r` | done |
 | Header figures | top bar and narrow title, under the project's name | done |
 | Search across spaces | `/` | done |
