@@ -14,13 +14,14 @@ const DWELL_MS = 450;
 const EDGE = 16;
 const SIDE = 36;
 const MOVE_KEYS = 25;
-const NEAR_MS = 12000;
+const ROLL_MS = 160;
 const ASKED = "p99:notice-asked";
 const DUE_TOLD = "p99:due-told";
 const REACT_QUIET = 2500;
 const SLOW_MS = 800;
 const HEAD_FACES = 5;
 const unsent = new Map();
+const flying = new Map();
 
 export function open(ctx) {
   if (B.el && B.root !== ctx.root) { hang(); B.el = null; B.open = false; B.data = null; }
@@ -178,11 +179,13 @@ function build(root) {
   B.el.addEventListener("contextmenu", (e) => { if ((B.drag && B.drag.touch) || B.held) e.preventDefault(); });
   B.el.addEventListener("keydown", tileKeys);
   B.el.addEventListener("touchstart", edgeStart, { passive: true });
+  B.el.addEventListener("scroll", () => { if (B.rolling) rolled(); }, { capture: true, passive: true });
   B.el.addEventListener("touchmove", edgeMove, { passive: false });
   if (!build.wired) {
     build.wired = true;
     addEventListener("keydown", hotkeys);
     addEventListener("touchstart", (e) => { B.touching = e.touches.length; }, { capture: true, passive: true });
+    addEventListener("wheel", rolled, { capture: true, passive: true });
     for (const k of ["touchend", "touchcancel"]) addEventListener(k, (e) => { B.touching = e.touches.length; if (!B.touching) flush(); }, { capture: true, passive: true });
     addEventListener("popstate", () => { shutOver(); queueMicrotask(markOpen); });
     dark.addEventListener("change", () => repaint());
@@ -245,6 +248,7 @@ function load() {
     pinsOf(cards, d.pins);
     seenOf(cards, d.seen);
     dueSoon(cards, d);
+    for (const c of cards) if (flying.has(idOf(c))) Object.assign(c, flying.get(idOf(c)));
     const now = clock();
     for (const s of (spacesNow() || { spaces: [] }).spaces) if (s.joined && !(d.away || []).some((a) => a.space === s.handle)) B.seen[s.handle] = now;
     B.ease = !!B.data && !!B.easeNext;
@@ -300,7 +304,7 @@ function restoreScroll(k) {
 
 function paintNow() {
   if (!B.data || !B.el) return;
-  if ((B.drag && B.drag.up) || B.touching || B.sliding) { B.later = true; return; }
+  if ((B.drag && B.drag.up) || B.touching || B.sliding || B.rolling) { B.later = true; return; }
   B.strip = typeof B.ctx.strip === "function" ? B.ctx.strip(B.data.cards) : null;
   const k = keepScroll();
   const was = B.drawn;
@@ -475,7 +479,7 @@ function glideTabs() {
 }
 
 function flush() {
-  if (!B.later || B.touching || B.sliding || (B.drag && B.drag.up)) return;
+  if (!B.later || B.touching || B.sliding || B.rolling || (B.drag && B.drag.up)) return;
   const L = B.lanesEl, w = L && L.clientWidth;
   if (narrow() && w && L.isConnected && Math.abs(L.scrollLeft - Math.round(L.scrollLeft / w) * w) > 1 && performance.now() - (B.slid || performance.now()) < 3000) {
     if (!B.slid) B.slid = performance.now();
@@ -486,6 +490,11 @@ function flush() {
   B.slid = 0;
   B.later = false;
   paint();
+}
+
+function rolled() {
+  clearTimeout(B.rolling);
+  B.rolling = setTimeout(() => { B.rolling = 0; flush(); }, ROLL_MS);
 }
 
 function settleLane() {
@@ -901,9 +910,13 @@ function talkCount(c) {
 
 function sending(ids, asked) {
   let shown = false;
+  const mine = new Map();
+  for (const c of ids.map(find)) if (c) mine.set(idOf(c), { status: c.status, label: c.label, order: c.order, done_at: c.done_at, mark: c.mark });
+  for (const [id, now] of mine) flying.set(id, now);
   const timer = setTimeout(() => { shown = true; for (const id of ids) unsent.set(id, (unsent.get(id) || 0) + 1); paint(); }, SLOW_MS);
   const done = () => {
     clearTimeout(timer);
+    for (const [id, now] of mine) if (flying.get(id) === now) flying.delete(id);
     if (!shown) return;
     for (const id of ids) if (unsent.get(id) > 1) unsent.set(id, unsent.get(id) - 1); else unsent.delete(id);
     paint();
@@ -1408,11 +1421,11 @@ function moveCard(id, word, before, after) {
   const body = { key: id, from: from ? from.label : to.label, to: to.word };
   if (before) body.before = before; else if (after) body.after = after;
   sending([id], B.ctx.call("POST", "/move", JSON.stringify(body))).then((r) => {
-    if (r && r.card && "order" in r.card) { c.order = r.card.order; B.data.cards.sort(laneOrder); paint(); }
+    if (r && r.card && "order" in r.card) { (find(id) || c).order = r.card.order; B.data.cards.sort(laneOrder); paint(); }
     if (from !== to) note(t("moved_to", { card: c.key, lane: to.label }));
   }, (err) => {
     if (err && err.status === 401) return close();
-    Object.assign(c, was);
+    Object.assign(find(id) || c, was);
     B.data.cards.sort(laneOrder);
     paint();
     if (err && err.status === 409) { note(err.message || t("moved"), true); return refresh(); }
@@ -1539,7 +1552,7 @@ function dropCard(c, why) {
   const body = { status: to.word, mark, client_uid: crypto.randomUUID() };
   if (why) body.note = why;
   return sending([id], B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/status", JSON.stringify(body))).then(() => soon(), (err) => {
-    Object.assign(c, was);
+    Object.assign(find(id) || c, was);
     B.data.cards.sort(laneOrder);
     paint();
     if (err && err.status === 401) return close();
@@ -1568,7 +1581,7 @@ function setMark(c, mark, why, undo = B.view === "waiting" && !!mark) {
     if (was === "cross") note(said);
     else undoNote(said, () => setMark(find(id) || c, was, "", false));
   }, (err) => {
-    c.mark = was;
+    (find(id) || c).mark = was;
     easeWaiting();
     paint();
     if (err && err.status === 401) return close();

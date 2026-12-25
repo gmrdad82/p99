@@ -646,7 +646,14 @@ export function shutOver() {
   if (o.anchor) o.anchor.setAttribute("aria-expanded", "false");
   o.back.classList.add("out");
   setTimeout(() => o.back.remove(), 160);
-  if (o.from && o.from.isConnected) o.from.focus({ preventScroll: true });
+  const back = o.from && (o.from.isConnected ? o.from : redrawn(o.from));
+  if (back) back.focus({ preventScroll: true });
+}
+
+function redrawn(e) {
+  const card = e.closest(".p99-card[data-id]"), keep = e.closest("[data-keep]");
+  const now = card ? B.content.querySelector(`.p99-card[data-id="${qs(card.dataset.id)}"]`) : keep && B.root.querySelector(`[data-keep="${qs(keep.dataset.keep)}"]`);
+  return now && e !== card && e.matches(".more") ? now.querySelector(".more") || now : now;
 }
 
 export function overlay(title, body, focus, o = {}) {
