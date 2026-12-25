@@ -19,8 +19,8 @@ const until = async (page, fn, arg, said) => {
 };
 const laneOf = (page, key) => inBoard(page, (r, k) => r.querySelector(`.p99-card[data-key="${k}"]`)?.closest(".p99-col").dataset.word, key);
 
-async function stand() {
-  const { ctx, page, errors } = await open(browser, { width: 1950, height: 1220, path: "/juniper", settle: 100 });
+async function stand(height = 1220) {
+  const { ctx, page, errors } = await open(browser, { width: 1950, height, path: "/juniper", settle: 100 });
   await boardShown(page);
   const st = { board: null, hold: null, fail: 0, socks: [], read: null };
   await page.routeWebSocket(/\/_p99\/api\/stream/, (ws) => { st.socks.push(ws); ws.onMessage((m) => { if (m === "ping") ws.send("pong"); }); });
@@ -81,7 +81,7 @@ test("a board read while a move is still being sent leaves the card where it was
 });
 
 test("a status that arrives while the wheel is turning a lane loses none of the turn", async () => {
-  const { ctx, page, st, errors, reread } = await stand();
+  const { ctx, page, st, errors, reread } = await stand(640);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const [x, y, most] = await inBoard(page, (r) => { const l = r.querySelector(".p99-col[data-word=done] .p99-cards"), b = l.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2, l.scrollHeight - l.clientHeight]; });
   const turns = 40, step = Math.floor(most / turns);

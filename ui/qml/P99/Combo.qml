@@ -10,13 +10,16 @@ ComboBox {
     property var dots: []
     property bool squareDots: false
     readonly property string shownKind: kinds && currentIndex >= 0 && model && model[currentIndex] ? model[currentIndex].id || "" : ""
-    readonly property real inset: face / 2
+    property bool snug: false
+    property bool plain: false
+    property bool pointed: true
+    readonly property real inset: plain ? 0 : snug ? 8 : face / 2
     readonly property int row: Theme.touch ? Math.max(44, Theme.fit(34)) : Theme.fit(34)
     implicitHeight: Theme.reach(face)
     font.family: Theme.sans
     font.pixelSize: Theme.controlText
     leftPadding: inset
-    rightPadding: inset + 8 + 6
+    rightPadding: inset + (pointed ? snug ? 16 : 14 : 0)
     onAtChanged: if (at > -2) currentIndex = at
     onModelChanged: if (at > -2 && currentIndex !== at) currentIndex = at
     focusPolicy: Theme.touch ? Qt.NoFocus : Qt.StrongFocus
@@ -26,12 +29,12 @@ ComboBox {
     }
 
     contentItem: Item {
-        implicitWidth: shownText.implicitWidth + (shownMark.visible ? shownMark.width + 8 : 0)
+        implicitWidth: shownText.implicitWidth + (shownMark.visible ? shownMark.width + (box.snug ? 6 : 8) : 0)
         implicitHeight: shownText.implicitHeight
         Item {
             id: shownMark
             visible: box.shownKind.length > 0 || box.dotAt(box.currentIndex) !== null
-            width: 16
+            width: box.snug ? 10 : 16
             height: width
             anchors.verticalCenter: parent.verticalCenter
             KindDot {
@@ -53,10 +56,11 @@ ComboBox {
         }
         Words {
             id: shownText
-            x: shownMark.visible ? shownMark.width + 8 : 0
+            x: shownMark.visible ? shownMark.width + (box.snug ? 6 : 8) : 0
             width: parent.width - x
             height: parent.height
             text: box.displayText
+            size: box.snug ? Theme.controlText : Theme.body
             strong: true
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
@@ -65,10 +69,11 @@ ComboBox {
 
     indicator: Icon {
         objectName: "chevron"
+        visible: box.pointed
         name: "down"
         size: 14
         colour: Theme.faint
-        x: box.width - box.inset - width / 2
+        x: box.width - box.inset - (box.snug ? width - 2 : width / 2)
         anchors.verticalCenter: parent.verticalCenter
         rotation: box.popup.visible ? 180 : 0
         Behavior on rotation { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
@@ -76,13 +81,14 @@ ComboBox {
 
     background: Rectangle {
         objectName: Theme.shape("pill", box.face)
+        visible: !box.plain
         anchors.centerIn: parent
         width: parent.width
         height: box.face
         radius: Theme.corner(Theme.radiusControl, height)
         color: box.down || box.popup.visible ? Theme.lifted : hoverArea.hovered ? Theme.lifted : Theme.raised
         border.width: box.visualFocus ? 2 : 1
-        border.color: box.visualFocus ? Theme.focus : Theme.edge
+        border.color: box.visualFocus ? Theme.focus : box.snug ? Theme.hairline : Theme.edge
         HoverHandler { id: hoverArea; enabled: box.enabled; cursorShape: Qt.PointingHandCursor }
     }
 

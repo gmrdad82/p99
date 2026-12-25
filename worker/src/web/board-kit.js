@@ -249,7 +249,7 @@ export const WORDS = {
   everyone_n: "{n} more people",
   comments_n: "{n} comments",
   comments_one: "1 comment",
-  comments_none: "No comments",
+  yesterday: "yesterday",
   due_said: "Due {when}",
   due_span: "Due {from} to {when}",
   not_sent: "Waiting to be sent",

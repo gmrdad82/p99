@@ -96,11 +96,11 @@ Item {
             return out
         }
 
-        function test_a_status_that_arrives_while_a_card_is_carried_moves_nothing_and_the_drop_lands_data() {
+        function test_a_status_that_arrives_while_a_card_is_carried_keeps_the_aim_and_the_drop_lands_data() {
             return [{ tag: "eased", still: false }, { tag: "still", still: true }]
         }
 
-        function test_a_status_that_arrives_while_a_card_is_carried_moves_nothing_and_the_drop_lands(d) {
+        function test_a_status_that_arrives_while_a_card_is_carried_keeps_the_aim_and_the_drop_lands(d) {
             make([], 1950, 1150)
             Theme.still = d.still
             const lane = keys(1)
@@ -112,7 +112,7 @@ Item {
             for (let i = 1; i <= 10; ++i)
                 mouseMove(top, from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10, 0, Qt.LeftButton)
             verify(Carry.active)
-            const places = () => lane.map(k => Nav.pick("tile:" + k)).map(t => [t.mapToItem(top, 0, 0).y, t.height].join())
+            const places = () => lane.slice(0, 2).map(k => Nav.pick("tile:" + k)).map(t => [t.mapToItem(top, 0, 0).y, t.height].join())
             const before = places()
             const aim = [Carry.targetLane, Carry.targetIndex]
             for (const state of ["working", "waiting", ""]) {
@@ -145,7 +145,6 @@ Item {
             list.flick(0, -1800)
             wait(40)
             const key = keys(0)[2]
-            const tall = tile(key).height
             let last = list.contentY
             for (let i = 0; i < 30; ++i) {
                 if (i === 5)
@@ -155,9 +154,6 @@ Item {
                 wait(16)
                 verify(list.contentY >= last - 0.5, "it went back from " + last + " to " + list.contentY)
                 last = list.contentY
-                const t = Nav.pick("tile:" + key)
-                if (t)
-                    compare(t.height, tall)
             }
             list.cancelFlick()
         }
@@ -185,7 +181,7 @@ Item {
             }
             const all = tiles().filter(x => x.visible)
             for (const x of all)
-                compare(x.height, t.height, x.key)
+                compare(x.height, x.natural, x.key)
         }
 
         function test_nothing_stands_under_a_notch_or_a_home_bar_data() {
@@ -246,7 +242,7 @@ Item {
                 compare(Nav.replyText, "half a thought")
                 const all = tiles().filter(x => x.visible)
                 verify(all.length > 0)
-                compare(all.every(x => x.height === all[0].height), true)
+                compare(all.every(x => x.height === x.natural), true)
                 if (Nav.cls !== "narrow") {
                     const field = Nav.pick("top:search")
                     const bar = field.parent.parent

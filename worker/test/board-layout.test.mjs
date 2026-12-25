@@ -418,8 +418,8 @@ for (const [w, hgt, phone] of [[1440, 900, false], [1032, 1376, false], [393, 85
       const sheet = await page.evaluate(([src, S]) => (0, eval)(src)(document.querySelector("p99-root.app-sheet").shadowRoot, S.pills, S.rounds, ".p99-panel ", S), ["(" + String(misshapen) + ")", SHAPES.sheet]);
       assert.deepEqual(sheet.bad, [], "drawer controls");
       assert.ok(sheet.count >= 12, `only ${sheet.count} drawer controls measured`);
-      const drawn = await page.evaluate(([src, sels]) => (0, eval)(src)(document.querySelector("p99-root.app-sheet").shadowRoot, sels), ["(" + String(chevrons) + ")", [".p99-panel select", ".p99-panel .p99-field-owner .p99-combo>input"]]);
-      assert.ok(drawn.length >= 2 && drawn.every((d) => d.ok), `drawer dropdowns keep their arrow in: ${JSON.stringify(drawn)}`);
+      const drawn = await page.evaluate(([src, sels]) => (0, eval)(src)(document.querySelector("p99-root.app-sheet").shadowRoot, sels), ["(" + String(chevrons) + ")", [".p99-panel select"]]);
+      assert.ok(drawn.length >= 1 && drawn.every((d) => d.ok), `drawer dropdowns keep their arrow in: ${JSON.stringify(drawn)}`);
       const names = await page.evaluate(() => [...document.querySelector("p99-root.app-sheet").shadowRoot.querySelectorAll(".p99-event-head b, .p99-comment .p99-meta b")].map((b) => b.textContent));
       assert.ok(names.length >= 3 && names.every((n) => /^[a-z0-9._-]+$/i.test(n)), `the drawer shows usernames only: ${names.join(", ")}`);
       assert.deepEqual(errors, []);
@@ -653,7 +653,7 @@ for (const [key, text] of [["TSK-6", "waiting on @ada.lovelace"], ["TSK-7", "wor
     try {
       await inBoard(page, (r, k) => r.querySelector(`.p99-card[data-key="${k}"]`).click(), key);
       await page.waitForFunction(() => !!document.querySelector("p99-root.app-sheet")?.shadowRoot?.querySelector(".p99-panel.is-open .p99-field-handling"));
-      const got = await page.evaluate(() => { const f = document.querySelector("p99-root.app-sheet").shadowRoot.querySelector(".p99-panel.is-open .p99-field-handling"); return { name: f.querySelector("dd b").textContent.replace(/claude-code/, "").trim(), mark: !!f.querySelector(".p99-face .p99-badge"), chip: f.querySelector(".p99-handling").textContent }; });
+      const got = await page.evaluate(() => { const f = document.querySelector("p99-root.app-sheet").shadowRoot.querySelector(".p99-panel.is-open .p99-field-handling"); return { name: f.querySelector("b").textContent.replace(/claude-code/, "").trim(), mark: !!f.querySelector(".p99-face .p99-badge"), chip: f.querySelector(".p99-handling").textContent }; });
       assert.deepEqual(got, { name: ADA.username, mark: true, chip: text });
       assert.deepEqual(errors, []);
     } finally {
@@ -666,7 +666,7 @@ test("the drawer shows no handling chip once someone comments after it", async (
   const { ctx, page } = await open(1440, 900, false, { board: askedBoard(false) });
   try {
     await inBoard(page, (r) => r.querySelector('.p99-card[data-key="TSK-4"]').click());
-    await page.waitForFunction(() => !!document.querySelector("p99-root.app-sheet")?.shadowRoot?.querySelector(".p99-panel.is-open .p99-fields"));
+    await page.waitForFunction(() => !!document.querySelector("p99-root.app-sheet")?.shadowRoot?.querySelector(".p99-panel.is-open .p99-facts"));
     assert.equal(await page.evaluate(() => !!document.querySelector("p99-root.app-sheet").shadowRoot.querySelector(".p99-panel.is-open .p99-field-handling")), false);
   } finally {
     await ctx.close();
@@ -865,7 +865,7 @@ async function turn(page, o, state, words) {
 }
 
 for (const [w, hgt, phone, name] of [[1440, 900, false, "wide"], [1032, 1376, true, "tablet"], [393, 852, true, "phone"]]) {
-  test(`${name}: Claude's status is a shimmering footer in its own place at the card's foot, so the card and the cards below never move`, async () => {
+  test(`${name}: Claude's status is a shimmering footer at the card's foot, and the card grows by it smoothly`, async () => {
     const o = { board: statusBoard(null) };
     const { ctx, page, errors } = await open(w, hgt, phone, o);
     try {
@@ -876,8 +876,10 @@ for (const [w, hgt, phone, name] of [[1440, 900, false, "wide"], [1032, 1376, tr
         const frames = await turn(page, o, state, text);
         const got = await footing(page);
         assert.ok(frames.length > 20, `frames filmed: ${frames.length}`);
-        assert.ok(frames.every((f) => Math.abs(f.h - bare.h) < 0.01), `${state}: the card kept its height ${bare.h}: ${[...new Set(frames.map((f) => f.h))]}`);
-        assert.ok(frames.every((f) => Math.abs(f.next - bare.next) < 0.01), `${state}: the card below stayed at ${bare.next}: ${[...new Set(frames.map((f) => f.next))]}`);
+        const foot = got.h - bare.h;
+        assert.ok(state ? foot > 20 && foot < 30 : Math.abs(foot) < 0.01, `${state}: the card is ${got.h}, bare ${bare.h}`);
+        assert.ok(Math.abs(got.next - bare.next - foot) < 0.6, `${state}: the card below follows: ${got.next} from ${bare.next}`);
+        if (state !== "waiting") assert.ok(frames.some((f) => f.h > bare.h + 1 && f.h < bare.h + 22), `${state}: the height eases: ${[...new Set(frames.map((f) => f.h))]}`);
         if (state === "working") assert.ok(frames.some((f) => f.op > 0.02 && f.op < 0.98), `the footer eases in: ${[...new Set(frames.map((f) => f.op.toFixed(2)))]}`);
         if (state === null) assert.ok(frames.some((f) => f.op > 0.02 && f.op < 0.98), `the footer eases out: ${[...new Set(frames.map((f) => f.op.toFixed(2)))]}`);
         assert.equal(got.text, text === null ? (got.said === "out" ? "waiting on @ada.lovelace" : null) : text);
@@ -944,15 +946,20 @@ for (const [width, height, phone] of [[1428, 1257, false], [2560, 1440, false], 
   }
 });
 
-for (const [width, height, phone] of [[1428, 1257, false], [1032, 1376, true], [852, 393, true], [390, 844, true]]) test(`${width}x${height}: every card on the board has one height, with room for two lines of title, whatever its title`, async () => {
+for (const [width, height, phone] of [[1428, 1257, false], [1032, 1376, true], [852, 393, true], [390, 844, true]]) test(`${width}x${height}: every card on the board is as tall as what it holds: one line of title or two, and never more`, async () => {
   const titles = ["Short", "A title that runs to two whole lines on a card of this width, no more", "A title so long that it would need four lines on any card of this board, and so it ends in an ellipsis after the second line of them, always"];
   const cards = CARDS.map((c, i) => ({ ...c, title: titles[i % 3] }));
   const board = { board: { lanes: LANES }, cards, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
   const { ctx, page, errors } = await open(width, height, phone, { board });
   try {
-    const got = await inBoard(page, (r) => [...r.querySelectorAll(".p99-col .p99-card")].map((t) => Math.round(t.getBoundingClientRect().height * 10) / 10).filter((h) => h > 0));
+    const got = await inBoard(page, (r) => [...r.querySelectorAll(".p99-col .p99-card")].filter((t) => t.checkVisibility() && t.getBoundingClientRect().height).map((t) => {
+      const b = (s) => t.querySelector(s).getBoundingClientRect(), title = t.querySelector(".t"), f = b(".f"), T = t.getBoundingClientRect();
+      return { h: Math.round(T.height * 10) / 10, lines: Math.round(b(".t").height / parseFloat(getComputedStyle(title).lineHeight)), hole: f.top - b(".t").bottom, foot: T.bottom - f.bottom };
+    }));
     assert.ok(got.length > 5);
-    assert.deepEqual([...new Set(got)].length, 1, `${width}: ${[...new Set(got)]}`);
+    assert.ok(got.every((x) => x.hole < 12 && x.foot < 16), `no hole: ${JSON.stringify(got)}`);
+    assert.deepEqual([...new Set(got.map((x) => x.lines))].sort(), [1, 2]);
+    assert.ok(Math.max(...got.filter((x) => x.lines === 1).map((x) => x.h)) < Math.min(...got.filter((x) => x.lines === 2).map((x) => x.h)));
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
@@ -971,7 +978,7 @@ function fullBoard(more = {}) {
 
 const seenRows = (page) => inBoard(page, (r) => [...r.querySelectorAll(".lanes .tile")].filter((e) => e.checkVisibility()).map((e) => {
   const T = e.getBoundingClientRect(), cs = getComputedStyle(e);
-  const parts = [".kg", ".key", ".h .p99-tick", ".h .p99-card-due", ".more", ".t", ".chip-p", ".talk", ".m .p99-card-due", ".pk", ".cloud", ".pinmark", ".act", ".f > .who", ".say"];
+  const parts = [".kg", ".key", ".h .p99-tick", ".h .p99-card-due", ".more", ".t", ".chip-p", ".talk", ".ago", ".pk", ".cloud", ".pinmark", ".f > .who", ".say"];
   const at = Object.fromEntries(parts.map((s) => [s, e.querySelector(s)]).filter(([, x]) => x && x.checkVisibility()).map(([s, x]) => { const b = x.getBoundingClientRect(); return [s, { l: b.left, r: b.right, t: b.top, b: b.bottom, cut: x.scrollWidth > x.clientWidth + 1 && s !== ".chip-p" && s !== ".t" && s !== ".more" }]; }));
   const names = Object.keys(at).filter((s) => s !== ".pk" || cs);
   const over = [];
@@ -980,21 +987,18 @@ const seenRows = (page) => inBoard(page, (r) => [...r.querySelectorAll(".lanes .
 }));
 
 for (const [w, hgt, phone, name] of [[1914, 1080, false, "six lanes at 260"], [1440, 900, false, "300 px lanes"], [844, 390, true, "a phone on its side"], [390, 844, true, "a phone"]]) {
-  test(`${name}: every card is 160 px or more and one height, its rows never meet, and the busiest card shows all it holds`, async () => {
+  test(`${name}: every card is as tall as what it holds, its rows never meet, and the busiest card shows all it holds`, async () => {
     const { ctx, page, errors } = await open(w, hgt, phone, { board: fullBoard() });
     try {
       await inBoard(page, (r) => r.querySelectorAll('.tile[data-key="IMP-12804"]').forEach((e) => { e.setAttribute("data-picked", ""); const cloud = document.createElement("span"); cloud.className = "cloud"; cloud.style.cssText = "flex:none;width:16px;height:16px"; if (!e.querySelector(".cloud")) e.querySelector(".pinmark").before(cloud); }));
       if (phone && w < 700) { await inBoard(page, (r) => r.querySelector('.lanetabs [data-lane="validating"]').click()); await page.waitForTimeout(700); }
       const got = await seenRows(page);
-      assert.equal(new Set(got.map((x) => x.h.toFixed(1))).size, 1, "one height");
-      assert.ok(got[0].h >= 160 && got[0].h <= 166, `${got[0].h}`);
+      assert.ok(got.filter((x) => !x.names.includes(".say")).every((x) => x.h < 150), JSON.stringify(got.filter((x) => x.h >= 150 && !x.names.includes(".say"))));
       for (const x of got) assert.deepEqual([x.over, x.out, x.cut], [[], [], []], `${x.key} at ${x.w}`);
       const full = got.find((x) => x.key === "IMP-12804");
-      for (const part of [".kg", ".key", ".h .p99-tick", ".more", ".chip-p", ".talk", ".pk", ".cloud", ".pinmark", ".act", ".f > .who", ".say"]) assert.ok(full.names.includes(part), `${part} shows`);
-      const places = new Set(got.flatMap((x) => x.names.filter((n) => n.endsWith("p99-card-due"))));
-      assert.deepEqual([...places], [w === 844 ? ".m .p99-card-due" : ".h .p99-card-due"], "the due day has one place on the whole board");
+      for (const part of [".kg", ".key", ".h .p99-tick", ".more", ".chip-p", ".talk", ".pk", ".cloud", ".pinmark", ".ago", ".f > .who", ".say"]) assert.ok(full.names.includes(part), `${part} shows`);
       assert.equal(full.talk, "1,284 comments");
-      assert.equal(got.find((x) => x.key === "TSK-1").talk, "No comments");
+      assert.equal(got.find((x) => x.key === "TSK-1").talk, null, "no comments, no sign");
       assert.equal(got.find((x) => x.key === "TSK-2").talk, null, "an unknown count shows nothing, never zero");
       const done = got.find((x) => x.key === "TSK-90");
       assert.deepEqual([done.due, done.tip], ["Dec 24", "Due Sun, Dec 20 to Thu, Dec 24"], "a done card keeps day and month, the span is in the tip");

@@ -157,6 +157,7 @@ Item {
         objectName: "waiting-card"
         x: swipe.offset
         width: swipe.width
+        height: swipe.height
         card: swipe.card
         row: Nav.cls === "narrow"
         fixed: true

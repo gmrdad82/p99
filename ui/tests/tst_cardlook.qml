@@ -267,20 +267,20 @@ Item {
                     { tag: "phone on its side", w: 852, h: 393, args: ["busy=1", "touch=1"], scale: 0.8 }]
         }
 
-        function test_one_height_and_nothing_on_a_card_meets_anything_else_data() { return faces_data() }
+        function test_a_card_is_as_tall_as_what_it_holds_and_nothing_on_it_meets_anything_else_data() { return faces_data() }
 
-        function test_one_height_and_nothing_on_a_card_meets_anything_else(d) {
+        function test_a_card_is_as_tall_as_what_it_holds_and_nothing_on_it_meets_anything_else(d) {
             Theme.textScale = d.scale
             make(d.args, d.w, d.h)
             const cards = Nav.cls === "medium" ? shown(Nav.pick("lanelist:medium:0")).concat(shown(Nav.pick("lanelist:medium:3"))) : laneCards()
             verify(cards.length > 3)
-            const tall = cards[0].height
-            verify(Math.abs(tall - cards[0].natural) < 0.01)
-            if (d.tag === "wide")
-                compare(tall, 160)
-            const below = {}
+            const heights = {}
             for (const t of cards) {
-                compare(t.height, tall, t.key + " is as tall as every other card")
+                verify(Math.abs(t.height - t.natural) < 0.01, t.key + " is as tall as what it holds")
+                const title = one(t, "card-title"), people = one(t, "card-people")
+                heights[title.lineCount + (t.card.handling ? "s" : "")] = t.height
+                const gap = people.mapToItem(t, 0, 0).y - title.mapToItem(t, 0, title.height).y
+                verify(gap >= 4 && gap <= 16, t.key + " leaves no hole under its title: " + gap)
                 const box = (name) => {
                     const it = one(t, name)
                     if (!it || !it.visible || it.width <= 0)
@@ -288,7 +288,7 @@ Item {
                     const p = it.mapToItem(t, 0, 0)
                     return { name: name, x: p.x, y: p.y, r: p.x + it.width, b: p.y + it.height }
                 }
-                const rows = [["card-kind", "card-key", "card-mark", "card-due"], ["card-title"], ["card-label", "card-comments", "card-picked", "card-cloud", "card-pin"], ["card-people"], ["card-status-strip"]]
+                const rows = [["card-kind", "card-key", "card-label", "card-mark", "card-due"], ["card-title"], ["card-last", "card-more", "card-comments", "card-ago", "card-picked", "card-cloud", "card-pin", "card-assignee"], ["card-status-strip"]]
                 const all = []
                 for (const row of rows)
                     for (const name of row) {
@@ -303,10 +303,14 @@ Item {
                 }
                 compare(one(t, "card-key").text, t.card.cardKey || t.card.key)
                 verify(!one(t, "card-key").truncated, t.key + " keeps its whole key")
-                if (one(t, "card-due").visible)
-                    below[one(t, "card-due").below] = true
+                const y = name => { const it = one(t, name); return it.mapToItem(t, 0, it.height / 2).y }
+                if (one(t, "card-label").visible && !t.lower)
+                    verify(Math.abs(y("card-label") - y("card-key")) < 2, t.key + " keeps its project by its key")
+                if (one(t, "card-comments").visible)
+                    verify(Math.abs(y("card-comments") - y("card-ago")) < 2, t.key + " says its comments by its age")
             }
-            verify(Object.keys(below).length <= 1, "the due day has one place on every card")
+            if (heights[1] && heights[2])
+                verify(heights[1] < heights[2], JSON.stringify(heights))
         }
 
         function test_the_agent_marks_never_fade_under_a_status() {
@@ -332,7 +336,9 @@ Item {
             const seen = {}
             for (const t of laneCards()) {
                 const n = one(t, "card-comments-count")
-                compare(n.text, Theme.short(t.card.comments), t.key)
+                compare(one(t, "card-comments").visible, t.card.comments > 0, t.key)
+                if (t.card.comments > 0)
+                    compare(n.text, Theme.short(t.card.comments), t.key)
                 seen[t.card.comments === 0 ? "none" : t.card.comments > 999 ? "many" : "some"] = true
             }
             compare(Object.keys(seen).length, 3, JSON.stringify(seen))
@@ -343,10 +349,9 @@ Item {
                 plain[role] = t.card[role]
             const bare = createTemporaryObject(tileComponent, top, { card: Object.assign({}, plain, { comments: -1 }), width: 260 })
             compare(one(bare, "card-comments").visible, false)
-            compare(bare.height, 160)
+            compare(bare.height, bare.natural)
             const none = createTemporaryObject(tileComponent, top, { card: Object.assign({}, plain, { comments: 0 }), width: 260 })
-            compare(one(none, "card-comments").visible, true)
-            compare(one(none, "card-comments-count").text, "0")
+            compare(one(none, "card-comments").visible, false)
         }
 
         function test_a_chosen_card_has_a_ring_inside_and_the_keyboard_place_one_outside() {

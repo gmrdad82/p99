@@ -107,7 +107,7 @@ const OLDEST = [13, 3, 6, 10, 9, 1, 7, 2, 8, 12, 11];
 
 for (const [w, hgt, cols, touch, name] of [[1428, 1257, 4, false, "desktop"], [1032, 1376, 3, true, "tablet"], [852, 393, 3, true, "phone-wide"], [390, 844, 1, true, "phone"]]) {
   for (const look of ["light", "dark"]) {
-    test(`${w}x${hgt} ${look}: ${cols} column${cols > 1 ? "s" : ""} of the board's own cards, read left to right, one height, nothing over another`, async () => {
+    test(`${w}x${hgt} ${look}: ${cols} column${cols > 1 ? "s" : ""} of the board's own cards, read left to right, one height in a row, nothing over another`, async () => {
       await run(await open(w, hgt, { touch, look, two: true, pins: { "TSK-7": day(2) } }), async ({ page }) => {
         const got = await inBoard(page, (r) => {
           const b = (e) => { const x = e.getBoundingClientRect(); return { x: x.left, y: x.top, r: x.right, b: x.bottom, w: x.width, h: x.height }; };
@@ -122,7 +122,7 @@ for (const [w, hgt, cols, touch, name] of [[1428, 1257, 4, false, "desktop"], [1
         const c = got.cards;
         assert.equal(c.length, 12);
         assert.equal(new Set(c.map((x) => Math.round(x.x))).size, cols, "columns");
-        assert.equal(new Set(c.map((x) => x.h.toFixed(1))).size, 1, "one height");
+        for (let i = 0; i < c.length; i += cols) assert.equal(new Set(c.slice(i, i + cols).map((x) => x.h.toFixed(1))).size, 1, "one height in a row");
         assert.equal(new Set(c.map((x) => x.w.toFixed(1))).size, 1, "one width");
         c.forEach((x, i) => {
           const before = c[i - 1];
@@ -311,7 +311,7 @@ for (const [w, hgt, cols, touch, name] of [[1428, 1257, 4, false, "desktop"], [1
         }));
         assert.ok(got.cards.length >= 8 && got.cards.every((c) => c.tile), "ordinary cards");
         assert.equal(new Set(got.cards.map((c) => c.x)).size, Math.min(cols, got.cards.length));
-        assert.equal(new Set(got.cards.map((c) => c.h)).size, 1, "one height");
+        for (let i = 0; i < got.cards.length; i += cols) assert.equal(new Set(got.cards.slice(i, i + cols).map((c) => c.h)).size, 1, "one height in a row");
         assert.ok(got.cards.every((c) => c.stripe === "4px" && c.faces && c.space && LANES.some((l) => l.label === c.lane)));
         assert.deepEqual([got.cards[0].left, got.cards[0].w], waiting, "the first card sits where Waiting's does");
         assert.ok(got.across <= 0);

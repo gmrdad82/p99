@@ -1552,7 +1552,7 @@ Item {
                     const inset = box.width - (item.x + item.width / 2)
                     const text = box.contentItem
                     const face = box.background ? box.background.height : box.height
-                    if (Math.abs(inset - face / 2) > 1 || Math.abs(box.leftPadding - face / 2) > 1 || text.x + text.width > item.x)
+                    if (Math.abs(inset - (box.snug ? 13 : face / 2)) > 1 || Math.abs(box.leftPadding - (box.snug ? 8 : face / 2)) > 1 || text.x + text.width > item.x)
                         bad.push(where + " chevron inset " + inset.toFixed(1) + " pad " + box.leftPadding.toFixed(1) + " text end " + (text.x + text.width).toFixed(1) + " arrow " + item.x.toFixed(1) + " in " + String(box))
                     seen.chevron = (seen.chevron || 0) + 1
                 }
@@ -1783,11 +1783,11 @@ Item {
             Theme.touch = false
         }
 
-        function test_the_card_detail_shows_its_kind_by_the_line_its_project_and_space_on_their_own_row_and_explains_a_mark_data() {
+        function test_the_card_detail_says_its_kind_and_space_by_the_line_and_its_facts_in_one_row_and_explains_a_mark_data() {
             return [{ tag: "360", w: 360, touch: "1" }, { tag: "820", w: 820, touch: "1" }, { tag: "1440", w: 1440, touch: "0" }]
         }
 
-        function test_the_card_detail_shows_its_kind_by_the_line_its_project_and_space_on_their_own_row_and_explains_a_mark(d) {
+        function test_the_card_detail_says_its_kind_and_space_by_the_line_and_its_facts_in_one_row_and_explains_a_mark(d) {
             const app = make(["touch=" + d.touch], d.w, 900)
             Nav.open("BUG-12", "juniper")
             tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12", 5000)
@@ -1810,10 +1810,33 @@ Item {
             const label = chip.children[0]
             compare(label.text, Backend.card.project)
             verify(!label.truncated, "the project name is whole: " + label.text)
-            const place = findChild(app, "detail-space")
-            compare(place.visible, Backend.spaces.count > 1)
-            if (place.visible)
-                verify(texts(place, []).join(" ").indexOf(Backend.spaceInfo("juniper").name) >= 0, "the space shows by its name")
+            const info = Backend.spaceInfo("juniper")
+            const rest = findChild(head, "detail-space-line")
+            verify(Backend.spaces.count > 1)
+            verify(Qt.colorEqual(rest.color, Theme.spaceEdge(info.tint)), "the rest of the line is the space's colour")
+            verify(line.width > 40 && line.width < rest.width / 3 && line.x === 0, "the kind has a short part at the left")
+            verify(rest.Accessible.name.indexOf(info.name) >= 0 && findChild(head, "detail-key").Accessible.name.indexOf(info.name) >= 0, "the space is said by its name")
+            verify(findChild(app, "detail-space") === null, "no chip for the space")
+            const facts = findChild(app, "detail-facts")
+            const flow = findChild(facts, "detail-flow")
+            const rows = {}
+            for (const it of flow.children.filter(c => c.visible && c.width > 0)) {
+                rows[Math.round(it.y)] = true
+                verify(it.x + it.width <= flow.width + 0.5, "it stays inside the row")
+            }
+            verify(Object.keys(rows).length <= 2, "two rows at most at " + d.w + ": " + JSON.stringify(rows))
+            compare(texts(facts, []).filter(t => ["Lane", "Assignee", "Due"].indexOf(t) >= 0).length, 0, "no labels")
+            compare(findChild(facts, "detail-due-day").text, Backend.dayOf(Backend.card.due))
+            verify(Backend.dayOf(Backend.card.due).indexOf(",") < 0 && /, 2031$/.test(Backend.dayOf("2031-02-03")), "a year shows only when it is not this year")
+            verify(findChild(facts, "detail-filed").Accessible.name.indexOf("Filed by tomas.r") === 0, findChild(facts, "detail-filed").Accessible.name)
+            mouseClick(Nav.pick("detail:assign"))
+            tryCompare(Nav, "sheet", "assign")
+            Nav.sheet = ""
+            wait(300)
+            mouseClick(Nav.pick("detail:due"), 20, Nav.pick("detail:due").height / 2)
+            tryCompare(Nav, "sheet", "due")
+            Nav.sheet = ""
+            wait(300)
             const link = Nav.pick("detail:link")
             verify(link && link.visible, "the link button fits at " + d.w)
             compare(link.glyph, "link")
@@ -1833,7 +1856,10 @@ Item {
             verify(mark.allowed)
             Backend.setDue("BUG-12", "2026-12-01")
             tryVerify(() => Backend.card.due === "2026-12-01", 5000)
-            verify(!findChild(app, "detail-due-pill").visible, "a done card's due day does not warn")
+            verify(Qt.colorEqual(findChild(app, "detail-due-day").color, Theme.ink), "a done card's due day does not warn")
+            Backend.setDue("BUG-12", null)
+            tryVerify(() => !Backend.card.due, 5000)
+            verify(Nav.pick("detail:due").visible && Nav.pick("detail:due").quiet, "a quiet control sets a day")
             compare(Backend.dueTone("2026-12-01", "done"), "soft")
             verify(Backend.dueLabel("2026-12-01", "done").indexOf("Overdue") < 0 && Backend.dueTone("2026-12-01", "in-progress") === "bad")
             Nav.close()

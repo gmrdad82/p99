@@ -13,7 +13,20 @@ GridView {
     readonly property int columns: Math.max(1, Math.floor(width / (least + Theme.gap)))
     readonly property real foot: lanes ? Theme.fit(30) : 0
 
+    property int measured: 0
+    readonly property var most: { measured; Theme.body; Theme.sans; return CardShape.most(model, cellWidth - Theme.gap, narrow) }
+
     signal stepped(Item tile)
+
+    function measure() { ++measured }
+
+    Connections {
+        target: grid.model
+        function onDataChanged() { Qt.callLater(grid.measure) }
+        function onRowsInserted() { Qt.callLater(grid.measure) }
+        function onRowsRemoved() { Qt.callLater(grid.measure) }
+        function onModelReset() { Qt.callLater(grid.measure) }
+    }
 
     flickDeceleration: Theme.flickDeceleration
     maximumFlickVelocity: Theme.flickVelocity
@@ -62,6 +75,9 @@ GridView {
         visible: false
         ghost: true
         row: grid.narrow
+        width: grid.cellWidth - Theme.gap
+        blankLines: grid.most.lines
+        blankStrip: grid.most.strip
         apron: grid.foot
     }
 

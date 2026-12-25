@@ -24,6 +24,7 @@ Door 1.0 Door.qml
 EdgeSwipe 1.0 EdgeSwipe.qml
 Face 1.0 Face.qml
 Faces 1.0 Faces.qml
+Fact 1.0 Fact.qml
 Field 1.0 Field.qml
 FocusRing 1.0 FocusRing.qml
 FixtureBackend 1.0 FixtureBackend.qml

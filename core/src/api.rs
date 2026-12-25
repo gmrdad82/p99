@@ -795,7 +795,10 @@ fn said_of(kind: &str, detail: &Value) -> String {
             Some(project) => format!("moved it to the project {project}"),
             None => "moved it to another project".to_owned(),
         },
-        "label" | "status" => format!("moved it to {}", text("to")),
+        "label" | "status" => format!(
+            "moved it to {}",
+            Lane::said(text("to"), detail.get("resolution").and_then(Value::as_str))
+        ),
         "mark" => match detail.get("to").and_then(Value::as_str) {
             Some(mark) => format!("marked it {mark}"),
             None => "cleared the mark".to_owned(),
@@ -2801,6 +2804,47 @@ mod shown_tests {
         assert_eq!(
             html("3. a\n3. b"),
             "<ol start=\"3\"><li><p>a</p></li><li><p>b</p></li></ol>"
+        );
+    }
+
+    #[test]
+    fn a_move_names_the_lane_for_every_stored_spelling() {
+        for (stored, name) in [
+            ("new", "New"),
+            ("inbox", "New"),
+            ("received", "New"),
+            ("Planned", "Planned"),
+            ("in_progress", "In progress"),
+            ("in-progress", "In progress"),
+            ("In progress", "In progress"),
+            ("doing", "In progress"),
+            ("confirmed", "In progress"),
+            ("Needs you", "Validating"),
+            ("Validating", "Validating"),
+            ("Stuck", "Releasing"),
+            ("releasing", "Releasing"),
+            ("landed", "Done"),
+            ("review", "Done"),
+            ("waiting", "Done"),
+            ("resolved", "Done"),
+            ("fixed", "Done"),
+            ("abandoned", "Done, dropped"),
+            ("duplicate", "Done, duplicate"),
+            ("Backlog", "Backlog"),
+        ] {
+            for kind in ["label", "status"] {
+                assert_eq!(
+                    said_of(kind, &serde_json::json!({ "to": stored })),
+                    format!("moved it to {name}")
+                );
+            }
+        }
+        assert_eq!(
+            said_of(
+                "status",
+                &serde_json::json!({"to": "done", "resolution": "abandoned"})
+            ),
+            "moved it to Done, dropped"
         );
     }
 

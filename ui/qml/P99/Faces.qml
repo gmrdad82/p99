@@ -8,6 +8,8 @@ Item {
     property string people: ""
     property string space: ""
     property string time: ""
+    property int comments: 0
+    property string commentsSaid: ""
     property color ground: Theme.panel
     property real size: 28
     property int textSize: Theme.small
@@ -25,13 +27,17 @@ Item {
     }
     readonly property int hidden: all.length - count
     readonly property bool counted: hidden > 0 && reach(count) <= room
-    readonly property string said: all.length ? "Took part: " + all.map(saidOf).join("; ") : ""
+    readonly property string tookPart: all.length ? "Took part: " + all.map(saidOf).join("; ") : ""
+
+    readonly property real start: all.length ? (counted ? plus.x + plus.width : size + (count - 1) * step) + unit * 12 : 0
+    readonly property real chat: comments > 0 ? CardShape.sign + 4 + Math.ceil(said.implicitWidth) + unit * 12 : 0
 
     width: ago.x + ago.width
     height: size
-    visible: all.length > 0
+    visible: all.length > 0 || comments > 0 || time.length > 0
     Accessible.role: Accessible.Graphic
-    Accessible.name: said
+    Accessible.name: tookPart
+    Accessible.ignored: all.length === 0
 
     function nameOf(p) {
         const known = p.who.length ? Backend.person(p.who, space) : null
@@ -49,7 +55,7 @@ Item {
 
     function reach(n) {
         const faces = size + (n - 1) * step
-        return faces + (all.length > n ? unit * 7 + plusWidth(all.length - n) : 0) + unit * 12 + Math.ceil(ago.implicitWidth)
+        return faces + (all.length > n ? unit * 7 + plusWidth(all.length - n) : 0) + unit * 12 + chat + Math.ceil(ago.implicitWidth)
     }
 
     FontMetrics { id: plusFont; font: plusText.font }
@@ -100,10 +106,27 @@ Item {
         ToolTip.text: faces.all.slice(faces.count).map(faces.saidOf).join("\n")
     }
 
+    Item {
+        id: talk
+        objectName: "card-comments"
+        visible: faces.comments > 0
+        x: faces.start
+        width: said.x + said.implicitWidth
+        height: parent.height
+        Accessible.role: Accessible.StaticText
+        Accessible.name: faces.commentsSaid
+        Icon { name: "comment"; size: CardShape.sign; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
+        Words { id: said; objectName: "card-comments-count"; x: CardShape.sign + 4; text: Theme.short(faces.comments); size: faces.textSize; tone: "faint"; numbers: true; anchors.verticalCenter: parent.verticalCenter }
+        HoverHandler { id: talkHover; enabled: !faces.hushed }
+        ToolTip.visible: talkHover.hovered && !faces.hushed
+        ToolTip.delay: 400
+        ToolTip.text: faces.commentsSaid
+    }
+
     Words {
         id: ago
         objectName: "card-ago"
-        x: (faces.counted ? plus.x + plus.width : faces.size + (faces.count - 1) * faces.step) + faces.unit * 12
+        x: faces.start + faces.chat
         anchors.verticalCenter: parent.verticalCenter
         text: faces.time
         size: faces.textSize

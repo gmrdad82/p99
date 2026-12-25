@@ -532,10 +532,24 @@ Item {
     Component {
         id: manageView
         Column {
+            id: managed
+            readonly property var card: Backend.card
+            readonly property bool writable: card !== null && Backend.canWrite(card.space)
+            readonly property var place: card !== null && Backend.spaces.count > 1 && Backend.spacesRev >= 0 ? Backend.spaceInfo(card.space) : null
             width: parent ? parent.width : 0
-            Choice { glyph: "pencil"; text: "Edit title, details, kind or project"; tag: "manage:edit"; onChosen: { Nav.editing = true; sheet.close() } }
+            Item {
+                objectName: "manage-space"
+                visible: managed.place !== null
+                width: parent.width
+                height: Theme.touch ? 44 : 36
+                Accessible.role: Accessible.StaticText
+                Accessible.name: spaceWords.text
+                Rectangle { x: Theme.gapLarge + 4; width: 10; height: 10; radius: Theme.spaceRadius(width); anchors.verticalCenter: parent.verticalCenter; color: managed.place ? Theme.spaceAccent(managed.place.tint) : "transparent" }
+                Words { id: spaceWords; x: Theme.gapLarge + 30; width: parent.width - x - Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: managed.place ? "Space: " + managed.place.name : ""; tone: "soft"; size: sheet.dropped ? Theme.body : Theme.medium }
+            }
+            Choice { visible: managed.writable; glyph: "pencil"; text: "Edit title, details, kind or project"; tag: "manage:edit"; onChosen: { Nav.editing = true; sheet.close() } }
             Choice { visible: Nav.pick("detail:link") === null && Nav.pick("detail:head") !== null; glyph: "link"; text: "Copy link"; tag: "manage:copylink"; onChosen: { Nav.pick("detail:head").parent.copyLink(); sheet.close() } }
-            Choice { visible: Backend.card !== null && Backend.card.lane !== "done"; glyph: "archive"; text: "Drop…"; tag: "manage:drop"; onChosen: Nav.sheet = "drop" }
+            Choice { visible: managed.writable && Backend.card.lane !== "done"; glyph: "archive"; text: "Drop…"; tag: "manage:drop"; onChosen: Nav.sheet = "drop" }
             Choice {
                 readonly property var wait: Backend.card !== null && Backend.waitingRev >= 0 ? Backend.waitingRow(Backend.card.space + "/" + Backend.card.key) : null
                 visible: wait !== null && !wait.pinned
@@ -544,9 +558,9 @@ Item {
                 tag: "manage:seen"
                 onChosen: { const w = wait; sheet.close(); Backend.seen(w.space, w.cardKey) }
             }
-            Choice { glyph: "copy"; text: "Mark as a duplicate…"; tag: "manage:duplicate"; onChosen: Nav.sheet = "duplicate" }
-            Choice { glyph: "plus"; text: "Add a link to a commit or page…"; tag: "manage:link"; onChosen: Nav.sheet = "link" }
-            Choice { glyph: "trash"; text: "Delete card…"; tone: "bad"; tag: "manage:delete"; onChosen: Nav.sheet = "delete" }
+            Choice { visible: managed.writable; glyph: "copy"; text: "Mark as a duplicate…"; tag: "manage:duplicate"; onChosen: Nav.sheet = "duplicate" }
+            Choice { visible: managed.writable; glyph: "plus"; text: "Add a link to a commit or page…"; tag: "manage:link"; onChosen: Nav.sheet = "link" }
+            Choice { visible: managed.writable; glyph: "trash"; text: "Delete card…"; tone: "bad"; tag: "manage:delete"; onChosen: Nav.sheet = "delete" }
         }
     }
 

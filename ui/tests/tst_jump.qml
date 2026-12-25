@@ -364,13 +364,19 @@ Item {
             fixed(r.fr, r.s.shown.map(x => x.key))
         }
 
-        function test_kind_title_never_changes_the_height_of_a_card() {
+        function rest(shown, key) {
+            return shown.map(x => x.key).filter(k => k !== key)
+        }
+
+        function test_kind_title_grows_its_card_smoothly_and_no_other() {
             const r = inPlace(c => c.title = "Short", x => x.title === "Short")
+            const short = Nav.pick("tile:" + r.key).height
             const fr = film([r.s.list], () => edit(r.key, c => c.title = "A much longer title from outside that wraps over two lines of the tile for certain"))
             verify(row(0, r.key).title.indexOf("much longer") > 0)
             smooth(fr)
-            fixed(fr, r.s.shown.map(x => x.key))
-            tall(fr, r.s.shown.map(x => x.key))
+            fixed(fr, [r.s.shown[0].key])
+            tall(fr, rest(r.s.shown, r.key))
+            verify(Nav.pick("tile:" + r.key).height > short + 10, "two lines stand taller than one")
             compare(resets.count, 0)
         }
 
@@ -382,12 +388,11 @@ Item {
         function test_kind_claude_starts_and_stops_work() {
             let key = ""
             const r = inPlace(c => { key = c.key; Fx.HANDLING[c.key] = { state: "working", on: null, at: Backend.impl.stamp() } }, x => x.handling === "working")
-            fixed(r.fr, r.s.shown.map(x => x.key))
             const fr = film([r.s.list], () => edit(key, c => delete Fx.HANDLING[c.key]))
             compare(row(0, key).handling, "")
             smooth(fr)
-            fixed(fr, r.s.shown.map(x => x.key))
-            tall(fr, r.s.shown.map(x => x.key))
+            fixed(fr, [r.s.shown[0].key])
+            tall(fr, rest(r.s.shown, key))
         }
 
         function child(item, name) {
@@ -440,8 +445,8 @@ Item {
             verify(!status.visible, "no footer without a status")
             for (const state of ["working", "waiting", ""]) {
                 work(key, state)
-                compare(tile.height, height, variant + " " + (state || "none") + ": the card keeps its height")
-                compare(next.mapToItem(top, 0, 0).y, below, variant + " " + (state || "none") + ": the card below stays")
+                compare(tile.height, height + (state.length ? CardShape.strip : 0), variant + " " + (state || "none") + ": the card is as tall as what it holds")
+                tryVerify(() => Math.abs(next.mapToItem(top, 0, 0).y - below - (state.length ? CardShape.strip : 0)) < 0.5, 2000, variant + " " + (state || "none") + ": the card below follows")
                 compare(status.visible, state.length > 0)
                 if (!state.length)
                     continue
@@ -456,13 +461,13 @@ Item {
             }
         }
 
-        function test_status_footer_keeps_the_wide_card() { footed("wide", 2560, 1440, []) }
-        function test_status_footer_keeps_the_medium_card() { footed("medium", 1032, 1376, ["touch=1"]) }
-        function test_status_footer_keeps_the_narrow_card() { footed("narrow", 393, 852, ["touch=1"]) }
+        function test_status_footer_grows_the_wide_card() { footed("wide", 2560, 1440, []) }
+        function test_status_footer_grows_the_medium_card() { footed("medium", 1032, 1376, ["touch=1"]) }
+        function test_status_footer_grows_the_narrow_card() { footed("narrow", 393, 852, ["touch=1"]) }
 
-        function test_status_footer_eases_and_nothing_moves_wide() { eased(["wide", 2560, 1440, []]) }
-        function test_status_footer_eases_and_nothing_moves_medium() { eased(["medium", 1032, 1376, ["touch=1"]]) }
-        function test_status_footer_eases_and_nothing_moves_narrow() { eased(["narrow", 393, 852, ["touch=1"]]) }
+        function test_status_footer_eases_and_nothing_jumps_wide() { eased(["wide", 2560, 1440, []]) }
+        function test_status_footer_eases_and_nothing_jumps_medium() { eased(["medium", 1032, 1376, ["touch=1"]]) }
+        function test_status_footer_eases_and_nothing_jumps_narrow() { eased(["narrow", 393, 852, ["touch=1"]]) }
 
         function eased(v) {
             make(v[3], v[1], v[2])
@@ -481,13 +486,16 @@ Item {
             })
             compare(status.shown, 1)
             verify(fades.some(x => x > 0.01 && x < 0.99), v[0] + ": the footer eases in: " + fades.join(" "))
-            fixed(fr, shown.map(x => x.key))
-            tall(fr, shown.map(x => x.key))
+            const over = shown.slice(0, shown.findIndex(x => x.key === key) + 1).map(x => x.key)
+            smooth(fr)
+            fixed(fr, over)
+            tall(fr, rest(shown, key))
             const back = film([list], () => edit(key, c => delete Fx.HANDLING[c.key]))
             compare(status.shown, 0)
             compare(status.visible, false)
-            fixed(back, shown.map(x => x.key))
-            tall(back, shown.map(x => x.key))
+            smooth(back)
+            fixed(back, over)
+            tall(back, rest(shown, key))
         }
 
         function test_status_shimmer_sweeps_out_of_step() {
@@ -638,8 +646,8 @@ Item {
             compare(row(0, key).handling, "waiting")
             delete Fx.HANDLING[key]
             smooth(fr)
-            fixed(fr, shown.map(x => x.key))
-            tall(fr, shown.map(x => x.key))
+            fixed(fr, [shown[0].key])
+            tall(fr, rest(shown, key))
         }
 
         function test_reused_tiles_take_their_height_at_once() {
