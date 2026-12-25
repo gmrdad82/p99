@@ -153,6 +153,26 @@ test("both agents accept one comment: the card waits for the person's go, and th
   assert.deepEqual(await w.waiting(), []);
 });
 
+test("the board says whose turn it is on each card, for the person's own agents only", async () => {
+  const w = await desk();
+  const key = await w.file();
+  const board = (actor = ADA) => w.call("GET", "/board", undefined, actor, 200);
+  assert.deepEqual((await board()).turns, {});
+  const { turn } = await w.turn(key, "Cache the total.", CLAUDE, "codex");
+  assert.deepEqual((await board()).turns, { [key]: { kind: "comment", from: "claude", to: "codex", state: "waiting", unseen_at: turn.unseen_at } });
+  assert.deepEqual((await board(GRACE)).turns, {}, "another person's agents are not on it");
+  await w.take(turn.id, ONE, "codex");
+  assert.deepEqual([(await board()).turns[key].state, (await board()).turns[key].unseen_at], ["taken", null]);
+  const plan = await w.turn(key, "Cache it per cart.", CODEX, "claude");
+  assert.equal((await board()).turns[key].to, "claude");
+  await w.agree(key, CLAUDE, plan.comment.id);
+  assert.deepEqual((await board()).turns, {}, "an agreement is the person's turn, not an agent's");
+  assert.equal((await w.show(key)).talk.ask, (await w.waiting())[0].ask, "the opened card carries the same words");
+  await w.call("POST", `/cards/${key}/answer`, { go: true }, ADA, 200);
+  assert.deepEqual([(await board()).turns[key].kind, (await w.show(key)).talk.ask], ["go", null]);
+  assert.match(w.db.prepare("EXPLAIN QUERY PLAN SELECT i.id FROM turns t INDEXED BY turns_open CROSS JOIN items i ON i.id = t.item_id WHERE t.email = 'ada@example.com' AND t.state IN ('waiting', 'sent', 'taken')").all().map((row) => row.detail).join("; "), /SEARCH t USING .*turns_open/);
+});
+
 test("an old comment, an old revision and an edited plan are never agreed on", async () => {
   const w = await desk();
   const key = await w.file();

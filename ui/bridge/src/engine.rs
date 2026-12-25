@@ -376,6 +376,11 @@ impl CoreEngine {
                 let card = Self::card_ref(&args)?;
                 done(core.undismiss(&card))
             }
+            "answerAsk" => {
+                let card = Self::card_ref(&args)?;
+                let go: bool = take(&args, "go")?;
+                done(core.answer_ask(&card, go, some_text(&args, "note").as_deref()))
+            }
             "pin" => {
                 let card = Self::card_ref(&args)?;
                 let on: bool = take(&args, "on")?;

@@ -123,6 +123,55 @@ function cardOf(c, rank) {
     }
 }
 
+var BETWEEN = [
+    "The banner photo and the sizes load together today. I would load the sizes first and let the photo follow.",
+    "Loading the sizes first moves the page when the photo lands. Keep its place open at the right height.",
+    "Agreed on the open place. The height is known from the photo list, so nothing has to be measured.",
+    "And say what is missing in words when a photo never arrives, in the same open place.",
+    "Good. One request for the sizes, one for each photo, and the photos only when they come into view.",
+    "Load the sizes first, keep each photo's place open at its known height, and load a photo when it comes into view."
+]
+
+function settle(state, how) {
+    var older = how === "older"
+    var stands = { "TSK-39": "turn", "FTR-15": "unseen", "FTR-17": "agreed", "ASK-8": "stopped" }
+    for (var key in stands)
+        talk(state, state.cards.find(function (c) { return c.space === "juniper" && c.key === key }), stands[key], older)
+}
+
+function talk(state, c, stand, older) {
+    var first = (state.nextId += 20) - 19
+    var at = function (m) { return minutesAgo(m) }
+    var said = function (n, who, via, to, m, body) {
+        return { id: first + n, parent: null, who: who, agent: via.length > 0, via: via, at: at(m), body: body, internal: false, reactions: [], attachments: [], to: older ? null : to }
+    }
+    c.comments = c.comments.concat([said(0, "lena.b", "", null, 200, "Does it also happen on a tablet? Two shoppers asked me today.")],
+        BETWEEN.map(function (body, n) { return said(n + 1, "mira", n % 2 ? "codex" : "claude", n % 2 ? "claude" : "codex", 90 - n * 10, body) }))
+    if (older)
+        return
+    var plan = first + BETWEEN.length
+    c.turns = BETWEEN.map(function (body, n) {
+        return { id: first + n, kind: "comment", comment: first + n + 1, revision: 1, from: n % 2 ? "codex" : "claude", to: n % 2 ? "claude" : "codex", state: "answered", opened_at: at(90 - n * 10), unseen_at: null, mine: true }
+    })
+    c.answerTo = { comment: first, who: "lena.b", at: at(200) }
+    c.talk = { state: "talking", agent: "claude", other: "codex", turns: 6, most: 8, comment: null, revision: null, at: at(40), ask: null }
+    var last = c.turns[c.turns.length - 1]
+    if (stand === "turn")
+        last.state = "taken"
+    if (stand === "unseen") {
+        last.state = "sent"
+        last.unseen_at = at(1)
+    }
+    if (stand === "agreed")
+        Object.assign(c.talk, { state: "agreed", comment: plan, revision: 1, at: at(20), ask: "Claude and Codex agreed, waits for your go (comment " + plan + ").\n" + BETWEEN[5] })
+    if (stand === "stopped")
+        Object.assign(c.talk, { state: "stopped", at: at(20), ask: "Claude and Codex stopped: 8 turns without one plan.\nCodex: " + BETWEEN[1] + "\nClaude: " + BETWEEN[0] + "\nClaude recommends: " + BETWEEN[5] })
+    if (!c.talk.ask)
+        return
+    state.waiting = state.waiting.filter(function (w) { return w.space !== c.space || w.key !== c.key })
+        .concat([{ space: c.space, key: c.key, reason: "ask", ask: c.talk.ask, settled: true, at: at(20), pinnedAt: null, dismissed: false }])
+}
+
 function maybeAgo(m) { return m === undefined || m === null ? null : minutesAgo(m) }
 
 function seed(extra) {

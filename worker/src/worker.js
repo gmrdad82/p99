@@ -49,7 +49,7 @@ import { answerTag, notModified, unchanged, withTag } from "./etag.js";
 import { limitMessage, limitOf } from "./limits.js";
 import { RECOUNT_BATCH, commentTallyStatements, fileTallyStatement, mentionPeople, mentionsIn, noteStatements, recountStatements } from "./tallies.js";
 import { NEEDS_ROUTES, getWaiting } from "./needs-you.js";
-import { TURN_ROUTES, answerOut, answerTo, mayComment, talkOut, talkStatement, turnOut, turnsStatement } from "./turns.js";
+import { TURN_ROUTES, answerOut, answerTo, mayComment, talkAskOut, talkAskStatement, turnOut, turnsStatement } from "./turns.js";
 import { dueAsked, dueFields, dueTurn, spaceDay } from "./due.js";
 import { REACTION_ROUTES, reactionsByComment, reactionsStatement } from "./reactions.js";
 import { deleteCode } from "./codes-delete.js";
@@ -1135,7 +1135,7 @@ async function getIssue(c, rawKey) {
     ["github", githubLinksStatement(c, id)],
     ["reactions", reactionsStatement(DB, id, c.actor.email, true)],
     ["turns", turnsStatement(c, id)],
-    ["talk", talkStatement(c, id)],
+    ["talk", talkAskStatement(c, id)],
   ];
   const batched = await DB.batch(parts.map(([, statement]) => statement));
   const results = Object.fromEntries(parts.map(([name], at) => [name, batched[at]]));
@@ -1205,7 +1205,7 @@ async function getIssue(c, rawKey) {
     events: happened,
     answer_to: answerOut(answerTo(row, comments, c.actor.email), (asked) => thread.find((t) => t.id === asked.id)?.author ?? issue.reporter),
     turns: results.turns.results.map((t) => turnOut(t, c.actor.email)),
-    talk: talkOut(results.talk.results[0] ?? null),
+    talk: talkAskOut(results.talk.results[0] ?? null),
     ...(cardLinks(c.env, issue.key) ?? {}),
   }, headers);
 }

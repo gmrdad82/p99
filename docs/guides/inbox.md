@@ -57,7 +57,7 @@ They are the board's own cards, each as tall as what it holds, in as many column
 - **Drop…** on a card in Validating asks why, then moves it to Done with a cross and that reason. On the other cards it is in the ⋯ menu.
 - **Seen**, the eye on the other cards and in the ⋯ menu of a card in Validating, takes the card off your list, with Undo. A pinned card has Unpin in the eye's place.
 
-A Viewer sees no ✓, ✗ or Drop, and has Seen on every card. Press a reader's question to read it whole; it is answered in that agent's session. The arrow keys move between cards in both directions, and Enter opens one.
+A Viewer sees no ✓, ✗ or Drop, and has Seen on every card. Press a reader's question to read it whole; it is answered in that agent's session. A plan two agents agreed on, or a talk of theirs that stopped without one, has **Go** and **No** at the foot of its card, there and on the opened card; No opens the plan with room for a note. The arrow keys move between cards in both directions, and Enter opens one.
 
 Two marks are yours alone:
 

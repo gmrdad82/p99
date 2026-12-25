@@ -87,9 +87,10 @@ function answer(path, edit, body, talk) {
   return null;
 }
 
-export async function stage(browser, { root = repo, width, height, dark = false, edit = true, body = BODY, talk = true, order = "old", touch = false, platform = null, scale = 1 } = {}) {
+export async function stage(browser, { root = repo, width, height, dark = false, edit = true, body = BODY, talk = true, order = "old", touch = false, platform = null, scale = 1, motion = null, world = {} } = {}) {
   const served = files(root);
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: dark ? "dark" : "light", hasTouch: touch, isMobile: touch });
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: dark ? "dark" : "light", hasTouch: touch, isMobile: touch, ...(motion ? { reducedMotion: motion } : {}) });
+  const posts = [];
   if (platform) await context.addInitScript((p) => Object.defineProperty(Navigator.prototype, "platform", { get: () => p }), platform);
   await context.addInitScript((order) => {
     const attach = Element.prototype.attachShadow;
@@ -105,8 +106,14 @@ export async function stage(browser, { root = repo, width, height, dark = false,
     const path = url.pathname;
     if (path === "/" || /^\/[A-Za-z]{1,10}-\d+$/.test(path)) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: served.page });
     if (path.startsWith("/_p99/api/") || path.startsWith("/_p99/app/")) {
-      if (route.request().method() !== "GET") return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
-      const data = answer(path, edit, body, talk);
+      if (route.request().method() !== "GET") {
+        posts.push([route.request().method(), path, route.request().postData()]);
+        if (world.post) world.post(path, route.request().postData());
+        return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+      }
+      let data = answer(path, edit, body, talk);
+      if (world.issue && path === `/_p99/api/issues/${KEY}`) data = world.issue(data);
+      if (world.board && path === "/_p99/api/board") data = world.board(data);
       if (data === null) missed.push(path);
       return route.fulfill({ status: data === null ? 404 : 200, contentType: "application/json", body: JSON.stringify(data ?? { error: "no such route" }) });
     }
@@ -123,7 +130,12 @@ export async function stage(browser, { root = repo, width, height, dark = false,
   page.on("pageerror", (e) => errors.push(String(e && e.stack || e)));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   page.on("request", (q) => asked.push(q.method() + " " + new URL(q.url()).pathname));
-  await page.goto(`${ORIGIN}/${KEY}`);
+  await page.goto(`${ORIGIN}${world.path ?? `/${KEY}`}`);
+  if (world.path) {
+    await page.waitForFunction((sel) => [...document.querySelectorAll("p99-root")].some((x) => x.shadowRoot?.querySelector(sel)), world.ready, { timeout: 15000 });
+    await page.waitForTimeout(400);
+    return { page, context, missed, errors, posts };
+  }
   await page.waitForFunction(() => {
     const r = [...document.querySelectorAll("p99-root")].map((x) => x.shadowRoot).find((s) => s?.querySelector('.p99-panel.is-open [data-view="item"] .p99-thread'));
     return !!r;
@@ -131,7 +143,7 @@ export async function stage(browser, { root = repo, width, height, dark = false,
     throw new Error(`the card never opened: ${e.message}\nmissed ${missed.join(" ")}\nerrors ${errors.join("\n")}\nasked ${asked.join(" ")}\nscreen ${await page.evaluate(() => [...document.querySelectorAll("p99-root")].map((x) => x.className + ":" + (x.shadowRoot ? [...x.shadowRoot.querySelectorAll(".p99-panel,[data-view]")].map((e) => e.className + "/" + (e.dataset.view || "")).join(",") : "-")).join(" | "))}`);
   });
   await page.waitForTimeout(700);
-  return { page, context, missed, errors };
+  return { page, context, missed, errors, posts };
 }
 
 export function sheetFacts() {

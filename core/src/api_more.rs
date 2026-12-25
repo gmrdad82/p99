@@ -1466,6 +1466,77 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_board_card_says_whose_turn_it_is_and_an_opened_card_who_still_waits_for_an_answer() {
+        let space = Stub::new(|req| {
+            if req.is("GET", "/api/board") {
+                let card = |key: &str, order: &str| {
+                    json!({"key": key, "kind": "bug", "status": "new", "label": "New", "title": "One",
+                        "order": order, "changed_at": "2026-12-01T00:00:00.000Z", "created_at": "2026-11-01T00:00:00.000Z"})
+                };
+                return Reply::ok(json!({
+                    "board": {"lanes": [{"word": "new", "label": "New"}, {"word": "done", "label": "Done", "closes": true}]},
+                    "cards": [card("BUG-1", "a0"), card("BUG-2", "a1")],
+                    "projects": ["Shop"],
+                    "turns": {"BUG-1": {"kind": "comment", "from": "claude", "to": "codex", "state": "sent", "unseen_at": "2026-12-01T00:30:00.000Z"}},
+                    "cursor": "2026-12-01T00:00:00.000Z|1",
+                }));
+            }
+            Reply::problem(404, "no such route")
+        });
+        let h = home(Some(&space.base), false);
+        let client = Client::for_account(&h.config(), "acme", &None).unwrap();
+        h.core.local.catch_up(&client, "acme", "Acme").unwrap();
+        let turn = shown(&h.core, "BUG-1").turn.unwrap();
+        assert_eq!(
+            (
+                turn.to.as_str(),
+                turn.state.as_str(),
+                turn.unseen_at.as_deref()
+            ),
+            ("codex", "sent", Some("2026-12-01T00:30:00.000Z"))
+        );
+        assert_eq!(shown(&h.core, "BUG-2").turn, None);
+
+        let thread = |more: Value| -> crate::wire::Thread {
+            let mut thread = json!({
+                "issue": {"id": 1, "key": "BUG-1", "kind": "bug", "title": "One", "body": "", "status": "inbox", "stage": "inbox",
+                    "created_at": "2026-11-01T00:00:00.000Z", "updated_at": "2026-12-01T00:00:00.000Z"},
+                "comments": [{"id": 3, "body": "Is it the cart?", "created_at": "2026-12-01T00:00:00.000Z", "author": {"name": "Grace Hopper", "username": "grace"}}],
+            });
+            thread
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            serde_json::from_value(thread).unwrap()
+        };
+        let open = CardRef {
+            space: "acme".into(),
+            key: "BUG-1".into(),
+        };
+        h.core.local.keep_read("acme", &thread(json!({})));
+        let before = h.core.card(&open).unwrap();
+        assert!(before.answer_to.is_none() && before.talk.is_none() && before.turns.is_empty());
+        h.core.local.keep_read(
+            "acme",
+            &thread(json!({
+                "answer_to": {"comment": 3, "author": {"name": "Grace Hopper", "username": "grace", "agent": false, "via": null}, "at": "2026-12-01T00:00:00.000Z"},
+                "talk": {"state": "stopped", "agent": "claude", "other": "codex", "turns": 8, "most": 8, "comment": null, "revision": null, "at": "2026-12-01T00:00:00.000Z", "ask": "Claude and Codex stopped."},
+                "turns": [],
+            })),
+        );
+        let after = h.core.card(&open).unwrap();
+        let asked = after.answer_to.unwrap();
+        assert_eq!(
+            (asked.comment, asked.author.name.as_str()),
+            (Some(3), "Grace Hopper")
+        );
+        assert_eq!(
+            after.talk.unwrap().ask.as_deref(),
+            Some("Claude and Codex stopped.")
+        );
+    }
+
     fn took(card: &crate::api::CardSummary) -> Vec<(String, bool, Option<String>)> {
         card.people
             .iter()

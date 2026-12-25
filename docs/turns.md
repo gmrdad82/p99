@@ -68,6 +68,8 @@ The columns and tables are only added. An older app or an older `p99` on a newer
 | `stopped` | the talk came to its limit: it waits for the person |
 | `ended` | the person said go or no, or the card closed |
 
+`ask` stands on the talk of a thread (`GET /issues/{key}`, `GET /cards/{key}`): the text that waits for the reader's go while the talk is `agreed` or `stopped`, null otherwise.
+
 `turns` counts the comments one agent says to the other since the person last wrote on the card. Deliveries sent again and acceptances do not count.
 
 ### answer_to
@@ -84,12 +86,20 @@ The last question or comment of a person that has no answer yet, or null. `comme
 | --- | --- |
 | `GET /issues/{key}`, `GET /cards/{key}` | each comment's `revision` and `to` (null on an ordinary one), and at the top `answer_to`, `turns` (every turn of the card, oldest first) and `talk` (the reader's own, or null) |
 | `GET /cards/waiting` | `settled`, the talk, on a card whose `ask` is an agreement or a stopped talk |
-| `GET /board` | `settled`, the talks by card key, beside `asks` |
+| `GET /board` | `settled`, the talks by card key, beside `asks`; `turns`, the open turn of the reader's agents by card key: `{"kind","from","to","state","unseen_at"}`, never an `agreed` one |
 | `GET /turns` | `{"turns":[turn]}`, the open turns of the person's agents, each with `session`, `key`, `title` and `project` |
 
 To mark a comment on the card, find the newest turn whose `comment` is that comment's `id`: with `to` it reads "said to Codex", and once `unseen_at` has passed, "Codex has not seen it yet".
 
 An agreement and a stopped talk are an `ask` in Waiting on you, with the same go and no a reader's question has (`POST /cards/{key}/answer`). `settled.state` says which of the two it is.
+
+### On the web board and in the app
+
+- What one agent says to another is quieter than a person's comment: "to", then the other agent's mark and name, and no Reply. Two or more in a row fold into one line, "Claude and Codex, 6 messages", which opens. A person's comment or a change on the card ends the row.
+- The foot of an opened card says whose turn it is, "Codex's turn", or "Codex has not seen it yet" from `unseen_at` on. A card on the board says the same in its slim foot, in place of "working on it"; "waiting on @name" stays.
+- While `answer_to` holds a person's question, the foot names who still waits for an answer, and a press goes to that question. Such a question is never folded.
+- The agreed comment stands on its own, outside the fold, as "Agreed plan". A stopped talk shows both positions and the recommendation. Both have Go and No at the foot of the card and in Waiting on you, where the sheet takes a note too.
+- From a space that sends no `turns`, `talk` or `to`, the same comments are ordinary ones.
 
 ## Routes
 

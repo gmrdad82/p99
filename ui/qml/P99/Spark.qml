@@ -41,6 +41,7 @@ Item {
     Component {
         id: drawn
         Item {
+            layer.enabled: GraphicsInfo.api === GraphicsInfo.Software
             Shape {
                 objectName: "agent-shape"
                 x: -spark.view[0] * scale

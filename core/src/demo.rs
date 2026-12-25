@@ -961,6 +961,7 @@ impl Demo {
             comments: Some(card.comments.len() as u64),
             queued: false,
             handling: card.handling.clone(),
+            turn: None,
             done_at: card.done_at.clone().filter(|_| card.lane == "done"),
         }
     }
@@ -1194,6 +1195,7 @@ impl Demo {
         Ok(CardDetail {
             turns: Vec::new(),
             talk: None,
+            answer_to: None,
             summary: self.summary(&state, c),
             page: c.page.clone(),
             filed_by: Some(

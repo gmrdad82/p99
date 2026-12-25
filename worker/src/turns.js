@@ -5,6 +5,7 @@ import { askEnds, askStatements } from "./needs-you.js";
 
 export const MOST_TURNS = 8;
 export const UNSEEN_MS = 30 * 60 * 1000;
+export const OPEN_TURN = "t.state IN ('waiting', 'sent', 'taken')";
 const SAME_QUESTION = 2;
 const GIST_CHARS = 280;
 const OPEN = "state IN ('waiting', 'sent', 'taken')";
@@ -118,6 +119,11 @@ export function turnOut(t, email) {
   };
 }
 
+export function footOut(t) {
+  const { kind, from, to, state, unseen_at } = turnOut(t, t.email);
+  return { kind, from, to, state, unseen_at };
+}
+
 export function talkOut(talk) {
   if (!talk) return null;
   return { state: talk.state, agent: talk.agent, other: talk.other, turns: talk.n, most: MOST_TURNS, comment: talk.comment_id, revision: talk.revision, at: talk.at };
@@ -130,6 +136,16 @@ export function turnsStatement(c, itemId) {
 export function talkStatement(c, itemId) {
   return c.env.DB.prepare("SELECT * FROM talks WHERE item_id = ?1 AND email = ?2").bind(itemId, mailOf(c));
 }
+
+export function talkAskStatement(c, itemId) {
+  return c.env.DB.prepare("SELECT t.*, (SELECT m.ask FROM mentions m WHERE m.email = t.email AND m.item_id = t.item_id AND m.reason = 'ask') AS ask FROM talks t WHERE t.item_id = ?1 AND t.email = ?2").bind(itemId, mailOf(c));
+}
+
+export function talkAskOut(talk) {
+  return talk ? { ...talkOut(talk), ask: isSettled(talk) ? talk.ask ?? null : null } : null;
+}
+
+const isSettled = (talk) => talk.state === "agreed" || talk.state === "stopped";
 
 export function settledStatement(c, ids) {
   return c.env.DB.prepare("SELECT * FROM talks WHERE email = ?1 AND state IN ('agreed', 'stopped') AND item_id IN (SELECT value FROM json_each(?2))").bind(mailOf(c), JSON.stringify(ids));

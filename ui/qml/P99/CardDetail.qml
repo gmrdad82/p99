@@ -101,6 +101,29 @@ Rectangle {
         function onCardSettled() { detail.backToPlace(); Qt.callLater(detail.backToPlace) }
     }
 
+    function jump(comment, stop) {
+        let row = null
+        for (let i = 0; i < threadRows.count && !row; ++i) {
+            const it = threadRows.itemAt(i)
+            if (!it)
+                continue
+            if (stop ? it.model.type === "stop" : comment > 0 && (it.model.key === "c" + comment || it.model.type === "talk" && it.said.some(c => c.id === comment)))
+                row = it
+        }
+        const end = Math.max(0, content.y + content.height + Theme.gapWide - scroller.height)
+        const to = row ? Math.max(0, Math.min(content.y + row.y - Math.max(0, (scroller.height - row.height) / 2), end)) : 0
+        glide.stop()
+        if (Theme.normal === 0) {
+            scroller.contentY = to
+        } else {
+            glide.from = scroller.contentY
+            glide.to = to
+            glide.start()
+        }
+        if (row)
+            row.flash()
+    }
+
     function pickMention(username) {
         Nav.replyText = Nav.replyText.replace(/@([\w.-]*)$/, "@" + username + " ")
         box.forceActiveFocus()
@@ -284,8 +307,7 @@ Rectangle {
         maximumFlickVelocity: Theme.flickVelocity
         id: scroller
         anchors.top: head.bottom
-        anchors.bottom: detail.writable ? reply.top : detail.bottom
-        anchors.bottomMargin: detail.writable ? 0 : Nav.safeBottom
+        anchors.bottom: gate.top
         width: parent.width
         contentHeight: content.height + Theme.gapWide
         clip: true
@@ -751,7 +773,63 @@ Rectangle {
                     required property int index
                     readonly property int indent: model.depth > 0 ? 50 : 0
                     width: content.width
-                    height: model.type === "event" ? Theme.fit(30) : note.height
+                    readonly property var said: model.type === "said" || model.type === "talk" || model.type === "stop" ? JSON.parse(model.talk) : []
+                    readonly property var agents: model.type === "talk" || model.type === "stop" ? JSON.parse(model.to) : []
+                    height: model.type === "event" ? Theme.fit(30) : model.type === "comment" ? note.height : between.item ? between.item.height : 0
+
+                    function flash() {
+                        if (Theme.normal > 0)
+                            glow.restart()
+                    }
+
+                    Rectangle {
+                        id: lit
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        radius: Theme.radiusCard
+                        color: Theme.accent
+                        opacity: 0
+                        visible: opacity > 0
+                        NumberAnimation { id: glow; target: lit; property: "opacity"; from: 0.16; to: 0; duration: 1200; easing.type: Easing.InOutCubic }
+                    }
+
+                    Loader {
+                        id: between
+                        width: parent.width
+                        active: entry.said.length > 0
+                        sourceComponent: entry.model.type === "talk" ? talkFold : entry.model.type === "stop" ? stopBox : talkNote
+                    }
+                    Component { id: talkNote; TalkNote { width: entry.width; said: entry.said[0] } }
+                    Component { id: talkFold; TalkFold { width: entry.width; key: Backend.openRef + "|" + entry.model.key; agents: entry.agents; said: entry.model.said; at: entry.model.at; list: entry.said } }
+                    Component {
+                        id: stopBox
+                        Rectangle {
+                            objectName: "talk-stop"
+                            width: entry.width
+                            height: stopLines.height + Theme.gapMedium * 2
+                            radius: Theme.radiusCard
+                            color: Theme.tint(Theme.warn, Theme.dark ? 0.09 : 0.06)
+                            border.width: 1
+                            border.color: Theme.tint(Theme.warn, 0.45)
+                            Column {
+                                id: stopLines
+                                x: Theme.gapMedium
+                                y: Theme.gapMedium
+                                width: parent.width - x * 2
+                                spacing: Theme.gap
+                                Item {
+                                    width: parent.width
+                                    height: Math.max(Theme.fit(22), stopHead.height)
+                                    Pair { id: stopMarks; agents: entry.agents; y: Math.round((Theme.fit(22) - height) / 2) }
+                                    Words { id: stopHead; x: stopMarks.width + Theme.gap; y: Math.max(0, (Theme.fit(22) - stopMarks.height) / 2 - 2); width: parent.width - x; wrapMode: Text.Wrap; strong: true; size: Theme.small + 1; text: entry.model.said + " · " + Backend.ago(entry.model.at) }
+                                }
+                                Repeater {
+                                    model: entry.said
+                                    Words { required property var modelData; width: stopLines.width; wrapMode: Text.Wrap; text: modelData; lineHeight: 1.2 }
+                                }
+                            }
+                        }
+                    }
 
                     Row {
                         visible: entry.model.type === "event"
@@ -855,6 +933,19 @@ Rectangle {
             }
         }
     }
+
+    Gate {
+        id: gate
+        card: detail.card
+        calm: Nav.keyboard > 0
+        side: detail.side
+        width: parent.width
+        anchors.bottom: detail.writable ? reply.top : parent.bottom
+        anchors.bottomMargin: detail.writable ? 0 : Nav.safeBottom
+        onRead: (comment, stop) => detail.jump(comment, stop)
+    }
+
+    NumberAnimation { id: glide; target: scroller; property: "contentY"; duration: Theme.normal + 120; easing.type: Theme.easing }
 
     MentionPicker {
         visible: detail.mentioning

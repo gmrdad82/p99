@@ -7,6 +7,7 @@ Column {
     property var blocks: []
     property int size: Theme.body + 1
     property bool sites: false
+    property string tone: "ink"
     readonly property var colours: ({ accent: Theme.accent.toString(), code: Theme.soft.toString(), mono: Theme.mono, sites: md.sites })
 
     function follow(link) {
@@ -40,7 +41,7 @@ Column {
             text: Md.inline(b.text, md.colours)
             textFormat: Text.StyledText
             wrapMode: Text.Wrap
-            color: Theme.ink
+            color: Theme.tone(md.tone)
             linkColor: Theme.accent
             font.family: Theme.sans
             font.pixelSize: md.size
@@ -57,7 +58,7 @@ Column {
             text: Md.inline(b.text, md.colours)
             textFormat: Text.StyledText
             wrapMode: Text.Wrap
-            color: Theme.ink
+            color: Theme.tone(md.tone)
             font.family: Theme.sans
             font.weight: Font.DemiBold
             font.pixelSize: b.level <= 1 ? md.size + 6 : b.level === 2 ? md.size + 3 : md.size
@@ -88,7 +89,7 @@ Column {
                 text: Md.inline(b.text, md.colours)
                 textFormat: Text.StyledText
                 wrapMode: Text.Wrap
-                color: Theme.ink
+                color: Theme.tone(md.tone)
                 linkColor: Theme.accent
                 font.family: Theme.sans
                 font.pixelSize: md.size

@@ -214,6 +214,8 @@ pub struct CardSummary {
     pub queued: bool,
     pub handling: Option<crate::card::Handling>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<crate::turns::NextUp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub done_at: Option<String>,
 }
 
@@ -298,6 +300,15 @@ pub struct CardDetail {
     pub turns: Vec<crate::turns::Turn>,
     #[serde(default)]
     pub talk: Option<crate::turns::Talk>,
+    #[serde(default)]
+    pub answer_to: Option<AskedView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskedView {
+    pub comment: Option<i64>,
+    pub author: Person,
+    pub at: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -905,7 +916,11 @@ fn people_of(board: &Value) -> Vec<Value> {
 }
 
 fn board_of(copy_board: &Value) -> OneBoard {
-    serde_json::from_value(copy_board.clone()).unwrap_or_default()
+    let mut board: OneBoard = serde_json::from_value(copy_board.clone()).unwrap_or_default();
+    for card in &mut board.cards {
+        card.turn = board.turns.get(&card.key).cloned();
+    }
+    board
 }
 
 fn board_card_of(card: &crate::card::Card) -> Option<BoardCard> {
@@ -1320,6 +1335,7 @@ impl Core {
                 .as_ref()
                 .and_then(|h| h.shown(crate::client::now()))
                 .cloned(),
+            turn: card.turn.clone().filter(|_| card.status != Lane::Done),
             done_at: (card.status == Lane::Done)
                 .then(|| crate::one_board::Place::of(card).done.to_owned()),
         }
@@ -1583,6 +1599,7 @@ impl Core {
                     comments: thread.as_ref().map(|t| t.comments.len() as u64),
                     queued: queued.iter().any(|k| same_card(k, &issue.key)),
                     handling: None,
+                    turn: None,
                     done_at: None,
                 }
             }
@@ -1595,6 +1612,7 @@ impl Core {
             None => CardDetail {
                 turns: Vec::new(),
                 talk: None,
+                answer_to: None,
                 assignee: summary
                     .assignee
                     .clone()
@@ -1693,6 +1711,17 @@ impl Core {
                 to: c.to,
             })
             .collect();
+        let answer_to = thread.answer_to.map(|asked| AskedView {
+            comment: asked.comment,
+            author: folks
+                .person(
+                    asked.author.username.clone(),
+                    asked.author.name.clone().unwrap_or_default(),
+                    asked.author.agent,
+                )
+                .through(asked.author.via.as_deref()),
+            at: asked.at,
+        });
         let attachments = thread
             .attachments
             .into_iter()
@@ -1749,6 +1778,7 @@ impl Core {
             events,
             turns: thread.turns.unwrap_or_default(),
             talk: thread.talk,
+            answer_to,
             created_at: issue.created_at,
             updated_at: issue.updated_at,
             fresh: false,

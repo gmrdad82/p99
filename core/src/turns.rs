@@ -83,6 +83,19 @@ pub struct Talk {
     pub revision: Option<i64>,
     #[serde(default)]
     pub at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NextUp {
+    pub kind: String,
+    #[serde(default)]
+    pub from: Option<String>,
+    pub to: String,
+    pub state: String,
+    #[serde(default)]
+    pub unseen_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

@@ -1,4 +1,4 @@
-import { settledStatement, talkOut } from "./turns.js";
+import { OPEN_TURN, footOut, settledStatement, talkOut } from "./turns.js";
 import { EVENT_INSERT, K, actorBinds, handled, handlingOf } from "./kit.js";
 import { CARDS_BOARD_SQL, LANES, laneIndex, laneOfSql, personOf, projectName } from "./cards.js";
 import { LABEL_COLUMNS, LABEL_JOIN, LANE_ROWS, MOVED, RESOLUTIONS, boardView, inView, labelChangeStatements, placeIn, placeNear, pushOf } from "./boards.js";
@@ -529,9 +529,9 @@ export async function getOneBoard(c) {
   K.requireEmptyBody(c);
   const body = await shared(c, JSON.stringify([boardView(c)]), () => oneBoard(c));
   const today = spaceDay(c);
-  const [projects, actives, mentioned, { due, dated }, pins, seen] = await Promise.all([orderedProjects(c), projectActives(c, reachedProjects(c).map((p) => p.id)), mentionedKeys(c), datedKeys(c, today), pinnedKeys(c), seenKeys(c)]);
+  const [projects, actives, mentioned, { due, dated }, pins, seen, turns] = await Promise.all([orderedProjects(c), projectActives(c, reachedProjects(c).map((p) => p.id)), mentionedKeys(c), datedKeys(c, today), pinnedKeys(c), seenKeys(c), turnKeys(c)]);
   const settled = await settledKeys(c, Object.keys(mentioned.asks));
-  return K.json(200, { ...body, projects: projects.map((p) => p.name), tints: projects.map((p) => p.tint ?? 0), actives: projects.map((p) => actives.get(p.id) ?? null), archived: projects.filter((p) => p.archived).map((p) => p.name), mentioned: mentioned.keys, asks: mentioned.asks, settled, waits: mentioned.waits, today, due, dated, pins, seen });
+  return K.json(200, { ...body, projects: projects.map((p) => p.name), tints: projects.map((p) => p.tint ?? 0), actives: projects.map((p) => actives.get(p.id) ?? null), archived: projects.filter((p) => p.archived).map((p) => p.name), mentioned: mentioned.keys, asks: mentioned.asks, settled, turns, waits: mentioned.waits, today, due, dated, pins, seen });
 }
 
 async function datedKeys(c, today) {
@@ -577,6 +577,13 @@ async function settledKeys(c, keys) {
   const ids = new Map(keys.map((key) => [K.parseKey(key), key]));
   const { results } = await settledStatement(c, [...ids.keys()]).all();
   return Object.fromEntries(results.map((row) => [ids.get(row.item_id), talkOut(row)]));
+}
+
+async function turnKeys(c) {
+  if (!c.actor || !c.actor.email) return {};
+  const q = K.query([String(c.actor.email).toLowerCase()]);
+  const { results } = await c.env.DB.prepare(`SELECT i.kind AS item_kind, i.id AS item, t.* FROM turns t INDEXED BY turns_open CROSS JOIN items i ON i.id = t.item_id WHERE t.email = ?1 AND ${OPEN_TURN} AND ${viewSql(boardView(c), q.bind)} ORDER BY t.id`).bind(...q.binds).all();
+  return Object.fromEntries(results.filter((row) => row.kind !== "agreed").map((row) => [K.keyOf(row.item_kind, row.item), footOut(row)]));
 }
 
 export async function goneBoards(c) {

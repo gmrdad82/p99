@@ -39,6 +39,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `attach` adds files to a card | the card's Attach file | `p99 card attach <KEY> <FILE>` | `key` `attachments` |
 | `dismiss` takes a card off Waiting | Waiting on you | `p99 dismiss <KEY>` | `key` `dismissed` |
 | `undismiss` puts it back | Waiting on you, Undo | `p99 dismiss <KEY> --off` | `key` `dismissed` |
+| `answerAsk` says go or no to an agreed plan or a stopped talk | Waiting on you, the foot of the card | `p99 reader go <KEY> <note>`, `p99 reader no <KEY> <note>` | `key` `go` |
 | `pin` pins or unpins a card | Waiting on you, the card | `p99 pin <KEY>`, `p99 pin <KEY> --off` | `pinned` `pinned_at` |
 | `dropQueued` drops a write waiting to send | Settings › Waiting to send | `p99 queue drop <N>` | `dropped` |
 | `syncNow` reads every space again | pull to refresh, Settings › Spaces | `p99 sync` | `spaces` `left` |
@@ -132,6 +133,7 @@ These work in QML on what a call above already gave.
 | Use P99 in Claude and ChatGPT: copy the one address or the Claude Code command, and the steps for each | Settings › Agents | `p99 connections add` | `connect` with `address` `ways` |
 | a new project | New project | `p99 projects add <NAME>` | the project |
 | Waiting on you, Seen, Undo | Waiting | `p99 cards --waiting`, `p99 dismiss <KEY>`, `p99 dismiss <KEY> --off` | `cards` `reason` |
+| Go and No on an agreed plan or a stopped talk, with a note | Waiting; the foot of the opened card | `p99 reader go <KEY> <note>`, `p99 reader no <KEY> <note>` | `key` `go` |
 | ✓ and ✗ on a waiting card | Waiting | `p99 mark <KEY> check`, `p99 mark <KEY> cross --note <WHY>` | `mark` |
 | Drop… on a waiting card | Waiting | `p99 card drop <KEY> --note <text>` | the card |
 | Oldest or Newest first | Waiting | `p99 settings waiting oldest`, `p99 settings waiting newest` | `waiting` |

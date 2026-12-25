@@ -108,6 +108,13 @@ fn an_offline_write_is_refused_in_words_and_a_bad_call_is_refused() {
         )
         .unwrap_err();
     assert_eq!(refused.kind, "Invalid");
+    let answer = json!({ "card": { "space": "acme", "key": "BUG-1" }, "go": false, "note": "Smaller steps" });
+    assert_eq!(
+        engine.call("answerAsk", answer).unwrap_err().kind,
+        "Offline"
+    );
+    let half = json!({ "card": { "space": "acme", "key": "BUG-1" } });
+    assert_eq!(engine.call("answerAsk", half).unwrap_err().kind, "Invalid");
     let unknown = engine.call("nothing", Value::Null).unwrap_err();
     assert_eq!(unknown.kind, "Invalid");
 }
