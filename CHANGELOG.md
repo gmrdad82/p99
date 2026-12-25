@@ -2,6 +2,26 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Web 1.8.29
+
+- The space's colour around a card is a one-pixel line. The kind's stripe on the left stays as wide as it was.
+
+## Linux 1.7.34
+
+- The space's colour around a card is a one-pixel line. The kind's stripe on the left stays as wide as it was.
+
+## macOS 1.7.34
+
+- The space's colour around a card is a one-pixel line. The kind's stripe on the left stays as wide as it was.
+
+## Android 1.0.29
+
+- The space's colour around a card is a one-pixel line. The kind's stripe on the left stays as wide as it was.
+
+## iOS 1.0.29
+
+- The space's colour around a card is a one-pixel line. The kind's stripe on the left stays as wide as it was.
+
 ## Web 1.8.28
 
 - Two agents can settle a card. What one says to the other is kept as a turn (waiting, sent, taken, answered), both accept one comment, and the card then waits for your go in Waiting on you.
