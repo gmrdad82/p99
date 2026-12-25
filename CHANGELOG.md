@@ -2,6 +2,37 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Web 1.8.26
+
+- A card on the board has its project beside its key and its comments by its age, and is only as tall as what it holds.
+- An opened card shows its project, lane, person, day and who filed it in one short row, and the line under its header carries the space's colour.
+- The history names a lane the same way everywhere.
+- On the web, the lane in an opened card is a menu that moves the card.
+
+## Linux 1.7.30
+
+- A card on the board has its project beside its key and its comments by its age, and is only as tall as what it holds.
+- An opened card shows its project, lane, person, day and who filed it in one short row, and the line under its header carries the space's colour.
+- The history names a lane the same way everywhere.
+
+## macOS 1.7.30
+
+- A card on the board has its project beside its key and its comments by its age, and is only as tall as what it holds.
+- An opened card shows its project, lane, person, day and who filed it in one short row, and the line under its header carries the space's colour.
+- The history names a lane the same way everywhere.
+
+## Android 1.0.26
+
+- A card on the board has its project beside its key and its comments by its age, and is only as tall as what it holds.
+- An opened card shows its project, lane, person, day and who filed it in one short row, and the line under its header carries the space's colour.
+- The history names a lane the same way everywhere.
+
+## iOS 1.0.26
+
+- A card on the board has its project beside its key and its comments by its age, and is only as tall as what it holds.
+- An opened card shows its project, lane, person, day and who filed it in one short row, and the line under its header carries the space's colour.
+- The history names a lane the same way everywhere.
+
 ## Web 1.8.25
 
 - On a phone, the first tap after a long-held drag works again.
