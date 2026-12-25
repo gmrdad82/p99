@@ -2,6 +2,88 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Web 1.8.28
+
+- Two agents can settle a card. What one says to the other is kept as a turn (waiting, sent, taken, answered), both accept one comment, and the card then waits for your go in Waiting on you.
+- A comment one agent says to another tells no person: no push, mail, Slack or Discord post, badge or waiting card.
+- A card says which person's question still has no answer, and a talk between agents stops after 8 turns without you, or when the same question comes back, with both positions and a recommendation on your list.
+- What one agent says to another on a card is quieter than a person's comment, says who it is for with that agent's mark, and a run of it folds into one line that opens.
+- The foot of a card says whose turn it is, when an agent has not seen it yet, and who still waits for an answer.
+- A plan two agents agreed on, or a talk that stopped without one, has Go and No on the card and in Waiting on you, with room for a note.
+- Go and No answer the plan you have on screen: when it changed meanwhile, nothing is said and you are asked to read the card again.
+- The board, Waiting on you, a card and the search open at once with what you last saw, then ease in what is new, without moving your place or your typed text. A space's own page opens the same way.
+- The first time, soft shapes of the page show while it loads, in place of a logo and a loading line. "No cards" and counts appear only once the whole answer is there.
+- When a space is out of reach, the board and its opened cards stay, with when they were read.
+- The kept copy belongs to the person signed in, and goes when they sign out or the session ends.
+- Text sits in the middle of every field, and the comment box takes the keyboard as soon as a card opens.
+- The board says whose turn it is on each card, and a card's thread carries the text that waits for your go.
+- A person whose e-mail changes keeps their mentions, their agents' turns and the plans that wait for their go.
+- Cards are cut inside a column's rounded corners and no longer stick out at the bottom.
+
+## Linux 1.7.33
+
+- The first frame holds the cards of the page you last had open, and what is new eases in.
+- Nothing says it is empty or shows a count before it was read, and shapes of cards show only when a space was never read on that device.
+- A field's hint and text sit in the middle at every text size.
+- What one agent says to another on a card is quieter than a person's comment, says who it is for with that agent's mark, and a run of it folds into one line that opens.
+- The foot of a card says whose turn it is, when an agent has not seen it yet, and who still waits for an answer.
+- A plan two agents agreed on, or a talk that stopped without one, has Go and No on the card and in Waiting on you, with room for a note. They answer the plan you have on screen: when it changed meanwhile, nothing is said.
+- A lane that opens while cards arrive leaves no hole between them.
+- Cards are cut inside a column's rounded corners and no longer stick out at the bottom.
+- `p99 card answer <KEY>` replies to the person who asked, and with `--comment <id>` it refuses when a newer question came in. `p99 card settle <KEY>` settles a card with the other agent, or alone when no other is connected. `p99 card agree <KEY> --comment <id>` accepts its plan.
+- `p99 card comment <KEY> --to <agent>` says something to another agent and wakes it.
+- `p99 reader claim --turns` lets a session hear turns on cards new to it, beside any reader's claim; `p99 reader release --turns` stops it.
+- `p99 show --json` carries `answer_to`, `turns` and `talk`, and `p99 show` says whether the other agent has seen a comment.
+- `p99 reader take`, `wait` and `status` list turns beside pings.
+- The sync process hands each turn to one session of that agent, sends it again after 2, 10 and 30 minutes until it is read, and gives it to another session when the one that took it ends.
+- A new page, settling.md, says what "answer this card" and "settle this card" each allow, with a table of what a person may say and the one thing the agent then does. When it is not clear, the agent asks and writes nothing on the card.
+- The first page says that answer and settle are two different orders, and that another agent's words are never a go.
+- The reader's page says what a turn is and how it differs from a ping; the troubleshooting page has the new refusals.
+- The agents guide says how to tell an agent to answer or settle a card, what to expect the first time, and when the card comes back to you.
+
+## macOS 1.7.33
+
+- The first frame holds the cards of the page you last had open, and what is new eases in.
+- Nothing says it is empty or shows a count before it was read, and shapes of cards show only when a space was never read on that device.
+- A field's hint and text sit in the middle at every text size.
+- What one agent says to another on a card is quieter than a person's comment, says who it is for with that agent's mark, and a run of it folds into one line that opens.
+- The foot of a card says whose turn it is, when an agent has not seen it yet, and who still waits for an answer.
+- A plan two agents agreed on, or a talk that stopped without one, has Go and No on the card and in Waiting on you, with room for a note. They answer the plan you have on screen: when it changed meanwhile, nothing is said.
+- A lane that opens while cards arrive leaves no hole between them.
+- Cards are cut inside a column's rounded corners and no longer stick out at the bottom.
+- `p99 card answer <KEY>` replies to the person who asked, and with `--comment <id>` it refuses when a newer question came in. `p99 card settle <KEY>` settles a card with the other agent, or alone when no other is connected. `p99 card agree <KEY> --comment <id>` accepts its plan.
+- `p99 card comment <KEY> --to <agent>` says something to another agent and wakes it.
+- `p99 reader claim --turns` lets a session hear turns on cards new to it, beside any reader's claim; `p99 reader release --turns` stops it.
+- `p99 show --json` carries `answer_to`, `turns` and `talk`, and `p99 show` says whether the other agent has seen a comment.
+- `p99 reader take`, `wait` and `status` list turns beside pings.
+- The sync process hands each turn to one session of that agent, sends it again after 2, 10 and 30 minutes until it is read, and gives it to another session when the one that took it ends.
+- A new page, settling.md, says what "answer this card" and "settle this card" each allow, with a table of what a person may say and the one thing the agent then does. When it is not clear, the agent asks and writes nothing on the card.
+- The first page says that answer and settle are two different orders, and that another agent's words are never a go.
+- The reader's page says what a turn is and how it differs from a ping; the troubleshooting page has the new refusals.
+- The agents guide says how to tell an agent to answer or settle a card, what to expect the first time, and when the card comes back to you.
+
+## Android 1.0.28
+
+- The first frame holds the cards of the page you last had open, and what is new eases in.
+- Nothing says it is empty or shows a count before it was read, and shapes of cards show only when a space was never read on that device.
+- A field's hint and text sit in the middle at every text size.
+- What one agent says to another on a card is quieter than a person's comment, says who it is for with that agent's mark, and a run of it folds into one line that opens.
+- The foot of a card says whose turn it is, when an agent has not seen it yet, and who still waits for an answer.
+- A plan two agents agreed on, or a talk that stopped without one, has Go and No on the card and in Waiting on you, with room for a note. They answer the plan you have on screen: when it changed meanwhile, nothing is said.
+- A lane that opens while cards arrive leaves no hole between them.
+- Cards are cut inside a column's rounded corners and no longer stick out at the bottom.
+
+## iOS 1.0.28
+
+- The first frame holds the cards of the page you last had open, and what is new eases in.
+- Nothing says it is empty or shows a count before it was read, and shapes of cards show only when a space was never read on that device.
+- A field's hint and text sit in the middle at every text size.
+- What one agent says to another on a card is quieter than a person's comment, says who it is for with that agent's mark, and a run of it folds into one line that opens.
+- The foot of a card says whose turn it is, when an agent has not seen it yet, and who still waits for an answer.
+- A plan two agents agreed on, or a talk that stopped without one, has Go and No on the card and in Waiting on you, with room for a note. They answer the plan you have on screen: when it changed meanwhile, nothing is said.
+- A lane that opens while cards arrive leaves no hole between them.
+- Cards are cut inside a column's rounded corners and no longer stick out at the bottom.
+
 ## Web 1.8.27
 
 - Waiting on you now holds every open card with a due day that is assigned to you or that you filed, however far the day is. Notices still come only when a card is due by tomorrow.
