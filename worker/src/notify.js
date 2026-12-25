@@ -330,7 +330,7 @@ export async function planPushes(c, events) {
     ).bind(ids),
     DB.prepare(
       `SELECT ids.value AS item, h.email FROM json_each(?1) ids CROSS JOIN (SELECT DISTINCT email FROM devices) h
-       WHERE EXISTS (SELECT 1 FROM comments cm WHERE cm.item_id = ids.value AND cm.internal = 0 AND lower(cm.author_email) = h.email)
+       WHERE EXISTS (SELECT 1 FROM comments cm WHERE cm.item_id = ids.value AND cm.internal = 0 AND cm.to_agent IS NULL AND lower(cm.author_email) = h.email)
           OR EXISTS (SELECT 1 FROM events ev WHERE ev.item_id = ids.value AND ev.kind = 'label' AND lower(ev.actor_email) = h.email)`,
     ).bind(ids),
     DB.prepare("SELECT username, name, avatar FROM people WHERE email = ?1").bind(me),

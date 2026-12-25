@@ -91,6 +91,18 @@ pub enum CardAction {
     )]
     Comment(CardCommentArgs),
     #[command(
+        about = "answer the person who asked on a card: their last open question or comment (answer_to in p99 show --json), as a reply to it; writes nothing when nobody waits, and never opens a talk with another agent"
+    )]
+    Answer(CardAnswerArgs),
+    #[command(
+        about = "settle a card with the other agent before the person hears of it: opens the talk and hands this session its turns; with no other agent connected it says so and the card is settled alone. Then p99 card comment --to writes to the other agent, p99 card agree accepts its plan and the card waits for the person's go"
+    )]
+    Settle(CardSettleArgs),
+    #[command(
+        about = "accept the other agent's plan on a card, as that exact comment in the revision this session read; an edit takes the acceptance back, and the person's go comes next"
+    )]
+    Agree(CardAgreeArgs),
+    #[command(
         about = "move a card to a lane, at its top; done closes it as fixed, or close it as abandoned or duplicate"
     )]
     Status(CardStatusArgs),
@@ -104,6 +116,47 @@ pub enum CardAction {
     Link(CardLinkArgs),
     #[command(about = "attach files to a card, with no comment; Editors and Owners")]
     Attach(CardAttachArgs),
+}
+
+#[derive(Debug, clap::Args)]
+pub struct CardAnswerArgs {
+    #[arg(help = "the card's key, such as FTR-41, or its number")]
+    pub key: String,
+    #[arg(
+        value_name = "text|-",
+        help = "the answer, or - to read it from standard input"
+    )]
+    pub text: String,
+}
+
+#[derive(Debug, clap::Args)]
+pub struct CardSettleArgs {
+    #[arg(help = "the card's key, such as FTR-41, or its number")]
+    pub key: String,
+    #[arg(
+        long,
+        value_name = "agent",
+        help = "the agent to settle it with, such as claude or codex; needed when more than one other agent is connected"
+    )]
+    pub with: Option<String>,
+}
+
+#[derive(Debug, clap::Args)]
+pub struct CardAgreeArgs {
+    #[arg(help = "the card's key, such as FTR-41, or its number")]
+    pub key: String,
+    #[arg(
+        long,
+        value_name = "comment-id",
+        help = "the comment that holds the plan, the newest one between the two agents"
+    )]
+    pub comment: i64,
+    #[arg(
+        long,
+        value_name = "n",
+        help = "the comment's revision you read, from p99 show --json; by default the one this session took"
+    )]
+    pub revision: Option<i64>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -185,6 +238,13 @@ pub struct CardCommentArgs {
         help = "answer this comment on the card (its id from p99 show --json); a reply to an internal comment is internal too"
     )]
     pub reply: Option<i64>,
+    #[arg(
+        long,
+        value_name = "agent",
+        conflicts_with_all = ["internal", "attach", "reply"],
+        help = "say it to another agent, such as claude or codex: no person is told, and that agent is woken with a turn; for an agent settling a card"
+    )]
+    pub to: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -385,6 +445,9 @@ pub fn card(config: &Config, global: &Global, args: &CardArgs) -> Result<(), Str
         CardAction::Show(a) => show(config, global, a),
         CardAction::New(a) => new(config, global, a),
         CardAction::Comment(a) => comment(config, global, a),
+        CardAction::Answer(a) => crate::turns::answer(config, global, a),
+        CardAction::Settle(a) => crate::turns::settle(config, global, a),
+        CardAction::Agree(a) => crate::turns::agree(config, global, a),
         CardAction::Status(a) => status(config, global, a),
         CardAction::Drop(a) => status(config, global, &a.as_status()),
         CardAction::Move(a) => crate::boards::run_move(config, global, a),
@@ -406,6 +469,16 @@ fn show(config: &Config, global: &Global, args: &CardShowArgs) -> Result<(), Str
             }
             Err(why) => return Err(why),
         };
+    if as_of.is_none() {
+        let issue = crate::wire::Issue {
+            key: thread.card.card.key.clone(),
+            title: thread.card.card.title.clone(),
+            project: Some(thread.card.card.project.clone()).filter(|p| !p.is_empty()),
+            ..crate::wire::Issue::default()
+        };
+        let comments: Vec<_> = thread.comments.iter().map(|c| (c.id, c.revision)).collect();
+        crate::turns::seen(&client, &account, &issue, thread.turns.as_mut(), &comments);
+    }
     crate::cli::put_in_order(
         &mut thread.comments,
         &mut thread.events,
@@ -466,6 +539,7 @@ fn copied_cards(account: &str, why: &str) -> Result<(Vec<Card>, String), String>
             reason: None,
             ask: None,
             handling: card.handling,
+            settled: None,
             pinned: false,
             pinned_at: None,
         })
@@ -540,6 +614,8 @@ fn thread_of_copy(account: &str, key: &str, why: String) -> Result<(CardThread, 
                 })
                 .collect(),
             reactions: c.reactions,
+            revision: c.revision,
+            to: c.to,
         })
         .collect();
     let events: Vec<CardEvent> = thread
@@ -593,6 +669,9 @@ fn thread_of_copy(account: &str, key: &str, why: String) -> Result<(CardThread, 
             },
             comments,
             events,
+            answer_to: thread.answer_to,
+            turns: thread.turns,
+            talk: thread.talk,
         },
         at,
     ))
@@ -644,6 +723,7 @@ pub fn thread_lines(thread: &CardThread, now: i64) -> Vec<String> {
             }
         }),
     ];
+    lines.extend(thread.talk.as_ref().and_then(p99::turns::Talk::said));
     if !thread.card.body.is_empty() {
         lines.push(String::new());
         lines.extend(thread.card.body.lines().map(str::to_owned));
@@ -668,6 +748,16 @@ pub fn thread_lines(thread: &CardThread, now: i64) -> Vec<String> {
             crate::cli::when(&comment.created_at),
             if comment.internal { "  internal" } else { "" }
         ));
+        lines.extend(
+            crate::cli::to_agent(
+                comment.id,
+                comment.revision,
+                comment.to.as_deref(),
+                thread.turns.as_deref(),
+                now,
+            )
+            .map(|line| format!("  {line}")),
+        );
         if let Some(parent) = comment.parent_id {
             let answered = thread.comments.iter().find(|c| c.id == parent);
             let name = answered.map(|c| who(&c.author));
@@ -848,6 +938,9 @@ fn attached_lines(attached: &Attaching) {
 }
 
 pub fn comment(config: &Config, global: &Global, args: &CardCommentArgs) -> Result<(), String> {
+    if let Some(to) = &args.to {
+        return crate::turns::direct(config, global, args, to);
+    }
     let files = attachments(&args.attach)?;
     let text = text_arg(&args.text)?;
     let (client, space) = client_for(config, global)?;
@@ -857,6 +950,7 @@ pub fn comment(config: &Config, global: &Global, args: &CardCommentArgs) -> Resu
         body: text,
         internal: args.internal,
         parent: args.reply,
+        answers: None,
     };
     let said = |to: &str| client.card_comment(&key(to, &space)?, &request);
     let done = offline::send(&client, &space, said, || Draft {

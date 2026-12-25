@@ -426,6 +426,18 @@ pub struct Comment {
     pub mentions: Vec<Mention>,
     #[serde(default, deserialize_with = "lenient")]
     pub reactions: Vec<Reaction>,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub revision: Option<i64>,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub to: Option<String>,
 }
 
 pub const REACTIONS: [(&str, &str); 5] = [
@@ -587,6 +599,20 @@ pub struct Thread {
         skip_serializing_if = "Option::is_none"
     )]
     pub url: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub answer_to: Option<crate::turns::AnswerTo>,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub turns: Option<Vec<crate::turns::Turn>>,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub talk: Option<crate::turns::Talk>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

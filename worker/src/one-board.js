@@ -1,3 +1,4 @@
+import { settledStatement, talkOut } from "./turns.js";
 import { EVENT_INSERT, K, actorBinds, handled, handlingOf } from "./kit.js";
 import { CARDS_BOARD_SQL, LANES, laneIndex, laneOfSql, personOf, projectName } from "./cards.js";
 import { LABEL_COLUMNS, LABEL_JOIN, LANE_ROWS, MOVED, RESOLUTIONS, boardView, inView, labelChangeStatements, placeIn, placeNear, pushOf } from "./boards.js";
@@ -529,7 +530,8 @@ export async function getOneBoard(c) {
   const body = await shared(c, JSON.stringify([boardView(c)]), () => oneBoard(c));
   const today = spaceDay(c);
   const [projects, actives, mentioned, { due, dated }, pins, seen] = await Promise.all([orderedProjects(c), projectActives(c, reachedProjects(c).map((p) => p.id)), mentionedKeys(c), datedKeys(c, today), pinnedKeys(c), seenKeys(c)]);
-  return K.json(200, { ...body, projects: projects.map((p) => p.name), tints: projects.map((p) => p.tint ?? 0), actives: projects.map((p) => actives.get(p.id) ?? null), archived: projects.filter((p) => p.archived).map((p) => p.name), mentioned: mentioned.keys, asks: mentioned.asks, waits: mentioned.waits, today, due, dated, pins, seen });
+  const settled = await settledKeys(c, Object.keys(mentioned.asks));
+  return K.json(200, { ...body, projects: projects.map((p) => p.name), tints: projects.map((p) => p.tint ?? 0), actives: projects.map((p) => actives.get(p.id) ?? null), archived: projects.filter((p) => p.archived).map((p) => p.name), mentioned: mentioned.keys, asks: mentioned.asks, settled, waits: mentioned.waits, today, due, dated, pins, seen });
 }
 
 async function datedKeys(c, today) {
@@ -568,6 +570,13 @@ export async function mentionedKeys(c) {
   for (const row of results) if (row.reason === "ask") asks[K.keyOf(row.kind, row.id)] = row.ask ?? "";
   const waits = Object.fromEntries(results.map((row) => [K.keyOf(row.kind, row.id), { reason: row.reason, at: row.at }]));
   return { keys: Object.keys(waits), asks, waits };
+}
+
+async function settledKeys(c, keys) {
+  if (keys.length === 0) return {};
+  const ids = new Map(keys.map((key) => [K.parseKey(key), key]));
+  const { results } = await settledStatement(c, [...ids.keys()]).all();
+  return Object.fromEntries(results.map((row) => [ids.get(row.item_id), talkOut(row)]));
 }
 
 export async function goneBoards(c) {

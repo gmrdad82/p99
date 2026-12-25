@@ -1,0 +1,442 @@
+import { AGENTS, agentOf } from "./agents.js";
+import { owns, reachesItem } from "./grants.js";
+import { K, actorBinds, byOf, viaOf } from "./kit.js";
+import { askEnds, askStatements } from "./needs-you.js";
+
+export const MOST_TURNS = 8;
+export const UNSEEN_MS = 30 * 60 * 1000;
+const SAME_QUESTION = 2;
+const GIST_CHARS = 280;
+const OPEN = "state IN ('waiting', 'sent', 'taken')";
+const NAMES = [...new Set(AGENTS.flatMap((agent) => agent.words.map(([, name]) => name.toLowerCase())))];
+const AGENT_ONLY = "only an agent settles a card with another agent; add --agent";
+const ITSELF = "an agent doesn't settle a card with itself; leave the other agent out to work alone";
+const CLOSED = "this card is closed; move it back to a lane first";
+const SESSION_RULE = "session must be 8 to 64 letters, digits, dashes or underscores";
+const COMMENT_RULE = "comment and revision must be whole numbers from 1";
+const ANSWERS_RULE = "answers must be the comment the card's answer_to names, or 0 for the card itself";
+const ASK_AGAIN = "read the card again";
+const MOVED_ON = `that question is not the open one any more: ${ASK_AGAIN}`;
+const STOPPED = "this talk stopped and waits for the person: nothing more goes to the other agent until they answer or comment";
+const ALONE = "you work on this card alone: bring your proposal to the person with p99 reader ask";
+const NO_TURN = "no such turn";
+
+const mailOf = (c) => c.actor.email.toLowerCase();
+const nameOf = (agent) => agentOf(agent).name;
+const agentKey = (via) => agentOf(via).name.toLowerCase();
+
+export function agentWord(raw) {
+  const word = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  for (const agent of AGENTS) {
+    const found = agent.words.find(([known]) => known === word);
+    if (found) return found[1].toLowerCase();
+  }
+  return K.fail(400, `no agent is called ${K.clean(String(raw ?? "")).trim().slice(0, 40) || "that"}: name ${NAMES.slice(0, -1).join(", ")} or ${NAMES.at(-1)}`);
+}
+
+function actingAgent(c) {
+  if (!c.actor.agent) K.fail(403, AGENT_ONLY);
+  return agentKey(viaOf(c));
+}
+
+function sessionOf(raw, needed = false) {
+  if ((raw === undefined || raw === null) && !needed) return null;
+  if (typeof raw !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(raw)) K.fail(400, SESSION_RULE);
+  return raw;
+}
+
+function whole(value) {
+  if (!Number.isSafeInteger(value) || value < 1) K.fail(400, COMMENT_RULE);
+  return value;
+}
+
+export function gist(text) {
+  const line = String(text ?? "").replace(/\s+/g, " ").trim();
+  const chars = [...line];
+  return chars.length > GIST_CHARS ? `${chars.slice(0, GIST_CHARS - 1).join("")}…` : line;
+}
+
+export function questionsIn(text) {
+  const plain = (part) => part.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const asked = (String(text ?? "").match(/[^.!?:;\n]+\?/g) ?? []).map(plain);
+  return new Set([...asked, plain(String(text ?? ""))].filter(Boolean));
+}
+
+function cameBack(text, bodies) {
+  const seen = bodies.map(questionsIn);
+  return [...questionsIn(text)].some((question) => seen.filter((asked) => asked.has(question)).length >= SAME_QUESTION);
+}
+
+export function answerTo(row, comments, email) {
+  const me = String(email).toLowerCase();
+  const by = (raw) => String(raw ?? "").toLowerCase();
+  const reporter = by(row.reporter_email);
+  let pending = reporter && reporter !== me && !row.reporter_agent ? [{ id: null, email: reporter, at: row.created_at }] : [];
+  const authors = new Map(comments.map((cm) => [cm.id, by(cm.author_email)]));
+  for (const cm of comments) {
+    if (cm.to_agent) continue;
+    const author = by(cm.author_email);
+    const parent = cm.parent_id ?? null;
+    const asked = { id: cm.id, email: author, at: cm.created_at };
+    if (author !== me) {
+      if (parent !== null) pending = pending.filter((p) => p.id !== parent);
+      if (!cm.author_agent) pending.push(asked);
+      continue;
+    }
+    const others = pending.some((p) => p.email !== me);
+    if (!cm.author_agent && !others) {
+      pending = [asked];
+      continue;
+    }
+    if (cm.internal && parent === null) continue;
+    const whom = parent === null ? null : authors.get(parent);
+    pending = whom && whom !== me ? pending.filter((p) => p.email !== whom || (p.id !== null && p.id > parent)) : [];
+  }
+  return pending.at(-1) ?? null;
+}
+
+export function answerOut(asked, authorOf) {
+  return asked ? { comment: asked.id, author: authorOf(asked), at: asked.at } : null;
+}
+
+export function turnOut(t, email) {
+  return {
+    id: t.id,
+    kind: t.kind,
+    comment: t.comment_id || null,
+    revision: t.revision || null,
+    from: t.from_agent,
+    to: t.to_agent,
+    state: t.state,
+    opened_at: t.opened_at,
+    sent_at: t.sent_at,
+    taken_at: t.taken_at,
+    ended_at: t.ended_at,
+    answered_by: t.answered_by,
+    unseen_at: t.state === "waiting" || t.state === "sent" ? new Date(Date.parse(t.opened_at) + UNSEEN_MS).toISOString() : null,
+    mine: t.email === String(email).toLowerCase(),
+  };
+}
+
+export function talkOut(talk) {
+  if (!talk) return null;
+  return { state: talk.state, agent: talk.agent, other: talk.other, turns: talk.n, most: MOST_TURNS, comment: talk.comment_id, revision: talk.revision, at: talk.at };
+}
+
+export function turnsStatement(c, itemId) {
+  return c.env.DB.prepare("SELECT * FROM turns WHERE item_id = ?1 ORDER BY id").bind(itemId);
+}
+
+export function talkStatement(c, itemId) {
+  return c.env.DB.prepare("SELECT * FROM talks WHERE item_id = ?1 AND email = ?2").bind(itemId, mailOf(c));
+}
+
+export function settledStatement(c, ids) {
+  return c.env.DB.prepare("SELECT * FROM talks WHERE email = ?1 AND state IN ('agreed', 'stopped') AND item_id IN (SELECT value FROM json_each(?2))").bind(mailOf(c), JSON.stringify(ids));
+}
+
+function told(c, row, turn, talk) {
+  if (!c.env.HUB) return;
+  c.pushes.push({
+    type: "turn",
+    key: K.keyOf(row.kind, row.id),
+    title: row.title,
+    by: byOf(c),
+    at: c.now,
+    projects: row.project_id === null || row.project_id === undefined ? [] : [row.project_id],
+    turn: turn ? { id: turn.id, kind: turn.kind, comment: turn.comment_id || null, revision: turn.revision || null, from: turn.from_agent, to: turn.to_agent, state: turn.state } : null,
+    talk: talk ? talk.state : null,
+  });
+}
+
+function dropStatement(c, itemId, to = null) {
+  return c.env.DB.prepare(`UPDATE turns SET state = 'dropped', ended_at = ?3 WHERE item_id = ?1 AND email = ?2 AND (?4 IS NULL OR to_agent = ?4) AND ${OPEN}`).bind(itemId, mailOf(c), c.now, to);
+}
+
+async function talkAt(c, itemId) {
+  const [talk, open, said] = await c.env.DB.batch([
+    talkStatement(c, itemId),
+    c.env.DB.prepare(`SELECT * FROM turns WHERE item_id = ?1 AND email = ?2 AND ${OPEN}`).bind(itemId, mailOf(c)),
+    c.env.DB.prepare("SELECT id, revision, body, author_via FROM comments WHERE item_id = ?1 AND to_agent IS NOT NULL AND lower(author_email) = ?2 ORDER BY id DESC LIMIT ?3").bind(itemId, mailOf(c), MOST_TURNS),
+  ]);
+  return { talk: talk.results[0] ?? null, open: open.results, said: said.results };
+}
+
+const between = (talk) => (talk.other ? `${nameOf(talk.agent)} and ${nameOf(talk.other)}` : nameOf(talk.agent));
+const isIn = (talk, agent) => talk.agent === agent || talk.other === agent;
+const counterpart = (talk, agent) => (talk.agent === agent ? talk.other : talk.agent);
+const isLive = (talk) => Boolean(talk) && talk.state !== "ended";
+
+async function shown(c, row, uid, status) {
+  const { DB } = c.env;
+  const [comment, turn, talk] = await K.firstRows(DB, [
+    DB.prepare("SELECT * FROM comments WHERE client_uid = ?1").bind(uid),
+    DB.prepare("SELECT * FROM turns WHERE item_id = ?1 AND comment_id = (SELECT id FROM comments WHERE client_uid = ?2) AND kind = 'comment' ORDER BY id DESC LIMIT 1").bind(row.id, uid),
+    talkStatement(c, row.id),
+  ]);
+  if (!comment || comment.author_email !== c.actor.email || comment.item_id !== row.id || !comment.to_agent) K.fail(409, "client_uid is already used");
+  if (status === 201) told(c, row, turn, talk);
+  return K.json(status, {
+    key: K.keyOf(row.kind, row.id),
+    comment: { id: comment.id, revision: comment.revision, to: comment.to_agent, parent_id: comment.parent_id ?? null, body: comment.body, created_at: comment.created_at },
+    turn: turn ? turnOut(turn, c.actor.email) : null,
+    talk: talkOut(talk),
+  });
+}
+
+async function stop(c, row, { talk, said, me, to, text, again }) {
+  const last = (agent) => gist(said.find((cm) => agentKey(cm.author_via) === agent)?.body ?? "") || "nothing yet";
+  const why = again ? "the same question came back" : `${talk.n} turns without one plan`;
+  const ask = [
+    `${nameOf(me)} and ${nameOf(to)} stopped: ${why}.`,
+    `${nameOf(to)}: ${last(to)}`,
+    `${nameOf(me)}: ${last(me)}`,
+    `${nameOf(me)} recommends: ${gist(text)}`,
+  ].join("\n");
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE talks SET state = 'stopped', comment_id = NULL, revision = NULL, at = ?3 WHERE item_id = ?1 AND email = ?2").bind(row.id, mailOf(c), c.now),
+    dropStatement(c, row.id),
+    ...askStatements(c, row.id, ask),
+  ]);
+  K.push(c, "change", row, { what: ["ask"] });
+  told(c, row, null, { state: "stopped" });
+  const message = `${why}: this comment was not written. The card waits for the person with both positions and your recommendation; p99 reader ask puts better words there`;
+  return K.json(409, { error: "stopped", message, said: message, ask });
+}
+
+export async function postTurn(c, rawKey) {
+  const body = await K.readJson(c, K.MAX_JSON_BYTES);
+  const row = await K.loadOwnItem(c, rawKey);
+  K.requireUid(body.client_uid);
+  const me = actingAgent(c);
+  const to = agentWord(body.to);
+  const session = sessionOf(body.session);
+  if (to === me) K.fail(400, ITSELF);
+  const { DB } = c.env;
+  const [existing, used] = await K.firstRows(DB, [DB.prepare("SELECT id FROM comments WHERE client_uid = ?1").bind(body.client_uid), K.usageQuery(c, "comments")]);
+  if (existing) return shown(c, row, body.client_uid, 200);
+  const text = K.clean(body.body);
+  if (typeof text !== "string" || text.trim().length === 0 || !K.isChars(text, 0, K.MAX_BODY_CHARS)) K.fail(400, `body must be 1 to ${K.MAX_BODY_CHARS} characters`);
+  if (!row.open) K.fail(409, CLOSED);
+  const { talk, open, said } = await talkAt(c, row.id);
+  const live = isLive(talk);
+  if (live && talk.state === "stopped") K.fail(409, STOPPED);
+  if (live && talk.other && !(isIn(talk, me) && isIn(talk, to))) K.fail(409, `${between(talk)} settle this card; p99 card settle --with ${to} changes who does`);
+  const mine = open.find((t) => t.to_agent === me);
+  if (mine && mine.state === "taken" && session && mine.session && mine.session !== session) K.fail(409, `another session of ${nameOf(me)} has this turn`);
+  const n = live ? talk.n : 0;
+  const again = live && cameBack(text, said.slice(0, n).map((cm) => cm.body));
+  if (n >= MOST_TURNS || again) return stop(c, row, { talk, said, me, to, text, again });
+  K.checkUsage(c, "comments", 1, used);
+  const uid = body.client_uid;
+  const fresh = "(SELECT id FROM comments WHERE client_uid = ?1)";
+  try {
+    await DB.batch([
+      DB.prepare(
+        `INSERT INTO comments (item_id, client_uid, author_email, author_name, author_manager, body, internal, created_at, author_agent, author_via, parent_id, to_agent)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9, ?10, ?11)`,
+      ).bind(row.id, uid, c.actor.email, c.actor.name, owns(c, row) ? 1 : 0, text, c.now, ...actorBinds(c), mine?.comment_id || null, to),
+      DB.prepare("UPDATE items SET comment_count = comment_count + 1, public_comment_count = public_comment_count + 1, updated_at = max(updated_at, ?2) WHERE id = ?1").bind(row.id, c.now),
+      DB.prepare(`UPDATE turns SET state = 'answered', ended_at = ?3, taken_at = COALESCE(taken_at, ?3), session = COALESCE(session, ?4), answered_by = ${fresh} WHERE item_id = ?2 AND email = ?5 AND to_agent = ?6 AND ${OPEN}`).bind(uid, row.id, c.now, session, mailOf(c), me),
+      dropStatement(c, row.id, to),
+      DB.prepare(`INSERT INTO turns (item_id, comment_id, revision, email, kind, from_agent, to_agent, state, opened_at) SELECT item_id, id, revision, ?2, 'comment', ?3, ?4, 'waiting', ?5 FROM comments WHERE client_uid = ?1`).bind(uid, mailOf(c), me, to, c.now),
+      ...(live && talk.state === "agreed" ? askEnds(c, mailOf(c), row.id) : []),
+      DB.prepare(
+        `INSERT INTO talks (item_id, email, agent, other, state, n, at) VALUES (?1, ?2, ?3, ?4, 'talking', 1, ?5)
+         ON CONFLICT (item_id, email) DO UPDATE SET
+           n = CASE WHEN state = 'ended' THEN 1 ELSE n + 1 END,
+           agent = CASE WHEN state = 'ended' OR agent NOT IN (excluded.agent, excluded.other) THEN excluded.agent ELSE agent END,
+           other = CASE WHEN state <> 'ended' AND agent = excluded.other THEN excluded.agent ELSE excluded.other END,
+           state = 'talking', comment_id = NULL, revision = NULL, at = excluded.at`,
+      ).bind(row.id, mailOf(c), me, to, c.now),
+      K.usageStatement(c, "comments", 1),
+    ]);
+  } catch (error) {
+    if (!K.isUniqueViolation(error)) throw error;
+    return shown(c, row, uid, 200);
+  }
+  return shown(c, row, uid, 201);
+}
+
+export async function postSettle(c, rawKey) {
+  const body = await K.readJson(c, K.MAX_JSON_BYTES);
+  const row = await K.loadOwnItem(c, rawKey);
+  const me = actingAgent(c);
+  const asked = body.with === undefined || body.with === null ? null : agentWord(body.with);
+  if (asked === me) K.fail(400, ITSELF);
+  if (!row.open) K.fail(409, CLOSED);
+  const { talk } = await talkAt(c, row.id);
+  const other = asked ?? (talk && talk.state === "alone" && talk.agent !== me ? talk.agent : null);
+  const live = isLive(talk);
+  if (live && talk.state === "stopped") K.fail(409, STOPPED);
+  const same = live && isIn(talk, me) && (other === null || counterpart(talk, me) === other);
+  if (live && !same && other === null) K.fail(409, `${between(talk)} settle this card; ask the person which agent you settle it with`);
+  if (!same) {
+    await c.env.DB.batch([
+      ...(live ? [dropStatement(c, row.id)] : []),
+      ...(live && talk.state === "agreed" ? askEnds(c, mailOf(c), row.id) : []),
+      c.env.DB.prepare(
+        `INSERT INTO talks (item_id, email, agent, other, state, n, at) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)
+         ON CONFLICT (item_id, email) DO UPDATE SET n = CASE WHEN state = 'ended' THEN 0 ELSE n END, agent = excluded.agent, other = excluded.other, state = excluded.state,
+           comment_id = NULL, revision = NULL, at = excluded.at`,
+      ).bind(row.id, mailOf(c), me, other, other ? "talking" : "alone", c.now),
+    ]);
+  }
+  const now = await talkStatement(c, row.id).first();
+  if (!same) told(c, row, null, now);
+  return K.json(same ? 200 : 201, { key: K.keyOf(row.kind, row.id), talk: talkOut(now) });
+}
+
+export async function postAgree(c, rawKey) {
+  const body = await K.readJson(c, K.MAX_JSON_BYTES);
+  const row = await K.loadOwnItem(c, rawKey);
+  const me = actingAgent(c);
+  const [comment, revision] = [whole(body.comment), whole(body.revision)];
+  const { DB } = c.env;
+  const { talk, said } = await talkAt(c, row.id);
+  const key = K.keyOf(row.kind, row.id);
+  if (!isLive(talk) || said.length === 0) K.fail(409, talk && talk.state === "alone" ? ALONE : "no plan waits for an agreement on this card");
+  if (!talk.other) K.fail(409, ALONE);
+  if (!isIn(talk, me)) K.fail(409, `${between(talk)} settle this card`);
+  if (talk.state === "stopped") K.fail(409, STOPPED);
+  const plan = said[0];
+  if (plan.id !== comment) K.fail(409, `comment ${plan.id} is the newest between ${between(talk)}, not ${comment}: ${ASK_AGAIN}`);
+  if (plan.revision !== revision) K.fail(409, `comment ${plan.id} is at revision ${plan.revision}, not ${revision}: ${ASK_AGAIN}`);
+  const author = agentKey(plan.author_via);
+  const answer = async (agreed) => K.json(200, { key, agreed, waits_for: agreed ? null : counterpart(talk, me), talk: talkOut(await talkStatement(c, row.id).first()) });
+  if (talk.state === "agreed") return answer(true);
+  if (author === me) return answer(false);
+  const won = "EXISTS (SELECT 1 FROM talks WHERE item_id = ?1 AND email = ?2 AND state = 'agreed' AND comment_id = ?3 AND at = ?4)";
+  const ask = `${between(talk)} agreed, waits for your go (comment ${plan.id}).\n${gist(plan.body)}`;
+  const binds = [row.id, mailOf(c), plan.id, c.now];
+  const [moved] = await DB.batch([
+    DB.prepare(
+      `UPDATE talks SET state = 'agreed', comment_id = ?3, revision = ?5, at = ?4 WHERE item_id = ?1 AND email = ?2 AND state = 'talking'
+         AND (SELECT revision FROM comments WHERE id = ?3) = ?5
+         AND ?3 = (SELECT max(id) FROM comments WHERE item_id = ?1 AND to_agent IS NOT NULL AND lower(author_email) = ?2)
+       RETURNING state`,
+    ).bind(...binds, revision),
+    DB.prepare(`UPDATE turns SET state = 'answered', ended_at = ?4, taken_at = COALESCE(taken_at, ?4) WHERE item_id = ?1 AND email = ?2 AND to_agent = ?5 AND ${OPEN} AND ${won}`).bind(...binds, me),
+    DB.prepare(`UPDATE turns SET state = 'dropped', ended_at = ?4 WHERE item_id = ?1 AND email = ?2 AND to_agent = ?5 AND ${OPEN} AND ${won}`).bind(...binds, author),
+    DB.prepare(`INSERT INTO turns (item_id, comment_id, revision, email, kind, from_agent, to_agent, state, opened_at) SELECT ?1, ?3, ?5, ?2, 'agreed', ?6, ?7, 'waiting', ?4 WHERE ${won}`).bind(...binds, revision, me, author),
+    ...askStatements(c, row.id, ask, plan.id),
+  ]);
+  if (moved.results.length === 0) K.fail(409, `the card changed meanwhile: ${ASK_AGAIN}`);
+  K.push(c, "change", row, { what: ["ask"] });
+  const open = await DB.prepare(`SELECT * FROM turns WHERE item_id = ?1 AND email = ?2 AND to_agent = ?3 AND ${OPEN}`).bind(row.id, mailOf(c), author).first();
+  told(c, row, open, { state: "agreed" });
+  return answer(true);
+}
+
+export function goStatements(c, itemId, go) {
+  const { DB } = c.env;
+  const asked = "EXISTS (SELECT 1 FROM mentions WHERE email = ?2 AND item_id = ?1 AND reason = 'ask')";
+  return [
+    DB.prepare(`UPDATE turns SET state = 'dropped', ended_at = ?3 WHERE item_id = ?1 AND email = ?2 AND ${OPEN} AND ${asked}`).bind(itemId, mailOf(c), c.now),
+    DB.prepare(
+      `INSERT INTO turns (item_id, comment_id, revision, email, kind, from_agent, to_agent, state, opened_at)
+       SELECT item_id, COALESCE(comment_id, 0), COALESCE(revision, 0), email, ?4, NULL, agent, 'waiting', ?3 FROM talks WHERE item_id = ?1 AND email = ?2 AND state <> 'ended' AND ${asked}
+       RETURNING *`,
+    ).bind(itemId, mailOf(c), c.now, go ? "go" : "no"),
+    DB.prepare(`UPDATE talks SET state = 'ended', at = ?3 WHERE item_id = ?1 AND email = ?2 AND state <> 'ended' AND ${asked}`).bind(itemId, mailOf(c), c.now),
+  ];
+}
+
+export function toldGo(c, row, turn) {
+  if (turn) told(c, row, turn, { state: "ended" });
+}
+
+export async function getTurns(c) {
+  K.requireEmptyBody(c);
+  const { results } = await c.env.DB.prepare(
+    `SELECT t.*, i.kind AS item_kind, i.title, i.project_id FROM turns t CROSS JOIN items i ON i.id = t.item_id WHERE t.email = ?1 AND t.${OPEN} ORDER BY t.id`,
+  ).bind(mailOf(c)).all();
+  return K.json(200, {
+    turns: results
+      .filter((t) => reachesItem(c.reach, t))
+      .map((t) => ({ ...turnOut(t, c.actor.email), session: t.session, key: K.keyOf(t.item_kind, t.item_id), title: t.title, project: c.dir.projects.get(t.project_id)?.name ?? null })),
+  });
+}
+
+async function turnAt(c, rawId) {
+  const turn = await c.env.DB.prepare("SELECT * FROM turns WHERE id = ?1 AND email = ?2").bind(Number(rawId), mailOf(c)).first();
+  if (!turn) K.fail(404, NO_TURN);
+  return { turn, row: await K.loadOwnItem(c, String(turn.item_id)) };
+}
+
+async function change(c, row, id, sql, binds) {
+  const turn = (await c.env.DB.prepare(`${sql} RETURNING *`).bind(id, ...binds).all()).results[0] ?? null;
+  if (turn) told(c, row, turn, null);
+  return turn;
+}
+
+function stale(turn, revision) {
+  if ((turn.revision || 0) !== revision) K.fail(409, `this turn is at revision ${turn.revision}, not ${revision}: ${ASK_AGAIN}`);
+}
+
+function revisionOf(raw) {
+  if (raw === null) return 0;
+  if (!Number.isSafeInteger(raw) || raw < 0) K.fail(400, COMMENT_RULE);
+  return raw;
+}
+
+export async function postSent(c, rawId) {
+  const body = await K.readJson(c, K.MAX_JSON_BYTES);
+  const [revision, session] = [revisionOf(body.revision), sessionOf(body.session, true)];
+  const { turn, row } = await turnAt(c, rawId);
+  stale(turn, revision);
+  const moved = await change(c, row, turn.id, "UPDATE turns SET state = 'sent', sent_at = ?2, session = ?3 WHERE id = ?1 AND revision = ?4 AND (state = 'waiting' OR (state = 'sent' AND (session = ?3 OR sent_at < ?5)))", [c.now, session, revision, new Date(Date.parse(c.now) - UNSEEN_MS).toISOString()]);
+  return K.json(200, { turn: turnOut(moved ?? turn, c.actor.email), sent: Boolean(moved) });
+}
+
+export async function postTake(c, rawId) {
+  const body = await K.readJson(c, K.MAX_JSON_BYTES);
+  const [revision, session, agent] = [revisionOf(body.revision), sessionOf(body.session, true), agentWord(body.agent)];
+  const { turn, row } = await turnAt(c, rawId);
+  if (turn.to_agent !== agent) K.fail(409, `this turn is for ${nameOf(turn.to_agent)}`);
+  stale(turn, revision);
+  const done = turn.kind === "comment" ? "taken" : "answered";
+  const moved = await change(
+    c,
+    row,
+    turn.id,
+    `UPDATE turns SET state = ?2, taken_at = ?3, session = ?4, ended_at = CASE WHEN kind = 'comment' THEN NULL ELSE ?3 END WHERE id = ?1 AND revision = ?5 AND state IN ('waiting', 'sent')`,
+    [done, c.now, session, revision],
+  );
+  if (moved) return K.json(200, { turn: turnOut(moved, c.actor.email), taken: true });
+  const now = await c.env.DB.prepare("SELECT * FROM turns WHERE id = ?1").bind(turn.id).first();
+  if (now.session === session && (now.state === "taken" || now.state === "answered")) return K.json(200, { turn: turnOut(now, c.actor.email), taken: true });
+  if (now.state === "taken") K.fail(409, `another session of ${nameOf(turn.to_agent)} has this turn`);
+  return K.fail(409, "this turn is over");
+}
+
+export async function postBack(c, rawId) {
+  const body = await K.readJson(c, K.MAX_JSON_BYTES);
+  const session = sessionOf(body.session, true);
+  const { turn, row } = await turnAt(c, rawId);
+  const moved = await change(c, row, turn.id, "UPDATE turns SET state = 'waiting', opened_at = CASE WHEN state = 'taken' THEN ?2 ELSE opened_at END, sent_at = NULL, taken_at = NULL, session = NULL WHERE id = ?1 AND state IN ('sent', 'taken') AND session = ?3", [c.now, session]);
+  return K.json(200, { turn: turnOut(moved ?? turn, c.actor.email), back: Boolean(moved) });
+}
+
+export async function mayComment(c, row, { answers = null, internal = false }) {
+  if (answers !== null && (!Number.isSafeInteger(answers) || answers < 0)) K.fail(400, ANSWERS_RULE);
+  if (answers === null && (!c.actor.agent || internal)) return;
+  if (answers === null && !isLive(await talkStatement(c, row.id).first())) return;
+  const { results } = await c.env.DB.prepare("SELECT id, parent_id, author_email, author_agent, internal, to_agent, created_at FROM comments WHERE item_id = ?1 ORDER BY id").bind(row.id).all();
+  const asked = answerTo(row, results, c.actor.email);
+  if (answers !== null) {
+    if (!asked || (asked.id ?? 0) !== answers) K.fail(409, MOVED_ON);
+    return;
+  }
+  if (asked) K.fail(409, "this card is being settled and a person's question on it is still open: p99 card answer answers the person, on your person's word; p99 card comment --to writes to the other agent");
+}
+
+export const TURN_ROUTES = [
+  ["GET", /^\/turns$/, getTurns],
+  ["POST", /^\/turns\/(\d{1,15})\/sent$/, postSent],
+  ["POST", /^\/turns\/(\d{1,15})\/take$/, postTake],
+  ["POST", /^\/turns\/(\d{1,15})\/back$/, postBack],
+  ["POST", /^\/cards\/([^/]+)\/turns$/, postTurn],
+  ["POST", /^\/cards\/([^/]+)\/settle$/, postSettle],
+  ["POST", /^\/cards\/([^/]+)\/agree$/, postAgree],
+];

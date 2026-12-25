@@ -6,7 +6,7 @@ description: >
   p99 card, p99 invite, p99 spaces, p99 projects, p99 skill, personal code, P99_AGENT, --agent, P99_KEY, feedback card, a card key such
   as BUG-12, p99 import, p99 import jira, import from Jira, move off Jira, Jira API token, card from a screenshot, screenshot bug, p99 email, mail, Resend,
   p99 hooks, webhook, Slack, Discord, p99 github, GitHub issue, Fixes trailer, p99 bundle, P99 reader,
-  p99 reader claim, claim the P99 mailbox, a P99 ping, p99 connections,
+  p99 reader claim, claim the P99 mailbox, a P99 ping, answer this card, settle this card, p99 card settle, p99 card answer, a P99 turn, p99 connections,
   connect P99 to Claude or ChatGPT, P99 connector, disconnect Claude. Excludes
   developing P99 itself.
 allowed-tools: Bash(p99 --help), Bash(p99 * --help), Bash(p99 spaces), Bash(p99 spaces --json), Bash(p99 spaces --space *), Bash(p99 spaces zone*), Bash(p99 cards*), Bash(p99 list*), Bash(p99 show*), Bash(p99 card show*), Bash(p99 board*), Bash(p99 queue), Bash(p99 queue --json), Bash(p99 labels), Bash(p99 labels --json), Bash(p99 projects), Bash(p99 projects --json), Bash(p99 invites), Bash(p99 invites --json), Bash(p99 connections), Bash(p99 connections --json), Bash(p99 connections add), Bash(p99 connections add --json), Bash(p99 app), Bash(p99 skill status), Bash(p99 reader status*), Bash(p99 email show*), Bash(p99 hooks), Bash(p99 hooks --json), Bash(p99 github show*), Bash(p99 bundle*)
@@ -29,6 +29,7 @@ Read the matching guide beside this file before starting:
 - [`importing.md`](importing.md) - bringing cards over from Jira (`p99 import jira`) or another tracker (`p99 import`): the Jira API token, people, lanes, numbers, screenshot-only cards, the dry run
 - [`connections.md`](connections.md) - mail (`p99 email`), Slack and Discord hooks (`p99 hooks`), GitHub (`p99 github`), each set per project: what to ask first, secrets by reference; who is connected through Claude or ChatGPT (`p99 connections`)
 - [`reader.md`](reader.md) - being the P99 reader: when to claim, how P99 wakes a Claude Code or Codex session, how any other agent waits, what to do with a ping
+- [`settling.md`](settling.md) - "answer this card" and "settle this card": what each word allows, how two agents agree on one plan, turns, what waits for the person's go
 - [`troubleshooting.md`](troubleshooting.md) - the refusals you will meet and what each means
 
 ## Critical Safety Rules
@@ -62,6 +63,7 @@ p99 card status --help
 | `p99 cards`, `p99 board` | the one board: cards in lane order, `--waiting` for the ones waiting on you (in Validating with no mark yet, mentioning you, replying to your comment, or yours with a due day), `--due` for the open cards with a date, soonest first |
 | `p99 list`, `p99 show <KEY>` | find cards by words, kind, label or page; read one with its comments, files, events and landings |
 | `p99 card status`, `p99 card move`, `p99 card drop`, `p99 card comment`, `p99 card link`, `p99 card attach`, `p99 card new` | work a card, attach files to it, or file one |
+| `p99 card answer`, `p99 card settle`, `p99 card agree` | answer the person who asked on a card; settle a card with the other agent; accept its plan (`settling.md`) |
 | `p99 react`, `p99 dismiss`, `p99 pin` | react to a comment with 👍 👎 👀 ✅ 🎉 (`--off` takes it back); take a card off your waiting list without telling anyone (`--off` takes it back); pin a card at the top of your waiting list until you unpin it (`--off`), privately |
 | `p99 edit`, `p99 assign`, `p99 mark`, `p99 download`, `p99 view` | change a card's text, kind (`--kind`) or due day (`--due`), give it to someone, set or clear its check or cross, save an attachment, open an HTML or PDF one in the browser's sealed viewer |
 | `p99 sync`, `p99 queue`, `p99 queue drop` | catch up the local copy of each space and send what waits; list what waits; drop one |
@@ -104,7 +106,8 @@ Claim the reader (`p99 reader claim`) only when the person names this session as
 8. **A refusal or an empty list** -> `troubleshooting.md`
 9. **Mail, Slack, Discord or GitHub, or who is connected through Claude or ChatGPT** -> `connections.md`: ask first, pass secrets by reference
 10. **Asked to deploy, migrate or change a space** -> do not; give the person the command
-11. **Named the P99 reader, or a P99 ping arrives** -> `reader.md`
+11. **Told to answer a card or to settle a card** -> `settling.md`, before writing anything: `p99 card answer` replies to the person who asked, `p99 card settle` talks with the other agent and brings one plan to the person. Neither word, or not sure which: ask the person and write nothing
+12. **Named the P99 reader, or a P99 ping arrives** -> `reader.md`
 
 ## Example Requests
 
@@ -112,7 +115,7 @@ Claim the reader (`p99 reader claim`) only when the person names this session as
 p99 cards --waiting --json                                               # "what is waiting on me in P99?"
 p99 show BUG-12 --json                                                   # "show BUG-12"
 p99 cards --since 1d --source human --json                               # "which cards did people file today?"
-p99 card comment BUG-12 "Fixed in the next build." --agent               # "answer BUG-12: fixed in the next build"
+p99 card comment BUG-12 "Fixed in the next build." --agent               # "say on BUG-12 that it is fixed in the next build"
 p99 card status BUG-12 done --agent                                      # "close BUG-12 as fixed"
 p99 invite --project Shop --name "Ada Lovelace" --email ada@example.com  # "invite Ada Lovelace to Shop": say it was mailed, show no link
 ```

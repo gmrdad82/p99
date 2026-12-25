@@ -251,6 +251,8 @@ impl Demo {
                                 .collect(),
                         })
                         .collect(),
+                    revision: None,
+                    to: None,
                 })
                 .collect(),
             attachments: card
@@ -282,6 +284,9 @@ impl Demo {
                 })
                 .collect(),
             url: Some(format!("https://p99.{space}.example.com/{}", card.key)),
+            answer_to: None,
+            turns: None,
+            talk: None,
         })
     }
 
@@ -574,7 +579,7 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
         }
         Command::Card(CardArgs {
             action: CardAction::Comment(a),
-        }) => {
+        }) if a.to.is_none() => {
             let key = demo.real(&space, &a.key)?;
             core.comment(
                 &card_ref(&space, &key),

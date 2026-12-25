@@ -163,6 +163,8 @@ pub struct CardDetail {
     pub created_at: String,
     pub updated_at: String,
     pub fresh: bool,                    // false: from the local copy, a newer read is coming
+    pub turns: Vec<Turn>,               // what was handed to the person's agents, oldest first (`docs/turns.md`)
+    pub talk: Option<Talk>,             // how two agents settle the card, the person's own
 }
 
 pub struct Person {
@@ -183,6 +185,7 @@ pub struct CommentView {
     pub created_at: String,
     pub reactions: Vec<ReactionView>,
     pub attachments: Vec<i64>,
+    pub to: Option<String>,    // the agent it is said to, such as "codex"; None on an ordinary comment
 }
 
 pub struct ReactionView {
@@ -219,6 +222,7 @@ pub struct WaitingCard {
     pub reason: String,        // "ask" | "mention" | "reply" | "due" | a lane
     pub ask: Option<String>,   // the reader's question, when reason is "ask"
     pub waits_at: Option<String>, // when a mention, reply or ask began to wait, from the board's `waits`; None when the Worker doesn't say
+    pub settled: Option<Talk>, // the agents' talk, when the ask is their agreement ("agreed") or a stopped talk ("stopped")
 }
 
 pub struct PersonEntry {

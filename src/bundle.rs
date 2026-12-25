@@ -73,6 +73,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("etag.js", ES),
     worker!("limits.js", ES),
     worker!("needs-you.js", ES),
+    worker!("turns.js", ES),
     worker!("reactions.js", ES),
     worker!("devices.js", ES),
     worker!("notify.js", ES),
@@ -219,6 +220,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("0057_agent_reads.sql"),
     migration!("0058_connector_link.sql"),
     migration!("0059_due_filed.sql"),
+    migration!("0060_turns.sql"),
 ];
 
 pub const GATED: &[&str] = &[

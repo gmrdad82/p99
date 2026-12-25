@@ -15,10 +15,11 @@ use desk::{Item, World, lane_of};
 use home::Home;
 use stub::{Reply, Req};
 
-const FILES: [&str; 9] = [
+const FILES: [&str; 10] = [
     "SKILL.md",
     "reading.md",
     "reader.md",
+    "settling.md",
     "working-as-the-person.md",
     "invites.md",
     "spaces-and-projects.md",

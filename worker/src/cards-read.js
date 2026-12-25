@@ -11,6 +11,7 @@ import { mentionPeople, mentionsIn } from "./tallies.js";
 import { reactionsByComment, reactionsStatement } from "./reactions.js";
 import { UNSHELVED, datedParts, dueFields, dueWaitingSql, noMentionSql, spaceDay, unseenSql } from "./due.js";
 import { shared, viewer } from "./etag.js";
+import { answerOut, answerTo, talkOut, talkStatement, turnOut, turnsStatement } from "./turns.js";
 
 const DONE_LANE = LANES.length - 1;
 const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/;
@@ -452,10 +453,10 @@ export async function getCard(c, rawKey) {
   K.requireEmptyBody(c);
   const row = await cardRow(c, rawKey, true);
   const { DB } = c.env;
-  const [linked, said, happened, reactedRows] = await DB.batch([
+  const [linked, said, happened, reactedRows, turned, talked] = await DB.batch([
     DB.prepare(linksSql()).bind(JSON.stringify([row.id])),
     DB.prepare(
-      `SELECT id, author_email, ${shownNameSql("author_email", "author_name")} AS author_name, author_agent, author_via, ${usernameSql("author_email")} AS author_username, body, internal, created_at, parent_id
+      `SELECT id, author_email, ${shownNameSql("author_email", "author_name")} AS author_name, author_agent, author_via, ${usernameSql("author_email")} AS author_username, body, internal, created_at, parent_id, revision, to_agent
        FROM comments WHERE item_id = ?1 ORDER BY id`,
     ).bind(row.id),
     DB.prepare(
@@ -464,6 +465,8 @@ export async function getCard(c, rawKey) {
        FROM events e WHERE e.item_id = ?1 ORDER BY e.id`,
     ).bind(row.id),
     reactionsStatement(DB, row.id, c.actor.email),
+    turnsStatement(c, row.id),
+    talkStatement(c, row.id),
   ]);
   const [links, comments, events] = [linked.results, said.results, happened.results];
   const reacted = reactionsByComment(reactedRows.results);
@@ -485,6 +488,8 @@ export async function getCard(c, rawKey) {
       body: cm.body,
       internal: Boolean(cm.internal),
       created_at: cm.created_at,
+      revision: cm.revision ?? 1,
+      to: cm.to_agent ?? null,
       mentions: mentionsIn(cm.body, people).map((m) => ({ username: m.username })),
       reactions: reacted.get(cm.id) ?? [],
     })),
@@ -494,7 +499,10 @@ export async function getCard(c, rawKey) {
       by: ev.by_email ? personOf(ev.by_name, ev.by_username, ev.by_agent, ev.by_via) : null,
       at: ev.at,
     })),
+    turns: turned.results.map((t) => turnOut(t, c.actor.email)),
+    talk: talkOut(talked.results[0] ?? null),
   };
+  answer.answer_to = answerOut(answerTo(row, comments, c.actor.email), (asked) => answer.comments.find((cm) => cm.id === asked.id)?.author ?? answer.card.reporter);
   await withAvatars(DB, [...cardPeople(answer.card), ...answer.comments.map((cm) => cm.author), ...answer.events.map((ev) => ev.by)], answer.card.people);
   return K.json(200, answer);
 }

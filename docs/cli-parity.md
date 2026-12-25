@@ -144,6 +144,7 @@ These work in QML on what a call above already gave.
 | check, cross with why, clear the mark | the card menu | `p99 mark <KEY> <MARK> --note <text>` | the card |
 | copy the card's link, open it in the app | the card menu | `p99 show <KEY>` | `url` `app_url` |
 | a new card with files | New card | `p99 card new --project <name> --attach <file>` | the card |
+| what two agents settle on a card, and whether the other has seen it | the card's discussion | `p99 show <KEY>` | `turns` `talk` `answer_to` |
 | reply, internal note, mention | the card's discussion | `p99 card comment <KEY> <text> --reply <comment-id> --internal` | `comment` |
 | Newest first and Oldest first | the card's discussion | `p99 show <KEY> --order <ORDER>` | `comments` `events` |
 | react | a comment | `p99 react <KEY> <COMMENT> <EMOJI>` | `reactions` |

@@ -94,8 +94,12 @@ pub(crate) fn send<T>(
     direct: impl FnOnce(&str) -> Result<T, String>,
     later: impl Fn() -> Draft,
 ) -> Result<Wrote<T>, String> {
+    let card = client.acts().map(|_| later().key);
     let through = Local::open().through(client, space, direct, later)?;
     tell(&through.flushed, space);
+    if let (Some(card), Ok(Outcome::Sent(_))) = (&card, &through.outcome) {
+        crate::turns::wrote(client, space, card);
+    }
     Ok(match through.outcome? {
         Outcome::Sent(done) => Wrote::Sent(done),
         Outcome::Queued { write, why } => Wrote::Queued(write, why),

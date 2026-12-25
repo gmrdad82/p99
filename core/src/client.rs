@@ -31,6 +31,8 @@ pub const NO_SEEN_BACK: &str =
 pub const NO_GRANT: &str = "this space's Worker can't be added to the P99 connector yet; it needs its Worker updated: run p99 deploy";
 pub const NO_CONNECTIONS: &str = "this space's Worker can't connect Claude or ChatGPT yet; it needs its Worker updated: run p99 deploy";
 
+pub const NO_TURNS: &str = "this space can't pass a card between agents yet; the space must be updated first: run p99 deploy";
+
 fn newer(why: String, said: &str) -> String {
     let bare = why.rsplit_once(" (").map_or(why.as_str(), |(head, _)| head);
     if bare == "no such route" && status_of(&why) == Some(404) {
@@ -484,6 +486,76 @@ impl Client {
         )
     }
 
+    pub fn turns(&self) -> Result<Vec<crate::turns::Turn>, String> {
+        let said: crate::turns::Turns = self
+            .json("GET", "/v1/turns", None)
+            .map_err(|why| newer(why, NO_TURNS))?;
+        Ok(said.turns)
+    }
+
+    fn turned<T: DeserializeOwned>(&self, pq: &str, body: Value) -> Result<T, String> {
+        self.json("POST", pq, Some(body))
+            .map_err(|why| newer(why, NO_TURNS))
+    }
+
+    pub fn turn_to(
+        &self,
+        key: &str,
+        uid: &str,
+        text: &str,
+        to: &str,
+        session: Option<&str>,
+    ) -> Result<crate::turns::Directed, String> {
+        let mut body = json!({ "client_uid": uid, "body": text, "to": to });
+        if let Some(session) = session {
+            body["session"] = json!(session);
+        }
+        self.turned(&format!("/v1/cards/{}/turns", segment(key)?), body)
+    }
+
+    pub fn settle(&self, key: &str, with: Option<&str>) -> Result<crate::turns::Settled, String> {
+        let body = with.map_or_else(|| json!({}), |with| json!({ "with": with }));
+        self.turned(&format!("/v1/cards/{}/settle", segment(key)?), body)
+    }
+
+    pub fn agree(
+        &self,
+        key: &str,
+        comment: i64,
+        revision: i64,
+    ) -> Result<crate::turns::Agreed, String> {
+        let body = json!({ "comment": comment, "revision": revision });
+        self.turned(&format!("/v1/cards/{}/agree", segment(key)?), body)
+    }
+
+    pub fn turn_sent(
+        &self,
+        id: i64,
+        revision: Option<i64>,
+        session: &str,
+    ) -> Result<crate::turns::Handed, String> {
+        let body = json!({ "revision": revision, "session": session });
+        self.turned(&format!("/v1/turns/{id}/sent"), body)
+    }
+
+    pub fn take_turn(
+        &self,
+        id: i64,
+        revision: Option<i64>,
+        session: &str,
+        agent: &str,
+    ) -> Result<crate::turns::Handed, String> {
+        let body = json!({ "revision": revision, "session": session, "agent": agent });
+        self.turned(&format!("/v1/turns/{id}/take"), body)
+    }
+
+    pub fn turn_back(&self, id: i64, session: &str) -> Result<crate::turns::Handed, String> {
+        self.turned(
+            &format!("/v1/turns/{id}/back"),
+            json!({ "session": session }),
+        )
+    }
+
     pub fn working(&self, key: &str) -> Result<Value, String> {
         let pq = format!("/v1/cards/{}/handling", segment(key)?);
         self.json("POST", &pq, Some(serde_json::json!({ "state": "working" })))
@@ -776,12 +848,17 @@ impl Client {
         body: &[u8],
     ) -> Vec<(&'static str, String)> {
         if let Some(token) = &self.session {
-            return vec![
+            let mut headers = vec![
                 ("Authorization", format!("Bearer {token}")),
                 ("X-P99-App", "1".to_owned()),
                 ("X-P99-Version", WIRE.to_owned()),
                 ("X-P99-Client", crate::platform::CLIENT.to_owned()),
             ];
+            if self.actor.agent {
+                let via = self.actor.via.as_deref().filter(|via| !via.is_empty());
+                headers.push(("X-P99-Agent", via.map_or_else(|| "1".to_owned(), encode)));
+            }
+            return headers;
         }
         let actor_header = if actor {
             encode_actor(&self.actor)

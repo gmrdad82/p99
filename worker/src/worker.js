@@ -49,6 +49,7 @@ import { answerTag, notModified, unchanged, withTag } from "./etag.js";
 import { limitMessage, limitOf } from "./limits.js";
 import { RECOUNT_BATCH, commentTallyStatements, fileTallyStatement, mentionPeople, mentionsIn, noteStatements, recountStatements } from "./tallies.js";
 import { NEEDS_ROUTES, getWaiting } from "./needs-you.js";
+import { TURN_ROUTES, answerOut, answerTo, mayComment, talkOut, talkStatement, turnOut, turnsStatement } from "./turns.js";
 import { dueAsked, dueFields, dueTurn, spaceDay } from "./due.js";
 import { REACTION_ROUTES, reactionsByComment, reactionsStatement } from "./reactions.js";
 import { deleteCode } from "./codes-delete.js";
@@ -223,6 +224,12 @@ function decodeActor(header) {
   const email = actor.email.toLowerCase();
   const agent = actor.agent === true;
   return { email, name: actor.name || email, agent, via: agent ? actorVia(actor.via) : null };
+}
+
+function agentAsked(request) {
+  const said = request.headers.get("x-p99-agent");
+  if (said === null) return { agent: false, via: null };
+  return { agent: true, via: said === "1" ? null : actorVia(decodeURIComponentSafe(said)) };
 }
 
 let directory = null;
@@ -499,6 +506,8 @@ function commentOf(row, c, attachmentIds = [], people = new Map(), reactions = [
     body: row.body,
     internal: Boolean(row.internal),
     created_at: row.created_at,
+    revision: row.revision ?? 1,
+    to: row.to_agent ?? null,
     attachments: attachmentIds,
     mentions: mentionsIn(row.body, people),
     reactions,
@@ -1125,6 +1134,8 @@ async function getIssue(c, rawKey) {
     ["merged", mergedStatement(c, id)],
     ["github", githubLinksStatement(c, id)],
     ["reactions", reactionsStatement(DB, id, c.actor.email, true)],
+    ["turns", turnsStatement(c, id)],
+    ["talk", talkStatement(c, id)],
   ];
   const batched = await DB.batch(parts.map(([, statement]) => statement));
   const results = Object.fromEntries(parts.map(([name], at) => [name, batched[at]]));
@@ -1192,6 +1203,9 @@ async function getIssue(c, rawKey) {
     comments: thread,
     attachments: files,
     events: happened,
+    answer_to: answerOut(answerTo(row, comments, c.actor.email), (asked) => thread.find((t) => t.id === asked.id)?.author ?? issue.reporter),
+    turns: results.turns.results.map((t) => turnOut(t, c.actor.email)),
+    talk: talkOut(results.talk.results[0] ?? null),
     ...(cardLinks(c.env, issue.key) ?? {}),
   }, headers);
 }
@@ -1429,6 +1443,7 @@ async function postComment(c, rawKey) {
     requireEditorOf(c, row);
     if (outside(c, row)) fail(403, "an internal note needs a code that reaches this card's project");
   }
+  await mayComment(c, row, { answers: body.answers ?? null, internal });
   checkUsage(c, "comments", 1, used);
   let results;
   try {
@@ -2628,7 +2643,7 @@ const ITEM_ROUTES = [
   ["POST", /^\/merge$/, postMerge],
 ];
 
-const CARD_ROUTES = [...NEEDS_ROUTES, ...CARD_READS, ...CARD_WRITES];
+const CARD_ROUTES = [...NEEDS_ROUTES, ...TURN_ROUTES, ...CARD_READS, ...CARD_WRITES];
 
 const BROWSER_ROUTES = [
   ["GET", /^\/me$/, getMe],
@@ -2702,6 +2717,7 @@ useKit({
   browserRun,
   codeHash,
   codeOf,
+  checkUsage,
   codesRevoked,
   countedRows,
   forgetDirectory,
@@ -2729,6 +2745,8 @@ useKit({
   socketsRescoped,
   totpMatch,
   totpMaxFails: TOTP_MAX_FAILS,
+  usageQuery,
+  usageStatement,
   validPage,
   validTitle,
 });
@@ -2799,7 +2817,7 @@ function personContext(request, env, ctx, url, dir, code, now, more = {}) {
     signed: false,
     bodyHash: declaredHash && /^[0-9a-f]{64}$/.test(declaredHash) ? declaredHash : null,
     code,
-    actor: { email: code.email.toLowerCase(), name: code.name, agent: false, via: null },
+    actor: { email: code.email.toLowerCase(), name: code.name, ...agentAsked(request) },
     ...rights(boss ? "owner" : roleOf(code)),
     ...(code.edits && !boss ? { edits: code.edits, owns: code.owns } : {}),
     reach: code.reach ?? reachOf(grantOf(code, dir)),

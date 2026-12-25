@@ -3,6 +3,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use p99::mailbox::{Mailbox, Ping};
+use p99::turns::Desk;
 use serde_json::{Value, json};
 
 use crate::profiles::env;
@@ -40,6 +41,17 @@ fn push(mailbox: &Mailbox, session: &str) {
     });
     if let Err(why) = sent {
         eprintln!("p99 reader channel: {why}");
+    }
+    let turns = Desk::of(mailbox).hand(session, p99::client::now(), |_| true);
+    for held in &turns {
+        send(&json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/claude/channel",
+            "params": {
+                "content": p99::turns::context(std::slice::from_ref(held)),
+                "meta": { "space": held.space, "key": held.key(), "kind": "turn" },
+            },
+        }));
     }
 }
 

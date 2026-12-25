@@ -42,11 +42,11 @@ const CARRY_SEEN = "INSERT INTO github_seen (id, at) SELECT id, at FROM github_d
 
 const FOLLOWS_FRESH = `UPDATE follows SET project_id = (SELECT project_id FROM items WHERE id = follows.item_id), open = (SELECT open FROM items WHERE id = follows.item_id),
     unread = (SELECT activity_at FROM items WHERE id = follows.item_id) > COALESCE((SELECT r.read_at FROM reads r WHERE r.actor_email = follows.email AND r.item_id = follows.item_id), ''),
-    replied = EXISTS (SELECT 1 FROM comments cm WHERE cm.item_id = follows.item_id AND lower(cm.author_email) <> lower(follows.email) AND cm.created_at > COALESCE((SELECT r.read_at FROM reads r WHERE r.actor_email = follows.email AND r.item_id = follows.item_id), ''))`;
+    replied = EXISTS (SELECT 1 FROM comments cm WHERE cm.item_id = follows.item_id AND cm.to_agent IS NULL AND lower(cm.author_email) <> lower(follows.email) AND cm.created_at > COALESCE((SELECT r.read_at FROM reads r WHERE r.actor_email = follows.email AND r.item_id = follows.item_id), ''))`;
 
 const FOLLOW_ROW = (email, at) => `SELECT ${email}, i.id, i.project_id, i.open,
     i.activity_at > COALESCE((SELECT r.read_at FROM reads r WHERE r.actor_email = ${email} AND r.item_id = i.id), ''),
-    EXISTS (SELECT 1 FROM comments cm WHERE cm.item_id = i.id AND lower(cm.author_email) <> lower(${email}) AND cm.created_at > COALESCE((SELECT r.read_at FROM reads r WHERE r.actor_email = ${email} AND r.item_id = i.id), ''))
+    EXISTS (SELECT 1 FROM comments cm WHERE cm.item_id = i.id AND cm.to_agent IS NULL AND lower(cm.author_email) <> lower(${email}) AND cm.created_at > COALESCE((SELECT r.read_at FROM reads r WHERE r.actor_email = ${email} AND r.item_id = i.id), ''))
   FROM ${at}`;
 
 const FOLLOW_INSERT = "INSERT OR IGNORE INTO follows (email, item_id, project_id, open, unread, replied)";
