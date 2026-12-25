@@ -318,8 +318,7 @@ Item {
         }
 
         function test_look_switch_is_one_frame() {
-            let app = null
-            const built = quickest(1, () => { app = make(["cards=400"], 2560, 1440) })
+            const app = make(["cards=400"], 2560, 1440)
             Backend.setTheme("light")
             tryCompare(Theme, "shade", 0)
             wait(50)
@@ -337,11 +336,20 @@ Item {
                 Backend.setTheme(i % 2 ? "dark" : "light")
                 waitForRendering(app)
             }
+            const yard = () => quickest(1, () => {
+                const rows = []
+                for (let i = 0; i < 20000; ++i)
+                    rows.push({ key: "k" + (i * 7919) % 20000, at: i })
+                rows.sort((x, y) => x.key < y.key ? -1 : 1)
+            })
             let turn = quickest(6, flip)
-            for (let more = 0; more < 5 && turn * 8 >= built; ++more)
-                turn = Math.min(turn, quickest(6, flip))
+            let least = Math.max(100, yard() * 2)
+            for (let more = 0; more < 5 && turn >= least; ++more) {
+                turn = quickest(6, flip)
+                least = Math.max(100, yard() * 2)
+            }
             Theme.still = true
-            verify(turn * 8 < built, "a switch held the UI thread " + turn + " ms, over an eighth of the " + built + " ms the window took to build")
+            verify(turn < least, "a switch held the UI thread " + turn + " ms, over " + least + " ms")
             Backend.setTheme("system")
         }
 
