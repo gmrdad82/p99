@@ -111,7 +111,7 @@ start=$(date +%s%N)
 first=$(kit_of "${abis[0]}")
 abi_list=$(IFS=';'; echo "${abis[*]}")
 export CARGO_TARGET_DIR="$work/target"
-export CARGO_BUILD_BUILD_DIR="$work/cargo/{workspace-path-hash}"
+export CARGO_BUILD_BUILD_DIR="$work/cargo-bundle/{workspace-path-hash}"
 cmake -S "$ui" -B "$build" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE="$first/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$qt/gcc_64" \
   -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ndk" \
