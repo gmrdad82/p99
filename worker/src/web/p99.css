@@ -490,7 +490,7 @@ form.p99-pick .p99-empty { margin: 0; font-size: var(--p99-text-sm); }
 .p99-tick.none { color: var(--d-faint, var(--w-muted)); box-shadow: inset 0 0 0 1.5px currentColor; }
 .p99-seat.p99-seat.p99-seat:is([aria-pressed="true"], .on), input:checked + .p99-seat.p99-seat, .prow[aria-selected="true"]:has(> .p99-tick) { background-color: color-mix(in srgb, var(--d-accent, var(--w-blue)) 30%, transparent); }
 :is(.p99-seat:is([aria-pressed="true"], .on), input:checked + .p99-seat, .prow[aria-selected="true"]) > .p99-tick.none { color: var(--d-ink, var(--w-ink)); }
-.p99-via { margin-left: var(--p99-space-xxs); color: var(--p99-muted); font-weight: normal; }
+.p99-via { margin-left: calc(6*var(--u)); color: var(--p99-muted); font-weight: normal; }
 .p99-status[data-lane="validating"] { color: var(--p99-red); border-color: color-mix(in srgb, var(--p99-red) 40%, var(--p99-rule)); }
 .p99-status[data-lane="releasing"] { color: var(--p99-status-releasing); border-color: color-mix(in srgb, var(--p99-status-releasing) 40%, var(--p99-rule)); }
 .p99-status[data-lane="done"] { color: var(--p99-muted); }

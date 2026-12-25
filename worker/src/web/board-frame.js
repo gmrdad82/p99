@@ -613,7 +613,7 @@ export function projects(anchor) {
   const s = B.strip || (typeof B.ctx.strip === "function" && B.data ? B.ctx.strip(B.data.cards) : null);
   const w = spacesNow();
   const entries = [];
-  const spaceLine = w && w.spaces.filter((x) => x.joined).length > 1 ? [{ value: "~space", label: t("spaces") + " · " + (w.pick ? (w.spaces.find((x) => x.handle === w.pick) || {}).name : t("all_spaces")), note: "", spot: w.pick || "" }] : [];
+  const spaceLine = w && w.spaces.filter((x) => x.joined).length > 1 ? [{ value: "~space", label: t("spaces") + " · " + (w.pick ? (w.spaces.find((x) => x.handle === w.pick) || {}).name : t("all_spaces")), note: "", name: w.pick ? (w.spaces.find((x) => x.handle === w.pick) || {}).name : "", spot: w.pick || "" }] : [];
   if (s) {
     entries.push({ value: "", label: t("all_projects"), current: !s.now, note: String(openCount(inSpace)) });
     const label = (p) => s.grouped ? p.short : p.label;
@@ -705,7 +705,7 @@ export function picker(o) {
     if (entry.forgot) nForgot++;
     const moves = !!(o.move && entry.movable);
     const counts = entry.counts ? h("span", { class: "counts" }, h("b", { class: "w", title: entry.counts[0] + " " + t("waiting"), text: shortNum(entry.counts[0]) }), h("b", { class: "o", title: entry.counts[1] + " " + SAID.open, text: shortNum(entry.counts[1]) })) : null;
-    const dot = entry.mark ? entry.mark : entry.icon ? icon(entry.icon, 18) : entry.tint ? h("span", { class: "dot", style: { "--pi": entry.tint } }) : entry.spot !== undefined ? (entry.spot ? spaceBadge(entry.spot, entry.label, 24) : fanOf("", 24, 5)) : null;
+    const dot = entry.mark ? entry.mark : entry.icon ? icon(entry.icon, 18) : entry.tint ? h("span", { class: "dot", style: { "--pi": entry.tint } }) : entry.spot !== undefined ? (entry.spot ? spaceBadge(entry.spot, entry.name || entry.label, 24) : fanOf("", 24, 5)) : null;
     const count = !!entry.note && !entry.why && /^\d+$/.test(entry.note);
     const b = h("button", { type: "button", class: "prow", role: "option", "aria-selected": String(!!entry.current), "aria-label": entry.aria || null, "data-value": entry.value, "data-forgot": entry.forgot ? "" : null },
       dot, h("span", { class: "grow" }, h("span", { class: "el lab", text: entry.label || "" }), entry.why || (entry.note && !count) ? h("span", { class: "small faint el", title: entry.why || null, text: entry.note || "" }) : null),

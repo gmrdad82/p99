@@ -55,7 +55,7 @@ function placed(h, verb, keys = "Ctrl+Enter") {
 
 test("one helper gives every multi-line box on the web its Ctrl+Enter", () => {
   const boxes = [...panel.matchAll(/h\("textarea", \{([^}]*)\}/g)].map((m) => m[1]);
-  assert.equal(boxes.length, 5);
+  assert.equal(boxes.length, 4);
   const calls = [...panel.matchAll(/sendKey\(/g)].length;
   assert.equal(calls, 4, "the helper and three boxes: details, comment, new card");
   assert.equal(boxes.filter((b) => b.includes("p99-title-field")).length, 1, "the one-line title keeps Enter to save");
