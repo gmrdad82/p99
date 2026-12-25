@@ -2906,6 +2906,7 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
 #[cfg(test)]
 mod shown_tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
     fn an_icon_wanted_before_the_spaces_are_connected_is_asked_for_again() {
