@@ -14,14 +14,11 @@ const portOf = (text) => {
   return port;
 };
 
-async function freePort() {
-  return new Promise((resolve) => {
-    const s = createServer();
-    s.listen(0, "127.0.0.1", () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
-  });
+async function freePorts(count) {
+  const held = Array.from({ length: count }, () => createServer());
+  const ports = await Promise.all(held.map((s) => new Promise((resolve) => s.listen(0, "127.0.0.1", () => resolve(s.address().port)))));
+  await Promise.all(held.map((s) => new Promise((resolve) => s.close(resolve))));
+  return ports;
 }
 
 function heldAt(port) {
@@ -121,8 +118,8 @@ const commands = {
   },
 };
 
-async function check() {
-  const both = await startBoth(await freePort(), await freePort());
+async function spacesAlone([first, second]) {
+  const both = await startBoth(first, second);
   try {
     const [one, two] = both.spaces;
     const here = reach(one);
@@ -203,12 +200,23 @@ async function check() {
   } finally {
     await both.stop();
   }
-  const estate = await startEstate([await freePort(), await freePort(), await freePort(), await freePort()]);
+}
+
+async function sharedBoard(ports) {
+  const estate = await startEstate(ports);
   try {
     await walk(estate);
   } finally {
     await estate.stop();
   }
+}
+
+async function check() {
+  const ports = await freePorts(6);
+  const done = await Promise.allSettled([spacesAlone(ports.slice(0, 2)), sharedBoard(ports.slice(2))]);
+  const failed = done.filter((one) => one.status === "rejected").map((one) => one.reason);
+  for (const error of failed) console.error(error);
+  if (failed.length) process.exitCode = 1;
 }
 
 const [command, ...rest] = process.argv.slice(2);

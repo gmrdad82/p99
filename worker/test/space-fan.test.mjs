@@ -139,11 +139,10 @@ const redrawnFan = () => {
     let last = null;
     let pressed = false;
     const follow = () => {
-      const i = root.querySelector(".rail .space .sfan i");
-      const a = i && i.getAnimations().find((x) => x.animationName === "sfan-open");
-      const into = a ? (a.effect.getComputedTiming().progress || 0) * 200 : 0;
-      if (a && window.__began === null) window.__began = performance.now() - into;
-      if (into >= 60 && !pressed) {
+      const runs = [...root.querySelectorAll(".rail .space .sfan :is(i,b)")].flatMap((i) => i.getAnimations()).filter((x) => x.animationName === "sfan-open");
+      if (runs.length && !pressed) {
+        for (const a of runs) a.currentTime = 80;
+        window.__began = performance.now() - 80;
         pressed = true;
         root.querySelector('.rail .rrow[data-project=""]').click();
       }

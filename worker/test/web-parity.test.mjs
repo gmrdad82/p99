@@ -1,5 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { still } from "./frames.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -348,9 +349,10 @@ test("the space picker has a grip on each space and one help line; Alt+↓ and a
     assert.deepEqual(shape, { grips: 3, help: "Drag to set the order of your spaces.", arrows: false });
     await inBoard(page, (r) => r.querySelector('.plist .prow[data-value="northwind"]').focus());
     await page.keyboard.press("Alt+ArrowDown");
-    await page.waitForTimeout(200);
+    await still(page);
     await lastOrder(sent, ["contoso", "northwind", "fabrikam"]);
     assert.equal(await inBoard(page, (r) => r.activeElement && r.activeElement.dataset.value), "northwind", "the moved row keeps the focus " + await inBoard(page, (r) => [!!r.querySelector(".p99-pickbox"), document.activeElement && document.activeElement.tagName, r.activeElement && r.activeElement.outerHTML.slice(0, 80)].join(" ")));
+    await still(page);
     const grip = await inBoard(page, (r) => { const b = r.querySelector('.plist li[data-movable]:last-child .p99-drag-grip').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
     const top = await inBoard(page, (r) => { const b = r.querySelector(".plist li[data-movable]").getBoundingClientRect(); return b.top + 4; });
     await page.mouse.move(grip[0], grip[1]);
@@ -358,7 +360,7 @@ test("the space picker has a grip on each space and one help line; Alt+↓ and a
     for (let i = 1; i <= 8; i++) await page.mouse.move(grip[0], grip[1] + ((top - grip[1]) * i) / 8);
     assert.equal(await inBoard(page, (r) => !!r.querySelector(".plist li.sorting")), true, "the row lifts while dragged");
     await page.mouse.up();
-    await page.waitForTimeout(200);
+    await still(page);
     await lastOrder(sent, ["fabrikam", "contoso", "northwind"], "the drop saves the new order");
     assert.equal(await inBoard(page, (r) => !!r.querySelector(".p99-pickbox")), true, "dragging does not pick a space");
     await inBoard(page, (r) => r.querySelector('.plist .prow[data-value="contoso"]').click());

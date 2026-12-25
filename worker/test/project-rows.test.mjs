@@ -1,5 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { still } from "./frames.mjs";
 import { launch } from "./sheet-stage.mjs";
 import { openSpaces } from "./spaces-stage.mjs";
 
@@ -23,7 +24,7 @@ for (const [name, width] of [["wide", 1440], ["narrow", 1100]]) {
       for (const id of ["northwind/Checkout", "northwind/Catalog", "lab/Checkout", "lab/Catalog"]) {
         await row(page, id).click();
         await until(page, "/?project=" + id);
-        await page.waitForTimeout(400);
+        await still(page);
         const now = await shown(page);
         assert.equal(now.cards.length, 3, id + " " + JSON.stringify(now));
         assert.ok(now.cards.every((c) => c.startsWith(id.split("/")[0] + "/")), JSON.stringify(now));
@@ -31,7 +32,7 @@ for (const [name, width] of [["wide", 1440], ["narrow", 1100]]) {
       }
       await row(page, "").click();
       await until(page, "/");
-      await page.waitForTimeout(400);
+      await still(page);
       assert.equal((await shown(page)).cards.length, 12);
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
@@ -46,7 +47,7 @@ test("choosing All spaces after a project shows every card", async () => {
     await page.locator("p99-root.app-board .app-space-pick:visible").click();
     await page.locator('p99-root.app-board .over:not(.out) .prow[data-value=""]').click();
     await until(page, "/");
-    await page.waitForTimeout(400);
+    await still(page);
     assert.equal((await shown(page)).cards.length, 12);
   } finally { await ctx.close(); }
 });
@@ -61,7 +62,7 @@ test("dragging a project to a new place does not choose it", async () => {
     await page.mouse.move(a.x + 40, (a.y + b.y) / 2 + a.height / 2, { steps: 5 });
     await page.mouse.move(b.x + 40, b.y + b.height * 0.7, { steps: 5 });
     await page.mouse.up();
-    await page.waitForTimeout(400);
+    await still(page);
     assert.equal((await shown(page)).at, "/");
   } finally { await ctx.close(); }
 });

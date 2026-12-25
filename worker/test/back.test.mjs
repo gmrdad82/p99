@@ -1,4 +1,4 @@
-import { after, before, test } from "node:test";
+import { describe, test, after, before } from "node:test";
 import assert from "node:assert/strict";
 import { launch } from "./sheet-stage.mjs";
 import { inBoard, openSpaces } from "./spaces-stage.mjs";
@@ -141,6 +141,7 @@ each("a list closes when the page goes back", async (page) => {
   await until(page, { over: false }, "no list is left open");
 });
 
+describe("back", { concurrency: 4 }, () => {
 test("phone: the lane chosen on the board is there after a page and after a card", async () => {
   const { ctx, page, errors } = await openSpaces(browser, { width: 393, height: 852, phone: true });
   try {
@@ -196,4 +197,5 @@ each("back after sending a new card returns to the board, never to the form", as
   await until(page, { card: "TSK-2", path: "/northwind/TSK-2" }, "the new card opens");
   await page.goBack();
   await until(page, { card: "", view: "board", path: "/" }, "back shows the board");
+});
 });

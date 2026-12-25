@@ -1,5 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { DOOR, serveFront } from "./front-stage.mjs";
 import { launch } from "./sheet-stage.mjs";
 
@@ -21,6 +22,8 @@ after(() => browser && browser.close());
 
 const R = () => document.querySelector("p99-root.app-board").shadowRoot;
 
+const PICK_MS = Number(/^const PICK_MS = (\d+);$/m.exec(readFileSync(new URL("../src/web/board.js", import.meta.url), "utf8"))[1]);
+
 async function open(width, height, o = {}) {
   const phone = width < 700;
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: "light", hasTouch: true, isMobile: phone });
@@ -31,6 +34,10 @@ async function open(width, height, o = {}) {
     localStorage.setItem("p99:door:northwind", "space-token-northwind");
     localStorage.setItem("p99:drag-hint", "1");
   });
+  await ctx.addInitScript((pick) => {
+    const later = window.setTimeout;
+    window.setTimeout = (run, ms, ...more) => later(run, ms === pick && window.__noPick ? 60000 : ms, ...more);
+  }, PICK_MS);
   const page = await ctx.newPage();
   const errors = [];
   const calls = [];
@@ -190,6 +197,7 @@ test("a touch hold picks cards, a tap adds more, and dragging one carries them a
     await until(page, (r) => !r.querySelector(".pickbar").hidden && /2/.test(r.querySelector(".pickbar").textContent));
     const into = await inBoard(page, (r) => { const b = r.querySelector('.p99-col[data-word="planned"] .p99-cards').getBoundingClientRect(); return [b.left + b.width / 2, b.top + 60]; });
     const c = await spot(page, keys[2], 60);
+    await page.evaluate(() => { window.__noPick = true; });
     await finger("touchStart", c);
     await until(page, (r) => !!r.querySelector(".p99-ghost.stack"));
     assert.equal(await inBoard(page, (r) => r.querySelector(".p99-ghost .count").textContent), "2");

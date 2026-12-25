@@ -135,8 +135,8 @@ test("a phone's card shows everyone who took part, newest first, with the agent'
   });
 });
 
-test("the narrower the card, the fewer the faces and the larger the count, and the time and the owner stay clear", async () => {
-  for (const [w, text] of [[411, 21], [360, 16], [360, 21], [320, 16], [320, 21], [320, 32], [1440, 16], [1440, 21], [700, 16]]) {
+for (const [w, text] of [[411, 21], [360, 16], [360, 21], [320, 16], [320, 21], [320, 32], [1440, 16], [1440, 21], [700, 16]]) {
+  test(`${w} at ${text}: the narrower the card, the fewer the faces and the larger the count, and the time and the owner stay clear`, async () => {
     await run(await open(w, 900, { phone: w < 700, text }), async ({ page }) => {
       for (const [key, x] of Object.entries(await all(page))) {
         const n = (PEOPLE[Number(key.slice(4)) - 1] || [1]).length;
@@ -146,7 +146,10 @@ test("the narrower the card, the fewer the faces and the larger the count, and t
         else if (!(w === 320 && text === 32)) assert.equal(x.who.length, n, `${w} at ${text}: ${key}`);
       }
     });
-  }
+  });
+}
+
+test("a card made narrower step by step drops its faces one at a time and counts them", async () => {
   const five = [];
   for (const w of [411, 260, 230, 200]) await run(await open(411, 900, { phone: true }), async ({ page }) => {
     await inBoard(page, (r, w) => r.querySelectorAll(".tile").forEach((e) => { e.style.width = w + "px"; }), w);

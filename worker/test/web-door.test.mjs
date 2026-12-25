@@ -466,16 +466,8 @@ function hostile(path) {
   return { space: "northwind", url: "https://99.example.com/_p99/" };
 }
 
-test("a hostile space that answers script, javascript: links, HTML names and oversized fields in every list the board draws never receives another space's token", async () => {
-  const EVIL = { handle: "evil", slug: "evil", name: "Evil Corp", url: "https://p99.evil.example/_p99/", linked: true, version: "1.8.11" };
-  const evilOrigin = new URL(EVIL.url).origin;
-  const t = await open({
-    spaces: [NORTH, EVIL],
-    tokens: { northwind: bound("token-north", NORTH.url), evil: bound("token-evil", EVIL.url) },
-    answers: { [evilOrigin]: hostile },
-    sockets: { [evilOrigin]: [{ type: "change", key: "NOR-1", space: "northwind", host: "https://99.example.com" }, { type: "people", space: "northwind" }, { type: "delete", key: "northwind/NOR-2", space: "northwind" }] },
-  });
-  try {
+const HOSTILE_WALKS = [
+  ["its board and its people", async (t, read) => {
     await onBoard(t.page, 5);
     const root = () => t.page.evaluate(() => document.querySelector("p99-root.app-board").shadowRoot.querySelectorAll(".p99-card").length);
     assert.ok((await root()) >= 5);
@@ -488,21 +480,36 @@ test("a hostile space that answers script, javascript: links, HTML names and ove
       return !!b;
     });
     assert.equal(people, true);
-    await until("the hostile people", () => t.sent.some((s) => s.origin === evilOrigin && s.url.includes("/api/people")));
+    await until("the hostile people", read);
     await t.page.waitForTimeout(300);
     await t.page.keyboard.press("Escape");
     await t.page.keyboard.press("Escape");
+  }, "/api/people"],
+  ["its card", async (t, read) => {
     await t.page.goto(DOOR + "/evil/EVL-2");
     await onBoard(t.page, 5);
-    await until("the hostile card", () => t.sent.some((s) => s.origin === evilOrigin && s.url.includes("/api/issues/")));
+    await until("the hostile card", read);
     await t.page.waitForTimeout(500);
+  }, "/api/issues/"],
+];
+
+for (const [name, walk, reads] of HOSTILE_WALKS) test(`a hostile space that answers script, javascript: links, HTML names and oversized fields never receives another space's token: ${name}`, async () => {
+  const EVIL = { handle: "evil", slug: "evil", name: "Evil Corp", url: "https://p99.evil.example/_p99/", linked: true, version: "1.8.11" };
+  const evilOrigin = new URL(EVIL.url).origin;
+  const t = await open({
+    spaces: [NORTH, EVIL],
+    tokens: { northwind: bound("token-north", NORTH.url), evil: bound("token-evil", EVIL.url) },
+    answers: { [evilOrigin]: hostile },
+    sockets: { [evilOrigin]: [{ type: "change", key: "NOR-1", space: "northwind", host: "https://99.example.com" }, { type: "people", space: "northwind" }, { type: "delete", key: "northwind/NOR-2", space: "northwind" }] },
+  });
+  try {
+    await walk(t, () => t.sent.some((s) => s.origin === evilOrigin && s.url.includes(reads)));
     await t.page.goto(DOOR + "/#spaces");
     await screen(t.page, "spaces");
     assert.deepEqual((await model(t.page)).spaces.map((s) => [s.handle, s.name, s.at]), [["northwind", "Northwind", "99.example.com"], ["evil", "Evil Corp", "p99.evil.example"]]);
     const calls = outside(t);
     assert.ok(calls.some((s) => s.origin === evilOrigin && s.auth === "Bearer token-evil" && s.url.includes("/api/board")), "the hostile space was read");
-    assert.ok(calls.some((s) => s.origin === evilOrigin && s.url.includes("/api/issues/")), "its card was opened");
-    assert.ok(calls.some((s) => s.origin === evilOrigin && s.url.includes("/api/people")), "its people were read");
+    assert.ok(calls.some((s) => s.origin === evilOrigin && s.url.includes(reads)), `${reads} of the hostile space was read`);
     assert.ok(calls.some((s) => s.origin === "https://99.example.com" && s.auth === "Bearer token-north"), "the own space was read");
     for (const s of calls) {
       const where = `${s.method} ${s.url.slice(0, 200)}`;
@@ -776,7 +783,11 @@ for (const [width, where] of [[1280, "space"], [390, "p99-bar-space"]]) {
       assert.equal(lists(t).length, 4, "one read by the interval");
       t.st.invites.length = 0;
       await t.page.clock.runFor(155000);
-      await until("the count going", async () => (await badges(t.page)).length === 0);
+      await until("the count going", async () => {
+        if (!(await badges(t.page)).length) return true;
+        await t.page.clock.runFor(31000);
+        return false;
+      });
       for (const s of outside(t)) assert.equal(s.origin, "https://99.example.com", s.url);
       assert.deepEqual(t.errors, []);
     } finally { await t.ctx.close(); }

@@ -1,5 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { film, filmed } from "./frames.mjs";
 import { DOOR, serveFront } from "./front-stage.mjs";
 import { launch } from "./sheet-stage.mjs";
 
@@ -120,16 +121,11 @@ const byWord = (got) => Object.fromEntries(got.lanes.map((l) => [l.word, l]));
 const cardSpot = (page, key) => inBoard(page, (r, key) => { const b = r.querySelector(`.p99-card[data-key="${key}"]`).getBoundingClientRect(); return [b.left + 60, b.top + b.height / 2]; }, key);
 const laneSpot = (page, word, dy = 300) => inBoard(page, (r, [word, dy]) => { const b = r.querySelector(`.p99-col[data-word="${word}"]`).getBoundingClientRect(); return [b.left + Math.min(20, b.width / 2), b.top + dy]; }, [word, dy]);
 const widthOf = (page, word) => inBoard(page, (r, word) => r.querySelector(`.p99-col[data-word="${word}"]`).getBoundingClientRect().width, word);
-const watch = (page, word) => inBoard(page, (r, word) => {
-  const seen = (window.__seen = []);
-  const step = () => {
-    const c = r.querySelector(`.p99-col[data-word="${word}"]`);
-    if (c) seen.push(c.getBoundingClientRect().width);
-    if (seen.length < 600 && window.__seen === seen) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+const watch = (page, word) => film(page, (r, word) => {
+  const c = r.querySelector(`.p99-col[data-word="${word}"]`);
+  return c && c.getBoundingClientRect().width;
 }, word);
-const watched = (page) => page.evaluate(() => { const s = window.__seen || []; window.__seen = null; return s; });
+const watched = filmed;
 
 async function carry(page, from, to) {
   await page.mouse.move(from[0], from[1]);

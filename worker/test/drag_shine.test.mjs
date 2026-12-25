@@ -44,6 +44,8 @@ let browser;
 before(async () => { browser = await launch(); });
 after(() => browser && browser.close());
 
+const PICK_MS = Number(/^const PICK_MS = (\d+);$/m.exec(readFileSync(new URL("../src/web/board.js", import.meta.url), "utf8"))[1]);
+
 async function open(width, height, phone) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: "light", hasTouch: true, isMobile: phone });
   await ctx.addInitScript(() => {
@@ -53,6 +55,10 @@ async function open(width, height, phone) {
     localStorage.setItem("p99:door:northwind", "space-token-northwind");
     localStorage.setItem("p99:drag-hint", "1");
   });
+  await ctx.addInitScript((pick) => {
+    const later = window.setTimeout;
+    window.setTimeout = (run, ms, ...more) => later(run, ms === pick ? 60000 : ms, ...more);
+  }, PICK_MS);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -227,7 +233,7 @@ test("on a phone a card dropped on a lane's tab moves to that lane, and the card
     const tab = await inBoard(page, () => { const b = document.querySelector("p99-root.app-board").shadowRoot.querySelector('.p99-lanes [data-lane="planned"]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
     await finger("touchStart", home.card);
     await lifted(page);
-    await glide(finger, home.card, tab, 8);
+    await glide(finger, home.card, tab, 2);
     await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector('.p99-lanes [data-lane="planned"][data-target]'), null, { timeout: 5000 });
     await finger("touchEnd");
     await page.waitForFunction((id) => document.querySelector("p99-root.app-board").shadowRoot.querySelector(`.p99-card[data-id="${id}"]`)?.dataset.word === "planned", id, { timeout: 5000 });

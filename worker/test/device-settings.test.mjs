@@ -1,4 +1,4 @@
-import { test, before, after } from "node:test";
+import { describe, test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { doorModule } from "./web-text.mjs";
@@ -44,6 +44,7 @@ const ground = (page) => page.evaluate(() => {
 const LIGHT = { scheme: "light", card: "rgb(255, 255, 255)", ink: "rgb(13, 32, 60)", logo: false };
 const DARK = { scheme: "dark", card: "rgb(29, 45, 69)", ink: "rgb(244, 247, 255)", logo: true };
 
+describe("device-settings", { concurrency: 4 }, () => {
 for (const [name, host] of [["the shared board", DOOR], ["a space's own address", OWN]]) {
   test(`${name}: sign-in shows the device's look at start, live, after two quick changes, after a freeze and back on Match system; a look picked by hand stays`, async () => {
     const { ctx, page, open } = await served(host, { colorScheme: "dark" });
@@ -170,16 +171,16 @@ test("the browser's own font size setting moves the board and the card sheet", a
   }
 });
 
-test("page zoom gives the same layout as a window with that much room, at any pixel ratio", async () => {
-  for (const [zoom, cls] of [[1, "wide"], [1.25, "wide"], [1.5, "medium"], [2, "medium"], [3, "narrow"]]) {
+for (const [zoom, cls] of [[1, "wide"], [1.25, "wide"], [1.5, "medium"], [2, "medium"], [3, "narrow"]]) {
+  test(`zoom ${zoom}: page zoom gives the same layout as a window with that much room, at any pixel ratio`, async () => {
     const { ctx, page } = await openSpaces(browser, { width: Math.round(1680 / zoom), height: Math.round(1000 / zoom), scale: zoom });
     try {
       assert.equal((await boardNow(page)).cls, cls, `zoom ${zoom}`);
     } finally {
       await ctx.close();
     }
-  }
-});
+  });
+}
 
 test("on a phone the board and the card keep every header control apart, on screen and at least 44 tall at 0.8, 1, 1.3 and 2", async () => {
   const board = await openSpaces(browser, { width: 411, height: 891, phone: true });
@@ -335,12 +336,12 @@ test("the JetBrains Mono the web serves holds every weight the page asks for, an
   }
 });
 
-test("both font menus open whole on the screen at text sizes 0.8 to 2 on a phone, a tablet and a computer, in either font", async () => {
-  for (const [name, o, device] of [["phone", { width: 393, height: 852, phone: true }, "handset"], ["tablet", { width: 1032, height: 1376, phone: true }, "handset"], ["computer", { width: 1680, height: 1000 }, "display"]]) {
-    const { ctx, page } = await openSpaces(browser, o);
-    try {
-      await toSettings(page);
-      for (const scale of SCALES) {
+for (const [name, o, device] of [["phone", { width: 393, height: 852, phone: true }, "handset"], ["tablet", { width: 1032, height: 1376, phone: true }, "handset"], ["computer", { width: 1680, height: 1000 }, "display"]]) {
+  for (const scale of SCALES) {
+    test(`both font menus open whole on the screen at text size ${scale} on a ${name}, in either font`, async () => {
+      const { ctx, page } = await openSpaces(browser, o);
+      try {
+        await toSettings(page);
         await osText(ctx, page, scale);
         for (const [pick, text] of [["font", "System"], ["code-font", "System"], ["font", "Default"], ["code-font", "JetBrains Mono"]]) {
           await inBoard(page, (r) => r.querySelector(".looks-list").scrollIntoView({ block: "center" }));
@@ -356,12 +357,12 @@ test("both font menus open whole on the screen at text sizes 0.8 to 2 on a phone
           await page.waitForTimeout(60);
           assert.equal((await menuOf(page, pick)).now, text, at);
         }
+      } finally {
+        await ctx.close();
       }
-    } finally {
-      await ctx.close();
-    }
+    });
   }
-});
+}
 
 test("with Reduce motion on, nothing on the board or the card slides, shimmers or scrolls smoothly, live; with it off nothing changes", async () => {
   const { ctx, page } = await openSpaces(browser, { width: 1680, height: 1000, path: "/northwind/TSK-2" });
@@ -399,4 +400,5 @@ test("with Reduce motion on, nothing on the board or the card slides, shimmers o
   } finally {
     await ctx.close();
   }
+});
 });

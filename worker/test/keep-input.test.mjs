@@ -1,4 +1,4 @@
-import { test, before, after } from "node:test";
+import { describe, test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { launch } from "./sheet-stage.mjs";
 import { inBoard, openSpaces } from "./spaces-stage.mjs";
@@ -270,6 +270,7 @@ for (const [face, size] of FACES) {
   });
 }
 
+describe("keep-input", { concurrency: 4 }, () => {
 test("a lane scrolled away from the open card stays there when the board changes", async () => {
   const cards = Array.from({ length: 40 }, (_, i) => ({ key: "TSK-" + (i + 1), kind: "bug", project: "Catalog", mark: null, status: "new", label: "New", lane: i + 1, title: "Card " + (i + 1), assignee: null, due: null, order: String((i + 1) / 1000).padEnd(6, "0"), changed_at: "2026-12-01T09:00:00.000Z", done_at: null, changed_by: null }));
   const W = talk();
@@ -283,4 +284,5 @@ test("a lane scrolled away from the open card stays there when the board changes
     await t.page.waitForTimeout(1200);
     assert.ok(await inBoard(t.page, (r) => r.querySelector('.p99-cards[data-word="new"]').scrollTop) > 800);
   } finally { await t.ctx.close(); }
+});
 });
