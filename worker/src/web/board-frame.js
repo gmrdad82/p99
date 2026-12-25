@@ -226,7 +226,6 @@ export function paintRail() {
     s ? h("button", { type: "button", class: "rrow", "data-project": "", "aria-current": String(!s.now && B.view === "board"), onclick: () => pickProject("") }, icon("all"), h("span", { class: "el", text: t("all_projects") }), h("span", { class: "pill", text: shortNum(all) })) : null,
     pane(h("div", { class: "rlist" }, rows)),
     h("div", { class: "rfoot" }, lookBar(t("system"))));
-  sortableRows(B.rail.querySelector(".rlist"));
   settle(B.rail, top, "railAt");
 }
 
@@ -607,7 +606,6 @@ export function startSort(e, row) {
   addEventListener("pointerup", up, true);
 }
 
-function sortableRows() {}
 
 export function projects(anchor) {
   const s = B.strip || (typeof B.ctx.strip === "function" && B.data ? B.ctx.strip(B.data.cards) : null);
@@ -973,7 +971,7 @@ export const FRAME_CSS = `
 .rrow{display:flex;align-items:center;gap:calc(10*var(--u));min-height:calc(36*var(--u));padding:0 calc(8*var(--u)) 0 calc(10*var(--u));border-radius:var(--d-r-control);border:0;background:transparent;color:var(--d-soft);text-align:left;width:100%;flex:none;font-weight:500;transition:background-color .14s ${EASE},color .14s ${EASE}}
 @media (pointer:coarse){.rrow{min-height:var(--touch)}}
 .rrow:hover{background:color-mix(in srgb,var(--d-raised) 70%,transparent)}
-.rrow[aria-current=true]{background:var(--d-raised);color:var(--d-ink);font-weight:600}
+.rrow[aria-current=true]{background:color-mix(in srgb,var(--d-accent) 15%,transparent);color:var(--d-ink);font-weight:600}
 .rrow.rview[aria-current=true],.spot.rview[aria-current=true]{background:color-mix(in srgb,var(--d-accent) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--d-accent) 45%,transparent);color:var(--d-ink)}
 .rview[aria-current=true]>.i{color:var(--d-accent)}
 .rrow .pill:not(.filled){background:none;padding:0 calc(4*var(--u));font-weight:500}
@@ -999,7 +997,7 @@ export const FRAME_CSS = `
 .me-row:hover,.me-row[aria-current=true]{background:var(--d-raised)}
 .spot{position:relative;flex:none;width:var(--ctl);height:var(--ctl);border-radius:50%;margin:calc(8*var(--u)) 0;border:0;background:transparent;color:var(--d-soft);display:grid;place-items:center}
 .spot:hover{background:color-mix(in srgb,var(--d-raised) 70%,transparent)}
-.spot[aria-current=true]{background:var(--d-raised);color:var(--d-ink)}
+.spot[aria-current=true]{background:color-mix(in srgb,var(--d-accent) 15%,transparent);color:var(--d-ink)}
 .spot.round{border-radius:50%}
 .spot .sbadge{width:var(--ctl);height:var(--ctl);font-size:calc(11*var(--u))}
 .spot .pi{width:var(--ctl);height:var(--ctl);border-radius:50%;font-size:calc(11*var(--u));display:grid;place-items:center;font-size:calc(12*var(--u));font-weight:700;background:var(--pg);color:var(--pt)}
@@ -1058,6 +1056,8 @@ kbd{display:inline-grid;place-items:center;min-width:calc(22*var(--u));height:ca
 .dialog{width:min(440*var(--u),100%);max-height:76vh;display:flex;flex-direction:column;background:var(--d-panel);border:1px solid var(--d-hair);border-radius:var(--d-r-menu);box-shadow:0 20px 60px var(--d-shadow);outline:none;overflow:hidden}
 .dh{flex:none;display:flex;align-items:center;gap:calc(8*var(--u));min-height:calc(52*var(--u));padding:0 calc(6*var(--u)) 0 calc(16*var(--u));border-bottom:1px solid var(--d-hair)}
 .dh h3{margin:0;font-size:calc(15*var(--u));font-weight:600;flex:1}
+.dh h3>.p99-tick{margin-right:calc(8*var(--u))}
+@media (pointer:coarse){.dh{padding-right:calc(8*var(--u))}}
 .pbody{display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .pbody>.field{margin:calc(10*var(--u)) calc(12*var(--u)) calc(4*var(--u));width:auto}
 .plist{list-style:none;margin:0;padding:calc(6*var(--u));overflow-y:auto;min-height:0}
@@ -1141,6 +1141,8 @@ li.sorting .prow{background:var(--d-raised);box-shadow:0 4px 14px var(--d-shadow
 .team-form .lbl{margin:calc(4*var(--u)) calc(2*var(--u)) 0;font-size:calc(11*var(--u));font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--d-faint)}
 .team-roles{align-self:flex-start}
 .team-scope{display:flex;flex-wrap:wrap;gap:calc(6*var(--u))}
+.team-scope .chip{max-width:100%;height:auto;min-height:calc(28*var(--u));padding-block:calc(4*var(--u));line-height:1.3;white-space:normal;text-align:left}
+@media (pointer:coarse){.team-scope{gap:var(--reach) calc(6*var(--u))}.team-acts{row-gap:var(--reach);padding-block:0 calc(8*var(--u))}}
 .team-go{display:flex;align-items:center;justify-content:flex-end;gap:calc(8*var(--u));margin-top:calc(4*var(--u))}
 .team-note{margin:calc(12*var(--u)) calc(16*var(--u))}
 select.team-role{--sh:calc(28*var(--u));flex:none;height:calc(28*var(--u));border:1px solid var(--d-hair);background:var(--d-raised);padding:0 calc(12*var(--u));font-weight:600;font-size:calc(13*var(--u))}
@@ -1172,6 +1174,7 @@ select.team-role{--sh:calc(28*var(--u));flex:none;height:calc(28*var(--u));borde
   .dialog{width:100%;max-height:82vh;border-radius:var(--d-r-lane) var(--d-r-lane) 0 0;padding-bottom:var(--sb);border-width:1px 0 0}
 }
 @container p99 (max-width:17em){
+  .tabs button{font-size:calc(8.5*var(--u));min-width:0}
   .page[data-view=me] .inner{padding-inline:0}
   .profile{flex-direction:column;align-items:flex-start}
   .srow{flex-wrap:wrap}

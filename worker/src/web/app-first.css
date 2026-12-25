@@ -151,7 +151,7 @@ body::before {
   .app:not([data-screen="signin"]) { padding-bottom: calc(var(--p99-space-md) + env(safe-area-inset-bottom)); }
   .app-card { padding: var(--p99-space-lg); }
 }
-:root { --d-pill: 9999px; --d-round: 50%; }
+:root { --d-round: 50%; }
 :root[data-look=dark] :is(.app-logo, .app-lockup) { content: url("/_p99/art/p99-dark.svg?v=__P99_VERSION__"); }
 @media (prefers-color-scheme: dark) { :root:not([data-look=light],[data-look=dark]) :is(.app-logo, .app-lockup) { content: url("/_p99/art/p99-dark.svg?v=__P99_VERSION__"); } }
 @media (prefers-reduced-motion: reduce) {

@@ -90,6 +90,7 @@ function answer(space, method, path, o) {
   const url = new URL(path, "https://stub");
   const route = url.pathname.replace(/^\/_p99\/api/, "");
   const me = { ...by(DATA.me), email: DATA.email, role: o.role || "owner", manager: (o.role || "owner") === "owner", version: "draft", space_order: [], email_me: true };
+  if (route === "/stream-ticket") return { ticket: "live-ticket" };
   if (method !== "GET") return { ok: true };
   if (route === "/me" || route === "/me/profile") return me;
   if (route === "/board") return board(space, !o.unknown);
@@ -101,7 +102,6 @@ function answer(space, method, path, o) {
   if (route === "/space") return { space: { slug: space, name: DATA.spaces.find((s) => s.slug === space).name }, projects: DATA.projects.filter((p) => p.space === space && !p.archived).map((p) => ({ name: p.name, open: cardsOf(space).filter((c) => c.project === p.name && c.lane !== "done").length, closed: 3, tint: p.tint })) };
   if (route === "/labels" || route === "/lanes") return { labels: DATA.lanes.map((l) => ({ name: l.label, closes: l.lane === "done" })) };
   if (route === "/projects") return { projects: DATA.projects.filter((p) => p.space === space).map((p) => ({ name: p.name })) };
-  if (route === "/stream-ticket") return { ticket: "live-ticket" };
   if (route === "/issues") return { issues: [], items: [], next: null };
   if (route === "/cards/waiting") return { cards: [] };
   if (route === "/connections") return { connections: [], everyone: true };

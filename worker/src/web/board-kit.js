@@ -10,7 +10,6 @@ export const DONE_PAGE = 50;
 const GHOST = "johndoe";
 export const KINDS = ["bug", "feature", "improvement", "question", "task", "video"];
 export const KIND_NAME = { bug: "Bug", feature: "Feature", improvement: "Improvement", question: "Question", task: "Task", video: "Video" };
-const KIND_LETTER = { bug: "B", feature: "F", improvement: "I", question: "Q", task: "T", video: "V" };
 export const KIND_TINT = Object.fromEntries(KINDS.map((k, i) => [k, "light-dark(" + look.kinds[i] + "," + look.kindsDark[i] + ")"]));
 export const KIND_SAID = { bug: "bugs", feature: "features", improvement: "improvements", question: "questions", task: "tasks", video: "videos" };
 export const KIND_HEARD = Object.fromEntries(Object.entries(KIND_SAID).flatMap(([k, w]) => [[w, k], [k, k]]).concat([["ideas", "feature"], ["idea", "feature"]]));
@@ -315,7 +314,6 @@ const ICON = {
   me: '<circle cx="10" cy="6" r="3.5"/><path d="M3 18a7 6 0 0 1 14 0"/>',
   all: '<rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1.8"/><rect x="11" y="2.5" width="6.5" height="6.5" rx="1.8"/><rect x="2.5" y="11" width="6.5" height="6.5" rx="1.8"/><rect x="11" y="11" width="6.5" height="6.5" rx="1.8"/>',
   archive: '<rect x="2" y="3" width="16" height="4.5" rx="1.5"/><path d="M3.5 7.5V16a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V7.5M8 10.5h4"/>',
-  moon: '<path d="M16.5 12.5A7 7 0 0 1 7.5 3.5a7 7 0 1 0 9 9z"/>',
   more: '<circle cx="4.5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15.5" cy="10" r="1.3"/>',
   fold: '<path d="M4 7l6 6 6-6"/>',
   people: '<circle cx="7.5" cy="6.5" r="3"/><path d="M2 17a5.5 5 0 0 1 11 0"/><path d="M13 3.8a3 3 0 0 1 0 5.4M15 12.3a5.5 5 0 0 1 3 4.7"/>',
@@ -325,7 +323,6 @@ const ICON = {
   cloud: '<path d="M6 15.5a3.6 3.6 0 0 1-.5-7.1A4.7 4.7 0 0 1 14.4 7a4.1 4.1 0 0 1 .4 8.2M3.2 3.2l13.6 13.6"/>',
   tick: '<path d="M4.5 10.5l3.5 3.5 7.5-8"/>',
   cross: '<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>',
-  ring: '<circle cx="10" cy="10" r="6"/>',
   lanes: '<path d="M3 6h10M10 3l3 3-3 3M17 14H7M10 11l-3 3 3 3"/>',
   link: CHAIN_SVG,
   rail_fold: RAIL_FOLD_SVG,
@@ -494,11 +491,6 @@ export function who(p, size = 24, o = {}) {
   return e;
 }
 
-export function kindDot(c) {
-  const k = kindOf(c);
-  return h("span", { class: "kind k-" + k, style: { "--k": KIND_TINT[k] }, title: KIND_NAME[k], text: KIND_LETTER[k] });
-}
-
 export function markDot(m) {
   if (m !== "check" && m !== "cross") return null;
   return markDisc(m, m === "check" ? t("check") : t("cross"));
@@ -614,14 +606,14 @@ export function note(text, bad) {
   setTimeout(() => { n.classList.add("out"); setTimeout(() => n.remove(), 220); }, bad ? 6000 : 3200);
 }
 
-export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".spans input", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".top .kinds", ".top .markf", ".top .mseat", ".wact .mseat", ".worder", ".worder button", ".p99-dd-btn:not(.p99-dd-row)", ".ntitle .pick", ".ntitle .nspace", ".bhead .pick", ".top .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
+export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".wact .mseat", ".worder", ".worder button", ".p99-dd-btn:not(.p99-dd-row)", ".ntitle .pick", ".ntitle .nspace", ".bhead .pick", ".top .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
 export const TALL = [".btn.primary", ".field", ".search", "input"];
 export const ROWS = [".rrow", ".space", ".me-row", ".prow", ".ntitle .pick", ".ntitle .nspace", ".bhead .pick", ".top .pick"];
 export const PICTURES = [".av", ".sbadge", ".spot .pi"];
 export const SQUARES = [".sbadge", ".sfan i"];
 export const CHIPS = [".chip", ".chip-p", ".pill", ".badge", "kbd", ".seg button", ".worder button", ".lane .marks button", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
 export const ICONS = [".btn.icon", ".btn.round", ".tile .more"];
-export const ROUNDS = [".p99-tick", ".spot", ".spot .pi", ".av", ".fab", ".kind", ".p99-live .ldot", ".rrow .dot", ".pdot", ".prow .dot", ".hface"];
+export const ROUNDS = [".p99-tick", ".spot", ".spot .pi", ".av", ".fab", ".p99-live .ldot", ".rrow .dot", ".pdot", ".prow .dot", ".hface"];
 
 export function put(el, ...kids) {
   const list = kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (k instanceof Node ? k : document.createTextNode(String(k))));
@@ -647,7 +639,7 @@ ${FOCUS_CSS}
 ${PROJECT_CSS}
 button:focus-visible,a:focus-visible,select:focus-visible,.prow:focus-visible{background-image:linear-gradient(color-mix(in srgb,currentColor 12%,transparent) 0 0)}
 [hidden]{display:none!important}
-.p99-board{--tap:calc(32*var(--u));--ctl:calc(28*var(--u));container:p99 / inline-size;position:relative;height:100%;width:100%;font:400 calc(14*var(--u))/1.35 var(--font-sans,"P99 Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);color:var(--d-ink);background:var(--d-ground);outline:none;-webkit-tap-highlight-color:transparent}
+.p99-board{--reach:calc(16*var(--u));--tap:calc(32*var(--u));--ctl:calc(28*var(--u));container:p99 / inline-size;position:relative;height:100%;width:100%;font:400 calc(14*var(--u))/1.35 var(--font-sans,"P99 Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);color:var(--d-ink);background:var(--d-ground);outline:none;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -662,7 +654,6 @@ button{cursor:pointer}
 svg.i{flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .frame{position:absolute;inset:0;display:flex;padding:0 var(--sr) 0 var(--sl);padding-top:var(--st);padding-bottom:var(--sb)}
 .p99-board{--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px)}
-.kind{flex:none;display:inline-grid;place-items:center;width:calc(16*var(--u));height:calc(16*var(--u));border-radius:50%;font-size:calc(10*var(--u));font-weight:700;line-height:1;color:var(--d-k-text);background:var(--k)}
 .chip-p{flex:0 1 auto;display:inline-block;max-width:calc(150*var(--u));padding:0 calc(8*var(--u));border-radius:var(--d-r-chip);font-size:calc(12*var(--u));font-weight:600;line-height:calc(18*var(--u));background:var(--pg);color:var(--pt);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pt) 32%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbadge{flex:none;display:inline-grid;place-items:center;width:var(--s,calc(32*var(--u)));height:var(--s,calc(32*var(--u)));border-radius:var(--space-corner);background:var(--sa,var(--d-accent));color:#fff;font-weight:700;font-size:round(calc(var(--s,32px) * .4),1px)}
 .sbadge,.spot .pi,.sfan i{position:relative;line-height:1;letter-spacing:0;white-space:nowrap}
@@ -697,6 +688,7 @@ a.btn{color:var(--d-ink)}
 .field:focus{border-color:var(--d-accent);background:color-mix(in srgb,var(--d-accent) 5%,var(--d-panel))}
 .field[aria-invalid=true]{border-color:var(--d-bad)}
 .field.search{padding-left:calc(34*var(--u))}
+@media (pointer:coarse){.field{height:var(--touch)}}
 input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .chip{position:relative;display:inline-flex;align-items:center;gap:calc(5*var(--u));height:calc(28*var(--u));min-width:calc(28*var(--u));padding:0 calc(11*var(--u));font-size:calc(13*var(--u));line-height:1;border-radius:var(--d-r-chip);border:1px solid var(--d-hair);background:transparent;color:var(--d-soft);white-space:nowrap;flex:none;transition:background-color .14s ${EASE},color .14s ${EASE}}
 .chip:hover{background:var(--d-raised)}

@@ -464,6 +464,7 @@ function loadPrefs() {
     S.prefs = { ...SORTED, ...d.prefs };
     S.prefsRead = true;
     colourSpaces();
+    paintBadges();
     paintWhere();
     repaint();
   }, () => {});
@@ -825,6 +826,13 @@ function badgeOf(s) {
   e.style.background = tintOf(s);
   e.style.borderRadius = Math.round(look.sizes.space_corner * 1000) / 10 + "%";
   return e;
+}
+
+function paintBadges() {
+  for (const e of root.querySelectorAll("[data-handle] .front-badge")) {
+    const s = M.find(e.closest("[data-handle]").dataset.handle);
+    if (s) e.style.background = tintOf(s);
+  }
 }
 
 function spacesScreen() {
@@ -1329,7 +1337,6 @@ function openItem(id, from, pick) {
     },
   })), (e) => tell(problem(e), true));
   const row = (from && from.p99Row) || ((S.data && S.data.cards) || []).find((c) => c.space === handle && c.key === key);
-  if (S.sheet && S.sheet.el) S.sheet.el.style.setProperty("--card-tint", row && row.project ? projectColour(row.project, handle) : "transparent");
 }
 
 function onCard() {

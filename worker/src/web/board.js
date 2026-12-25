@@ -1504,7 +1504,7 @@ function cardMenu(c, anchor) {
 
 function askWhy(list, dropping) {
   const input = h("input", { type: "text", class: "field", name: "why", maxlength: "2000", autocomplete: "off", placeholder: t("cross_why"), "aria-label": t("cross_why") });
-  const form = h("form", { class: "why", novalidate: true }, input, h("div", { class: "row" }, h("button", { type: "button", class: "btn ghost", text: t("cancel"), onclick: () => shutOver() }), dropping ? h("button", { type: "submit", class: "btn primary", text: t("drop_send") }) : h("button", { type: "submit", class: "btn primary" }, markDot("cross"), h("span", { text: t("cross_send") }))));
+  const form = h("form", { class: "why", novalidate: true }, input, h("div", { class: "row" }, h("button", { type: "button", class: "btn ghost", text: t("cancel"), onclick: () => shutOver() }), dropping ? h("button", { type: "submit", class: "btn primary", text: t("drop_send") }) : h("button", { type: "submit", class: "btn primary", text: t("cross_send") })));
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const said = input.value.trim();
@@ -2091,6 +2091,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .nrow>.nspace{flex:0 1 auto!important;min-width:calc(76*var(--u))!important}
 .nrow>h1{flex:0 1 auto}
 .nrow .pick{flex:0 1 auto!important;min-width:0!important}
+@media (pointer:coarse){.nrow{gap:calc(2*var(--u))}.nrow .btn.icon{margin-inline:calc((var(--touch) - var(--ctl)) / 2)}}
 .nspace .nbadge{flex:none;display:grid;place-items:center}
 .nspace>.i{color:var(--d-soft)}
 .nspace .badge{flex:none;min-width:calc(18*var(--u));height:calc(18*var(--u));padding:0 calc(5*var(--u));display:grid;place-items:center;background:var(--d-accent);color:var(--d-on-accent);font-size:calc(11*var(--u));font-weight:700}
@@ -2117,15 +2118,14 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .lane.is-target{background:color-mix(in srgb,var(--d-accent) 14%,var(--d-lane));box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--d-accent)}
 .lane h2{display:flex;align-items:center;gap:calc(8*var(--u));margin:0;min-height:var(--touch);padding:0 calc(9*var(--u)) 0 calc(14*var(--u));font-size:calc(14*var(--u));font-weight:600;flex:none}
 .lane h2 .lname{border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;min-height:calc(28*var(--u))}
+@media (pointer:coarse){.lane h2 .lname{min-width:var(--touch);min-height:var(--touch)}}
 .lane-add{margin-left:auto}
 .lane .marks{flex:none;margin-left:auto;display:flex;gap:calc(1*var(--u))}
 .lane .marks button{border:0;background:transparent;color:var(--d-soft);min-width:calc(24*var(--u));height:calc(24*var(--u));border-radius:var(--d-r-chip);font-size:calc(12*var(--u));font-weight:600;padding:0 calc(4*var(--u))}
 .lane .marks button[aria-pressed=true]:not(.p99-seat){background:var(--d-accent);color:var(--d-on-accent)}
 .spans{flex:none;display:flex;flex-wrap:wrap;gap:calc(6*var(--u));padding:0 calc(9*var(--u)) calc(8*var(--u))}
 .spans .p99-dd-btn{font-size:calc(12*var(--u));background:var(--d-panel)}
-.spans select,.spans input{--sh:calc(28*var(--u));height:calc(28*var(--u));border-radius:calc(7*var(--u));border:1px solid var(--d-hair);background:var(--d-panel);padding:0 calc(8*var(--u));font-size:calc(12*var(--u));color:var(--d-ink)}
-.range{display:flex;gap:calc(6*var(--u));flex-wrap:wrap}
-.cards{flex:1;min-height:0;overflow-y:auto;padding:0 calc(9*var(--u)) calc(9*var(--u));display:flex;flex-direction:column;gap:calc(8*var(--u));scrollbar-width:thin;overscroll-behavior:auto contain}
+.cards{flex:1;min-height:0;overflow-y:auto;margin-top:calc(-4*var(--u));padding:calc(4*var(--u)) calc(9*var(--u)) calc(9*var(--u));display:flex;flex-direction:column;gap:calc(8*var(--u));scrollbar-width:thin;overscroll-behavior:auto contain}
 .empty{margin:calc(4*var(--u)) calc(6*var(--u));color:var(--d-faint);font-size:calc(13*var(--u))}
 .cards .more{flex:none}
 .tile{--tile:calc(160*var(--u));--line:calc(20*var(--u));--foot:calc(24*var(--u));container:tile/inline-size;position:relative;display:flex;flex-direction:column;height:var(--tile);padding:calc(9*var(--u)) calc(12*var(--u)) 0;border-radius:var(--d-r-card);--face:var(--d-panel);--face-end:var(--d-panel-end);--face-ground:color-mix(in srgb,var(--face) 30%,var(--face-end));background:linear-gradient(170deg,var(--face),var(--face-end));border:1px solid var(--d-hair);border-left-width:calc(4*var(--u));cursor:pointer;text-align:left;flex:none;font-size:calc(14*var(--u));touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:border-color .14s ${EASE}}
@@ -2239,6 +2239,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .pickbar .pickmark{width:var(--tap);height:var(--tap);min-width:var(--tap);min-height:var(--tap)}
 .pickbar .pickmark .p99-tick{width:calc(22*var(--u));height:calc(22*var(--u));font-size:calc(13*var(--u))}
 @media (pointer:coarse){.pickbar .pickmark{width:var(--touch);height:var(--touch);min-width:var(--touch);min-height:var(--touch)}}
+.p99-board:has(.pickbar:not([hidden])) .notes{bottom:calc(92*var(--u) + var(--sb))}
 .nsearch{padding:calc(12*var(--u)) calc(12*var(--u)) calc(4*var(--u))}
 @container p99 (min-width:50em){
   .lane.thin{transition:background-color .14s ${EASE},box-shadow .14s ${EASE},flex-basis ${MORPH_MS}ms ${EASE},min-width ${MORPH_MS}ms ${EASE}}
@@ -2284,7 +2285,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
   .lane h2{min-height:calc(40*var(--u));padding:0 calc(8*var(--u)) 0 calc(16*var(--u));color:var(--d-faint);font-size:calc(12*var(--u))}
   .lane h2>.lname,.lane h2>.p99-count,.lane h2>.lstate{display:none}
   .lane h2:not(:has(.marks)){display:none}
-  .cards{padding:calc(8*var(--u)) calc(8*var(--u)) calc(28*var(--u));gap:calc(8*var(--u))}
+  .cards{margin-top:0;padding:calc(8*var(--u)) calc(8*var(--u)) calc(28*var(--u));gap:calc(8*var(--u))}
   .tile{--tile:calc(166*var(--u));--line:calc(21*var(--u));--fa:calc(28*var(--u))}
   .tile .t{font-size:calc(16*var(--u))}
   .tile .f{font-size:calc(14*var(--u))}
@@ -2292,11 +2293,21 @@ const CSS = BASE_CSS + FRAME_CSS + `
   .whead .note{padding:0 0 0 calc(8*var(--u))}
   .empty{margin:calc(16*var(--u))}
   .page .note{padding:0 calc(16*var(--u))}
-  .pickbar{bottom:calc(58*var(--u) + var(--sb) + 18*var(--u))}
+  .pickbar{bottom:calc(58*var(--u) + var(--sb) + 18*var(--u));flex-wrap:wrap;justify-content:space-between;width:calc(100% - 24*var(--u));gap:calc(8*var(--u));padding-left:calc(14*var(--u))}
+  .p99-board:has(.pickbar:not([hidden])) .notes{bottom:calc(196*var(--u) + var(--sb))}
   .p99-board[data-cls=narrow] .fab{display:none;right:auto;left:50%;margin-left:calc(-24*var(--u));bottom:calc(22*var(--u) + var(--sb));box-shadow:0 0 0 calc(4*var(--u)) var(--d-panel),0 calc(6*var(--u)) calc(18*var(--u)) var(--d-shadow)}
   .p99-board[data-cls=narrow][data-add] .fab{display:grid}
   [data-add] .tabs button:nth-child(2){margin-right:calc(68*var(--u))}
   .spans{padding:calc(8*var(--u)) calc(16*var(--u))}
+}
+@media (max-height:26em) and (min-width:34em){
+  .p99-board[data-cls=narrow][data-view=board] .ntitle{flex-direction:row;align-items:center;gap:calc(2*var(--u));padding-block:0}
+  .p99-board[data-cls=narrow] .nrow{display:contents}
+  .p99-board[data-cls=narrow] .nrow>:is(h1,.fchip){order:1}
+  .p99-board[data-cls=narrow] .nrow+.nrow>.spacer{display:none}
+  .p99-board[data-cls=narrow] .nrow>.livebox{order:2}
+  .p99-board[data-cls=narrow] .nrow>.spacer{order:3}
+  .p99-board[data-cls=narrow] .nrow>.btn.icon{order:4}
 }
 @container p99 (max-width:22.8em){
   .ntitle .p99-live .lword{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -2307,8 +2318,9 @@ const CSS = BASE_CSS + FRAME_CSS + `
   .tile .wact{margin-top:calc(6*var(--u))}
 }
 @container p99 (max-width:17em){
-  .nrow{flex-wrap:wrap}
+  .nrow{gap:0}
   .ntitle{padding-block:calc(4*var(--u))}
+  .p99-board:has(.pickbar:not([hidden])) .notes{bottom:calc(216*var(--u) + var(--sb))}
   [data-add] .tabs button:nth-child(2){margin-right:calc(52*var(--u))}
 }
 ` + SHAPES_CSS;

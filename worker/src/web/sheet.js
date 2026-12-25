@@ -17,7 +17,7 @@ export function sizeCss(pills, rounds, tall, at) {
 }
 export const SHEET_SELECTS = ["select", ".p99-field-owner .p99-combo>input"];
 export const SHEET_PILLS = ["button:not(.p99-menu *):not([role=option]):not(.p99-title-field):not(.p99-ship)", "select", "input:not([type=checkbox]):not([type=radio]):not([type=file])", ".p99-where .p99-kind", ".p99-where .p99-field-project", ".p99-where .p99-field-space", ".p99-pill", ".p99-marks", "label.p99-attach", ".p99-copy-said"];
-export const SHEET_TALL = ["button[type=submit]", ".p99-save", "input:not([type=checkbox]):not([type=radio]):not([type=file])"];
+export const SHEET_TALL = ["button[type=submit]", ".p99-save", ".p99-where .p99-field-project", "input:not([type=checkbox]):not([type=radio]):not([type=file])"];
 export const SHEET_CHIPS = [".p99-where .p99-kind", ".p99-where .p99-field-project", ".p99-where .p99-field-space", ".p99-pill", ".p99-copy-said", ".p99-react"];
 export const SHEET_ICONS = [".p99-x", ".p99-copy", ".p99-more", ".p99-pencil", ".p99-marks button", ".p99-due-clear", ".p99-react-add"];
 export const SHEET_ROUNDS = [".p99-disc"];
@@ -105,6 +105,7 @@ export const SHEET = `:host{color-scheme:light}
 :host .p99-panel.p99-panel .p99-marks{display:inline-flex;border-radius:var(--d-r-control);background:var(--d-raised)}
 :host .p99-panel.p99-panel .p99-marks button{border:0}
 :host .p99-panel .p99-marks button{display:grid;place-items:center;background:none}
+@media (pointer:coarse){:host .p99-panel.p99-panel .p99-labels .p99-marks button{margin-inline:clamp(0px,(100cqi - 290*var(--u)) / 6,(var(--touch) - 28*var(--u)) / 2)}:host .p99-panel.p99-panel .p99-labels{gap:calc(8*var(--u))}:host .p99-panel.p99-panel .p99-labels .p99-bar-gap{margin-inline:calc(-4*var(--u))}:host .p99-panel.p99-panel .p99-labels .p99-more{margin-left:calc(8*var(--u))}}
 :host .p99-panel.p99-panel .p99-why{display:flex;gap:calc(8*var(--u));margin:0;padding:0 0 calc(12*var(--u))}
 :host .p99-panel.p99-panel .p99-why[hidden]{display:none}
 :host .p99-panel.p99-panel .p99-why input{flex:1;min-width:0}
@@ -125,6 +126,7 @@ export const SHEET = `:host{color-scheme:light}
 :host .p99-panel.p99-panel .p99-where .p99-kind-pick .p99-dd-chev{color:currentColor;opacity:.75}
 :host .p99-panel.p99-panel .p99-kind-i{flex:none;width:calc(14*var(--u))!important;height:calc(14*var(--u))!important}
 :host .p99-panel svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+:host .p99-panel.p99-panel .p99-where .p99-field-project{display:inline-flex;align-items:center;min-height:calc(28*var(--u));padding-block:calc(4*var(--u));font-size:calc(13*var(--u));line-height:1.4;white-space:normal;overflow-wrap:anywhere}
 :host .p99-panel.p99-panel .p99-where .p99-field-project{background:var(--pg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pt) 40%,transparent);color:var(--pt)}
 :host .p99-panel.p99-panel .p99-where .p99-field-space{background:none;box-shadow:inset 0 0 0 1px var(--d-edge);color:var(--d-soft);font-weight:500}
 :host .p99-panel.p99-panel .p99-where .p99-field-space::before{content:"";flex:none;width:calc(8*var(--u));height:calc(8*var(--u));border-radius:50%;background:var(--tint,var(--d-accent))}
@@ -258,6 +260,7 @@ export const SHEET = `:host{color-scheme:light}
 :host .p99-panel.p99-panel .p99-menu .p99-delete>*{min-width:0;max-width:100%}
 :host .p99-panel.p99-panel .p99-menu .p99-delete h3{color:var(--d-bad)}
 :host .p99-panel.p99-panel .p99-menu input:not([type=hidden]){box-sizing:border-box;width:100%;height:calc(32*var(--u));min-height:0;padding-block:0;font-size:calc(14*var(--u))}
+@media (pointer:coarse){:host .p99-panel.p99-panel .p99-menu :is(input:not([type=hidden]),button[type=submit]){height:var(--touch)!important;max-height:none!important}:host .p99-panel.p99-panel .p99-comment .p99-quote{padding-block:calc(12*var(--u))}}
 :host .p99-panel.p99-panel .p99-menu .p99-status-line:empty{display:none}
 :host .p99-panel.p99-panel .p99-fold{position:absolute;left:var(--in);right:var(--in);top:calc(100% + 9*var(--u));display:flex;align-items:center;gap:calc(10*var(--u));box-sizing:border-box;margin:0;padding:0 calc(12*var(--u));border:0;background:var(--d-panel);box-shadow:inset 0 0 0 1px var(--d-edge),0 0 0 calc(6*var(--u)) var(--d-panel);color:var(--d-soft);text-align:left;cursor:pointer;animation:p99-fold-in 220ms var(--p99-ease-in-out)}
 :host .p99-panel.p99-panel .p99-fold[hidden]{display:none}
@@ -267,7 +270,8 @@ export const SHEET = `:host{color-scheme:light}
 @media (pointer:coarse){:host .p99-fold kbd{display:none}}
 @keyframes p99-fold-in{from{opacity:0;translate:0 calc(-6*var(--u))}to{opacity:1;translate:0 0}}
 :host .p99-person-name{margin-left:calc(6*var(--u));color:var(--d-soft);font-weight:400}
-@media (max-width:21.8em){:host .p99-panel.p99-panel .p99-labels{flex-wrap:wrap;gap:calc(6*var(--u));height:auto;min-height:var(--bar);padding-block:calc(12*var(--u))}:host .p99-panel.p99-panel .p99-labels .p99-bar-gap{flex:1 1 calc(12*var(--u))}:host .p99-panel.p99-panel .p99-fields>div{grid-template-columns:minmax(0,1fr);gap:calc(4*var(--u))}:host .p99-panel.p99-panel [data-view=item] .p99-discussion{flex-wrap:wrap}:host .p99-panel.p99-panel [data-view=item] .p99-discussion>span{flex:none;max-width:100%}:host .p99-panel.p99-panel .p99-due{flex-wrap:wrap;max-width:100%}:host .p99-panel.p99-panel .p99-field-owner .p99-combo>input{min-width:0}:host .p99-panel.p99-panel .p99-due-day{white-space:normal}}
+@container (max-width:19.5rem){:host .p99-panel.p99-panel .p99-labels{flex-wrap:wrap;gap:calc(6*var(--u));height:auto;min-height:var(--bar);padding-block:calc(12*var(--u))}:host .p99-panel.p99-panel .p99-labels .p99-bar-gap{flex:1 1 0;order:1}:host .p99-panel.p99-panel .p99-labels .p99-copy{order:2}:host .p99-panel.p99-panel .p99-labels .p99-more{order:3}:host .p99-panel.p99-panel .p99-labels .p99-marks{order:4;margin-left:0}:host .p99-panel.p99-panel .p99-labels .p99-mark-by{order:5}:host .p99-panel.p99-panel .p99-labels .p99-marks button{margin-inline:calc((var(--touch) - 28*var(--u)) / 2)}:host .p99-panel.p99-panel .p99-fields>div{grid-template-columns:minmax(0,1fr);gap:calc(4*var(--u))}:host .p99-panel.p99-panel [data-view=item] .p99-discussion{flex-wrap:wrap}:host .p99-panel.p99-panel [data-view=item] .p99-discussion>span{flex:none;max-width:100%}:host .p99-panel.p99-panel .p99-due{flex-wrap:wrap;max-width:100%}:host .p99-panel.p99-panel .p99-field-owner .p99-combo>input{min-width:0}:host .p99-panel.p99-panel .p99-due-day{white-space:normal}}
+@container (max-width:13rem){:host .p99-panel.p99-panel .p99-compose{flex-wrap:wrap}:host .p99-panel.p99-panel .p99-compose>.p99-field{order:-1;flex:1 0 100%}:host .p99-panel.p99-panel .p99-ship{margin-left:auto}}
 :host .p99-panel.p99-panel .p99-new>*{flex:none}
 :host .p99-panel.p99-panel .p99-new>:not(h2,.p99-actions){margin-top:calc(18*var(--u))}
 :host .p99-panel.p99-panel .p99-new>h2#p99-title{position:sticky;top:0;z-index:3;display:flex;align-items:center;box-sizing:border-box;height:var(--bar);margin:0 calc(-1*var(--in));padding:0 calc(var(--in) + 40*var(--u)) 0 var(--in);border-bottom:1px solid var(--d-hair);background:var(--d-panel);font:600 calc(16*var(--u))/1.3 var(--p99-font-text);letter-spacing:0}
@@ -276,7 +280,7 @@ export const SHEET = `:host{color-scheme:light}
 :host .p99-panel.p99-panel :is(.p99-field>span:not(.p99-sr,.p99-send),.p99-picker>label,.p99-kinds legend){color:var(--d-soft);font:500 calc(13*var(--u))/1.4 var(--p99-font-text)}
 :host .p99-panel.p99-panel .p99-new .p99-field{gap:calc(6*var(--u))}
 :host .p99-panel.p99-panel .p99-new textarea{min-height:calc(150*var(--u));font-size:calc(14.5*var(--u))}
-@media (pointer:coarse){:host .p99-panel.p99-panel .p99-new :is(input,textarea){font-size:calc(16*var(--u))!important}}
+@media (pointer:coarse){:host .p99-panel.p99-panel .p99-new :is(input,textarea){font-size:calc(16*var(--u))!important}:host .p99-panel.p99-panel .p99-new input:not([type=file],[type=radio],[type=hidden]){min-height:var(--touch)!important}}
 :host .p99-panel.p99-panel .p99-new .p99-actions{bottom:0;margin:auto calc(-1*var(--in)) 0;padding:calc(12*var(--u)) var(--in) calc(12*var(--u) + env(safe-area-inset-bottom));border-top:1px solid var(--d-hair);background:var(--d-panel)}
 :host .p99-panel.p99-panel .p99-new .p99-actions::before{display:none}
 :host .p99-panel.p99-panel .p99-new .p99-attach{display:grid;gap:calc(8*var(--u));padding-bottom:calc(20*var(--u))}

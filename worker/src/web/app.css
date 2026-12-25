@@ -20,6 +20,7 @@
 .app-bar-in > * { pointer-events: auto; }
 .app-mark { display: block; flex: none; border-radius: var(--p99-radius-sm); line-height: 0; transition: transform var(--p99-motion-fast) var(--p99-ease-enter); }
 .app-mark:active { transform: scale(0.97); }
+@media (pointer: coarse) { .app-mark::before { content: ""; position: absolute; inset: min(0px, calc(50% - var(--touch) / 2)) 0; } .app .app-me { min-width: var(--touch); min-height: var(--touch); } }
 .app-lockup { display: block; width: auto; height: calc(50*var(--u)); margin-block: calc(-5*var(--u)); pointer-events: none; }
 .app-mark { position: relative; }
 .app-mark::after { content: ""; position: absolute; inset: calc(-5*var(--u)) 0; opacity: 0; pointer-events: none; background: linear-gradient(105deg, transparent 40%, var(--w-blue) 48%, var(--w-red) 54%, transparent 60%) 100% 0 / 250% 100% no-repeat; -webkit-mask: url("/_p99/art/p99.svg") left center / auto 100% no-repeat; mask: url("/_p99/art/p99.svg") left center / auto 100% no-repeat; transition: opacity 360ms var(--p99-ease-in-out); }

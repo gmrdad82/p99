@@ -38,7 +38,7 @@ function shades(raw, dark) {
 function vars(raw, dark) {
   const roles = rolesOf(raw, dark);
   const old = Object.entries(parsed(raw).names).map(([name, role]) => `--w-${dashed(name)}:${roles[role]};`);
-  return old.concat(Object.entries(roles).map(([name, colour]) => `--d-${dashed(name)}:${colour};`)).join("") + `--d-k-text:${roles.on_kind};${shades(raw, dark)}--d-chev:${chevron(roles.soft)};`;
+  return old.concat(Object.entries(roles).map(([name, colour]) => `--d-${dashed(name)}:${colour};`)).join("") + `${shades(raw, dark)}--d-chev:${chevron(roles.soft)};`;
 }
 
 export function focusCss(at = "") {
