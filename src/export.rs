@@ -26,14 +26,14 @@ pub struct ExportArgs {
 }
 
 const PAGE_ROWS: usize = 500;
-const LEFT_OUT: &str = "backups/";
+pub const LEFT_OUT: &str = "backups/";
 const PART: &str = ".p99-part";
 
 const Q_SCHEMA: &str = "SELECT type, name, sql FROM sqlite_master WHERE substr(name, 1, 4) <> '_cf_' AND (substr(name, 1, 7) <> 'sqlite_' OR name = 'sqlite_sequence') ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END, name";
 
-struct Files {
-    objects: BTreeMap<String, Value>,
-    bytes: u64,
+pub struct Files {
+    pub objects: BTreeMap<String, Value>,
+    pub bytes: u64,
     fetched: usize,
     unchanged: usize,
     removed: usize,
@@ -50,7 +50,7 @@ pub fn run(args: &ExportArgs, global: &Global) -> Result<(), String> {
     }
     let (name, account) = config.account(global.account.as_deref())?;
     let token = crate::config::token(account)?;
-    let done = dump(name, account, &token, &args.to)?;
+    let done = dump(name, account, &token, &args.to, LEFT_OUT)?;
     if global.json {
         crate::wire::print_json(&done.report(&args.to))?;
     } else {
@@ -78,7 +78,15 @@ fn every(config: &Config, dir: &Path, as_json: bool) -> Result<(), String> {
     let mut reports = Vec::new();
     let mut failed = Vec::new();
     let spaces: Vec<(&String, &Account)> = config.accounts.iter().collect();
-    let heard = crate::cli::each_space(&spaces, |(name, account)| flat(name, account, dir));
+    let heard = crate::cli::each_space(&spaces, |(name, account)| {
+        flat(
+            name,
+            account,
+            || crate::config::secret(&account.token),
+            dir,
+            LEFT_OUT,
+        )
+    });
     for ((name, _), done) in heard {
         match done {
             Ok(done) => {
@@ -112,7 +120,13 @@ fn every(config: &Config, dir: &Path, as_json: bool) -> Result<(), String> {
     }
 }
 
-fn flat(name: &str, account: &Account, dir: &Path) -> Result<Done, String> {
+pub fn flat(
+    name: &str,
+    account: &Account,
+    token: impl FnOnce() -> Result<String, String>,
+    dir: &Path,
+    left_out: &str,
+) -> Result<Done, String> {
     if local(dir, name).is_none_or(|path| path.parent() != Some(dir)) {
         return Err("the space's name can't be part of a file name".into());
     }
@@ -121,8 +135,7 @@ fn flat(name: &str, account: &Account, dir: &Path) -> Result<Done, String> {
     let stage = dir.join(format!(".{name}.p99-export"));
     let result = (|| {
         clear(&stage)?;
-        let token = crate::config::secret(&account.token)?;
-        let done = dump(name, account, &token, &stage)?;
+        let done = dump(name, account, &token()?, &stage, left_out)?;
         done.complete()?;
         pack(&stage.join("r2"), &done.files.objects, &tar)?;
         for (from, to) in [("d1.sql", &sql), ("manifest.json", &manifest)] {
@@ -139,7 +152,7 @@ fn flat(name: &str, account: &Account, dir: &Path) -> Result<Done, String> {
     result.and_then(|done| cleared.map(|()| done))
 }
 
-fn clear(dir: &Path) -> Result<(), String> {
+pub fn clear(dir: &Path) -> Result<(), String> {
     match fs::remove_dir_all(dir) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
             Err(format!("{}: {e}", dir.display()))
@@ -148,11 +161,11 @@ fn clear(dir: &Path) -> Result<(), String> {
     }
 }
 
-struct Done {
+pub struct Done {
     space: String,
-    tables: usize,
-    rows: u64,
-    files: Files,
+    pub tables: usize,
+    pub rows: u64,
+    pub files: Files,
     seconds: f64,
 }
 
@@ -185,13 +198,26 @@ impl Done {
     }
 }
 
-fn dump(name: &str, account: &Account, token: &str, dir: &Path) -> Result<Done, String> {
+fn dump(
+    name: &str,
+    account: &Account,
+    token: &str,
+    dir: &Path,
+    left_out: &str,
+) -> Result<Done, String> {
     let started = Instant::now();
     let cf = Cloudflare::new(token);
     let before = earlier(dir);
     let (sql, tables) = database(&cf, &account.account_id, &account.database_id)?;
     write(&dir.join("d1.sql"), sql.as_bytes())?;
-    let files = bucket(&cf, &account.account_id, &account.bucket, dir, &before)?;
+    let files = bucket(
+        &cf,
+        &account.account_id,
+        &account.bucket,
+        dir,
+        &before,
+        left_out,
+    )?;
     let manifest = json!({
         "space": name,
         "exported_at": crate::card::iso(now()),
@@ -211,7 +237,7 @@ fn dump(name: &str, account: &Account, token: &str, dir: &Path) -> Result<Done, 
     })
 }
 
-const BLOCK: usize = 512;
+pub const BLOCK: usize = 512;
 
 fn header(name: &[u8], size: u64, kind: u8) -> Result<[u8; BLOCK], String> {
     if size >= 1 << 33 {
@@ -423,7 +449,7 @@ fn pages(
     }
 }
 
-fn ident(name: &str) -> String {
+pub fn ident(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
@@ -488,6 +514,7 @@ fn bucket(
     bucket: &str,
     dir: &Path,
     before: &Map<String, Value>,
+    left_out: &str,
 ) -> Result<Files, String> {
     let root = dir.join("r2");
     let mut files = Files {
@@ -501,7 +528,7 @@ fn bucket(
     let mut listed = Vec::new();
     for object in cf.objects(account, bucket)? {
         let key = object["key"].as_str().unwrap_or_default().to_owned();
-        if key.starts_with(LEFT_OUT) {
+        if !left_out.is_empty() && key.starts_with(left_out) {
             continue;
         }
         let Some(path) = local(&root, &key) else {
@@ -611,7 +638,7 @@ fn bucket(
     Ok(files)
 }
 
-fn local(root: &Path, key: &str) -> Option<PathBuf> {
+pub fn local(root: &Path, key: &str) -> Option<PathBuf> {
     let mut path = root.to_path_buf();
     for part in key.split('/') {
         let bad = part.is_empty()
@@ -634,7 +661,7 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     })
 }
 
-fn place(
+pub fn place(
     path: &Path,
     fill: impl FnOnce(&mut fs::File) -> Result<(), String>,
 ) -> Result<(), String> {

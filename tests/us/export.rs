@@ -14,7 +14,7 @@ fn object(key: &str, etag: &str, bytes: &[u8]) -> (String, String, Vec<u8>) {
     (key.into(), etag.into(), bytes.to_vec())
 }
 
-fn stocked() -> Cloud {
+pub fn stocked() -> Cloud {
     Cloud {
         rows: vec![
             (
@@ -229,9 +229,9 @@ fn us_export_001_a_refused_token_writes_no_dump_and_shows_no_secret() {
     never_shows(&[&out], &[]);
 }
 
-const OTHER_TOKEN: &str = "cf-token-Us5Hn2Bq8Wd4Mz1";
+pub const OTHER_TOKEN: &str = "cf-token-Us5Hn2Bq8Wd4Mz1";
 
-fn two_spaces(token: String) -> impl Fn(&str) -> String {
+pub fn two_spaces(token: String) -> impl Fn(&str) -> String {
     move |base| {
         format!(
             "{}\n[spaces.shop]\naccount_id = \"acc2\"\ntoken = {token}\ndatabase_id = \"db2\"\n",
@@ -244,7 +244,7 @@ fn long_key() -> String {
     format!("items/9/{}.txt", "long-name-".repeat(14))
 }
 
-fn listed(dir: &Path) -> Vec<String> {
+pub fn listed(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())

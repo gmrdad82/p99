@@ -1,6 +1,7 @@
 mod app;
 #[cfg(target_os = "macos")]
 mod appservice;
+mod backup;
 mod boards;
 mod bundle;
 mod channel;
@@ -75,6 +76,10 @@ enum Command {
         about = "dump a space, or all of them, read-only into a folder: every D1 table as SQL and every R2 file"
     )]
     Export(export::ExportArgs),
+    #[command(
+        about = "keep a night of every space and the profile store in your backup folder, encrypted to your public key and checked; --status, --verify and --restore read what is there"
+    )]
+    Backup(backup::BackupArgs),
     #[command(about = "print the address of the space's web board")]
     App,
     #[command(hide = true)]
@@ -178,6 +183,7 @@ fn main() -> ExitCode {
         Command::Deploy(args) => setup::deploy(&args, &p99.global),
         Command::Migrate(args) => migrate::run(&args, &p99.global),
         Command::Export(args) => export::run(&args, &p99.global),
+        Command::Backup(args) => backup::run(&args, &p99.global),
         Command::App => app::run(&p99.global),
         Command::Gui => return gui::run(&p99.global),
         Command::Bundle => bundle::run(&p99.global),
@@ -269,9 +275,11 @@ fn sample(command: Command, global: &cli::Global) -> Result<(), String> {
         | Command::Join(_)
         | Command::Devices(_)
         | Command::Secrets(_) => Err(p99::demo::NO_SIGN_IN.to_owned()),
-        Command::Setup(_) | Command::Deploy(_) | Command::Migrate(_) | Command::Export(_) => {
-            Err(p99::demo::NO_SPACE.to_owned())
-        }
+        Command::Setup(_)
+        | Command::Deploy(_)
+        | Command::Migrate(_)
+        | Command::Export(_)
+        | Command::Backup(_) => Err(p99::demo::NO_SPACE.to_owned()),
         Command::Email(_) | Command::Reader(_) => Err(p99::demo::NO_CONNECTION.to_owned()),
         Command::Licences => licences(global.json),
         Command::Keys => keys(global.json),

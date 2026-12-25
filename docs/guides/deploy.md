@@ -94,6 +94,35 @@ The tables are read one after another, not in one transaction, so a card filed w
 
 `--all` takes every space in the config, one after another, each with the token its own entry names; `P99_TOKEN` is not read, and `--space` can't go with it. Each space becomes three files in the folder: `<space>-d1.sql`, `<space>-files.tar` (the files under `r2/` above) and `<space>-manifest.json`, so a backup job that keeps only a folder's top-level files keeps everything. Every run fetches each file again. A space that can't be exported whole leaves none of its three files, not even an earlier run's; the others are still written, and the command fails, naming it. With `--json` it prints `to` and `spaces`: each space's counts, or its `error`.
 
+## Keep a night of every space
+
+```sh
+p99 backup --folder /mnt/nas/Backups/P99 --mount /mnt/nas --recipient ~/.config/p99/recipient
+p99 backup
+p99 backup --status
+```
+
+`p99 backup` keeps one night of everything, off Cloudflare: every space this machine set up and the shared profile store (its D1 and its R2), read as `p99 export --all` reads them, each with the token its own entry names. The first line above says once where the nights go and copies nothing; it writes `backup.toml` beside the config:
+
+- `--folder` is the folder the nights are kept in;
+- `--mount` is the mount point that folder is under. Nothing is written while it is not mounted: an empty folder in its place, or an automount that has not mounted, does not count. Leave it out for a folder on this computer's own disk;
+- `--recipient` is a file with your [age](https://age-encryption.org) public key (`age1…`). `age` or `rage` does the encrypting, so one of them must be installed. The private key is never needed to keep a night.
+
+Each space becomes `<space>-d1-<night>.sql.age`, `<space>-files-<night>.tar.age` and `<space>-manifest-<night>.json.age`, the profile store the same under `p99-profiles`; a night is named by its UTC time, such as `20261225T043000Z`. Before a space is encrypted its tables are loaded and counted and its files measured against its own manifest; each file is read back from the folder before it gets its name. Once everything is there, `p99-set-<night>.json` lists the files with their sizes and sums, and only then is the night whole.
+
+A space that fails does not stop the others: it is tried again after 1, 5 and 15 minutes, then named in a warning, and that night is not whole. A night older than 14 days goes only when a newer whole one is there, and the last night that holds a space stays even when the space is gone from here. The profile store is looked for on the Cloudflare accounts of your spaces; set `P99_PROFILES_TOKEN` for one on another account. A space you only joined is not yours to keep and is left out.
+
+`--status` says how the last night went, which whole nights there are and what is wrong now. `--dry-run` says what a night would hold and asks Cloudflare nothing. `--to <folder>` is a trial into another folder: no mount to check, nothing old removed, nothing remembered. With `--json` a run answers `{"ok","at","ended","stamp","folder","trial","spaces","joined","last_good","warnings"}`; `--status` adds `nights`, `older` and `running`. `ok` is true with no warning, and the command exits 1 otherwise.
+
+To open a night, give the private key on standard input, never as an argument:
+
+```sh
+pass show age-key | p99 backup --verify
+pass show age-key | p99 backup --restore newest --into ./night
+```
+
+`--verify` decrypts the newest whole night and checks it against its own lists. `--restore <night>` (its time, or `newest`) brings it into an empty folder: `<space>-d1.sql`, `<space>-files/` and `<space>-manifest.json`. Neither changes a space; `p99 restore`, below, does.
+
 ## Backups and restore
 
 Every space backs itself up, with nothing to set up: once a day, after 03:00 UTC, the Worker copies every table into the space's own R2 under `backups/<date>/`, and keeps the last 7. A new space gets them from `p99 setup`, an existing one from its next `p99 deploy`.
