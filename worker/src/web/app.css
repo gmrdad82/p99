@@ -97,6 +97,7 @@ p99-root.app-board { display: flex; flex: 1; flex-direction: column; min-height:
 .app-at i { position: absolute; left: var(--p99-space-md); top: 50%; translate: 0 -50%; color: var(--p99-muted); font-style: normal; line-height: 1; pointer-events: none; }
 .app-at input { padding-left: calc(var(--p99-space-md) + var(--p99-space-lg)); }
 .app textarea {
+  align-content: safe center;
   width: 100%;
   min-height: calc(88*var(--u));
   margin: 0;

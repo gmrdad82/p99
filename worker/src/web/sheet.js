@@ -280,7 +280,7 @@ export const SHEET = `:host{color-scheme:light}
 :host .p99-panel.p99-panel .p99-compose textarea{box-sizing:border-box;display:block;height:auto;min-height:var(--box);max-height:min(40vh,240*var(--u));padding:calc((var(--box) - 22*var(--u)) / 2 - 1px) calc(40*var(--u)) calc((var(--box) - 22*var(--u)) / 2 - 1px) calc(12*var(--u));border:1px solid var(--d-edge);border-radius:var(--d-r-control);background:var(--d-panel);color:var(--d-ink);font:400 calc(14.5*var(--u))/calc(22*var(--u)) var(--p99-font-text);resize:none;field-sizing:content;transition:min-height var(--p99-motion-panel) var(--p99-ease-in-out),border-color var(--p99-motion-base) var(--p99-ease-in-out)}
 @media (pointer:coarse){:host .p99-panel.p99-panel .p99-compose textarea{font-size:calc(16*var(--u))}}
 :host .p99-panel.p99-panel .p99-compose textarea:is(:focus,:not(:placeholder-shown)){min-height:calc(88*var(--u))}
-@media (hover:hover) and (pointer:fine){:host .p99-panel.p99-panel .p99-compose .p99-send>textarea:is(:focus,:not(:placeholder-shown)){padding-bottom:calc(32*var(--u))}:host .p99-panel.p99-panel .p99-compose .p99-send>.p99-send-hint{right:calc(44*var(--u));bottom:calc(12*var(--u))}:host .p99-panel.p99-panel .p99-compose .p99-send:not(:has(>textarea:is(:focus,:not(:placeholder-shown))))>.p99-send-hint{opacity:0}}
+@media (hover:hover) and (pointer:fine){:host .p99-panel.p99-panel .p99-compose .p99-send>textarea:is(:focus,:not(:placeholder-shown)){padding-block:calc(24*var(--u))}:host .p99-panel.p99-panel .p99-compose .p99-send>.p99-send-hint{right:calc(44*var(--u));bottom:calc(7*var(--u))}:host .p99-panel.p99-panel .p99-compose .p99-send:not(:has(>textarea:is(:focus,:not(:placeholder-shown))))>.p99-send-hint{opacity:0}}
 :host .p99-panel.p99-panel .p99-tool{position:relative;flex:none;display:grid;place-items:center;width:var(--box);height:var(--box);border-radius:var(--d-r-control);color:var(--d-soft);cursor:pointer;transition:color var(--p99-motion-base) var(--p99-ease-in-out),background var(--p99-motion-base) var(--p99-ease-in-out)}
 :host .p99-panel.p99-panel .p99-tool input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;opacity:0;cursor:pointer}
 :host .p99-panel.p99-panel .p99-tool-i{display:grid;pointer-events:none}
@@ -556,6 +556,7 @@ export function secret(input, what) {
 }
 const SWEEP = 2400;
 const APP_M = "p99:app-m";
+export const COLD_MS = 120;
 let busyOn = false, busyWait = 0, busyEnd = 0, busyAt = 0, held = false, flying = 0, heard = 0;
 export function busy(on) {
   held = !!on;
@@ -1261,6 +1262,39 @@ export function pages(o) {
     at.tools.style.setProperty("--p99-right", px(at.width - where + (at.stacked ? 30 : 35)));
     trim();
   }
+  let waits = null;
+  function cold(view) {
+    if (waits) return;
+    const w = (waits = { el: null, timer: 0 });
+    w.timer = setTimeout(() => {
+      Promise.all([boardModule(), sheets()]).then(([m, list]) => {
+        if (waits !== w) return;
+        w.el = h("p99-root", { class: "app-cold", "aria-hidden": "true" });
+        const shadow = w.el.attachShadow({ mode: "closed" });
+        shadow.adoptedStyleSheets = [...list, m.waitSheet()];
+        document.body.append(w.el);
+        shadow.append(m.placeholder(view || "board", w.el.clientWidth));
+        w.in = motion(w.el, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: SOFT });
+      }, () => {});
+    }, COLD_MS);
+  }
+  function warm() {
+    const w = waits;
+    if (!w) return;
+    waits = null;
+    clearTimeout(w.timer);
+    if (!w.el) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const gone = () => w.el.remove();
+      const from = getComputedStyle(w.el).opacity;
+      w.in.cancel();
+      motion(w.el, [{ opacity: from }, { opacity: 0 }], { duration: 200, easing: SOFT, fill: "forwards" }).finished.then(gone, gone);
+    }));
+  }
+  function viewAsked() {
+    const p = new URLSearchParams(location.search);
+    return p.get("view") === "me" ? "me" : p.has("q") ? "search" : /^wait/i.test(p.get("pick") || "") ? "waiting" : "board";
+  }
   function showBoard(cls, put, ctx) {
     try {
       const [at, m] = (localStorage.getItem(APP_M) || "").split(" ");
@@ -1279,7 +1313,8 @@ export function pages(o) {
         history.back();
         return true;
       },
-      painted: () => busy(false),
+      painted: () => { busy(false); warm(); },
+      wait: cold,
       panelOpen: () => !!(S.sheet && S.sheet.open),
       shut: shutCard,
       copy: () => { const b = S.sheet && S.sheet.shadow.querySelector(".p99-copy"); if (b) b.click(); },
@@ -1371,7 +1406,7 @@ export function pages(o) {
   addEventListener("popstate", () => {
     if (S.sheet && S.sheet.open && !S.sheet.key && !(history.state && history.state.p99new)) closeSheet();
   });
-  return { here, go, boardModule, panelModule, avatarModule, readView, tell, untell, drawer, closeSheet, leaveBoard, forget, shutCard, showBoard, card, ahead, taken };
+  return { here, go, boardModule, panelModule, avatarModule, readView, tell, untell, drawer, closeSheet, leaveBoard, forget, shutCard, showBoard, card, ahead, taken, cold, warm, viewAsked };
 }
 export function watchBack(shut) {
   if (typeof CloseWatcher !== "function") return () => {};
@@ -1421,6 +1456,15 @@ export function figures(cards, { lane, closed, chip }) {
 export const PAUSE = "This space reached its Cloudflare daily limit. It comes back at the daily reset, or once the Cloudflare plan is upgraded. Your cards are safe.";
 export function overOf(e) {
   return e && e.code === "limit" && e.body && e.body.limit ? PAUSE : null;
+}
+
+export function whyOf(s, e) {
+  const over = overOf(e);
+  if (over) return over;
+  const host = s.host || String(s.url || "").replace(/^\w+:\/\//, "").split("/")[0];
+  if (!e || !e.status) return e && e.name === "TypeError" ? "The browser or an extension blocked the call to " + host + ". Allow it and reload." : "No answer from " + host + ". Check the connection; P99 keeps trying.";
+  if (e.page) return host + " sent a web page instead of P99. Check the space's address.";
+  return e.bare || !e.message ? host + " refused the request. Try again in a minute." : e.message;
 }
 
 export const numOf = (key) => Number(String(key).split("-").pop()) || 0;

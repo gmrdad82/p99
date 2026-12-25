@@ -226,6 +226,8 @@
 .p99-peek .p99-shimmer:nth-of-type(3) { width: 45%; }
 .p99-filled { animation: none; }
 .p99-filled > :not(.p99-item-head) { animation: p99-in var(--p99-motion-base) var(--p99-ease-enter) both; }
+.p99-slow.p99-kept { display: flex; align-items: center; justify-content: space-between; gap: calc(12*var(--u)); margin-top: calc(14*var(--u)); }
+.p99-kept .p99-retry { flex: none; }
 .p99-skeleton.p99-rows-wait { gap: var(--p99-space-xs); padding-top: 0; }
 .p99-skeleton.p99-rows-wait .p99-shimmer:nth-child(n) { height: calc(40*var(--u)); width: auto; border-radius: var(--d-r-control); }
 .p99-slow { margin: 0; color: var(--p99-muted); font-size: var(--p99-text-sm); animation: p99-in var(--p99-motion-base) var(--p99-ease-enter) both; }
@@ -293,7 +295,7 @@
   color: var(--p99-ink);
   font: var(--p99-text-md)/var(--p99-leading-normal) var(--p99-font-text);
 }
-.p99-panel textarea { resize: vertical; min-height: calc(96*var(--u)); }
+.p99-panel textarea { align-content: safe center; resize: vertical; min-height: calc(96*var(--u)); }
 .p99-panel select,
 .p99-panel .p99-combo > input {
   padding-right: calc(36*var(--u));
@@ -310,8 +312,8 @@
 .p99-send > textarea { display: block; }
 .p99-send-hint { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  .p99-panel .p99-send > textarea { padding-bottom: calc(30*var(--u)); }
-  .p99-send-hint { display: block; position: absolute; right: calc(22*var(--u)); bottom: calc(9*var(--u)); color: var(--p99-muted); font: 400 var(--p99-text-xs)/1 var(--p99-font-text); white-space: nowrap; pointer-events: none; user-select: none; opacity: 0.8; transition: opacity var(--p99-motion-hover-out) var(--p99-ease-in-out); }
+  .p99-panel .p99-send > textarea { padding-block: calc(24*var(--u)); }
+  .p99-send-hint { display: block; position: absolute; right: calc(22*var(--u)); bottom: calc(7*var(--u)); color: var(--p99-muted); font: 400 var(--p99-text-xs)/1 var(--p99-font-text); white-space: nowrap; pointer-events: none; user-select: none; opacity: 0.8; transition: opacity var(--p99-motion-hover-out) var(--p99-ease-in-out); }
   .p99-send:focus-within > .p99-send-hint { opacity: 1; transition-duration: var(--p99-motion-hover-in); transition-timing-function: var(--p99-ease-enter); }
 }
 .p99-field > span,
@@ -840,6 +842,7 @@ a.p99-quote { cursor: pointer; transition: color var(--p99-motion-base) var(--p9
 
 @keyframes p99-in { from { opacity: 0; transform: translateY(var(--p99-rise, calc(8*var(--u)))); } to { opacity: 1; transform: none; } }
 @keyframes p99-bar-in { from { opacity: 0; transform: translate(-50%, var(--p99-rise, calc(12*var(--u)))); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .p99-shimmer { animation: none; background: color-mix(in srgb, var(--p99-ink) 9%, transparent); } }
 @keyframes p99-shimmer { from { background-position: -100% 0, 0 0; } to { background-position: 200% 0, 0 0; } }
 @keyframes p99-spin { to { transform: rotate(1turn); } }
 

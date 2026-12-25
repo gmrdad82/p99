@@ -131,6 +131,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("web/html.js", TEXT),
     worker!("web/live.js", TEXT),
     worker!("web/tip.js", TEXT),
+    worker!("web/shelf.js", TEXT),
     worker!("web/agents.js", TEXT),
     worker!("web/p99.css", TEXT),
     worker!("web/app.js", TEXT),
@@ -288,6 +289,7 @@ const STORE: &[&str] = &[
     "web/html.js",
     "web/live.js",
     "web/tip.js",
+    "web/shelf.js",
     "web/agents.js",
     "web/p99.css",
 ];

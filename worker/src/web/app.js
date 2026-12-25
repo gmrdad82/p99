@@ -1,8 +1,9 @@
 import look, { FOCUS_CSS, PROJECT_CSS, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
-import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, dropdown, dropStyle, faceMenu, codeFontPref, fontPref, glints, flight, gear, glyph, h, sortable, liveDot, liveTell, lookPref, pages, pressed, pressing, projectTint, seg, square, tintOf, withArchive, tracked } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, dropdown, dropStyle, faceMenu, codeFontPref, fontPref, glints, flight, gear, glyph, h, sortable, liveDot, liveTell, lookPref, pages, pressed, pressing, projectTint, seg, square, tintOf, withArchive, tracked, overOf, whyOf } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { saver as autosave } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
+import { cardPage, openShelf, pageOf, shelve, shelvePage, shutShelf, unshelve } from "/_p99/shelf.js?v=__P99_VERSION__";
 tips(document);
 
 const V = "__P99_VERSION__";
@@ -84,7 +85,9 @@ const HOME = location.pathname.startsWith("/_p99") ? "/_p99/" : "/";
 const CARD_AT = /^\/(?:_p99\/)?([A-Za-z]{1,10}-\d{1,15})$/;
 const root = document.getElementById("app");
 const SHEET = "app";
-const S = { stats: null, spaces: null, me: null, space: null, panel: null, avatar: null, boardMod: null, css: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, order: null, mine: null, mineMore: null };
+const S = { stats: null, spaces: null, me: null, space: null, panel: null, avatar: null, boardMod: null, css: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, order: null, mine: null, mineMore: null, boards: new Map(), shown: null, ready: null };
+let mark = root.dataset.kept || "";
+let shelf = mark ? openShelf(mark) : null;
 const K = pages({
   S,
   version: V,
@@ -153,10 +156,65 @@ function api(method, path, body, type) {
 }
 
 function boardCall(method, path, body) {
+  if (method === "GET" && /^\/board\?/.test(path)) return keptBoard(path);
   return call(method, at(path), body).catch((e) => {
     signedOut(e);
     throw e;
   });
+}
+
+const BOARD_SHELF = "here|";
+const RETRY_MS = 15000;
+
+function readBoard(path) {
+  return call("GET", at(path)).then((d) => {
+    if (d && d.board && Array.isArray(d.board.lanes) && Array.isArray(d.cards)) {
+      const kept = { d, at: Date.now() };
+      S.boards.set(path, kept);
+      shelvePage(BOARD_SHELF + path, kept);
+    }
+    return d;
+  }, (e) => {
+    signedOut(e);
+    throw e;
+  });
+}
+
+function outOfReach(path, e) {
+  const kept = S.boards.get(path);
+  if (!kept || (e && e.status && e.status < 500 && e.status !== 429)) throw e;
+  clearTimeout(S.retry);
+  S.retry = setTimeout(() => { if (S.shown === path && S.board) boardModule().then((m) => m.reload(true), () => {}); }, RETRY_MS);
+  const slug = (S.space && S.space.space && S.space.space.slug) || "here";
+  return Object.assign({}, kept.d, { away: [{ space: slug, name: spaceName(), why: whyOf({ url: location.origin }, e && e.status ? e : null), kept: true, paused: overOf(e) !== null, read: kept.at }] });
+}
+
+function keptBoard(path) {
+  if (S.ready && S.ready.path === path) {
+    const got = S.ready.got;
+    S.ready = null;
+    return got;
+  }
+  const first = S.shown !== path && S.boards.get(path);
+  S.shown = path;
+  if (!first) return readBoard(path).catch((e) => outOfReach(path, e));
+  const got = readBoard(path).catch((e) => outOfReach(path, e));
+  const again = () => {
+    if (S.shown !== path || !S.board) return;
+    S.ready = { path, got };
+    boardModule().then((m) => m.reload(true)).then(() => { S.ready = null; }, () => {});
+  };
+  got.then(again, again);
+  return Promise.resolve(Object.assign({}, first.d, { cold: true }));
+}
+
+function keptCard(key) {
+  return pageOf(cardPage("here", key)).then((v) => (v && v.t && v.t.issue ? v : null));
+}
+
+function keepCard(key, t) {
+  if (t) shelvePage(cardPage("here", key), { t, at: Date.now() });
+  else unshelve([cardPage("here", key)]);
 }
 
 function blob(path) {
@@ -310,6 +368,7 @@ function settle() {
 
 function mount(screen, view, focus, hold) {
   if (root.dataset.screen !== screen) untell();
+  if (screen !== "board" && screen !== "wait") K.warm();
   if (root.dataset.screen !== screen || root.querySelector(".app-wait")) view.classList.add("app-in");
   root.dataset.screen = screen;
   root.replaceChildren(head(), view);
@@ -345,6 +404,13 @@ function signedOut(e) {
 
 function forgetAll() {
   K.forget();
+  K.warm();
+  shutShelf();
+  shelf = null;
+  mark = "";
+  clearTimeout(S.retry);
+  S.boards.clear();
+  S.shown = S.ready = S.sought = null;
   S.mine = S.mineMore = null;
   S.spaces = null;
   S.me = null;
@@ -386,9 +452,10 @@ function signIn(note, invited = false) {
     error.hidden = true;
     totp.removeAttribute("aria-invalid");
     pressing(send, () => call("POST", "/_p99/app/signin", { email: email.value.trim(), totp: totp.value.replace(/\s/g, "") })
-      .then(() => {
+      .then((r) => {
         if (boxes.clear) boxes.clear();
         forgetAll();
+        keepFor(r);
         route();
       })
       .catch((err) => {
@@ -424,6 +491,48 @@ function merged(rows) {
   return { space, projects };
 }
 
+function keepFor(r) {
+  if (!r || typeof r.kept !== "string" || !r.kept || r.kept === mark) return;
+  mark = r.kept;
+  shelf = openShelf(mark);
+}
+
+function recall() {
+  if (!shelf) return Promise.resolve();
+  const mine = shelf;
+  return mine.then((k) => {
+    if (shelf !== mine || S.recalled === mine) return;
+    S.recalled = mine;
+    for (const [key, v] of k) if (String(key).startsWith(BOARD_SHELF) && v && v.d && v.d.board && Array.isArray(v.d.cards)) S.boards.set(key.slice(BOARD_SHELF.length), v);
+    S.sought = k.get("~sought") || null;
+    const f = k.get("~first");
+    if (S.spaces || S.space || S.me || !f || !f.spaces || !f.space || !f.me) return;
+    Object.assign(S, { spaces: f.spaces, space: f.space, me: f.me });
+    freshen(f);
+  });
+}
+
+function keepFirst() {
+  if (S.spaces && S.space && S.me) shelve("~first", { spaces: S.spaces, space: S.space, me: S.me });
+}
+
+function freshen(was) {
+  Promise.all([call("GET", "/_p99/app/spaces"), reachFrom(), call("GET", at("/me"))]).then(([spaces, space, me]) => {
+    if (S.spaces !== was.spaces) return;
+    const next = { spaces: spaces || {}, space: space.space ? space : S.space, me: S.me === was.me ? me || {} : S.me };
+    const same = JSON.stringify([next.spaces, next.space, next.me]) === JSON.stringify([was.spaces, was.space, was.me]);
+    Object.assign(S, next);
+    keepFirst();
+    if (same) return;
+    if (S.mine && !S.mine.contains(document.activeElement)) S.mine = null;
+    if (!reachable()) return route();
+    if (S.ctx) S.ctx.me = S.me;
+    repaintHead();
+    colourSpaces();
+    if (S.board) boardModule().then((m) => m.repaint(), () => {});
+  }, signedOut);
+}
+
 function reachFrom() {
   return call("GET", at("/space")).then((space) => merged([{ space: space || {}, projects: Array.isArray(space && space.projects) ? space.projects : [] }]), (e) => {
     if (e && e.status === 401) throw e;
@@ -432,6 +541,11 @@ function reachFrom() {
 }
 
 function ready() {
+  return recall().then(asked);
+}
+
+function asked() {
+  const held = S.spaces && S.space && S.me;
   const spaces = S.spaces ? Promise.resolve(S.spaces) : call("GET", "/_p99/app/spaces").then((d) => {
     S.spaces = d || {};
     return S.spaces;
@@ -441,7 +555,7 @@ function ready() {
     const space = S.space ? Promise.resolve(S.space) : reachFrom().then((x) => (S.space = x));
     const first = S.me ? Promise.resolve(S.me) : call("GET", at("/me")).then((m) => m || {});
     const me = Promise.all([first, space]).then(([m]) => S.me || (S.me = m));
-    return Promise.all([me, space]);
+    return Promise.all([me, space]).then(() => { if (!held) keepFirst(); });
   });
 }
 
@@ -638,6 +752,7 @@ function board(card) {
   }
   if (!S.me && !root.querySelector(".app-wait")) waiting("board");
   busy(true);
+  recall().then(() => { if (seq === S.seq && !S.me && !S.boards.size) K.cold(K.viewAsked()); });
   ready().then(() => {
     if (seq !== S.seq) return;
     if (!reachable()) return busy(false), mount("board", h("div", { class: "app-screen" }, h("p", { class: "app-empty", text: say("none") })));
@@ -664,7 +779,7 @@ function recolour() {
 
 function drawBoard() {
   colourSpaces();
-  K.showBoard("app-board", (el) => mount("board", h("div", { class: "app-screen app-wide" }, el), null, true), { call: boardCall, listen: (to) => stream("/_p99/api/stream?app=1", () => boardCall("POST", "/stream-ticket"), tracked(to)), spaceKey: () => (S.space && S.space.space && S.space.space.slug) || spaceName(), spaceName, seek: (path, stop) => call("GET", at(path), undefined, undefined, stop), me: S.me, blob, query, item: (key, from) => openItem(key, from), ahead: (key) => K.ahead(SHEET + "|" + key, () => call("GET", "/_p99/api/issues/" + encodeURIComponent(key))), add: (from) => openItem(null, from),
+  K.showBoard("app-board", (el) => mount("board", h("div", { class: "app-screen app-wide" }, el), null, true), { call: boardCall, listen: (to) => stream("/_p99/api/stream?app=1", () => boardCall("POST", "/stream-ticket"), tracked(to)), spaceKey: () => (S.space && S.space.space && S.space.space.slug) || spaceName(), spaceName, seek: (path, stop) => call("GET", at(path), undefined, undefined, stop).then((d) => { shelve("~sought", { path, d }); return d; }), sought: (path) => (S.sought && S.sought.path === path ? S.sought.d : null), me: S.me, blob, query, item: (key, from) => openItem(key, from), ahead: (key) => K.ahead(SHEET + "|" + key, () => call("GET", "/_p99/api/issues/" + encodeURIComponent(key))), add: (from) => openItem(null, from),
     look: lookPref, font: fontPref, codeFont: codeFontPref, stats: (x) => { S.stats = x; paintSub(); }, live: liveTell, strip: stripOf, projectTint: projectColour, phone: () => ({ space: spaceName(), project: picked(), switchable: switchList().length > 1, homeTitle: say("home") }), projects: () => projectPicker(), spaces: spacePicker, mine, connections: { spaces: () => [{ handle: "here", name: spaceName() }], read: () => boardCall("GET", "/connections"), end: (handle, id) => boardCall("POST", "/connections/" + id + "/end") }, signOut, gear, version: "v" + V.split("-")[0],
     next: () => stepSwitch(1), prev: () => stepSwitch(-1), jump: (n) => (n ? stepTo(n) : null), get spaceKeys() { return switchList().length > 1 ? SPACE_KEYS : []; },
     every: () => narrow(""), addProject }).then(settle, (e) => {
@@ -682,6 +797,9 @@ function openItem(key, from) {
     from,
     row: key && from && from.p99Row ? from.p99Row : null,
     early: key ? K.taken(SHEET + "|" + key) : null,
+    kept: keptCard,
+    keep: keepCard,
+    me: S.me && S.me.email ? S.me : null,
     project: picked(),
     fields: Object.assign({ space: switchList().length > 1 ? spaceName() : null, spaceKey: (S.space && S.space.space && S.space.space.slug) || spaceName(), tint: wordsOf, projectTint: projectColour }, SAID),
     link: cardLink,
@@ -974,6 +1092,6 @@ if (hop) {
   history.replaceState(null, "", location.pathname + location.search);
   waiting("board");
   setTimeout(settle, HAND_HOLD_MS);
-  (hop[1] ? call("POST", "/_p99/app/hop", { ticket: hop[1] }) : Promise.resolve()).then(route, route);
+  (hop[1] ? call("POST", "/_p99/app/hop", { ticket: hop[1] }) : Promise.resolve()).then((r) => { keepFor(r); route(); }, route);
 } else if (root.dataset.screen === "signin") signIn(null, invited);
 else route();

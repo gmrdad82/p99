@@ -2,7 +2,7 @@ import look, { APP_DOWNLOAD, deepFocus } from "/_p99/look.js?v=__P99_VERSION__";
 import { chipLetters, initialsOfName } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { FAN_OPEN_MS, spaceFan, dropdown, glyph, lookRadios, sortable, pressing, shortNum, watchBack, len, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
-import { B, EASE, SAID, WORDS, addPlaces, adds, ago, closes, cls, disc, h, icon, inSpace, laneAt, lanes, markDot, narrow, note, openCount, person, projectColour, put, qs, real, said, spaceBadge, spaceColour, spacesNow, t, waitingCards, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
+import { B, EASE, SAID, WORDS, addPlaces, adds, ago, awaited, closes, cls, disc, h, icon, inSpace, laneAt, lanes, markDot, narrow, note, openCount, person, projectColour, put, qs, real, said, spaceBadge, spaceColour, spacesNow, t, waitingCards, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
 import { HOLD_MS, fuzzy, go, noteView, paint } from "/_p99/board.js?v=__P99_VERSION__";
 
 const FOLD_KEYS = { forgotten: "p99:forgotten", archived: "p99:archived", spaces: "p99:forgotten-spaces" };
@@ -211,6 +211,7 @@ function pickProject(id) {
 
 export function paintRail() {
   if (cls() !== "wide") return put(B.rail, );
+  const some = awaited();
   const all = openCount(inSpace);
   const nw = waitingCards().length;
   const s = B.strip;
@@ -221,9 +222,9 @@ export function paintRail() {
     h("div", { class: "rhead" }, brand(28), h("button", { type: "button", class: "btn icon fold-rail", "data-go": "fold", title: t("fold_rail") + "  [", "aria-label": t("fold_rail"), "aria-keyshortcuts": "[", onclick: () => foldRail(true) }, icon("rail_fold", 18))),
     spaceButton(false),
     h("button", { type: "button", class: "rrow rview", "data-go": "board", "aria-current": String(B.view === "board"), onclick: () => go("board") }, icon("board"), h("span", { class: "el", text: t("board") })),
-    h("button", { type: "button", class: "rrow rview", "data-go": "waiting", "aria-current": String(B.view === "waiting"), onclick: () => go("waiting") }, icon("waiting"), h("span", { class: "el", text: t("waiting_on_you") }), h("span", { class: "pill filled", text: shortNum(nw) })),
+    h("button", { type: "button", class: "rrow rview", "data-go": "waiting", "aria-current": String(B.view === "waiting"), onclick: () => go("waiting") }, icon("waiting"), h("span", { class: "el", text: t("waiting_on_you") }), some ? null : h("span", { class: "pill filled", text: shortNum(nw) })),
     s ? h("div", { class: "rlabel" }, h("span", { class: "el", text: t("projects") }), adds() ? h("button", { type: "button", class: "btn ghost icon add-project", "data-go": "new-project", title: t("new_project"), onclick: (e) => newProject(e.currentTarget) }, icon("plus"), h("span", { class: "sr", text: t("new_project") })) : null) : null,
-    s ? h("button", { type: "button", class: "rrow", "data-project": "", "aria-current": String(!s.now && B.view === "board"), onclick: () => pickProject("") }, icon("all"), h("span", { class: "el", text: t("all_projects") }), h("span", { class: "pill", text: shortNum(all) })) : null,
+    s ? h("button", { type: "button", class: "rrow", "data-project": "", "aria-current": String(!s.now && B.view === "board"), onclick: () => pickProject("") }, icon("all"), h("span", { class: "el", text: t("all_projects") }), some ? null : h("span", { class: "pill", text: shortNum(all) })) : null,
     pane(h("div", { class: "rlist" }, rows)),
     h("div", { class: "rfoot" }, lookBar(t("system"))));
   settle(B.rail, top, "railAt");
@@ -272,7 +273,7 @@ export function railEdges() {
 
 export function paintIrail() {
   if (cls() === "narrow") return put(B.irail, );
-  const nw = waitingCards().length;
+  const nw = awaited() ? 0 : waitingCards().length;
   const s = B.strip;
   const me = meNow();
   const was = B.irail.querySelector(".rscroll");
@@ -281,7 +282,7 @@ export function paintIrail() {
     cls() === "wide" ? h("button", { type: "button", class: "spot unfold-rail", "data-go": "unfold", title: t("open_rail") + "  [", "aria-label": t("open_rail"), "aria-keyshortcuts": "[", onclick: () => foldRail(true) }, icon("rail_open", 22)) : null,
     spaceButton(true),
     h("button", { type: "button", class: "spot rview", "data-go": "board", "aria-current": String(B.view === "board"), title: t("board"), "aria-label": t("board"), onclick: () => go("board") }, icon("board", 22)),
-    h("button", { type: "button", class: "spot rview", "data-go": "waiting", "aria-current": String(B.view === "waiting"), title: t("waiting_on_you"), "aria-label": t("waiting_on_you") + " " + nw, onclick: () => go("waiting") }, icon("waiting", 22), nw ? h("span", { class: "badge", text: shortNum(nw) }) : null),
+    h("button", { type: "button", class: "spot rview", "data-go": "waiting", "aria-current": String(B.view === "waiting"), title: t("waiting_on_you"), "aria-label": t("waiting_on_you") + (awaited() ? "" : " " + nw), onclick: () => go("waiting") }, icon("waiting", 22), nw ? h("span", { class: "badge", text: shortNum(nw) }) : null),
     h("hr"),
     s ? h("button", { type: "button", class: "spot", "data-project": "", "aria-current": String(!s.now && B.view === "board"), title: t("all_projects"), "aria-label": t("all_projects"), onclick: () => pickProject("") }, icon("all", 22)) : null,
     pane(h("div", { class: "ilist" }, projectRows(true),
@@ -293,7 +294,7 @@ export function paintIrail() {
 
 export function paintTabs() {
   if (!narrow()) return put(B.tabs, );
-  const nw = waitingCards().length;
+  const nw = awaited() ? 0 : waitingCards().length;
   put(B.tabs, [["board", t("board")], ["waiting", t("waiting")], ["search", t("search")], ["me", t("me")]].map(([id, n]) =>
     h("button", { type: "button", "data-go": id, "aria-current": String(B.view === id), onclick: () => go(id) }, id === "me" ? glyph("cog", 24) : icon(id, 24), h("span", { text: n }), id === "waiting" && nw ? h("span", { class: "badge", text: shortNum(nw) }) : null)));
 }
@@ -613,7 +614,7 @@ export function projects(anchor) {
   const entries = [];
   const spaceLine = w && w.spaces.filter((x) => x.joined).length > 1 ? [{ value: "~space", label: t("spaces") + " · " + (w.pick ? (w.spaces.find((x) => x.handle === w.pick) || {}).name : t("all_spaces")), note: "", name: w.pick ? (w.spaces.find((x) => x.handle === w.pick) || {}).name : "", spot: w.pick || "" }] : [];
   if (s) {
-    entries.push({ value: "", label: t("all_projects"), current: !s.now, note: String(openCount(inSpace)) });
+    entries.push({ value: "", label: t("all_projects"), current: !s.now, note: awaited() ? "" : String(openCount(inSpace)) });
     const label = (p) => s.grouped ? p.short : p.label;
     const where = (p, n) => [s.grouped ? p.group : "", n].filter(Boolean).join(" · ");
     let group = null;

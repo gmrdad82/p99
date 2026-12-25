@@ -1,8 +1,8 @@
 import look, { deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
-import { composed, doneAt, dropdown, dropStyle, laneOrder, overOf, pressing, shortNum, motion, onUnit, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { composed, doneAt, dropdown, dropStyle, laneOrder, overOf, pressing, shortNum, motion, onUnit, scrolling, len, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
-import { B, BASE_CSS, DONE_PAGE, EASE, KINDS, KIND_HEARD, KIND_NAME, KIND_SAID, KIND_TINT, LANE_HEARD, LANE_SAID, MARKS, MARK_FILTER, MEDIUM, SHAPES_CSS, SPANS, TOOLS, WIDE, ago, awaitsMark, clock, closes, cls, coarse, dark, disc, enc, filtered, folkKey, h, icon, idOf, inSpace, kept, kindOf, known, laneAt, laneCards, laneIcon, laneInk, laneOfWord, lanes, markDot, markGlyph, markable, mine, mixed, narrow, norm, note, openCount, openedId, person, projectChip, projectColour, put, qs, real, shownKey, spaceBadge, spaceEdge, spacesNow, spark, t, waitingCards, waitsOf, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
+import { B, BASE_CSS, awaited, waitBar, waitCard, DONE_PAGE, EASE, KINDS, KIND_HEARD, KIND_NAME, KIND_SAID, KIND_TINT, LANE_HEARD, LANE_SAID, MARKS, MARK_FILTER, MEDIUM, SHAPES_CSS, SPANS, TOOLS, WIDE, ago, awaitsMark, clock, closes, cls, coarse, dark, disc, enc, filtered, folkKey, h, icon, idOf, inSpace, kept, kindOf, known, laneAt, laneCards, laneIcon, laneInk, laneOfWord, lanes, markDot, markGlyph, markable, mine, mixed, narrow, norm, note, openCount, openedId, person, projectChip, projectColour, put, qs, real, shownKey, spaceBadge, spaceEdge, spacesNow, spark, t, waitingCards, waitsOf, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
 import { FRAME_CSS, fanOf, foldRail, railFolded, inviteBadge, keysSheet, markFold, meNow, mePage, over, overlay, paintIrail, paintRail, paintTabs, picker, projects, railEdges, shutOver, startSort } from "/_p99/board-frame.js?v=__P99_VERSION__";
 
 const LIVE_QUIET = 600;
@@ -10,6 +10,8 @@ export const HOLD_MS = 380;
 const LIFT_MS = 220;
 const MORPH_MS = 200;
 const PICK_MS = 700;
+export const SHIFT_MS = 220;
+const CHANGE_MS = 200;
 const DWELL_MS = 450;
 const EDGE = 16;
 const SIDE = 36;
@@ -119,7 +121,7 @@ function markOpen() {
 }
 
 export function repaint() { if (B.data && B.open) paint(); }
-export function reload() { if (B.open) return load(); }
+export function reload(eased) { if (!B.open) return; if (eased) B.easeNext = true; return load(); }
 
 export function fuzzy(query, text) {
   const q = String(query || "").toLowerCase().trim();
@@ -243,7 +245,8 @@ function load() {
     }
     const shelf = new URLSearchParams(query()).getAll("project").length === 0 && Array.isArray(d.archived) ? new Set(d.archived) : null;
     const cards = (Array.isArray(d.cards) ? d.cards : []).filter((c) => !(shelf && c.project && shelf.has(c.project)));
-    if (typeof d.today === "string") B.today = d.today;
+    if (typeof d.today === "string") B.today = d.cold ? later(d.today, dayNow()) : d.today;
+    B.cold = !!d.cold;
     marked(cards, d.mentioned, d.asks, d.waits);
     settledOf(cards, d.settled, d.turns);
     pinsOf(cards, d.pins);
@@ -251,10 +254,10 @@ function load() {
     datedOf(cards, d);
     for (const c of cards) if (flying.has(idOf(c))) Object.assign(c, flying.get(idOf(c)));
     const now = clock();
-    for (const s of (spacesNow() || { spaces: [] }).spaces) if (s.joined && !(d.away || []).some((a) => a.space === s.handle)) B.seen[s.handle] = now;
+    if (!d.cold) for (const s of (spacesNow() || { spaces: [] }).spaces) if (s.joined && !(d.away || []).some((a) => a.space === s.handle)) B.seen[s.handle] = now;
     B.ease = !!B.data && !!B.easeNext;
     B.easeNext = false;
-    B.data = { board: d.board, cards: cards.sort(laneOrder), away: Array.isArray(d.away) ? d.away : [], done: d.done || null };
+    B.data = { board: d.board, cards: cards.sort(laneOrder), away: Array.isArray(d.away) ? d.away : [], done: d.done || null, pending: Array.isArray(d.pending) ? d.pending : [] };
     B.stale = false;
     paint();
     watchTurns();
@@ -273,8 +276,47 @@ function load() {
 }
 
 function waitingScreen() {
-  put(B.content, h("div", { class: "blank", role: "status", "aria-busy": "true" }, h("p", { text: t("loading") })));
+  put(B.content, h("p", { class: "sr", role: "status", "aria-busy": "true", text: t("loading") }));
+  if (B.ctx.wait) B.ctx.wait(B.view);
 }
+
+const later = (a, b) => (a > b ? a : b);
+function dayNow() {
+  const d = new Date(clock());
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+const WAIT_LANES = [3, 4, 2, 3, 2];
+const WAIT_ROWS = [58, 44, 70, 38, 62, 50];
+
+export function placeholder(view, wide) {
+  const size = wide / unit();
+  const at = size >= WIDE ? "wide" : size >= MEDIUM ? "medium" : "narrow";
+  const cards = (n, from = 0) => Array.from({ length: n }, (_, i) => waitCard(from + i));
+  const row = (w) => h("div", { class: "rrow" }, waitBar(len(18), 18), waitBar(w + "%", 11));
+  const rail = h("aside", { class: "rail" },
+    h("div", { class: "rhead" }, waitBar(len(64), 26)),
+    h("div", { class: "space" }, waitBar(len(32), 32), waitBar("56%", 13)),
+    row(34), row(60), h("div", { class: "rlabel" }, waitBar(len(58), 9)), WAIT_ROWS.map(row));
+  const irail = h("nav", { class: "irail" }, Array.from({ length: 7 }, () => h("span", { class: "spot" }, waitBar(len(28), 28, "wd"))));
+  const top = h("header", { class: "top" }, h("div", { class: "title" }, waitBar(len(150), 14)), h("span", { class: "spacer" }), waitBar(len(50), 11), h("div", { class: "searchwrap" }, waitBar("100%", 32)), waitBar(len(at === "wide" ? 108 : 32), 32));
+  const ntitle = h("header", { class: "ntitle" + (view === "board" ? "" : " ruled") }, view === "board" ? [
+    h("div", { class: "nrow" }, waitBar(len(30), 30), waitBar(len(104), 14), h("span", { class: "spacer" }), waitBar(len(28), 28, "wd"), waitBar(len(30), 30, "wd")),
+    h("div", { class: "nrow wt" }, waitBar(len(150), 20), h("span", { class: "spacer" }), waitBar(len(28), 28, "wd")),
+  ] : [waitBar(len(130), 18)]);
+  const head = view === "board" ? h("div", { class: "bhead" }, h("div", { class: "htitle wt" }, waitBar(len(210), 22))) : null;
+  const lane = (n, i) => h("section", { class: "lane" }, h("h2", null, waitBar(len(16), 16, "wd"), waitBar(len([42, 64, 84, 78, 70][i]), 12)), h("div", { class: "cards" }, cards(n, i)));
+  const lanes = () => h("div", { class: "board" },
+    h("nav", { class: "lanetabs" }, [54, 86, 98, 92, 84].map((w) => waitBar(len(w), 28, "wc"))),
+    h("div", { class: "lanes", style: { "--open": 5, "--thin": 0, "--gaps": 4 } }, (at === "narrow" ? [6] : WAIT_LANES).map(lane)));
+  const grid = () => h("div", { class: "page", "data-view": view }, h("div", { class: "inner full" }, h("div", { class: "whead" }, waitBar(len(170), 12)), h("div", { class: "waitgrid" }, cards(at === "narrow" ? 5 : 8))));
+  const settings = () => h("div", { class: "page", "data-view": "me" }, h("div", { class: "inner" }, [2, 3, 2].map((n) => h("div", { class: "section" }, h("div", { class: "lbl" }, waitBar(len(90), 9)), Array.from({ length: n }, (_, i) => h("div", { class: "rrow" }, waitBar([46, 62, 38][i] + "%", 12), h("span", { class: "spacer" }), waitBar(len(72), 24)))))));
+  const content = h("section", { class: "content" }, view === "waiting" || view === "search" ? grid() : view === "me" ? settings() : lanes());
+  const tabs = h("nav", { class: "tabs" }, Array.from({ length: 4 }, () => h("span", { class: "wn" }, waitBar(len(22), 22), waitBar(len(36), 8))));
+  return h("div", { class: "p99-board is-page cold", "data-cls": at, "data-view": view, "data-fold": railFolded() ? "" : null }, h("div", { class: "frame" }, rail, irail, h("div", { class: "main" }, top, ntitle, head, content, tabs)));
+}
+
+export const waitSheet = () => { const s = new CSSStyleSheet(); s.replaceSync(CSS); return s; };
 
 function blank(text, retry, role = "alert") {
   put(B.content, h("div", { class: "blank", role }, h("p", { text }), retry ? h("button", { type: "button", class: "btn", text: t("retry"), onclick: retry }) : null));
@@ -311,7 +353,7 @@ function paintNow() {
   const k = keepScroll();
   const was = B.drawn;
   if (was) B.seenAt[was] = k;
-  const ease = B.ease && (B.view === "board" || B.view === "waiting") && was === B.view ? before() : null;
+  const ease = B.ease && (B.view === "board" || B.view === "waiting" || B.view === "search") && was === B.view ? before() : null;
   const wide = B.view === "board" ? lanesWas() : new Map();
   B.ease = false;
   const had = deepFocus(B.root);
@@ -417,6 +459,13 @@ function before() {
   return { cards, lists, boxes };
 }
 
+const FACTS = [".key", ".chip-p", ".p99-tick", ".p99-card-due", ".t", ".talk", ".ago", ".faces", ".f>.who", ".wsay"];
+
+function changedIn(was, now) {
+  const said = (e) => (e ? e.textContent + "|" + (e.getAttribute("aria-label") || "") : "");
+  return FACTS.map((q) => [was.querySelector(q), now.querySelector(q)]).filter(([a, b]) => b && said(a) !== said(b)).map(([, b]) => b);
+}
+
 function after(was) {
   for (const l of B.content.querySelectorAll(".p99-cards")) {
     const old = was.lists.get(l.dataset.word);
@@ -436,11 +485,12 @@ function after(was) {
     const o = was.cards.get(id);
     if (!shown(n.r, view) && !(o && shown(o.r, box(o.word)))) continue;
     if (!o) {
-      motion(n.e, [{ opacity: 0, scale: "0.94" }, { opacity: 1, scale: "1" }], { duration: 280, easing: EASE });
+      motion(n.e, [{ opacity: 0, scale: "0.94" }, { opacity: 1, scale: "1" }], { duration: SHIFT_MS, easing: EASE });
       continue;
     }
     const dx = o.r.left - n.r.left, dy = o.r.top - n.r.top;
-    if (Math.abs(dx) + Math.abs(dy) > 0.5) motion(n.e, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 280, easing: EASE });
+    for (const e of changedIn(o.e, n.e)) motion(e, [{ opacity: 0.15 }, { opacity: 1 }], { duration: CHANGE_MS, easing: EASE });
+    if (Math.abs(dx) + Math.abs(dy) > 0.5) motion(n.e, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: SHIFT_MS, easing: EASE });
   }
   for (const [id, o] of was.cards) {
     if (now.has(id)) continue;
@@ -562,6 +612,7 @@ function titleNow() {
   const cur = w && w.pick ? w.spaces.find((x) => x.handle === w.pick) : null;
   const p = s && s.now ? [...s.list, ...(s.forgotten || []), ...(s.archived || [])].find((x) => x.name === s.now) : null;
   const where = p ? (c) => kept(c) : inSpace;
+  if (awaited()) return [p ? p.label : t("all_projects"), cur ? cur.name : t("all_spaces"), ""];
   const n = shortNum(openCount(where));
   const bugs = openCount((c) => where(c) && kindOf(c) === "bug");
   const b = bugs === 1 ? t("one_bug") : t("n_bugs", { n: shortNum(bugs) });
@@ -710,7 +761,7 @@ function paintTop() {
 function paintHead() {
   if (cls() !== "wide" || B.view !== "board") return put(B.bhead, );
   const [title, sub, open] = titleNow();
-  put(B.bhead, listed() ? h("div", { class: "htitle" }, h("h1", { class: "sums el", text: open })) : h("div", { class: "htitle" }, h("h1", null, projectButton(title, projectDot())), h("p", { class: "sub el", text: sub })), h("span", { class: "spacer" }), filterChips(), headFaces(), filterButton());
+  put(B.bhead, listed() ? h("div", { class: "htitle" }, h("h1", { class: "sums el" }, open || waitBar(len(170), 20))) : h("div", { class: "htitle" }, h("h1", null, projectButton(title, projectDot())), h("p", { class: "sub el", text: sub })), h("span", { class: "spacer" }), filterChips(), headFaces(), filterButton());
 }
 
 function paintNtitle() {
@@ -745,7 +796,7 @@ function boardView() {
     B.lane = (list[first >= 0 ? first : 0] || {}).word || "";
   }
   const tabs = h("nav", { class: "lanetabs p99-lanes", "aria-label": t("lanes") }, list.map((l, i) =>
-    h("button", { type: "button", class: "chip", "data-lane": l.word, "data-word": l.word, "aria-pressed": String(narrow() ? B.lane === l.word : false), onclick: () => laneTab(l.word) }, l.label, h("small", { class: "p99-count", "aria-label": String(closes(l) ? doneCount(n[i]) : n[i].length), text: shortNum(closes(l) ? doneCount(n[i]) : n[i].length) }))));
+    h("button", { type: "button", class: "chip", "data-lane": l.word, "data-word": l.word, "aria-pressed": String(narrow() ? B.lane === l.word : false), onclick: () => laneTab(l.word) }, l.label, awaited() ? null : h("small", { class: "p99-count", "aria-label": String(closes(l) ? doneCount(n[i]) : n[i].length), text: shortNum(closes(l) ? doneCount(n[i]) : n[i].length) }))));
   const away = (B.data.away || []).map((a) => {
     const at = a.read || B.seen[a.space];
     if (a.paused) return h("p", { class: "away", role: "status", text: a.name + ": " + a.why });
@@ -757,7 +808,7 @@ function boardView() {
 }
 
 function folds(l, i, cards) {
-  return !narrow() && !cards.length && !(closes(l) && doneCount(cards));
+  return !awaited() && !narrow() && !cards.length && !(closes(l) && doneCount(cards));
 }
 
 function laneRoom(list, n, solo) {
@@ -819,12 +870,14 @@ function morphLanes(was) {
 function column(l, i, list, solo) {
   const f = B.marks[l.word] || "all";
   const n = closes(l) ? doneCount(list) : list.length;
+  const more = awaited();
   const thin = !solo && folds(l, i, list);
   const add = !i && norm(l.word) === "new" && adding() && !narrow() ? h("button", { type: "button", class: "btn ghost icon lane-add", "data-keep": "lane-add", "aria-label": t("new_card"), title: t("new_card"), onclick: (e) => addCard(e.currentTarget) }, icon("plus", 16)) : null;
-  const head = h("h2", { class: "p99-col-head" }, h("span", { class: "lstate" }, laneIcon(i, 16)), h("button", { type: "button", class: "lname el", title: l.label, onclick: () => { if (narrow()) return; B.solo = B.solo === l.word ? "" : l.word; paint(); } }, l.label), h("span", { class: "pill p99-count", title: String(n), "aria-label": String(n), text: shortNum(n) }),
+  const head = h("h2", { class: "p99-col-head" }, h("span", { class: "lstate" }, laneIcon(i, 16)), h("button", { type: "button", class: "lname el", title: l.label, onclick: () => { if (narrow()) return; B.solo = B.solo === l.word ? "" : l.word; paint(); } }, l.label), more ? null : h("span", { class: "pill p99-count", title: String(n), "aria-label": String(n), text: shortNum(n) }),
     markable(l) ? h("span", { class: "marks", role: "group", "aria-label": l.label }, MARKS.map((m) => h("button", { type: "button", class: m === "all" ? null : "p99-seat", "data-f": m, "data-keep": "lane:" + l.word + ":" + m, "aria-pressed": String(f === m), title: t("mark_tip_" + m), "aria-label": t("mark_tip_" + m), onclick: () => { B.marks[l.word] = m; paint(); } }, m === "all" ? t("mark_all") : markGlyph(m)))) : null, add);
   const cards = h("div", { class: "p99-cards cards", "data-word": l.word }, list.map((c) => tile(c)));
-  if (!list.length) cards.append(h("p", { class: "empty", text: closes(l) ? emptyDone() : t("no_cards") }));
+  if (more) cards.append(...Array.from({ length: list.length ? 1 : 2 }, (_, at) => waitCard(i + at)));
+  else if (!list.length) cards.append(h("p", { class: "empty", text: closes(l) ? emptyDone() : t("no_cards") }));
   const extra = [];
   if (closes(l)) {
     extra.push(h("div", { class: "spans" }, dropdown(h("select", { "aria-label": l.label, onchange: (e) => { B.span = e.target.value; paint(); } }, SPANS.map((k) => h("option", { value: k, text: t("span_" + k + (narrow() ? "_short" : "")), selected: B.span === k }))))));
@@ -1133,11 +1186,13 @@ function waitingPage() {
     B.waitGrid = h("div", { class: "waitgrid p99-cards", "data-word": "waiting" });
     B.waitPage = h("div", { class: "page", "data-view": "waiting" }, h("div", { class: "inner full" }, h("div", { class: "whead" }, B.waitNote, B.waitPick), B.waitGrid));
   }
-  B.waitNote.textContent = n ? (n === 1 ? t("waits_one") : t("waits_n", { n })) + (w && !w.pick && mixedAll() && !narrow() ? " · " + t("all_spaces") : "") : t("nothing_waits");
-  B.waitPick.hidden = B.waitGrid.hidden = !n;
+  const more = awaited();
+  B.waitNote.textContent = more ? "" : n ? (n === 1 ? t("waits_one") : t("waits_n", { n })) + (w && !w.pick && mixedAll() && !narrow() ? " · " + t("all_spaces") : "") : t("nothing_waits");
+  B.waitPick.hidden = !n;
+  B.waitGrid.hidden = !n && !more;
   B.waitPick.dataset.order = now;
   for (const b of B.waitPick.children) b.setAttribute("aria-pressed", String(b.dataset.v === now));
-  put(B.waitGrid, list.map(waitTile));
+  put(B.waitGrid, list.map(waitTile), more ? Array.from({ length: n ? 1 : 4 }, (_, i) => waitCard(i)) : null);
   return B.waitPage;
 }
 
@@ -1148,8 +1203,9 @@ function typed(e) {
   const into = !!v.trim() && B.view !== "search";
   if (into) B.view = "search";
   noteView(into, into);
-  clearTimeout(B.hunting);
-  B.hunting = setTimeout(hunt, 220);
+  endHunt();
+  B.found = null;
+  B.hunting = canHunt() ? setTimeout(hunt, 220) : 0;
   paint();
 }
 
@@ -1162,21 +1218,40 @@ function findKeys(e) {
   } else if (e.key === "Enter") { e.preventDefault(); e.target.blur(); }
 }
 
+function canHunt() { return String(B.q || "").trim().length > 1 && typeof B.ctx.seek === "function"; }
+
+function endHunt() {
+  if (B.hunt) B.hunt.abort();
+  clearTimeout(B.hunting);
+  clearTimeout(B.huntSlow);
+  B.hunting = 0;
+  B.hunt = null;
+  B.slowHunt = false;
+}
+
 function hunt() {
   const q = String(B.q || "").trim();
-  if (B.hunt) B.hunt.abort();
-  B.found = null;
-  if (q.length < 2 || typeof B.ctx.seek !== "function") return;
+  endHunt();
+  if (B.found && B.found.q !== q) B.found = null;
+  if (!canHunt()) return;
   const stop = new AbortController();
   B.hunt = stop;
+  if (!B.found) B.huntSlow = setTimeout(() => { if (B.hunt === stop) { B.slowHunt = true; paint(); } }, 120);
   const p = new URLSearchParams(query());
   p.set("done", "200");
   p.set("q", q);
-  Promise.resolve(B.ctx.seek("/board?" + p, stop.signal)).then((d) => {
-    if (B.hunt !== stop || !d || !Array.isArray(d.cards)) return;
-    B.found = { q, cards: d.cards };
+  const path = "/board?" + p;
+  const got = (d, last) => {
+    if (B.hunt !== stop) return;
+    if (last) endHunt();
+    if (d && Array.isArray(d.cards)) {
+      B.found = { q, cards: d.cards };
+      B.ease = true;
+    }
     paint();
-  }, () => {});
+  };
+  if (!B.found && typeof B.ctx.sought === "function") Promise.resolve(B.ctx.sought(path)).then((d) => { if (d && !B.found) got(d, false); }, () => {});
+  Promise.resolve(B.ctx.seek(path, stop.signal)).then((d) => got(d, true), () => got(null, true));
 }
 
 function matches(c, words) {
@@ -1193,13 +1268,16 @@ function searchPage() {
     for (const c of B.data.cards) if (inSpace(c) && kept(c) && matches(c, words)) { seen.add(idOf(c)); out.push(c); }
     if (B.found && B.found.q === q) for (const c of B.found.cards) if (!seen.has(idOf(c)) && inSpace(c)) { seen.add(idOf(c)); out.push(c); }
   }
+  const more = !!words.length && (awaited() || (!B.found && !!(B.hunting || B.hunt)));
+  const ghosts = more && (awaited() || B.slowHunt) ? (out.length ? 1 : 3) : 0;
   if (!B.findPage) {
     B.findField = h("div", { class: "nsearch" }, h("label", { class: "searchwrap" }, h("span", { class: "faint lead" }, icon("search", 18)), B.find2));
     B.findPage = h("div", { class: "page", "data-view": "search" }, h("div", { class: "inner full" }));
   }
+  B.findPage.toggleAttribute("data-hunting", !!(B.hunting || B.hunt));
   put(B.findPage.firstChild, narrow() ? B.findField : null,
-    h("div", { class: "note", text: !words.length ? t("type_to_search") : out.length ? t("found_n", { n: out.length, q }) : t("found_none", { q }) }),
-    out.length ? h("div", { class: "waitgrid p99-cards", "data-word": "found" }, out.slice(0, 300).map(foundTile)) : null,
+    h("div", { class: "note", text: !words.length ? t("type_to_search") : more ? "" : out.length ? t("found_n", { n: out.length, q }) : t("found_none", { q }) }),
+    out.length || ghosts ? h("div", { class: "waitgrid p99-cards", "data-word": "found" }, out.slice(0, 300).map(foundTile), Array.from({ length: ghosts }, (_, i) => waitCard(i))) : null,
     words.length ? h("button", { type: "button", class: "btn ghost", text: t("clear_search"), onclick: () => { B.find.value = B.find2.value = ""; B.q = ""; go("board"); } }) : null);
   return B.findPage;
 }
@@ -1963,6 +2041,7 @@ function grouped(ev) {
 }
 
 function toldDue(list) {
+  if (B.cold) return;
   const me = B.ctx && B.ctx.me;
   if (!me || !me.username || !list.length || !B.today) return;
   let told = {};
@@ -2312,6 +2391,16 @@ ${[1, 2, 3, 4].map((n) => `.tile .f[data-more="${n}"]{container-name:foot${n}}`)
 @container p99 (max-width:20em){.nrow:has(>.nspace)>.btn{display:none!important}.nrow:has(>h1){flex-wrap:wrap}}
 .page:is([data-view=waiting],[data-view=search]){padding:calc(12*var(--u)) calc(16*var(--u)) calc(24*var(--u))}
 @container p99 (min-width:85.71em){.page[data-view=waiting],.page[data-view=search]{padding:calc(20*var(--u)) calc(22*var(--u))}}
+.tile.waits{pointer-events:none;--k:var(--d-hair);border-left-color:var(--d-hair)}
+.tile.waits .t{display:grid;gap:0}
+.tile.waits .t>.wb{margin:calc(4*var(--u)) 0}
+.cold{pointer-events:none}
+.cold .waitgrid>.tile{grid-row:auto}
+.cold .wt{height:calc(36*var(--u));display:flex;align-items:center}
+.cold .nrow{min-height:var(--touch)}
+.cold .wn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(6*var(--u))}
+.cold .wb.wc{border-radius:var(--d-r-chip)}
+.cold .top .searchwrap .wb{border-radius:var(--d-r-control)}
 .whead{display:flex;align-items:center;gap:calc(12*var(--u));min-height:var(--touch);margin-bottom:calc(8*var(--u))}
 .whead .note{flex:1;display:block;min-height:0}
 .worder{position:relative;flex:none;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:calc(2*var(--u));background:color-mix(in srgb,var(--d-ink) 7%,transparent)}
