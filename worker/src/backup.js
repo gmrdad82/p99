@@ -13,6 +13,8 @@ export const BACKUP_TABLES = [
     refs: { label_id: "labels" },
   },
   { name: "comments", size: "length(body) + 300", cut: true, item: true },
+  { name: "turns", size: "length(email) + 300", cut: true, item: true },
+  { name: "talks", size: "length(email) + 200", cut: true, item: true },
   { name: "attachments", size: "length(name) + 400", cut: true, item: true },
   { name: "events", size: "length(detail_json) + 200", cut: true, item: true },
   { name: "reads", size: "150", cut: true, item: true },

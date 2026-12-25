@@ -961,6 +961,7 @@ impl Demo {
             comments: Some(card.comments.len() as u64),
             queued: false,
             handling: card.handling.clone(),
+            turn: None,
             done_at: card.done_at.clone().filter(|_| card.lane == "done"),
         }
     }
@@ -1192,6 +1193,9 @@ impl Demo {
         let state = self.state();
         let c = &state.cards[Demo::at(&state, card)?];
         Ok(CardDetail {
+            turns: Vec::new(),
+            talk: None,
+            answer_to: None,
             summary: self.summary(&state, c),
             page: c.page.clone(),
             filed_by: Some(
@@ -1205,6 +1209,7 @@ impl Demo {
                 .comments
                 .iter()
                 .map(|m| CommentView {
+                    to: None,
                     id: m.id,
                     parent: m.parent,
                     author: self.person(&state, &m.who, m.agent),
@@ -1274,6 +1279,7 @@ impl Demo {
                     return None;
                 }
                 Some(WaitingCard {
+                    settled: None,
                     card: self.summary(&state, card),
                     reason: if over {
                         crate::api::PINNED.to_owned()
@@ -1302,6 +1308,7 @@ impl Demo {
                 continue;
             }
             found.push(WaitingCard {
+                settled: None,
                 card: self.summary(&state, card),
                 reason: crate::waits::DUE.to_owned(),
                 ask: None,

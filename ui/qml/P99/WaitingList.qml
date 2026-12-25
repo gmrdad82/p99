@@ -22,6 +22,18 @@ Item {
     }
 
     function pose(p) {
+        if (p === "settled") {
+            for (let i = 0; i < Backend.waiting.count; ++i)
+                if (Backend.waiting.get(i).settled.length)
+                    return list.positionViewAtIndex(i, GridView.Beginning)
+            return
+        }
+        if (p === "ask") {
+            for (let i = 0; i < Backend.waiting.count; ++i)
+                if (Backend.waiting.get(i).settled.length)
+                    return Nav.ask("ask", Backend.waiting.get(i).key)
+            return
+        }
         let first = -1
         for (let i = 0; i < Backend.waiting.count; ++i)
             if (!Backend.waiting.get(i).pinned) { first = i; break }

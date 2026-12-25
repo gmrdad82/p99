@@ -170,13 +170,13 @@ test("the board's latest activity per project reads one index entry per project"
 const MINE = (a) => `(${a}.reporter_email = ?1 OR ${a}.id IN (SELECT duplicate_of FROM items WHERE reporter_email = ?1 AND duplicate_of IS NOT NULL))`;
 
 function counted(db, email) {
-  const fresh = db.prepare(`SELECT COALESCE(i.host, '') AS host, COALESCE(i.project_id, 0) AS project,
+  const fresh = db.prepare(`SELECT COALESCE(i.project_id, 0) AS project,
       sum(i.open) AS open,
       sum(i.activity_at > COALESCE(r.read_at, '')) AS unread,
       sum(EXISTS (SELECT 1 FROM comments cm WHERE cm.item_id = i.id AND lower(cm.author_email) <> lower(?1) AND cm.created_at > COALESCE(r.read_at, ''))) AS replied
-    FROM items i LEFT JOIN reads r ON r.actor_email = ?1 AND r.item_id = i.id WHERE ${MINE("i")} GROUP BY 1, 2`.replaceAll("?1", "?")).all(...Array(4).fill(email));
-  const tally = db.prepare("SELECT host, project_id AS project, open_n AS open, unread_n AS unread, replied_n AS replied FROM follow_counts WHERE email = ? AND (open_n <> 0 OR unread_n <> 0 OR replied_n <> 0)").all(email);
-  const norm = (rows) => rows.map((r) => ({ ...r })).filter((r) => r.open || r.unread || r.replied).sort((a, b) => (a.host + a.project < b.host + b.project ? -1 : 1));
+    FROM items i LEFT JOIN reads r ON r.actor_email = ?1 AND r.item_id = i.id WHERE ${MINE("i")} GROUP BY 1`.replaceAll("?1", "?")).all(...Array(4).fill(email));
+  const tally = db.prepare("SELECT project_id AS project, sum(open_n) AS open, sum(unread_n) AS unread, sum(replied_n) AS replied FROM follow_counts WHERE email = ? GROUP BY 1").all(email);
+  const norm = (rows) => rows.map((r) => ({ ...r })).filter((r) => r.open || r.unread || r.replied).sort((a, b) => a.project - b.project);
   return { fresh: norm(fresh), tally: norm(tally) };
 }
 

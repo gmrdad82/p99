@@ -4,7 +4,7 @@ One process per machine keeps P99 current: the sync process, `p99 sync --serve`.
 
 ## When it runs
 
-- Started by the app or `p99 reader claim`, it stays while anything is connected or any reader claims, then five minutes more, then ends.
+- Started by the app or `p99 reader claim`, it stays while anything is connected, any reader claims or any session hears turns ([turns.md](turns.md)), then five minutes more, then ends.
 - Registered as a service, `p99 sync --serve --stay` starts at logon and never ends by itself:
   - when the config file changes (a space joined in the app, a setting), it reads it again and follows the spaces it now names, with no restart;
   - when another process already keeps the local copy (the app, between a restart of the service), it says `running; this one takes over when it stops` and takes over within five seconds of that one ending;

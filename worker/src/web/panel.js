@@ -213,6 +213,20 @@ const WORDS = {
   agent_now: "Agent",
   working_on_it: "working on it",
   waiting_on: "waiting on @{who}",
+  to_agent: "to",
+  talk_run: { one: "{who}, 1 message", other: "{who}, {count} messages" },
+  agreed_plan: "Agreed plan",
+  agreed: "{who} agreed on a plan",
+  stopped: "{who} stopped without one plan",
+  turn_of: "{agent}’s turn",
+  turn_unseen: "{agent} has not seen it yet",
+  open_question: "{who} still waits for an answer",
+  open_question_you: "Your question has no answer yet",
+  read_it: "Read it",
+  go: "Go",
+  no: "No",
+  said_go: "Go, said on {key}.",
+  said_no: "No, said on {key}.",
   pill_due_clear: "due day cleared",
   pill_landed: "reached {host}",
   pill_merge: "merged {item} in",
@@ -1482,6 +1496,7 @@ function hang() {
   const ws = S.ws;
   S.ws = null;
   clearTimeout(S.soon);
+  clearTimeout(S.turning);
   if (ws) ws.close();
   S.link = "connecting";
 }
@@ -1532,6 +1547,11 @@ function live(key) {
       const b = fresh.querySelector(`:scope > .${cls}`);
       if (a && b && !a.contains(root.activeElement) && !Object.keys(changed(a)).length && !a.p99Busy && a.dataset.save !== "busy") a.replaceWith(b);
     }
+    const feet = [old, fresh].map((e) => e.querySelector(":scope > .p99-comment-form > .p99-gate"));
+    if (feet[0] && feet[1] && gateSaid(feet[0]) !== gateSaid(feet[1])) {
+      feet[0].hidden = feet[1].hidden;
+      feet[0].replaceChildren(...feet[1].childNodes);
+    }
     old.dataset.status = fresh.dataset.status;
     old.dataset.kind = fresh.dataset.kind;
     const shifted = anchor && anchor.isConnected ? anchor.getBoundingClientRect().top - before : 0;
@@ -1567,6 +1587,13 @@ function merge(was, now) {
     keep.delete(li.dataset.entry);
     let node = li;
     if (mine && mine.dataset.sum === li.dataset.sum) node = mine;
+    else if (mine && li.matches(".p99-talk")) {
+      const [line, list] = mine.children;
+      line.replaceChildren(...li.children[0].childNodes);
+      merge(list, li.children[1]);
+      mine.dataset.sum = li.dataset.sum;
+      node = mine;
+    }
     else if (mine) mine.remove();
     else {
       li.classList.add("p99-arrive");
@@ -1778,7 +1805,8 @@ function thread(t) {
     edit ? attachBox(i) : null,
     h("h3", { class: "p99-discussion" }, h("span", { text: say("comments", { count: (t.comments || []).length }, (t.comments || []).length) }), orderPick()),
     h("ol", { class: "p99-thread" }, entries(t, byId, mine)),
-    commentForm(i, edit));
+    commentForm(i, edit, t));
+  watchTurns(t);
   const details = edit ? drafts.get(draftId(i.key)).details : undefined;
   if (details !== undefined) editDetails(i, card, details);
   folds();
@@ -2188,21 +2216,131 @@ function laneSaid(word, resolution) {
   return lane === LANE_STORED.done && end ? lane + ", " + end : lane;
 }
 const RUN_MS = 120000;
+function agentMark(via) {
+  const e = h("span", { class: "p99-ai", "aria-hidden": "true", "data-agent": agentOf(via).id });
+  e.innerHTML = agentSvg(via);
+  return e;
+}
+function pairOf(talk) { return [talk.agent, talk.other].filter(Boolean); }
+function agentNames(list) { return joinNames(list.map((via) => agentOf(via).name)); }
+function stoppedLines(ask) {
+  const lines = String(ask).split("\n").filter(Boolean);
+  return lines.length > 1 ? lines.slice(1) : lines;
+}
+function gateSaid(box) { return Array.from(box.children).map((row) => row.dataset.state + row.textContent).join("|"); }
+function openTurn(t) {
+  const open = (t.turns || []).filter((x) => x.kind !== "agreed" && (x.state === "waiting" || x.state === "sent" || x.state === "taken"));
+  return open.filter((x) => x.mine).pop() || open.pop() || null;
+}
+function unseen(turn) {
+  return !!turn && (turn.state === "waiting" || turn.state === "sent") && !!turn.unseen_at && Date.now() >= stamp(turn.unseen_at);
+}
+function turnFor(t, id) { return (t.turns || []).filter((x) => x.comment === id && x.kind === "comment").pop() || null; }
+function planId(t) {
+  if (t.talk) return t.talk.comment || null;
+  const last = (t.turns || []).at(-1);
+  return last && last.kind !== "comment" ? last.comment || null : null;
+}
+function watchTurns(t) {
+  clearTimeout(S.turning);
+  const next = Math.min(...(t.turns || []).filter((x) => x.unseen_at && !unseen(x)).map((x) => stamp(x.unseen_at)).filter((at) => at > Date.now()));
+  if (Number.isFinite(next)) S.turning = setTimeout(() => { if (S.open && S.view === "item" && num(S.key) === num(t.issue.key)) later(S.key, true); }, Math.min(next - Date.now() + 100, 2 ** 31 - 1));
+}
+function gateRow(t) {
+  const talk = t.talk;
+  if (talk && (talk.state === "agreed" || talk.state === "stopped")) {
+    const who = pairOf(talk);
+    const answer = (go) => h("button", { type: "button", class: "p99-gate-" + (go ? "go" : "no"), text: say(go ? "go" : "no"), onclick: (e) => {
+      const row = e.currentTarget.parentNode;
+      if (row.p99Busy) return;
+      row.p99Busy = true;
+      pressing(e.currentTarget, () => call("POST", "/cards/" + enc(t.issue.key) + "/answer", JSON.stringify({ go })).then(() => {
+        tell(say(go ? "said_go" : "said_no", { key: t.issue.key }));
+        if (o.refresh) o.refresh();
+        later(t.issue.key, true);
+      }, (err) => { row.p99Busy = false; tell(problem(err), true); }));
+    } });
+    const to = talk.state === "agreed" ? "c" + talk.comment : "stop";
+    return h("div", { class: "p99-gate-row", "data-state": talk.state }, h("span", { class: "p99-gate-marks" }, who.map(agentMark)), h("button", { type: "button", class: "p99-gate-read", title: say("read_it"), onclick: () => flashEntry(to) }, say(talk.state, { who: agentNames(who) })), answer(true), answer(false));
+  }
+  const turn = openTurn(t);
+  if (!turn) return null;
+  const late = unseen(turn);
+  return h("div", { class: "p99-gate-row", "data-state": late ? "unseen" : "turn" }, h("span", { class: "p99-gate-marks" }, agentMark(turn.to)), h("span", { class: "p99-gate-said", text: say(late ? "turn_unseen" : "turn_of", { agent: agentOf(turn.to).name }) }));
+}
+function gateAsked(t) {
+  const asked = t.answer_to;
+  if (!asked || !asked.author || !(t.comments || []).some((c) => c.to)) return null;
+  const self = !!(me && me.username && asked.author.username === me.username);
+  const who = asked.author.name || asked.author.username || say("event_system");
+  const cm = asked.comment == null ? null : (t.comments || []).find((c) => c.id === asked.comment);
+  return h("button", { type: "button", class: "p99-gate-row p99-gate-asked", "data-state": "asked", title: say("read_it"), onclick: () => (cm ? flash(cm.id) : scroller.scrollTo({ top: 0, behavior: scrolling() })) }, disc(asked.author, 18), h("span", { class: "p99-gate-said", text: self ? say("open_question_you") : say("open_question", { who }) }), h("span", { class: "p99-gate-what", text: excerpt(cm ? cm.body : t.issue.title) }));
+}
+function gate(t) {
+  const rows = [gateAsked(t), gateRow(t)].filter(Boolean);
+  return h("div", { class: "p99-gate", role: "status", hidden: !rows.length }, rows);
+}
+const openTalks = new Set();
+function talkShown(li, open) {
+  li.toggleAttribute("data-open", open);
+  li.querySelector(".p99-talk-line").setAttribute("aria-expanded", String(open));
+  li.querySelector(".p99-talk-list").hidden = !open;
+  if (open) openTalks.add(li.dataset.talk); else openTalks.delete(li.dataset.talk);
+}
+function agentsIn(x) { return [agentOf(viaOf(x.c.author)).name, agentOf(x.c.to).name]; }
+function talkFold(t, run, draw) {
+  const here = new Set(run.flatMap(agentsIn));
+  const names = [...new Set((t.comments || []).filter((c) => c.to).sort((a, b) => a.id - b.id).flatMap((c) => agentsIn({ c })))].filter((name) => here.has(name));
+  const first = Math.min(...run.map((x) => x.c.id));
+  const id = t.issue.key + "|" + first;
+  const kids = run.map(draw);
+  const late = Math.max(...run.map((x) => x.at));
+  const line = h("button", { type: "button", class: "p99-talk-line", onclick: (e) => {
+    const li = e.currentTarget.parentNode;
+    talkShown(li, !li.hasAttribute("data-open"));
+    if (li.hasAttribute("data-open")) for (const [n, k] of [...li.querySelector(".p99-talk-list").children].entries()) motion(k, [{ opacity: 0, translate: "0 -6px" }, { opacity: 1, translate: "0 0" }], { duration: 220, delay: Math.min(n, 6) * 24, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "backwards" });
+  } }, h("span", { class: "p99-gate-marks" }, names.map(agentMark)), h("span", { class: "p99-talk-said", text: say("talk_run", { who: joinNames(names), count: run.length }, run.length) }), h("time", { text: ago(new Date(late).toISOString()) }), h("span", { class: "p99-talk-turn", "aria-hidden": "true" }));
+  const li = h("li", { class: "p99-talk", "data-entry": "t" + first, "data-talk": id, "data-sum": kids.map((k) => k.dataset.entry + k.dataset.sum).join(",") }, line, h("ol", { class: "p99-talk-list" }, kids));
+  talkShown(li, openTalks.has(id));
+  return li;
+}
 function entries(t, byId, mine) {
   const out = [];
   const said = new Map((t.comments || []).map((c) => [c.id, c]));
   (t.comments || []).forEach((c) => out.push({ at: stamp(c.created_at), c }));
   (t.events || []).forEach((ev) => { const pill = ev.kind === "comment" ? null : pillOf(ev); if (pill) out.push({ at: stamp(ev.at), ev, pill }); });
+  if (t.talk && t.talk.state === "stopped" && t.talk.ask) out.push({ at: stamp(t.talk.at), stop: t.talk });
   out.sort((a, b) => a.at - b.at);
+  const plan = planId(t);
+  const quiet = (x) => !!(x && x.c && x.c.to && x.c.id !== plan);
   const runs = [];
   for (const x of out) {
     const last = runs[runs.length - 1];
     if (x.ev && last && last.run && last.who === (x.ev.actor || "") && x.at - last.at <= RUN_MS) { last.run.push(x); last.at = x.at; }
+    else if (quiet(x) && last && last.talk) last.talk.push(x);
+    else if (quiet(x) && quiet(last)) runs[runs.length - 1] = { talk: [last, x] };
     else runs.push(x.ev ? { run: [x], who: x.ev.actor || "", at: x.at } : x);
   }
-  if (order() === "new") runs.reverse();
+  if (order() === "new") {
+    runs.reverse();
+    for (const x of runs) if (x.talk) x.talk.reverse();
+  }
   const seen = new Map();
+  const saidTo = (x) => {
+    const c = x.c, turn = turnFor(t, c.id), late = unseen(turn), agent = agentOf(c.to);
+    const files = (c.attachments || []).map((id) => byId.get(id)).filter(Boolean);
+    const agreed = c.id === plan;
+    const reacts = (c.reactions || []).some((r) => r.count > 0);
+    return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-to": agent.id, "data-plan": agreed, "data-sum": [files.map((a) => a.id).join("+"), c.revision || 1, late ? "late" : "", agreed ? "plan" : ""].join("|") },
+      h("p", { class: "p99-meta" }, faced(faceOf(c.author), c.author), h("b", { text: nameOf(c.author) }), h("span", { class: "p99-to" }, say("to_agent"), " ", agentMark(c.to), agent.name), h("time", { text: ago(c.created_at) }), agreed ? h("span", { class: "p99-agreed", text: say("agreed_plan") }) : null, late ? h("span", { class: "p99-unseen", text: say("turn_unseen", { agent: agent.name }) }) : null),
+      c.body ? h("div", { class: "p99-body", onclick: zoom }, chips(markdown(c.body, document, byId, true), c.mentions)) : null,
+      files.length ? fileList(files) : null,
+      reacts ? reactBar(t.issue, c) : null);
+  };
   return runs.map((x) => {
+    if (x.talk) return talkFold(t, x.talk, saidTo);
+    if (x.stop) return h("li", { class: "p99-stopped", "data-entry": "stop", "data-sum": String(x.at) }, h("p", { class: "p99-meta" }, h("span", { class: "p99-gate-marks" }, pairOf(x.stop).map(agentMark)), h("b", { text: say("stopped", { who: agentNames(pairOf(x.stop)) }) }), h("time", { text: ago(x.stop.at) })), stoppedLines(x.stop.ask).map((line) => h("p", { class: "p99-stopped-said", text: line })));
+    if (x.c && x.c.to) return saidTo(x);
     if (x.c) {
       const c = x.c;
       const self = !!(me && c.author && c.author.email && me.email && c.author.email.toLowerCase() === me.email.toLowerCase());
@@ -2242,6 +2380,7 @@ function reorder(v) {
   for (const b of card.querySelectorAll(".p99-order button")) b.setAttribute("aria-pressed", String(b.dataset.v === v));
   const list = card.querySelector(".p99-thread");
   if (!list) return;
+  for (const inner of list.querySelectorAll(".p99-talk-list")) inner.append(...Array.from(inner.children).reverse());
   const kids = Array.from(list.children);
   const top = new Map(kids.map((e) => [e, e.getBoundingClientRect().top]));
   list.append(...kids.reverse());
@@ -2260,9 +2399,12 @@ function quoted(p, id) {
   link.innerHTML = LINK;
   return h("a", { class: "p99-quote", href: "#", "aria-label": say("replying_to", { who: nameOf(p.author) }), onclick: (e) => { e.preventDefault(); flash(id); } }, link, faced(disc(p.author, 20), p.author), h("b", { text: nameOf(p.author) + ": " }), excerpt(p.body));
 }
-function flash(id) {
-  const li = scroller && scroller.querySelector('[data-view="item"] [data-entry="c' + id + '"]');
+function flash(id) { flashEntry("c" + id); }
+function flashEntry(entry) {
+  const li = scroller && scroller.querySelector('[data-view="item"] [data-entry="' + entry + '"]');
   if (!li) return;
+  const talk = li.closest(".p99-talk");
+  if (talk && !talk.hasAttribute("data-open")) talkShown(talk, true);
   li.scrollIntoView({ block: "center", behavior: scrolling() });
   li.classList.remove("p99-flash");
   void li.offsetWidth;
@@ -2292,8 +2434,9 @@ export function tool(name) {
   if (!card) return;
   if (name === "order") return reorder(order() === "new" ? "old" : "new");
   if (name === "reply") {
-    const newest = Array.from(card.querySelectorAll(".p99-comment")).reduce((a, b) => (!a || b.dataset.entry.slice(1) - a.dataset.entry.slice(1) > 0 ? b : a), null);
-    return newest && newest.querySelector(".p99-reply").click();
+    const newest = Array.from(card.querySelectorAll(".p99-comment:not([data-to])")).reduce((a, b) => (!a || b.dataset.entry.slice(1) - a.dataset.entry.slice(1) > 0 ? b : a), null);
+    const box = card.querySelector(".p99-comment-form textarea");
+    return newest ? newest.querySelector(".p99-reply").click() : box && box.focus();
   }
   const el = TOOL[name] && card.querySelector(TOOL[name]);
   if (!el) return;
@@ -2315,7 +2458,7 @@ function replying(form, c) {
   const was = form.querySelector(".p99-replying");
   if (was) was.remove();
   if (!c) return;
-  form.prepend(h("p", { class: "p99-replying" }, h("span", { text: say("replying_to", { who: nameOf(c.author) }) + ": " + excerpt(c.body) }), h("button", { type: "button", class: "p99-unreply", "aria-label": say("reply_cancel"), title: say("reply_cancel"), text: "×", onclick: () => { replying(form, null); if (form.p99Keep) form.p99Keep(); form.elements.body.focus(); } })));
+  form.querySelector(".p99-gate").after(h("p", { class: "p99-replying" }, h("span", { text: say("replying_to", { who: nameOf(c.author) }) + ": " + excerpt(c.body) }), h("button", { type: "button", class: "p99-unreply", "aria-label": say("reply_cancel"), title: say("reply_cancel"), text: "×", onclick: () => { replying(form, null); if (form.p99Keep) form.p99Keep(); form.elements.body.focus(); } })));
   if (c.internal && form.elements.internal) form.elements.internal.checked = true;
 }
 const AT = /(^|[^a-z0-9_.@-])@([a-z0-9][a-z0-9._-]{1,28}[a-z0-9])(?![a-z0-9_-])/gi;
@@ -2435,12 +2578,13 @@ function takeFiles(form, target, input, list, count, after) {
   });
   return add;
 }
-function commentForm(i, manager) {
+function commentForm(i, manager, t) {
   const send = h("button", { type: "submit", class: "p99-ship", title: say("comment_send") });
   send.innerHTML = SHIP;
   send.append(h("span", { class: "p99-sr", text: say("comment_send") }));
   const input = h("input", { type: "file", name: "files", multiple: true });
   const form = h("form", { class: "p99-comment-form", novalidate: true },
+    gate(t),
     h("ul", { class: "p99-file-list" }),
     h("div", { class: "p99-compose" },
       manager ? toolLabel("p99-lock", LOCK, h("input", { type: "checkbox", name: "internal" }), say("internal_note")) : null,

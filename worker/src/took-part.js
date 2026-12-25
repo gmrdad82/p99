@@ -9,7 +9,7 @@ export const TOOK_PART_SQL = `(SELECT json_group_array(json(p.v)) FROM (
       WHERE e.item_id = items.id AND e.actor_email IS NOT NULL AND e.kind <> 'mail'
       UNION ALL
       SELECT cm.id - 1000000000000, cm.created_at, lower(cm.author_email), cm.author_agent, cm.author_via FROM comments cm
-      WHERE cm.item_id = items.id
+      WHERE cm.item_id = items.id AND cm.to_agent IS NULL
     ) t GROUP BY t.email, t.agent, t.via ORDER BY max(t.id) DESC LIMIT 100) p)`;
 
 export const RENAME_PEOPLE_SQL = "UPDATE items SET people = replace(people, json_quote(?1), json_quote(?2)) WHERE instr(people, json_quote(?1)) > 0";

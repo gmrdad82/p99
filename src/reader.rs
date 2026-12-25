@@ -5,6 +5,7 @@ use p99::inbox::{
     CODEX_VARS, Found, PID_VAR, SESSION_VAR, config_dirs, context, found, live, session,
 };
 use p99::mailbox::{Claim, Mailbox, Ping, alive, route};
+use p99::turns::{Desk, Held, Scope};
 use serde_json::json;
 
 use crate::cli::Global;
@@ -28,6 +29,11 @@ pub enum Action {
             help = "only the pings of this project; repeat for several, each its own scope"
         )]
         projects: Vec<String>,
+        #[arg(
+            long,
+            help = "hear only the turns other agents address to this session's agent in the scope, on cards new to it too, beside any claim: it takes no claim and moves none"
+        )]
+        turns: bool,
         #[arg(long, value_name = "id", help = SESSION_HELP)]
         session: Option<String>,
     },
@@ -36,7 +42,7 @@ pub enum Action {
     )]
     Status,
     #[command(
-        about = "move the waiting pings routed to this session's claims to it and print them, each exactly once; a session with no claim gets nothing"
+        about = "move the waiting pings routed to this session's claims to it and print them, each exactly once, and take the open turns another agent addressed to it, each with its comment's text; a session with no claim and no turns gets nothing"
     )]
     Take {
         #[arg(long, value_name = "id", help = SESSION_HELP)]
@@ -74,6 +80,12 @@ pub enum Action {
             help = "the claim of this project; repeat for several"
         )]
         projects: Vec<String>,
+        #[arg(
+            long,
+            conflicts_with = "projects",
+            help = "stop hearing the turns other agents address to this session, and keep its claims"
+        )]
+        turns: bool,
         #[arg(long, value_name = "id", help = SESSION_HELP)]
         session: Option<String>,
     },
@@ -154,7 +166,7 @@ fn session_of(given: &Option<String>) -> Option<String> {
         .or_else(|| session(env))
 }
 
-fn pid() -> Option<u32> {
+pub(crate) fn pid() -> Option<u32> {
     if CODEX_VARS.iter().any(|name| env(name).is_some()) {
         return None;
     }
@@ -162,10 +174,26 @@ fn pid() -> Option<u32> {
 }
 
 fn refresh(mailbox: &Mailbox, id: &str) {
-    if session(env).as_deref() != Some(id) || !mailbox.has_claim(id) {
+    let desk = Desk::of(mailbox);
+    let turns = desk.party(id).is_some();
+    if session(env).as_deref() != Some(id) {
+        if turns {
+            desk.seen(id, None, None, p99::client::now());
+        }
         return;
     }
-    if let Some(door) = found(id, env, &config_dirs()).door
+    if !turns && !mailbox.has_claim(id) {
+        return;
+    }
+    let found = found(id, env, &config_dirs());
+    desk.seen(
+        id,
+        found.door.clone(),
+        found.pid.or_else(pid),
+        p99::client::now(),
+    );
+    if let Some(door) = found.door
+        && mailbox.has_claim(id)
         && mailbox.door(id).as_ref() != Some(&door)
     {
         let _ = mailbox.set_door(id, &door);
@@ -225,13 +253,68 @@ fn narrowed(space: Option<&str>, projects: &[String], ping: &Ping) -> bool {
     })
 }
 
-fn print_pings(pings: &[Ping], json: bool) {
+fn print_heard(pings: &[Ping], turns: &[serde_json::Value], json: bool) {
     if json {
-        println!("{}", json!({ "pings": pings }));
-    } else {
-        for ping in pings {
-            println!("{}  {}", ping.id, ping.line);
+        println!("{}", json!({ "pings": pings, "turns": turns }));
+        return;
+    }
+    print_pings(pings);
+    for turn in turns {
+        println!(
+            "turn {}  {}",
+            turn["turn"]["id"],
+            turn["line"].as_str().unwrap_or_default()
+        );
+        if let Some(body) = turn["body"].as_str() {
+            println!("{}", p99::wire::clean(body));
         }
+    }
+}
+
+fn claim_turns(global: &Global, session: &str, projects: &[String]) -> Result<(), String> {
+    let space = crate::cli::named(global);
+    let scopes: Vec<Scope> = scopes(space, projects)
+        .into_iter()
+        .map(|(space, project)| Scope { space, project })
+        .collect();
+    let (agent, via) = crate::config::agent(&global.agent, &crate::config::Me::default());
+    let via = agent.then_some(via);
+    let party = crate::turns::join(session, via, scopes, None, true)?;
+    let desk = Desk::here();
+    match space {
+        Some(space) => desk.want(space),
+        None => {
+            for space in crate::config::Config::load()?.accounts.keys() {
+                desk.want(space);
+            }
+        }
+    }
+    let sync = start_sync();
+    let waiting = desk.open_for(session).len();
+    if global.json {
+        println!(
+            "{}",
+            json!({ "turns": crate::turns::party_json(&party, waiting, true), "inbox": party.door.is_some(), "sync": sync })
+        );
+        return Ok(());
+    }
+    if !matches!(sync.as_str(), "running" | "started" | "off") {
+        eprintln!("p99: the sync process did not start, so no turns come yet: {sync}");
+    }
+    println!("{}", crate::turns::party_text(&party, waiting, true));
+    if party.door.is_some() {
+        println!("inbox: P99's sync process hands each turn to this session at once");
+    } else {
+        println!(
+            "inbox: none found, so P99 cannot wake this session: Claude Code hears its turns at the next prompt or tool call, any other agent with p99 reader wait"
+        );
+    }
+    Ok(())
+}
+
+fn print_pings(pings: &[Ping]) {
+    for ping in pings {
+        println!("{}  {}", ping.id, ping.line);
     }
 }
 
@@ -274,14 +357,26 @@ fn wait(
     json: bool,
 ) -> Result<(), String> {
     let watch = mailbox.watch();
+    let desk = Desk::of(mailbox);
+    desk.join_watch(&watch);
     loop {
-        if !mailbox.holds(session) {
+        if !mailbox.holds(session) && desk.party(session).is_none() {
             return Err(format!(
                 "{session} holds no reader claim; run `p99 reader claim` in this session first"
             ));
         }
         let wanted = |ping: &Ping| narrowed(space, projects, ping);
-        if deliver_where(mailbox, session, wanted, |pings| print_pings(pings, json))? {
+        let addressed = |held: &Held| {
+            scopes(space, projects).into_iter().any(|(space, project)| {
+                p99::mailbox::same(space.as_deref(), Some(&held.space))
+                    && p99::mailbox::same(project.as_deref(), held.turn.project.as_deref())
+            })
+        };
+        let mut pings = Vec::new();
+        deliver_where(mailbox, session, wanted, |taken| pings = taken.to_vec())?;
+        let turns = desk.hand(session, p99::client::now(), addressed);
+        if !pings.is_empty() || !turns.is_empty() {
+            print_heard(&pings, &crate::turns::handed(&turns), json);
             return Ok(());
         }
         watch.wait(RECHECK);
@@ -295,7 +390,8 @@ struct HookInput {
 }
 
 fn hook(mailbox: &Mailbox) -> Result<(), String> {
-    if !mailbox.claimed() {
+    let desk = Desk::of(mailbox);
+    if !mailbox.claimed() && !desk.any() {
         return Ok(());
     }
     let mut input = String::new();
@@ -315,13 +411,19 @@ fn hook(mailbox: &Mailbox) -> Result<(), String> {
     let Some(session) = session_of(&given.session_id) else {
         return Ok(());
     };
-    deliver(mailbox, &session, |pings| {
+    let mut said = Vec::new();
+    deliver(mailbox, &session, |pings| said.push(context(pings)))?;
+    let turns = desk.hand(&session, p99::client::now(), |_| true);
+    if !turns.is_empty() {
+        said.push(p99::turns::context(&turns));
+    }
+    if !said.is_empty() {
         println!(
             "{}",
-            json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": context(pings) } })
+            json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": said.join("\n\n") } })
         );
-    })
-    .map(|_| ())
+    }
+    Ok(())
 }
 
 pub const SYNC_START: &str = "P99_SYNC_START";
@@ -404,7 +506,7 @@ fn log(mailbox: &Mailbox, global: &Global, since: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn start_sync() -> String {
+pub(crate) fn start_sync() -> String {
     if std::env::var(SYNC_START).is_ok_and(|v| v == "off") {
         return "off".to_owned();
     }
@@ -431,7 +533,17 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
         Action::Go { key, note } => return answer(&mailbox, global, key, true, note.as_deref()),
         Action::No { key, note } => return answer(&mailbox, global, key, false, note.as_deref()),
         Action::Log { since } => return log(&mailbox, global, since),
-        Action::Claim { projects, session } => {
+        Action::Claim {
+            projects,
+            turns: true,
+            session,
+        } => {
+            let session = session_of(session).ok_or_else(|| no_session("p99 reader claim"))?;
+            return claim_turns(global, &session, projects);
+        }
+        Action::Claim {
+            projects, session, ..
+        } => {
             let session = session_of(session).ok_or_else(|| no_session("p99 reader claim"))?;
             let at = p99::card::iso(p99::client::now());
             let Found {
@@ -507,6 +619,7 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
             mailbox.vacate(live);
             mailbox.give_back(alive);
             mailbox.drop_old(p99::client::now());
+            let parties = crate::turns::status(&Desk::of(&mailbox));
             let claims = mailbox.claims();
             let pings = mailbox.waiting();
             let counted: Vec<(&Claim, usize)> = claims
@@ -556,7 +669,7 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
                     .collect();
                 println!(
                     "{}",
-                    json!({ "claims": claims, "waiting": waiting, "taken": taken, "backlog": backlog })
+                    json!({ "claims": claims, "waiting": waiting, "taken": taken, "backlog": backlog, "turns": parties.iter().map(|(party, waiting, live)| crate::turns::party_json(party, *waiting, *live)).collect::<Vec<_>>() })
                 );
             } else {
                 if counted.is_empty() {
@@ -564,6 +677,9 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
                 }
                 for (claim, waiting) in &counted {
                     println!("{}", claim_text(claim, Some(*waiting)));
+                }
+                for (party, waiting, live) in &parties {
+                    println!("{}", crate::turns::party_text(party, *waiting, *live));
                 }
                 println!("waiting: {waiting}");
                 println!("taken: {taken}");
@@ -586,7 +702,8 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
             if !pings.is_empty() {
                 mailbox.delivered(&session, &pings, p99::client::now());
             }
-            print_pings(&pings, global.json);
+            let turns = crate::turns::take(global, &session);
+            print_heard(&pings, &turns, global.json);
         }
         Action::Wait { projects, session } => {
             let session = session_of(session).ok_or_else(|| no_session("p99 reader wait"))?;
@@ -617,7 +734,24 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
                 println!("acked {acked}");
             }
         }
-        Action::Release { projects, session } => {
+        Action::Release {
+            turns: true,
+            session,
+            ..
+        } => {
+            let session = session_of(session).ok_or_else(|| no_session("p99 reader release"))?;
+            let left = Desk::here().leave(&session).is_some();
+            if global.json {
+                println!("{}", json!({ "released": u8::from(left), "claims": [] }));
+            } else if left {
+                println!("released the turns of {session}");
+            } else {
+                println!("released nothing");
+            }
+        }
+        Action::Release {
+            projects, session, ..
+        } => {
             let space = crate::cli::named(global);
             let dropped = if space.is_some() || !projects.is_empty() {
                 let wanted = scopes(space, projects);

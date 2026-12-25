@@ -39,6 +39,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `attach` adds files to a card | the card's Attach file | `p99 card attach <KEY> <FILE>` | `key` `attachments` |
 | `dismiss` takes a card off Waiting | Waiting on you | `p99 dismiss <KEY>` | `key` `dismissed` |
 | `undismiss` puts it back | Waiting on you, Undo | `p99 dismiss <KEY> --off` | `key` `dismissed` |
+| `answerAsk` says go or no to an agreed plan or a stopped talk | Waiting on you, the foot of the card | `p99 reader go <KEY> <note>`, `p99 reader no <KEY> <note>` | `key` `go` |
 | `pin` pins or unpins a card | Waiting on you, the card | `p99 pin <KEY>`, `p99 pin <KEY> --off` | `pinned` `pinned_at` |
 | `dropQueued` drops a write waiting to send | Settings › Waiting to send | `p99 queue drop <N>` | `dropped` |
 | `syncNow` reads every space again | pull to refresh, Settings › Spaces | `p99 sync` | `spaces` `left` |
@@ -132,6 +133,7 @@ These work in QML on what a call above already gave.
 | Use P99 in Claude and ChatGPT: copy the one address or the Claude Code command, and the steps for each | Settings › Agents | `p99 connections add` | `connect` with `address` `ways` |
 | a new project | New project | `p99 projects add <NAME>` | the project |
 | Waiting on you, Seen, Undo | Waiting | `p99 cards --waiting`, `p99 dismiss <KEY>`, `p99 dismiss <KEY> --off` | `cards` `reason` |
+| Go and No on an agreed plan or a stopped talk, with a note | Waiting; the foot of the opened card | `p99 reader go <KEY> <note>`, `p99 reader no <KEY> <note>` | `key` `go` |
 | ✓ and ✗ on a waiting card | Waiting | `p99 mark <KEY> check`, `p99 mark <KEY> cross --note <WHY>` | `mark` |
 | Drop… on a waiting card | Waiting | `p99 card drop <KEY> --note <text>` | the card |
 | Oldest or Newest first | Waiting | `p99 settings waiting oldest`, `p99 settings waiting newest` | `waiting` |
@@ -144,6 +146,7 @@ These work in QML on what a call above already gave.
 | check, cross with why, clear the mark | the card menu | `p99 mark <KEY> <MARK> --note <text>` | the card |
 | copy the card's link, open it in the app | the card menu | `p99 show <KEY>` | `url` `app_url` |
 | a new card with files | New card | `p99 card new --project <name> --attach <file>` | the card |
+| what two agents settle on a card, and whether the other has seen it | the card's discussion | `p99 show <KEY>` | `turns` `talk` `answer_to` |
 | reply, internal note, mention | the card's discussion | `p99 card comment <KEY> <text> --reply <comment-id> --internal` | `comment` |
 | Newest first and Oldest first | the card's discussion | `p99 show <KEY> --order <ORDER>` | `comments` `events` |
 | react | a comment | `p99 react <KEY> <COMMENT> <EMOJI>` | `reactions` |

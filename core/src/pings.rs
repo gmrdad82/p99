@@ -257,6 +257,7 @@ fn his_since(thread: &Thread, me: &Me) -> Option<i64> {
         thread
             .comments
             .iter()
+            .filter(|c| c.to.is_none())
             .filter(|c| me.is(&Who::of_comment(c)) || me.mentioned(c))
             .filter_map(|c| rfc3339_millis(&c.created_at)),
     );
@@ -281,7 +282,11 @@ pub fn thread(space: &str, ledger: &mut Ledger, thread: &Thread, me: &Me, now: i
         project: thread.issue.project.as_deref(),
         key: &thread.issue.key,
     };
-    let mut comments: Vec<&Comment> = thread.comments.iter().collect();
+    let mut comments: Vec<&Comment> = thread
+        .comments
+        .iter()
+        .filter(|comment| comment.to.is_none())
+        .collect();
     comments.sort_by_key(|c| c.id);
     let mut out = said_to_me(&card, ledger, thread, &comments, me, now);
     out.extend(verdict(&card, ledger, thread, &comments, me, now));
@@ -416,7 +421,7 @@ fn own_act(card: &Card, thread: &Thread, event: &Event, who: &Who) -> Option<Pin
     let key = card.key;
     let title = cut(&thread.issue.title, NOTE_ROOM);
     match event.kind.as_str() {
-        "answer" if !event.agent => {
+        "answer" if !event.agent && !told_by_turn(thread, event) => {
             let go = event.detail.get("go").and_then(Value::as_bool)?;
             let word = if go { "go" } else { "no" };
             let note = word_of(&event.detail, "note").map(|n| cut(&n, NOTE_ROOM));
@@ -442,6 +447,12 @@ fn own_act(card: &Card, thread: &Thread, event: &Event, who: &Who) -> Option<Pin
         }),
         _ => None,
     }
+}
+
+fn told_by_turn(thread: &Thread, event: &Event) -> bool {
+    thread.turns.iter().flatten().any(|turn| {
+        turn.mine && matches!(turn.kind.as_str(), "go" | "no") && turn.opened_at == event.at
+    })
 }
 
 fn word_of(value: &Value, field: &str) -> Option<String> {
@@ -1022,6 +1033,38 @@ mod tests {
             reasons(&mut rig, &own, 65).is_empty(),
             "his own and his agent's"
         );
+    }
+
+    #[test]
+    fn what_one_agent_says_to_another_pings_no_person_and_a_go_told_as_a_turn_pings_no_reader() {
+        let said = |to: Option<&str>| Comment {
+            to: to.map(str::to_owned),
+            parent_id: Some(1),
+            mentions: vec![crate::wire::Mention {
+                username: "ada.lovelace".to_owned(),
+                ..crate::wire::Mention::default()
+            }],
+            ..comment(2, "grace", 20)
+        };
+        let pings = |thread: &Thread| {
+            let mut ledger = Ledger::new(START);
+            ledger.settle(START);
+            super::thread("acme", &mut ledger, thread, &ada(), START + 60)
+        };
+        let of = |second: Comment| handed("TSK-7", vec![], vec![comment(1, "ada", 10), second]);
+        assert_eq!(pings(&of(said(None))).len(), 1);
+        assert!(pings(&of(said(Some("codex")))).is_empty());
+
+        let go = event("answer", "ada", 30, json!({"go": true, "note": null}));
+        let mut answered = handed("TSK-7", vec![go], vec![]);
+        assert_eq!(pings(&answered)[0].reason, OWNER_ANSWER);
+        answered.turns = Some(vec![crate::turns::Turn {
+            kind: "go".to_owned(),
+            opened_at: at(30),
+            mine: true,
+            ..crate::turns::Turn::default()
+        }]);
+        assert!(pings(&answered).is_empty());
     }
 
     #[test]

@@ -4,10 +4,11 @@ use std::path::{Path, PathBuf};
 use p99_core::tools::{CLAUDE_SKILL, SHARED_SKILL, Tool};
 use serde_json::json;
 
-pub const FILES: [(&str, &str); 9] = [
+pub const FILES: [(&str, &str); 10] = [
     ("SKILL.md", include_str!("../skills/p99/SKILL.md")),
     ("reading.md", include_str!("../skills/p99/reading.md")),
     ("reader.md", include_str!("../skills/p99/reader.md")),
+    ("settling.md", include_str!("../skills/p99/settling.md")),
     (
         "working-as-the-person.md",
         include_str!("../skills/p99/working-as-the-person.md"),

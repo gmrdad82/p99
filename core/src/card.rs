@@ -339,6 +339,8 @@ pub struct Card {
     pub ask: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handling: Option<Handling>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<crate::turns::Talk>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pinned: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -394,6 +396,10 @@ pub struct CardComment {
     pub mentions: Vec<CardMention>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reactions: Vec<crate::wire::Reaction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -429,6 +435,12 @@ pub struct CardThread {
     pub comments: Vec<CardComment>,
     #[serde(deserialize_with = "events_today")]
     pub events: Vec<CardEvent>,
+    #[serde(default)]
+    pub answer_to: Option<crate::turns::AnswerTo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turns: Option<Vec<crate::turns::Turn>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub talk: Option<crate::turns::Talk>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -496,6 +508,8 @@ pub struct NewComment {
     pub internal: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answers: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1090,7 +1104,10 @@ mod tests {
             format!(r#"{{"cards":[{CARD}],"next_cursor":"c2"}}"#),
             r#"{"cards":[],"next_cursor":null}"#.to_owned(),
             format!(
-                r#"{{"card":{with_body},"comments":[{comment}],"events":[{{"kind":"link","detail":{{"ref":"v1.2.0","note":null}},"by":{person},"at":"2026-10-22T08:11:00.000Z"}},{{"kind":"created","detail":{{}},"by":null,"at":"2026-10-22T08:00:00.000Z"}}]}}"#
+                r#"{{"card":{with_body},"comments":[{comment}],"events":[{{"kind":"link","detail":{{"ref":"v1.2.0","note":null}},"by":{person},"at":"2026-10-22T08:11:00.000Z"}},{{"kind":"created","detail":{{}},"by":null,"at":"2026-10-22T08:00:00.000Z"}}],
+                    "answer_to":{{"comment":7,"author":{person},"at":"2026-10-22T08:10:00.000Z"}},
+                    "turns":[{{"id":3,"kind":"comment","comment":8,"revision":2,"from":"claude","to":"codex","state":"sent","opened_at":"2026-10-22T08:12:00.000Z","sent_at":"2026-10-22T08:12:01.000Z","taken_at":null,"ended_at":null,"answered_by":null,"unseen_at":"2026-10-22T08:42:00.000Z","mine":true}}],
+                    "talk":{{"state":"talking","agent":"claude","other":"codex","turns":1,"most":8,"comment":null,"revision":null,"at":"2026-10-22T08:12:00.000Z"}}}}"#
             ),
             format!(r#"{{"card":{CARD}}}"#),
             format!(r#"{{"card":{CARD},"comment":{comment}}}"#),

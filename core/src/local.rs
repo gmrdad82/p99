@@ -701,6 +701,7 @@ fn deliver_change(client: &Client, entry: &Queued) -> Result<(), String> {
             parent,
         } => {
             let request = NewComment {
+                answers: None,
                 client_uid: client_uid.clone(),
                 body: body.clone(),
                 internal: *internal,

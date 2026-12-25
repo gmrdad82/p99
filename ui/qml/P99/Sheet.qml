@@ -4,7 +4,8 @@ import P99
 
 Item {
     id: sheet
-    readonly property string kind: Nav.sheet.indexOf("react:") === 0 ? "react" : Nav.sheet
+    readonly property string kind: Nav.sheet.indexOf("react:") === 0 ? "react" : Nav.sheet === "ask:note" ? "ask" : Nav.sheet
+    readonly property bool noting: Nav.sheet === "ask:note"
     readonly property bool open: kind.length > 0 && kind !== "attach"
     readonly property bool atBottom: Nav.cls === "narrow"
     readonly property string key: Nav.sheetKey.length ? Nav.sheetKey : Nav.sheet === "move" && Nav.selected.length ? Nav.selected : Backend.card ? Backend.card.key : ""
@@ -369,16 +370,70 @@ Item {
         Column {
             id: asked
             readonly property var wait: Backend.waitingRev >= 0 ? Backend.waitingRow(sheet.key) : null
+            property var settled: null
+            property string text: ""
             width: parent ? parent.width : 0
             spacing: Theme.gapMedium
+            Component.onCompleted: {
+                settled = wait && wait.settled ? JSON.parse(wait.settled) : null
+                text = wait ? wait.ask : ""
+            }
+            function answer(go, button) {
+                const keep = note.keep, said = note.text
+                button.track(Backend.answerAsk(sheet.key, go, said, () => Drafts.drop(keep, said)))
+                sheet.leave()
+            }
             Row {
+                visible: asked.settled !== null
+                x: Theme.gapLarge
+                spacing: Theme.gap
+                Pair { id: both; size: Theme.medium; agents: asked.settled ? asked.settled.agents : []; anchors.verticalCenter: parent.verticalCenter }
+                Words { text: asked.settled ? Backend.namesSaid(asked.settled.agents.map(Backend.agentNamed)) : ""; strong: true; anchors.verticalCenter: parent.verticalCenter }
+            }
+            Column {
+                visible: asked.settled !== null
+                x: Theme.gapLarge
+                width: parent.width - Theme.gapLarge * 2
+                spacing: Theme.gap
+                Repeater {
+                    model: asked.settled ? asked.text.split("\n").filter(l => l.length) : []
+                    Words { required property var modelData; width: parent.width; text: modelData; wrapMode: Text.Wrap; lineHeight: 1.2; Tag { name: "ask:line" } }
+                }
+            }
+            Field {
+                id: note
+                visible: asked.settled !== null
+                keep: "sheet:answer:" + sheet.about
+                x: Theme.gapLarge
+                width: parent.width - Theme.gapLarge * 2
+                placeholderText: "A note with it, if you like"
+                maximumLength: 2000
+                onAccepted: asked.answer(true, askGo)
+                Component.onCompleted: if (sheet.noting && !Theme.touch) Qt.callLater(note.forceActiveFocus)
+                Tag { name: "ask:note" }
+            }
+            Item {
+                visible: asked.settled !== null
+                x: Theme.gapLarge
+                width: parent.width - Theme.gapLarge * 2
+                height: askGo.height
+                Btn { look: "ghost"; face: Theme.controlLarge; text: "Open the card"; onClicked: { const key = sheet.key; sheet.leave(); Nav.open(key) } Tag { name: "ask:open" } }
+                Row {
+                    anchors.right: parent.right
+                    spacing: Theme.gap
+                    Btn { id: askNo; face: Theme.controlLarge; text: "No"; onClicked: asked.answer(false, askNo); Tag { name: "ask:no" } }
+                    Btn { id: askGo; look: "primary"; text: "Go"; onClicked: asked.answer(true, askGo); Tag { name: "ask:go" } }
+                }
+            }
+            Row {
+                visible: asked.settled === null
                 x: Theme.gapLarge
                 width: parent.width - Theme.gapLarge * 2
                 spacing: Theme.gap
                 Spark { id: asker; via: asked.wait && asked.wait.lastAgent ? asked.wait.lastVia : ""; size: Theme.medium; y: 2 }
                 Words { width: parent.width - asker.width - parent.spacing; text: asked.wait ? asked.wait.ask : ""; wrapMode: Text.Wrap; Tag { name: "ask:text" } }
             }
-            SparkWords { x: Theme.gapLarge; said: "Answer it in your " + asker.known.name + " session."; tone: "faint"; size: Theme.small; Tag { name: "ask:answer" } }
+            SparkWords { visible: asked.settled === null; x: Theme.gapLarge; said: "Answer it in your " + asker.known.name + " session."; tone: "faint"; size: Theme.small; Tag { name: "ask:answer" } }
         }
     }
 

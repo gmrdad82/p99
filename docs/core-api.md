@@ -139,7 +139,16 @@ pub struct CardSummary {
     pub people: Vec<Activity>,             // everyone who took part, newest first, each person once alone and once per agent; the first is `last`. Empty from an older Worker: show `last`
     pub comments: Option<u64>,             // how many comments the card holds, a waiting one of ours counted; None when an older Worker or an older copy does not say, which is not zero
     pub queued: bool,                      // a write of ours on it waits in the queue
+    pub turn: Option<NextUp>,              // whose turn it is among the person's agents (`docs/turns.md`); None on a Done card and from an older Worker
     pub done_at: Option<String>,           // when it reached Done (Done cards only)
+}
+
+pub struct NextUp {
+    pub kind: String,                      // "comment" | "go" | "no"
+    pub from: Option<String>,
+    pub to: String,                        // the agent whose turn it is
+    pub state: String,                     // "waiting" | "sent" | "taken"
+    pub unseen_at: Option<String>,         // from this time on: that agent has not seen it yet
 }
 
 pub struct Activity {
@@ -163,6 +172,15 @@ pub struct CardDetail {
     pub created_at: String,
     pub updated_at: String,
     pub fresh: bool,                    // false: from the local copy, a newer read is coming
+    pub turns: Vec<Turn>,               // what was handed to the person's agents, oldest first (`docs/turns.md`)
+    pub talk: Option<Talk>,             // how two agents settle the card, the person's own; `ask` is what waits for their go while it is agreed or stopped
+    pub answer_to: Option<AskedView>,   // the last question or comment of a person that nobody answered yet
+}
+
+pub struct AskedView {
+    pub comment: Option<i64>,           // None: the card itself, as that person filed it
+    pub author: Person,
+    pub at: String,
 }
 
 pub struct Person {
@@ -183,6 +201,7 @@ pub struct CommentView {
     pub created_at: String,
     pub reactions: Vec<ReactionView>,
     pub attachments: Vec<i64>,
+    pub to: Option<String>,    // the agent it is said to, such as "codex"; None on an ordinary comment
 }
 
 pub struct ReactionView {
@@ -219,6 +238,7 @@ pub struct WaitingCard {
     pub reason: String,        // "ask" | "mention" | "reply" | "due" | a lane
     pub ask: Option<String>,   // the reader's question, when reason is "ask"
     pub waits_at: Option<String>, // when a mention, reply or ask began to wait, from the board's `waits`; None when the Worker doesn't say
+    pub settled: Option<Talk>, // the agents' talk, when the ask is their agreement ("agreed") or a stopped talk ("stopped")
 }
 
 pub struct PersonEntry {
@@ -307,7 +327,7 @@ pub struct CardEdit {          // None: unchanged
 }
 ```
 
-`answer_ask` is the go and no buttons on a waiting `ask`: it is sent at once, not queued (offline it answers `Offline`), and the reader hears it as a ping of reason `owner-answer`. `mark` is `"check"`, `"cross"` or `None` (clear). `due` is `YYYY-MM-DD` or `None` (clear). `assign(None)` unassigns.
+`answer_ask` is the go and no buttons on an agreed plan or a stopped talk, on the card and in Waiting on you (the bridge's `answerAsk`): it is sent at once, not queued (offline it answers `Offline`), and the reader hears it as a ping of reason `owner-answer`. `mark` is `"check"`, `"cross"` or `None` (clear). `due` is `YYYY-MM-DD` or `None` (clear). `assign(None)` unassigns.
 
 ## Events
 

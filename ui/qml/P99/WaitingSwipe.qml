@@ -9,6 +9,7 @@ Item {
     property real apron: 0
     readonly property string cardKey: card && card.cardKey ? card.cardKey : ""
     readonly property string reason: card && card.reason ? card.reason : ""
+    readonly property var settled: reason === "ask" && card.settled ? JSON.parse(card.settled) : null
     readonly property bool pinned: card !== null && !!card.pinned
     readonly property bool seenable: card !== null && !pinned
     readonly property bool checks: reason === "check" || reason === "validating"
@@ -186,17 +187,24 @@ Item {
             }
             Spark {
                 id: asker
-                visible: swipe.reason === "ask"
+                visible: swipe.reason === "ask" && !swipe.settled
                 x: tile.inset - tile.stripe
                 anchors.verticalCenter: parent.verticalCenter
                 size: Theme.small + 2
                 via: swipe.card && swipe.card.lastAgent ? swipe.card.lastVia : ""
             }
+            Pair {
+                id: askers
+                visible: swipe.settled !== null
+                x: tile.inset - tile.stripe
+                anchors.verticalCenter: parent.verticalCenter
+                agents: swipe.settled ? swipe.settled.agents : []
+            }
             Words {
                 id: why
                 objectName: "waiting-why"
-                x: tile.inset - tile.stripe + (asker.visible ? asker.width + 6 : 0)
-                width: Math.max(0, (pinTool.visible ? pinTool.x : tools.x) - x - Theme.gap)
+                x: tile.inset - tile.stripe + (asker.visible ? asker.width + 6 : askers.visible ? askers.width + 6 : 0)
+                width: Math.max(0, (pinTool.visible ? pinTool.x : answers.visible ? answers.x : tools.x) - x - Theme.gap)
                 anchors.verticalCenter: parent.verticalCenter
                 text: swipe.card && swipe.reason.length ? Backend.whyWaits(swipe.card).replace(/\s+/g, " ") : ""
                 size: Theme.small
@@ -218,7 +226,7 @@ Item {
             Btn {
                 id: pinTool
                 visible: !Theme.touch && (swipe.marks || !swipe.pinned) && (hover.hovered || swipe.selected)
-                anchors.right: tools.left
+                anchors.right: answers.visible ? answers.left : tools.left
                 anchors.rightMargin: 4
                 anchors.verticalCenter: parent.verticalCenter
                 glyph: swipe.pinned ? "unpin" : "pin"
@@ -228,6 +236,22 @@ Item {
                 ToolTip.text: (swipe.pinned ? "Unpin" : "Pin") + " · Shift P"
                 onClicked: swipe.togglePin()
                 Tag { name: swipe.cardKey.length ? "pin:" + swipe.cardKey : "" }
+            }
+            MouseArea {
+                anchors.fill: answers
+                visible: answers.visible
+                acceptedButtons: Qt.AllButtons
+            }
+            Row {
+                id: answers
+                objectName: "waiting-answers"
+                visible: swipe.settled !== null
+                anchors.right: tools.left
+                anchors.rightMargin: Theme.touch ? 4 : 6
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.touch ? 4 : 6
+                Btn { id: goButton; look: "primary"; face: Theme.control - 2; text: "Go"; Accessible.name: "Go on " + swipe.cardKey; onClicked: goButton.track(Backend.answerAsk(swipe.card.key, true, "")); Tag { name: swipe.settled ? "wait:" + swipe.cardKey + ":go" : "" } }
+                Btn { face: Theme.control - 2; text: "No"; enabled: !goButton.waiting; Accessible.name: "No on " + swipe.cardKey; onClicked: Nav.ask("ask:note", swipe.card.key); Tag { name: swipe.settled ? "wait:" + swipe.cardKey + ":no" : "" } }
             }
             MouseArea {
                 anchors.fill: tools

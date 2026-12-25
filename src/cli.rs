@@ -1,5 +1,5 @@
 mod backups;
-mod card;
+pub(crate) mod card;
 pub(crate) mod codes;
 mod delete;
 pub(crate) mod demo;
@@ -644,6 +644,13 @@ fn only_online(command: &Command) -> Option<&'static str> {
         Command::Restore(_) => "p99 restore",
         Command::Shared(_) => "p99 shared",
         Command::Labels(_) => "p99 labels",
+        Command::Card(card::CardArgs { action }) => match action {
+            card::CardAction::Answer(_) => "p99 card answer",
+            card::CardAction::Settle(_) => "p99 card settle",
+            card::CardAction::Agree(_) => "p99 card agree",
+            card::CardAction::Comment(a) if a.to.is_some() => "p99 card comment --to",
+            _ => return None,
+        },
         Command::Hooks(_) => "p99 hooks",
         Command::Github(_) => "p99 github",
         _ => return None,
@@ -864,7 +871,7 @@ fn read_stdin() -> Result<String, String> {
     std::io::read_to_string(std::io::stdin()).map_err(|e| format!("standard input: {e}"))
 }
 
-fn text_arg(value: &str) -> Result<String, String> {
+pub(crate) fn text_arg(value: &str) -> Result<String, String> {
     if value == "-" {
         Ok(read_stdin()?.trim_end().to_owned())
     } else {
@@ -2012,6 +2019,21 @@ pub(crate) fn replying_to(answered: Option<(&str, &str)>) -> String {
     format!("replying to {name}: {words}")
 }
 
+pub(crate) fn to_agent(
+    comment: i64,
+    revision: Option<i64>,
+    to: Option<&str>,
+    turns: Option<&[p99::turns::Turn]>,
+    now: i64,
+) -> Option<String> {
+    let name = p99::turns::agent_name(to?);
+    let place = format!("comment {comment}, revision {}", revision.unwrap_or(1));
+    let state = p99::turns::on_comment(turns.unwrap_or_default(), comment)
+        .and_then(|turn| p99::turns::line_of(turn, now))
+        .map_or_else(String::new, |said| format!("; {said}"));
+    Some(format!("said to {name} ({place}){state}"))
+}
+
 fn print_thread(thread: &Thread, links: Option<&p99::card_link::Links>) {
     let issue: &Issue = &thread.issue;
     out!(
@@ -2101,6 +2123,9 @@ fn print_thread(thread: &Thread, links: Option<&p99::card_link::Links>) {
     if issue.landing.branch {
         println!("a fix sits on a branch no host carries yet");
     }
+    if let Some(said) = thread.talk.as_ref().and_then(p99::turns::Talk::said) {
+        out!("{said}");
+    }
     if !issue.body.is_empty() {
         out!("\n{}", issue.body);
     }
@@ -2135,6 +2160,15 @@ fn print_thread(thread: &Thread, links: Option<&p99::card_link::Links>) {
             ),
             if comment.internal { "  [internal]" } else { "" }
         );
+        if let Some(said) = to_agent(
+            comment.id,
+            comment.revision,
+            comment.to.as_deref(),
+            thread.turns.as_deref(),
+            crate::client::now(),
+        ) {
+            out!("{said}");
+        }
         if let Some(parent) = comment.parent_id {
             let answered = thread.comments.iter().find(|c| c.id == parent).map(|c| {
                 let name = [
@@ -2192,7 +2226,17 @@ fn show(config: &Config, global: &Global, args: &ShowArgs) -> Result<(), String>
         None => {
             let (client, account) = client_for(config, global)?;
             let key = key_of(&args.key, &account)?;
-            let (thread, as_of) = read_thread(&client, &account, &key)?;
+            let (mut thread, as_of) = read_thread(&client, &account, &key)?;
+            if as_of.is_none() {
+                let comments: Vec<_> = thread.comments.iter().map(|c| (c.id, c.revision)).collect();
+                crate::turns::seen(
+                    &client,
+                    &account,
+                    &thread.issue,
+                    thread.turns.as_mut(),
+                    &comments,
+                );
+            }
             (thread, as_of, Some(account))
         }
     };

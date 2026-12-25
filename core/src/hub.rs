@@ -357,7 +357,9 @@ impl Hosted {
     }
 
     fn kept_on(&self) -> bool {
-        self.shared.stay.load(Ordering::SeqCst) || crate::mailbox::Mailbox::here().claimed()
+        self.shared.stay.load(Ordering::SeqCst)
+            || crate::mailbox::Mailbox::here().claimed()
+            || crate::turns::Desk::here().opted()
     }
 
     pub fn follow(&self) {
@@ -561,6 +563,8 @@ fn keep(
 ) {
     thread::spawn(move || {
         let mut pinger = crate::pinger::Pinger::new(crate::mailbox::Mailbox::here());
+        let desk = crate::turns::Desk::here();
+        crate::turns::reached(&slug, &client);
         let mut last = local.copy(&slug).ok().flatten().map(|copy| copy.board);
         let mut away: Option<serde_json::Value> = None;
         let mut open = false;
@@ -587,6 +591,12 @@ fn keep(
             }
             if (open || back || !events.is_empty()) && local.waiting(&slug).unwrap_or(false) {
                 send_waiting(&local, &client, &slug);
+            }
+            if back && desk.any() {
+                desk.want(&slug);
+            }
+            for event in &events {
+                desk.heard(&slug, event);
             }
             if !back && events.is_empty() {
                 if wrote {
@@ -918,6 +928,7 @@ pub fn serve(config: &Config, local: &Local, stay: bool) -> Result<(), String> {
             config.clone(),
             move |notice| tell_slot(&told, &Said::Notice(notice)),
         );
+        let _ = crate::turns::serve(crate::inbox::config_dirs);
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         updates(Arc::clone(slot), config.clone());
     };

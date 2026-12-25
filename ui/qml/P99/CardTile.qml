@@ -347,6 +347,7 @@ Rectangle {
         id: status
         objectName: "card-status"
         readonly property string now: tile.card && tile.card.handling ? tile.card.handling : ""
+        readonly property string via: !tile.card ? "" : tile.card.handlingVia ? tile.card.handlingVia : tile.card.lastAgent ? tile.card.lastVia || "" : ""
         property string held: ""
         property string heldOn: ""
         property string heldVia: ""
@@ -364,7 +365,7 @@ Rectangle {
             if (now.length) {
                 held = now
                 heldOn = tile.card.handlingOn || ""
-                heldVia = tile.card.lastAgent ? tile.card.lastVia || "" : ""
+                heldVia = via
             }
             const to = now.length ? 1 : 0
             fade.stop()
@@ -388,7 +389,7 @@ Rectangle {
             topRightRadius: 0
             bottomLeftRadius: tile.apron > 0 ? 0 : Math.max(0, tile.radius - tile.stripe - tile.line)
             bottomRightRadius: tile.apron > 0 ? 0 : Math.max(0, tile.radius - tile.line)
-            color: work.mode === "waiting" ? Theme.wait : Theme.work
+            color: work.late ? Theme.wait : Theme.work
         }
         Rectangle {
             width: parent.width
@@ -405,7 +406,7 @@ Rectangle {
             mode: status.now.length ? status.now : status.held
             waitingOn: status.now.length ? (tile.card.handlingOn || "") : status.heldOn
             seed: tile.key
-            via: status.now.length ? (tile.card.lastAgent ? tile.card.lastVia || "" : "") : status.heldVia
+            via: status.now.length ? status.via : status.heldVia
             visible: status.visible
         }
     }

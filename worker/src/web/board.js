@@ -245,6 +245,7 @@ function load() {
     const cards = (Array.isArray(d.cards) ? d.cards : []).filter((c) => !(shelf && c.project && shelf.has(c.project)));
     if (typeof d.today === "string") B.today = d.today;
     marked(cards, d.mentioned, d.asks, d.waits);
+    settledOf(cards, d.settled, d.turns);
     pinsOf(cards, d.pins);
     seenOf(cards, d.seen);
     datedOf(cards, d);
@@ -256,6 +257,7 @@ function load() {
     B.data = { board: d.board, cards: cards.sort(laneOrder), away: Array.isArray(d.away) ? d.away : [], done: d.done || null };
     B.stale = false;
     paint();
+    watchTurns();
     if (B.view === "search") hunt();
     if (B.ctx.painted) B.ctx.painted();
     if (B.ctx.shown) B.ctx.shown();
@@ -860,6 +862,25 @@ function handling(c) {
   return "";
 }
 
+function footOf(c) {
+  const s = c.handling;
+  const turn = c.turn;
+  if (turn && !(s && s.state === "waiting" && s.on) && !closes(lanes()[laneAt(c)])) {
+    const unseen = !!turn.unseen_at && clock() >= Date.parse(turn.unseen_at);
+    return { s: unseen ? "waiting" : "working", text: t(unseen ? "turn_unseen" : "turn_of", { agent: agentOf(turn.to).name }), by: { ...(B.ctx.me || {}), agent: true, via: turn.to } };
+  }
+  const text = handling(c);
+  return text ? { s: s.state, text, by: c.changed_by && c.changed_by.agent ? c.changed_by : null } : null;
+}
+
+function watchTurns() {
+  clearTimeout(B.turning);
+  if (!B.open || !B.data) return;
+  const now = clock();
+  const next = Math.min(...B.data.cards.map((c) => (c.turn && c.turn.unseen_at ? Date.parse(c.turn.unseen_at) : NaN)).filter((at) => at > now));
+  if (Number.isFinite(next)) B.turning = setTimeout(() => { paint(); watchTurns(); }, Math.min(next - now + 50, 2 ** 31 - 1));
+}
+
 function stir(seed) {
   let n = 7;
   for (let i = 0; i < seed.length; i++) n = (n * 31 + seed.charCodeAt(i)) | 0;
@@ -876,8 +897,8 @@ function shimmer(text, seed) {
 
 function sayOf(id, c, state) {
   const was = B.said ? B.said.get(id) : undefined;
-  if (B.sayNext) B.sayNext.set(id, state ? { s: c.handling.state, text: state, by: c.changed_by && c.changed_by.agent ? c.changed_by : null } : null);
-  const now = state ? { s: c.handling.state, text: state, by: c.changed_by && c.changed_by.agent ? c.changed_by : null } : was;
+  if (B.sayNext) B.sayNext.set(id, state);
+  const now = state || was;
   if (!now) return null;
   const how = !state ? "out" : B.said && B.said.has(id) && !was ? "in" : "on";
   return h("div", { class: "say", "data-handling": now.s, "data-said": how, "aria-hidden": state ? null : "true" }, spark(now.by), shimmer(now.text, c.key));
@@ -971,7 +992,7 @@ function seatOf(c) {
 function tile(c, plain) {
   const id = idOf(c);
   const l = lanes()[laneAt(c)];
-  const say = plain ? null : sayOf(id, c, handling(c));
+  const say = plain ? null : sayOf(id, c, footOf(c));
   const act = peopleRow(c);
   const edged = mixed() && !!c.space;
   const away = unsent.has(id) || c.unsent;
@@ -1040,16 +1061,46 @@ function marksHere(c) {
 
 function whyWaits(c) {
   const why = waitsOf(c);
-  if (why === "ask") return h("button", { type: "button", class: "wsay accent askline", "data-act": "ask", "aria-haspopup": "dialog", "aria-label": t("ask_label", { key: c.key }) + ": " + c.ask, title: c.ask, onclick: () => readAsk(c) }, spark(c.changed_by && c.changed_by.agent ? c.changed_by : null), h("span", { class: "el asktext", text: c.ask }));
+  if (why === "ask") return h("button", { type: "button", class: "wsay accent askline", "data-act": "ask", "aria-haspopup": "dialog", "aria-label": t("ask_label", { key: c.key }) + ": " + c.ask, title: c.ask, onclick: () => readAsk(c) }, c.settled ? pair(c.settled) : spark(c.changed_by && c.changed_by.agent ? c.changed_by : null), h("span", { class: "el asktext", text: c.settled ? settledSaid(c) : c.ask }));
   const l = lanes()[laneAt(c)];
   const d = why === "due" ? dueShown(c.due, false, true, B.today, c.due_from || null) : null;
   const [text, tone] = why === "mention" ? [t(c.waitWhy === "reply" ? "replied_to_you" : "mentioned_you"), "accent"] : why === "due" ? [t("due_word", { when: d ? d.word : c.due }), "warn"] : why === "check" ? [l.label, ""] : [t("pinned_word"), ""];
   return h("span", { class: "wsay el " + tone, title: text, text });
 }
 
-function readAsk(c) {
+function readAsk(c, noting) {
   const by = { ...(c.changed_by && c.changed_by.agent ? c.changed_by : B.ctx.me || {}), space: c.space };
-  overlay(c.key + " · " + c.title, h("div", { class: "askfull" }, h("div", { class: "askby" }, who(by, 24, { agent: true })), h("p", { text: c.ask })), null, { centre: true });
+  if (!c.settled) return overlay(c.key + " · " + c.title, h("div", { class: "askfull" }, h("div", { class: "askby" }, who(by, 24, { agent: true })), h("p", { text: c.ask })), null, { centre: true });
+  const input = h("input", { type: "text", class: "field", name: "note", maxlength: "2000", autocomplete: "off", placeholder: t("answer_note"), "aria-label": t("answer_note") });
+  const send = (go) => { shutOver(); answerCard(c, go, input.value.trim()); };
+  const form = h("form", { class: "why", novalidate: true }, input, h("div", { class: "row" },
+    h("button", { type: "button", class: "btn ghost askopen", text: t("open_card"), onclick: () => { shutOver(); enter(c); } }),
+    h("button", { type: "button", class: "btn ghost", "data-act": "no", text: t("no"), onclick: () => send(false) }),
+    h("button", { type: "submit", class: "btn primary", "data-act": "go", text: t("go") })));
+  form.addEventListener("submit", (e) => { e.preventDefault(); send(true); });
+  overlay(c.key + " · " + c.title, h("div", { class: "askfull" }, h("div", { class: "askby" }, pair(c.settled), h("b", { text: joinNames(pairOf(c.settled)) })), c.ask.split("\n").filter(Boolean).map((line) => h("p", { text: line })), form), noting ? input : null, { centre: true });
+}
+
+function settledSaid(c) {
+  const [first, ...rest] = c.ask.split("\n");
+  if (c.settled.state === "agreed") return rest.length ? t("agreed_on", { plan: rest.join(" ").trim() }) : c.ask;
+  return first.includes(": ") ? t("stopped_on", { why: first.slice(first.indexOf(": ") + 2) }) : c.ask;
+}
+
+function pairOf(talk) {
+  return [talk.agent, talk.other].filter(Boolean).map((via) => agentOf(via).name);
+}
+
+function pair(talk) {
+  return h("span", { class: "pair" }, [talk.agent, talk.other].filter(Boolean).map((via) => spark({ ...(B.ctx.me || {}), agent: true, via })));
+}
+
+function answerCard(c, go, said) {
+  const id = idOf(c);
+  const was = { ask: c.ask, settled: c.settled };
+  const show = (v) => { Object.assign(find(id) || c, v); B.ease = true; paint(); };
+  show({ ask: null, settled: null });
+  return B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/answer", said ? { go, note: said } : { go }).then(() => { note(t(go ? "said_go" : "said_no", { key: c.key })); soon(); }, (err) => failed(err, () => show(was)));
 }
 
 function waitTile(c) {
@@ -1060,8 +1111,12 @@ function waitTile(c) {
     seat("cross", t("cross") + ": " + c.key, markGlyph("cross"), () => askWhy([c], false)),
     seat("drop", t("drop") + " " + c.key, icon("archive", 18), () => askWhy([c], true)),
   ] : c.pinned ? seat("unpin", t("unpin_label", { key: c.key }), icon("unpin", 18), () => pinCard(c, false)) : seat("seen", t("seen_label", { key: c.key }), icon("eye", 18), () => seenCard(c));
+  const gate = c.settled && waitsOf(c) === "ask" ? [
+    h("button", { type: "button", class: "wgo go", "data-act": "go", "aria-label": t("go_label", { key: c.key }), text: t("go"), onclick: (e) => pressing(e.currentTarget, () => answerCard(c, true, "")) }),
+    h("button", { type: "button", class: "wgo", "data-act": "no", "aria-label": t("no_label", { key: c.key }), "aria-haspopup": "dialog", text: t("no"), onclick: () => readAsk(c, true) }),
+  ] : [];
   e.classList.add("wrow");
-  e.append(h("div", { class: "wact" }, whyWaits(c), h("span", { class: "wbtns", role: "group", "aria-label": t("card_menu", { key: c.key }) }, acts)));
+  e.append(h("div", { class: "wact" }, whyWaits(c), h("span", { class: "wbtns", role: "group", "aria-label": t("card_menu", { key: c.key }) }, gate, acts)));
   e.addEventListener("pointerdown", (ev) => swipeRow(ev, e, c, !c.pinned));
   return e;
 }
@@ -1755,6 +1810,7 @@ function hang() {
   B.ws = null;
   if (ws) ws.close();
   clearTimeout(B.reload);
+  clearTimeout(B.turning);
   if (B.live) state("off");
 }
 
@@ -1861,6 +1917,14 @@ function marked(list, keys, asks, waits) {
     const w = (waits && (waits[idOf(x)] ?? waits[x.key])) || {};
     x.waitWhy = w.reason || null;
     x.waitAt = w.at || null;
+  }
+}
+
+function settledOf(list, settled, turns) {
+  const of = (map, c) => (map && typeof map === "object" ? map[idOf(c)] ?? map[c.key] : null) || null;
+  for (const c of list) {
+    c.settled = c.ask == null ? null : of(settled, c);
+    c.turn = of(turns, c);
   }
 }
 
@@ -2265,6 +2329,15 @@ ${[1, 2, 3, 4].map((n) => `.tile .f[data-more="${n}"]{container-name:foot${n}}`)
 .wact>.wsay.warn{color:var(--d-warn)}
 .wact>.askline{display:flex;min-width:0;align-items:center;gap:calc(6*var(--u));align-self:stretch;border:0;background:none;text-align:left}
 .askline .spark{flex:none;width:calc(14*var(--u));height:calc(14*var(--u))}
+.pair{flex:none;display:inline-flex;align-items:center;gap:calc(3*var(--u))}
+.pair .spark{width:calc(14*var(--u));height:calc(14*var(--u))}
+.askfull .why{padding:calc(16*var(--u)) 0 0}
+.askfull .askopen{margin-right:auto}
+.wgo{position:relative;height:calc(24*var(--u));min-width:calc(34*var(--u));align-self:center;padding:0 calc(9*var(--u));border:1px solid var(--d-hair);border-radius:var(--d-r-control);background:var(--d-raised);color:var(--d-ink);font-weight:600;line-height:1;transition:background-color .14s ${EASE}}
+@media (pointer:coarse){.wgo{height:calc(30*var(--u));min-width:var(--touch);font-size:calc(13*var(--u))}.wgo::after{content:"";position:absolute;inset:calc((30*var(--u) - 44px)/2) 0}.wbtns .wgo+.wgo{margin-left:calc(6*var(--u))}}
+.wgo:hover{background-color:var(--d-panel-on)}
+.wgo.go{border-color:transparent;background:var(--d-accent);color:var(--d-on-accent)}
+.wgo.go:hover{background-color:color-mix(in srgb,var(--d-accent) 88%,var(--d-ink))}
 .wbtns{flex:none;display:flex;gap:calc(4*var(--u))}
 .wact .mseat{width:calc(28*var(--u));height:calc(28*var(--u));color:var(--d-soft)}
 @media (pointer:coarse){.tile.wrow{--wh:max(45px,calc(45*var(--u)))}.wbtns{gap:0}.wact{padding-right:0}.wact .mseat{width:var(--touch);height:var(--touch);padding:calc(8*var(--u));background-clip:content-box}}

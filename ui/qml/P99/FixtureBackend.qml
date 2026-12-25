@@ -113,6 +113,8 @@ QtObject {
             delete state.settings.theme
             state.settings.look = o.look
         }
+        if (o.settled)
+            Fx.settle(state, o.settled)
         lastView = o.last || ""
         const role = o.viewer ? "viewer" : o.role || ""
         if (role)
@@ -302,8 +304,13 @@ QtObject {
             due: c.due || null, overdue: !!c.due && c.due < Fx.TODAY && c.lane !== "done", mark: c.mark || null,
             last: people[0], people: people, comments: c.commentCount === undefined ? c.comments.length : c.commentCount,
             queued: !!c.queued,
-            handling: Fx.HANDLING[c.key] || null
+            handling: Fx.HANDLING[c.key] || null, turn: turnOf(c)
         }
+    }
+
+    function turnOf(c) {
+        const t = (c.turns || []).filter(t => t.mine && t.kind !== "agreed" && ["waiting", "sent", "taken"].indexOf(t.state) >= 0).pop()
+        return t ? { kind: t.kind, from: t.from, to: t.to, state: t.state, unseen_at: t.unseen_at } : null
     }
 
     function joined(slug) {
@@ -565,7 +572,8 @@ QtObject {
                 summary: summary(c), page: c.page || null,
                 filed_by: personOf(c.reporter, c.agent, c.via), assignee: c.assignee ? personOf(c.assignee, false) : null,
                 body: c.body, body_html: "", mark_note: c.markNote || null,
-                comments: c.comments.map(m => ({ id: m.id, parent: m.parent, author: personOf(m.who, m.agent, m.via), body: m.body, body_html: "", internal: m.internal, created_at: m.at, reactions: m.reactions, attachments: m.attachments })),
+                comments: c.comments.map(m => ({ id: m.id, parent: m.parent, author: personOf(m.who, m.agent, m.via), body: m.body, body_html: "", internal: m.internal, created_at: m.at, reactions: m.reactions, attachments: m.attachments, revision: 1, to: m.to || null })),
+                turns: c.turns || [], talk: c.talk || null, answer_to: c.answerTo ? { comment: c.answerTo.comment, author: personOf(c.answerTo.who, false), at: c.answerTo.at } : null,
                 attachments: c.attachments.map(x => ({ id: x.id, name: x.name, content_type: x.content_type, bytes: x.bytes, role: x.role, comment: x.comment, created_at: x.created_at, path: Fx.file(x.file) })),
                 events: c.events.map(e => ({ kind: e.kind, actor: personOf(e.who, e.agent, e.via), at: e.at, said: e.said, detail: {} })),
                 created_at: c.created, updated_at: stamp(), fresh: true
@@ -583,7 +591,7 @@ QtObject {
                 const c = state.cards.find(x => x.space === w.space && x.key === w.key)
                 if (!c || over(w, c) && !w.pinnedAt)
                     return null
-                return { card: summary(c), waits_at: w.at || null, reason: over(w, c) ? "pinned" : w.reason, ask: w.ask || null, pinned: !!w.pinnedAt, pinned_at: w.pinnedAt || null }
+                return { card: summary(c), waits_at: w.at || null, reason: over(w, c) ? "pinned" : w.reason, ask: w.ask || null, settled: w.settled && c.talk ? c.talk : null, pinned: !!w.pinnedAt, pinned_at: w.pinnedAt || null }
             }).filter(x => x)
         }
         case "search": {
@@ -718,6 +726,23 @@ QtObject {
                     w.dismissed = true
             state.waiting = state.waiting.filter(w => !(w.space === a.card.space && w.key === a.card.key) || w.dismissed || w.pinnedAt)
             return null
+        case "answerAsk": {
+            const c = find(a.card)
+            const w = state.waiting.find(x => x.space === a.card.space && x.key === a.card.key && x.reason === "ask")
+            if (!w)
+                fail("Invalid", "Nothing on this card waits for your answer.")
+            const said = (a.go ? "Go." : "No.") + (a.note ? " " + a.note : "")
+            c.comments.push({ id: ++state.nextId, parent: null, who: "mira", agent: false, at: stamp(), body: said, internal: false, reactions: [], attachments: [] })
+            touched(c, "commented")
+            if (c.talk) {
+                c.turns = c.turns.concat([{ id: ++state.nextId, kind: a.go ? "go" : "no", comment: c.talk.comment, revision: 1, from: null, to: c.talk.agent, state: "waiting", opened_at: stamp(), unseen_at: null, mine: true }])
+                c.talk = Object.assign({}, c.talk, { state: a.go ? "ended" : "talking", ask: null })
+            }
+            state.waiting = state.waiting.filter(x => x !== w || x.pinnedAt)
+            w.reason = "pinned"
+            w.ask = null
+            return null
+        }
         case "undismiss":
             for (const w of state.waiting)
                 if (w.space === a.card.space && w.key === a.card.key)

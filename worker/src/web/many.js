@@ -477,6 +477,8 @@ export function many(o) {
       const mentioned = [];
       const asks = {};
       const waits = {};
+      const settled = {};
+      const turns = {};
       const pins = {};
       const seen = [];
       const due = [];
@@ -498,6 +500,8 @@ export function many(o) {
         for (const k of Array.isArray(d.mentioned) ? d.mentioned : []) mentioned.push(idOf(s.handle, k));
         for (const [k, v] of Object.entries(d.asks && typeof d.asks === "object" ? d.asks : {})) asks[idOf(s.handle, k)] = String(v);
         for (const [k, v] of Object.entries(d.waits && typeof d.waits === "object" ? d.waits : {})) waits[idOf(s.handle, k)] = v;
+        for (const [k, v] of Object.entries(d.settled && typeof d.settled === "object" ? d.settled : {})) settled[idOf(s.handle, k)] = v;
+        for (const [k, v] of Object.entries(d.turns && typeof d.turns === "object" ? d.turns : {})) turns[idOf(s.handle, k)] = v;
         const soon = Array.isArray(d.due) ? d.due : [];
         for (const k of soon) due.push(idOf(s.handle, k));
         for (const k of Array.isArray(d.dated) ? d.dated : soon) dated.push(idOf(s.handle, k));
@@ -505,7 +509,7 @@ export function many(o) {
         for (const k of Array.isArray(d.seen) ? d.seen : []) seen.push(idOf(s.handle, k));
         if (!today && typeof d.today === "string") today = d.today;
       }
-      return { board: { lanes }, cards, projects: [], done, away, mentioned, asks, waits, pins, seen, due, dated, today };
+      return { board: { lanes }, cards, projects: [], done, away, mentioned, asks, waits, settled, turns, pins, seen, due, dated, today };
     });
   };
 
@@ -612,6 +616,8 @@ export function many(o) {
     };
     const quiet = method === "POST" && /^\/cards\/([^/?]+)\/dismiss$/.exec(path);
     if (quiet) return onCard(quiet[1], (s, key) => M.call(s, "POST", "/cards/" + key + "/dismiss", "{}", "application/json"));
+    const answered = method === "POST" && /^\/cards\/([^/?]+)\/answer$/.exec(path);
+    if (answered) return onCard(answered[1], (s, key) => M.call(s, "POST", "/cards/" + key + "/answer", typeof body === "string" ? body : JSON.stringify(body), "application/json"));
     const unseen = method === "DELETE" && /^\/cards\/([^/?]+)\/dismiss$/.exec(path);
     if (unseen) return onCard(unseen[1], (s, key) => M.call(s, "DELETE", "/cards/" + key + "/dismiss", null));
     const pinned = (method === "PUT" || method === "DELETE") && /^\/cards\/([^/?]+)\/pin$/.exec(path);

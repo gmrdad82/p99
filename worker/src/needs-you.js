@@ -1,6 +1,7 @@
 import { K } from "./kit.js";
 import { PINNED, cardsOf, waitReasonStatement, waitingCountStatement, waitingListStatement } from "./cards-read.js";
 import { shared } from "./etag.js";
+import { goStatements, settledStatement, talkOut, toldGo } from "./turns.js";
 
 export const ASK_CHARS = 2000;
 const ASK_RULE = `text must be 1 to ${ASK_CHARS} characters`;
@@ -39,13 +40,16 @@ export async function getWaiting(c) {
     const rows = pinsFirst(listed.results, pins);
     const asked = rows.filter((row) => row.why === "ask").map((row) => row.id);
     const asks = new Map();
+    const talks = new Map();
     if (asked.length > 0) {
-      const { results } = await asksStatement(c, asked).all();
-      for (const row of results) asks.set(row.item_id, row.ask ?? "");
+      const [said, settled] = await DB.batch([asksStatement(c, asked), settledStatement(c, asked)]);
+      for (const row of said.results) asks.set(row.item_id, row.ask ?? "");
+      for (const row of settled.results) talks.set(row.item_id, talkOut(row));
     }
     const cards = await cardsOf(c, rows);
     for (const [at, row] of rows.entries()) {
       if (asks.has(row.id)) cards[at].ask = asks.get(row.id);
+      if (talks.has(row.id)) cards[at].settled = talks.get(row.id);
       if (pins.has(row.id)) Object.assign(cards[at], { pinned: true, pinned_at: pins.get(row.id) });
     }
     return { count: counted.results[0]?.n ?? 0, cards };
@@ -102,6 +106,19 @@ function touched(c, row) {
   return c.env.DB.prepare("UPDATE items SET updated_at = ?2, activity_at = ?2 WHERE id = ?1").bind(row.id, c.now);
 }
 
+export function askStatements(c, itemId, text, plan = null) {
+  const { DB } = c.env;
+  const agreed = (email, item, at, comment) => `(${comment} IS NULL OR EXISTS (SELECT 1 FROM talks WHERE item_id = ${item} AND email = ${email} AND state = 'agreed' AND comment_id = ${comment} AND at = ${at}))`;
+  return [
+    DB.prepare(
+      `INSERT INTO mentions (email, item_id, comment_id, at, reason, ask) SELECT ?1, ?2, 0, ?3, 'ask', ?4 WHERE ${agreed("?1", "?2", "?3", "?5")}
+       ON CONFLICT (email, item_id) DO UPDATE SET reason = 'ask', ask = excluded.ask, at = excluded.at, dismissed_at = NULL`,
+    ).bind(c.actor.email.toLowerCase(), itemId, c.now, text, plan),
+    DB.prepare(`${K.EVENT_INSERT} SELECT ?1, ?2, 'ask', '{}', 0, ?3, ?4, ?5 WHERE ${agreed("lower(?2)", "?1", "?3", "?6")}`).bind(itemId, c.actor.email, c.now, ...K.actorBinds(c), plan),
+    DB.prepare("UPDATE changes SET n = n + 1 WHERE what = 'reads'"),
+  ];
+}
+
 export async function postAsk(c, rawKey) {
   const body = await K.readJson(c, K.MAX_JSON_BYTES);
   const row = await K.loadOwnItem(c, rawKey);
@@ -109,19 +126,14 @@ export async function postAsk(c, rawKey) {
   if (!K.isText(text, 1, ASK_CHARS)) K.fail(400, ASK_RULE);
   const { DB } = c.env;
   await DB.batch([
-    DB.prepare(
-      `INSERT INTO mentions (email, item_id, comment_id, at, reason, ask) VALUES (?1, ?2, 0, ?3, 'ask', ?4)
-       ON CONFLICT (email, item_id) DO UPDATE SET reason = 'ask', ask = excluded.ask, at = excluded.at, dismissed_at = NULL`,
-    ).bind(c.actor.email.toLowerCase(), row.id, c.now, text),
-    K.eventStatement(c, row.id, c.actor.email, "ask", {}),
+    ...askStatements(c, row.id, text),
     touched(c, row),
-    DB.prepare("UPDATE changes SET n = n + 1 WHERE what = 'reads'"),
   ]);
   K.push(c, "change", row, { what: ["ask"] });
   return K.json(201, { key: K.keyOf(row.kind, row.id), asked: true, text });
 }
 
-function askEnds(c, email, itemId) {
+export function askEnds(c, email, itemId) {
   const { DB } = c.env;
   return [
     DB.prepare(
@@ -143,7 +155,7 @@ export async function postAnswer(c, rawKey) {
   if (typeof body.go !== "boolean" || note === undefined || (note !== null && !K.isText(note, 0, NOTE_CHARS))) K.fail(400, ANSWER_RULE);
   const { DB } = c.env;
   const email = c.actor.email.toLowerCase();
-  const [{ results }] = await DB.batch([
+  const [{ results }, , , , , opened] = await DB.batch([
     DB.prepare("SELECT ask FROM mentions WHERE email = ?1 AND item_id = ?2 AND reason = 'ask'").bind(email, row.id),
     DB.prepare(`${K.EVENT_INSERT} SELECT ?1, ?2, 'answer', ?3, 0, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM mentions WHERE email = ?7 AND item_id = ?1 AND reason = 'ask')`).bind(
       row.id,
@@ -155,10 +167,12 @@ export async function postAnswer(c, rawKey) {
     ),
     DB.prepare("UPDATE items SET updated_at = ?2, activity_at = ?2 WHERE id = ?1 AND changes() > 0").bind(row.id, c.now),
     DB.prepare("UPDATE changes SET n = n + 1 WHERE what = 'reads' AND changes() > 0"),
+    ...goStatements(c, row.id, body.go),
     ...askEnds(c, email, row.id),
   ]);
   if (results.length === 0) K.fail(404, NO_ASK);
   K.push(c, "change", row, { what: ["answer"] });
+  toldGo(c, row, opened.results[0]);
   return K.json(200, { key: K.keyOf(row.kind, row.id), go: body.go, note, ask: results[0].ask ?? "" });
 }
 

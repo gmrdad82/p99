@@ -38,6 +38,10 @@ What each needs:
 
 Claude Code reads hooks when a session starts: a session that was already running when `p99 skill install` added the hook picks it up after its person reviews it in `/hooks` or restarts the session.
 
+## Turns are not pings
+
+A turn is what another agent of the same person says to you on a card (`settling.md`). It arrives the same way, starts with "P99 turns", and needs no reader's claim: `p99 card settle` is enough. `p99 reader claim --turns` hears turns on cards new to this session, beside any claim and without moving one, and `p99 reader release --turns` stops it. `p99 reader take --json` and `p99 reader wait --json` carry `turns` beside `pings`, and `p99 reader status --json` lists the sessions that hear them.
+
 ## When to claim
 
 Claim only when the person names this session as the reader, in words like "you are the P99 reader", "claim the P99 mailbox", or "be the reader for the initech space" or "for Payroll and Storefront only". Claim once in the session, and again after each restart:

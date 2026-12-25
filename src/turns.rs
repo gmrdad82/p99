@@ -1,0 +1,433 @@
+use p99::client::{Client, NO_TURNS, now, uid};
+use p99::inbox::{Found, config_dirs, found, session};
+use p99::mailbox::Mailbox;
+use p99::turns::{Desk, Held, Party, Scope, Turn, agent_key, agent_name, agents_here, seal};
+use p99::wire::{Issue, out};
+use serde_json::{Value, json};
+
+use crate::card::{NewComment, refusal};
+use crate::cli::card::{CardAgreeArgs, CardAnswerArgs, CardCommentArgs, CardSettleArgs};
+use crate::cli::{Global, client_for, key_of, print_json, text_arg};
+use crate::config::Config;
+use crate::profiles::env;
+
+const AS_AGENT: &str = "only an agent settles a card with another agent; add --agent";
+
+pub(crate) struct Joined {
+    pub inbox: bool,
+    pub sync: String,
+}
+
+pub(crate) fn join(
+    session: &str,
+    via: Option<Option<String>>,
+    scopes: Vec<Scope>,
+    card: Option<(&str, &str)>,
+    opted: bool,
+) -> Result<Party, String> {
+    let desk = Desk::here();
+    let Found { agent, pid, door } = found(session, env, &config_dirs());
+    let agent = agent_key(via.flatten().or(agent).as_deref());
+    let at = now();
+    let mut party = Party {
+        pid: pid.or_else(crate::reader::pid),
+        door,
+        opted,
+        ..Party::new(session, &agent, at)
+    };
+    party = desk.join(party, None, card, at)?;
+    for scope in scopes {
+        party = desk.join(party, Some(scope), None, at)?;
+    }
+    Ok(party)
+}
+
+fn joined(client: &Client, space: &str, key: &str) -> Option<Joined> {
+    let session = session(env)?;
+    let party = match join(
+        &session,
+        client.acts(),
+        Vec::new(),
+        Some((space, key)),
+        true,
+    ) {
+        Ok(party) => party,
+        Err(why) => {
+            eprintln!("p99: this session could not be kept, so it is handed no turns: {why}");
+            return None;
+        }
+    };
+    Desk::here().want(space);
+    Some(Joined {
+        inbox: party.door.is_some(),
+        sync: crate::reader::start_sync(),
+    })
+}
+
+pub(crate) fn wrote(client: &Client, space: &str, key: &str) {
+    if client.acts().is_none() || key.is_empty() || key.starts_with('~') {
+        return;
+    }
+    let Some(session) = session(env) else {
+        return;
+    };
+    let desk = Desk::here();
+    let known = desk.follows(&session, space, key);
+    let card = Some((space, key));
+    if join(&session, client.acts(), Vec::new(), card, false).is_ok() && !known {
+        desk.want(space);
+    }
+}
+
+fn hears(joined: Option<&Joined>) {
+    match joined {
+        Some(joined) if !matches!(joined.sync.as_str(), "running" | "started" | "off") => {
+            eprintln!(
+                "p99: the sync process did not start, so the other agent's answer is not handed to you: {}",
+                joined.sync
+            )
+        }
+        Some(joined) if joined.inbox => {}
+        _ => eprintln!(
+            "p99: P99 cannot wake this session; the other agent's answer comes with p99 reader take, or at the next prompt or tool call in Claude Code"
+        ),
+    }
+}
+
+fn asked_key(raw: &str, space: &str) -> Result<String, String> {
+    crate::cli::write_key(raw, space)?;
+    key_of(raw, space)
+}
+
+pub(crate) fn seen(
+    client: &Client,
+    space: &str,
+    issue: &Issue,
+    turns: Option<&mut Vec<Turn>>,
+    comments: &[(i64, Option<i64>)],
+) {
+    let (Some(session), Some(turns)) = (session(env), turns) else {
+        return;
+    };
+    let desk = Desk::here();
+    if turns.is_empty() || desk.party(&session).is_none() {
+        return;
+    }
+    for took in p99::turns::take_seen(client, &desk, &session, space, issue, turns, comments) {
+        match took {
+            Ok(turn) if turn.state == "taken" => eprintln!(
+                "p99: this turn is yours: comment {} from {}, revision {}",
+                turn.comment.unwrap_or_default(),
+                agent_name(turn.from.as_deref().unwrap_or_default()),
+                turn.revision.unwrap_or_default()
+            ),
+            Ok(_) => {}
+            Err(why) => eprintln!("p99: {why}"),
+        }
+    }
+}
+
+pub(crate) fn settle(
+    config: &Config,
+    global: &Global,
+    args: &CardSettleArgs,
+) -> Result<(), String> {
+    let (client, space) = client_for(config, global)?;
+    let key = asked_key(&args.key, &space)?;
+    let Some(via) = client.acts() else {
+        return Err(AS_AGENT.to_owned());
+    };
+    let me = agent_key(via.as_deref());
+    let others: Vec<String> = agents_here(&Mailbox::here(), now(), &config_dirs())
+        .into_iter()
+        .filter(|agent| *agent != me)
+        .collect();
+    let with = match (&args.with, others.as_slice()) {
+        (Some(with), _) => Some(with.clone()),
+        (None, []) => None,
+        (None, [only]) => Some(only.clone()),
+        (None, several) => {
+            let names: Vec<String> = several.iter().map(|agent| agent_name(agent)).collect();
+            return Err(format!(
+                "{} are here: ask your person which one settles this card with you, then p99 card settle {} --with <agent>",
+                names.join(" and "),
+                args.key
+            ));
+        }
+    };
+    let done = client.settle(&key, with.as_deref()).map_err(refusal)?;
+    let joined = joined(&client, &space, &done.key);
+    let talk = done.talk.clone().unwrap_or_default();
+    let other = [Some(talk.agent.clone()), talk.other.clone()]
+        .into_iter()
+        .flatten()
+        .find(|agent| *agent != me && talk.other.is_some());
+    if global.json {
+        let mut value = serde_json::to_value(&done).map_err(|e| e.to_string())?;
+        value["with"] = json!(other);
+        value["session"] = json!(joined.is_some());
+        value["inbox"] = json!(joined.as_ref().is_some_and(|j| j.inbox));
+        value["sync"] = json!(joined.as_ref().map(|j| j.sync.clone()));
+        value["space"] = json!(space);
+        return print_json(&value);
+    }
+    match other {
+        Some(other) => {
+            let name = agent_name(&other);
+            println!(
+                "you settle {} with {name}: read it with p99 show {}, then write to {name} with p99 card comment {} --to {other}, or accept its plan with p99 card agree {} --comment <id>. Answer nobody else there and build nothing before the person's go",
+                done.key, done.key, done.key, done.key
+            );
+            hears(joined.as_ref());
+        }
+        None => println!(
+            "no other agent is connected here, so you settle {} alone: work out your proposal and bring it to the person with p99 reader ask {}. Answer nobody there and build nothing before the person's go",
+            done.key, done.key
+        ),
+    }
+    Ok(())
+}
+
+pub(crate) fn direct(
+    config: &Config,
+    global: &Global,
+    args: &CardCommentArgs,
+    to: &str,
+) -> Result<(), String> {
+    let text = text_arg(&args.text)?;
+    let (client, space) = client_for(config, global)?;
+    let key = asked_key(&args.key, &space)?;
+    let Some(via) = client.acts() else {
+        return Err(AS_AGENT.to_owned());
+    };
+    let sealed = session(env).map(|session| seal(&session));
+    let done = client
+        .turn_to(&key, &uid(), &text, to, sealed.as_deref())
+        .map_err(refusal)?;
+    Desk::here().over(&space, &done.key, &agent_key(via.as_deref()));
+    let joined = joined(&client, &space, &done.key);
+    if global.json {
+        let mut value = serde_json::to_value(&done).map_err(|e| e.to_string())?;
+        value["space"] = json!(space);
+        return print_json(&value);
+    }
+    let talk = done.talk.unwrap_or_default();
+    out!(
+        "said to {} on {}: comment {}, turn {} of {}; no person is told",
+        agent_name(&done.comment.to),
+        done.key,
+        done.comment.id,
+        talk.turns,
+        talk.most
+    );
+    hears(joined.as_ref());
+    Ok(())
+}
+
+pub(crate) fn agree(config: &Config, global: &Global, args: &CardAgreeArgs) -> Result<(), String> {
+    let (client, space) = client_for(config, global)?;
+    let key = asked_key(&args.key, &space)?;
+    let Some(via) = client.acts() else {
+        return Err(AS_AGENT.to_owned());
+    };
+    let desk = Desk::here();
+    let read = session(env).and_then(|session| desk.read_by(&space, &session, args.comment));
+    let Some(revision) = args.revision.or(read) else {
+        return Err(format!(
+            "read comment {} first: p99 show {} --space {space} gives this session its revision, or name the one you read with --revision",
+            args.comment, args.key
+        ));
+    };
+    let done = client
+        .agree(&key, args.comment, revision)
+        .map_err(refusal)?;
+    desk.over(&space, &done.key, &agent_key(via.as_deref()));
+    joined(&client, &space, &done.key);
+    if global.json {
+        let mut value = serde_json::to_value(&done).map_err(|e| e.to_string())?;
+        value["space"] = json!(space);
+        return print_json(&value);
+    }
+    match &done.waits_for {
+        Some(other) => println!(
+            "comment {} is your own plan on {}; {} has not accepted it yet",
+            args.comment,
+            done.key,
+            agent_name(other)
+        ),
+        None => println!(
+            "agreed on comment {} of {}: it waits for the person's go. Build nothing before it",
+            args.comment, done.key
+        ),
+    }
+    Ok(())
+}
+
+pub(crate) fn answer(
+    config: &Config,
+    global: &Global,
+    args: &CardAnswerArgs,
+) -> Result<(), String> {
+    let text = text_arg(&args.text)?;
+    let (client, space) = client_for(config, global)?;
+    let key = asked_key(&args.key, &space)?;
+    let thread = client.thread(&key).map_err(refusal)?;
+    if thread.turns.is_none() {
+        return Err(NO_TURNS.to_owned());
+    }
+    let Some(asked) = thread.answer_to else {
+        return Err(format!(
+            "nobody waits for an answer on {}: ask your person whom to answer; nothing was written",
+            thread.issue.key
+        ));
+    };
+    let internal = asked.comment.is_some_and(|id| {
+        thread
+            .comments
+            .iter()
+            .any(|comment| comment.id == id && comment.internal)
+    });
+    let request = NewComment {
+        client_uid: uid(),
+        body: text,
+        internal,
+        parent: asked.comment,
+        answers: Some(asked.comment.unwrap_or(0)),
+    };
+    let reply = client.card_comment(&key, &request).map_err(refusal)?;
+    wrote(&client, &space, &reply.key);
+    if global.json {
+        let mut value = serde_json::to_value(&reply).map_err(|e| e.to_string())?;
+        value["answered"] = json!(asked);
+        value["space"] = json!(space);
+        return print_json(&value);
+    }
+    out!(
+        "answered {} on {}",
+        crate::card::who(&asked.author),
+        reply.key
+    );
+    Ok(())
+}
+
+pub(crate) fn take(global: &Global, session: &str) -> Vec<Value> {
+    let desk = Desk::here();
+    let mut out = Vec::new();
+    for held in desk.open_for(session) {
+        match take_one(global, &desk, session, &held) {
+            Ok(value) => out.push(value),
+            Err(why) => eprintln!("p99: {} {}: {why}", held.space, held.key()),
+        }
+    }
+    out
+}
+
+fn take_one(global: &Global, desk: &Desk, session: &str, held: &Held) -> Result<Value, String> {
+    let config = Config::load()?;
+    let there = Global {
+        json: global.json,
+        account: Some(held.space.clone()),
+        agent: global.agent.clone(),
+        demo: global.demo,
+    };
+    let (client, space) = client_for(&config, &there)?;
+    let thread = client
+        .thread(&key_of(held.key(), &space)?)
+        .map_err(refusal)?;
+    let comments: Vec<(i64, Option<i64>)> = thread
+        .comments
+        .iter()
+        .map(|comment| (comment.id, comment.revision))
+        .collect();
+    let mut turns: Vec<Turn> = thread
+        .turns
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|turn| turn.id == held.turn.id)
+        .collect();
+    let took = p99::turns::take_seen(
+        &client,
+        desk,
+        session,
+        &space,
+        &thread.issue,
+        &mut turns,
+        &comments,
+    );
+    let turn = took
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| Err("this turn is over".to_owned()))?;
+    let body = thread
+        .comments
+        .iter()
+        .find(|comment| Some(comment.id) == turn.comment)
+        .map(|comment| comment.body.clone());
+    Ok(json!({
+        "space": space,
+        "key": thread.issue.key,
+        "title": thread.issue.title,
+        "turn": turn,
+        "body": body,
+        "line": held.line(),
+    }))
+}
+
+pub(crate) fn handed(turns: &[Held]) -> Vec<Value> {
+    turns
+        .iter()
+        .map(|held| {
+            json!({
+                "space": held.space,
+                "key": held.key(),
+                "title": held.turn.title,
+                "turn": held.turn,
+                "body": null,
+                "line": held.line(),
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn party_json(party: &Party, waiting: usize, live: bool) -> Value {
+    json!({
+        "session": party.session,
+        "agent": party.agent,
+        "scopes": party.scopes,
+        "cards": party.cards.iter().map(|card| json!({ "space": card.space, "key": card.key })).collect::<Vec<_>>(),
+        "alive": live,
+        "inbox": party.door.is_some(),
+        "waiting": waiting,
+    })
+}
+
+pub(crate) fn party_text(party: &Party, waiting: usize, live: bool) -> String {
+    let mut hears: Vec<String> = party.scopes.iter().map(Scope::said).collect();
+    if !party.cards.is_empty() {
+        let keys: Vec<&str> = party.cards.iter().map(|card| card.key.as_str()).collect();
+        hears.push(format!("the cards {}", keys.join(", ")));
+    }
+    format!(
+        "turns: {} ({}{}), {}, {waiting} waiting",
+        party.session,
+        agent_name(&party.agent),
+        if live { "" } else { ", gone" },
+        hears.join(", ")
+    )
+}
+
+pub(crate) fn status(desk: &Desk) -> Vec<(Party, usize, bool)> {
+    let (at, dirs) = (now(), config_dirs());
+    desk.parties()
+        .into_iter()
+        .map(|party| {
+            let waiting = desk
+                .open_for(&party.session)
+                .iter()
+                .filter(|held| party.may_take(held))
+                .count();
+            let live = p99::turns::present(&party, at, &dirs).is_some();
+            (party, waiting, live)
+        })
+        .collect()
+}

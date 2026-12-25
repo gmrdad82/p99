@@ -80,6 +80,7 @@ function world() {
   db.exec(readFileSync(join(root, "migrations", "0055_card_people.sql"), "utf8"));
   db.exec(readFileSync(join(root, "migrations", "0056_connector.sql"), "utf8"));
   db.exec(readFileSync(join(root, "migrations", "0057_agent_reads.sql"), "utf8"));
+  db.exec(readFileSync(join(root, "migrations", "0060_turns.sql"), "utf8"));
   db.prepare("INSERT INTO projects (id, name, created_at) VALUES (1, 'Shop', ?), (2, 'Blog', ?)").run(NOW, NOW);
   for (const p of [ADA, GRACE]) db.prepare("INSERT INTO people (email, username, created_at, name) VALUES (?, ?, ?, ?)").run(p.email, p.email.split("@")[0], NOW, p.name);
   for (const [host, project] of HOSTS) db.prepare("INSERT INTO hosts (host, config_json, created_at, project_id) VALUES (?, '{}', ?, ?)").run(host, NOW, project);
@@ -182,7 +183,7 @@ test("cards filed through several sites keep board, counts, search, waiting and 
     { name: "github", rows: 2 },
     { name: "github_deliveries", rows: 1 },
   ]);
-  assert.deepEqual(dry.body.columns.map((c) => [c.table, c.filled]), [["items", 6], ["follows", 6], ["boards", 0], ["open_counts", 4], ["done_counts", 2], ["follow_counts", 5]]);
+  assert.deepEqual(dry.body.columns.map((c) => [c.table, c.filled]), [["items", 6], ["follows", 0], ["boards", 0], ["open_counts", 4], ["done_counts", 2], ["follow_counts", 0]]);
   assert.deepEqual(
     dry.body.hosts.map((h) => [h.host, h.project, h.cards, h.screenshots, h.attachments, h.hooks, h.github, h.connections_kept]),
     [
@@ -192,7 +193,7 @@ test("cards filed through several sites keep board, counts, search, waiting and 
       ["shop.example.com", "Shop", 2, 2, 3, 1, "acme/shop", true],
     ],
   );
-  assert.deepEqual(dry.body.step_names, ["start", "counts", "triggers", "items", "follows", "boards", "tables"]);
+  assert.deepEqual(dry.body.step_names, ["start", "counts", "items", "follows", "boards", "tables"]);
   assert.deepEqual(dry.body.hosts.map((h) => [h.host, h.hooks_lost, h.github_lost]), [
     ["blog.example.com", 0, null],
     ["docs.example.com", 0, null],

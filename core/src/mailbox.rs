@@ -288,7 +288,7 @@ pub fn horizon(from: i64, now: i64) -> i64 {
     from.max(now - KEEP) * 1000 - 1
 }
 
-fn safe(part: &str) -> String {
+pub(crate) fn safe(part: &str) -> String {
     part.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
@@ -338,7 +338,7 @@ pub fn alive(_pid: u32) -> bool {
     true
 }
 
-fn put(file: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn put(file: &Path, bytes: &[u8]) -> Result<(), String> {
     private_dir(file.parent().unwrap_or(Path::new(".")))?;
     write_private(file, bytes)
 }
@@ -351,7 +351,7 @@ fn born(id: &str) -> Option<i64> {
     id.split('-').next()?.parse().ok()
 }
 
-fn ids_in(dir: &Path) -> Vec<String> {
+pub(crate) fn ids_in(dir: &Path) -> Vec<String> {
     let mut ids: Vec<String> = fs::read_dir(dir)
         .map(|entries| {
             entries
@@ -403,6 +403,10 @@ impl Mailbox {
 
     pub fn at(root: PathBuf) -> Mailbox {
         Mailbox { root, most: MOST }
+    }
+
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
     }
 
     fn taken_dir(&self) -> PathBuf {
@@ -921,7 +925,7 @@ pub struct Watch(libc::c_int);
 
 #[cfg(target_os = "linux")]
 impl Watch {
-    fn on(dir: &Path) -> Watch {
+    pub(crate) fn on(dir: &Path) -> Watch {
         use std::os::unix::ffi::OsStrExt;
         let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) };
         if fd >= 0
@@ -931,6 +935,16 @@ impl Watch {
             unsafe { libc::inotify_add_watch(fd, path.as_ptr(), mask) };
         }
         Watch(fd)
+    }
+
+    pub fn also(&self, dir: &Path) {
+        use std::os::unix::ffi::OsStrExt;
+        if self.0 >= 0
+            && let Ok(path) = std::ffi::CString::new(dir.as_os_str().as_bytes())
+        {
+            let mask = libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE | libc::IN_CREATE;
+            unsafe { libc::inotify_add_watch(self.0, path.as_ptr(), mask) };
+        }
     }
 
     pub fn wait(&self, most: Duration) {
@@ -964,9 +978,11 @@ pub struct Watch;
 
 #[cfg(not(target_os = "linux"))]
 impl Watch {
-    fn on(_dir: &Path) -> Watch {
+    pub(crate) fn on(_dir: &Path) -> Watch {
         Watch
     }
+
+    pub fn also(&self, _dir: &Path) {}
 
     pub fn wait(&self, most: Duration) {
         std::thread::sleep(most.min(STEP));

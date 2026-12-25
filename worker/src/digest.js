@@ -102,7 +102,7 @@ export async function queueDigest(env, dir, outbox, actorEmail, now, managers = 
     env.DB.prepare(
       `SELECT id AS item_id, lower(reporter_email) AS email FROM items WHERE id IN (SELECT value FROM json_each(?1))
        UNION SELECT duplicate_of, lower(reporter_email) FROM items WHERE duplicate_of IN (SELECT value FROM json_each(?1))
-       UNION SELECT item_id, lower(author_email) FROM comments WHERE item_id IN (SELECT value FROM json_each(?1))
+       UNION SELECT item_id, lower(author_email) FROM comments WHERE to_agent IS NULL AND item_id IN (SELECT value FROM json_each(?1))
        UNION SELECT id, lower(assignee) FROM items WHERE assignee IS NOT NULL AND id IN (SELECT value FROM json_each(?1))`,
     ).bind(list(ids)),
     env.DB.prepare("SELECT lower(email) AS email, grant_json, role FROM codes WHERE revoked_at IS NULL"),

@@ -120,6 +120,18 @@ export const WORDS = {
   card_menu: "Actions for {key}",
   working_on_it: "working on it",
   waiting_on: "waiting on @{who}",
+  turn_of: "{agent}’s turn",
+  turn_unseen: "{agent} has not seen it yet",
+  agreed_on: "Agreed: {plan}",
+  stopped_on: "Stopped: {why}",
+  go: "Go",
+  no: "No",
+  go_label: "Go on {key}",
+  no_label: "No on {key}",
+  answer_note: "A note with it, if you like",
+  open_card: "Open the card",
+  said_go: "Go · {key}",
+  said_no: "No · {key}",
   move_lane: "Move to another lane…",
   check: "Worked",
   cross: "Did not work",
@@ -607,7 +619,7 @@ export function note(text, bad) {
   setTimeout(() => { n.classList.add("out"); setTimeout(() => n.remove(), 220); }, bad ? 6000 : 3200);
 }
 
-export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".wact .mseat", ".worder", ".worder button", ".p99-dd-btn:not(.p99-dd-row)", ".ntitle .pick", ".ntitle .nspace", ".bhead .pick", ".top .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
+export const PILLS = [".btn", ".chip", ".chip-p", ".pill", ".field:not(textarea)", ".seg", ".seg button", "select", ".toast", ".rrow", ".space", ".me-row", ".lane .marks button", ".badge", "kbd", ".pickbar", ".wact .mseat", ".wact .wgo", ".worder", ".worder button", ".p99-dd-btn:not(.p99-dd-row)", ".ntitle .pick", ".ntitle .nspace", ".bhead .pick", ".top .pick", ".tile.ghost .count", ".lanetabs .chip", ".lanetabs .ink"];
 export const TALL = [".btn.primary", ".field", ".search", "input"];
 export const ROWS = [".rrow", ".space", ".me-row", ".prow", ".ntitle .pick", ".ntitle .nspace", ".bhead .pick", ".top .pick"];
 export const PICTURES = [".av", ".sbadge", ".spot .pi"];

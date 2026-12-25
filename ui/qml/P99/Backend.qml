@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import "Markdown.js" as Md
+import "Agents.js" as Agents
 
 QtObject {
     id: backend
@@ -432,7 +433,7 @@ QtObject {
         ready = false
     }
 
-    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "signIns", "endSignIn", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "connections", "endConnection", "sharedConnections", "endSharedConnection", "addToConnection", "removeFromConnection", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "createSpace", "installCommand", "commandState", "refreshCommand"]
+    readonly property var network: ["askCode", "pushToken", "pushProof", "doorSpaces", "acceptInvite", "declineInvite", "forgetSpace", "signIn", "join", "joinDoor", "relink", "signOut", "signIns", "endSignIn", "syncNow", "profile", "setProfile", "setPicture", "clearPicture", "setSorts", "archiveProject", "addProject", "merge", "deleteCard", "codes", "connections", "endConnection", "sharedConnections", "endSharedConnection", "addToConnection", "removeFromConnection", "invite", "relinkCode", "setCodeRole", "revokeCode", "deleteCode", "checkUpdate", "restartToUpdate", "updateNow", "answerAsk", "createSpace", "installCommand", "commandState", "refreshCommand"]
     readonly property var flightLimits: ({ createSpace: 900000, updateNow: 600000, checkUpdate: 120000, restartToUpdate: 120000, installCommand: 120000, setPicture: 120000, sync: 30000, upload: 180000, file: 90000 })
     readonly property int flightLimit: 45000
     readonly property string tooLong: "P99 heard nothing back in time. Try again."
@@ -1366,7 +1367,7 @@ QtObject {
                 Qt.callLater(loadWaiting)
                 return
             }
-            waitingRows = (list || []).map(w => Object.assign(row(w.card), { reason: w.reason, ask: w.ask || "", pinned: !!w.pinned, pinnedAt: w.pinned_at || "", waitsAt: w.waits_at || "", key: w.card.space + "/" + w.card.key, cardKey: w.card.key })).filter(stillWaits)
+            waitingRows = (list || []).map(w => Object.assign(row(w.card), { reason: w.reason, ask: w.ask || "", settled: w.settled ? JSON.stringify({ state: w.settled.state, agents: pairOf(w.settled) }) : "", pinned: !!w.pinned, pinnedAt: w.pinned_at || "", waitsAt: w.waits_at || "", key: w.card.space + "/" + w.card.key, cardKey: w.card.key })).filter(stillWaits)
             layWaiting()
         })
     }
@@ -1504,6 +1505,69 @@ QtObject {
             || p.name.toLowerCase().split(/\s+/).some(w => w.indexOf(want) === 0))
     }
 
+    property var openTalks: ({})
+    property string answeredTalk: ""
+    property real turnDue: 0
+
+    property Timer turnClock: Timer {
+        onTriggered: backend.turnsPassed()
+    }
+
+    function clock() {
+        return mode === "fixture" ? now : Date.now()
+    }
+
+    function unseen(turn) {
+        return !!turn && (turn.state === "waiting" || turn.state === "sent") && !!turn.unseen_at && clock() >= Date.parse(turn.unseen_at)
+    }
+
+    function watchTurn(at) {
+        const t = Date.parse(at)
+        if (mode === "fixture" || isNaN(t) || t <= clock() || turnClock.running && turnDue <= t)
+            return
+        turnDue = t
+        turnClock.interval = Math.min(t - clock() + 50, 2147483647)
+        turnClock.restart()
+    }
+
+    function turnsPassed() {
+        for (const model of lanes.concat([waiting, results]))
+            for (let i = 0; i < model.count; ++i) {
+                const at = model.get(i).unseenAt
+                if (!at || !at.length)
+                    continue
+                if (clock() >= Date.parse(at)) {
+                    model.setProperty(i, "handling", "unseen")
+                    model.setProperty(i, "unseenAt", "")
+                } else {
+                    watchTurn(at)
+                }
+            }
+        if (cardData && openKey.length)
+            applyCard(cardData)
+    }
+
+    function showTalk(id, on) {
+        const next = Object.assign({}, openTalks)
+        if (on)
+            next[id] = true
+        else
+            delete next[id]
+        openTalks = next
+    }
+
+    function agentNamed(via) {
+        return Agents.agentOf(via).name
+    }
+
+    function namesSaid(names) {
+        return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1]
+    }
+
+    function pairOf(talk) {
+        return [talk.agent, talk.other].filter(a => !!a)
+    }
+
     property var handlingBy: ({})
     property var handlingSeen: ({})
 
@@ -1530,6 +1594,11 @@ QtObject {
             delete handlingSeen[seenKey]
         if (JSON.stringify(had || null) !== JSON.stringify(handlingSeen[seenKey] || null))
             Qt.callLater(keepHandling)
+        const next = c.turn && c.lane !== "done" && !(c.handling && c.handling.state === "waiting" && c.handling.on) ? c.turn : null
+        const late = unseen(next)
+        const ahead = next && !late && next.unseen_at && next.state !== "taken" ? next.unseen_at : ""
+        if (ahead.length)
+            watchTurn(ahead)
         return {
             key: c.key,
             cardKey: c.key,
@@ -1553,8 +1622,10 @@ QtObject {
             people: peopleOf(c.people && c.people.length ? c.people : last ? [last] : []),
             comments: c.comments === null || c.comments === undefined ? -1 : c.comments,
             queued: !!c.queued,
-            handling: c.handling ? c.handling.state || "" : "",
-            handlingOn: c.handling && c.handling.on ? c.handling.on : "",
+            handling: next ? (late ? "unseen" : "turn") : c.handling ? c.handling.state || "" : "",
+            handlingOn: !next && c.handling && c.handling.on ? c.handling.on : "",
+            handlingVia: next ? next.to || "" : last && last.agent ? last.via || "" : "",
+            unseenAt: ahead,
             reason: ""
         }
     }
@@ -1716,30 +1787,57 @@ QtObject {
             body: d.body || "", blocks: Md.blocks(d.body || ""),
             created: d.created_at || "", updated: d.updated_at || "", fresh: d.fresh !== false,
             comments: (d.comments || []).length, queued: !!sum.queued,
-            links: d.links || (same ? same.links : []), duplicateOf: d.duplicate_of || (same ? same.duplicateOf : "")
+            links: d.links || (same ? same.links : []), duplicateOf: d.duplicate_of || (same ? same.duplicateOf : ""),
+            gate: gateOf(d)
         }
         const rows = []
         const comments = d.comments || []
+        const between = {}
+        for (const c of comments)
+            if (c.to)
+                between[c.id] = true
+        const plan = planOf(d)
         const byParent = {}
         for (const c of comments) {
-            const p = c.parent === null || c.parent === undefined ? 0 : c.parent
+            const p = c.parent === null || c.parent === undefined || between[c.id] || between[c.parent] ? 0 : c.parent
             if (!byParent[p])
                 byParent[p] = []
             byParent[p].push(c)
         }
         const top = (byParent[0] || []).map(c => ({ t: c.created_at, c: c })).concat((d.events || []).map((e, i) => ({ t: e.at, e: e, i: i })))
+        if (d.talk && d.talk.state === "stopped" && d.talk.ask)
+            top.push({ t: d.talk.at, stop: d.talk })
         top.sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0) * (newestFirst ? -1 : 1))
         const add = (c, depth) => {
             rows.push(commentRow(c, depth))
             for (const r of (byParent[c.id] || []).slice().sort((a, b) => a.created_at < b.created_at ? -1 : 1))
                 add(r, Math.min(depth + 1, 1))
         }
+        const names = joinedNames(comments)
+        let run = []
+        const endRun = () => {
+            if (run.length > 1)
+                rows.push(talkRow(d, run, names))
+            else if (run.length)
+                rows.push(quietRow(d, run[0], false))
+            run = []
+        }
         for (const x of top) {
-            if (x.c)
+            if (x.c && x.c.to && x.c.id !== plan) {
+                run.push(x.c)
+                continue
+            }
+            endRun()
+            if (x.stop)
+                rows.push(stopRow(x.stop))
+            else if (x.c && x.c.to)
+                rows.push(quietRow(d, x.c, true))
+            else if (x.c)
                 add(x.c, 0)
             else
                 rows.push(eventRow(x.e, x.i))
         }
+        endRun()
         syncModel(thread, rows)
         syncModel(attachments, (d.attachments || []).map(a => ({
             key: String(a.id), id: a.id, name: a.name, contentType: a.content_type || "", bytes: a.bytes || 0, role: a.role || "file",
@@ -1754,8 +1852,87 @@ QtObject {
             key: "c" + c.id, type: "comment", id: c.id, parent: c.parent === null || c.parent === undefined ? 0 : c.parent, depth: depth,
             who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "",
             at: c.created_at || "", body: c.body || "", blocks: JSON.stringify(Md.blocks(c.body || "")), internal: !!c.internal,
-            reactions: JSON.stringify(c.reactions || []), said: ""
+            reactions: JSON.stringify(c.reactions || []), said: "", to: "", talk: ""
         }
+    }
+
+    function planOf(d) {
+        if (d.talk)
+            return d.talk.comment || 0
+        const last = (d.turns || []).slice(-1)[0]
+        return last && last.kind !== "comment" ? last.comment || 0 : 0
+    }
+
+    function gateOf(d) {
+        const gate = { asked: null, state: "", agents: [], plan: 0, at: "" }
+        const talk = d.talk || null
+        const said = d.comments || []
+        const asked = d.answer_to || null
+        if (asked && asked.author && said.some(c => c.to)) {
+            const about = asked.comment ? said.find(c => c.id === asked.comment) : null
+            const me = spaceInfo(openSpace)
+            gate.asked = { who: asked.author.username || "", name: asked.author.name || asked.author.username || "Someone", avatar: fileUrl(asked.author.avatar), mine: !!asked.author.username && !!me && asked.author.username === me.me,
+                comment: about ? about.id : 0, what: (about ? about.body : d.summary.title).replace(/\s+/g, " ").trim().slice(0, 160) }
+        }
+        if (talk && (talk.state === "agreed" || talk.state === "stopped") && answeredTalk !== openRef + "|" + talk.at) {
+            gate.state = talk.state
+            gate.agents = pairOf(talk)
+            gate.plan = talk.comment || 0
+            gate.at = talk.at || ""
+            return gate
+        }
+        const open = (d.turns || []).filter(t => t.kind !== "agreed" && (t.state === "waiting" || t.state === "sent" || t.state === "taken"))
+        const turn = open.filter(t => t.mine).pop() || open.pop() || null
+        for (const t of open)
+            if (t.unseen_at && t.state !== "taken")
+                watchTurn(t.unseen_at)
+        if (turn) {
+            gate.state = unseen(turn) ? "unseen" : "turn"
+            gate.agents = [turn.to]
+        }
+        return gate
+    }
+
+    function agentsIn(c) {
+        return [c.author ? c.author.via || "" : "", c.to]
+    }
+
+    function joinedNames(comments) {
+        const out = []
+        for (const c of comments.filter(c => c.to).sort((a, b) => a.id - b.id))
+            for (const via of agentsIn(c))
+                if (!out.some(x => x.name === agentNamed(via)))
+                    out.push({ name: agentNamed(via), via: via })
+        return out
+    }
+
+    function saidTo(d, c, plan) {
+        const a = c.author || {}
+        const turn = (d.turns || []).filter(t => t.comment === c.id && t.kind === "comment").pop() || null
+        return { id: c.id, who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "", at: c.created_at || "", to: c.to,
+            blocks: Md.blocks(c.body || ""), reactions: (c.reactions || []).filter(r => r.count > 0), plan: plan, late: unseen(turn) }
+    }
+
+    function quietRow(d, c, plan) {
+        return Object.assign(commentRow(c, 0), { type: "said", to: c.to, talk: JSON.stringify([saidTo(d, c, plan)]) })
+    }
+
+    function talkRow(d, run, names) {
+        const first = Math.min(...run.map(c => c.id))
+        const here = {}
+        for (const c of run)
+            for (const via of agentsIn(c))
+                here[agentNamed(via)] = true
+        const met = names.filter(x => here[x.name])
+        const late = run.map(c => c.created_at || "").sort().pop()
+        return Object.assign(eventRow({ at: late, said: namesSaid(met.map(x => x.name)) + ", " + run.length + " messages" }, 0), {
+            key: "t" + first, type: "talk", to: JSON.stringify(met.map(x => x.via)), talk: JSON.stringify(run.map(c => saidTo(d, c, false))) })
+    }
+
+    function stopRow(talk) {
+        const lines = String(talk.ask).split("\n").filter(l => l.length)
+        return Object.assign(eventRow({ at: talk.at, said: namesSaid(pairOf(talk).map(agentNamed)) + " stopped without one plan" }, 0), {
+            key: "stop", type: "stop", to: JSON.stringify(pairOf(talk)), talk: JSON.stringify(lines.length > 1 ? lines.slice(1) : lines) })
     }
 
     function eventRow(e, i) {
@@ -1763,7 +1940,7 @@ QtObject {
         return {
             key: "e" + i + "-" + e.at, type: "event", id: 0, parent: 0, depth: 0,
             who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "",
-            at: e.at || "", body: "", blocks: "[]", internal: false, reactions: "[]", said: e.said || ""
+            at: e.at || "", body: "", blocks: "[]", internal: false, reactions: "[]", said: e.said || "", to: "", talk: ""
         }
     }
 
@@ -1786,7 +1963,7 @@ QtObject {
         if (at && to >= 0) {
             const item = lanes[at.lane].get(at.index)
             const copy = {}
-            for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastVia", "lastAt", "lastWhat", "people", "comments", "queued", "handling", "handlingOn", "reason"])
+            for (const k of ["key", "cardKey", "space", "kind", "title", "lane", "project", "tint", "assignee", "avatar", "due", "overdue", "mark", "lastWho", "lastName", "lastAgent", "lastVia", "lastAt", "lastWhat", "people", "comments", "queued", "handling", "handlingOn", "handlingVia", "unseenAt", "reason"])
                 copy[k] = item[k]
             copy.lane = laneId
             if (extra && extra.mark)
@@ -1989,6 +2166,32 @@ QtObject {
                 break
             }
         write("dismiss", { card: { space: slug, key: key } })
+    }
+
+    function answerAsk(key, go, note, done, refused) {
+        const r = ref(key)
+        const full = r.space + "/" + r.key
+        const text = String(note || "").trim()
+        return write("answerAsk", { card: r, go: go, note: text.length ? text : null }, () => {
+            waitingWrites++
+            const w = waitingRow(full)
+            if (w && w.reason === "ask") {
+                w.reason = "pinned"
+                w.ask = ""
+                w.settled = ""
+                waitingRows = waitingRows.filter(x => x !== w || x.pinned)
+                layWaiting()
+            }
+            if (openRef === full && cardData && cardData.talk) {
+                answeredTalk = full + "|" + cardData.talk.at
+                applyCard(cardData)
+                loadCard()
+            }
+            told((go ? "Go" : "No") + " · " + r.key)
+            loadWaiting()
+            if (done)
+                done()
+        }, refused)
     }
 
     function undismiss(slug, key) {
@@ -2666,11 +2869,20 @@ QtObject {
         }
     }
 
+    function settledSaid(w) {
+        const lines = w.ask.split("\n")
+        const rest = lines.slice(1).join(" ").trim()
+        if (JSON.parse(w.settled).state === "agreed")
+            return rest.length ? "Agreed: " + rest : w.ask
+        const at = lines[0].indexOf(": ")
+        return at > 0 ? "Stopped: " + lines[0].slice(at + 2) : w.ask
+    }
+
     function whyWaits(w) {
         if (checks(w))
             return laneLabel(w.lane)
         if (w.reason === "ask")
-            return w.ask.length ? w.ask : reasonWords("ask")
+            return w.settled && w.settled.length ? settledSaid(w) : w.ask.length ? w.ask : reasonWords("ask")
         if (w.reason === "due") {
             const label = dueLabel(w.due, w.lane)
             const n = dayDiff(w.due)

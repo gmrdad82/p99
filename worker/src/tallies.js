@@ -11,10 +11,10 @@ const RECOUNT = `UPDATE items SET people = ${TOOK_PART_SQL},
     attachment_count = (SELECT count(*) FROM attachments a WHERE ${STORED}),
     public_attachment_count = (SELECT count(*) FROM attachments a WHERE ${STORED} AND a.internal = 0),
     activity_at = max(activity_at,
-      COALESCE((SELECT max(created_at) FROM comments c WHERE c.item_id = items.id), ''),
+      COALESCE((SELECT max(created_at) FROM comments c WHERE c.item_id = items.id AND c.to_agent IS NULL), ''),
       COALESCE((SELECT max(created_at) FROM attachments a WHERE ${STORED}), '')),
     public_activity_at = max(public_activity_at,
-      COALESCE((SELECT max(created_at) FROM comments c WHERE c.item_id = items.id AND c.internal = 0), ''),
+      COALESCE((SELECT max(created_at) FROM comments c WHERE c.item_id = items.id AND c.internal = 0 AND c.to_agent IS NULL), ''),
       COALESCE((SELECT max(created_at) FROM attachments a WHERE ${STORED} AND a.internal = 0), ''))
   WHERE id = ?1`;
 const ADD_COMMENTS = `UPDATE items SET comment_count = comment_count + ?2, public_comment_count = public_comment_count + ?3,

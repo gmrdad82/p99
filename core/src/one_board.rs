@@ -63,6 +63,8 @@ pub struct BoardCard {
     pub created_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handling: Option<crate::card::Handling>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<crate::turns::NextUp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,6 +160,8 @@ pub struct OneBoard {
     pub today: Option<String>,
     #[serde(default, skip_serializing)]
     pub mentioned: Vec<String>,
+    #[serde(default, skip_serializing)]
+    pub turns: std::collections::HashMap<String, crate::turns::NextUp>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -543,6 +547,7 @@ mod tests {
             sent: Vec::new(),
             created_at: None,
             handling: None,
+            turn: None,
         }
     }
 
@@ -680,6 +685,7 @@ mod tests {
             people: Vec::new(),
             today: None,
             mentioned: Vec::new(),
+            turns: std::collections::HashMap::new(),
             cursor: None,
             done: None,
             board: lanes(),
@@ -727,6 +733,7 @@ mod tests {
             people: Vec::new(),
             today: None,
             mentioned: Vec::new(),
+            turns: std::collections::HashMap::new(),
             cursor: None,
             done: None,
             board: lanes(),
@@ -755,6 +762,7 @@ mod tests {
             people: Vec::new(),
             today: None,
             mentioned: Vec::new(),
+            turns: std::collections::HashMap::new(),
             cursor: None,
             done: None,
             board: Lanes::default(),

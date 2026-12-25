@@ -634,6 +634,7 @@ fn card_show_gives_the_thread_in_json_and_in_text() {
     let expected = answers("GET", "/v1/cards/FTR-41", &Value::Null).1;
     let mut expected = serde_json::from_str::<Value>(&expected).unwrap();
     expected["space"] = json!("main");
+    expected["answer_to"] = Value::Null;
     expected["card"]["url"] = json!("https://p99.pitomd.com/main/FTR-41");
     expected["card"]["app_url"] = json!("p99://card/main/FTR-41");
     assert_eq!(thread, expected);

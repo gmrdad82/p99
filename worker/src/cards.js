@@ -26,7 +26,7 @@ export const laneLabelsIn = (map, lanes) => `(SELECT CAST(j.key AS INTEGER) FROM
 export const laneOfSql = (label, most = 0) => laneOfIn(laneMapSql(most), label);
 export const laneLabelsSql = (lanes, most = 0) => laneLabelsIn(laneMapSql(most), lanes);
 export const LANE_AT_SQL = (item) => `COALESCE(${laneOfSql(`${item}.label_id`)}, 0)`;
-export const SAID_SQL = (item) => `EXISTS (SELECT 1 FROM comments s WHERE s.item_id = ${item}.id AND s.created_at > COALESCE((SELECT max(m.at) FROM events m WHERE m.item_id = ${item}.id AND m.kind = 'mark'), ''))`;
+export const SAID_SQL = (item) => `EXISTS (SELECT 1 FROM comments s WHERE s.item_id = ${item}.id AND s.to_agent IS NULL AND s.created_at > COALESCE((SELECT max(m.at) FROM events m WHERE m.item_id = ${item}.id AND m.kind = 'mark'), ''))`;
 
 export function marksAt(at) {
   return at === MARK_LANE || at === DONE_AT;
