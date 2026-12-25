@@ -21,7 +21,7 @@ const boxes = (page, rail) => inBoard(page, (r, rail) => {
   const shown = (sel) => inside(r.querySelector(rail + " " + sel));
   const rows = [...list.querySelectorAll("[data-project]")];
   return {
-    space: at(rail === ".rail" ? ".rhead .space" : ".space-spot"), waiting: at("[data-go=waiting]"), all: at("[data-project='']"), me: at(rail === ".rail" ? ".me-row" : "[data-go=me]"),
+    space: at(rail === ".rail" ? ">.space" : ".space-spot"), waiting: at("[data-go=waiting]"), all: at("[data-project='']"), me: at(rail === ".rail" ? ".me-row" : "[data-go=me]"),
     fold: at(rail === ".rail" ? ".fold-rail" : ".unfold-rail"), hr: rail === ".irail" ? at("hr") : null,
     top: list.scrollTop, most: list.scrollHeight - list.clientHeight, rail: r.querySelector(rail).scrollTop,
     above: pane.hasAttribute("data-above"), below: pane.hasAttribute("data-below"),

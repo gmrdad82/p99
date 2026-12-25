@@ -121,7 +121,7 @@ test("wide: the rail holds All projects whole, and a long project name ends in a
       const name = row.querySelector(".el"), count = row.querySelector(".pill");
       return { rail: b(rail), all: b(all), allName: all.querySelector(".el").scrollWidth <= all.querySelector(".el").clientWidth, row: b(row), clipped: name.scrollWidth > name.clientWidth, ellipsis: getComputedStyle(name).textOverflow, count: count && b(count), countText: count && count.textContent };
     }, LONG);
-    assert.equal(Math.round(got.rail.w), 240, "the rail is 240 px");
+    assert.equal(Math.round(got.rail.w), 234, "the rail is 234 px");
     assert.ok(got.all.x >= got.rail.x && got.all.r <= got.rail.r, "All projects sits inside the rail, its highlight whole");
     assert.ok(got.allName, "All projects shows its whole name");
     assert.ok(got.clipped && got.ellipsis === "ellipsis", "the long name is cut with an ellipsis");

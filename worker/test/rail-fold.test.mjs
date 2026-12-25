@@ -27,7 +27,7 @@ const state = (page) => inBoard(page, (r) => {
     rail: box(r.querySelector(".rail")), railShown: shown(r.querySelector(".rail")), railInert: r.querySelector(".rail").inert,
     irail: box(r.querySelector(".irail")), irailShown: shown(r.querySelector(".irail")), irailInert: r.querySelector(".irail").inert,
     main: box(r.querySelector(".main")),
-    foldBtn: box(r.querySelector(".rail .fold-rail")), space: box(r.querySelector(".rail .rhead .space")),
+    foldBtn: box(r.querySelector(".rail .fold-rail")), brand: box(r.querySelector(".rail .rhead .brand")), space: box(r.querySelector(".rail > .space")),
     foldD: r.querySelector(".rail .fold-rail path")?.getAttribute("d"), openD: r.querySelector(".irail .unfold-rail path")?.getAttribute("d"),
     unfold: box(r.querySelector(".irail .unfold-rail")),
     ease: getComputedStyle(r.querySelector(".rail")).transitionTimingFunction,
@@ -61,14 +61,15 @@ test("1400: the rail folds to the icon strip from its header, eased, and opens a
     let s = await state(page);
     assert.equal(s.fold, false);
     assert.ok(s.railShown && !s.irailShown, "open: the rail shows and the strip is away");
-    assert.equal(s.rail.w, 240);
+    assert.equal(s.rail.w, 234);
     assert.equal(s.irail.w, 0);
     assert.equal(s.irailInert, true, "the hidden strip takes no focus");
-    assert.equal(s.main.x, 240);
+    assert.equal(s.main.x, 234);
     assert.equal(s.foldD, RAIL_FOLD_D, "the fold control draws the app's glyph");
-    assert.ok(Math.abs(s.foldBtn.cy - s.space.cy) <= 0.5, `the fold control is centred on the space row: ${s.foldBtn.cy} ${s.space.cy}`);
-    assert.ok(s.space.r <= s.foldBtn.x, "the space switcher ends before the fold control");
-    assert.equal(s.rail.r - s.foldBtn.r, 13, "the fold control keeps the rail's padding and its line");
+    assert.ok(Math.abs(s.foldBtn.cy - s.brand.cy) <= 0.5, `the fold control is centred on the P99 icon: ${s.foldBtn.cy} ${s.brand.cy}`);
+    assert.ok(s.brand.r <= s.foldBtn.x, "the icon and its name end before the fold control");
+    assert.ok(s.space.y >= s.brand.b, "the space switcher sits under the P99 icon");
+    assert.equal(s.rail.r - s.foldBtn.r, 15, "the fold control keeps the rail's padding and its line");
 
     const seen = await inBoard(page, (r) => new Promise((done) => {
       const main = r.querySelector(".main");
@@ -82,13 +83,13 @@ test("1400: the rail folds to the icon strip from its header, eased, and opens a
       };
       requestAnimationFrame(step);
     }));
-    const moved = seen.findIndex((x) => x.x < 239.5);
+    const moved = seen.findIndex((x) => x.x < 233.5);
     assert.ok(moved >= 0, "the board moves");
     const t0 = seen[Math.max(0, moved - 1)].t;
-    const between = seen.filter((x) => x.x > 64.5 && x.x < 239.5);
+    const between = seen.filter((x) => x.x > 64.5 && x.x < 233.5);
     assert.ok(between.length >= 3, `the board passes through ${between.length} widths: ${JSON.stringify(seen)}`);
     for (let i = 1; i < seen.length; ++i) assert.ok(seen[i].x <= seen[i - 1].x + 0.01, "the board only widens");
-    assert.ok(between.some((x) => (240 - x.x) / 176 > (x.t - t0) / 200 + 0.1), `the fold eases out, ahead of a straight line: ${JSON.stringify(seen)}`);
+    assert.ok(between.some((x) => (234 - x.x) / 170 > (x.t - t0) / 200 + 0.1), `the fold eases out, ahead of a straight line: ${JSON.stringify(seen)}`);
     const mid = await state(page);
     assert.match(mid.ease, /cubic-bezier/);
     await settle(page);
@@ -107,7 +108,7 @@ test("1400: the rail folds to the icon strip from its header, eased, and opens a
     s = await state(page);
     assert.equal(s.fold, false);
     assert.equal(s.stored, null);
-    assert.equal(s.main.x, 240);
+    assert.equal(s.main.x, 234);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

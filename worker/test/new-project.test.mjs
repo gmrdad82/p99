@@ -100,9 +100,8 @@ test("an Editor on a wide window adds a project from the rail, by mouse and by k
   try {
     const add = await box(page, '.rail [data-go="new-project"]');
     assert.ok(add, "the rail offers New project");
-    const row = await box(page, '.rail .rlist .rrow[data-project]');
-    assert.equal(add.x, row.x, "New project lines up with the project rows");
-    assert.equal(add.w, row.w);
+    const label = await box(page, ".rail .rlabel");
+    assert.ok(add.x > label.x && add.x + add.w <= label.x + label.w && add.y >= label.y && add.y + add.h <= label.y + label.h, "New project sits beside Projects");
     assert.equal(await inBoard(page, (r) => r.querySelector('.rail [data-go="new-project"]').textContent), "New project");
     await inBoard(page, (r) => r.querySelector('.rail [data-go="new-project"]').click());
     await addThroughDialog(page, sent, "Mobile web");

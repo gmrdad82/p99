@@ -140,7 +140,7 @@ test("the board's text, rows and pictures grow and shrink with the device's text
       at[scale] = got;
       if (at[1]) for (const k of ["title", "key", "disc", "tile"]) assert.ok(Math.abs(got[k] / at[1][k] - u) < 0.03, `${scale}: ${k} is ${got[k]} against ${at[1][k]} at ${u}`);
     }
-    assert.deepEqual([at[1].cls, at[1].title, at[1].key], ["wide", 14, 12], "today's sizes at 1");
+    assert.deepEqual([at[1].cls, at[1].title, at[1].key], ["wide", 15, 12], "today's sizes at 1");
     assert.deepEqual([at[0.8].cls, at[2].cls], ["wide", "medium"]);
   } finally {
     await ctx.close();
@@ -157,7 +157,7 @@ test("the browser's own font size setting moves the board and the card sheet", a
       await page.waitForTimeout(350);
       assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "20px");
     }
-    assert.equal((await boardNow(board.page)).title, 17.5);
+    assert.equal((await boardNow(board.page)).title, 18.75);
     const key = await sheet.page.evaluate(() => {
       const find = (r) => { for (const e of r.querySelectorAll("*")) { if (e.matches(".p99-labels .p99-key")) return e; const x = e.shadowRoot && find(e.shadowRoot); if (x) return x; } return null; };
       return parseFloat(getComputedStyle(find(document)).fontSize);
