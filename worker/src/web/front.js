@@ -1,4 +1,4 @@
-import look, { APP_DOWNLOAD, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
+import look, { APP_DOWNLOAD, FOCUS_CSS, PROJECT_CSS, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
 import { PICTURE_BYTES, busy, desktopFirst, digits, drafts, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, codeFontPref, fontPref, gear, h, liveTell, lookPref, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { LONGER, LONG_INPUT, ask, askCode, checkCode, forgetAll, handleOf, hostOf, idOf, many, shelved, shelveSpaces, splitId, typedCode } from "/id/web/many.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
@@ -148,6 +148,7 @@ const K = pages({
   home: () => (S.pick ? "/" + S.pick : "/"),
   keeps: (hash) => hash === "#spaces",
   card: onCard,
+  shared: FOCUS_CSS + PROJECT_CSS,
   hints: () => {
     const rows = HINTS.filter((id) => look.keys[id]).map((id) => [look.keys[id][2], look.keys[id][1]]);
     rows.splice(2, 0, SPACE_KEYS[0]);

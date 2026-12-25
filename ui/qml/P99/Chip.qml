@@ -21,10 +21,11 @@ AbstractButton {
         anchors.centerIn: parent
         width: c.shown
         height: c.face
-        radius: Theme.pill(height)
-        color: c.selected ? Theme.tint(Theme.accent, Theme.dark ? 0.24 : 0.12) : c.hovered ? Theme.raised : "transparent"
+        radius: Theme.corner(Theme.radiusChip, height)
+        color: c.selected ? Theme.toneGround("accent") : c.hovered ? Theme.raised : "transparent"
         border.width: 1
-        border.color: c.selected ? Theme.tint(Theme.accent, 0.5) : Theme.hairline
+        border.color: c.selected ? Theme.accent : Theme.edge
+        FocusRing { shown: c.visualFocus }
         Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
     }
 

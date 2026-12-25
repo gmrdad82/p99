@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { EARLY, darkCss, hex, lookCss, lookDark, lookModule } from "../src/look.js";
+import { EARLY, darkCss, lookCss, lookDark, lookModule, tinted } from "../src/look.js";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (path) => readFileSync(join(repo, path), "utf8");
@@ -12,20 +12,19 @@ const look = JSON.parse(raw);
 const sheet = lookCss(raw);
 const valueIn = (block, name) => new RegExp(`--w-${name.replace(/_/g, "-")}:(#[0-9a-f]{6});`).exec(block)?.[1];
 
-const app = [];
 const BOARD = ["worker/src/web/board-kit.js", "worker/src/web/board-frame.js", "worker/src/web/board.js"];
 const boardText = () => BOARD.map(read).join("\n");
 const web = [...BOARD, "worker/src/web/app.js", "worker/src/web/sheet.js", "worker/src/web/app.css", "worker/src/web/app-first.css", "worker/src/web/panel.js"];
 
 test("the board, the card sheet and the panel follow the Look setting: Light, Dark, or Auto by the system", () => {
-  for (const [name, colour] of Object.entries(look.colors)) assert.equal(valueIn(sheet, name), hex(colour), name);
-  assert.equal(valueIn(sheet, "blue"), "#114aff");
-  assert.equal(valueIn(sheet, "ink"), "#0b0c10");
+  for (const [name, role] of Object.entries(look.names)) assert.equal(valueIn(sheet, name), look.roles[role][0], name);
+  assert.equal(valueIn(sheet, "blue"), "#164fd0");
+  assert.equal(valueIn(sheet, "ink"), "#0d203c");
   assert.equal(valueIn(sheet, "white"), "#ffffff");
   assert.doesNotMatch(sheet, /prefers-color-scheme/, "light is the default until the Look says otherwise");
 
   const darkVars = lookDark(raw);
-  for (const [name, colour] of Object.entries(look.dark)) assert.equal(valueIn(darkVars, name), hex(colour), `dark ${name}`);
+  for (const [name, role] of Object.entries(look.names)) assert.equal(valueIn(darkVars, name), look.roles[role][1], `dark ${name}`);
 
   const door = read("worker/src/door.js").replace(/\s+/g, "");
   const kept = (stored) => {
@@ -39,7 +38,7 @@ test("the board, the card sheet and the panel follow the Look setting: Light, Da
   assert.deepEqual(kept({ "p99:look": "blue", "p99:font": "Papyrus", "p99:code-font": "Courier" }), ["auto", "default", "jetbrains-mono"], "a word it does not know is nothing");
   const rules = darkCss(raw);
   assert.ok(rules.startsWith(":root[data-look=dark],:root[data-look=dark] p99-root{" + darkVars), "Dark sets the dark colours on the page, the board and the card sheet");
-  assert.ok(rules.includes("@media (prefers-color-scheme:dark){:root[data-look=auto],:root[data-look=auto] p99-root{" + darkVars), "Match system follows the system");
+  assert.ok(rules.includes("@media (prefers-color-scheme:dark){:root:not([data-look=light],[data-look=dark]),:root:not([data-look=light],[data-look=dark]) p99-root{" + darkVars), "Match system follows the system");
   assert.equal(rules.split("color-scheme:dark}").length, 3, "with the dark scheme");
   assert.match(door, /"first.css":\{source:TOKENS\+firstStyle\+DARK_CSS/);
 
@@ -50,14 +49,11 @@ test("the board, the card sheet and the panel follow the Look setting: Light, Da
   const [board, sheetCode] = [boardText(), read("worker/src/web/sheet.js")].map((text) => text.replace(/\s+/g, ""));
   for (const code of [board, sheetCode]) assert.ok(!code.includes("@media(prefers-color-scheme:dark)"), "the board and the sheet follow the Look, not the system alone");
   assert.ok(board.includes("color:var(--d-ink)") && board.includes("background:var(--d-ground)"), "the board draws from the board tokens");
-  const first = read("worker/src/web/app-first.css").replace(/\s+/g, "");
-  const tokens = (sel) => [...first.matchAll(/(?<=^|\})([^{}]+)\{([^{}]*)\}/g)].find((m) => m[1] === sel && m[2].includes("--d-ground"))?.[2] || "";
-  const light = tokens(":root"), darkT = tokens(":root[data-look=dark]");
   for (const name of ["ground", "panel", "ink", "soft", "faint", "accent", "hair", "lane", "rail"]) {
-    assert.match(light, new RegExp(`--d-${name}:#`), `light ${name}`);
-    assert.match(darkT, new RegExp(`--d-${name}:#`), `dark ${name}`);
+    assert.ok(sheet.includes(`--d-${name}:#`), `light ${name}`);
+    assert.ok(darkVars.includes(`--d-${name}:#`), `dark ${name}`);
   }
-  assert.ok(first.includes("@media(prefers-color-scheme:dark){:root:not([data-look=light]):not([data-look=dark]),:root[data-look=auto]{"), "Auto follows the system for the board tokens");
+  assert.doesNotMatch(read("worker/src/web/app-first.css"), /--d-ground:/, "the first stylesheet keeps no colours of its own");
   assert.ok(sheetCode.includes("color:light-dark(color-mix(insrgb,var(--k)80%,#000),color-mix(insrgb,var(--k)50%,#fff))"));
 });
 
@@ -69,17 +65,13 @@ test("the web gets the window's lane names, words, sizes and keys from the same 
 
 test("neither the window nor the web keeps a second copy of a shared word, lane or colour", () => {
   const words = ["TRIAGE", look.words.search, look.words.unassigned, look.words.no_match, look.keys.projects[1], look.keys.lane[1], look.words.filter_project];
-  for (const path of [...app, ...web]) {
+  for (const path of web) {
     const code = read(path).split("#[cfg(test)]")[0];
     for (const word of words) assert.ok(!code.includes(`"${word}"`), `${path} spells out ${word}`);
   }
-  for (const name of ["ink", "blue", "red", "green", "muted"]) {
-    const literal = look.colors[name].map((c) => c.toFixed(3)).join(", ");
-    for (const path of app) assert.ok(!read(path).includes(`pub const ${name.toUpperCase()}: Rgb = [`), `${path} defines ${name} again (${literal})`);
-  }
   for (const path of [...BOARD, "worker/src/web/app.css", "worker/src/web/p99.css"]) {
     const css = read(path).toLowerCase();
-    for (const name of ["muted", "soft", "faint", "hover"]) assert.ok(!css.includes(hex(look.colors[name])), `${path} repeats ${name} as a literal`);
+    for (const name of ["muted", "soft", "faint", "hover"]) assert.ok(!css.includes(look.roles[look.names[name]][0]), `${path} repeats ${name} as a literal`);
   }
 });
 
@@ -97,15 +89,14 @@ test("the bundle uploads the shared file and its reader", () => {
 });
 
 test("the card stripe and the kind marks draw the window's kind colours from look.json, light and dark", async () => {
-  const { KIND_LIFT, lifted } = await import("../src/look.js");
   const theme = read("ui/qml/P99/Theme.qml");
   const listed = JSON.parse(/kindRgb: (\[\[.*?\]\])/.exec(theme)[1]);
   assert.deepEqual(listed, look.tints.kinds, "Theme.qml kindRgb is look.json tints.kinds");
-  assert.match(theme, new RegExp(`rgb\\(kindRgb\\[at\\], dark \\? ${KIND_LIFT} : 0\\)`), "the window lifts dark kinds by the same amount");
+  assert.match(theme, /shaded\(kindRgb\[at\], kindInkShare, kindLift\)/, "the window shades its kinds by the shares harbor.test.mjs holds");
   assert.match(theme, /kinds: \["bug", "feature", "improvement", "question", "task", "video"\]/);
   const served = (await import("data:text/javascript," + encodeURIComponent(lookModule(raw)))).default;
-  assert.deepEqual(served.kinds, look.tints.kinds.map(hex));
-  assert.deepEqual(served.kindsDark, look.tints.kinds.map((c) => hex(lifted(c, KIND_LIFT))));
+  const [kinds, kindsDark] = tinted(raw, look.tints.kinds, "kind");
+  assert.deepEqual([served.kinds, served.kindsDark], [kinds, kindsDark]);
   const board = boardText();
   assert.match(board, /const KINDS = \["bug", "feature", "improvement", "question", "task", "video"\];/);
   assert.match(board, /"light-dark\(" \+ look\.kinds\[i\] \+ "," \+ look\.kindsDark\[i\] \+ "\)"/);

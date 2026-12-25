@@ -143,7 +143,7 @@ test("an empty lane is a 40 px ribbon with its name written down it, and the nex
     assert.ok(near(thin.y, got.top) && near(thin.b, got.bottom) && near(thin.b - thin.y, l.validating.b - l.validating.y), "it is as tall as the board's lanes");
     assert.equal(thin.bg, l.validating.bg, "the lane's surface");
     assert.equal(thin.radius, l.validating.radius, "the lane's corners");
-    assert.equal(thin.radius, "14px");
+    assert.equal(thin.radius, "16px");
     assert.ok(near(l.done.x, thin.r + got.gap) && near(thin.x, l.validating.r + got.gap), `Done starts one gap after the ribbon: ${l.done.x} ${thin.r}`);
     const full = fixed(page);
     for (const w of ["new", "planned", "in-progress", "validating", "done"]) {

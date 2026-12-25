@@ -1478,7 +1478,7 @@ Item {
         function shapes(root, where) {
             const seen = { pill: 0, circle: 0, avatar: 0 }
             const bad = []
-            const most = { pill: 30, circle: 30, "pill-large": 36, "circle-large": 36, "circle-fab": 48 }
+            const most = { control: 30, pill: 30, circle: 30, "pill-large": 36, "circle-large": 36, "circle-fab": 48 }
             const walk = item => {
                 if (!item || !item.visible)
                     return
@@ -1490,12 +1490,12 @@ Item {
                     const control = item.parent && item.parent.clicked !== undefined && item.parent.enabled !== undefined ? item.parent : null
                     if (Theme.touch && control && control.visible && (control.height < 43.5 || control.width < 43.5))
                         bad.push(label + " has a hit area of " + control.width.toFixed(1) + "×" + control.height.toFixed(1))
-                    kind = kind.indexOf("pill") === 0 ? "pill" : "circle"
+                    kind = kind.indexOf("circle") === 0 ? "circle" : "pill"
                 }
                 if ((kind === "pill" || kind === "circle" || kind === "avatar") && item.width > 0 && item.height > 0) {
                     seen[kind] += 1
                     const label = where + " " + kind + " " + item.width.toFixed(1) + "×" + item.height.toFixed(1) + " r" + (item.radius !== undefined ? item.radius.toFixed(1) : "-") + " in " + String(item.parent)
-                    if (kind === "pill" && (Math.abs(item.radius - item.height / 2) > 0.5 || item.width < item.height - 0.5))
+                    if (kind === "pill" && ([Theme.radiusControl, Theme.radiusChip, Theme.radiusMenu, item.height].every(r => Math.abs(item.radius - Math.min(r, item.height / 2)) > 0.5) || item.width < item.height - 0.5))
                         bad.push(label)
                     if (kind === "circle" && (Math.abs(item.width - item.height) > 0.5 || Math.abs(item.radius - item.height / 2) > 0.5))
                         bad.push(label)
@@ -1524,7 +1524,7 @@ Item {
             return seen
         }
 
-        function test_every_control_is_a_pill_or_a_circle_data() {
+        function test_every_control_has_a_shared_corner_or_is_a_circle_data() {
             return [
                 { tag: "wide", w: 2560, h: 1440, args: [] },
                 { tag: "medium", w: 1032, h: 1376, args: [] },
@@ -1533,7 +1533,7 @@ Item {
             ]
         }
 
-        function test_every_control_is_a_pill_or_a_circle(d) {
+        function test_every_control_has_a_shared_corner_or_is_a_circle(d) {
             const app = make(d.args, d.w, d.h)
             const board = shapes(app, d.tag + " board")
             verify(board.pill > 0 && board.circle > 0 && board.avatar > 0 && board.space > 0, JSON.stringify(board))
@@ -3037,7 +3037,7 @@ Item {
                 const want = Backend.dueCards.get(c.index)
                 compare(c.key, want.key)
                 compare(c.row, d.row)
-                compare(c.radius, Theme.radius)
+                compare(c.radius, Theme.radiusCard)
                 const due = findChild(c, "card-due")
                 verify(due.visible)
                 compare(due.text, Backend.dueLabel(want.due, want.lane))
@@ -3131,7 +3131,7 @@ Item {
             verify(tab, "a lane tab")
             compare(tab.height, d.hit)
             compare(tab.background.height, 28)
-            compare(tab.background.radius, 14)
+            compare(tab.background.radius, 8)
             verify(tab.background.width >= 28)
         }
 

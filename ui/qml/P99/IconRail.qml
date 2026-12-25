@@ -31,11 +31,11 @@ Rectangle {
         ToolTip.delay: 500
         Rectangle {
             visible: spot.label.length === 0
-            objectName: "circle"
+            objectName: "control"
             anchors.centerIn: parent
             width: Theme.control + 2
             height: width
-            radius: Theme.pill(height)
+            radius: Theme.corner(Theme.radiusControl, height)
             color: spot.selected ? Theme.raised : spotHover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
         }
         Icon { visible: spot.glyph.length > 0; anchors.centerIn: parent; name: spot.glyph; size: 18; bg: spot.selected ? Theme.raised : Theme.panel; colour: spot.selected ? Theme.ink : Theme.soft }
@@ -59,7 +59,7 @@ Rectangle {
             objectName: "pill"
             width: Math.max(height, badgeWords.implicitWidth + 8)
             height: Math.max(12, Math.round(badgeWords.size * 1.4) + 1)
-            radius: Theme.pill(height)
+            radius: Theme.corner(Theme.radiusChip, height)
             color: Theme.accent
             Words { id: badgeWords; anchors.centerIn: parent; text: Theme.short(spot.badge); Accessible.name: spot.badge; size: Math.min(Theme.sp(11), 13); strong: true; color: Theme.accentInk }
         }
@@ -204,11 +204,11 @@ Rectangle {
             height: 44
             anchors.horizontalCenter: parent.horizontalCenter
             Rectangle {
-                objectName: "circle"
+                objectName: "control"
                 anchors.centerIn: parent
                 width: Theme.control + 2
                 height: width
-                radius: Theme.pill(height)
+                radius: Theme.corner(Theme.radiusControl, height)
                 color: Nav.view === "me" ? Theme.raised : "transparent"
             }
             Avatar { anchors.centerIn: parent; who: Backend.me.username; name: Backend.me.name; size: 24 }

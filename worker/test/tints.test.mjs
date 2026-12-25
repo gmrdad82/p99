@@ -47,7 +47,7 @@ const CLEAR = 28;
 const WERE = [[0.067, 0.29, 1.0], [0.88, 0.07, 0.38], [0.45, 0.2, 0.82], [0.0, 0.48, 0.58], [0.62, 0.12, 0.58]];
 
 function projectTable(look) {
-  const strict = [look.colors.red, look.colors.blue];
+  const strict = [[1.0, 0.13, 0.19], [0.067, 0.29, 1.0]];
   const kept = WERE.concat(strict);
   const cands = [];
   for (const L of [0.42, 0.6]) for (let h = 0; h < 360; h += 4) {
@@ -61,7 +61,7 @@ function projectTable(look) {
     if (!kept.every((x) => dist(oklab(c), oklab(x)) >= NEAR)) continue;
     cands.push(c);
   }
-  const taken = [...kept, look.colors.green, look.colors.amber].map(oklab);
+  const taken = [...kept, [0.1, 0.66, 0.38], [0.78, 0.45, 0.0]].map(oklab);
   const out = [];
   while (out.length < 32) {
     let best = -1, far = -1;
@@ -86,7 +86,7 @@ test("each project's colour comes from one table, each next colour the farthest 
   lab.forEach((a, i) => lab.slice(i + 1).forEach((b) => { closest = Math.min(closest, dist(a, b)); }));
   assert.ok(closest >= 0.065, `the 13 first colours stay apart: the closest two are ${closest.toFixed(3)} apart`);
   for (const c of table) {
-    for (const x of [look.colors.red, look.colors.blue]) assert.ok(apart(hue(c), hue(x)) >= CLEAR, `${c} keeps ${CLEAR} degrees from Waiting's red and Open's blue`);
+    for (const x of [[1.0, 0.13, 0.19], [0.067, 0.29, 1.0]]) assert.ok(apart(hue(c), hue(x)) >= CLEAR, `${c} keeps ${CLEAR} degrees from Waiting's red and Open's blue`);
     for (const x of WERE) assert.ok(dist(oklab(c), oklab(x)) >= NEAR, `${c} keeps clear of the space colours it was picked against, ${x}`);
     assert.ok(1.05 / (lum(c) + 0.05) >= 3, `${c} reads on a light chip`);
   }

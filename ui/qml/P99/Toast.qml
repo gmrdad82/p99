@@ -9,8 +9,8 @@ Rectangle {
     width: Math.max(height, Math.min(parent.width - 32, words.implicitWidth + (act.visible ? act.implicitWidth + 12 : 0) + 48))
     height: words.height + 24
     objectName: "toast"
-    radius: Math.min(Theme.pill(height), 22)
-    color: Theme.dark ? "#2a2e36" : "#1b1c1f"
+    radius: Theme.radiusMenu
+    color: Theme.toast
     opacity: text.length ? 1 : 0
     visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
@@ -45,7 +45,7 @@ Rectangle {
             id: words
             width: Math.min(implicitWidth, toast.parent.width - 72 - (act.visible ? act.implicitWidth + 12 : 0))
             text: toast.text
-            color: "#f2f2ee"
+            color: Theme.toastInk
             wrapMode: Text.Wrap
             anchors.verticalCenter: parent.verticalCenter
         }
@@ -54,7 +54,8 @@ Rectangle {
             visible: toast.action.length > 0
             text: toast.action
             strong: true
-            color: Theme.dark ? Theme.accent : "#a9a5ff"
+            font.underline: true
+            color: Theme.toastInk
             anchors.verticalCenter: parent.verticalCenter
             MouseArea {
                 anchors.fill: parent

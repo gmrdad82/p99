@@ -131,10 +131,10 @@ Item {
         id: seenBlock
         width: Math.max(swipe.block, swipe.offset)
         height: swipe.height
-        radius: Theme.radius
+        radius: Theme.radiusCard
         visible: swipe.offset > 0
-        color: Theme.kind("task")
-        Icon { anchors.centerIn: parent; name: "eye"; size: 34; colour: "#1b1c1f"; bg: seenBlock.color }
+        color: Theme.seen
+        Icon { anchors.centerIn: parent; name: "eye"; size: 34; colour: Theme.seenInk; bg: seenBlock.color }
         TapHandler { onTapped: swipe.seen() }
         Tag { name: swipe.cardKey.length ? "swipe:seen:" + swipe.cardKey : "" }
     }
@@ -144,10 +144,10 @@ Item {
         anchors.right: parent.right
         width: Math.max(swipe.block, -swipe.offset)
         height: swipe.height
-        radius: Theme.radius
+        radius: Theme.radiusCard
         visible: swipe.offset < 0
         color: Theme.accent
-        Icon { anchors.centerIn: parent; name: swipe.pinned ? "unpin" : "pin"; size: 28; colour: "#1b1c1f"; bg: pinBlock.color }
+        Icon { anchors.centerIn: parent; name: swipe.pinned ? "unpin" : "pin"; size: 28; colour: Theme.accentInk; bg: pinBlock.color }
         TapHandler { onTapped: swipe.togglePin() }
         Tag { name: swipe.cardKey.length ? "swipe:pin:" + swipe.cardKey : "" }
     }

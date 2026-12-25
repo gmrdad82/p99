@@ -15,6 +15,6 @@ Rectangle {
         text: Theme.kindLetters[k.kind] || "?"
         size: Math.round(k.size * 0.62)
         font.weight: Font.Bold
-        color: Theme.dark ? "#131417" : "#ffffff"
+        color: Theme.kindInk
     }
 }

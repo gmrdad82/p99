@@ -91,7 +91,7 @@ test("the web files come from /id/web and /_p99 with the version filled in", asy
     assert.doesNotMatch(await file.text(), /__P99_VERSION__/, path);
   }
   const first = await (await get(`https://${DOOR}/id/web/first.css`, env)).text();
-  assert.match(first, /:root\[data-look=dark\][^{]*\{[^}]*--w-white:#0e0f13;/);
+  assert.match(first, /:root\[data-look=dark\][^{]*\{[^}]*--w-white:#1d2d45;/);
   assert.match(first, /prefers-color-scheme:dark/);
   const art = await get(`https://${DOOR}/_p99/art/p99-dark.svg`, env);
   assert.equal(art.status, 200);

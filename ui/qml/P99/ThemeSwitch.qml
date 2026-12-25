@@ -36,20 +36,18 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width
         height: sw.cell + 4
-        radius: Theme.pill(height)
+        radius: Theme.corner(Theme.radiusControl, height)
         color: Theme.raised
     }
 
     Rectangle {
-        objectName: Theme.touch ? "circle-large" : "circle"
+        objectName: Theme.touch ? "pill-large" : "pill"
         x: 2 + sw.at * sw.cell
         anchors.verticalCenter: parent.verticalCenter
         width: sw.cell
         height: sw.cell
-        radius: Theme.pill(height)
-        color: Theme.panel
-        border.width: 1
-        border.color: Theme.hairline
+        radius: Theme.corner(Theme.radiusChip, height)
+        color: Theme.accent
         Behavior on x { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
     }
 
@@ -83,7 +81,7 @@ Item {
                 ToolTip.delay: 500
                 Rectangle {
                     anchors.fill: parent
-                    radius: Theme.pill(height)
+                    radius: Theme.corner(Theme.radiusChip, height)
                     color: "transparent"
                     border.width: cell.activeFocus ? 2 : 0
                     border.color: Theme.accent
@@ -92,8 +90,8 @@ Item {
                     anchors.centerIn: parent
                     name: cell.modelData.glyph
                     size: 16
-                    bg: cell.on ? Theme.panel : Theme.raised
-                    colour: cell.on ? Theme.ink : cellHover.hovered ? Theme.soft : Theme.faint
+                    bg: cell.on ? Theme.accent : Theme.raised
+                    colour: cell.on ? Theme.accentInk : cellHover.hovered ? Theme.soft : Theme.faint
                     Behavior on colour { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
                 }
                 HoverHandler { id: cellHover; cursorShape: Qt.PointingHandCursor }

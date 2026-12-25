@@ -78,7 +78,7 @@ function thread(space, key) {
   if (!c) return null;
   const card = shown(c, 1);
   return {
-    issue: { ...card, stage: c.lane, body: c.body || "", markable: c.lane === "validating" || c.lane === "done", updated_at: card.changed_at, reporter: by(c.reporter, c.agent, c.via) },
+    issue: { ...card, assignee: c.assignee ? `${c.assignee}@example.com` : null, stage: c.lane, body: c.body || "", markable: c.lane === "validating" || c.lane === "done", updated_at: card.changed_at, reporter: by(c.reporter, c.agent, c.via) },
     comments: (c.comments || []).map((m) => ({ id: m.id, parent_id: m.parent ?? null, body: m.body, author: by(m.who, m.agent, m.via), internal: !!m.internal, created_at: ago(m.ago), mentions: [], reactions: (m.reactions || []).map((r) => ({ emoji: r.emoji, count: r.count, mine: r.mine, by: r.by, givers: r.givers || [] })), attachments: [] })),
     events: (c.events || []).map((e) => ({ kind: "title", at: ago(e.ago), actor: `${e.who}@example.com`, by: by(e.who, e.agent, e.via), detail: { from: "", to: c.title } })),
     attachments: [],

@@ -23,7 +23,7 @@ Rectangle {
             anchors.centerIn: parent
             width: parent.width
             height: Theme.control
-            radius: Theme.pill(height)
+            radius: Theme.corner(Theme.radiusControl, height)
             color: spaceHover.hovered || Nav.spaceSheet ? Theme.raised : "transparent"
         }
         Row {
@@ -63,9 +63,9 @@ Rectangle {
         ToolTip.text: "Fold the side panel  ["
         ToolTip.delay: 500
         Rectangle {
-            objectName: Theme.touch ? "circle-large" : "circle"
+            objectName: Theme.touch ? "pill-large" : "pill"
             anchors.fill: parent
-            radius: Theme.pill(height)
+            radius: Theme.corner(Theme.radiusControl, height)
             color: foldHover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
             border.width: fold.keyed ? 2 : 0
             border.color: Theme.accent
@@ -268,7 +268,7 @@ Rectangle {
                     anchors.centerIn: parent
                     width: parent.width
                     height: Theme.control
-                    radius: Theme.pill(height)
+                    radius: Theme.corner(Theme.radiusControl, height)
                     color: meHover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
                     Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
                 }
@@ -336,9 +336,9 @@ Rectangle {
                     ToolTip.text: "Settings"
                     ToolTip.delay: 500
                     Rectangle {
-                        objectName: Theme.touch ? "circle-large" : "circle"
+                        objectName: Theme.touch ? "pill-large" : "pill"
                         anchors.fill: parent
-                        radius: Theme.pill(height)
+                        radius: Theme.corner(Theme.radiusControl, height)
                         color: cog.on ? Theme.raised : cogHover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
                         border.width: cog.activeFocus ? 2 : 0
                         border.color: Theme.accent

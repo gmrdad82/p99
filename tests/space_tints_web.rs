@@ -85,10 +85,10 @@ fn colour(value: &Value) -> Rgb {
     [all[0], all[1], all[2]]
 }
 
-fn grounds(look: &Value, part: &str) -> Vec<Rgb> {
-    ["paper", "raised", "hover"]
+fn grounds(look: &Value, dark: bool) -> Vec<Rgb> {
+    ["ground", "panel", "panel_hover"]
         .iter()
-        .map(|name| rgb(&hex(colour(&look[part][name]))))
+        .map(|name| rgb(look["roles"][name][usize::from(dark)].as_str().unwrap()))
         .collect()
 }
 
@@ -103,8 +103,8 @@ fn space_tints_distinct_web_in_light_and_dark_for_2_to_12_spaces() {
     colours::check(
         &table(&web["day"]),
         &table(&web["night"]),
-        &grounds(&look, "colors"),
-        &grounds(&look, "dark"),
+        &grounds(&look, false),
+        &grounds(&look, true),
     )
     .unwrap();
 }
@@ -118,7 +118,7 @@ fn space_tints_distinct_web_names_in_the_card_panel_read_at_4_5_to_1() {
     let web = served();
     let look = look();
     let (day, night) = (table(&web["words"]), table(&web["wordsDark"]));
-    let light = grounds(&look, "colors");
+    let light = grounds(&look, false);
     for word in &day {
         let chip: Vec<Rgb> = light.iter().map(|g| mix(*g, *word, 0.11)).collect();
         colours::reads(&[*word], &[light.clone(), chip].concat()).unwrap();
@@ -127,7 +127,7 @@ fn space_tints_distinct_web_names_in_the_card_panel_read_at_4_5_to_1() {
         .iter()
         .map(|word| mix(*word, [1.0; 3], 0.55))
         .collect();
-    colours::reads(&shown, &grounds(&look, "dark")).unwrap();
+    colours::reads(&shown, &grounds(&look, true)).unwrap();
     let named: Vec<String> = web["named"]
         .as_array()
         .unwrap()

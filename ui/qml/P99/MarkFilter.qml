@@ -17,7 +17,7 @@ Item {
         anchors.centerIn: parent
         width: parent.width
         height: filter.face
-        radius: Theme.pill(height)
+        radius: Theme.corner(Theme.radiusControl, height)
         color: Theme.raised
         border.width: 1
         border.color: Theme.hairline

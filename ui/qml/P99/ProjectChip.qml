@@ -12,10 +12,10 @@ Rectangle {
     implicitWidth: Math.max(implicitHeight, Math.min(label.implicitWidth + 16, most))
     implicitHeight: Theme.fit(20)
     visible: project.length > 0
-    radius: Theme.pill(height)
+    radius: Theme.corner(Theme.radiusChip, height)
     color: Theme.projectGround(tint)
     border.width: 1
-    border.color: Theme.tint(Theme.projectInk(tint), 0.45)
+    border.color: Theme.tint(Theme.projectInk(tint), 0.32)
     Words {
         id: label
         anchors.centerIn: parent

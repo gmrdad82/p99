@@ -20,7 +20,7 @@ Item {
         anchors.centerIn: parent
         width: parent.width
         height: Theme.control
-        radius: Theme.pill(height)
+        radius: Theme.corner(Theme.radiusControl, height)
         color: r.selected ? Theme.raised : hover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
         Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
     }

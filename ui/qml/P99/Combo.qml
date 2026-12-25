@@ -78,10 +78,10 @@ ComboBox {
         anchors.centerIn: parent
         width: parent.width
         height: box.face
-        radius: Theme.pill(height)
+        radius: Theme.corner(Theme.radiusControl, height)
         color: box.down || box.popup.visible ? Theme.lifted : hoverArea.hovered ? Theme.lifted : Theme.raised
         border.width: box.visualFocus ? 2 : 1
-        border.color: box.visualFocus ? Theme.accent : Theme.hairline
+        border.color: box.visualFocus ? Theme.focus : Theme.edge
         HoverHandler { id: hoverArea; enabled: box.enabled; cursorShape: Qt.PointingHandCursor }
     }
 

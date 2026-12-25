@@ -26,7 +26,7 @@ Rectangle {
         anchors.centerIn: parent
         width: parent.width
         height: seg.face
-        radius: Theme.pill(height)
+        radius: Theme.corner(Theme.radiusControl, height)
         color: Theme.raised
     }
 
@@ -66,23 +66,21 @@ Rectangle {
                 readonly property real need: Math.max(seg.face - 4, label.implicitWidth + 20 + (modelData.kind !== undefined ? 22 : 0) + (modelData.glyph !== undefined ? 20 : 0))
                 width: seg.tight ? (seg.width - 4) * need / seg.need : (seg.width - 4) / seg.options.length
                 height: row.height
-                radius: Theme.pill(height)
-                color: on ? Theme.panel : "transparent"
-                border.width: on ? 1 : 0
-                border.color: Theme.hairline
+                radius: Theme.corner(Theme.radiusChip, height)
+                color: on ? Theme.accent : "transparent"
                 Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
                 Row {
                     id: marks
                     anchors.centerIn: parent
                     spacing: 6
                     KindDot { visible: opt.modelData.kind !== undefined; kind: opt.modelData.kind || ""; anchors.verticalCenter: parent.verticalCenter }
-                    Icon { visible: opt.modelData.glyph !== undefined; name: opt.modelData.glyph || ""; size: 14; colour: opt.modelData.glyph === "check" ? Theme.good : Theme.bad; anchors.verticalCenter: parent.verticalCenter }
+                    Icon { visible: opt.modelData.glyph !== undefined; name: opt.modelData.glyph || ""; size: 14; colour: opt.on ? Theme.accentInk : opt.modelData.glyph === "check" ? Theme.good : Theme.bad; anchors.verticalCenter: parent.verticalCenter }
                     Item {
                         implicitWidth: label.implicitWidth
                         implicitHeight: label.implicitHeight
                         width: Math.min(implicitWidth, opt.width - 12)
                         anchors.verticalCenter: parent.verticalCenter
-                        Words { id: label; width: parent.width; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8; text: opt.modelData.name; size: Theme.controlText; strong: opt.on; tone: opt.on ? "ink" : "soft"; opacity: opt.busy ? 0 : 1 }
+                        Words { id: label; width: parent.width; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8; text: opt.modelData.name; size: Theme.controlText; strong: opt.on; color: opt.on ? Theme.accentInk : Theme.soft; opacity: opt.busy ? 0 : 1 }
                         Shimmer { objectName: "seg-busy"; visible: opt.busy; anchors.fill: parent; text: opt.modelData.name; size: label.size; strong: opt.on; colour: label.color; low: 0.45; period: work.period; offset: 0 }
                     }
                 }

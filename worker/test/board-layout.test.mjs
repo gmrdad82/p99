@@ -274,7 +274,7 @@ test("the drawer's activity shows people by their picture and username, never a 
 });
 
 const list = (file, name) => JSON.parse(new RegExp(`export const ${name} = (\\[[^\\n]*\\]);`).exec(readFileSync(new URL(`../src/web/${file}`, import.meta.url), "utf8"))[1]);
-const SHAPES = { board: { pills: list("board-kit.js", "PILLS"), rounds: list("board-kit.js", "ROUNDS"), squares: list("board-kit.js", "SQUARES"), tall: list("board-kit.js", "TALL"), free: [...list("board-kit.js", "ROWS"), ...list("board-kit.js", "PICTURES")], thumb: [".fab"] }, sheet: { pills: list("sheet.js", "SHEET_PILLS"), rounds: list("sheet.js", "SHEET_ROUNDS"), tall: list("sheet.js", "SHEET_TALL"), free: [".p99-disc"] } };
+const SHAPES = { board: { pills: list("board-kit.js", "PILLS"), chips: list("board-kit.js", "CHIPS"), rounds: list("board-kit.js", "ROUNDS"), icons: list("board-kit.js", "ICONS"), squares: list("board-kit.js", "SQUARES"), tall: list("board-kit.js", "TALL"), free: [...list("board-kit.js", "ROWS"), ...list("board-kit.js", "PICTURES")], thumb: [".fab"] }, sheet: { pills: list("sheet.js", "SHEET_PILLS"), chips: list("sheet.js", "SHEET_CHIPS"), rounds: list("sheet.js", "SHEET_ROUNDS"), icons: list("sheet.js", "SHEET_ICONS"), tall: list("sheet.js", "SHEET_TALL"), free: [".p99-disc"] } };
 
 function chevrons(root, sels) {
   const out = [];
@@ -299,7 +299,8 @@ function misshapen(root, pills, rounds, at, sizes = {}) {
   const bad = [];
   const seen = new Set();
   const touch = matchMedia("(pointer:coarse)").matches;
-  const listed = [...pills, ...rounds].map((x) => at + x).join(",");
+  const unit = parseFloat(getComputedStyle(root.querySelector("*")).getPropertyValue("--u")) || 1;
+  const listed = [...pills, ...rounds, ...(sizes.icons || [])].map((x) => at + x).join(",");
   const is = (e, sels) => (sels || []).some((x) => e.matches(x));
   const reach = (e, x, y) => {
     if (x < 1 || y < 1 || x > innerWidth - 1 || y > innerHeight - 1) return true;
@@ -308,7 +309,8 @@ function misshapen(root, pills, rounds, at, sizes = {}) {
     const own = hit.closest(listed + ",button,a,select,[role=button]");
     return own === e || (own && !own.contains(e)) || e.contains(hit);
   };
-  const look = (sel, round) => {
+  const look = (sel, shape) => {
+    const round = shape === "round";
     for (const e of root.querySelectorAll(at + sel)) {
       const box = e.getBoundingClientRect();
       if (!box.width || !box.height || getComputedStyle(e).visibility === "hidden" || e.closest(".p99-dd>select")) continue;
@@ -319,9 +321,10 @@ function misshapen(root, pills, rounds, at, sizes = {}) {
       const r = raw.endsWith("%") ? (parseFloat(raw) / 100) * Math.min(b.width, b.height) * 2 : parseFloat(raw);
       const name = `${e.tagName.toLowerCase()}.${String(e.className).trim().replace(/\s+/g, ".") || "[" + String(e.getAttribute("aria-label") || e.textContent).trim().slice(0, 30) + "]"} ${b.width.toFixed(1)}x${b.height.toFixed(1)} r=${raw}`;
       const most = is(e, sizes.free) ? Infinity : is(e, sizes.thumb) ? 48 : is(e, sizes.tall) ? 36 : 30;
-      if (round && Math.abs(b.width - b.height) > 0.6) bad.push("not a circle: " + name);
+      if (seen.has(e)) continue;
+      if (shape !== "pill" && Math.abs(b.width - b.height) > 0.6) bad.push("not square: " + name);
       else if (b.width < b.height - 0.6) bad.push("squished: " + name);
-      else if (r < b.height / 2 - 0.6) bad.push("not a pill: " + name);
+      else if (round ? r < b.height / 2 - 0.6 : Math.abs(r - (is(e, sizes.chips) && !is(e, sizes.icons) ? 8 : 10) * unit) > 0.6) bad.push((round ? "not a circle: " : "not the shared corner: ") + name);
       else if (b.height > most + 0.6) bad.push(`taller than ${most}: ` + name);
       else if (touch && e.matches("button,select,a,[role=button]") && box.bottom > 0 && box.top < innerHeight) {
         const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
@@ -330,8 +333,9 @@ function misshapen(root, pills, rounds, at, sizes = {}) {
       seen.add(e);
     }
   };
-  for (const s of rounds) look(s, true);
-  for (const s of pills) look(s, false);
+  for (const s of rounds) look(s, "round");
+  for (const s of sizes.icons || []) look(s, "icon");
+  for (const s of pills) look(s, "pill");
   for (const sel of sizes.squares || []) {
     for (const e of root.querySelectorAll(at + sel)) {
       if (!e.offsetWidth) continue;
@@ -748,7 +752,7 @@ test("the kind filter and a card's actions open as the one drop-down under their
         rowRadius: getComputedStyle(rows[0]).borderTopLeftRadius, ticks: rows.map((x) => !!x.querySelector(".tick")), marks: rows.slice(1).every((x) => !!x.querySelector(".kdot,.kind,.dot,svg")),
         under: db.top >= bb.bottom && db.top - bb.bottom <= 8, header: getComputedStyle(d.querySelector(".dh")).display };
     });
-    assert.deepEqual(kinds, { expanded: "true", radius: "14px", shadow: true, scrim: "rgba(0, 0, 0, 0)", rowRadius: "6px", ticks: [true, false, false, false], marks: true, under: true, header: "none" });
+    assert.deepEqual(kinds, { expanded: "true", radius: "12px", shadow: true, scrim: "rgba(0, 0, 0, 0)", rowRadius: "6px", ticks: [true, false, false, false], marks: true, under: true, header: "none" });
     await page.keyboard.press("t");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(200);

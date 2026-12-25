@@ -321,7 +321,7 @@ Rectangle {
                     implicitWidth: spaceName.implicitWidth + 34
                     width: Math.min(implicitWidth, content.width)
                     height: Theme.fit(26)
-                    radius: Theme.pill(height)
+                    radius: Theme.corner(Theme.radiusChip, height)
                     color: "transparent"
                     border.width: 1
                     border.color: Theme.tint(ink, 0.7)
@@ -377,7 +377,7 @@ Rectangle {
                         anchors.centerIn: parent
                         width: parent.width
                         height: Theme.control
-                        radius: Theme.pill(height)
+                        radius: Theme.corner(Theme.radiusControl, height)
                         color: assignHover.hovered ? Theme.lifted : Theme.raised
                         border.width: 1
                         border.color: Theme.hairline
@@ -400,7 +400,7 @@ Rectangle {
                         anchors.centerIn: parent
                         width: parent.width
                         height: Theme.control
-                        radius: Theme.pill(height)
+                        radius: Theme.corner(Theme.radiusControl, height)
                         color: dueHover.hovered ? Theme.lifted : Theme.raised
                         border.width: 1
                         border.color: Theme.hairline
@@ -687,7 +687,7 @@ Rectangle {
                                     width: rx.implicitWidth + 16
                                     height: Theme.fit(28)
                                     objectName: "pill"
-                                    radius: Theme.pill(height)
+                                    radius: Theme.corner(Theme.radiusChip, height)
                                     color: modelData.mine ? Theme.tint(Theme.accent, Theme.dark ? 0.22 : 0.1) : Theme.raised
                                     border.width: 1
                                     border.color: modelData.mine ? Theme.tint(Theme.accent, 0.55) : Theme.hairline
@@ -701,7 +701,7 @@ Rectangle {
                                 objectName: "pill"
                                 width: 36
                                 height: Theme.fit(28)
-                                radius: Theme.pill(height)
+                                radius: Theme.corner(Theme.radiusChip, height)
                                 color: "transparent"
                                 border.width: 1
                                 border.color: Theme.hairline
@@ -713,7 +713,7 @@ Rectangle {
                                 objectName: "pill"
                                 width: replyLabel.implicitWidth + 40
                                 height: Theme.fit(28)
-                                radius: Theme.pill(height)
+                                radius: Theme.corner(Theme.radiusControl, height)
                                 color: "transparent"
                                 Row {
                                     anchors.centerIn: parent

@@ -14,7 +14,7 @@ Column {
     Rectangle {
         width: parent.width
         height: box.height
-        radius: Nav.cls === "narrow" ? 0 : Theme.radius
+        radius: Nav.cls === "narrow" ? 0 : Theme.radiusCard
         color: sec.bare ? "transparent" : Theme.panel
         border.width: sec.bare || Nav.cls === "narrow" ? 0 : 1
         border.color: Theme.hairline

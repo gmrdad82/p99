@@ -59,7 +59,7 @@ Item {
                 radius: Theme.radius
                 color: Theme.panel
                 border.width: lit ? 2 : 1
-                border.color: lit ? Theme.accent : Theme.hairline
+                border.color: lit ? Theme.focus : Theme.edge
                 Accessible.ignored: true
                 Behavior on border.color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
                 Words {

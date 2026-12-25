@@ -313,12 +313,12 @@ export function saver(form, o) {
   };
 }
 
-const TOAST_CSS = `.p99-toast{position:absolute;left:50%;top:50%;z-index:40;display:flex;align-items:center;gap:calc(8*var(--u));box-sizing:border-box;width:max-content;max-width:var(--p99-toast-w,calc(480*var(--u)));min-height:calc(36*var(--u));margin:0;padding:calc(6*var(--u)) calc(16*var(--u)) calc(6*var(--u)) calc(7*var(--u));border:1px solid #3fb950;border-radius:999px;background:#22354c;color:#f2f6fb;font:500 calc(14*var(--u))/1.3 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;letter-spacing:normal;text-transform:none;text-align:left;white-space:nowrap;box-shadow:0 6px 18px rgba(4,12,22,.38);opacity:0;transform:translate(-50%,var(--p99-toast-y,-50%)) translateY(calc(-6*var(--u))) scale(.96);transition:opacity .22s cubic-bezier(.2,.8,.2,1),transform .32s cubic-bezier(.2,.8,.2,1);pointer-events:auto;cursor:default}
+const TOAST_CSS = `.p99-toast{position:absolute;left:50%;top:50%;z-index:40;display:flex;align-items:center;gap:calc(8*var(--u));box-sizing:border-box;width:max-content;max-width:var(--p99-toast-w,calc(480*var(--u)));min-height:calc(36*var(--u));margin:0;padding:calc(6*var(--u)) calc(16*var(--u)) calc(6*var(--u)) calc(7*var(--u));border:1px solid #3fb950;border-radius:var(--d-r-control);background:#22354c;color:#f2f6fb;font:500 calc(14*var(--u))/1.3 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;letter-spacing:normal;text-transform:none;text-align:left;white-space:nowrap;box-shadow:0 6px 18px rgba(4,12,22,.38);opacity:0;transform:translate(-50%,var(--p99-toast-y,-50%)) translateY(calc(-6*var(--u))) scale(.96);transition:opacity .22s cubic-bezier(.2,.8,.2,1),transform .32s cubic-bezier(.2,.8,.2,1);pointer-events:auto;cursor:default}
 .p99-toast.is-in{opacity:1;transform:translate(-50%,var(--p99-toast-y,-50%))}
 .p99-toast.is-out{opacity:0;transform:translate(-50%,var(--p99-toast-y,-50%)) translateY(calc(-4*var(--u))) scale(.98);transition:opacity .2s cubic-bezier(.4,0,1,1),transform .2s cubic-bezier(.4,0,1,1)}
-.p99-toast[data-tone=bad]{border-color:#f85149;border-radius:calc(18*var(--u));padding-right:calc(4*var(--u));white-space:normal}
-.p99-toast[data-wrap]{white-space:normal;border-radius:calc(18*var(--u))}
-.p99-toast[data-wide]{left:calc(50% + (env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)) / 2);width:calc(100% - 16*var(--u) - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));max-width:none;min-height:calc(40*var(--u));border-radius:calc(12*var(--u));padding-left:calc(10*var(--u))}
+.p99-toast[data-tone=bad]{border-color:#f85149;border-radius:var(--d-r-card);padding-right:calc(4*var(--u));white-space:normal}
+.p99-toast[data-wrap]{white-space:normal;border-radius:var(--d-r-card)}
+.p99-toast[data-wide]{left:calc(50% + (env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)) / 2);width:calc(100% - 16*var(--u) - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));max-width:none;min-height:calc(40*var(--u));border-radius:var(--d-r-card);padding-left:calc(10*var(--u))}
 .p99-toast .p99-toast-i{flex:none;display:grid;place-items:center;width:calc(22*var(--u));height:calc(22*var(--u));border-radius:50%;background:#2ea043;color:#fff;font:700 calc(13*var(--u))/1 system-ui,sans-serif;font-style:normal}
 .p99-toast[data-tone=bad] .p99-toast-i{background:#da3633}
 .p99-toast .p99-toast-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -326,7 +326,7 @@ const TOAST_CSS = `.p99-toast{position:absolute;left:50%;top:50%;z-index:40;disp
 .p99-toast:not([data-wrap])[data-tone=bad] .p99-toast-t{-webkit-line-clamp:2}
 .p99-toast button.p99-toast-x{all:unset;box-sizing:border-box;flex:none;display:grid;place-items:center;width:calc(28*var(--u));height:calc(28*var(--u));min-height:0;margin:0;padding:0;border-radius:50%;background:none;color:#c9d6e3;font:400 calc(20*var(--u))/1 system-ui,sans-serif;cursor:pointer;transition:background-color .12s cubic-bezier(.2,.8,.2,1),color .12s cubic-bezier(.2,.8,.2,1)}
 .p99-toast button.p99-toast-x:hover{background:rgba(255,255,255,.14);color:#fff}
-.p99-toast :focus-visible{outline:none}
+
 .p99-toast button.p99-toast-x:focus-visible{background:rgba(255,255,255,.14);color:#fff}`;
 const TOAST_ROOM = 150;
 const TOAST_NARROW = 640;

@@ -41,8 +41,8 @@ const ground = (page) => page.evaluate(() => {
   const card = getComputedStyle(document.querySelector(".app-signin"));
   return { scheme: s.colorScheme, card: card.backgroundColor, ink: card.color, logo: getComputedStyle(document.querySelector(".app-logo")).content.includes("p99-dark") };
 });
-const LIGHT = { scheme: "light", card: "rgb(255, 255, 255)", ink: "rgb(11, 12, 16)", logo: false };
-const DARK = { scheme: "dark", card: "rgb(14, 15, 19)", ink: "rgb(242, 243, 245)", logo: true };
+const LIGHT = { scheme: "light", card: "rgb(255, 255, 255)", ink: "rgb(13, 32, 60)", logo: false };
+const DARK = { scheme: "dark", card: "rgb(29, 45, 69)", ink: "rgb(244, 247, 255)", logo: true };
 
 for (const [name, host] of [["the shared board", DOOR], ["a space's own address", OWN]]) {
   test(`${name}: sign-in shows the device's look at start, live, after two quick changes, after a freeze and back on Match system; a look picked by hand stays`, async () => {

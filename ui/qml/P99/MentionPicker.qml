@@ -18,7 +18,7 @@ Rectangle {
     }
 
     implicitHeight: list.height + 40
-    radius: Theme.radius
+    radius: Theme.radiusMenu
     color: Theme.panel
     border.width: 1
     border.color: Theme.hairline
@@ -28,7 +28,7 @@ Rectangle {
         anchors.margins: -1
         anchors.topMargin: 3
         z: -1
-        radius: Theme.radius + 1
+        radius: Theme.radiusMenu + 1
         color: Theme.shadow
     }
 

@@ -11,27 +11,66 @@ export function parsed(raw) {
 }
 
 export const hex = (colour) => "#" + colour.map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("");
-export const KIND_LIFT = 0.25;
-export const lifted = (colour, by) => colour.map((c) => c + (1 - c) * by);
+export const rgbOf = (value) => [1, 3, 5].map((at) => parseInt(value.slice(at, at + 2), 16) / 255);
+export const toward = (colour, other, by) => colour.map((c, at) => c + (other[at] - c) * by);
+export const lifted = (colour, by) => toward(colour, [1, 1, 1], by);
 
 const dashed = (name) => name.replace(/_/g, "-");
+const percent = (share) => Math.round(share * 1000) / 10 + "%";
 
-function vars(entries) {
-  return entries.map(([name, colour]) => `--w-${dashed(name)}:${hex(colour)};`).join("");
+export function rolesOf(raw, dark) {
+  return Object.fromEntries(Object.entries(parsed(raw).roles).map(([name, pair]) => [name, pair[dark ? 1 : 0]]));
+}
+
+function chevron(colour) {
+  return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23${colour.slice(1)}' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`;
+}
+
+const KIND_NAMES = ["bug", "feature", "improvement", "question", "task", "video"];
+
+function shades(raw, dark) {
+  const { tints } = parsed(raw);
+  const at = dark ? 1 : 0;
+  const kinds = tinted(raw, tints.kinds, "kind")[at].map((colour, n) => `--d-kind-${KIND_NAMES[n]}:${colour};`);
+  return kinds.concat(tinted(raw, tints.lanes, "lane")[at].map((colour, n) => `--d-lane-${n}:${colour};`)).join("");
+}
+
+function vars(raw, dark) {
+  const roles = rolesOf(raw, dark);
+  const old = Object.entries(parsed(raw).names).map(([name, role]) => `--w-${dashed(name)}:${roles[role]};`);
+  return old.concat(Object.entries(roles).map(([name, colour]) => `--d-${dashed(name)}:${colour};`)).join("") + `--d-k-text:${roles.on_kind};${shades(raw, dark)}--d-chev:${chevron(roles.soft)};`;
+}
+
+export function focusCss(at = "") {
+  const inside = ":is(input,select,textarea,[role=option],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox])";
+  return `${at}:focus-visible:not([tabindex="-1"]:not(button,a,input,select,textarea,[role=tab],[role=radio],[role=option],[role^=menuitem])){outline:2px solid var(--d-focus)!important;outline-offset:2px}${at}:where(${inside}):focus-visible{outline-offset:-2px!important}`;
 }
 
 export function lookCss(raw) {
-  const look = parsed(raw);
-  return `:host{${vars(Object.entries(look.colors))}}\n`;
+  const shapes = Object.entries(parsed(raw).shapes).map(([name, size]) => `--d-r-${name}:calc(${size}*var(--u));`).join("");
+  return `:host{${vars(raw, false)}${shapes}}\n${focusCss(":host ")}\n`;
 }
 
 export function darkCss(raw) {
   const dark = lookDark(raw) + `--p99-mark:url("/_p99/art/p99-dark.svg?v=__P99_VERSION__");color-scheme:dark`;
-  return `:root[data-look=dark],:root[data-look=dark] p99-root{${dark}}\n@media (prefers-color-scheme:dark){:root[data-look=auto],:root[data-look=auto] p99-root{${dark}}}\n`;
+  const auto = ":root:not([data-look=light],[data-look=dark])";
+  return `:root[data-look=dark],:root[data-look=dark] p99-root{${dark}}\n@media (prefers-color-scheme:dark){${auto},${auto} p99-root{${dark}}}\n`;
 }
 
 export function lookDark(raw) {
-  return vars(Object.entries(parsed(raw).dark));
+  return vars(raw, true);
+}
+
+export function projectCss(raw) {
+  const { project_ink, project_ground, project_lift, project_ground_dark } = parsed(raw).mixes;
+  const mix = (share, base) => `color-mix(in srgb,var(--pi) ${percent(share)},${base})`;
+  return `.p99-field-project{--pi:var(--tint)}.chip-p,.dot,.pdot,.spot .pi,.tinted,.p99-field-project{--pt:light-dark(${mix(1 - project_ink, "var(--d-ink)")},${mix(1 - project_lift, "#ffffff")});--pg:light-dark(${mix(project_ground, "var(--d-panel)")},${mix(project_ground_dark, "var(--d-panel)")})}`;
+}
+
+export function tinted(raw, list, which) {
+  const { roles, mixes } = parsed(raw);
+  const ink = rgbOf(roles.ink[0]);
+  return [list.map((c) => hex(toward(c, ink, mixes[which + "_ink"]))), list.map((c) => hex(lifted(c, mixes[which + "_lift"])))];
 }
 
 const TYPING = `const held = globalThis.p99Fields || (globalThis.p99Fields = new Set());
@@ -136,5 +175,7 @@ const SHARED = `export const SLOTS = ${SLOTS};\n` + [lowestFree, repaired, settl
 
 export function lookModule(raw) {
   const { lanes, words, sizes, keys, tints, due } = parsed(raw);
-  return `const look = ${JSON.stringify({ lanes, words, sizes, keys, tints: tints.spaces.map(hex), tintsDark: tints.spaces_dark.map(hex), spaceWords: tints.spaces_text.map(hex), spaceWordsDark: tints.spaces_text_dark.map(hex), projects: tints.projects.map(hex), kinds: tints.kinds.map(hex), kindsDark: tints.kinds.map((c) => hex(lifted(c, KIND_LIFT))) })};\nexport default look;\nexport const APP_DOWNLOAD = ${APP_DOWNLOAD};\nconst DUE_STOPS = ${JSON.stringify(due.stops)};\n` + TYPING + SHARED + COLOURING;
+  const [kinds, kindsDark] = tinted(raw, tints.kinds, "kind");
+  const [laneTints, laneTintsDark] = tinted(raw, tints.lanes, "lane");
+  return `const look = ${JSON.stringify({ lanes, words, sizes, keys, tints: tints.spaces.map(hex), tintsDark: tints.spaces_dark.map(hex), spaceWords: tints.spaces_text.map(hex), spaceWordsDark: tints.spaces_text_dark.map(hex), projects: tints.projects.map(hex), kinds, kindsDark, laneTints, laneTintsDark, icons: parsed(raw).icons })};\nexport default look;\nexport const APP_DOWNLOAD = ${APP_DOWNLOAD};\nexport const FOCUS_CSS = ${JSON.stringify(focusCss())};\nexport const PROJECT_CSS = ${JSON.stringify(projectCss(raw))};\nconst DUE_STOPS = ${JSON.stringify(due.stops)};\n` + TYPING + SHARED + COLOURING;
 }

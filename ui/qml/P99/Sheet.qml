@@ -248,11 +248,11 @@ Item {
                         width: parent.cell
                         height: Theme.fit(40)
                         Rectangle {
-                            objectName: "circle"
+                            objectName: "pill"
                             anchors.centerIn: parent
                             width: Math.min(parent.width, Theme.control + 2)
                             height: width
-                            radius: Theme.pill(height)
+                            radius: Theme.corner(Theme.radiusControl, height)
                             color: dayCell.chosen ? Theme.accent : dayHover.hovered && dayCell.day > 0 ? Theme.raised : "transparent"
                             border.width: dayCell.today && !dayCell.chosen ? 1 : 0
                             border.color: Theme.accent

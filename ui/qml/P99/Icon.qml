@@ -15,11 +15,39 @@ Item {
     width: size
     height: size
 
+    readonly property var drawings: ({"lane-new": {"line": "M8.48 3.17A7 7 0 0 1 11.52 3.17M13.76 4.1A7 7 0 0 1 15.9 6.24M16.83 8.48A7 7 0 0 1 16.83 11.52M15.9 13.76A7 7 0 0 1 13.76 15.9M11.52 16.83A7 7 0 0 1 8.48 16.83M6.24 15.9A7 7 0 0 1 4.1 13.76M3.17 11.52A7 7 0 0 1 3.17 8.48M4.1 6.24A7 7 0 0 1 6.24 4.1", "fill": ""}, "lane-planned": {"line": "M3 10A7 7 0 1 0 17 10A7 7 0 1 0 3 10Z", "fill": ""}, "lane-progress": {"line": "M3 10A7 7 0 1 0 17 10A7 7 0 1 0 3 10Z", "fill": "M10 5.8A4.2 4.2 0 0 1 10 14.2Z"}, "lane-validating": {"line": "M3 10A7 7 0 1 0 17 10A7 7 0 1 0 3 10Z", "fill": "M10 10V5.8A4.2 4.2 0 1 1 5.8 10Z"}, "lane-releasing": {"line": "M3 10A7 7 0 1 0 17 10A7 7 0 1 0 3 10Z", "fill": "M7 10A3 3 0 1 0 13 10A3 3 0 1 0 7 10Z"}, "lane-done": {"line": "", "fill": "M2 10A8 8 0 1 0 18 10A8 8 0 1 0 2 10ZM7.07 9.63L5.73 10.97L9.03 14.27L14.5 8.24L13.1 6.96L8.97 11.53Z"}, "kind-bug": {"line": "M6.4 9.4A3.6 3.6 0 0 1 13.6 9.4V12.6A3.6 3.6 0 0 1 6.4 12.6ZM6.4 9.2L3.6 7.6M6.4 11.6H2.8M6.8 14L4 16M13.6 9.2L16.4 7.6M13.6 11.6H17.2M13.2 14L16 16M8.2 6.1L6.9 3.9M11.8 6.1L13.1 3.9", "fill": ""}, "kind-feature": {"line": "", "fill": "M10 2C10.7 7 13 9.3 18 10C13 10.7 10.7 13 10 18C9.3 13 7 10.7 2 10C7 9.3 9.3 7 10 2Z"}, "kind-improvement": {"line": "M5 10L10 5L15 10M5 15.5L10 10.5L15 15.5", "fill": ""}, "kind-question": {"line": "M2.5 10A7.5 7.5 0 1 0 17.5 10A7.5 7.5 0 1 0 2.5 10ZM7.8 8.1A2.3 2.3 0 1 1 11.2 10.1C10.4 10.6 10 11 10 11.7", "fill": "M8.9 14.2A1.1 1.1 0 1 0 11.1 14.2A1.1 1.1 0 1 0 8.9 14.2Z"}, "kind-task": {"line": "M6 3H14A3 3 0 0 1 17 6V14A3 3 0 0 1 14 17H6A3 3 0 0 1 3 14V6A3 3 0 0 1 6 3ZM6.6 10.3L9 12.7L13.5 7.6", "fill": ""}, "kind-video": {"line": "M5.1 4.3H14.9A2.8 2.8 0 0 1 17.7 7.1V12.9A2.8 2.8 0 0 1 14.9 15.7H5.1A2.8 2.8 0 0 1 2.3 12.9V7.1A2.8 2.8 0 0 1 5.1 4.3Z", "fill": "M8.3 7.2V12.8L13 10Z"}, "calendar": {"line": "M5.6 4H14.4A2.6 2.6 0 0 1 17 6.6V14.6A2.6 2.6 0 0 1 14.4 17.2H5.6A2.6 2.6 0 0 1 3 14.6V6.6A2.6 2.6 0 0 1 5.6 4ZM3 8.3H17M7 2.4V5.2M13 2.4V5.2", "fill": ""}, "comment": {"line": "M5.2 3.5H14.8A2.6 2.6 0 0 1 17.4 6.1V11.2A2.6 2.6 0 0 1 14.8 13.8H9.8L6 17V13.8H5.2A2.6 2.6 0 0 1 2.6 11.2V6.1A2.6 2.6 0 0 1 5.2 3.5Z", "fill": ""}, "filters": {"line": "M3 6H10M14.6 6H17M3 14H5.4M10 14H17M10 6A2.3 2.3 0 1 0 14.6 6A2.3 2.3 0 1 0 10 6ZM5.4 14A2.3 2.3 0 1 0 10 14A2.3 2.3 0 1 0 5.4 14Z", "fill": ""}, "nobody": {"line": "M8.61 2.12A8 8 0 0 1 11.39 2.12M13.51 2.81A8 8 0 0 1 15.75 4.44M17.06 6.24A8 8 0 0 1 17.92 8.89M17.92 11.11A8 8 0 0 1 17.06 13.76M15.75 15.56A8 8 0 0 1 13.51 17.19M11.39 17.88A8 8 0 0 1 8.61 17.88M6.49 17.19A8 8 0 0 1 4.25 15.56M2.94 13.76A8 8 0 0 1 2.08 11.11M2.08 8.89A8 8 0 0 1 2.94 6.24M4.25 4.44A8 8 0 0 1 6.49 2.81M7.9 8.2A2.1 2.1 0 1 0 12.1 8.2A2.1 2.1 0 1 0 7.9 8.2ZM6.3 14.3A4 3.4 0 0 1 13.7 14.3", "fill": ""}})
+    readonly property var drawing: drawings[name] || null
     readonly property var glyphs: ({ "link": glyphLink, "copy": glyphCopy, "trash": glyphTrash, "plus": glyphPlus, "check": glyphCheck, "cross": glyphCross, "pencil": glyphPencil, "more": glyphMore, "grip": glyphGrip, "sun": glyphSun, "moon": glyphMoon, "display": glyphDisplay, "handset": glyphHandset, "p99": glyphP99, "cog": glyphCog, "refresh": glyphRefresh, "restart": glyphRestart, "cloud": glyphCloud, "image": glyphImage, "eye": glyphEye, "lock": glyphLock, "reply": glyphReply, "smile": glyphSmile, "close": glyphClose, "back": glyphBack, "down": glyphBack, "up": glyphBack, "right": glyphBack, "search": glyphSearch, "board": glyphBoard, "waiting": glyphWaiting, "me": glyphMe, "all": glyphAll, "archive": glyphArchive, "clip": glyphClip, "send": glyphSend, "pin": glyphPin, "unpin": glyphPin, "fold": glyphRail, "unfold": glyphRail, "terminal": glyphTerminal })
 
     Loader {
         anchors.fill: parent
-        sourceComponent: icon.glyphs[icon.name] || null
+        sourceComponent: icon.drawing ? glyphDrawn : icon.glyphs[icon.name] || null
+    }
+
+    Component {
+        id: glyphDrawn
+        Shape {
+            width: 20
+            height: 20
+            scale: icon.s
+            transformOrigin: Item.TopLeft
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: icon.drawing && icon.drawing.line.length ? icon.colour : "transparent"
+                strokeWidth: 1.8
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                PathSvg { path: icon.drawing ? icon.drawing.line : "" }
+            }
+            ShapePath {
+                fillColor: icon.colour
+                fillRule: ShapePath.OddEvenFill
+                strokeColor: "transparent"
+                strokeWidth: 0
+                PathSvg { path: icon.drawing ? icon.drawing.fill : "" }
+            }
+        }
     }
 
     Component {

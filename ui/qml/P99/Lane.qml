@@ -28,7 +28,7 @@ Rectangle {
     clip: fold > 0
     Accessible.role: Accessible.Grouping
     Accessible.name: Backend.laneLabels[lane] + ", " + shown + (shown === 1 ? " card" : " cards")
-    radius: Theme.radiusLarge
+    radius: Theme.radiusLane
     color: target ? Theme.tint(Theme.accent, Theme.dark ? 0.12 : 0.07) : Theme.lane
     border.width: target ? 1.5 : 0
     border.color: Theme.tint(Theme.accent, 0.5)

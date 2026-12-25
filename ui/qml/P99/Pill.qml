@@ -10,8 +10,8 @@ Rectangle {
     objectName: "pill"
     implicitWidth: Math.max(implicitHeight, label.implicitWidth + 16)
     implicitHeight: Theme.fit(22)
-    radius: Theme.pill(height)
-    color: filled ? Theme.tone(tone) : Theme.tint(Theme.tone(tone), Theme.dark ? 0.2 : 0.12)
+    radius: Theme.corner(Theme.radiusChip, height)
+    color: filled ? Theme.tone(tone) : tone === "soft" || tone === "faint" ? Theme.raised : Theme.toneGround(tone)
     Words {
         id: label
         anchors.centerIn: parent
@@ -19,6 +19,6 @@ Rectangle {
         size: pill.textSize
         strong: true
         numbers: true
-        color: pill.filled ? Theme.accentInk : Theme.tone(pill.tone)
+        color: pill.filled ? Theme.toneInk(pill.tone) : Theme.tone(pill.tone)
     }
 }

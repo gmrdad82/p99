@@ -89,7 +89,7 @@ Rectangle {
         visible = false
         settled = false
     }
-    radius: Theme.radius
+    radius: Theme.radiusCard
     readonly property color surface: picked ? Qt.tint(Theme.panel, Theme.tint(Theme.accent, Theme.dark ? 0.18 : 0.09)) : hover.hovered ? Qt.lighter(Theme.panel, Theme.dark ? 1.12 : 1.0) : Theme.panel
     color: "transparent"
     border.width: 0
@@ -397,7 +397,7 @@ Rectangle {
             y: 6 * (index + 1)
             width: tile.width
             height: tile.height
-            radius: Theme.radius
+            radius: Theme.radiusCard
             color: Theme.panel
             border.width: 1
             border.color: Theme.hairline

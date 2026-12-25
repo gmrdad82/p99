@@ -69,11 +69,11 @@ Rectangle {
                 height: 44
                 anchors.verticalCenter: parent.verticalCenter
                 Rectangle {
-                    objectName: "circle"
+                    objectName: "pill"
                     anchors.centerIn: parent
                     width: Theme.knob
                     height: Theme.knob
-                    radius: Theme.pill(height)
+                    radius: Theme.corner(Theme.radiusControl, height)
                     color: Backend.mark.length ? Theme.tint(Theme.accent, Theme.dark ? 0.36 : 0.22) : "transparent"
                     border.width: 1
                     border.color: Backend.mark.length ? Theme.tint(Theme.accent, 0.5) : Theme.hairline

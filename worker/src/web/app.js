@@ -1,4 +1,4 @@
-import look, { syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
+import look, { FOCUS_CSS, PROJECT_CSS, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
 import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, dropdown, dropStyle, faceMenu, codeFontPref, fontPref, glints, flight, gear, glyph, h, sortable, liveDot, liveTell, lookPref, pages, pressed, pressing, projectTint, seg, square, tintOf, withArchive, tracked } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { saver as autosave } from "/_p99/avatar.js?v=__P99_VERSION__";
@@ -93,6 +93,7 @@ const K = pages({
   project: () => S.pick,
   home: () => HOME,
   card: () => !!pathKey(),
+  shared: FOCUS_CSS + PROJECT_CSS,
   hints: () => HINTS.flatMap((id) => (id === "space" ? [SPACE_KEYS[0], SPACE_KEYS[2]] : [[look.keys[id][2], look.keys[id][1]]])),
 });
 const { here, go, boardModule, panelModule, avatarModule, readView, tell, untell, drawer, closeSheet, leaveBoard } = K;

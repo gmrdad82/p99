@@ -34,26 +34,61 @@ QtObject {
         return Qt.rgba(a.r + (b.r - a.r) * shade, a.g + (b.g - a.g) * shade, a.b + (b.b - a.b) * shade, 1)
     }
 
-    readonly property color ground: mix("#f6f6f4", "#131417")
-    readonly property color rail: mix("#efefec", "#0f1013")
-    readonly property color panel: mix("#ffffff", "#1a1c20")
-    readonly property color raised: mix("#ebebe7", "#23262c")
-    readonly property color lifted: mix("#e2e2dd", "#2b2f36")
-    readonly property color lane: mix("#ededea", "#17191d")
-    readonly property color hairline: mix("#dedfda", "#2c3038")
-    readonly property color ink: mix("#1b1c1f", "#edece8")
-    readonly property color soft: mix("#4f545c", "#b4b8c0")
-    readonly property color faint: mix("#6a6f78", "#8e939d")
-    readonly property color accent: mix("#4b44d6", "#8f8aff")
-    readonly property color accentInk: mix("#ffffff", "#14131f")
-    readonly property color good: mix("#1f8a5b", "#5cc99a")
-    readonly property color warn: mix("#a46b00", "#e6b04a")
-    readonly property color bad: mix("#c8323c", "#f0717a")
+    function veil(light, darkColour) {
+        const a = Qt.color(light)
+        const b = Qt.color(darkColour)
+        return Qt.rgba(a.r + (b.r - a.r) * shade, a.g + (b.g - a.g) * shade, a.b + (b.b - a.b) * shade, a.a + (b.a - a.a) * shade)
+    }
+
+    function toward(from, to, share) {
+        const a = Qt.color(from)
+        const b = Qt.color(to)
+        return Qt.rgba(a.r + (b.r - a.r) * share, a.g + (b.g - a.g) * share, a.b + (b.b - a.b) * share, 1)
+    }
+
+    function shaded(v, share, lift) {
+        return toward(toward(rgb(v), ink, share * (1 - shade)), "#ffffff", lift * shade)
+    }
+
+    readonly property color ground: mix("#f0f5fd", "#0b1220")
+    readonly property color rail: mix("#e4ecf9", "#0b111d")
+    readonly property color lane: mix("#e5edfa", "#111c2e")
+    readonly property color panel: mix("#ffffff", "#1d2d45")
+    readonly property color panelEnd: mix("#ffffff", "#19263b")
+    readonly property color panelHover: mix("#f7faff", "#213350")
+    readonly property color panelOn: mix("#e8effc", "#24395a")
+    readonly property color raised: mix("#dfe8f7", "#22334d")
+    readonly property color lifted: mix("#d7e2f5", "#283a57")
+    readonly property color hairline: mix("#cad8ec", "#2b3c55")
+    readonly property color edge: mix("#647b9d", "#7389ab")
+    readonly property color ink: mix("#0d203c", "#f4f7ff")
+    readonly property color soft: mix("#354c6d", "#9baec8")
+    readonly property color faint: mix("#4a6080", "#94a8c3")
+    readonly property color accent: mix("#164fd0", "#84b6ff")
+    readonly property color accentHover: mix("#1243b3", "#9cc4ff")
+    readonly property color accentPress: mix("#0e3796", "#b3d1ff")
+    readonly property color accentInk: mix("#ffffff", "#0a1830")
+    readonly property color focus: mix("#164fd0", "#84b6ff")
+    readonly property color good: mix("#0b6b45", "#5fd6a2")
+    readonly property color warn: mix("#8a5a00", "#f3bb5c")
+    readonly property color bad: mix("#b3202f", "#ff8f98")
+    readonly property color danger: mix("#b3202f", "#ff8f98")
+    readonly property color dangerPress: mix("#8c1522", "#ffb3b9")
+    readonly property color dangerInk: mix("#ffffff", "#2b080c")
+    readonly property color work: mix("#e1eafb", "#24406b")
+    readonly property color workInk: mix("#164fd0", "#a5caff")
+    readonly property color wait: mix("#f9eed7", "#46371f")
+    readonly property color waitInk: mix("#855600", "#f3bb5c")
+    readonly property color toast: mix("#0d203c", "#2f4465")
+    readonly property color toastInk: mix("#f4f7ff", "#f4f7ff")
+    readonly property color seen: mix("#2f73b8", "#6aa8e8")
+    readonly property color seenInk: mix("#ffffff", "#0a1830")
+    readonly property color kindInk: mix("#ffffff", "#0b1220")
+    readonly property color scrim: veil("#660d203c", "#99040914")
+    readonly property color shadow: veil("#240d203c", "#66000000")
     readonly property color claude: "#d97757"
     readonly property color badge: "#ffffff"
     readonly property color badgeInk: "#0b0c10"
-    readonly property color scrim: dark ? "#99000000" : "#59000000"
-    readonly property color shadow: dark ? "#66000000" : "#1f000000"
 
     readonly property var kinds: ["bug", "feature", "improvement", "question", "task", "video"]
     readonly property var kindNames: ({ bug: "Bug", feature: "Feature", improvement: "Improvement", question: "Question", task: "Task", video: "Video" })
@@ -70,33 +105,48 @@ QtObject {
 
     function kind(id) {
         const at = kinds.indexOf(id)
-        return at < 0 ? soft : rgb(kindRgb[at], dark ? 0.25 : 0)
+        return at < 0 ? soft : shaded(kindRgb[at], kindInkShare, kindLift)
     }
 
+    readonly property real kindInkShare: 0.24
+    readonly property real kindLift: 0.25
+    readonly property real laneInkShare: 0.25
+    readonly property real laneLift: 0.3
+    readonly property real laneTintShare: 0.18
     readonly property var laneRgb: [[0.45, 0.47, 0.52], [0.29, 0.27, 0.84], [0.8, 0.5, 0.0], [0.55, 0.3, 0.88], [0.0, 0.55, 0.52], [0.12, 0.54, 0.36]]
     function laneInk(index) {
         if (index === undefined || index === null || index < 0)
             return soft
-        return rgb(laneRgb[Math.min(index, laneRgb.length - 1)], dark ? 0.3 : 0)
+        return shaded(laneRgb[Math.min(index, laneRgb.length - 1)], laneInkShare, laneLift)
+    }
+
+    readonly property var laneIcons: ["lane-new", "lane-planned", "lane-progress", "lane-validating", "lane-releasing", "lane-done"]
+    function laneIcon(index) {
+        return laneIcons[Math.max(0, Math.min(index || 0, laneIcons.length - 1))]
+    }
+
+    function laneTint(index) {
+        return tint(laneInk(index), laneTintShare)
     }
 
     function kindName(id) {
         return kindNames[id] || id
     }
 
+    readonly property real projectInkShare: 0.3
+    readonly property real projectLift: 0.5
+    readonly property real projectGroundShare: dark ? 0.2 : 0.15
+
     function projectInk(tint) {
         if (tint === undefined || tint === null || tint < 0)
             return soft
-        return rgb(projectRgb[tint % projectRgb.length], dark ? 0.5 : 0)
+        return shaded(projectRgb[tint % projectRgb.length], projectInkShare, projectLift)
     }
 
     function projectGround(tint) {
         if (tint === undefined || tint === null || tint < 0)
             return raised
-        const c = rgb(projectRgb[tint % projectRgb.length], 0)
-        const base = Qt.color(panel)
-        const k = dark ? 0.2 : 0.1
-        return Qt.rgba(base.r + (c.r - base.r) * k, base.g + (c.g - base.g) * k, base.b + (c.b - base.b) * k, 1)
+        return toward(panel, rgb(projectRgb[tint % projectRgb.length]), projectGroundShare)
     }
 
     function spaceAccent(tint) {
@@ -115,9 +165,15 @@ QtObject {
     property real pixelRatio: Qt.application.screens.length ? Qt.application.screens[0].devicePixelRatio : 1
     function px(v) { return Math.max(1, Math.round(v * pixelRatio)) / pixelRatio }
     readonly property int radiusSmall: 6
-    readonly property int radius: 10
-    readonly property int radiusLarge: 14
-    readonly property int radiusEditor: 12
+    readonly property int radiusControl: 10
+    readonly property int radiusChip: 8
+    readonly property int radiusMenu: 12
+    readonly property int radiusCard: 12
+    readonly property int radiusLane: 16
+    readonly property int radius: radiusControl
+    readonly property int radiusLarge: radiusMenu
+    readonly property int radiusEditor: radiusControl
+    function corner(size, height) { return Math.min(size, height / 2) }
     function pill(height) { return height / 2 }
     readonly property real spaceCorner: 0.28
     function spaceRadius(side) { return side * spaceCorner }
@@ -212,6 +268,15 @@ QtObject {
         case "soft": return soft
         default: return ink
         }
+    }
+
+    function toneInk(name) {
+        return name === "accent" ? accentInk : name === "bad" ? dangerInk : panel
+    }
+
+    readonly property real tintShare: dark ? 0.1 : 0.07
+    function toneGround(name) {
+        return tint(tone(name), tintShare)
     }
 
     function tint(base, strength) {

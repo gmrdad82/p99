@@ -57,7 +57,7 @@ test("a select becomes the one drop-down: a rounded panel with a shadow, a tick 
       const b = r.querySelector(".p99-dd-btn");
       return { label: b.querySelector(".p99-dd-lab").textContent, name: b.getAttribute("aria-label"), pop: b.getAttribute("aria-haspopup"), open: b.getAttribute("aria-expanded"), radius: getComputedStyle(b).borderTopLeftRadius, mark: !!b.querySelector(".p99-dd-mark"), hidden: r.querySelector("select").getAttribute("aria-hidden") };
     });
-    assert.deepEqual(shut, { label: "Feature", name: "Kind", pop: "listbox", open: "false", radius: "9999px", mark: true, hidden: "true" });
+    assert.deepEqual(shut, { label: "Feature", name: "Kind", pop: "listbox", open: "false", radius: "10px", mark: true, hidden: "true" });
     await inside(page, (r) => r.querySelector(".p99-dd-btn").click());
     await settled(page);
     const look = await inside(page, (r) => {
@@ -75,7 +75,7 @@ test("a select becomes the one drop-down: a rounded panel with a shadow, a tick 
         below: lb.top >= b.bottom, wide: lb.width >= Math.max(b.width, 200) - 0.5, focus: r.activeElement && r.activeElement.id === rows[1].id,
       };
     });
-    assert.deepEqual(look, { open: true, expanded: "true", role: "listbox", radius: "14px", padding: "6px", shadow: true, rowRadius: "6px", rowHeight: 34, selected: ["false", "true", "false", "false"], tick: ["hidden", "visible", "hidden", "hidden"], marks: [true, true, true, true], disabled: "true", below: true, wide: true, focus: true });
+    assert.deepEqual(look, { open: true, expanded: "true", role: "listbox", radius: "12px", padding: "6px", shadow: true, rowRadius: "6px", rowHeight: 34, selected: ["false", "true", "false", "false"], tick: ["hidden", "visible", "hidden", "hidden"], marks: [true, true, true, true], disabled: "true", below: true, wide: true, focus: true });
     await page.mouse.click(900, 650);
     assert.equal(await inside(page, (r) => r.querySelector(".p99-dd-list").matches(":popover-open")), false, "an outside click closes it");
     assert.deepEqual(errors, []);

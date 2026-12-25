@@ -2866,7 +2866,7 @@ function rgbOf(color) {
   return /^rgb/.test(c) ? c : null;
 }
 function accent() {
-  return (panel && getComputedStyle(panel).getPropertyValue("--p99-blue").trim()) || "#114aff";
+  return (panel && getComputedStyle(panel).getPropertyValue("--p99-blue").trim()) || "#164fd0";
 }
 function legible() {
   o.host.style.removeProperty("--p99-on-accent");

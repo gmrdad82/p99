@@ -34,7 +34,7 @@ Rectangle {
                             width: Math.max(20, height, waitCount.implicitWidth + 10)
                             height: Math.round(waitCount.size * 1.4) + 4
                             objectName: "pill"
-                            radius: Theme.pill(height)
+                            radius: Theme.corner(Theme.radiusChip, height)
                             color: Theme.accent
                             border.width: 2
                             border.color: Theme.panel
