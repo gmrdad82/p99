@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DOOR, serveFront } from "./front-stage.mjs";
+import { moved } from "./moved.mjs";
 import { launch } from "./sheet-stage.mjs";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -26,10 +27,10 @@ const CARDS = Array.from({ length: 40 }, (_, i) => {
   };
 });
 
-function answer(method, path) {
+function answer(list, method, path, body) {
   const route = new URL(path, "https://stub").pathname.replace(/^\/_p99\/api/, "");
   if (route === "/me") return { ...ADA, role: "owner", manager: true, version: "draft" };
-  if (route === "/board") return { board: { lanes: LANES }, cards: CARDS, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
+  if (route === "/board") return { board: { lanes: LANES }, cards: list, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
   if (route === "/people") return { people: [ADA, GRACE] };
   if (route === "/stream-ticket") return { ticket: "live-ticket" };
   if (route === "/space") return { space: { slug: "northwind", name: "Northwind" }, projects: PROJECTS.map((name) => ({ name, open: 3, closed: 1 })) };
@@ -37,12 +38,16 @@ function answer(method, path) {
   if (route === "/issues") return { issues: [], next_cursor: null };
   if (route === "/projects") return { projects: PROJECTS.map((name) => ({ name, open: 3, done: 1 })) };
   if (route === "/labels") return { labels: LANES.map((l, i) => ({ id: i + 1, name: l.label, closes: l.closes })) };
+  if (route === "/move" && body) moved(list, LANES, body);
   return method === "GET" ? {} : { ok: true };
 }
 
 let browser;
 before(async () => { browser = await launch(); });
 after(() => browser && browser.close());
+
+const wordOf = (file, name) => Number(new RegExp(`^const ${name} = (\\d+);$`, "m").exec(readFileSync(join(web, file), "utf8"))[1]);
+const PICK_MS = wordOf("board.js", "PICK_MS"), LIFT_MS = wordOf("board.js", "LIFT_MS"), TIP_MS = wordOf("tip.js", "PRESS");
 
 async function open(width, height, phone) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: "light", hasTouch: true, isMobile: phone });
@@ -53,8 +58,13 @@ async function open(width, height, phone) {
     localStorage.setItem("p99:door:northwind", "space-token-northwind");
     localStorage.setItem("p99:drag-hint", "1");
   });
+  await ctx.addInitScript(([pick, tip, lift]) => {
+    const later = window.setTimeout;
+    window.setTimeout = (run, ms, ...more) => later(ms === tip ? () => { run(); window.__tipped = true; } : run, ms === pick ? 60000 : ms === tip ? lift + 5 : ms, ...more);
+  }, [PICK_MS, TIP_MS, LIFT_MS]);
   const page = await ctx.newPage();
   const errors = [];
+  const list = structuredClone(CARDS);
   page.on("pageerror", (e) => errors.push(e.message));
   await page.routeWebSocket(/\/_p99\/api\/stream/, (ws) => ws.onMessage((m) => { if (m === "ping") ws.send("pong"); }));
   await page.route("**/*", (route) => {
@@ -63,7 +73,7 @@ async function open(width, height, phone) {
     const cors = { "access-control-allow-origin": DOOR, "access-control-allow-headers": "authorization, content-type, x-p99-app, accept", "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE" };
     if (req.url().startsWith(BASE)) {
       if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-      return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(answer(req.method(), url.pathname + url.search)) });
+      return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(answer(list, req.method(), url.pathname + url.search, req.postData() ? req.postDataJSON() : null)) });
     }
     if (url.origin !== DOOR) return route.fulfill({ status: 404, body: "" });
     if (url.pathname === "/id/api/spaces") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ email: ADA.email, spaces: [{ handle: "northwind", name: "Northwind", url: BASE, slug: "northwind" }] }) });
@@ -227,7 +237,8 @@ test("on a phone a card dropped on a lane's tab moves to that lane, and the card
     const tab = await inBoard(page, () => { const b = document.querySelector("p99-root.app-board").shadowRoot.querySelector('.p99-lanes [data-lane="planned"]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
     await finger("touchStart", home.card);
     await lifted(page);
-    await glide(finger, home.card, tab, 8);
+    await page.waitForFunction(() => window.__tipped);
+    await glide(finger, home.card, tab, 2);
     await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector('.p99-lanes [data-lane="planned"][data-target]'), null, { timeout: 5000 });
     await finger("touchEnd");
     await page.waitForFunction((id) => document.querySelector("p99-root.app-board").shadowRoot.querySelector(`.p99-card[data-id="${id}"]`)?.dataset.word === "planned", id, { timeout: 5000 });

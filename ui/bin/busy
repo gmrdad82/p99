@@ -7,7 +7,7 @@ out="${1:-$repo/tmp/show/app}"
 shift || true
 qml="$(command -v qml6 || echo /usr/lib/qt6/bin/qml)"
 home="$repo/tmp/ui-home/busy-$$"
-mkdir -p "$out" "$home/config" "$home/state" "$home/data"
+mkdir -p "$out"
 
 sizes=(
   "wide 1950 1220 0 0,0,0,0"
@@ -41,7 +41,22 @@ wanted() {
 }
 
 asked=("$@")
+jobs="${P99_SHOT_JOBS:-8}"
+
+shoot() {
+  local file=$1 own
+  own="$home/$(basename "$file" .png)"
+  shift
+  mkdir -p "$own/config" "$own/state" "$own/data"
+  env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_CURRENT_DESKTOP DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent QT_QPA_PLATFORMTHEME=none \
+    QT_QPA_PLATFORM=offscreen QML_XHR_ALLOW_FILE_READ=1 QT_ACCESSIBILITY=0 QT_SCALE_FACTOR=1 \
+    XDG_CONFIG_HOME="$own/config" XDG_STATE_HOME="$own/state" XDG_DATA_HOME="$own/data" \
+    prlimit --core=1:1 -- timeout 30 "$qml" -I "$ui/qml" "$ui/qml/P99/Main.qml" -- --demo busy=1 "$@" "shot=$file" 2>&1 | grep -v atspi || true
+  [ -s "$file" ] || { echo "no picture: $file"; return 1; }
+}
+
 status=0
+running=0
 for theme in light dark; do
   for size in "${sizes[@]}"; do
     read -r name w h touch safe <<<"$size"
@@ -50,12 +65,12 @@ for theme in light dark; do
       wanted "$theme" "$name" "$title" || continue
       file="$out/app-$title-$name-$theme.png"
       read -ra more <<<"$rest"
-      env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_CURRENT_DESKTOP DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent QT_QPA_PLATFORMTHEME=none \
-        QT_QPA_PLATFORM=offscreen QML_XHR_ALLOW_FILE_READ=1 QT_ACCESSIBILITY=0 QT_SCALE_FACTOR=1 \
-        XDG_CONFIG_HOME="$home/config" XDG_STATE_HOME="$home/state" XDG_DATA_HOME="$home/data" \
-        prlimit --core=1:1 -- timeout 120 "$qml" -I "$ui/qml" "$ui/qml/P99/Main.qml" -- --demo busy=1 "w=$w" "h=$h" "touch=$touch" "safe=$safe" "theme=$theme" "wait=1400" ${more[@]+"${more[@]}"} "shot=$file" 2>&1 | grep -v atspi || true
-      [ -s "$file" ] || { echo "no picture: $file"; status=1; }
+      rm -f "$file"
+      if [ "$running" -ge "$jobs" ]; then wait -n || status=1; running=$((running - 1)); fi
+      shoot "$file" "w=$w" "h=$h" "touch=$touch" "safe=$safe" "theme=$theme" "wait=1400" ${more[@]+"${more[@]}"} &
+      running=$((running + 1))
     done
   done
 done
+while [ "$running" -gt 0 ]; do wait -n || status=1; running=$((running - 1)); done
 exit "$status"

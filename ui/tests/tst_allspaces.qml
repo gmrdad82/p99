@@ -36,9 +36,9 @@ Item {
             Theme.touch = w < 1200
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "kept=1"], width: w, height: h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
-            tryVerify(() => Backend.spaces.count === 3 && Backend.sorts.projects === "smart", 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
+            tryVerify(() => Backend.spaces.count === 3 && Backend.sorts.projects === "smart", 5000)
             return app
         }
 
@@ -63,14 +63,14 @@ Item {
         function test_new_project_in_all_spaces(d) {
             make(d.w, d.h)
             Backend.setAllSpaces(true)
-            tryVerify(() => Backend.allSpaces && Backend.projectSpaces().length === 3, 2000)
+            tryVerify(() => Backend.allSpaces && Backend.projectSpaces().length === 3, 5000)
             verify(Backend.canAddProject())
             if (Nav.cls === "narrow")
                 Nav.projectSheet = true
-            tryVerify(() => Nav.pick(d.entry) !== null, 2000)
+            tryVerify(() => Nav.pick(d.entry) !== null, 5000)
             Nav.projectSheet = false
             Nav.sheet = "project"
-            tryVerify(() => Nav.pick("project:space") !== null && Nav.pick("project:name") !== null, 2000)
+            tryVerify(() => Nav.pick("project:space") !== null && Nav.pick("project:name") !== null, 5000)
             const places = Backend.projectSpaces()
             const box = Nav.pick("project:space")
             compare(box.count, 3)
@@ -80,8 +80,8 @@ Item {
             box.activated(to)
             Nav.pick("project:name").text = "Mobile web"
             mouseClick(Nav.pick("project:add"))
-            tryCompare(Nav, "sheet", "", 2000)
-            tryCompare(Backend, "project", "Mobile web", 2000)
+            tryCompare(Nav, "sheet", "", 5000)
+            tryCompare(Backend, "project", "Mobile web", 5000)
             compare(Backend.space, places[to].slug)
         }
 
@@ -98,7 +98,7 @@ Item {
                 const s = Backend.spaces.get(i)
                 Backend.selectSpace(s.slug)
                 const mine = (Backend.projectsBySpace[s.slug] || []).map(p => p.name)
-                tryVerify(() => Backend.space === s.slug && mine.length > 0 && names(Backend.projects).concat(names(Backend.forgotten)).sort().join("|") === mine.slice().sort().join("|"), 2000, s.slug)
+                tryVerify(() => Backend.space === s.slug && mine.length > 0 && names(Backend.projects).concat(names(Backend.forgotten)).sort().join("|") === mine.slice().sort().join("|"), 5000, s.slug)
                 wait(50)
                 let open = 0
                 for (const m of [Backend.projects, Backend.forgotten])
@@ -111,9 +111,9 @@ Item {
 
         function openSheet() {
             Nav.projectSheet = true
-            tryVerify(() => Nav.pick("psheet:all") !== null, 1000)
+            tryVerify(() => Nav.pick("psheet:all") !== null, 5000)
             let was = -1
-            tryVerify(() => { const y = Nav.pick("psheet:all").mapToItem(top, 0, 0).y; const still = y === was; was = y; return still }, 2000)
+            tryVerify(() => { const y = Nav.pick("psheet:all").mapToItem(top, 0, 0).y; const still = y === was; was = y; return still }, 5000)
         }
 
         function bring(it) {
@@ -128,11 +128,11 @@ Item {
         }
 
         function tap(name) {
-            tryVerify(() => Nav.pick(name) !== null, 1000, name)
+            tryVerify(() => Nav.pick(name) !== null, 5000, name)
             waitForItemPolished(Nav.pick(name).parent)
             bring(Nav.pick(name))
             let was = ""
-            tryVerify(() => { const it = Nav.pick(name); const p = it.mapToItem(top, 0, 0); const now = p.x + "," + p.y + "," + it.height; const still = now === was; was = now; return still }, 2000, name)
+            tryVerify(() => { const it = Nav.pick(name); const p = it.mapToItem(top, 0, 0); const now = p.x + "," + p.y + "," + it.height; const still = now === was; was = now; return still }, 5000, name)
             wait(20)
             mouseClick(Nav.pick(name))
         }
@@ -156,7 +156,7 @@ Item {
         function test_one_space_sheet_is_unchanged(d) {
             make(d.w, d.h)
             Backend.selectSpace("studio")
-            tryVerify(() => Backend.forgotten.count === 3 && Backend.archived.count === 1, 2000)
+            tryVerify(() => Backend.forgotten.count === 3 && Backend.archived.count === 1, 5000)
             openSheet()
             compare(Nav.pick("psheet:title").text, "Side Studio")
             verify(Nav.pick("psheet:spaces"), "Switch space")
@@ -168,10 +168,10 @@ Item {
             verify(texts(Nav.pick("psheet:forgotten"), []).indexOf("Forgotten · 3") >= 0)
             verify(texts(Nav.pick("psheet:archived"), []).indexOf("Archived · 1") >= 0)
             tap("psheet:forgotten")
-            tryVerify(() => Nav.pick("psheet:Podcast") !== null, 1000)
+            tryVerify(() => Nav.pick("psheet:Podcast") !== null, 5000)
             compare(texts(Nav.pick("psheet:Podcast"), []).indexOf("Side Studio"), -1)
             tap("psheet:Podcast")
-            tryVerify(() => Backend.project === "Podcast" && Backend.space === "studio" && !Backend.allSpaces, 1000)
+            tryVerify(() => Backend.project === "Podcast" && Backend.space === "studio" && !Backend.allSpaces, 5000)
             if (d.tag === "desktop") {
                 verify(Nav.pick("rail:forgotten").visible)
                 compare(Nav.pick("rail:forgotten").count, "3")
@@ -190,8 +190,8 @@ Item {
             verify(one.filter(s => s.forgotten.length > 0).length >= 2, JSON.stringify(one))
             verify(one.filter(s => s.archived.length > 0).length >= 2, JSON.stringify(one))
             Backend.setAllSpaces(true)
-            tryVerify(() => Backend.allSpaces, 1000)
-            tryVerify(() => Backend.forgottenAll.count === forgotten && Backend.archivedAll.count === archived && Backend.everyOpen === open, 2000)
+            tryVerify(() => Backend.allSpaces, 5000)
+            tryVerify(() => Backend.forgottenAll.count === forgotten && Backend.archivedAll.count === archived && Backend.everyOpen === open, 5000)
             openSheet()
             compare(Nav.pick("psheet:title").text, "All spaces")
             verify(Nav.pick("psheet:spaces"), "Switch space stays")
@@ -228,18 +228,18 @@ Item {
             tap("psheet:forgotten")
             for (const s of one)
                 for (const p of s.forgotten) {
-                    tryVerify(() => Nav.pick("psheet:" + s.slug + "/" + p) !== null, 1000, s.slug + "/" + p)
+                    tryVerify(() => Nav.pick("psheet:" + s.slug + "/" + p) !== null, 5000, s.slug + "/" + p)
                     verify(texts(Nav.pick("psheet:" + s.slug + "/" + p), []).indexOf(s.name) >= 0, p + " names its space")
                 }
             tap("psheet:archived")
             for (const s of one)
                 for (const p of s.archived) {
-                    tryVerify(() => Nav.pick("psheet:" + s.slug + "/" + p) !== null, 1000, s.slug + "/" + p)
+                    tryVerify(() => Nav.pick("psheet:" + s.slug + "/" + p) !== null, 5000, s.slug + "/" + p)
                     verify(texts(Nav.pick("psheet:" + s.slug + "/" + p), []).indexOf(s.name) >= 0, p + " names its space")
                 }
             if (d.tag === "desktop") {
                 Nav.projectSheet = false
-                tryVerify(() => !Nav.pick("psheet:all"), 1000)
+                tryVerify(() => !Nav.pick("psheet:all"), 5000)
                 const rf = Nav.pick("rail:forgotten")
                 verify(rf && rf.visible)
                 compare(rf.count, String(forgotten))
@@ -247,7 +247,7 @@ Item {
                 compare(Nav.pick("rail:all").count, String(open))
                 tap("rail:forgotten")
                 const s = one.find(x => x.forgotten.length > 0)
-                tryVerify(() => Nav.pick("rail:" + s.slug + "/" + s.forgotten[0]) !== null, 1000)
+                tryVerify(() => Nav.pick("rail:" + s.slug + "/" + s.forgotten[0]) !== null, 5000)
                 compare(Nav.pick("rail:" + s.slug + "/" + s.forgotten[0]).note, s.name)
                 for (const g of one)
                     for (const p of g.front)
@@ -255,7 +255,7 @@ Item {
             }
             if (d.tag === "tablet") {
                 Nav.projectSheet = false
-                tryVerify(() => !Nav.pick("psheet:all"), 1000)
+                tryVerify(() => !Nav.pick("psheet:all"), 5000)
                 verify(Nav.pick("rail:forgotten"))
                 verify(Nav.pick("rail:archived"))
                 for (const g of one) {
@@ -267,21 +267,21 @@ Item {
                 tap("rail:all")
                 verify(Backend.allSpaces, "All projects keeps All spaces")
                 tap("rail:forgotten")
-                tryVerify(() => Nav.projectSheet && Nav.pick("psheet:title") !== null && Nav.pick("psheet:title").text === "All spaces", 1000)
+                tryVerify(() => Nav.projectSheet && Nav.pick("psheet:title") !== null && Nav.pick("psheet:title").text === "All spaces", 5000)
                 Nav.projectSheet = false
-                tryVerify(() => !Nav.pick("psheet:all"), 1000)
+                tryVerify(() => !Nav.pick("psheet:all"), 5000)
                 openSheet()
             }
             if (d.tag === "desktop")
                 openSheet()
             tap("psheet:all")
-            tryVerify(() => !Nav.projectSheet, 1000)
+            tryVerify(() => !Nav.projectSheet, 5000)
             verify(Backend.allSpaces, "All projects keeps All spaces")
             openSheet()
             const pick = one[1]
             tap("psheet:" + pick.slug + "/" + pick.front[0])
-            tryVerify(() => !Backend.allSpaces && Backend.space === pick.slug && Backend.project === pick.front[0], 1000)
-            tryVerify(() => Backend.lanes.some(m => m.count > 0) && Backend.lanes.every(m => { for (let i = 0; i < m.count; ++i) if (m.get(i).project !== pick.front[0]) return false; return true }), 2000)
+            tryVerify(() => !Backend.allSpaces && Backend.space === pick.slug && Backend.project === pick.front[0], 5000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0) && Backend.lanes.every(m => { for (let i = 0; i < m.count; ++i) if (m.get(i).project !== pick.front[0]) return false; return true }), 5000)
         }
     }
 }

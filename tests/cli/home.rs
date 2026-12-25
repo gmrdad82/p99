@@ -230,6 +230,7 @@ impl Home {
                 format!("{}/health/{{host}}", self.stub.base),
             )
             .env("NO_COLOR", "1")
+            .env("P99_TEST_PAUSES", "0.1")
             .env_remove("P99_TOKEN")
             .env_remove("P99_KEY")
             .env_remove("P99_KEY_SPACE")

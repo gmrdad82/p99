@@ -393,6 +393,7 @@ fn subdirs(dir: &Path) -> Vec<PathBuf> {
 
 pub struct Mailbox {
     root: PathBuf,
+    most: usize,
 }
 
 impl Mailbox {
@@ -401,7 +402,7 @@ impl Mailbox {
     }
 
     pub fn at(root: PathBuf) -> Mailbox {
-        Mailbox { root }
+        Mailbox { root, most: MOST }
     }
 
     fn taken_dir(&self) -> PathBuf {
@@ -801,7 +802,7 @@ impl Mailbox {
             }
         }
         kept.sort();
-        let over = kept.len().saturating_sub(MOST);
+        let over = kept.len().saturating_sub(self.most);
         for (id, dir) in kept.into_iter().take(over) {
             let _ = fs::remove_file(dir.join(json(&id)));
         }
@@ -1002,7 +1003,11 @@ mod tests {
             .join("tmp")
             .join(format!("p99-mailbox-keep-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        let mailbox = Mailbox::at(root.clone());
+        let mailbox = Mailbox {
+            root: root.clone(),
+            most: 25,
+        };
+        assert_eq!(Mailbox::at(root.clone()).most, 500);
         assert_eq!(
             mailbox
                 .post(&[&ping("acme", "BUG-1"), &ping("acme", "BUG-1")], 1_000)
@@ -1036,13 +1041,13 @@ mod tests {
         assert_eq!((kept.born, kept.told.len()), (7, REMEMBER));
         assert_eq!(kept.told.first(), Some(&500));
         assert_eq!(mailbox.waiting().len(), 1, "the ledger is no ping");
-        let many: Vec<Ping> = (0..MOST + 20)
+        let many: Vec<Ping> = (0..mailbox.most + 20)
             .map(|n| ping("acme", &format!("BUG-{}", n + 10)))
             .collect();
         let refs: Vec<&Ping> = many.iter().collect();
         mailbox.post(&refs, 2_000 + KEEP).unwrap();
         let left = mailbox.waiting();
-        assert_eq!(left.len(), MOST);
+        assert_eq!(left.len(), mailbox.most);
         assert!(left.iter().all(|p| p.key != "BUG-2"), "the oldest go first");
         let _ = fs::remove_dir_all(&root);
     }

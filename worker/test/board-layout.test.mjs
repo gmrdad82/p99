@@ -1,5 +1,6 @@
-import { test, before, after } from "node:test";
+import { describe, test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { film, filmed, filmedAtLeast, still } from "./frames.mjs";
 import { DOOR, serveFront } from "./front-stage.mjs";
 import { launch } from "./sheet-stage.mjs";
 import { readFileSync } from "node:fs";
@@ -83,6 +84,9 @@ async function open(width, height, phone = false, o = {}) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.routeWebSocket(/\/_p99\/api\/stream/, (ws) => { (o.lines ||= []).push(ws); ws.onMessage((m) => { if (m === "ping") ws.send("pong"); }); });
+  const flying = new Set();
+  page.on("request", (q) => { if (q.url().startsWith(BASE)) flying.add(q); });
+  for (const end of ["requestfinished", "requestfailed"]) page.on(end, (q) => flying.delete(q));
   await page.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -104,13 +108,18 @@ async function open(width, height, phone = false, o = {}) {
     const r = document.querySelector("p99-root.app-board")?.shadowRoot;
     return document.getElementById("app").dataset.screen === "board" && r && r.querySelectorAll(".p99-board.is-open .p99-card").length >= 5;
   }, null, { timeout: 30000 });
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  if (o.hold) await still(page);
+  else {
+    await page.waitForFunction(() => { const live = document.querySelector("p99-root.app-board").shadowRoot.querySelector(".p99-live"); return !live || live.dataset.state === "live"; }, null, { timeout: 10000 });
+    do await still(page); while (flying.size);
+  }
   return { ctx, page, errors };
 }
 
 const inBoard = (page, fn, arg) => page.evaluate(([src, arg]) => (0, eval)(src)(document.querySelector("p99-root.app-board").shadowRoot, arg), [String(fn), arg]);
 const box = (e) => { const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
 
+describe("board-layout", { concurrency: 4 }, () => {
 test("wide: the rail holds All projects whole, and a long project name ends in an ellipsis while its count stays", async () => {
   const { ctx, page, errors } = await open(1440, 900);
   try {
@@ -152,14 +161,14 @@ test("on a wide board with its projects listed the totals, the people and Filter
     const users = () => inBoard(page, (r) => [...new Set([...r.querySelectorAll(".p99-card .f > .who")].map((e) => e.dataset.user || ""))]);
     await inBoard(page, (r) => r.querySelector('.hface[data-user="ada.lovelace"]').click());
     await page.waitForFunction(() => /pick=@ada\.lovelace/.test(location.search));
-    await page.waitForTimeout(200);
+    await still(page);
     assert.deepEqual(await users(), ["ada.lovelace"], "a face shows that person's cards");
     assert.deepEqual(await inBoard(page, (r) => [r.querySelector('.hface[data-user="ada.lovelace"]').getAttribute("aria-pressed"), r.querySelector(".fchip").textContent, r.querySelector(".filters .fcount").textContent]), ["true", "@ada.lovelace", "1"]);
     await inBoard(page, (r) => r.querySelector('.hface[data-user="ada.lovelace"]').click());
-    await page.waitForTimeout(200);
+    await still(page);
     assert.equal((await users()).length, 3, "a second press shows everyone's");
     const row = await inBoard(page, (r) => { const b = r.querySelector('.rail .rrow[data-project]:not([data-project=""])'); b.click(); return b.dataset.project; });
-    await page.waitForTimeout(300);
+    await still(page);
     const inside = await inBoard(page, (r) => ({ crumb: r.querySelector(".top .crumbs .t").textContent, dot: !!r.querySelector(".top .crumbs .pdot"), sums: r.querySelector(".bhead h1").textContent }));
     assert.ok(row.endsWith(inside.crumb), JSON.stringify([row, inside]));
     assert.ok(inside.dot, "the project's own colour stands by its name");
@@ -713,36 +722,36 @@ function roomy(root) {
   return bad;
 }
 
-test("the card's … panel keeps its padding: Duplicate of, Link and the delete block sit inside with room, phone to desktop, light and dark", async () => {
-  for (const look of ["dark", "light"]) {
-    for (const [w, hgt] of [[390, 844], [320, 640], [360, 760], [430, 932], [1440, 900]]) {
+for (const look of ["dark", "light"]) {
+  for (const [w, hgt] of [[390, 844], [320, 640], [360, 760], [430, 932], [1440, 900]]) {
+    test(`${w}x${hgt} ${look}: the card's … panel keeps its padding: Duplicate of, Link and the delete block sit inside with room, phone to desktop, light and dark`, async () => {
       const phone = w < 900;
       const { ctx, page, errors } = await open(w, hgt, phone, { look, scale: process.env.P99_PAD_SHOTS && w === 390 ? 3 : 1 });
       await inBoard(page, (r) => r.querySelector('.p99-card[data-key="TSK-4"]').click());
       await page.waitForFunction(() => { const p = document.querySelector("p99-root.app-sheet")?.shadowRoot?.querySelector(".p99-panel.is-open"); return p && p.querySelector("[data-view=item] .p99-more[aria-expanded]") && p.getAnimations({ subtree: true }).every((a) => a.playState !== "running"); });
       await page.evaluate(() => document.querySelector("p99-root.app-sheet").shadowRoot.querySelector(".p99-panel.is-open [data-view=item] .p99-more[aria-expanded]").click());
       await page.waitForFunction(() => { const m = document.querySelector("p99-root.app-sheet").shadowRoot.querySelector(".p99-panel.is-open .p99-menu:not([hidden])"); return m && m.querySelector(".p99-delete") && m.querySelector("input[name=ref]"); });
-      await page.waitForTimeout(150);
+      await still(page);
       if (process.env.P99_PAD_SHOTS && w === 390) await page.screenshot({ path: `${process.env.P99_PAD_SHOTS}/more-390-${look}.png` });
       const bad = await page.evaluate((src) => (0, eval)(src)(document.querySelector("p99-root.app-sheet").shadowRoot), "(" + String(roomy) + ")");
       assert.deepEqual(bad, [], `${w}x${hgt} ${look}`);
       assert.deepEqual(errors, []);
       await ctx.close();
-    }
+    });
   }
-});
+}
 
-test("Filters holds the kinds, the three marks with no words and the people: one press filters, a count and a chip say so, a second press or Clear shows every card, at every size", async () => {
-  const marked = CARDS.map((c, i) => ({ ...c, status: "validating", label: "Validating", mark: [null, "check", "cross"][i % 3] }));
-  const board = { board: { lanes: LANES }, cards: marked, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
-  const keys = (page) => inBoard(page, (r) => [...r.querySelectorAll(".p99-card")].map((c) => c.dataset.key).sort());
-  for (const [w, phone, bar] of [[1440, false, ".bhead"], [1000, false, ".top"], [390, true, ".ntitle"]]) {
+for (const [w, phone, bar] of [[1440, false, ".bhead"], [1000, false, ".top"], [390, true, ".ntitle"]]) {
+  test(`${w}: Filters holds the kinds, the three marks with no words and the people: one press filters, a count and a chip say so, a second press or Clear shows every card`, async () => {
+    const marked = CARDS.map((c, i) => ({ ...c, status: "validating", label: "Validating", mark: [null, "check", "cross"][i % 3] }));
+    const board = { board: { lanes: LANES }, cards: marked, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
+    const keys = (page) => inBoard(page, (r) => [...r.querySelectorAll(".p99-card")].map((c) => c.dataset.key).sort());
     const { ctx, page, errors } = await open(w, 844, phone, { board });
     try {
       const button = bar + " .filters";
       const all = await keys(page);
-      const show = async () => { await inBoard(page, (r, sel) => r.querySelector(sel).click(), button); await page.waitForTimeout(300); };
-      const press = async (value) => { await show(); await inBoard(page, (r, sel) => r.querySelector(sel).click(), `.over .prow[data-value="${value}"]`); await page.waitForTimeout(300); };
+      const show = async () => { await inBoard(page, (r, sel) => r.querySelector(sel).click(), button); await still(page); };
+      const press = async (value) => { await show(); await inBoard(page, (r, sel) => r.querySelector(sel).click(), `.over .prow[data-value="${value}"]`); await still(page); };
       const state = () => inBoard(page, (r, bar) => ({ n: (r.querySelector(bar + " .fcount") || {}).textContent || "", said: r.querySelector(bar + " .filters").getAttribute("aria-label"), chips: [...r.querySelectorAll(bar + " .fchip")].map((c) => c.dataset.filter) }), bar);
       await show();
       const got = await inBoard(page, (r) => ({ heads: [...r.querySelectorAll(".over .phead")].map((x) => x.textContent), kinds: [...r.querySelectorAll('.over .prow[data-value^="kind:"]')].map((x) => x.dataset.value), who: [...r.querySelectorAll('.over .prow[data-value^="who:"]')].map((x) => x.dataset.value), marks: [...r.querySelectorAll('.over .prow[data-value^="mark:"]')].map((x) => { const g = x.querySelector(".p99-tick"), gb = g.getBoundingClientRect(), xb = x.getBoundingClientRect(); return { value: x.dataset.value, glyph: g.className, words: x.querySelector(".lab").textContent, name: x.getAttribute("aria-label"), mid: Math.abs(gb.top + gb.height / 2 - (xb.top + xb.height / 2)) < 1 }; }) }));
@@ -751,7 +760,7 @@ test("Filters holds the kinds, the three marks with no words and the people: one
       assert.deepEqual(got.who, ["who:ada.lovelace", "who:grace.hopper"]);
       assert.deepEqual(got.marks, [["check", "Worked"], ["cross", "Did not work"], ["none", "Unmarked"]].map(([value, name]) => ({ value: "mark:" + value, glyph: "p99-tick " + value, words: "", name, mid: true })));
       await page.keyboard.press("Escape");
-      await page.waitForTimeout(300);
+      await still(page);
       assert.deepEqual(await state(), { n: "", said: "Filters", chips: [] });
       if (!phone) assert.ok(await inBoard(page, (r, bar) => [...r.querySelector(bar).children].every((x) => x.getBoundingClientRect().right <= innerWidth), bar), "the bar fits");
       await press("mark:cross");
@@ -761,7 +770,7 @@ test("Filters holds the kinds, the three marks with no words and the people: one
       assert.deepEqual(await state(), { n: "2", said: "Filters, 2 on", chips: ["kind", "mark"] });
       assert.ok(await inBoard(page, (r) => [...r.querySelectorAll(".p99-card")].every((x) => x.dataset.kind === "bug" && !!x.querySelector(".p99-tick.cross"))));
       await inBoard(page, (r, bar) => r.querySelector(bar + ' .fchip[data-filter="kind"]').click(), bar);
-      await page.waitForTimeout(300);
+      await still(page);
       assert.deepEqual((await state()).chips, ["mark"], "a chip clears its own filter");
       await press("mark:cross");
       assert.deepEqual(await keys(page), all, "a second press shows every card");
@@ -771,21 +780,21 @@ test("Filters holds the kinds, the three marks with no words and the people: one
       assert.equal((await state()).n, "2");
       await show();
       await inBoard(page, (r) => r.querySelector('.over [data-act="clear"]').click());
-      await page.waitForTimeout(300);
+      await still(page);
       assert.deepEqual([await keys(page), (await state()).n], [all, ""], "Clear filters shows every card");
       assert.deepEqual(errors, []);
     } finally {
       await ctx.close();
     }
-  }
-});
+  });
+}
 
 test("Filters and a card's actions open as the one drop-down under their button: rounded panel, rounded rows, a tick on the chosen row, icons at the left, and the keyboard", async () => {
   const { ctx, page, errors } = await open(1000, 900);
   try {
     await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector(".top .filters"), null, { timeout: 5000 });
     await inBoard(page, (r) => { const b = r.querySelector(".top .filters"); b.focus(); b.click(); });
-    await page.waitForTimeout(250);
+    await still(page);
     const kinds = await inBoard(page, (r) => {
       const b = r.querySelector(".top .filters");
       const d = r.querySelector(".over.drop .dialog.drop");
@@ -799,10 +808,10 @@ test("Filters and a card's actions open as the one drop-down under their button:
     assert.ok(parseFloat(kinds.rowRadius) >= 6, `rounded rows: ${kinds.rowRadius}`);
     await page.keyboard.press("t");
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(200);
+    await still(page);
     assert.deepEqual(await inBoard(page, (r) => [!!r.querySelector(".over"), r.querySelector(".top .fchip").textContent, r.querySelector(".top .filters").getAttribute("aria-expanded"), r.activeElement === r.querySelector(".top .filters")]), [false, "Task", "false", true], "typing a letter and Enter picks that kind, closes the drop-down and leaves the keyboard on Filters");
     await inBoard(page, (r) => r.querySelector('.p99-card[data-key="TSK-14"] .more').click());
-    await page.waitForTimeout(250);
+    await still(page);
     const acts = await inBoard(page, (r) => {
       const d = r.querySelector(".over.drop .dialog.drop");
       return [...d.querySelectorAll(".prow")].map((x) => [x.dataset.value, (x.querySelector(".lab") || { textContent: "" }).textContent.trim(), !!x.querySelector("svg.i"), x.firstElementChild.matches(".p99-tick") ? x.firstElementChild.className : ""]);
@@ -811,7 +820,7 @@ test("Filters and a card's actions open as the one drop-down under their button:
     assert.ok(acts.every((a) => !/^[✓✕○]/.test(a[1])), "plain labels: " + JSON.stringify(acts));
     assert.deepEqual(acts.map((a) => a[3] || (a[2] ? "icon" : "")), ["icon", "icon", "p99-tick check", "p99-tick cross", "icon", "icon"], "check and cross lead with the card's own mark, the rest with their icon");
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(200);
+    await still(page);
     assert.equal(await inBoard(page, (r) => !!r.querySelector(".over")), false);
     assert.deepEqual(errors, []);
   } finally {
@@ -839,22 +848,20 @@ const footing = (page) => inBoard(page, (r) => {
   };
 });
 
-async function turn(page, o, state) {
+async function turn(page, o, state, words) {
   o.board = statusBoard(state);
-  await inBoard(page, () => {
-    const r = document.querySelector("p99-root.app-board").shadowRoot;
-    const F = (window.__frames = []);
-    const t0 = performance.now();
-    const step = () => {
-      const a = r.querySelector('.tile[data-key="TSK-1"]'), b = r.querySelector('.tile[data-key="TSK-6"]');
-      if (a && b) F.push({ h: a.getBoundingClientRect().height, next: b.getBoundingClientRect().top, op: a.querySelector(".say") ? Number(getComputedStyle(a.querySelector(".say")).opacity) : -1 });
-      if (performance.now() - t0 < 1500) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+  await film(page, (r) => {
+    const a = r.querySelector('.tile[data-key="TSK-1"]'), b = r.querySelector('.tile[data-key="TSK-6"]');
+    return a && b ? { h: a.getBoundingClientRect().height, next: b.getBoundingClientRect().top, op: a.querySelector(".say") ? Number(getComputedStyle(a.querySelector(".say")).opacity) : -1 } : null;
   });
   o.lines.at(-1).send(JSON.stringify({ host: "shop.example.com", type: "handling", key: "TSK-1", at: AT, by: { name: ADA.name, username: ADA.username, agent: true } }));
-  await page.waitForTimeout(1600);
-  return page.evaluate(() => window.__frames);
+  await page.waitForFunction((words) => {
+    const say = document.querySelector("p99-root.app-board").shadowRoot.querySelector('.tile[data-key="TSK-1"] .say');
+    const op = say ? Number(getComputedStyle(say).opacity) : 0;
+    return words === null ? op === 0 : op === 1 && say.querySelector(".shim").textContent === words;
+  }, words, { timeout: 20000 });
+  await filmedAtLeast(page, 30);
+  return filmed(page);
 }
 
 for (const [w, hgt, phone, name] of [[1440, 900, false, "wide"], [1032, 1376, true, "tablet"], [393, 852, true, "phone"]]) {
@@ -866,7 +873,7 @@ for (const [w, hgt, phone, name] of [[1440, 900, false, "wide"], [1032, 1376, tr
       const bare = await footing(page);
       assert.equal(bare.said, null, "no footer without a status");
       for (const [state, text] of [["working", "working on it"], ["waiting", "waiting on @ada.lovelace"], [null, null]]) {
-        const frames = await turn(page, o, state);
+        const frames = await turn(page, o, state, text);
         const got = await footing(page);
         assert.ok(frames.length > 20, `frames filmed: ${frames.length}`);
         assert.ok(frames.every((f) => Math.abs(f.h - bare.h) < 0.01), `${state}: the card kept its height ${bare.h}: ${[...new Set(frames.map((f) => f.h))]}`);
@@ -920,39 +927,35 @@ test("who reacted names each giver with their agent's own mark in the tip, and t
   }
 });
 
-test("a lane whose cards all fit has no scroll bar, an empty lane has none, and no card covers the next, at every size", async () => {
+for (const [width, height, phone] of [[1428, 1257, false], [2560, 1440, false], [1032, 1376, true], [1376, 1032, true], [390, 844, true]]) test(`${width}x${height}: a lane whose cards all fit has no scroll bar, an empty lane has none, and no card covers the next`, async () => {
   const few = CARDS.filter((c) => ["new", "in-progress"].includes(c.status)).slice(0, 5).map((c) => ({ ...c, title: `${c.title}: the full specification and every sheet that goes with it` }));
   const board = { board: { lanes: LANES }, cards: few, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
-  for (const [width, height, phone] of [[1428, 1257, false], [2560, 1440, false], [1032, 1376, true], [1376, 1032, true], [390, 844, true]]) {
-    const { ctx, page, errors } = await open(width, height, phone, { board });
-    try {
-      const got = await inBoard(page, (r) => [...r.querySelectorAll(".p99-col .cards")].map((list) => {
-        const tiles = [...list.querySelectorAll(".p99-card")].map((t) => t.getBoundingClientRect());
-        return { cards: tiles.length, over: list.scrollHeight - list.clientHeight, bar: list.offsetWidth - list.clientWidth, covers: tiles.filter((t, i) => i && t.top < tiles[i - 1].bottom).length };
-      }));
-      assert.ok(got.some((l) => l.cards > 1) && got.some((l) => l.cards === 0), `${width}: lanes with cards and without`);
-      for (const l of got) assert.ok(l.over <= 0 && l.bar === 0 && l.covers === 0, `${width}x${height}: ${JSON.stringify(got)}`);
-      assert.deepEqual(errors, []);
-    } finally {
-      await ctx.close();
-    }
+  const { ctx, page, errors } = await open(width, height, phone, { board });
+  try {
+    const got = await inBoard(page, (r) => [...r.querySelectorAll(".p99-col .cards")].map((list) => {
+      const tiles = [...list.querySelectorAll(".p99-card")].map((t) => t.getBoundingClientRect());
+      return { cards: tiles.length, over: list.scrollHeight - list.clientHeight, bar: list.offsetWidth - list.clientWidth, covers: tiles.filter((t, i) => i && t.top < tiles[i - 1].bottom).length };
+    }));
+    assert.ok(got.some((l) => l.cards > 1) && got.some((l) => l.cards === 0), `${width}: lanes with cards and without`);
+    for (const l of got) assert.ok(l.over <= 0 && l.bar === 0 && l.covers === 0, `${width}x${height}: ${JSON.stringify(got)}`);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
   }
 });
 
-test("every card on the board has one height, with room for two lines of title, whatever its title", async () => {
+for (const [width, height, phone] of [[1428, 1257, false], [1032, 1376, true], [852, 393, true], [390, 844, true]]) test(`${width}x${height}: every card on the board has one height, with room for two lines of title, whatever its title`, async () => {
   const titles = ["Short", "A title that runs to two whole lines on a card of this width, no more", "A title so long that it would need four lines on any card of this board, and so it ends in an ellipsis after the second line of them, always"];
   const cards = CARDS.map((c, i) => ({ ...c, title: titles[i % 3] }));
   const board = { board: { lanes: LANES }, cards, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
-  for (const [width, height, phone] of [[1428, 1257, false], [1032, 1376, true], [852, 393, true], [390, 844, true]]) {
-    const { ctx, page, errors } = await open(width, height, phone, { board });
-    try {
-      const got = await inBoard(page, (r) => [...r.querySelectorAll(".p99-col .p99-card")].map((t) => Math.round(t.getBoundingClientRect().height * 10) / 10).filter((h) => h > 0));
-      assert.ok(got.length > 5);
-      assert.deepEqual([...new Set(got)].length, 1, `${width}: ${[...new Set(got)]}`);
-      assert.deepEqual(errors, []);
-    } finally {
-      await ctx.close();
-    }
+  const { ctx, page, errors } = await open(width, height, phone, { board });
+  try {
+    const got = await inBoard(page, (r) => [...r.querySelectorAll(".p99-col .p99-card")].map((t) => Math.round(t.getBoundingClientRect().height * 10) / 10).filter((h) => h > 0));
+    assert.ok(got.length > 5);
+    assert.deepEqual([...new Set(got)].length, 1, `${width}: ${[...new Set(got)]}`);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
   }
 });
 
@@ -1002,23 +1005,21 @@ for (const [w, hgt, phone, name] of [[1914, 1080, false, "six lanes at 260"], [1
   });
 }
 
-test("New card stands on New alone and in the bar, on the raised + of every phone page, and nowhere for a viewer", async () => {
-  for (const [w, phone] of [[1440, false], [390, true]]) for (const role of ["owner", "viewer"]) {
-    const { ctx, page, errors } = await open(w, 844, phone, { role });
-    try {
-      const got = await inBoard(page, (r) => ({ lanes: [...r.querySelectorAll(".lane-add")].map((e) => e.closest(".p99-col").dataset.word), bar: r.querySelectorAll(".top .p99-board-new").length, fab: r.querySelector(".fab").checkVisibility() }));
-      assert.deepEqual(got, role === "viewer" ? { lanes: [], bar: 0, fab: false } : phone ? { lanes: [], bar: 0, fab: true } : { lanes: ["new"], bar: 1, fab: false }, `${w} ${role}`);
-      if (phone && role === "owner") {
-        const mid = await inBoard(page, (r) => { const f = r.querySelector(".fab").getBoundingClientRect(); return [Math.abs(f.left + f.width / 2 - innerWidth / 2) < 1, [...r.querySelectorAll(".tabs button")].every((b) => { const x = b.getBoundingClientRect(); return x.right <= f.left || x.left >= f.right; }), f.top < r.querySelector(".tabs").getBoundingClientRect().top]; });
-        assert.deepEqual(mid, [true, true, true], "in the middle of the tabs, raised, over none of them");
-        await inBoard(page, (r) => r.querySelector('.tabs [data-go="waiting"]').click());
-        await page.waitForTimeout(200);
-        assert.equal(await inBoard(page, (r) => r.querySelector(".fab").checkVisibility()), true);
-      }
-      assert.deepEqual(errors, []);
-    } finally {
-      await ctx.close();
+for (const [w, phone] of [[1440, false], [390, true]]) for (const role of ["owner", "viewer"]) test(`${w}, ${role}: New card stands on New alone and in the bar, on the raised + of every phone page, and nowhere for a viewer`, async () => {
+  const { ctx, page, errors } = await open(w, 844, phone, { role });
+  try {
+    const got = await inBoard(page, (r) => ({ lanes: [...r.querySelectorAll(".lane-add")].map((e) => e.closest(".p99-col").dataset.word), bar: r.querySelectorAll(".top .p99-board-new").length, fab: r.querySelector(".fab").checkVisibility() }));
+    assert.deepEqual(got, role === "viewer" ? { lanes: [], bar: 0, fab: false } : phone ? { lanes: [], bar: 0, fab: true } : { lanes: ["new"], bar: 1, fab: false }, `${w} ${role}`);
+    if (phone && role === "owner") {
+      const mid = await inBoard(page, (r) => { const f = r.querySelector(".fab").getBoundingClientRect(); return [Math.abs(f.left + f.width / 2 - innerWidth / 2) < 1, [...r.querySelectorAll(".tabs button")].every((b) => { const x = b.getBoundingClientRect(); return x.right <= f.left || x.left >= f.right; }), f.top < r.querySelector(".tabs").getBoundingClientRect().top]; });
+      assert.deepEqual(mid, [true, true, true], "in the middle of the tabs, raised, over none of them");
+      await inBoard(page, (r) => r.querySelector('.tabs [data-go="waiting"]').click());
+      await still(page);
+      assert.equal(await inBoard(page, (r) => r.querySelector(".fab").checkVisibility()), true);
     }
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
   }
 });
 
@@ -1039,4 +1040,5 @@ test("a change that has not reached the space yet puts the crossed cloud on its 
     let_go();
     await ctx.close();
   }
+});
 });

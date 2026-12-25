@@ -59,6 +59,7 @@ for abi in "${abis[@]}"; do
   rustup target list --installed | grep -qx "$triple" || fail "the Rust target $triple is missing: rustup target add $triple"
   build="$work/build-$abi${push:+-push}"
   export CARGO_TARGET_DIR="$work/target"
+  export CARGO_BUILD_BUILD_DIR="$work/cargo/{workspace-path-hash}"
   if [ ! -f "$build/CMakeCache.txt" ]; then
     cmake -S "$ui" -B "$build" -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_TOOLCHAIN_FILE="$kitdir/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$qt/gcc_64" \

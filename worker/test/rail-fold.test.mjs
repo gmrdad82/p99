@@ -71,25 +71,27 @@ test("1400: the rail folds to the icon strip from its header, eased, and opens a
     assert.ok(s.space.y >= s.brand.b, "the space switcher sits under the P99 icon");
     assert.equal(s.rail.r - s.foldBtn.r, 15, "the fold control keeps the rail's padding and its line");
 
-    const seen = await inBoard(page, (r) => new Promise((done) => {
+    const seen = await inBoard(page, (r) => {
       const main = r.querySelector(".main");
-      const out = [];
+      const left = () => main.getBoundingClientRect().left;
+      const out = [{ t: 0, x: left() }];
       r.querySelector(".rail .fold-rail").click();
-      const step = () => {
-        const x = main.getBoundingClientRect().left;
-        out.push({ t: performance.now(), x });
-        if (x <= 64 || out.length > 120) return done(out);
-        requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    }));
-    const moved = seen.findIndex((x) => x.x < 233.5);
-    assert.ok(moved >= 0, "the board moves");
-    const t0 = seen[Math.max(0, moved - 1)].t;
+      const runs = r.getAnimations().filter((a) => a.effect.getComputedTiming().endTime === 200);
+      for (const a of runs) a.pause();
+      for (let t = 0; t < 200; t += 16) {
+        for (const a of runs) a.currentTime = t;
+        out.push({ t, x: left() });
+      }
+      for (const a of runs) a.finish();
+      out.push({ t: 200, x: left() });
+      return out;
+    });
+    assert.ok(Math.abs(seen[1].x - 234) <= 1, `the fold starts where the rail stood: ${seen[1].x}`);
+    assert.equal(seen.at(-1).x, 64, "and ends at the strip");
     const between = seen.filter((x) => x.x > 64.5 && x.x < 233.5);
-    assert.ok(between.length >= 3, `the board passes through ${between.length} widths: ${JSON.stringify(seen)}`);
-    for (let i = 1; i < seen.length; ++i) assert.ok(seen[i].x <= seen[i - 1].x + 0.01, "the board only widens");
-    assert.ok(between.some((x) => (234 - x.x) / 170 > (x.t - t0) / 200 + 0.1), `the fold eases out, ahead of a straight line: ${JSON.stringify(seen)}`);
+    assert.ok(between.length >= 10, `the board passes through ${between.length} widths: ${JSON.stringify(seen)}`);
+    for (let i = 2; i < seen.length; ++i) assert.ok(seen[i].x <= seen[i - 1].x + 0.01, "the board only widens");
+    assert.ok(between.some((x) => (234 - x.x) / 170 > x.t / 200 + 0.1), `the fold eases out, ahead of a straight line: ${JSON.stringify(seen)}`);
     const mid = await state(page);
     assert.match(mid.ease, /cubic-bezier/);
     await settle(page);

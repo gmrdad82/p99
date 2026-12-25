@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, openSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -6,7 +6,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { minted } from "../src/connector-oauth.js";
+import { emptyDoor } from "./empty-space.mjs";
 import { signKeys } from "./store-keys.mjs";
+import { endGroup, leash } from "./leash.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const wrangler = join(root, "node_modules", ".bin", "wrangler");
@@ -61,11 +63,6 @@ export const BOUNDS = {
   "cron, the daily look at 1,000 connections": 30000,
 };
 
-function wranglerSync(args) {
-  const r = spawnSync(wrangler, args, { cwd: root, env: { ...process.env, CI: "1" }, encoding: "utf8" });
-  if (r.status !== 0) throw new Error(`wrangler ${args.join(" ")} failed:\n${r.stdout}\n${r.stderr}`);
-}
-
 function dbFile() {
   const dir = join(persist, "v3", "d1", "miniflare-D1DatabaseObject");
   const file = readdirSync(dir).find((f) => f.endsWith(".sqlite") && f !== "metadata.sqlite");
@@ -104,7 +101,7 @@ export async function seed(port) {
       "",
     ].join("\n"),
   );
-  wranglerSync(["d1", "execute", "DB", "--local", "-c", config, "--persist-to", persist, "--file", join(root, "profiles.sql"), "--yes"]);
+  emptyDoor(persist, "00000000-0000-0000-0000-000000000001");
   const db = new DatabaseSync(dbFile());
   const now = new Date().toISOString();
   const far = new Date(Date.now() + 20 * 864e5).toISOString();
@@ -184,22 +181,17 @@ async function startPushStub() {
 async function startDev(port, pushOrigin) {
   const log = openSync(join(work, "dev.log"), "w");
   const vars = [`CODE_PEPPER:${PEPPER}`, "LOOP_TEST:1", "HOLDER:acme", `APNS_KEY:${PUSH_KEY}`, "APNS_KEY_ID:READSKEY01", "APNS_TEAM_ID:READSTEAM1", `PUSH_TEST_ORIGIN:${pushOrigin}`, "DOOR_HOST:p99.localhost", `SIGN_KEY_64:${btoa(signKeys().SIGN_KEY)}`];
-  const child = spawn(wrangler, ["dev", "-c", config, "--local", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", persist, "--show-interactive-dev-session=false", "--var", ...vars], {
+  const child = spawn(wrangler, ["dev", "-c", config, "--local", "--inspector-port", "0", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", persist, "--show-interactive-dev-session=false", "--var", ...vars], {
     cwd: root,
     env: { ...process.env, CI: "1" },
     stdio: ["ignore", log, log],
     detached: true,
   });
+  leash(child);
   const exited = new Promise((resolve) => child.once("exit", resolve));
   const stop = async () => {
-    try {
-      process.kill(-child.pid, "SIGTERM");
-    } catch {}
-    const late = setTimeout(() => {
-      try {
-        process.kill(-child.pid, "SIGKILL");
-      } catch {}
-    }, 10000);
+    endGroup(child);
+    const late = setTimeout(() => endGroup(child, "SIGKILL"), 10000);
     await exited;
     clearTimeout(late);
   };

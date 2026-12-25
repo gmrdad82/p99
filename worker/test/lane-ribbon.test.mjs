@@ -1,6 +1,8 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { film, filmed, filmedAtLeast } from "./frames.mjs";
 import { DOOR, serveFront } from "./front-stage.mjs";
+import { moved } from "./moved.mjs";
 import { launch } from "./sheet-stage.mjs";
 
 const BASE = "https://99.example.com/_p99/";
@@ -69,7 +71,10 @@ async function open(width, height, o = {}) {
       if (path === "/people") return json(200, { people: [{ ...ADA, role: "owner", avatar: null, projects: null }, { ...GRACE, role: "editor", avatar: null, projects: null }] });
       if (path === "/stream-ticket") return json(200, { ticket: "live-ticket" });
       if (path === "/space") return json(200, { space: { slug: "northwind", name: "Northwind" }, projects: ["Checkout", "Catalog"].map((name) => ({ name, open: 6, closed: 1 })) });
-      if (path === "/move") return json(200, { card: { key: body.key, order: "a50" } });
+      if (path === "/move") {
+        moved(list, LANES, body, { [body.key]: "a50" });
+        return json(200, { card: { key: body.key, order: "a50" } });
+      }
       return json(200, req.method() === "GET" ? {} : { ok: true });
     }
     if (url.origin !== DOOR) return route.fulfill({ status: 404, body: "" });
@@ -120,16 +125,14 @@ const byWord = (got) => Object.fromEntries(got.lanes.map((l) => [l.word, l]));
 const cardSpot = (page, key) => inBoard(page, (r, key) => { const b = r.querySelector(`.p99-card[data-key="${key}"]`).getBoundingClientRect(); return [b.left + 60, b.top + b.height / 2]; }, key);
 const laneSpot = (page, word, dy = 300) => inBoard(page, (r, [word, dy]) => { const b = r.querySelector(`.p99-col[data-word="${word}"]`).getBoundingClientRect(); return [b.left + Math.min(20, b.width / 2), b.top + dy]; }, [word, dy]);
 const widthOf = (page, word) => inBoard(page, (r, word) => r.querySelector(`.p99-col[data-word="${word}"]`).getBoundingClientRect().width, word);
-const watch = (page, word) => inBoard(page, (r, word) => {
-  const seen = (window.__seen = []);
-  const step = () => {
-    const c = r.querySelector(`.p99-col[data-word="${word}"]`);
-    if (c) seen.push(c.getBoundingClientRect().width);
-    if (seen.length < 600 && window.__seen === seen) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+const watch = (page, word) => film(page, (r, word) => {
+  const c = r.querySelector(`.p99-col[data-word="${word}"]`);
+  return c && c.getBoundingClientRect().width;
 }, word);
-const watched = (page) => page.evaluate(() => { const s = window.__seen || []; window.__seen = null; return s; });
+const watched = async (page) => {
+  await filmedAtLeast(page, 8);
+  return filmed(page);
+};
 
 async function carry(page, from, to) {
   await page.mouse.move(from[0], from[1]);
@@ -404,19 +407,17 @@ test("on a phone an empty lane keeps its page and its empty line", async () => {
   }
 });
 
-test("six lanes with cards share the board from 260 px each, and keep 300 px and scroll where they would be narrower", async () => {
-  for (const [width, fits] of [[1950, true], [1920, true], [1700, false], [1440, false]]) {
-    const { ctx, page, errors } = await open(width, 1080);
-    try {
-      const got = await laid(page);
-      const want = await share(page, 6, 0);
-      assert.ok(got.lanes.every((l) => near(l.w, want, 1)), `${width}: ${got.lanes.map((l) => l.w)} of ${want}`);
-      assert.equal(want === 300, !fits, `${width}: ${want}`);
-      assert.equal(got.scroll > 0, !fits, `${width}: ${got.scroll}`);
-      if (fits) assert.ok(want >= 260 && near(got.lanes[5].r, got.right, 1.5), "the last lane ends at the board's edge");
-      assert.deepEqual(errors, []);
-    } finally {
-      await ctx.close();
-    }
+for (const [width, fits] of [[1950, true], [1920, true], [1700, false], [1440, false]]) test(`${width}: six lanes with cards share the board from 260 px each, and keep 300 px and scroll where they would be narrower`, async () => {
+  const { ctx, page, errors } = await open(width, 1080);
+  try {
+    const got = await laid(page);
+    const want = await share(page, 6, 0);
+    assert.ok(got.lanes.every((l) => near(l.w, want, 1)), `${width}: ${got.lanes.map((l) => l.w)} of ${want}`);
+    assert.equal(want === 300, !fits, `${width}: ${want}`);
+    assert.equal(got.scroll > 0, !fits, `${width}: ${got.scroll}`);
+    if (fits) assert.ok(want >= 260 && near(got.lanes[5].r, got.right, 1.5), "the last lane ends at the board's edge");
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
   }
 });

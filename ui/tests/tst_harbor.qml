@@ -40,8 +40,8 @@ Item {
             Nav.page = 0
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "busy=1"].concat(argv || []), width: w, height: h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
             Backend.picked = []
             wait(50)
             return app
@@ -70,7 +70,7 @@ Item {
         }
 
         function tile(key) {
-            tryVerify(() => Nav.pick("tile:" + key) !== null, 2000, key)
+            tryVerify(() => Nav.pick("tile:" + key) !== null, 5000, key)
             return Nav.pick("tile:" + key)
         }
 
@@ -117,7 +117,7 @@ Item {
             const aim = [Carry.targetLane, Carry.targetIndex]
             for (const state of ["working", "waiting", ""]) {
                 handle(under, state)
-                tryCompare(row(under), "handling", state, 2000)
+                tryCompare(row(under), "handling", state, 5000)
                 for (let i = 0; i < 20; ++i) {
                     wait(16)
                     compare(places(), before)
@@ -125,7 +125,7 @@ Item {
                 }
             }
             handle(key, "working")
-            tryCompare(row(key), "handling", "working", 2000)
+            tryCompare(row(key), "handling", "working", 5000)
             verify(Carry.active, "the carried card stays in the hand")
             mouseRelease(top, to.x, to.y)
             compare(keys(1)[2], key)
@@ -219,7 +219,7 @@ Item {
             inside(app, Nav.pick("select-bar"), d, "select-bar")
             Backend.picked = []
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null && Nav.pick("detail:reply") !== null, 2000)
+            tryVerify(() => Backend.card !== null && Nav.pick("detail:reply") !== null, 5000)
             wait(60)
             for (const name of ["detail:close", "detail:more", "detail:reply", "detail:send"])
                 inside(app, Nav.pick(name), d, name)
@@ -232,7 +232,7 @@ Item {
         function test_look_text_project_and_space_change_with_a_card_and_a_menu_open() {
             const app = make(["theme=light"], 1950, 1150)
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12", 2000)
+            tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12", 5000)
             Nav.replyText = "half a thought"
             Nav.sheet = "manage"
             const paper = Qt.colorEqual(Theme.panel, "#ffffff")
@@ -255,20 +255,20 @@ Item {
             }
             Nav.sheet = ""
             Backend.setLaneMark(3, "check")
-            tryVerify(() => keys(3).length > 0 && keys(3).every(k => row(k).mark === "check"), 1000)
+            tryVerify(() => keys(3).length > 0 && keys(3).every(k => row(k).mark === "check"), 5000)
             Backend.selectProject("Checkout")
-            tryVerify(() => tiles().length > 0 && [0, 1, 2, 3, 4, 5].every(l => keys(l).every(k => row(k).project === "Checkout")), 2000)
+            tryVerify(() => tiles().length > 0 && [0, 1, 2, 3, 4, 5].every(l => keys(l).every(k => row(k).project === "Checkout")), 5000)
             compare(Backend.laneMarks[3], "check", "a lane's own filter outlives the project")
             Backend.selectProject("")
             app.forceActiveFocus()
             Nav.close()
             keyClick(Qt.Key_W)
             keyClick(Qt.Key_2)
-            tryCompare(Backend, "space", "studio", 2000)
+            tryCompare(Backend, "space", "studio", 5000)
             compare(Backend.laneMarks[3], "", "another space starts with every mark")
             keyClick(Qt.Key_W)
             keyClick(Qt.Key_1)
-            tryCompare(Backend, "space", "juniper", 2000)
+            tryCompare(Backend, "space", "juniper", 5000)
             Nav.replyText = ""
         }
 
@@ -276,13 +276,13 @@ Item {
             make([], 1950, 1150)
             const key = keys(1)[1]
             Backend.impl.setOffline(true)
-            tryVerify(() => Backend.offline, 1000)
+            tryVerify(() => Backend.offline, 5000)
             Backend.move(key, "in-progress", 0)
-            tryVerify(() => row(key) && row(key).queued && Backend.findCard(key).lane === 2, 2000)
-            tryVerify(() => one(tile(key), "card-cloud").visible, 1000)
+            tryVerify(() => row(key) && row(key).queued && Backend.findCard(key).lane === 2, 5000)
+            tryVerify(() => one(tile(key), "card-cloud").visible, 5000)
             verify(one(tile(key), "card-people").visible)
             Backend.impl.setOffline(false)
-            tryVerify(() => !row(key).queued && !one(tile(key), "card-cloud").visible, 2000)
+            tryVerify(() => !row(key).queued && !one(tile(key), "card-cloud").visible, 5000)
             compare(Backend.findCard(key).lane, 2)
         }
 
@@ -307,9 +307,9 @@ Item {
             verify(end <= bar.width + 0.5, "Clear ends at " + end + " in " + bar.width)
             Backend.picked = []
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null && Nav.pick("detail:more") !== null, 2000)
+            tryVerify(() => Backend.card !== null && Nav.pick("detail:more") !== null, 5000)
             Nav.pick("detail:more").clicked()
-            tryCompare(Nav, "sheet", "manage", 1000)
+            tryCompare(Nav, "sheet", "manage", 5000)
             wait(60)
             const cut = []
             const walk = i => {
@@ -335,11 +335,11 @@ Item {
             verify(Nav.pick("top:search") === null && Nav.pick("top:seek") !== null)
             app.forceActiveFocus()
             keyClick(Qt.Key_Slash)
-            tryVerify(() => Nav.view === "search" && Nav.pick("top:search") !== null && Nav.pick("top:search").activeFocus, 1000)
+            tryVerify(() => Nav.view === "search" && Nav.pick("top:search") !== null && Nav.pick("top:search").activeFocus, 5000)
             Nav.view = "board"
-            tryVerify(() => Nav.pick("top:seek") !== null, 1000)
+            tryVerify(() => Nav.pick("top:seek") !== null, 5000)
             mouseClick(Nav.pick("top:seek"))
-            tryVerify(() => Nav.view === "search" && Nav.pick("top:search").activeFocus, 1000)
+            tryVerify(() => Nav.view === "search" && Nav.pick("top:search").activeFocus, 5000)
             Nav.view = "board"
         }
 

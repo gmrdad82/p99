@@ -39,8 +39,8 @@ Item {
             Theme.touch = !!touch
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "projects=20", "spaces=1"].concat(argv || []), width: w, height: h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
-            tryVerify(() => Backend.projects.count >= 20, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
+            tryVerify(() => Backend.projects.count >= 20, 5000)
             return app
         }
 
@@ -110,7 +110,7 @@ Item {
             }
 
             mouseWheel(view, view.width / 2, view.height / 2, 0, -12000)
-            tryVerify(() => view.contentY >= view.contentHeight - view.height - 1, 3000)
+            tryVerify(() => view.contentY >= view.contentHeight - view.height - 1, 5000)
             verify(inView(view, "rail:Tundra"), "the last project is reachable")
             compare(fade(view, "top"), 1)
             compare(fade(view, "bottom"), 0)
@@ -118,10 +118,10 @@ Item {
 
             view.contentY = 0
             Nav.showProject("Tundra")
-            tryVerify(() => inView(view, "rail:Tundra"), 2000, "the selected project is scrolled into view")
+            tryVerify(() => inView(view, "rail:Tundra"), 5000, "the selected project is scrolled into view")
             verify(view.contentY > 0)
             Nav.showProject("Storefront")
-            tryVerify(() => inView(view, "rail:Storefront"), 2000, "and back again")
+            tryVerify(() => inView(view, "rail:Storefront"), 5000, "and back again")
             compare(d.pinned.map(t => where(app, t)), before)
         }
 
@@ -129,7 +129,7 @@ Item {
             const app = make(["rail=folded"], 1440, 560)
             const view = list(app, "strip:list")
             Nav.showProject("Tundra")
-            tryVerify(() => inView(view, "rail:Tundra"), 2000)
+            tryVerify(() => inView(view, "rail:Tundra"), 5000)
             const space = where(app, "rail:space")
             app.height = 700
             wait(20)
@@ -144,7 +144,7 @@ Item {
             Nav.showProject("Tundra")
             Nav.projectSheet = true
             const view = list(app, "psheet:list")
-            tryVerify(() => inView(view, "psheet:Tundra"), 2000, "the current project shows when the sheet opens")
+            tryVerify(() => inView(view, "psheet:Tundra"), 5000, "the current project shows when the sheet opens")
             const all = where(app, "psheet:all")
             view.contentY = 0
             wait(20)

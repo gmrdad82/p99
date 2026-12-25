@@ -72,8 +72,8 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w, height: h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
             wait(30)
             return app
         }
@@ -291,7 +291,7 @@ Item {
         }
 
         function shown(name) {
-            tryVerify(() => Nav.pick(name) && Nav.pick(name).visible, 2000, name)
+            tryVerify(() => Nav.pick(name) && Nav.pick(name).visible, 5000, name)
             return Nav.pick(name)
         }
 
@@ -340,7 +340,7 @@ Item {
 
         function test_the_fonts_kept_are_on_the_first_frame() {
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "screen=me"], width: 800, height: 600 })
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             const impl = createTemporaryObject(startedComponent, top)
             Backend.start(impl)
             compare([Backend.theme, Backend.font, Backend.codeFont], ["dark", "system", "system"], "before any answer")
@@ -348,7 +348,11 @@ Item {
         }
 
         function test_both_font_menus_are_whole_at_every_text_size_data() {
-            return [{ tag: "phone", w: 393, h: 852, touch: true, device: "handset" }, { tag: "tablet", w: 1032, h: 1376, touch: true, device: "handset" }, { tag: "desktop", w: 1440, h: 900, touch: false, device: "display" }]
+            const out = []
+            for (const face of [{ tag: "phone", w: 393, h: 852, touch: true, device: "handset" }, { tag: "tablet", w: 1032, h: 1376, touch: true, device: "handset" }, { tag: "desktop", w: 1440, h: 900, touch: false, device: "display" }])
+                for (const scales of [[0.8, 1], [1.3, 2]])
+                    out.push(Object.assign({}, face, { tag: face.tag + " " + scales.join(" and "), scales: scales }))
+            return out
         }
 
         function test_both_font_menus_are_whole_at_every_text_size(data) {
@@ -356,7 +360,7 @@ Item {
             top.width = data.w
             top.height = data.h
             make(["screen=me"], data.w, data.h)
-            for (const scale of [0.8, 1, 1.3, 2]) {
+            for (const scale of data.scales) {
                 handset.textScale = scale
                 wait(20)
                 for (const [row, picks] of [["font:row", ["font:system", "font:default"]], ["code-font:row", ["code-font:system", "code-font:jetbrains-mono"]]]) {

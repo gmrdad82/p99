@@ -1,4 +1,5 @@
-import { test, before, after } from "node:test";
+import { describe, test, before, after } from "node:test";
+import { still } from "./frames.mjs";
 import assert from "node:assert/strict";
 import { launch } from "./sheet-stage.mjs";
 import { inBoard, openSpaces } from "./spaces-stage.mjs";
@@ -63,6 +64,7 @@ const away = (page) => page.evaluate(() => {
   field.dispatchEvent(new FocusEvent("focusin", { bubbles: true, composed: true }));
 });
 
+describe("keep-input", { concurrency: 4 }, () => {
 for (const [face, size] of FACES) {
   const start = async (o = {}) => {
     const W = talk();
@@ -73,7 +75,7 @@ for (const [face, size] of FACES) {
   const enter = async (t) => {
     await t.page.evaluate(() => { history.pushState(null, "", "/northwind/TSK-1"); dispatchEvent(new PopStateEvent("popstate")); });
     await cardUp(t.page);
-    await t.page.waitForTimeout(500);
+    await still(t.page);
   };
 
   test(`${face}: a comment, an open description editor and a half-typed link survive leaving and another person's comment`, async () => {
@@ -224,7 +226,7 @@ for (const [face, size] of FACES) {
       const field = (name) => inBoard(t.page, (r, name) => { const f = r.querySelector(`input[name="${name}"]`); return f && [f.value, f.selectionStart, r.activeElement === f]; }, name);
       if (size.phone) await inBoard(t.page, (r) => r.querySelector('.tabs [data-go="search"]').click());
       else await inBoard(t.page, (r) => r.querySelector('input[name="p99-find"]').focus());
-      await t.page.waitForTimeout(200);
+      await still(t.page);
       await t.page.keyboard.type("card", { delay: 40 });
       const find = size.phone ? "p99-find-n" : "p99-find";
       await inBoard(t.page, (r, find) => r.querySelector(`input[name="${find}"]`).setSelectionRange(2, 2), find);
@@ -237,7 +239,7 @@ for (const [face, size] of FACES) {
       await t.page.evaluate(() => import("/_p99/board.js?v=draft").then((m) => { m.people("northwind"); }));
       await t.page.waitForFunction(() => document.querySelector("p99-root.app-board").shadowRoot.querySelector(".team-invite"));
       await inBoard(t.page, (r) => r.querySelector(".team-invite").click());
-      await t.page.waitForTimeout(100);
+      await still(t.page);
       await t.page.keyboard.type("Alan Turing");
       await inBoard(t.page, (r) => { r.querySelector('[data-role="viewer"]').click(); r.querySelector('input[name="team-name"]').setSelectionRange(4, 4); r.querySelector('input[name="team-name"]').focus(); });
       await away(t.page);
@@ -283,4 +285,5 @@ test("a lane scrolled away from the open card stays there when the board changes
     await t.page.waitForTimeout(1200);
     assert.ok(await inBoard(t.page, (r) => r.querySelector('.p99-cards[data-word="new"]').scrollTop) > 800);
   } finally { await t.ctx.close(); }
+});
 });

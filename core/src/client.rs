@@ -156,7 +156,7 @@ impl Client {
             actor,
             copies: None,
             access,
-            quick: http(TIMEOUT),
+            quick: http(crate::pace::limit(TIMEOUT)),
             slow: http(TRANSFER),
             progress: None,
         })

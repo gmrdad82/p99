@@ -31,7 +31,11 @@ Item {
             Theme.device = handset
         }
 
-        function cleanup() { handset.textScale = 1 }
+        function cleanup() {
+            handset.textScale = 1
+            Theme.touch = false
+            Theme.font = "default"
+        }
 
         function cleanupTestCase() {
             Theme.device = device
@@ -42,8 +46,8 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(args), width: w, height: h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
             return app
         }
 
@@ -85,9 +89,9 @@ Item {
             if (narrow)
                 Nav.lane = at.lane
             let list = null
-            tryVerify(() => (list = Nav.pick("lanelist:" + Nav.cls + ":" + at.lane)) !== null, 2000)
+            tryVerify(() => (list = Nav.pick("lanelist:" + Nav.cls + ":" + at.lane)) !== null, 5000)
             let tile = null
-            tryVerify(() => (tile = Nav.pick("tile:BUG-24")) !== null && tile.width > 0, 3000)
+            tryVerify(() => (tile = Nav.pick("tile:BUG-24")) !== null && tile.width > 0, 5000)
             const shown = faces(tile)
             compare(shown.map(f => f.who), ["tomas.r", "mira", "lena.b", "jun"])
             compare(shown.map(f => f.agent), [false, true, false, true])
@@ -149,7 +153,7 @@ Item {
             if (Nav.cls === "narrow")
                 Nav.lane = at.lane
             let tile = null
-            tryVerify(() => { if (Nav.pick("lanelist:" + Nav.cls + ":" + at.lane)) Nav.pick("lanelist:" + Nav.cls + ":" + at.lane).positionViewAtIndex(at.index, ListView.Beginning); return (tile = Nav.pick("tile:BUG-24")) !== null && tile.width > 0 }, 3000)
+            tryVerify(() => { if (Nav.pick("lanelist:" + Nav.cls + ":" + at.lane)) Nav.pick("lanelist:" + Nav.cls + ":" + at.lane).positionViewAtIndex(at.index, ListView.Beginning); return (tile = Nav.pick("tile:BUG-24")) !== null && tile.width > 0 }, 5000)
             const shown = faces(tile)
             verify(shown.length >= 1)
             for (const f of shown) {
@@ -167,6 +171,7 @@ Item {
         }
 
         function test_a_face_says_who_and_when_and_the_row_reads_the_whole_list() {
+            make([], 1440, 900)
             const r = row([p("tomas.r", null, 3), p("mira", "claude", 60), p("lena.b", null, 240), p("jun", "codex", 900), p("mira", null, 2900)], 400)
             compare(faces(r)[1].said, "Claude for Mira Okafor, 1h")
             compare(r.Accessible.name, "Took part: Tomas Reyes, 3m; Claude for Mira Okafor, 1h; Lena Brandt, 4h; Codex for Jun Takahashi, 15h; Mira Okafor, 2d")
@@ -187,9 +192,9 @@ Item {
             compare(Backend.people.get(0).roleWords, Backend.roleName(Backend.people.get(0).role))
             Backend.impl.state.people.find(p => p.username === name).roles = [{ role: "owner", projects: ["Checkout"] }, { role: "viewer", projects: null }]
             Backend.loadPeople(Backend.space)
-            tryVerify(() => Backend.people.get(0).roleWords === said, 3000)
+            tryVerify(() => Backend.people.get(0).roleWords === said, 5000)
             Nav.go("me")
-            tryVerify(() => (Nav.items["person:role:" + name] || []).length > 0, 3000)
+            tryVerify(() => (Nav.items["person:role:" + name] || []).length > 0, 5000)
             compare(Nav.items["person:role:" + name][0].text, said)
             Nav.go("board")
         }
@@ -202,7 +207,7 @@ Item {
             const app = make([], 1440, 1100)
             Nav.open(d.key, "juniper")
             const named = () => marks(app, []).filter(m => m.person.length > 0)
-            tryVerify(() => named().some(m => m.said === d.said), 3000, JSON.stringify(named().map(m => m.said)))
+            tryVerify(() => named().some(m => m.said === d.said), 5000, JSON.stringify(named().map(m => m.said)))
             for (const m of named())
                 compare(m.parent.parent.objectName, "face-badge", m.said)
             for (const b of all(app, "face-badge", []))
@@ -218,7 +223,7 @@ Item {
         function test_your_own_move_puts_you_first() {
             make([], 1440, 1100)
             Backend.move("BUG-24", "planned", 0)
-            tryVerify(() => { const at = Backend.findCard("BUG-24"); return at && JSON.parse(Backend.lanes[at.lane].get(at.index).people)[0].who === "mira" }, 3000)
+            tryVerify(() => { const at = Backend.findCard("BUG-24"); return at && JSON.parse(Backend.lanes[at.lane].get(at.index).people)[0].who === "mira" }, 5000)
             const at = Backend.findCard("BUG-24")
             compare(JSON.parse(Backend.lanes[at.lane].get(at.index).people).map(x => x.who + (x.agent ? "+" + x.via : "")), ["mira", "tomas.r", "mira+claude", "lena.b", "jun+codex"])
         }

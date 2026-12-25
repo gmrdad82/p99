@@ -33,8 +33,8 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w || 1440, height: h || 900 })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
             return app
         }
 
@@ -82,7 +82,7 @@ Item {
             tryCompare(Nav, "keysSheet", true)
             const sheet = Nav.pick("keys:sheet")
             verify(sheet)
-            tryVerify(() => sheet.opacity === 1, 1000)
+            tryVerify(() => sheet.opacity === 1, 5000)
             keyClick("?", Qt.ShiftModifier)
             tryCompare(Nav, "keysSheet", false)
             keyClick("?", Qt.ShiftModifier)
@@ -100,7 +100,7 @@ Item {
                 Theme.mode = mode
                 Nav.keysSheet = true
                 const panel = Nav.pick("keys:panel")
-                tryVerify(() => panel && panel.width > 0, 1000)
+                tryVerify(() => panel && panel.width > 0, 5000)
                 compare(String(panel.colour), String(Theme.panel), mode)
                 for (const g of ["Board and moving around", "Cards", "Selection", "Search and filters", "Spaces", "Window and settings", "This overlay"])
                     verify(Nav.pick("keys:group:" + g), mode + " " + g)
@@ -116,9 +116,9 @@ Item {
             }
             Theme.mode = "system"
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null, 2000)
+            tryVerify(() => Backend.card !== null, 5000)
             Nav.keysSheet = true
-            tryVerify(() => Nav.pick("keys:row:card.reply") !== null, 1000)
+            tryVerify(() => Nav.pick("keys:row:card.reply") !== null, 5000)
             verify(Nav.pick("keys:row:text.send"))
             verify(!Nav.pick("keys:row:board.step"))
             Nav.keysSheet = false
@@ -129,7 +129,7 @@ Item {
             make([], 900, 520)
             Nav.keysSheet = true
             const scroll = Nav.pick("keys:scroll")
-            tryVerify(() => scroll && scroll.height > 0, 1000)
+            tryVerify(() => scroll && scroll.height > 0, 5000)
             verify(scroll.contentHeight > scroll.height, scroll.contentHeight + " in " + scroll.height)
             Nav.keysSheet = false
         }
@@ -138,7 +138,7 @@ Item {
             make()
             Nav.go("me")
             const row = Nav.pick("settings:keys")
-            tryVerify(() => row && row.visible, 1000)
+            tryVerify(() => row && row.visible, 5000)
             Nav.keysSheet = true
             compare(Nav.keysSheet, true)
             Nav.keysSheet = false

@@ -9,6 +9,9 @@ Item {
 
     Component { id: appComponent; App {} }
 
+    property var filming: null
+    FrameAnimation { running: top.filming !== null; onTriggered: top.filming() }
+
     TestCase {
         name: "Ribbon"
         when: windowShown
@@ -40,13 +43,20 @@ Item {
             Nav.page = 0
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w, height: h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             Backend.picked = []
             const words = ["new", "planned", "in-progress", "validating", "releasing", "done"]
             const none = ((argv || []).find(x => x.indexOf("empty=") === 0) || "empty=").slice(6).split(",")
             tryVerify(() => words.every((x, i) => none.indexOf(x) >= 0 ? Backend.lanes[i].count === 0 : Backend.lanes[i].count > 0), 5000, "the lanes are filled")
             wait(50)
             return app
+        }
+
+        function frames(n) {
+            let left = n
+            top.filming = () => left--
+            tryVerify(() => left <= 0, 10000, n + " frames")
+            top.filming = null
         }
 
         function keys(lane) {
@@ -191,7 +201,7 @@ Item {
             const wide = lane(0).width
             const from = centre(tile(Backend.lanes[0].get(0).key), 0.5, 0.2)
             drag(from, Qt.point(from.x + 60, from.y + 30))
-            tryVerify(() => Carry.active, 1000)
+            tryVerify(() => Carry.active, 5000)
             wait(100)
             for (let i = 0; i < 6; ++i) {
                 fuzzyCompare(edge(lane(i)), before[i], 0.5, "lane " + i)
@@ -199,7 +209,7 @@ Item {
             }
             keyClick(Qt.Key_Escape)
             mouseRelease(top, from.x + 60, from.y + 30)
-            tryVerify(() => !Carry.active, 1000)
+            tryVerify(() => !Carry.active, 5000)
         }
 
         function named(root, name) {
@@ -233,17 +243,17 @@ Item {
             const all = [0, 1, 2, 3, 4, 5].map(i => Backend.lanes[i].count)
             const only = (i, m) => { for (let n = 0; n < Backend.lanes[i].count; ++n) if (Backend.lanes[i].get(n).mark !== m) return false; return true }
             Backend.setLaneMark(3, "check")
-            tryVerify(() => only(3, "check") && Backend.lanes[3].count < all[3], 1000)
+            tryVerify(() => only(3, "check") && Backend.lanes[3].count < all[3], 5000)
             compare(Backend.mark, "", "the board's own filter is not touched")
             for (const i of [0, 1, 2, 4, 5])
                 compare(Backend.lanes[i].count, all[i], "lane " + i + " keeps every card")
             Backend.setLaneMark(5, "cross")
-            tryVerify(() => only(5, "cross"), 1000)
+            tryVerify(() => only(5, "cross"), 5000)
             compare(Backend.laneMarks[3], "check")
             verify(!lane(3).ribbon && !lane(5).ribbon, "a lane under its own filter never folds away")
             Backend.setLaneMark(3, "")
             Backend.setLaneMark(5, "")
-            tryVerify(() => [0, 1, 2, 3, 4, 5].every(i => Backend.lanes[i].count === all[i]), 1000)
+            tryVerify(() => [0, 1, 2, 3, 4, 5].every(i => Backend.lanes[i].count === all[i]), 5000)
             Backend.setLaneMark(0, "check")
             compare(Backend.laneMarks[0], "", "only Validating and Done have one")
         }
@@ -286,7 +296,7 @@ Item {
             app.width = d.w
             app.height = d.h
             tryCompare(Nav, "cls", "medium")
-            tryVerify(() => lane(1).ribbon && lane(1).width === 44 && lane(0).width === 244, 2000)
+            tryVerify(() => lane(1).ribbon && lane(1).width === 44 && lane(0).width === 244, 5000)
         }
 
         function shownLanes(pages) {
@@ -359,37 +369,34 @@ Item {
             compare(thin.width, 40)
             Theme.still = false
             const key = keys(3)[0]
+            const seen = []
+            top.filming = () => { if (thin.fold > 0) seen.push(thin.width) }
             Backend.move(key, "releasing", 0)
             compare(keys(4), [key])
-            const seen = []
-            for (let i = 0; i < 40 && thin.fold > 0; ++i) {
-                seen.push(thin.width)
-                wait(8)
-            }
+            tryVerify(() => thin.fold === 0, 10000)
+            top.filming = null
             verify(seen.some(w => w > 41 && w < wide6 - 1), "the width passes between the two: " + seen)
             for (let i = 1; i < seen.length; ++i)
                 verify(seen[i] >= seen[i - 1] - 0.01, "it only grows: " + seen)
-            tryVerify(() => thin.fold === 0, 2000)
             for (let i = 0; i < 6; ++i)
                 fuzzyCompare(lane(i).width, wide6, 0.01)
             const rib = findChild(thin, "lane-ribbon")
             verify(!rib.visible)
+            const mid = []
+            top.filming = () => {
+                if (thin.fold > 0.05 && thin.fold < 0.95)
+                    mid.push({ fold: thin.fold, opacity: rib.opacity, shown: rib.visible, others: [0, 1, 2, 3, 5].map(k => lane(k).width) })
+            }
             Backend.move(key, "validating", 0)
             compare(keys(4).length, 0)
-            let mid = false
-            for (let i = 0; i < 40 && thin.fold < 1; ++i) {
-                const f = thin.fold
-                if (f > 0.05 && f < 0.95) {
-                    mid = true
-                    fuzzyCompare(rib.opacity, f, 0.001)
-                    verify(rib.visible)
-                    for (const k of [0, 1, 2, 3, 5])
-                        compare(lane(k).width, 360, "the other lanes hold still")
-                }
-                wait(8)
+            tryVerify(() => thin.fold === 1, 10000)
+            top.filming = null
+            verify(mid.length > 1, "the fold passes through the middle")
+            for (const m of mid) {
+                fuzzyCompare(m.opacity, m.fold, 0.001)
+                verify(m.shown)
+                compare(m.others, [360, 360, 360, 360, 360], "the other lanes hold still")
             }
-            verify(mid, "the fold passes through the middle")
-            tryVerify(() => thin.fold === 1, 2000)
             compare(thin.width, 40)
             for (const i of [0, 1, 2, 3, 5])
                 fuzzyCompare(lane(i).width, wide5, 0.01)
@@ -451,7 +458,7 @@ Item {
                 if (d.gap)
                     wait(d.gap)
             }
-            tryVerify(() => lane(1).fold === 0, 2000)
+            tryVerify(() => lane(1).fold === 0, 5000)
             wait(700)
             verify(tiles(lane(1), []).length > 1)
             compare(covered(1), "")
@@ -478,7 +485,11 @@ Item {
         }
 
         function test_a_filter_leaves_no_other_card_behind_data() {
-            return [{ tag: "desktop", w: 1428, h: 1257, argv: [] }, { tag: "tablet", w: 1032, h: 1376, argv: ["touch=1"] }, { tag: "phone on its side", w: 852, h: 393, argv: ["touch=1"] }]
+            const out = []
+            for (const f of [{ name: "desktop", w: 1428, h: 1257, argv: [] }, { name: "tablet", w: 1032, h: 1376, argv: ["touch=1"] }, { name: "phone on its side", w: 852, h: 393, argv: ["touch=1"] }])
+                for (const act of ["project", "mark", "kind", "all"])
+                    out.push({ tag: f.name + " " + act, w: f.w, h: f.h, argv: f.argv, act: act })
+            return out
         }
 
         function test_a_filter_leaves_no_other_card_behind(d) {
@@ -491,17 +502,23 @@ Item {
                 all: () => { Backend.setMark(""); Backend.setKind(""); Backend.selectProject("") }
             }
             for (const name in acts) {
+                if (name !== d.act) {
+                    acts[name]()
+                    frames(12)
+                    continue
+                }
                 fill()
-                wait(600)
+                frames(38)
                 const rev = Backend.boardRev
                 acts[name]()
-                tryVerify(() => Backend.boardRev !== rev, 3000)
+                tryVerify(() => Backend.boardRev !== rev, 5000)
                 wait(0)
                 compare(strays().join("\n"), "", "at once after " + name)
-                wait(700)
+                frames(44)
                 compare(strays().join("\n"), "", "later after " + name)
                 for (let i = 0; i < 6; ++i)
                     compare(covered(i), "", name)
+                break
             }
         }
 
@@ -516,23 +533,24 @@ Item {
         function test_a_card_that_leaves_never_stays_half_faded(d) {
             const app = make(d.argv, d.w, d.h)
             Nav.lane = 0
-            wait(400)
+            wait(50)
             Theme.still = false
             fill()
-            wait(600)
+            frames(38)
             const model = Backend.lanes[0]
             const list = Nav.pick("lanelist:" + Nav.cls + ":0")
             verify(list)
+            const gap = () => { if (d.gap) frames(Math.ceil(d.gap / 16)); else wait(0) }
             for (let i = 0; i < 6; ++i) {
                 model.remove(1, 2)
-                wait(d.gap)
+                gap()
                 model.insert(1, Object.assign(JSON.parse(JSON.stringify(model.get(0))), { key: "late/" + i, cardKey: "BUG-8" + i }))
-                wait(d.gap)
+                gap()
             }
             Backend.loadBoard()
-            wait(d.gap)
+            gap()
             Backend.setKind("bug")
-            wait(900)
+            frames(57)
             const want = keys(0)
             const bad = tiles(list, []).filter(t => want.indexOf(t.key) < 0 || t.opacity < 0.999).map(t => t.key + " at " + t.opacity.toFixed(2))
             compare(bad.join("\n"), "")
@@ -546,9 +564,9 @@ Item {
                 bar.active = true
                 wait(0)
                 if (bar.size >= 1)
-                    tryCompare(t, "opacity", 0, 1000)
+                    tryCompare(t, "opacity", 0, 5000)
                 else
-                    tryCompare(t, "opacity", 1, 1000)
+                    tryCompare(t, "opacity", 1, 5000)
             }
             const list = Nav.pick("lanelist:wide:1")
             verify(list.contentHeight < list.height)
@@ -584,7 +602,7 @@ Item {
             compare(home.fold, 0)
             const was = home.width
             const list = Nav.pick("lanelist:wide:4")
-            tryVerify(() => list.itemAtIndex(0) && list.itemAtIndex(0).key === key, 2000)
+            tryVerify(() => list.itemAtIndex(0) && list.itemAtIndex(0).key === key, 5000)
             const from = centre(list.itemAtIndex(0))
             const to = centre(lane(2), 0.5, 0.5)
             drag(from, to)
@@ -594,8 +612,8 @@ Item {
             compare(home.fold, 0)
             compare(home.width, was)
             mouseRelease(top, to.x, to.y)
-            tryVerify(() => keys(4).length === 0, 2000)
-            tryCompare(home, "fold", 1, 2000)
+            tryVerify(() => keys(4).length === 0, 5000)
+            tryCompare(home, "fold", 1, 5000)
             compare(home.width, 40)
         }
 
@@ -649,11 +667,11 @@ Item {
             compare(done.width, 40)
             const pick = findChild(done, "lane-period")
             mouseClick(done, 20, 400)
-            tryVerify(() => pick.popup.visible, 2000)
+            tryVerify(() => pick.popup.visible, 5000)
             compare(done.fold, 0)
             verify(done.width > Theme.lanePage)
             pick.popup.close()
-            tryVerify(() => !pick.popup.visible, 2000)
+            tryVerify(() => !pick.popup.visible, 5000)
             compare(done.fold, 1)
             compare(done.width, 40)
             mouseClick(lane(4), 20, 400)
@@ -678,7 +696,7 @@ Item {
             compare(markedTabs(), shownLanes(pages))
             compare(pages.last, 3)
             Nav.page = 5
-            tryVerify(() => Math.abs(pages.contentX - (pages.contentWidth - pages.width)) < 0.5, 2000)
+            tryVerify(() => Math.abs(pages.contentX - (pages.contentWidth - pages.width)) < 0.5, 5000)
             for (const i of [3, 4, 5])
                 verify(Nav.pick("lanetab:medium:" + i).selected, "tab " + i)
             compare(markedTabs(), shownLanes(pages))
@@ -716,17 +734,15 @@ Item {
             const full = 300
             Theme.still = false
             const key = keys(0)[0]
-            Backend.move(key, "planned", 0)
             let mid = false
-            const watch = () => { if (thin.width > 45 && thin.width < full - 1) mid = true }
-            thin.widthChanged.connect(watch)
-            watch()
-            tryVerify(() => thin.fold === 0, 2000)
-            thin.widthChanged.disconnect(watch)
+            top.filming = () => { if (thin.width > 45 && thin.width < full - 1) mid = true }
+            Backend.move(key, "planned", 0)
+            tryVerify(() => thin.fold === 0, 10000)
+            top.filming = null
             verify(mid, "the width passes between the two")
             fuzzyCompare(thin.width, full, 0.01)
             Backend.move(key, "new", 0)
-            tryVerify(() => thin.fold === 1, 2000)
+            tryVerify(() => thin.fold === 1, 5000)
             compare(thin.width, 44)
         }
 

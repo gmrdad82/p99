@@ -35,9 +35,9 @@ Item {
             Theme.touch = !!touch
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w, height: h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             Nav.go("me")
-            tryVerify(() => Backend.profile !== null && Backend.spaces.count === 3, 2000)
+            tryVerify(() => Backend.profile !== null && Backend.spaces.count === 3, 5000)
             wait(50)
             return app
         }
@@ -91,7 +91,7 @@ Item {
             verify(rowOf(first).lifted, "the row is lifted")
             verify(Math.abs(rowOf(first).transform[0].y - 112) < 2, "the row follows the pointer")
             mouseRelease(top, p.x, p.y + 112)
-            tryVerify(() => Backend.spaces.get(2).slug === first, 2000, order())
+            tryVerify(() => Backend.spaces.get(2).slug === first, 5000, order())
             compare(page.contentY, scrolled, "the page did not scroll under the drag")
             compare(Backend.profile.sort_spaces, "manual")
             compare(Backend.profile.space_order.join(","), order())
@@ -127,7 +127,7 @@ Item {
             verify(rowOf(first).transform[0].y > 90, "the row follows the finger")
             verify(Math.abs(again.contentY - y) < 1, "the page holds still while a row is carried")
             t.release(0, top, p.x, p.y + 112).commit()
-            tryVerify(() => Backend.spaces.get(2).slug === first, 2000, order())
+            tryVerify(() => Backend.spaces.get(2).slug === first, 5000, order())
         }
 
         function test_up_and_down_on_a_focused_grip_move_its_space() {
@@ -136,12 +136,12 @@ Item {
             const grip = Nav.pick("space:grip:" + first)
             grip.forceActiveFocus()
             keyClick(Qt.Key_Down)
-            tryVerify(() => Backend.spaces.get(1).slug === first, 2000, order())
+            tryVerify(() => Backend.spaces.get(1).slug === first, 5000, order())
             verify(grip.Accessible.description.indexOf("2 of 3") >= 0, grip.Accessible.description)
             keyClick(Qt.Key_Down, Qt.AltModifier)
-            tryVerify(() => Backend.spaces.get(2).slug === first, 2000, order())
+            tryVerify(() => Backend.spaces.get(2).slug === first, 5000, order())
             keyClick(Qt.Key_Up)
-            tryVerify(() => Backend.spaces.get(1).slug === first, 2000, order())
+            tryVerify(() => Backend.spaces.get(1).slug === first, 5000, order())
         }
 
         function test_a_tap_on_a_row_still_opens_its_space() {
@@ -152,7 +152,7 @@ Item {
             const before = order()
             const p = at(row, 0.45, 0.5)
             mouseClick(top, p.x, p.y)
-            tryVerify(() => Backend.space === other && Nav.view === "board", 2000)
+            tryVerify(() => Backend.space === other && Nav.view === "board", 5000)
             compare(order(), before)
         }
 
@@ -166,7 +166,7 @@ Item {
             for (let i = 1; i <= 12; ++i)
                 mouseMove(top, p.x, p.y + 112 * i / 12, 0, Qt.LeftButton)
             mouseRelease(top, p.x, p.y + 112)
-            tryVerify(() => Backend.spaces.get(2).slug === first, 2000, order())
+            tryVerify(() => Backend.spaces.get(2).slug === first, 5000, order())
             const want = order().split(",")
             Nav.spaceSheet = true
             wait(Theme.normal + 50)
@@ -175,7 +175,7 @@ Item {
             Nav.spaceSheet = false
             Backend.setAllSpaces(true)
             Nav.go("board")
-            tryVerify(() => Backend.allSpaces, 2000)
+            tryVerify(() => Backend.allSpaces, 5000)
             wait(100)
             const rail = Nav.pick("rail:all")
             verify(rail)

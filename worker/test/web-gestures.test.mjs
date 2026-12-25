@@ -1,6 +1,8 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { DOOR, serveFront } from "./front-stage.mjs";
+import { moved } from "./moved.mjs";
 import { launch } from "./sheet-stage.mjs";
 
 const BASE = "https://99.example.com/_p99/";
@@ -21,6 +23,9 @@ after(() => browser && browser.close());
 
 const R = () => document.querySelector("p99-root.app-board").shadowRoot;
 
+const board = readFileSync(new URL("../src/web/board.js", import.meta.url), "utf8");
+const [PICK_MS, LIFT_MS] = ["PICK_MS", "LIFT_MS"].map((name) => Number(new RegExp(`^const ${name} = (\\d+);$`, "m").exec(board)[1]));
+
 async function open(width, height, o = {}) {
   const phone = width < 700;
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: "light", hasTouch: true, isMobile: phone });
@@ -31,9 +36,14 @@ async function open(width, height, o = {}) {
     localStorage.setItem("p99:door:northwind", "space-token-northwind");
     localStorage.setItem("p99:drag-hint", "1");
   });
+  await ctx.addInitScript(([pick, lift]) => {
+    const later = window.setTimeout;
+    window.setTimeout = (run, ms, ...more) => later(run, (ms === pick && window.__noPick) || (ms === lift && window.__noLift) ? 60000 : ms, ...more);
+  }, [PICK_MS, LIFT_MS]);
   const page = await ctx.newPage();
   const errors = [];
   const calls = [];
+  const list = structuredClone(CARDS);
   page.on("pageerror", (e) => errors.push(e.message));
   await page.routeWebSocket(/\/_p99\/api\/stream/, (ws) => ws.onMessage((m) => { if (m === "ping") ws.send("pong"); }));
   await page.route("**/*", (route) => {
@@ -47,15 +57,20 @@ async function open(width, height, o = {}) {
       calls.push([req.method(), path, body]);
       const json = (status, v) => route.fulfill({ status, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(v) });
       if (path === "/me") return json(200, { ...ADA, role: o.role || "owner", manager: !o.role, version: "draft" });
-      if (path === "/board") return json(200, { board: { lanes: LANES }, cards: CARDS, projects: ["Checkout"], tints: [null], actives: [true], cursor: "c1" });
+      if (path === "/board") return json(200, { board: { lanes: LANES }, cards: list, projects: ["Checkout"], tints: [null], actives: [true], cursor: "c1" });
       if (path === "/people") return json(200, { people: [ADA] });
       if (path === "/stream-ticket") return json(200, { ticket: "live-ticket" });
       if (path === "/space") return json(200, { space: { slug: "northwind", name: "Northwind" }, projects: [{ name: "Checkout", open: 30, closed: 0 }] });
       if (path === "/move") {
         if (o.refuse) return json(403, { error: "viewers can't move cards" });
-        if (body.keys) return json(200, { lane: body.lane, cards: body.keys.map((key, i) => ({ key, order: "0" + String(i).padStart(2, "0") })) });
-        const at = (k) => CARDS.find((c) => c.key === k).order;
+        if (body.keys) {
+          const cards = body.keys.map((key, i) => ({ key, order: "0" + String(i).padStart(2, "0") }));
+          moved(list, LANES, body, Object.fromEntries(cards.map((c) => [c.key, c.order])));
+          return json(200, { lane: body.lane, cards });
+        }
+        const at = (k) => list.find((c) => c.key === k).order;
         const order = body.before ? at(body.before).slice(0, -1) + String.fromCharCode(at(body.before).slice(-1).charCodeAt(0) - 1) + "z" : body.after ? at(body.after) + "m" : "a00";
+        moved(list, LANES, body, { [body.key]: order });
         return json(200, { card: { key: body.key, order } });
       }
       return json(200, req.method() === "GET" ? {} : { ok: true });
@@ -97,6 +112,7 @@ test("on a phone a swipe slides to the next lane under the finger, the lane tabs
   const { ctx, page, errors, finger, moves } = await open(390, 844);
   try {
     assert.equal(await inView(page), "new");
+    await page.evaluate(() => { window.__noLift = true; });
     const y = 420;
     await finger("touchStart", [300, y]);
     await glide(finger, [300, y], [180, y + 4], 6, 16);
@@ -132,6 +148,7 @@ test("on a phone a long press lifts a card, a drag reorders it in its lane with 
     const was = reads();
     const from = await spot(page, before[0], 60);
     const to = await spot(page, before[2], 60);
+    await page.evaluate(() => { window.__noPick = true; });
     await finger("touchStart", from);
     await until(page, (r) => !!r.querySelector(".p99-ghost"));
     await glide(finger, from, [to[0], to[1] + 10], 10, 16);
@@ -156,6 +173,7 @@ test("on a phone a lifted card held at the right edge slides to the next lane af
   try {
     const [key] = await keysIn(page, "new");
     const from = await spot(page, key, 60);
+    await page.evaluate(() => { window.__noPick = true; });
     await finger("touchStart", from);
     await until(page, (r) => !!r.querySelector(".p99-ghost"));
     await glide(finger, from, [384, from[1] + 30], 8, 16);
@@ -190,6 +208,7 @@ test("a touch hold picks cards, a tap adds more, and dragging one carries them a
     await until(page, (r) => !r.querySelector(".pickbar").hidden && /2/.test(r.querySelector(".pickbar").textContent));
     const into = await inBoard(page, (r) => { const b = r.querySelector('.p99-col[data-word="planned"] .p99-cards').getBoundingClientRect(); return [b.left + b.width / 2, b.top + 60]; });
     const c = await spot(page, keys[2], 60);
+    await page.evaluate(() => { window.__noPick = true; });
     await finger("touchStart", c);
     await until(page, (r) => !!r.querySelector(".p99-ghost.stack"));
     assert.equal(await inBoard(page, (r) => r.querySelector(".p99-ghost .count").textContent), "2");

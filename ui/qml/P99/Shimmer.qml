@@ -62,7 +62,7 @@ Item {
     FontMetrics { id: metrics; font: whole.font }
 
     Repeater {
-        model: shimmer.text.length
+        model: shimmer.visible ? shimmer.text.length : 0
         delegate: Words {
             required property int index
             readonly property real lead: shimmer.spot(index, metrics.font)

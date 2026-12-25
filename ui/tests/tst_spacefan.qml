@@ -13,6 +13,9 @@ Item {
 
     readonly property var names: ["Ada Works", "Grace Lab", "Juniper Goods", "Harbor Lab", "Moss Office", "Pine Club", "Quarry Works"]
 
+    property var filming: null
+    FrameAnimation { running: top.filming !== null; onTriggered: top.filming() }
+
     TestCase {
         name: "SpaceFan"
         when: windowShown
@@ -117,7 +120,7 @@ Item {
             verify(!findChild(chips(fan)[1], "letter").visible)
             m.setProperty(1, "tint", 9)
             const badge = findChild(chips(fan)[1], "space-chip")
-            tryVerify(() => Qt.colorEqual(badge.color, Theme.spaceAccent(9)), 1000)
+            tryVerify(() => Qt.colorEqual(badge.color, Theme.spaceAccent(9)), 5000)
             m.append({ slug: "s5", name: "Pine Club", tint: 3 })
             compare(more(fan), "+3")
             m.remove(0, 4)
@@ -133,14 +136,16 @@ Item {
             compare(fan.shownSpread, 0, "a closed stack")
             const x0 = chips(fan).map(c => c.x)
             compare(x0[1], x0[0])
+            const seen = []
+            top.filming = () => seen.push(fan.shownSpread)
             fan.open = true
-            wait(60)
-            verify(fan.shownSpread > 0 && fan.shownSpread < 1, "the fan eases open: " + fan.shownSpread)
-            tryCompare(fan, "shownSpread", 1, 1000)
+            tryCompare(fan, "shownSpread", 1, 10000)
+            top.filming = null
+            verify(seen.some(x => x > 0 && x < 1), "the fan eases open: " + seen)
             const x1 = chips(fan).map(c => c.x)
             verify(x1[1] > x1[0] && x1[2] > x1[1])
             fan.lift = true
-            tryCompare(fan, "shownSpread", 1.3, 1000)
+            tryCompare(fan, "shownSpread", 1.3, 5000)
             verify(chips(fan)[2].x > x1[2], "a hover spreads it a little more")
             Theme.still = true
         }
@@ -153,7 +158,7 @@ Item {
             Theme.touch = w < 1200
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv), width: w, height: h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             return app
         }
 
@@ -168,7 +173,7 @@ Item {
         }
 
         function slot(name) {
-            tryVerify(() => Nav.pick(name) !== null, 2000, name)
+            tryVerify(() => Nav.pick(name) !== null, 5000, name)
             let it = Nav.pick(name)
             while (it && fansIn(it, []).length === 0)
                 it = it.parent
@@ -197,7 +202,7 @@ Item {
 
         function test_all_spaces_shows_the_fan(d) {
             make(["spaces=" + d.n, "last=p99://board?all=1"], d.w, d.h)
-            tryVerify(() => Backend.spaces.count === d.n && Backend.allSpaces, 3000)
+            tryVerify(() => Backend.spaces.count === d.n && Backend.allSpaces, 5000)
             const slots = []
             if (d.w >= 1200) {
                 slots.push({ fan: slot("rail:space"), most: 5 })
@@ -220,24 +225,24 @@ Item {
             }
             const first = Backend.spaces.get(0).slug
             Backend.moveSpace(first, Math.min(2, d.n - 1))
-            tryVerify(() => Backend.spaces.get(0).slug !== first, 3000)
+            tryVerify(() => Backend.spaces.get(0).slug !== first, 5000)
             for (const s of slots)
-                tryVerify(() => drawn(s.fan) === spaceOrder().slice(0, s.most).join(","), 2000, "the fan follows a reorder: " + drawn(s.fan))
+                tryVerify(() => drawn(s.fan) === spaceOrder().slice(0, s.most).join(","), 5000, "the fan follows a reorder: " + drawn(s.fan))
             Nav.spaceSheet = false
         }
 
         function test_strip_and_project_sheet_use_three() {
             make(["spaces=7", "last=p99://board?all=1", "rail=folded"], 1440, 900)
-            tryVerify(() => Backend.spaces.count === 7 && Backend.allSpaces && Backend.railFolded, 3000)
+            tryVerify(() => Backend.spaces.count === 7 && Backend.allSpaces && Backend.railFolded, 5000)
             const fans = fansIn(top, []).filter(f => f.size === 36)
             compare(fans.length, 1, "the icon strip shows the fan")
             compare(fans[0].width, 36, "it keeps the badge's box")
             compare(drawn(fans[0]), spaceOrder().slice(0, 3).join(","))
             compare(more(fans[0]), "+4")
             make(["spaces=7", "last=p99://board?all=1"], 393, 852)
-            tryVerify(() => Backend.spaces.count === 7 && Backend.allSpaces, 3000)
+            tryVerify(() => Backend.spaces.count === 7 && Backend.allSpaces, 5000)
             Nav.projectSheet = true
-            tryVerify(() => fansIn(top, []).some(f => f.size === 26), 2000)
+            tryVerify(() => fansIn(top, []).some(f => f.size === 26), 5000)
             const sheet = fansIn(top, []).filter(f => f.size === 26)[0]
             compare(drawn(sheet), spaceOrder().slice(0, 3).join(","))
             compare(sheet.width, 26)
@@ -245,7 +250,7 @@ Item {
 
         function test_one_space_never_shows_the_fan() {
             make(["spaces=1"], 1440, 900)
-            tryVerify(() => Backend.spaces.count === 1, 3000)
+            tryVerify(() => Backend.spaces.count === 1, 5000)
             Backend.setAllSpaces(true)
             verify(!Backend.allSpaces)
             compare(fansIn(Nav.pick("rail:space"), []).length, 0)

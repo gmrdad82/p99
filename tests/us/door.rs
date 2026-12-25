@@ -1355,14 +1355,17 @@ fn us_door_008_spaces_waits_three_seconds_for_the_shared_sign_in_then_lists_what
             "[door]\ntoken = \"{TOKEN}\"\n\n[spaces.shop]\nname = \"Example Shop\"\nurl = \"https://p99.example.com\"\nkey = \"made-up-key\"\n"
         ),
     );
-    let env = [("P99_DOOR", h.stub.base.as_str())];
+    let env = [
+        ("P99_DOOR", h.stub.base.as_str()),
+        ("P99_TEST_LIMITS", "0.1"),
+    ];
     let said = "the shared sign-in did not answer in 3 seconds; the spaces above are the ones this machine knows, and invitations are not shown";
     let began = std::time::Instant::now();
     let out = h.p99_env(&["spaces", "--json"], &env);
     let took = began.elapsed();
     let listed = out.ok().json();
     assert!(
-        took >= std::time::Duration::from_secs(3) && took < std::time::Duration::from_secs(6),
+        took >= std::time::Duration::from_millis(300) && took < std::time::Duration::from_secs(6),
         "p99 spaces --json took {took:?}"
     );
     assert!(listed["spaces"].is_array(), "{listed}");

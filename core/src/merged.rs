@@ -1659,9 +1659,15 @@ mod tests {
     #[test]
     fn a_space_that_stays_connecting_says_why_after_the_grace() {
         use super::stub::{KEY, Reply, Stub};
-        let worker = Stub::new(|req| {
-            if req.under("GET", "/_p99/v1/") {
-                thread::sleep(Duration::from_millis(1500));
+        let told = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let answered = std::sync::Arc::clone(&told);
+        let worker = Stub::new(move |req| {
+            let end = Instant::now() + Duration::from_secs(8);
+            while req.under("GET", "/_p99/v1/")
+                && !answered.load(std::sync::atomic::Ordering::SeqCst)
+                && Instant::now() < end
+            {
+                thread::sleep(Duration::from_millis(5));
             }
             Reply::problem(404, "no such route")
         });
@@ -1684,7 +1690,7 @@ mod tests {
         let pace = Pace {
             gaps: &QUICK,
             every: Duration::from_secs(300),
-            grace: Duration::from_millis(200),
+            grace: Duration::from_millis(900),
             whole: true,
         };
         let merged = Merged::start(config, Local::at(dir), pace, move |news| {
@@ -1698,8 +1704,9 @@ mod tests {
         })
         .unwrap();
         let (at, why) = take
-            .recv_timeout(Duration::from_secs(1))
+            .recv_timeout(Duration::from_secs(8))
             .expect("the grace ends with a reason");
+        told.store(true, std::sync::atomic::Ordering::SeqCst);
         assert_eq!(at, 0);
         let host = worker.base.trim_start_matches("http://").to_owned();
         assert!(

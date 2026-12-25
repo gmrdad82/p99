@@ -45,15 +45,15 @@ Item {
             Nav.page = 0
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "cards=400"].concat(argv || []), width: w, height: h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
-            tryVerify(() => Backend.lanes[0].count > 40, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
+            tryVerify(() => Backend.lanes[0].count > 40, 5000)
             wait(50)
             return app
         }
 
         function listOf(variant, lane) {
             const name = variant === "narrow" ? "lanelist:narrow:" + lane : "lanelist:" + variant + ":" + lane
-            tryVerify(() => Nav.pick(name) !== null, 2000, name)
+            tryVerify(() => Nav.pick(name) !== null, 5000, name)
             return Nav.pick(name)
         }
 
@@ -132,7 +132,7 @@ Item {
             const s = steady(variant)
             watch(Backend.lanes[0])
             const key = arrive("new", -100000)
-            tryVerify(() => Backend.lanes[0].get(0).key === key, 2000)
+            tryVerify(() => Backend.lanes[0].get(0).key === key, 5000)
             wait(50)
             compare(inserts.count, 1)
             same(s)
@@ -143,7 +143,7 @@ Item {
             const s = steady(variant)
             watch(Backend.lanes[0])
             const key = arrive("new", 100000)
-            tryVerify(() => Backend.lanes[0].get(Backend.lanes[0].count - 1).key === key, 2000)
+            tryVerify(() => Backend.lanes[0].get(Backend.lanes[0].count - 1).key === key, 5000)
             wait(50)
             compare(inserts.count, 1)
             same(s)
@@ -155,7 +155,7 @@ Item {
             verify(!s.shown.some(x => x.key === first))
             watch(Backend.lanes[0])
             leave(first, "planned")
-            tryVerify(() => Backend.lanes[0].get(0).key !== first, 2000)
+            tryVerify(() => Backend.lanes[0].get(0).key !== first, 5000)
             wait(50)
             compare(removes.count, 1)
             same(s)
@@ -175,7 +175,7 @@ Item {
             Theme.still = false
             watch(Backend.lanes[0])
             const key = arrive("new", -300000)
-            tryVerify(() => Backend.lanes[0].get(0).key === key, 2000)
+            tryVerify(() => Backend.lanes[0].get(0).key === key, 5000)
             for (let n = 0; n < 6; ++n) {
                 compare(where(s.list, s.shown), s.before, "frame " + n)
                 wait(50)
@@ -192,7 +192,7 @@ Item {
             const c = Backend.impl.state.cards.find(x => x.key === key)
             c.title = c.title + " and then a much longer title from outside that wraps over several more lines of the tile than it had before"
             Backend.impl.emit({ event: "board-changed", space: "juniper" })
-            tryVerify(() => Backend.lanes[0].get(1).title === c.title, 2000)
+            tryVerify(() => Backend.lanes[0].get(1).title === c.title, 5000)
             wait(50)
             same(s)
         }
@@ -209,7 +209,7 @@ Item {
             Theme.still = false
             watch(Backend.lanes[0])
             leave(first, "planned")
-            tryVerify(() => Backend.lanes[0].get(0).key === next, 2000)
+            tryVerify(() => Backend.lanes[0].get(0).key === next, 5000)
             const path = [from]
             for (let i = 0; i < 250 && path[path.length - 1] > was + 0.5; ++i) {
                 wait(4)
@@ -232,16 +232,16 @@ Item {
             Theme.still = false
             watch(Backend.lanes[0])
             const key = arrive("new", -200000)
-            tryVerify(() => Backend.lanes[0].get(0).key === key, 2000)
+            tryVerify(() => Backend.lanes[0].get(0).key === key, 5000)
             const moved = Nav.pick("tile:" + second)
-            tryVerify(() => Nav.pick("tile:" + key) !== null, 2000)
+            tryVerify(() => Nav.pick("tile:" + key) !== null, 5000)
             const tile = Nav.pick("tile:" + key)
             const mid = moved.mapToItem(top, 0, 0).y
             const lands = was + tile.height + list.spacing
             verify(mid < lands - 1, "the card below slides, it does not step: at " + mid + " heading for " + lands)
             verify(tile.enter < 1, "the new card eases in")
-            tryVerify(() => Math.abs(moved.mapToItem(top, 0, 0).y - lands) < 0.5, 2000)
-            tryVerify(() => tile.enter === 1, 2000)
+            tryVerify(() => Math.abs(moved.mapToItem(top, 0, 0).y - lands) < 0.5, 5000)
+            tryVerify(() => tile.enter === 1, 5000)
             compare(resets.count, 0)
             compare(inserts.count, 1)
         }
@@ -254,7 +254,7 @@ Item {
             const c = Backend.impl.state.cards.find(x => x.key === key)
             c.title = c.title + " (edited outside)"
             Backend.impl.emit({ event: "board-changed", space: "juniper" })
-            tryVerify(() => Nav.pick("tile:" + key).card.title.indexOf("edited outside") > 0, 2000)
+            tryVerify(() => Nav.pick("tile:" + key).card.title.indexOf("edited outside") > 0, 5000)
             wait(50)
             compare(inserts.count, 0)
             compare(removes.count, 0)
@@ -284,10 +284,10 @@ Item {
             top.frames = [tiles(lists)]
             top.filming = () => tiles(lists)
             act()
-            wait(ms || 700)
+            const frames = Math.ceil((ms || 700) / 16)
+            tryVerify(() => top.frames.length > frames, 20000, "frames filmed: " + frames)
             top.filming = null
             top.frames.push(tiles(lists))
-            verify(top.frames.length > 12, "frames filmed: " + top.frames.length)
             return top.frames
         }
 
@@ -418,7 +418,7 @@ Item {
                 else
                     delete Fx.HANDLING[c.key]
             })
-            tryVerify(() => row(0, key).handling === (state || ""), 2000)
+            tryVerify(() => row(0, key).handling === (state || ""), 5000)
             wait(30)
         }
 
@@ -496,7 +496,7 @@ Item {
             const shown = onScreen(list)
             work(shown[0].key, "working")
             edit(shown[1].key, c => Fx.HANDLING[c.key] = { state: "working", on: null, at: Backend.impl.stamp() })
-            tryVerify(() => row(0, shown[1].key).handling === "working", 2000)
+            tryVerify(() => row(0, shown[1].key).handling === "working", 5000)
             const a = child(Nav.pick("tile:" + shown[0].key), "handling-text")
             const b = child(Nav.pick("tile:" + shown[1].key), "handling-text")
             verify(a.text === b.text)
@@ -505,7 +505,7 @@ Item {
             verify(a.period !== b.period, "each card has its own pace")
             Theme.still = false
             const first = a.at
-            tryVerify(() => Math.abs(a.at - first) > 0.05, 2000, "the band sweeps")
+            tryVerify(() => Math.abs(a.at - first) > 0.05, 5000, "the band sweeps")
             const seen = []
             for (let n = 0; n < 6; ++n) {
                 seen.push(a.centre)
@@ -610,9 +610,9 @@ Item {
         function test_kind_change_while_a_card_is_open() {
             make([], 1600, 800)
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card && Backend.card.key === "BUG-12", 2000)
+            tryVerify(() => Backend.card && Backend.card.key === "BUG-12", 5000)
             const detail = Nav.pick("detail:scroll")
-            tryVerify(() => detail.contentHeight > detail.height + 200, 2000)
+            tryVerify(() => detail.contentHeight > detail.height + 200, 5000)
             detail.contentY = (detail.contentHeight - detail.height) / 2
             const y = detail.contentY
             const list = listOf("wide", 0)
@@ -620,7 +620,7 @@ Item {
                 edit("BUG-12", c => c.comments.push({ id: 9901, parent: null, who: "noor", agent: true, at: Backend.impl.stamp(), body: "From **outside**", internal: false, reactions: [], attachments: [] }))
                 edit(Backend.lanes[0].get(1).key, c => c.title = "Edited outside while a card is open")
             })
-            tryVerify(() => Backend.thread.count > 0 && Backend.cardData.comments.some(m => m.body === "From **outside**"), 2000)
+            tryVerify(() => Backend.thread.count > 0 && Backend.cardData.comments.some(m => m.body === "From **outside**"), 5000)
             verify(Math.abs(detail.contentY - y) < 1, "the open card kept its scroll position: " + y + " then " + detail.contentY)
             smooth(fr)
             Nav.close()

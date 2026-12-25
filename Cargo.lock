@@ -1320,6 +1320,7 @@ dependencies = [
  "jni",
  "libc",
  "ndk-context",
+ "p99-core",
  "ring",
  "rusqlite",
  "rustls",

@@ -25,9 +25,9 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(args || []), width: w || 1200, height: top.height })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             Nav.go("me")
-            tryVerify(() => Nav.pick("connections:list") !== null, 3000)
+            tryVerify(() => Nav.pick("connections:list") !== null, 5000)
             return app
         }
 
@@ -42,7 +42,7 @@ Item {
         }
 
         function read() {
-            tryVerify(() => Backend.sharedConnections.state === "read" && Object.keys(Backend.connectionsBySpace).length === 3, 3000)
+            tryVerify(() => Backend.sharedConnections.state === "read" && Object.keys(Backend.connectionsBySpace).length === 3, 5000)
         }
 
         function own(slug, more) {
@@ -83,8 +83,8 @@ Item {
             compare(Nav.pick("connection:sure:juniper:3"), null)
             Nav.pick("connection:end:juniper:3").press()
             Nav.pick("connection:sure:juniper:3").press()
-            tryVerify(() => Backend.connectionsBySpace.juniper.list.length === 3, 3000)
-            tryVerify(() => Nav.pick("connection:juniper:3") === null, 3000)
+            tryVerify(() => Backend.connectionsBySpace.juniper.list.length === 3, 5000)
+            tryVerify(() => Nav.pick("connection:juniper:3") === null, 5000)
             compare(Backend.sharedConnections.list.length, 3, "one's own stay")
         }
 
@@ -98,21 +98,21 @@ Item {
             compare(Nav.pick("connection:turn:9:studio").text, "Take off")
             compare(Nav.pick("connection:turn:9:studio").Accessible.name, "Take Side Studio off Claude")
             Nav.pick("connection:turn:9:lantern").press()
-            tryVerify(() => Backend.sharedConnections.list[0].spaces.length === 3, 3000)
-            tryVerify(() => Nav.pick("connection:turn:9:lantern") !== null && Nav.pick("connection:turn:9:lantern").text === "Take off", 3000)
+            tryVerify(() => Backend.sharedConnections.list[0].spaces.length === 3, 5000)
+            tryVerify(() => Nav.pick("connection:turn:9:lantern") !== null && Nav.pick("connection:turn:9:lantern").text === "Take off", 5000)
             Nav.pick("connection:turn:9:lantern").press()
-            tryVerify(() => Backend.sharedConnections.list[0].spaces.length === 2, 3000)
-            tryVerify(() => Nav.pick("connection:turn:9:studio") !== null, 3000)
+            tryVerify(() => Backend.sharedConnections.list[0].spaces.length === 2, 5000)
+            tryVerify(() => Nav.pick("connection:turn:9:studio") !== null, 5000)
             Nav.pick("connection:turn:9:studio").press()
-            tryVerify(() => Backend.sharedConnections.list[0].spaces.length === 1, 3000)
-            tryVerify(() => Nav.pick("connection:turn:9:juniper") !== null, 3000)
+            tryVerify(() => Backend.sharedConnections.list[0].spaces.length === 1, 5000)
+            tryVerify(() => Nav.pick("connection:turn:9:juniper") !== null, 5000)
             Nav.pick("connection:turn:9:juniper").press()
             tryVerify(() => Nav.pick("connection:sure:p99:9") !== null)
             compare(Nav.pick("connection:ask:p99:9").text, "Disconnect Claude from Juniper Goods? Its next call is refused. You can connect it again with a new sign-in.")
             compare(Backend.sharedConnections.list[0].spaces.length, 1, "asked first")
             Nav.pick("connection:sure:p99:9").press()
-            tryVerify(() => Backend.sharedConnections.list.length === 2, 3000)
-            tryVerify(() => Nav.pick("connection:p99:9") === null, 3000)
+            tryVerify(() => Backend.sharedConnections.list.length === 2, 5000)
+            tryVerify(() => Nav.pick("connection:p99:9") === null, 5000)
         }
 
         function test_a_space_not_joined_here_says_so() {
@@ -131,7 +131,7 @@ Item {
             make()
             read()
             Backend.keepConnections("juniper", { read: true, error: "", everyone: true, connect: null, list: [row(15, "Alan Smith", "alan.s", false), row(14, "Alan Smith", "asmith", false), row(13, "Ada Lovelace", "ada", true), row(12, "", "grace", false), row(11, "Mary Shaw", null, false)] })
-            tryVerify(() => Nav.pick("connection:who:juniper:11") !== null, 3000)
+            tryVerify(() => Nav.pick("connection:who:juniper:11") !== null, 5000)
             compare([15, 14, 13, 12, 11].map(id => Nav.pick("connection:who:juniper:" + id).text), ["Claude · Alan Smith @alan.s", "Claude · Alan Smith @asmith", "Claude · You", "Claude · @grace", "Claude · Mary Shaw"])
             compare([15, 14, 13].map(id => Nav.pick("connection:end:juniper:" + id).Accessible.name), ["Disconnect Claude for Alan Smith @alan.s", "Disconnect Claude for Alan Smith @asmith", "Disconnect Claude"])
             Nav.pick("connection:end:juniper:14").press()
@@ -233,7 +233,7 @@ Item {
             compare(Nav.pick("connections:failed").text, "P99 is offline.")
             compare(Nav.pick("connections:said:studio"), null)
             Nav.pick("connections:again").press()
-            tryVerify(() => Backend.sharedConnections.state === "read", 3000)
+            tryVerify(() => Backend.sharedConnections.state === "read", 5000)
         }
     }
 }

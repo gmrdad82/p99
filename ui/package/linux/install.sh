@@ -23,12 +23,9 @@ points_at() {
 
 busy() {
   real=$(cd "$1" 2>/dev/null && pwd -P) || return 1
-  for exe in /proc/[0-9]*/exe; do
-    target=$(readlink "$exe" 2>/dev/null) || continue
-    case $target in
-      "$real"/*) return 0 ;;
-    esac
-  done
+  case $(ls -l /proc/[0-9]*/exe 2>/dev/null) in
+    *" -> $real/"*) return 0 ;;
+  esac
   return 1
 }
 

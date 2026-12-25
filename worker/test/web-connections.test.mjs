@@ -177,8 +177,8 @@ test("two people of the same name are told apart by their username, in the row, 
   }
 });
 
-test("the one address is there to copy, with the steps for each, from a small phone to a desktop, light and dark", async () => {
-  for (const look of ["light", "dark"]) for (const size of [{ width: 1440, height: 1000 }, { width: 1032, height: 1376, phone: true }, { width: 390, height: 844, phone: true }, { width: 360, height: 740, phone: true }]) {
+for (const look of ["light", "dark"]) for (const size of [{ width: 1440, height: 1000 }, { width: 1032, height: 1376, phone: true }, { width: 390, height: 844, phone: true }, { width: 360, height: 740, phone: true }]) {
+  test(`${size.width} ${look}: the one address is there to copy, with the steps for each`, async () => {
     const { ctx, page, errors } = await settings({ ...size, look });
     const shot = async (name) => {
       if (!process.env.CONN_SHOTS) return;
@@ -218,8 +218,8 @@ test("the one address is there to copy, with the steps for each, from a small ph
     } finally {
       await ctx.close();
     }
-  }
-});
+  });
+}
 
 test("a space's name over other people's connections is whole on a small phone with double-size text", async () => {
   for (const [width, font, look] of [[1440, 16, "light"], [360, 16, "light"], [360, 32, "dark"]]) {

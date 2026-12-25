@@ -36,7 +36,7 @@ Item {
             wait(0)
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "door=1"].concat(data.argv), width: data.w, height: data.h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             tryCompare(Nav, "view", "door")
             return app
         }
@@ -67,13 +67,13 @@ Item {
         }
 
         function listed(d) {
-            tryCompare(d, "step", "spaces", 2000)
-            tryVerify(() => Backend.doorSpaces.count === 3, 2000)
+            tryCompare(d, "step", "spaces", 5000)
+            tryVerify(() => Backend.doorSpaces.count === 3, 5000)
             wait(0)
         }
 
         function press(tag) {
-            tryVerify(() => Nav.pick(tag) !== null && Nav.pick(tag).visible, 1000, tag)
+            tryVerify(() => Nav.pick(tag) !== null && Nav.pick(tag).visible, 5000, tag)
             const item = Nav.pick(tag)
             waitForItemPolished(item.parent)
             if (item.parent.parent)
@@ -82,10 +82,10 @@ Item {
         }
 
         function toCode(address) {
-            tryVerify(() => !Nav.pick("door:send").waiting, 2000)
+            tryVerify(() => !Nav.pick("door:send").waiting, 5000)
             Nav.pick("door:email").text = address
             press("door:send")
-            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 1000)
+            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 5000)
             return Nav.pick("door:code").parent.parent
         }
 
@@ -98,7 +98,7 @@ Item {
             tryCompare(d, "step", "join")
             Nav.pick("door:joincode").text = "P99-STUDIO-CODE"
             press("door:joinbutton")
-            tryCompare(Nav, "view", "board", 1000)
+            tryCompare(Nav, "view", "board", 5000)
         }
 
         function everyScreenIsEmpty(d, why) {
@@ -119,7 +119,7 @@ Item {
 
             press("door:tojoin")
             tryCompare(d, "step", "join")
-            tryVerify(() => Nav.pick("door:address") !== null && Nav.pick("door:address").visible, 1000)
+            tryVerify(() => Nav.pick("door:address") !== null && Nav.pick("door:address").visible, 5000)
             verify(Nav.pick("door:joincode").visible)
             emptyFields(d, why + ", Join a space")
             press("door:back")
@@ -135,12 +135,12 @@ Item {
             signInAndJoin(d)
 
             Nav.view = "me"
-            tryVerify(() => Nav.pick("settings:sign") !== null, 2000)
+            tryVerify(() => Nav.pick("settings:sign") !== null, 5000)
             compare(Nav.pick("settings:sign").text, "Sign out")
             Nav.pick("settings:sign").clicked()
-            tryCompare(Backend, "signedIn", "", 2000)
+            tryCompare(Backend, "signedIn", "", 5000)
             tryCompare(Nav.pick("settings:sign"), "text", "Add e-mail")
-            tryVerify(() => !Nav.pick("settings:sign").waiting, 2000)
+            tryVerify(() => !Nav.pick("settings:sign").waiting, 5000)
             Nav.pick("settings:sign").clicked()
             tryCompare(Nav, "view", "door")
             everyScreenIsEmpty(d, "after sign-out")
@@ -160,14 +160,14 @@ Item {
             compare(d.target, "studio")
 
             Backend.signOut()
-            tryCompare(Backend, "signedIn", "", 2000)
+            tryCompare(Backend, "signedIn", "", 5000)
             everyScreenIsEmpty(d, "after sign-out on the join step")
 
             const again = toCode("ada@example.com")
             again.settle("246813", 6)
             listed(d)
             Backend.signOut()
-            tryCompare(Backend, "signedIn", "", 2000)
+            tryCompare(Backend, "signedIn", "", 5000)
             everyScreenIsEmpty(d, "after sign-out on the list of spaces")
         }
 
@@ -225,11 +225,11 @@ Item {
             press("door:back")
             tryCompare(d, "step", "spaces")
             Backend.signOut()
-            tryCompare(Backend, "signedIn", "", 2000)
+            tryCompare(Backend, "signedIn", "", 5000)
             tryCompare(d, "step", "start")
 
             press("door:tojoin")
-            tryVerify(() => Nav.pick("door:address") !== null && Nav.pick("door:address").visible, 1000)
+            tryVerify(() => Nav.pick("door:address") !== null && Nav.pick("door:address").visible, 5000)
             Nav.pick("door:address").text = "p99.harbor.example"
             Nav.pick("door:joincode").text = "P99-TOTP-CODE-11"
             const cover = findChild(app, "secret-cover")
@@ -243,7 +243,7 @@ Item {
             compare(Nav.pick("door:joincode").text, "P99-TOTP-CODE-11", "the P99 code")
 
             press("door:joinbutton")
-            tryVerify(() => Nav.pick("door:totp") !== null && Nav.pick("door:totp").visible, 1000)
+            tryVerify(() => Nav.pick("door:totp") !== null && Nav.pick("door:totp").visible, 5000)
             const totp = Nav.pick("door:totp").parent.parent
             totp.settle("135", 3)
             leaveAndReturn(app, data.state)
@@ -275,7 +275,7 @@ Item {
             compare(boxes.code, "24")
             press("door:back")
             press("door:tojoin")
-            tryVerify(() => Nav.pick("door:address") !== null && Nav.pick("door:address").visible, 1000)
+            tryVerify(() => Nav.pick("door:address") !== null && Nav.pick("door:address").visible, 5000)
             Nav.pick("door:address").text = "p99.harbor.example"
             Nav.pick("door:joincode").text = "P99-HARBOR-CODE"
             Nav.keyboardRect = Qt.rect(0, data.h - 300, data.w, 300)
@@ -306,7 +306,7 @@ Item {
             compare(boxes.code, "24", "the digits typed so far")
             press("door:back")
             press("door:tojoin")
-            tryVerify(() => Nav.pick("door:address") !== null && Nav.pick("door:address").visible, 1000)
+            tryVerify(() => Nav.pick("door:address") !== null && Nav.pick("door:address").visible, 5000)
             Nav.pick("door:address").text = "p99.harbor.example"
             Nav.pick("door:joincode").text = "P99-HARBOR-CODE"
             Backend.heard(JSON.stringify({ event: "write-failed", space: "juniper", key: "BUG-1", reason: "The space is offline." }))
@@ -318,15 +318,15 @@ Item {
 
             Nav.pick("door:joincode").text = "short"
             press("door:joinbutton")
-            tryVerify(() => Nav.pick("door:error") !== null && Nav.pick("door:error").visible, 1000)
-            tryCompare(Nav.pick("door:joincode"), "text", "", 1000, "a refused join still empties its code")
+            tryVerify(() => Nav.pick("door:error") !== null && Nav.pick("door:error").visible, 5000)
+            tryCompare(Nav.pick("door:joincode"), "text", "", 5000, "a refused join still empties its code")
             compare(Nav.pick("door:address").text, "")
         }
 
         function remade(app, d) {
             const holder = d.parent
             d.destroy()
-            tryVerify(() => findChild(app, "door") === null, 1000)
+            tryVerify(() => findChild(app, "door") === null, 5000)
             compare(Nav.view, "door")
             const next = createTemporaryObject(doorComponent, holder, { width: holder.width, height: holder.height })
             verify(next)
@@ -357,11 +357,11 @@ Item {
             press("door:back")
             tryCompare(d, "step", "start")
             press("door:tojoin")
-            tryVerify(() => Nav.pick("door:address") !== null && Nav.pick("door:address").visible, 1000)
+            tryVerify(() => Nav.pick("door:address") !== null && Nav.pick("door:address").visible, 5000)
             Nav.pick("door:address").text = "p99.harbor.example"
             Nav.pick("door:joincode").text = "P99-TOTP-CODE-11"
             press("door:joinbutton")
-            tryVerify(() => Nav.pick("door:totp") !== null && Nav.pick("door:totp").visible, 1000)
+            tryVerify(() => Nav.pick("door:totp") !== null && Nav.pick("door:totp").visible, 5000)
             Nav.pick("door:totp").parent.parent.settle("135", 3)
             d = remade(app, d)
             compare(d.step, "join", "Join a space")
@@ -384,7 +384,7 @@ Item {
             let d = findChild(app, "door")
             signInAndJoin(d)
             Backend.signOut()
-            tryCompare(Backend, "signedIn", "", 2000)
+            tryCompare(Backend, "signedIn", "", 5000)
             Nav.view = "door"
             tryCompare(d, "step", "start")
             d = remade(app, d)

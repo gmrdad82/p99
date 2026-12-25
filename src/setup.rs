@@ -1823,7 +1823,7 @@ fn read_back(agent: &ureq::Agent, url: &str, site: bool) -> Board {
     };
     for attempt in 0..6 {
         if attempt > 0 && local.is_none() {
-            std::thread::sleep(Duration::from_secs(5));
+            p99::pace::pause(Duration::from_secs(5));
         }
         let mut at = format!("/{path}");
         for _ in 0..3 {
@@ -1932,7 +1932,7 @@ fn health_of(agent: &ureq::Agent, host: &str) -> (Health, Said) {
     let mut access = false;
     for attempt in 0..6 {
         if attempt > 0 {
-            std::thread::sleep(Duration::from_secs(5));
+            p99::pace::pause(Duration::from_secs(5));
         }
         match agent.get(&fetch).call() {
             Ok(mut r) if r.status().as_u16() == 200 => {

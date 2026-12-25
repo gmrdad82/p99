@@ -413,6 +413,8 @@ QtObject {
         laneTotals = [0, 0, 0, 0, 0, 0]
         card = null
         profile = null
+        peopleBySpace = {}
+        meBySpace = {}
         waitingRows = []
         pins = {}
         lastSeen = null

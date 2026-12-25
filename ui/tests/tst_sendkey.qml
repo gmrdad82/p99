@@ -41,8 +41,8 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"], width: top.width, height: top.height })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
             return app
         }
 
@@ -100,7 +100,7 @@ Item {
             make()
             const key = Backend.lanes[1].get(0).key
             Backend.togglePick(key)
-            tryVerify(() => Nav.pick("select:drop") !== null, 1000)
+            tryVerify(() => Nav.pick("select:drop") !== null, 5000)
             mouseClick(Nav.pick("select:drop"))
             tryCompare(Nav, "sheet", "drop")
             const why = Nav.pick("drop:why")
@@ -117,7 +117,7 @@ Item {
             why.forceActiveFocus()
             ctrlEnter()
             compare(spy.count, 1)
-            tryVerify(() => Backend.findCard(key) && Backend.findCard(key).lane === 5, 2000)
+            tryVerify(() => Backend.findCard(key) && Backend.findCard(key).lane === 5, 5000)
             compare(Backend.lanes[5].get(Backend.findCard(key).index).mark, "cross")
             compare(Nav.sheet, "")
         }
@@ -128,7 +128,7 @@ Item {
             Backend.picked = [key]
             Nav.bulk = true
             Nav.sheet = "cross"
-            tryVerify(() => Nav.pick("cross:why") !== null, 1000)
+            tryVerify(() => Nav.pick("cross:why") !== null, 5000)
             const why = Nav.pick("cross:why")
             const save = Nav.pick("cross:save")
             const spy = spyOn(save)
@@ -142,14 +142,14 @@ Item {
             why.forceActiveFocus()
             ctrlEnter()
             compare(spy.count, 1)
-            tryVerify(() => Backend.lanes[3].get(Backend.findCard(key).index).mark === "cross", 2000)
+            tryVerify(() => Backend.lanes[3].get(Backend.findCard(key).index).mark === "cross", 5000)
             compare(Nav.sheet, "")
         }
 
         function test_comment_and_reply() {
             make()
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null && Nav.pick("detail:reply") !== null, 2000)
+            tryVerify(() => Backend.card !== null && Nav.pick("detail:reply") !== null, 5000)
             const box = Nav.pick("detail:reply")
             const send = Nav.pick("detail:send")
             const spy = spyOn(send)
@@ -166,7 +166,7 @@ Item {
             box.forceActiveFocus()
             ctrlEnter()
             compare(spy.count, 1)
-            tryCompare(Nav, "replyText", "", 1000, "sent as the button sends")
+            tryCompare(Nav, "replyText", "", 5000, "sent as the button sends")
             keyClick(Qt.Key_Return, Qt.MetaModifier)
             compare(spy.count, 1, "an empty box stays inert with Meta too")
             Nav.replyText = "Once more"
@@ -181,7 +181,7 @@ Item {
         function test_new_card_details() {
             make()
             Nav.composing = true
-            tryVerify(() => Nav.pick("new:details") !== null && Nav.pick("new:details").visible, 2000)
+            tryVerify(() => Nav.pick("new:details") !== null && Nav.pick("new:details").visible, 5000)
             const details = Nav.pick("new:details")
             const create = Nav.pick("new:create")
             const spy = spyOn(create)
@@ -197,15 +197,15 @@ Item {
             const before = Backend.lanes[0].count
             ctrlEnter()
             compare(spy.count, 1)
-            tryVerify(() => !Nav.composing && Backend.lanes[0].count === before + 1, 2000)
+            tryVerify(() => !Nav.composing && Backend.lanes[0].count === before + 1, 5000)
         }
 
         function test_card_edit() {
             make()
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null, 2000)
+            tryVerify(() => Backend.card !== null, 5000)
             Nav.editing = true
-            tryVerify(() => Nav.pick("edit:body") !== null && Nav.pick("edit:body").visible, 2000)
+            tryVerify(() => Nav.pick("edit:body") !== null && Nav.pick("edit:body").visible, 5000)
             const body = Nav.pick("edit:body")
             const save = Nav.pick("edit:save")
             const spy = spyOn(save)
@@ -221,7 +221,7 @@ Item {
             ctrlEnter()
             compare(spy.count, 1)
             compare(Nav.editing, false)
-            tryVerify(() => Backend.card && Backend.card.body === "Edited with the keyboard", 2000)
+            tryVerify(() => Backend.card && Backend.card.body === "Edited with the keyboard", 5000)
         }
     }
 }

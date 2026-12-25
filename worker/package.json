@@ -7,7 +7,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "wrangler dev --local",
-    "test": "node --test test/*.test.mjs && node test/reads.mjs && node test/store-reads.mjs && node test/connector-local.mjs",
+    "test": "node test/run.mjs",
     "coverage": "node test/coverage.mjs",
     "test:unit": "node --test test/*.test.mjs"
   },

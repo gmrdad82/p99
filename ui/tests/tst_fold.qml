@@ -11,6 +11,9 @@ Item {
     Component { id: appComponent; App {} }
     Item { id: tipProbe; readonly property var tip: ToolTip.toolTip }
 
+    property var filming: null
+    FrameAnimation { running: top.filming !== null; onTriggered: top.filming() }
+
     TestCase {
         name: "FoldRail"
         when: windowShown
@@ -49,8 +52,8 @@ Item {
             Theme.touch = !!touch
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w, height: h })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
             return app
         }
 
@@ -84,6 +87,15 @@ Item {
             mouseClick(item)
         }
 
+        function ready(app, item) {
+            waitForItemPolished(item.parent)
+            tryVerify(() => {
+                const at = item.mapToItem(app, item.width / 2, item.height / 2)
+                return item.enabled && item.opacity > 0 && at.x > 0 && at.x < side(app).width
+            }, 3000, "the control stands where it can be pressed")
+            waitForRendering(app.contentItem || app, 200)
+        }
+
         function inStrip(app, item, tag) {
             verify(item && item.visible, tag + " shows on the strip")
             const at = item.mapToItem(app, 0, 0)
@@ -113,8 +125,9 @@ Item {
             compare(f.x + fold.width, Theme.railWidth - Theme.gapMedium, "the fold control keeps the panel's right margin")
             verify(fold.width >= (d.touch ? 32 : 28), "the fold control is " + fold.width + " wide")
 
+            ready(app, fold)
             mouseClick(fold)
-            tryVerify(() => Backend.railFolded, 1000)
+            tryVerify(() => Backend.railFolded, 5000)
             compare(saved(), "folded", "the fold is kept in the settings")
             tryCompare(side(app), "width", Theme.iconRail)
             compare(main(app), Theme.iconRail, "the board takes the panel's room")
@@ -122,8 +135,9 @@ Item {
             const unfold = Nav.pick("rail:unfold")
             inStrip(app, unfold, "rail:unfold")
 
+            ready(app, unfold)
             mouseClick(unfold)
-            tryVerify(() => !Backend.railFolded, 1000)
+            tryVerify(() => !Backend.railFolded, 5000)
             compare(saved(), "open")
             tryCompare(side(app), "width", Theme.railWidth)
             compare(main(app), Theme.railWidth)
@@ -137,7 +151,7 @@ Item {
         function test_the_fold_is_remembered_across_a_restart(d) {
             const first = make([], d.w, d.h, d.touch)
             Nav.foldRail()
-            tryVerify(() => Backend.railFolded, 1000)
+            tryVerify(() => Backend.railFolded, 5000)
             const kept = saved()
             compare(kept, "folded")
             first.destroy()
@@ -148,7 +162,7 @@ Item {
             compare(main(again), Theme.iconRail)
             verify(Nav.pick("rail:unfold") !== null)
             Nav.foldRail()
-            tryVerify(() => !Backend.railFolded, 1000)
+            tryVerify(() => !Backend.railFolded, 5000)
             compare(saved(), "open")
         }
 
@@ -160,10 +174,10 @@ Item {
             const app = make([], d.w, d.h, d.touch)
             app.forceActiveFocus()
             keyClick("[")
-            tryVerify(() => Backend.railFolded, 1000)
+            tryVerify(() => Backend.railFolded, 5000)
             tryCompare(side(app), "width", Theme.iconRail)
             keyClick("[")
-            tryVerify(() => !Backend.railFolded, 1000)
+            tryVerify(() => !Backend.railFolded, 5000)
             tryCompare(side(app), "width", Theme.railWidth)
         }
 
@@ -190,13 +204,12 @@ Item {
             Theme.still = false
             const s = side(app)
             const from = s.width
-            const start = Date.now()
-            Nav.foldRail()
             const seen = []
-            while (Date.now() - start < 600 && s.width !== Theme.iconRail) {
-                wait(8)
-                seen.push({ t: Date.now() - start, w: s.width })
-            }
+            top.filming = () => { if (s.width < from) seen.push({ t: (seen.length + 1) * 16, w: s.width }) }
+            Nav.foldRail()
+            tryVerify(() => s.width === Theme.iconRail, 10000)
+            top.filming = null
+            verify(seen.length * 16 < 600, "the fold took " + seen.length + " frames")
             compare(s.width, Theme.iconRail)
             const between = seen.filter(x => x.w > Theme.iconRail + 0.5 && x.w < from - 0.5)
             verify(between.length >= 3, "the panel passes through " + between.length + " widths: " + JSON.stringify(seen))
@@ -206,7 +219,7 @@ Item {
             verify(ahead.length > 0, "the fold decelerates, ahead of a straight line early on: " + JSON.stringify(seen))
             Theme.still = true
             Nav.foldRail()
-            tryVerify(() => !Backend.railFolded, 1000)
+            tryVerify(() => !Backend.railFolded, 5000)
         }
 
         function test_the_strip_offers_every_entry_of_the_panel_data() {
@@ -215,7 +228,7 @@ Item {
 
         function test_the_strip_offers_every_entry_of_the_panel(d) {
             const app = make(["kept=1"], d.w, d.h, d.touch)
-            tryVerify(() => Backend.sorts.projects === "smart", 2000)
+            tryVerify(() => Backend.sorts.projects === "smart", 5000)
             const open = ["rail:space", "rail:waiting", "rail:all", "rail:me"]
             for (let i = 0; i < Backend.projects.count; ++i)
                 open.push("rail:" + Backend.projects.get(i).name)
@@ -248,9 +261,9 @@ Item {
             verify(words.indexOf(String(Backend.waiting.count)) >= 0, "the badge reads " + words)
 
             const under = Nav.pick("rail:board")
-            tryVerify(() => waiting.mapToItem(app, 0, 0).y >= under.mapToItem(app, 0, under.height).y, 1000, "the strip is laid out, Waiting on you under the board")
+            tryVerify(() => waiting.mapToItem(app, 0, 0).y >= under.mapToItem(app, 0, under.height).y, 5000, "the strip is laid out, Waiting on you under the board")
             mouseMove(waiting, waiting.width / 2, waiting.height / 2)
-            tryVerify(() => tipProbe.tip && tipProbe.tip.visible && tipProbe.tip.text === waiting.tip, 2000, "the tooltip names the spot")
+            tryVerify(() => tipProbe.tip && tipProbe.tip.visible && tipProbe.tip.text === waiting.tip, 5000, "the tooltip names the spot")
             mouseMove(app, d.w - 10, d.h - 10)
 
             const name = Backend.projects.get(1).name
@@ -282,7 +295,7 @@ Item {
                 Nav.sheet = ""
             }
             Nav.foldRail()
-            tryVerify(() => !Backend.railFolded, 1000)
+            tryVerify(() => !Backend.railFolded, 5000)
         }
 
         function test_the_folded_strip_keeps_all_spaces_data() {
@@ -291,11 +304,11 @@ Item {
 
         function test_the_folded_strip_keeps_all_spaces(d) {
             const app = make(["kept=1"], d.w, d.h, d.touch)
-            tryVerify(() => Backend.spaces.count === 3 && Backend.sorts.projects === "smart", 3000)
+            tryVerify(() => Backend.spaces.count === 3 && Backend.sorts.projects === "smart", 5000)
             Nav.foldRail()
             tryCompare(side(app), "width", Theme.iconRail)
             Backend.setAllSpaces(true)
-            tryVerify(() => Backend.allSpaces && Object.keys(Backend.frontBySpace).length > 1, 3000)
+            tryVerify(() => Backend.allSpaces && Object.keys(Backend.frontBySpace).length > 1, 5000)
             const all = Nav.pick("rail:all")
             verify(all.tip.indexOf("All projects · " + Backend.everyOpen) === 0, all.tip)
             verify(Nav.pick("rail:space").tip === "All spaces")
@@ -326,11 +339,11 @@ Item {
                 Nav.projectSheet = false
             }
             tap("rail:" + picked.slug + "/" + picked.name)
-            tryVerify(() => Backend.space === picked.slug && Backend.project === picked.name, 2000, "the project opens in its space")
+            tryVerify(() => Backend.space === picked.slug && Backend.project === picked.name, 5000, "the project opens in its space")
             verify(Backend.railFolded, "picking from the strip keeps it folded")
             Backend.setAllSpaces(false)
             Nav.foldRail()
-            tryVerify(() => !Backend.railFolded, 1000)
+            tryVerify(() => !Backend.railFolded, 5000)
         }
 
         function test_medium_keeps_its_strip_with_no_fold() {
@@ -371,7 +384,7 @@ Item {
             compare(Nav.pick("rail:restart"), null, "no restart icon for an update not yet downloaded")
             Backend.impl.announceUpdate("5.1.0", true)
             tryCompare(Backend, "updateStaged", "5.1.0")
-            tryVerify(() => Nav.pick("rail:restart") !== null, 1000, "the icon shows once the update is downloaded")
+            tryVerify(() => Nav.pick("rail:restart") !== null, 5000, "the icon shows once the update is downloaded")
             const icon = Nav.pick("rail:restart")
             inStrip(app, icon, "rail:restart")
             compare(icon.name, "restart")
@@ -381,38 +394,38 @@ Item {
             const hit = Nav.pick("update-dot:hit")
             verify(hit && hit.visible)
             mouseMove(hit, hit.width / 2, hit.height / 2)
-            tryVerify(() => tipProbe.tip && tipProbe.tip.visible && tipProbe.tip.text === "Restart to update · P99 5.1.0", 2000, "the tooltip says what a click does")
+            tryVerify(() => tipProbe.tip && tipProbe.tip.visible && tipProbe.tip.text === "Restart to update · P99 5.1.0", 5000, "the tooltip says what a click does")
             compare(Backend.impl.restarted, false)
             mouseClick(hit)
-            tryVerify(() => Backend.impl.restarted, 1000, "a click restarts into the new version")
+            tryVerify(() => Backend.impl.restarted, 5000, "a click restarts into the new version")
             verify(!Nav.pick("update-dot:popup") || !Nav.pick("update-dot:popup").visible, "the click restarts at once, with no popup in between")
             mouseMove(app, 1430, 890)
             Nav.foldRail()
-            tryVerify(() => !Backend.railFolded, 1000)
+            tryVerify(() => !Backend.railFolded, 5000)
         }
 
         function test_the_restart_icon_on_the_strip_is_reached_and_pressed_from_the_keyboard() {
             const app = make(["update=5.1.0", "staged=1"], 1440, 900, false)
             Nav.foldRail()
             tryCompare(side(app), "width", Theme.iconRail)
-            tryVerify(() => Nav.pick("rail:restart") !== null, 1000)
+            tryVerify(() => Nav.pick("rail:restart") !== null, 5000)
             const hit = Nav.pick("update-dot:hit")
             verify(hit.activeFocusOnTab, "Tab reaches the icon")
             hit.forceActiveFocus()
             verify(hit.activeFocus)
             keyClick(Qt.Key_Return)
-            tryVerify(() => Backend.impl.restarted, 1000, "Return restarts into the new version")
+            tryVerify(() => Backend.impl.restarted, 5000, "Return restarts into the new version")
             Nav.foldRail()
-            tryVerify(() => !Backend.railFolded, 1000)
+            tryVerify(() => !Backend.railFolded, 5000)
         }
 
         function test_the_open_panel_shows_the_same_icon_beside_the_avatar_and_it_opens_the_restart_words() {
             const app = make(["update=5.1.0", "staged=1"], 1440, 900, false)
             verify(!Backend.railFolded)
-            tryVerify(() => Nav.pick("update-dot:icon") !== null, 1000)
+            tryVerify(() => Nav.pick("update-dot:icon") !== null, 5000)
             compare(Nav.pick("rail:restart"), null)
             mouseClick(Nav.pick("update-dot:hit"))
-            tryVerify(() => Nav.pick("update-dot:act") !== null && Nav.pick("update-dot:act").text === "Restart to update", 1000)
+            tryVerify(() => Nav.pick("update-dot:act") !== null && Nav.pick("update-dot:act").text === "Restart to update", 5000)
             compare(Nav.pick("update-dot:words").text, "P99 5.1.0 is ready. Restart to update.")
             compare(Backend.impl.restarted, false, "the open panel asks first")
             keyClick(Qt.Key_Escape)

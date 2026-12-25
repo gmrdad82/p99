@@ -1,11 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+root="$PWD"
+export SCCACHE_SERVER_PORT="${SCCACHE_SERVER_PORT:-4233}"
+export QMAKE="${QMAKE:-qmake6}"
+
+rust() {
+  local status=0
+  timeout 600 cargo nextest run --locked "$@" || status=$?
+  "$root/bin/slowest" "${CARGO_TARGET_DIR:-$PWD/target}/nextest/default/junit.xml" || true
+  return "$status"
+}
+
 bin/no-old-words
 bin/notices --check
 cargo fmt --all --check
+(cd ui/bridge && cargo fmt --check)
 cargo clippy --workspace --all-targets --locked -- -D warnings
-(cd ui/bridge && cargo fmt --check && timeout 600 cargo check --all-targets --locked)
-timeout 600 cargo nextest run --workspace --locked
+rust --workspace
+(cd ui/bridge && rust)
 (cd worker && { { [ -x node_modules/.bin/wrangler ] && [ -f node_modules/playwright/package.json ]; } || npm ci --no-fund --no-audit; } && timeout 300 npm test)
 echo "gate: green"

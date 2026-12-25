@@ -1158,7 +1158,9 @@ fn a_search_against_a_worker_that_never_answers_gives_up_with_one_line_instead_o
     });
     let home = Home::of("stalled", &stub);
     let began = Instant::now();
-    let stalled = home.run(&["list", "-q", "anything"]);
+    let mut quick = home.command(&["list", "-q", "anything"]);
+    quick.env("P99_TEST_LIMITS", "0.1");
+    let stalled = run(quick);
     assert!(began.elapsed() < Duration::from_secs(30));
     lone_error(&stalled, "cannot reach");
 }

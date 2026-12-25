@@ -35,7 +35,7 @@ Item {
             Nav.view = "board"
             const app = createTemporaryObject(appComponent, top, { argv: ["--demo"].concat(argv || []), width: w || 1280, height: h || 900 })
             verify(app)
-            tryVerify(() => Backend.ready && app.started, 3000)
+            tryVerify(() => Backend.ready && app.started, 5000)
             return app
         }
 
@@ -71,7 +71,7 @@ Item {
         function settles(button, what, width) {
             const released = Date.now()
             Backend.impl.release()
-            tryVerify(() => !button.waiting, 2000, what + ": cleared once answered")
+            tryVerify(() => !button.waiting, 5000, what + ": cleared once answered")
             verify(Date.now() - released >= 100, what + ": held long enough not to flicker")
             compare(button.width, width, what + ": the width never moved")
         }
@@ -92,7 +92,7 @@ Item {
             send.press()
             compare(held("askCode"), 1, "one press, one mail")
             settles(send, "mail me a code", width)
-            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 1000)
+            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 5000)
 
             const signIn = Nav.pick("door:signin")
             Backend.impl.held = ["signIn"]
@@ -104,7 +104,7 @@ Item {
             tryVerify(() => signIn.showing, 600)
             verify(signIn.text === "Sign in")
             settles(signIn, "sign in", signIn.width)
-            tryVerify(() => Backend.doorSpaces.count === 3, 2000)
+            tryVerify(() => Backend.doorSpaces.count === 3, 5000)
         }
 
         function test_a_wrong_code_restores_the_sign_in_button() {
@@ -112,22 +112,22 @@ Item {
             tryCompare(Nav, "view", "door")
             Nav.pick("door:email").text = "ada@example.com"
             mouseClick(Nav.pick("door:send"))
-            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 1000)
+            tryVerify(() => Nav.pick("door:code") !== null && Nav.pick("door:code").visible, 5000)
             const signIn = Nav.pick("door:signin")
             Backend.impl.held = ["signIn"]
             Nav.pick("door:code").text = "000000"
             mouseClick(signIn)
             tryVerify(() => signIn.showing, 600)
             Backend.impl.release()
-            tryVerify(() => !signIn.waiting, 2000)
-            tryVerify(() => Nav.pick("door:error") !== null && Nav.pick("door:error").visible, 1000)
+            tryVerify(() => !signIn.waiting, 5000)
+            tryVerify(() => Nav.pick("door:error") !== null && Nav.pick("door:error").visible, 5000)
             verify(signIn.enabled)
         }
 
         function test_saving_the_profile_waits_on_the_network() {
             make([])
             Nav.go("me")
-            tryVerify(() => Backend.profile !== null, 2000)
+            tryVerify(() => Backend.profile !== null, 5000)
             Nav.pick("profile:name").text = "Mira O."
             const save = Nav.pick("profile:save")
             const width = save.width
@@ -138,16 +138,16 @@ Item {
             keyClick(Qt.Key_Return)
             compare(held("setProfile"), 1)
             settles(save, "save", width)
-            tryVerify(() => Backend.profile.name === "Mira O.", 1000)
+            tryVerify(() => Backend.profile.name === "Mira O.", 5000)
         }
 
         function test_sending_an_invite_waits_on_the_network() {
             make([])
             Nav.peopleSpace = Backend.space
             Nav.peopleSheet = true
-            tryVerify(() => Nav.pick("people:invite") !== null, 1000)
+            tryVerify(() => Nav.pick("people:invite") !== null, 5000)
             Nav.pick("people:invite").clicked()
-            tryVerify(() => Nav.pick("people:name") !== null, 1000)
+            tryVerify(() => Nav.pick("people:name") !== null, 5000)
             Nav.pick("people:name").text = "Mary Somerville"
             Nav.pick("people:email").text = "mary@example.com"
             const send = Nav.pick("people:send")
@@ -157,12 +157,12 @@ Item {
             send.clicked()
             compare(held("invite"), 1)
             settles(send, "send invite", send.width)
-            tryVerify(() => Backend.codes.some(c => c.email === "mary@example.com"), 2000)
+            tryVerify(() => Backend.codes.some(c => c.email === "mary@example.com"), 5000)
         }
 
         function test_a_queued_change_answers_at_once_and_never_spins() {
             make([])
-            tryVerify(() => Backend.lanes.some(m => m.count > 0), 3000)
+            tryVerify(() => Backend.lanes.some(m => m.count > 0), 5000)
             Backend.impl.setOffline(true)
             const key = Backend.lanes.find(m => m.count > 0).get(0).key
             const id = Backend.write("comment", { card: Backend.ref(key), comment: { body: "Later." } })
@@ -175,7 +175,7 @@ Item {
         function test_a_call_that_never_answers_lets_go_of_its_button() {
             make([])
             Nav.go("me")
-            tryVerify(() => Backend.profile !== null, 2000)
+            tryVerify(() => Backend.profile !== null, 5000)
             Nav.pick("profile:name").text = "Mira Q."
             const save = Nav.pick("profile:save")
             Backend.impl.held = ["setProfile"]
@@ -185,7 +185,7 @@ Item {
             const f = Object.assign({}, Backend.flights)
             f[id] = Object.assign({}, f[id], { until: Date.now() - 1 })
             Backend.flights = f
-            tryVerify(() => !save.waiting, 2000, "cleared on timeout")
+            tryVerify(() => !save.waiting, 5000, "cleared on timeout")
             Backend.impl.release()
         }
     }

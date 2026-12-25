@@ -1,18 +1,21 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { createServer, request } from "node:http";
-import { existsSync, mkdirSync, openSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, openSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { digitsOf, visitor } from "./connector-client.mjs";
 import { doorPublic, signedCall } from "../src/connector-wire.js";
 import { cspChecks, getter } from "./csp.mjs";
+import { emptySpace } from "./empty-space.mjs";
+import { endGroup, leash } from "./leash.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const wrangler = join(root, "node_modules", ".bin", "wrangler");
 const work = join(root, ".wrangler");
-const persist = join(work, "reads-state");
+const half = process.argv[2] ?? "";
+const persist = join(work, `reads-${half || "state"}`);
 const KEY = randomBytes(24).toString("hex");
 const PEPPER = "reads-pepper";
 const APP_HOST = "app.localhost";
@@ -143,11 +146,6 @@ const WORDS = "total cart checkout invoice export button page login search filte
 const SYLLABLES = ["ka", "lo", "mi", "nu", "pe", "ri", "so", "ta", "ve", "zo"];
 const RARE = Array.from({ length: 100 }, (_, n) => SYLLABLES[n % 10] + SYLLABLES[Math.floor(n / 10)] + "mi");
 
-function wranglerSync(args) {
-  const r = spawnSync(wrangler, args, { cwd: root, env: { ...process.env, CI: "1" }, encoding: "utf8" });
-  if (r.status !== 0) throw new Error(`wrangler ${args.join(" ")} failed:\n${r.stdout}\n${r.stderr}`);
-}
-
 function dbFile() {
   const dir = join(persist, "v3", "d1", "miniflare-D1DatabaseObject");
   const file = readdirSync(dir).find((f) => f.endsWith(".sqlite") && f !== "metadata.sqlite");
@@ -159,7 +157,7 @@ const hmac = (text) => createHmac("sha256", PEPPER).update(text).digest("hex");
 export function seed() {
   rmSync(persist, { recursive: true, force: true });
   mkdirSync(persist, { recursive: true });
-  wranglerSync(["d1", "migrations", "apply", "DB", "--local", "--persist-to", persist]);
+  emptySpace(persist);
   const db = new DatabaseSync(dbFile());
   const r = rng(99);
   const pick = (list) => list[Math.floor(r() * list.length)];
@@ -255,30 +253,25 @@ async function freePort() {
 
 export async function startDev(port, more = []) {
   mkdirSync(work, { recursive: true });
-  const log = openSync(join(work, "reads-dev.log"), "w");
+  const log = openSync(join(work, `reads-dev${half && `-${half}`}.log`), "w");
   const vars = [`KEY_P99:${KEY}`, `CODE_PEPPER:${PEPPER}`, `APP_HOST:${APP_HOST}`, "LOOP_TEST:1", ...more];
   if (pushOrigin) vars.push(`APNS_KEY:${PUSH_KEY}`, "APNS_KEY_ID:READSKEY01", "APNS_TEAM_ID:READSTEAM1", `PUSH_TEST_ORIGIN:${pushOrigin}`, "HANDLE:reads");
-  const child = spawn(wrangler, ["dev", "--local", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", persist, "--show-interactive-dev-session=false", "--var", ...vars], {
+  const child = spawn(wrangler, ["dev", "--local", "--inspector-port", "0", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", persist, "--show-interactive-dev-session=false", "--var", ...vars], {
     cwd: root,
     env: { ...process.env, CI: "1" },
     stdio: ["ignore", log, log],
     detached: true,
   });
+  leash(child);
   const exited = new Promise((resolve) => child.once("exit", resolve));
   const stop = async () => {
-    try {
-      process.kill(-child.pid, "SIGTERM");
-    } catch {}
-    const late = setTimeout(() => {
-      try {
-        process.kill(-child.pid, "SIGKILL");
-      } catch {}
-    }, 10000);
+    endGroup(child);
+    const late = setTimeout(() => endGroup(child, "SIGKILL"), 10000);
     await exited;
     clearTimeout(late);
   };
   for (let i = 0; i < 300; i++) {
-    if (child.exitCode !== null) throw new Error("wrangler dev exited; see .wrangler/reads-dev.log");
+    if (child.exitCode !== null) throw new Error("wrangler dev exited; see .wrangler/reads-dev*.log");
     try {
       if ((await fetch(`http://127.0.0.1:${port}/_p99/health`)).ok) return { stop, pid: child.pid };
     } catch {}
@@ -722,47 +715,58 @@ export function schemaChecks() {
 
 async function main() {
   const report = process.env.P99_READS_REPORT === "1";
-  if (!existsSync(wrangler)) throw new Error("run npm ci first");
-  seed();
   const stub = await startPushStub();
-  const port = Number(process.env.P99_READS_PORT) || (await freePort());
+  const port = Number(process.env.P99_READS_PORT) + (half === "after" ? 1 : 0) || (await freePort());
   let dev = await startDev(port);
   let failed = 0;
+  const say = (checks) => {
+    for (const c of checks) {
+      if (!c.ok) failed++;
+      console.log(`${c.ok ? "ok" : "not ok"} - ${c.name}${c.ok ? "" : `: ${c.detail}`}`);
+    }
+  };
+  const bounded = (rows, when) => {
+    for (const r of rows) {
+      const bound = BOUNDS[r.name];
+      const over = bound !== undefined && r.reads > bound;
+      if (over) failed++;
+      console.log(`${over ? "not ok" : "ok"} - ${r.name}${when}: ${r.reads} rows read, ${r.writes} written${bound !== undefined ? ` (bound ${bound})` : ""}`);
+    }
+  };
   try {
-    for (const c of await compat(port)) {
-      if (!c.ok) failed++;
-      console.log(`${c.ok ? "ok" : "not ok"} - ${c.name}${c.ok ? "" : `: ${c.detail}`}`);
+    if (half === "before") {
+      say(await compat(port));
+      bounded(await measure(port), "");
+    } else {
+      say(await purgeChecks(port, report));
+      await dev.stop();
+      rmSync(join(persist, "v3", "cache"), { recursive: true, force: true });
+      dev = await startDev(port);
+      bounded(await measure(port), " (after the purge)");
+      bounded(await assistantWrites(port), "");
+      await dev.stop();
+      dev = await startDev(port, LINKED);
+      bounded(await sharedCalls(port), "");
     }
-    const bounded = (rows, when) => {
-      for (const r of rows) {
-        const bound = BOUNDS[r.name];
-        const over = bound !== undefined && r.reads > bound;
-        if (over) failed++;
-        console.log(`${over ? "not ok" : "ok"} - ${r.name}${when}: ${r.reads} rows read, ${r.writes} written${bound !== undefined ? ` (bound ${bound})` : ""}`);
-      }
-    };
-    bounded(await measure(port), "");
-    for (const c of await purgeChecks(port, report)) {
-      if (!c.ok) failed++;
-      console.log(`${c.ok ? "ok" : "not ok"} - ${c.name}${c.ok ? "" : `: ${c.detail}`}`);
-    }
-    await dev.stop();
-    rmSync(join(persist, "v3", "cache"), { recursive: true, force: true });
-    dev = await startDev(port);
-    bounded(await measure(port), " (after the purge)");
-    bounded(await assistantWrites(port), "");
-    await dev.stop();
-    dev = await startDev(port, LINKED);
-    bounded(await sharedCalls(port), "");
   } finally {
     await dev.stop();
     stub.close();
   }
-  for (const c of schemaChecks()) {
-    if (!c.ok) failed++;
-    console.log(`${c.ok ? "ok" : "not ok"} - ${c.name}${c.ok ? "" : `: ${c.detail}`}`);
-  }
+  if (half === "after") say(schemaChecks());
   if (failed > 0 && !report) process.exitCode = 1;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
+async function halves() {
+  if (!existsSync(wrangler)) throw new Error("run npm ci first");
+  seed();
+  const codes = await Promise.all(["before", "after"].map((name) => {
+    const state = join(work, `reads-${name}`);
+    rmSync(state, { recursive: true, force: true });
+    cpSync(persist, state, { recursive: true });
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), name], { cwd: root, stdio: "inherit" });
+    return new Promise((resolve) => child.once("exit", (code, signal) => resolve(signal ? 1 : code)));
+  }));
+  if (codes.some((code) => code !== 0)) process.exitCode = 1;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await (half ? main() : halves());

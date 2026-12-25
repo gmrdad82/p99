@@ -1,4 +1,4 @@
-import { after, before, test } from "node:test";
+import { describe, test, after, before } from "node:test";
 import assert from "node:assert/strict";
 import { launch } from "./sheet-stage.mjs";
 import { inBoard, openSpaces } from "./spaces-stage.mjs";
@@ -62,6 +62,7 @@ function each(name, body, more = {}) {
   });
 }
 
+describe("back", { concurrency: 4 }, () => {
 for (const way of ["Escape", "back"]) each(`${way} leaves each page for the one it was opened from`, async (page) => {
   const away = () => (way === "back" ? page.goBack() : page.keyboard.press("Escape"));
   await go(page, "waiting");
@@ -196,4 +197,5 @@ each("back after sending a new card returns to the board, never to the form", as
   await until(page, { card: "TSK-2", path: "/northwind/TSK-2" }, "the new card opens");
   await page.goBack();
   await until(page, { card: "", view: "board", path: "/" }, "back shows the board");
+});
 });

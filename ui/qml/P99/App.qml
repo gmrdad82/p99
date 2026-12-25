@@ -269,6 +269,7 @@ FocusScope {
             if (!Backend.ready || win.started)
                 return
             win.started = true
+            win.keepPlace()
             win.applyStart()
         }
         function onThemeChanged() {
@@ -1325,10 +1326,14 @@ FocusScope {
             restart()
         }
     }
-    Timer {
-        interval: Number(win.args.wait || 900)
-        running: win.args.shot !== undefined
+    FrameAnimation {
+        readonly property int span: Number(win.args.wait || 900)
+        property bool taken: false
+        running: win.args.shot !== undefined && !taken
         onTriggered: {
+            if (currentFrame * 16 < span || elapsedTime * 1000 < span)
+                return
+            taken = true
             const over = root.Overlay.overlay
             const popped = over ? over.children.find(c => c.visible && c.width > 0 && c.height > 0) : null
             if (!popped) {

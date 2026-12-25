@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { cpSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { seal } from "../src/bytes.js";
 import { base32, boardVisitor, digitsOf, visitor } from "./connector-client.mjs";
+import { emptyDoor, emptySpace } from "./empty-space.mjs";
 import { signKeys } from "./store-keys.mjs";
+import { endGroup, leash } from "./leash.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const wrangler = join(root, "node_modules", ".bin", "wrangler");
@@ -149,22 +151,18 @@ export function reach(held) {
 
 function prepared(run) {
   const dir = join(work, run, "empty");
-  mkdirSync(join(dir, "state"), { recursive: true });
+  mkdirSync(dir, { recursive: true });
   for (const part of ["src", "migrations", "wrangler.toml", "package.json"]) cpSync(join(root, part), join(dir, part), { recursive: true });
-  const made = spawnSync(wrangler, ["d1", "migrations", "apply", "DB", "--local", "--persist-to", join(dir, "state")], { cwd: dir, env: environment(dir), encoding: "utf8" });
-  if (made.status !== 0) throw new Error(`the empty database was not made:\n${made.stdout}\n${made.stderr}`);
+  emptySpace(join(dir, "state"));
   return dir;
 }
 
 function started(args, dir, env, log) {
   const out = openSync(log, "w");
   const child = spawn(wrangler, ["dev", "--local", "--ip", "127.0.0.1", "--inspector-port", "0", "--show-interactive-dev-session=false", ...args], { cwd: dir, env, stdio: ["ignore", out, out], detached: true });
+  leash(child);
   const exited = new Promise((resolve) => child.once("exit", resolve));
-  const signal = (name) => {
-    try {
-      process.kill(-child.pid, name);
-    } catch {}
-  };
+  const signal = (name) => endGroup(child, name);
   const stop = async () => {
     signal("SIGCONT");
     signal("SIGTERM");
@@ -294,8 +292,7 @@ ${Object.entries(vars).map(([name, value]) => `${name} = ${JSON.stringify(value)
     { mode: 0o600 },
   );
   const env = environment(dir);
-  const made = spawnSync(wrangler, ["d1", "execute", "DB", "--local", "--persist-to", persist, "--file", "profiles.sql", "--yes"], { cwd: dir, env, encoding: "utf8" });
-  if (made.status !== 0) throw new Error(`the shared board's database was not made:\n${made.stdout}\n${made.stderr}`);
+  emptyDoor(persist, "00000000-0000-0000-0000-000000000000");
   const files = join(persist, "v3", "d1", "miniflare-D1DatabaseObject");
   const db = new DatabaseSync(join(files, readdirSync(files).find((f) => f.endsWith(".sqlite") && f !== "metadata.sqlite")));
   const now = new Date().toISOString();

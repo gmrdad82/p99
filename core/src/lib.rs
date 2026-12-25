@@ -31,6 +31,7 @@ pub mod mailbox;
 pub mod markdown;
 pub mod merged;
 pub mod one_board;
+pub mod pace;
 pub mod paths;
 pub mod picture;
 pub mod pinger;

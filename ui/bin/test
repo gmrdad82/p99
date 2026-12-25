@@ -1,58 +1,283 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use Cwd qw(abs_path);
+use File::Basename qw(basename dirname);
+use File::Path qw(make_path remove_tree);
+use IO::Select;
+use JSON::PP qw(decode_json encode_json);
+use POSIX qw(ceil WNOHANG);
+use Time::HiRes qw(time sleep);
 
-ui="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-repo="$(cd "$ui/.." && pwd)"
-runner="${P99_QMLTESTRUNNER:-$(command -v qmltestrunner6 || { [ -x /usr/lib/qt6/bin/qmltestrunner ] && echo /usr/lib/qt6/bin/qmltestrunner; } || command -v qmltestrunner)}"
-if [ $# -eq 0 ]; then
-  log="$repo/tmp/ui-tests"
-  mkdir -p "$log"
-  start=$(date +%s)
-  status=0
-  rm -f "$log"/*.log
-  parts() {
-    local f base n
-    for f in "$ui"/tests/tst_*.qml; do
-      base="$(basename "$f" .qml)"
-      case "$base" in tst_app) n=8 ;; tst_ribbon|tst_textsize|tst_keepinput|tst_waiting) n=4 ;; tst_jump|tst_cardlook|tst_back) n=3 ;; *) n=1 ;; esac
-      if [ "$n" -eq 1 ]; then printf '%s %s\n' "$base" "$f"; continue; fi
-      awk -v n="$n" -v base="$base" -v f="$f" '
-        /^ *TestCase/ { inside = 1 }
-        inside && /^ *name: "/ { split($0, q, "\""); suite = q[2]; inside = 0 }
-        /^ *function test_/ { name = $2; sub(/\(.*/, "", name); if (name !~ /_data$/ && name != "test_look_switch_is_one_frame") { k = count++ % n; list[k] = list[k] " " suite "::" name } }
-        END { for (k = 0; k < n; k++) if (list[k]) print base "." k + 1, f list[k] }' "$f"
-    done
-  }
-  parts | awk '{ print ($1 ~ /^tst_app|\./ ? 0 : 1), $0 }' | sort -s -n -k1,1 | cut -d' ' -f2- \
-    | xargs -P "${P99_UI_JOBS:-16}" -L1 sh -c 'log="$1"; test="$2"; key="$3"; shift 3; P99_UI_KEY="$key" "$test" -input "$@" > "$log/$key.log" 2>&1' sh "$log" "$0" || status=1
-  P99_UI_KEY=timed "$0" -input "$ui/tests/tst_app.qml" App::test_look_switch_is_one_frame > "$log/timed.log" 2>&1 || status=1
-  for one in "$log"/*.log; do
-    grep -E '^FAIL' -A 4 "$one" || true
-    grep -q '^Totals: .* 0 failed' "$one" || { echo "not green: $(basename "$one" .log)"; status=1; }
-  done
-  asked=$(( $(parts | wc -l) + 1 ))
-  [ "$(ls "$log"/*.log | wc -l)" -eq "$asked" ] || { echo "not every part ran"; status=1; }
-  cat "$log"/*.log | awk '/^Totals/ { p += $2; f += $4 } END { printf "ui tests: %d passed, %d failed", p, f }'
-  printf ' in %d s\n' $(( $(date +%s) - start ))
-  exit "$status"
-fi
-key=all
-for arg in "$@"; do case "$arg" in *.qml) key="$(basename "$arg" .qml)" ;; esac; done
-home="$repo/tmp/ui-home/${P99_UI_KEY:-$key}"
-mkdir -p "$home/config" "$home/state" "$home/data"
-limit=()
-if command -v prlimit >/dev/null; then limit+=(prlimit --core=1:1 --); else ulimit -c 0; fi
-if command -v timeout >/dev/null; then limit+=(timeout 600); fi
-ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
+$| = 1;
+$ENV{SCCACHE_SERVER_PORT} ||= 4233;
+my $ui = abs_path(dirname(abs_path($0)) . "/..");
+my $repo = abs_path("$ui/..");
+my $jobs = $ENV{P99_UI_JOBS} || 16;
+my $limit = $ENV{P99_UI_LIMIT} || 30;
+my $whole = $ENV{P99_UI_WHOLE} || 570;
+my $slow = 5;
+my $began = time;
 
-start=$(ms)
-set +e
-env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_CURRENT_DESKTOP DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent QT_QPA_PLATFORMTHEME=none \
-  QT_QPA_PLATFORM=offscreen QML_XHR_ALLOW_FILE_READ=1 QT_ACCESSIBILITY=0 QT_SCALE_FACTOR=1 \
-  XDG_CONFIG_HOME="$home/config" XDG_STATE_HOME="$home/state" XDG_DATA_HOME="$home/data" \
-  ${limit[@]+"${limit[@]}"} "$runner" -import "$ui/qml" -input "$ui/tests" "$@" 2>&1 | grep -v atspi
-status=${PIPESTATUS[0]}
-set -e
-ms=$(( $(ms) - start ))
-printf 'ui tests: %d.%d s\n' $((ms / 1000)) $((ms % 1000 / 100))
-exit "$status"
+sub runner {
+    return $ENV{P99_QMLTESTRUNNER} if $ENV{P99_QMLTESTRUNNER};
+    for my $name ("qmltestrunner6", "/usr/lib/qt6/bin/qmltestrunner", "qmltestrunner") {
+        return $name if $name =~ m{/} && -x $name;
+        for my $dir (split /:/, $ENV{PATH}) { return "$dir/$name" if $name !~ m{/} && -x "$dir/$name" }
+    }
+    die "ui tests: no qmltestrunner; name it in P99_QMLTESTRUNNER\n";
+}
+my $runner = runner();
+
+my (@files, @asked);
+while (@ARGV) {
+    my $arg = shift @ARGV;
+    next if $arg eq "-input";
+    if ($arg =~ /::/) { push @asked, $arg; next }
+    my ($file) = grep { -f $_ } $arg, "$ui/tests/$arg", "$ui/tests/$arg.qml", "$ui/tests/tst_$arg.qml";
+    die "usage: ui/bin/test [tst_file.qml ...] [Suite::test_name[:row] ...]\nno such test file: $arg\n" unless $file && $file =~ /\.qml$/;
+    push @files, abs_path($file);
+}
+my %entire = map { $_ => 1 } @files;
+if (@asked) {
+    my %suite = map { (split /::/)[0] => 1 } @asked;
+    push @files, grep { my $path = $_; my $text = slurp($path); !$entire{$path} && grep { $text =~ /name: "\Q$_\E"/ } keys %suite } sort glob("$ui/tests/tst_*.qml");
+    die "ui tests: no file holds @asked\n" unless @files;
+}
+elsif (!@files) { @files = sort glob("$ui/tests/tst_*.qml") }
+
+sub slurp { my ($path) = @_; open my $in, "<", $path or return ""; local $/; my $text = <$in>; return $text }
+sub spill { my ($path, $text) = @_; open my $out, ">", $path or die "$path: $!\n"; print $out $text; close $out }
+
+make_path("$repo/tmp/ui-home/cache", "$repo/tmp/ui-tests");
+my $log = "$repo/tmp/ui-tests/run-$$";
+make_path($log);
+for my $old (glob "$repo/tmp/ui-tests/run-*") {
+    my ($pid) = $old =~ /run-(\d+)$/;
+    remove_tree($old, { error => \my $gone }) if $pid && $pid != $$ && !kill(0, $pid);
+}
+
+my %running;
+sub stop { my ($job) = @_; return unless ($job->{pid} // 0) > 1; kill "KILL", $job->{pid}; waitpid $job->{pid}, 0 }
+$SIG{INT} = $SIG{TERM} = sub { stop($_) for values %running; exit 130 };
+
+sub start {
+    my ($job) = @_;
+    my $home = "$repo/tmp/ui-home/$job->{key}";
+    make_path("$home/config", "$home/state", "$home/data");
+    pipe(my $read, my $write) or die "pipe: $!\n";
+    my $pid = fork // die "fork: $!\n";
+    if (!$pid) {
+        close $read;
+        open STDIN, "<", "/dev/null";
+        open STDOUT, ">&", $write;
+        open STDERR, ">&", $write;
+        delete @ENV{qw(WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP)};
+        %ENV = (%ENV, DBUS_SESSION_BUS_ADDRESS => "unix:path=/nonexistent", QT_QPA_PLATFORMTHEME => "none", QT_QPA_PLATFORM => "offscreen",
+            QML_XHR_ALLOW_FILE_READ => 1, QT_ACCESSIBILITY => 0, QT_SCALE_FACTOR => 1, XDG_CONFIG_HOME => "$home/config",
+            XDG_STATE_HOME => "$home/state", XDG_DATA_HOME => "$home/data", XDG_CACHE_HOME => "$repo/tmp/ui-home/cache");
+        %ENV = (%ENV, QT_QUICK_BACKEND => "rhi", QSG_RHI_BACKEND => "null", QSG_RENDER_LOOP => "threaded", QSG_FIXED_ANIMATION_STEP => 1) if $job->{counted};
+        my @run = ($runner, "-import", "$ui/qml", "-maxwarnings", 0, "-v1", @{ $job->{args} });
+        exec "sh", "-c", 'ulimit -c 0; exec "$@"', "sh", @run;
+        exit 127;
+    }
+    close $write;
+    $read->blocking(0);
+    @$job{qw(pid read rest beat from now)} = ($pid, $read, "", time, time, "start-up");
+    open $job->{log}, ">", "$log/$job->{key}.log" or die "$!\n";
+    $running{ fileno $read } = $job;
+}
+
+sub hear {
+    my ($job, $line) = @_;
+    return if $line =~ /atspi/;
+    print { $job->{log} } "$line\n";
+    if ($line =~ /^INFO\s*:.*?::(\S+::.*) entering$/) { $job->{now} = $1; $job->{beat} = time }
+    elsif ($line =~ /^(PASS|FAIL!|XFAIL|SKIP|BPASS|BFAIL)\s*:/) { $job->{beat} = time }
+    elsif ($line =~ /^Totals: \d+ passed, 0 failed/) { $job->{green} = 1 }
+    $job->{hear}->($line) if $job->{hear};
+}
+
+sub pool {
+    my ($width, $done, @queue) = @_;
+    while (@queue || %running) {
+        start(shift @queue) while @queue && keys %running < $width;
+        my $select = IO::Select->new(map { $_->{read} } values %running);
+        for my $read ($select->can_read(0.2)) {
+            my $job = $running{ fileno $read };
+            my $got = sysread $read, my $bytes, 65536;
+            next if !defined $got;
+            if ($got) {
+                $job->{rest} .= $bytes;
+                while ($job->{rest} =~ s/^([^\n]*)\n//) { hear($job, $1) }
+                if ($job->{enough}) { delete $running{ fileno $read }; stop($job); $done->($job) }
+                next;
+            }
+            hear($job, $job->{rest}) if length $job->{rest};
+            delete $running{ fileno $read };
+            close $read;
+            waitpid $job->{pid}, 0;
+            $job->{code} = $?;
+            close $job->{log};
+            $done->($job);
+        }
+        my $now = time;
+        for my $id (keys %running) {
+            my $job = $running{$id};
+            my $late = $now - $job->{beat} > $limit;
+            next unless $late || $now - $began > $whole;
+            $job->{why} = $late ? "stopped: $job->{now} ran over $limit s" : "stopped: the whole run passed $whole s during $job->{now}";
+            delete $running{$id};
+            stop($job);
+            close $job->{log};
+            $done->($job);
+        }
+        if ($now - $began > $whole && @queue) {
+            $_->{why} = "never started: the whole run passed $whole s" for @queue;
+            $done->($_) for splice @queue;
+        }
+    }
+}
+
+my %table;
+sub rows {
+    my $page = "$log/tst_rows.qml";
+    spill($page, 'import QtQuick
+import QtTest
+Item {
+    id: top
+    width: 100
+    height: 100
+    readonly property var files: ' . encode_json(\@files) . '
+    function cases(item, out) {
+        for (const c of item.data || [])
+            if (c.qtest_testId !== undefined) out.push(c)
+            else if (c.data !== undefined) cases(c, out)
+        return out
+    }
+    TestCase {
+        name: "Rows"
+        function test_rows() {
+            for (const file of top.files) {
+                const made = Qt.createComponent("file://" + file)
+                if (made.status !== Component.Ready)
+                    fail(made.errorString())
+                const out = []
+                for (const one of top.cases(made.createObject(top), [])) {
+                    one.when = false
+                    for (const name in one) {
+                        if (name.indexOf("test_") !== 0 || typeof one[name] !== "function")
+                            continue
+                        const table = name.endsWith("_data")
+                        if (table && !(name.slice(0, -5) in one))
+                            out.push([one.name, name, null])
+                        if (!table)
+                            out.push([one.name, name, one[name + "_data"] ? one[name + "_data"]().map((row, n) => String(row.tag || "row " + n)) : []])
+                    }
+                }
+                console.log("ROWS " + JSON.stringify([file, out]))
+            }
+            console.log("ROWS END")
+        }
+    }
+}
+');
+    my @said;
+    my $job = { key => "rows", args => [ "-input", $page ] };
+    $job->{hear} = sub {
+        my ($line) = @_;
+        if ($line =~ /ROWS (\[.*\])$/) { my ($file, $out) = @{ decode_json($1) }; $table{$file} = $out }
+        elsif ($line =~ /ROWS END/) { $job->{enough} = $job->{listed} = 1 }
+        elsif ($line =~ /cleanupTestCase\(\) entering/) { $job->{enough} = 1 }
+        else { push @said, $line }
+    };
+    pool(1, sub { }, $job);
+    die join("\n", @said, $job->{why} // "", "ui tests: the test files do not load"), "\n" unless $job->{listed};
+}
+rows();
+
+my $book = "$repo/tmp/ui-times.json";
+my $took = eval { decode_json(slurp($book)) } || {};
+my (@units, @never);
+for my $file (@files) {
+    my $base = basename($file, ".qml");
+    my $text = slurp($file);
+    my ($helpers, %body) = split /^ *function (\w+)/m, $text;
+    my $films = qr/\b(?:filming = \(|frames\()/;
+    my $filmed = grep { $_ !~ /^test_/ && $body{$_} =~ /\bfilming = \(/ && $_ ne "frames" } keys %body;
+    for my $one (@{ $table{$file} }) {
+        my ($suite, $name, $tags) = @$one;
+        if (!defined $tags) { push @never, "$base $suite\::$name"; next }
+        for my $tag (@$tags ? @$tags : ("")) {
+            my $id = "$suite\::$name" . (length $tag ? ":$tag" : "");
+            next if @asked && !$entire{$file} && !grep { $_ eq $id || $_ eq "$suite\::$name" } @asked;
+            push @units, { file => $file, base => $base, id => $id, name => "$suite\::$name", tag => $tag, counted => $filmed || ($body{$name} // "") =~ $films ? 1 : 0, cost => $took->{"$base $id"} // 1.5 };
+        }
+    }
+}
+die map({ "ui tests: $_ never runs: a name that ends in _data is a table of rows; name it otherwise\n" } @never) if @never;
+if (@asked) {
+    for my $want (@asked) { die "ui tests: no such test: $want\n" unless grep { $_->{id} eq $want || $_->{name} eq $want } @units }
+}
+
+my $all = 0;
+$all += $_->{cost} for @units;
+my $part = $all / $jobs;
+$part = $part < 1.5 ? 1.5 : $part > 5 ? 5 : $part;
+my (@parts, %open, %count);
+for my $unit (sort { $b->{cost} <=> $a->{cost} || $a->{id} cmp $b->{id} } @units) {
+    my ($room) = grep { $_->{cost} + $unit->{cost} <= $part } @{ $open{"$unit->{counted} $unit->{file}"} || [] };
+    if (!$room) { $room = { units => [], cost => 0 }; push @{ $open{"$unit->{counted} $unit->{file}"} }, $room; push @parts, $room }
+    push @{ $room->{units} }, $unit;
+    $room->{cost} += $unit->{cost};
+}
+for my $one (@parts) {
+    my $first = $one->{units}[0];
+    $one->{key} = "$first->{base}." . ++$count{ $first->{base} };
+    $one->{counted} = $first->{counted};
+    $one->{args} = [ "-input", $first->{file}, "-o", "$log/$one->{key}.xml,junitxml", "-o", "-,txt", map { $_->{id} } sort { $a->{id} cmp $b->{id} } @{ $one->{units} } ];
+}
+
+my ($passed, $failed, @ran) = (0, 0);
+sub plain { my ($text) = @_; $text =~ s/&#x([0-9A-Fa-f]+);/chr hex $1/ge; $text =~ s/&lt;/</g; $text =~ s/&gt;/>/g; $text =~ s/&quot;/"/g; $text =~ s/&apos;/'/g; $text =~ s/&amp;/&/g; return $text }
+sub judge {
+    my ($job) = @_;
+    my %left = map { ($_->{tag} eq "" ? $_->{name} : "$_->{name}($_->{tag})") => $_ } @{ $job->{units} };
+    my $text = slurp("$log/$job->{key}.log");
+    my %bad;
+    while ($text =~ /^FAIL!\s*: \w+::(\S+?\((?:.*?\))?) ?(.*(?:\n   .*){0,4})/mg) {
+        my ($line, $why) = ("$1 $2", $2);
+        my ($name) = sort { length $b <=> length $a } grep { index($line, "$_ ") == 0 || index($line, "$_() ") == 0 } keys %left;
+        $bad{ $name // $1 } .= substr($line, length($name // "")) . "\n";
+    }
+    my $xml = slurp("$log/$job->{key}.xml");
+    while ($xml =~ /<testcase name="([^"]*)"[^>]* time="([\d.]+)"/g) {
+        my ($name, $time) = (plain($1), $2);
+        my $unit = delete $left{$name} or next;
+        push @ran, [ $time, "$unit->{base} $unit->{id}" ];
+        if ($bad{$name}) { $failed++; next }
+        $passed++;
+        $took->{"$unit->{base} $unit->{id}"} = $time + 0;
+    }
+    my $where = $job->{units}[0]{base};
+    print "FAIL $where $_: $bad{$_}" for sort keys %bad;
+    if (%left) {
+        $failed += keys %left;
+        print "FAIL $where: ", $job->{why} // "ended with " . ($job->{code} // 0) . " before every test ran", "\n";
+        print "     did not finish: $_\n" for sort keys %left;
+        print "     $_\n" for grep { length } (split /\n/, $text)[-6 .. -1];
+    }
+    elsif (!$job->{green} && !%bad) { $failed++; print "FAIL $where: not green, see $log/$job->{key}.log\n$text" }
+}
+pool($jobs, \&judge, sort { $b->{cost} <=> $a->{cost} } @parts);
+
+spill("$book.$$", JSON::PP->new->canonical->pretty->encode($took));
+rename "$book.$$", $book;
+@ran = sort { $b->[0] <=> $a->[0] } @ran;
+if (@ran > 1) {
+    print "slowest:\n";
+    printf "  %6.2f s  %s%s\n", $_->[0], $_->[1], $_->[0] > $slow ? "  over $slow s" : "" for @ran[0 .. ($#ran < 9 ? $#ran : 9)];
+}
+if ($passed + $failed != @units) { print "ui tests: ", scalar(@units), " asked, ", $passed + $failed, " answered\n"; $failed ||= 1 }
+printf "ui tests: %d passed, %d failed in %d s, %d parts\n", $passed, $failed, ceil(time - $began), scalar(@parts);
+exit($failed ? 1 : 0);

@@ -39,7 +39,7 @@ async function inBrowser({ board, mails }, spaces, who) {
       await row.locator("input[type=checkbox]:checked").waitFor();
     }
     await page.getByRole("button", { name: "Allow" }).click();
-    await page.waitForURL(`${v.address}?**`);
+    await page.waitForURL(`${v.address}?**`).catch(async (error) => { throw new Error(`Allow led nowhere: ${await page.locator("body").innerText()} ${errors.join(" ")}`, { cause: error }); });
     assert.deepEqual(errors, []);
     assert.deepEqual([to.searchParams.get("iss"), to.searchParams.get("state")], [origin, "a-state"]);
     v.code = to.searchParams.get("code");

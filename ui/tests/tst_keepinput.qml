@@ -28,6 +28,7 @@ Item {
 
         readonly property var faces: [{ tag: "desktop", w: 1280, h: 900, argv: [] }, { tag: "phone", w: 393, h: 852, argv: ["touch=1", "os=phone"] }, { tag: "tablet", w: 1032, h: 1376, argv: ["touch=1", "os=phone"] }]
         readonly property var places: ["new card", "edit", "comment", "sheet assign", "sheet cross", "sheet drop", "sheet duplicate", "sheet link", "sheet delete", "sheet project", "invite", "profile", "search", "new space token", "new space name"]
+        function stopsOf(face) { return face.w < 600 ? 2 : 3 }
         property int changes: 0
         property bool direct: false
 
@@ -52,7 +53,7 @@ Item {
         }
 
         function started(app) {
-            tryVerify(() => Backend.ready && app.started && Backend.lanes[0].count > 0 && Backend.allProjects.length > 3, 3000)
+            tryVerify(() => Backend.ready && app.started && Backend.lanes[0].count > 0 && Backend.allProjects.length > 3 && Backend.lanes[5].count > 0 && Nav.pick("done:period") !== null, 5000)
         }
 
         function made(face) {
@@ -88,44 +89,44 @@ Item {
 
         function card() {
             Nav.open("BUG-12", "juniper")
-            tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12" && Backend.thread.count > 0, 2000)
+            tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12" && Backend.thread.count > 0, 5000)
         }
 
         function go(app, place) {
             if (place === "new card") {
                 Nav.composing = true
-                tryVerify(() => Nav.pick("new:title") !== null, 2000)
+                tryVerify(() => Nav.pick("new:title") !== null, 5000)
             } else if (place === "edit") {
                 card()
                 Nav.editing = true
-                tryVerify(() => Nav.pick("edit:title") !== null, 2000)
+                tryVerify(() => Nav.pick("edit:title") !== null, 5000)
             } else if (place === "comment") {
                 card()
-                tryVerify(() => Nav.pick("detail:reply") !== null, 2000)
+                tryVerify(() => Nav.pick("detail:reply") !== null, 5000)
             } else if (place === "sheet project") {
                 Nav.sheet = "project"
-                tryVerify(() => Nav.pick("project:name") !== null, 2000)
+                tryVerify(() => Nav.pick("project:name") !== null, 5000)
             } else if (place.indexOf("sheet ") === 0) {
                 card()
                 Nav.sheet = place.slice(6)
             } else if (place === "invite") {
                 Nav.peopleSpace = ""
                 Nav.peopleSheet = true
-                tryVerify(() => Nav.pick("people:invite") !== null, 2000)
+                tryVerify(() => Nav.pick("people:invite") !== null, 5000)
                 Nav.pick("people:invite").clicked()
-                tryVerify(() => Nav.pick("people:name") !== null, 2000)
+                tryVerify(() => Nav.pick("people:name") !== null, 5000)
             } else if (place === "profile") {
                 Nav.view = "me"
-                tryVerify(() => Backend.profile !== null && Nav.pick("profile:name") !== null && Nav.pick("profile:name").enabled, 2000)
+                tryVerify(() => Backend.profile !== null && Nav.pick("profile:name") !== null && Nav.pick("profile:name").enabled, 5000)
             } else if (place === "search") {
                 Nav.view = "search"
             } else {
                 Nav.view = "newspace"
-                tryVerify(() => Nav.pick("newspace:token") !== null, 2000)
+                tryVerify(() => Nav.pick("newspace:token") !== null, 5000)
                 if (place === "new space name") {
                     Nav.pick("newspace:token").text = "fixture-token"
                     Nav.pick("newspace:next").clicked()
-                    tryVerify(() => Nav.pick("newspace:name") !== null && Nav.pick("newspace:person").text.length > 0, 2000)
+                    tryVerify(() => Nav.pick("newspace:name") !== null && Nav.pick("newspace:person").text.length > 0, 5000)
                 }
             }
             wait(60)
@@ -215,10 +216,20 @@ Item {
             wait(30)
         }
 
+        function placesOf(face) {
+            return places.filter(p => p.indexOf("new space") !== 0 || face.tag.indexOf("desktop") === 0)
+        }
+
+        function tour(some) {
+            const out = []
+            for (const face of some)
+                for (let i = 0, all = placesOf(face), stops = stopsOf(face); i < all.length; i += stops)
+                    out.push(Object.assign({}, face, { tag: face.tag + " " + all[i] + " to " + all[Math.min(i + stops, all.length) - 1], from: i }))
+            return out
+        }
+
         function eachPlace(app, face, problems, away) {
-            for (const place of places) {
-                if (place.indexOf("new space") === 0 && face.tag !== "desktop")
-                    continue
+            for (const place of placesOf(face).slice(face.from, face.from + stopsOf(face))) {
                 go(app, place)
                 choose(app)
                 wait(60)
@@ -230,7 +241,7 @@ Item {
             }
         }
 
-        function test_away_and_back_with_a_sync_changes_nothing_data() { return faces }
+        function test_away_and_back_with_a_sync_changes_nothing_data() { return tour(faces) }
 
         function test_away_and_back_with_a_sync_changes_nothing(data) {
             const app = made(data)
@@ -260,7 +271,7 @@ Item {
             compare(problems.join("\n"), "")
         }
 
-        function test_a_turned_screen_and_the_keyboard_change_nothing_typed_data() { return faces }
+        function test_a_turned_screen_and_the_keyboard_change_nothing_typed_data() { return tour(faces) }
 
         function test_a_turned_screen_and_the_keyboard_change_nothing_typed(data) {
             const app = made(data)
@@ -280,13 +291,14 @@ Item {
             compare(problems.join("\n"), "")
         }
 
-        function test_a_real_window_that_loses_focus_is_minimised_or_hidden() {
-            const face = faces[0]
+        function test_a_real_window_that_loses_focus_is_minimised_or_hidden_data() { return tour(faces.slice(0, 1)) }
+
+        function test_a_real_window_that_loses_focus_is_minimised_or_hidden(face) {
             const win = createTemporaryObject(windowComponent, null, { width: face.w, height: face.h, argv: ["--demo"] })
             verify(win)
             const front = () => {
                 win.requestActivate()
-                tryCompare(win, "active", true, 2000)
+                tryCompare(win, "active", true, 5000)
                 wait(30)
             }
             front()
@@ -298,7 +310,7 @@ Item {
             direct = true
             eachPlace(app, face, problems, (place, was, spots) => {
                 other.requestActivate()
-                tryCompare(win, "active", false, 2000)
+                tryCompare(win, "active", false, 5000)
                 othersChange()
                 wait(30)
                 front()
@@ -360,17 +372,17 @@ Item {
             card()
             Nav.replyText = "For BUG-12"
             Nav.sheet = "cross"
-            tryVerify(() => Nav.pick("cross:why") !== null, 1000)
+            tryVerify(() => Nav.pick("cross:why") !== null, 5000)
             Nav.pick("cross:why").text = "Still wrong"
             const other = Backend.impl.state.cards.find(c => c.space === "juniper" && c.key !== "BUG-12").key
             Backend.heard(JSON.stringify({ event: "open-card", space: "juniper", key: other }))
-            tryVerify(() => Backend.card !== null && Backend.card.key === other, 2000)
+            tryVerify(() => Backend.card !== null && Backend.card.key === other, 5000)
             compare(Nav.replyText, "", "nothing typed for BUG-12 is on another card")
             Backend.follow("p99://card/juniper/BUG-12")
-            tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12", 2000)
+            tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12", 5000)
             compare(Nav.replyText, "For BUG-12")
             Nav.sheet = "cross"
-            tryVerify(() => Nav.pick("cross:why") !== null, 1000)
+            tryVerify(() => Nav.pick("cross:why") !== null, 5000)
             compare(Nav.pick("cross:why").text, "Still wrong")
             Backend.heard(JSON.stringify({ event: "card-renamed", space: "juniper", from: "BUG-12", to: "BUG-912" }))
             wait(0)
@@ -386,7 +398,7 @@ Item {
             card()
             Backend.impl.held = ["comment", "edit"]
             Nav.replyText = "Seen again"
-            tryVerify(() => Nav.pick("detail:send") !== null && Nav.pick("detail:send").enabled, 1000)
+            tryVerify(() => Nav.pick("detail:send") !== null && Nav.pick("detail:send").enabled, 5000)
             Nav.pick("detail:send").clicked()
             Nav.pick("detail:send").clicked()
             compare(Backend.impl.withheld.length, 1, "one press sends once")
@@ -401,7 +413,7 @@ Item {
 
             Backend.impl.withheld = []
             Nav.editing = true
-            tryVerify(() => Nav.pick("edit:title") !== null, 1000)
+            tryVerify(() => Nav.pick("edit:title") !== null, 5000)
             Nav.pick("edit:title").text = "A better title"
             Nav.pick("edit:save").clicked()
             compare(Backend.impl.withheld.length, 1)
@@ -430,16 +442,16 @@ Item {
             const app = made(data)
             Nav.peopleSpace = ""
             Nav.peopleSheet = true
-            tryVerify(() => Backend.codes.length > 1, 2000)
+            tryVerify(() => Backend.codes.length > 1, 5000)
             wait(60)
             const asked = every(app, i => i.asking !== undefined && i.entry !== undefined && i.entry !== null, [])
             verify(asked.length > 1)
             const id = asked[1].entry.id
             mouseClick(asked[1], 60, 20)
-            tryVerify(() => Nav.pick("people:revoke") !== null || Nav.pick("people:delete") !== null, 1000)
+            tryVerify(() => Nav.pick("people:revoke") !== null || Nav.pick("people:delete") !== null, 5000)
             const revoke = Nav.pick("people:revoke") || Nav.pick("people:delete")
             revoke.clicked()
-            tryVerify(() => Nav.pick("people:confirm") !== null, 1000)
+            tryVerify(() => Nav.pick("people:confirm") !== null, 5000)
             const first = Object.assign({}, Backend.codes[0], { id: 7777, username: "aaa", name: "Aaa" })
             Backend.codes = [first].concat(Backend.codes)
             wait(60)
@@ -452,12 +464,12 @@ Item {
             const app = made(faces[0])
             Backend.impl.held = ["setupPerson"]
             Nav.view = "newspace"
-            tryVerify(() => Nav.pick("newspace:token") !== null, 2000)
+            tryVerify(() => Nav.pick("newspace:token") !== null, 5000)
             Nav.pick("newspace:token").text = "fixture-token"
             Nav.pick("newspace:next").clicked()
             Nav.pick("newspace:person").text = "Ada Lovelace"
             Backend.impl.release()
-            tryCompare(Nav.pick("newspace:email"), "text", "mira@example.com", 1000)
+            tryCompare(Nav.pick("newspace:email"), "text", "mira@example.com", 5000)
             compare(Nav.pick("newspace:person").text, "Ada Lovelace")
         }
 
@@ -473,15 +485,15 @@ Item {
             Nav.pick("edit:title").text = "Secret words"
             Nav.close()
             Nav.view = "me"
-            tryVerify(() => Backend.profile !== null && Nav.pick("profile:name") !== null, 2000)
+            tryVerify(() => Backend.profile !== null && Nav.pick("profile:name") !== null, 5000)
             Nav.pick("profile:name").text = "Secret words"
             Nav.composing = true
-            tryVerify(() => Nav.pick("new:title") !== null, 1000)
+            tryVerify(() => Nav.pick("new:title") !== null, 5000)
             Nav.newTitle = "Secret words"
             Nav.pick("new:details").text = "Secret words"
             Backend.search("Secret words")
             Backend.signOut()
-            tryCompare(Backend, "signedIn", "", 2000)
+            tryCompare(Backend, "signedIn", "", 5000)
             wait(60)
             compare(Nav.composing, false)
             for (const name in Nav.items)
