@@ -554,6 +554,20 @@ Item {
                 verify(cards[i].y - (cards[i - 1].y + cards[i - 1].height) >= 6, "a gap above " + cards[i].key)
         }
 
+        function test_cards_are_cut_inside_the_columns_round_corners() {
+            make([], 1280, 620)
+            for (let i = 0; i < 6; ++i) {
+                const lane = Nav.pick("lane:" + Nav.cls + ":" + i)
+                const list = Nav.pick("lanelist:" + Nav.cls + ":" + i)
+                if (!lane || !list || list.width <= 0 || !list.visible)
+                    continue
+                const at = list.mapToItem(lane, 0, list.height)
+                const r = lane.radius
+                const curve = r - Math.sqrt(r * r - Math.pow(r - Math.min(r, at.x), 2))
+                verify(lane.height - at.y >= curve, "lane " + i + ": " + (lane.height - at.y) + " under " + curve)
+            }
+        }
+
         function test_a_card_says_who_it_is_assigned_to_without_a_username_on_it() {
             make([], 2560, 1440)
             const list = Nav.pick("lanelist:wide:2")

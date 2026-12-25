@@ -162,6 +162,7 @@ Rectangle {
         anchors.topMargin: head.height - 4
         anchors.leftMargin: 4
         anchors.rightMargin: 4
+        anchors.bottomMargin: 4
         clip: true
 
         ListView {
@@ -174,7 +175,7 @@ Rectangle {
             anchors.leftMargin: 4
             anchors.rightMargin: 4
             spacing: 8
-            bottomMargin: 8
+            bottomMargin: 4
             reuseItems: true
             cacheBuffer: 400
             boundsBehavior: Flickable.StopAtBounds
@@ -254,14 +255,13 @@ Rectangle {
     Rectangle {
         visible: list.contentHeight > list.height && !list.atYEnd
         objectName: "lane-fade"
-        x: pit.x
-        width: pit.width
-        anchors.bottom: parent.bottom
+        x: pit.x + 4
+        width: pit.width - 8
+        anchors.bottom: pit.bottom
         height: Theme.fit(36)
-        bottomLeftRadius: Theme.radiusLane - 4
-        bottomRightRadius: Theme.radiusLane - 4
         gradient: Gradient {
             GradientStop { position: 0; color: Theme.tint(col.color, 0) }
+            GradientStop { position: 0.9; color: col.color }
             GradientStop { position: 1; color: col.color }
         }
     }
