@@ -15,7 +15,7 @@ const RESEND: &str = "re_Fw6Yp2Jc9Ga7Mu3";
 const ACCESS: &str = "access-secret-Ub4Ne8Rk2Xo6";
 const HOOK: &str = "https://hooks.slack.com/services/T0EXAMPLE/B0EXAMPLE/Xy7Kp3Wm9QrTe2";
 
-const SHIPPED: [&str; 58] = [
+const SHIPPED: [&str; 59] = [
     "0001_p99.sql",
     "0002_code_uid.sql",
     "0003_code_totp.sql",
@@ -74,6 +74,7 @@ const SHIPPED: [&str; 58] = [
     "0056_connector.sql",
     "0057_agent_reads.sql",
     "0058_connector_link.sql",
+    "0059_due_filed.sql",
 ];
 
 #[derive(Debug, Clone)]

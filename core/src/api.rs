@@ -310,6 +310,8 @@ pub struct WaitingCard {
 impl WaitingCard {
     pub(crate) fn place(&self) -> crate::waits::Place<'_> {
         crate::waits::Place {
+            space: &self.card.space,
+            key: &self.card.key,
             pinned: self.pinned,
             pinned_at: self.pinned_at.as_deref(),
             due: self.card.due.as_deref(),

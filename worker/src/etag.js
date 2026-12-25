@@ -2,7 +2,7 @@ import { sha256Hex } from "./bytes.js";
 import { spaceDay } from "./due.js";
 
 const SHARED_HOURS = 24;
-const SHAPE = "people+comments";
+const SHAPE = "people+comments+dated";
 
 export async function hashOf(text) {
   return (await sha256Hex(text)).slice(0, 24);

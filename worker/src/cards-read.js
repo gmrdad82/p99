@@ -9,7 +9,7 @@ import { peopleOut, readPeople, tookPart } from "./took-part.js";
 import { lastChangeSql, markSql, marksOf, sourceOf, statusesOf } from "./lanes.js";
 import { mentionPeople, mentionsIn } from "./tallies.js";
 import { reactionsByComment, reactionsStatement } from "./reactions.js";
-import { DUE_ITEMS, addDays, dueFields, dueWaitingSql, spaceDay, unseenSql } from "./due.js";
+import { UNSHELVED, datedParts, dueFields, dueWaitingSql, noMentionSql, spaceDay, unseenSql } from "./due.js";
 import { shared, viewer } from "./etag.js";
 
 const DONE_LANE = LANES.length - 1;
@@ -85,13 +85,13 @@ const HEAVY_JOINS = heavyJoins();
 const HANDLE_COLUMNS = `${usernameSql("page.reporter_email")} AS reporter_username, ${usernameSql("page.changed_email")} AS changed_username, ${usernameSql("page.assignee")} AS assignee_username`;
 const PAGE_ORDER = "ORDER BY lane, keyed, COALESCE(ord, ''), id DESC";
 const LANE_ORDER = "r.lane, r.keyed, COALESCE(r.ord, ''), r.id DESC";
-const NEWEST_ORDER = "ORDER BY changed_at DESC, changed_event DESC, id DESC";
+const WAITING_ORDER = "ORDER BY due IS NULL, due, changed_at DESC, changed_event DESC, id DESC";
 
 function awaitsMarkSql(lanes) {
   return `(i.label_id IN ${lanes} AND i.mark IS NULL)`;
 }
 
-function poolSql(scope, wanted, q, mention = null, tomorrow = null) {
+function poolSql(scope, wanted, q, mention = null) {
   const asked = wanted.map((lane) => q.bind(lane)).join(", ");
   const lanes = laneLabelsIn(KEPT_MAP, asked);
   const unlaned = unlanedSql(KEPT_MAP);
@@ -107,31 +107,33 @@ function poolSql(scope, wanted, q, mention = null, tomorrow = null) {
       WHERE m.email = ${q.bind(mention)} AND m.dismissed_at IS NULL AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")}${unseen}`);
     parts.push(`SELECT ${columns}, '${PINNED}' AS why FROM pins p CROSS JOIN items i ON i.id = p.item_id ${join}
       WHERE p.email = ${q.bind(String(mention).toLowerCase())} AND ${scope("i")}`);
-    if (tomorrow !== null) parts.push(`SELECT ${columns}, 'due' AS why FROM ${DUE_ITEMS} ${join}
-      WHERE ${dueWaitingSql(q.bind(mention), q.bind(tomorrow), true)} AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")}${unseen}`);
+    const mine = q.bind(String(mention).toLowerCase());
+    for (const { from, where } of datedParts(mine)) parts.push(`SELECT ${columns}, 'due' AS why FROM ${from} ${join}
+      WHERE ${where} AND ${UNSHELVED} AND ${noMentionSql(mine)} AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")}${unseen}`);
   }
   return parts.join("\n      UNION ALL ");
 }
 
-function listSql(scope, wanted, outer, limit, q, newest = false, mention = null, tomorrow = null) {
-  const changed = newest || outer.some((part) => /\be\./.test(part));
+function listSql(scope, wanted, outer, limit, q, mention = null) {
+  const waits = mention !== null;
+  const changed = waits || outer.some((part) => /\be\./.test(part));
   const joined = changed || outer.length > 0;
   const rank = "ROW_NUMBER() OVER (PARTITION BY lane ORDER BY ord IS NOT NULL, ord, id DESC)";
   const why = mention === null ? "" : ", r.why";
   return `WITH ${LANE_MAP_CTE},
     pool AS (
-      ${poolSql(scope, wanted, q, mention, tomorrow)}),
+      ${poolSql(scope, wanted, q, mention)}),
     ranked AS (
       SELECT id, lane, ord, ord IS NOT NULL AS keyed${mention === null ? `, ${rank}` : `, why, CASE WHEN why IS NULL THEN ${rank.replace("PARTITION BY lane", "PARTITION BY lane, why")} END`} AS place FROM pool),
     picked AS MATERIALIZED (
       SELECT r.lane, r.ord, r.keyed, r.place, r.id${why}${changed ? ", e.id AS changed" : ""} FROM ranked r ${joined ? "CROSS JOIN items i ON i.id = r.id" : ""}
       ${changed ? `LEFT JOIN events e ON e.id = ${lastChangeSql("i")}` : ""}
       ${outer.length ? `WHERE ${outer.join(" AND ")}` : ""}
-      ORDER BY ${mention === null ? "" : `r.why IS '${PINNED}' DESC, `}${newest ? `${CHANGED_AT} DESC, e.id DESC, r.id DESC` : LANE_ORDER} LIMIT ${limit}),
+      ORDER BY ${waits ? `r.why IS '${PINNED}' DESC, i.due IS NULL, i.due, ${CHANGED_AT} DESC, e.id DESC, r.id DESC` : LANE_ORDER} LIMIT ${limit}),
     page AS (
       SELECT r.lane, r.ord, r.keyed, r.place${why}, ${columnsSql(false)}
       FROM picked r CROSS JOIN items i ON i.id = r.id ${changed ? heavyJoins("r.changed") : HEAVY_JOINS})
-    SELECT page.*, ${HANDLE_COLUMNS} FROM page ${newest ? NEWEST_ORDER : PAGE_ORDER}`;
+    SELECT page.*, ${HANDLE_COLUMNS} FROM page ${waits ? WAITING_ORDER : PAGE_ORDER}`;
 }
 
 export function dueListSql(scope, outer, limit) {
@@ -152,7 +154,7 @@ function listFilters(c, params, q) {
   const outer = [];
   const projects = projectsAsked(c, params.getAll("project").map(projectName));
   if (projects.length > 0) outer.push(projectFilterSql(projects, (p) => q.bind(p)));
-  else outer.push("(i.project_id IS NULL OR i.project_id NOT IN (SELECT id FROM projects WHERE archived_at IS NOT NULL))");
+  else outer.push(UNSHELVED);
   const source = params.get("source");
   if (source !== null) outer.push(`${CHANGED_AGENT} = ${q.bind(sourceOf(source))}`);
   const marked = markSql(marksOf(params), q.bind);
@@ -501,8 +503,7 @@ export function waitingListStatement(c) {
   const q = K.query();
   const scope = scopeOf(boardView(c), q);
   const wanted = WAITING_LANES.map((word) => laneIndex(word));
-  const tomorrow = addDays(spaceDay(c), 1);
-  return c.env.DB.prepare(listSql(scope, wanted, [], q.bind(MAX_CARDS_LIMIT), q, true, c.actor.email, tomorrow)).bind(...q.binds);
+  return c.env.DB.prepare(listSql(scope, wanted, [], q.bind(MAX_CARDS_LIMIT), q, c.actor.email)).bind(...q.binds);
 }
 
 export function waitingCountStatement(c, words = WAITING_LANES) {
@@ -511,17 +512,17 @@ export function waitingCountStatement(c, words = WAITING_LANES) {
   const lanes = laneLabelsIn(KEPT_MAP, words.map((word) => q.bind(laneIndex(word))).join(", "));
   const email = q.bind(c.actor.email);
   const mine = q.bind(String(c.actor.email).toLowerCase());
-  const tomorrow = q.bind(addDays(spaceDay(c), 1));
   const unseen = unseenSql(mine);
+  const dated = datedParts(mine).map(({ from, where }) => `(SELECT count(*) FROM ${from} WHERE ${where} AND ${UNSHELVED} AND ${noMentionSql(mine)} AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")} AND ${unseen})`);
   return c.env.DB.prepare(
     `WITH ${LANE_MAP_CTE}
      SELECT (SELECT count(*) FROM items i WHERE i.label_id IN ${lanes} AND i.mark IS NULL AND ${scope("i")} AND ${unseen})
       + (SELECT count(*) FROM mentions m CROSS JOIN items i ON i.id = m.item_id WHERE m.email = ${email} AND m.dismissed_at IS NULL AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")} AND ${unseen})
-      + (SELECT count(*) FROM ${DUE_ITEMS} WHERE ${dueWaitingSql(email, tomorrow, true)} AND NOT ${awaitsMarkSql(lanes)} AND ${scope("i")} AND ${unseen})
+      + ${dated.join("\n      + ")}
       + (SELECT count(*) FROM pins p CROSS JOIN items i ON i.id = p.item_id WHERE p.email = ${mine} AND ${scope("i")}
         AND (NOT ${unseen} OR (NOT ${awaitsMarkSql(lanes)}
-          AND NOT EXISTS (SELECT 1 FROM mentions m WHERE m.email = ${email} AND m.item_id = i.id AND m.dismissed_at IS NULL)
-          AND NOT COALESCE(${dueWaitingSql(email, tomorrow)}, 0)))) AS n`,
+          AND ${noMentionSql(mine)}
+          AND NOT (${dueWaitingSql(mine)})))) AS n`,
   ).bind(...q.binds);
 }
 
@@ -530,10 +531,9 @@ export function waitReasonStatement(c, row) {
   const lanes = laneLabelsSql(WAITING_LANES.map((word) => q.bind(laneIndex(word))).join(", "), MOST);
   const email = q.bind(String(c.actor.email).toLowerCase());
   const id = q.bind(row.id);
-  const tomorrow = q.bind(addDays(spaceDay(c), 1));
   return c.env.DB.prepare(
     `SELECT COALESCE((SELECT m.reason FROM mentions m WHERE m.email = ${email} AND m.item_id = i.id AND m.dismissed_at IS NULL),
-        CASE WHEN ${awaitsMarkSql(lanes)} THEN 'validating' WHEN COALESCE(${dueWaitingSql(email, tomorrow)}, 0) THEN 'due' END) AS reason,
+        CASE WHEN ${awaitsMarkSql(lanes)} THEN 'validating' WHEN ${dueWaitingSql(email)} THEN 'due' END) AS reason,
       NOT ${unseenSql(email)} AS seen
      FROM items i WHERE i.id = ${id}`,
   ).bind(...q.binds);

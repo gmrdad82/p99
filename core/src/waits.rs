@@ -99,6 +99,8 @@ pub fn waits(cards: &[Card], held: &[(String, Held)]) -> Vec<Wait> {
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Place<'a> {
+    pub space: &'a str,
+    pub key: &'a str,
     pub pinned: bool,
     pub pinned_at: Option<&'a str>,
     pub due: Option<&'a str>,
@@ -107,19 +109,25 @@ pub struct Place<'a> {
 
 pub fn order(a: Place, b: Place, way: Order) -> Ordering {
     let day = |p: Place<'_>| p.due.filter(|d| !d.is_empty()).map(str::to_owned);
+    let named = by_key(a).cmp(&by_key(b));
     let turned = match way {
-        Order::Oldest => a.since.cmp(&b.since),
-        Order::Newest => b.since.cmp(&a.since),
+        Order::Oldest => a.since.cmp(&b.since).then(named),
+        Order::Newest => a.since.cmp(&b.since).then(named).reverse(),
     };
     let dated = match (day(a), day(b)) {
         (Some(a), Some(b)) => a.cmp(&b),
         (a, b) => b.is_some().cmp(&a.is_some()),
     };
     match (a.pinned, b.pinned) {
-        (true, true) => a.pinned_at.cmp(&b.pinned_at),
+        (true, true) => a.pinned_at.cmp(&b.pinned_at).then(named),
         (false, false) => dated.then(turned),
         _ => b.pinned.cmp(&a.pinned),
     }
+}
+
+fn by_key(place: Place<'_>) -> (&str, &str, u64) {
+    let (kind, number) = place.key.split_once('-').unwrap_or((place.key, ""));
+    (place.space, kind, number.parse().unwrap_or_default())
 }
 
 pub fn began<'a>(board: &'a Value, key: &str) -> Option<&'a str> {
@@ -271,61 +279,26 @@ mod tests {
     }
 
     #[test]
-    fn pinned_come_first_then_the_due_days_soonest_first_then_the_rest_by_the_switch() {
-        let pin = |at| Place {
-            pinned: true,
-            pinned_at: Some(at),
-            due: Some("2026-10-01"),
-            since: None,
-        };
-        let row = |due, since| Place {
-            due,
-            since: Some(since),
-            ..Place::default()
-        };
-        let rows = [
-            ("old", row(None, "2026-10-01T09:00:00Z")),
-            ("new", row(None, "2026-10-04T09:00:00Z")),
-            ("far", row(Some("2027-03-01"), "2026-09-01T09:00:00Z")),
-            ("soon late", row(Some("2026-10-06"), "2026-10-03T09:00:00Z")),
-            (
-                "soon early",
-                row(Some("2026-10-06"), "2026-10-02T09:00:00Z"),
-            ),
-            ("overdue", row(Some("2026-09-30"), "2026-10-05T09:00:00Z")),
-            ("second pin", pin("2026-10-03T09:00:00Z")),
-            ("first pin", pin("2026-10-01T09:00:00Z")),
-        ];
-        let laid = |way| {
-            let mut rows = rows;
-            rows.sort_by(|a, b| order(a.1, b.1, way));
-            rows.map(|r| r.0)
-        };
-        assert_eq!(
-            laid(Order::Oldest),
-            [
-                "first pin",
-                "second pin",
-                "overdue",
-                "soon early",
-                "soon late",
-                "far",
-                "old",
-                "new"
-            ]
-        );
-        assert_eq!(
-            laid(Order::Newest),
-            [
-                "first pin",
-                "second pin",
-                "overdue",
-                "soon late",
-                "soon early",
-                "far",
-                "new",
-                "old"
-            ]
-        );
+    fn pinned_come_first_then_the_due_days_then_the_rest_by_the_switch_as_the_web_and_the_app_do() {
+        let shared: Value =
+            serde_json::from_str(include_str!("../../worker/test/waiting-order.json")).unwrap();
+        let mut rows: Vec<Place> = shared["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| Place {
+                space: "acme",
+                key: c["key"].as_str().unwrap(),
+                pinned: c["pinned_at"].is_string(),
+                pinned_at: c["pinned_at"].as_str(),
+                due: c["due"].as_str(),
+                since: c["waits_at"].as_str().or(c["changed_at"].as_str()),
+            })
+            .collect();
+        for (way, word) in [(Order::Oldest, "oldest"), (Order::Newest, "newest")] {
+            rows.sort_by(|a, b| order(*a, *b, way));
+            let keys: Vec<&str> = rows.iter().map(|r| r.key).collect();
+            assert_eq!(serde_json::json!(keys), shared[word], "{word}");
+        }
     }
 }

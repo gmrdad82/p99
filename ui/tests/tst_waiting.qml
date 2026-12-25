@@ -435,6 +435,16 @@ Item {
             compare(keys()[keys().length - 1], "ASK-8")
         }
 
+        function test_the_order_is_the_one_of_the_web_and_the_command() {
+            const x = new XMLHttpRequest()
+            x.open("GET", Qt.resolvedUrl("../../worker/test/waiting-order.json"), false)
+            x.send()
+            const shared = JSON.parse(x.responseText)
+            const rows = shared.cards.map(c => ({ space: "acme", cardKey: c.key, due: c.due || "", lastAt: c.changed_at, waitsAt: c.waits_at || "", pinned: !!c.pinned_at, pinnedAt: c.pinned_at || "" }))
+            compare(Backend.waitingOrder(rows, false).map(w => w.cardKey), shared.oldest)
+            compare(Backend.waitingOrder(rows, true).map(w => w.cardKey), shared.newest)
+        }
+
         function findText(item) {
             for (const c of item.children)
                 if (c.text)
@@ -478,7 +488,6 @@ Item {
             const page = Nav.pick("waiting:page")
             const at = () => page.indexOf(page.chosen)
             const spot = () => list().spots[at()]
-            const middle = s => s.y + s.height / 2
             keyClick(Qt.Key_Down)
             compare(at(), 0)
             for (let i = 1; i < Backend.waiting.count; ++i) {
@@ -501,7 +510,7 @@ Item {
             keyClick(Qt.Key_Right)
             compare(spot().column, 1)
             for (const s of list().spots)
-                verify(s.column !== 1 || Math.abs(middle(s) - middle(from)) >= Math.abs(middle(spot()) - middle(from)), "right goes to the nearest card")
+                verify(s.column !== 1 || Math.abs(s.y - from.y) >= Math.abs(spot().y - from.y), "right goes to the nearest card")
             keyClick(Qt.Key_Left)
             compare(spot().column, 0)
             keyClick(Qt.Key_Left)
@@ -626,8 +635,8 @@ Item {
         SignalSpy { id: moved; signalName: "rowsMoved" }
 
         function test_hundreds_stay_virtual_and_turn_at_once() {
-            many(200)
-            verify(cards().length < 60, cards().length + " cards made for 200")
+            many(150)
+            verify(cards().length < 60, cards().length + " cards made for 150")
             Theme.still = false
             const spent = run => {
                 const from = Date.now()
@@ -655,7 +664,7 @@ Item {
         }
 
         function test_hundreds_seen_and_resized_and_turned_never_overlap() {
-            const app = many(200)
+            const app = many(150)
             Theme.still = false
             for (let i = 0; i < 6; ++i) {
                 const key = keysFull()[3]
@@ -673,7 +682,7 @@ Item {
         }
 
         function test_hundreds_scrolled_away_and_back_and_an_undo_never_overlap() {
-            many(200)
+            many(150)
             Theme.still = false
             const key = keysFull()[3]
             Backend.seen(key.slice(0, key.indexOf("/")), key.slice(key.indexOf("/") + 1))

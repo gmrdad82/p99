@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DOOR, serveFront } from "./front-stage.mjs";
 import { launch, repo } from "./sheet-stage.mjs";
@@ -15,13 +15,15 @@ const ASK = "Grace wants the export as CSV; I propose adding --csv to the export
 const TITLES = ["The total keeps the old price", "The checkout total keeps the old shipping price after the address changes on the last step of the order", "Export"];
 const day = (n) => new Date(Date.UTC(2026, 11, n)).toISOString();
 
+const DUE = { 2: "2026-12-10", 9: "2026-12-16", 12: "2026-12-16", 14: "2027-01-20" };
+
 const CARDS = Array.from({ length: 14 }, (_, i) => {
   const n = i + 1;
   const lane = LANES[n <= 9 ? 3 : n % 2 ? 2 : 0];
   return {
     key: `TSK-${n}`, kind: ["bug", "feature", "task", "video", "question"][n % 5], project: PROJECTS[n % 3], mark: n === 4 ? "check" : n === 5 ? "cross" : null, status: lane.word, label: lane.label, lane: n, title: TITLES[n % 3],
     host: "shop.example.com", assignee: [ADA, GRACE, null][n % 3]?.username ?? null, order: String(n / 1000).padEnd(6, "0"), changed_at: day(1 + ((n * 5) % 14)), created_at: day(1), done_at: null,
-    due: n === 12 ? "2026-12-16" : null, due_from: n === 12 ? "2026-12-02" : null,
+    due: DUE[n] ?? null, due_from: DUE[n] ? "2026-12-02" : null,
     changed_by: { name: GRACE.name, username: GRACE.username, agent: n % 4 === 0 || n === 10, via: n % 4 === 0 || n === 10 ? "claude-code" : null },
     handling: n === 10 ? { state: "waiting", on: ADA.username, at: day(8) } : null,
   };
@@ -31,7 +33,7 @@ const WAITS = { "TSK-10": { reason: "ask", at: day(3) }, "TSK-11": { reason: "me
 function answer(method, path, o, second) {
   const route = new URL(path, "https://stub").pathname.replace(/^\/_p99\/api/, "");
   if (route === "/me") return { ...ADA, role: o.role || "owner", manager: !o.role, version: "draft" };
-  if (route === "/board") return { board: { lanes: LANES }, cards: second ? [{ ...CARDS[0], key: "TSK-90", changed_at: day(9) }] : o.cards || CARDS, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1", today: "2026-12-15", mentioned: second ? [] : Object.keys(WAITS), asks: second ? {} : { "TSK-10": ASK }, waits: second ? {} : WAITS, due: second ? [] : ["TSK-12"], pins: second ? {} : o.pins || {}, seen: [] };
+  if (route === "/board") return { board: { lanes: LANES }, cards: second ? [{ ...CARDS[0], key: "TSK-90", changed_at: day(9) }] : o.cards || CARDS, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1", today: "2026-12-15", mentioned: second ? [] : Object.keys(o.waits || WAITS), asks: second || o.waits ? {} : { "TSK-10": ASK }, waits: second ? {} : o.waits || WAITS, due: second ? [] : ["TSK-12"], ...(second ? {} : { dated: o.dated || ["TSK-12", "TSK-14"] }), pins: second ? {} : o.pins || {}, seen: [] };
   if (route === "/people") return { people: [ADA, GRACE] };
   if (route === "/stream-ticket") return { ticket: "live-ticket" };
   if (route === "/space") return { space: { slug: "northwind", name: "Northwind" }, projects: PROJECTS.map((name) => ({ name, open: 3, closed: 1 })) };
@@ -103,11 +105,34 @@ async function run(opened, fn) {
   }
 }
 
-const OLDEST = [13, 3, 6, 10, 9, 1, 7, 2, 8, 12, 11];
+const SHARED = JSON.parse(readFileSync(join(repo, "worker", "test", "waiting-order.json"), "utf8"));
+const OLDEST = [2, 9, 12, 14, 13, 3, 6, 10, 1, 7, 8, 11];
+const NEWEST = [2, 12, 9, 14, 11, 8, 7, 1, 10, 6, 3, 13];
+const GAP = 8;
+const boxes = (page) => inBoard(page, (r) => [...r.querySelectorAll(".waitgrid > .tile")].map((e) => { const b = e.getBoundingClientRect(); return { key: e.dataset.key, x: b.left, y: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; }));
+
+function packed(c, cols, unit = 1) {
+  const lefts = [...new Set(c.map((x) => Math.round(x.x)))].sort((a, b) => a - b);
+  assert.equal(lefts.length, Math.min(cols, c.length), "columns");
+  const gap = GAP * unit, ends = Array(cols).fill(c[0].y);
+  for (const x of c) {
+    const at = ends.reduce((low, end, n) => (end < ends[low] - 0.5 ? n : low), 0);
+    assert.ok(Math.abs(x.x - lefts[at]) <= 1 && Math.abs(x.y - ends[at]) < 0.6, `${x.key} goes to the shortest column: ${JSON.stringify([x.x, x.y, lefts, ends])}`);
+    ends[at] = x.b + gap;
+  }
+}
+
+function toward(c, from, key) {
+  const cols = [...new Set(c.map((x) => Math.round(x.x)))].sort((a, b) => a - b);
+  const me = c[from], at = cols.indexOf(Math.round(me.x)) + (key === "ArrowLeft" ? -1 : key === "ArrowRight" ? 1 : 0);
+  const col = c.filter((x) => Math.round(x.x) === cols[at]);
+  const to = /Up|Down/.test(key) ? col[col.indexOf(me) + (key === "ArrowUp" ? -1 : 1)] : col.sort((a, b) => Math.abs(a.y - me.y) - Math.abs(b.y - me.y))[0];
+  return c.indexOf(to ?? me);
+}
 
 for (const [w, hgt, cols, touch, name] of [[1428, 1257, 4, false, "desktop"], [1032, 1376, 3, true, "tablet"], [852, 393, 3, true, "phone-wide"], [390, 844, 1, true, "phone"]]) {
   for (const look of ["light", "dark"]) {
-    test(`${w}x${hgt} ${look}: ${cols} column${cols > 1 ? "s" : ""} of the board's own cards, read left to right, one height in a row, nothing over another`, async () => {
+    test(`${w}x${hgt} ${look}: ${cols} column${cols > 1 ? "s" : ""} of the board's own cards, each as tall as what it holds, laid to the shortest column, nothing over another`, async () => {
       await run(await open(w, hgt, { touch, look, two: true, pins: { "TSK-7": day(2) } }), async ({ page }) => {
         const got = await inBoard(page, (r) => {
           const b = (e) => { const x = e.getBoundingClientRect(); return { x: x.left, y: x.top, r: x.right, b: x.bottom, w: x.width, h: x.height }; };
@@ -115,23 +140,22 @@ for (const [w, hgt, cols, touch, name] of [[1428, 1257, 4, false, "desktop"], [1
           const tiles = [...r.querySelectorAll(".waitgrid > .tile")];
           return {
             grid: b(r.querySelector(".waitgrid")), page: b(page), across: page.scrollWidth - page.clientWidth,
-            cards: tiles.map((e) => ({ ...b(e), key: e.dataset.key, say: !!e.querySelector(".say"), stripe: getComputedStyle(e).borderLeftWidth, strip: b(e.querySelector(".wact")), foot: b(e.querySelector(".f")), title: b(e.querySelector(".t")), faces: [...e.querySelectorAll(".f .av")].map(b), seats: [...e.querySelectorAll(".mseat")].map((s) => ({ ...b(s), name: s.getAttribute("aria-label"), tag: s.tagName })), why: b(e.querySelector(".wsay")) })),
+            cards: tiles.map((e) => ({ ...b(e), key: e.dataset.key, say: !!e.querySelector(".say"), stripe: getComputedStyle(e).borderLeftWidth, strip: b(e.querySelector(".wact")), foot: b(e.querySelector(".f")), title: b(e.querySelector(".t")), line: parseFloat(getComputedStyle(e.querySelector(".t")).lineHeight), text: e.querySelector(".t").textContent, faces: [...e.querySelectorAll(".f .av")].map(b), seats: [...e.querySelectorAll(".mseat")].map((s) => ({ ...b(s), name: s.getAttribute("aria-label"), tag: s.tagName })), why: b(e.querySelector(".wsay")) })),
           };
         });
         await page.screenshot({ path: join(SHOTS, `waiting-${name}-${look}.png`) });
         const c = got.cards;
-        assert.equal(c.length, 12);
-        assert.equal(new Set(c.map((x) => Math.round(x.x))).size, cols, "columns");
-        for (let i = 0; i < c.length; i += cols) assert.equal(new Set(c.slice(i, i + cols).map((x) => x.h.toFixed(1))).size, 1, "one height in a row");
+        assert.equal(c.length, 13);
+        packed(c, cols);
+        assert.ok(new Set(c.map((x) => Math.round(x.h))).size > 1, "a one-line title takes one line");
+        for (const x of c.filter((x) => x.text === "Export")) assert.ok(Math.abs(x.title.h - x.line) < 1, "no blank line is kept");
         assert.equal(new Set(c.map((x) => x.w.toFixed(1))).size, 1, "one width");
         c.forEach((x, i) => {
-          const before = c[i - 1];
-          if (before) assert.ok(i % cols ? x.y === before.y && x.x > before.x : x.y > before.y && x.x === c[0].x, `${x.key} reads on from ${before.key}`);
           for (const y of c.slice(i + 1)) assert.ok(x.r <= y.x || y.r <= x.x || x.b <= y.y || y.b <= x.y, `${x.key} and ${y.key} overlap`);
           assert.equal(x.stripe, "4px");
           assert.ok(!x.say, "no status strip lies over the avatars");
           assert.ok(x.faces.length && x.faces.every((f) => f.b <= x.strip.y), "the strip is clear of the avatars");
-          assert.ok(x.strip.b <= x.b && x.strip.x >= x.x && x.strip.r <= x.r, "the strip is inside the card");
+          assert.ok(x.b - x.strip.b < 3 && x.strip.b <= x.b && x.strip.x >= x.x && x.strip.r <= x.r, "the strip is inside the card");
           assert.ok(x.seats.every((s) => s.name && s.tag === "BUTTON" && s.r <= x.r && s.x >= x.why.r));
           if (touch) assert.ok(x.seats.every((s) => s.w >= 44 && s.h >= 44), "44 px to touch");
         });
@@ -159,18 +183,31 @@ test("a waiting card is the board's own tile: the same box, stripe, outline, chi
   });
 });
 
-test("oldest first by when each began to wait; Newest first turns it round and is remembered apart from the comments", async () => {
+test("the dated cards come first, soonest first; the rest oldest first by when each began to wait; Newest first turns it round and is remembered apart from the comments", async () => {
   await run(await open(1428, 1257), async ({ page, start }) => {
     assert.deepEqual(await order(page), OLDEST);
     const pressed = () => inBoard(page, (r) => r.querySelector(".worder [aria-pressed=true]").textContent);
     assert.equal(await pressed(), "Oldest first");
     await page.locator('.worder [data-v="new"]').click();
-    await until(page, (r) => r.querySelector(".waitgrid > .tile").dataset.key === "TSK-11");
-    assert.deepEqual(await order(page), [...OLDEST].reverse());
+    await until(page, (r) => r.querySelectorAll(".waitgrid > .tile")[1].dataset.key === "TSK-12");
+    assert.deepEqual(await order(page), NEWEST);
     assert.deepEqual(await page.evaluate(() => [localStorage.getItem("p99:waiting-order"), localStorage.getItem("p99:order")]), ["new", null]);
     await start();
     assert.equal(await pressed(), "Newest first");
-    assert.deepEqual(await order(page), [...OLDEST].reverse());
+    assert.deepEqual(await order(page), NEWEST);
+  });
+});
+
+test("the order is the one of the app and the command", async () => {
+  const cards = SHARED.cards.map((c) => { const l = LANES[c.due || c.waits_at ? 0 : 3]; return { ...CARDS[0], ...c, status: l.word, label: l.label }; });
+  const kept = (field) => Object.fromEntries(SHARED.cards.filter((c) => c[field]).map((c) => [c.key, c[field]]));
+  const waits = Object.fromEntries(Object.entries(kept("waits_at")).map(([key, at]) => [key, { reason: "mention", at }]));
+  await run(await open(1428, 1257, { cards, waits, dated: Object.keys(kept("due")), pins: kept("pinned_at") }), async ({ page }) => {
+    const keys = () => inBoard(page, (r) => [...r.querySelectorAll(".waitgrid > .tile")].map((e) => e.dataset.key));
+    assert.deepEqual(await keys(), SHARED.oldest);
+    await page.locator('.worder [data-v="new"]').click();
+    await until(page, (r, last) => [...r.querySelectorAll(".waitgrid > .tile")].pop().dataset.key === last, SHARED.newest.at(-1));
+    assert.deepEqual(await keys(), SHARED.newest);
   });
 });
 
@@ -182,6 +219,10 @@ test("each reason is said in a line; a card in Validating offers the marks and D
     assert.deepEqual(got["TSK-10"], [ASK, "seen"]);
     assert.deepEqual(got["TSK-11"], ["mentioned you", "seen"]);
     assert.deepEqual(got["TSK-12"], ["due tomorrow", "seen"]);
+    assert.deepEqual([got["TSK-14"][0].slice(0, 4), got["TSK-14"][1]], ["due ", "seen"], "a day weeks away waits too");
+    assert.deepEqual(got["TSK-9"], ["Validating", "check cross drop"], "a dated card in Validating still asks for its check");
+    assert.equal(await inBoard(page, (r) => r.querySelector(".whead .note").textContent), "12 cards wait on you");
+    assert.equal(await inBoard(page, (r) => r.querySelector(".rail [data-go=waiting] .pill").textContent), "12");
     assert.deepEqual(got["TSK-13"], ["replied to you", "seen"]);
   });
 });
@@ -253,16 +294,42 @@ test("Seen takes the card off for you alone, the rest move up, the keyboard goes
   });
 });
 
-test("the arrows walk the grid both ways and Enter opens the card", async () => {
+test("the arrows walk a column and across to the nearest card, j and k read on, and Enter opens the card", async () => {
   await run(await open(1428, 1257), async ({ page }) => {
     const at = () => inBoard(page, (r) => Number(r.activeElement.dataset.key.slice(4)));
-    const steps = [["ArrowRight", 0], ["ArrowRight", 1], ["ArrowDown", 5], ["ArrowLeft", 4], ["ArrowUp", 0], ["End", 10], ["Home", 0]];
-    for (const [key, i] of steps) {
+    const c = await boxes(page);
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await at(), OLDEST[0]);
+    let i = 0;
+    for (const key of ["ArrowRight", "ArrowDown", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "ArrowLeft", "ArrowLeft", "ArrowUp", "ArrowUp"]) {
+      await page.keyboard.press(key);
+      i = toward(c, i, key);
+      assert.equal(await at(), OLDEST[i], key);
+    }
+    for (const [key, i] of [["Home", 0], ["j", 1], ["j", 2], ["j", 3], ["j", 4], ["k", 3], ["End", 11], ["j", 11], ["Home", 0], ["k", 0]]) {
       await page.keyboard.press(key);
       assert.equal(await at(), OLDEST[i], key);
     }
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => /TSK-13/.test(location.pathname));
+    await page.waitForFunction(() => /TSK-2$/.test(location.pathname));
+  });
+});
+
+test("the columns follow the window and a card that grows, and a card that leaves eases the rest into place", async () => {
+  await run(await open(1428, 1257), async ({ page }) => {
+    packed(await boxes(page), 4);
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await until(page, (r) => getComputedStyle(r.querySelector(".waitgrid")).gridTemplateColumns.split(" ").length < 4);
+    const cols = await inBoard(page, (r) => getComputedStyle(r.querySelector(".waitgrid")).gridTemplateColumns.split(" ").length);
+    packed(await boxes(page), cols);
+    await inBoard(page, (r) => { r.querySelector('.waitgrid > .tile[data-key="TSK-9"] .t').textContent = "A title that grows to a second line once its card is written again by someone else"; });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    packed(await boxes(page), cols);
+    await page.locator('.waitgrid > .tile[data-key="TSK-12"] [data-act="seen"]').click();
+    await until(page, (r) => !r.querySelector('.waitgrid > .tile[data-key="TSK-12"]'));
+    assert.ok(await inBoard(page, (r) => [...r.querySelectorAll(".waitgrid > .tile")].some((e) => e.getAnimations().some((a) => a.effect.getTiming().easing !== "linear" && a.effect.getTiming().duration === 280))), "the rest move, eased");
+    await settle(page);
+    packed(await boxes(page), cols);
   });
 });
 
@@ -283,7 +350,7 @@ test("a card that leaves Validating elsewhere leaves the grid live", async () =>
 });
 
 test("with nothing waiting the page says so, with no order to pick", async () => {
-  await run(await open(390, 844, { touch: true, none: true, cards: CARDS.slice(13) }), async ({ page }) => {
+  await run(await open(390, 844, { touch: true, none: true, cards: CARDS.slice(3, 4) }), async ({ page }) => {
     const got = await inBoard(page, (r) => ({ note: r.querySelector(".whead .note").textContent, pick: getComputedStyle(r.querySelector(".worder")).display, cards: r.querySelectorAll(".waitgrid > .tile").length }));
     assert.deepEqual(got, { note: "Nothing waits on you", pick: "none", cards: 0 });
   });
@@ -311,7 +378,7 @@ for (const [w, hgt, cols, touch, name] of [[1428, 1257, 4, false, "desktop"], [1
         }));
         assert.ok(got.cards.length >= 8 && got.cards.every((c) => c.tile), "ordinary cards");
         assert.equal(new Set(got.cards.map((c) => c.x)).size, Math.min(cols, got.cards.length));
-        for (let i = 0; i < got.cards.length; i += cols) assert.equal(new Set(got.cards.slice(i, i + cols).map((c) => c.h)).size, 1, "one height in a row");
+        packed(await boxes(page), cols);
         assert.ok(got.cards.every((c) => c.stripe === "4px" && c.faces && c.space && LANES.some((l) => l.label === c.lane)));
         assert.deepEqual([got.cards[0].left, got.cards[0].w], waiting, "the first card sits where Waiting's does");
         assert.ok(got.across <= 0);
@@ -328,10 +395,12 @@ test("the arrows walk the found cards and Enter opens one", async () => {
     const at = () => inBoard(page, (r) => { const all = [...r.querySelectorAll(".waitgrid > .tile")]; return all.indexOf(r.activeElement); });
     await page.keyboard.press("ArrowDown");
     assert.equal(await at(), 0);
+    const c = await boxes(page);
     await page.keyboard.press("ArrowDown");
-    assert.equal(await at(), 4);
+    const down = toward(c, 0, "ArrowDown");
+    assert.equal(await at(), down);
     await page.keyboard.press("ArrowRight");
-    assert.equal(await at(), 5);
+    assert.equal(await at(), toward(c, down, "ArrowRight"));
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => /TSK-\d+/.test(location.pathname), null, { timeout: 5000 });
   });

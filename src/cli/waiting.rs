@@ -59,6 +59,8 @@ pub fn lines(list: &Waiting, now: i64) -> Vec<String> {
 fn in_order(list: &mut Waiting, board: Option<&serde_json::Value>, way: Order) {
     list.cards.sort_by(|a, b| {
         let [a, b] = [a, b].map(|c| Place {
+            space: "",
+            key: &c.key,
             pinned: c.pinned,
             pinned_at: c.pinned_at.as_deref(),
             due: c.due.as_deref(),

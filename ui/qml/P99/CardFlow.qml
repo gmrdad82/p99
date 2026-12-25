@@ -260,7 +260,7 @@ Flickable {
             return at
         }
         const beside = here.column + (key === Qt.Key_Left ? -1 : 1)
-        const off = spot => Math.abs(spot.y + spot.height / 2 - here.y - here.height / 2)
+        const off = spot => Math.abs(spot.y - here.y)
         let best = at
         for (let i = 0; i < spots.length; ++i)
             if (spots[i].column === beside && (best === at || off(spots[i]) < off(spots[best])))

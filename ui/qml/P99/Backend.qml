@@ -1387,10 +1387,13 @@ QtObject {
         const time = w => Date.parse(w.waitsAt) || Date.parse(w.lastAt) || 0
         const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0
         const dated = (a, b) => !!b.due - !!a.due || compare(a.due, b.due)
-        return rows.map((w, at) => ({ w: w, at: at, time: time(w) }))
+        const byKey = (a, b) => {
+            const [x, y] = [a, b].map(w => w.cardKey.split("-"))
+            return compare(a.space, b.space) || compare(x[0], y[0]) || x[1] - y[1]
+        }
+        return rows.map(w => ({ w: w, time: time(w) }))
             .sort((a, b) => b.w.pinned - a.w.pinned
-                || (a.w.pinned ? compare(a.w.pinnedAt, b.w.pinnedAt) : dated(a.w, b.w) || (a.time - b.time) * (newest ? -1 : 1))
-                || a.at - b.at)
+                || (a.w.pinned ? compare(a.w.pinnedAt, b.w.pinnedAt) || byKey(a.w, b.w) : dated(a.w, b.w) || (a.time - b.time || byKey(a.w, b.w)) * (newest ? -1 : 1)))
             .map(x => x.w)
     }
 
