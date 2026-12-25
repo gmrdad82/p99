@@ -5,10 +5,11 @@ ui="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repo="$(cd "$ui/.." && pwd)"
 build="${P99_UI_BUILD:-$repo/tmp/ui-build}"
 type="${P99_UI_TYPE:-Release}"
+export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_INCREMENTAL=true
 
 start=$(date +%s%N)
-if [ ! -f "$build/CMakeCache.txt" ]; then
-  cmake -S "$ui" -B "$build" -DCMAKE_BUILD_TYPE="$type" "$@"
+if ! grep -qs '^QT_QML_NO_CACHEGEN:[A-Z]*=ON$' "$build/CMakeCache.txt"; then
+  cmake -S "$ui" -B "$build" -DCMAKE_BUILD_TYPE="$type" -DQT_QML_NO_CACHEGEN=ON "$@"
 fi
 cmake --build "$build" -j "$(nproc)"
 end=$(date +%s%N)

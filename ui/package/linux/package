@@ -8,6 +8,7 @@ qt="${P99_QT:-$HOME/.local/opt/p99-mobile/qt/6.13.0/gcc_64}"
 work="${P99_PACKAGE_DIR:-$repo/tmp/package/linux}"
 target="${CARGO_TARGET_DIR:-$repo/target}"
 export PATH="$HOME/.cargo/bin:$PATH"
+export CARGO_BUILD_BUILD_DIR="$work/cargo/{workspace-path-hash}"
 
 fail() { printf 'package linux: %s\n' "$1" >&2; exit 1; }
 
