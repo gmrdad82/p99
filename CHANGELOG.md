@@ -5,9 +5,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 ## Web 1.8.24
 
 - A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
+- In All spaces each card has a clear border in its space's colour.
 - Every card has one height. An agent's status has its own place, so it never covers the people or the date.
 - Each card shows how many comments it has, and its due day with the month.
 - Filters are in one place, with a count and a chip for each. Validating and Done keep their own mark filters.
+- The open cards and bugs are the heading of the board, and the project you are in stands in the line above. The list of projects is on the left only.
 - Empty lanes fold into a slim ribbon and still take a drop. New card is on the New lane only, and one key away.
 - A move by key, a turn of the wheel and a card on its way survive a refresh of the board.
 - Tap areas are at least 44 px, and large text cuts nothing.
@@ -15,9 +17,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 ## Linux 1.7.28
 
 - A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
+- In All spaces each card has a clear border in its space's colour.
 - Every card has one height. An agent's status has its own place, so it never covers the people or the date.
 - Each card shows how many comments it has, and its due day with the month.
 - Validating and Done keep their own mark filters.
+- The open cards and bugs are the heading of the board, and the project you are in stands in the line above. The list of projects is on the left only.
 - Empty lanes fold into a slim ribbon and still take a drop. New card is on the New lane only, and one key away.
 - Nothing stands under a notch or a home bar, and large text cuts no menu or button.
 - A moved card keeps its agent's status.
@@ -25,9 +29,11 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 ## macOS 1.7.28
 
 - A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
+- In All spaces each card has a clear border in its space's colour.
 - Every card has one height. An agent's status has its own place, so it never covers the people or the date.
 - Each card shows how many comments it has, and its due day with the month.
 - Validating and Done keep their own mark filters.
+- The open cards and bugs are the heading of the board, and the project you are in stands in the line above. The list of projects is on the left only.
 - Empty lanes fold into a slim ribbon and still take a drop. New card is on the New lane only, and one key away.
 - Nothing stands under a notch or a home bar, and large text cuts no menu or button.
 - A moved card keeps its agent's status.
@@ -35,6 +41,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 ## Android 1.0.24
 
 - A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
+- In All spaces each card has a clear border in its space's colour.
 - Every card has one height. An agent's status has its own place, so it never covers the people or the date.
 - Each card shows how many comments it has, and its due day with the month.
 - Validating and Done keep their own mark filters.
@@ -45,6 +52,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 ## iOS 1.0.24
 
 - A new look: calmer colours in light and dark, rounded lanes and cards, and the same drawing on the web and in the app.
+- In All spaces each card has a clear border in its space's colour.
 - Every card has one height. An agent's status has its own place, so it never covers the people or the date.
 - Each card shows how many comments it has, and its due day with the month.
 - Validating and Done keep their own mark filters.

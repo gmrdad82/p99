@@ -45,6 +45,7 @@ export const WORDS = {
   no_cards: "No cards",
   open_n: "{n} open",
   of_space: "{name} · {n} open · {b}",
+  of_open: "{n} open · {b}",
   of_spaces: "{s} · {n} open · {b}",
   n_spaces: "{n} spaces",
   one_space: "1 space",

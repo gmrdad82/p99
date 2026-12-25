@@ -18,7 +18,7 @@ function setFold(k, open) {
 
 const RAIL_KEY = "p99:rail";
 
-function railFolded() {
+export function railFolded() {
   try { return localStorage.getItem(RAIL_KEY) === "folded"; } catch (e) { return false; }
 }
 

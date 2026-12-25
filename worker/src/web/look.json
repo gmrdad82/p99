@@ -149,7 +149,7 @@
     "segment_high": 30,
     "people_below": 36,
     "chip": 10.5,
-    "space_edge": 0.4,
+    "space_edge": 0.85,
     "space_corner": 0.28
   },
   "keys": {

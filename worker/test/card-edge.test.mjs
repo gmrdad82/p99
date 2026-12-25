@@ -39,7 +39,7 @@ for (const [look, w, h, phone] of [["light", 1440, 900, false], ["dark", 1440, 9
         assert.ok(t.space, `${t.key} names its space`);
         assert.notEqual(t.top, hair, `${t.key} outline is not the neutral one`);
         assert.equal(t.top, t.right, `${t.key} one outline colour all round`);
-        assert.equal(t.width, "1px");
+        assert.equal(t.width, "2px", `${t.key} the outline is thick enough to read`);
         stripe(t);
         bySpace.set(t.space, (bySpace.get(t.space) || new Set()).add(t.top));
       }

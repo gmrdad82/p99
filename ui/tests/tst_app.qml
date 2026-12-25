@@ -1120,6 +1120,17 @@ Item {
             verify(label)
             compare(label.text, (f.total - f.done) + " open · " + bugs + " bugs")
             verify(label.text.indexOf("done") < 0, "the summary line carries no done total")
+            compare(Nav.pick("top:pick"), null, "no second list of projects beside the one on the left")
+            verify(label.size > Theme.large, "the totals are the heading")
+            const name = Backend.projects.get(0).name
+            Backend.selectProject(name)
+            tryVerify(() => Nav.pick("top:crumb") && Nav.pick("top:crumb").text === name, 1000)
+            Backend.selectProject("")
+            tryCompare(Nav.pick("top:crumb"), "text", "Board", 1000)
+            Backend.setRailFolded(true)
+            tryVerify(() => Nav.pick("top:pick") !== null, 2000, "with the list folded the name opens the projects")
+            verify(label.size < Theme.large)
+            Backend.setRailFolded(false)
         }
 
         function test_select_several_and_move() {

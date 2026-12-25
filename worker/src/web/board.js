@@ -3,7 +3,7 @@ import { composed, doneAt, dropdown, dropStyle, laneOrder, overOf, pressing, sho
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
 import { B, BASE_CSS, DONE_PAGE, EASE, KINDS, KIND_HEARD, KIND_NAME, KIND_SAID, KIND_TINT, LANE_HEARD, LANE_SAID, MARKS, MARK_FILTER, MEDIUM, SHAPES_CSS, SPANS, TOOLS, WIDE, ago, awaitsMark, clock, closes, cls, coarse, dark, disc, enc, filtered, folkKey, h, icon, idOf, inSpace, kept, kindOf, known, laneAt, laneCards, laneIcon, laneInk, laneOfWord, lanes, markDot, markGlyph, markable, mine, mixed, narrow, norm, note, openCount, openedId, person, projectChip, projectColour, put, qs, real, shownKey, spaceBadge, spaceEdge, spacesNow, spark, t, waitingCards, waitsOf, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
-import { FRAME_CSS, fanOf, foldRail, inviteBadge, keysSheet, markFold, meNow, mePage, over, overlay, paintIrail, paintRail, paintTabs, picker, projects, railEdges, shutOver, startSort } from "/_p99/board-frame.js?v=__P99_VERSION__";
+import { FRAME_CSS, fanOf, foldRail, railFolded, inviteBadge, keysSheet, markFold, meNow, mePage, over, overlay, paintIrail, paintRail, paintTabs, picker, projects, railEdges, shutOver, startSort } from "/_p99/board-frame.js?v=__P99_VERSION__";
 
 const LIVE_QUIET = 600;
 export const HOLD_MS = 380;
@@ -538,8 +538,10 @@ function titleNow() {
   const b = bugs === 1 ? t("one_bug") : t("n_bugs", { n: shortNum(bugs) });
   const joined = w ? Math.max(1, w.spaces.filter((x) => x.joined).length) : 1;
   const sp = joined === 1 ? t("one_space") : t("n_spaces", { n: shortNum(joined) });
-  return [p ? p.label : t("all_projects"), cur || !w ? t("of_space", { name: cur ? cur.name : t("all_spaces"), n, b }) : t("of_spaces", { s: sp, n, b })];
+  return [p ? p.label : t("all_projects"), cur || !w ? t("of_space", { name: cur ? cur.name : t("all_spaces"), n, b }) : t("of_spaces", { s: sp, n, b }), cur || !w ? t("of_open", { n, b }) : t("of_spaces", { s: sp, n, b })];
 }
+
+function listed() { return cls() === "wide" && B.view === "board" && !railFolded(); }
 
 function kindsHere() {
   const seen = new Set((B.data ? B.data.cards : []).filter(kept).map(kindOf));
@@ -667,9 +669,10 @@ function paintTop() {
   const w = spacesNow();
   const cur = w && w.pick ? w.spaces.find((x) => x.handle === w.pick) : null;
   const board = B.view === "board";
+  const within = listed() && !!(B.strip && B.strip.now);
   const name = board && cls() === "medium"
     ? h("div", { class: "title", title: sub }, projectButton(title, projectDot()))
-    : h("div", { class: "title crumbs" }, w && cls() === "wide" ? [h("span", { class: "crumb el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "cut", "aria-hidden": "true", text: "/" })] : null, h("span", { class: "t el", text: board ? t("board") : title }));
+    : h("div", { class: "title crumbs" }, w && cls() === "wide" ? [h("span", { class: "crumb el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "cut", "aria-hidden": "true", text: "/" })] : null, within ? projectDot() : null, h("span", { class: "t el", text: within ? title : board ? t("board") : title }));
   const add = adding() ? h("button", { type: "button", class: "btn primary p99-board-new", "aria-label": t("new_card"), title: cls() === "medium" ? t("new_card") : null, onclick: (e) => addCard(e.currentTarget) }, icon("plus", 18), h("span", { text: t("new_card") })) : null;
   if (cls() === "medium") put(B.top, name, B.findBox, board ? [filterChips(), filterButton()] : null, B.liveBox, add);
   else put(B.top, name, h("span", { class: "spacer" }), B.liveBox, B.findBox, add);
@@ -677,8 +680,8 @@ function paintTop() {
 
 function paintHead() {
   if (cls() !== "wide" || B.view !== "board") return put(B.bhead, );
-  const [title, sub] = titleNow();
-  put(B.bhead, h("div", { class: "htitle" }, h("h1", null, projectButton(title, projectDot())), h("p", { class: "sub el", text: sub })), h("span", { class: "spacer" }), filterChips(), headFaces(), filterButton());
+  const [title, sub, open] = titleNow();
+  put(B.bhead, listed() ? h("div", { class: "htitle" }, h("h1", { class: "sums el", text: open })) : h("div", { class: "htitle" }, h("h1", null, projectButton(title, projectDot())), h("p", { class: "sub el", text: sub })), h("span", { class: "spacer" }), filterChips(), headFaces(), filterButton());
 }
 
 function paintNtitle() {
@@ -2059,7 +2062,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .crumbs{display:flex;align-items:center;gap:calc(10*var(--u))}
 .crumbs .crumb{color:var(--d-soft);font-weight:500}
 .crumbs .cut{color:var(--d-faint)}
-.crumbs .t{flex:none}
+.crumbs .t{flex:0 1 auto;min-width:0}
 .top .searchwrap{flex:0 1 calc(280*var(--u));min-width:calc(160*var(--u))}
 .slash{position:absolute;right:calc(7*var(--u));top:50%;transform:translateY(-50%);display:grid;place-items:center;min-width:calc(18*var(--u));height:calc(18*var(--u));border:1px solid var(--d-edge);border-radius:calc(5*var(--u));color:var(--d-soft);font-size:calc(11*var(--u));font-family:var(--font-mono,"P99 Mono",ui-monospace,monospace);line-height:1;pointer-events:none}
 .searchwrap:has(.field:is(:focus,:not(:placeholder-shown))) .slash{display:none}
@@ -2073,6 +2076,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .htitle h1,.nrow h1{margin:0 0 0 calc(-6*var(--u));min-width:0;display:flex}
 .htitle .pick{padding:0 calc(6*var(--u));font-size:calc(24*var(--u));font-weight:600;line-height:calc(30*var(--u));letter-spacing:-.015em}
 .pick:hover{background:color-mix(in srgb,var(--d-raised) 70%,transparent)}
+.htitle .sums{display:block;margin:0;font-size:calc(24*var(--u));font-weight:600;line-height:calc(36*var(--u));letter-spacing:-.015em}
 .htitle .sub{margin:calc(1*var(--u)) 0 0;font-size:calc(13*var(--u));line-height:calc(18*var(--u));color:var(--d-soft)}
 .top .title:has(>.pick){margin-left:calc(-6*var(--u))}
 .top .title>.pick{height:var(--ctl);padding:0 calc(6*var(--u));font-size:calc(17*var(--u));font-weight:600}
@@ -2145,7 +2149,7 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .cards .more{flex:none}
 .tile{--tile:calc(160*var(--u));--line:calc(20*var(--u));--foot:calc(24*var(--u));container:tile/inline-size;position:relative;display:flex;flex-direction:column;height:var(--tile);padding:calc(9*var(--u)) calc(12*var(--u)) 0;border-radius:var(--d-r-card);--face:var(--d-panel);--face-end:var(--d-panel-end);--face-ground:color-mix(in srgb,var(--face) 30%,var(--face-end));background:linear-gradient(170deg,var(--face),var(--face-end));border:1px solid var(--d-hair);border-left-width:calc(4*var(--u));cursor:pointer;text-align:left;flex:none;font-size:calc(14*var(--u));touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:border-color .14s ${EASE}}
 .tile::after{content:"";position:absolute;inset:0;border-radius:calc(8*var(--u)) calc(11*var(--u)) calc(11*var(--u)) calc(8*var(--u));box-shadow:inset 0 0 0 calc(1.5*var(--u)) var(--d-accent);opacity:0;pointer-events:none;transition:opacity .14s ${EASE}}
-.tile[data-space]{border-color:var(--se)}
+.tile[data-space]{border-color:var(--se);border-width:calc(2*var(--u));border-left-width:calc(4*var(--u));padding-top:calc(7*var(--u) + 1px);padding-right:calc(10*var(--u) + 1px)}
 .tile:hover{border-color:color-mix(in srgb,var(--d-soft) 40%,var(--d-hair));--face:var(--d-panel-hover);--face-end:var(--d-panel-hover)}
 .tile[data-space]:where(:hover){border-color:color-mix(in srgb,var(--d-soft) 25%,var(--se))}
 .tile:is([aria-current=true],[data-picked]){--face:var(--d-panel-on);--face-end:var(--d-panel-on)}
