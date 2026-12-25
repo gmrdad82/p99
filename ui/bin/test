@@ -44,7 +44,8 @@ if (@asked) {
     push @files, grep { my $path = $_; my $text = slurp($path); !$entire{$path} && grep { $text =~ /name: "\Q$_\E"/ } keys %suite } sort glob("$ui/tests/tst_*.qml");
     die "ui tests: no file holds @asked\n" unless @files;
 }
-elsif (!@files) { @files = sort glob("$ui/tests/tst_*.qml") }
+my $every = !@files;
+if ($every) { @files = sort glob("$ui/tests/tst_*.qml") }
 
 sub slurp { my ($path) = @_; open my $in, "<", $path or return ""; local $/; my $text = <$in>; return $text }
 sub spill { my ($path, $text) = @_; open my $out, ">", $path or die "$path: $!\n"; print $out $text; close $out }
@@ -195,6 +196,15 @@ Item {
     die join("\n", @said, $job->{why} // "", "ui tests: the test files do not load"), "\n" unless $job->{listed};
 }
 rows();
+
+sub limiter {
+    chomp(my $flags = `pkg-config --cflags --libs Qt6Gui 2>/dev/null`);
+    return print "ui tests: no pkg-config for Qt6Gui, so ui/tests/limiter.cpp did not run\n" unless $flags;
+    my $made = "$log/limiter";
+    system("c++ -std=c++20 -O1 -fPIC -I'$ui/app' -o '$made' '$ui/tests/limiter.cpp' '$ui/app/limiter.cpp' $flags") == 0 or die "ui tests: ui/tests/limiter.cpp does not build\n";
+    system("env -u WAYLAND_DISPLAY -u DISPLAY QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=none timeout 30 '$made'") == 0 or die "ui tests: the frame limiter failed\n";
+}
+limiter() if $every;
 
 my $book = "$repo/tmp/ui-times.json";
 my $took = eval { decode_json(slurp($book)) } || {};

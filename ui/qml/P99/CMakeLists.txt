@@ -31,6 +31,8 @@ qt_add_executable(p99app
     ${PROJECT_SOURCE_DIR}/app/guard.cpp
     ${PROJECT_SOURCE_DIR}/app/device.h
     ${PROJECT_SOURCE_DIR}/app/device.cpp
+    ${PROJECT_SOURCE_DIR}/app/limiter.h
+    ${PROJECT_SOURCE_DIR}/app/limiter.cpp
     ${PROJECT_SOURCE_DIR}/app/instance.cpp)
 
 set_target_properties(p99app PROPERTIES

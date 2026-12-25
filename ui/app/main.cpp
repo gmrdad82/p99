@@ -16,6 +16,7 @@
 #include "files.h"
 #include "guard.h"
 #include "instance.h"
+#include "limiter.h"
 
 #if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
 #include "push.h"
@@ -142,6 +143,7 @@ int main(int argc, char* argv[])
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
     app.styleHints()->setWheelScrollLines(5);
 #endif
+    limitFrames(app);
     QGuiApplication::setApplicationName(QStringLiteral("p99-app"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("P99"));
     QGuiApplication::setApplicationVersion(QStringLiteral(P99_VERSION));
