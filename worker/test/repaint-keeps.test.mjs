@@ -1,6 +1,9 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { boardShown, inBoard, launch, open } from "../../render/web/busy/stage.mjs";
+
+const ROLL_MS = Number(/^const ROLL_MS = (\d+);$/m.exec(readFileSync(new URL("../src/web/board.js", import.meta.url), "utf8"))[1]);
 
 let browser;
 before(async () => { browser = await launch(); });
@@ -91,11 +94,24 @@ test("a status that arrives while the wheel is turning a lane loses none of the 
     rolling = (async () => { for (let i = 0; i < turns; i++) { await page.mouse.wheel(0, step); if (i === 4) under(); } })();
     await started;
   };
-  await reread("TSK-41");
+  await page.evaluate((quiet) => {
+    const later = window.setTimeout;
+    window.setTimeout = (run, ms, ...more) => {
+      if (ms !== quiet || window.__stopped) return later(run, ms, ...more);
+      window.__wheelStops = run;
+      return later(run, 60000);
+    };
+  }, ROLL_MS);
+  const place = (r) => r.querySelector(".p99-col[data-word=done] .p99-cards").scrollTop;
+  const read = reread("TSK-41");
+  await until(page, () => !!window.__wheelStops, null, "the first step of the wheel");
+  while (!rolling) await page.waitForTimeout(10);
   await rolling;
-  const lane = (r, want) => Math.abs(r.querySelector(".p99-col[data-word=done] .p99-cards").scrollTop - want) <= 1;
-  for (const end = Date.now() + 10000; !(await inBoard(page, lane, turns * step)) && Date.now() < end; ) await page.waitForTimeout(30);
-  const at = await inBoard(page, (r) => r.querySelector(".p99-col[data-word=done] .p99-cards").scrollTop);
+  await until(page, (r, want) => Math.abs(r.querySelector(".p99-col[data-word=done] .p99-cards").scrollTop - want) <= 1, turns * step, "the whole turn");
+  assert.equal(await inBoard(page, (r) => !!r.querySelector('.p99-card[data-key="TSK-41"] .say')), false, "nothing is drawn while the wheel turns");
+  await page.evaluate(() => { window.__stopped = true; window.__wheelStops(); });
+  await read;
+  const at = await inBoard(page, place);
   assert.ok(Math.abs(at - turns * step) <= 1, `scrolled ${at} of ${turns * step}`);
   assert.deepEqual(errors, []);
   await ctx.close();
