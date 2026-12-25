@@ -1,7 +1,7 @@
 import { OPEN_TURN, footOut, settledStatement, talkOut } from "./turns.js";
 import { EVENT_INSERT, K, actorBinds, handled, handlingOf } from "./kit.js";
 import { CARDS_BOARD_SQL, LANES, laneIndex, laneOfSql, personOf, projectName } from "./cards.js";
-import { LABEL_COLUMNS, LABEL_JOIN, LANE_ROWS, MOVED, RESOLUTIONS, boardView, inView, labelChangeStatements, placeIn, placeNear, pushOf } from "./boards.js";
+import { LABEL_COLUMNS, LABEL_JOIN, LANE_ROWS, MOVED, RESOLUTIONS, boardView, inView, labelChangeStatements, placeBetween, placeIn, placeNear, pushOf } from "./boards.js";
 import { cardsBoard, noteText, writeNote } from "./cards-write.js";
 import { peopleOf } from "./people.js";
 import { UNKNOWN, usernameSql } from "./usernames.js";
@@ -630,8 +630,8 @@ export async function moveByLane(c, body) {
   if (resolution !== null && (!RESOLUTIONS.includes(resolution) || !to.closes)) K.fail(400, "a resolution goes with a label that closes");
   if (resolution === "duplicate" && row.duplicate_of === null) K.fail(400, "a duplicate needs duplicate_of; set it with p99 merge");
   const plan = labelChangeStatements(c, row, to, { resolution: resolution ?? undefined, said: note !== null, seen: { board: one.board, key: row.seen_key ?? null } });
-  let place = null;
-  if (anchor !== null || (row.label_id !== to.id && !to.closes)) {
+  let place = to.closes ? null : placeBetween(row.id, body.over, body.under);
+  if (place === null && (anchor !== null || (row.label_id !== to.id && !to.closes))) {
     const near = await placeNear(DB, one.board, to.id, row.id, anchor);
     if (anchor !== null && (!near.anchor || !inView(v, near.anchor))) K.fail(400, `${anchor.raw} isn't in that lane`);
     place = near.place ?? placeIn((await DB.prepare(LANE_ROWS).bind(one.board, to.id).all()).results, row.id, anchor, anchor?.id ?? null);

@@ -494,6 +494,11 @@ QtObject {
                 }
                 read.push(s.slug)
             }
+            const rank = {}
+            for (const c of state.cards)
+                rank[c.space + "/" + c.key] = c.rank
+            for (const lv of lanes.slice(0, 5))
+                lv.cards.sort((x, y) => rank[x.space + "/" + x.key] - rank[y.space + "/" + y.key])
             if (!a.period && a.done !== undefined && a.done !== null)
                 lanes[5].cards = lanes[5].cards.slice(0, a.done)
             return { lanes: lanes, spaces: read, missed: [], unread: unread.slice(), done: done }
@@ -670,8 +675,9 @@ QtObject {
         }
         case "move": {
             const c = find(a.card)
-            const target = a.to.before ? state.cards.find(x => x.space === c.space && x.key === a.to.before) : null
-            const above = a.to.after ? state.cards.find(x => x.space === c.space && x.key === a.to.after) : null
+            const beside = k => k ? state.cards.find(x => k.indexOf("/") > 0 ? x.space + "/" + x.key === k : x.space === c.space && x.key === k) : null
+            const target = beside(a.to.before)
+            const above = beside(a.to.after)
             c.lane = a.to.lane
             if (a.to.lane === "done")
                 c.doneAt = stamp()

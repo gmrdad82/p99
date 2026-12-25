@@ -84,7 +84,7 @@ test("the migration fills every card from its events, comments and reporter, as 
   say(db, 1, GRACE);
   const updated = db.prepare("SELECT id, updated_at, activity_at FROM items ORDER BY id").all().map((r) => ({ ...r }));
   const tag = db.prepare("SELECT n FROM changes WHERE what = 'cards'").get().n;
-  for (const f of readdirSync(join(root, "migrations")).filter((f) => f >= "0055").sort()) db.exec(readFileSync(join(root, "migrations", f), "utf8"));
+  for (const f of readdirSync(join(root, "migrations")).filter((f) => f >= "0055" && f < "0062").sort()) db.exec(readFileSync(join(root, "migrations", f), "utf8"));
   assert.deepEqual(who(db, 1), [["grace", "claude"], ["ada", "astra·cards"], ["ada", ""], ["grace", null], ["alan", null], ["ada", null]]);
   assert.deepEqual(who(db, 2), [["grace", "claude"]]);
   assert.deepEqual(who(db, 3), [["ada", null], ["alan", null]], "a comment an import brought without its event comes after the card's last");

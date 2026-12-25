@@ -1171,7 +1171,7 @@ fn deploy_accept_plan_takes_the_right_hash_in_any_case_and_refuses_a_wrong_one()
 
     let bare = h.p99(&["deploy"]);
     bare.refused(
-        "0025_digest.sql, 0028_done_marked.sql, 0029_marks_test_and_done.sql, 0033_lean_reads.sql, 0036_board_snapshot.sql, 0042_video_kind.sql, 0047_cards_by_project.sql, 0055_card_people.sql change this space's data: read `p99 migrate --plan`, answer its decisions, then run again with --accept-plan <hash>",
+        "0025_digest.sql, 0028_done_marked.sql, 0029_marks_test_and_done.sql, 0033_lean_reads.sql, 0036_board_snapshot.sql, 0042_video_kind.sql, 0047_cards_by_project.sql, 0055_card_people.sql, 0062_places.sql change this space's data: read `p99 migrate --plan`, answer its decisions, then run again with --accept-plan <hash>",
     );
     let wrong = h.p99(&["deploy", "--accept-plan", &"0".repeat(64)]);
     wrong.refused(

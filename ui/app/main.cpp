@@ -8,6 +8,7 @@
 #include <QtGui/QFileOpenEvent>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QIcon>
+#include <QtGui/QStyleHints>
 #include <QtQml/QQmlApplicationEngine>
 #include <QtQml/QQmlContext>
 
@@ -138,6 +139,9 @@ int main(int argc, char* argv[])
     QGuiApplication::setDesktopFileName(QStringLiteral("p99"));
     qputenv("QML_XHR_ALLOW_FILE_READ", "1");
     QGuiApplication app(argc, argv);
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    app.styleHints()->setWheelScrollLines(5);
+#endif
     QGuiApplication::setApplicationName(QStringLiteral("p99-app"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("P99"));
     QGuiApplication::setApplicationVersion(QStringLiteral(P99_VERSION));

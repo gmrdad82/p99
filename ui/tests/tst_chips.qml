@@ -168,7 +168,7 @@ Item {
             for (const o of offsets(d, d.k)) {
                 if (Math.abs(o.tall - o.drawn) > 1.5)
                     bad.push(o.label + " ink " + o.tall.toFixed(2) + " for glyphs " + o.drawn.toFixed(2))
-                if (Math.abs(o.dx) > 0.5 + measureSlack || Math.abs(o.dy) > 0.5 + measureSlack)
+                if (Math.abs(o.dx) > 0.2 + measureSlack || Math.abs(o.dy) > 0.5 + measureSlack)
                     bad.push(o.label + " dx " + o.dx.toFixed(2) + " dy " + o.dy.toFixed(2))
             }
             compare(bad, [], bad.join("; "))

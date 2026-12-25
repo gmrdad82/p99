@@ -25,6 +25,8 @@ Rectangle {
     }
 
     color: Theme.panel
+    topLeftRadius: full ? 0 : Theme.radiusLane
+    bottomLeftRadius: topLeftRadius
 
     function send() {
         const text = Nav.replyText.trim()
@@ -979,6 +981,7 @@ Rectangle {
         width: parent.width
         height: replyHead.height + step + box.height + Theme.gapMedium * 2 + pad
         color: Theme.panel
+        bottomLeftRadius: detail.bottomLeftRadius
         Rectangle { width: parent.width; height: 1; color: Theme.hairline }
 
         Item {

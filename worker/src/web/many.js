@@ -539,6 +539,7 @@ export function many(o) {
       const [h, k] = splitId(body[side]);
       if (h === handle) out[side] = k;
     }
+    for (const side of ["over", "under"]) if (body[side]) out[side] = body[side];
     return M.call(s, "POST", "/move", out);
   };
 

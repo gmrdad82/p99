@@ -329,6 +329,41 @@ Item {
             compare(keys(3)[0], key)
         }
 
+        function carry(key, to) {
+            const from = centre(tile(key))
+            mousePress(top, from.x, from.y)
+            for (let i = 1; i <= 10; ++i)
+                mouseMove(top, from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10, 0, Qt.LeftButton)
+            mouseRelease(top, to.x, to.y)
+        }
+
+        function reloaded(lane, was) {
+            const rev = Backend.boardRev
+            Backend.loadBoard()
+            tryVerify(() => Backend.boardRev > rev, 5000)
+            compare(keys(lane), was)
+        }
+
+        function test_in_all_spaces_a_card_stays_where_it_is_dropped_beside_its_own_space_and_another() {
+            make([], 2560, 1440)
+            Backend.setAllSpaces(true)
+            tryVerify(() => Backend.allSpaces && keys(1).length > 3 && new Set(keys(1).map(k => k.split("/")[0])).size > 1, 5000)
+            wait(50)
+            const lane = keys(1)
+            const slug = k => k.split("/")[0]
+            const own = lane.findIndex((k, i) => i > 0 && slug(k) === slug(lane[i - 1]))
+            verify(own > 0)
+            carry(lane[own], centre(tile(lane[own - 1]), 0.5, 0.2))
+            compare(keys(1)[own - 1], lane[own])
+            reloaded(1, keys(1))
+            const now = keys(1)
+            const far = now.findIndex(k => slug(k) !== slug(now[0]))
+            verify(far > 0)
+            carry(now[far], centre(tile(now[0]), 0.5, 0.2))
+            compare(keys(1)[0], now[far])
+            reloaded(1, keys(1))
+        }
+
         function test_on_the_desktop_ctrl_click_picks_and_dragging_one_carries_them_all() {
             make([], 2560, 1440)
             const lane = keys(0)

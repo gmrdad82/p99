@@ -967,6 +967,11 @@ impl Demo {
             handling: card.handling.clone(),
             turn: None,
             done_at: card.done_at.clone().filter(|_| card.lane == "done"),
+            order: state
+                .cards
+                .iter()
+                .position(|c| c.space == card.space && c.key == card.key)
+                .map(|at| format!("a{at:06}")),
         }
     }
 
@@ -1963,9 +1968,11 @@ impl Demo {
             moved.done_at = (to.lane == "done").then(|| stamp.clone());
             let beside = |key: &Option<String>| {
                 key.as_deref().and_then(|k| {
-                    state.cards.iter().position(|c| {
-                        c.space == moved.space && same(&c.key, k) && c.lane == to.lane
-                    })
+                    let (space, k) = k.split_once('/').unwrap_or((&moved.space, k));
+                    state
+                        .cards
+                        .iter()
+                        .position(|c| c.space == space && same(&c.key, k) && c.lane == to.lane)
                 })
             };
             let place = beside(&to.before)

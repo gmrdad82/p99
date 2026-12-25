@@ -319,8 +319,8 @@ pub struct NewCard {
 
 pub struct MoveTo {
     pub lane: String,          // one of LANES
-    pub before: Option<String>,    // key of the card it lands above, in that lane
-    pub after: Option<String>,     // or below
+    pub before: Option<String>,    // key of the card it lands above, in that lane; <space>/<KEY> for a card of another space
+    pub after: Option<String>,     // and of the card it lands below
     pub note: Option<String>,
 }
 

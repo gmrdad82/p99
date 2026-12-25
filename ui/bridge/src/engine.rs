@@ -793,6 +793,11 @@ impl CoreEngine {
                 }
             }
         }
+        for lane in &mut lanes {
+            if let Some(cards) = lane["cards"].as_array_mut() {
+                in_shared_order(cards);
+            }
+        }
         if let Some(most) = base.done {
             for lane in lanes
                 .iter_mut()
@@ -807,6 +812,21 @@ impl CoreEngine {
             json!({ "lanes": lanes, "spaces": read, "missed": missed, "unread": unread, "done": done_view }),
         )
     }
+}
+
+fn in_shared_order(cards: &mut [Value]) {
+    use p99_core::card::Lane;
+    use p99_core::one_board::{Place, lane_order};
+    fn placed(card: &Value) -> Place<'_> {
+        let text = |field: &str| card[field].as_str().filter(|s| !s.is_empty());
+        Place {
+            lane: whole::<Lane>(&card["lane"]).unwrap_or(Lane::New),
+            order: text("order"),
+            key: text("key").unwrap_or_default(),
+            done: text("done_at").unwrap_or_default(),
+        }
+    }
+    cards.sort_by(|a, b| lane_order(&placed(a), &placed(b)));
 }
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -882,5 +902,27 @@ mod tests {
             "Code … with … and … was refused for ada@example.com."
         );
         assert!(secrets(&json!({ "code": "12" })).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    #[test]
+    fn the_shared_column_reads_by_the_place_every_space_gives_its_cards() {
+        let mut cards: Vec<Value> = [
+            ("acme", "TSK-1", Some("a1")),
+            ("acme", "TSK-2", Some("a3")),
+            ("lab", "TSK-9", None),
+            ("lab", "TSK-3", Some("a0")),
+            ("lab", "TSK-4", Some("a2")),
+        ]
+        .into_iter()
+        .map(|(space, key, order)| json!({ "space": space, "key": key, "lane": "planned", "order": order }))
+        .collect();
+        in_shared_order(&mut cards);
+        let keys: Vec<&str> = cards.iter().filter_map(|c| c["key"].as_str()).collect();
+        assert_eq!(keys, ["TSK-9", "TSK-3", "TSK-1", "TSK-4", "TSK-2"]);
     }
 }

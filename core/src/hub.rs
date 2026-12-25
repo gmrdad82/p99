@@ -1062,6 +1062,16 @@ fn spawn(exe: &Path, dir: &Path) -> Result<(), String> {
     }
 }
 
+fn hand_over() {
+    #[cfg(not(any(test, target_os = "ios", target_os = "android")))]
+    {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let _ = crate::turns::serve(crate::inbox::config_dirs);
+        });
+    }
+}
+
 impl Face {
     pub fn join(local: &Local, config: &Config, start: &Start) -> Result<Face, String> {
         let dir = local.dir();
@@ -1076,6 +1086,7 @@ impl Face {
                 Start::Spawn(exe) => spawn(exe, dir)?,
                 Start::Within(config, gaps) => {
                     if let Opened::Hosting(hosted) = host(config, local, gaps, false)? {
+                        hand_over();
                         return Face::over(knock(dir, &print)?, Some(hosted));
                     }
                 }

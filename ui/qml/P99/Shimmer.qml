@@ -76,11 +76,12 @@ Item {
         }
     }
 
-    NumberAnimation on phase {
+    Timer {
+        id: beat
+        objectName: "shimmer-beat"
+        interval: Qt.application.state === Qt.ApplicationActive ? 16 : 33
+        repeat: true
         running: shimmer.running && !Theme.still
-        from: 0
-        to: 1
-        duration: shimmer.period
-        loops: Animation.Infinite
+        onTriggered: shimmer.phase = (Date.now() % shimmer.period) / shimmer.period
     }
 }

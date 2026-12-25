@@ -1487,6 +1487,18 @@ pub struct MoveTo {
         skip_serializing_if = "Option::is_none"
     )]
     pub after: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub over: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub under: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

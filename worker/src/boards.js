@@ -231,10 +231,34 @@ const NEAR = {
       AND NOT EXISTS (SELECT 1 FROM board_positions bp WHERE bp.board_id = ?1 AND bp.item_id = i.id AND bp.label_id = i.label_id) ORDER BY i.id DESC)`,
 };
 
+const TAG_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+function tagged(prev, next) {
+  const [a, b, c] = crypto.getRandomValues(new Uint8Array(3));
+  const tag = TAG_DIGITS[a % 62] + TAG_DIGITS[b % 62] + TAG_DIGITS[1 + (c % 61)];
+  const key = generateKeyBetween(prev, next);
+  if (next === null || key + tag < next) return key + tag;
+  const lower = generateKeyBetween(prev, key) + tag;
+  return lower < next ? lower : key;
+}
+
 function between(selfId, prev, next) {
   if (prev !== null && next !== null && prev >= next) return null;
-  const key = generateKeyBetween(prev, next);
+  const key = tagged(prev, next);
   return key.length <= LONG_KEY ? { key, rows: [{ id: selfId, key }] } : null;
+}
+
+const PLACE = /^[A-Za-z][0-9A-Za-z]{1,99}$/;
+
+export function placeBetween(selfId, over, under) {
+  const [prev, next] = [over ?? null, under ?? null];
+  if (prev === null && next === null) return null;
+  for (const key of [prev, next]) if (key !== null && (typeof key !== "string" || !PLACE.test(key))) return null;
+  try {
+    return between(selfId, prev, next);
+  } catch {
+    return null;
+  }
 }
 
 export async function placeNear(DB, board, labelId, selfId, anchor = null) {

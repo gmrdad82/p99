@@ -54,12 +54,12 @@ export function composed(disc, said, agent, mark) {
 }
 
 export const SHEET = `:host{color-scheme:light}
-:host .p99-panel.p99-panel{--in:calc(24*var(--u));--bar:calc(52*var(--u));box-sizing:border-box;position:fixed;inset:0 0 0 auto;width:min(100vw,480*var(--u));height:100vh;height:100dvh;max-height:none;margin:0;padding-top:env(safe-area-inset-top);padding-right:env(safe-area-inset-right);border-radius:0;opacity:1;background:var(--d-panel);box-shadow:-18px 0 48px -20px var(--d-shadow),-1px 0 0 var(--d-hair);overflow:hidden;transform:translateX(calc(100% + 32*var(--u)));transition:transform 240ms cubic-bezier(.22,.61,.36,1);will-change:transform}
+:host .p99-panel.p99-panel{--in:calc(24*var(--u));--bar:calc(52*var(--u));box-sizing:border-box;position:fixed;inset:0 0 0 auto;width:min(100vw,480*var(--u));height:100vh;height:100dvh;max-height:none;margin:0;padding-top:env(safe-area-inset-top);padding-right:env(safe-area-inset-right);border-radius:var(--d-r-lane) 0 0 var(--d-r-lane);opacity:1;background:var(--d-panel);box-shadow:-18px 0 48px -20px var(--d-shadow),-1px 0 0 var(--d-hair);overflow:hidden;transform:translateX(calc(100% + 32*var(--u)));transition:transform 240ms cubic-bezier(.22,.61,.36,1);will-change:transform}
 :host .p99-panel.p99-panel.is-open,:host([data-wait]) .p99-panel.p99-panel.is-open{transform:none;transition:transform 240ms cubic-bezier(.22,.61,.36,1)}
 :host .p99-panel::after{box-shadow:none}
 :host .p99-scrim{position:fixed;inset:0;background:var(--d-scrim);opacity:0;transition:opacity 200ms cubic-bezier(.22,.61,.36,1);pointer-events:none}
 @media (min-width:43.75em) and (max-width:74.9988em){:host .p99-panel.p99-panel{width:max(420*var(--u),60vw)}:host .p99-scrim:not([hidden]){opacity:1;pointer-events:auto}}
-@media (max-width:43.7488em){:host .p99-panel.p99-panel{width:100vw;height:calc(100dvh - var(--kb,0px));box-shadow:none;--in:calc(16*var(--u));padding-left:env(safe-area-inset-left)}}
+@media (max-width:43.7488em){:host .p99-panel.p99-panel{width:100vw;border-radius:0;height:calc(100dvh - var(--kb,0px));box-shadow:none;--in:calc(16*var(--u));padding-left:env(safe-area-inset-left)}}
 @media (pointer:coarse){:host .p99-panel.p99-panel{--bar:calc(56*var(--u))}}
 :host(.front-host) .p99-panel.p99-panel.p99-panel{top:var(--ribbon-at,0px);height:calc(100dvh - var(--ribbon-at,0px) - var(--kb,0px))}
 :host :is(.p99-foot,.app-hints,.p99-brand,.p99-by),:host .p99-panel .p99-board-open{display:none}

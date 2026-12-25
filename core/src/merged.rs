@@ -59,6 +59,8 @@ pub struct Order {
     pub to: String,
     pub before: Option<String>,
     pub after: Option<String>,
+    pub over: Option<String>,
+    pub under: Option<String>,
 }
 
 enum Job {
@@ -1554,6 +1556,8 @@ impl Seat {
                 board: None,
                 before: before.clone(),
                 after: after.clone(),
+                over: order.over.clone(),
+                under: order.under.clone(),
             })
         };
         let later = || Draft {
@@ -1564,6 +1568,8 @@ impl Seat {
                 to: order.to.clone(),
                 before: before.clone(),
                 after: after.clone(),
+                over: order.over.clone(),
+                under: order.under.clone(),
             },
         };
         let through = match self.local.through(client, &self.slug, direct, later) {

@@ -2146,7 +2146,7 @@ QtObject {
         cardMoved(key, laneId)
         const r = ref(key)
         patchWaiting(r.space + "/" + r.key, extra && extra.mark ? { lane: laneId, mark: extra.mark } : { lane: laneId })
-        write("move", { card: r, to: { lane: laneId, before: before, after: before ? null : after, note: extra && extra.note ? extra.note : null, mark: extra && extra.mark ? extra.mark : null } }, done)
+        write("move", { card: r, to: { lane: laneId, before: before, after: after, note: extra && extra.note ? extra.note : null, mark: extra && extra.mark ? extra.mark : null } }, done)
     }
 
     function laneOf(key) {

@@ -222,6 +222,8 @@ pub struct CardSummary {
     pub turn: Option<crate::turns::NextUp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub done_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1375,6 +1377,7 @@ impl Core {
             turn: card.turn.clone().filter(|_| card.status != Lane::Done),
             done_at: (card.status == Lane::Done)
                 .then(|| crate::one_board::Place::of(card).done.to_owned()),
+            order: card.order.clone(),
         }
     }
 
@@ -1667,6 +1670,7 @@ impl Core {
                     handling: None,
                     turn: None,
                     done_at: None,
+                    order: None,
                 }
             }
         };
@@ -2165,14 +2169,32 @@ impl Core {
                 merged.status(at, &found.key, change)
             });
         }
+        let [before, after] = [&to.before, &to.after]
+            .map(|key| key.as_deref().map(|key| self.neighbour(&card.space, key)));
+        let place = beside(&card.space, before, after);
         let order = Order {
             key: found.key.clone(),
             from: found.label.clone(),
             to: label,
-            before: to.before.clone(),
-            after: to.after.clone(),
+            before: place.before,
+            after: place.after,
+            over: place.over,
+            under: place.under,
         };
         self.with_space(&card.space, |merged, at| merged.move_card(at, order))
+    }
+
+    fn neighbour(&self, space: &str, key: &str) -> (CardRef, Option<String>) {
+        let (space, key) = key.split_once('/').unwrap_or((space, key));
+        let at = CardRef {
+            space: space.to_owned(),
+            key: key.to_owned(),
+        };
+        let order = self
+            .board_card(&at)
+            .ok()
+            .and_then(|(_, found)| found?.order);
+        (at, order)
     }
 
     pub fn comment(&self, card: &CardRef, comment: &NewComment) -> Result<(), CoreError> {
@@ -2730,6 +2752,35 @@ impl Core {
     }
 }
 
+type Neighbour = (CardRef, Option<String>);
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Beside {
+    before: Option<String>,
+    after: Option<String>,
+    over: Option<String>,
+    under: Option<String>,
+}
+
+fn beside(space: &str, before: Option<Neighbour>, after: Option<Neighbour>) -> Beside {
+    let own = |side: &Option<Neighbour>| {
+        side.as_ref()
+            .filter(|(at, _)| at.space == space)
+            .map(|(at, _)| at.key.clone())
+    };
+    let (own_before, own_after) = (own(&before), own(&after));
+    let both: Vec<&Neighbour> = [&before, &after].into_iter().flatten().collect();
+    let mixed = both.iter().any(|(at, _)| at.space != space)
+        && both.iter().all(|(_, order)| order.is_some());
+    let order = |side: Option<Neighbour>| side.and_then(|(_, order)| order).filter(|_| mixed);
+    Beside {
+        after: own_after.filter(|_| own_before.is_none()),
+        before: own_before,
+        over: order(after),
+        under: order(before),
+    }
+}
+
 fn state_of(link: Link) -> SyncState {
     match link {
         Link::Connecting => SyncState::Connecting,
@@ -2960,6 +3011,62 @@ mod shown_tests {
         assert_eq!(
             html("3. a\n3. b"),
             "<ol start=\"3\"><li><p>a</p></li><li><p>b</p></li></ol>"
+        );
+    }
+
+    #[test]
+    fn a_card_dropped_among_several_spaces_says_the_places_it_lands_between() {
+        let at = |space: &str, key: &str, order: Option<&str>| {
+            Some((
+                CardRef {
+                    space: space.into(),
+                    key: key.into(),
+                },
+                order.map(str::to_owned),
+            ))
+        };
+        let some = |text: &str| Some(text.to_owned());
+        assert_eq!(
+            beside("acme", at("acme", "TSK-2", Some("a1")), None),
+            Beside {
+                before: some("TSK-2"),
+                ..Beside::default()
+            }
+        );
+        assert_eq!(
+            beside(
+                "acme",
+                at("acme", "TSK-2", Some("a1")),
+                at("acme", "TSK-1", Some("a0"))
+            ),
+            Beside {
+                before: some("TSK-2"),
+                ..Beside::default()
+            }
+        );
+        assert_eq!(
+            beside(
+                "acme",
+                at("lab", "BUG-4", Some("a5")),
+                at("acme", "TSK-1", Some("a0"))
+            ),
+            Beside {
+                after: some("TSK-1"),
+                over: some("a0"),
+                under: some("a5"),
+                ..Beside::default()
+            }
+        );
+        assert_eq!(
+            beside("acme", at("lab", "BUG-4", Some("a5")), None),
+            Beside {
+                under: some("a5"),
+                ..Beside::default()
+            }
+        );
+        assert_eq!(
+            beside("acme", at("lab", "BUG-4", None), None),
+            Beside::default()
         );
     }
 

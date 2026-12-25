@@ -286,7 +286,7 @@ Rectangle {
         id: label
         objectName: "card-label"
         visible: (tile.fixed || Backend.project === "") && tile.card !== null && project.length > 0
-        x: tile.lower ? tile.inset : head.x + keyWords.x + keyWords.width + tile.breath
+        x: Math.round(tile.lower ? tile.inset : head.x + keyWords.x + keyWords.width + tile.breath)
         y: tile.lower ? CardShape.top + CardShape.head + 4 : CardShape.top + (CardShape.head - height) / 2
         width: Math.max(height, Math.min(implicitWidth, (tile.lower ? due.visible ? due.x - tile.breath : tile.inset + tile.room : head.x + head.edge) - x))
         project: tile.card ? tile.card.project : ""

@@ -1589,6 +1589,11 @@ function moveCard(id, word, before, after) {
   paint();
   const body = { key: id, from: from ? from.label : to.label, to: to.word };
   if (before) body.before = before; else if (after) body.after = after;
+  const beside = near.filter(Boolean);
+  if (beside.some((x) => x.space !== c.space) && beside.every((x) => x.order != null)) {
+    if (near[0]) body.over = near[0].order;
+    if (near[1]) body.under = near[1].order;
+  }
   sending([id], B.ctx.call("POST", "/move", JSON.stringify(body))).then((r) => {
     if (r && r.card && "order" in r.card) { (find(id) || c).order = r.card.order; B.data.cards.sort(laneOrder); paint(); }
     if (from !== to) note(t("moved_to", { card: c.key, lane: to.label }));

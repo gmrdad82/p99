@@ -8,7 +8,7 @@ use super::cloudflare::{
 use crate::home::Home;
 use crate::stub::Req;
 
-const GATED: &str = "0025_digest.sql, 0028_done_marked.sql, 0029_marks_test_and_done.sql, 0033_lean_reads.sql, 0036_board_snapshot.sql, 0042_video_kind.sql, 0047_cards_by_project.sql, 0055_card_people.sql change this space's data";
+const GATED: &str = "0025_digest.sql, 0028_done_marked.sql, 0029_marks_test_and_done.sql, 0033_lean_reads.sql, 0036_board_snapshot.sql, 0042_video_kind.sql, 0047_cards_by_project.sql, 0055_card_people.sql, 0062_places.sql change this space's data";
 const CHANGED: &str = "the plan changed since that hash was taken";
 const FLOOR: &str = "this space is older than migration 0024, and this P99 no longer carries the plans for the steps before it: deploy it with P99 4.0.13 or earlier first, then run p99 deploy again";
 
@@ -257,7 +257,9 @@ fn us_migrate_001_the_0047_plan_says_which_cards_join_each_project_and_what_move
     let (h, _cf) = spaced("us-migrate-0047", at(45, sites_rows()));
     let text = plan_writes_nothing(&h, &[]);
     assert!(
-        text.contains("  pending: 0047_cards_by_project.sql, 0055_card_people.sql\n"),
+        text.contains(
+            "  pending: 0047_cards_by_project.sql, 0055_card_people.sql, 0062_places.sql\n"
+        ),
         "{text}"
     );
     for line in [

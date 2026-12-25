@@ -53,7 +53,7 @@ async function look(size, file, attachment, run) {
     await page.waitForFunction(() => [...document.querySelectorAll("p99-root")].some((x) => x.shadowRoot?.querySelector("iframe")), null, { timeout: 5000 });
     await page.waitForTimeout(400);
     await run(page);
-    assert.deepEqual(errors.filter((e) => !/The document is sandboxed|reading 'setItem'/.test(e)), []);
+    assert.deepEqual(errors.filter((e) => !/The document is sandboxed|reading 'setItem'|'localStorage' property from 'Window': Access is denied/.test(e)), []);
   } finally {
     await ctx.close();
   }

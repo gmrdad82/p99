@@ -114,6 +114,10 @@ pub enum Pending {
         before: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        over: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        under: Option<String>,
     },
     Status {
         from: String,
@@ -224,6 +228,8 @@ impl Pending {
                 to: word.to_owned(),
                 before: None,
                 after: None,
+                over: None,
+                under: None,
             },
         }
     }
@@ -716,6 +722,8 @@ fn deliver_change(client: &Client, entry: &Queued) -> Result<(), String> {
             to,
             before,
             after,
+            over,
+            under,
         } => client
             .move_to(&MoveTo {
                 key: number,
@@ -724,6 +732,8 @@ fn deliver_change(client: &Client, entry: &Queued) -> Result<(), String> {
                 board: None,
                 before: before.clone(),
                 after: after.clone(),
+                over: over.clone(),
+                under: under.clone(),
             })
             .map(|_| ()),
         Pending::Status {
@@ -1621,7 +1631,15 @@ impl Local {
     fn filed(&self, client: &Client, space: &str, sent: &[Queued]) {
         let placed = sent.iter().any(|entry| match &entry.write {
             Pending::New { .. } => true,
-            Pending::Move { before, after, .. } => before.is_some() || after.is_some(),
+            Pending::Move {
+                before,
+                after,
+                over,
+                under,
+                ..
+            } => [before, after, over, under]
+                .into_iter()
+                .any(Option::is_some),
             _ => false,
         });
         if !placed {

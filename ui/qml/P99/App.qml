@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Controls.Basic
 import QtQuick.Window
 import P99
@@ -803,6 +804,7 @@ FocusScope {
             id: drawer
             objectName: "drawer"
             readonly property real drawerWidth: root.narrow ? root.width : Nav.cls === "medium" ? Math.max(440, Math.min(720, root.width * 0.6)) : Math.max(Theme.drawerWidth, Math.min(720, Math.round(root.width * 0.32)))
+            readonly property int corner: root.narrow ? 0 : Theme.radiusLane
             readonly property real topEdge: root.wide ? frame.y + main.y + topBar.height : 0
             width: drawerWidth + (root.narrow ? 0 : Nav.safeRight)
             y: topEdge
@@ -813,20 +815,29 @@ FocusScope {
 
             MouseArea { anchors.fill: parent; z: -1; objectName: "drawer:floor" }
 
-            Rectangle {
+            Item {
                 visible: !root.narrow
-                x: -12
-                width: 12
+                x: -24
+                z: -2
+                width: parent.width + 24
                 height: parent.height
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: "transparent" }
-                    GradientStop { position: 1; color: Theme.shadow }
-                }
+                clip: true
+                RectangularShadow { x: 24; width: drawer.width; height: drawer.height; radius: drawer.corner; blur: 24; color: Theme.shadow }
             }
-            Rectangle { visible: !root.narrow; width: 1; height: parent.height; color: Theme.hairline; z: 2 }
+            Rectangle {
+                objectName: "drawer:edge"
+                visible: !root.narrow
+                z: 2
+                width: parent.width + 1
+                height: parent.height
+                topLeftRadius: drawer.corner
+                bottomLeftRadius: drawer.corner
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.hairline
+            }
 
-            Rectangle { anchors.fill: parent; z: -1; color: Theme.panel }
+            Rectangle { anchors.fill: parent; z: -1; topLeftRadius: drawer.corner; bottomLeftRadius: drawer.corner; color: Theme.panel }
 
             Loader {
                 id: detailLoader

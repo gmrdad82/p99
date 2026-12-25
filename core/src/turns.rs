@@ -22,6 +22,8 @@ const CARDS: usize = 200;
 const LOOK: i64 = 30;
 const HOPE: i64 = 5;
 const REST: i64 = 60;
+const SHUT_FOR: i64 = 10 * 60;
+const NOT_OURS: &str = "this space is not in the config";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnswerTo {
@@ -437,10 +439,26 @@ pub fn reached(space: &str, client: &Client) {
 }
 
 fn link(space: &str) -> Result<Client, String> {
-    links()
-        .get(space)
-        .cloned()
-        .ok_or_else(|| format!("cannot reach {space} yet"))
+    if let Some(client) = links().get(space).cloned() {
+        return Ok(client);
+    }
+    let config = crate::config::Config::load_from(&crate::config::path())?;
+    if !config.accounts.contains_key(space) {
+        return Err(NOT_OURS.to_owned());
+    }
+    static SHUT: Mutex<BTreeMap<String, i64>> = Mutex::new(BTreeMap::new());
+    let shut = || SHUT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let now = crate::client::now();
+    if shut().get(space).is_some_and(|until| now < *until) {
+        return Err(format!("cannot reach {space} yet"));
+    }
+    match Client::for_account(&config, space, &None) {
+        Ok(client) => Ok(links().entry(space.to_owned()).or_insert(client).clone()),
+        Err(why) => {
+            shut().insert(space.to_owned(), now + SHUT_FOR);
+            Err(why)
+        }
+    }
 }
 
 impl Board for Spaces {
@@ -837,7 +855,7 @@ impl Desk {
                     self.learn(&space, open, now);
                     self.wake();
                 }
-                Err(why) if refused(&why) || why == crate::client::NO_TURNS => {}
+                Err(why) if refused(&why) || why == crate::client::NO_TURNS || why == NOT_OURS => {}
                 Err(_) => {
                     let _ = self.keep("ask", &safe(&space), &space);
                     missed = true;
@@ -1108,6 +1126,11 @@ pub fn serve(dirs: fn() -> Vec<PathBuf>) -> std::io::Result<()> {
         })
         .map(|_| ())
 }
+
+#[cfg(test)]
+#[allow(clippy::duplicate_mod)]
+#[path = "../../tests/cli/stub.rs"]
+mod stub;
 
 #[cfg(test)]
 mod tests {
@@ -1702,5 +1725,30 @@ mod tests {
             ..Door::default()
         });
         assert_eq!(present(&party, START, &[]).is_some(), !cfg!(unix));
+    }
+
+    #[test]
+    fn a_process_that_does_not_host_the_spaces_reaches_them_through_the_config() {
+        use super::stub::{KEY, Reply, Stub};
+        let answer = serde_json::json!({ "turns": [{
+            "id": 9, "key": "TSK-7", "kind": "comment", "from": "claude", "to": "codex",
+            "state": "waiting", "opened_at": iso(START),
+        }] });
+        let space = Stub::new(move |_| Reply::ok(answer.clone()));
+        let mut config = crate::config::Config::default();
+        config.accounts.insert(
+            "hosted-elsewhere".into(),
+            crate::config::Account {
+                url: Some(space.base.clone()),
+                key: crate::config::Secret::from(KEY),
+                ..crate::config::Account::default()
+            },
+        );
+        config.save_to(&crate::config::path()).unwrap();
+        let read = Spaces
+            .open("hosted-elsewhere")
+            .expect("the config names it");
+        assert_eq!(read.iter().map(|turn| turn.id).collect::<Vec<_>>(), [9]);
+        assert_eq!(Spaces.open("not-in-the-config").unwrap_err(), NOT_OURS);
     }
 }

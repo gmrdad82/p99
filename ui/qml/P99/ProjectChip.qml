@@ -16,7 +16,7 @@ Rectangle {
     property real most: 180
     property int textSize: Theme.small
     objectName: "pill"
-    implicitWidth: Math.max(implicitHeight, Math.min(label.implicitWidth + 16 + lead, most))
+    implicitWidth: Math.max(implicitHeight, Math.min(Math.ceil(label.implicitWidth) + 16 + lead, most))
     implicitHeight: Theme.fit(20)
     visible: project.length > 0
     radius: Theme.corner(Theme.radiusChip, height)
@@ -44,7 +44,7 @@ Rectangle {
         tint: chip.tint
         dot: 6
         size: Math.max(12, Math.round(chip.height * 0.7))
-        x: chip.bare ? (chip.width - width) / 2 : label.x - chip.lead
+        x: Math.round(chip.bare ? (chip.width - width) / 2 : label.x - chip.lead)
         anchors.verticalCenter: parent.verticalCenter
     }
 }

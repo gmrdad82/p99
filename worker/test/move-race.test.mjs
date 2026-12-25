@@ -227,7 +227,7 @@ test("two different cards moved into a lane that holds an unkeyed card both land
   assert.equal(positions(db, 103).length, 1);
 });
 
-test("two cards raced to the top of one lane share a key, and a later move anchored between them rebalances the lane instead of failing", async () => {
+test("two cards raced to the top of one lane each get a place of their own, and a later move lands between them", async () => {
   const db = world();
   item(db, 111, NEW, "a0");
   item(db, 112, NEW, "a1");
@@ -238,12 +238,13 @@ test("two cards raced to the top of one lane share a key, and a later move ancho
     { key: "BUG-112", from: "new", to: "in-progress" },
   ]);
   assert.deepEqual(out.map((r) => r.status), [200, 200]);
-  assert.equal(positions(db, 111)[0].key, positions(db, 112)[0].key);
-  const moved = await answer(() => postMove(context(d1(db), { key: "BUG-114", from: "new", to: "in-progress", after: "BUG-112" })));
+  const [first, second] = [111, 112].sort((a, b) => (positions(db, a)[0].key < positions(db, b)[0].key ? -1 : 1));
+  assert.notEqual(positions(db, 111)[0].key, positions(db, 112)[0].key);
+  const moved = await answer(() => postMove(context(d1(db), { key: "BUG-114", from: "new", to: "in-progress", after: `BUG-${first}` })));
   assert.equal(moved.status, 200);
   assert.deepEqual(events(db, 114, "label"), [{ from: NEW_NAME, to: WORKING_NAME }]);
   const column = db.prepare("SELECT item_id, key FROM board_positions WHERE board_id = ? AND label_id = ? ORDER BY key").all(BOARD, WORKING);
-  assert.deepEqual(column.map((r) => r.item_id), [112, 114, 111, 113]);
+  assert.deepEqual(column.map((r) => r.item_id), [first, 114, second, 113]);
   assert.equal(new Set(column.map((r) => r.key)).size, 4);
   assert.equal(moved.body.card.order, column[1].key);
 });

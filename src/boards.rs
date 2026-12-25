@@ -199,6 +199,8 @@ pub fn moved(
             board: None,
             before: wanted.before.map(key_in).transpose()?,
             after: wanted.after.map(key_in).transpose()?,
+            over: None,
+            under: None,
         })
         .map_err(|error| raced(client, key, wanted.to, error))
 }
@@ -223,6 +225,8 @@ fn place(config: &Config, global: &Global, wanted: &Moving) -> Result<Option<Sai
                 to: wanted.to.trim().to_owned(),
                 before: before.clone(),
                 after: after.clone(),
+                over: None,
+                under: None,
             },
         },
     )?;

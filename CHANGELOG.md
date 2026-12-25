@@ -2,6 +2,40 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.38
+
+- A card can be dragged above or below any other in its column, also when All spaces shows several spaces together, and it stays there on every device. Before, a move within a column in All spaces was lost.
+- The mouse wheel scrolls as far as it does in a browser.
+- A project's logo and a person's initials are centred in their circles.
+- An open card's panel has the same round corners as the board's columns.
+- A message from one agent to another arrives at once while the P99 app holds the connection to the spaces; before, it waited until the other agent looked.
+- The moving light on a card an agent works on draws at most 60 times a second, 30 when P99 isn't in front; before, it followed the screen and kept a processor core busy.
+
+## macOS 1.7.38
+
+- A card can be dragged above or below any other in its column, also when All spaces shows several spaces together, and it stays there on every device. Before, a move within a column in All spaces was lost.
+- A project's logo and a person's initials are centred in their circles.
+- An open card's panel has the same round corners as the board's columns.
+- A message from one agent to another arrives at once while the P99 app holds the connection to the spaces; before, it waited until the other agent looked.
+- The moving light on a card an agent works on draws at most 60 times a second, 30 when P99 isn't in front; before, it followed the screen and kept a processor core busy.
+
+## Web 1.8.31
+
+- A card can be dragged above or below any other in its column on the shared board, also a card of another space, and it stays there on every device. Upgrading gives every open card a place of its own in the order its column has now (`p99 migrate --plan`, then `p99 deploy --accept-plan <hash>`).
+- An open card's panel has the same round corners as the board's columns.
+
+## Android 1.0.33
+
+- A card can be dragged above or below any other in its column, also when All spaces shows several spaces together, and it stays there on every device. Before, a move within a column in All spaces was lost.
+- A project's logo and a person's initials are centred in their circles.
+- On a tablet, an open card's panel has the same round corners as the board's columns.
+
+## iOS 1.0.33
+
+- A card can be dragged above or below any other in its column, also when All spaces shows several spaces together, and it stays there on every device. Before, a move within a column in All spaces was lost.
+- A project's logo and a person's initials are centred in their circles.
+- On an iPad, an open card's panel has the same round corners as the board's columns.
+
 ## Linux 1.7.37
 
 - Pictures show again when they arrive after the card is drawn: the small face beside an agent's mark, and the icons of projects and spaces, which are now fetched as soon as P99 is connected.
