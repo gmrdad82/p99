@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { film, filmed } from "./frames.mjs";
+import { film, filmed, filmedAtLeast } from "./frames.mjs";
 import { DOOR, serveFront } from "./front-stage.mjs";
 import { moved } from "./moved.mjs";
 import { launch } from "./sheet-stage.mjs";
@@ -129,7 +129,10 @@ const watch = (page, word) => film(page, (r, word) => {
   const c = r.querySelector(`.p99-col[data-word="${word}"]`);
   return c && c.getBoundingClientRect().width;
 }, word);
-const watched = filmed;
+const watched = async (page) => {
+  await filmedAtLeast(page, 8);
+  return filmed(page);
+};
 
 async function carry(page, from, to) {
   await page.mouse.move(from[0], from[1]);
@@ -404,19 +407,17 @@ test("on a phone an empty lane keeps its page and its empty line", async () => {
   }
 });
 
-test("six lanes with cards share the board from 260 px each, and keep 300 px and scroll where they would be narrower", async () => {
-  for (const [width, fits] of [[1950, true], [1920, true], [1700, false], [1440, false]]) {
-    const { ctx, page, errors } = await open(width, 1080);
-    try {
-      const got = await laid(page);
-      const want = await share(page, 6, 0);
-      assert.ok(got.lanes.every((l) => near(l.w, want, 1)), `${width}: ${got.lanes.map((l) => l.w)} of ${want}`);
-      assert.equal(want === 300, !fits, `${width}: ${want}`);
-      assert.equal(got.scroll > 0, !fits, `${width}: ${got.scroll}`);
-      if (fits) assert.ok(want >= 260 && near(got.lanes[5].r, got.right, 1.5), "the last lane ends at the board's edge");
-      assert.deepEqual(errors, []);
-    } finally {
-      await ctx.close();
-    }
+for (const [width, fits] of [[1950, true], [1920, true], [1700, false], [1440, false]]) test(`${width}: six lanes with cards share the board from 260 px each, and keep 300 px and scroll where they would be narrower`, async () => {
+  const { ctx, page, errors } = await open(width, 1080);
+  try {
+    const got = await laid(page);
+    const want = await share(page, 6, 0);
+    assert.ok(got.lanes.every((l) => near(l.w, want, 1)), `${width}: ${got.lanes.map((l) => l.w)} of ${want}`);
+    assert.equal(want === 300, !fits, `${width}: ${want}`);
+    assert.equal(got.scroll > 0, !fits, `${width}: ${got.scroll}`);
+    if (fits) assert.ok(want >= 260 && near(got.lanes[5].r, got.right, 1.5), "the last lane ends at the board's edge");
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
   }
 });

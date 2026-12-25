@@ -927,39 +927,35 @@ test("who reacted names each giver with their agent's own mark in the tip, and t
   }
 });
 
-test("a lane whose cards all fit has no scroll bar, an empty lane has none, and no card covers the next, at every size", async () => {
+for (const [width, height, phone] of [[1428, 1257, false], [2560, 1440, false], [1032, 1376, true], [1376, 1032, true], [390, 844, true]]) test(`${width}x${height}: a lane whose cards all fit has no scroll bar, an empty lane has none, and no card covers the next`, async () => {
   const few = CARDS.filter((c) => ["new", "in-progress"].includes(c.status)).slice(0, 5).map((c) => ({ ...c, title: `${c.title}: the full specification and every sheet that goes with it` }));
   const board = { board: { lanes: LANES }, cards: few, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
-  for (const [width, height, phone] of [[1428, 1257, false], [2560, 1440, false], [1032, 1376, true], [1376, 1032, true], [390, 844, true]]) {
-    const { ctx, page, errors } = await open(width, height, phone, { board });
-    try {
-      const got = await inBoard(page, (r) => [...r.querySelectorAll(".p99-col .cards")].map((list) => {
-        const tiles = [...list.querySelectorAll(".p99-card")].map((t) => t.getBoundingClientRect());
-        return { cards: tiles.length, over: list.scrollHeight - list.clientHeight, bar: list.offsetWidth - list.clientWidth, covers: tiles.filter((t, i) => i && t.top < tiles[i - 1].bottom).length };
-      }));
-      assert.ok(got.some((l) => l.cards > 1) && got.some((l) => l.cards === 0), `${width}: lanes with cards and without`);
-      for (const l of got) assert.ok(l.over <= 0 && l.bar === 0 && l.covers === 0, `${width}x${height}: ${JSON.stringify(got)}`);
-      assert.deepEqual(errors, []);
-    } finally {
-      await ctx.close();
-    }
+  const { ctx, page, errors } = await open(width, height, phone, { board });
+  try {
+    const got = await inBoard(page, (r) => [...r.querySelectorAll(".p99-col .cards")].map((list) => {
+      const tiles = [...list.querySelectorAll(".p99-card")].map((t) => t.getBoundingClientRect());
+      return { cards: tiles.length, over: list.scrollHeight - list.clientHeight, bar: list.offsetWidth - list.clientWidth, covers: tiles.filter((t, i) => i && t.top < tiles[i - 1].bottom).length };
+    }));
+    assert.ok(got.some((l) => l.cards > 1) && got.some((l) => l.cards === 0), `${width}: lanes with cards and without`);
+    for (const l of got) assert.ok(l.over <= 0 && l.bar === 0 && l.covers === 0, `${width}x${height}: ${JSON.stringify(got)}`);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
   }
 });
 
-test("every card on the board has one height, with room for two lines of title, whatever its title", async () => {
+for (const [width, height, phone] of [[1428, 1257, false], [1032, 1376, true], [852, 393, true], [390, 844, true]]) test(`${width}x${height}: every card on the board has one height, with room for two lines of title, whatever its title`, async () => {
   const titles = ["Short", "A title that runs to two whole lines on a card of this width, no more", "A title so long that it would need four lines on any card of this board, and so it ends in an ellipsis after the second line of them, always"];
   const cards = CARDS.map((c, i) => ({ ...c, title: titles[i % 3] }));
   const board = { board: { lanes: LANES }, cards, projects: PROJECTS, tints: [null, null, null], actives: [true, true, true], cursor: "c1" };
-  for (const [width, height, phone] of [[1428, 1257, false], [1032, 1376, true], [852, 393, true], [390, 844, true]]) {
-    const { ctx, page, errors } = await open(width, height, phone, { board });
-    try {
-      const got = await inBoard(page, (r) => [...r.querySelectorAll(".p99-col .p99-card")].map((t) => Math.round(t.getBoundingClientRect().height * 10) / 10).filter((h) => h > 0));
-      assert.ok(got.length > 5);
-      assert.deepEqual([...new Set(got)].length, 1, `${width}: ${[...new Set(got)]}`);
-      assert.deepEqual(errors, []);
-    } finally {
-      await ctx.close();
-    }
+  const { ctx, page, errors } = await open(width, height, phone, { board });
+  try {
+    const got = await inBoard(page, (r) => [...r.querySelectorAll(".p99-col .p99-card")].map((t) => Math.round(t.getBoundingClientRect().height * 10) / 10).filter((h) => h > 0));
+    assert.ok(got.length > 5);
+    assert.deepEqual([...new Set(got)].length, 1, `${width}: ${[...new Set(got)]}`);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
   }
 });
 
@@ -1009,23 +1005,21 @@ for (const [w, hgt, phone, name] of [[1914, 1080, false, "six lanes at 260"], [1
   });
 }
 
-test("New card stands on New alone and in the bar, on the raised + of every phone page, and nowhere for a viewer", async () => {
-  for (const [w, phone] of [[1440, false], [390, true]]) for (const role of ["owner", "viewer"]) {
-    const { ctx, page, errors } = await open(w, 844, phone, { role });
-    try {
-      const got = await inBoard(page, (r) => ({ lanes: [...r.querySelectorAll(".lane-add")].map((e) => e.closest(".p99-col").dataset.word), bar: r.querySelectorAll(".top .p99-board-new").length, fab: r.querySelector(".fab").checkVisibility() }));
-      assert.deepEqual(got, role === "viewer" ? { lanes: [], bar: 0, fab: false } : phone ? { lanes: [], bar: 0, fab: true } : { lanes: ["new"], bar: 1, fab: false }, `${w} ${role}`);
-      if (phone && role === "owner") {
-        const mid = await inBoard(page, (r) => { const f = r.querySelector(".fab").getBoundingClientRect(); return [Math.abs(f.left + f.width / 2 - innerWidth / 2) < 1, [...r.querySelectorAll(".tabs button")].every((b) => { const x = b.getBoundingClientRect(); return x.right <= f.left || x.left >= f.right; }), f.top < r.querySelector(".tabs").getBoundingClientRect().top]; });
-        assert.deepEqual(mid, [true, true, true], "in the middle of the tabs, raised, over none of them");
-        await inBoard(page, (r) => r.querySelector('.tabs [data-go="waiting"]').click());
-        await still(page);
-        assert.equal(await inBoard(page, (r) => r.querySelector(".fab").checkVisibility()), true);
-      }
-      assert.deepEqual(errors, []);
-    } finally {
-      await ctx.close();
+for (const [w, phone] of [[1440, false], [390, true]]) for (const role of ["owner", "viewer"]) test(`${w}, ${role}: New card stands on New alone and in the bar, on the raised + of every phone page, and nowhere for a viewer`, async () => {
+  const { ctx, page, errors } = await open(w, 844, phone, { role });
+  try {
+    const got = await inBoard(page, (r) => ({ lanes: [...r.querySelectorAll(".lane-add")].map((e) => e.closest(".p99-col").dataset.word), bar: r.querySelectorAll(".top .p99-board-new").length, fab: r.querySelector(".fab").checkVisibility() }));
+    assert.deepEqual(got, role === "viewer" ? { lanes: [], bar: 0, fab: false } : phone ? { lanes: [], bar: 0, fab: true } : { lanes: ["new"], bar: 1, fab: false }, `${w} ${role}`);
+    if (phone && role === "owner") {
+      const mid = await inBoard(page, (r) => { const f = r.querySelector(".fab").getBoundingClientRect(); return [Math.abs(f.left + f.width / 2 - innerWidth / 2) < 1, [...r.querySelectorAll(".tabs button")].every((b) => { const x = b.getBoundingClientRect(); return x.right <= f.left || x.left >= f.right; }), f.top < r.querySelector(".tabs").getBoundingClientRect().top]; });
+      assert.deepEqual(mid, [true, true, true], "in the middle of the tabs, raised, over none of them");
+      await inBoard(page, (r) => r.querySelector('.tabs [data-go="waiting"]').click());
+      await still(page);
+      assert.equal(await inBoard(page, (r) => r.querySelector(".fab").checkVisibility()), true);
     }
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
   }
 });
 

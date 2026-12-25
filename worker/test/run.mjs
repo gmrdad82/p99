@@ -10,7 +10,7 @@ const root = join(here, "..");
 const SLOW = 5;
 const LIMIT = Number(process.env.P99_WEB_LIMIT || 30);
 const WHOLE = Number(process.env.P99_WEB_WHOLE || 280);
-const JOBS = Number(process.env.P99_WEB_JOBS || 16);
+const JOBS = Number(process.env.P99_WEB_JOBS || 10);
 const LOCAL = ["reads.mjs", "store-reads.mjs", "connector-local.mjs"];
 
 const asked = process.argv.slice(2).map((name) => {
