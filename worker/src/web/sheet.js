@@ -161,6 +161,7 @@ export const SHEET = `:host{color-scheme:light}
 @media (hover:hover){:host .p99-panel.p99-panel .p99-fields .p99-due-day:not([disabled]):hover{border-color:var(--d-accent);color:var(--d-ink);background:var(--d-panel-hover)}:host .p99-panel.p99-panel .p99-fields .p99-due-clear:hover{color:var(--d-bad);background:var(--d-panel-hover)}}
 :host .p99-panel.p99-panel [data-view=item] h3{display:flex;align-items:center;gap:calc(8*var(--u));margin:calc(18*var(--u)) 0 0;font:600 calc(14*var(--u))/calc(28*var(--u)) var(--p99-font-text);text-transform:none;color:var(--d-ink)}
 :host .p99-panel.p99-panel [data-view=item] h3::after{content:none}
+:host .p99-panel.p99-panel [data-view=item] .p99-details{position:relative;z-index:1}
 :host .p99-panel.p99-panel [data-view=item] h3 .p99-count{color:var(--d-soft);font:400 calc(12.5*var(--u))/calc(20*var(--u)) var(--p99-font-text)}
 :host .p99-panel.p99-panel [data-view=item] .p99-discussion{margin-top:calc(22*var(--u));padding-top:calc(16*var(--u));border-top:1px solid var(--d-hair)}
 :host .p99-panel.p99-panel [data-view=item] .p99-discussion>span:first-child{flex:1}

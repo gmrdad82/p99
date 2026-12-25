@@ -89,7 +89,7 @@ for (const [name, host] of [["the shared board", DOOR], ["a space's own address"
       });
       const seen = async () => { await page.waitForFunction(() => window.frames1.length > 5); return page.evaluate(() => [...new Set(window.frames1)]); };
       await open();
-      assert.deepEqual(await seen(), ['"P99 Verb"/default']);
+      assert.deepEqual(await seen(), ['"P99 Sans"/default']);
       await page.evaluate(() => localStorage.setItem("p99:font", "system"));
       await open();
       assert.deepEqual(await seen(), ["system-ui/system"]);

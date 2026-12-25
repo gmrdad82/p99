@@ -1,6 +1,7 @@
 import look, { APP_DOWNLOAD, FOCUS_CSS, PROJECT_CSS, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
 import { PICTURE_BYTES, busy, desktopFirst, digits, drafts, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, codeFontPref, fontPref, gear, h, liveTell, lookPref, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { LONGER, LONG_INPUT, ask, askCode, checkCode, forgetAll, handleOf, hostOf, idOf, many, shelved, shelveSpaces, splitId, typedCode } from "/id/web/many.js?v=__P99_VERSION__";
+import { chipLetters, initialsOfName } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 tips(document);
 
@@ -819,14 +820,20 @@ function tintOf(s) {
   return colourOf(s.slug || s.handle);
 }
 
+function badgeOf(s) {
+  const e = h("i", { class: "front-badge", "aria-hidden": "true" }, chipLetters(initialsOfName(s.name || s.handle)));
+  e.style.background = tintOf(s);
+  e.style.borderRadius = Math.round(look.sizes.space_corner * 1000) / 10 + "%";
+  return e;
+}
+
 function spacesScreen() {
   const list = M.spaces;
   const email = (S.door && S.door.email) || "";
   const rows = list.map((s) => {
-    const dot = h("i", { class: "front-dot", "aria-hidden": "true" });
-    dot.style.background = tintOf(s);
+    const badge = badgeOf(s);
     return h("li", null, h("a", { class: "front-space", href: "/" + s.handle, "data-handle": s.handle, "data-joined": s.token ? "" : null, "data-old": s.old ? "" : null, onclick: (e) => follow(e, "/" + s.handle) },
-      dot,
+      badge,
       h("span", { class: "front-space-name" }, h("b", { text: s.name }), h("small", { text: s.host })),
       h("span", { class: "front-space-state", text: say(s.old ? "old" : s.token ? "joined" : "join") })));
   });
@@ -841,11 +848,10 @@ function spacesScreen() {
 }
 
 function oldScreen(s) {
-  const dot = h("i", { class: "front-dot", "aria-hidden": "true" });
-  dot.style.background = tintOf(s);
+  const badge = badgeOf(s);
   const back = h("a", { class: "front-link", href: "#spaces", text: say("back") });
   const card = h("section", { class: "app-card front-join front-old", "data-handle": s.handle },
-    h("h1", { class: "front-join-title" }, dot, h("span", { text: say("old_title", { name: s.name }) })),
+    h("h1", { class: "front-join-title" }, badge, h("span", { text: say("old_title", { name: s.name }) })),
     h("p", { class: "front-join-at", text: s.host }),
     h("p", { class: "app-note", role: "status", text: say("old_note") }),
     h("div", { class: "app-actions" }, back));
@@ -866,10 +872,9 @@ function joinScreen(s, given) {
   const note = h("p", { class: "app-note front-totp-note", hidden: true, text: say("join_totp_note") });
   const error = h("p", { class: "app-error", role: "alert", hidden: true });
   const send = h("button", { class: "app-primary", type: "submit", text: say("join_send", { name: s.name }) });
-  const dot = h("i", { class: "front-dot", "aria-hidden": "true" });
-  dot.style.background = tintOf(s);
+  const badge = badgeOf(s);
   const form = h("form", { class: "app-card front-join", novalidate: true, "data-handle": s.handle },
-    h("h1", { class: "front-join-title" }, dot, h("span", { text: say("join_title", { name: s.name }) })),
+    h("h1", { class: "front-join-title" }, badge, h("span", { text: say("join_title", { name: s.name }) })),
     h("p", { class: "front-join-at", text: s.host }),
     h("p", { class: "app-note", text: say(s.linked ? "join_note_linked" : "join_note", { name: s.name, host: s.host }) }),
     h("label", { class: "app-field" }, h("span", { text: say("join_code") }), hidden),
