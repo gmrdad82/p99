@@ -5,6 +5,7 @@ import { memberClause } from "./people.js";
 import { TOOK_PART_SQL } from "./took-part.js";
 
 const STORED = "a.item_id = items.id AND a.stored_at IS NOT NULL";
+const TOLD = "NOT EXISTS (SELECT 1 FROM comments c WHERE c.id = a.comment_id AND c.to_agent IS NOT NULL)";
 const RECOUNT = `UPDATE items SET people = ${TOOK_PART_SQL},
     comment_count = (SELECT count(*) FROM comments c WHERE c.item_id = items.id),
     public_comment_count = (SELECT count(*) FROM comments c WHERE c.item_id = items.id AND c.internal = 0),
@@ -12,10 +13,10 @@ const RECOUNT = `UPDATE items SET people = ${TOOK_PART_SQL},
     public_attachment_count = (SELECT count(*) FROM attachments a WHERE ${STORED} AND a.internal = 0),
     activity_at = max(activity_at,
       COALESCE((SELECT max(created_at) FROM comments c WHERE c.item_id = items.id AND c.to_agent IS NULL), ''),
-      COALESCE((SELECT max(created_at) FROM attachments a WHERE ${STORED}), '')),
+      COALESCE((SELECT max(created_at) FROM attachments a WHERE ${STORED} AND ${TOLD}), '')),
     public_activity_at = max(public_activity_at,
       COALESCE((SELECT max(created_at) FROM comments c WHERE c.item_id = items.id AND c.internal = 0 AND c.to_agent IS NULL), ''),
-      COALESCE((SELECT max(created_at) FROM attachments a WHERE ${STORED} AND a.internal = 0), ''))
+      COALESCE((SELECT max(created_at) FROM attachments a WHERE ${STORED} AND ${TOLD} AND a.internal = 0), ''))
   WHERE id = ?1`;
 const ADD_COMMENTS = `UPDATE items SET comment_count = comment_count + ?2, public_comment_count = public_comment_count + ?3,
     activity_at = max(activity_at, ?4), public_activity_at = max(public_activity_at, ?5)
