@@ -47,6 +47,7 @@ pub mod service;
 pub mod sign;
 pub mod store;
 pub mod stream;
+pub mod tell;
 pub mod tools;
 pub mod turns;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
