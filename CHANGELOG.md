@@ -2,6 +2,10 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Web 1.8.39
+
+- A card that is closed leaves "Waiting on you": the question it still had open ends with it.
+
 ## Linux 1.7.48
 
 - `p99://` links open the card in the app on desktops whose link opener could not start P99 before, Omarchy among them.

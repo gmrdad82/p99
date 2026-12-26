@@ -225,6 +225,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("0060_turns.sql"),
     migration!("0061_icons.sql"),
     migration!("0062_places.sql"),
+    migration!("0063_asks_end.sql"),
 ];
 
 pub const GATED: &[&str] = &[

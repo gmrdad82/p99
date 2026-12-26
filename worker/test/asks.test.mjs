@@ -108,3 +108,13 @@ test("the board gives the person their ask's text with the mentioned keys, and a
   assert.deepEqual(await mentionedKeys(context(DB, ADA)), { keys: ["BUG-1"], asks: { "BUG-1": "Grace wants CSV; I propose --csv" }, waits: { "BUG-1": { reason: "ask", at: LATER } } });
   assert.deepEqual(await mentionedKeys(context(DB, GRACE)), { keys: [], asks: {}, waits: {} });
 });
+
+test("a card that is closed waits on nobody for its question, and an open one still does", async () => {
+  const { db, DB } = world();
+  await answer(postAsk(context(DB, ADAS_CLAUDE, { text: "May I build it?" }), "BUG-1"));
+  await answer(postAsk(context(DB, ADAS_CLAUDE, { text: "And this one?" }), "BUG-2"));
+  db.prepare("UPDATE items SET open = 0, resolution = 'fixed', closed_at = ? WHERE id = 1").run(LATER);
+  assert.deepEqual(rows(db, "SELECT item_id FROM mentions WHERE reason = 'ask'"), [{ item_id: 2 }]);
+  const { results } = await waitingListStatement(context(DB, ADA)).all();
+  assert.deepEqual(results.map((row) => row.id), [2]);
+});
