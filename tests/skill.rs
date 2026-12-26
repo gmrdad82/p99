@@ -360,7 +360,7 @@ fn the_first_page_says_the_two_words_and_that_no_agent_gives_a_go() {
 }
 
 #[test]
-fn a_card_in_an_agents_own_chat_is_one_link_that_opens_where_its_person_reads() {
+fn a_card_in_an_agents_own_chat_is_one_link_that_opens_the_app() {
     let own = |page: &str, start: &str| {
         let text = repo_page(&format!("skills/p99/{page}"));
         let at = text.find(start).expect("the rule for the own chat");
@@ -369,11 +369,13 @@ fn a_card_in_an_agents_own_chat_is_one_link_that_opens_where_its_person_reads() 
     let start = "In your own chat with the person you work for, a card is one link";
     let working = own("working-as-the-person.md", start);
     assert!(working.contains("its text the key alone"), "{working}");
-    assert!(working.contains("Codex gives `app_url`"), "{working}");
-    assert!(working.contains("Claude gives `url`"), "{working}");
+    assert!(
+        working.contains("its address the card's `app_url`"),
+        "{working}"
+    );
     let reading = own("reading.md", start);
     assert!(
-        reading.contains("`app_url` from Codex, `url` from Claude"),
+        reading.contains("the key alone as its text and `app_url` as its address"),
         "{reading}"
     );
 }
