@@ -19,12 +19,14 @@ Each space has one board, and its lanes are the only statuses. Their words are f
 
 | Word | Lane |
 | --- | --- |
-| `new` | 1, where a new card goes |
+| `new` | 1, where a new card goes and stays until somebody works with it |
 | `planned` | 2 |
 | `in-progress` | 3 |
 | `validating` | 4, Validating: built and being checked (tests, staging, a look) |
 | `releasing` | 5, Releasing: going out (the deploy) |
 | `done` | 6, which closes the card, whoever finished the work |
+
+P99 moves a card from `new` to `planned` by itself when an agent settles it, writes to another agent on it or asks its person, and when the person answers. Cards in the other lanes stay where they are, and an ordinary comment moves nothing.
 
 Any other word is clap's `invalid value` error, exit 2, listing the six.
 

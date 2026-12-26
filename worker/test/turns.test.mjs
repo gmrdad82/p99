@@ -43,6 +43,7 @@ function hub() {
 test("a comment to an agent opens one turn, is marked for it, and tells no person anywhere", async () => {
   const w = await desk();
   const key = await w.file(GRACE);
+  await w.call("POST", `/cards/${key}/status`, { status: "planned" }, GRACE, 200);
   await w.say(key, "Does it happen on Firefox?", GRACE);
   const before = w.one("SELECT activity_at, public_activity_at FROM items");
   const counts = await w.call("GET", "/counts", undefined, GRACE, 200);
@@ -68,6 +69,74 @@ test("a comment to an agent opens one turn, is marked for it, and tells no perso
   assert.equal(thread.talk, null, "a talk is its own person's");
   assert.deepEqual((await w.mine()).map((t) => [t.key, t.to, t.project]), [[key, "codex", "Checkout"]]);
   assert.deepEqual((await w.call("GET", "/turns", undefined, GRACE, 200)).turns, [], "another person's agents hear nothing");
+});
+
+const laneOf = async (w, key) => (await w.call("GET", `/cards/${key}`, undefined, ADA, 200)).card.status;
+const moves = (w) => w.live.filter((e) => e.type === "label").map((e) => [e.key, e.from, e.to]);
+const put = (w, key, status) => w.call("POST", `/cards/${key}/status`, { status }, ADA, 200);
+const answered = (w, key, body, want = 200) => w.call("POST", `/cards/${key}/answer`, body, ADA, want);
+const asking = (w, key) => w.call("POST", `/cards/${key}/ask`, { text: "Grace wants CSV; I propose --csv" }, CLAUDE, 201);
+const plan = async (w, key) => (await w.turn(key, "Cache the total per cart.", CLAUDE, "codex")).comment.id;
+const eight = async (w, key) => {
+  for (let n = 0; n < 8; n += 1) await w.turn(key, `Step ${n} of the plan is number ${n * 7}.`, n % 2 ? CODEX : CLAUDE, n % 2 ? "claude" : "codex");
+};
+
+const LEAVES = [
+  ["a comment to an agent", null, (w, key) => plan(w, key)],
+  ["a talk with another agent", null, (w, key) => w.settle(key, CLAUDE, "codex")],
+  ["one agent settling alone", null, (w, key) => w.settle(key, CLAUDE)],
+  ["a question to the person", null, asking],
+  ["a plan both agents accept", plan, (w, key, id) => w.agree(key, CODEX, id)],
+  ["a talk that stops", eight, (w, key) => w.turn(key, "One more thing.", CLAUDE, "codex", {}, 409)],
+  ["the person's go", asking, (w, key) => answered(w, key, { go: true })],
+  ["a go with one agent", async (w, key) => w.agree(key, CODEX, await plan(w, key)), (w, key) => answered(w, key, { with: "codex" })],
+];
+
+for (const [what, first, act] of LEAVES) test(`${what} takes a card out of New into Planned, and leaves every other lane alone`, async () => {
+  for (const lane of ["new", "planned", "in-progress", "validating", "releasing"]) {
+    const w = await desk();
+    const key = await w.file(GRACE);
+    const ready = first ? await first(w, key) : null;
+    if (lane !== (await laneOf(w, key))) await put(w, key, lane);
+    const seen = w.one("SELECT max(id) AS id FROM events").id;
+    const mail = w.one("SELECT count(*) AS n FROM digest_events").n;
+    w.live.length = 0;
+    later(1000);
+    await act(w, key, ready);
+    const written = w.all("SELECT detail_json FROM events WHERE kind = 'label' AND id > ?", seen).map((e) => JSON.parse(e.detail_json));
+    assert.equal(await laneOf(w, key), lane === "new" ? "planned" : lane);
+    assert.deepEqual(written, lane === "new" ? [{ from: "New", to: "Planned", auto: true }] : [], lane);
+    assert.deepEqual(moves(w), lane === "new" ? [[key, "New", "Planned"]] : [], lane);
+    assert.equal(w.one("SELECT count(*) AS n FROM digest_events").n, mail, "the move sends no mail");
+  }
+});
+
+test("a move out of New makes nothing unread, and a question still shows who the card waits for", async () => {
+  const w = await desk();
+  const key = await w.file(GRACE);
+  const before = w.one("SELECT activity_at, public_activity_at FROM items");
+  const counts = await w.call("GET", "/counts", undefined, GRACE, 200);
+  later(1000);
+  await plan(w, key);
+  assert.deepEqual(w.one("SELECT activity_at, public_activity_at FROM items"), before);
+  assert.deepEqual(await w.call("GET", "/counts", undefined, GRACE, 200), counts);
+  const other = await w.file(GRACE);
+  later(1000);
+  await asking(w, other);
+  const card = (await w.call("GET", "/board", undefined, ADA, 200)).cards.find((c) => c.key === other);
+  assert.deepEqual([card.status, card.handling?.state], ["planned", "waiting"]);
+});
+
+test("a person's comment, an agent's ordinary comment and an answer nobody asked for leave a card in New", async () => {
+  const w = await desk();
+  const key = await w.file(GRACE);
+  w.live.length = 0;
+  await w.say(key, "Does it happen on Firefox?", GRACE);
+  await w.say(key, "It does.", ADA);
+  await answered(w, key, { go: true }, 404);
+  await w.turn(key, "Hello", CLAUDE, "claude", {}, 400);
+  assert.equal(await laneOf(w, key), "new");
+  assert.deepEqual(moves(w), []);
 });
 
 test("sending one again with the same uid writes nothing twice, and an agent never writes to itself", async () => {
@@ -429,6 +498,7 @@ const picture = (name, fill = 7) => {
 test("a comment to an agent arrives with both its files, and nobody is told or shown anything before they are in", async () => {
   const w = await withFiles();
   const key = await w.file(GRACE);
+  await put(w, key, "planned");
   const before = w.one("SELECT activity_at, attachment_count FROM items");
   const events = w.one("SELECT count(*) AS n FROM events").n;
   w.live.length = 0;

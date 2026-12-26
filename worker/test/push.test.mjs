@@ -197,6 +197,20 @@ test("moves, edits and assignment reach the card's people; a card outside someon
   assert.deepEqual(said(await planPushes(c, [{ type: "label", key: "BUG-1", to: "Done" }])).map((m) => m[0]), ["3"]);
 });
 
+test("a card P99 moved out of New by itself is not followed by the one whose agent wrote there", async () => {
+  const { DB, db, card } = world();
+  card(6, GRACE.email, 1);
+  await register(DB, ALAN, 3);
+  const add = db.prepare("INSERT INTO events (item_id, actor_email, kind, detail_json, internal, at) VALUES (6, ?1, 'label', ?2, 1, ?3)");
+  const told = async () => said(await planPushes(context(DB, GRACE), [{ type: "label", key: "BUG-6", to: "Done" }])).map((m) => m[0]);
+  const before = await told();
+  assert.equal(before.includes("3"), false);
+  add.run(ALAN.email, JSON.stringify({ from: "New", to: "Planned", auto: true }), AT);
+  assert.deepEqual(await told(), before);
+  add.run(ALAN.email, JSON.stringify({ from: "Planned", to: "In progress" }), AT);
+  assert.deepEqual(await told(), [...before, "3"]);
+});
+
 test("with no push key set nothing is read and nothing is sent", async () => {
   const { db } = world();
   let calls = 0;

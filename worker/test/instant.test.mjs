@@ -306,3 +306,62 @@ test("the kept board is on the page within 200 ms of the page's script", async (
     assert.ok(Math.min(...took) < 200, took.map(Math.round).join(", "));
   } finally { await ctx.close(); }
 });
+
+test("a card's address in a space the kept list doesn't name yet waits for the fresh list and opens the card", async () => {
+  const w = world();
+  w.only = ["northwind"];
+  const { ctx, page, errors } = await stand(browser, w);
+  try {
+    await page.goto(DOOR + "/");
+    await shown(page, 8);
+    await until("the list kept", async () => ((await shelf(page))["~spaces"] || []).length === 1);
+    w.only = null;
+    await page.evaluate(() => localStorage.setItem("p99:door:lab", "space-token-lab"));
+    const free = gate(w);
+    await page.goto(DOOR + "/lab/LAB-2");
+    await until("the wait", () => page.evaluate(() => document.getElementById("app").dataset.screen === "wait"));
+    await page.waitForTimeout(200);
+    assert.equal(new URL(page.url()).pathname, "/lab/LAB-2");
+    free();
+    await cardThere(page);
+    assert.equal(new URL(page.url()).pathname, "/lab/LAB-2");
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test("a card's address keeps through a list that can't be read, and Try again opens the card", async () => {
+  const w = world();
+  w.only = ["northwind"];
+  const { ctx, page, errors } = await stand(browser, w);
+  try {
+    await page.goto(DOOR + "/");
+    await shown(page, 8);
+    await until("the list kept", async () => ((await shelf(page))["~spaces"] || []).length === 1);
+    w.only = null;
+    await page.evaluate(() => localStorage.setItem("p99:door:lab", "space-token-lab"));
+    w.away = true;
+    await page.goto(DOOR + "/lab/LAB-2");
+    await page.waitForSelector(".app-problem .app-primary");
+    assert.equal(new URL(page.url()).pathname, "/lab/LAB-2");
+    w.away = false;
+    await page.click(".app-problem .app-primary");
+    await cardThere(page);
+    assert.equal(new URL(page.url()).pathname, "/lab/LAB-2");
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test("a card's address stands through a sign-in", async () => {
+  const w = world();
+  const { ctx, page, errors } = await stand(browser, w);
+  try {
+    w.ended = true;
+    await page.goto(DOOR + "/lab/LAB-2");
+    await page.locator("#signin input[name=email]").fill("ada@example.com");
+    await page.locator("#signin button[type=submit]").click();
+    await page.locator("#signin input[name=code]").pressSequentially("246810");
+    await until("the sign-in done", () => page.evaluate(() => !["signin", "wait"].includes(document.getElementById("app").dataset.screen)));
+    assert.equal(new URL(page.url()).pathname, "/lab/LAB-2");
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});

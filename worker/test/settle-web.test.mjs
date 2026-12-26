@@ -56,6 +56,20 @@ test("an ordinary comment between two agents' messages breaks the run, and the o
   await s.context.close();
 });
 
+test("an open card reads its newest comments first until the person picks the other order, and the pick is kept", async () => {
+  const s = await stage(browser, { ...WIDE, body: SHORT, order: null });
+  const ids = () => s.page.locator(".p99-thread > .p99-comment").evaluateAll((all) => all.map((e) => e.dataset.entry));
+  assert.deepEqual(await ids(), ["c3", "c2", "c1"]);
+  assert.equal(await s.page.locator('.p99-order [data-v="new"]').getAttribute("aria-pressed"), "true");
+  await s.page.locator('.p99-order [data-v="old"]').click();
+  assert.deepEqual(await ids(), ["c1", "c2", "c3"]);
+  await s.page.reload();
+  await s.page.locator(".p99-thread > .p99-comment").first().waitFor();
+  assert.deepEqual(await ids(), ["c1", "c2", "c3"]);
+  assert.deepEqual(broke(s), []);
+  await s.context.close();
+});
+
 test("the foot of the card says whose turn it is, and turns to not seen by itself when the time comes", async () => {
   const turn = await open(WIDE, talked("turn"));
   assert.deepEqual(await texts(turn.page, ".p99-gate-row .p99-gate-said"), ["Grace Hopper still waits for an answer", "Claude’s turn"]);

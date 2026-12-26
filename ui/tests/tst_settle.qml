@@ -106,8 +106,8 @@ Item {
             compare(all(app, "talk-note").length, 0)
             Backend.showTalk("juniper/TSK-39|" + rows("talk")[0].key, true)
             tryVerify(() => all(app, "talk-note").length === 6)
-            compare(said(app, "talk-to").join(" "), "Codex Claude Codex Claude Codex Claude")
-            compare(all(app, "talk-to-mark").map(m => m.known.id).join(" "), "openai claude openai claude openai claude")
+            compare(said(app, "talk-to").join(" "), "Claude Codex Claude Codex Claude Codex", "the newest message comes first in the fold too")
+            compare(all(app, "talk-to-mark").map(m => m.known.id).join(" "), "claude openai claude openai claude openai")
             for (const n of all(app, "talk-note"))
                 verify(n.x + n.width <= n.parent.width + 1, "a note stays inside the card")
         }
@@ -152,7 +152,7 @@ Item {
             verify(words(note)[0].size < Theme.body)
         }
 
-        function test_an_ordinary_comment_ends_a_run_and_newest_first_keeps_the_names() {
+        function test_an_ordinary_comment_ends_a_run_and_either_order_keeps_the_names() {
             make()
             open("TSK-39")
             const d = JSON.parse(JSON.stringify(Backend.cardData))
@@ -160,11 +160,13 @@ Item {
             d.comments.push(Object.assign({}, d.comments[0], { id: 9000, created_at: mid, body: "And on a watch?" }))
             Backend.applyCard(d)
             compare(rows("talk").map(r => r.said).join("; "), "Claude and Codex, 3 messages; Claude and Codex, 3 messages")
-            compare(rows("comment").map(r => r.id).pop(), 9000)
-            Backend.setNewestFirst(true)
-            compare(rows("talk").map(r => r.said).join("; "), "Claude and Codex, 3 messages; Claude and Codex, 3 messages")
+            compare(rows("comment")[0].id, 9000)
             verify(JSON.parse(rows("talk")[0].talk)[0].id > JSON.parse(rows("talk")[1].talk)[0].id)
             Backend.setNewestFirst(false)
+            compare(rows("talk").map(r => r.said).join("; "), "Claude and Codex, 3 messages; Claude and Codex, 3 messages")
+            compare(rows("comment").map(r => r.id).pop(), 9000)
+            verify(JSON.parse(rows("talk")[0].talk)[0].id < JSON.parse(rows("talk")[1].talk)[0].id)
+            Backend.setNewestFirst(true)
         }
 
         function test_the_foot_says_whose_turn_it_is_and_who_still_waits_data() { return faces }

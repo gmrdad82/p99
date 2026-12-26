@@ -250,7 +250,7 @@ fn his_since(thread: &Thread, me: &Me) -> Option<i64> {
         thread
             .events
             .iter()
-            .filter(|e| e.kind == "label" && me.acted(e))
+            .filter(|e| e.kind == "label" && !by_itself(e) && me.acted(e))
             .filter_map(|e| rfc3339_millis(&e.at)),
     );
     from.extend(
@@ -338,9 +338,13 @@ struct Act {
 const NOTE_GAP: i64 = 2_000;
 const NOTE_ROOM: usize = 200;
 
+fn by_itself(event: &Event) -> bool {
+    event.detail.get("auto").and_then(Value::as_bool) == Some(true)
+}
+
 pub fn mark_of(event: &Event) -> Option<&'static str> {
     let detail = &event.detail;
-    if event.kind != MARK || detail.get("auto").and_then(Value::as_bool) == Some(true) {
+    if event.kind != MARK || by_itself(event) {
         return None;
     }
     match word(detail, "to").as_deref() {
@@ -568,7 +572,7 @@ fn verdict(
                     ));
                 }
             }
-            "label" if his(at) && !roles.handed_back(at, &who, me) => {
+            "label" if his(at) && !by_itself(event) && !roles.handed_back(at, &who, me) => {
                 let side =
                     |end: &str| word(&event.detail, end).unwrap_or_else(|| "no lane".to_owned());
                 let line = format!("moved {key} from {} to {}", side("from"), side("to"));
@@ -1033,6 +1037,36 @@ mod tests {
             reasons(&mut rig, &own, 65).is_empty(),
             "his own and his agent's"
         );
+    }
+
+    #[test]
+    fn a_card_that_left_new_by_itself_pings_nobody_and_becomes_nobodys() {
+        let mut rig = Rig::new("left-new");
+        let created = |who: &str| event("created", who, 1, json!({"kind": "task"}));
+        let left = |who: &str, detail: Value| event("label", who, 60, detail);
+        let itself = || json!({"from": "New", "to": "Planned", "auto": true});
+        let his = plain(
+            "TSK-3",
+            "ada",
+            None,
+            "",
+            vec![created("ada"), left("grace", itself())],
+            Vec::new(),
+        );
+        assert!(reasons(&mut rig, &his, 65).is_empty());
+        let hers = |key: &str, detail: Value| {
+            plain(
+                key,
+                "grace",
+                None,
+                "",
+                vec![created("grace"), left("ada-agent", detail)],
+                vec![comment(9, "grace", 70)],
+            )
+        };
+        assert!(reasons(&mut rig, &hers("TSK-4", itself()), 75).is_empty());
+        let by_hand = json!({"from": "New", "to": "Planned"});
+        assert_eq!(reasons(&mut rig, &hers("TSK-5", by_hand), 75).len(), 1);
     }
 
     #[test]

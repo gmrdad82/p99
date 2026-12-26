@@ -32,6 +32,8 @@ Item {
         name: "App"
         when: windowShown
 
+        SignalSpy { id: refusals; target: Backend; signalName: "failed" }
+
         function init() {
             Theme.textScale = Qt.binding(() => Theme.phone ? 0.8 : 1)
             Theme.touch = false
@@ -565,8 +567,40 @@ Item {
             compare(Backend.openSpace, "juniper")
             compare(Backend.impl.state.localAsked.length, 0)
             verify(!Backend.follow("not a link"))
-            verify(Backend.follow("p99://card/nowhere/BUG-12"))
+        }
+
+        function test_a_link_to_a_space_this_device_doesn_t_have_opens_no_card_of_another_space_data() {
+            return [
+                { tag: "p99 link", link: "p99://card/nowhere/BUG-12", over: false, handled: true, words: 1 },
+                { tag: "p99 link over a card", link: "p99://card/nowhere/BUG-12", over: true, handled: true, words: 1 },
+                { tag: "web link", link: "https://p99.pitomd.com/nowhere/BUG-12", over: false, handled: true, words: 1 },
+                { tag: "another site's page in a comment", link: "https://blog.example.com/nowhere/BUG-12", over: true, handled: false, words: 0 },
+                { tag: "the view the app kept", link: "p99://card/nowhere/BUG-12", own: true, over: false, handled: true, words: 0 }
+            ]
+        }
+
+        function test_a_link_to_a_space_this_device_doesn_t_have_opens_no_card_of_another_space(d) {
+            make([])
+            tryVerify(() => Backend.spaces.count > 1, 5000)
+            Backend.selectSpace("juniper")
+            verify(Backend.impl.state.cards.some(c => c.space === "juniper" && c.key === "BUG-12"), "the same key stands in the space on show")
+            Nav.open("FTR-14", "juniper")
+            tryVerify(() => Backend.card !== null && Backend.card.key === "FTR-14", 5000)
+            wait(50)
+            Backend.impl.asked = []
+            refusals.clear()
+            compare(Backend.follow(d.link, !!d.own, d.over), d.handled)
+            wait(100)
+            compare(Backend.openKey, "FTR-14")
+            compare(Backend.openSpace, "juniper")
             compare(Backend.space, "juniper")
+            compare(Backend.impl.asked.filter(a => a.what === "card" && /BUG-12/.test(a.json)).length, 0, "the other card isn't even asked for")
+            compare(refusals.count, d.words)
+            if (d.words)
+                verify(/^nowhere isn't on this device/.test(refusals.signalArguments[0][0]))
+            verify(Backend.follow("p99://card/BUG-12"), "a link that names no space means the space on show")
+            compare(Backend.openKey, "BUG-12")
+            Nav.close()
         }
 
         function test_push_waits_for_a_sign_in_then_hands_its_token_and_its_link_opens_the_card() {
@@ -1463,14 +1497,98 @@ Item {
             tryVerify(() => Backend.card !== null && Backend.thread.count > 1, 5000)
             const first = Backend.thread.get(0).key
             keyClick(Qt.Key_O)
-            tryVerify(() => Backend.newestFirst, 5000)
+            tryVerify(() => !Backend.newestFirst, 5000)
             verify(Backend.thread.get(0).key !== first)
             keyClick(Qt.Key_E)
             compare(Nav.sheet, "manage")
             keyClick(Qt.Key_Escape)
             keyClick(Qt.Key_Tab)
             verify(Nav.picking.length > 0)
+            Backend.setNewestFirst(true)
+        }
+
+        function openTalked(args, w, h) {
+            const app = make(args, w, h)
+            const c = Backend.impl.state.cards.find(x => x.space === "juniper" && x.key === "BUG-12")
+            const said = (id, parent, minute) => ({ id: id, parent: parent, who: "noor", agent: false, via: "", at: "2026-12-01T10:" + minute + ":00.000Z", body: "Comment " + id + ". " + "It still happens on the last step. ".repeat(12), internal: false, reactions: [], attachments: [] })
+            Backend.impl.state.nextId = 9200
+            Object.assign(c, { events: [], attachments: [], comments: [said(9101, null, "01"), said(9102, null, "02"), said(9103, null, "03"), said(9104, 9101, "04"), said(9105, null, "05"), said(9106, 9101, "06")] })
+            Nav.open("BUG-12", "juniper")
+            tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12" && Backend.thread.count === 6, 5000)
+            tryVerify(() => Nav.pick("reply:9102") !== null, 5000)
+            wait(50)
+            return app
+        }
+
+        function threadIds() {
+            const out = []
+            for (let i = 0; i < Backend.thread.count; ++i)
+                out.push(Backend.thread.get(i).id)
+            return out
+        }
+
+        function test_an_open_card_reads_its_newest_comments_first_data() {
+            return [
+                { tag: "wide", args: [], w: 1440, h: 900 },
+                { tag: "phone", args: ["touch=1"], w: 393, h: 852 }
+            ]
+        }
+
+        function test_an_open_card_reads_its_newest_comments_first(d) {
+            openTalked(d.args, d.w, d.h)
+            verify(Backend.newestFirst)
+            compare(threadIds(), [9101, 9104, 9106, 9105, 9103, 9102], "a fresh reply brings what it answers to the top, and stands under it")
+            const spots = threadIds().map(id => Nav.pick("reply:" + id).mapToItem(null, 0, 0).y)
+            verify(spots.every((y, i) => i === 0 || spots[i - 1] < y), spots.join())
             Backend.setNewestFirst(false)
+            compare(threadIds(), [9101, 9104, 9106, 9102, 9103, 9105])
+            Nav.close()
+            Nav.open("BUG-12", "juniper")
+            tryVerify(() => Backend.card !== null && Backend.thread.count === 6, 5000)
+            compare(threadIds()[5], 9105, "the order a person picked stays for the next card")
+            Backend.setNewestFirst(true)
+            Nav.close()
+        }
+
+        function test_reply_by_key_answers_the_newest_comment_in_either_order() {
+            const app = openTalked([], 1440, 900)
+            for (const newest of [true, false]) {
+                Backend.setNewestFirst(newest)
+                Nav.replyTo = 0
+                Nav.pick("detail:reply").focus = false
+                app.forceActiveFocus()
+                keyClick(Qt.Key_R)
+                compare(Nav.replyTo, 9106, newest ? "newest first" : "oldest first")
+            }
+            Nav.replyTo = 0
+            Backend.setNewestFirst(true)
+            Nav.close()
+        }
+
+        function test_a_sent_comment_comes_into_view_at_the_top_of_the_comments_data() {
+            return [
+                { tag: "wide", args: [], w: 1440, h: 700 },
+                { tag: "phone", args: ["touch=1"], w: 393, h: 852 }
+            ]
+        }
+
+        function test_a_sent_comment_comes_into_view_at_the_top_of_the_comments(d) {
+            openTalked(d.args, d.w, d.h)
+            const scroller = Nav.pick("detail:scroll")
+            verify(scroller.contentHeight > scroller.height + 200)
+            scroller.contentY = scroller.contentHeight - scroller.height
+            Nav.replyText = "Fixed on the last step"
+            tryVerify(() => Nav.pick("detail:send").enabled, 5000)
+            Nav.pick("detail:send").clicked()
+            tryCompare(Backend.thread, "count", 7, 5000)
+            const id = Backend.cardData.comments[6].id
+            compare(threadIds()[0], id)
+            tryVerify(() => {
+                const at = Nav.pick("reply:" + id)
+                const y = at ? at.mapToItem(scroller, 0, 0).y : -1
+                return y > 0 && y < scroller.height
+            }, 5000)
+            Nav.close()
         }
 
         function test_history_back_and_forward() {

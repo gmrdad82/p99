@@ -73,6 +73,8 @@ export async function stand(browser, w, { width = 1440, height = 900, look = "li
     if (w.hold) await w.hold;
     if (w.wait) await pause(w.wait);
     if (w.away) return route.abort().catch(() => {});
+    if (url.pathname === "/id/api/code") return send({ sent: true }, 202);
+    if (url.pathname === "/id/api/check") { w.ended = false; return send({ token: "door-token", email: w.email, spaces: HOMES.map(({ prefix, ...x }) => x) }); }
     if (w.ended) return send({ error: "sign in again" }, 401);
     if (s) {
       const path = url.pathname.replace(/^\/_p99\/api/, "");
@@ -88,7 +90,7 @@ export async function stand(browser, w, { width = 1440, height = 900, look = "li
       if (key) return w.threads.has(`${s.handle}/${key[1]}`) ? send(w.threads.get(`${s.handle}/${key[1]}`)) : send({ error: "no such card" }, 404);
       return send({});
     }
-    if (url.pathname === "/id/api/spaces") return send({ email: w.email, spaces: HOMES.map(({ prefix, ...x }) => x) });
+    if (url.pathname === "/id/api/spaces") return send({ email: w.email, spaces: HOMES.filter((x) => !w.only || w.only.includes(x.handle)).map(({ prefix, ...x }) => x) });
     if (url.pathname === "/id/api/prefs") return send({ prefs: { notice_asked: true, space_colours: { northwind: 0, lab: 5 } } });
     if (url.pathname === "/id/api/profile") return send({ profile: { ...ADA, email: w.email, chosen: true } });
     return send({});

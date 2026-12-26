@@ -73,6 +73,7 @@ export const BOUNDS = {
   "list open cards again (CLI cards, 304)": 10,
   "waiting list again (CLI, 304)": 10,
   "waiting list (web)": 3200,
+  "ask the person on a card in New (CLI)": 120,
   "ask the person (CLI)": 80,
   "waiting list with an ask (CLI)": 3250,
   "pin a card (CLI)": 50,
@@ -381,6 +382,7 @@ export async function measure(port) {
   if (waited.json?.count !== WAITING || waited.json?.cards?.length !== WAITING) throw new Error(`the seed's waiting list holds ${waited.json?.count} cards, not ${WAITING}: its size must not follow the calendar`);
   await note("waiting list again (CLI, warm)", () => signed("GET", "/_p99/v1/cards/waiting"));
   await note("waiting list again (CLI, 304)", () => signed("GET", "/_p99/v1/cards/waiting", { headers: { "if-none-match": waited.etag ?? "" } }));
+  await note("ask the person on a card in New (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/ask`, { body: { text: "Grace wants a CSV export; I propose --csv" } }));
   await note("ask the person (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/ask`, { body: { text: "Grace wants a CSV export; I propose --csv" } }));
   await note("waiting list with an ask (CLI)", () => signed("GET", "/_p99/v1/cards/waiting"));
   const pinned = (cli.json?.cards ?? []).filter((c) => c.lane < 5 && c.key !== real).slice(0, 5).map((c) => c.key);

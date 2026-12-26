@@ -180,8 +180,7 @@ Item {
             tryVerify(() => Backend.ready && app.started, 5000)
             told.clear()
             Backend.impl.coming = ["BUG-12"]
-            app.heldPush = "p99://card/juniper/BUG-12"
-            app.followPush()
+            app.arrive("p99://card/juniper/BUG-12")
             tryVerify(() => Backend.sought, 3000)
             Backend.heard(JSON.stringify({ event: "sync", space: "juniper", state: "live" }))
             Backend.heard(JSON.stringify({ event: "board-changed", space: "juniper" }))

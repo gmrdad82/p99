@@ -2,6 +2,8 @@
 
 "Answer" and "settle" are two different orders, and you never swap them. Answer goes to the person who asked. Settle goes to the other agent, then to your person. The rules are the same whichever agent you are and in every space.
 
+A card in New is an untouched idea. Anything that waits on a person or an agent is in Planned, In progress or Validating: P99 moves a card from New to Planned by itself when an agent settles it, writes to the other agent or asks the person, and when the person gives the go.
+
 ## What the person says
 
 Before you write anything, ask yourself whom their words send you to: a person on the card, another agent, or you can't tell.

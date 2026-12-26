@@ -35,7 +35,7 @@ QtObject {
     property var pins: ({})
     property string query: ""
     property bool allSpaces: false
-    property bool newestFirst: false
+    property bool newestFirst: true
     property bool waitingNewest: false
     property var waitingRows: []
     property int waitingRev: 0
@@ -2045,10 +2045,13 @@ QtObject {
                 byParent[p] = []
             byParent[p].push(c)
         }
-        const top = (byParent[0] || []).map(c => ({ t: c.created_at, c: c })).concat((d.events || []).map((e, i) => ({ t: e.at, e: e, i: i })))
+        const lately = c => (byParent[c.id] || []).map(lately).reduce((a, b) => a > b ? a : b, c.created_at)
+        const top = (byParent[0] || []).map(c => ({ t: newestFirst ? lately(c) : c.created_at, c: c })).concat((d.events || []).map((e, i) => ({ t: e.at, e: e, i: i })))
         if (d.talk && d.talk.state === "stopped" && d.talk.ask)
             top.push({ t: d.talk.at, stop: d.talk })
-        top.sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0) * (newestFirst ? -1 : 1))
+        top.sort((a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : 0)
+        if (newestFirst)
+            top.reverse()
         const add = (c, depth) => {
             rows.push(commentRow(c, depth))
             for (const r of (byParent[c.id] || []).slice().sort((a, b) => a.created_at < b.created_at ? -1 : 1))
@@ -3412,11 +3415,22 @@ QtObject {
         return link && link.space.length && spaceInfo(link.space) ? link.space : ""
     }
 
+    function notHere(slug) {
+        return slug + " isn't on this device. Join that space here first."
+    }
+
     function follow(text, own, over) {
         const link = parseLink(own ? text : localLink(text))
         if (!link)
             return false
         const sp = linkSpace(link)
+        if (link.space.length && !sp.length) {
+            if (over && /^https?:/i.test(text))
+                return false
+            if (!own)
+                failed(notHere(link.space))
+            return true
+        }
         if (over && link.key.length) {
             openCard(sp.length ? sp : space, link.key)
             return true

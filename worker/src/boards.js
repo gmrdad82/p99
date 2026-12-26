@@ -136,16 +136,17 @@ function labelStatements(c, row, to, opts = {}) {
       `UPDATE items SET label_id = ?3, open = ?4, resolution = ?5, mark = ?11,
          duplicate_of = CASE WHEN ?5 = 'duplicate' THEN COALESCE(?8, duplicate_of) END,
          closed_at = CASE WHEN ?4 THEN NULL WHEN open = 1 THEN ?6 ELSE closed_at END,
-         updated_at = ?6, activity_at = ?6,
-         public_activity_at = CASE WHEN ?7 THEN ?6 ELSE public_activity_at END
+         updated_at = ?6, activity_at = CASE WHEN ?14 THEN activity_at ELSE ?6 END,
+         public_activity_at = CASE WHEN ?7 AND NOT ?14 THEN ?6 ELSE public_activity_at END
        WHERE id = ?1 AND label_id = ?2 AND mark IS ?12 AND COALESCE(${AUTO_MARK_SQL("items")}, 0) = ?13
-         AND (?9 IS NULL OR (SELECT key FROM board_positions WHERE board_id = ?9 AND item_id = ?1 AND label_id = ?2) IS ?10)`,
-    ).bind(row.id, row.label_id, to.id, closes ? 0 : 1, resolution, c.now, statusChanged ? 1 : 0, opts.duplicateOf ?? null, opts.seen ? opts.seen.board : null, opts.seen ? opts.seen.key : null, marked.mark, was, row.mark_auto ? 1 : 0),
+         AND (?9 IS NULL OR (SELECT key FROM board_positions WHERE board_id = ?9 AND item_id = ?1 AND label_id = ?2) IS ?10)
+         AND ${opts.guard?.sql ?? "1"}`,
+    ).bind(row.id, row.label_id, to.id, closes ? 0 : 1, resolution, c.now, statusChanged ? 1 : 0, opts.duplicateOf ?? null, opts.seen ? opts.seen.board : null, opts.seen ? opts.seen.key : null, marked.mark, was, row.mark_auto ? 1 : 0, opts.quiet ? 1 : 0, ...(opts.guard?.binds ?? [])),
   ];
   const events = [];
   const actor = c.actor ? c.actor.email ?? null : null;
   const [agent, via] = actorBinds(c);
-  if (row.label_id !== to.id) events.push({ kind: "label", detail: { from: row.label_name, to: to.name }, internal: 1 });
+  if (row.label_id !== to.id) events.push({ kind: "label", detail: { from: row.label_name, to: to.name, ...(opts.quiet ? { auto: true } : {}) }, internal: 1 });
   if (statusChanged) {
     const detail = { from: stageOf(row), to: stageOf(next) };
     if (resolution) detail.resolution = resolution;
@@ -180,6 +181,18 @@ function labelStatements(c, row, to, opts = {}) {
     }
   };
   return { statements, next, after, events };
+}
+
+export async function leaveNew(c, row, guard = null) {
+  const inNew = row.open && !row.label_closes && row.lane_at === 0;
+  const to = inNew ? await oneLane(c, 1) : null;
+  if (!to) return { statements: [], tell: () => {} };
+  const { statements } = labelStatements(c, row, { ...to, at: 1 }, { quiet: true, guard });
+  const tell = (result) => {
+    if (!result.meta.changes || !c.env.HUB) return;
+    c.pushes.push({ type: "label", key: K.keyOf(row.kind, row.id), projects: row.project_id === null || row.project_id === undefined ? [] : [row.project_id], title: row.title, from: row.label_name, to: to.name, by: byOf(c), at: c.now });
+  };
+  return { statements, tell };
 }
 
 async function oneLane(c, index) {

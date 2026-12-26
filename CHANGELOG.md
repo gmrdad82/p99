@@ -2,6 +2,50 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.45
+
+- An open card shows its newest comments first. A new reply brings the comment it answers to the top and stands under it, and Oldest first is still one press away.
+- After you send a comment, the card scrolls to it when it is out of view.
+- The key for a reply answers the newest comment in either order.
+- A link to a card opens that card when P99 is still starting, over the view it was left on, and it waits while you sign in.
+- A link to a space that isn't on this device says so. It no longer opens a card with the same key in another space.
+- A link to a board shows the board, also when a card is open.
+- A card that P99 moved from New to Planned by itself pings nobody, and the `p99` skill tells agents what New is for.
+
+## macOS 1.7.45
+
+- An open card shows its newest comments first. A new reply brings the comment it answers to the top and stands under it, and Oldest first is still one press away.
+- After you send a comment, the card scrolls to it when it is out of view.
+- The key for a reply answers the newest comment in either order.
+- A link to a card opens that card when P99 is still starting, over the view it was left on, and it waits while you sign in.
+- A link to a space that isn't on this device says so. It no longer opens a card with the same key in another space.
+- A link to a board shows the board, also when a card is open.
+- A card that P99 moved from New to Planned by itself pings nobody, and the `p99` skill tells agents what New is for.
+
+## Web 1.8.36
+
+- A card's address in a space this browser hasn't listed yet waits for the fresh list and opens the card. When the list can't be read, the address stays and Try again opens it.
+- A card in New goes to Planned by itself when an agent settles it, writes to another agent on it or asks you something, and when you answer. New keeps only the cards nobody has started on.
+
+## Android 1.0.39
+
+- The space's colour around a card is half as thick on a phone and a tablet.
+- An open card shows its newest comments first. A new reply brings the comment it answers to the top and stands under it, and Oldest first is still one press away.
+- After you send a comment, the card scrolls to it when it is out of view.
+- A card link tapped in another app while P99 is running no longer risks starting P99 again without the link.
+- A link to a card opens that card when P99 is still starting, over the view it was left on, and it waits while you sign in.
+- A link to a space that isn't on this device says so. It no longer opens a card with the same key in another space.
+- A link to a board shows the board, also when a card is open.
+
+## iOS 1.0.39
+
+- The space's colour around a card is half as thick on a phone and a tablet.
+- An open card shows its newest comments first. A new reply brings the comment it answers to the top and stands under it, and Oldest first is still one press away.
+- After you send a comment, the card scrolls to it when it is out of view.
+- A link to a card opens that card when P99 is still starting, over the view it was left on, and it waits while you sign in.
+- A link to a space that isn't on this device says so. It no longer opens a card with the same key in another space.
+- A link to a board shows the board, also when a card is open.
+
 ## Linux 1.7.44
 
 - A card shows its own pictures by itself: each loads in the background as it comes near the screen, and a tap opens it at once.

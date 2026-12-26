@@ -14,7 +14,7 @@ allowed-tools: Bash(p99 --help), Bash(p99 * --help), Bash(p99 spaces), Bash(p99 
 
 # P99 Skill
 
-P99 is an issue board on your own Cloudflare account: cards are filed from the P99 app, the web board and `p99`, a Worker with D1 and R2 keeps them, and `p99` reads and answers them. Every card belongs to a project. Every card sits on its space's one board, in one of six lanes: `new`, `planned`, `in-progress`, `validating`, `releasing`, `done`. A card may also carry a mark: `check`, `cross` or none. A card key is three letters for its kind and its number: `BUG-12` (bug), `FTR-12` (feature), `IMP-12` (improvement), `ASK-12` (question), `TSK-12` (task), `VID-12` (video); the bare `12` works too. 
+P99 is an issue board on your own Cloudflare account: cards are filed from the P99 app, the web board and `p99`, a Worker with D1 and R2 keeps them, and `p99` reads and answers them. Every card belongs to a project. Every card sits on its space's one board, in one of six lanes: `new`, `planned`, `in-progress`, `validating`, `releasing`, `done`. `new` holds untouched ideas only. Anything that waits on a person or an agent is in `planned`, `in-progress` or `validating`. A card may also carry a mark: `check`, `cross` or none. A card key is three letters for its kind and its number: `BUG-12` (bug), `FTR-12` (feature), `IMP-12` (improvement), `ASK-12` (question), `TSK-12` (task), `VID-12` (video); the bare `12` works too.
 
 This skill is for an agent working in a repository that uses P99, or for someone running P99's cards from a terminal. It isn't for developing P99 itself.
 

@@ -125,10 +125,13 @@ export async function postAsk(c, rawKey) {
   const text = typeof body.text === "string" ? K.clean(body.text).trim() : "";
   if (!K.isText(text, 1, ASK_CHARS)) K.fail(400, ASK_RULE);
   const { DB } = c.env;
-  await DB.batch([
+  const move = await K.leaveNew(c, row);
+  const [moved] = await DB.batch([
+    ...move.statements,
     ...askStatements(c, row.id, text),
     touched(c, row),
   ]);
+  move.tell(moved);
   K.push(c, "change", row, { what: ["ask"] });
   return K.json(201, { key: K.keyOf(row.kind, row.id), asked: true, text });
 }
@@ -159,7 +162,9 @@ export async function postAnswer(c, rawKey) {
   const to = picked ? await goTo(c, row.id, body.with) : null;
   const { DB } = c.env;
   const email = c.actor.email.toLowerCase();
-  const [{ results }, , , , , ...rest] = await DB.batch([
+  const move = await K.leaveNew(c, row, { sql: "EXISTS (SELECT 1 FROM mentions WHERE email = ?15 AND item_id = ?1 AND reason = 'ask')", binds: [email] });
+  const done = await DB.batch([
+    ...move.statements,
     DB.prepare("SELECT ask FROM mentions WHERE email = ?1 AND item_id = ?2 AND reason = 'ask'").bind(email, row.id),
     DB.prepare(`${K.EVENT_INSERT} SELECT ?1, ?2, 'answer', ?3, 0, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM mentions WHERE email = ?7 AND item_id = ?1 AND reason = 'ask')`).bind(
       row.id,
@@ -174,7 +179,9 @@ export async function postAnswer(c, rawKey) {
     ...goStatements(c, row.id, go, to),
     ...askEnds(c, email, row.id),
   ]);
+  const [{ results }, , , , , ...rest] = done.slice(move.statements.length);
   if (results.length === 0) K.fail(404, NO_ASK);
+  move.tell(done[0]);
   K.push(c, "change", row, { what: ["answer"] });
   toldGo(c, row, rest.slice(0, to ? 2 : 1).flatMap((r) => r.results));
   return K.json(200, { key: K.keyOf(row.kind, row.id), go, ...(to ? { with: to } : {}), note, ask: results[0].ask ?? "" });

@@ -262,11 +262,14 @@ async function stop(c, row, { talk, said, me, to, text, again }) {
     `${nameOf(me)}: ${last(me)}`,
     `${nameOf(me)} recommends: ${gist(text)}`,
   ].join("\n");
-  await c.env.DB.batch([
+  const move = await K.leaveNew(c, row);
+  const [moved] = await c.env.DB.batch([
+    ...move.statements,
     c.env.DB.prepare("UPDATE talks SET state = 'stopped', comment_id = NULL, revision = NULL, at = ?3 WHERE item_id = ?1 AND email = ?2").bind(row.id, mailOf(c), c.now),
     dropStatement(c, row.id),
     ...askStatements(c, row.id, ask),
   ]);
+  move.tell(moved);
   K.push(c, "change", row, { what: ["ask"] });
   told(c, row, null, { state: "stopped" });
   const message = `${why}: this comment wasn't written. The card waits for the person with both positions and your recommendation; p99 reader ask puts better words there`;
@@ -342,8 +345,10 @@ export async function postTurn(c, rawKey) {
   K.checkUsage(c, "comments", 1, used);
   const uid = body.client_uid;
   const fresh = "(SELECT id FROM comments WHERE client_uid = ?1)";
+  const move = await K.leaveNew(c, row);
   try {
-    await DB.batch([
+    const [moved] = await DB.batch([
+      ...move.statements,
       DB.prepare(
         `INSERT INTO comments (item_id, client_uid, author_email, author_name, author_manager, body, internal, created_at, author_agent, author_via, parent_id, to_agent)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9, ?10, ?11)`,
@@ -369,6 +374,7 @@ export async function postTurn(c, rawKey) {
           ]
         : []),
     ]);
+    move.tell(moved);
   } catch (error) {
     if (/NOT NULL constraint failed: attachments\.name/.test(String(error?.message))) K.fail(409, FILES_GONE);
     if (!K.isUniqueViolation(error)) throw error;
@@ -391,7 +397,9 @@ export async function postSettle(c, rawKey) {
   const same = live && isIn(talk, me) && (other === null || counterpart(talk, me) === other);
   if (live && !same && other === null) K.fail(409, `${between(talk)} settle this card; ask the person which agent you settle it with`);
   if (!same) {
-    await c.env.DB.batch([
+    const move = await K.leaveNew(c, row);
+    const [moved] = await c.env.DB.batch([
+      ...move.statements,
       ...(live ? [dropStatement(c, row.id)] : []),
       ...(live && talk.state === "agreed" ? askEnds(c, mailOf(c), row.id) : []),
       c.env.DB.prepare(
@@ -400,6 +408,7 @@ export async function postSettle(c, rawKey) {
            comment_id = NULL, revision = NULL, at = excluded.at`,
       ).bind(row.id, mailOf(c), me, other, other ? "talking" : "alone", c.now),
     ]);
+    move.tell(moved);
   }
   const now = await talkStatement(c, row.id).first();
   if (!same) told(c, row, null, now);
@@ -428,7 +437,11 @@ export async function postAgree(c, rawKey) {
   const won = "EXISTS (SELECT 1 FROM talks WHERE item_id = ?1 AND email = ?2 AND state = 'agreed' AND comment_id = ?3 AND at = ?4)";
   const ask = `${between(talk)} agreed, waits for your go (comment ${plan.id}).\n${gist(plan.body)}`;
   const binds = [row.id, mailOf(c), plan.id, c.now];
-  const [moved] = await DB.batch([
+  const move = await K.leaveNew(c, row, {
+    sql: "EXISTS (SELECT 1 FROM talks WHERE item_id = ?1 AND email = ?15 AND state = 'agreed' AND comment_id = ?16 AND at = ?6)",
+    binds: [mailOf(c), plan.id],
+  });
+  const [accepted, , , , moved] = await DB.batch([
     DB.prepare(
       `UPDATE talks SET state = 'agreed', comment_id = ?3, revision = ?5, at = ?4 WHERE item_id = ?1 AND email = ?2 AND state = 'talking'
          AND (SELECT revision FROM comments WHERE id = ?3) = ?5
@@ -438,9 +451,11 @@ export async function postAgree(c, rawKey) {
     DB.prepare(`UPDATE turns SET state = 'answered', ended_at = ?4, taken_at = COALESCE(taken_at, ?4) WHERE item_id = ?1 AND email = ?2 AND to_agent = ?5 AND ${OPEN} AND ${won}`).bind(...binds, me),
     DB.prepare(`UPDATE turns SET state = 'dropped', ended_at = ?4 WHERE item_id = ?1 AND email = ?2 AND to_agent = ?5 AND ${OPEN} AND ${won}`).bind(...binds, author),
     DB.prepare(`INSERT INTO turns (item_id, comment_id, revision, email, kind, from_agent, to_agent, state, opened_at) SELECT ?1, ?3, ?5, ?2, 'agreed', ?6, ?7, 'waiting', ?4 WHERE ${won}`).bind(...binds, revision, me, author),
+    ...move.statements,
     ...askStatements(c, row.id, ask, plan.id),
   ]);
-  if (moved.results.length === 0) K.fail(409, `the card changed meanwhile: ${ASK_AGAIN}`);
+  if (accepted.results.length === 0) K.fail(409, `the card changed meanwhile: ${ASK_AGAIN}`);
+  move.tell(moved);
   K.push(c, "change", row, { what: ["ask"] });
   const open = await DB.prepare(`SELECT * FROM turns WHERE item_id = ?1 AND email = ?2 AND to_agent = ?3 AND ${OPEN}`).bind(row.id, mailOf(c), author).first();
   told(c, row, open, { state: "agreed" });
