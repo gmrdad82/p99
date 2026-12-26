@@ -18,15 +18,18 @@ const BACKGROUND: [&str; 13] = [
     "pushProof",
 ];
 
-const BOUND: [(&str, &str); 2] = [
+const BOUND: [(&str, &str); 4] = [
+    ("comment", "Backend.sendingFiles("),
+    ("fetchFile", "Backend.fetching("),
     ("openAttachment", "Backend.fetching("),
     ("attach", "Backend.uploading("),
 ];
 
-const UNTRACKED: [(&str, &str); 6] = [
+const UNTRACKED: [(&str, &str); 7] = [
     ("App.qml", "askCode"),
     ("App.qml", "openAttachment"),
     ("CardDetail.qml", "openAttachment"),
+    ("CardDetail.qml", "comment"),
     ("Sheet.qml", "attach"),
     ("Board.qml", "refresh"),
     ("Lane.qml", "refresh"),
