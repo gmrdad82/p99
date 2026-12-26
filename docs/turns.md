@@ -26,6 +26,8 @@ A person's agent has at most one open turn per card: a newer comment to the same
 
 The columns and tables are only added. An older app or an older `p99` on a newer space shows a comment said to an agent as an ordinary comment. A newer `p99` on an older space answers `this space can't pass a card between agents yet; the space must be updated first: run p99 deploy`.
 
+A card in New that gets a turn, a talk, a question to the person or their answer goes to Planned in the same write (`leaveNew` in `worker/src/boards.js`): a `label` event with `auto: true` in the history and a live `label` event. That move tells nobody and makes nothing unread, and a card in any other lane stays there.
+
 ## Shapes
 
 ### Turn

@@ -174,6 +174,27 @@ Item {
             }
         }
 
+        function test_the_space_colour_is_two_real_pixels_on_a_phone_and_one_on_a_plain_desktop_data() {
+            return [{ tag: "Samsung", args: ["touch=1"], w: 384, h: 780, ratio: 3.75, real: 2 },
+                { tag: "iPhone", args: ["touch=1"], w: 393, h: 852, ratio: 3, real: 2 },
+                { tag: "iPad", args: ["touch=1"], w: 820, h: 1180, ratio: 2, real: 1 },
+                { tag: "desktop", args: [], w: 1440, h: 900, ratio: 1, real: 1 },
+                { tag: "Retina", args: [], w: 1440, h: 900, ratio: 2, real: 2 }]
+        }
+
+        function test_the_space_colour_is_two_real_pixels_on_a_phone_and_one_on_a_plain_desktop(d) {
+            const before = Theme.pixelRatio
+            make(d.args, d.w, d.h)
+            Theme.pixelRatio = d.ratio
+            for (const t of laneCards()) {
+                const face = one(t, "card-face")
+                fuzzyCompare(face.y * d.ratio, d.real, 0.01, t.key + " above")
+                fuzzyCompare((t.height - face.y - face.height) * d.ratio, d.real, 0.01, t.key + " below")
+                fuzzyCompare((t.width - face.x - face.width) * d.ratio, d.real, 0.01, t.key + " beside")
+            }
+            Theme.pixelRatio = before
+        }
+
         function test_a_person_with_an_uploaded_picture_shows_it_on_the_phone_in_all_spaces() {
             const app = make(["touch=1"], 393, 852)
             allSpaces(app)

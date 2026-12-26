@@ -38,10 +38,14 @@ Rectangle {
         if (sending === about)
             return
         sending = about
+        arriving = { where: where, text: text, after: (Backend.cardData.comments || []).reduce((n, c) => Math.max(n, c.id), 0) }
         Backend.comment(card.key, text, Nav.replyTo, Nav.replyInternal, () => {
             sending = ""
             Nav.sentReply(where, text, files)
-        }, () => sending = "", files.map(f => f.path))
+        }, () => {
+            sending = ""
+            arriving = null
+        }, files.map(f => f.path))
     }
 
     function saveEdit() {
@@ -68,6 +72,7 @@ Rectangle {
     }
 
     property string sending: ""
+    property var arriving: null
     property var spot: null
 
     function notePlace() {
@@ -77,7 +82,7 @@ Rectangle {
         for (let i = 0; i < threadRows.count; ++i) {
             const row = threadRows.itemAt(i)
             if (row && row.y + row.height + content.y > scroller.contentY) {
-                if (row.y + content.y <= scroller.contentY)
+                if (i > 0 || row.y + content.y <= scroller.contentY)
                     spot = { key: row.model.key, at: row.y - scroller.contentY }
                 return
             }
@@ -101,18 +106,46 @@ Rectangle {
     Connections {
         target: Backend
         function onCardSettling() { detail.notePlace() }
-        function onCardSettled() { detail.backToPlace(); Qt.callLater(detail.backToPlace) }
+        function onCardSettled() {
+            detail.backToPlace()
+            Qt.callLater(detail.backToPlace)
+            detail.showSent()
+        }
     }
 
-    function jump(comment, stop) {
-        let row = null
-        for (let i = 0; i < threadRows.count && !row; ++i) {
+    function showSent() {
+        const sent = arriving
+        if (!sent || sent.where !== Backend.openRef)
+            return
+        const own = (Backend.cardData.comments || []).find(c => c.id > sent.after && (c.body || "").trim() === sent.text)
+        if (!own)
+            return
+        arriving = null
+        Qt.callLater(() => {
+            spot = null
+            content.forceLayout()
+            const row = rowOf(own.id, false)
+            if (!row)
+                return
+            const at = content.y + row.y - scroller.contentY
+            if (at < 0 || at + Math.min(row.height, scroller.height) > scroller.height)
+                jump(own.id, false)
+        })
+    }
+
+    function rowOf(comment, stop) {
+        for (let i = 0; i < threadRows.count; ++i) {
             const it = threadRows.itemAt(i)
             if (!it)
                 continue
             if (stop ? it.model.type === "stop" : comment > 0 && (it.model.key === "c" + comment || it.model.type === "talk" && it.said.some(c => c.id === comment)))
-                row = it
+                return it
         }
+        return null
+    }
+
+    function jump(comment, stop) {
+        const row = rowOf(comment, stop)
         const end = Math.max(0, content.y + content.height + Theme.gapWide - scroller.height)
         const to = row ? Math.max(0, Math.min(content.y + row.y - Math.max(0, (scroller.height - row.height) / 2), end)) : 0
         glide.stop()
@@ -143,7 +176,10 @@ Rectangle {
 
     Connections {
         target: Nav
-        function onOpenKeyChanged() { scroller.contentY = 0 }
+        function onOpenKeyChanged() {
+            scroller.contentY = 0
+            detail.arriving = null
+        }
         function onPickingChanged() {
             const p = Nav.picking.length ? JSON.parse(Nav.picking) : null
             const f = p && p.kind === "file" ? Backend.fileOf(p.id) : null
@@ -323,6 +359,7 @@ Rectangle {
         property int looked: 0
         function relook() { ++looked }
         onContentYChanged: Qt.callLater(relook)
+        onMovementStarted: detail.arriving = null
         onHeightChanged: Qt.callLater(relook)
         onContentHeightChanged: Qt.callLater(relook)
         boundsBehavior: Flickable.StopAtBounds
@@ -791,17 +828,24 @@ Rectangle {
             Item {
                 visible: detail.card !== null && detail.card.read
                 width: parent.width
-                height: activityHead.implicitHeight
+                readonly property bool stacked: activityHead.implicitWidth + activityOrder.implicitWidth + 12 > width
+                height: activityHead.implicitHeight + (stacked ? activityOrder.implicitHeight + 4 : 0)
                 Words {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
+                    id: activityHead
+                    text: (detail.card ? detail.card.comments : 0) + ((detail.card ? detail.card.comments : 0) === 1 ? " comment" : " comments")
+                    strong: true
+                    size: Theme.medium
+                }
+                Words {
+                    id: activityOrder
+                    x: parent.stacked ? 0 : parent.width - width
+                    y: parent.stacked ? activityHead.implicitHeight + 4 : (activityHead.implicitHeight - implicitHeight) / 2
                     text: Backend.newestFirst ? "Newest first" : "Oldest first"
                     size: Theme.small + 1
                     tone: "faint"
                     TapHandler { onTapped: Backend.setNewestFirst(!Backend.newestFirst) }
                     Tag { name: "detail:order" }
                 }
-            Words { id: activityHead; text: (detail.card ? detail.card.comments : 0) + ((detail.card ? detail.card.comments : 0) === 1 ? " comment" : " comments"); strong: true; size: Theme.medium }
             }
 
             Repeater {

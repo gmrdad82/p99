@@ -615,6 +615,15 @@ Item {
             compare(resets.count, 0)
         }
 
+        function threadRows(item, out) {
+            if (item.model !== undefined && item.indent !== undefined)
+                out.push(item)
+            else
+                for (const c of item.children || [])
+                    threadRows(c, out)
+            return out
+        }
+
         function test_kind_change_while_a_card_is_open() {
             make([], 1600, 800)
             Nav.open("BUG-12", "juniper")
@@ -622,14 +631,19 @@ Item {
             const detail = Nav.pick("detail:scroll")
             tryVerify(() => detail.contentHeight > detail.height + 200, 5000)
             detail.contentY = (detail.contentHeight - detail.height) / 2
-            const y = detail.contentY
+            const top = r => r.mapToItem(detail, 0, 0).y
+            const rows = threadRows(detail, [])
+            const first = rows.findIndex(r => top(r) + r.height > 0)
+            const key = first > 0 || first === 0 && top(rows[0]) <= 0 ? rows[first].model.key : ""
+            const spot = () => key.length ? top(threadRows(detail, []).find(r => r.model.key === key)) : -detail.contentY
+            const y = spot()
             const list = listOf("wide", 0)
             const fr = film([list], () => {
                 edit("BUG-12", c => c.comments.push({ id: 9901, parent: null, who: "noor", agent: true, at: Backend.impl.stamp(), body: "From **outside**", internal: false, reactions: [], attachments: [] }))
                 edit(Backend.lanes[0].get(1).key, c => c.title = "Edited outside while a card is open")
             })
             tryVerify(() => Backend.thread.count > 0 && Backend.cardData.comments.some(m => m.body === "From **outside**"), 5000)
-            verify(Math.abs(detail.contentY - y) < 1, "the open card kept its scroll position: " + y + " then " + detail.contentY)
+            verify(Math.abs(spot() - y) < 1, "what is being read stays where it is: " + y + " then " + spot())
             smooth(fr)
             Nav.close()
         }

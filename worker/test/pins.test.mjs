@@ -34,6 +34,7 @@ useKit({
     if (!row) K.fail(404, "no such card");
     return row;
   },
+  leaveNew: async () => ({ statements: [], tell: () => {} }),
   push: (c, type, row, extra = {}) => c.pushes.push({ type, key: `BUG-${row.id}`, ...extra }),
   eventStatement: (c, id, email, kind, detail) => c.env.DB.prepare("INSERT INTO events (item_id, actor_email, kind, detail_json, at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(id, email, kind, JSON.stringify(detail), c.now),
 });

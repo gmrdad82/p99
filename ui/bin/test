@@ -220,6 +220,17 @@ sub limiter {
 }
 limiter() if $every;
 
+sub instance {
+    chomp(my $flags = `pkg-config --cflags --libs Qt6Core Qt6Network 2>/dev/null`);
+    chomp(my $tools = `pkg-config --variable=libexecdir Qt6Core 2>/dev/null`);
+    return print "ui tests: no pkg-config for Qt6Network or no moc, so ui/tests/instance.cpp did not run\n" unless $flags && -x "$tools/moc";
+    my $made = "$log/instance";
+    system("'$tools/moc' '$ui/app/instance.h' -o '$log/moc_instance.cpp'") == 0 or die "ui tests: moc failed on ui/app/instance.h\n";
+    system("c++ -std=c++20 -O1 -fPIC -I'$ui/app' -o '$made' '$ui/tests/instance.cpp' '$ui/app/instance.cpp' '$log/moc_instance.cpp' $flags") == 0 or die "ui tests: ui/tests/instance.cpp does not build\n";
+    system("timeout 30 '$made' '$log/door'") == 0 or die "ui tests: the one-instance door failed\n";
+}
+instance() if $every;
+
 my $book = "$repo/tmp/ui-times.json";
 my $took = eval { decode_json(slurp($book)) } || {};
 my (@units, @never);

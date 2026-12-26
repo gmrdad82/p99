@@ -95,7 +95,7 @@ export async function stage(browser, { root = repo, width, height, dark = false,
   await context.addInitScript((order) => {
     const attach = Element.prototype.attachShadow;
     Element.prototype.attachShadow = function (init) { return attach.call(this, { ...init, mode: "open" }); };
-    try { localStorage.setItem("p99:order", order); } catch (x) {}
+    try { if (order) localStorage.setItem("p99:order", order); } catch (x) {}
     window.WebSocket = class { constructor() { this.readyState = 3; } close() {} send() {} addEventListener() {} removeEventListener() {} };
     window.EventSource = class { constructor() { this.readyState = 2; } close() {} addEventListener() {} removeEventListener() {} };
   }, order);

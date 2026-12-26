@@ -23,6 +23,7 @@ useKit({
     if (!row) K.fail(404, "no such card");
     return row;
   },
+  leaveNew: async () => ({ statements: [], tell: () => {} }),
   push: (c, type, row, extra = {}) => c.pushes.push({ type, key: K.keyOf(row.kind, row.id), ...extra }),
 });
 

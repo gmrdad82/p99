@@ -19,6 +19,7 @@ import {
   storeTicket,
   ticketStream,
   postStreamTicket,
+  leaveNew,
 } from "./boards.js";
 import { flushHooks, hookRoutes, noteHook, noteLanded } from "./hooks.js";
 import { DEVICE_ROUTES } from "./devices.js";
@@ -2744,6 +2745,7 @@ useKit({
   codesRevoked,
   countedRows,
   forgetDirectory,
+  leaveNew,
   listIssues,
   loadDirectory,
   loadItem,

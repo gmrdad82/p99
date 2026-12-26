@@ -217,17 +217,8 @@ FocusScope {
     Connections {
         target: typeof p99Instance !== "undefined" ? p99Instance : null
         ignoreUnknownSignals: true
-        function onLinked(link) {
-            win.heldPush = link
-            win.followPush()
-        }
-        function onRaised() {
-            if (win.window) {
-                win.window.show()
-                win.window.raise()
-                win.window.requestActivate()
-            }
-        }
+        function onLinked(link) { win.arrive(link) }
+        function onRaised() { win.comeForward() }
     }
 
     property bool begun: false
@@ -271,14 +262,13 @@ FocusScope {
             const m = /^p99:\/\/card\/([^/]+)\/([^/?#]+)/.exec(link)
             if (m)
                 p99Push.seen(m[1], m[2])
-            win.heldPush = link
-            win.followPush()
+            win.arrive(link)
         }
     }
 
     Connections {
         target: Backend.spaces
-        function onCountChanged() { win.followPush() }
+        function onCountChanged() { win.followPush(false) }
     }
 
     Connections {
@@ -298,9 +288,15 @@ FocusScope {
             if (!Backend.ready || win.started)
                 return
             win.started = true
+            if (Backend.startLink.length && !win.reachable(Backend.startLink)) {
+                if (!win.heldPush.length)
+                    win.heldPush = Backend.startLink
+                Backend.startLink = ""
+            }
             win.pendingLink = Backend.startLink.length ? Backend.startLink : Backend.impl.lastView || ""
             win.keepPlace()
             win.applyStart()
+            win.followPush(true)
         }
         function onThemeChanged() {
             if (!win.args.theme || win.started)
@@ -367,6 +363,10 @@ FocusScope {
         const to = Backend.parseLink(Backend.localLink(link))
         if (started && to && to.key.length)
             return showCard(() => Backend.follow(link, false, true))
+        if (started && to) {
+            clearSheets()
+            Nav.go("board")
+        }
         return Backend.follow(link)
     }
 
@@ -478,12 +478,32 @@ FocusScope {
         travelling = false
     }
 
-    function followPush() {
-        if (!heldPush.length)
+    function comeForward() {
+        if (!window)
             return
-        const to = Backend.parseLink(Backend.localLink(heldPush))
-        if (to && to.space.length && !Backend.linkSpace(to).length)
+        window.show()
+        window.raise()
+        window.requestActivate()
+    }
+
+    function arrive(link) {
+        heldPush = link
+        followPush(true)
+    }
+
+    function reachable(link) {
+        const to = Backend.parseLink(Backend.localLink(link))
+        return Backend.spaces.count > 0 && (!to || !to.space.length || Backend.linkSpace(to).length > 0)
+    }
+
+    function followPush(asked) {
+        if (!started || !heldPush.length || Backend.spaces.count === 0)
             return
+        if (!reachable(heldPush)) {
+            if (asked)
+                Backend.failed(Backend.notHere(Backend.parseLink(Backend.localLink(heldPush)).space))
+            return
+        }
         const link = heldPush
         heldPush = ""
         openLink(link)
@@ -1142,8 +1162,12 @@ FocusScope {
             },
             "card.comment": () => { const r = Nav.pick("detail:reply"); if (r) r.forceActiveFocus() },
             "card.reply": () => {
-                for (let i = Backend.thread.count - 1; i >= 0; --i)
-                    if (Backend.thread.get(i).type === "comment") { Nav.replyTo = Backend.thread.get(i).id; break }
+                let newest = 0
+                for (let i = 0; i < Backend.thread.count; ++i)
+                    if (Backend.thread.get(i).type === "comment")
+                        newest = Math.max(newest, Backend.thread.get(i).id)
+                if (newest > 0)
+                    Nav.replyTo = newest
                 const r = Nav.pick("detail:reply")
                 if (r) r.forceActiveFocus()
             },

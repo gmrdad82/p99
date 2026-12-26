@@ -963,9 +963,11 @@ function waiting(screen) {
   mount(screen || "wait", h("div", { class: "app-wait", role: "status", "aria-busy": "true", "aria-label": "Loading…" }));
 }
 
+function retry() { return S.door && !S.known ? location.reload() : route(); }
+
 function failed(e) {
   busy(false);
-  const again = h("button", { type: "button", class: "app-primary", text: "Try again", onclick: route });
+  const again = h("button", { type: "button", class: "app-primary", text: "Try again", onclick: retry });
   mount("problem", h("div", { class: "app-screen app-narrow" }, h("section", { class: "app-card app-problem" },
     calm(h("p", { class: "app-error", role: "alert", text: problem(e) }), e),
     h("div", { class: "app-actions" }, again))), again);
@@ -1427,6 +1429,7 @@ function route() {
       route();
     }, failed);
   }
+  if (!s && m && !S.known) return waiting();
   if (!s) {
     const params = new URLSearchParams(location.search);
     params.delete("project");
@@ -1487,7 +1490,7 @@ function start() {
     if (!same) {
       M.warm(k);
       route();
-    } else if (S.link) route();
+    } else if (S.link || root.dataset.screen === "wait") route();
     else if (S.invites.length && root.dataset.screen === "spaces") spacesScreen();
     inviteHint();
   }), (e) => kept.then(() => {
@@ -1503,7 +1506,7 @@ function start() {
       K.forget();
       return signIn();
     }
-    if (early === null || S.link) failed(e);
+    if (early === null || S.link || root.dataset.screen === "wait") failed(e);
   }));
 }
 

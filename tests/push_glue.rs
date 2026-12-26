@@ -206,6 +206,10 @@ fn the_phone_and_tablet_apps_register_p99_links_and_the_shared_board_names_them(
     ] {
         assert!(manifest.contains(part), "{part}");
     }
+    assert!(
+        manifest.contains(r#"android:launchMode="singleTask""#),
+        "a second activity makes Qt start P99 again without the link"
+    );
     let cmake = read("ui/qml/P99/CMakeLists.txt");
     assert!(cmake.contains("plutil -replace CFBundleURLTypes"));
     for script in ["ui/package/ios/device", "ui/package/ios/store"] {
