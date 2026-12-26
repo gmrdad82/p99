@@ -30,7 +30,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `people` a space's people | the assignee and mention lists | `p99 people` | `people` |
 | `queued` the writes waiting to send | Settings › Waiting to send | `p99 queue` | `writes` |
 | `attachment` opens a card's file | the card's files | `p99 download <ID>`, `p99 view <ID>` | `path`, `url` |
-| `newCard` files a card | New card | `p99 card new --project <name> --kind <kind> --title <text> --body <text> --attach <file>` | the card |
+| `newCard` files a card | New card | `p99 card new --project <name> --kind <kind> --title <text> --body <text> --attach <file>`, with `--key <text>` for a request that may be sent twice | the card |
 | `move` moves cards to a lane, at a place | the board, by drag or Move to | `p99 card move <KEY> --to <lane> --before <KEY>` | the card |
 | `move` with a mark and a note drops cards | the select bar's Drop…, the card's actions | `p99 card drop <KEY> <KEY> --note <text>` | the cards |
 | `comment` comments, replies, internal notes | the card's discussion | `p99 card comment <KEY> <text> --reply <comment-id> --internal --attach <file>` | the card and `comment` |

@@ -96,6 +96,8 @@ export const BOUNDS = {
   "read a card two agents settle (hub, issues)": 120,
   "waiting list with an agreed plan (CLI)": 3250,
   "go on an agreed plan (CLI)": 110,
+  "a go straight to an agent (CLI)": 140,
+  "the same go again (CLI)": 65,
   "an agent says it works on a card (CLI)": 60,
   "web me": 330,
   "web profile": 250,
@@ -484,6 +486,10 @@ export async function measure(port) {
     await note("list the connections (web Owner)", () => web("GET", "/_p99/api/connections"));
     await note("list my connections (web Editor)", () => web("GET", "/_p99/api/connections", { token: EDITOR_SESSION }));
   }
+  const untouched = (await signed("GET", "/_p99/v1/cards?status=new")).json.cards.find((card) => card.key !== real && card.reporter.name === "Ada Lovelace" && !card.reporter.agent);
+  const straight = () => signed("POST", `/_p99/v1/cards/${untouched.key}/answer`, { body: { with: "codex" }, actor: { email: "ada@example.com", name: "Ada Lovelace" } });
+  await note("a go straight to an agent (CLI)", straight);
+  await note("the same go again (CLI)", straight);
   return out;
 }
 

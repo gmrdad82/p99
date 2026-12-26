@@ -594,6 +594,9 @@ pub fn answer(
     let done = client
         .answer(key, go, note, talk_at, with)
         .map_err(crate::card::refusal)?;
+    if done["already"] == true {
+        return Ok(done);
+    }
     let word = match with {
         Some(agent) => format!("go with {}", crate::turns::agent_name(agent)),
         None if go => "go".to_owned(),

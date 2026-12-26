@@ -12,7 +12,7 @@ use crate::cli::{
 };
 use crate::client::{Client, segment, uid};
 use crate::config::Config;
-use crate::local::{Attaching, Draft, Pending, Under, Upload};
+use crate::local::{Attaching, Draft, Local, Pending, Under, Upload};
 use crate::local_media::{Cure, check as media};
 use crate::wire::{Change, KINDS, MovedOne, SpaceView, out};
 
@@ -222,6 +222,25 @@ pub struct CardNewArgs {
     pub page: Option<String>,
     #[arg(long, value_name = "file", help = "a file to attach; repeat it")]
     pub attach: Vec<PathBuf>,
+    #[arg(
+        long,
+        value_name = "text",
+        value_parser = own_key,
+        help = "your own key for this request, 1 to 64 letters, digits, dots, dashes or underscores: the same key again files nothing and answers the first card, its files and text as they are"
+    )]
+    pub key: Option<String>,
+}
+
+fn own_key(text: &str) -> Result<String, String> {
+    let fits = (1..=64).contains(&text.len())
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+    if fits {
+        Ok(text.to_owned())
+    } else {
+        Err("a key is 1 to 64 letters, digits, dots, dashes or underscores".to_owned())
+    }
 }
 
 #[derive(Debug, clap::Args)]
@@ -851,8 +870,12 @@ pub fn new(config: &Config, global: &Global, args: &CardNewArgs) -> Result<(), S
     let (client, account) = client_for(config, global)?;
     media(&client, &[&args.title, &body], &args.attach, Cure::New)?;
     let space = super::space_ref(config, &account);
+    let waits = match &args.key {
+        Some(key) => Some(Local::open().waits_new(&account, key)?),
+        None => None,
+    };
     let card = NewCard {
-        client_uid: uid(),
+        client_uid: args.key.clone().unwrap_or_else(uid),
         project,
         title: args.title.clone(),
         body,
@@ -877,14 +900,31 @@ pub fn new(config: &Config, global: &Global, args: &CardNewArgs) -> Result<(), S
             },
         },
     );
-    match filed.map_err(refusal)? {
+    match filed.map_err(|why| taken(refusal(why), args.key.as_deref()))? {
         offline::Wrote::Sent(reply) => {
+            let reply = CardReply {
+                already: reply
+                    .already
+                    .filter(|_| args.key.is_some())
+                    .or(waits.filter(|w| *w)),
+                ..reply
+            };
             carded(config, global, &client, (&account, space), reply, &files)
         }
         offline::Wrote::Queued(write, why) => {
-            let files = offline::attach(&client, &account, &write.key, &files, Under::Card)?;
-            offline::queued(global, &write, &why, &files.queued)
+            let files: &[Upload] = if waits == Some(true) { &[] } else { &files };
+            let files = offline::attach(&client, &account, &write.key, files, Under::Card)?;
+            offline::queued(global, &write, &why, &files.queued, waits)
         }
+    }
+}
+
+fn taken(why: String, key: Option<&str>) -> String {
+    match key {
+        Some(key) if why == "client_uid is already used" => {
+            format!("somebody else's card in this space has the key {key}; nothing was filed")
+        }
+        _ => why,
     }
 }
 
@@ -896,9 +936,14 @@ fn carded(
     reply: CardReply,
     files: &[Upload],
 ) -> Result<(), String> {
+    let already = reply.already == Some(true);
+    let files = if already { &[] } else { files };
     let attached = offline::attach(client, account, &reply.card.key, files, Under::Card)?;
     if global.json {
         let mut value = json!({"card": reply.card, "space": space});
+        if let Some(already) = reply.already {
+            value["already"] = json!(already);
+        }
         p99::card_link::add(&mut value["card"], config, account, &reply.card.key);
         if !files.is_empty() {
             value["attachments"] = json!(attached.sent);
@@ -909,8 +954,13 @@ fn carded(
         return print_json(&value);
     }
     out!(
-        "{} filed in {}: {}",
+        "{} {} in {}: {}",
         reply.card.key,
+        if already {
+            "was already filed"
+        } else {
+            "filed"
+        },
         reply.card.project,
         reply.card.title
     );
@@ -987,7 +1037,7 @@ pub fn comment(config: &Config, global: &Global, args: &CardCommentArgs) -> Resu
                 &files,
                 Under::Waiting(&request.client_uid),
             )?;
-            return offline::queued(global, &write, &why, &files.queued);
+            return offline::queued(global, &write, &why, &files.queued, None);
         }
     };
     let shown = key(&asked, &space)?;

@@ -447,6 +447,8 @@ pub struct CardThread {
 pub struct CardReply {
     pub card: Card,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub already: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<CardComment>,
 }
 

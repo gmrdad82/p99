@@ -863,3 +863,52 @@ fn us_turns_024_code_missing_files_and_a_persons_own_words_go_through() {
         .ok();
     assert_eq!(home.stub.writes().len(), 5);
 }
+
+#[test]
+fn us_turns_025_a_go_straight_to_an_agent_is_taken_by_that_agents_session_reading_the_card() {
+    let (home, card) = home("us-turns-straight");
+    let mut go = turn(5, "codex", "waiting", 1);
+    for (field, value) in [
+        ("kind", json!("go")),
+        ("straight", json!(true)),
+        ("from", Value::Null),
+        ("comment", Value::Null),
+        ("revision", Value::Null),
+    ] {
+        go[field] = value;
+    }
+    card.lock().unwrap().turns = vec![go.clone()];
+    go["key"] = json!("BUG-12");
+    go["title"] = json!("The total doesn't update");
+    go["project"] = json!("Shop");
+    let claim = ["reader", "claim", "--turns", "--space", "main"];
+    claude(&home, &claim).ok();
+    codex(&home, &claim).ok();
+    let dir = home.dir.join("state/p99/mailbox/turns/open");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("main-5.json"),
+        json!({"space": "main", "turn": go}).to_string(),
+    )
+    .unwrap();
+    assert_eq!(
+        claude(&home, &["reader", "take", "--json"]).json()["turns"],
+        json!([])
+    );
+    claude(&home, &["show", "BUG-12"]).ok();
+    assert!(home.stub.under("POST", "/_p99/v1/turns/").is_empty());
+    let heard = codex(&home, &["reader", "wait", "--json"]);
+    heard.ok();
+    let line = heard.json()["turns"][0]["line"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        line.contains("the person asked you to take main BUG-12") && !line.contains("agreed"),
+        "{line}"
+    );
+    codex(&home, &["show", "BUG-12"]).ok();
+    let took = home.stub.calls("POST", "/_p99/v1/turns/5/take");
+    assert_eq!(took.len(), 1);
+    assert_eq!(took[0].json()["agent"], "codex");
+}

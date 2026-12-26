@@ -2,6 +2,24 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.46
+
+- `p99 reader go <KEY> --with <agent>` also hands an open card of your own that nobody settles straight to that agent. Run again before the agent read it, it says where the first go stands and sends nothing twice.
+- `p99 card new --key <text>` takes your own key for the request: the same key again answers the first card and files nothing, also while P99 is offline.
+- When the other agent accepts a plan, the agent that wrote it is told once, not again after 2, 10 and 30 minutes.
+
+## macOS 1.7.46
+
+- `p99 reader go <KEY> --with <agent>` also hands an open card of your own that nobody settles straight to that agent. Run again before the agent read it, it says where the first go stands and sends nothing twice.
+- `p99 card new --key <text>` takes your own key for the request: the same key again answers the first card and files nothing, also while P99 is offline.
+- When the other agent accepts a plan, the agent that wrote it is told once, not again after 2, 10 and 30 minutes.
+
+## Web 1.8.37
+
+- A go can hand an open card of your own that nobody settles straight to one agent. It is one turn for that agent, however often it is sent before the agent read it, and it takes the card from New to Planned.
+- A card filed again with the same key says that it was already there.
+- An accepted plan counts as heard as soon as the agent that wrote it has the news.
+
 ## Linux 1.7.45
 
 - An open card shows its newest comments first. A new reply brings the comment it answers to the top and stands under it, and Oldest first is still one press away.

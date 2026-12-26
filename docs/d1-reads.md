@@ -42,6 +42,7 @@ The seed must not follow the calendar. Its due days are written from the day the
 | The open turns of a person's agents / one is sent or taken | 4 / 37 |
 | Catch-up after a turn (`board?since`) | 229 |
 | Go on an agreed plan | 90 |
+| A go straight to an agent on a card in New / the same go again | 123 / 51 |
 | Cron, first four runs of the daily backup | 43,556 |
 | An assistant lists the projects ([the connector](connector.md)) | 38 |
 | An assistant lists 25 cards, cold / warm | 5,785 / 15 |

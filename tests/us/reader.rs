@@ -911,6 +911,64 @@ fn us_reader_002_the_person_gives_the_go_to_one_of_the_two_agents() {
 }
 
 #[test]
+fn us_reader_002_the_person_hands_their_own_unsettled_card_to_one_agent_and_sees_where_it_stands() {
+    let home = Home::new("us-reader-go-straight", |req| {
+        if !req.is("POST", "/_p99/v1/cards/TSK-9/answer") {
+            return Reply::problem(404, "no such card");
+        }
+        let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+        if body["with"] == "cursor" {
+            return Reply::problem(400, "no agent is called cursor: name claude or codex");
+        }
+        let again = body["note"].is_null();
+        Reply::ok(json!({
+            "key": "TSK-9", "go": true, "with": "codex", "note": body["note"], "already": again,
+            "turn": {"id": 17, "kind": "go", "straight": true, "comment": null, "revision": null, "from": null, "to": "codex",
+                     "state": if again { "sent" } else { "waiting" }, "opened_at": "2026-10-02T09:00:00.000Z", "mine": true},
+        }))
+    });
+    for envs in [
+        [("P99_AGENT", "reader")],
+        [("CODEX_THREAD_ID", "codex-thread-1")],
+        [("CLAUDE_CODE_SESSION_ID", "claude-session-1")],
+    ] {
+        home.p99_env(&["reader", "go", "TSK-9", "--with", "codex"], &envs)
+            .refused("an agent session can't answer for the person: he answers with p99 reader go or no in his own terminal, or in the app or on the web");
+    }
+    assert!(home.stub.seen().is_empty());
+    let first = home.p99(&["reader", "go", "TSK-9", "first", "--with", "codex"]);
+    assert_eq!(
+        first.ok().stdout,
+        "Go with Codex on TSK-9: waits for Codex\n"
+    );
+    let again = home.p99(&["reader", "go", "TSK-9", "--with", "codex"]);
+    assert_eq!(
+        again.ok().stdout,
+        "Go with Codex on TSK-9: sent to Codex, from the go you gave before\n"
+    );
+    let said = home
+        .p99(&["reader", "go", "TSK-9", "--with", "codex", "--json"])
+        .ok()
+        .json();
+    assert_eq!(
+        (
+            &said["turn"]["id"],
+            &said["turn"]["state"],
+            &said["already"]
+        ),
+        (&json!(17), &json!("sent"), &json!(true))
+    );
+    home.p99(&["reader", "go", "TSK-9", "--with", "cursor"])
+        .refused("no agent is called cursor: name claude or codex");
+    let log = home.p99(&["reader", "log", "--json"]).ok().json();
+    assert_eq!(
+        log["log"].as_array().unwrap().len(),
+        1,
+        "a repeat is no second answer"
+    );
+}
+
+#[test]
 fn us_reader_002_with_no_reader_pings_wait_as_a_backlog_and_arrive_as_one_catch_up() {
     let home = home("us-reader-backlog");
     let first = drop_ping(&home, now() - 3, "initech", "Payroll", "TSK-1", "mention");

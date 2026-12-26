@@ -206,7 +206,7 @@ export async function postCard(c) {
   const body = await K.readJson(c, K.MAX_JSON_BYTES);
   K.requireUid(body.client_uid);
   const { DB } = c.env;
-  const replay = async (id) => K.json(200, { card: await loadCard(c, String(id)) });
+  const replay = async (id) => K.json(200, { card: await loadCard(c, String(id)), already: true });
   const existing = await DB.prepare("SELECT id, reporter_email FROM items WHERE client_uid = ?1").bind(body.client_uid).first();
   if (existing) {
     if (existing.reporter_email !== c.actor.email) K.fail(409, "client_uid is already used");
@@ -274,7 +274,7 @@ export async function postCard(c) {
   }
   const id = results[0].results[0].id;
   K.push(c, "item", { id, kind, title, project_id: project.id }, { label: lane.name, project: project.name });
-  return K.json(201, { card: await loadCard(c, String(id)) });
+  return K.json(201, { card: await loadCard(c, String(id)), already: false });
 }
 
 export async function postCardStatus(c, rawKey) {

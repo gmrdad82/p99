@@ -1196,3 +1196,108 @@ fn us_local_001_two_machines_and_the_web_writing_one_card_lose_nothing_and_land_
         );
     }
 }
+
+#[test]
+fn us_local_001_a_card_filed_twice_with_the_same_key_offline_is_one_waiting_write_and_one_card() {
+    let uids = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&uids);
+    let d = Desk::with(
+        "us-local-001-own-key",
+        World::new(vec![Item::new(1, "First card")]),
+        move |req, world| {
+            if req.method == "PUT" {
+                let uid = req.path.rsplit('/').next().unwrap();
+                return Some(Reply::json(
+                    201,
+                    json!({"id": 100, "client_uid": uid, "role": "file", "name": req.param("name"), "type": "text/plain", "bytes": req.body.len()}),
+                ));
+            }
+            let known = req.path == "/_p99/v1/cards"
+                && seen
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|uid| *uid == req.json()["client_uid"]);
+            let mut reply = filing(req, world, &seen)?;
+            if let Reply::Answer { body, .. } = &mut reply {
+                let mut said: Value = serde_json::from_slice(body).unwrap();
+                said["already"] = json!(known);
+                *body = said.to_string().into_bytes();
+            }
+            Some(reply)
+        },
+    );
+    let file = |title: &str, key: &str| {
+        d.home.p99(&[
+            "card",
+            "new",
+            "--project",
+            "Shop",
+            "--title",
+            title,
+            "--key",
+            key,
+            "--attach",
+            "notes.txt",
+            "--json",
+        ])
+    };
+    std::fs::write(d.home.dir.join("notes.txt"), "the steps").unwrap();
+    d.home.p99(&["sync"]).ok();
+    stop(&d.home);
+    let first = file("Request seven", "request.7").ok().json();
+    let again = file("Request seven, again", "request.7").ok().json();
+    assert_eq!(
+        (&first["queued"], &first["already"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(
+        (&again["queued"], &again["already"]),
+        (&json!(true), &json!(true))
+    );
+    assert_eq!(first["write"], again["write"]);
+    assert_eq!(first["write"]["client_uid"], "request.7");
+    assert_eq!(
+        super::sync::outbox(&d.home).len(),
+        2,
+        "the card and its file"
+    );
+    start(&d.home);
+    let sent = file("Request seven, once more", "request.7").ok().json();
+    assert_eq!(sent["already"], true, "{sent}");
+    assert_eq!(sent["card"]["title"], "Request seven");
+    assert!(super::sync::outbox(&d.home).is_empty());
+    let online = file("Request eight", "request.8").ok().json();
+    assert_eq!(online["already"], false, "{online}");
+    let replay = file("Request eight", "request.8").ok().json();
+    assert_eq!(
+        (&replay["already"], &replay["card"]["key"]),
+        (&json!(true), &online["card"]["key"])
+    );
+    d.world(|w| {
+        assert_eq!(w.items.len(), 3);
+        assert_eq!(filed(w, "Request seven"), 1);
+        assert_eq!(filed(w, "Request eight"), 1);
+    });
+    let puts = d.home.stub.seen();
+    assert_eq!(
+        puts.iter().filter(|r| r.method == "PUT").count(),
+        2,
+        "a repeat sends no file again"
+    );
+    let kept = |key: &str| d.home.p99(&["show", key, "--json"]).ok().json()["issue"]["key"].clone();
+    assert_eq!(
+        kept(first["write"]["key"].as_str().unwrap()),
+        sent["card"]["key"]
+    );
+    for bad in ["", "two words", "a/b", &"x".repeat(65)] {
+        let out = file("Bad key", bad);
+        assert_eq!(out.code, Some(2), "{bad}: {}", out.stderr);
+        assert!(
+            out.stderr
+                .contains("a key is 1 to 64 letters, digits, dots, dashes or underscores"),
+            "{}",
+            out.stderr
+        );
+    }
+}

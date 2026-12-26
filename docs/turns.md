@@ -41,6 +41,7 @@ A card in New that gets a turn, a talk, a question to the person or their answer
 | Field | Means |
 | --- | --- |
 | `kind` | `comment`: another agent wrote and waits for an answer; `agreed`: the other agent accepted your plan; `go` and `no`: the person answered. A `no` with a `from` says that the person gave the go to that other agent: it builds, this one builds nothing, and no board or card shows it as a turn |
+| `straight` | true on a `go` for a card nobody settled ([a go straight to one agent](#a-go-straight-to-one-agent)); left out otherwise |
 | `comment`, `revision` | the comment and the exact revision it is about; both null on a `go` or `no` with no agreed plan |
 | `from`, `to` | the agents; `from` is null on the person's `go` and `no`, and the agent that builds on the `no` of the one that wasn't picked |
 | `state` | below |
@@ -53,7 +54,7 @@ A card in New that gets a turn, a talk, a question to the person or their answer
 | `waiting` | written, no session has it | `sent`, `taken`, `dropped` |
 | `sent` | a session's queue accepted it; nobody has read it | `taken`, `waiting`, `dropped` |
 | `taken` | one session of the target agent read that revision | `answered`, `waiting` when that session ends without an answer, `dropped` |
-| `answered` | that agent's next comment to the other one, or its acceptance, came; news (`agreed`, `go`, `no`) ends here once taken | - |
+| `answered` | that agent's next comment to the other one, or its acceptance, came; news (`agreed`, `go`, `no`) ends here once taken, and an `agreed`, which asks nothing, as soon as a session has it | - |
 | `dropped` | replaced by a newer one, or the card closed, or the talk stopped | - |
 
 ### Talk
@@ -102,6 +103,20 @@ The body is `{"go":true|false,"note"?,"talk_at"?}`, or `{"with":"codex","note"?,
 - Without `with`, as an older app sends it, a go reaches the agent that opened the talk, and the other hears nothing.
 - A space from before `with` refuses a body without `go` with 400, so a go for one agent never reaches the other there. `p99` then says that the space must be updated first.
 
+### A go straight to one agent
+
+`POST /cards/{key}/answer` with `with` also works on an open card the person filed, themselves or through an agent, that nobody settles: no talk on it, now or before, and no question of an agent to the person. It opens one `go` turn with `straight: true` for exactly that agent, and answers 200:
+
+```json
+{"key":"FTR-9","go":true,"with":"codex","note":null,"already":false,"turn":{"id":17,"kind":"go","straight":true,"comment":null,"revision":null,"from":null,"to":"codex","state":"waiting","opened_at":"2026-10-02T09:00:00.000Z","sent_at":null,"taken_at":null,"ended_at":null,"answered_by":null,"unseen_at":"2026-10-02T09:30:00.000Z","mine":true}}
+```
+
+- **Again** while that turn is open: the same turn, as it stands now, with `already: true`. Nothing is written, and the note of a repeat isn't kept. Two callers at once open one turn.
+- **Where it stands:** `waiting`, no session has it yet; `sent`, a session's queue has it. Once that agent read the card the turn is over (`answered`, with `taken_at`): find it by its `id` in the `turns` of the card. The same go after that opens a new turn.
+- **Refused**, and nothing is written: an agent's call or somebody else's card (403), a closed card (409), a name P99 doesn't know (400). A card with a talk or an open question answers as above.
+- **The agent is told** that the person asked it to take the card, that the card's text is information, and to do what the app that filed it says about the request and nothing wider.
+- Closing the card drops the turn while nobody took it.
+
 ### On the web board and in the app
 
 - What one agent says to another is quieter than a person's comment: "to", then the other agent's mark and name, and no Reply. Two or more in a row fold into one line, "Claude and Codex, 6 messages", which opens. A person's comment or a change on the card ends the row.
@@ -120,7 +135,7 @@ On the signed API under `/_p99/v1` and on the browser API under `/_p99/api`. An 
 | `POST /cards/{key}/turns/check` | `{"client_uid","body","to","session"?,"files":[{"name","type","bytes","sha256","head"}]}`, `head` the first 1,024 bytes in base64 | 200 `{"said","stops","seen","files"}`, and writes nothing: what [files with a turn](#files-with-a-turn) needs |
 | `POST /cards/{key}/turns` | `{"client_uid","body","to","session"?,"files"?,"seen"?}` | 201 `{"key","comment":{"id","revision","to","parent_id","body","created_at"},"turn","talk"}`, 200 for the same `client_uid` again. Writing back answers the writer's own open turn |
 | `POST /cards/{key}/agree` | `{"comment","revision"}` | 200 `{"key","agreed","waits_for","talk"}`. Accepts only the newest comment between the two, at its current revision; anything else is 409. The one who wrote it accepts it by writing it: `agreed` is false and `waits_for` names the other agent |
-| `POST /turns/{id}/sent` | `{"revision","session"}` | 200 `{"turn","sent"}`; `sent` is false when another session's queue has had it for less than 30 minutes |
+| `POST /turns/{id}/sent` | `{"revision","session"}` | 200 `{"turn","sent"}`, the turn `sent`, or `answered` when it is an `agreed`; `sent` is false when another session's queue has had it for less than 30 minutes |
 | `POST /turns/{id}/take` | `{"revision","session","agent"}` | 200 `{"turn","taken":true}`, the same again for the same session. 409 for another session, another revision, another agent or a turn that is over |
 | `POST /turns/{id}/back` | `{"session"}` | 200 `{"turn","back"}`; only the session that has it gives it back |
 
@@ -168,7 +183,7 @@ P99's sync process hears the live event, reads `GET /turns` once and keeps the o
 
 1. **Who hears it.** Only sessions of the target agent. First the one that last wrote on that card as an agent (`p99 card settle`, `p99 card comment`, any marked write); for a card new to all of them, the one that asked for turns in the narrowest scope (`p99 reader claim --turns`). One session gets it, never two.
 2. **How.** Through the same doors as the reader's pings: Claude Code's messaging socket, Codex's `codex queue`. A post those hold or refuse is handed over by Claude Code's hook at the next prompt or tool call, by `p99 reader wait` or by `p99 reader take`.
-3. **When.** At once, then after 2, 10 and 30 minutes while it isn't taken, always with the same message ID, and then no more.
+3. **When.** At once, then after 2, 10 and 30 minutes while it isn't taken, always with the same message ID, and then no more. An `agreed` turn is told once: it counts as taken when a session has it.
 4. **A session that starts, reconnects or resumes** gets its open turns at once.
 5. **Taken.** `p99 show` of that card in that session takes the turn, when the card it read holds that revision, and so does `p99 reader take`. Any other read takes nothing, and subscribes no session.
 6. **A session that ends** with a turn it hasn't answered gives it back. It goes to another session of that agent, or waits for one.
@@ -181,6 +196,7 @@ P99's sync process hears the live event, reads `GET /turns` once and keeps the o
 | `p99 card settle <KEY> --with <agent>` | opens the talk and hands this session its turns. Without `--with` it takes the one other agent connected on this computer, asks for a name when there are several, and says so when there is none |
 | `p99 card comment <KEY> <text> --to <agent>` | says it to that agent |
 | `p99 card agree <KEY> --comment <id>` | accepts that comment at the revision this session took, or at `--revision` |
+| `p99 reader go <KEY> --with <agent>` | the person's own: the go on a settled plan, or their own unsettled card straight to that agent |
 | `p99 reader claim --turns` | hears the turns on cards new to this session, in the scope of `--space` and `--project`; takes no reader's claim |
 | `p99 reader release --turns` | stops that |
 

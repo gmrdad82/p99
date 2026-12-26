@@ -592,3 +592,119 @@ test("a card no agent settles or asks about carries no talk and no ask, whatever
   assert.deepEqual([thread.talk, thread.turns, card.talk, card.turns, board.settled ?? {}, board.turns], [null, [], null, [], {}, {}]);
   for (const shown of await w.waiting()) assert.deepEqual([shown.ask ?? null, shown.settled ?? null], [null, null]);
 });
+
+const straight = (w, key, agent, want = 200, actor = ADA, more = {}) => w.call("POST", `/cards/${key}/answer`, { with: agent, ...more }, actor, want);
+const answers = (w) => w.all("SELECT detail_json FROM events WHERE kind = 'answer'").map((e) => JSON.parse(e.detail_json));
+
+test("a go on the person's own card that nobody settles is one turn for exactly that agent, and the card leaves New", async () => {
+  const w = await desk();
+  const key = await w.file();
+  const said = await straight(w, key, "codex", 200, ADA, { note: "small steps" });
+  assert.deepEqual([said.key, said.go, said.with, said.note, said.already], [key, true, "codex", "small steps", false]);
+  assert.deepEqual([said.turn.kind, said.turn.straight, said.turn.to, said.turn.from, said.turn.comment, said.turn.revision, said.turn.state], ["go", true, "codex", null, null, null, "waiting"]);
+  assert.deepEqual((await w.mine()).map((t) => [t.id, t.kind, t.to, t.straight, t.key]), [[said.turn.id, "go", "codex", true, key]]);
+  assert.deepEqual(answers(w), [{ go: true, with: "codex", note: "small steps" }]);
+  assert.deepEqual([(await w.show(key)).issue.label, (await w.show(key)).talk], ["Planned", null]);
+  const told = w.live.filter((e) => e.type === "turn");
+  assert.deepEqual(told.map((e) => [e.turn.id, e.turn.kind, e.turn.to, e.turn.comment, e.talk]), [[said.turn.id, "go", "codex", null, null]]);
+  assert.equal((await w.call("GET", "/board", undefined, ADA, 200)).turns[key].to, "codex");
+  assert.deepEqual(await w.waiting(), []);
+});
+
+test("the same go again while its turn is open answers that turn with its state, and a taken one can be asked again", async () => {
+  const w = await desk();
+  const key = await w.file();
+  const { turn } = await straight(w, key, "codex");
+  await w.call("POST", `/turns/${turn.id}/sent`, { revision: null, session: ONE }, ADA, 200);
+  w.live.length = 0;
+  const again = await straight(w, key, "Codex", 200, ADA, { note: "once more" });
+  assert.deepEqual([again.already, again.turn.id, again.turn.state, again.note], [true, turn.id, "sent", null]);
+  assert.deepEqual([w.live, answers(w).length, w.all("SELECT id FROM turns").length], [[], 1, 1]);
+  await w.call("POST", `/turns/${turn.id}/take`, { revision: null, session: ONE, agent: "claude" }, ADA, 409);
+  await w.call("POST", `/turns/${turn.id}/take`, { revision: null, session: ONE, agent: "codex" }, ADA, 200);
+  const shown = (await w.show(key)).turns.find((t) => t.id === turn.id);
+  assert.deepEqual([shown.state, Boolean(shown.taken_at)], ["answered", true]);
+  const next = await straight(w, key, "codex");
+  assert.deepEqual([next.already, next.turn.id > turn.id, next.turn.state], [false, true, "waiting"]);
+});
+
+test("two callers at once give one go", async () => {
+  const w = await desk();
+  const key = await w.file();
+  const said = await Promise.all([straight(w, key, "codex"), straight(w, key, "codex"), straight(w, key, "codex")]);
+  assert.equal(new Set(said.map((s) => s.turn.id)).size, 1);
+  assert.deepEqual(said.map((s) => s.already).sort(), [false, true, true]);
+  assert.deepEqual([w.all("SELECT id FROM turns").length, answers(w).length, w.live.filter((e) => e.type === "turn").length], [1, 1, 1]);
+  assert.equal(w.all("SELECT id FROM events WHERE kind = 'label'").length, 1);
+});
+
+test("a go straight to an agent is refused for an agent, another person's card, a closed card and an unknown label", async () => {
+  const w = await desk();
+  const key = await w.file();
+  const refused = async (at, agent, status, said, actor = ADA) => assert.match((await straight(w, at, agent, status, actor)).message, said);
+  await refused(key, "codex", 403, /only the person/, CLAUDE);
+  await refused(key, "codex", 403, /only the person/, CODEX);
+  await refused(await w.file(GRACE), "codex", 403, /you didn't file this card/);
+  for (const label of ["cursor", "ada", ""]) await refused(key, label, 400, /no agent is called/);
+  await w.call("POST", `/cards/${key}/status`, { status: "done" }, ADA, 200);
+  await refused(key, "codex", 409, /this card is closed/);
+  assert.deepEqual([w.all("SELECT * FROM turns"), answers(w)], [[], []]);
+});
+
+test("a card agents settle, or one with an open question, takes no go straight to an agent", async () => {
+  const w = await desk();
+  const refused = async (key, agent, actor = ADA) => assert.match((await straight(w, key, agent, 409, actor)).message, /doesn't settle this card/);
+  const talking = await w.file();
+  await w.settle(talking, CLAUDE, "codex");
+  await refused(talking, "gpt");
+  await straight(w, talking, "codex", 404);
+  const asked = await w.file();
+  await w.call("POST", `/cards/${asked}/ask`, { text: "Shall I?" }, CLAUDE, 201);
+  await refused(asked, "codex");
+  const theirs = await w.file();
+  await w.settle(theirs, { ...GRACE, agent: true, via: "claude" }, "codex");
+  await refused(theirs, "codex");
+  const { key } = await agreed(w);
+  const said = await straight(w, key, "codex");
+  assert.deepEqual([said.turn, said.already], [undefined, undefined]);
+  await refused(key, "claude");
+  await refused(key, "codex");
+  assert.deepEqual(w.all("SELECT to_agent, comment_id > 0 AS plan FROM turns WHERE kind = 'go'").map((t) => [t.to_agent, t.plan]), [["codex", 1]]);
+});
+
+test("closing the card drops a go nobody took", async () => {
+  const w = await desk();
+  const key = await w.file();
+  const { turn } = await straight(w, key, "codex");
+  await w.call("POST", `/cards/${key}/status`, { status: "done" }, ADA, 200);
+  assert.deepEqual(await w.mine(), []);
+  assert.equal(w.one("SELECT state FROM turns").state, "dropped");
+  await w.call("POST", `/turns/${turn.id}/take`, { revision: null, session: ONE, agent: "codex" }, ADA, 409);
+});
+
+test("an acceptance counts as taken once a session has it, and a go still waits to be read", async () => {
+  const w = await desk();
+  const key = await w.file();
+  const plan = await w.turn(key, "Cache the total per cart.", CLAUDE, "codex");
+  await w.agree(key, CODEX, plan.comment.id);
+  const [news] = await w.mine();
+  const sent = await w.call("POST", `/turns/${news.id}/sent`, { revision: 1, session: ONE }, ADA, 200);
+  assert.deepEqual([sent.sent, sent.turn.state, Boolean(sent.turn.taken_at), Boolean(sent.turn.ended_at)], [true, "answered", true, true]);
+  assert.deepEqual(await w.mine(), []);
+  assert.equal((await w.waiting()).length, 1, "the plan still waits for the person");
+  await straight(w, key, "claude");
+  const go = (await w.mine()).find((t) => t.kind === "go");
+  assert.equal((await w.call("POST", `/turns/${go.id}/sent`, { revision: 1, session: ONE }, ADA, 200)).turn.state, "sent");
+});
+
+test("a card filed again with the same key is the first card, also when both arrive at once", async () => {
+  const w = await desk();
+  const card = { client_uid: "request.7f-1", project: "Checkout", title: "Catalogue request 7f" };
+  const both = await Promise.all([w.call("POST", "/cards", card), w.call("POST", "/cards", card)]);
+  assert.equal(both[0].card.key, both[1].card.key);
+  assert.deepEqual(both.map((r) => r.already).sort(), [false, true]);
+  const again = await w.call("POST", "/cards", { ...card, title: "Another title" }, ADA, 200);
+  assert.deepEqual([again.already, again.card.title], [true, card.title]);
+  assert.equal(w.one("SELECT count(*) AS n FROM items WHERE client_uid = 'request.7f-1'").n, 1);
+  await w.call("POST", "/cards", card, GRACE, 409);
+});
