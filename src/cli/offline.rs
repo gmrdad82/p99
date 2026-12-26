@@ -111,11 +111,15 @@ pub(crate) fn queued(
     write: &Queued,
     why: &str,
     files: &[Queued],
+    already: Option<bool>,
 ) -> Result<(), String> {
     if global.json {
         let mut said = json!({"queued": true, "write": write, "why": why});
         if !files.is_empty() {
             said["attachments"] = json!(files);
+        }
+        if let Some(already) = already {
+            said["already"] = json!(already);
         }
         return print_json(&said);
     }
@@ -150,7 +154,7 @@ pub(crate) fn write<T>(
     match wrote {
         Wrote::Sent(done) => Ok(Some(done)),
         Wrote::Queued(write, why) => {
-            queued(global, &write, &why, &[])?;
+            queued(global, &write, &why, &[], None)?;
             Ok(None)
         }
     }

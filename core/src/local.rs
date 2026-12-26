@@ -338,6 +338,14 @@ pub struct Queued {
     pub now: Option<CardNow>,
 }
 
+impl Queued {
+    fn files(&self, space: &str, uid: &str) -> bool {
+        self.space == space
+            && self.refused.is_none()
+            && matches!(&self.write, Pending::New { client_uid, .. } if client_uid == uid)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Draft {
     pub space: String,
@@ -2009,17 +2017,21 @@ impl Local {
             .any(|w| w.n != entry.n && w.space == entry.space && w.key == entry.key))
     }
 
+    pub fn waits_new(&self, space: &str, uid: &str) -> Result<bool, String> {
+        Ok(self.queue()?.iter().any(|w| w.files(space, uid)))
+    }
+
     pub fn renamed(&self, space: &str, temp: &str) -> Result<Option<String>, String> {
         self.db()?.renamed(space, temp.trim())
     }
 
     pub fn push(&self, client: &Client, draft: Draft) -> Result<Queued, String> {
-        let (entry, _) = self.record(client, draft)?;
+        let Recorded { entry, .. } = self.record(client, draft)?;
         crate::hub::wrote(&self.dir, &entry.space);
         Ok(entry)
     }
 
-    fn record(&self, client: &Client, draft: Draft) -> Result<(Queued, Option<Shown>), String> {
+    fn record(&self, client: &Client, draft: Draft) -> Result<Recorded, String> {
         let asked = match draft.key.trim() {
             temp if temp.starts_with('~') => self
                 .renamed(&draft.space, temp)?
@@ -2045,8 +2057,16 @@ impl Local {
         .flatten()
         .and_then(|n| self.thread(&draft.space, n).ok().flatten())
         .and_then(|(_, thread)| thread["issue"]["body"].as_str().map(str::to_owned));
-        let entry = self.update(|queue| {
+        let (entry, fresh) = self.update(|queue| {
             let mut write = draft.write.clone();
+            if let Pending::New { client_uid, .. } = &write
+                && let Some(first) = queue
+                    .writes
+                    .iter()
+                    .find(|w| w.files(&draft.space, client_uid))
+            {
+                return Ok((first.clone(), false));
+            }
             let ahead = queue
                 .writes
                 .iter()
@@ -2097,10 +2117,18 @@ impl Local {
                 now: None,
             };
             queue.writes.push(entry.clone());
-            Ok(entry)
+            Ok((entry, true))
         })?;
-        let shown = self.show(&entry).unwrap_or(None);
-        Ok((entry, shown))
+        let shown = if fresh {
+            self.show(&entry).unwrap_or(None)
+        } else {
+            None
+        };
+        Ok(Recorded {
+            entry,
+            shown,
+            fresh,
+        })
     }
 
     fn show(&self, entry: &Queued) -> Result<Option<Shown>, String> {
@@ -2367,13 +2395,21 @@ impl Local {
     ) -> Result<Through<T>, String> {
         let _sending = self.lock(&format!("send-{}.lock", segment(space)?))?;
         let recorded = self.record(client, later());
-        let ours = recorded.as_ref().ok().map(|(entry, _)| entry.n);
+        let ours = recorded
+            .as_ref()
+            .ok()
+            .filter(|r| r.fresh)
+            .map(|r| r.entry.n);
         let mut flushed = self.send_held(client, space, ours)?;
-        let (mut entry, shown) = match recorded {
+        let Recorded {
+            mut entry,
+            shown,
+            fresh,
+        } = match recorded {
             Ok(recorded) => recorded,
             Err(lost) => {
                 let late = |why: String| match self.record(client, later()) {
-                    Ok((entry, _)) => Ok(Outcome::Queued {
+                    Ok(Recorded { entry, .. }) => Ok(Outcome::Queued {
                         write: Box::new(entry),
                         why,
                     }),
@@ -2400,6 +2436,13 @@ impl Local {
             write: Box::new(entry.clone()),
             why,
         };
+        if !fresh {
+            let outcome = match flushed.stopped.clone() {
+                Some(why) => Ok(queued(why)),
+                None => direct(&entry.key).map(Outcome::Sent),
+            };
+            return Ok(Through { flushed, outcome });
+        }
         let outcome = match flushed.stopped.clone() {
             Some(why) => Ok(queued(why)),
             None => match direct(&entry.key) {
@@ -2426,6 +2469,12 @@ impl Local {
 }
 
 type Before = (Option<Value>, Option<Value>);
+
+struct Recorded {
+    entry: Queued,
+    shown: Option<Shown>,
+    fresh: bool,
+}
 
 struct Shown {
     n: i64,

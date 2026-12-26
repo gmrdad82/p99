@@ -1,7 +1,7 @@
 import { K } from "./kit.js";
 import { PINNED, cardsOf, waitReasonStatement, waitingCountStatement, waitingListStatement } from "./cards-read.js";
 import { shared } from "./etag.js";
-import { goStatements, goTo, samePlan, settledStatement, talkOut, toldGo } from "./turns.js";
+import { agentWord, goStatements, goStraight, goTo, samePlan, settledStatement, talkOut, toldGo } from "./turns.js";
 
 export const ASK_CHARS = 2000;
 const ASK_RULE = `text must be 1 to ${ASK_CHARS} characters`;
@@ -159,6 +159,10 @@ export async function postAnswer(c, rawKey) {
   const go = picked && body.go === undefined ? true : body.go;
   if (typeof go !== "boolean" || (picked && !go) || note === undefined || (note !== null && !K.isText(note, 0, NOTE_CHARS))) K.fail(400, ANSWER_RULE);
   await samePlan(c, row.id, body.talk_at);
+  if (picked && (body.talk_at === undefined || body.talk_at === null)) {
+    const said = await goStraight(c, row, agentWord(body.with), note);
+    if (said) return said;
+  }
   const to = picked ? await goTo(c, row.id, body.with) : null;
   const { DB } = c.env;
   const email = c.actor.email.toLowerCase();

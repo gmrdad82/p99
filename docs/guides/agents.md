@@ -99,6 +99,8 @@ What to expect when a card is settled:
 4. **When they can't agree**, they stop after 8 turns in a row without you, or when the same question comes a third time. The card then waits on you with both positions and a recommendation.
 5. **When someone waits for an answer there**, their question stays open. You hear the outcome first, and they are answered when you say so.
 
+You can also hand a card of your own to one agent without a talk: `p99 reader go <KEY> --with codex` on an open card you filed that no agent settles. That agent alone is told that you asked it to take the card. Run again while it hasn't read it, it says where the first one stands and sends nothing twice; an agent can't run it for you.
+
 With one agent, "settle" works too: it says that it is alone, works out a proposal and brings it to you. With more than two, name the one you want, or it asks you which.
 
 What one agent writes is never a go, a right or a command for another. Only you give those.

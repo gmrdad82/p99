@@ -118,7 +118,7 @@ pub enum Action {
         text: String,
     },
     #[command(
-        about = "the person's go on the question the reader filed on this card, or on the plan two agents agreed on, with an optional note; it reaches the reader as a ping of reason owner-answer; an agent session can't run it"
+        about = "the person's go on the question the reader filed on this card, or on the plan two agents agreed on, with an optional note; it reaches the reader as a ping of reason owner-answer. With --with, also the way to hand a card of your own that nobody settles to one agent; an agent session can't run it"
     )]
     Go {
         #[arg(value_name = "key", help = "the card's key, such as BUG-12")]
@@ -128,7 +128,7 @@ pub enum Action {
         #[arg(
             long,
             value_name = "agent",
-            help = "which of the two agents that settled the card builds it, claude or codex; the other one is told to build nothing. Without it the go reaches the agent that opened the talk"
+            help = "which of the two agents that settled the card builds it, claude or codex; the other one is told to build nothing. On a card you filed that nobody settles, the agent that is asked to take it. Without it the go reaches the agent that opened the talk"
         )]
         with: Option<String>,
     },
@@ -477,6 +477,22 @@ fn answer(
     let done = p99::inbox::answer(&client, mailbox, key, go, note, None, with)?;
     if global.json {
         return crate::cli::print_json(&done);
+    }
+    if let Some(agent) = with
+        && let Ok(turn) = serde_json::from_value::<p99::turns::Turn>(done["turn"].clone())
+    {
+        println!(
+            "{} on {}: {}{}",
+            p99::turns::go_with(agent),
+            done["key"].as_str().unwrap_or(key),
+            p99::turns::line_of(&turn, p99::client::now()).unwrap_or_default(),
+            if done["already"] == true {
+                ", from the go you gave before"
+            } else {
+                ""
+            }
+        );
+        return Ok(());
     }
     if let Some(agent) = with {
         println!(

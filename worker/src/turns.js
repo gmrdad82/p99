@@ -24,10 +24,13 @@ const NO_TURN = "no such turn";
 const FILES_RULE = "files must list 1 to 30 files, each with its name, type, bytes and sha256";
 const FILES_GONE = "a file of this comment isn't ready on this card any more, so nothing was said: send the comment again";
 const CARD_MOVED = `the card moved on while the files were sent, so nothing was said: ${ASK_AGAIN}`;
+const NOT_YOURS = "you didn't file this card, so nothing was said: only your own card goes straight to an agent";
+const STRAIGHT = -1;
 const PLAN_MOVED = "what you read here changed meanwhile, so nothing was said: read the card again";
 
 const mailOf = (c) => c.actor.email.toLowerCase();
 const nameOf = (agent) => agentOf(agent).name;
+const planOf = (t) => (t.comment_id > 0 ? t.comment_id : null);
 const agentKey = (via) => agentOf(via).name.toLowerCase();
 
 export function agentWord(raw) {
@@ -108,7 +111,8 @@ export function turnOut(t, email) {
   return {
     id: t.id,
     kind: t.kind,
-    comment: t.comment_id || null,
+    ...(t.comment_id === STRAIGHT ? { straight: true } : {}),
+    comment: planOf(t),
     revision: t.revision || null,
     from: t.from_agent,
     to: t.to_agent,
@@ -168,7 +172,7 @@ function told(c, row, turn, talk) {
     by: byOf(c),
     at: c.now,
     projects: row.project_id === null || row.project_id === undefined ? [] : [row.project_id],
-    turn: turn ? { id: turn.id, kind: turn.kind, comment: turn.comment_id || null, revision: turn.revision || null, from: turn.from_agent, to: turn.to_agent, state: turn.state } : null,
+    turn: turn ? { id: turn.id, kind: turn.kind, comment: planOf(turn), revision: turn.revision || null, from: turn.from_agent, to: turn.to_agent, state: turn.state } : null,
     talk: talk ? talk.state : null,
   });
 }
@@ -469,6 +473,37 @@ export async function goTo(c, itemId, raw) {
   return to;
 }
 
+export async function goStraight(c, row, to, note) {
+  const { DB } = c.env;
+  const email = mailOf(c);
+  const free = `NOT EXISTS (SELECT 1 FROM talks WHERE item_id = ?1 AND (email = ?2 OR state <> 'ended'))
+    AND NOT EXISTS (SELECT 1 FROM mentions WHERE email = ?2 AND item_id = ?1 AND reason = 'ask')`;
+  if (!(await DB.prepare(`SELECT 1 AS free WHERE ${free}`).bind(row.id, email).first())) return null;
+  if (String(row.reporter_email ?? "").toLowerCase() !== email) K.fail(403, NOT_YOURS);
+  if (!row.open) K.fail(409, CLOSED);
+  const move = await K.leaveNew(c, row, { sql: "EXISTS (SELECT 1 FROM turns WHERE item_id = ?1 AND email = ?15 AND to_agent = ?16 AND opened_at = ?6)", binds: [email, to] });
+  const [made, , , open, moved] = await DB.batch([
+    DB.prepare(
+      `INSERT OR IGNORE INTO turns (item_id, comment_id, revision, email, kind, from_agent, to_agent, state, opened_at)
+       SELECT id, ${STRAIGHT}, 0, ?2, 'go', NULL, ?3, 'waiting', ?4 FROM items WHERE id = ?1 AND open = 1 AND ${free}
+       RETURNING id`,
+    ).bind(row.id, email, to, c.now),
+    DB.prepare(`${K.EVENT_INSERT} SELECT ?1, ?2, 'answer', ?3, 0, ?4, ?5, ?6 WHERE changes() > 0`).bind(row.id, c.actor.email, JSON.stringify({ go: true, with: to, ...(note ? { note } : {}) }), c.now, ...K.actorBinds(c)),
+    DB.prepare("UPDATE items SET updated_at = ?2, activity_at = ?2 WHERE id = ?1 AND changes() > 0").bind(row.id, c.now),
+    DB.prepare(`SELECT * FROM turns WHERE item_id = ?1 AND email = ?2 AND to_agent = ?3 AND ${OPEN}`).bind(row.id, email, to),
+    ...move.statements,
+  ]);
+  const turn = open.results[0];
+  if (!turn) K.fail(409, `the card changed meanwhile: ${ASK_AGAIN}`);
+  const already = made.results.length === 0;
+  if (!already) {
+    if (moved) move.tell(moved);
+    K.push(c, "change", row, { what: ["answer"] });
+    told(c, row, turn, null);
+  }
+  return K.json(200, { key: K.keyOf(row.kind, row.id), go: true, with: to, note: already ? null : note, already, turn: turnOut(turn, c.actor.email) });
+}
+
 export function goStatements(c, itemId, go, to = null) {
   const { DB } = c.env;
   const asked = "EXISTS (SELECT 1 FROM mentions WHERE email = ?2 AND item_id = ?1 AND reason = 'ask')";
@@ -543,7 +578,7 @@ export async function postSent(c, rawId) {
   const [revision, session] = [revisionOf(body.revision), sessionOf(body.session, true)];
   const { turn, row } = await turnAt(c, rawId);
   stale(turn, revision);
-  const moved = await change(c, row, turn.id, "UPDATE turns SET state = 'sent', sent_at = ?2, session = ?3 WHERE id = ?1 AND revision = ?4 AND (state = 'waiting' OR (state = 'sent' AND (session = ?3 OR sent_at < ?5)))", [c.now, session, revision, new Date(Date.parse(c.now) - UNSEEN_MS).toISOString()]);
+  const moved = await change(c, row, turn.id, "UPDATE turns SET state = CASE kind WHEN 'agreed' THEN 'answered' ELSE 'sent' END, sent_at = ?2, session = ?3, taken_at = CASE kind WHEN 'agreed' THEN ?2 ELSE taken_at END, ended_at = CASE kind WHEN 'agreed' THEN ?2 ELSE ended_at END WHERE id = ?1 AND revision = ?4 AND (state = 'waiting' OR (state = 'sent' AND (session = ?3 OR sent_at < ?5)))", [c.now, session, revision, new Date(Date.parse(c.now) - UNSEEN_MS).toISOString()]);
   return K.json(200, { turn: turnOut(moved ?? turn, c.actor.email), sent: Boolean(moved) });
 }
 
