@@ -691,6 +691,23 @@ Rectangle {
                         width: Theme.span(180) > half && half >= Theme.span(140) ? half : Math.min(content.width, Theme.span(180))
                         height: Theme.fit(64)
                         Busy { id: fetch; busy: Backend.fetching(fileRow.model.id) }
+                        property bool near: false
+                        function look() {
+                            if (near || !model.image)
+                                return
+                            const y = mapToItem(scroller, 0, 0).y
+                            near = y <= scroller.height * 1.5 && y + height >= -scroller.height / 2
+                        }
+                        function ask() {
+                            if (near && !model.url.length)
+                                Backend.wantFile(model.id)
+                        }
+                        onNearChanged: ask()
+                        Component.onCompleted: Qt.callLater(look)
+                        Connections {
+                            target: fileRow.near ? null : scroller
+                            function onLookedChanged() { fileRow.look() }
+                        }
                         radius: Theme.radius
                         readonly property bool pickedNow: Nav.picking === JSON.stringify({ kind: "file", id: model.id })
                         color: fileHover.hovered ? Theme.raised : Theme.ground

@@ -37,6 +37,7 @@ QtObject {
     property var asked: []
     property bool instant: false
     property var thin: []
+    property var coming: []
 
     signal answered(int id, bool ok, string json)
     signal happened(string json)
@@ -239,8 +240,12 @@ QtObject {
         if (!instant || held.indexOf(what) >= 0)
             return ""
         asked.push({ what: what, json: json, now: true })
-        const out = run(what, JSON.parse(json))
-        return JSON.stringify(out === undefined ? null : out)
+        try {
+            const out = run(what, JSON.parse(json))
+            return JSON.stringify(out === undefined ? null : out)
+        } catch (err) {
+            return ""
+        }
     }
 
     property Timer arrival: Timer { onTriggered: fx.state.spaces.forEach(s => fx.firstRead(s.slug)) }
@@ -619,6 +624,10 @@ QtObject {
             return { slug: s.slug, name: s.name, tint: s.tint, me: s.me, sync: "live", read_at: stamp() }
         }
         case "card": {
+            if (coming.indexOf(a.key) >= 0)
+                fail("NoCard", "There is no card " + a.key + " in that space.")
+            if (!state.cards.some(x => x.space === a.space && x.key === a.key))
+                Qt.callLater(emit, { event: "card-missed", space: a.space, key: a.key, reason: "There is no card " + a.key + " in that space." })
             const c = find(a)
             if (thin.indexOf(c.key) >= 0)
                 return { summary: summary(c), page: null, filed_by: null, assignee: c.assignee ? personOf(c.assignee, false) : null, body: "", body_html: "", comments: [], attachments: [], events: [], created_at: c.created, updated_at: stamp(), fresh: false, read: false }

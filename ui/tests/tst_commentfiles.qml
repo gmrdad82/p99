@@ -156,7 +156,7 @@ Item {
         function test_pictures_load_only_near_the_view_and_move_nothing() {
             const app = make(["touch=1"], 360, 640, "8,away")
             open()
-            compare(Backend.impl.filesAsked.length, 0, "nothing far below is asked for")
+            compare(Backend.impl.filesAsked.filter(id => held(402).some(f => f.id === id)).length, 0, "nothing far below is asked for")
             const before = Nav.pick("detail:scroll").contentHeight
             bring("total-1.png")
             tryVerify(() => all(app, "file-preview").filter(p => p.boxed && p.source.length > 0).length >= 8, 5000)
