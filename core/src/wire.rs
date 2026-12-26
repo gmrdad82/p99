@@ -762,6 +762,47 @@ pub const FILE_TYPES: [(&str, &str); 33] = [
     ("ppt", "application/vnd.ms-powerpoint"),
 ];
 
+pub const MOST_FILES: usize = 30;
+
+pub fn check_files(paths: &[std::path::PathBuf]) -> Result<(), String> {
+    if paths.len() > MOST_FILES {
+        return Err(format!(
+            "a card holds at most {MOST_FILES} files, not {}",
+            paths.len()
+        ));
+    }
+    for path in paths {
+        let said = |e: std::io::Error| format!("{}: {e}", path.display());
+        let size = std::fs::metadata(path).map_err(said)?;
+        if !size.is_file() {
+            return Err(format!("{} isn't a file", path.display()));
+        }
+        if size.len() == 0 {
+            return Err(format!("{} is empty", path.display()));
+        }
+        if size.len() > ATTACHMENT_LIMIT as u64 {
+            return Err(format!("{} is over 20 MB", path.display()));
+        }
+        std::fs::File::open(path).map_err(said)?;
+    }
+    Ok(())
+}
+
+pub fn read_files(paths: &[std::path::PathBuf]) -> Result<Vec<crate::local::Upload>, String> {
+    check_files(paths)?;
+    paths.iter().map(|path| read_file(path)).collect()
+}
+
+pub fn file_uid(owner: &str, name: &str, bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    for part in [owner.as_bytes(), name.as_bytes(), bytes] {
+        hash.update((part.len() as u64).to_be_bytes());
+        hash.update(part);
+    }
+    crate::sign::hex(&hash.finalize()[..20])
+}
+
 pub fn read_file(path: &std::path::Path) -> Result<(String, &'static str, Vec<u8>), String> {
     let name = path
         .file_name()

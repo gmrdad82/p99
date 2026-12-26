@@ -1,5 +1,5 @@
 use std::cell::Cell;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::net::{Shutdown, TcpStream};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -14,7 +14,7 @@ use crate::client::Client;
 use crate::config::Config;
 use crate::hub::{Face, Said, Start};
 use crate::local::{
-    Draft, Flushed, Local, Outcome, Pending, Queued, SpaceCopy, Under, out_of_reach,
+    Draft, Flushed, Local, Outcome, Pending, Queued, SpaceCopy, Under, Upload, out_of_reach,
 };
 use crate::one_board::raced;
 use crate::stream::Link;
@@ -63,6 +63,22 @@ pub struct Order {
     pub under: Option<String>,
 }
 
+type Words = (String, String, Option<i64>, bool);
+type Half = Arc<Mutex<HashMap<Words, String>>>;
+
+fn half(held: &Half) -> std::sync::MutexGuard<'_, HashMap<Words, String>> {
+    held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn files_wait(count: usize, key: &str, space: &str) -> String {
+    let many = if count == 1 {
+        "file waits"
+    } else {
+        "files wait"
+    };
+    format!("{count} {many} to attach to {key} · sends when {space} answers")
+}
+
 enum Job {
     Sync,
     Wake,
@@ -75,6 +91,7 @@ enum Job {
     Comment {
         key: String,
         comment: Box<NewComment>,
+        files: Vec<PathBuf>,
     },
     Attach {
         key: String,
@@ -586,6 +603,7 @@ impl Merged {
                     local: local.clone(),
                     tell: Arc::clone(&tell),
                     alive: Arc::clone(&alive),
+                    half: Half::default(),
                     whole: Arc::new(AtomicBool::new(pace.whole)),
                     people: Arc::new(AtomicBool::new(true)),
                     live,
@@ -704,12 +722,19 @@ impl Merged {
         self.give(space, Job::New(Box::new(card)))
     }
 
-    pub fn comment(&self, space: usize, key: &str, comment: NewComment) -> bool {
+    pub fn comment(
+        &self,
+        space: usize,
+        key: &str,
+        comment: NewComment,
+        files: Vec<PathBuf>,
+    ) -> bool {
         self.give(
             space,
             Job::Comment {
                 key: key.to_owned(),
                 comment: Box::new(comment),
+                files,
             },
         )
     }
@@ -893,6 +918,7 @@ struct Seat {
     name: String,
     local: Local,
     tell: Tell,
+    half: Half,
     alive: Arc<AtomicBool>,
     whole: Arc<AtomicBool>,
     people: Arc<AtomicBool>,
@@ -1078,8 +1104,12 @@ impl Seat {
                 Job::File(id) => self.fetch(client.clone(), id),
                 Job::Face { username, version } => self.face(client.clone(), username, version),
                 Job::New(card) => self.file(client, *card, &mut retry),
-                Job::Comment { key, comment } => {
-                    self.comment(client, &key, &comment, &mut retry);
+                Job::Comment {
+                    key,
+                    comment,
+                    files,
+                } => {
+                    self.comment(client, &key, *comment, &files, &mut retry);
                 }
                 Job::Attach { key, files } => {
                     self.attach(client.clone(), key, files);
@@ -1177,10 +1207,7 @@ impl Seat {
         let (at, tell, alive) = (self.at, Arc::clone(&self.tell), Arc::clone(&self.alive));
         let (local, slug, name) = (self.local.clone(), self.slug.clone(), self.name.clone());
         thread::spawn(move || {
-            let done = files
-                .iter()
-                .map(|path| crate::wire::read_file(path))
-                .collect::<Result<Vec<_>, _>>()
+            let done = crate::wire::read_files(&files)
                 .and_then(|files| local.attach(&client, &slug, &key, &files, Under::Card));
             if !alive.load(Ordering::SeqCst) {
                 return;
@@ -1201,15 +1228,7 @@ impl Seat {
                 tell(News::Card(at, key, thread));
                 return;
             }
-            let count = done.queued.len();
-            let many = if count == 1 {
-                "file waits"
-            } else {
-                "files wait"
-            };
-            tell(News::Held(format!(
-                "{count} {many} to attach to {key} · sends when {name} answers"
-            )));
+            tell(News::Held(files_wait(done.queued.len(), &key, &name)));
         });
     }
 
@@ -1393,7 +1412,31 @@ impl Seat {
         self.tell(News::Filed(self.at, card.client_uid, key));
     }
 
-    fn comment(&self, client: &Client, key: &str, comment: &NewComment, retry: &mut Retry) {
+    fn comment(
+        &self,
+        client: &Client,
+        key: &str,
+        mut comment: NewComment,
+        files: &[PathBuf],
+        retry: &mut Retry,
+    ) {
+        let files = match crate::wire::read_files(files) {
+            Ok(files) => files,
+            Err(why) => {
+                self.tell(News::Commented(self.at, key.to_owned(), Err(why)));
+                return;
+            }
+        };
+        let words = (
+            key.to_owned(),
+            comment.body.clone(),
+            comment.parent,
+            comment.internal,
+        );
+        if let Some(uid) = half(&self.half).get(&words) {
+            comment.client_uid = uid.clone();
+        }
+        let comment = &comment;
         let direct = |key: &str| client.card_comment(key, comment);
         let later = || Draft {
             space: self.slug.clone(),
@@ -1414,12 +1457,29 @@ impl Seat {
         };
         self.told(through.flushed);
         match through.outcome {
+            Ok(Outcome::Sent(reply)) if !files.is_empty() => {
+                let under = (reply.comment.id, comment.client_uid.clone());
+                self.under(client.clone(), under, words, files);
+            }
             Ok(Outcome::Sent(_)) => {
+                half(&self.half).remove(&words);
                 self.tell(News::Commented(self.at, key.to_owned(), Ok(())));
                 self.reread(client, key);
             }
-            Ok(Outcome::Queued { why, .. }) => {
-                self.tell(News::Commented(self.at, key.to_owned(), Ok(())));
+            Ok(Outcome::Queued { why, write }) => {
+                let uid = &comment.client_uid;
+                let waits = self.local.attach_named(
+                    client,
+                    &self.slug,
+                    &write.key,
+                    &files,
+                    Under::Waiting(uid),
+                    |(name, _, bytes)| crate::wire::file_uid(uid, name, bytes),
+                );
+                if waits.is_err() {
+                    half(&self.half).insert(words, uid.clone());
+                }
+                self.tell(News::Commented(self.at, key.to_owned(), waits.map(drop)));
                 let said = format!(
                     "Your comment on {key} waits · sends when {} answers",
                     self.name
@@ -1431,6 +1491,54 @@ impl Seat {
                 self.tell(News::Commented(self.at, key.to_owned(), Err(said)));
             }
         }
+    }
+
+    fn under(
+        &self,
+        client: Client,
+        (comment, uid): (i64, String),
+        words: Words,
+        files: Vec<Upload>,
+    ) {
+        let (at, tell, alive) = (self.at, Arc::clone(&self.tell), Arc::clone(&self.alive));
+        let (local, slug, name) = (self.local.clone(), self.slug.clone(), self.name.clone());
+        let halves = Arc::clone(&self.half);
+        half(&halves).insert(words.clone(), uid.clone());
+        thread::spawn(move || {
+            let key = words.0.clone();
+            let done = local.attach_named(
+                &client,
+                &slug,
+                &key,
+                &files,
+                Under::Comment(comment),
+                |(name, _, bytes)| crate::wire::file_uid(&uid, name, bytes),
+            );
+            if done.is_ok() {
+                half(&halves).remove(&words);
+            }
+            if !alive.load(Ordering::SeqCst) {
+                return;
+            }
+            if let Ok(queue) = local.queue() {
+                tell(News::Queue(queue));
+            }
+            let thread = client.thread(&key).map(Box::new);
+            if let Ok(thread) = &thread {
+                local.keep_read(&slug, thread);
+            }
+            tell(News::Card(at, key.clone(), thread));
+            match done {
+                Ok(done) if done.queued.is_empty() => tell(News::Commented(at, key, Ok(()))),
+                Ok(done) => tell(News::Held(files_wait(done.queued.len(), &key, &name))),
+                Err(why) => {
+                    let said = format!(
+                        "your comment is on {key}, but {why}; send it again and only what is missing goes"
+                    );
+                    tell(News::Commented(at, key, Err(said)));
+                }
+            }
+        });
     }
 
     fn write<T>(
@@ -1986,6 +2094,212 @@ mod tests {
         assert_eq!(retry.left(at), None);
         retry.synced(true, at);
         assert_eq!(retry.left(at), Some(Duration::from_secs(5)));
+    }
+
+    #[derive(Default)]
+    struct Desk {
+        away: bool,
+        refuses: String,
+        comments: Vec<serde_json::Value>,
+        files: Vec<(String, String, Option<String>, usize)>,
+        puts: usize,
+    }
+
+    fn desk(name: &str) -> (super::stub::Stub, Arc<Mutex<Desk>>, Merged, Receiver<News>) {
+        use super::stub::{Reply, Stub, thread as card};
+        use serde_json::json;
+        let desk = Arc::new(Mutex::new(Desk::default()));
+        let shared = Arc::clone(&desk);
+        let worker = Stub::new(move |req| {
+            let mut desk = shared.lock().unwrap();
+            if desk.away {
+                return Reply::problem(503, "away");
+            }
+            if req.under("GET", "/_p99/v1/board") {
+                return Reply::ok(json!({
+                    "board": {"lanes": [{"word": "new", "label": "New"}]},
+                    "cards": [], "projects": [], "cursor": "2026-12-01T00:00:00.000Z|1",
+                }));
+            }
+            if req.is("GET", "/_p99/v1/issues/12") {
+                let mut shown = card(12, "The total doesn't update");
+                shown["comments"] = json!(desk.comments);
+                return Reply::ok(shown);
+            }
+            if req.under("POST", "/_p99/v1/cards/") && req.path.ends_with("/comments") {
+                let sent = req.json();
+                let old = desk
+                    .comments
+                    .iter()
+                    .find(|one| one["client_uid"] == sent["client_uid"])
+                    .cloned();
+                let new = old.is_none();
+                let said = old.unwrap_or_else(|| {
+                    json!({"id": 31 + desk.comments.len(), "client_uid": sent["client_uid"],
+                        "author": {"email": "ada@example.com", "name": "Ada Lovelace"},
+                        "body": sent["body"], "internal": false, "created_at": "2026-12-01T00:00:00.000Z"})
+                });
+                if new {
+                    desk.comments.push(said.clone());
+                }
+                return Reply::json(
+                    if new { 201 } else { 200 },
+                    json!({"key": "BUG-12", "comment": said}),
+                );
+            }
+            if req.under("PUT", "/_p99/v1/issues/") {
+                desk.puts += 1;
+                let uid = req.path.rsplit('/').next().unwrap().to_owned();
+                let name = req.param("name").unwrap().to_owned();
+                if name == desk.refuses {
+                    return Reply::problem(415, "that file can't be kept");
+                }
+                let under = req.param("comment").map(str::to_owned);
+                if !desk.files.iter().any(|one| one.0 == uid) {
+                    desk.files
+                        .push((uid.clone(), name.clone(), under, req.body.len()));
+                }
+                return Reply::json(
+                    201,
+                    json!({"id": 41, "client_uid": uid, "role": "file", "name": name,
+                        "type": "text/plain", "bytes": req.body.len()}),
+                );
+            }
+            Reply::problem(404, "no such route")
+        });
+        let (config, local) = space_at(worker.worker(), name);
+        let (send, take) = channel();
+        let send = Mutex::new(send);
+        let merged = Merged::start(config, local, pace(true), move |news| {
+            let _ = send.lock().unwrap().send(news);
+        })
+        .unwrap();
+        wait(&take, |news| matches!(news, News::Read(..)).then_some(()));
+        (worker, desk, merged, take)
+    }
+
+    fn wait<T>(take: &Receiver<News>, mut pick: impl FnMut(News) -> Option<T>) -> T {
+        let end = Instant::now() + Duration::from_secs(10);
+        loop {
+            let news = take
+                .recv_timeout(end.saturating_duration_since(Instant::now()))
+                .expect("the news within ten seconds");
+            if let Some(found) = pick(news) {
+                return found;
+            }
+        }
+    }
+
+    fn commented(news: News) -> Option<Result<(), String>> {
+        match news {
+            News::Commented(_, _, done) => Some(done),
+            _ => None,
+        }
+    }
+
+    fn two_files(name: &str) -> Vec<PathBuf> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tmp")
+            .join("merged-tests")
+            .join(format!("{name}-files-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        ["cart.txt", "total.txt"]
+            .iter()
+            .map(|file| {
+                let path = dir.join(file);
+                std::fs::write(&path, format!("words of {file}")).unwrap();
+                path
+            })
+            .collect()
+    }
+
+    fn said(uid: &str) -> NewComment {
+        NewComment {
+            client_uid: uid.into(),
+            body: "Look at the total.".into(),
+            internal: false,
+            parent: None,
+            answers: None,
+        }
+    }
+
+    #[test]
+    fn a_comment_with_two_files_is_told_once_both_are_under_it() {
+        let (_worker, desk, merged, take) = desk("files-online");
+        assert!(merged.comment(0, "BUG-12", said("uid-one"), two_files("files-online")));
+        assert_eq!(wait(&take, commented), Ok(()));
+        let desk = desk.lock().unwrap();
+        assert_eq!(desk.comments.len(), 1);
+        let under: Vec<(&str, Option<&str>)> = desk
+            .files
+            .iter()
+            .map(|one| (one.1.as_str(), one.2.as_deref()))
+            .collect();
+        assert_eq!(under, [("cart.txt", Some("31")), ("total.txt", Some("31"))]);
+    }
+
+    #[test]
+    fn a_comment_queued_offline_sends_later_with_its_files_under_it_once() {
+        let (_worker, desk, merged, take) = desk("files-offline");
+        desk.lock().unwrap().away = true;
+        assert!(merged.comment(0, "BUG-12", said("uid-two"), two_files("files-offline")));
+        assert_eq!(wait(&take, commented), Ok(()));
+        assert!(desk.lock().unwrap().comments.is_empty());
+        desk.lock().unwrap().away = false;
+        merged.sync();
+        let end = Instant::now() + Duration::from_secs(10);
+        while desk.lock().unwrap().files.len() < 2 {
+            assert!(Instant::now() < end, "the files go with the comment");
+            thread::sleep(Duration::from_millis(10));
+        }
+        merged.sync();
+        thread::sleep(Duration::from_millis(100));
+        let desk = desk.lock().unwrap();
+        assert_eq!((desk.comments.len(), desk.files.len()), (1, 2));
+        assert!(
+            desk.files.iter().all(|one| one.2.as_deref() == Some("31")),
+            "{:?}",
+            desk.files
+        );
+    }
+
+    #[test]
+    fn an_unreadable_file_writes_nothing() {
+        let (worker, desk, merged, take) = desk("files-unreadable");
+        let mut files = two_files("files-unreadable");
+        files.push(files[0].with_file_name("gone.txt"));
+        assert!(merged.comment(0, "BUG-12", said("uid-three"), files));
+        let why = wait(&take, commented).unwrap_err();
+        assert!(why.contains("gone.txt"), "{why}");
+        assert!(desk.lock().unwrap().comments.is_empty());
+        assert!(worker.writes().is_empty());
+    }
+
+    #[test]
+    fn a_failed_file_is_named_and_sending_again_makes_no_second_comment_or_file() {
+        let (_worker, desk, merged, take) = desk("files-failed");
+        desk.lock().unwrap().refuses = "total.txt".into();
+        let files = two_files("files-failed");
+        assert!(merged.comment(0, "BUG-12", said("uid-four"), files.clone()));
+        let why = wait(&take, commented).unwrap_err();
+        assert_eq!(
+            why,
+            "your comment is on BUG-12, but total.txt isn't attached: that file can't be kept; send it again and only what is missing goes"
+        );
+        desk.lock().unwrap().refuses.clear();
+        assert!(merged.comment(0, "BUG-12", said("uid-five"), files.clone()));
+        assert_eq!(wait(&take, commented), Ok(()));
+        {
+            let desk = desk.lock().unwrap();
+            assert_eq!((desk.comments.len(), desk.files.len()), (1, 2));
+        }
+        assert!(merged.comment(0, "BUG-12", said("uid-six"), Vec::new()));
+        assert_eq!(wait(&take, commented), Ok(()));
+        assert_eq!(
+            desk.lock().unwrap().comments.len(),
+            2,
+            "the same words later are a new comment"
+        );
     }
 
     #[test]

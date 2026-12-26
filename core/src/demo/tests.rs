@@ -625,3 +625,34 @@ fn the_samples_one_connector_takes_a_space_on_and_off_and_ends_everywhere() {
     assert_eq!(demo.remove_from_connection(8, "juniper").unwrap().left, 0);
     assert!(demo.shared_connections().one(8).is_err());
 }
+
+#[test]
+fn a_comment_keeps_its_files_under_it_and_an_unreadable_one_writes_nothing() {
+    let demo = Demo::bare();
+    let bug = card("juniper", "BUG-31");
+    let before = demo.card(&bug).unwrap();
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let said = |files| NewComment {
+        body: "Look at the face.".into(),
+        files,
+        ..Default::default()
+    };
+    let gone = said(vec![here.join("gone.png")]);
+    assert!(demo.comment(&bug, &gone).is_err());
+    let shown = demo.card(&bug).unwrap();
+    assert_eq!(shown.comments.len(), before.comments.len());
+    let two = vec![
+        here.join("tests/fixtures/face.webp"),
+        here.join("Cargo.toml"),
+    ];
+    demo.comment(&bug, &said(two)).unwrap();
+    let shown = demo.card(&bug).unwrap();
+    let id = shown.comments.last().unwrap().id;
+    let names: Vec<&str> = shown
+        .attachments
+        .iter()
+        .filter(|file| file.comment == Some(id))
+        .map(|file| file.name.as_str())
+        .collect();
+    assert_eq!(names, ["face.webp", "Cargo.toml"]);
+}

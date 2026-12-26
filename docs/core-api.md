@@ -328,6 +328,7 @@ pub struct NewComment {
     pub body: String,          // markdown; @username mentions
     pub parent: Option<i64>,   // a reply
     pub internal: bool,
+    pub files: Vec<PathBuf>,   // shown under the comment; left out of the JSON: none
 }
 
 pub struct CardEdit {          // None: unchanged
@@ -337,6 +338,8 @@ pub struct CardEdit {          // None: unchanged
     pub project: Option<String>,
 }
 ```
+
+`comment` with `files` reads and checks every file first (a file, not empty, at most 20 MB, at most 30 of them): one that fails is an `Invalid` naming it and nothing is written. Then it writes the comment and attaches the files to it. `CardChanged` comes once they are all up. When one fails, `WriteFailed` names it and the comment stays; calling `comment` again with the same words and files in the same run writes no second comment and sends only what is missing. With the space out of reach the comment and its files wait in the outbox together.
 
 `answer_ask` is the go and no buttons on an agreed plan or a stopped talk, on the card and in Waiting on you (the bridge's `answerAsk`), with `talk_at` the `at` of the talk on screen, so a go on a plan that changed meanwhile is refused: it is sent at once, not queued (offline it answers `Offline`), and the reader hears it as a ping of reason `owner-answer`. `mark` is `"check"`, `"cross"` or `None` (clear). `due` is `YYYY-MM-DD` or `None` (clear). `assign(None)` unassigns.
 

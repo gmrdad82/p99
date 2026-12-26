@@ -1347,11 +1347,24 @@ impl Local {
         files: &[Upload],
         under: Under<'_>,
     ) -> Result<Attaching, String> {
+        self.attach_named(client, space, key, files, under, |_| crate::client::uid())
+    }
+
+    pub fn attach_named(
+        &self,
+        client: &Client,
+        space: &str,
+        key: &str,
+        files: &[Upload],
+        under: Under<'_>,
+        uid_of: impl Fn(&Upload) -> String,
+    ) -> Result<Attaching, String> {
         let mut done = Attaching::default();
         let client = client.clone().keeping(self.clone());
         let number = item_number(key).map(|n| n.to_string());
-        for (name, content_type, bytes) in files {
-            let uid = crate::client::uid();
+        for file in files {
+            let (name, content_type, bytes) = file;
+            let uid = uid_of(file);
             self.hold_upload(&uid, bytes)?;
             let draft = || Draft {
                 space: space.to_owned(),
@@ -1389,7 +1402,10 @@ impl Local {
                 draft,
             )?;
             done.flushed.take(through.flushed);
-            match through.outcome? {
+            let outcome = through
+                .outcome
+                .map_err(|why| format!("{name} isn't attached: {}", refusal(why)))?;
+            match outcome {
                 Outcome::Sent(attached) => done.sent.push(attached),
                 Outcome::Queued { write, why } => {
                     done.queued.push(*write);
