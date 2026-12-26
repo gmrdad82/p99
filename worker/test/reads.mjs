@@ -414,7 +414,7 @@ export async function measure(port) {
   await note("read a card two agents settle (hub, issues)", () => signed("GET", `/_p99/v1/issues/${real}`));
   const plan = await note("waiting list with an agreed plan (CLI)", () => signed("GET", "/_p99/v1/cards/waiting"));
   const talk = plan.json.cards.find((c) => c.key === real)?.settled;
-  await note("go on an agreed plan (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/answer`, { body: { go: true, talk_at: talk?.at }, actor: { email: "ada@example.com", name: "Ada Lovelace" } }));
+  await note("go on an agreed plan (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/answer`, { body: { with: "codex", talk_at: talk?.at }, actor: { email: "ada@example.com", name: "Ada Lovelace" } }));
   await note("an agent says it works on a card (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/handling`, { body: { state: "working" } }));
   await note("CLI me/profile", () => signed("GET", "/_p99/v1/me/profile"));
   await note("CLI space", () => signed("GET", "/_p99/v1/space"));

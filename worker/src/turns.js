@@ -459,12 +459,16 @@ export function goStatements(c, itemId, go, to = null) {
   const asked = "EXISTS (SELECT 1 FROM mentions WHERE email = ?2 AND item_id = ?1 AND reason = 'ask')";
   return [
     DB.prepare(`UPDATE turns SET state = 'dropped', ended_at = ?3 WHERE item_id = ?1 AND email = ?2 AND ${OPEN} AND ${asked}`).bind(itemId, mailOf(c), c.now),
-    DB.prepare(
-      `INSERT INTO turns (item_id, comment_id, revision, email, kind, from_agent, to_agent, state, opened_at)
-       SELECT item_id, COALESCE(comment_id, 0), COALESCE(revision, 0), email, 'no', ?4, CASE agent WHEN ?4 THEN other ELSE agent END, 'waiting', ?3 FROM talks
-       WHERE item_id = ?1 AND email = ?2 AND state <> 'ended' AND other IS NOT NULL AND ?4 IN (agent, other) AND ${asked}
-       RETURNING *`,
-    ).bind(itemId, mailOf(c), c.now, to),
+    ...(to
+      ? [
+        DB.prepare(
+          `INSERT INTO turns (item_id, comment_id, revision, email, kind, from_agent, to_agent, state, opened_at)
+           SELECT item_id, COALESCE(comment_id, 0), COALESCE(revision, 0), email, 'no', ?4, CASE agent WHEN ?4 THEN other ELSE agent END, 'waiting', ?3 FROM talks
+           WHERE item_id = ?1 AND email = ?2 AND state <> 'ended' AND other IS NOT NULL AND ?4 IN (agent, other) AND ${asked}
+           RETURNING *`,
+        ).bind(itemId, mailOf(c), c.now, to),
+        ]
+      : []),
     DB.prepare(
       `INSERT INTO turns (item_id, comment_id, revision, email, kind, from_agent, to_agent, state, opened_at)
        SELECT item_id, COALESCE(comment_id, 0), COALESCE(revision, 0), email, ?4, NULL, COALESCE(?5, agent), 'waiting', ?3 FROM talks

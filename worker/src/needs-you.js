@@ -159,7 +159,7 @@ export async function postAnswer(c, rawKey) {
   const to = picked ? await goTo(c, row.id, body.with) : null;
   const { DB } = c.env;
   const email = c.actor.email.toLowerCase();
-  const [{ results }, , , , , aside, opened] = await DB.batch([
+  const [{ results }, , , , , ...rest] = await DB.batch([
     DB.prepare("SELECT ask FROM mentions WHERE email = ?1 AND item_id = ?2 AND reason = 'ask'").bind(email, row.id),
     DB.prepare(`${K.EVENT_INSERT} SELECT ?1, ?2, 'answer', ?3, 0, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM mentions WHERE email = ?7 AND item_id = ?1 AND reason = 'ask')`).bind(
       row.id,
@@ -176,7 +176,7 @@ export async function postAnswer(c, rawKey) {
   ]);
   if (results.length === 0) K.fail(404, NO_ASK);
   K.push(c, "change", row, { what: ["answer"] });
-  toldGo(c, row, [...aside.results, ...opened.results]);
+  toldGo(c, row, rest.slice(0, to ? 2 : 1).flatMap((r) => r.results));
   return K.json(200, { key: K.keyOf(row.kind, row.id), go, ...(to ? { with: to } : {}), note, ask: results[0].ask ?? "" });
 }
 
