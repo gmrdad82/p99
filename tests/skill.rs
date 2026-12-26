@@ -360,6 +360,25 @@ fn the_first_page_says_the_two_words_and_that_no_agent_gives_a_go() {
 }
 
 #[test]
+fn a_card_in_an_agents_own_chat_is_one_link_that_opens_where_its_person_reads() {
+    let own = |page: &str, start: &str| {
+        let text = repo_page(&format!("skills/p99/{page}"));
+        let at = text.find(start).expect("the rule for the own chat");
+        text[at..].lines().next().unwrap().to_string()
+    };
+    let start = "In your own chat with the person you work for, a card is one link";
+    let working = own("working-as-the-person.md", start);
+    assert!(working.contains("its text the key alone"), "{working}");
+    assert!(working.contains("Codex gives `app_url`"), "{working}");
+    assert!(working.contains("Claude gives `url`"), "{working}");
+    let reading = own("reading.md", start);
+    assert!(
+        reading.contains("`app_url` from Codex, `url` from Claude"),
+        "{reading}"
+    );
+}
+
+#[test]
 fn the_guides_never_carry_a_key_or_a_code() {
     for name in FILES {
         let text = std::fs::read_to_string(
