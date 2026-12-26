@@ -177,3 +177,25 @@ fn the_linux_installer_keeps_the_version_a_window_still_runs_from_and_removes_it
     assert!(opt.join(NEW).join("p99").is_file(), "{said}");
     let _ = fs::remove_dir_all(&scratch);
 }
+
+#[test]
+fn the_link_opener_can_start_the_app_from_its_desktop_entry() {
+    let scratch = root()
+        .join("tmp/linux-install-test")
+        .join(format!("entry-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
+    release(&scratch.join("tree"), NEW);
+    for (home, quoted) in [("home", false), ("my home", true)] {
+        let home = scratch.join(home);
+        install(&scratch, &home);
+        let entry = fs::read_to_string(home.join(".local/share/applications/p99.desktop")).unwrap();
+        let app = home.join(".local/bin/p99-app");
+        let line = if quoted {
+            format!("Exec=\"{}\" %u", app.display())
+        } else {
+            format!("Exec={} %u", app.display())
+        };
+        assert!(entry.lines().any(|l| l == line), "{line}\n{entry}");
+    }
+    let _ = fs::remove_dir_all(&scratch);
+}

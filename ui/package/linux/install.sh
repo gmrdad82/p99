@@ -121,7 +121,11 @@ main() {
     rm -rf "$old" && say "Removed P99 $name from $opt."
   done
 
-  sed "s|@BIN@|$bin|g" "$here/p99.desktop" >"$apps/p99.desktop.p99-new" && mv -f "$apps/p99.desktop.p99-new" "$apps/p99.desktop"
+  case "$bin" in
+    *[!A-Za-z0-9/._-]*) app="\"$bin/p99-app\"" ;;
+    *) app="$bin/p99-app" ;;
+  esac
+  sed "s|@APP@|$app|g" "$here/p99.desktop" >"$apps/p99.desktop.p99-new" && mv -f "$apps/p99.desktop.p99-new" "$apps/p99.desktop"
   update-desktop-database "$apps" >/dev/null 2>&1 || :
   xdg-mime default p99.desktop x-scheme-handler/p99 >/dev/null 2>&1 || :
   gtk-update-icon-cache -q -t "$icons" >/dev/null 2>&1 || :
