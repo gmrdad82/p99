@@ -302,7 +302,7 @@ impl Core {
     pub fn dismiss(&self, card: &CardRef) -> Result<(), CoreError>;   // off my waiting list
     pub fn undismiss(&self, card: &CardRef) -> Result<(), CoreError>; // take that back
     pub fn pin(&self, card: &CardRef, on: bool) -> Result<(), CoreError>; // top of my waiting list, privately
-    pub fn answer_ask(&self, card: &CardRef, go: bool, note: Option<&str>, talk_at: Option<&str>) -> Result<(), CoreError>;
+    pub fn answer_ask(&self, card: &CardRef, go: bool, note: Option<&str>, talk_at: Option<&str>, with: Option<&str>) -> Result<(), CoreError>;
     pub fn drop_queued(&self, n: u64) -> Result<(), CoreError>;       // `p99 offline drop`
     pub fn add_project(&self, space: &str, project: &str) -> Result<String, CoreError>; // the name as made; an Owner or an Editor of the whole space, never queued
 }
@@ -338,7 +338,7 @@ pub struct CardEdit {          // None: unchanged
 }
 ```
 
-`answer_ask` is the go and no buttons on an agreed plan or a stopped talk, on the card and in Waiting on you (the bridge's `answerAsk`), with `talk_at` the `at` of the talk on screen, so a go on a plan that changed meanwhile is refused: it is sent at once, not queued (offline it answers `Offline`), and the reader hears it as a ping of reason `owner-answer`. `mark` is `"check"`, `"cross"` or `None` (clear). `due` is `YYYY-MM-DD` or `None` (clear). `assign(None)` unassigns.
+`answer_ask` is the go and no buttons on an agreed plan or a stopped talk, on the card and in Waiting on you (the bridge's `answerAsk`), with `talk_at` the `at` of the talk on screen, so a go on a plan that changed meanwhile is refused, and `with`, on a go, one of the talk's `builders`: the agent that gets it (without it, the one that opened the talk): it is sent at once, not queued (offline it answers `Offline`), and the reader hears it as a ping of reason `owner-answer`. `mark` is `"check"`, `"cross"` or `None` (clear). `due` is `YYYY-MM-DD` or `None` (clear). `assign(None)` unassigns.
 
 ## Events
 
@@ -459,6 +459,7 @@ pub struct Settings {
     pub auto_update: bool,     // auto_update, the key `p99 update auto` sets
     pub rail: Rail,            // [window] rail, the key `p99 settings rail` sets; missing reads as open
     pub waiting: Order,        // [window] waiting, the key `p99 settings waiting` sets; missing reads as oldest
+    pub go_with: Builder,      // [window] go_with, the agent a go was given to last; missing reads as claude
 }
 
 pub enum Theme { Light, Dark, System }   // serialized "light" | "dark" | "system"
@@ -466,9 +467,10 @@ pub enum Font { Default, System }        // serialized "default" | "system"
 pub enum CodeFont { JetbrainsMono, System } // serialized "jetbrains-mono" | "system"
 pub enum Rail { Open, Folded }           // serialized "open" | "folded"
 pub enum Order { Oldest, Newest }        // serialized "oldest" | "newest"
+pub enum Builder { Claude, Codex }       // serialized "claude" | "codex"
 ```
 
-`rail` is whether a wide window's side panel is folded to its icon strip. The app sets it from its fold control and its `[` key; it stays in this machine's config and is never sent to a space. `waiting` is which card comes first in Waiting on you, set from its Oldest first / Newest first control and kept the same way; pinned cards stay first either way, then the cards with a due day, soonest first, and the rest go by `waits_at`, else by their last change.
+`rail` is whether a wide window's side panel is folded to its icon strip. The app sets it from its fold control and its `[` key; it stays in this machine's config and is never sent to a space. `waiting` is which card comes first in Waiting on you, set from its Oldest first / Newest first control and kept the same way; pinned cards stay first either way, then the cards with a due day, soonest first, and the rest go by `waits_at`, else by their last change. `go_with` is no setting: the app keeps there which agent the person gave the go to last on this device, and puts it first the next time.
 
 ## Updates (desktop)
 

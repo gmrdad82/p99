@@ -338,7 +338,7 @@ QtObject {
     }
 
     function turnOf(c) {
-        const t = (c.turns || []).filter(t => t.mine && t.kind !== "agreed" && ["waiting", "sent", "taken"].indexOf(t.state) >= 0).pop()
+        const t = (c.turns || []).filter(t => t.mine && t.kind !== "agreed" && !(t.kind === "no" && t.from) && ["waiting", "sent", "taken"].indexOf(t.state) >= 0).pop()
         return t ? { kind: t.kind, from: t.from, to: t.to, state: t.state, unseen_at: t.unseen_at } : null
     }
 
@@ -784,13 +784,18 @@ QtObject {
             const w = state.waiting.find(x => x.space === a.card.space && x.key === a.card.key && x.reason === "ask")
             if (!w)
                 fail("Invalid", "Nothing on this card waits for your answer.")
+            if (offline)
+                fail("Offline", "P99 is offline, so nothing can be sent. Try again when you are back online.")
             if (a.talkAt && c.talk && c.talk.at !== a.talkAt)
                 fail("Invalid", "What you read here changed meanwhile, so nothing was said: read the card again.")
-            const said = (a.go ? "Go." : "No.") + (a.note ? " " + a.note : "")
+            const said = (a.with ? "Go with " + Agents.agentOf(a.with).name + "." : a.go ? "Go." : "No.") + (a.note ? " " + a.note : "")
             c.comments.push({ id: ++state.nextId, parent: null, who: "mira", agent: false, at: stamp(), body: said, internal: false, reactions: [], attachments: [] })
             touched(c, "commented")
             if (c.talk) {
-                c.turns = c.turns.concat([{ id: ++state.nextId, kind: a.go ? "go" : "no", comment: c.talk.comment, revision: 1, from: null, to: c.talk.agent, state: "waiting", opened_at: stamp(), unseen_at: null, mine: true }])
+                const turn = (kind, from, to) => ({ id: ++state.nextId, kind: kind, comment: c.talk.comment, revision: 1, from: from, to: to, state: "waiting", opened_at: stamp(), unseen_at: null, mine: true })
+                if (a.with)
+                    c.turns = c.turns.concat([c.talk.agent, c.talk.other].filter(x => x && x !== a.with).map(x => turn("no", a.with, x)))
+                c.turns = c.turns.concat([turn(a.go ? "go" : "no", null, a.with || c.talk.agent)])
                 c.talk = Object.assign({}, c.talk, { state: a.go ? "ended" : "talking", ask: null })
             }
             state.waiting = state.waiting.filter(x => x !== w || x.pinnedAt)

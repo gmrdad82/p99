@@ -85,6 +85,8 @@ pub struct Talk {
     pub revision: Option<i64>,
     #[serde(default)]
     pub at: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub builders: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
 }
@@ -157,6 +159,10 @@ pub fn agent_key(via: Option<&str>) -> String {
 
 pub fn agent_name(key: &str) -> String {
     crate::agents::known(Some(key)).name.to_owned()
+}
+
+pub fn go_with(agent: &str) -> String {
+    format!("Go with {}", agent_name(agent))
 }
 
 pub fn seal(session: &str) -> String {
@@ -392,6 +398,9 @@ impl Held {
             ),
             "go" => format!(
                 "the person said go on {place}. Read what was agreed with `{read}`, then do that and no more."
+            ),
+            "no" if self.turn.from.is_some() => format!(
+                "the person picked {from} to build what was agreed on {place}: {from} builds it and you build nothing. Leave the card to {from}; read it with `{read}`."
             ),
             "no" => format!(
                 "the person said no on {place}. Build nothing; read what they said with `{read}`."
@@ -1645,7 +1654,10 @@ mod tests {
             (3, "no", "the person said no on acme FTR-7"),
         ] {
             rig.space.say(id, "claude", "FTR-7", START);
-            rig.space.change(id, |turn| turn.kind = kind.to_owned());
+            rig.space.change(id, |turn| {
+                turn.kind = kind.to_owned();
+                turn.from = turn.from.take().filter(|_| kind == "agreed");
+            });
             rig.event(id);
             rig.pass();
             let posts = rig.door.posts.borrow();
@@ -1656,6 +1668,24 @@ mod tests {
             rig.event(id);
         }
         assert!(rig.desk.turns().is_empty());
+    }
+
+    #[test]
+    fn the_agent_that_was_not_picked_hears_who_builds_and_never_a_go() {
+        let rig = Rig::new("aside");
+        rig.on_card("claude-1", "claude", "FTR-7");
+        rig.space.say(1, "claude", "FTR-7", START);
+        rig.space.change(1, |turn| {
+            turn.kind = "no".to_owned();
+            turn.from = Some("codex".to_owned());
+        });
+        rig.event(1);
+        rig.pass();
+        let posts = rig.door.posts.borrow();
+        let said = &posts.last().unwrap().2;
+        assert!(said.contains("the person picked Codex to build what was agreed on acme FTR-7"));
+        assert!(said.contains("Codex builds it and you build nothing"));
+        assert!(!said.contains("said go") && !said.contains("said no"));
     }
 
     #[test]

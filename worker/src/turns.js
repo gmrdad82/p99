@@ -127,7 +127,11 @@ export function footOut(t) {
 
 export function talkOut(talk) {
   if (!talk) return null;
-  return { state: talk.state, agent: talk.agent, other: talk.other, turns: talk.n, most: MOST_TURNS, comment: talk.comment_id, revision: talk.revision, at: talk.at };
+  return { state: talk.state, agent: talk.agent, other: talk.other, turns: talk.n, most: MOST_TURNS, comment: talk.comment_id, revision: talk.revision, at: talk.at, ...(isSettled(talk) ? { builders: [talk.agent, talk.other].filter(Boolean) } : {}) };
+}
+
+export function asksAgent(t) {
+  return t.kind !== "agreed" && !(t.kind === "no" && t.from_agent);
 }
 
 export function turnsStatement(c, itemId) {
@@ -345,16 +349,30 @@ export async function postAgree(c, rawKey) {
   return answer(true);
 }
 
-export function goStatements(c, itemId, go) {
+export async function goTo(c, itemId, raw) {
+  const to = agentWord(raw);
+  const talk = await talkStatement(c, itemId).first();
+  if (!isLive(talk) || !isIn(talk, to)) K.fail(409, `${nameOf(to)} doesn't settle this card, so nothing was said: ${ASK_AGAIN}`);
+  return to;
+}
+
+export function goStatements(c, itemId, go, to = null) {
   const { DB } = c.env;
   const asked = "EXISTS (SELECT 1 FROM mentions WHERE email = ?2 AND item_id = ?1 AND reason = 'ask')";
   return [
     DB.prepare(`UPDATE turns SET state = 'dropped', ended_at = ?3 WHERE item_id = ?1 AND email = ?2 AND ${OPEN} AND ${asked}`).bind(itemId, mailOf(c), c.now),
     DB.prepare(
       `INSERT INTO turns (item_id, comment_id, revision, email, kind, from_agent, to_agent, state, opened_at)
-       SELECT item_id, COALESCE(comment_id, 0), COALESCE(revision, 0), email, ?4, NULL, agent, 'waiting', ?3 FROM talks WHERE item_id = ?1 AND email = ?2 AND state <> 'ended' AND ${asked}
+       SELECT item_id, COALESCE(comment_id, 0), COALESCE(revision, 0), email, 'no', ?4, CASE agent WHEN ?4 THEN other ELSE agent END, 'waiting', ?3 FROM talks
+       WHERE item_id = ?1 AND email = ?2 AND state <> 'ended' AND other IS NOT NULL AND ?4 IN (agent, other) AND ${asked}
        RETURNING *`,
-    ).bind(itemId, mailOf(c), c.now, go ? "go" : "no"),
+    ).bind(itemId, mailOf(c), c.now, to),
+    DB.prepare(
+      `INSERT INTO turns (item_id, comment_id, revision, email, kind, from_agent, to_agent, state, opened_at)
+       SELECT item_id, COALESCE(comment_id, 0), COALESCE(revision, 0), email, ?4, NULL, COALESCE(?5, agent), 'waiting', ?3 FROM talks
+       WHERE item_id = ?1 AND email = ?2 AND state <> 'ended' AND (?5 IS NULL OR ?5 IN (agent, other)) AND ${asked}
+       RETURNING *`,
+    ).bind(itemId, mailOf(c), c.now, go ? "go" : "no", to),
     DB.prepare(`UPDATE talks SET state = 'ended', at = ?3 WHERE item_id = ?1 AND email = ?2 AND state <> 'ended' AND ${asked}`).bind(itemId, mailOf(c), c.now),
   ];
 }
@@ -365,8 +383,8 @@ export async function samePlan(c, itemId, at) {
   if (!talk || !isSettled(talk) || talk.at !== at) K.fail(409, PLAN_MOVED);
 }
 
-export function toldGo(c, row, turn) {
-  if (turn) told(c, row, turn, { state: "ended" });
+export function toldGo(c, row, turns) {
+  for (const turn of turns) told(c, row, turn, { state: "ended" });
 }
 
 export async function getTurns(c) {

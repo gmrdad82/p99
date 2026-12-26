@@ -57,7 +57,7 @@ They are the board's own cards, each as tall as what it holds, in as many column
 - **Drop…** on a card in Validating asks why, then moves it to Done with a cross and that reason. On the other cards it is in the ⋯ menu.
 - **Seen**, the eye on the other cards and in the ⋯ menu of a card in Validating, takes the card off your list, with Undo. A pinned card has Unpin in the eye's place.
 
-A Viewer sees no ✓, ✗ or Drop, and has Seen on every card. Press a reader's question to read it whole; it is answered in that agent's session. A plan two agents agreed on, or a talk of theirs that stopped without one, has **Go** and **No** at the foot of its card, there and on the opened card; No opens the plan with room for a note. The arrow keys move between cards in both directions, and Enter opens one.
+A Viewer sees no ✓, ✗ or Drop, and has Seen on every card. Press a reader's question to read it whole; it is answered in that agent's session. A plan two agents agreed on, or a talk of theirs that stopped without one, has **Go with Claude**, **Go with Codex** and **No** at the foot of its card, there and on the opened card: the one you pick builds it, and the other is told to build nothing. The one you picked last comes first. With one agent on it there is one **Go**. No opens the plan with room for a note. The arrow keys move between cards in both directions, and Enter opens one.
 
 When you told your agents to [settle a card](agents.md#tell-an-agent-to-answer-or-to-settle-a-card), it comes here once, for your go or your no: when both accepted one plan, or when they stopped with two positions. What they say to each other before that brings nothing here.
 

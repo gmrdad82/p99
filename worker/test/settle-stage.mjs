@@ -24,7 +24,9 @@ function turn(id, comment, from, to, state, more = {}) {
   return { id, kind: "comment", comment, revision: 1, from, to, state, opened_at: ago(5), sent_at: null, taken_at: null, ended_at: null, answered_by: null, unseen_at: null, mine: true, ...more };
 }
 
-export function talked(kind = "turn") {
+export const BOTH = { builders: ["claude", "codex"] };
+
+export function talked(kind = "turn", more = {}) {
   const question = said(20, 200, GRACE, null, "Does it also happen when the country changes? Two shoppers asked me today.");
   const between = SAID.map((body, n) => said(30 + n, 90 - n * 10, n % 2 ? CODEX : CLAUDE, n % 2 ? "claude" : "codex", body));
   const turns = between.map((c, n) => turn(n + 1, c.id, n % 2 ? "codex" : "claude", c.to, "answered", { answered_by: c.id + 1 }));
@@ -33,8 +35,8 @@ export function talked(kind = "turn") {
   if (kind === "turn") Object.assign(last, { state: "taken", answered_by: null });
   if (kind === "unseen") Object.assign(last, { state: "sent", answered_by: null, unseen_at: ago(1) });
   if (kind === "soon") Object.assign(last, { state: "sent", answered_by: null, unseen_at: new Date(Date.now() + 1800).toISOString() });
-  if (kind === "agreed") Object.assign(talk, { state: "agreed", comment: 35, revision: 1, at: ago(20), ask: ASK.agreed });
-  if (kind === "stopped") Object.assign(talk, { state: "stopped", at: ago(20), ask: ASK.stopped });
+  if (kind === "agreed") Object.assign(talk, { state: "agreed", comment: 35, revision: 1, at: ago(20), ask: ASK.agreed, ...more });
+  if (kind === "stopped") Object.assign(talk, { state: "stopped", at: ago(20), ask: ASK.stopped, ...more });
   return (base) => ({ ...base, comments: [...base.comments, question, ...between], turns, talk, answer_to: { comment: 20, author: GRACE, at: question.created_at } });
 }
 
@@ -49,9 +51,9 @@ export function older(base) {
   return { ...rest, comments: next.comments.map(({ to, revision, ...c }) => c) };
 }
 
-export function boarded(base) {
+export function boarded(base, more = {}) {
   const card = (n, status, label, title, more = {}) => ({ ...base.cards[0], key: `TSK-${n}`, status, label, lane: n, order: n, title, comments: 6, changed_by: CLAUDE, people: [CLAUDE, CODEX, GRACE].map((p) => ({ ...p, at: ago(12) })), changed_at: ago(12), ...more });
-  const talk = (state) => ({ state, agent: "claude", other: "codex", turns: 6, most: 8, comment: state === "agreed" ? 35 : null, revision: null, at: ago(20) });
+  const talk = (state) => ({ state, agent: "claude", other: "codex", turns: 6, most: 8, comment: state === "agreed" ? 35 : null, revision: null, at: ago(20), ...more });
   return {
     ...base,
     cards: [

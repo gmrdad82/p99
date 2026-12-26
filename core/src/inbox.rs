@@ -587,17 +587,25 @@ pub fn answer(
     go: bool,
     note: Option<&str>,
     talk_at: Option<&str>,
+    with: Option<&str>,
 ) -> Result<Value, String> {
+    let with = with.filter(|_| go);
     let note = note.map(str::trim).filter(|n| !n.is_empty());
     let done = client
-        .answer(key, go, note, talk_at)
+        .answer(key, go, note, talk_at, with)
         .map_err(crate::card::refusal)?;
-    let word = if go { "go" } else { "no" };
+    let word = match with {
+        Some(agent) => format!("go with {}", crate::turns::agent_name(agent)),
+        None if go => "go".to_owned(),
+        None => "no".to_owned(),
+    };
     let text = match note {
         Some(note) => format!("{word}: {note}"),
-        None => word.to_owned(),
+        None => word,
     };
-    let agent = mailbox.asked_by(client.slug(), key);
+    let agent = with
+        .map(str::to_owned)
+        .or_else(|| mailbox.asked_by(client.slug(), key));
     logged(mailbox, "answer", client.slug(), key, text, agent);
     Ok(done)
 }

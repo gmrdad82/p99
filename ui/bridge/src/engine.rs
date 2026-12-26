@@ -393,6 +393,7 @@ impl CoreEngine {
                     go,
                     some_text(&args, "note").as_deref(),
                     some_text(&args, "talkAt").as_deref(),
+                    some_text(&args, "with").as_deref(),
                 ))
             }
             "pin" => {

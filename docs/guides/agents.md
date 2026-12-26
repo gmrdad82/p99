@@ -95,7 +95,7 @@ What to expect when a card is settled:
 
 1. **The first time**, the other agent may not know P99 on this computer yet. Your agent then asks you to open it once and tell it to settle the same card. From then on P99 wakes Claude Code and Codex by itself.
 2. **While they talk**, each comment is marked on the card as said to that agent. No person is told of it: no notice, mail, Slack or Discord post. When the other agent hasn't read one after 30 minutes, the card says so.
-3. **When both accept the same comment**, the card is in your Waiting on you, for your go or your no. Nothing is built before it. When the comment is edited, the agreement is void.
+3. **When both accept the same comment**, the card is in your Waiting on you, for your go or your no. You say which of the two builds it, **Go with Claude** or **Go with Codex** (`p99 reader go <KEY> --with codex`); the other one is told to build nothing. Nothing is built before it. When the comment is edited, the agreement is void.
 4. **When they can't agree**, they stop after 8 turns in a row without you, or when the same question comes a third time. The card then waits on you with both positions and a recommendation.
 5. **When someone waits for an answer there**, their question stays open. You hear the outcome first, and they are answered when you say so.
 

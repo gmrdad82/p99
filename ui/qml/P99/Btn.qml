@@ -7,6 +7,7 @@ Button {
     property string look: "plain"
     property string glyph: ""
     property string mark: ""
+    property string via: ""
     property bool round: false
     readonly property bool circle: round || !text.length
     property int face: (look === "primary" || look === "danger") && !circle ? Theme.controlLarge : circle ? Theme.knob : Theme.control
@@ -76,6 +77,18 @@ Button {
                     x: (label.width - width) * work.sweep
                     color: b.fore
                     opacity: 0.85
+                }
+            }
+            Loader {
+                active: b.via.length > 0
+                visible: active
+                anchors.verticalCenter: parent.verticalCenter
+                sourceComponent: Rectangle {
+                    width: Theme.glyph(18)
+                    height: width
+                    radius: width / 2
+                    color: b.look === "primary" ? Theme.panel : "transparent"
+                    Spark { objectName: "btn-agent"; anchors.centerIn: parent; via: b.via; ink: Theme.ink; hushed: true; size: Theme.glyph(14) }
                 }
             }
         }

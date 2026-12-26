@@ -884,6 +884,7 @@ QtObject {
         autoUpdate = s.auto_update !== false
         railFolded = s.rail === "folded"
         turnWaiting(s.waiting === "newest")
+        goWith = s.go_with || "claude"
     }
 
     function applySpaces(list) {
@@ -1523,7 +1524,7 @@ QtObject {
                 Qt.callLater(loadWaiting)
                 return
             }
-            waitingRows = (list || []).map(w => Object.assign(row(w.card), { reason: w.reason, ask: w.ask || "", settled: w.settled ? JSON.stringify({ state: w.settled.state, agents: pairOf(w.settled), at: w.settled.at || "" }) : "", pinned: !!w.pinned, pinnedAt: w.pinned_at || "", waitsAt: w.waits_at || "", key: w.card.space + "/" + w.card.key, cardKey: w.card.key })).filter(stillWaits)
+            waitingRows = (list || []).map(w => Object.assign(row(w.card), { reason: w.reason, ask: w.ask || "", settled: w.settled ? JSON.stringify({ state: w.settled.state, agents: pairOf(w.settled), builders: w.settled.builders || [], at: w.settled.at || "" }) : "", pinned: !!w.pinned, pinnedAt: w.pinned_at || "", waitsAt: w.waits_at || "", key: w.card.space + "/" + w.card.key, cardKey: w.card.key })).filter(stillWaits)
             layWaiting()
             call("waitingUnread", {}, list => waitingUnread = list || [], () => waitingUnread = [])
         })
@@ -1721,6 +1722,12 @@ QtObject {
 
     function namesSaid(names) {
         return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1]
+    }
+
+    property string goWith: "claude"
+
+    function goFirst(agents) {
+        return agents.filter(a => a === goWith).concat(agents.filter(a => a !== goWith))
     }
 
     function pairOf(talk) {
@@ -2023,7 +2030,7 @@ QtObject {
     }
 
     function gateOf(d) {
-        const gate = { asked: null, state: "", agents: [], plan: 0, at: "" }
+        const gate = { asked: null, state: "", agents: [], builders: [], plan: 0, at: "" }
         const talk = d.talk || null
         const said = d.comments || []
         const asked = d.answer_to || null
@@ -2036,11 +2043,12 @@ QtObject {
         if (talk && (talk.state === "agreed" || talk.state === "stopped") && answeredTalk !== openRef + "|" + talk.at) {
             gate.state = talk.state
             gate.agents = pairOf(talk)
+            gate.builders = talk.builders || []
             gate.plan = talk.comment || 0
             gate.at = talk.at || ""
             return gate
         }
-        const open = (d.turns || []).filter(t => t.kind !== "agreed" && (t.state === "waiting" || t.state === "sent" || t.state === "taken"))
+        const open = (d.turns || []).filter(t => t.kind !== "agreed" && !(t.kind === "no" && t.from) && (t.state === "waiting" || t.state === "sent" || t.state === "taken"))
         const turn = open.filter(t => t.mine).pop() || open.pop() || null
         for (const t of open)
             if (t.unseen_at && t.state !== "taken")
@@ -2327,11 +2335,11 @@ QtObject {
         write("dismiss", { card: { space: slug, key: key } })
     }
 
-    function answerAsk(key, go, note, talkAt, done, refused) {
+    function answerAsk(key, go, note, talkAt, done, refused, agent) {
         const r = ref(key)
         const full = r.space + "/" + r.key
         const text = String(note || "").trim()
-        return write("answerAsk", { card: r, go: go, note: text.length ? text : null, talkAt: talkAt || null }, () => {
+        return write("answerAsk", { card: r, go: go, note: text.length ? text : null, talkAt: talkAt || null, with: agent || null }, () => {
             waitingWrites++
             const w = waitingRow(full)
             if (w && w.reason === "ask") {
@@ -2346,7 +2354,11 @@ QtObject {
                 applyCard(cardData)
                 loadCard()
             }
-            told((go ? "Go" : "No") + " · " + r.key)
+            if (agent && agent !== goWith && ["claude", "codex"].indexOf(agent) >= 0) {
+                goWith = agent
+                saveSettings({ go_with: agent })
+            }
+            told((agent ? "Go with " + agentNamed(agent) : go ? "Go" : "No") + " · " + r.key)
             loadWaiting()
             if (done)
                 done()

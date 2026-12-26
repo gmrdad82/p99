@@ -1,5 +1,5 @@
 import look, { deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
-import { composed, doneAt, dropdown, dropStyle, laneOrder, overOf, pressing, shortNum, motion, onUnit, scrolling, len, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { answerBody, composed, doneAt, dropdown, dropStyle, goFirst, goPicked, inTime, laneOrder, overOf, pressing, shortNum, motion, onUnit, scrolling, len, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
 import { B, BASE_CSS, awaited, waitBar, waitCard, DONE_PAGE, EASE, KINDS, KIND_HEARD, KIND_NAME, KIND_SAID, KIND_TINT, LANE_HEARD, LANE_SAID, MARKS, MARK_FILTER, MEDIUM, SHAPES_CSS, SPANS, TOOLS, WIDE, ago, awaitsMark, clock, closes, cls, coarse, dark, disc, enc, filtered, folkKey, h, icon, idOf, inSpace, kept, kindOf, known, laneAt, laneCards, laneIcon, laneInk, laneOfWord, lanes, markDot, markGlyph, markable, mine, mixed, narrow, norm, note, openCount, openedId, person, projectChip, projectColour, projectIcon, put, qs, real, shownKey, spaceBadge, spaceEdge, spacesNow, spark, t, waitingCards, waitsOf, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
@@ -1139,12 +1139,14 @@ function readAsk(c, noting) {
   const by = { ...(c.changed_by && c.changed_by.agent ? c.changed_by : B.ctx.me || {}), space: c.space };
   if (!c.settled) return overlay(c.key + " · " + c.title, h("div", { class: "askfull" }, h("div", { class: "askby" }, who(by, 24, { agent: true })), h("p", { text: c.ask })), null, { centre: true });
   const input = h("input", { type: "text", class: "field", name: "note", maxlength: "2000", autocomplete: "off", placeholder: t("answer_note"), "aria-label": t("answer_note") });
-  const send = (go) => { shutOver(); answerCard(c, go, input.value.trim()); };
+  const [first, second] = goFirst(c.settled);
+  const send = (go, agent) => { shutOver(); answerCard(c, go, input.value.trim(), agent); };
   const form = h("form", { class: "why", novalidate: true }, input, h("div", { class: "row" },
     h("button", { type: "button", class: "btn ghost askopen", text: t("open_card"), onclick: () => { shutOver(); enter(c); } }),
     h("button", { type: "button", class: "btn ghost", "data-act": "no", text: t("no"), onclick: () => send(false) }),
-    h("button", { type: "submit", class: "btn primary", "data-act": "go", text: t("go") })));
-  form.addEventListener("submit", (e) => { e.preventDefault(); send(true); });
+    second ? h("button", { type: "button", class: "btn", "data-act": "go", "data-with": second, "aria-label": goSaid(second), onclick: () => send(true, second) }, goFace(second)) : null,
+    h("button", { type: "submit", class: "btn primary", "data-act": "go", "data-with": first, "aria-label": goSaid(first) }, goFace(first))));
+  form.addEventListener("submit", (e) => { e.preventDefault(); send(true, first); });
   overlay(c.key + " · " + c.title, h("div", { class: "askfull" }, h("div", { class: "askby" }, pair(c.settled), h("b", { text: joinNames(pairOf(c.settled)) })), c.ask.split("\n").filter(Boolean).map((line) => h("p", { text: line })), form), noting ? input : null, { centre: true });
 }
 
@@ -1162,12 +1164,35 @@ function pair(talk) {
   return h("span", { class: "pair" }, [talk.agent, talk.other].filter(Boolean).map((via) => spark({ ...(B.ctx.me || {}), agent: true, via })));
 }
 
-function answerCard(c, go, said) {
+function goSaid(agent) {
+  return agent ? t("go_with", { agent: agentOf(agent).name }) : t("go");
+}
+
+function goFace(agent) {
+  return agent ? [h("span", { class: "gofull", text: goSaid(agent) }), h("span", { class: "gobrief" }, t("go"), h("span", { class: "gomark", "data-agent": agentOf(agent).id, "aria-hidden": "true", html: agentSvg(agent) }))] : t("go");
+}
+
+const answering = new Map();
+
+function answerCard(c, go, said, agent) {
   const id = idOf(c);
-  const was = { ask: c.ask, settled: c.settled };
-  const show = (v) => { Object.assign(find(id) || c, v); B.ease = true; paint(); };
-  show({ ask: null, settled: null });
-  return B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/answer", { go, ...(said ? { note: said } : {}), ...(was.settled && was.settled.at ? { talk_at: was.settled.at } : {}) }).then(() => { note(t(go ? "said_go" : "said_no", { key: c.key })); soon(); }, (err) => { failed(err, () => show(was)); if (err && err.status === 409) soon(); });
+  if (answering.has(id)) return answering.get(id).sent;
+  const show = () => { B.ease = true; paint(); };
+  const sent = inTime(B.ctx.call("POST", "/cards/" + encodeURIComponent(id) + "/answer", answerBody(go, agent, c.settled, said))).then(() => {
+    answering.delete(id);
+    goPicked(agent);
+    Object.assign(find(id) || c, { ask: null, settled: null });
+    show();
+    note(t(agent ? "said_go_with" : go ? "said_go" : "said_no", { key: c.key, agent: agent ? agentOf(agent).name : "" }));
+    soon();
+  }, (err) => {
+    answering.delete(id);
+    failed(err && err.status ? err : new Error(t(navigator.onLine ? "not_said" : "not_said_offline")), show);
+    if (err && err.status === 409) soon();
+  });
+  answering.set(id, { act: go ? "go" : "no", agent: agent || null, sent });
+  show();
+  return sent;
 }
 
 function waitTile(c) {
@@ -1178,10 +1203,17 @@ function waitTile(c) {
     seat("cross", t("cross") + ": " + c.key, markGlyph("cross"), () => askWhy([c], false)),
     seat("drop", t("drop") + " " + c.key, icon("archive", 18), () => askWhy([c], true)),
   ] : c.pinned ? seat("unpin", t("unpin_label", { key: c.key }), icon("unpin", 18), () => pinCard(c, false)) : seat("seen", t("seen_label", { key: c.key }), icon("eye", 18), () => seenCard(c));
+  const now = answering.get(idOf(c));
+  const sending = (act, agent) => !!now && now.act === act && now.agent === agent;
+  const answer = (act, agent, attrs, face) => {
+    const b = h("button", { type: "button", "data-act": agent ? act + ":" + agent : act, disabled: !!now && !sending(act, agent), ...attrs }, face);
+    if (sending(act, agent)) queueMicrotask(() => pressing(b, () => now.sent));
+    return b;
+  };
   const gate = c.settled && waitsOf(c) === "ask" ? [
-    h("button", { type: "button", class: "wgo go", "data-act": "go", "aria-label": t("go_label", { key: c.key }), text: t("go"), onclick: (e) => pressing(e.currentTarget, () => answerCard(c, true, "")) }),
-    h("button", { type: "button", class: "wgo", "data-act": "no", "aria-label": t("no_label", { key: c.key }), "aria-haspopup": "dialog", text: t("no"), onclick: () => readAsk(c, true) }),
-  ] : [];
+    goFirst(c.settled).map((agent, n) => answer("go", agent, { class: "wgo" + (n ? "" : " go"), "data-with": agent, "aria-label": agent ? t("go_with_label", { agent: agentOf(agent).name, key: c.key }) : t("go_label", { key: c.key }), onclick: (e) => pressing(e.currentTarget, () => answerCard(c, true, "", agent)) }, goFace(agent))),
+    answer("no", null, { class: "wgo", "aria-label": t("no_label", { key: c.key }), "aria-haspopup": "dialog", onclick: () => readAsk(c, true) }, t("no")),
+  ].flat() : [];
   e.classList.add("wrow");
   e.append(h("div", { class: "wact" }, whyWaits(c), h("span", { class: "wbtns", role: "group", "aria-label": t("card_menu", { key: c.key }) }, gate, acts)));
   e.addEventListener("pointerdown", (ev) => swipeRow(ev, e, c, !c.pinned));
@@ -2474,6 +2506,16 @@ ${[1, 2, 3, 4].map((n) => `.tile .f[data-more="${n}"]{container-name:foot${n}}`)
 .wgo{position:relative;height:calc(24*var(--u));min-width:calc(34*var(--u));align-self:center;padding:0 calc(9*var(--u));border:1px solid var(--d-hair);border-radius:var(--d-r-control);background:var(--d-raised);color:var(--d-ink);font-weight:600;line-height:1;transition:background-color .14s ${EASE}}
 @media (pointer:coarse){.wgo{height:calc(30*var(--u));min-width:var(--touch);font-size:calc(13*var(--u))}.wgo::after{content:"";position:absolute;inset:calc((30*var(--u) - 44px)/2) 0}.wbtns .wgo+.wgo{margin-left:calc(6*var(--u))}}
 .wgo:hover{background-color:var(--d-panel-on)}
+.wgo:disabled:not([data-busy]){opacity:.55;cursor:default}
+.wgo[data-with]~[data-act=no]{border-color:transparent;background:none;color:var(--d-soft)}
+.gofull,.gobrief{white-space:nowrap}
+.gobrief{display:none;align-items:center;gap:calc(5*var(--u))}
+.gomark{flex:none;display:inline-flex;box-sizing:border-box;width:calc(18*var(--u));height:calc(18*var(--u));padding:calc(2*var(--u));border-radius:50%;color:var(--d-ink)}
+:is(.wgo.go,.btn.primary) .gomark{background:var(--d-panel)}
+@container tile (max-width:30em){.wgo .gofull{display:none}.wgo .gobrief{display:inline-flex}.wact:has([data-with]) .pair{display:none}}
+@container tile (max-width:17em){.wact:has([data-with]){flex-wrap:wrap;height:auto;gap:calc(4*var(--u));padding-top:calc(6*var(--u));padding-bottom:calc(6*var(--u))}.wact:has([data-with])>.askline{flex:1 1 calc(100% - var(--touch) - 16*var(--u))}.wact:has([data-with])>.wbtns{display:contents}.wact:has([data-with]) .mseat{order:1}.wact:has([data-with]) .wgo{order:2;min-width:44px;margin-left:0;padding:0 calc(6*var(--u))}}
+@container p99 (max-width:32em){.askfull .row:has([data-with]){flex-wrap:wrap}.askfull .row:has([data-with]) .askopen{order:1;margin-left:auto;margin-right:0}}
+@container p99 (max-width:22em){.askfull .gofull{display:none}.askfull .gobrief{display:inline-flex}}
 .wgo.go{border-color:transparent;background:var(--d-accent);color:var(--d-on-accent)}
 .wgo.go:hover{background-color:color-mix(in srgb,var(--d-accent) 88%,var(--d-ink))}
 .wbtns{flex:none;display:flex;gap:calc(4*var(--u))}

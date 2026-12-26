@@ -1,4 +1,4 @@
-import { OPEN_TURN, footOut, settledStatement, talkOut } from "./turns.js";
+import { OPEN_TURN, asksAgent, footOut, settledStatement, talkOut } from "./turns.js";
 import { EVENT_INSERT, K, actorBinds, handled, handlingOf } from "./kit.js";
 import { CARDS_BOARD_SQL, LANES, laneIndex, laneOfSql, personOf, projectName } from "./cards.js";
 import { LABEL_COLUMNS, LABEL_JOIN, LANE_ROWS, MOVED, RESOLUTIONS, boardView, inView, labelChangeStatements, placeBetween, placeIn, placeNear, pushOf } from "./boards.js";
@@ -584,7 +584,7 @@ async function turnKeys(c) {
   if (!c.actor || !c.actor.email) return {};
   const q = K.query([String(c.actor.email).toLowerCase()]);
   const { results } = await c.env.DB.prepare(`SELECT i.kind AS item_kind, i.id AS item, t.* FROM turns t INDEXED BY turns_open CROSS JOIN items i ON i.id = t.item_id WHERE t.email = ?1 AND ${OPEN_TURN} AND ${viewSql(boardView(c), q.bind)} ORDER BY t.id`).bind(...q.binds).all();
-  return Object.fromEntries(results.filter((row) => row.kind !== "agreed").map((row) => [K.keyOf(row.item_kind, row.item), footOut(row)]));
+  return Object.fromEntries(results.filter(asksAgent).map((row) => [K.keyOf(row.item_kind, row.item), footOut(row)]));
 }
 
 export async function goneBoards(c) {

@@ -721,6 +721,7 @@ impl State {
                 code_font: crate::config::CodeFont::JetbrainsMono,
                 notifications: false,
                 auto_update: false,
+                go_with: crate::config::Builder::Claude,
                 rail: crate::config::Rail::Open,
                 waiting: crate::config::Order::Oldest,
             },
@@ -2323,14 +2324,18 @@ impl Demo {
         card: &CardRef,
         go: bool,
         note: Option<&str>,
+        with: Option<&str>,
     ) -> Result<(), CoreError> {
+        let word = match with {
+            Some(agent) if go => crate::turns::go_with(agent),
+            _ if go => "Go".to_owned(),
+            _ => "No".to_owned(),
+        };
         let stamp = self.clock.stamp();
         self.write(card, |_, state, at| {
             let body = match note.map(str::trim).filter(|n| !n.is_empty()) {
-                Some(note) if go => format!("Go. {note}"),
-                Some(note) => format!("No. {note}"),
-                None if go => "Go.".to_owned(),
-                None => "No.".to_owned(),
+                Some(note) => format!("{word}. {note}"),
+                None => format!("{word}."),
             };
             state.next_id += 1;
             let said = Said {

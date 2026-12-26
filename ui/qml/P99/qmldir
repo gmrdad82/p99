@@ -75,6 +75,7 @@ Pair 1.0 Pair.qml
 TalkNote 1.0 TalkNote.qml
 TalkFold 1.0 TalkFold.qml
 Gate 1.0 Gate.qml
+Answers 1.0 Answers.qml
 Givers 1.0 Givers.qml
 SparkWords 1.0 SparkWords.qml
 AppIcon 1.0 AppIcon.qml

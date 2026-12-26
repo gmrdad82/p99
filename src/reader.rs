@@ -117,13 +117,19 @@ pub enum Action {
         text: String,
     },
     #[command(
-        about = "the person's go on the question the reader filed on this card, with an optional note; it reaches the reader as a ping of reason owner-answer; an agent session can't run it"
+        about = "the person's go on the question the reader filed on this card, or on the plan two agents agreed on, with an optional note; it reaches the reader as a ping of reason owner-answer; an agent session can't run it"
     )]
     Go {
         #[arg(value_name = "key", help = "the card's key, such as BUG-12")]
         key: String,
         #[arg(value_name = "note", help = "what the reader should know")]
         note: Option<String>,
+        #[arg(
+            long,
+            value_name = "agent",
+            help = "which of the two agents that settled the card builds it, claude or codex; the other one is told to build nothing. Without it the go reaches the agent that opened the talk"
+        )]
+        with: Option<String>,
     },
     #[command(
         about = "the person's no on the question the reader filed on this card, with an optional note; it reaches the reader as a ping of reason owner-answer; an agent session can't run it"
@@ -457,6 +463,7 @@ fn answer(
     key: &str,
     go: bool,
     note: Option<&str>,
+    with: Option<&str>,
 ) -> Result<(), String> {
     if global.agent.is_some() || session(env).is_some() || env("P99_AGENT").is_some() {
         return Err(ANSWER_BY_AGENT.to_owned());
@@ -464,9 +471,17 @@ fn answer(
     let config = crate::config::Config::load()?;
     let (client, space) = crate::cli::client_for(&config, global)?;
     crate::cli::write_key(key, &space)?;
-    let done = p99::inbox::answer(&client, mailbox, key, go, note, None)?;
+    let done = p99::inbox::answer(&client, mailbox, key, go, note, None, with)?;
     if global.json {
         return crate::cli::print_json(&done);
+    }
+    if let Some(agent) = with {
+        println!(
+            "{} on {}: it hears the go, and the other agent hears that it builds nothing",
+            p99::turns::go_with(agent),
+            done["key"].as_str().unwrap_or(key)
+        );
+        return Ok(());
     }
     let word = if go { "go" } else { "no" };
     println!(
@@ -530,8 +545,19 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
         Action::Hook => return hook(&mailbox),
         Action::Channel => return crate::channel::serve(&mailbox),
         Action::Ask { key, text } => return ask(&mailbox, global, key, text),
-        Action::Go { key, note } => return answer(&mailbox, global, key, true, note.as_deref()),
-        Action::No { key, note } => return answer(&mailbox, global, key, false, note.as_deref()),
+        Action::Go { key, note, with } => {
+            return answer(
+                &mailbox,
+                global,
+                key,
+                true,
+                note.as_deref(),
+                with.as_deref(),
+            );
+        }
+        Action::No { key, note } => {
+            return answer(&mailbox, global, key, false, note.as_deref(), None);
+        }
         Action::Log { since } => return log(&mailbox, global, since),
         Action::Claim {
             projects,
