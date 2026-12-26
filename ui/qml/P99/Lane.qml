@@ -77,7 +77,7 @@ Rectangle {
             id: marks
             visible: col.marked
             lane: col.lane
-            room: head.within ? 0 : head.width - title.width - Theme.gap
+            across: head.width
             anchors.right: parent.right
             anchors.rightMargin: whole ? -4 : -6
             anchors.verticalCenter: title.verticalCenter

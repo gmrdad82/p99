@@ -2,6 +2,27 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.42
+
+- Validating and Done choose a mark the same way: one button on a phone or in a narrow column, and all of them where there is room.
+
+## macOS 1.7.42
+
+- Validating and Done choose a mark the same way: one button on a phone or in a narrow column, and all of them where there is room.
+
+## Web 1.8.34
+
+- Validating and Done choose a mark the same way: one button on a phone or in a narrow column, and all of them where there is room.
+- A column that a mark leaves empty stays open, so its mark button stays in reach.
+
+## Android 1.0.36
+
+- Validating and Done choose a mark the same way: one button on a phone or in a narrow column, and all of them where there is room.
+
+## iOS 1.0.36
+
+- Validating and Done choose a mark the same way: one button on a phone or in a narrow column, and all of them where there is room.
+
 ## Linux 1.7.41
 
 - A column cut by the left edge of the board fades there, as it does on the right. A column you see whole never fades.

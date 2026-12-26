@@ -400,7 +400,7 @@ Item {
                                         width: rows.width
                                         height: visible ? Theme.reach(Theme.control) + Theme.gap : 0
                                         visible: Backend.markable(page.index)
-                                        LaneMarks { lane: page.index; room: parent.width - (span.visible ? span.width + Theme.gap : 0); height: span.height }
+                                        LaneMarks { lane: page.index; across: parent.width; beside: span.width + Theme.gap; height: span.height }
                                         DonePeriod { id: span; visible: page.index === 5; anchors.right: parent.right; anchors.top: parent.top }
                                     }
                                     Tag { name: page.index === Nav.lane ? "board:rows" : "" }

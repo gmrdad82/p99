@@ -819,6 +819,7 @@ function boardView() {
 }
 
 function folds(l, i, cards) {
+  if (markable(l) && B.marks[l.word] && B.marks[l.word] !== "all") return false;
   return !awaited() && !narrow() && !cards.length && !(closes(l) && doneCount(cards));
 }
 
@@ -885,7 +886,8 @@ function column(l, i, list, solo) {
   const thin = !solo && folds(l, i, list);
   const add = !i && norm(l.word) === "new" && adding() && !narrow() ? h("button", { type: "button", class: "btn ghost icon lane-add", "data-keep": "lane-add", "aria-label": t("new_card"), title: t("new_card"), onclick: (e) => addCard(e.currentTarget) }, icon("plus", 16)) : null;
   const head = h("h2", { class: "p99-col-head" }, h("span", { class: "lstate" }, laneIcon(i, 16)), h("button", { type: "button", class: "lname el", title: l.label, onclick: () => { if (narrow()) return; B.solo = B.solo === l.word ? "" : l.word; paint(); } }, l.label), more ? null : h("span", { class: "pill p99-count", title: String(n), "aria-label": String(n), text: shortNum(n) }),
-    markable(l) ? h("span", { class: "marks", role: "group", "aria-label": l.label }, MARKS.map((m) => h("button", { type: "button", class: m === "all" ? null : "p99-seat", "data-f": m, "data-keep": "lane:" + l.word + ":" + m, "aria-pressed": String(f === m), title: t("mark_tip_" + m), "aria-label": t("mark_tip_" + m), onclick: () => { B.marks[l.word] = m; paint(); } }, m === "all" ? t("mark_all") : markGlyph(m)))) : null, add);
+    markable(l) ? h("span", { class: "marks", role: "group", "aria-label": l.label }, MARKS.map((m) => h("button", { type: "button", class: m === "all" ? null : "p99-seat", "data-f": m, "data-keep": "lane:" + l.word + ":" + m, "aria-pressed": String(f === m), title: t("mark_tip_" + m), "aria-label": t("mark_tip_" + m), onclick: () => { B.marks[l.word] = m; paint(); } }, m === "all" ? t("mark_all") : markGlyph(m)))) : null,
+    markable(l) ? h("button", { type: "button", class: "btn ghost icon mark1", "data-keep": "lane:" + l.word + ":one", "data-f": f, title: t("mark_tip_" + f), "aria-label": l.label + ": " + t("mark_tip_" + f), onclick: () => { B.marks[l.word] = MARKS[(MARKS.indexOf(B.marks[l.word] || "all") + 1) % MARKS.length]; paint(); } }, f === "all" ? icon("filters", 16) : markGlyph(f)) : null, add);
   const cards = h("div", { class: "p99-cards cards", "data-word": l.word }, list.map((c) => tile(c)));
   if (more) cards.append(...Array.from({ length: list.length ? 1 : 2 }, (_, at) => waitCard(i + at)));
   else if (!list.length) cards.append(h("p", { class: "empty", text: closes(l) ? emptyDone() : t("no_cards") }));
@@ -896,6 +898,7 @@ function column(l, i, list, solo) {
       cards.append(h("button", { type: "button", class: "btn ghost more", text: t("show_more"), onclick: (e) => { B.need += DONE_PAGE; pressing(e.currentTarget, () => load()); } }));
     }
   }
+  if (closes(l) && narrow()) head.insertBefore(extra.pop(), head.querySelector(".marks"));
   const rib = h("button", { type: "button", class: "rib", title: l.label, "aria-label": t("lane_cards", { lane: l.label, n }), onclick: () => { if (narrow()) return; B.solo = l.word; paint(); } },
     h("span", { class: "lstate" }, laneIcon(i, 16)), h("span", { class: "pill rcount", "aria-hidden": "true", text: shortNum(n) }), h("span", { class: "vname", "aria-hidden": "true", text: l.label }));
   return h("section", { class: "lane p99-col" + (narrow() && B.lane === l.word ? " cur" : "") + (thin ? " thin" : ""), "data-word": l.word, "data-label": l.label, "data-closes": closes(l) ? "" : null, "aria-label": l.label, style: { "--li": laneInk(i) } }, head, extra, cards, rib);
@@ -2361,9 +2364,12 @@ const CSS = BASE_CSS + FRAME_CSS + `
 @media (pointer:coarse){.lane h2{position:relative;z-index:1;flex-wrap:wrap;row-gap:0}.lane h2 .lname{min-width:var(--touch);min-height:var(--touch)}}
 .lane-add{margin-left:auto}
 .lane .marks{flex:none;margin-left:auto;display:flex;gap:calc(1*var(--u))}
+.lane .mark1{display:none;margin-left:auto}
+.lane .mark1:not([data-f=all]){background:var(--d-raised)}
 .lane .marks button{border:0;background:transparent;color:var(--d-soft);min-width:calc(24*var(--u));height:calc(24*var(--u));border-radius:var(--d-r-chip);font-size:calc(12*var(--u));font-weight:600;padding:0 calc(4*var(--u))}
 .lane .marks button[aria-pressed=true]:not(.p99-seat){background:var(--d-accent);color:var(--d-on-accent)}
 @media (pointer:coarse){.lane .marks{--side:calc(28*var(--u));gap:max(1px,var(--touch) - var(--side));align-items:center;min-height:var(--touch);margin-right:calc((var(--touch) - var(--side))/2)}.lane .marks button{min-width:var(--side)}}
+@media (pointer:coarse) and (max-height:37.4988em){.lane .marks{display:none}.lane .mark1{display:inline-grid}}
 .spans{flex:none;display:flex;flex-wrap:wrap;gap:calc(6*var(--u));padding:0 calc(9*var(--u)) calc(8*var(--u))}
 .spans .p99-dd-btn{font-size:calc(12*var(--u));background:var(--d-panel)}
 @media (pointer:coarse){.spans{padding-top:calc(8*var(--u))}}
@@ -2550,6 +2556,9 @@ ${[1, 2, 3, 4].map((n) => `.tile .f[data-more="${n}"]{container-name:foot${n}}`)
   .lane h2{min-height:var(--touch);padding:0 calc(8*var(--u)) 0 calc(16*var(--u));color:var(--d-faint);font-size:calc(12*var(--u))}
   .lane h2>.lname,.lane h2>.p99-count,.lane h2>.lstate{display:none}
   .lane h2:not(:has(.marks)){display:none}
+  .lane .marks{display:none}
+  .lane .mark1{display:inline-grid}
+  .lane h2 .spans{padding:0;flex:1}
   .cards{margin-top:0;border-radius:0;padding:calc(8*var(--u)) calc(8*var(--u)) calc(28*var(--u));gap:calc(8*var(--u))}
   .tile{--line:calc(21*var(--u));--fa:calc(28*var(--u))}
   .tile .t{font-size:calc(16*var(--u))}
