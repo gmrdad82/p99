@@ -8,6 +8,7 @@ Item {
     property string said: ""
     property string at: ""
     property var list: []
+    property Item view: null
     readonly property bool open: !!Backend.openTalks[key]
     property real shown: open ? 1 : 0
     objectName: "talk-fold"
@@ -58,7 +59,7 @@ Item {
                 spacing: Theme.gapMedium
                 Repeater {
                     model: fold.list
-                    TalkNote { required property var modelData; x: Theme.gapWide; width: body.width - x; said: modelData }
+                    TalkNote { required property var modelData; x: Theme.gapWide; width: body.width - x; said: modelData; view: fold.view }
                 }
             }
         }

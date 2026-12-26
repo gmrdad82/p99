@@ -86,7 +86,7 @@ function face(p) {
 }
 
 function file(name) {
-    return name ? BASE + "files/" + name : null
+    return !name ? null : name.charAt(0) === "/" ? name : BASE + "files/" + name
 }
 
 function person(username) {
@@ -137,6 +137,29 @@ function settle(state, how) {
     var stands = { "TSK-39": "turn", "FTR-15": "unseen", "FTR-17": "agreed", "ASK-8": "stopped" }
     for (var key in stands)
         talk(state, state.cards.find(function (c) { return c.space === "juniper" && c.key === key }), stands[key], older)
+}
+
+function pictured(state, how) {
+    var c = state.cards.find(function (x) { return x.space === "juniper" && x.key === "BUG-12" })
+    var parts = String(how).split(",")
+    var many = Number(parts[0]) || 1
+    var saved = parts[1] !== "away"
+    var id = 500
+    var add = function (comment, name, type, bytes, file) {
+        c.attachments.push({ id: ++id, name: name, content_type: type, bytes: bytes, role: "file", comment: comment, created_at: minutesAgo(30), file: file, away: !saved })
+        return id
+    }
+    var say = function (n, who, via, ago, body) {
+        c.comments.push({ id: n, parent: null, who: who, agent: via.length > 0, via: via, at: minutesAgo(ago), body: body, internal: false, reactions: [], attachments: [] })
+    }
+    say(401, "mira", "claude", 34, "The total now keeps its width while the price loads. Before and after, on a phone.")
+    for (var i = 0; i < many; ++i)
+        add(401, "total-" + (i + 1) + ".png", "image/png", 48213 + i, "cart-total.png")
+    say(402, "lena.b", "", 28, "Here is the whole recording, and what the console said.")
+    add(402, "checkout-on-a-slow-line.mp4", "video/mp4", 8493021, "")
+    add(402, "console-after-the-fix-on-the-slow-line.txt", "text/plain", 2210, "")
+    say(403, "mira", "codex", 20, "The same place as in the first picture.\n\n![The total](p99:1)\n\nIt no longer moves, see [the log](p99:2).")
+    add(499, "from-a-deleted-comment.png", "image/png", 51200, "cart-total.png")
 }
 
 function talk(state, c, stand, older) {
