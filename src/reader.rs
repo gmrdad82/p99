@@ -142,6 +142,29 @@ pub enum Action {
         note: Option<String>,
     },
     #[command(
+        about = "put a message from Bufinda, read on standard input, into one exact Codex or Claude Code conversation that is open on this computer, and wake it: never another one, never a new one; it needs no reader, no card and no network. It answers sent when the conversation's own queue or socket took the message, or waiting when that conversation is closed or can't be reached now and nothing was given to anyone, so the caller tries again later; the same --key for the same conversation is put in once in seven days"
+    )]
+    Tell {
+        #[arg(
+            long,
+            value_name = "id",
+            help = "the conversation's full id, as its agent gives it to the commands it runs (CODEX_THREAD_ID, CLAUDE_CODE_SESSION_ID)"
+        )]
+        session: String,
+        #[arg(
+            long,
+            value_name = "agent",
+            help = "whose conversation it is: codex or claude"
+        )]
+        with: String,
+        #[arg(
+            long,
+            value_name = "text",
+            help = "a name for this message that stays the same when it is tried again, so it is never put in twice"
+        )]
+        key: String,
+    },
+    #[command(
         about = "what the person's agents did on this computer, oldest first, each with the agent that did it: each ping a reader took, what it asked the person, the go or no, and every change an agent made on P99"
     )]
     Log {
@@ -540,6 +563,32 @@ fn log(mailbox: &Mailbox, global: &Global, since: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn tell(mailbox: &Mailbox, json: bool, session: &str, with: &str, key: &str) -> Result<(), String> {
+    let mut text = String::new();
+    if !std::io::stdin().is_terminal() {
+        std::io::stdin()
+            .read_to_string(&mut text)
+            .map_err(|e| format!("the message on standard input: {e}"))?;
+    }
+    let message = p99::tell::Message::new(session, with, key, &text)?;
+    let told = p99::tell::tell(
+        mailbox,
+        &message,
+        || message.door(env, &config_dirs()),
+        &p99::inbox::Anywhere,
+        p99::client::now(),
+    )?;
+    if json {
+        println!("{}", told.json());
+        return Ok(());
+    }
+    match &told.why {
+        Some(why) => println!("{}: {why}", told.state()),
+        None => println!("{}", told.state()),
+    }
+    Ok(())
+}
+
 pub(crate) fn start_sync() -> String {
     if std::env::var(SYNC_START).is_ok_and(|v| v == "off") {
         return "off".to_owned();
@@ -578,6 +627,9 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
             return answer(&mailbox, global, key, false, note.as_deref(), None);
         }
         Action::Log { since } => return log(&mailbox, global, since),
+        Action::Tell { session, with, key } => {
+            return tell(&mailbox, global.json, session, with, key);
+        }
         Action::Claim {
             projects,
             turns: true,

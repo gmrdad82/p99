@@ -1102,3 +1102,74 @@ fn us_reader_003_a_codex_claim_keeps_the_program_the_session_runs_in() {
     assert_eq!(kept["codex"]["program"], program.to_str().unwrap());
     assert_eq!(kept["codex"]["thread"], thread);
 }
+
+#[cfg(unix)]
+#[test]
+fn us_reader_004_bufinda_tells_one_exact_conversation_with_no_config_and_no_network() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = home("us-reader-tell");
+    std::fs::remove_file(home.file()).unwrap();
+    let thread = "01a2a9c2-93e2-7a11-90f8-3145f8f155c7";
+    let codex_home = home.dir.join(".codex");
+    let locks = codex_home.join("thread-writer-locks");
+    std::fs::create_dir_all(&locks).unwrap();
+    let bin = home.dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let program = bin.join("codex");
+    std::fs::write(
+        &program,
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$CODEX_HOME/queued\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let env = [("PATH", path.as_str())];
+    let args = |session: &'static str, with: &'static str| {
+        [
+            "reader",
+            "tell",
+            "--session",
+            session,
+            "--with",
+            with,
+            "--key",
+            "small-blind-7",
+            "--json",
+        ]
+    };
+    let words = Some("Read the notes of take 3 in Bufinda.\n");
+    let tell = || home.run(&args(thread, "codex"), &env, words);
+
+    let closed = tell();
+    assert_eq!(
+        closed.ok().json(),
+        json!({"ok": true, "state": "waiting", "why": "this conversation is not open on this computer"})
+    );
+    assert!(!codex_home.join("queued").exists());
+
+    let held = std::fs::File::create(locks.join(format!("{thread}.lock"))).unwrap();
+    held.lock().unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            tell().ok().json(),
+            json!({"ok": true, "state": "sent", "why": null})
+        );
+    }
+    let queued = std::fs::read_to_string(codex_home.join("queued")).unwrap();
+    assert_eq!(
+        queued,
+        format!(
+            "queue\n--thread\n{thread}\n--message=From P99, not typed by the person.\nBufinda sent this through P99; the person did not type it.\n\nRead the notes of take 3 in Bufinda.\n"
+        )
+    );
+
+    home.run(&args("the-small-blind", "codex"), &env, words)
+        .refused("--session takes the conversation's full id, such as 01a2a9c2-93e2-7a11-90f8-3145f8f155c7");
+    home.run(&args(thread, "pi"), &env, words)
+        .refused("--with takes codex or claude");
+    home.run(&args(thread, "codex"), &env, None)
+        .refused("give the message on standard input, 1 to 20000 characters");
+    assert!(!home.file().exists());
+    assert!(home.stub.seen().is_empty());
+    assert!(!mailbox(&home).join("claim").exists());
+}

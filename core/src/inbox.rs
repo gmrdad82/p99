@@ -304,6 +304,7 @@ pub enum Post {
 pub enum Failed {
     Gone,
     Other,
+    Unsure,
 }
 
 pub trait Poster {
@@ -348,11 +349,11 @@ fn queue(codex: &Codex, text: &str) -> Result<Post, Failed> {
             Ok(None) if std::time::Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(50));
             }
-            Ok(Some(_)) => return Err(Failed::Other),
+            Ok(Some(status)) if status.code().is_some() => return Err(Failed::Other),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(Failed::Other);
+                return Err(Failed::Unsure);
             }
         }
     }
@@ -513,7 +514,7 @@ impl Pusher {
                         pushed.sent.extend(ids);
                         continue;
                     }
-                    Ok(_) | Err(Failed::Other) => {
+                    Ok(_) | Err(Failed::Other | Failed::Unsure) => {
                         mailbox.put_back(&session, &ids);
                         mailbox.put_back(&session, &left);
                         self.tried.extend(ids.iter().cloned());

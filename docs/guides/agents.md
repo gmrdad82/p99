@@ -128,6 +128,7 @@ An agent session, the reader, can hear what happens on P99 for the person signed
 | `p99 reader log --since 7d` | what your agents did on this computer, each with the agent that did it |
 | `p99 reader test` | writes one test ping (`--space`, `--project`), so the message, the hook or the waiting command shows the pipe works end to end |
 | `p99 reader release` | drops this session's claims, or with `--space` and `--project` the claim of that scope; with no claim left, pings wait for the next claim |
+| `p99 reader tell --session <id> --with <agent> --key <text>` | puts a message from Bufinda, read on standard input, into that one Codex or Claude Code conversation when it is open on this computer, and wakes it; never another one, never a new one, and once per key in seven days. It answers `sent`, or `waiting` when nothing was given to anyone |
 | `p99 reader hook` | Claude Code's hook: in a reader's session it adds the pings the post didn't deliver to its context at the next prompt or tool call and acknowledges them; anywhere else it prints nothing |
 | `p99 reader channel` | an MCP server for Claude Code's channels, for a session started with that channel: pushes each ping to the reader as it lands |
 

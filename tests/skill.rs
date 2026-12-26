@@ -360,7 +360,7 @@ fn the_first_page_says_the_two_words_and_that_no_agent_gives_a_go() {
 }
 
 #[test]
-fn a_card_in_an_agents_own_chat_is_one_link_that_opens_the_app() {
+fn a_card_in_an_agents_own_chat_is_one_link_its_own_apps_can_open() {
     let own = |page: &str, start: &str| {
         let text = repo_page(&format!("skills/p99/{page}"));
         let at = text.find(start).expect("the rule for the own chat");
@@ -368,16 +368,20 @@ fn a_card_in_an_agents_own_chat_is_one_link_that_opens_the_app() {
     };
     let start = "In your own chat with the person you work for, a card is one link";
     let working = own("working-as-the-person.md", start);
-    assert!(working.contains("its text the key alone"), "{working}");
-    assert!(
-        working.contains("its address the card's `app_url`"),
-        "{working}"
-    );
+    for said in [
+        "its text the key alone, never two links side by side",
+        "Claude gives the card's `url` (`https://p99.pitomd.com/<space>/<KEY>`)",
+        "Codex, and any other agent, gives `app_url` (`p99://card/<space>/<KEY>`)",
+    ] {
+        assert!(working.contains(said), "{said}: {working}");
+    }
     let reading = own("reading.md", start);
-    assert!(
-        reading.contains("the key alone as its text and `app_url` as its address"),
-        "{reading}"
-    );
+    for said in [
+        "one link with the key alone as its text",
+        "Claude gives `url` as its address, Codex and any other agent `app_url`",
+    ] {
+        assert!(reading.contains(said), "{said}: {reading}");
+    }
 }
 
 #[test]

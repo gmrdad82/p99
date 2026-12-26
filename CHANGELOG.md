@@ -2,6 +2,16 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.49
+
+- `p99 reader tell` puts a message from Bufinda into one exact Codex or Claude Code conversation that is open on this computer and wakes it: never another one, never a new one, and never twice for the same key.
+- The skill `p99` ships for agents gives a card in their own chat as one link each agent's own apps can open: the shared board's address in Claude, the `p99://` link in Codex.
+
+## macOS 1.7.49
+
+- `p99 reader tell` puts a message from Bufinda into one exact Codex or Claude Code conversation that is open on this computer and wakes it: never another one, never a new one, and never twice for the same key.
+- The skill `p99` ships for agents gives a card in their own chat as one link each agent's own apps can open: the shared board's address in Claude, the `p99://` link in Codex.
+
 ## Web 1.8.39
 
 - A card that is closed leaves "Waiting on you": the question it still had open ends with it.
