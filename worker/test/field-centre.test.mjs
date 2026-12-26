@@ -35,8 +35,8 @@ async function middle(page, i, left) {
   return { h: box.h, at: mid === null ? null : y + mid - (box.y + box.h / 2), from: mid === null ? null : y + mid - box.y };
 }
 
-async function off(page, typed) {
-  await until("a field to measure", () => page.evaluate((src) => (0, eval)("(" + src + ")")().length, String(all)));
+async function off(page, typed, least = 1) {
+  await until("the fields to measure", () => page.evaluate(([src, least]) => (0, eval)("(" + src + ")")().length >= least, [String(all), least]));
   const list = await page.evaluate(([src, typed]) => {
     window.__fields = (0, eval)("(" + src + ")")();
     for (const e of document.querySelectorAll(".field-line")) e.remove();
@@ -86,9 +86,9 @@ for (const phone of [false, true]) for (const [font, root] of [["default", 16], 
       await until("the card", () => inSheet(page, (r) => !!r.querySelector(".p99-panel.is-open [data-view=item] .p99-thread")));
       await until("the pencil", () => inSheet(page, (r) => { const b = r.querySelector(".p99-details-edit"); if (b) b.click(); return !!r.querySelector(".p99-body-edit textarea"); }));
       await calm(page);
-      right(await off(page, false), said + ", a card, empty", 2);
+      right(await off(page, false, 2), said + ", a card, empty", 2);
       await inSheet(page, (r) => r.querySelector(".p99-compose textarea").focus());
-      right(await off(page, true), said + ", a card, typed", 2);
+      right(await off(page, true, 2), said + ", a card, typed", 2);
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
   });

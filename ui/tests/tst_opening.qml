@@ -14,6 +14,8 @@ Item {
         name: "Opening"
         when: windowShown
 
+        SignalSpy { id: told; target: Backend; signalName: "failed" }
+
         readonly property var phone: ({ w: 393, h: 852, touch: "1" })
         readonly property var wide: ({ w: 1280, h: 800, touch: "0" })
 
@@ -171,6 +173,78 @@ Item {
             Backend.heard(JSON.stringify({ event: "card-changed", space: "juniper", key: "BUG-12" }))
             tryVerify(() => Backend.card.read && Backend.thread.count > 0, 5000)
             tryVerify(() => every(app, "hollow-text", []).length === 0, 3000)
+        }
+
+        function test_a_card_filed_a_moment_ago_opens_without_a_word_once_it_arrives() {
+            const app = open(phone, ["instant=1"])
+            tryVerify(() => Backend.ready && app.started, 5000)
+            told.clear()
+            Backend.impl.coming = ["BUG-12"]
+            app.heldPush = "p99://card/juniper/BUG-12"
+            app.followPush()
+            tryVerify(() => Backend.sought, 3000)
+            Backend.heard(JSON.stringify({ event: "sync", space: "juniper", state: "live" }))
+            Backend.heard(JSON.stringify({ event: "board-changed", space: "juniper" }))
+            wait(100)
+            compare(told.count, 0, "nothing calls a card gone before the space answered")
+            verify(Backend.card === null && Backend.openKey === "BUG-12")
+            Backend.impl.coming = []
+            Backend.heard(JSON.stringify({ event: "card-changed", space: "juniper", key: "BUG-12" }))
+            tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12", 5000)
+            verify(!Backend.sought)
+            compare(told.count, 0)
+        }
+
+        function test_a_card_the_space_doesn_t_have_says_so_once() {
+            const app = open(phone, ["instant=1"])
+            tryVerify(() => Backend.ready && app.started, 5000)
+            told.clear()
+            Nav.open("BUG-9999", "juniper")
+            tryVerify(() => told.count === 1, 3000)
+            verify(/BUG-9999/.test(told.signalArguments[0][0]))
+            wait(100)
+            compare(told.count, 1)
+            verify(!Backend.sought)
+        }
+
+        function test_a_new_card_with_the_space_out_of_reach_says_when_it_opens_and_then_opens() {
+            const app = open(phone, ["instant=1"])
+            tryVerify(() => Backend.ready && app.started, 5000)
+            told.clear()
+            Backend.impl.coming = ["BUG-12"]
+            Backend.heard(JSON.stringify({ event: "sync", space: "juniper", state: { state: "offline", reason: "no network" } }))
+            Nav.open("BUG-12", "juniper")
+            tryVerify(() => told.count === 1, 3000)
+            compare(told.signalArguments[0][0], "BUG-12 isn't on this device yet. It opens here once P99 is back online.")
+            Backend.heard(JSON.stringify({ event: "sync", space: "juniper", state: { state: "offline", reason: "no network" } }))
+            wait(100)
+            compare(told.count, 1, "it is said once")
+            Backend.impl.coming = []
+            Backend.heard(JSON.stringify({ event: "sync", space: "juniper", state: "live" }))
+            tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12", 5000)
+            compare(told.count, 1)
+        }
+
+        function test_the_card_s_own_pictures_come_by_themselves_data() { return sizes() }
+
+        function test_the_card_s_own_pictures_come_by_themselves(d) {
+            const app = open(d, ["instant=1"])
+            tryVerify(() => Backend.ready && app.started, 5000)
+            const c = Backend.impl.state.cards.find(x => x.space === "juniper" && x.key === "BUG-12")
+            const own = c.attachments.filter(a => !a.comment && a.content_type.indexOf("image/") === 0)
+            verify(own.length > 0)
+            for (const a of c.attachments)
+                a.away = true
+            Backend.impl.filesAsked = []
+            Nav.open("BUG-12", "juniper")
+            tryVerify(() => Backend.card !== null && Backend.attachments.count > 0, 5000)
+            const scroller = Nav.pick("detail:scroll")
+            const shown = Nav.pick("file:" + own[0].name)
+            verify(scroller && shown)
+            scroller.contentY = Math.max(0, Math.min(scroller.contentHeight - scroller.height, shown.mapToItem(scroller, 0, 0).y - 100))
+            tryVerify(() => Backend.impl.filesAsked.indexOf(own[0].id) >= 0, 3000, "nobody has to tap it first")
+            tryVerify(() => String(Backend.fileShown[own[0].id] || "").length > 0, 3000)
+            compare(Backend.impl.filesAsked.filter(id => id === own[0].id).length, 1)
         }
 
         function test_a_refresh_over_the_kept_cards_moves_nothing_that_did_not_change() {

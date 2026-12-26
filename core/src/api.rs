@@ -534,6 +534,11 @@ pub enum Event {
         space: String,
         key: String,
     },
+    CardMissed {
+        space: String,
+        key: String,
+        reason: String,
+    },
     CardFiled {
         space: String,
         client_uid: String,
@@ -1632,12 +1637,6 @@ impl Core {
         }
         let (copy, found) = self.board_card(card)?;
         let thread = self.local.kept_thread(&card.space, &card.key);
-        if found.is_none() && thread.is_none() {
-            return Err(CoreError::new(
-                ErrorKind::NoCard,
-                format!("{} has no card {}", card.space, card.key),
-            ));
-        }
         if let Some(merged) = self
             .merged
             .lock()
@@ -1646,6 +1645,12 @@ impl Core {
             && let Some(at) = merged.spaces.iter().position(|s| s.slug == card.space)
         {
             merged.open_card(at, &card.key);
+        }
+        if found.is_none() && thread.is_none() {
+            return Err(CoreError::new(
+                ErrorKind::NoCard,
+                format!("{} has no card {}", card.space, card.key),
+            ));
         }
         let tints = tints_of(&copy.board);
         let folks = self.folks(&card.space, &copy.people);
@@ -2863,7 +2868,12 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
             space: slug(at),
             key,
         }],
-        News::Card(_, _, Err(_)) => Vec::new(),
+        News::Card(_, _, Err(why)) if crate::local::out_of_reach(&why) => Vec::new(),
+        News::Card(at, key, Err(why)) => vec![Event::CardMissed {
+            space: slug(at),
+            key,
+            reason: crate::said::said(&why),
+        }],
         News::File(at, id, Ok(download)) => {
             local.keep_file(
                 &slug(at),

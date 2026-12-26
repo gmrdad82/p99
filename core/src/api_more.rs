@@ -2861,6 +2861,54 @@ mod tests {
     }
 
     #[test]
+    fn a_card_not_on_this_device_yet_is_asked_for_and_a_miss_is_told_only_by_the_space() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&asked);
+        let stub = Stub::new(move |req| {
+            seen.lock().unwrap().push(req.path.clone());
+            Reply::problem(404, "no card BUG-99")
+        });
+        let h = home(Some(&stub.base), true);
+        let merged = crate::merged::Merged::start(
+            h.config(),
+            h.core.local.clone(),
+            crate::merged::Pace::default(),
+            |_| {},
+        )
+        .unwrap();
+        *h.core.merged.lock().unwrap() = Some(merged);
+        assert_eq!(
+            h.core.card(&card("BUG-99")).unwrap_err().kind,
+            ErrorKind::NoCard
+        );
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !asked.lock().unwrap().iter().any(|p| p.contains("BUG-99")) {
+            assert!(
+                std::time::Instant::now() < until,
+                "the space was never asked"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let told = |why: &str| {
+            crate::api::translate(
+                &["acme".to_owned()],
+                &h.core.local,
+                &h.core.heard,
+                crate::merged::News::Card(0, "BUG-99".into(), Err(why.into())),
+            )
+        };
+        assert!(told("cannot reach https://p99.example.com: no route").is_empty());
+        assert_eq!(
+            told("no card BUG-99 (404)"),
+            [Event::CardMissed {
+                space: "acme".into(),
+                key: "BUG-99".into(),
+                reason: crate::said::said("no card BUG-99 (404)"),
+            }]
+        );
+    }
+
+    #[test]
     fn add_link_checks_the_reference_and_goes_to_the_space_s_sync() {
         let h = home(None, false);
         assert_eq!(

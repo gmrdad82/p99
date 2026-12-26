@@ -2,6 +2,26 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.44
+
+- A card shows its own pictures by itself: each loads in the background as it comes near the screen, and a tap opens it at once.
+- A link to a card filed a moment ago opens it, with no word that it isn't on the board. When it can't be fetched yet, P99 says it opens once you're back online.
+
+## macOS 1.7.44
+
+- A card shows its own pictures by itself: each loads in the background as it comes near the screen, and a tap opens it at once.
+- A link to a card filed a moment ago opens it, with no word that it isn't on the board. When it can't be fetched yet, P99 says it opens once you're back online.
+
+## Android 1.0.38
+
+- A card shows its own pictures by itself: each loads in the background as it comes near the screen, and a tap opens it at once.
+- A link to a card filed a moment ago opens it, with no word that it isn't on the board. When it can't be fetched yet, P99 says it opens once you're back online.
+
+## iOS 1.0.38
+
+- A card shows its own pictures by itself: each loads in the background as it comes near the screen, and a tap opens it at once.
+- A link to a card filed a moment ago opens it, with no word that it isn't on the board. When it can't be fetched yet, P99 says it opens once you're back online.
+
 ## Linux 1.7.43
 
 - When Claude and Codex agree on a plan, you pick who builds it: Go with Claude, Go with Codex or No. With one agent on the card there is one Go.

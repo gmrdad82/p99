@@ -217,7 +217,10 @@ FocusScope {
     Connections {
         target: typeof p99Instance !== "undefined" ? p99Instance : null
         ignoreUnknownSignals: true
-        function onLinked(link) { win.openLink(link) }
+        function onLinked(link) {
+            win.heldPush = link
+            win.followPush()
+        }
         function onRaised() {
             if (win.window) {
                 win.window.show()

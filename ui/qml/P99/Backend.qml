@@ -302,6 +302,9 @@ QtObject {
     property ListModel thread: ListModel {}
     property ListModel attachments: ListModel {}
     property var cardFiles: []
+    property bool sought: false
+    property bool soughtAway: false
+    property string soughtNo: ""
     property var fileShown: ({})
     property var fileFailed: ({})
     property var fileQueue: []
@@ -727,6 +730,15 @@ QtObject {
             if (e.space === openSpace && e.key === openKey)
                 Qt.callLater(loadCard)
             break
+        case "card-missed":
+            if (card === null && e.space === openSpace && e.key === openKey) {
+                if (sought)
+                    failed(e.reason)
+                else
+                    soughtNo = e.reason
+                sought = false
+            }
+            break
         case "card-renamed":
             renamed(e.space, e.from, e.to)
             break
@@ -839,6 +851,8 @@ QtObject {
         if (slug === space)
             applySpaceSync()
         applyReading()
+        if (sought && slug === openSpace)
+            Qt.callLater(seek)
     }
 
     function applyReading() {
@@ -1917,6 +1931,9 @@ QtObject {
         card = null
         thread.clear()
         forgetFiles()
+        sought = false
+        soughtAway = false
+        soughtNo = ""
         promptly(Math.max(1, prompt), loadCard)
         if (openSpace !== space && peopleBySpace[openSpace] === undefined)
             loadPeople(openSpace)
@@ -1927,8 +1944,23 @@ QtObject {
         openSpace = ""
         openRef = ""
         card = null
+        sought = false
+        soughtAway = false
+        soughtNo = ""
         thread.clear()
         forgetFiles()
+    }
+
+    function seek() {
+        if (!sought)
+            return
+        if (outOfReach(openSpace)) {
+            if (!soughtAway)
+                failed(openKey + " isn't on this device yet. It opens here once P99 is back online.")
+            soughtAway = true
+            return
+        }
+        loadCard()
     }
 
     function forgetFiles() {
@@ -1949,9 +1981,24 @@ QtObject {
         call("card", { space: s, key: k }, d => {
             if (s !== openSpace || k !== openKey)
                 return
+            sought = false
             applyCard(d)
             loadMore()
         }, err => {
+            if (s !== openSpace || k !== openKey)
+                return
+            if (err && err.kind === "NoCard" && card === null) {
+                if (soughtNo.length) {
+                    failed(soughtNo)
+                    soughtNo = ""
+                    return
+                }
+                const first = !sought
+                sought = true
+                if (first && outOfReach(s))
+                    seek()
+                return
+            }
             fail(err)
         })
     }
