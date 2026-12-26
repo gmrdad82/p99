@@ -16,7 +16,7 @@ export function sizeCss(pills, rounds, tall, at) {
   return `${at}:is(${pills.join(",")}):not(:is(${tall.join(",")})):not(.p99-copy){height:calc(28*var(--u))!important;min-height:0!important;max-height:calc(28*var(--u));font-size:calc(13*var(--u))!important;line-height:1!important;padding-block:0!important}${at}:is(${rounds.join(",")})${not}{width:calc(28*var(--u))!important;height:calc(28*var(--u))!important;min-width:calc(28*var(--u))!important;min-height:calc(28*var(--u))!important;max-height:calc(28*var(--u));font-size:calc(16*var(--u))!important}${at}:is(${rounds.join(",")})${not} svg{width:calc(16*var(--u));height:calc(16*var(--u))}${at}:is(button[type=submit],.p99-save){height:calc(32*var(--u))!important;min-height:0!important;padding-block:0!important}${at}:is(${pills.join(",")}):not(:is(${tall.join(",")})):is(span,a,label,div,b){display:inline-flex!important;align-items:center}${at}input[type=file]::file-selector-button{height:calc(28*var(--u))!important;min-height:0!important;padding-block:0!important;font-size:calc(13*var(--u))!important}${at}.p99-pill.p99-handling{height:calc(20*var(--u))!important;padding:0 calc(8*var(--u))!important;font-size:calc(12*var(--u))!important;font-weight:600;color:var(--w-blue);background:color-mix(in srgb,var(--w-blue) 12%,transparent)}${at}.p99-pill.p99-handling[data-handling=waiting]{color:var(--w-amber,#b45309);background:color-mix(in srgb,var(--w-amber,#b45309) 14%,transparent)}${at}span.p99-marks{gap:0!important;padding:0!important;margin-left:calc(6*var(--u))}${at}.p99-labels .p99-copy{box-sizing:content-box!important;width:calc(28*var(--u))!important;height:calc(28*var(--u))!important;min-width:calc(28*var(--u))!important;min-height:calc(28*var(--u))!important;padding:calc(8*var(--u))!important;margin:calc(-8*var(--u))!important;background-clip:content-box!important}${at}.p99-head .p99-x{font-size:calc(20*var(--u))!important}@media (pointer:coarse){${at}button[type=submit]{overflow:visible!important}}`;
 }
 export const SHEET_SELECTS = ["select"];
-export const SHEET_PILLS = ["button:not(.p99-menu *):not([role=option]):not(.p99-title-field):not(.p99-ship)", "select", "input:not([type=checkbox]):not([type=radio]):not([type=file])", ".p99-labels .p99-kind", ".p99-facts .p99-field-project", ".p99-pill", ".p99-marks", "label.p99-attach", ".p99-copy-said"];
+export const SHEET_PILLS = ["button:not(.p99-menu *):not([role=option]):not(.p99-title-field):not(.p99-ship,.p99-gate-read)", "select", "input:not([type=checkbox]):not([type=radio]):not([type=file])", ".p99-labels .p99-kind", ".p99-facts .p99-field-project", ".p99-pill", ".p99-marks", "label.p99-attach", ".p99-copy-said"];
 export const SHEET_TALL = ["button[type=submit]", ".p99-save", "input:not([type=checkbox]):not([type=radio]):not([type=file])"];
 export const SHEET_CHIPS = [".p99-labels .p99-kind", ".p99-facts .p99-field-project", ".p99-pill", ".p99-copy-said", ".p99-react"];
 export const SHEET_ICONS = [".p99-x", ".p99-copy", ".p99-more", ".p99-pencil", ".p99-marks button", ".p99-due-clear", ".p99-react-add"];
@@ -287,7 +287,15 @@ export const SHEET = `:host{color-scheme:light}
 :host .p99-panel.p99-panel .p99-gate-read{justify-content:flex-start;flex:1;min-width:0;height:auto;min-height:calc(26*var(--u));padding:0;border:0;background:none;color:var(--d-ink);font:600 calc(12.5*var(--u))/1.3 var(--p99-font-text);text-align:left;white-space:normal;cursor:pointer}
 :host .p99-panel.p99-panel :is(.p99-gate-go,.p99-gate-no){flex:none;min-width:calc(44*var(--u));padding:0 calc(12*var(--u));border:1px solid var(--d-edge);background:var(--d-panel);color:var(--d-ink);font:600 calc(13*var(--u))/1 var(--p99-font-text);cursor:pointer;transition:background-color var(--p99-motion-base) var(--p99-ease-in-out)}
 :host .p99-panel.p99-panel .p99-gate-go{border-color:transparent;background:var(--d-accent);color:var(--d-on-accent)}
-@media (hover:hover){:host .p99-panel.p99-panel .p99-gate-no:hover{background:var(--d-panel-hover)}:host .p99-panel.p99-panel .p99-gate-go:hover{background:color-mix(in srgb,var(--d-accent) 88%,var(--d-ink))}}
+:host .p99-panel.p99-panel .p99-gate-go[data-second]{border-color:var(--d-edge);background:var(--d-panel);color:var(--d-ink)}
+:host .p99-panel.p99-panel .p99-gate-go[data-with]~.p99-gate-no{border-color:transparent;background:none;color:var(--d-soft)}
+:host .p99-panel.p99-panel :is(.p99-gate-go,.p99-gate-no):disabled:not([data-busy]){opacity:.55;cursor:default}
+:host .p99-go-brief{display:none;align-items:center;gap:calc(6*var(--u))}
+:host .p99-go-brief .p99-ai{box-sizing:border-box;margin:0;vertical-align:0;width:calc(18*var(--u));height:calc(18*var(--u));padding:calc(2*var(--u));border-radius:50%;color:var(--d-ink)}
+:host .p99-gate-go:not([data-second]) .p99-go-brief .p99-ai{background:var(--d-panel)}
+@container (max-width:32rem){:host .p99-panel.p99-panel .p99-gate-row:has(>.p99-gate-go[data-with]){flex-wrap:wrap}:host .p99-panel.p99-panel .p99-gate-row:has(>.p99-gate-go[data-with])>.p99-gate-read{flex-basis:calc(100% - 48*var(--u))}}
+@container (max-width:19rem){:host .p99-go-full{display:none}:host .p99-go-brief{display:inline-flex;gap:calc(4*var(--u))}:host .p99-panel.p99-panel .p99-gate-row:has(>.p99-gate-go[data-with]){gap:calc(4*var(--u))}:host .p99-panel.p99-panel .p99-gate-row:has(>.p99-gate-go[data-with])>:is(.p99-gate-go,.p99-gate-no){min-width:44px;padding:0 calc(6*var(--u))}}
+@media (hover:hover){:host .p99-panel.p99-panel :is(.p99-gate-no,.p99-gate-go[data-second]):hover{background:var(--d-panel-hover)}:host .p99-panel.p99-panel .p99-gate-go:not([data-second]):hover{background:color-mix(in srgb,var(--d-accent) 88%,var(--d-ink))}}
 @media (prefers-reduced-motion:reduce){:host .p99-talk-turn{transition:none}:host .p99-panel.p99-panel :is(.p99-talk-line,.p99-gate-go,.p99-gate-no){transition:none}}
 :host .p99-panel.p99-panel .p99-pill{height:calc(22*var(--u))!important;padding:0 calc(8*var(--u));background:light-dark(color-mix(in srgb,var(--pill) 7%,var(--d-panel)),color-mix(in srgb,var(--pill) 10%,var(--d-panel)));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pill) 32%,transparent);font-size:calc(12*var(--u))!important}
 :host .p99-panel.p99-panel .p99-pill.p99-handling{background:light-dark(color-mix(in srgb,currentColor 7%,transparent),color-mix(in srgb,currentColor 10%,transparent));box-shadow:none}
@@ -639,6 +647,25 @@ function pressLabel(el) {
     for (const s of made) if (s.parentNode === el) s.replaceWith(...s.childNodes);
     for (const n of marked) n.classList.remove("p99-press-t");
   };
+}
+const GO_WITH = "p99:go-with";
+export function goFirst(talk) {
+  const agents = (talk && talk.builders) || [];
+  if (agents.length < 2) return [null];
+  let last = null;
+  try { last = localStorage.getItem(GO_WITH); } catch (x) {}
+  const first = agents.includes(last) ? last : "claude";
+  return [...agents].sort((a, b) => (b === first) - (a === first));
+}
+export function goPicked(agent) {
+  if (agent) try { localStorage.setItem(GO_WITH, agent); } catch (x) {}
+}
+export function answerBody(go, agent, talk, note) {
+  return { ...(agent ? { with: agent } : { go }), ...(note ? { note } : {}), ...(talk && talk.at ? { talk_at: talk.at } : {}) };
+}
+export function inTime(sent) {
+  let late = 0;
+  return Promise.race([sent, new Promise((_, no) => { late = setTimeout(() => no(new Error("")), PRESS_LIMIT); })]).finally(() => clearTimeout(late));
 }
 export function pressed(el) {
   return !!(el && el.p99Pressing);

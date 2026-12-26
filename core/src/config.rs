@@ -97,6 +97,15 @@ pub struct Window {
     pub oldest: bool,
     pub rail: Rail,
     pub waiting: Order,
+    pub go_with: Builder,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Builder {
+    #[default]
+    Claude,
+    Codex,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -274,6 +283,7 @@ impl Default for Window {
             oldest: false,
             rail: Rail::Open,
             waiting: Order::Oldest,
+            go_with: Builder::Claude,
         }
     }
 }
@@ -833,7 +843,8 @@ const SECRET_KEYS: [&str; 9] = [
     "authenticator",
 ];
 
-const KNOWN_KEYS: [&str; 49] = [
+const KNOWN_KEYS: [&str; 50] = [
+    "go_with",
     "font",
     "code_font",
     "waiting",
@@ -1286,6 +1297,7 @@ mod tests {
                 oldest: false,
                 rail: Rail::Folded,
                 waiting: Order::Newest,
+                go_with: Builder::Codex,
             },
             ..Config::default()
         };

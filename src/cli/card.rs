@@ -825,6 +825,10 @@ fn event_line(event: &CardEvent) -> String {
             let to = text("ref");
             format!("linked {}", crate::markdown::app_label(&to).unwrap_or(to))
         }
+        "answer" => match event.detail.get("with").and_then(Value::as_str) {
+            Some(agent) => p99::turns::go_with(agent),
+            None => event.kind.clone(),
+        },
         other => other.to_owned(),
     };
     let by = event

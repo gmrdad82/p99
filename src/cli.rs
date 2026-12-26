@@ -2255,7 +2255,12 @@ fn print_thread(thread: &Thread, links: Option<&p99::card_link::Links>) {
     if !thread.events.is_empty() {
         println!("\nevents");
         for e in &thread.events {
+            let word = |name: &str| e.detail.get(name).and_then(Value::as_str);
             let detail = match &e.detail {
+                _ if e.kind == "answer" && word("with").is_some() => {
+                    let go = p99::turns::go_with(word("with").unwrap_or_default());
+                    word("note").map_or(go.clone(), |note| format!("{go}: {note}"))
+                }
                 Value::Null => String::new(),
                 Value::String(s) => s.clone(),
                 other => other.to_string(),

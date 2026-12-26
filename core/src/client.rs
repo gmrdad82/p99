@@ -35,6 +35,8 @@ pub const NO_TURNS: &str = "this space can't pass a card between agents yet; the
 
 pub const NO_TURN_FILES: &str = "this space can't take files with a comment to another agent yet, so nothing was written; the space must be updated first: run p99 deploy";
 const HEAD_BYTES: usize = 1024;
+pub const NO_GO_WITH: &str = "this space can't give the go to one agent yet, so nothing was said; the space must be updated first: run p99 deploy";
+const GO_ONLY: &str = "go must be true or false, and note";
 
 fn newer(why: String, said: &str) -> String {
     let bare = why.rsplit_once(" (").map_or(why.as_str(), |(head, _)| head);
@@ -509,13 +511,23 @@ impl Client {
         go: bool,
         note: Option<&str>,
         talk_at: Option<&str>,
+        with: Option<&str>,
     ) -> Result<Value, String> {
         let pq = format!("/v1/cards/{}/answer", segment(key)?);
-        let mut body = json!({ "go": go, "note": note });
+        let mut body = match with {
+            Some(agent) => json!({ "with": agent, "note": note }),
+            None => json!({ "go": go, "note": note }),
+        };
         if let Some(at) = talk_at {
             body["talk_at"] = json!(at);
         }
-        self.json("POST", &pq, Some(body))
+        self.json("POST", &pq, Some(body)).map_err(|why| {
+            if with.is_some() && why.starts_with(GO_ONLY) {
+                NO_GO_WITH.to_owned()
+            } else {
+                why
+            }
+        })
     }
 
     pub fn turns(&self) -> Result<Vec<crate::turns::Turn>, String> {

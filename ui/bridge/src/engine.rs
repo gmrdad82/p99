@@ -211,6 +211,8 @@ struct Press {
     go: bool,
     #[serde(default, rename = "talkAt")]
     talk_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    with: Option<String>,
 }
 
 struct Presses {
@@ -445,11 +447,13 @@ impl CoreEngine {
                 let card = Self::card_ref(&args)?;
                 let go: bool = take(&args, "go")?;
                 let talk_at = some_text(&args, "talkAt");
+                let with = some_text(&args, "with");
                 if held.is_none() {
                     let press = Press {
                         card: card.clone(),
                         go,
                         talk_at: talk_at.clone(),
+                        with: with.clone(),
                     };
                     self.presses.change(&card, Some(press));
                 }
@@ -458,6 +462,7 @@ impl CoreEngine {
                     go,
                     some_text(&args, "note").as_deref(),
                     talk_at.as_deref(),
+                    with.as_deref(),
                 ));
                 if held.is_none() && said.is_ok() {
                     self.presses.change(&card, None);

@@ -156,6 +156,65 @@ test("both agents accept one comment: the card waits for the person's go, and th
   assert.deepEqual(await w.waiting(), []);
 });
 
+async function agreed(w) {
+  const key = await w.file();
+  await w.settle(key, CLAUDE, "codex");
+  const plan = await w.turn(key, "Cache the total per cart.", CLAUDE, "codex");
+  await w.agree(key, CODEX, plan.comment.id);
+  const [card] = await w.waiting();
+  return { key, plan, at: card.settled.at, card };
+}
+
+for (const [picked, aside, name] of [["codex", "claude", "Codex"], ["claude", "codex", "Claude"]]) test(`a go with ${name} wakes ${name} alone, and the other agent hears who builds`, async () => {
+  const w = await desk();
+  const { key, plan, at, card } = await agreed(w);
+  assert.deepEqual(card.settled.builders, ["claude", "codex"]);
+  w.live.length = 0;
+  const said = await w.call("POST", `/cards/${key}/answer`, { with: picked, note: "small steps", talk_at: at }, ADA, 200);
+  assert.deepEqual([said.go, said.with, said.note], [true, picked, "small steps"]);
+  const turns = await w.mine();
+  assert.deepEqual(turns.filter((t) => t.kind === "go").map((t) => [t.to, t.from, t.comment, t.state]), [[picked, null, plan.comment.id, "waiting"]]);
+  assert.deepEqual(turns.filter((t) => t.kind !== "go").map((t) => [t.kind, t.to, t.from]), [["no", aside, picked]]);
+  const board = async () => (await w.call("GET", "/board", undefined, ADA, 200)).turns[key];
+  assert.deepEqual([(await board()).kind, (await board()).to], ["go", picked], "the board names the one that builds");
+  await w.take(turns.find((t) => t.kind === "go").id, ONE, picked);
+  assert.equal(await board(), undefined, "the other agent's news is nobody's turn");
+  assert.deepEqual(w.all("SELECT detail_json FROM events WHERE kind = 'answer'").map((e) => JSON.parse(e.detail_json)), [{ go: true, with: picked, note: "small steps" }]);
+  const again = await w.call("POST", `/cards/${key}/answer`, { with: aside, talk_at: at }, ADA, 409);
+  assert.match(again.message, /read the card again/);
+  assert.equal(w.all("SELECT id FROM turns WHERE kind = 'go'").length, 1, "a second press gives no second go");
+});
+
+test("a go with an agent is refused when it isn't on the talk, comes with a no, names nobody, or the plan changed", async () => {
+  const w = await desk();
+  const { key, at } = await agreed(w);
+  const refused = async (body, status, said, actor = ADA) => assert.match((await w.call("POST", `/cards/${key}/answer`, body, actor, status)).message, said);
+  await refused({ with: "gpt", talk_at: at }, 409, /GPT doesn't settle this card/);
+  await refused({ with: "ada", talk_at: at }, 400, /no agent is called ada/);
+  await refused({ with: "codex", go: false, talk_at: at }, 400, /answer with go/);
+  await refused({ with: "codex", talk_at: "2026-01-01T00:00:00.000Z" }, 409, /changed meanwhile/);
+  await refused({ with: "codex", talk_at: at }, 403, /only the person/, CODEX);
+  assert.equal((await w.waiting()).length, 1, "the plan still waits");
+  assert.deepEqual((await w.mine()).map((t) => t.kind), ["agreed"]);
+  await w.call("POST", `/cards/${key}/answer`, { go: true, with: "codex", talk_at: at }, ADA, 200);
+  assert.deepEqual((await w.mine()).filter((t) => t.kind === "go").map((t) => t.to), ["codex"]);
+});
+
+test("a talk that stopped takes a go with one agent, and an answer without a name stays as it was", async () => {
+  const w = await desk();
+  const stopped = await w.file();
+  for (let n = 1; n <= 8; n += 1) await w.turn(stopped, `Point ${n}.`, n % 2 ? CLAUDE : CODEX, n % 2 ? "codex" : "claude");
+  await w.turn(stopped, "Point 9.", CLAUDE, "codex", {}, 409);
+  assert.deepEqual((await w.waiting())[0].settled.builders, ["claude", "codex"]);
+  await w.call("POST", `/cards/${stopped}/answer`, { with: "codex" }, ADA, 200);
+  assert.deepEqual((await w.mine()).map((t) => [t.kind, t.to, t.from]), [["no", "claude", "codex"], ["go", "codex", null]]);
+  const old = await desk();
+  const { key, at } = await agreed(old);
+  await old.call("POST", `/cards/${key}/answer`, { go: true, talk_at: at }, ADA, 200);
+  assert.deepEqual((await old.mine()).map((t) => [t.kind, t.to, t.from]), [["go", "claude", null]]);
+  assert.deepEqual(old.all("SELECT detail_json FROM events WHERE kind = 'answer'").map((e) => JSON.parse(e.detail_json)), [{ go: true }]);
+});
+
 test("the board says whose turn it is on each card, for the person's own agents only", async () => {
   const w = await desk();
   const key = await w.file();

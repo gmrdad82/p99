@@ -195,7 +195,7 @@ Item {
             }
             Pair {
                 id: askers
-                visible: swipe.settled !== null
+                visible: swipe.settled !== null && !(answers.picks && answers.brief)
                 x: tile.inset - tile.stripe
                 anchors.verticalCenter: parent.verticalCenter
                 agents: swipe.settled ? swipe.settled.agents : []
@@ -206,7 +206,8 @@ Item {
                 x: tile.inset - tile.stripe + (asker.visible ? asker.width + 6 : askers.visible ? askers.width + 6 : 0)
                 width: Math.max(0, (pinTool.visible ? pinTool.x : answers.visible ? answers.x : tools.x) - x - Theme.gap)
                 anchors.verticalCenter: parent.verticalCenter
-                text: swipe.card && swipe.reason.length ? Backend.whyWaits(swipe.card).replace(/\s+/g, " ") : ""
+                readonly property string whole: swipe.card && swipe.reason.length ? Backend.whyWaits(swipe.card).replace(/\s+/g, " ") : ""
+                text: answers.picks && width < Theme.span(110) ? whole.split(":")[0] : whole
                 size: Theme.small
                 strong: true
                 color: strip.colour
@@ -218,7 +219,7 @@ Item {
                 height: parent.height
                 cursorShape: Qt.PointingHandCursor
                 Accessible.role: Accessible.Button
-                Accessible.name: why.text
+                Accessible.name: why.whole
                 Accessible.onPressAction: Nav.ask("ask", swipe.card.key)
                 onClicked: Nav.ask("ask", swipe.card.key)
                 Tag { name: swipe.reason === "ask" ? "ask:" + swipe.cardKey : "" }
@@ -242,16 +243,20 @@ Item {
                 visible: answers.visible
                 acceptedButtons: Qt.AllButtons
             }
-            Row {
+            Answers {
                 id: answers
-                objectName: "waiting-answers"
                 visible: swipe.settled !== null
+                builders: swipe.settled ? swipe.settled.builders : []
+                brief: tools.x - full - askers.width - (tile.inset - tile.stripe) < Theme.span(220)
+                face: Theme.control - 2
+                tag: swipe.settled ? "wait:" + swipe.cardKey + ":" : ""
+                about: " on " + swipe.cardKey
                 anchors.right: tools.left
                 anchors.rightMargin: Theme.touch ? 4 : 6
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Theme.touch ? 4 : 6
-                Btn { id: goButton; look: "primary"; face: Theme.control - 2; text: "Go"; Accessible.name: "Go on " + swipe.cardKey; onClicked: goButton.track(Backend.answerAsk(swipe.card.key, true, "", swipe.settled ? swipe.settled.at : "")); Tag { name: swipe.settled ? "wait:" + swipe.cardKey + ":go" : "" } }
-                Btn { face: Theme.control - 2; text: "No"; enabled: !goButton.waiting; Accessible.name: "No on " + swipe.cardKey; onClicked: Nav.ask("ask:note", swipe.card.key); Tag { name: swipe.settled ? "wait:" + swipe.cardKey + ":no" : "" } }
+                spacing: 4
+                onGo: (agent, button) => button.track(Backend.answerAsk(swipe.card.key, true, "", swipe.settled ? swipe.settled.at : "", null, null, agent))
+                onNo: Nav.ask("ask:note", swipe.card.key)
             }
             MouseArea {
                 anchors.fill: tools

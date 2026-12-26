@@ -5,7 +5,7 @@ import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
 import { icon, laneInk, spaceEdge } from "/_p99/board-kit.js?v=__P99_VERSION__";
-import { CHAIN_SVG, PEN_SVG, composed, drafts, markDisc, dropdown, dropStyle, pressed, pressing, stillIn, watchBack, len, motion, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { CHAIN_SVG, PEN_SVG, answerBody, composed, drafts, goFirst, goPicked, inTime, markDisc, dropdown, dropStyle, pressed, pressing, stillIn, watchBack, len, motion, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 
 const V = "__P99_VERSION__";
 const asset = (path) => new URL(path + "?v=" + V, import.meta.url).href;
@@ -226,8 +226,10 @@ const WORDS = {
   open_question_you: "Your question has no answer yet",
   read_it: "Read it",
   go: "Go",
+  go_with: "Go with {agent}",
   no: "No",
   said_go: "Go, said on {key}.",
+  said_go_with: "Go with {agent}, said on {key}.",
   said_no: "No, said on {key}.",
   pill_due_clear: "due day cleared",
   pill_landed: "reached {host}",
@@ -2401,6 +2403,7 @@ function pillOf(ev) {
   if (ev.kind === "link") return { tone: "plain", text: say("pill_link", { ref: appLabel(obj.ref) || obj.ref || "" }) };
   if (ev.kind === "landed") return { tone: "plain", text: say("pill_landed", { host: obj.host || obj.env || obj.to || "" }) };
   if (ev.kind === "merge") return { tone: "plain", text: obj.into ? say("duplicate_of", { n: obj.into }) : obj.item ? say("pill_merge", { item: obj.item }) : say("into" in obj ? "pill_merge_away" : "pill_merge_other") };
+  if (ev.kind === "answer" && typeof obj.go === "boolean") return { tone: "plain", text: obj.with ? say("go_with", { agent: agentOf(obj.with).name }) : say(obj.go ? "go" : "no") };
   if (("pill_" + ev.kind) in WORDS) return { tone: "plain", text: say("pill_" + ev.kind) };
   return null;
 }
@@ -2425,7 +2428,7 @@ function stoppedLines(ask) {
 }
 function gateSaid(box) { return Array.from(box.children).map((row) => row.dataset.state + row.textContent).join("|"); }
 function openTurn(t) {
-  const open = (t.turns || []).filter((x) => x.kind !== "agreed" && (x.state === "waiting" || x.state === "sent" || x.state === "taken"));
+  const open = (t.turns || []).filter((x) => x.kind !== "agreed" && !(x.kind === "no" && x.from) && (x.state === "waiting" || x.state === "sent" || x.state === "taken"));
   return open.filter((x) => x.mine).pop() || open.pop() || null;
 }
 function unseen(turn) {
@@ -2446,18 +2449,30 @@ function gateRow(t) {
   const talk = t.talk;
   if (talk && (talk.state === "agreed" || talk.state === "stopped")) {
     const who = pairOf(talk);
-    const answer = (go) => h("button", { type: "button", class: "p99-gate-" + (go ? "go" : "no"), text: say(go ? "go" : "no"), onclick: (e) => {
-      const row = e.currentTarget.parentNode;
-      if (row.p99Busy) return;
-      row.p99Busy = true;
-      pressing(e.currentTarget, () => call("POST", "/cards/" + enc(t.issue.key) + "/answer", JSON.stringify({ go, talk_at: talk.at })).then(() => {
-        tell(say(go ? "said_go" : "said_no", { key: t.issue.key }));
-        if (o.refresh) o.refresh();
-        later(t.issue.key, true);
-      }, (err) => { row.p99Busy = false; tell(problem(err), true); if (err && err.status === 409) later(t.issue.key, true); }));
-    } });
+    const answer = (go, with_, second) => {
+      const agent = with_ ? agentOf(with_).name : "";
+      const full = with_ ? say("go_with", { agent }) : say(go ? "go" : "no");
+      const press = (e) => {
+        const row = e.currentTarget.parentNode;
+        if (row.p99Busy) return;
+        const own = e.currentTarget;
+        const busy = (on) => {
+          row.p99Busy = on;
+          for (const b of row.querySelectorAll(".p99-gate-go,.p99-gate-no")) if (b !== own) b.disabled = on;
+        };
+        busy(true);
+        pressing(own, () => inTime(call("POST", "/cards/" + enc(t.issue.key) + "/answer", JSON.stringify(answerBody(go, with_, talk)))).then(() => {
+          goPicked(with_);
+          tell(say(with_ ? "said_go_with" : go ? "said_go" : "said_no", { key: t.issue.key, agent }));
+          if (o.refresh) o.refresh();
+          later(t.issue.key, true);
+        }, (err) => { busy(false); tell(problem(err), true); if (err && err.status === 409) later(t.issue.key, true); }));
+      };
+      const parts = with_ ? [h("span", { class: "p99-go-full", text: full }), h("span", { class: "p99-go-brief" }, say("go"), agentMark(with_))] : full;
+      return h("button", { type: "button", class: "p99-gate-" + (go ? "go" : "no"), "aria-label": full, "data-with": with_ || null, "data-second": second ? "" : null, onclick: press }, parts);
+    };
     const to = talk.state === "agreed" ? "c" + talk.comment : "stop";
-    return h("div", { class: "p99-gate-row", "data-state": talk.state }, h("span", { class: "p99-gate-marks" }, who.map(agentMark)), h("button", { type: "button", class: "p99-gate-read", title: say("read_it"), onclick: () => flashEntry(to) }, say(talk.state, { who: agentNames(who) })), answer(true), answer(false));
+    return h("div", { class: "p99-gate-row", "data-state": talk.state }, h("span", { class: "p99-gate-marks" }, who.map(agentMark)), h("button", { type: "button", class: "p99-gate-read", title: say("read_it"), onclick: () => flashEntry(to) }, say(talk.state, { who: agentNames(who) })), goFirst(talk).map((agent, n) => answer(true, agent, n > 0)), answer(false));
   }
   const turn = openTurn(t);
   if (!turn) return null;

@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { KEY, launch, stage } from "./sheet-stage.mjs";
-import { ago, boarded, older, talked } from "./settle-stage.mjs";
+import { BOTH, ago, boarded, older, talked } from "./settle-stage.mjs";
 
 const WIDE = { width: 1440, height: 900 };
 const PHONE = { width: 393, height: 852, touch: true };
@@ -158,5 +158,124 @@ test("reduced motion opens the fold without any movement", async () => {
   await s.page.locator(".p99-talk-line").click();
   const moving = await s.page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.getComputedTiming().duration > 20).length);
   assert.equal(moving, 0);
+  await s.context.close();
+});
+
+const NARROW = { width: 360, height: 740, touch: true };
+const answers = (s) => s.posts.filter(([, path]) => path.endsWith("/answer")).map(([, path, body]) => [path.split("/").at(-2), answered(body)]);
+const names = (page, sel) => page.locator(sel).evaluateAll((all) => all.map((e) => e.getAttribute("aria-label") || e.textContent));
+const inView = (page, sel) => page.locator(sel).evaluateAll((all) => all.every((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && e.scrollWidth <= e.clientWidth + 1; }));
+
+for (const [name, size] of [["wide", WIDE], ["phone", NARROW]]) test(`a plan of two agents has a go for each, and the one picked last comes first, ${name}`, async () => {
+  let kind = "agreed";
+  const s = await open(size, (base) => talked(kind, BOTH)(base), { post: (path) => { if (path.endsWith("/answer")) kind = "turn"; } });
+  assert.deepEqual(await names(s.page, ".p99-gate-go, .p99-gate-no"), ["Go with Claude", "Go with Codex", "No"]);
+  assert.deepEqual(await texts(s.page, ".p99-gate-go"), ["Go with Claude", "Go with Codex"]);
+  assert.equal(await inView(s.page, ".p99-gate-go, .p99-gate-no"), true);
+  const paint = (n) => s.page.locator(".p99-gate-go").nth(n).evaluate((e) => getComputedStyle(e).backgroundColor);
+  assert.notEqual(await paint(0), await paint(1), "only the first is the main button");
+  await s.page.locator('.p99-gate-go[data-with="codex"]').click();
+  await s.page.locator(".p99-gate-go").first().waitFor({ state: "detached", timeout: 3000 });
+  assert.deepEqual(answers(s), [[KEY, { with: "codex" }]]);
+  kind = "agreed";
+  await s.page.reload();
+  await s.page.locator(".p99-gate-go").first().waitFor();
+  assert.deepEqual(await names(s.page, ".p99-gate-go"), ["Go with Codex", "Go with Claude"]);
+  assert.deepEqual(broke(s), []);
+  await s.context.close();
+});
+
+test("at the largest text size the bar on a card and in Waiting keeps every button on a small phone, with the agents' marks", async () => {
+  const s = await open(NARROW, talked("agreed", BOTH));
+  await s.page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+  await s.page.waitForTimeout(300);
+  assert.deepEqual(await s.page.locator(".p99-gate-go .p99-ai").evaluateAll((all) => all.filter((e) => e.checkVisibility()).map((e) => e.dataset.agent)), ["claude", "openai"]);
+  assert.deepEqual(await texts(s.page, ".p99-gate-go"), ["Go", "Go"]);
+  assert.deepEqual(await names(s.page, ".p99-gate-go"), ["Go with Claude", "Go with Codex"]);
+  assert.equal(await s.page.locator(".p99-gate-read").evaluate((e) => e.scrollHeight <= e.clientHeight), true, "the line keeps its whole height");
+  assert.equal(await inView(s.page, ".p99-gate-go, .p99-gate-no"), true);
+  await s.context.close();
+  const w = await stage(browser, { ...NARROW, world: { board: (base) => boarded(base, BOTH), path: "/?pick=waiting", ready: ".wgo" } });
+  for (const rem of ["16px", "32px"]) {
+    await w.page.evaluate((v) => { document.documentElement.style.fontSize = v; }, rem);
+    await w.page.waitForTimeout(300);
+    assert.equal(await inView(w.page, ".wgo"), true, rem);
+    assert.deepEqual(await texts(w.page, '.wrow[data-key="TSK-216"] .wgo'), ["Go", "Go", "No"], rem);
+  }
+  assert.deepEqual(await names(w.page, '.wrow[data-key="TSK-216"] .wgo'), ["Go with Claude on TSK-216", "Go with Codex on TSK-216", "No on TSK-216"]);
+  await w.context.close();
+});
+
+test("a go on the card waits on its button, goes out once, and says when it did not arrive", async () => {
+  const s = await open(WIDE, talked("agreed", BOTH));
+  let sent = 0, answer = null;
+  await s.page.route("**/answer", (route) => { sent += 1; answer = (how) => how(route); });
+  const press = (agent) => s.page.locator(`.p99-gate-go[data-with="${agent}"]`).evaluate((e) => e.click());
+  await press("codex");
+  await press("codex");
+  await press("claude");
+  await s.page.waitForTimeout(250);
+  assert.equal(sent, 1);
+  assert.equal(await s.page.locator('.p99-gate-go[data-with="codex"]').getAttribute("aria-busy"), "true");
+  assert.equal(await s.page.locator('.p99-gate-go[data-with="claude"]').isDisabled(), true);
+  await answer((route) => route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "conflict", message: "The plan changed." }) }));
+  await s.page.getByText("The plan changed.").first().waitFor({ timeout: 3000 });
+  await s.page.waitForTimeout(500);
+  assert.equal(await s.page.locator('.p99-gate-go[data-with="claude"]').isDisabled(), false);
+  assert.deepEqual(await names(s.page, ".p99-gate-go"), ["Go with Claude", "Go with Codex"], "a go that didn't arrive isn't remembered");
+  await press("claude");
+  await s.page.waitForTimeout(50);
+  await answer((route) => route.abort());
+  await s.page.getByText("Couldn't send; try again.").first().waitFor({ timeout: 3000 });
+  assert.equal(sent, 2);
+  await s.context.close();
+});
+
+test("in Waiting and in its sheet each agent has a go, a press goes out once, and a failure is said and leaves the card there", async () => {
+  const gone = new Set();
+  const s = await stage(browser, { ...WIDE, world: { board: (base) => { const b = boarded(base, BOTH); const asks = Object.fromEntries(Object.entries(b.asks).filter(([k]) => !gone.has(k))); return { ...b, asks, mentioned: Object.keys(asks), waits: {} }; }, post: (path) => gone.add(path.split("/").at(-2)), path: "/?pick=waiting", ready: ".wgo" } });
+  const go = (key, agent) => s.page.locator(`.wrow[data-key="${key}"] .wgo[data-with="${agent}"]`);
+  let sent = 0, held = null;
+  await s.page.route("**/answer", (route) => { sent += 1; held = route; });
+  await go("TSK-216", "codex").evaluate((e) => e.click());
+  await go("TSK-216", "codex").evaluate((e) => e.click());
+  await go("TSK-216", "claude").evaluate((e) => e.click());
+  await s.page.waitForTimeout(250);
+  assert.equal(sent, 1);
+  assert.equal(await go("TSK-216", "codex").getAttribute("aria-busy"), "true");
+  assert.equal(await go("TSK-216", "claude").isDisabled(), true);
+  assert.equal(await go("TSK-217", "claude").isDisabled(), false);
+  await held.abort();
+  await s.page.getByText("Couldn't send; try again.").first().waitFor({ timeout: 3000 });
+  await s.page.waitForTimeout(500);
+  assert.equal(await go("TSK-216", "codex").isDisabled(), false);
+  assert.equal(await go("TSK-216", "claude").isDisabled(), false);
+  await s.page.unroute("**/answer");
+  await go("TSK-216", "codex").click();
+  await s.page.locator('.wrow[data-key="TSK-216"]').waitFor({ state: "detached", timeout: 3000 });
+  await s.page.locator('.wrow[data-key="TSK-217"] .askline').click();
+  assert.deepEqual(await names(s.page, ".askfull [data-act]"), ["No", "Go with Claude", "Go with Codex"]);
+  await s.page.locator(".askfull input[name=note]").fill("Small steps");
+  await s.page.locator(".askfull input[name=note]").press("Enter");
+  await s.page.locator('.wrow[data-key="TSK-217"]').waitFor({ state: "detached", timeout: 3000 });
+  assert.deepEqual(answers(s), [["TSK-216", { with: "codex" }], ["TSK-217", { with: "codex", note: "Small steps" }]]);
+  assert.deepEqual(broke(s), []);
+  await s.context.close();
+});
+
+test("the card's history names who got the go, and what the other agent hears is nobody's turn", async () => {
+  const event = (id, detail) => ({ kind: "answer", at: ago(id), actor: "ada@example.com", actor_name: "Ada Lovelace", by: { email: "ada@example.com", name: "Ada Lovelace", username: "ada", agent: false }, detail });
+  const s = await open(WIDE, (base) => {
+    const next = talked("agreed", BOTH)(base);
+    const aside = { id: 90, kind: "no", comment: null, revision: null, from: "codex", to: "claude", state: "sent", opened_at: ago(1), sent_at: ago(1), unseen_at: null, mine: true };
+    const lead = { ...aside, id: 91, kind: "go", from: null, to: "codex", state: "answered" };
+    return { ...next, talk: { ...next.talk, state: "talking", builders: undefined }, turns: [...next.turns.map((x) => ({ ...x, state: "answered" })), aside, lead], events: [...base.events, event(400, { go: true }), event(300, { go: true, with: "claude" }), event(2, { go: true, with: "codex", note: "Small steps" })] };
+  });
+  const all = (await texts(s.page, ".p99-pill")).join("|");
+  assert.match(all, /Go with Claude/);
+  assert.match(all, /Go with Codex/);
+  assert.match(all, /(^|\|)Go(\||$)/);
+  assert.equal(await s.page.locator(".p99-gate-row:not(.p99-gate-asked)").count(), 0);
+  assert.deepEqual(broke(s), []);
   await s.context.close();
 });

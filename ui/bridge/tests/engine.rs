@@ -82,6 +82,7 @@ fn a_returning_home_reads_through_the_engine() {
     assert!(settings["theme"].is_string());
     assert_eq!(settings["font"], "default");
     assert_eq!(settings["code_font"], "jetbrains-mono");
+    assert_eq!(settings["go_with"], "claude");
     assert!(engine.call("queued", json!({})).unwrap().is_array());
     assert!(
         engine
@@ -111,6 +112,12 @@ fn an_offline_write_is_refused_in_words_and_a_bad_call_is_refused() {
     let answer = json!({ "card": { "space": "acme", "key": "BUG-1" }, "go": false, "note": "Smaller steps" });
     assert_eq!(
         engine.call("answerAsk", answer).unwrap_err().kind,
+        "Offline"
+    );
+    let picked =
+        json!({ "card": { "space": "acme", "key": "BUG-1" }, "go": true, "with": "codex" });
+    assert_eq!(
+        engine.call("answerAsk", picked).unwrap_err().kind,
         "Offline"
     );
     let half = json!({ "card": { "space": "acme", "key": "BUG-1" } });

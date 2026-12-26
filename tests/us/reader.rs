@@ -837,6 +837,80 @@ fn us_reader_002_the_reader_asks_and_only_the_person_answers_go_or_no() {
 }
 
 #[test]
+fn us_reader_002_the_person_gives_the_go_to_one_of_the_two_agents() {
+    let home = Home::new("us-reader-go-with", |req| {
+        let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+        if req.is("POST", "/_p99/v1/cards/TSK-8/answer") {
+            return Reply::problem(
+                400,
+                "go must be true or false, and note at most 2000 characters",
+            );
+        }
+        if req.is("POST", "/_p99/v1/cards/TSK-9/answer") {
+            return Reply::ok(json!({
+                "key": "TSK-9", "go": true, "with": body["with"], "note": body["note"], "ask": "The plan",
+            }));
+        }
+        Reply::problem(404, "no such card")
+    });
+    home.p99_env(
+        &["reader", "go", "TSK-9", "--with", "codex"],
+        &[("P99_AGENT", "reader")],
+    )
+    .refused("an agent session can't answer for the person: he answers with p99 reader go or no in his own terminal, or in the app or on the web");
+    let answers = |key: &str| {
+        home.stub
+            .calls("POST", &format!("/_p99/v1/cards/{key}/answer"))
+            .iter()
+            .map(|r| r.json())
+            .collect::<Vec<Value>>()
+    };
+    assert!(answers("TSK-9").is_empty());
+
+    let done = home
+        .p99(&[
+            "reader",
+            "go",
+            "TSK-9",
+            "small steps",
+            "--with",
+            "codex",
+            "--json",
+        ])
+        .ok()
+        .json();
+    assert_eq!(
+        (&done["go"], &done["with"]),
+        (&json!(true), &json!("codex"))
+    );
+    let said = home.p99(&["reader", "go", "TSK-9", "--with", "claude"]);
+    assert!(said.ok().stdout.contains("Go with Claude on TSK-9"));
+    assert_eq!(
+        answers("TSK-9"),
+        [
+            json!({"with": "codex", "note": "small steps"}),
+            json!({"with": "claude", "note": null}),
+        ]
+    );
+
+    home.p99(&["reader", "go", "TSK-8", "--with", "codex"])
+        .refused("this space can't give the go to one agent yet, so nothing was said; the space must be updated first: run p99 deploy");
+    assert_eq!(
+        answers("TSK-8").len(),
+        1,
+        "it is not sent again as a plain go"
+    );
+    let log = home.p99(&["reader", "log", "--json"]).ok().json();
+    let texts: Vec<&str> = log["log"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(texts, ["go with Codex: small steps", "go with Claude"]);
+}
+
+#[test]
 fn us_reader_002_with_no_reader_pings_wait_as_a_backlog_and_arrive_as_one_catch_up() {
     let home = home("us-reader-backlog");
     let first = drop_ping(&home, now() - 3, "initech", "Payroll", "TSK-1", "mention");

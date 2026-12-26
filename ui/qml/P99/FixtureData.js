@@ -136,7 +136,7 @@ function settle(state, how) {
     var older = how === "older"
     var stands = { "TSK-39": "turn", "FTR-15": "unseen", "FTR-17": "agreed", "ASK-8": "stopped" }
     for (var key in stands)
-        talk(state, state.cards.find(function (c) { return c.space === "juniper" && c.key === key }), stands[key], older)
+        talk(state, state.cards.find(function (c) { return c.space === "juniper" && c.key === key }), stands[key], older, how)
 }
 
 function pictured(state, how) {
@@ -162,7 +162,7 @@ function pictured(state, how) {
     add(499, "from-a-deleted-comment.png", "image/png", 51200, "cart-total.png")
 }
 
-function talk(state, c, stand, older) {
+function talk(state, c, stand, older, how) {
     var first = (state.nextId += 20) - 19
     var at = function (m) { return minutesAgo(m) }
     var said = function (n, who, via, to, m, body) {
@@ -191,6 +191,9 @@ function talk(state, c, stand, older) {
         Object.assign(c.talk, { state: "stopped", at: at(20), ask: "Claude and Codex stopped: 8 turns without one plan.\nCodex: " + BETWEEN[1] + "\nClaude: " + BETWEEN[0] + "\nClaude recommends: " + BETWEEN[5] })
     if (!c.talk.ask)
         return
+    c.talk.builders = how === "before" ? undefined : how === "alone" ? ["claude"] : ["claude", "codex"]
+    if (how === "alone")
+        c.talk.other = null
     state.waiting = state.waiting.filter(function (w) { return w.space !== c.space || w.key !== c.key })
         .concat([{ space: c.space, key: c.key, reason: "ask", ask: c.talk.ask, settled: true, at: at(20), pinnedAt: null, dismissed: false }])
 }

@@ -412,7 +412,7 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
     let _ = core.assign(&bug, Some("jun"));
     let _ = core.pin(&bug, true);
     let _ = core.dismiss(&card(space, "BUG-24"));
-    let _ = core.answer_ask(&card(space, "FTR-17"), true, None, None);
+    let _ = core.answer_ask(&card(space, "FTR-17"), true, None, None, Some("codex"));
     let _ = core.set_settings(&Settings {
         theme: Theme::Dark,
         font: crate::config::Font::System,
@@ -421,6 +421,7 @@ fn the_sample_opens_no_socket_and_leaves_the_config_and_local_copy_alone() {
         auto_update: true,
         rail: crate::config::Rail::Folded,
         waiting: crate::config::Order::Newest,
+        go_with: crate::config::Builder::Codex,
     });
     let _ = core.set_profile(&ProfileEdit {
         name: Some("Ada Lovelace".into()),
