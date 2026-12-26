@@ -19,6 +19,7 @@ if (typeof FontFace === "function" && document.fonts) {
 const MAX_FILE = 20 * 1024 * 1024;
 const MAX_FILES = 30;
 const THUMB = 640;
+const MINI = 160;
 const SLOW_MS = 4000;
 const GIVE_UP_MS = 20000;
 const BUSY_S = [1, 2, 4, 8];
@@ -508,16 +509,136 @@ function blobOf(id) {
   return S.files.get(id);
 }
 function picture(label) { return h("canvas", { role: "img", "aria-label": label, width: 1, height: 1 }); }
-function thumb(a) {
+function thumb(a, wide = THUMB, done = () => {}, lost = () => {}) {
   const c = picture(a.name || say("preview"));
   blobOf(a.id).then((b) => createImageBitmap(b)).then((bmp) => {
-    const k = Math.min(1, THUMB / bmp.width);
+    const k = Math.min(1, wide / Math.min(bmp.width, wide === THUMB ? bmp.width : bmp.height));
     c.width = Math.max(1, Math.round(bmp.width * k));
     c.height = Math.max(1, Math.round(bmp.height * k));
     c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
     bmp.close();
-  }, () => {});
+    done(c);
+  }).catch(lost);
   return c;
+}
+const REFRESH = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M15.8 10A5.8 5.8 0 1 1 13.9 5.7M14.2 2.6V6H10.8"/></svg>';
+const PLAY = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M7 4.6C7 3.8 7.9 3.3 8.6 3.7L16.6 9.1C17.2 9.5 17.2 10.5 16.6 10.9L8.6 16.3C7.9 16.7 7 16.2 7 15.4Z"/></svg>';
+function sign(svg, cls) {
+  const e = h("span", { class: cls, "aria-hidden": "true" });
+  e.innerHTML = svg;
+  return e;
+}
+function clocked(s) { return Number.isFinite(s) && s > 0 ? Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0") : ""; }
+function plays(a) { return !!a.src && /^(video|audio)\//.test(a.type || ""); }
+function framed(a) { return /^image\//.test(a.type || "") || (plays(a) && /^video\//.test(a.type)); }
+function nearby(e, run) {
+  if (!("IntersectionObserver" in window)) return run();
+  const eye = new IntersectionObserver((seen) => {
+    if (!seen.some((x) => x.isIntersecting)) return;
+    eye.disconnect();
+    run();
+  }, { rootMargin: "200px" });
+  eye.observe(e);
+}
+function mini(a) {
+  const name = a.name || "file";
+  const box = lensable(a, null, "p99-mini");
+  box.title = name;
+  box.setAttribute("aria-label", name);
+  const come = (e) => motion(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+  const lost = () => {
+    box.setAttribute("data-failed", "");
+    box.setAttribute("aria-label", say("retry") + ": " + name);
+    box.replaceChildren(sign(REFRESH, "p99-mini-i"), h("span", { class: "p99-mini-name", text: name }));
+  };
+  const load = () => {
+    box.removeAttribute("data-failed");
+    box.setAttribute("aria-label", name);
+    if (plays(a)) {
+      const long = h("small", { class: "p99-mini-long" });
+      const film = h("video", { src: a.src + "#t=0.1", preload: "metadata", playsinline: true, tabindex: "-1", "aria-hidden": "true" });
+      film.muted = true;
+      film.addEventListener("loadedmetadata", () => { long.textContent = clocked(film.duration); });
+      film.addEventListener("loadeddata", () => come(film));
+      film.addEventListener("error", lost);
+      return box.replaceChildren(film, sign(PLAY, "p99-mini-play"), long);
+    }
+    if (!a.src) return box.replaceChildren(thumb(a, MINI, come, lost));
+    const img = h("img", { alt: "", decoding: "async" });
+    img.addEventListener("load", () => come(img));
+    img.addEventListener("error", lost);
+    img.src = a.src;
+    box.replaceChildren(img);
+  };
+  box.addEventListener("click", (e) => {
+    if (!box.hasAttribute("data-failed")) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    load();
+  }, true);
+  nearby(box, load);
+  return box;
+}
+function miniLine(a) {
+  const name = a.name || "file";
+  const kids = [fileFace(), h("span", { class: "p99-mini-name", text: name }), h("small", { text: size(a.bytes || 0) })];
+  return plays(a) ? lensable(a, kids, "p99-mini-line") : h("a", { href: "#", class: "p99-mini-line", title: name, onclick: a.view ? seal(a) : download(a) }, kids);
+}
+function noteFiles(list) {
+  if (!list.length) return null;
+  const pictures = list.filter(framed), rest = list.filter((a) => !framed(a));
+  return h("div", { class: "p99-held" }, [[pictures, mini], [rest, miniLine]].filter(([some]) => some.length).map(([some, draw]) =>
+    h("ul", null, some.map((a) => h("li", { "data-file": String(a.id) }, draw(a))))));
+}
+function citing(body, byId) {
+  const ids = [];
+  const name = (id) => { if (byId.has(id) && !ids.includes(id)) ids.push(id); return byId.has(id); };
+  let fenced = false;
+  const out = [];
+  let gap = false;
+  for (const line of String(body || "").replace(/\r\n?/g, "\n").split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    if (fenced || !line.includes("](p99:")) {
+      if (gap && !line.trim() && !(out.length && out[out.length - 1].trim())) continue;
+      gap = false;
+      out.push(line);
+      continue;
+    }
+    let taken = false;
+    const left = line.split(/(`[^`]+`)/).map((part, i) => {
+      if (i % 2) return part;
+      const plain = part.replace(/!\[[^\]]*\]\(p99:(\d{1,12})(?:\s+"[^"]*")?\)/gi, (m, id) => {
+        if (!name(Number(id))) return m;
+        taken = true;
+        return "";
+      });
+      for (const m of plain.matchAll(/(?:^|[^!])\[[^\]]+\]\(p99:(\d{1,12})\)/gi)) name(Number(m[1]));
+      return plain;
+    }).join("");
+    gap = taken && /^\s*([-*+>]|\d+[.)])?\s*$/.test(left);
+    if (!gap) out.push(taken ? left.trimEnd() : line);
+  }
+  return { ids, text: ids.length ? out.join("\n").trimEnd() : body };
+}
+function ownFiles(c, byId) {
+  const own = new Set(c.attachments || []);
+  for (const a of byId.values()) if (a.comment_id === c.id) own.add(a.id);
+  return own;
+}
+function heldBy(c, byId) {
+  const { ids, text } = citing(c.body, byId);
+  const files = [...new Set([...ownFiles(c, byId), ...ids])].map((id) => byId.get(id)).filter(Boolean);
+  return { files, text };
+}
+function noteTap(files) {
+  return (e) => {
+    const link = e.target.closest("a");
+    const a = link && files.find((f) => f.src && (f.view || f.src) === link.getAttribute("href"));
+    if (!a || !(framed(a) || plays(a))) return zoom(e);
+    e.preventDefault();
+    const list = [...files.filter(framed), ...files.filter((f) => !framed(f) && plays(f))];
+    lens(list, list.indexOf(a));
+  };
 }
 function closer(onclick) {
   return h("button", { type: "button", class: "p99-x", "aria-label": say("close"), title: say("close"), onclick }, h("span", { "aria-hidden": "true", text: "×" }));
@@ -548,8 +669,10 @@ const EDGE = 24;
 function view(a) {
   return (e) => {
     e.preventDefault();
-    const card = e.currentTarget.closest && e.currentTarget.closest("[data-view]");
-    const list = card ? [...card.querySelectorAll("a.p99-lensable")].map((n) => n.p99Shot) : [];
+    const from = e.currentTarget.closest ? e.currentTarget : null;
+    const note = from && from.closest(".p99-held");
+    const card = note || (from && from.closest("[data-view]"));
+    const list = card ? [...card.querySelectorAll("a.p99-lensable")].filter((n) => note || !n.closest(".p99-held")).map((n) => n.p99Shot) : [];
     const at = list.indexOf(a);
     lens(at < 0 ? [a] : list, Math.max(0, at));
   };
@@ -561,10 +684,11 @@ function lensable(a, kid, cls) {
 }
 function lens(list, i) {
   let url = null, nat = [1, 1], full = false, at = [0, 0], grip = null, moved = false, last = null;
-  const drop = () => { if (url) URL.revokeObjectURL(url); url = null; };
   const pic = h("img", { alt: "", draggable: "false" });
+  const film = h("video", { class: "p99-lens-film", controls: true, playsinline: true, hidden: true });
+  const drop = () => { if (url) URL.revokeObjectURL(url); url = null; film.pause(); film.removeAttribute("src"); };
   const name = h("span", { class: "p99-lens-name" });
-  const box = viewer(say("preview"), "p99-viewer p99-lens", [pic, h("div", { class: "p99-lens-bar" }, name, closer(unview))], () => { drop(); removeEventListener("resize", resize); });
+  const box = viewer(say("preview"), "p99-viewer p99-lens", [pic, film, h("div", { class: "p99-lens-bar" }, name, closer(unview))], () => { drop(); removeEventListener("resize", resize); });
   let room = [box.clientWidth, box.clientHeight];
   const one = () => 1 / (devicePixelRatio || 1);
   const fit = () => Math.min((room[0] - 2 * EDGE) / nat[0], (room[1] - 2 * EDGE) / nat[1], one());
@@ -596,6 +720,14 @@ function lens(list, i) {
     name.textContent = (a.name || say("preview")) + (list.length > 1 ? "  ·  " + (i + 1) + " / " + list.length : "");
     pic.alt = a.name || "";
     pic.style.visibility = "hidden";
+    pic.hidden = plays(a);
+    film.hidden = !plays(a);
+    film.setAttribute("aria-label", a.name || "");
+    if (plays(a)) {
+      nat = [1, 1];
+      film.src = a.src;
+      return lay();
+    }
     (a.src ? Promise.resolve(a.src) : blobOf(a.id).then((b) => URL.createObjectURL(b))).then((u) => {
       if (list[i] !== a || !box.isConnected) return a.src ? null : URL.revokeObjectURL(u);
       if (!a.src) url = u;
@@ -628,7 +760,7 @@ function lens(list, i) {
   pic.addEventListener("pointerup", letGo);
   pic.addEventListener("pointercancel", letGo);
   box.addEventListener("click", (e) => {
-    if (e.target.closest(".p99-lens-bar")) return;
+    if (e.target.closest(".p99-lens-bar") || e.target === film) return;
     if (e.target !== pic) return unview();
     if (moved) return void (moved = false);
     if (flip(point(e)) === false) unview();
@@ -642,7 +774,8 @@ function lens(list, i) {
   }, { passive: false });
   box.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === " " || e.key === "z" || e.key === "Z") flip(last);
+    if (e.key === " " && !film.hidden) { if (film.paused) film.play().catch(() => {}); else film.pause(); }
+    else if (e.key === " " || e.key === "z" || e.key === "Z") flip(last);
     else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && list.length > 1) show(i + (e.key === "ArrowLeft" ? -1 : 1));
     else return;
     e.preventDefault();
@@ -1841,8 +1974,9 @@ function thread(t) {
   const page = i.page || {};
   const dest = pageUrl(page.path, i.host);
   const pageLink = dest ? h("a", { class: "p99-page", href: dest.origin + dest.pathname + "#p99=" + enc(i.key), target: "_blank", rel: "noopener noreferrer", text: page.title || dest.pathname }) : null;
-  const shots = files.filter((a) => !a.comment_id && a.role !== "file");
-  const loose = files.filter((a) => !a.comment_id && a.role === "file");
+  const said = new Set((t.comments || []).flatMap((c) => [...ownFiles(c, byId)]));
+  const shots = files.filter((a) => !said.has(a.id) && a.role !== "file");
+  const loose = files.filter((a) => !said.has(a.id) && a.role === "file");
   const edit = can(i);
   const card = h("article", { class: "p99-view", "data-view": "item", "data-status": stateOf(i), "data-kind": i.kind, "data-order": order() },
     spaceLine(h("header", { class: "p99-item-head" },
@@ -2390,13 +2524,13 @@ function entries(t, byId, mine) {
   const seen = new Map();
   const saidTo = (x) => {
     const c = x.c, turn = turnFor(t, c.id), late = unseen(turn), agent = agentOf(c.to);
-    const files = (c.attachments || []).map((id) => byId.get(id)).filter(Boolean);
+    const { files, text } = heldBy(c, byId);
     const agreed = c.id === plan;
     const reacts = (c.reactions || []).some((r) => r.count > 0);
     return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-to": agent.id, "data-plan": agreed, "data-sum": [files.map((a) => a.id).join("+"), c.revision || 1, late ? "late" : "", agreed ? "plan" : ""].join("|") },
       h("p", { class: "p99-meta" }, faced(faceOf(c.author), c.author), h("b", { text: nameOf(c.author) }), h("span", { class: "p99-to" }, say("to_agent"), " ", agentMark(c.to), agent.name), h("time", { text: ago(c.created_at) }), agreed ? h("span", { class: "p99-agreed", text: say("agreed_plan") }) : null, late ? h("span", { class: "p99-unseen", text: say("turn_unseen", { agent: agent.name }) }) : null),
-      c.body ? h("div", { class: "p99-body", onclick: zoom }, chips(markdown(c.body, document, byId, true), c.mentions)) : null,
-      files.length ? fileList(files) : null,
+      text ? h("div", { class: "p99-body", onclick: noteTap(files) }, chips(markdown(text, document, byId, true), c.mentions)) : null,
+      noteFiles(files),
       reacts ? reactBar(t.issue, c) : null);
   };
   return runs.map((x) => {
@@ -2406,13 +2540,13 @@ function entries(t, byId, mine) {
     if (x.c) {
       const c = x.c;
       const self = !!(me && c.author && c.author.email && me.email && c.author.email.toLowerCase() === me.email.toLowerCase());
-      const files = (c.attachments || []).map((id) => byId.get(id)).filter(Boolean);
+      const { files, text } = heldBy(c, byId);
       const parent = c.parent_id == null ? null : said.get(c.parent_id) || false;
       return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-sum": files.map((a) => a.id).join(",") + (parent === null ? "" : parent ? "|q" : "|x"), "data-internal": !!c.internal, "data-mine": self, "data-owner": ownerSaid(c.author) },
         h("p", { class: "p99-meta" }, faced(o.fields ? faceOf(c.author) : disc(c.author, 22), c.author), h("b", null, named(c.author)), h("time", { text: o.fields ? ago(c.created_at) : when(c.created_at) }), c.internal ? h("span", { class: "p99-internal", text: say("internal") }) : null, h("button", { type: "button", class: "p99-reply", text: say("reply"), onclick: () => replyTo(c) })),
         parent === null ? null : quoted(parent, c.parent_id),
-        c.body ? h("div", { class: "p99-body", onclick: zoom }, chips(markdown(c.body, document, byId, !!(c.author && c.author.agent)), c.mentions)) : null,
-        files.length ? fileList(files) : null,
+        text ? h("div", { class: "p99-body", onclick: noteTap(files) }, chips(markdown(text, document, byId, !!(c.author && c.author.agent)), c.mentions)) : null,
+        noteFiles(files),
         reactBar(t.issue, c));
     }
     const ev = x.run[0].ev;
@@ -2614,11 +2748,25 @@ function mentionPick(form, i) {
   box.addEventListener("click", look);
   box.addEventListener("blur", () => setTimeout(() => { if (root.activeElement !== box) shut(); }, 150));
 }
+function pendingFace(f) {
+  if (!/^image\//.test(f.file.type || "")) return fileFace();
+  if (!f.face) {
+    f.face = h("canvas", { class: "p99-mini", width: 1, height: 1, "aria-hidden": "true" });
+    createImageBitmap(f.file).then((bmp) => {
+      const k = Math.min(1, MINI / Math.min(bmp.width, bmp.height));
+      f.face.width = Math.max(1, Math.round(bmp.width * k));
+      f.face.height = Math.max(1, Math.round(bmp.height * k));
+      f.face.getContext("2d").drawImage(bmp, 0, 0, f.face.width, f.face.height);
+      bmp.close();
+    }).catch(() => f.face.replaceWith(f.face = fileFace()));
+  }
+  return f.face;
+}
 function takeFiles(form, target, input, list, count, after) {
   const ul = form.querySelector(".p99-file-list");
   const paint = () => {
     clear(ul);
-    list.forEach((f, i) => ul.append(h("li", null, h("span", { text: f.file.name || "file" }), h("small", { text: size(f.file.size) }),
+    list.forEach((f, i) => ul.append(h("li", null, ul.closest(".p99-comment-form") ? pendingFace(f) : null, h("span", { text: f.file.name || "file" }), h("small", { text: size(f.file.size) }),
       h("button", { type: "button", class: "p99-remove", text: say("remove"), onclick: () => { list.splice(i, 1); paint(); } }))));
     if (after) after();
   };

@@ -23,6 +23,7 @@ const QUIET = [
   ["toggleReact(", "a reaction paints at once and undoes itself on failure"],
   ["send(null)", "clearing a due day paints at once and undoes itself on failure"],
   ['dropCard(c, said) : setMark(c, "cross", said)', "a mark paints at once and the sheet closes"],
+  ['box.hasAttribute("data-failed")', "a small picture tried again goes back to its empty place until it arrives"],
   ["item(r.key)", "opening a card shows its skeleton while it reads"],
   ["item(c.key)", "opening a card shows its skeleton while it reads"],
   ["item(i.duplicate_of)", "opening a card shows its skeleton while it reads"],

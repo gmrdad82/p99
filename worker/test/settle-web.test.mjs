@@ -103,6 +103,15 @@ test("a space from before the turns shows the same comments as ordinary ones and
   await s.context.close();
 });
 
+for (const [name, size] of [["wide", WIDE], ["phone", PHONE]]) test(`a card no agent settles or asks anything on has no Go and no No, ${name}`, async () => {
+  const s = await open(size, (base) => base);
+  assert.equal(await s.page.locator(".p99-thread > .p99-comment").count(), 3);
+  assert.equal(await s.page.locator(".p99-gate").isVisible(), false);
+  assert.equal(await s.page.locator(".p99-gate button, .p99-gate-row").count(), 0);
+  assert.deepEqual(broke(s), []);
+  await s.context.close();
+});
+
 test("the board's tiles carry the turn in their foot, and a space without turns keeps what it had", async () => {
   const s = await stage(browser, { ...WIDE, world: { board: boarded, path: "/", ready: ".tile .say" } });
   const foot = (key) => s.page.locator(`.tile[data-key="${key}"] .say`);
