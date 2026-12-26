@@ -1169,7 +1169,7 @@ function goSaid(agent) {
 }
 
 function goFace(agent) {
-  return agent ? [h("span", { class: "gofull", text: goSaid(agent) }), h("span", { class: "gobrief" }, t("go"), h("span", { class: "gomark", "data-agent": agentOf(agent).id, "aria-hidden": "true", html: agentSvg(agent) }))] : t("go");
+  return agent ? h("span", { class: "goface" }, t("go"), h("span", { class: "gomark", "data-agent": agentOf(agent).id, "aria-hidden": "true", html: agentSvg(agent) })) : t("go");
 }
 
 const answering = new Map();
@@ -1211,7 +1211,7 @@ function waitTile(c) {
     return b;
   };
   const gate = c.settled && waitsOf(c) === "ask" ? [
-    goFirst(c.settled).map((agent, n) => answer("go", agent, { class: "wgo" + (n ? "" : " go"), "data-with": agent, "aria-label": agent ? t("go_with_label", { agent: agentOf(agent).name, key: c.key }) : t("go_label", { key: c.key }), onclick: (e) => pressing(e.currentTarget, () => answerCard(c, true, "", agent)) }, goFace(agent))),
+    goFirst(c.settled).map((agent, n) => answer("go", agent, { class: "wgo" + (n ? "" : " go"), "data-with": agent, "aria-label": agent ? t("go_with_label", { agent: agentOf(agent).name, key: c.key }) : t("go_label", { key: c.key }), title: agent ? goSaid(agent) : null, onclick: (e) => pressing(e.currentTarget, () => answerCard(c, true, "", agent)) }, goFace(agent))),
     answer("no", null, { class: "wgo", "aria-label": t("no_label", { key: c.key }), "aria-haspopup": "dialog", onclick: () => readAsk(c, true) }, t("no")),
   ].flat() : [];
   e.classList.add("wrow");
@@ -2508,14 +2508,12 @@ ${[1, 2, 3, 4].map((n) => `.tile .f[data-more="${n}"]{container-name:foot${n}}`)
 .wgo:hover{background-color:var(--d-panel-on)}
 .wgo:disabled:not([data-busy]){opacity:.55;cursor:default}
 .wgo[data-with]~[data-act=no]{border-color:transparent;background:none;color:var(--d-soft)}
-.gofull,.gobrief{white-space:nowrap}
-.gobrief{display:none;align-items:center;gap:calc(5*var(--u))}
+.goface{display:inline-flex;align-items:center;gap:calc(5*var(--u));white-space:nowrap}
 .gomark{flex:none;display:inline-flex;box-sizing:border-box;width:calc(18*var(--u));height:calc(18*var(--u));padding:calc(2*var(--u));border-radius:50%;color:var(--d-ink)}
 :is(.wgo.go,.btn.primary) .gomark{background:var(--d-panel)}
-@container tile (max-width:30em){.wgo .gofull{display:none}.wgo .gobrief{display:inline-flex}.wact:has([data-with]) .pair{display:none}}
+@container tile (max-width:30em){.wact:has([data-with]) .pair{display:none}}
 @container tile (max-width:17em){.wact:has([data-with]){flex-wrap:wrap;height:auto;gap:calc(4*var(--u));padding-top:calc(6*var(--u));padding-bottom:calc(6*var(--u))}.wact:has([data-with])>.askline{flex:1 1 calc(100% - var(--touch) - 16*var(--u))}.wact:has([data-with])>.wbtns{display:contents}.wact:has([data-with]) .mseat{order:1}.wact:has([data-with]) .wgo{order:2;min-width:44px;margin-left:0;padding:0 calc(6*var(--u))}}
 @container p99 (max-width:32em){.askfull .row:has([data-with]){flex-wrap:wrap}.askfull .row:has([data-with]) .askopen{order:1;margin-left:auto;margin-right:0}}
-@container p99 (max-width:22em){.askfull .gofull{display:none}.askfull .gobrief{display:inline-flex}}
 .wgo.go{border-color:transparent;background:var(--d-accent);color:var(--d-on-accent)}
 .wgo.go:hover{background-color:color-mix(in srgb,var(--d-accent) 88%,var(--d-ink))}
 .wbtns{flex:none;display:flex;gap:calc(4*var(--u))}

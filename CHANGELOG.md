@@ -2,6 +2,22 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.47
+
+- The two Go buttons on an agreed plan show the mark of Claude and of Codex in place of their names, at every width, as a phone already did.
+
+## macOS 1.7.47
+
+- The two Go buttons on an agreed plan show the mark of Claude and of Codex in place of their names, at every width, as a phone already did.
+
+## Web 1.8.38
+
+- The two Go buttons on an agreed plan show the mark of Claude and of Codex in place of their names, at every width, as a phone already did.
+
+## Android 1.0.40
+
+- The two Go buttons on an agreed plan show the mark of Claude and of Codex in place of their names, at every width, as a phone already did.
+
 ## Linux 1.7.46
 
 - `p99 reader go <KEY> --with <agent>` also hands an open card of your own that nobody settles straight to that agent. Run again before the agent read it, it says where the first go stands and sends nothing twice.

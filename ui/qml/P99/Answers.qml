@@ -15,8 +15,9 @@ Row {
     readonly property bool waiting: sent !== null && sent.waiting
     readonly property real mark: Theme.glyph(18)
     readonly property int pad: padded(brief)
-    readonly property real full: across(false, picks ? agents.map(a => label.advanceWidth(words(a))) : [label.advanceWidth("Go")])
-    readonly property real least: across(true, picks ? agents.map(() => label.advanceWidth("Go") + 6 + mark) : [label.advanceWidth("Go")])
+    readonly property var faces: picks ? agents.map(() => label.advanceWidth("Go") + 6 + mark) : [label.advanceWidth("Go")]
+    readonly property real full: across(false, faces)
+    readonly property real least: across(true, faces)
     signal go(string agent, var button)
     signal no(var button)
 
@@ -53,8 +54,8 @@ Row {
             face: answers.face
             leftPadding: answers.pad
             rightPadding: answers.pad
-            text: answers.picks && !answers.brief ? answers.words(modelData) : "Go"
-            via: answers.picks && answers.brief ? modelData : ""
+            text: "Go"
+            via: modelData
             enabled: !answers.waiting || answers.sent === goButton
             Accessible.name: (answers.picks ? answers.words(modelData) : "Go") + answers.about
             onClicked: { answers.sent = goButton; answers.go(modelData, goButton) }

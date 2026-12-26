@@ -184,7 +184,8 @@ for (const [name, size] of [["wide", WIDE], ["phone", NARROW]]) test(`a plan of 
   let kind = "agreed";
   const s = await open(size, (base) => talked(kind, BOTH)(base), { post: (path) => { if (path.endsWith("/answer")) kind = "turn"; } });
   assert.deepEqual(await names(s.page, ".p99-gate-go, .p99-gate-no"), ["Go with Claude", "Go with Codex", "No"]);
-  assert.deepEqual(await texts(s.page, ".p99-gate-go"), ["Go with Claude", "Go with Codex"]);
+  assert.deepEqual(await texts(s.page, ".p99-gate-go"), ["Go", "Go"]);
+  assert.deepEqual(await s.page.locator(".p99-gate-go .p99-ai").evaluateAll((all) => all.filter((e) => e.checkVisibility()).map((e) => e.dataset.agent)), ["claude", "openai"]);
   assert.equal(await inView(s.page, ".p99-gate-go, .p99-gate-no"), true);
   const paint = (n) => s.page.locator(".p99-gate-go").nth(n).evaluate((e) => getComputedStyle(e).backgroundColor);
   assert.notEqual(await paint(0), await paint(1), "only the first is the main button");

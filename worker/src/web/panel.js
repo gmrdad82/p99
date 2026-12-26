@@ -2468,8 +2468,8 @@ function gateRow(t) {
           later(t.issue.key, true);
         }, (err) => { busy(false); tell(problem(err), true); if (err && err.status === 409) later(t.issue.key, true); }));
       };
-      const parts = with_ ? [h("span", { class: "p99-go-full", text: full }), h("span", { class: "p99-go-brief" }, say("go"), agentMark(with_))] : full;
-      return h("button", { type: "button", class: "p99-gate-" + (go ? "go" : "no"), "aria-label": full, "data-with": with_ || null, "data-second": second ? "" : null, onclick: press }, parts);
+      const parts = with_ ? h("span", { class: "p99-go-face" }, say("go"), agentMark(with_)) : full;
+      return h("button", { type: "button", class: "p99-gate-" + (go ? "go" : "no"), "aria-label": full, title: with_ ? full : null, "data-with": with_ || null, "data-second": second ? "" : null, onclick: press }, parts);
     };
     const to = talk.state === "agreed" ? "c" + talk.comment : "stop";
     return h("div", { class: "p99-gate-row", "data-state": talk.state }, h("span", { class: "p99-gate-marks" }, who.map(agentMark)), h("button", { type: "button", class: "p99-gate-read", title: say("read_it"), onclick: () => flashEntry(to) }, say(talk.state, { who: agentNames(who) })), goFirst(talk).map((agent, n) => answer(true, agent, n > 0)), answer(false));
