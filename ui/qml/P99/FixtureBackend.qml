@@ -16,6 +16,8 @@ QtObject {
     readonly property string noSpace: "Sample data has no Cloudflare account. Leave it to create your own space."
     property bool busy: false
     property bool offline: false
+    property var filesAsked: []
+    property bool filesBroken: false
     property int synced: 0
     property bool resting: false
     readonly property string pause: "This space reached its Cloudflare daily limit. It comes back at the daily reset, or once the Cloudflare plan is upgraded. Your cards are safe."
@@ -120,6 +122,8 @@ QtObject {
         }
         if (o.settled)
             Fx.settle(state, o.settled)
+        if (o.pictured)
+            Fx.pictured(state, o.pictured)
         lastView = o.last || ""
         instant = !!o.instant
         unread = o.cold ? state.spaces.map(s => s.slug) : []
@@ -338,7 +342,7 @@ QtObject {
     }
 
     function turnOf(c) {
-        const t = (c.turns || []).filter(t => t.mine && t.kind !== "agreed" && ["waiting", "sent", "taken"].indexOf(t.state) >= 0).pop()
+        const t = (c.turns || []).filter(t => t.mine && t.kind !== "agreed" && !(t.kind === "no" && t.from) && ["waiting", "sent", "taken"].indexOf(t.state) >= 0).pop()
         return t ? { kind: t.kind, from: t.from, to: t.to, state: t.state, unseen_at: t.unseen_at } : null
     }
 
@@ -624,7 +628,7 @@ QtObject {
                 body: c.body, body_html: "", mark_note: c.markNote || null,
                 comments: c.comments.map(m => ({ id: m.id, parent: m.parent, author: personOf(m.who, m.agent, m.via), body: m.body, body_html: "", internal: m.internal, created_at: m.at, reactions: m.reactions, attachments: m.attachments, revision: 1, to: m.to || null })),
                 turns: c.turns || [], talk: c.talk || null, answer_to: c.answerTo ? { comment: c.answerTo.comment, author: personOf(c.answerTo.who, false), at: c.answerTo.at } : null,
-                attachments: c.attachments.map(x => ({ id: x.id, name: x.name, content_type: x.content_type, bytes: x.bytes, role: x.role, comment: x.comment, created_at: x.created_at, path: Fx.file(x.file) })),
+                attachments: c.attachments.map(x => ({ id: x.id, name: x.name, content_type: x.content_type, bytes: x.bytes, role: x.role, comment: x.comment, created_at: x.created_at, path: x.away ? null : Fx.file(x.file) })),
                 events: c.events.map(e => ({ kind: e.kind, actor: personOf(e.who, e.agent, e.via), at: e.at, said: e.said, detail: {} })),
                 created_at: c.created, updated_at: stamp(), fresh: true
             }
@@ -660,6 +664,11 @@ QtObject {
         case "attachment": {
             const c = find(a.card)
             const x = c.attachments.find(y => y.id === a.id)
+            filesAsked = filesAsked.concat([a.id])
+            if (offline || filesBroken)
+                fail("Offline", "This device is offline.")
+            if (x)
+                x.away = false
             return x ? Fx.file(x.file) : null
         }
         case "newCard": {
@@ -700,6 +709,11 @@ QtObject {
             if (!String(a.comment.body || "").trim().length)
                 fail("Invalid", "A comment needs some words.")
             c.comments.push({ id: ++state.nextId, parent: a.comment.parent, who: "mira", agent: false, at: stamp(), body: a.comment.body, internal: !!a.comment.internal, reactions: [], attachments: [] })
+            for (const f of a.comment.files || []) {
+                const name = String(f).split(/[\\/]/).pop()
+                const image = /\.(png|jpe?g|gif|webp)$/i.test(name)
+                c.attachments.push({ id: ++state.nextId + 1000, name: name, content_type: image ? "image/png" : "application/octet-stream", bytes: 1024, role: "file", comment: c.comments[c.comments.length - 1].id, created_at: stamp(), file: String(f) })
+            }
             touched(c, "commented")
             return null
         }
@@ -779,23 +793,35 @@ QtObject {
                     w.dismissed = true
             state.waiting = state.waiting.filter(w => !(w.space === a.card.space && w.key === a.card.key) || w.dismissed || w.pinnedAt)
             return null
+        case "unheardAnswers":
+            return state.unheard || []
+        case "answerHeard":
+            state.unheard = (state.unheard || []).filter(x => x.card.space !== a.card.space || x.card.key !== a.card.key)
+            return null
         case "answerAsk": {
+            state.unheard = (state.unheard || []).filter(x => x.card.space !== a.card.space || x.card.key !== a.card.key).concat([{ card: a.card, go: a.go, talkAt: a.talkAt || null, with: a.with || null }])
+            if (offline)
+                fail("Offline", "This device is offline.")
             const c = find(a.card)
             const w = state.waiting.find(x => x.space === a.card.space && x.key === a.card.key && x.reason === "ask")
             if (!w)
                 fail("Invalid", "Nothing on this card waits for your answer.")
             if (a.talkAt && c.talk && c.talk.at !== a.talkAt)
                 fail("Invalid", "What you read here changed meanwhile, so nothing was said: read the card again.")
-            const said = (a.go ? "Go." : "No.") + (a.note ? " " + a.note : "")
+            const said = (a.with ? "Go with " + Agents.agentOf(a.with).name + "." : a.go ? "Go." : "No.") + (a.note ? " " + a.note : "")
             c.comments.push({ id: ++state.nextId, parent: null, who: "mira", agent: false, at: stamp(), body: said, internal: false, reactions: [], attachments: [] })
             touched(c, "commented")
             if (c.talk) {
-                c.turns = c.turns.concat([{ id: ++state.nextId, kind: a.go ? "go" : "no", comment: c.talk.comment, revision: 1, from: null, to: c.talk.agent, state: "waiting", opened_at: stamp(), unseen_at: null, mine: true }])
+                const turn = (kind, from, to) => ({ id: ++state.nextId, kind: kind, comment: c.talk.comment, revision: 1, from: from, to: to, state: "waiting", opened_at: stamp(), unseen_at: null, mine: true })
+                if (a.with)
+                    c.turns = c.turns.concat([c.talk.agent, c.talk.other].filter(x => x && x !== a.with).map(x => turn("no", a.with, x)))
+                c.turns = c.turns.concat([turn(a.go ? "go" : "no", null, a.with || c.talk.agent)])
                 c.talk = Object.assign({}, c.talk, { state: a.go ? "ended" : "talking", ask: null })
             }
             state.waiting = state.waiting.filter(x => x !== w || x.pinnedAt)
             w.reason = "pinned"
             w.ask = null
+            state.unheard = state.unheard.filter(x => x.card.space !== a.card.space || x.card.key !== a.card.key)
             return null
         }
         case "undismiss":

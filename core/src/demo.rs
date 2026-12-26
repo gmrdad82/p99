@@ -721,6 +721,7 @@ impl State {
                 code_font: crate::config::CodeFont::JetbrainsMono,
                 notifications: false,
                 auto_update: false,
+                go_with: crate::config::Builder::Claude,
                 rail: crate::config::Rail::Open,
                 waiting: crate::config::Order::Oldest,
             },
@@ -806,6 +807,35 @@ fn given(reaction: &ReactionView, people: &[Who]) -> ReactionView {
     ReactionView {
         givers,
         ..reaction.clone()
+    }
+}
+
+fn keep_files(state: &mut State, at: usize, files: &[PathBuf], stamp: &str, comment: Option<i64>) {
+    for file in files {
+        let name = file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "file".to_owned());
+        let image = [".png", ".jpg", ".jpeg", ".gif", ".webp"]
+            .iter()
+            .any(|end| name.to_lowercase().ends_with(end));
+        state.next_id += 1;
+        let id = state.next_id;
+        state.cards[at].files.push(Kept {
+            id,
+            name,
+            content_type: if image {
+                "image/png"
+            } else {
+                "application/octet-stream"
+            }
+            .to_owned(),
+            bytes: std::fs::metadata(file).map_or(0, |m| m.len() as i64),
+            role: "file".into(),
+            at: stamp.to_owned(),
+            file: None,
+            comment,
+        });
     }
 }
 
@@ -2017,6 +2047,7 @@ impl Demo {
         if body.is_empty() {
             return Err(invalid("a comment needs words"));
         }
+        crate::wire::check_files(&comment.files).map_err(invalid)?;
         let stamp = self.clock.stamp();
         self.write(card, |_, state, at| {
             if let Some(parent) = comment.parent
@@ -2025,18 +2056,20 @@ impl Demo {
                 return Err(invalid(format!("{} has no comment {parent}", card.key)));
             }
             state.next_id += 1;
+            let id = state.next_id;
             let said = Said {
-                id: state.next_id,
+                id,
                 parent: comment.parent,
                 who: state.me.username.clone(),
                 agent: false,
-                at: stamp,
+                at: stamp.clone(),
                 body: body.to_owned(),
                 internal: comment.internal,
                 reactions: Vec::new(),
                 files: Vec::new(),
             };
             state.cards[at].comments.push(said);
+            keep_files(state, at, &comment.files, &stamp, Some(id));
             Ok(())
         })
     }
@@ -2205,32 +2238,7 @@ impl Demo {
         }
         let stamp = self.clock.stamp();
         self.write(card, |_, state, at| {
-            for file in files {
-                let name = file
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| "file".to_owned());
-                let image = [".png", ".jpg", ".jpeg", ".gif", ".webp"]
-                    .iter()
-                    .any(|end| name.to_lowercase().ends_with(end));
-                state.next_id += 1;
-                let id = state.next_id;
-                state.cards[at].files.push(Kept {
-                    id,
-                    name,
-                    content_type: if image {
-                        "image/png"
-                    } else {
-                        "application/octet-stream"
-                    }
-                    .to_owned(),
-                    bytes: std::fs::metadata(file).map_or(0, |m| m.len() as i64),
-                    role: "file".into(),
-                    at: stamp.clone(),
-                    file: None,
-                    comment: None,
-                });
-            }
+            keep_files(state, at, files, &stamp, None);
             Ok(())
         })
     }
@@ -2323,14 +2331,18 @@ impl Demo {
         card: &CardRef,
         go: bool,
         note: Option<&str>,
+        with: Option<&str>,
     ) -> Result<(), CoreError> {
+        let word = match with {
+            Some(agent) if go => crate::turns::go_with(agent),
+            _ if go => "Go".to_owned(),
+            _ => "No".to_owned(),
+        };
         let stamp = self.clock.stamp();
         self.write(card, |_, state, at| {
             let body = match note.map(str::trim).filter(|n| !n.is_empty()) {
-                Some(note) if go => format!("Go. {note}"),
-                Some(note) => format!("No. {note}"),
-                None if go => "Go.".to_owned(),
-                None => "No.".to_owned(),
+                Some(note) => format!("{word}. {note}"),
+                None => format!("{word}."),
             };
             state.next_id += 1;
             let said = Said {

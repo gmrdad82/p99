@@ -62,7 +62,7 @@ FocusScope {
             } catch (e) {
             }
         }
-        fixture.setup({ busy: args.busy === "1", cards: Number(args.cards || 0), door: args.door === "1", unshared: args.unshared === "1", invites: args.invites === "1", capped: args.capped === "1", longer: args.longer === "1", linked: args.linked || "", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", font: args.font || "", code: args.code || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours), empty: args.empty || "", instant: args.instant === "1", cold: args.cold === "1", arrive: Number(args.arrive || 0), thin: args.thin || "", settled: args.settled || "" })
+        fixture.setup({ busy: args.busy === "1", cards: Number(args.cards || 0), door: args.door === "1", unshared: args.unshared === "1", invites: args.invites === "1", capped: args.capped === "1", longer: args.longer === "1", linked: args.linked || "", shared: args.shared || "", offline: args.offline === "1", paused: args.paused === "1", theme: args.theme || "", rail: args.rail || "", font: args.font || "", code: args.code || "", look: args.look || "", last: args.last || "", newer: args.update || "", viewer: args.viewer === "1", role: args.role || "", command: args.install || "", kept: args.kept === "1", spaces: Number(args.spaces || 0), projects: Number(args.projects || 0), colours: coloursOf(args.colours), empty: args.empty || "", instant: args.instant === "1", cold: args.cold === "1", arrive: Number(args.arrive || 0), thin: args.thin || "", settled: args.settled || "", pictured: args.pictured || "" })
         return fixture
     }
 
@@ -898,7 +898,21 @@ FocusScope {
             live: Theme.platform === "ios" && !Carry.active && (keys.layered() || root.cardOpen || Nav.view !== "board" && !(Nav.view === "door" && Backend.spaces.count === 0 && doorView.step === "start"))
             onBack: keys.closeTop()
         }
-        Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: Nav.safeBottom + (root.narrow ? 86 : 24); z: 60 }
+        Toast {
+            id: toast
+            held: Backend.lostAnswers.length ? Backend.lostAnswers[0] : null
+            onHeldRead: Backend.heardLost(held.full)
+            onHeldOpened: {
+                const lost = held
+                Backend.heardLost(lost.full)
+                win.showCard(() => Backend.openCard(lost.space, lost.key))
+            }
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            here: held !== null && root.cardOpen && Backend.openRef === held.full
+            anchors.bottomMargin: root.narrow && kept ? parent.height - height - Nav.safeTop - Theme.fit(56) - Theme.gap : Nav.safeBottom + (root.narrow ? 86 : 24)
+            z: 60
+        }
 
         Tour {
             id: guide
@@ -940,6 +954,10 @@ FocusScope {
             const out = []
             for (let i = 0; i < Backend.attachments.count; ++i)
                 out.push({ kind: "file", id: Backend.attachments.get(i).id })
+            const strip = out.map(p => p.id)
+            for (const f of Backend.cardFiles)
+                if (strip.indexOf(f.id) < 0)
+                    out.push({ kind: "file", id: f.id })
             const links = Backend.card && Backend.card.links ? Backend.card.links : []
             for (const l of links)
                 out.push({ kind: "link", url: l.url })

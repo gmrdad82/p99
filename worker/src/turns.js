@@ -21,6 +21,9 @@ const MOVED_ON = `that question isn't the open one any more: ${ASK_AGAIN}`;
 const STOPPED = "this talk stopped and waits for the person: nothing more goes to the other agent until they answer or comment";
 const ALONE = "you work on this card alone: bring your proposal to the person with p99 reader ask";
 const NO_TURN = "no such turn";
+const FILES_RULE = "files must list 1 to 30 files, each with its name, type, bytes and sha256";
+const FILES_GONE = "a file of this comment isn't ready on this card any more, so nothing was said: send the comment again";
+const CARD_MOVED = `the card moved on while the files were sent, so nothing was said: ${ASK_AGAIN}`;
 const PLAN_MOVED = "what you read here changed meanwhile, so nothing was said: read the card again";
 
 const mailOf = (c) => c.actor.email.toLowerCase();
@@ -127,7 +130,11 @@ export function footOut(t) {
 
 export function talkOut(talk) {
   if (!talk) return null;
-  return { state: talk.state, agent: talk.agent, other: talk.other, turns: talk.n, most: MOST_TURNS, comment: talk.comment_id, revision: talk.revision, at: talk.at };
+  return { state: talk.state, agent: talk.agent, other: talk.other, turns: talk.n, most: MOST_TURNS, comment: talk.comment_id, revision: talk.revision, at: talk.at, ...(isSettled(talk) ? { builders: [talk.agent, talk.other].filter(Boolean) } : {}) };
+}
+
+export function asksAgent(t) {
+  return t.kind !== "agreed" && !(t.kind === "no" && t.from_agent);
 }
 
 export function turnsStatement(c, itemId) {
@@ -184,7 +191,50 @@ const isIn = (talk, agent) => talk.agent === agent || talk.other === agent;
 const counterpart = (talk, agent) => (talk.agent === agent ? talk.other : talk.agent);
 const isLive = (talk) => Boolean(talk) && talk.state !== "ended";
 
-async function shown(c, row, uid, status) {
+export function mayHold(c, row) {
+  actingAgent(c);
+  if (!row.open) K.fail(409, CLOSED);
+}
+
+const HELD = "stored_at IS NULL AND stored_token IS NOT NULL";
+const NAMED = "client_uid IN (SELECT value FROM json_each(?1))";
+
+function filesNamed(raw) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || raw.length > K.maxFiles || !raw.every(K.isUid) || new Set(raw).size !== raw.length) K.fail(400, "files must list the uid of each file, once");
+  return raw;
+}
+
+function filesAsked(raw) {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > K.maxFiles) K.fail(400, FILES_RULE);
+  return raw.map((f) => {
+    if (!K.isObject(f) || !K.isText(f.name, 1, 200) || f.name !== f.name.trim() || /[\u0000-\u001f\u007f/\\]/.test(f.name)) K.fail(400, "a file's name must be 1 to 200 characters, no slashes");
+    if (!Number.isSafeInteger(f.bytes) || f.bytes < 0 || typeof f.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(f.sha256)) K.fail(400, FILES_RULE);
+    if (f.bytes === 0) K.fail(400, `${f.name} is empty`);
+    if (f.bytes > K.maxFileBytes) K.fail(413, `${f.name} is over 20 MB`);
+    const type = K.fileKind(f.type);
+    if (K.previews(type) && !K.looksLike(type, headOf(f.head))) K.fail(400, `${f.name} doesn't look like ${type}`);
+    return { name: f.name, type, bytes: f.bytes, sha256: f.sha256 };
+  });
+}
+
+function headOf(raw) {
+  if (typeof raw !== "string" || raw.length > 2 * K.sniffBytes) K.fail(400, FILES_RULE);
+  try {
+    return Uint8Array.from(atob(raw), (ch) => ch.charCodeAt(0)).subarray(0, K.sniffBytes);
+  } catch {
+    return K.fail(400, FILES_RULE);
+  }
+}
+
+function roomFor(row, count) {
+  const left = Math.max(0, K.maxFiles - row.attachment_count);
+  if (count > left) K.fail(409, `a card holds at most ${K.maxFiles} files and this one has room for ${left} more, not ${count}`);
+}
+
+const seenOf = (talk, mine) => [talk?.state ?? "", talk?.at ?? "", mine?.id ?? 0, mine?.revision ?? 0].join("|");
+
+async function shown(c, row, uid, status, withFiles = false) {
   const { DB } = c.env;
   const [comment, turn, talk] = await K.firstRows(DB, [
     DB.prepare("SELECT * FROM comments WHERE client_uid = ?1").bind(uid),
@@ -193,11 +243,13 @@ async function shown(c, row, uid, status) {
   ]);
   if (!comment || comment.author_email !== c.actor.email || comment.item_id !== row.id || !comment.to_agent) K.fail(409, "client_uid is already used");
   if (status === 201) told(c, row, turn, talk);
+  const files = withFiles ? (await DB.prepare("SELECT * FROM attachments WHERE item_id = ?1 AND comment_id = ?2 AND stored_at IS NOT NULL ORDER BY id").bind(row.id, comment.id).all()).results : null;
   return K.json(status, {
     key: K.keyOf(row.kind, row.id),
     comment: { id: comment.id, revision: comment.revision, to: comment.to_agent, parent_id: comment.parent_id ?? null, body: comment.body, created_at: comment.created_at },
     turn: turn ? turnOut(turn, c.actor.email) : null,
     talk: talkOut(talk),
+    ...(files ? { attachments: files.map(K.attachmentOf) } : {}),
   });
 }
 
@@ -221,7 +273,7 @@ async function stop(c, row, { talk, said, me, to, text, again }) {
   return K.json(409, { error: "stopped", message, said: message, ask });
 }
 
-export async function postTurn(c, rawKey) {
+async function asksTurn(c, rawKey) {
   const body = await K.readJson(c, K.MAX_JSON_BYTES);
   const row = await K.loadOwnItem(c, rawKey);
   K.requireUid(body.client_uid);
@@ -230,8 +282,13 @@ export async function postTurn(c, rawKey) {
   const session = sessionOf(body.session);
   if (to === me) K.fail(400, ITSELF);
   const { DB } = c.env;
-  const [existing, used] = await K.firstRows(DB, [DB.prepare("SELECT id FROM comments WHERE client_uid = ?1").bind(body.client_uid), K.usageQuery(c, "comments")]);
-  if (existing) return shown(c, row, body.client_uid, 200);
+  const [existing, used, bytes] = await K.firstRows(DB, [
+    DB.prepare("SELECT id, item_id, author_email, to_agent FROM comments WHERE client_uid = ?1").bind(body.client_uid),
+    K.usageQuery(c, "comments"),
+    K.usageQuery(c, "bytes"),
+  ]);
+  const asked = { body, row, me, to, session, existing, used, bytes };
+  if (existing) return asked;
   const text = K.clean(body.body);
   if (typeof text !== "string" || text.trim().length === 0 || !K.isChars(text, 0, K.MAX_BODY_CHARS)) K.fail(400, `body must be 1 to ${K.MAX_BODY_CHARS} characters`);
   if (!row.open) K.fail(409, CLOSED);
@@ -243,7 +300,45 @@ export async function postTurn(c, rawKey) {
   if (mine && mine.state === "taken" && session && mine.session && mine.session !== session) K.fail(409, `another session of ${nameOf(me)} has this turn`);
   const n = live ? talk.n : 0;
   const again = live && cameBack(text, said.slice(0, n).map((cm) => cm.body));
-  if (n >= MOST_TURNS || again) return stop(c, row, { talk, said, me, to, text, again });
+  return { ...asked, text, talk, said, live, mine, again, stops: n >= MOST_TURNS || again };
+}
+
+export async function postTurnCheck(c, rawKey) {
+  const asked = await asksTurn(c, rawKey);
+  const { body, row } = asked;
+  const files = filesAsked(body.files);
+  if (asked.existing) {
+    if (asked.existing.author_email !== c.actor.email || asked.existing.item_id !== row.id || !asked.existing.to_agent) K.fail(409, "client_uid is already used");
+    return K.json(200, { said: true, stops: false, seen: null, files: files.map(() => null) });
+  }
+  const seen = seenOf(asked.talk, asked.mine);
+  if (asked.stops) return K.json(200, { said: false, stops: true, seen, files: files.map(() => null) });
+  roomFor(row, files.length);
+  const { results } = await c.env.DB.prepare(`SELECT client_uid, name, type, bytes, sha256 FROM attachments WHERE item_id = ?1 AND actor_email = ?2 AND ${HELD} ORDER BY id`).bind(row.id, c.actor.email).all();
+  const ready = files.map((f) => {
+    const at = results.findIndex((r) => r.sha256 === f.sha256 && r.name === f.name && r.type === f.type && r.bytes === f.bytes);
+    return at < 0 ? null : results.splice(at, 1)[0].client_uid;
+  });
+  K.checkUsage(c, "comments", 1, asked.used);
+  const left = files.reduce((sum, f, at) => sum + (ready[at] ? 0 : f.bytes), 0);
+  if (left > 0) K.checkUsage(c, "bytes", left, asked.bytes);
+  return K.json(200, { said: false, stops: false, seen, files: ready });
+}
+
+export async function postTurn(c, rawKey) {
+  const asked = await asksTurn(c, rawKey);
+  const { body, row, me, to, session, used, text, talk, said, live, mine } = asked;
+  const files = filesNamed(body.files);
+  const withFiles = Array.isArray(body.files);
+  const { DB } = c.env;
+  if (asked.existing) return shown(c, row, body.client_uid, 200, withFiles);
+  if (asked.stops) return stop(c, row, { talk, said, me, to, text, again: asked.again });
+  if (body.seen !== undefined && body.seen !== null && body.seen !== seenOf(talk, mine)) K.fail(409, CARD_MOVED);
+  if (files.length > 0) {
+    roomFor(row, files.length);
+    const { n } = await DB.prepare(`SELECT count(*) AS n FROM attachments WHERE ${NAMED} AND item_id = ?2 AND actor_email = ?3 AND ${HELD}`).bind(JSON.stringify(files), row.id, c.actor.email).first();
+    if (n !== files.length) K.fail(409, FILES_GONE);
+  }
   K.checkUsage(c, "comments", 1, used);
   const uid = body.client_uid;
   const fresh = "(SELECT id FROM comments WHERE client_uid = ?1)";
@@ -267,12 +362,19 @@ export async function postTurn(c, rawKey) {
            state = 'talking', comment_id = NULL, revision = NULL, at = excluded.at`,
       ).bind(row.id, mailOf(c), me, to, c.now),
       K.usageStatement(c, "comments", 1),
+      ...(files.length > 0
+        ? [
+            DB.prepare(`UPDATE attachments SET comment_id = (SELECT id FROM comments WHERE client_uid = ?2), name = CASE WHEN ${HELD} THEN name END, stored_at = ?3 WHERE ${NAMED}`).bind(JSON.stringify(files), uid, c.now),
+            DB.prepare("UPDATE items SET attachment_count = attachment_count + ?2, public_attachment_count = public_attachment_count + ?2 WHERE id = ?1").bind(row.id, files.length),
+          ]
+        : []),
     ]);
   } catch (error) {
+    if (/NOT NULL constraint failed: attachments\.name/.test(String(error?.message))) K.fail(409, FILES_GONE);
     if (!K.isUniqueViolation(error)) throw error;
-    return shown(c, row, uid, 200);
+    return shown(c, row, uid, 200, withFiles);
   }
-  return shown(c, row, uid, 201);
+  return shown(c, row, uid, 201, withFiles);
 }
 
 export async function postSettle(c, rawKey) {
@@ -345,16 +447,34 @@ export async function postAgree(c, rawKey) {
   return answer(true);
 }
 
-export function goStatements(c, itemId, go) {
+export async function goTo(c, itemId, raw) {
+  const to = agentWord(raw);
+  const talk = await talkStatement(c, itemId).first();
+  if (!isLive(talk) || !isIn(talk, to)) K.fail(409, `${nameOf(to)} doesn't settle this card, so nothing was said: ${ASK_AGAIN}`);
+  return to;
+}
+
+export function goStatements(c, itemId, go, to = null) {
   const { DB } = c.env;
   const asked = "EXISTS (SELECT 1 FROM mentions WHERE email = ?2 AND item_id = ?1 AND reason = 'ask')";
   return [
     DB.prepare(`UPDATE turns SET state = 'dropped', ended_at = ?3 WHERE item_id = ?1 AND email = ?2 AND ${OPEN} AND ${asked}`).bind(itemId, mailOf(c), c.now),
+    ...(to
+      ? [
+        DB.prepare(
+          `INSERT INTO turns (item_id, comment_id, revision, email, kind, from_agent, to_agent, state, opened_at)
+           SELECT item_id, COALESCE(comment_id, 0), COALESCE(revision, 0), email, 'no', ?4, CASE agent WHEN ?4 THEN other ELSE agent END, 'waiting', ?3 FROM talks
+           WHERE item_id = ?1 AND email = ?2 AND state <> 'ended' AND other IS NOT NULL AND ?4 IN (agent, other) AND ${asked}
+           RETURNING *`,
+        ).bind(itemId, mailOf(c), c.now, to),
+        ]
+      : []),
     DB.prepare(
       `INSERT INTO turns (item_id, comment_id, revision, email, kind, from_agent, to_agent, state, opened_at)
-       SELECT item_id, COALESCE(comment_id, 0), COALESCE(revision, 0), email, ?4, NULL, agent, 'waiting', ?3 FROM talks WHERE item_id = ?1 AND email = ?2 AND state <> 'ended' AND ${asked}
+       SELECT item_id, COALESCE(comment_id, 0), COALESCE(revision, 0), email, ?4, NULL, COALESCE(?5, agent), 'waiting', ?3 FROM talks
+       WHERE item_id = ?1 AND email = ?2 AND state <> 'ended' AND (?5 IS NULL OR ?5 IN (agent, other)) AND ${asked}
        RETURNING *`,
-    ).bind(itemId, mailOf(c), c.now, go ? "go" : "no"),
+    ).bind(itemId, mailOf(c), c.now, go ? "go" : "no", to),
     DB.prepare(`UPDATE talks SET state = 'ended', at = ?3 WHERE item_id = ?1 AND email = ?2 AND state <> 'ended' AND ${asked}`).bind(itemId, mailOf(c), c.now),
   ];
 }
@@ -365,8 +485,8 @@ export async function samePlan(c, itemId, at) {
   if (!talk || !isSettled(talk) || talk.at !== at) K.fail(409, PLAN_MOVED);
 }
 
-export function toldGo(c, row, turn) {
-  if (turn) told(c, row, turn, { state: "ended" });
+export function toldGo(c, row, turns) {
+  for (const turn of turns) told(c, row, turn, { state: "ended" });
 }
 
 export async function getTurns(c) {
@@ -460,6 +580,7 @@ export const TURN_ROUTES = [
   ["POST", /^\/turns\/(\d{1,15})\/take$/, postTake],
   ["POST", /^\/turns\/(\d{1,15})\/back$/, postBack],
   ["POST", /^\/cards\/([^/]+)\/turns$/, postTurn],
+  ["POST", /^\/cards\/([^/]+)\/turns\/check$/, postTurnCheck],
   ["POST", /^\/cards\/([^/]+)\/settle$/, postSettle],
   ["POST", /^\/cards\/([^/]+)\/agree$/, postAgree],
 ];

@@ -1,0 +1,234 @@
+import QtQuick
+import QtTest
+import P99
+import "../qml/P99/Markdown.js" as Marked
+
+Item {
+    id: top
+    width: 1600
+    height: 1400
+
+    Component { id: appComponent; App {} }
+
+    TestCase {
+        name: "CommentFiles"
+        when: windowShown
+
+        readonly property var faces: [
+            { tag: "wide", w: 1440, h: 900, scale: 1, args: [] },
+            { tag: "phone", w: 360, h: 800, scale: 0.8, args: ["touch=1"] },
+            { tag: "phone, largest text", w: 360, h: 800, scale: 2, args: ["touch=1"] }
+        ]
+
+        function initTestCase() { Theme.still = true }
+        function cleanup() {
+            Theme.textScale = 1
+            Theme.touch = false
+            Nav.sheet = ""
+            Nav.replyText = ""
+            Nav.replyFiles = []
+            Backend.closeCard()
+            Nav.view = "board"
+        }
+
+        function make(argv, w, h, how) {
+            wait(0)
+            const app = createTemporaryObject(appComponent, top, { argv: ["--demo", "pictured=" + (how || "1")].concat(argv || []), width: w || 1440, height: h || 900 })
+            verify(app)
+            Theme.touch = (argv || []).indexOf("touch=1") >= 0
+            tryVerify(() => Backend.ready && app.started, 5000)
+            app.forceActiveFocus()
+            return app
+        }
+
+        function open(key) {
+            Nav.open(key || "BUG-12", "juniper")
+            tryVerify(() => Backend.card !== null && Backend.card.key === (key || "BUG-12") && Backend.thread.count > 0, 5000)
+            wait(50)
+        }
+
+        function all(root, name, out) {
+            out = out || []
+            if (!root || !root.visible)
+                return out
+            if (root.objectName === name)
+                out.push(root)
+            for (const c of root.children || [])
+                all(c, name, out)
+            return out
+        }
+
+        function row(id) {
+            for (let i = 0; i < Backend.thread.count; ++i)
+                if (Backend.thread.get(i).id === id)
+                    return Backend.thread.get(i)
+            return null
+        }
+
+        function held(id) { return JSON.parse(row(id).files) }
+        function strip() { return Backend.idsOf(Backend.attachments) }
+        function at(app, name) { return all(app, "file-preview").find(p => p.file.name === name) || null }
+
+        function bring(id) {
+            const scroller = Nav.pick("detail:scroll")
+            const shown = Nav.pick("file:" + id)
+            verify(shown, id)
+            scroller.contentY = Math.max(0, Math.min(scroller.contentHeight - scroller.height, scroller.contentY + shown.mapToItem(scroller, 0, 0).y - scroller.height / 2))
+            wait(50)
+            return shown
+        }
+
+        function press(it) { mouseClick(it, it.width / 2, it.height / 2) }
+
+        function test_a_comments_files_sit_small_inside_it_data() { return faces }
+        function test_a_comments_files_sit_small_inside_it(face) {
+            Theme.textScale = face.scale
+            for (const many of [1, 8]) {
+                const app = make(face.args, face.w, face.h, String(many))
+                open()
+                compare(held(401).length, many)
+                const shown = all(app, "file-preview")
+                compare(shown.length, many + 4)
+                const card = all(app, "file-thumb")[0]
+                verify(card.height > Theme.filePreview, "the card's own picture is larger: " + card.height + " and " + Theme.filePreview)
+                for (const p of shown) {
+                    verify(p.mapToItem(p.parent.parent, 0, 0).x + p.width <= p.parent.parent.width + 1, p.file.name + " stays inside its comment")
+                    verify(p.height <= Theme.filePreview || !p.framed, p.file.name)
+                }
+                app.destroy()
+                wait(0)
+            }
+        }
+
+        function test_the_cards_strip_keeps_its_own_files_and_the_ones_with_no_comment() {
+            const app = make([], 1440, 900, "3")
+            open()
+            const here = strip()
+            const names = here.map(id => Backend.fileOf(id).name)
+            compare(names.join(), "cart-total.png,console.txt,from-a-deleted-comment.png")
+            const said = [401, 402, 403].reduce((ids, id) => ids.concat(held(id).map(f => f.id)), [])
+            for (const f of Backend.cardFiles)
+                verify(here.indexOf(f.id) >= 0 || said.indexOf(f.id) >= 0, f.name + " is within reach")
+        }
+
+        function test_a_file_named_by_its_id_shows_in_the_comment_that_names_it() {
+            const app = make()
+            open()
+            compare(held(403).map(f => f.id).join(), "1,2")
+            const text = JSON.stringify(JSON.parse(row(403).blocks))
+            verify(text.indexOf("p99:1)") < 0, "the picture form is not read as words")
+            verify(text.indexOf("the log") > 0 && text.indexOf("p99:2") > 0, "the link keeps its words")
+            compare(Marked.cited("a\n\n![x](p99:1)\n\nb\n\n![y](p99:1)", () => true).text, "a\n\nb")
+            const own = Marked.cited("`![x](p99:1)` and ![y](p99:77)", id => id === 1)
+            compare(own.ids.length, 0)
+            compare(own.text, "`![x](p99:1)` and ![y](p99:77)")
+        }
+
+        function test_next_and_previous_stay_with_the_comments_files() {
+            const app = make([], 1440, 900, "2")
+            open()
+            press(bring("total-2.png"))
+            tryVerify(() => Nav.pick("viewer:close") !== null, 5000)
+            tryVerify(() => all(app, "viewer-count").length === 1)
+            compare(all(app, "viewer-count")[0].text, "2 / 2")
+            press(Nav.pick("viewer:next"))
+            tryCompare(all(app, "viewer-count")[0], "text", "1 / 2")
+            keyClick(Qt.Key_Left)
+            tryCompare(all(app, "viewer-count")[0], "text", "2 / 2")
+            press(Nav.pick("viewer:close"))
+            tryVerify(() => Nav.pick("viewer:close") === null || !Nav.pick("viewer:close").visible, 5000)
+        }
+
+        function test_a_file_that_is_no_picture_waits_for_open_in_the_viewer() {
+            const app = make()
+            open()
+            press(bring("total-1.png"))
+            tryVerify(() => Nav.pick("viewer:close") !== null, 5000)
+            Backend.openAttachment(1, [1, 2])
+            tryVerify(() => all(app, "viewer-count").length === 1, 5000)
+            press(Nav.pick("viewer:next"))
+            tryVerify(() => all(app, "viewer-other").length === 1)
+            verify(Nav.pick("viewer:open"))
+            press(Nav.pick("viewer:previous"))
+            tryVerify(() => all(app, "viewer-other").length === 0)
+        }
+
+        function test_pictures_load_only_near_the_view_and_move_nothing() {
+            const app = make(["touch=1"], 360, 640, "8,away")
+            open()
+            compare(Backend.impl.filesAsked.length, 0, "nothing far below is asked for")
+            const before = Nav.pick("detail:scroll").contentHeight
+            bring("total-1.png")
+            tryVerify(() => all(app, "file-preview").filter(p => p.boxed && p.source.length > 0).length >= 8, 5000)
+            compare(Nav.pick("detail:scroll").contentHeight, before, "a picture that arrives moves nothing")
+            const asked = Backend.impl.filesAsked
+            compare(asked.filter((id, i) => asked.indexOf(id) !== i).length, 0, "each is asked for once")
+            verify(asked.indexOf(held(402)[0].id) < 0, "a video is not fetched for its preview")
+        }
+
+        function test_a_picture_that_did_not_load_says_its_name_and_can_be_tried_again() {
+            const app = make([], 1440, 900, "3,away")
+            Backend.impl.filesBroken = true
+            open()
+            bring("total-1.png")
+            tryVerify(() => at(app, "total-1.png").failed, 5000)
+            tryVerify(() => at(app, "total-3.png").failed, 5000)
+            compare(all(at(app, "total-1.png"), "file-preview-name")[0].text, "total-1.png")
+            Backend.impl.filesBroken = false
+            press(at(app, "total-1.png"))
+            tryVerify(() => at(app, "total-1.png").boxed && at(app, "total-1.png").source.length > 0, 5000)
+            verify(at(app, "total-2.png").failed, "only the pressed one is asked for again")
+        }
+
+        function test_files_added_to_a_comment_show_small_and_can_be_taken_out_data() { return faces }
+        function test_files_added_to_a_comment_show_small_and_can_be_taken_out(face) {
+            Theme.textScale = face.scale
+            const app = make(face.args, face.w, face.h)
+            open()
+            const many = Backend.cardData.comments.length
+            const clip = Nav.pick("detail:clip")
+            verify(clip && clip.visible)
+            const picture = String(Qt.resolvedUrl("../../core/demo/files/cart-total.png"))
+            Nav.addReplyFiles([picture, "file:///nowhere/notes.txt"])
+            Nav.addReplyFiles([picture])
+            compare(Nav.replyFiles.map(f => f.name).join(), "cart-total.png,notes.txt")
+            tryVerify(() => all(app, "reply-files").length === 1 && all(all(app, "reply-files")[0], "file-preview").length === 2)
+            const cut = Nav.pick("clip:cut:notes.txt")
+            verify(cut)
+            waitForItemPolished(cut.parent.parent)
+            wait(50)
+            press(cut)
+            tryVerify(() => Nav.replyFiles.length === 1)
+            verify(!Nav.pick("detail:send").enabled, "a comment needs words")
+            Nav.replyText = "See the total"
+            press(Nav.pick("detail:send"))
+            tryVerify(() => Backend.cardData.comments.length === many + 1, 5000)
+            tryVerify(() => Nav.replyFiles.length === 0 && Nav.replyText === "")
+            const last = Backend.cardData.comments[many]
+            tryVerify(() => row(last.id) !== null && held(last.id).map(f => f.name).join() === "cart-total.png")
+        }
+
+        function test_files_of_an_unsent_comment_stay_with_their_card() {
+            const app = make()
+            open()
+            Nav.replyText = "Half"
+            Nav.addReplyFiles([String(Qt.resolvedUrl("../../core/demo/files/cart-total.png"))])
+            Nav.open("FTR-15", "juniper")
+            tryVerify(() => Backend.card !== null && Backend.card.key === "FTR-15", 5000)
+            compare(Nav.replyFiles.length, 0)
+            open()
+            compare(Nav.replyFiles.length, 1)
+        }
+
+        function test_the_paperclip_of_a_comment_is_not_the_cards() {
+            const app = make()
+            open()
+            const had = Backend.cardFiles.length
+            press(Nav.pick("detail:clip"))
+            compare(Nav.picksFor, "reply")
+            Nav.sheet = ""
+            compare(Nav.picksFor, "")
+            compare(Backend.cardFiles.length, had)
+        }
+    }
+}

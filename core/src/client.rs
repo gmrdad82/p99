@@ -33,6 +33,11 @@ pub const NO_CONNECTIONS: &str = "this space's Worker can't connect Claude or Ch
 
 pub const NO_TURNS: &str = "this space can't pass a card between agents yet; the space must be updated first: run p99 deploy";
 
+pub const NO_TURN_FILES: &str = "this space can't take files with a comment to another agent yet, so nothing was written; the space must be updated first: run p99 deploy";
+const HEAD_BYTES: usize = 1024;
+pub const NO_GO_WITH: &str = "this space can't give the go to one agent yet, so nothing was said; the space must be updated first: run p99 deploy";
+const GO_ONLY: &str = "go must be true or false, and note";
+
 fn newer(why: String, said: &str) -> String {
     let bare = why.rsplit_once(" (").map_or(why.as_str(), |(head, _)| head);
     if bare == "no such route" && status_of(&why) == Some(404) {
@@ -375,10 +380,33 @@ impl Client {
         bytes: &[u8],
         comment: Option<i64>,
     ) -> Result<Attachment, String> {
+        let place = ("comment", comment.map(|c| c.to_string()));
+        self.put_file(key, client_uid, name, content_type, bytes, place)
+    }
+
+    pub fn hold_for_turn(
+        &self,
+        key: &str,
+        client_uid: &str,
+        (name, content_type, bytes): &crate::local::Upload,
+    ) -> Result<Attachment, String> {
+        let place = ("for", Some("turn".to_owned()));
+        self.put_file(key, client_uid, name, content_type, bytes, place)
+    }
+
+    fn put_file(
+        &self,
+        key: &str,
+        client_uid: &str,
+        name: &str,
+        content_type: &str,
+        bytes: &[u8],
+        place: (&'static str, Option<String>),
+    ) -> Result<Attachment, String> {
         let pairs = vec![
             ("name", Some(name.to_owned())),
             ("role", Some("file".to_owned())),
-            ("comment", comment.map(|c| c.to_string())),
+            place,
         ];
         let pq = format!(
             "/v1/issues/{}/attachments/{}{}",
@@ -483,13 +511,23 @@ impl Client {
         go: bool,
         note: Option<&str>,
         talk_at: Option<&str>,
+        with: Option<&str>,
     ) -> Result<Value, String> {
         let pq = format!("/v1/cards/{}/answer", segment(key)?);
-        let mut body = json!({ "go": go, "note": note });
+        let mut body = match with {
+            Some(agent) => json!({ "with": agent, "note": note }),
+            None => json!({ "go": go, "note": note }),
+        };
         if let Some(at) = talk_at {
             body["talk_at"] = json!(at);
         }
-        self.json("POST", &pq, Some(body))
+        self.json("POST", &pq, Some(body)).map_err(|why| {
+            if with.is_some() && why.starts_with(GO_ONLY) {
+                NO_GO_WITH.to_owned()
+            } else {
+                why
+            }
+        })
     }
 
     pub fn turns(&self) -> Result<Vec<crate::turns::Turn>, String> {
@@ -511,12 +549,49 @@ impl Client {
         text: &str,
         to: &str,
         session: Option<&str>,
+        files: Option<(&[String], Option<&str>)>,
     ) -> Result<crate::turns::Directed, String> {
         let mut body = json!({ "client_uid": uid, "body": text, "to": to });
         if let Some(session) = session {
             body["session"] = json!(session);
         }
+        if let Some((files, seen)) = files {
+            body["files"] = json!(files);
+            body["seen"] = json!(seen);
+        }
         self.turned(&format!("/v1/cards/{}/turns", segment(key)?), body)
+    }
+
+    pub fn check_turn(
+        &self,
+        key: &str,
+        uid: &str,
+        text: &str,
+        to: &str,
+        session: Option<&str>,
+        files: &[crate::local::Upload],
+    ) -> Result<crate::turns::FilesReady, String> {
+        use base64::Engine;
+        let files: Vec<Value> = files
+            .iter()
+            .map(|(name, content_type, bytes)| {
+                let head = &bytes[..bytes.len().min(HEAD_BYTES)];
+                json!({
+                    "name": name,
+                    "type": content_type,
+                    "bytes": bytes.len(),
+                    "sha256": crate::sign::hex(&sha2::Sha256::digest(bytes)),
+                    "head": base64::engine::general_purpose::STANDARD.encode(head),
+                })
+            })
+            .collect();
+        let mut body = json!({ "client_uid": uid, "body": text, "to": to, "files": files });
+        if let Some(session) = session {
+            body["session"] = json!(session);
+        }
+        let pq = format!("/v1/cards/{}/turns/check", segment(key)?);
+        self.json("POST", &pq, Some(body))
+            .map_err(|why| newer(why, NO_TURN_FILES))
     }
 
     pub fn settle(&self, key: &str, with: Option<&str>) -> Result<crate::turns::Settled, String> {

@@ -84,6 +84,9 @@ export const BOUNDS = {
   "answer the ask (CLI)": 80,
   "two agents settle a card (CLI)": 50,
   "an agent writes to another (CLI)": 90,
+  "an agent's files are checked (CLI)": 90,
+  "a file for a turn goes up (CLI)": 60,
+  "an agent writes to another with a file (CLI)": 130,
   "the open turns (sync)": 20,
   "a turn is sent (sync)": 50,
   "a turn is taken (CLI)": 50,
@@ -294,14 +297,14 @@ export async function startDev(port, more = []) {
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 export function client(port) {
-  const signed = async (method, path, { body, actor = { email: "ada@example.com", name: "Ada Lovelace", agent: true }, headers = {} } = {}) => {
-    const bytes = body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body));
+  const signed = async (method, path, { body, file, actor = { email: "ada@example.com", name: "Ada Lovelace", agent: true }, headers = {} } = {}) => {
+    const bytes = file ? file : body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body));
     const hash = sha256(bytes);
     const actorText = Buffer.from(JSON.stringify(actor)).toString("base64url");
     const ts = Math.floor(Date.now() / 1000);
     const sig = createHmac("sha256", KEY).update(`v1\n${ts}\n${method}\n${path}\n${actorText}\n${hash}`).digest("hex");
     const sent = { "x-p99-version": "5.0.0", "x-p99-key-id": "p99", "x-p99-auth": `v1 ts=${ts},sig=${sig}`, "x-content-sha256": hash, "x-p99-actor": actorText, ...headers };
-    if (bytes.length) sent["content-type"] = "application/json";
+    if (bytes.length) sent["content-type"] = file ? "text/plain" : "application/json";
     const res = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: sent, body: bytes.length ? bytes : undefined });
     return answer(res);
   };
@@ -400,11 +403,18 @@ export async function measure(port) {
   await note("a turn is sent (sync)", () => signed("POST", `/_p99/v1/turns/${said.json.turn.id}/sent`, { body: { revision: 1, session: "session-one" } }));
   await note("a turn is taken (CLI)", () => signed("POST", `/_p99/v1/turns/${said.json.turn.id}/take`, { body: { revision: 1, session: "session-one", agent: "codex" }, actor: by("codex") }));
   await note("board after a turn (hub since)", () => signed("GET", since));
-  await note("an agent accepts the plan (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/agree`, { body: { comment: said.json.comment.id, revision: 1 }, actor: by("codex") }));
+  const words = Buffer.from("the measured totals");
+  const files = [{ name: "totals.txt", type: "text/plain", bytes: words.length, sha256: sha256(words), head: words.toString("base64") }];
+  const turned = { client_uid: randomUUID(), body: "The totals are in the file.", to: "claude" };
+  const check = await note("an agent's files are checked (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/turns/check`, { body: { ...turned, files }, actor: by("codex") }));
+  const held = randomUUID();
+  await note("a file for a turn goes up (CLI)", () => signed("PUT", `/_p99/v1/issues/${real}/attachments/${held}?name=totals.txt&role=file&for=turn`, { file: words, actor: by("codex") }));
+  const plans = await note("an agent writes to another with a file (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/turns`, { body: { ...turned, files: [held], seen: check.json.seen }, actor: by("codex") }));
+  await note("an agent accepts the plan (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/agree`, { body: { comment: plans.json.comment.id, revision: 1 }, actor: by("claude") }));
   await note("read a card two agents settle (hub, issues)", () => signed("GET", `/_p99/v1/issues/${real}`));
   const plan = await note("waiting list with an agreed plan (CLI)", () => signed("GET", "/_p99/v1/cards/waiting"));
   const talk = plan.json.cards.find((c) => c.key === real)?.settled;
-  await note("go on an agreed plan (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/answer`, { body: { go: true, talk_at: talk?.at }, actor: { email: "ada@example.com", name: "Ada Lovelace" } }));
+  await note("go on an agreed plan (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/answer`, { body: { with: "codex", talk_at: talk?.at }, actor: { email: "ada@example.com", name: "Ada Lovelace" } }));
   await note("an agent says it works on a card (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/handling`, { body: { state: "working" } }));
   await note("CLI me/profile", () => signed("GET", "/_p99/v1/me/profile"));
   await note("CLI space", () => signed("GET", "/_p99/v1/space"));

@@ -27,6 +27,8 @@ EdgeSwipe 1.0 EdgeSwipe.qml
 Face 1.0 Face.qml
 Faces 1.0 Faces.qml
 Fact 1.0 Fact.qml
+FilePreview 1.0 FilePreview.qml
+FilePreviews 1.0 FilePreviews.qml
 Field 1.0 Field.qml
 FocusRing 1.0 FocusRing.qml
 FixtureBackend 1.0 FixtureBackend.qml
@@ -75,6 +77,7 @@ Pair 1.0 Pair.qml
 TalkNote 1.0 TalkNote.qml
 TalkFold 1.0 TalkFold.qml
 Gate 1.0 Gate.qml
+Answers 1.0 Answers.qml
 Givers 1.0 Givers.qml
 SparkWords 1.0 SparkWords.qml
 AppIcon 1.0 AppIcon.qml

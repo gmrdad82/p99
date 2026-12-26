@@ -8,12 +8,12 @@ use crate::card::{
     NewLink, Person, ProjectChange, Source, StatusChange, ago, refusal, who,
 };
 use crate::cli::{
-    Global, ProjectsAction, ProjectsArgs, client_for, key_of, offline, print_json, read_attachment,
-    text_arg,
+    Global, ProjectsAction, ProjectsArgs, client_for, key_of, offline, print_json, text_arg,
 };
 use crate::client::{Client, segment, uid};
 use crate::config::Config;
 use crate::local::{Attaching, Draft, Pending, Under, Upload};
+use crate::local_media::{Cure, check as media};
 use crate::wire::{Change, KINDS, MovedOne, SpaceView, out};
 
 #[derive(Debug, clap::Args)]
@@ -133,6 +133,8 @@ pub struct CardAnswerArgs {
         help = "the question you read, answer_to.comment in p99 show --json, or 0 for the card itself; refused when a newer question came in, so the answer never reaches another person"
     )]
     pub comment: Option<i64>,
+    #[arg(long, value_name = "file", help = "a file to attach; repeat it")]
+    pub attach: Vec<PathBuf>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -247,8 +249,8 @@ pub struct CardCommentArgs {
     #[arg(
         long,
         value_name = "agent",
-        conflicts_with_all = ["internal", "attach", "reply"],
-        help = "say it to another agent, such as claude or codex: no person is told, and that agent is woken with a turn; for an agent settling a card"
+        conflicts_with_all = ["internal", "reply"],
+        help = "say it to another agent, such as claude or codex: no person is told, and that agent is woken with a turn once every --attach file is on the card; for an agent settling a card"
     )]
     pub to: Option<String>,
 }
@@ -823,6 +825,10 @@ fn event_line(event: &CardEvent) -> String {
             let to = text("ref");
             format!("linked {}", crate::markdown::app_label(&to).unwrap_or(to))
         }
+        "answer" => match event.detail.get("with").and_then(Value::as_str) {
+            Some(agent) => p99::turns::go_with(agent),
+            None => event.kind.clone(),
+        },
         other => other.to_owned(),
     };
     let by = event
@@ -843,6 +849,7 @@ pub fn new(config: &Config, global: &Global, args: &CardNewArgs) -> Result<(), S
     let files = attachments(&args.attach)?;
     let body = optional_text(&args.body)?.unwrap_or_default();
     let (client, account) = client_for(config, global)?;
+    media(&client, &[&args.title, &body], &args.attach, Cure::New)?;
     let space = super::space_ref(config, &account);
     let card = NewCard {
         client_uid: uid(),
@@ -932,8 +939,8 @@ pub fn attach(config: &Config, global: &Global, args: &CardAttachArgs) -> Result
     Ok(())
 }
 
-fn attachments(paths: &[PathBuf]) -> Result<Vec<Upload>, String> {
-    paths.iter().map(|p| read_attachment(p)).collect()
+pub(crate) fn attachments(paths: &[PathBuf]) -> Result<Vec<Upload>, String> {
+    crate::wire::read_files(paths)
 }
 
 fn attached_lines(attached: &Attaching) {
@@ -951,6 +958,7 @@ pub fn comment(config: &Config, global: &Global, args: &CardCommentArgs) -> Resu
     let text = text_arg(&args.text)?;
     let (client, space) = client_for(config, global)?;
     let asked = super::write_key(&args.key, &space)?;
+    media(&client, &[&text], &args.attach, Cure::Attach)?;
     let request = NewComment {
         client_uid: uid(),
         body: text,
@@ -1072,6 +1080,10 @@ pub fn status(config: &Config, global: &Global, args: &CardStatusArgs) -> Result
         });
     };
     let note = optional_text(&args.note)?;
+    if let Some(note) = &note {
+        let (client, _) = client_for(config, global)?;
+        media(&client, &[note], &[], Cure::Card(&args.keys))?;
+    }
     crate::boards::each(global, &args.keys, |raw| {
         status_one(config, global, args, raw, lane, note.clone())
     })
@@ -1201,6 +1213,14 @@ pub fn status_text(card: &Card) -> String {
 fn link(config: &Config, global: &Global, args: &CardLinkArgs) -> Result<(), String> {
     let (client, space) = client_for(config, global)?;
     let key = key(&args.key, &space)?;
+    if let Some(note) = &args.note {
+        media(
+            &client,
+            &[note],
+            &[],
+            Cure::Card(std::slice::from_ref(&args.key)),
+        )?;
+    }
     let request = NewLink {
         reference: args.reference.clone(),
         note: args.note.clone(),

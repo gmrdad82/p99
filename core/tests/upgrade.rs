@@ -220,6 +220,7 @@ fn writes_and_settings_answer_plainly_when_opened_offline() {
         .kind,
         ErrorKind::NoSpace
     );
+    assert_eq!(core.settings().go_with, p99_core::config::Builder::Claude);
     assert_eq!(core.settings().theme, Theme::System);
     assert_eq!(core.settings().font, p99_core::config::Font::Default);
     assert_eq!(
@@ -234,11 +235,13 @@ fn writes_and_settings_answer_plainly_when_opened_offline() {
         auto_update: true,
         rail: p99_core::config::Rail::Folded,
         waiting: p99_core::config::Order::Newest,
+        go_with: p99_core::config::Builder::Codex,
     })
     .unwrap();
     let again = open(&home);
     assert_eq!(again.settings().rail, p99_core::config::Rail::Folded);
     assert_eq!(again.settings().waiting, p99_core::config::Order::Newest);
+    assert_eq!(again.settings().go_with, p99_core::config::Builder::Codex);
     assert_eq!(again.settings().theme, Theme::Dark);
     assert_eq!(again.settings().font, p99_core::config::Font::System);
     assert_eq!(

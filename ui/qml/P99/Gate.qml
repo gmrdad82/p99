@@ -19,8 +19,8 @@ Rectangle {
     height: calm ? 0 : rows.height
     Behavior on height { enabled: gate.card !== null && Theme.normal > 0; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
 
-    function answer(go, button) {
-        button.track(Backend.answerAsk(gate.card.key, go, "", gate.now ? gate.now.at : ""))
+    function answer(go, button, agent) {
+        button.track(Backend.answerAsk(gate.card.key, go, "", gate.now ? gate.now.at : "", null, null, agent))
     }
 
     Column {
@@ -46,20 +46,26 @@ Rectangle {
         }
 
         Item {
+            id: turning
             objectName: "gate-turn"
             visible: gate.stand.length > 0
             width: parent.width
-            height: gate.settled ? Math.max(Theme.reach(Theme.control) + 8, said.height + 12) : gate.line
+            readonly property real room: width - gate.side * 2
+            readonly property real long: probe.advanceWidth(said.text)
+            readonly property bool wide: !answers.picks || room - Theme.gap - answers.full >= long * 0.62
+            readonly property bool beside: wide || room - Theme.gap - answers.least >= long * 0.62
+            height: !gate.settled ? gate.line : beside ? Math.max(Theme.reach(Theme.control) + 8, said.height + 12) : answers.y + answers.height + 8
+            FontMetrics { id: probe; font: said.font }
             Rectangle { width: parent.width; height: 1; color: Theme.hairline }
-            Pair { id: marks; x: gate.side; agents: gate.now ? gate.now.agents : []; anchors.verticalCenter: parent.verticalCenter }
+            Pair { id: marks; x: gate.side; visible: !answers.picks || !turning.beside || turning.room - width - Theme.gap * 2 - (turning.wide ? answers.full : answers.least) >= turning.long; agents: gate.now ? gate.now.agents : []; anchors.verticalCenter: said.verticalCenter }
             Words {
                 id: said
                 objectName: "gate-said"
-                x: marks.x + marks.width + Theme.gap
-                width: (gate.settled ? answers.x : parent.width - gate.side) - x - Theme.gap
+                x: marks.visible ? marks.x + marks.width + Theme.gap : gate.side
+                y: turning.beside ? Math.round((parent.height - height) / 2) : 10
+                width: (gate.settled && turning.beside ? answers.x - Theme.gap : parent.width - gate.side) - x
                 wrapMode: Text.Wrap
-                maximumLineCount: 2
-                anchors.verticalCenter: parent.verticalCenter
+                maximumLineCount: turning.beside ? 2 : 3
                 readonly property string names: gate.now ? Backend.namesSaid(gate.now.agents.map(Backend.agentNamed)) : ""
                 text: gate.stand === "agreed" ? names + " agreed on a plan" : gate.stand === "stopped" ? names + " stopped without one plan" : gate.stand === "unseen" ? names + " hasn't answered yet" : names + "\u2019s turn"
                 size: Theme.small + 1
@@ -72,15 +78,16 @@ Rectangle {
                 TapHandler { enabled: gate.settled; onTapped: gate.read(gate.now.plan, gate.stand === "stopped") }
                 Tag { name: "gate:said" }
             }
-            Row {
+            Answers {
                 id: answers
                 visible: gate.settled
-                anchors.right: parent.right
-                anchors.rightMargin: gate.side
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Theme.gap
-                Btn { id: goButton; look: "primary"; face: Theme.control; text: "Go"; enabled: !noButton.waiting; onClicked: gate.answer(true, goButton); Tag { name: "gate:go" } }
-                Btn { id: noButton; face: Theme.control; text: "No"; enabled: !goButton.waiting; onClicked: gate.answer(false, noButton); Tag { name: "gate:no" } }
+                builders: gate.now ? gate.now.builders : []
+                brief: turning.beside ? !turning.wide : full > turning.room
+                tag: "gate:"
+                x: turning.beside ? parent.width - gate.side - width : gate.side
+                y: turning.beside ? Math.round((parent.height - height) / 2) : said.y + said.height + (Theme.touch ? 4 : 8)
+                onGo: (agent, button) => gate.answer(true, button, agent)
+                onNo: button => gate.answer(false, button, "")
             }
         }
     }

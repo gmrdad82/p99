@@ -6,12 +6,27 @@ Rectangle {
     property string text: ""
     property string action: ""
     property var run: null
+    property var held: null
+    readonly property bool holding: !text.length && held !== null
+    readonly property string saying: holding ? held.text : text
+    readonly property string doing: holding ? here ? "" : "Open" : action
+    property string shown: ""
+    property bool kept: false
+    property bool here: false
+    onSayingChanged: {
+        if (!saying.length)
+            return
+        shown = saying
+        kept = holding
+    }
+    signal heldRead()
+    signal heldOpened()
     width: Math.max(height, Math.min(parent.width - 32, words.implicitWidth + (act.visible ? act.implicitWidth + 12 : 0) + 48))
     height: words.height + 24
     objectName: "toast"
     radius: Theme.radiusMenu
     color: Theme.toast
-    opacity: text.length ? 1 : 0
+    opacity: saying.length ? 1 : 0
     visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
 
@@ -36,7 +51,7 @@ Rectangle {
 
     Timer { id: hide; interval: 4200; onTriggered: { toast.text = ""; toast.action = ""; toast.run = null } }
 
-    MouseArea { anchors.fill: parent; enabled: toast.text.length > 0; onClicked: toast.text = "" }
+    MouseArea { anchors.fill: parent; enabled: toast.saying.length > 0; onClicked: if (toast.holding) toast.heldRead(); else toast.text = "" }
 
     Row {
         anchors.centerIn: parent
@@ -44,15 +59,15 @@ Rectangle {
         Words {
             id: words
             width: Math.min(implicitWidth, toast.parent.width - 72 - (act.visible ? act.implicitWidth + 12 : 0))
-            text: toast.text
+            text: toast.shown
             color: Theme.toastInk
             wrapMode: Text.Wrap
             anchors.verticalCenter: parent.verticalCenter
         }
         Words {
             id: act
-            visible: toast.action.length > 0
-            text: toast.action
+            visible: toast.doing.length > 0
+            text: toast.doing
             strong: true
             font.underline: true
             color: Theme.toastInk
@@ -62,6 +77,8 @@ Rectangle {
                 anchors.margins: -Math.max(0, (Theme.reach(toast.height) - act.height) / 2)
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
+                    if (toast.holding)
+                        return toast.heldOpened()
                     const then = toast.run
                     toast.text = ""
                     toast.action = ""
@@ -70,7 +87,7 @@ Rectangle {
                         then()
                 }
             }
-            Tag { name: toast.action.length ? "toast:action" : "" }
+            Tag { name: toast.doing.length ? "toast:action" : "" }
         }
     }
 }

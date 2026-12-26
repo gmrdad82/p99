@@ -378,9 +378,9 @@ Item {
                 settled = wait && wait.settled ? JSON.parse(wait.settled) : null
                 text = wait ? wait.ask : ""
             }
-            function answer(go, button) {
+            function answer(go, button, agent) {
                 const keep = note.keep, said = note.text
-                button.track(Backend.answerAsk(sheet.key, go, said, asked.settled ? asked.settled.at : "", () => Drafts.drop(keep, said)))
+                button.track(Backend.answerAsk(sheet.key, go, said, asked.settled ? asked.settled.at : "", () => Drafts.drop(keep, said), null, agent))
                 sheet.leave()
             }
             Row {
@@ -408,7 +408,7 @@ Item {
                 width: parent.width - Theme.gapLarge * 2
                 placeholderText: "A note with it, if you like"
                 maximumLength: 2000
-                onAccepted: asked.answer(true, askGo)
+                onAccepted: answers.press()
                 Component.onCompleted: if (sheet.noting && !Theme.touch) Qt.callLater(note.forceActiveFocus)
                 Tag { name: "ask:note" }
             }
@@ -416,13 +416,19 @@ Item {
                 visible: asked.settled !== null
                 x: Theme.gapLarge
                 width: parent.width - Theme.gapLarge * 2
-                height: askGo.height
-                Btn { look: "ghost"; face: Theme.controlLarge; text: "Open the card"; onClicked: { const key = sheet.key; sheet.leave(); Nav.open(key) } Tag { name: "ask:open" } }
-                Row {
+                readonly property bool beside: width - opens.width - Theme.gap >= answers.full
+                height: beside ? answers.height : answers.height + Theme.gap + opens.height
+                Btn { id: opens; y: parent.height - height; look: "ghost"; face: Theme.controlLarge; text: "Open the card"; onClicked: { const key = sheet.key; sheet.leave(); Nav.open(key) } Tag { name: "ask:open" } }
+                Answers {
+                    id: answers
+                    builders: asked.settled ? asked.settled.builders : []
+                    brief: full > parent.width
+                    face: Theme.controlLarge
+                    tag: "ask:"
+                    layoutDirection: Qt.RightToLeft
                     anchors.right: parent.right
-                    spacing: Theme.gap
-                    Btn { id: askNo; face: Theme.controlLarge; text: "No"; onClicked: asked.answer(false, askNo); Tag { name: "ask:no" } }
-                    Btn { id: askGo; look: "primary"; text: "Go"; onClicked: asked.answer(true, askGo); Tag { name: "ask:go" } }
+                    onGo: (agent, button) => asked.answer(true, button, agent)
+                    onNo: button => asked.answer(false, button, "")
                 }
             }
             Row {
@@ -704,7 +710,9 @@ Item {
     FilePicker {
         id: files
         onAccepted: {
-            if (Backend.card)
+            if (Nav.picksFor === "reply")
+                Nav.addReplyFiles(selectedFiles)
+            else if (Backend.card)
                 Backend.attach(Backend.card.key, selectedFiles)
             Nav.sheet = ""
         }

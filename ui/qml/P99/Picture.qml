@@ -10,6 +10,7 @@ Item {
     property string faceName: "picture"
     readonly property bool masked: GraphicsInfo.api !== GraphicsInfo.Software
     readonly property bool ready: source.length > 0 && face.status === Image.Ready
+    readonly property bool broken: source.length > 0 && face.status === Image.Error
     width: size
     height: size
 

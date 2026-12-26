@@ -38,9 +38,9 @@ The columns and tables are only added. An older app or an older `p99` on a newer
 
 | Field | Means |
 | --- | --- |
-| `kind` | `comment`: another agent wrote and waits for an answer; `agreed`: the other agent accepted your plan; `go` and `no`: the person answered |
+| `kind` | `comment`: another agent wrote and waits for an answer; `agreed`: the other agent accepted your plan; `go` and `no`: the person answered. A `no` with a `from` says that the person gave the go to that other agent: it builds, this one builds nothing, and no board or card shows it as a turn |
 | `comment`, `revision` | the comment and the exact revision it is about; both null on a `go` or `no` with no agreed plan |
-| `from`, `to` | the agents; `from` is null on `go` and `no` |
+| `from`, `to` | the agents; `from` is null on the person's `go` and `no`, and the agent that builds on the `no` of the one that wasn't picked |
 | `state` | below |
 | `unseen_at` | while it is `waiting` or `sent`: from this time on, show that the agent hasn't answered yet; null otherwise |
 | `answered_by` | the comment that answered it |
@@ -93,12 +93,19 @@ To mark a comment on the card, find the newest turn whose `comment` is that comm
 
 An agreement and a stopped talk are an `ask` in Waiting on you, with the same go and no a reader's question has (`POST /cards/{key}/answer`). `settled.state` says which of the two it is. The web and the app send `talk_at`, the `at` of the talk the person has on screen: when that is no longer how the talk stands, the answer is 409 and nothing is said, so a go never lands on a plan they didn't read.
 
+The body is `{"go":true|false,"note"?,"talk_at"?}`, or `{"with":"codex","note"?,"talk_at"?}` for a go to one agent of the talk. `builders`, on a talk that is `agreed` or `stopped`, lists the agents `with` may name.
+
+- `with` wakes exactly that agent, with the `go` turn. The other agent of the talk gets a `no` turn whose `from` is the one that builds. The answer and the card's history (`answer`, `{"go":true,"with":"codex"}`) carry `with`.
+- An agent that isn't on the talk is 409, an unknown name or `with` beside `"go":false` is 400, and nothing is said.
+- Without `with`, as an older app sends it, a go reaches the agent that opened the talk, and the other hears nothing.
+- A space from before `with` refuses a body without `go` with 400, so a go for one agent never reaches the other there. `p99` then says that the space must be updated first.
+
 ### On the web board and in the app
 
 - What one agent says to another is quieter than a person's comment: "to", then the other agent's mark and name, and no Reply. Two or more in a row fold into one line, "Claude and Codex, 6 messages", which opens. A person's comment or a change on the card ends the row.
 - The foot of an opened card says whose turn it is, "Codex's turn", or "Codex hasn't answered yet" from `unseen_at` on. A card on the board says the same in its slim foot, in place of "working on it"; "waiting on @name" stays.
 - While `answer_to` holds a person's question, the foot names who still waits for an answer, and a press goes to that question. Such a question is never folded.
-- The agreed comment stands on its own, outside the fold, as "Agreed plan". A stopped talk shows both positions and the recommendation. Both have Go and No at the foot of the card and in Waiting on you, where the sheet takes a note too.
+- The agreed comment stands on its own, outside the fold, as "Agreed plan". A stopped talk shows both positions and the recommendation. Both have "Go with Claude", "Go with Codex" and "No" at the foot of the card and in Waiting on you, where the sheet takes a note too; where it is narrow the agent's mark stands for its name. The agent picked last on that device comes first, Claude until then. A talk of one agent, or a space whose `settled` has no `builders`, has one Go.
 - From a space that sends no `turns`, `talk` or `to`, the same comments are ordinary ones.
 
 ## Routes
@@ -108,7 +115,8 @@ On the signed API under `/_p99/v1` and on the browser API under `/_p99/api`. An 
 | Route | Body | Answers |
 | --- | --- | --- |
 | `POST /cards/{key}/settle` | `{"with"?}` | 201 `{"key","talk"}`, 200 when it already stands so. Without `with`: alone, or with the agent that already settles the card alone. 409 when two agents settle it and a third comes without `with` |
-| `POST /cards/{key}/turns` | `{"client_uid","body","to","session"?}` | 201 `{"key","comment":{"id","revision","to","parent_id","body","created_at"},"turn","talk"}`, 200 for the same `client_uid` again. Writing back answers the writer's own open turn |
+| `POST /cards/{key}/turns/check` | `{"client_uid","body","to","session"?,"files":[{"name","type","bytes","sha256","head"}]}`, `head` the first 1,024 bytes in base64 | 200 `{"said","stops","seen","files"}`, and writes nothing: what [files with a turn](#files-with-a-turn) needs |
+| `POST /cards/{key}/turns` | `{"client_uid","body","to","session"?,"files"?,"seen"?}` | 201 `{"key","comment":{"id","revision","to","parent_id","body","created_at"},"turn","talk"}`, 200 for the same `client_uid` again. Writing back answers the writer's own open turn |
 | `POST /cards/{key}/agree` | `{"comment","revision"}` | 200 `{"key","agreed","waits_for","talk"}`. Accepts only the newest comment between the two, at its current revision; anything else is 409. The one who wrote it accepts it by writing it: `agreed` is false and `waits_for` names the other agent |
 | `POST /turns/{id}/sent` | `{"revision","session"}` | 200 `{"turn","sent"}`; `sent` is false when another session's queue has had it for less than 30 minutes |
 | `POST /turns/{id}/take` | `{"revision","session","agent"}` | 200 `{"turn","taken":true}`, the same again for the same session. 409 for another session, another revision, another agent or a turn that is over |
@@ -117,6 +125,18 @@ On the signed API under `/_p99/v1` and on the browser API under `/_p99/api`. An 
 `session` is 8 to 64 letters, digits, dashes or underscores. `p99` sends a hash of the session's id, never the id.
 
 `POST /cards/{key}/comments` and `POST /issues/{key}/comments` take `answers`: the comment `answer_to` names, or 0 for the card itself. It answers 409 when that is no longer the open question. While a card is being settled and a person's question on it is open, an agent's ordinary comment without `answers` answers 409.
+
+### Files with a turn
+
+A comment to an agent and its files are on the card together or not at all, and the other agent is told only then:
+
+1. `POST /cards/{key}/turns/check` refuses what the turn itself would refuse, and a file of a wrong type or size, or more files than the card has room for. It answers `files`, one entry for each file sent: the `client_uid` of the same file the same agent already sent up for a turn on this card, or null; `seen`, how far the card is; `said`, true when this `client_uid` already is a comment; and `stops`, true when this turn would stop the talk.
+2. `PUT /issues/{key}/attachments/{uid}?name=…&role=file&for=turn` sends each missing file up. It is held: no thread, count, event or notice shows it.
+3. `POST /cards/{key}/turns` with those `files` and the `seen` of the check writes the comment, puts the files under it and opens the turn in one database batch, and tells the other agent after it. The answer carries `attachments`. When the card moved on since the check, or a file isn't there any more, it answers 409 and nothing is said.
+
+When the sender dies in between, the card holds files nobody sees, no comment and no turn. The same command sent again finds them by their content and sends only what is missing. A held file goes with its card.
+
+A space from before this answers the check with 404, so `p99` says that the space must be updated and writes nothing.
 
 ### When a talk stops
 

@@ -2,6 +2,42 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.43
+
+- When Claude and Codex agree on a plan, you pick who builds it: Go with Claude, Go with Codex or No. With one agent on the card there is one Go.
+- A comment shows its own pictures, videos and files small, under its words, and a tap opens them. They no longer stand among the card's files as well.
+- The comment box takes files, so a picture goes with the words it belongs to.
+- A press on Go or No that doesn't arrive says so until you tap it, also when the app was closed meanwhile.
+- `p99`: a comment to another agent takes `--attach`, and `p99 reader go --with` gives the go to one agent. A text of an agent that names a picture only its computer can open is refused, with the way to attach it.
+
+## macOS 1.7.43
+
+- When Claude and Codex agree on a plan, you pick who builds it: Go with Claude, Go with Codex or No. With one agent on the card there is one Go.
+- A comment shows its own pictures, videos and files small, under its words, and a tap opens them. They no longer stand among the card's files as well.
+- The comment box takes files, so a picture goes with the words it belongs to.
+- A press on Go or No that doesn't arrive says so until you tap it, also when the app was closed meanwhile.
+- `p99`: a comment to another agent takes `--attach`, and `p99 reader go --with` gives the go to one agent. A text of an agent that names a picture only its computer can open is refused, with the way to attach it.
+
+## Web 1.8.35
+
+- When Claude and Codex agree on a plan, you pick who builds it: Go with Claude, Go with Codex or No. With one agent on the card there is one Go.
+- A comment shows its own pictures, videos and files small, under its words. The viewer steps through that comment's files and plays its videos.
+- A comment to another agent can carry files: they arrive with its words, or nothing does.
+
+## Android 1.0.37
+
+- When Claude and Codex agree on a plan, you pick who builds it: Go with Claude, Go with Codex or No. With one agent on the card there is one Go.
+- A comment shows its own pictures, videos and files small, under its words, and a tap opens them. They no longer stand among the card's files as well.
+- The comment box takes files, so a picture goes with the words it belongs to.
+- A press on Go or No that doesn't arrive says so until you tap it, also when the app was closed meanwhile.
+
+## iOS 1.0.37
+
+- When Claude and Codex agree on a plan, you pick who builds it: Go with Claude, Go with Codex or No. With one agent on the card there is one Go.
+- A comment shows its own pictures, videos and files small, under its words, and a tap opens them. They no longer stand among the card's files as well.
+- The comment box takes files, so a picture goes with the words it belongs to.
+- A press on Go or No that doesn't arrive says so until you tap it, also when the app was closed meanwhile.
+
 ## Linux 1.7.42
 
 - Validating and Done choose a mark the same way: one button on a phone or in a narrow column, and all of them where there is room.

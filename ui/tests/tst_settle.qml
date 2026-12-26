@@ -28,9 +28,11 @@ Item {
             Theme.touch = false
             Theme.mode = "light"
             Nav.sheet = ""
+            Backend.lostAnswers = []
             Backend.closeCard()
             Backend.openTalks = ({})
             Backend.answeredTalk = ""
+            Backend.goWith = "claude"
             Nav.view = "board"
         }
 
@@ -172,7 +174,7 @@ Item {
             tryVerify(() => all(app, "gate")[0].height > 0)
             compare(said(app, "gate-said")[0], "Claude\u2019s turn")
             compare(said(app, "gate-question")[0], "Lena Brandt still waits for an answer")
-            verify(!Nav.pick("gate:go"))
+            verify(!Nav.pick("gate:go") && !Nav.pick("gate:go:claude"))
             open("FTR-15")
             tryVerify(() => said(app, "gate-said")[0] === "Claude hasn't answered yet")
             compare(tileOf(2, "TSK-39").handling, "turn")
@@ -206,17 +208,113 @@ Item {
             compare(said(app, "talk-agreed")[0], "Agreed plan")
             tryVerify(() => said(app, "gate-said")[0] === "Claude and Codex agreed on a plan")
             verify(!all(app, "gate-said")[0].truncated)
-            const [go, no] = [Nav.pick("gate:go"), Nav.pick("gate:no")]
-            verify(go && no)
+            const [claude, codex, no] = [Nav.pick("gate:go:claude"), Nav.pick("gate:go:codex"), Nav.pick("gate:no")]
+            verify(claude && codex && no && !Nav.pick("gate:go"))
+            compare([claude, codex, no].map(b => b.Accessible.name).join("; "), "Go with Claude; Go with Codex; No")
+            compare([claude.look, codex.look].join(), "primary,plain")
+            verify(claude.x < codex.x && codex.x < no.x)
             if (Theme.touch)
-                verify(go.height >= 44 && no.height >= 44)
-            press("gate:go")
-            tryVerify(() => said(app, "gate-said")[0] === "Claude\u2019s turn")
-            verify(!Nav.pick("gate:go"))
+                verify([claude, codex, no].every(b => b.height >= 44 && b.width >= 44))
+            press("gate:go:codex")
+            tryVerify(() => said(app, "gate-said")[0] === "Codex\u2019s turn")
+            verify(!Nav.pick("gate:go:codex"))
             const last = Backend.cardData.comments.slice(-1)[0]
-            compare(last.body, "Go.")
+            compare(last.body, "Go with Codex.")
             verify(!last.author.agent)
+            compare(Backend.cardData.turns.slice(-2).map(t => [t.kind, t.to, t.from || ""].join(" ")).join("; "), "no claude codex; go codex ")
             tryVerify(() => !asks("FTR-17"))
+            tryVerify(() => tileOf(1, "FTR-17").handlingVia === "codex")
+            Backend.cardData.turns.slice(-1)[0].state = "answered"
+            Backend.applyCard(Backend.cardData)
+            compare(Backend.card.gate.state, "", "the other agent's news is nobody's turn")
+        }
+
+        function test_the_agent_picked_last_comes_first_the_next_time() {
+            const app = make()
+            compare(Backend.goWith, "claude")
+            Backend.answerAsk("juniper/ASK-8", true, "", "", null, null, "codex")
+            tryCompare(Backend, "goWith", "codex")
+            tryVerify(() => Backend.impl.state.settings.go_with === "codex")
+            open("FTR-17")
+            tryVerify(() => Nav.pick("gate:go:codex") !== null)
+            const [claude, codex] = [Nav.pick("gate:go:claude"), Nav.pick("gate:go:codex")]
+            compare([codex.look, claude.look].join(), "primary,plain")
+            verify(codex.x < claude.x)
+            Backend.applySettings(Object.assign({}, Backend.settingsRaw, { go_with: undefined }))
+            compare(Backend.goWith, "claude", "until one is picked, Claude comes first")
+        }
+
+        function test_the_bar_fits_a_small_phone_at_any_text_size_data() {
+            const out = []
+            for (const scale of [0.8, 1, 1.3, 2])
+                for (const key of ["FTR-17", "ASK-8"])
+                    out.push({ tag: key + " at " + scale, scale: scale, key: key })
+            return out
+        }
+        function test_the_bar_fits_a_small_phone_at_any_text_size(row) {
+            const app = make(["touch=1"], 360, 780)
+            Theme.textScale = row.scale
+            open(row.key)
+            tryVerify(() => Nav.pick("gate:no") !== null)
+            const all3 = ["gate:go:claude", "gate:go:codex", "gate:no"].map(Nav.pick)
+            for (const b of all3) {
+                const at = b.mapToItem(app, 0, 0)
+                verify(at.x >= 0 && at.x + b.width <= 360, "a button stays on the screen")
+                verify(b.width >= 44 && b.height >= 44)
+            }
+            verify(!all(app, "gate-said")[0].truncated, "the line is read whole")
+            const marks = all(app, "btn-agent").map(m => m.known.id).join()
+            compare(marks, all3[0].text === "Go" ? "claude,openai" : "")
+            compare(all3.map(b => b.Accessible.name).join("; "), "Go with Claude; Go with Codex; No")
+            Nav.view = "waiting"
+            Backend.closeCard()
+            tryVerify(() => Nav.pick("waiting:list") !== null)
+            for (let i = 0; i < Backend.waiting.count; ++i)
+                if (Backend.waiting.get(i).cardKey === row.key)
+                    Nav.pick("waiting:list").positionViewAtIndex(i, GridView.Center)
+            tryVerify(() => Nav.pick("wait:" + row.key + ":go:claude") !== null)
+            const first = Nav.pick("wait:" + row.key + ":go:claude")
+            verify(first.mapToItem(app, 0, 0).x >= 12, "the buttons stay inside the tile")
+            compare(first.Accessible.name, "Go with Claude on " + row.key)
+        }
+
+        function test_one_agent_or_an_older_space_has_one_go_data() { return [{ tag: "alone" }, { tag: "before" }] }
+        function test_one_agent_or_an_older_space_has_one_go(row) {
+            const app = make([], 1440, 900, row.tag)
+            open("FTR-17")
+            tryVerify(() => Nav.pick("gate:go") !== null)
+            verify(!Nav.pick("gate:go:claude") && !Nav.pick("gate:go:codex"))
+            compare(Nav.pick("gate:go").text, "Go")
+            compare(all(app, "btn-agent").length, 0)
+            press("gate:go")
+            tryVerify(() => !asks("FTR-17"))
+            const sent = JSON.parse(Backend.impl.asked.filter(x => x.what === "answerAsk").pop().json)
+            compare([sent.go, sent.with], [true, null])
+            tryVerify(() => said(app, "gate-said")[0] === "Claude\u2019s turn")
+        }
+
+        function test_a_go_is_sent_once_and_says_when_it_did_not_arrive() {
+            const app = make()
+            open("FTR-17")
+            tryVerify(() => Nav.pick("gate:go:codex") !== null)
+            const sent = () => Backend.impl.asked.filter(x => x.what === "answerAsk").length
+            Backend.impl.held = ["answerAsk"]
+            const [claude, codex, no] = ["gate:go:claude", "gate:go:codex", "gate:no"].map(Nav.pick)
+            press("gate:go:codex")
+            compare(sent(), 1)
+            verify(codex.waiting && !claude.enabled && !no.enabled)
+            Backend.applyCard(JSON.parse(JSON.stringify(Backend.cardData)))
+            compare(Nav.pick("gate:go:codex"), codex, "a card read again keeps the waiting button")
+            for (const tag of ["gate:go:codex", "gate:go:claude", "gate:no"])
+                press(tag)
+            compare(sent(), 1)
+            Backend.impl.offline = true
+            Backend.impl.release()
+            tryVerify(() => findChild(app, "toast").holding)
+            compare(findChild(app, "toast").saying, "Your Go with Codex on FTR-17 did not arrive. This device is offline.")
+            tryVerify(() => !Nav.pick("gate:go:codex").waiting)
+            verify(asks("FTR-17") && Nav.pick("gate:go:claude").enabled)
+            compare(Backend.goWith, "claude", "a go that didn't arrive isn't remembered")
         }
 
         function test_a_go_on_a_plan_that_changed_says_nothing() {
@@ -227,8 +325,91 @@ Item {
             let no = ""
             Backend.answerAsk(Backend.card.key, true, "", "2020-01-01T00:00:00.000Z", null, err => no = err.message)
             tryVerify(() => no.indexOf("read the card again") > 0)
+            verify(findChild(app, "toast").saying.indexOf("Your Go on FTR-17 did not arrive. ") === 0)
             compare(Backend.cardData.comments.length, many)
             verify(asks("FTR-17"))
+        }
+
+        function test_a_card_no_agent_settles_or_asks_on_has_no_go_and_no_data() { return faces }
+        function test_a_card_no_agent_settles_or_asks_on_has_no_go_and_no(face) {
+            const app = make(face.args, face.w, face.h)
+            open("FTR-17")
+            tryVerify(() => Nav.pick("gate:go:claude") !== null)
+            open("BUG-12")
+            tryCompare(all(app, "gate")[0] || { height: 0 }, "height", 0)
+            verify(!Nav.pick("gate:go") && !Nav.pick("gate:go:claude") && !Nav.pick("gate:go:codex") && !Nav.pick("gate:no"))
+            compare(said(app, "gate-said").length, 0)
+            Nav.go("waiting")
+            verify(!Nav.pick("wait:BUG-12:go") && !Nav.pick("wait:BUG-12:go:claude"))
+        }
+
+        function toast(app) { return findChild(app, "toast") }
+
+        function lose(app) {
+            open("FTR-17")
+            tryVerify(() => said(app, "gate-said")[0] === "Claude and Codex agreed on a plan")
+            Backend.impl.setOffline(true)
+            press("gate:go:claude")
+            tryVerify(() => toast(app).holding)
+        }
+
+        function test_a_go_that_does_not_arrive_says_so_until_it_is_read() {
+            const app = make()
+            lose(app)
+            compare(toast(app).saying, "Your Go with Claude on FTR-17 did not arrive. This device is offline.")
+            verify(!Nav.pick("toast:action"), "the card is already open")
+            Backend.told("Something else")
+            compare(toast(app).saying, "Something else")
+            toast(app).text = ""
+            verify(toast(app).holding, "it is still there after another message")
+            verify(toast(app).visible && Nav.pick("gate:go:claude"), "the card still asks")
+            compare(Backend.impl.state.unheard.length, 1)
+            mouseClick(toast(app), 20, toast(app).height / 2)
+            tryVerify(() => !toast(app).holding)
+            tryVerify(() => Backend.impl.state.unheard.length === 0)
+        }
+
+        function test_the_notice_leaves_go_and_no_free_on_a_phone() {
+            const app = make(["touch=1"], 393, 852)
+            lose(app)
+            wait(50)
+            const [notice, go] = [toast(app), Nav.pick("gate:go:claude")]
+            verify(notice.mapToItem(app, 0, notice.height).y < go.mapToItem(app, 0, 0).y)
+            press("gate:go:claude")
+            tryVerify(() => Backend.lostAnswers.length === 1 && toast(app).holding)
+        }
+
+        function test_a_go_that_arrives_on_the_second_press_takes_the_notice_away() {
+            const app = make()
+            lose(app)
+            Backend.impl.setOffline(false)
+            press("gate:go:claude")
+            tryVerify(() => said(app, "gate-said")[0] === "Claude\u2019s turn")
+            verify(!toast(app).holding)
+            compare(Backend.impl.state.unheard.length, 0)
+        }
+
+        function test_a_press_the_app_closed_on_is_said_at_the_next_start_data() {
+            return [
+                { tag: "the picked agent is said", key: "FTR-17", go: true, agent: "codex", said: "P99 closed before your Go with Codex on FTR-17 arrived. The card still asks." },
+                { tag: "the card still asks", key: "FTR-17", said: "P99 closed before your No on FTR-17 arrived. The card still asks." },
+                { tag: "it had arrived", key: "TSK-39", said: "" }
+            ]
+        }
+        function test_a_press_the_app_closed_on_is_said_at_the_next_start(d) {
+            const app = make()
+            Backend.impl.state.unheard = [{ card: { space: "juniper", key: d.key }, go: !!d.go, talkAt: null, with: d.agent || null }]
+            Backend.loadUnheard()
+            if (d.said.length) {
+                tryVerify(() => toast(app).holding)
+                compare(toast(app).saying, d.said)
+                tryVerify(() => Nav.pick("toast:action") !== null)
+                wait(20)
+                press("toast:action")
+                tryVerify(() => Backend.card !== null && Backend.card.key === d.key, 5000)
+            }
+            tryVerify(() => Backend.impl.state.unheard.length === 0)
+            verify(!toast(app).holding)
         }
 
         function test_a_press_on_the_foot_goes_to_the_comment() {
@@ -266,33 +447,36 @@ Item {
             }
             show("ASK-8")
             tryVerify(() => Nav.pick("why:ASK-8") !== null)
-            compare(Nav.pick("why:ASK-8").text, "Stopped: 8 turns without one plan.")
+            compare(Nav.pick("why:ASK-8").whole, "Stopped: 8 turns without one plan.")
             show("FTR-17")
-            tryVerify(() => Nav.pick("wait:FTR-17:go") !== null)
+            tryVerify(() => Nav.pick("wait:FTR-17:go:claude") !== null)
             const why = Nav.pick("why:FTR-17")
-            verify(why.text.indexOf("Agreed: Load the sizes first") === 0)
+            verify(why.whole.indexOf("Agreed: Load the sizes first") === 0)
+            verify(why.text === why.whole || why.text === "Agreed")
+            verify(!why.truncated || why.text === why.whole)
             verify(why.width > 40, "some of the plan is read in the row")
             press("wait:FTR-17:no")
             tryVerify(() => Nav.pick("ask:note") !== null)
             compare(all(app, "sheet:panel").length, 1)
-            verify(Nav.pick("ask:go") && Nav.pick("ask:open"))
+            verify(Nav.pick("ask:go:claude") && Nav.pick("ask:go:codex") && Nav.pick("ask:open"))
             Nav.pick("ask:note").text = "Smaller steps first"
             press("ask:no")
             tryVerify(() => !asks("FTR-17"))
             compare(Backend.impl.find({ space: "juniper", key: "FTR-17" }).comments.slice(-1)[0].body, "No. Smaller steps first")
             show("ASK-8")
-            tryVerify(() => Nav.pick("wait:ASK-8:go") !== null && !Nav.sheet.length)
+            tryVerify(() => Nav.pick("wait:ASK-8:go:codex") !== null && !Nav.sheet.length)
             wait(50)
             show("ASK-8")
-            press("wait:ASK-8:go")
+            press("wait:ASK-8:go:codex")
             tryVerify(() => !asks("ASK-8"))
+            compare(Backend.impl.find({ space: "juniper", key: "ASK-8" }).comments.slice(-1)[0].body, "Go with Codex.")
         }
 
         function test_a_plain_ask_is_still_read_and_not_answered_here() {
             make([], 1440, 900, "older")
             Nav.go("waiting")
             tryVerify(() => Nav.pick("ask:FTR-17") !== null)
-            verify(!Nav.pick("wait:FTR-17:go"))
+            verify(!Nav.pick("wait:FTR-17:go") && !Nav.pick("wait:FTR-17:go:claude"))
             Nav.ask("ask", "juniper/FTR-17")
             tryVerify(() => Nav.pick("ask:answer") !== null)
             verify(!Nav.pick("ask:go") && !Nav.pick("ask:note"))

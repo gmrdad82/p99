@@ -82,6 +82,7 @@ fn a_returning_home_reads_through_the_engine() {
     assert!(settings["theme"].is_string());
     assert_eq!(settings["font"], "default");
     assert_eq!(settings["code_font"], "jetbrains-mono");
+    assert_eq!(settings["go_with"], "claude");
     assert!(engine.call("queued", json!({})).unwrap().is_array());
     assert!(
         engine
@@ -113,10 +114,63 @@ fn an_offline_write_is_refused_in_words_and_a_bad_call_is_refused() {
         engine.call("answerAsk", answer).unwrap_err().kind,
         "Offline"
     );
+    let picked =
+        json!({ "card": { "space": "acme", "key": "BUG-1" }, "go": true, "with": "codex" });
+    assert_eq!(
+        engine.call("answerAsk", picked).unwrap_err().kind,
+        "Offline"
+    );
     let half = json!({ "card": { "space": "acme", "key": "BUG-1" } });
     assert_eq!(engine.call("answerAsk", half).unwrap_err().kind, "Invalid");
     let unknown = engine.call("nothing", Value::Null).unwrap_err();
     assert_eq!(unknown.kind, "Invalid");
+}
+
+#[test]
+fn a_go_that_did_not_arrive_is_kept_until_it_is_read() {
+    let home = home("unheard");
+    let file = home.join(".local/share/p99/unheard-answers.json");
+    let card = json!({ "space": "acme", "key": "BUG-1" });
+    let press = |go: bool| json!({ "card": card, "go": go, "talkAt": "2026-12-20T10:00:00.000Z" });
+    let engine = engine_at(&home);
+    assert_eq!(
+        engine.call("unheardAnswers", Value::Null).unwrap(),
+        json!([])
+    );
+    assert!(!file.exists());
+    assert!(engine.call("answerAsk", press(true)).is_err());
+    assert!(engine.call("answerAsk", press(false)).is_err());
+    drop(engine);
+    let engine = engine_at(&home);
+    let left = engine.call("unheardAnswers", Value::Null).unwrap();
+    assert_eq!(left, json!([press(false)]), "the last press on a card");
+    let mut picked = press(true);
+    picked["with"] = json!("codex");
+    assert!(engine.call("answerAsk", picked.clone()).is_err());
+    assert_eq!(
+        engine.call("unheardAnswers", Value::Null).unwrap(),
+        json!([picked]),
+        "the picked agent is kept with the press"
+    );
+    engine.call("answerHeard", json!({ "card": card })).unwrap();
+    assert_eq!(
+        engine.call("unheardAnswers", Value::Null).unwrap(),
+        json!([])
+    );
+}
+
+#[test]
+fn a_go_in_the_sample_data_is_kept_nowhere() {
+    let home = home("unheard-sample");
+    let engine = engine_at(&home);
+    engine.call("demoStart", Value::Null).unwrap();
+    let press = json!({ "card": { "space": "juniper", "key": "BUG-12" }, "go": true });
+    let _ = engine.call("answerAsk", press);
+    assert_eq!(
+        engine.call("unheardAnswers", Value::Null).unwrap(),
+        json!([])
+    );
+    assert!(!home.join(".local/share/p99/unheard-answers.json").exists());
 }
 
 #[test]

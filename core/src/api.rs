@@ -425,6 +425,8 @@ pub struct NewComment {
     pub parent: Option<i64>,
     #[serde(default)]
     pub internal: bool,
+    #[serde(default)]
+    pub files: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -486,6 +488,8 @@ pub struct Settings {
     pub rail: crate::config::Rail,
     #[serde(default)]
     pub waiting: crate::config::Order,
+    #[serde(default)]
+    pub go_with: crate::config::Builder,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -872,7 +876,10 @@ fn said_of(kind: &str, detail: &Value) -> String {
         "created" => "filed it".to_owned(),
         "ask" => "asked the person".to_owned(),
         "answer" => match detail.get("go").and_then(Value::as_bool) {
-            Some(true) => "said go".to_owned(),
+            Some(true) => match detail.get("with").and_then(Value::as_str) {
+                Some(agent) => format!("said {}", crate::turns::go_with(agent)),
+                None => "said go".to_owned(),
+            },
             _ => "said no".to_owned(),
         },
         "handling" => "is working on it".to_owned(),
@@ -1902,14 +1909,15 @@ impl Core {
         go: bool,
         note: Option<&str>,
         talk_at: Option<&str>,
+        with: Option<&str>,
     ) -> Result<(), CoreError> {
         if let Some(demo) = &self.demo {
-            return demo.answer_ask(card, go, note);
+            return demo.answer_ask(card, go, note, with);
         }
         self.known(&card.space)?;
         let client = crate::client::Client::for_account(&self.config(), &card.space, &None)
             .map_err(from_space)?;
-        crate::inbox::answer(&client, &self.mailbox, &card.key, go, note, talk_at)
+        crate::inbox::answer(&client, &self.mailbox, &card.key, go, note, talk_at, with)
             .map_err(from_space)?;
         Ok(())
     }
@@ -2202,6 +2210,7 @@ impl Core {
             return demo.comment(card, comment);
         }
         let body = blank(&comment.body).ok_or_else(|| invalid("a comment needs words"))?;
+        crate::wire::check_files(&comment.files).map_err(invalid)?;
         let found = self.located(card)?;
         let wire = WireComment {
             answers: None,
@@ -2211,7 +2220,7 @@ impl Core {
             parent: comment.parent,
         };
         self.with_space(&card.space, |merged, at| {
-            merged.comment(at, &found.key, wire)
+            merged.comment(at, &found.key, wire, comment.files.clone())
         })
     }
 
@@ -2355,11 +2364,7 @@ impl Core {
         if files.is_empty() {
             return Ok(());
         }
-        for file in files {
-            if !file.is_file() {
-                return Err(invalid(format!("{} isn't a file", file.display())));
-            }
-        }
+        crate::wire::check_files(files).map_err(invalid)?;
         let found = self.located(card)?;
         self.with_space(&card.space, |merged, at| {
             merged.attach(at, &found.key, files.to_vec())
@@ -2632,6 +2637,7 @@ impl Core {
             auto_update: self.config().auto_update,
             rail: window.rail,
             waiting: window.waiting,
+            go_with: window.go_with,
         }
     }
 
@@ -2744,6 +2750,7 @@ impl Core {
             config.window.notifications = settings.notifications;
             config.window.rail = settings.rail;
             config.window.waiting = settings.waiting;
+            config.window.go_with = settings.go_with;
             config.auto_update = settings.auto_update;
         })?;
         self.notifications
@@ -3109,6 +3116,19 @@ mod shown_tests {
             ),
             "moved it to Done, dropped"
         );
+    }
+
+    #[test]
+    fn a_go_with_one_agent_names_it_in_the_cards_history() {
+        let said = |detail| said_of("answer", &detail);
+        for (agent, words) in [
+            ("claude", "said Go with Claude"),
+            ("codex", "said Go with Codex"),
+        ] {
+            assert_eq!(said(serde_json::json!({"go": true, "with": agent})), words);
+        }
+        assert_eq!(said(serde_json::json!({"go": true})), "said go");
+        assert_eq!(said(serde_json::json!({"go": false})), "said no");
     }
 
     #[test]

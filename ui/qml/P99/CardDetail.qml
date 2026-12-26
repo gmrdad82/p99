@@ -33,14 +33,15 @@ Rectangle {
         if (!text.length || !card)
             return
         const where = Nav.ref
-        const about = where + " " + Nav.replyTo + " " + text
+        const files = Nav.replyFiles
+        const about = where + " " + Nav.replyTo + " " + text + " " + files.map(f => f.path).join(" ")
         if (sending === about)
             return
         sending = about
         Backend.comment(card.key, text, Nav.replyTo, Nav.replyInternal, () => {
             sending = ""
-            Nav.sentReply(where, text)
-        }, () => sending = "")
+            Nav.sentReply(where, text, files)
+        }, () => sending = "", files.map(f => f.path))
     }
 
     function saveEdit() {
@@ -143,6 +144,12 @@ Rectangle {
     Connections {
         target: Nav
         function onOpenKeyChanged() { scroller.contentY = 0 }
+        function onPickingChanged() {
+            const p = Nav.picking.length ? JSON.parse(Nav.picking) : null
+            const f = p && p.kind === "file" ? Backend.fileOf(p.id) : null
+            if (f && f.comment > 0)
+                detail.jump(f.comment, false)
+        }
     }
 
     Connections {
@@ -313,6 +320,11 @@ Rectangle {
         width: parent.width
         contentHeight: content.height + Theme.gapWide
         clip: true
+        property int looked: 0
+        function relook() { ++looked }
+        onContentYChanged: Qt.callLater(relook)
+        onHeightChanged: Qt.callLater(relook)
+        onContentHeightChanged: Qt.callLater(relook)
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: Bar {}
         Tag { name: "detail:scroll" }
@@ -686,34 +698,35 @@ Rectangle {
                         border.color: pickedNow ? Theme.accent : Theme.hairline
                         Rectangle {
                             x: 10
+                            objectName: "file-thumb"
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 44
-                            height: 44
+                            width: height
+                            height: parent.height - 20
                             radius: 6
                             clip: true
                             color: model.image ? Theme.tint(Theme.accent, 0.14) : Theme.raised
-                            Icon { anchors.centerIn: parent; name: model.image ? "image" : "clip"; size: 20; bg: parent.color; colour: Theme.soft; visible: !thumb.visible }
+                            Icon { anchors.centerIn: parent; name: model.image ? "image" : "clip"; size: Theme.glyph(20); bg: parent.color; colour: Theme.soft; visible: !thumb.visible }
                             Image {
                                 id: thumb
                                 anchors.fill: parent
                                 visible: model.image && model.url.length > 0 && status === Image.Ready
                                 source: model.image ? model.url : ""
-                                sourceSize: Qt.size(88, 88)
+                                sourceSize: Qt.size(parent.width * 2, parent.width * 2)
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
                             }
                         }
                         Column {
-                            x: 64
+                            x: parent.height
                             anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - 72
+                            width: parent.width - x - 8
                             Item {
                                 width: parent.width
                                 implicitHeight: fileName.implicitHeight
                                 Words { id: fileName; width: parent.width; text: model.name; strong: true; size: Theme.small + 1; opacity: fetch.showing ? 0 : 1 }
                                 Shimmer { objectName: "file-busy"; visible: fetch.showing; width: parent.width; height: parent.height; text: model.name; size: fileName.size; strong: true; colour: fileName.color; low: 0.45; period: fetch.period; offset: 0 }
                             }
-                            Words { text: model.bytes > 0 ? (model.bytes >= 1048576 ? (model.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(model.bytes / 1024)) + " KB") : "Sending…"; size: Theme.small; tone: "faint" }
+                            Words { text: model.bytes > 0 ? Backend.sizeSaid(model.bytes) : "Sending…"; size: Theme.small; tone: "faint" }
                         }
                         HoverHandler { id: fileHover; cursorShape: Qt.PointingHandCursor }
                         TapHandler { onTapped: if (!fetch.waiting) Backend.openAttachment(model.id) }
@@ -809,8 +822,8 @@ Rectangle {
                         active: entry.said.length > 0
                         sourceComponent: entry.model.type === "talk" ? talkFold : entry.model.type === "stop" ? stopBox : talkNote
                     }
-                    Component { id: talkNote; TalkNote { width: entry.width; said: entry.said[0] } }
-                    Component { id: talkFold; TalkFold { width: entry.width; key: Backend.openRef + "|" + entry.model.key; agents: entry.agents; said: entry.model.said; at: entry.model.at; list: entry.said } }
+                    Component { id: talkNote; TalkNote { width: entry.width; said: entry.said[0]; view: scroller } }
+                    Component { id: talkFold; TalkFold { width: entry.width; key: Backend.openRef + "|" + entry.model.key; agents: entry.agents; said: entry.model.said; at: entry.model.at; list: entry.said; view: scroller } }
                     Component {
                         id: stopBox
                         Rectangle {
@@ -857,7 +870,7 @@ Rectangle {
                         visible: entry.model.type === "comment"
                         x: entry.indent
                         width: parent.width - entry.indent
-                        height: entry.model.type === "comment" ? Math.max(40, words.y + words.height + reacts.height + 8) : 0
+                        height: entry.model.type === "comment" ? Math.max(40, reacts.y + reacts.height) : 0
 
                         Rectangle {
                             visible: entry.model.internal
@@ -886,11 +899,21 @@ Rectangle {
                             size: Theme.body
                             sites: entry.model.agent
                             blocks: entry.model.type === "comment" ? JSON.parse(entry.model.blocks) : []
+                            files: held.files
+                            onFileAsked: id => Backend.openAttachment(id, held.beside)
+                        }
+                        FilePreviews {
+                            id: held
+                            x: words.x
+                            y: words.y + words.height + (words.height > 0 ? 8 : 0)
+                            width: parent.width - x
+                            view: scroller
+                            files: entry.model.type === "comment" ? JSON.parse(entry.model.files) : []
                         }
                         Flow {
                             id: reacts
                             x: words.x
-                            y: words.y + words.height + 8
+                            y: held.y + (held.files.length > 0 ? held.height + 8 : words.height > 0 ? 0 : 8)
                             width: parent.width - x
                             spacing: 6
                             Repeater {
@@ -979,7 +1002,7 @@ Rectangle {
         readonly property real pad: Nav.keyboard <= 0 ? Nav.safeBottom : 0
         readonly property real step: replyHead.height > 0 ? 4 : 0
         width: parent.width
-        height: replyHead.height + step + box.height + Theme.gapMedium * 2 + pad
+        height: replyHead.height + step + clips.height + box.height + Theme.gapMedium * 2 + pad
         color: Theme.panel
         bottomLeftRadius: detail.bottomLeftRadius
         Rectangle { width: parent.width; height: 1; color: Theme.hairline }
@@ -1001,13 +1024,43 @@ Rectangle {
             }
         }
 
+        Item {
+            id: clips
+            objectName: "reply-files"
+            x: replyHead.x
+            anchors.top: replyHead.bottom
+            anchors.topMargin: reply.step
+            width: replyHead.width
+            height: Nav.replyFiles.length > 0 ? Math.min(tray.height + Theme.gap, Theme.filePreview * 2 + Theme.gap * 3) + Theme.gap : 0
+            clip: true
+            visible: height > 0
+            Behavior on height { enabled: Theme.normal > 0; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+            Flickable {
+                anchors.fill: parent
+                anchors.bottomMargin: Theme.gap
+                flickDeceleration: Theme.flickDeceleration
+                maximumFlickVelocity: Theme.flickVelocity
+                contentHeight: tray.height + Theme.gap
+                boundsBehavior: Flickable.StopAtBounds
+                interactive: contentHeight > height
+                clip: true
+                FilePreviews {
+                    id: tray
+                    y: Theme.gap
+                    width: parent.width - Theme.gap
+                    pending: true
+                    files: Nav.replyFiles
+                    onRemoved: file => Nav.dropReplyFile(file.id)
+                }
+            }
+        }
+
         RowLayout {
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.top: replyHead.bottom
+            anchors.top: clips.bottom
             anchors.leftMargin: detail.full ? Theme.gapMedium : detail.side - 4
             anchors.rightMargin: detail.full ? Theme.gapMedium : detail.side - 4
-            anchors.topMargin: reply.step
             spacing: Theme.gap
             Btn {
                 look: Nav.replyInternal ? "plain" : "ghost"
@@ -1017,11 +1070,25 @@ Rectangle {
                 onClicked: Nav.replyInternal = !Nav.replyInternal
                 Tag { name: "detail:internal" }
             }
+            Btn {
+                look: "ghost"
+                glyph: "clip"
+                text: ""
+                Layout.alignment: Qt.AlignBottom
+                Layout.leftMargin: Theme.touch ? -Theme.gap : 0
+                busy: detail.card !== null && Backend.sendingFiles(detail.card.key)
+                Accessible.name: "Add files to this comment"
+                ToolTip.visible: hovered && !Theme.touch
+                ToolTip.delay: 400
+                ToolTip.text: "Add files to this comment"
+                onClicked: { Nav.picksFor = "reply"; Nav.sheet = "attach" }
+                Tag { name: "detail:clip" }
+            }
             Area {
                 id: box
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(160, Math.max(Theme.tap, implicitHeight))
-                placeholderText: Nav.replyTo > 0 ? "Reply…" : "Comment… type @ to mention someone"
+                placeholderText: Nav.replyFiles.length > 0 ? "Say what to look at…" : Nav.replyTo > 0 ? "Reply…" : "Comment… type @ to mention someone"
                 text: Nav.replyText
                 onTextChanged: if (text !== Nav.replyText) Nav.replyText = text
                 Tag { name: "detail:reply" }

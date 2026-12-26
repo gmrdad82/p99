@@ -194,3 +194,39 @@ fn p99_keys_prints_the_apps_key_table_and_every_listed_key_has_its_handler_in_th
     }
     assert_eq!(said["groups"][0]["keys"][0]["shown"], "← → ↑ ↓  h j k l");
 }
+
+#[test]
+fn the_history_names_the_agent_that_got_the_go() {
+    let home = Home::new("show-go-with", |req| {
+        if req.method == "GET" && req.path.starts_with("/_p99/v1/issues/") {
+            let ada = json!({"name": "Ada Lovelace", "username": "ada", "agent": false});
+            let said = |minute: u32, detail: Value| {
+                json!({"kind": "answer", "at": format!("2026-10-22T09:{minute}:00.000Z"),
+                    "actor": "ada@example.com", "actor_name": "Ada Lovelace", "by": ada, "detail": detail})
+            };
+            let mut thread = stub::thread(9101, "One request at a time");
+            thread["events"] = json!([
+                said(10, json!({"go": true, "with": "codex"})),
+                said(
+                    20,
+                    json!({"go": true, "with": "claude", "note": "small steps"})
+                ),
+                said(30, json!({"go": true})),
+            ]);
+            return Reply::ok(thread);
+        }
+        fake::any(req)
+    });
+    let shown = home.p99(&["show", "TSK-9101"]);
+    shown.ok();
+    for line in [
+        "answer  Go with Codex\n",
+        "answer  Go with Claude: small steps\n",
+        "answer  {\"go\":true}\n",
+    ] {
+        assert!(shown.stdout.contains(line), "{line}: {}", shown.stdout);
+    }
+    let read = home.p99(&["show", "TSK-9101", "--json"]);
+    read.ok();
+    assert!(read.stdout.contains("\"with\""), "{}", read.stdout);
+}

@@ -7,10 +7,15 @@ Column {
     property var blocks: []
     property int size: Theme.body + 1
     property bool sites: false
+    property var files: []
+    signal fileAsked(int id)
     property string tone: "ink"
-    readonly property var colours: ({ accent: Theme.accent.toString(), code: Theme.soft.toString(), mono: Theme.mono, sites: md.sites })
+    readonly property var colours: ({ accent: Theme.accent.toString(), code: Theme.soft.toString(), mono: Theme.mono, sites: md.sites, files: md.files.length > 0 })
 
     function follow(link) {
+        const named = /^p99:(\d+)$/.exec(link)
+        if (named)
+            return fileAsked(Number(named[1]))
         if (!Nav.deeper(() => Backend.follow(link, false, true)))
             Qt.openUrlExternally(link)
     }

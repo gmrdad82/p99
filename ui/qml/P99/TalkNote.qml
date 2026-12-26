@@ -4,11 +4,12 @@ import P99
 Item {
     id: note
     property var said: ({})
+    property Item view: null
     readonly property bool plan: !!said.plan
     readonly property int pad: plan ? Theme.gapMedium : 0
     readonly property int column: Theme.glyph(28)
     objectName: "talk-note"
-    implicitHeight: words.y + words.height + (reacts.visible ? reacts.height + 8 : 0) + pad
+    implicitHeight: held.y + (held.files.length > 0 ? held.height : 0) + (reacts.visible ? reacts.height + 8 : 0) + pad
     height: implicitHeight
 
     Rectangle {
@@ -60,12 +61,22 @@ Item {
         tone: note.plan ? "ink" : "soft"
         sites: true
         blocks: note.said.blocks || []
+        files: held.files
+        onFileAsked: id => Backend.openAttachment(id, held.beside)
+    }
+    FilePreviews {
+        id: held
+        x: head.x
+        y: words.y + words.height + (files.length > 0 && words.height > 0 ? 8 : 0)
+        width: head.width
+        view: note.view
+        files: note.said.files || []
     }
     Flow {
         id: reacts
         visible: (note.said.reactions || []).length > 0
         x: head.x
-        y: words.y + words.height + 8
+        y: held.y + (held.files.length > 0 ? held.height : 0) + 8
         width: head.width
         spacing: 6
         Repeater {
