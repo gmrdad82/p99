@@ -5,10 +5,12 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 ## Linux 1.7.49
 
 - `p99 reader tell` puts a message from Bufinda into one exact Codex or Claude Code conversation that is open on this computer and wakes it: never another one, never a new one, and never twice for the same key.
+- The skill `p99` ships for agents gives a card in their own chat as one link each agent's own apps can open: the shared board's address in Claude, the `p99://` link in Codex.
 
 ## macOS 1.7.49
 
 - `p99 reader tell` puts a message from Bufinda into one exact Codex or Claude Code conversation that is open on this computer and wakes it: never another one, never a new one, and never twice for the same key.
+- The skill `p99` ships for agents gives a card in their own chat as one link each agent's own apps can open: the shared board's address in Claude, the `p99://` link in Codex.
 
 ## Web 1.8.39
 
