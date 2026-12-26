@@ -214,6 +214,8 @@ Item {
             verify(claude && codex && no && !Nav.pick("gate:go"))
             compare([claude, codex, no].map(b => b.Accessible.name).join("; "), "Go with Claude; Go with Codex; No")
             compare([claude.look, codex.look].join(), "primary,plain")
+            compare([claude.text, codex.text, no.text].join(), "Go,Go,No", "the agents are shown by their marks")
+            compare(all(app, "btn-agent").map(m => m.known.id).join(), "claude,openai")
             verify(claude.x < codex.x && codex.x < no.x)
             if (Theme.touch)
                 verify([claude, codex, no].every(b => b.height >= 44 && b.width >= 44))
@@ -266,7 +268,7 @@ Item {
             }
             verify(!all(app, "gate-said")[0].truncated, "the line is read whole")
             const marks = all(app, "btn-agent").map(m => m.known.id).join()
-            compare(marks, all3[0].text === "Go" ? "claude,openai" : "")
+            compare(marks, "claude,openai")
             compare(all3.map(b => b.Accessible.name).join("; "), "Go with Claude; Go with Codex; No")
             Nav.view = "waiting"
             Backend.closeCard()
