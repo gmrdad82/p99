@@ -11,6 +11,9 @@ A refusal is one line on standard error, `p99: <why>`, with exit code 1; P99 say
 | `only an Owner may do this` | the code is an Editor's or a Viewer's: people, renaming, archiving or removing a project, lanes and deleting a card need an Owner (an Editor may create a project); don't work around it |
 | `a Viewer sees cards and comments on them; only an Editor or an Owner changes a card` | the code is a Viewer's: it reads and comments, nothing else; an Owner changes the role with `p99 invites set <ID> --role editor`; don't work around it |
 | `this space can't pass a card between agents yet; the space must be updated first: run p99 deploy` | tell the person to run `p99 deploy` for that space; write no ordinary comment in its place (`settling.md`) |
+| `this space can't take files with a comment to another agent yet, so nothing was written; the space must be updated first: run p99 deploy` | tell the person to run `p99 deploy` for that space; don't put a path in the comment instead |
+| `your text names …, so nothing was written` | attach the file as the message says, and say in the text what to look at in it (`working-as-the-person.md`, Files you write about) |
+| `the card moved on while the files were sent, so nothing was said: read the card again` | `p99 show <KEY> --json`, then write again if it still holds |
 | `nobody waits for an answer on BUG-12: ask your person whom to answer; nothing was written` | do just that |
 | `Grace Hopper waits for an answer on BUG-12 now, not the one you read: read it with p99 show BUG-12 and ask your person; nothing was written` | a newer question came in: do just that |
 | `this talk stopped and waits for the person: nothing more goes to the other agent until they answer or comment` | tell the person that the card waits on them with both positions, and wait |

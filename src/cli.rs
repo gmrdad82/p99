@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use crate::client::Client;
 use crate::config::{Config, WHOLE};
 use crate::local::{Draft, Pending};
+use crate::local_media::Cure;
 use crate::trailers;
 use crate::wire::{
     Announced, Build, BuildItem, Change, Code, Grant, Issue, KINDS, ListQuery, NewCode, Summary,
@@ -899,10 +900,6 @@ pub(crate) fn text_arg(value: &str) -> Result<String, String> {
     } else {
         Ok(value.to_owned())
     }
-}
-
-fn read_attachment(path: &Path) -> Result<(String, &'static str, Vec<u8>), String> {
-    crate::wire::read_file(path)
 }
 
 pub fn named(global: &Global) -> Option<&str> {
@@ -2457,6 +2454,8 @@ fn edit(config: &Config, global: &Global, args: &EditArgs) -> Result<(), String>
     };
     let (client, space) = client_for(config, global)?;
     every_key(&args.keys, &space)?;
+    let texts = [args.title.as_deref(), body.as_deref()];
+    edited_media(&client, &space, &args.keys, &texts)?;
     crate::boards::each(global, &args.keys, |raw| {
         edit_one(
             &client,
@@ -2468,6 +2467,30 @@ fn edit(config: &Config, global: &Global, args: &EditArgs) -> Result<(), String>
             body.as_ref(),
         )
     })
+}
+
+fn edited_media(
+    client: &Client,
+    space: &str,
+    keys: &[String],
+    texts: &[Option<&str>],
+) -> Result<(), String> {
+    let texts: Vec<&str> = texts.iter().copied().flatten().collect();
+    if client.acts().is_none() || texts.is_empty() {
+        return Ok(());
+    }
+    let mut found = crate::local_media::unattached(&texts, &[]);
+    if !found.is_empty()
+        && let Ok(thread) = key_of(&keys[0], space).and_then(|key| client.thread(&key))
+    {
+        let stood = [thread.issue.title.as_str(), thread.issue.body.as_str()];
+        let stood = crate::local_media::unattached(&stood, &[]);
+        found.retain(|one| !stood.iter().any(|was| was.path == one.path));
+    }
+    if found.is_empty() {
+        return Ok(());
+    }
+    Err(crate::local_media::refused(&found, &Cure::Card(keys)))
 }
 
 fn edit_one(
@@ -2573,6 +2596,12 @@ fn mark(config: &Config, global: &Global, args: &MarkArgs) -> Result<(), String>
         ..Change::default()
     };
     every_key(&args.keys, &space)?;
+    crate::local_media::check(
+        &client,
+        &[note.as_deref().unwrap_or_default()],
+        &[],
+        Cure::Card(&args.keys),
+    )?;
     crate::boards::each(global, &args.keys, |raw| {
         write_key(raw, &space)?;
         let done = offline::write(

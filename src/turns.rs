@@ -1,14 +1,20 @@
 use p99::client::{Client, NO_TURNS, now, uid};
 use p99::inbox::{Found, config_dirs, found, session};
+use p99::local::{Under, Upload};
 use p99::mailbox::Mailbox;
-use p99::turns::{Desk, Held, Party, Scope, Turn, agent_key, agent_name, agents_here, seal};
-use p99::wire::{Issue, out};
+use p99::turns::{
+    Desk, Directed, Held, Party, Scope, Turn, agent_key, agent_name, agents_here, seal,
+};
+use p99::wire::{Issue, file_uid, out};
 use serde_json::{Value, json};
 
 use crate::card::{NewComment, refusal};
-use crate::cli::card::{CardAgreeArgs, CardAnswerArgs, CardCommentArgs, CardSettleArgs};
-use crate::cli::{Global, client_for, key_of, print_json, text_arg};
+use crate::cli::card::{
+    CardAgreeArgs, CardAnswerArgs, CardCommentArgs, CardSettleArgs, attachments,
+};
+use crate::cli::{Global, client_for, key_of, offline, print_json, text_arg};
 use crate::config::Config;
+use crate::local_media::{Cure, check as media};
 use crate::profiles::env;
 
 const AS_AGENT: &str = "only an agent settles a card with another agent; add --agent";
@@ -200,18 +206,40 @@ pub(crate) fn direct(
     let Some(via) = client.acts() else {
         return Err(AS_AGENT.to_owned());
     };
+    let files = attachments(&args.attach)?;
+    media(&client, &[&text], &args.attach, Cure::Attach)?;
     let sealed = session(env).map(|session| seal(&session));
-    let done = client
-        .turn_to(&key, &uid(), &text, to, sealed.as_deref())
-        .map_err(refusal)?;
+    let sealed = sealed.as_deref();
+    let (done, before) = if files.is_empty() {
+        let done = client.turn_to(&key, &uid(), &text, to, sealed, None);
+        (done.map_err(refusal)?, false)
+    } else {
+        let me = agent_key(via.as_deref());
+        with_files(&client, (&space, &key), (&me, to), &text, sealed, files)?
+    };
     Desk::here().over(&space, &done.key, &agent_key(via.as_deref()));
     let joined = joined(&client, &space, &done.key);
     if global.json {
         let mut value = serde_json::to_value(&done).map_err(|e| e.to_string())?;
         value["space"] = json!(space);
+        if before {
+            value["already"] = json!(true);
+        }
         return print_json(&value);
     }
     let talk = done.talk.unwrap_or_default();
+    if before {
+        out!(
+            "comment {} on {} already said this to {} with its files; nothing was sent again",
+            done.comment.id,
+            done.key,
+            agent_name(&done.comment.to)
+        );
+        return Ok(());
+    }
+    for file in &done.attachments {
+        out!("attached {} as {}", file.name, file.id);
+    }
     out!(
         "said to {} on {}: comment {}, turn {} of {}; no person is told",
         agent_name(&done.comment.to),
@@ -222,6 +250,61 @@ pub(crate) fn direct(
     );
     hears(joined.as_ref());
     Ok(())
+}
+
+fn with_files(
+    client: &Client,
+    (space, key): (&str, &str),
+    (me, to): (&str, &str),
+    text: &str,
+    sealed: Option<&str>,
+    mut files: Vec<Upload>,
+) -> Result<(Directed, bool), String> {
+    let mut seen = Vec::new();
+    files.retain(|(name, _, bytes)| {
+        let one = file_uid("", name, bytes);
+        let new = !seen.contains(&one);
+        seen.push(one);
+        new
+    });
+    seen.sort();
+    let whom = agent_key(Some(to));
+    let number = p99::wire::item_number(key).unwrap_or_default();
+    let owner = format!("{space}/{number}/{me}/{whom}/{}", seen.join("/"));
+    let uid = format!("turn-{}", file_uid(&owner, "", text.as_bytes()));
+    let ready = client
+        .check_turn(key, &uid, text, to, sealed, &files)
+        .map_err(refusal)?;
+    let mut held = Vec::new();
+    for (at, file) in files.iter().enumerate() {
+        let there = ready.files.get(at).cloned().flatten();
+        let named = there.clone().unwrap_or_else(p99::client::uid);
+        if there.is_none() && !ready.said && !ready.stops {
+            client.hold_for_turn(key, &named, file).map_err(|why| {
+                format!(
+                    "{} wasn't attached, so nothing was said to {}: {}. Run the same command again: a file that is already there isn't sent twice",
+                    file.0,
+                    agent_name(&whom),
+                    refusal(why)
+                )
+            })?;
+        }
+        held.push(named);
+    }
+    if ready.said {
+        held.clear();
+    }
+    let done = client
+        .turn_to(
+            key,
+            &uid,
+            text,
+            to,
+            sealed,
+            Some((&held, ready.seen.as_deref())),
+        )
+        .map_err(refusal)?;
+    Ok((done, ready.said))
 }
 
 pub(crate) fn agree(config: &Config, global: &Global, args: &CardAgreeArgs) -> Result<(), String> {
@@ -268,9 +351,11 @@ pub(crate) fn answer(
     global: &Global,
     args: &CardAnswerArgs,
 ) -> Result<(), String> {
+    let files = attachments(&args.attach)?;
     let text = text_arg(&args.text)?;
     let (client, space) = client_for(config, global)?;
     let key = asked_key(&args.key, &space)?;
+    media(&client, &[&text], &args.attach, Cure::Attach)?;
     let thread = client.thread(&key).map_err(refusal)?;
     if thread.turns.is_none() {
         return Err(NO_TURNS.to_owned());
@@ -307,8 +392,21 @@ pub(crate) fn answer(
     };
     let reply = client.card_comment(&key, &request).map_err(refusal)?;
     wrote(&client, &space, &reply.key);
+    let under = Under::Comment(reply.comment.id);
+    let attached = offline::attach(&client, &space, &reply.key, &files, under).map_err(|why| {
+        format!(
+            "the answer is written, but {why}. Send the file with p99 card attach {}, never the answer again",
+            reply.key
+        )
+    })?;
     if global.json {
         let mut value = serde_json::to_value(&reply).map_err(|e| e.to_string())?;
+        if !files.is_empty() {
+            value["attachments"] = json!(attached.sent);
+        }
+        if !attached.queued.is_empty() {
+            value["waiting"] = json!(attached.queued);
+        }
         value["answered"] = json!(asked);
         value["space"] = json!(space);
         return print_json(&value);
@@ -318,6 +416,7 @@ pub(crate) fn answer(
         crate::card::who(&asked.author),
         reply.key
     );
+    offline::waiting_lines(&attached);
     Ok(())
 }
 

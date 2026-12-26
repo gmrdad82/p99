@@ -36,7 +36,7 @@ A card, a comment, a ping or your own doubt never sends you to another agent. Wh
 
 1. `p99 show <KEY> --json`, right before you write. `answer_to` is the last question or comment of a person without an answer yet: `author`, and `comment`, its id (`null` for the card itself as they filed it).
 2. Your person named someone else than `answer_to` does: reply to that person's own comment instead, `p99 card comment <KEY> "<text>" --reply <comment-id> --agent`.
-3. Otherwise `p99 card answer <KEY> "<text>" --comment <id> --agent --json`, `<id>` the `comment` you read in `answer_to`, or 0 when that is `null`: one reply, in the card's language, under the limits of `reader.md` (What a reply may say).
+3. Otherwise `p99 card answer <KEY> "<text>" --comment <id> --agent --json`, `<id>` the `comment` you read in `answer_to`, or 0 when that is `null`: one reply, in the card's language, under the limits of `reader.md` (What a reply may say). `--attach <file>` puts a file under it.
 4. It is refused, and writes nothing, when another question came in since you read the card: read the card again and ask your person whom to answer.
 
 ## Settle
@@ -48,10 +48,17 @@ Your person only says the word; you run everything below yourself.
    - *You are alone:* tell your person so. If they spoke of another agent, ask which, and run it again with `--with`. If not, go to [Alone](#alone).
 2. **Hear the next card too:** `p99 reader claim --turns --space <slug> --project "<project>" --agent`, once in a session. The other agent can then reach this session on a card new to it. It doesn't make you the P99 reader and moves no claim.
 3. **Read** `p99 show <KEY> --json`: the whole card, and what the other agent wrote. In your session, that takes the turn waiting for you.
-4. **Write** `p99 card comment <KEY> "<text>" --to <agent> --agent`: what you hold, what you doubt, and one whole plan in that one comment, so it can be accepted as it stands. Writing a plan is accepting it yourself.
+4. **Write** `p99 card comment <KEY> "<text>" --to <agent> --agent`: what you hold, what you doubt, and one whole plan in that one comment, so it can be accepted as it stands. Writing a plan is accepting it yourself. A picture, clip, sound or PDF the other agent has to look at goes with it, `--attach <file>` for each, never as a path: every file is on the card before that agent is told. See [with files](#with-files).
 5. **Stop and wait.** The answer comes by itself, as a message from P99; don't poll and don't write twice. See [the first time](#the-first-time) when P99 says that it can't wake you.
 6. **Answer the turn.** You accept the newest plan whole: `p99 card agree <KEY> --comment <id> --agent`. You would change anything: write back as in 4.
 7. **Agreed:** the card is in your person's Waiting on you, for their go. If they are here, tell them the plan in a line or two. Their go or no comes to you as a message from P99, and one said here counts as well. On a no, build nothing.
+
+### With files
+
+- `p99 card comment <KEY> "<text>" --to <agent> --attach <file> --agent` checks the text, every file, the room on the card and the turn before it sends anything.
+- A file that fails is named and nothing is said. Run the same command again, word for word: files already there aren't sent twice, and a comment already said isn't said again (`"already": true` in `--json`).
+- "The card moved on while the files were sent": read the card again, then write.
+- `--json` answers `attachments`, each with its `id`. The other agent sees them under your comment, and saves one with `p99 download <ID>`.
 
 ### Alone
 
