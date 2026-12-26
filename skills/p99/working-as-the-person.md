@@ -66,10 +66,24 @@ p99 edit BUG-12 --due fri --agent                                          # "BU
 - `p99 assign <KEY> --none` leaves a card unassigned.
 - Several cards at once, as the app's select bar does: `p99 mark BUG-12 BUG-13 check`, `p99 assign BUG-12 BUG-13 @ada.lovelace` (`--none` leaves them all unassigned), `p99 edit BUG-12 BUG-13 --due fri` or `--kind task`; every key is checked before anything is written, the text output says one line per card and `--json` answers a list of the cards, one per key, as `p99 card status` does with several. `--title`, `--text` and `--project` change one card at a time.
 - Drop cards that won't be done, as the select bar's Drop… does: `p99 card drop BUG-12 TSK-7 --note "Not needed after the redesign" --agent` moves each to Done with ✗ and that one reason, wherever it was; `--json` answers a list of the cards. A mark alone (`p99 mark`) never moves a card.
+- `p99 card answer` takes `--attach <file>` too, and so does `p99 card comment --to <agent>` (`settling.md`, With files). `p99 edit`, `p99 mark`, `p99 card status`, `p99 card drop`, `p99 card link` and `p99 reader ask` take no files: attach first with `p99 card attach`, then name the file in the text.
 - `p99 card attach <KEY> <file>...` attaches files to a card with no comment, as the app's paperclip does (Editors and Owners); `--json` answers `{"key","space","attachments"}`, and a file the space can't take yet waits in the outbox (`"waiting"`).
 - `p99 merge` and `p99 delete` only when the person names the cards.
 - `p99 merge --into <KEY> <KEYS>...` folds duplicates into one card; `p99 merge --off <KEYS>...` takes cards out again, as the web's Not a duplicate (`<KEY> is no longer a duplicate`; `--json` is the card, an array for several). A card closed as a duplicate is refused until it is back in a lane: `p99 card status <KEY> new` first.
 - After a write, run `p99 show <KEY> --json` and report what it now says.
+
+## Files you write about
+
+Whoever reads the card, a person or another agent, can't open a file on your computer. So:
+
+- **Attach what you ask them to look at.** A screenshot, a clip, a recording or a PDF goes up with the very comment that speaks of it, `--attach <file>`, a turn to another agent included, with a sentence on what to look at in it. A comment's files show inside that comment as small previews, on the web and in the app.
+- **A path only where the file itself is the work**, such as code: `src/cart.rs:40` is right. A path to a picture, video, sound or PDF never is.
+- **Too large** (over 20 MB): attach a smaller copy, an excerpt with its time range, or a contact sheet, and say in the text that it is one and what the full original is, without its path.
+- **On the card already:** don't send it again. Name it by file name and id from `p99 show`.
+- **Nothing private.** Look at the file before it goes up: no password, key, code or other people's details, and nothing of the person's that the card doesn't need. Unsure: ask them first.
+- **At most 30 files on a card.** Send the ones that show something. When the card is full, say so to the person; never delete a card or a file to make room.
+
+`p99` refuses an agent's text that names a picture, video, sound or PDF found on this computer and not attached with it: "your text names …, so nothing was written", with the command to run instead. It is only a net. It doesn't see every way to name a file, and it never attaches anything by itself.
 
 ## A card from a screenshot
 

@@ -9,6 +9,7 @@ use p99::turns::{Desk, Held, Scope};
 use serde_json::json;
 
 use crate::cli::Global;
+use crate::local_media::Cure;
 use crate::profiles::env;
 
 #[derive(clap::Args)]
@@ -438,6 +439,8 @@ fn ask(mailbox: &Mailbox, global: &Global, key: &str, text: &str) -> Result<(), 
     };
     let (client, space) = crate::cli::client_for(&config, &acting)?;
     crate::cli::write_key(key, &space)?;
+    let keys = [key.to_owned()];
+    crate::local_media::check(&client, &[text], &[], Cure::Card(&keys))?;
     let done = p99::inbox::ask(&client, mailbox, key, text, client.acts().flatten())?;
     if global.json {
         return crate::cli::print_json(&done);

@@ -19,6 +19,10 @@ struct Card {
     turns: Vec<Value>,
     answer_to: Value,
     held: bool,
+    keeps_no_files: bool,
+    refuses: String,
+    kept: Vec<(String, String, String)>,
+    told: Vec<Value>,
 }
 
 type Shared = Arc<Mutex<Card>>;
@@ -71,11 +75,61 @@ fn answer(card: &Shared, req: &Req) -> Reply {
             card.talk = talk(state, me, with.as_deref());
             Reply::json(201, json!({"key": "BUG-12", "talk": card.talk}))
         }
-        ("POST", "/_p99/v1/cards/12/turns") => Reply::json(
-            201,
-            json!({"key": "BUG-12", "comment": {"id": 32, "revision": 1, "to": req.json()["to"], "parent_id": 31, "body": req.json()["body"], "created_at": AT},
-                   "turn": turn(6, "claude", "waiting", 1), "talk": talk("talking", "claude", Some("codex"))}),
-        ),
+        ("POST", "/_p99/v1/cards/12/turns/check") if card.keeps_no_files => {
+            Reply::problem(404, "no such route")
+        }
+        ("POST", "/_p99/v1/cards/12/turns/check") => {
+            let sent = req.json();
+            let files: Vec<Option<&str>> = sent["files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|file| {
+                    let found = card
+                        .kept
+                        .iter()
+                        .find(|one| file["sha256"] == one.2 && file["name"] == one.1);
+                    found.map(|one| one.0.as_str())
+                })
+                .collect();
+            let said = card
+                .told
+                .iter()
+                .any(|one| one["client_uid"] == sent["client_uid"]);
+            Reply::ok(json!({"said": said, "stops": false, "seen": "31.2", "files": files}))
+        }
+        ("PUT", path) if path.starts_with("/_p99/v1/issues/12/attachments/") => {
+            assert_eq!(req.param("for"), Some("turn"));
+            let name = req.param("name").unwrap().to_owned();
+            if name == card.refuses {
+                return Reply::problem(500, "the store is away");
+            }
+            let uid = req.path.rsplit('/').next().unwrap().to_owned();
+            let sha = sha(&req.body);
+            card.kept.push((uid.clone(), name.clone(), sha));
+            Reply::json(
+                201,
+                json!({"id": 40 + card.kept.len(), "client_uid": uid, "role": "file", "name": name, "bytes": req.body.len()}),
+            )
+        }
+        ("POST", "/_p99/v1/cards/12/turns") => {
+            let sent = req.json();
+            card.told.push(sent.clone());
+            let files: Vec<Value> = sent["files"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|uid| {
+                    let at = card.kept.iter().position(|one| *uid == one.0).unwrap();
+                    json!({"id": 41 + at, "client_uid": uid, "role": "file", "name": card.kept[at].1, "comment_id": 32})
+                })
+                .collect();
+            Reply::json(
+                201,
+                json!({"key": "BUG-12", "comment": {"id": 32, "revision": 1, "to": sent["to"], "parent_id": 31, "body": sent["body"], "created_at": AT},
+                       "turn": turn(6, "claude", "waiting", 1), "talk": talk("talking", "claude", Some("codex")), "attachments": files}),
+            )
+        }
         ("POST", "/_p99/v1/cards/12/agree") => Reply::ok(
             json!({"key": "BUG-12", "agreed": true, "waits_for": null, "talk": talk("agreed", "claude", Some("codex"))}),
         ),
@@ -95,6 +149,21 @@ fn answer(card: &Shared, req: &Req) -> Reply {
         ),
         _ => fake::any(req),
     }
+}
+
+fn sha(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    crate::stub::hex(&Sha256::digest(bytes))
+}
+
+fn picture(home: &Home, name: &str) -> String {
+    let path = home.dir.join(name);
+    std::fs::write(&path, format!("picture {name}")).unwrap();
+    std::fs::canonicalize(path)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned()
 }
 
 fn home(name: &str) -> (Home, Shared) {
@@ -586,4 +655,211 @@ fn us_turns_009_the_sync_process_hands_a_live_turn_to_the_session_and_says_sent(
     );
     let sent = home.stub.call("POST", "/_p99/v1/turns/5/sent").json();
     assert_eq!(sent["revision"], 2);
+}
+
+const PUTS: &str = "/_p99/v1/issues/12/attachments/";
+
+fn steps(home: &Home) -> Vec<String> {
+    home.stub
+        .writes()
+        .iter()
+        .map(|req| match req.param("name") {
+            Some(name) => format!("file {name}"),
+            None => req.path.rsplit('/').next().unwrap().to_owned(),
+        })
+        .collect()
+}
+
+#[test]
+fn us_turns_020_a_comment_to_an_agent_sends_its_files_first_and_then_the_turn_that_names_them() {
+    let (home, card) = home("us-turns-files");
+    let (cart, total) = (picture(&home, "cart.png"), picture(&home, "total.png"));
+    let say = [
+        "card",
+        "comment",
+        "BUG-12",
+        "Compare the two totals.",
+        "--to",
+        "codex",
+        "--attach",
+        &cart,
+        "--attach",
+        &total,
+        "--agent",
+        "--json",
+    ];
+    let said = claude(&home, &say);
+    said.ok();
+    assert_eq!(
+        steps(&home),
+        ["check", "file cart.png", "file total.png", "turns"]
+    );
+    let said = said.json();
+    let names: Vec<&str> = said["attachments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|file| file["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["cart.png", "total.png"]);
+    assert_eq!(said["attachments"][0]["comment_id"], 32);
+    let sent = home.stub.call("POST", "/_p99/v1/cards/12/turns").json();
+    let kept: Vec<String> = card
+        .lock()
+        .unwrap()
+        .kept
+        .iter()
+        .map(|one| one.0.clone())
+        .collect();
+    assert_eq!(
+        (&sent["files"], &sent["seen"]),
+        (&json!(kept), &json!("31.2"))
+    );
+    let again = claude(&home, &say);
+    again.ok();
+    assert_eq!(again.json()["already"], true);
+    assert_eq!(home.stub.under("PUT", PUTS).len(), 2, "no file goes twice");
+    let turns = home.stub.calls("POST", "/_p99/v1/cards/12/turns");
+    assert_eq!(turns[0].json()["client_uid"], turns[1].json()["client_uid"]);
+}
+
+#[test]
+fn us_turns_021_a_file_that_fails_is_named_and_nothing_is_said_until_the_retry_sends_what_is_missing()
+ {
+    let (home, card) = home("us-turns-file-fails");
+    card.lock().unwrap().refuses = "total.png".into();
+    let (cart, total) = (picture(&home, "cart.png"), picture(&home, "total.png"));
+    let say = [
+        "card", "comment", "BUG-12", "Compare.", "--to", "codex", "--attach", &cart, "--attach",
+        &total, "--agent",
+    ];
+    claude(&home, &say).refused("total.png wasn't attached, so nothing was said to Codex: the store is away. Run the same command again: a file that is already there isn't sent twice");
+    assert!(
+        home.stub
+            .calls("POST", "/_p99/v1/cards/12/turns")
+            .is_empty()
+    );
+    card.lock().unwrap().refuses.clear();
+    claude(&home, &say).ok();
+    let names: Vec<String> = card
+        .lock()
+        .unwrap()
+        .kept
+        .iter()
+        .map(|one| one.1.clone())
+        .collect();
+    assert_eq!(names, ["cart.png", "total.png"]);
+    assert_eq!(home.stub.calls("POST", "/_p99/v1/cards/12/turns").len(), 1);
+}
+
+#[test]
+fn us_turns_022_one_bad_file_or_an_older_space_sends_nothing() {
+    let (home, card) = home("us-turns-bad-file");
+    let cart = picture(&home, "cart.png");
+    let gone = home.dir.join("gone.png");
+    let gone = gone.to_str().unwrap();
+    let bad = claude(
+        &home,
+        &[
+            "card", "comment", "BUG-12", "See.", "--to", "codex", "--attach", &cart, "--attach",
+            gone, "--agent",
+        ],
+    );
+    assert_eq!(bad.code, Some(1));
+    assert!(bad.stderr.contains("gone.png: "), "{}", bad.stderr);
+    assert!(home.stub.writes().is_empty(), "not even a check");
+    card.lock().unwrap().keeps_no_files = true;
+    claude(
+        &home,
+        &[
+            "card", "comment", "BUG-12", "See.", "--to", "codex", "--attach", &cart, "--agent",
+        ],
+    )
+    .refused("this space can't take files with a comment to another agent yet, so nothing was written; the space must be updated first: run p99 deploy");
+    assert_eq!(steps(&home), ["check"]);
+}
+
+#[test]
+fn us_turns_023_an_agents_text_that_names_a_local_picture_is_refused_until_it_is_attached() {
+    let (home, _) = home("us-turns-named");
+    let cart = picture(&home, "cart.png");
+    let text = format!("The total is wrong in {cart}.");
+    let refusal = format!(
+        "your text names {cart}, a file only this computer can open, so nothing was written. Run it again with --attach {cart} and say in the text what to look at. If it is on the card already, name it by file name and id from p99 show instead of the path."
+    );
+    for more in [&["--to", "codex"][..], &[][..], &["--internal"][..]] {
+        let mut say = vec!["card", "comment", "BUG-12", &text, "--agent"];
+        say.extend(more);
+        claude(&home, &say).refused(&refusal);
+    }
+    claude(&home, &["card", "answer", "BUG-12", &text, "--agent"]).refused(&refusal);
+    let first = format!(
+        "This command takes no files: run p99 card attach BUG-12 {cart} first, then name it in the text by file name, without the path."
+    );
+    for takes_none in [
+        &["reader", "ask", "BUG-12", &text][..],
+        &["edit", "BUG-12", "--text", &text, "--agent"][..],
+        &["mark", "BUG-12", "cross", "--note", &text, "--agent"][..],
+        &[
+            "card", "status", "BUG-12", "planned", "--note", &text, "--agent",
+        ][..],
+        &[
+            "card", "link", "BUG-12", "abc1234", "--note", &text, "--agent",
+        ][..],
+    ] {
+        let out = claude(&home, takes_none);
+        assert_eq!(out.code, Some(1), "{takes_none:?} {}", out.stderr);
+        assert!(out.stderr.contains(&first), "{takes_none:?} {}", out.stderr);
+    }
+    let filed = claude(
+        &home,
+        &[
+            "card",
+            "new",
+            "--project",
+            "Shop",
+            "--title",
+            "Wrong total",
+            "--body",
+            &text,
+            "--agent",
+        ],
+    );
+    assert!(
+        filed.stderr.contains("Run it again with --attach"),
+        "{}",
+        filed.stderr
+    );
+    assert!(
+        home.stub.writes().is_empty(),
+        "nothing was written: {:?}",
+        steps(&home)
+    );
+    claude(
+        &home,
+        &[
+            "card", "comment", "BUG-12", &text, "--to", "codex", "--attach", &cart, "--agent",
+        ],
+    )
+    .ok();
+    assert_eq!(steps(&home), ["check", "file cart.png", "turns"]);
+}
+
+#[test]
+fn us_turns_024_code_missing_files_and_a_persons_own_words_go_through() {
+    let (home, _) = home("us-turns-plain");
+    let cart = picture(&home, "cart.png");
+    let code = picture(&home, "total.rs");
+    let gone = home.dir.join("gone.png").display().to_string();
+    for text in [
+        format!("fixed in {code}:12"),
+        format!("{gone} is not there"),
+        format!("```sh\npcod probe {cart}\n```"),
+        "https://example.com/shots/cart.png and cart.png on the card".to_owned(),
+    ] {
+        claude(&home, &["card", "comment", "BUG-12", &text, "--agent"]).ok();
+    }
+    home.p99(&["card", "comment", "BUG-12", &format!("see {cart}")])
+        .ok();
+    assert_eq!(home.stub.writes().len(), 5);
 }

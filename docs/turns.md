@@ -108,7 +108,8 @@ On the signed API under `/_p99/v1` and on the browser API under `/_p99/api`. An 
 | Route | Body | Answers |
 | --- | --- | --- |
 | `POST /cards/{key}/settle` | `{"with"?}` | 201 `{"key","talk"}`, 200 when it already stands so. Without `with`: alone, or with the agent that already settles the card alone. 409 when two agents settle it and a third comes without `with` |
-| `POST /cards/{key}/turns` | `{"client_uid","body","to","session"?}` | 201 `{"key","comment":{"id","revision","to","parent_id","body","created_at"},"turn","talk"}`, 200 for the same `client_uid` again. Writing back answers the writer's own open turn |
+| `POST /cards/{key}/turns/check` | `{"client_uid","body","to","session"?,"files":[{"name","type","bytes","sha256","head"}]}`, `head` the first 1,024 bytes in base64 | 200 `{"said","stops","seen","files"}`, and writes nothing: what [files with a turn](#files-with-a-turn) needs |
+| `POST /cards/{key}/turns` | `{"client_uid","body","to","session"?,"files"?,"seen"?}` | 201 `{"key","comment":{"id","revision","to","parent_id","body","created_at"},"turn","talk"}`, 200 for the same `client_uid` again. Writing back answers the writer's own open turn |
 | `POST /cards/{key}/agree` | `{"comment","revision"}` | 200 `{"key","agreed","waits_for","talk"}`. Accepts only the newest comment between the two, at its current revision; anything else is 409. The one who wrote it accepts it by writing it: `agreed` is false and `waits_for` names the other agent |
 | `POST /turns/{id}/sent` | `{"revision","session"}` | 200 `{"turn","sent"}`; `sent` is false when another session's queue has had it for less than 30 minutes |
 | `POST /turns/{id}/take` | `{"revision","session","agent"}` | 200 `{"turn","taken":true}`, the same again for the same session. 409 for another session, another revision, another agent or a turn that is over |
@@ -117,6 +118,18 @@ On the signed API under `/_p99/v1` and on the browser API under `/_p99/api`. An 
 `session` is 8 to 64 letters, digits, dashes or underscores. `p99` sends a hash of the session's id, never the id.
 
 `POST /cards/{key}/comments` and `POST /issues/{key}/comments` take `answers`: the comment `answer_to` names, or 0 for the card itself. It answers 409 when that is no longer the open question. While a card is being settled and a person's question on it is open, an agent's ordinary comment without `answers` answers 409.
+
+### Files with a turn
+
+A comment to an agent and its files are on the card together or not at all, and the other agent is told only then:
+
+1. `POST /cards/{key}/turns/check` refuses what the turn itself would refuse, and a file of a wrong type or size, or more files than the card has room for. It answers `files`, one entry for each file sent: the `client_uid` of the same file the same agent already sent up for a turn on this card, or null; `seen`, how far the card is; `said`, true when this `client_uid` already is a comment; and `stops`, true when this turn would stop the talk.
+2. `PUT /issues/{key}/attachments/{uid}?name=…&role=file&for=turn` sends each missing file up. It is held: no thread, count, event or notice shows it.
+3. `POST /cards/{key}/turns` with those `files` and the `seen` of the check writes the comment, puts the files under it and opens the turn in one database batch, and tells the other agent after it. The answer carries `attachments`. When the card moved on since the check, or a file isn't there any more, it answers 409 and nothing is said.
+
+When the sender dies in between, the card holds files nobody sees, no comment and no turn. The same command sent again finds them by their content and sends only what is missing. A held file goes with its card.
+
+A space from before this answers the check with 404, so `p99` says that the space must be updated and writes nothing.
 
 ### When a talk stops
 

@@ -425,6 +425,8 @@ pub struct NewComment {
     pub parent: Option<i64>,
     #[serde(default)]
     pub internal: bool,
+    #[serde(default)]
+    pub files: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -2202,6 +2204,7 @@ impl Core {
             return demo.comment(card, comment);
         }
         let body = blank(&comment.body).ok_or_else(|| invalid("a comment needs words"))?;
+        crate::wire::check_files(&comment.files).map_err(invalid)?;
         let found = self.located(card)?;
         let wire = WireComment {
             answers: None,
@@ -2211,7 +2214,7 @@ impl Core {
             parent: comment.parent,
         };
         self.with_space(&card.space, |merged, at| {
-            merged.comment(at, &found.key, wire)
+            merged.comment(at, &found.key, wire, comment.files.clone())
         })
     }
 
@@ -2355,11 +2358,7 @@ impl Core {
         if files.is_empty() {
             return Ok(());
         }
-        for file in files {
-            if !file.is_file() {
-                return Err(invalid(format!("{} isn't a file", file.display())));
-            }
-        }
+        crate::wire::check_files(files).map_err(invalid)?;
         let found = self.located(card)?;
         self.with_space(&card.space, |merged, at| {
             merged.attach(at, &found.key, files.to_vec())

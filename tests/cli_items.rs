@@ -669,7 +669,7 @@ fn a_file_the_worker_refuses_files_nothing_after_it() {
         "--attach",
         "b.txt",
     ]);
-    out.refused("the file is over the limit (413)");
+    out.refused("a.txt isn't attached: the file is over the limit");
     assert_eq!(h.stub.under("PUT", "/_p99/v1/issues/").len(), 1);
 }
 

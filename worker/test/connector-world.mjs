@@ -94,12 +94,12 @@ export async function world({ handle = "example", name = "Example", host = "boar
     codeId: (who) => w.one("SELECT id FROM codes WHERE email = ? AND revoked_at IS NULL", w.email(who)).id,
   };
   w.connect = async (who = "ada", options = {}) => w.visit(options).connect(w.email(who), w.digits(who));
-  w.signed = async (method, path, { body, actor = { email: "ada@example.com", name: "Ada Lovelace" } } = {}) => {
-    const bytes = body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body));
+  w.signed = async (method, path, { body, actor } = {}) => w.bytes(method, path, body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body)), "application/json", actor);
+  w.bytes = async (method, path, bytes, type, actor = { email: "ada@example.com", name: "Ada Lovelace" }) => {
     const actorText = Buffer.from(JSON.stringify(actor)).toString("base64url");
     const ts = Math.floor(RealDate.now() / 1000);
     const sig = createHmac("sha256", signingKey).update(`v1\n${ts}\n${method}\n${path}\n${actorText}\n${sha(bytes)}`).digest("hex");
-    const response = await send(`${origin}${path}`, { method, headers: { "x-p99-version": "9.9.9", "x-p99-key-id": "p99", "x-p99-auth": `v1 ts=${ts},sig=${sig}`, "x-content-sha256": sha(bytes), "x-p99-actor": actorText, "content-type": "application/json" }, body: bytes.length ? bytes : undefined });
+    const response = await send(`${origin}${path}`, { method, headers: { "x-p99-version": "9.9.9", "x-p99-key-id": "p99", "x-p99-auth": `v1 ts=${ts},sig=${sig}`, "x-content-sha256": sha(bytes), "x-p99-actor": actorText, "content-type": type, ...(type === "application/json" ? {} : { "content-length": String(bytes.length) }) }, body: bytes.length ? bytes : undefined });
     const text = await response.text();
     return { status: response.status, json: text ? JSON.parse(text) : null };
   };

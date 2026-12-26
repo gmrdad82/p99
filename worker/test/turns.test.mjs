@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { answerTo, questionsIn } from "../src/turns.js";
 import { MINUTE, later, realTime, world } from "./connector-world.mjs";
 
@@ -333,4 +334,132 @@ test("the open turns are read through their index", async () => {
   const w = await desk();
   const plan = w.all("EXPLAIN QUERY PLAN SELECT * FROM turns t WHERE t.email = 'a' AND t.state IN ('waiting', 'sent', 'taken')").map((r) => r.detail).join("\n");
   assert.match(plan, /USING INDEX turns_open/);
+});
+
+globalThis.FixedLengthStream ??= class extends TransformStream {
+  constructor() {
+    super({}, { highWaterMark: 64 }, { highWaterMark: 64 });
+  }
+};
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 7)]);
+const shot = (name, bytes = PNG) => ({ name, type: "image/png", bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"), head: bytes.subarray(0, 1024).toString("base64") });
+
+async function filed(w, key, files, body, actor = CLAUDE, to = "codex") {
+  const check = await w.check(key, body, files, actor, to);
+  const uids = [];
+  for (const [at, file] of files.entries()) uids.push(check.files[at] ?? (await w.hold(key, file.name, file.data, actor)));
+  return { check, uids };
+}
+
+async function withFiles() {
+  const w = await desk();
+  w.check = (key, body, files, actor = CLAUDE, to = "codex", want = 200, more = {}) => w.call("POST", `/cards/${key}/turns/check`, { client_uid: more.client_uid ?? uid(), body, to, files: files.map(({ data, ...file }) => file), ...more }, actor, want);
+  w.hold = async (key, name, data = PNG, actor = CLAUDE, want = 201, as = uid(), type = "image/png") => {
+    const got = await w.bytes("PUT", `/_p99/v1/issues/${key}/attachments/${as}?name=${encodeURIComponent(name)}&role=file&for=turn`, data, type, actor);
+    assert.equal(got.status, want, JSON.stringify(got.json));
+    return as;
+  };
+  return w;
+}
+
+const picture = (name, fill = 7) => {
+  const data = Buffer.concat([PNG.subarray(0, 8), Buffer.alloc(40, fill)]);
+  return { ...shot(name, data), data };
+};
+
+test("a comment to an agent arrives with both its files, and nobody is told or shown anything before they are in", async () => {
+  const w = await withFiles();
+  const key = await w.file(GRACE);
+  const before = w.one("SELECT activity_at, attachment_count FROM items");
+  const events = w.one("SELECT count(*) AS n FROM events").n;
+  w.live.length = 0;
+  later(1000);
+  const { check, uids } = await filed(w, key, [picture("a.png", 1), picture("b.png", 2)], "Look at the total in both.");
+  assert.deepEqual([check.said, check.stops, check.files], [false, false, [null, null]]);
+  assert.deepEqual([(await w.show(key)).attachments, w.live, w.all("SELECT * FROM turns")], [[], [], []], "files on their way show nowhere and wake nobody");
+  assert.deepEqual(w.one("SELECT activity_at, attachment_count FROM items"), before);
+  const said = await w.turn(key, "Look at the total in both.", CLAUDE, "codex", { files: uids, seen: check.seen });
+  assert.deepEqual(said.attachments.map((a) => [a.name, a.comment_id]), [["a.png", said.comment.id], ["b.png", said.comment.id]]);
+  assert.deepEqual(w.live.map((e) => e.type), ["turn"], "one notice, after the files");
+  const thread = await w.show(key, GRACE);
+  assert.deepEqual(thread.comments.at(-1).attachments, thread.attachments.map((a) => a.id));
+  assert.equal(thread.attachments.length, 2);
+  assert.deepEqual(w.one("SELECT activity_at, attachment_count, public_attachment_count FROM items"), { activity_at: before.activity_at, attachment_count: 2, public_attachment_count: 2 });
+  assert.equal(w.one("SELECT count(*) AS n FROM events").n, events);
+});
+
+test("a second file that fails sends nothing, and the retry sends only what is missing", async () => {
+  const w = await withFiles();
+  const key = await w.file();
+  const files = [picture("a.png", 1), picture("b.png", 2)];
+  const text = "Compare them.";
+  const as = uid();
+  const first = await w.check(key, text, files, CLAUDE, "codex", 200, { client_uid: as });
+  const one = await w.hold(key, "a.png", files[0].data);
+  await w.hold(key, "b.png", Buffer.from("not a picture at all"), CLAUDE, 400);
+  await w.turn(key, text, CLAUDE, "codex", { client_uid: as, files: [one, "never-came"], seen: first.seen }, 409);
+  assert.deepEqual([w.all("SELECT * FROM turns"), w.all("SELECT * FROM comments"), (await w.show(key)).attachments], [[], [], []]);
+  const again = await w.check(key, text, files, CLAUDE, "codex", 200, { client_uid: as });
+  assert.deepEqual(again.files, [one, null]);
+  const two = await w.hold(key, "b.png", files[1].data);
+  assert.equal((await w.bytes("PUT", `/_p99/v1/issues/${key}/attachments/${two}?name=b.png&role=file&for=turn`, files[1].data, "image/png", CLAUDE)).status, 200, "a file that is there is not stored again");
+  const body = { client_uid: as, files: [one, two], seen: again.seen };
+  const said = await w.turn(key, text, CLAUDE, "codex", body);
+  assert.deepEqual(await w.turn(key, text, CLAUDE, "codex", body, 200), said, "a lost answer asked for again writes nothing twice");
+  assert.equal((await w.check(key, text, files, CLAUDE, "codex", 200, { client_uid: as })).said, true);
+  assert.deepEqual([w.one("SELECT count(*) AS n FROM comments").n, w.one("SELECT count(*) AS n FROM turns").n, w.one("SELECT count(*) AS n FROM attachments").n, w.one("SELECT attachment_count AS n FROM items").n], [1, 1, 2, 2]);
+  const reused = await w.turn(key, "The same two again.", CLAUDE, "codex", { files: [one, two] }, 409);
+  assert.match(reused.message, /isn't ready on this card any more/);
+  assert.equal(w.one("SELECT count(*) AS n FROM comments").n, 1);
+});
+
+test("everything about the files is checked before the first one is sent", async () => {
+  const w = await withFiles();
+  const key = await w.file();
+  const good = picture("a.png");
+  const no = async (files, want, said) => assert.match((await w.check(key, "Look.", files, CLAUDE, "codex", want)).message, said);
+  await no([good, { ...good, name: "b.png", head: Buffer.from("plain words").toString("base64") }], 400, /b\.png doesn't look like image\/png/);
+  await no([good, { ...good, name: "big.png", bytes: 21 * 1024 * 1024 }], 413, /big\.png is over 20 MB/);
+  await no([{ ...good, bytes: 0 }], 400, /a\.png is empty/);
+  await no([{ ...good, name: "a/b.png" }], 400, /no slashes/);
+  await no([], 400, /files must list/);
+  await w.check(key, "Look.", [good], ADA, "codex", 403);
+  w.db.prepare("UPDATE items SET attachment_count = 29").run();
+  await no([good, picture("b.png", 9)], 409, /room for 1 more, not 2/);
+  assert.equal((await w.check(key, "Look.", [good])).said, false);
+  w.db.prepare("UPDATE items SET attachment_count = 30").run();
+  await no([good], 409, /room for 0 more, not 1/);
+  await w.hold(key, "a.png", PNG, CLAUDE, 409);
+  assert.equal(w.one("SELECT count(*) AS n FROM attachments").n, 0);
+});
+
+test("a card that moved on while the files were sent gets no comment", async () => {
+  const w = await withFiles();
+  const key = await w.file();
+  await w.turn(key, "Cache the total.", CLAUDE, "codex");
+  const { check, uids } = await filed(w, key, [picture("a.png")], "Look at this.", CODEX, "claude");
+  later(1000);
+  await w.turn(key, "No, cache it per cart.", CLAUDE, "codex");
+  const late = await w.turn(key, "Look at this.", CODEX, "claude", { files: uids, seen: check.seen }, 409);
+  assert.match(late.message, /moved on while the files were sent/);
+  assert.equal(w.one("SELECT count(*) AS n FROM comments").n, 2);
+  const now = await w.check(key, "Look at this.", [picture("a.png")], CODEX, "claude");
+  assert.deepEqual(now.files, uids, "the file is there for the next try");
+  await w.turn(key, "Look at this.", CODEX, "claude", { files: uids, seen: now.seen });
+  assert.equal((await w.show(key)).attachments.length, 1);
+  await w.call("PATCH", `/issues/${key}`, { resolution: "fixed" }, ADA, 200);
+  assert.match((await w.check(key, "More.", [picture("c.png", 3)], CLAUDE, "codex", 409)).message, /this card is closed/);
+});
+
+test("a card no agent settles or asks about carries no talk and no ask, whatever is filed, said and moved on it", async () => {
+  const w = await desk();
+  const key = await w.file(CLAUDE);
+  await w.say(key, "Does it happen on Firefox?", GRACE);
+  await w.say(key, "It does.", CLAUDE);
+  await w.say(key, "I see it too.", CODEX);
+  await w.call("POST", `/cards/${key}/status`, { status: "validating", client_uid: uid(), note: "Done, please look." }, CODEX, 200);
+  assert.deepEqual([w.all("SELECT * FROM talks"), w.all("SELECT * FROM turns"), w.all("SELECT * FROM mentions WHERE reason = 'ask' OR ask IS NOT NULL")], [[], [], []]);
+  const [thread, card, board] = [await w.show(key), await w.call("GET", `/cards/${key}`, undefined, ADA, 200), await w.call("GET", "/board", undefined, ADA, 200)];
+  assert.deepEqual([thread.talk, thread.turns, card.talk, card.turns, board.settled ?? {}, board.turns], [null, [], null, [], {}, {}]);
+  for (const shown of await w.waiting()) assert.deepEqual([shown.ask ?? null, shown.settled ?? null], [null, null]);
 });

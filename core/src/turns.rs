@@ -123,6 +123,17 @@ pub struct Directed {
     pub comment: Said,
     pub turn: Option<Turn>,
     pub talk: Option<Talk>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<crate::wire::Attachment>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct FilesReady {
+    pub said: bool,
+    pub stops: bool,
+    #[serde(default)]
+    pub seen: Option<String>,
+    pub files: Vec<Option<String>>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

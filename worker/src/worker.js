@@ -50,7 +50,7 @@ import { answerTag, notModified, unchanged, withTag } from "./etag.js";
 import { limitMessage, limitOf } from "./limits.js";
 import { RECOUNT_BATCH, commentTallyStatements, fileTallyStatement, mentionPeople, mentionsIn, noteStatements, recountStatements } from "./tallies.js";
 import { NEEDS_ROUTES, getWaiting } from "./needs-you.js";
-import { TURN_ROUTES, answerOut, answerTo, mayComment, talkAskOut, talkAskStatement, turnOut, turnsStatement } from "./turns.js";
+import { TURN_ROUTES, answerOut, answerTo, mayComment, mayHold, talkAskOut, talkAskStatement, turnOut, turnsStatement } from "./turns.js";
 import { dueAsked, dueFields, dueTurn, spaceDay } from "./due.js";
 import { REACTION_ROUTES, reactionsByComment, reactionsStatement } from "./reactions.js";
 import { deleteCode } from "./codes-delete.js";
@@ -1616,14 +1616,17 @@ function reserveAttachment(c, row, uid, f) {
 
 async function putAttachment(c, rawKey, rawUid) {
   const commented = Boolean(c.url.searchParams.get("comment"));
-  const row = commented ? await loadOwnItem(c, rawKey) : await loadItem(c, rawKey);
-  if (!commented) requireEditorOf(c, row);
+  const held = c.url.searchParams.get("for") === "turn";
+  if (held && commented) fail(400, "a file held for a turn names no comment yet");
+  const row = commented || held ? await loadOwnItem(c, rawKey) : await loadItem(c, rawKey);
+  if (held) mayHold(c, row);
+  else if (!commented) requireEditorOf(c, row);
   const uid = requireUid(decodeURIComponentSafe(rawUid));
   const { DB } = c.env;
   const settled = async (found) => {
     const same =
       found.item_id === row.id && found.actor_email === c.actor.email && (!c.bodyHash || found.sha256 === c.bodyHash || !found.stored_at);
-    if (same && !found.stored_at) return found;
+    if (same && !found.stored_at && !(held && found.stored_token)) return found;
     if (c.request.body) await c.request.body.cancel().catch(() => {});
     if (!same) fail(409, "client_uid is already used");
     return json(200, attachmentOf(found));
@@ -1672,6 +1675,16 @@ async function putAttachment(c, rawKey, rawUid) {
   const sha256 = await storeReserved(c, reserved, made, length);
   const token = crypto.randomUUID();
   const mine = "EXISTS (SELECT 1 FROM attachments WHERE id = ?1 AND stored_token = ?2)";
+  if (held) {
+    await DB.batch([
+      DB.prepare("UPDATE attachments SET stored_token = ?2, sha256 = ?3 WHERE id = ?1 AND stored_at IS NULL").bind(reserved.id, token, sha256),
+      DB.prepare(
+        `INSERT INTO usage (actor_email, day, bytes) SELECT ?3, ?4, ?5 WHERE ${mine}
+         ON CONFLICT (actor_email, day) DO UPDATE SET bytes = bytes + excluded.bytes`,
+      ).bind(reserved.id, token, c.actor.email, today(c.now), length),
+    ]);
+    return json(201, attachmentOf({ ...reserved, sha256 }));
+  }
   const results = await DB.batch([
     DB.prepare("UPDATE attachments SET stored_at = ?3, stored_token = ?2, sha256 = ?4 WHERE id = ?1 AND stored_at IS NULL RETURNING id").bind(
       reserved.id,
@@ -2735,6 +2748,12 @@ useKit({
   loadDirectory,
   loadItem,
   loadOwnItem,
+  attachmentOf,
+  fileKind,
+  maxFileBytes: MAX_FILE_BYTES,
+  maxFiles: MAX_FILES_PER_ITEM,
+  previews,
+  sniffBytes: SNIFF_BYTES,
   looksLike: (type, head) => Boolean(FILE_SIGNATURES[type]) && FILE_SIGNATURES[type](head),
   newSecret,
   newTotp,

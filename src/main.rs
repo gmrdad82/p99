@@ -20,6 +20,7 @@ mod import;
 mod jira;
 mod link;
 mod links;
+mod local_media;
 mod migrate;
 mod profiles;
 mod purge;

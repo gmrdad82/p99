@@ -620,6 +620,7 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
                 &card_ref(&space, &key),
                 &NewComment {
                     body: super::text_arg(&a.text)?,
+                    files: a.attach.clone(),
                     parent: a.reply,
                     internal: a.internal,
                 },
