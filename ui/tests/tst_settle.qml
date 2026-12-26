@@ -308,13 +308,10 @@ Item {
             for (const tag of ["gate:go:codex", "gate:go:claude", "gate:no"])
                 press(tag)
             compare(sent(), 1)
-            let why = ""
-            const heard = message => why = message
-            Backend.failed.connect(heard)
             Backend.impl.offline = true
             Backend.impl.release()
-            tryVerify(() => why.indexOf("nothing can be sent") > 0)
-            Backend.failed.disconnect(heard)
+            tryVerify(() => findChild(app, "toast").holding)
+            compare(findChild(app, "toast").saying, "Your Go with Codex on FTR-17 did not arrive. This device is offline.")
             tryVerify(() => !Nav.pick("gate:go:codex").waiting)
             verify(asks("FTR-17") && Nav.pick("gate:go:claude").enabled)
             compare(Backend.goWith, "claude", "a go that didn't arrive isn't remembered")
@@ -337,13 +334,13 @@ Item {
         function test_a_card_no_agent_settles_or_asks_on_has_no_go_and_no(face) {
             const app = make(face.args, face.w, face.h)
             open("FTR-17")
-            tryVerify(() => Nav.pick("gate:go") !== null)
+            tryVerify(() => Nav.pick("gate:go:claude") !== null)
             open("BUG-12")
             tryCompare(all(app, "gate")[0] || { height: 0 }, "height", 0)
-            verify(!Nav.pick("gate:go") && !Nav.pick("gate:no"))
+            verify(!Nav.pick("gate:go") && !Nav.pick("gate:go:claude") && !Nav.pick("gate:go:codex") && !Nav.pick("gate:no"))
             compare(said(app, "gate-said").length, 0)
             Nav.go("waiting")
-            verify(!Nav.pick("wait:BUG-12:go"))
+            verify(!Nav.pick("wait:BUG-12:go") && !Nav.pick("wait:BUG-12:go:claude"))
         }
 
         function toast(app) { return findChild(app, "toast") }
@@ -352,20 +349,20 @@ Item {
             open("FTR-17")
             tryVerify(() => said(app, "gate-said")[0] === "Claude and Codex agreed on a plan")
             Backend.impl.setOffline(true)
-            press("gate:go")
+            press("gate:go:claude")
             tryVerify(() => toast(app).holding)
         }
 
         function test_a_go_that_does_not_arrive_says_so_until_it_is_read() {
             const app = make()
             lose(app)
-            compare(toast(app).saying, "Your Go on FTR-17 did not arrive. This device is offline.")
+            compare(toast(app).saying, "Your Go with Claude on FTR-17 did not arrive. This device is offline.")
             verify(!Nav.pick("toast:action"), "the card is already open")
             Backend.told("Something else")
             compare(toast(app).saying, "Something else")
             toast(app).text = ""
             verify(toast(app).holding, "it is still there after another message")
-            verify(toast(app).visible && Nav.pick("gate:go"), "the card still asks")
+            verify(toast(app).visible && Nav.pick("gate:go:claude"), "the card still asks")
             compare(Backend.impl.state.unheard.length, 1)
             mouseClick(toast(app), 20, toast(app).height / 2)
             tryVerify(() => !toast(app).holding)
@@ -376,9 +373,9 @@ Item {
             const app = make(["touch=1"], 393, 852)
             lose(app)
             wait(50)
-            const [notice, go] = [toast(app), Nav.pick("gate:go")]
+            const [notice, go] = [toast(app), Nav.pick("gate:go:claude")]
             verify(notice.mapToItem(app, 0, notice.height).y < go.mapToItem(app, 0, 0).y)
-            press("gate:go")
+            press("gate:go:claude")
             tryVerify(() => Backend.lostAnswers.length === 1 && toast(app).holding)
         }
 
@@ -386,7 +383,7 @@ Item {
             const app = make()
             lose(app)
             Backend.impl.setOffline(false)
-            press("gate:go")
+            press("gate:go:claude")
             tryVerify(() => said(app, "gate-said")[0] === "Claude\u2019s turn")
             verify(!toast(app).holding)
             compare(Backend.impl.state.unheard.length, 0)
@@ -394,13 +391,14 @@ Item {
 
         function test_a_press_the_app_closed_on_is_said_at_the_next_start_data() {
             return [
+                { tag: "the picked agent is said", key: "FTR-17", go: true, agent: "codex", said: "P99 closed before your Go with Codex on FTR-17 arrived. The card still asks." },
                 { tag: "the card still asks", key: "FTR-17", said: "P99 closed before your No on FTR-17 arrived. The card still asks." },
                 { tag: "it had arrived", key: "TSK-39", said: "" }
             ]
         }
         function test_a_press_the_app_closed_on_is_said_at_the_next_start(d) {
             const app = make()
-            Backend.impl.state.unheard = [{ card: { space: "juniper", key: d.key }, go: false, talkAt: null }]
+            Backend.impl.state.unheard = [{ card: { space: "juniper", key: d.key }, go: !!d.go, talkAt: null, with: d.agent || null }]
             Backend.loadUnheard()
             if (d.said.length) {
                 tryVerify(() => toast(app).holding)

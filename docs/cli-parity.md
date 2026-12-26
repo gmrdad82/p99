@@ -43,6 +43,8 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `dismiss` takes a card off Waiting | Waiting on you | `p99 dismiss <KEY>` | `key` `dismissed` |
 | `undismiss` puts it back | Waiting on you, Undo | `p99 dismiss <KEY> --off` | `key` `dismissed` |
 | `answerAsk` says go, to one of its agents, or no to an agreed plan or a stopped talk | Waiting on you, the foot of the card | `p99 reader go <KEY> <note> --with <agent>`, `p99 reader no <KEY> <note>` | `key` `go` |
+| `unheardAnswers` reads the presses on Go and No that never arrived from this device | the app's start | window-only, see below | - |
+| `answerHeard` forgets such a press once it was read | the notice that a Go or No did not arrive | window-only, see below | - |
 | `pin` pins or unpins a card | Waiting on you, the card | `p99 pin <KEY>`, `p99 pin <KEY> --off` | `pinned` `pinned_at` |
 | `dropQueued` drops a write waiting to send | Settings › Waiting to send | `p99 queue drop <N>` | `dropped` |
 | `syncNow` reads every space again | pull to refresh, Settings › Spaces | `p99 sync` | `spaces` `left` |
@@ -183,6 +185,7 @@ These can't exist in a terminal. The row names the command that reaches the same
 
 - `begin` and `atOnce`: a window paints what this device kept, then asks the space; a command prints once, when it has its answer.
 - `waitingUnread`: it keeps the window from saying that nothing waits before it was read; `p99 cards --waiting` answers only once it has read the list.
+- `unheardAnswers` and `answerHeard`: a window can close before its press arrives; `p99 reader go` and `p99 reader no` say at once whether it did.
 - `keepView`: a window reopens at its last screen; a terminal has no screen to reopen.
 - `localLink`: a window follows a link to a space of its own list; a terminal names the space with `--space`.
 - `notify`: a system notification belongs to a running window; `p99 reader wait` and `p99 reader take` read the same pings.

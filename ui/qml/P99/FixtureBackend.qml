@@ -806,8 +806,6 @@ QtObject {
             const w = state.waiting.find(x => x.space === a.card.space && x.key === a.card.key && x.reason === "ask")
             if (!w)
                 fail("Invalid", "Nothing on this card waits for your answer.")
-            if (offline)
-                fail("Offline", "P99 is offline, so nothing can be sent. Try again when you are back online.")
             if (a.talkAt && c.talk && c.talk.at !== a.talkAt)
                 fail("Invalid", "What you read here changed meanwhile, so nothing was said: read the card again.")
             const said = (a.with ? "Go with " + Agents.agentOf(a.with).name + "." : a.go ? "Go." : "No.") + (a.note ? " " + a.note : "")

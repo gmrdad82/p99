@@ -144,6 +144,14 @@ fn a_go_that_did_not_arrive_is_kept_until_it_is_read() {
     let engine = engine_at(&home);
     let left = engine.call("unheardAnswers", Value::Null).unwrap();
     assert_eq!(left, json!([press(false)]), "the last press on a card");
+    let mut picked = press(true);
+    picked["with"] = json!("codex");
+    assert!(engine.call("answerAsk", picked.clone()).is_err());
+    assert_eq!(
+        engine.call("unheardAnswers", Value::Null).unwrap(),
+        json!([picked]),
+        "the picked agent is kept with the press"
+    );
     engine.call("answerHeard", json!({ "card": card })).unwrap();
     assert_eq!(
         engine.call("unheardAnswers", Value::Null).unwrap(),
