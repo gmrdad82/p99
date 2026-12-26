@@ -301,6 +301,14 @@ QtObject {
     property ListModel people: ListModel {}
     property ListModel thread: ListModel {}
     property ListModel attachments: ListModel {}
+    property var cardFiles: []
+    property var fileShown: ({})
+    property var fileFailed: ({})
+    property var fileQueue: []
+    property var filesComing: []
+    property var filesOpening: ({})
+    property var filesBeside: []
+    readonly property int filesAtOnce: 2
     property ListModel queue: ListModel {}
     property ListModel doorSpaces: ListModel {}
     property ListModel doorInvites: ListModel {}
@@ -425,6 +433,7 @@ QtObject {
                 loading = false
                 ready = true
                 loadProfile()
+                loadUnheard()
             })
             call("queued", {}, q => applyQueue(q))
         })
@@ -480,6 +489,7 @@ QtObject {
             loading = false
             ready = true
             loadProfile()
+            loadUnheard()
             if (then)
                 then()
         })
@@ -605,8 +615,10 @@ QtObject {
                 continue
             land(Number(id))
             const p = pending[id]
-            if (!p)
+            if (!p) {
+                filesLost()
                 continue
+            }
             p.late = true
             failing = p.what
             if (p.fail)
@@ -711,6 +723,7 @@ QtObject {
             break
         case "card-changed":
             landAbout("upload " + e.space + "/" + e.key)
+            landAbout("clips " + e.space + "/" + e.key)
             if (e.space === openSpace && e.key === openKey)
                 Qt.callLater(loadCard)
             break
@@ -730,25 +743,23 @@ QtObject {
             break
         case "write-failed":
             landAbout("upload " + e.space + "/" + e.key)
+            landAbout("clips " + e.space + "/" + e.key)
             failed((e.key ? e.key + " wasn't saved. " : "") + e.reason)
             Qt.callLater(loadBoard)
             break
         case "attachment-ready":
             landAbout("file " + e.space + "/" + e.id)
-            for (let i = 0; i < attachments.count; ++i) {
-                const a = attachments.get(i)
-                if (a.id === e.id) {
-                    attachments.setProperty(i, "url", fileUrl(e.path))
-                    attachmentReady(a.id, fileUrl(e.path), a.contentType, a.name)
-                }
-            }
+            if (e.space === openSpace)
+                fileCame(e.id, fileUrl(e.path))
             break
         case "said":
             for (const id in flights) {
                 const about = flights[id].about
-                if (about.indexOf("file " + e.space + "/") === 0 || about.indexOf("upload ") === 0 && e.text.indexOf(about.slice(about.indexOf("/") + 1)) >= 0)
+                if (about.indexOf("file " + e.space + "/") === 0 || (about.indexOf("upload ") === 0 || about.indexOf("clips ") === 0) && e.text.indexOf(about.slice(about.indexOf("/") + 1)) >= 0)
                     land(Number(id))
             }
+            if (e.space === openSpace)
+                filesLost()
             if (!e.space && !ready)
                 broken = e.text
             else
@@ -815,6 +826,10 @@ QtObject {
     }
 
     function setSync(slug, state) {
+        if (slug === openSpace && outOfReach(slug) && syncName(state) !== "offline")
+            fileFailed = {}
+        if (unheardLeft.length)
+            Qt.callLater(loadWaiting)
         const by = Object.assign({}, syncBySpace)
         by[slug] = state
         syncBySpace = by
@@ -1525,6 +1540,7 @@ QtObject {
             }
             waitingRows = (list || []).map(w => Object.assign(row(w.card), { reason: w.reason, ask: w.ask || "", settled: w.settled ? JSON.stringify({ state: w.settled.state, agents: pairOf(w.settled), at: w.settled.at || "" }) : "", pinned: !!w.pinned, pinnedAt: w.pinned_at || "", waitsAt: w.waits_at || "", key: w.card.space + "/" + w.card.key, cardKey: w.card.key })).filter(stillWaits)
             layWaiting()
+            sortUnheard()
             call("waitingUnread", {}, list => waitingUnread = list || [], () => waitingUnread = [])
         })
     }
@@ -1893,7 +1909,7 @@ QtObject {
         openRef = at + "/" + key
         card = null
         thread.clear()
-        attachments.clear()
+        forgetFiles()
         promptly(Math.max(1, prompt), loadCard)
         if (openSpace !== space && peopleBySpace[openSpace] === undefined)
             loadPeople(openSpace)
@@ -1905,7 +1921,18 @@ QtObject {
         openRef = ""
         card = null
         thread.clear()
+        forgetFiles()
+    }
+
+    function forgetFiles() {
         attachments.clear()
+        cardFiles = []
+        fileShown = {}
+        fileFailed = {}
+        fileQueue = []
+        filesComing = []
+        filesOpening = {}
+        filesBeside = []
     }
 
     function loadCard() {
@@ -1956,6 +1983,7 @@ QtObject {
             if (c.to)
                 between[c.id] = true
         const plan = planOf(d)
+        takeFiles(d)
         const byParent = {}
         for (const c of comments) {
             const p = c.parent === null || c.parent === undefined || between[c.id] || between[c.parent] ? 0 : c.parent
@@ -1998,20 +2026,56 @@ QtObject {
         }
         endRun()
         syncModel(thread, rows)
-        syncModel(attachments, (d.attachments || []).map(a => ({
+        const said = {}
+        for (const c of comments) {
+            said[c.id] = true
+            for (const id of c.attachments || [])
+                said["file" + id] = true
+        }
+        syncModel(attachments, (d.attachments || []).filter(a => !said["file" + a.id] && !(a.comment && said[a.comment])).map(a => ({
             key: String(a.id), id: a.id, name: a.name, contentType: a.content_type || "", bytes: a.bytes || 0, role: a.role || "file",
-            image: (a.content_type || "").indexOf("image/") === 0, url: fileUrl(a.path)
+            image: (a.content_type || "").indexOf("image/") === 0, url: fileShown[a.id] || ""
         })))
         cardSettled()
     }
 
+    function takeFiles(d) {
+        const shown = Object.assign({}, fileShown)
+        let more = false
+        cardFiles = (d.attachments || []).map(a => {
+            const type = a.content_type || ""
+            if (a.path && shown[a.id] !== fileUrl(a.path)) {
+                shown[a.id] = fileUrl(a.path)
+                more = true
+            }
+            return { id: a.id, name: a.name, contentType: type, bytes: a.bytes || 0, comment: a.comment || 0, image: type.indexOf("image/") === 0, video: type.indexOf("video/") === 0 }
+        })
+        if (more)
+            fileShown = shown
+    }
+
+    function fileOf(id) {
+        return cardFiles.find(f => f.id === id) || null
+    }
+
+    function filesIn(c, named) {
+        const own = (c.attachments || []).concat(cardFiles.filter(f => f.comment === c.id).map(f => f.id))
+        const all = own.concat(named).filter((id, i, list) => list.indexOf(id) === i).map(fileOf).filter(f => f)
+        return all.filter(f => f.image || f.video).concat(all.filter(f => !f.image && !f.video))
+    }
+
+    function sizeSaid(bytes) {
+        return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB"
+    }
+
     function commentRow(c, depth) {
         const a = c.author || {}
+        const read = Md.cited(c.body, id => fileOf(id) !== null)
         return {
             key: "c" + c.id, type: "comment", id: c.id, parent: c.parent === null || c.parent === undefined ? 0 : c.parent, depth: depth,
             who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "",
-            at: c.created_at || "", body: c.body || "", blocks: JSON.stringify(Md.blocks(c.body || "")), internal: !!c.internal,
-            reactions: JSON.stringify(c.reactions || []), said: "", to: "", talk: ""
+            at: c.created_at || "", body: c.body || "", blocks: JSON.stringify(Md.blocks(read.text)), internal: !!c.internal,
+            files: JSON.stringify(filesIn(c, read.ids)), reactions: JSON.stringify(c.reactions || []), said: "", to: "", talk: ""
         }
     }
 
@@ -2068,8 +2132,9 @@ QtObject {
     function saidTo(d, c, plan) {
         const a = c.author || {}
         const turn = (d.turns || []).filter(t => t.comment === c.id && t.kind === "comment").pop() || null
+        const read = Md.cited(c.body, id => fileOf(id) !== null)
         return { id: c.id, who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "", at: c.created_at || "", to: c.to,
-            blocks: Md.blocks(c.body || ""), reactions: (c.reactions || []).filter(r => r.count > 0), plan: plan, late: unseen(turn) }
+            blocks: Md.blocks(read.text), files: filesIn(c, read.ids), reactions: (c.reactions || []).filter(r => r.count > 0), plan: plan, late: unseen(turn) }
     }
 
     function quietRow(d, c, plan) {
@@ -2099,7 +2164,7 @@ QtObject {
         return {
             key: "e" + i + "-" + e.at, type: "event", id: 0, parent: 0, depth: 0,
             who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "",
-            at: e.at || "", body: "", blocks: "[]", internal: false, reactions: "[]", said: e.said || "", to: "", talk: ""
+            at: e.at || "", body: "", blocks: "[]", files: "[]", internal: false, reactions: "[]", said: e.said || "", to: "", talk: ""
         }
     }
 
@@ -2179,8 +2244,23 @@ QtObject {
         }, err => fail(err))
     }
 
-    function comment(key, body, parent, internal, done, refused) {
-        write("comment", { card: ref(key), comment: { body: body, parent: parent > 0 ? parent : null, internal: !!internal } }, done, refused)
+    function comment(key, body, parent, internal, done, refused, files) {
+        const r = ref(key)
+        const said = { body: body, parent: parent > 0 ? parent : null, internal: !!internal }
+        if (files && files.length)
+            said.files = files
+        const about = "clips " + r.space + "/" + r.key
+        const flight = said.files && !demo ? lift(about, flightLimits.upload) : 0
+        write("comment", { card: r, comment: said }, done, err => {
+            land(flight)
+            if (refused)
+                refused(err)
+        })
+    }
+
+    function sendingFiles(key) {
+        const r = ref(key)
+        return flyingAbout("clips " + r.space + "/" + r.key)
     }
 
     function react(key, commentId, emoji, on) {
@@ -2276,30 +2356,109 @@ QtObject {
         return flyingAbout("file " + openSpace + "/" + id)
     }
 
-    function openAttachment(id) {
-        for (let i = 0; i < attachments.count; ++i) {
-            const a = attachments.get(i)
-            if (a.id !== id)
-                continue
-            if (a.url.length) {
-                attachmentReady(a.id, a.url, a.contentType, a.name)
-                return
-            }
-            if (fetching(id))
-                return
-            const flight = lift("file " + openSpace + "/" + id, flightLimits.file)
-            call("attachment", { card: { space: openSpace, key: openKey }, id: id }, path => {
-                if (path) {
-                    land(flight)
-                    attachments.setProperty(i, "url", fileUrl(path))
-                    attachmentReady(a.id, fileUrl(path), a.contentType, a.name)
-                }
-            }, err => {
-                land(flight)
-                fail(err)
-            })
+    function openAttachment(id, beside) {
+        const a = fileOf(id)
+        if (!a)
+            return
+        const strip = idsOf(attachments)
+        filesBeside = beside && beside.length ? beside : strip.indexOf(id) >= 0 ? strip : cardFiles.filter(f => f.comment === a.comment).map(f => f.id)
+        if (fileShown[id]) {
+            attachmentReady(id, fileShown[id], a.contentType, a.name)
             return
         }
+        filesOpening = Object.assign({}, filesOpening, { [id]: true })
+        if (fetching(id))
+            return
+        fileQueue = fileQueue.filter(x => x !== id)
+        fetchFile(id)
+    }
+
+    function idsOf(model) {
+        const out = []
+        for (let i = 0; i < model.count; ++i)
+            out.push(model.get(i).id)
+        return out
+    }
+
+    function fetchFile(id) {
+        const at = openRef
+        if (fileFailed[id])
+            fileFailed = Object.assign({}, fileFailed, { [id]: false })
+        filesComing = filesComing.concat([id])
+        const flight = lift("file " + openSpace + "/" + id, flightLimits.file)
+        call("attachment", { card: { space: openSpace, key: openKey }, id: id }, path => {
+            if (!path)
+                return
+            land(flight)
+            if (at === openRef)
+                fileCame(id, fileUrl(path))
+        }, err => {
+            land(flight)
+            if (at !== openRef)
+                return
+            const asked = filesOpening[id]
+            fileLost(id)
+            if (asked)
+                fail(err)
+        })
+    }
+
+    function wantFile(id) {
+        if (fileShown[id] || fileFailed[id] || fileQueue.indexOf(id) >= 0 || fetching(id))
+            return
+        fileQueue = fileQueue.concat([id])
+        nextFiles()
+    }
+
+    function retryFile(id) {
+        fileFailed = Object.assign({}, fileFailed, { [id]: false })
+        wantFile(id)
+    }
+
+    function nextFiles() {
+        while (fileQueue.length && filesComing.length < filesAtOnce) {
+            const id = fileQueue[0]
+            fileQueue = fileQueue.slice(1)
+            if (outOfReach(openSpace) && !demo)
+                fileLost(id)
+            else
+                fetchFile(id)
+        }
+    }
+
+    function fileCame(id, url) {
+        const a = fileOf(id)
+        const asked = filesOpening[id]
+        fileDone(id)
+        if (!a)
+            return nextFiles()
+        fileShown = Object.assign({}, fileShown, { [id]: url })
+        if (fileFailed[id])
+            fileFailed = Object.assign({}, fileFailed, { [id]: false })
+        for (let i = 0; i < attachments.count; ++i)
+            if (attachments.get(i).id === id)
+                attachments.setProperty(i, "url", url)
+        if (asked)
+            attachmentReady(id, url, a.contentType, a.name)
+        nextFiles()
+    }
+
+    function fileDone(id) {
+        filesComing = filesComing.filter(x => x !== id)
+        if (filesOpening[id])
+            filesOpening = Object.assign({}, filesOpening, { [id]: false })
+    }
+
+    function fileLost(id) {
+        fileDone(id)
+        fileFailed = Object.assign({}, fileFailed, { [id]: true })
+        Qt.callLater(nextFiles)
+    }
+
+    function filesLost() {
+        for (const id of filesComing.slice())
+            if (!fetching(id))
+                fileLost(id)
     }
 
     function seen(slug, key) {
@@ -2331,7 +2490,8 @@ QtObject {
         const r = ref(key)
         const full = r.space + "/" + r.key
         const text = String(note || "").trim()
-        return write("answerAsk", { card: r, go: go, note: text.length ? text : null, talkAt: talkAt || null }, () => {
+        return call("answerAsk", { card: r, go: go, note: text.length ? text : null, talkAt: talkAt || null }, () => {
+            dropLost(full)
             waitingWrites++
             const w = waitingRow(full)
             if (w && w.reason === "ask") {
@@ -2350,7 +2510,60 @@ QtObject {
             loadWaiting()
             if (done)
                 done()
-        }, refused)
+        }, err => {
+            if (err.kind === "DesktopFirst")
+                fail(err)
+            loseAnswer(r, go, "Your " + (go ? "Go" : "No") + " on " + r.key + " did not arrive. " + err.message)
+            if (refused)
+                refused(err)
+            Qt.callLater(loadBoard)
+            Qt.callLater(loadCard)
+            Qt.callLater(loadWaiting)
+        })
+    }
+
+    property var unheardLeft: []
+    property var lostAnswers: []
+
+    function loadUnheard() {
+        lostAnswers = []
+        unheardLeft = []
+        call("unheardAnswers", {}, list => {
+            unheardLeft = list || []
+            if (unheardLeft.length)
+                loadWaiting()
+        }, () => {})
+    }
+
+    function loseAnswer(card, go, text) {
+        const full = card.space + "/" + card.key
+        lostAnswers = lostAnswers.filter(x => x.full !== full).concat([{ full: full, space: card.space, key: card.key, go: go, text: text }])
+    }
+
+    function dropLost(full) {
+        lostAnswers = lostAnswers.filter(x => x.full !== full)
+        unheardLeft = unheardLeft.filter(x => x.card.space + "/" + x.card.key !== full)
+    }
+
+    function heardLost(full) {
+        const at = full.indexOf("/")
+        dropLost(full)
+        call("answerHeard", { card: { space: full.slice(0, at), key: full.slice(at + 1) } }, () => {}, () => {})
+    }
+
+    function sortUnheard() {
+        for (const left of unheardLeft) {
+            const full = left.card.space + "/" + left.card.key
+            const known = syncBySpace[left.card.space] !== undefined
+            if (known && syncName(syncBySpace[left.card.space]) === "connecting")
+                continue
+            const w = waitingRow(full)
+            const at = w && w.settled.length ? JSON.parse(w.settled).at : ""
+            if (!known || !w || w.reason !== "ask" || left.talkAt && at && left.talkAt !== at)
+                heardLost(full)
+            else if (!lostAnswers.some(x => x.full === full))
+                loseAnswer(left.card, left.go, "P99 closed before your " + (left.go ? "Go" : "No") + " on " + left.card.key + " arrived. The card still asks.")
+        }
     }
 
     function undismiss(slug, key) {

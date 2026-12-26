@@ -120,6 +120,45 @@ fn an_offline_write_is_refused_in_words_and_a_bad_call_is_refused() {
 }
 
 #[test]
+fn a_go_that_did_not_arrive_is_kept_until_it_is_read() {
+    let home = home("unheard");
+    let file = home.join(".local/share/p99/unheard-answers.json");
+    let card = json!({ "space": "acme", "key": "BUG-1" });
+    let press = |go: bool| json!({ "card": card, "go": go, "talkAt": "2026-12-20T10:00:00.000Z" });
+    let engine = engine_at(&home);
+    assert_eq!(
+        engine.call("unheardAnswers", Value::Null).unwrap(),
+        json!([])
+    );
+    assert!(!file.exists());
+    assert!(engine.call("answerAsk", press(true)).is_err());
+    assert!(engine.call("answerAsk", press(false)).is_err());
+    drop(engine);
+    let engine = engine_at(&home);
+    let left = engine.call("unheardAnswers", Value::Null).unwrap();
+    assert_eq!(left, json!([press(false)]), "the last press on a card");
+    engine.call("answerHeard", json!({ "card": card })).unwrap();
+    assert_eq!(
+        engine.call("unheardAnswers", Value::Null).unwrap(),
+        json!([])
+    );
+}
+
+#[test]
+fn a_go_in_the_sample_data_is_kept_nowhere() {
+    let home = home("unheard-sample");
+    let engine = engine_at(&home);
+    engine.call("demoStart", Value::Null).unwrap();
+    let press = json!({ "card": { "space": "juniper", "key": "BUG-12" }, "go": true });
+    let _ = engine.call("answerAsk", press);
+    assert_eq!(
+        engine.call("unheardAnswers", Value::Null).unwrap(),
+        json!([])
+    );
+    assert!(!home.join(".local/share/p99/unheard-answers.json").exists());
+}
+
+#[test]
 fn the_facade_additions_read_through_the_engine() {
     let (engine, _) = engine("more");
     let card = json!({ "space": "acme", "key": "BUG-1" });

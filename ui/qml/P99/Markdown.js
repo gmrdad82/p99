@@ -64,12 +64,56 @@ function inline(text, colours) {
     }
     let s = escape((c.sites ? text.replace(TURNS, "") : text).replace(/\u0000/g, "")).replace(/`([^`]+)`/g, (m, code) => keep("<font face=\"" + (c.mono || "P99 Mono") + "\" color=\"" + (c.code || "#4f545c") + "\">" + code + "</font>"))
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)\u0000]+|p99:\/\/[^\s)\u0000]+|mailto:[^\s)\u0000]+)\)/g, link)
+    if (c.files)
+        s = s.replace(/\[([^\]]+)\]\((p99:\d{1,12})\)/g, (m, label, url) => keep("<a href=\"" + url + "\">") + label + keep("</a>"))
     s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)\u0000]+)/g, (m, lead, url) => lead + link(url, url, url))
     s = s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     s = s.replace(/__([^_]+)__/g, "<b>$1</b>")
     s = s.replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>")
     s = s.replace(/(^|\s)@([a-z0-9][a-z0-9._-]*[a-z0-9])/gi, (m, lead, user) => lead + "<font color=\"" + (c.accent || "#4b44d6") + "\"><b>@" + user + "</b></font>")
     return s.replace(/\u0000(\d+)\u0000/g, (m, n) => kept[+n])
+}
+
+function cited(md, has) {
+    const ids = []
+    const name = id => {
+        if (has(id) && ids.indexOf(id) < 0)
+            ids.push(id)
+        return has(id)
+    }
+    let fenced = false
+    const out = []
+    let gap = false
+    for (const line of String(md || "").replace(/\r\n?/g, "\n").split("\n")) {
+        if (/^```/.test(line))
+            fenced = !fenced
+        if (fenced || line.indexOf("](p99:") < 0) {
+            if (gap && !line.trim().length && !(out.length && out[out.length - 1].trim().length))
+                continue
+            gap = false
+            out.push(line)
+            continue
+        }
+        let taken = false
+        const left = line.split(/(`[^`]+`)/).map((part, i) => {
+            if (i % 2)
+                return part
+            const plain = part.replace(/!\[[^\]]*\]\(p99:(\d{1,12})(?:\s+"[^"]*")?\)/gi, (m, id) => {
+                if (!name(Number(id)))
+                    return m
+                taken = true
+                return ""
+            })
+            return plain.replace(/(^|[^!])\[[^\]]+\]\(p99:(\d{1,12})\)/gi, (m, lead, id) => {
+                name(Number(id))
+                return m
+            })
+        }).join("")
+        gap = taken && /^\s*([-*+>]|\d+[.)])?\s*$/.test(left)
+        if (!gap)
+            out.push(taken ? left.replace(/\s+$/, "") : line)
+    }
+    return { ids: ids, text: ids.length ? out.join("\n").replace(/\s+$/, "") : String(md || "") }
 }
 
 function blocks(md) {

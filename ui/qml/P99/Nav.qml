@@ -44,6 +44,9 @@ QtObject {
     property string replyText: ""
     property int replyTo: 0
     property bool replyInternal: false
+    property var replyFiles: []
+    property int fileSeq: 0
+    property string picksFor: ""
     property string newTitle: ""
     property bool projectSheet: false
     property bool spaceSheet: false
@@ -57,9 +60,10 @@ QtObject {
     property string asking: ""
     readonly property string sheetAbout: sheetKey.length ? sheetKey : ref
     onSheetChanged: {
-        if (sheet === "")
+        if (sheet === "") {
             bulk = false
-        else {
+            picksFor = ""
+        } else {
             sheetKey = asking
             if (sheet !== sheetFromFor)
                 sheetFrom = null
@@ -103,6 +107,7 @@ QtObject {
             nav.replyText = ""
             nav.replyTo = 0
             nav.replyInternal = false
+            nav.replyFiles = []
             nav.newTitle = ""
             nav.editing = false
             nav.composing = false
@@ -117,8 +122,8 @@ QtObject {
         if (ref.length) {
             sheet = ""
             picking = ""
-            const reply = replyText.length || replyTo > 0 || replyInternal
-            Drafts.put("reply:" + ref, reply ? { text: replyText, to: replyTo, internal: replyInternal } : null, null)
+            const reply = replyText.length || replyTo > 0 || replyInternal || replyFiles.length > 0
+            Drafts.put("reply:" + ref, reply ? { text: replyText, to: replyTo, internal: replyInternal, files: replyFiles } : null, null)
             Drafts.put("editing:" + ref, editing, false)
         }
         ref = next
@@ -126,16 +131,34 @@ QtObject {
         replyText = was ? was.text : ""
         replyTo = was ? was.to : 0
         replyInternal = was ? was.internal : false
+        replyFiles = was ? was.files || [] : []
         editing = Drafts.get("editing:" + ref, false)
     }
 
-    function sentReply(where, text) {
+    function addReplyFiles(urls) {
+        const names = []
+        const more = Backend.localFiles(urls).filter(path => !replyFiles.some(f => f.path === path) && names.indexOf(path) < 0 && names.push(path)).map(path => {
+            const name = String(path).split(/[\\/]/).pop()
+            return { id: -(++fileSeq), path: path, url: Backend.fileUrl(path), name: name, bytes: 0, image: /\.(png|jpe?g|gif|webp|bmp|heic|avif)$/i.test(name), video: /\.(mp4|webm|mov|m4v|mkv)$/i.test(name) }
+        })
+        replyFiles = replyFiles.concat(more)
+    }
+
+    function dropReplyFile(id) {
+        replyFiles = replyFiles.filter(f => f.id !== id)
+    }
+
+    function sentReply(where, text, files) {
+        const gone = (files || []).map(f => f.id)
         if (where !== ref) {
             const was = Drafts.get("reply:" + where, null)
-            if (was && was.text.trim() === text)
-                Drafts.drop("reply:" + where)
+            if (was && was.text.trim() === text) {
+                const left = (was.files || []).filter(f => gone.indexOf(f.id) < 0)
+                Drafts.put("reply:" + where, left.length ? { text: "", to: 0, internal: false, files: left } : null, null)
+            }
             return
         }
+        replyFiles = replyFiles.filter(f => gone.indexOf(f.id) < 0)
         if (replyText.trim() !== text)
             return
         replyText = ""

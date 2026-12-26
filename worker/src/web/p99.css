@@ -726,6 +726,8 @@ a.p99-quote { cursor: pointer; transition: color var(--p99-motion-base) var(--p9
 .p99-viewer { --p99-rise: 0px; position: fixed; inset: 0; z-index: 2147483646; display: grid; place-items: center; padding: var(--p99-space-lg); background: color-mix(in srgb, #000 82%, transparent); cursor: zoom-out; outline: none; animation: p99-in var(--p99-motion-base) var(--p99-ease-enter) both; }
 .p99-lens { display: block; padding: 0; overflow: hidden; cursor: default; touch-action: none; }
 .p99-lens img { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform var(--p99-motion-panel) var(--p99-ease-in-out); user-select: none; -webkit-user-drag: none; }
+.p99-lens [hidden] { display: none; }
+.p99-lens-film { position: absolute; inset: calc(24*var(--u)); width: calc(100% - 48*var(--u)); height: calc(100% - 48*var(--u)); object-fit: contain; }
 .p99-lens.can-zoom img { cursor: zoom-in; }
 .p99-lens.is-zoomed img { cursor: grab; }
 .p99-lens.is-dragging img { cursor: grabbing; }

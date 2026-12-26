@@ -1,5 +1,5 @@
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use p99_core::api::more::{DoneQuery, ProfileEdit, SortPrefs};
 use p99_core::api::people::Invite;
@@ -8,8 +8,8 @@ use p99_core::api::{
     OpenOptions, Settings,
 };
 use p99_core::one_board::Role;
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,6 +108,7 @@ pub struct CoreEngine {
     sample: std::sync::RwLock<Option<Core>>,
     quiet: Arc<std::sync::atomic::AtomicBool>,
     view: PathBuf,
+    presses: Presses,
     notices: crate::notices::Notices,
     events: Sink,
 }
@@ -204,8 +205,62 @@ pub fn view_file() -> PathBuf {
         .join("last-view")
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Press {
+    card: CardRef,
+    go: bool,
+    #[serde(default, rename = "talkAt")]
+    talk_at: Option<String>,
+}
+
+struct Presses {
+    file: PathBuf,
+    turn: Mutex<()>,
+}
+
+impl Presses {
+    fn kept(data: Option<&Path>) -> Presses {
+        let view = view_file();
+        Presses {
+            file: data
+                .or(view.parent())
+                .unwrap_or(Path::new(""))
+                .join("unheard-answers.json"),
+            turn: Mutex::new(()),
+        }
+    }
+
+    fn read(&self) -> Vec<Press> {
+        std::fs::read(&self.file)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn change(&self, card: &CardRef, press: Option<Press>) {
+        let _turn = self.turn.lock();
+        let had = self.read();
+        let mut left: Vec<Press> = had
+            .iter()
+            .filter(|p| p.card.space != card.space || p.card.key != card.key)
+            .cloned()
+            .collect();
+        if press.is_none() && left.len() == had.len() {
+            return;
+        }
+        left.extend(press);
+        if let Some(dir) = self.file.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(bytes) = serde_json::to_vec(&left) {
+            let _ = p99_core::paths::write_private(&self.file, &bytes);
+        }
+    }
+}
+
 impl CoreEngine {
     pub fn open(options: OpenOptions, sink: Sink) -> Result<CoreEngine, Failure> {
+        let presses = Presses::kept(options.data.as_deref());
         let clicks = Arc::clone(&sink);
         let events = Arc::clone(&sink);
         let quiet = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -223,6 +278,7 @@ impl CoreEngine {
             core,
             sample: std::sync::RwLock::new(None),
             quiet,
+            presses,
             view: view_file(),
             notices: crate::notices::Notices::new(Some(clicks)),
             events,
@@ -388,12 +444,37 @@ impl CoreEngine {
             "answerAsk" => {
                 let card = Self::card_ref(&args)?;
                 let go: bool = take(&args, "go")?;
-                done(core.answer_ask(
+                let talk_at = some_text(&args, "talkAt");
+                if held.is_none() {
+                    let press = Press {
+                        card: card.clone(),
+                        go,
+                        talk_at: talk_at.clone(),
+                    };
+                    self.presses.change(&card, Some(press));
+                }
+                let said = done(core.answer_ask(
                     &card,
                     go,
                     some_text(&args, "note").as_deref(),
-                    some_text(&args, "talkAt").as_deref(),
-                ))
+                    talk_at.as_deref(),
+                ));
+                if held.is_none() && said.is_ok() {
+                    self.presses.change(&card, None);
+                }
+                said
+            }
+            "unheardAnswers" => out(if held.is_some() {
+                Vec::new()
+            } else {
+                self.presses.read()
+            }),
+            "answerHeard" => {
+                let card = Self::card_ref(&args)?;
+                if held.is_none() {
+                    self.presses.change(&card, None);
+                }
+                Ok(Value::Null)
             }
             "pin" => {
                 let card = Self::card_ref(&args)?;

@@ -28,6 +28,7 @@ Item {
             Theme.touch = false
             Theme.mode = "light"
             Nav.sheet = ""
+            Backend.lostAnswers = []
             Backend.closeCard()
             Backend.openTalks = ({})
             Backend.answeredTalk = ""
@@ -227,8 +228,90 @@ Item {
             let no = ""
             Backend.answerAsk(Backend.card.key, true, "", "2020-01-01T00:00:00.000Z", null, err => no = err.message)
             tryVerify(() => no.indexOf("read the card again") > 0)
+            verify(findChild(app, "toast").saying.indexOf("Your Go on FTR-17 did not arrive. ") === 0)
             compare(Backend.cardData.comments.length, many)
             verify(asks("FTR-17"))
+        }
+
+        function test_a_card_no_agent_settles_or_asks_on_has_no_go_and_no_data() { return faces }
+        function test_a_card_no_agent_settles_or_asks_on_has_no_go_and_no(face) {
+            const app = make(face.args, face.w, face.h)
+            open("FTR-17")
+            tryVerify(() => Nav.pick("gate:go") !== null)
+            open("BUG-12")
+            tryCompare(all(app, "gate")[0] || { height: 0 }, "height", 0)
+            verify(!Nav.pick("gate:go") && !Nav.pick("gate:no"))
+            compare(said(app, "gate-said").length, 0)
+            Nav.go("waiting")
+            verify(!Nav.pick("wait:BUG-12:go"))
+        }
+
+        function toast(app) { return findChild(app, "toast") }
+
+        function lose(app) {
+            open("FTR-17")
+            tryVerify(() => said(app, "gate-said")[0] === "Claude and Codex agreed on a plan")
+            Backend.impl.setOffline(true)
+            press("gate:go")
+            tryVerify(() => toast(app).holding)
+        }
+
+        function test_a_go_that_does_not_arrive_says_so_until_it_is_read() {
+            const app = make()
+            lose(app)
+            compare(toast(app).saying, "Your Go on FTR-17 did not arrive. This device is offline.")
+            verify(!Nav.pick("toast:action"), "the card is already open")
+            Backend.told("Something else")
+            compare(toast(app).saying, "Something else")
+            toast(app).text = ""
+            verify(toast(app).holding, "it is still there after another message")
+            verify(toast(app).visible && Nav.pick("gate:go"), "the card still asks")
+            compare(Backend.impl.state.unheard.length, 1)
+            mouseClick(toast(app), 20, toast(app).height / 2)
+            tryVerify(() => !toast(app).holding)
+            tryVerify(() => Backend.impl.state.unheard.length === 0)
+        }
+
+        function test_the_notice_leaves_go_and_no_free_on_a_phone() {
+            const app = make(["touch=1"], 393, 852)
+            lose(app)
+            wait(50)
+            const [notice, go] = [toast(app), Nav.pick("gate:go")]
+            verify(notice.mapToItem(app, 0, notice.height).y < go.mapToItem(app, 0, 0).y)
+            press("gate:go")
+            tryVerify(() => Backend.lostAnswers.length === 1 && toast(app).holding)
+        }
+
+        function test_a_go_that_arrives_on_the_second_press_takes_the_notice_away() {
+            const app = make()
+            lose(app)
+            Backend.impl.setOffline(false)
+            press("gate:go")
+            tryVerify(() => said(app, "gate-said")[0] === "Claude\u2019s turn")
+            verify(!toast(app).holding)
+            compare(Backend.impl.state.unheard.length, 0)
+        }
+
+        function test_a_press_the_app_closed_on_is_said_at_the_next_start_data() {
+            return [
+                { tag: "the card still asks", key: "FTR-17", said: "P99 closed before your No on FTR-17 arrived. The card still asks." },
+                { tag: "it had arrived", key: "TSK-39", said: "" }
+            ]
+        }
+        function test_a_press_the_app_closed_on_is_said_at_the_next_start(d) {
+            const app = make()
+            Backend.impl.state.unheard = [{ card: { space: "juniper", key: d.key }, go: false, talkAt: null }]
+            Backend.loadUnheard()
+            if (d.said.length) {
+                tryVerify(() => toast(app).holding)
+                compare(toast(app).saying, d.said)
+                tryVerify(() => Nav.pick("toast:action") !== null)
+                wait(20)
+                press("toast:action")
+                tryVerify(() => Backend.card !== null && Backend.card.key === d.key, 5000)
+            }
+            tryVerify(() => Backend.impl.state.unheard.length === 0)
+            verify(!toast(app).holding)
         }
 
         function test_a_press_on_the_foot_goes_to_the_comment() {

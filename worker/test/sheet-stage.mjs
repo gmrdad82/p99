@@ -105,6 +105,8 @@ export async function stage(browser, { root = repo, width, height, dark = false,
     if (url.origin !== ORIGIN) return route.abort();
     const path = url.pathname;
     if (path === "/" || /^\/[A-Za-z]{1,10}-\d+$/.test(path)) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: served.page });
+    const kept = world.file && world.file(path);
+    if (kept) return route.fulfill(kept);
     if (path.startsWith("/_p99/api/") || path.startsWith("/_p99/app/")) {
       if (route.request().method() !== "GET") {
         posts.push([route.request().method(), path, route.request().postData()]);

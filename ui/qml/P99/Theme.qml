@@ -216,6 +216,7 @@ QtObject {
         const grown = height + line * (lines === undefined ? 1 : lines)
         return touch && height >= hit ? Math.max(hit, grown) : grown
     }
+    readonly property int filePreview: fit(40)
     function span(width) { return Math.round(width * Math.max(1, share)) }
     function glyph(size) { return Math.round(size * Math.max(1, Math.min(1.5, share))) }
 

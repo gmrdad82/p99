@@ -704,7 +704,9 @@ Item {
     FilePicker {
         id: files
         onAccepted: {
-            if (Backend.card)
+            if (Nav.picksFor === "reply")
+                Nav.addReplyFiles(selectedFiles)
+            else if (Backend.card)
                 Backend.attach(Backend.card.key, selectedFiles)
             Nav.sheet = ""
         }
