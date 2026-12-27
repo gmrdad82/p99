@@ -1148,13 +1148,21 @@ function readAsk(c, noting) {
     second ? h("button", { type: "button", class: "btn", "data-act": "go", "data-with": second, "aria-label": goSaid(second), onclick: () => send(true, second) }, goFace(second)) : null,
     h("button", { type: "submit", class: "btn primary", "data-act": "go", "data-with": first, "aria-label": goSaid(first) }, goFace(first))));
   form.addEventListener("submit", (e) => { e.preventDefault(); send(true, first); });
-  overlay(c.key + " · " + c.title, h("div", { class: "askfull" }, h("div", { class: "askby" }, pair(c.settled), h("b", { text: joinNames(pairOf(c.settled)) })), c.ask.split("\n").filter(Boolean).map((line) => h("p", { text: line })), form), noting ? input : null, { centre: true });
+  overlay(c.key + " · " + c.title, h("div", { class: "askfull" }, h("div", { class: "askby" }, pair(c.settled), h("b", { text: joinNames(pairOf(c.settled)) })), askWhole(c).split("\n").filter(Boolean).map((line) => h("p", { text: line })), form), noting ? input : null, { centre: true });
+}
+
+function whyOf(line) { return line.slice(line.indexOf(": ") + 2); }
+
+function askWhole(c) {
+  const [first, ...rest] = c.ask.split("\n");
+  if (c.settled.state === "agreed" || !first.includes(": ")) return c.ask;
+  return [t("stopped_whole", { who: joinNames(pairOf(c.settled)), why: whyOf(first) }), ...rest].join("\n");
 }
 
 function settledSaid(c) {
   const [first, ...rest] = c.ask.split("\n");
   if (c.settled.state === "agreed") return rest.length ? t("agreed_on", { plan: rest.join(" ").trim() }) : c.ask;
-  return first.includes(": ") ? t("stopped_on", { why: first.slice(first.indexOf(": ") + 2) }) : c.ask;
+  return first.includes(": ") ? t("stopped_on", { why: whyOf(first) }) : c.ask;
 }
 
 function pairOf(talk) {

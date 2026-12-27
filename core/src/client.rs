@@ -33,6 +33,7 @@ pub const NO_CONNECTIONS: &str = "this space's Worker can't connect Claude or Ch
 
 pub const NO_TURNS: &str = "this space can't pass a card between agents yet; the space must be updated first: run p99 deploy";
 
+pub const NO_LAST_WORD: &str = "this space can't do this yet, so nothing was changed; the space must be updated first: run p99 deploy";
 pub const NO_TURN_FILES: &str = "this space can't take files with a comment to another agent yet, so nothing was written; the space must be updated first: run p99 deploy";
 const HEAD_BYTES: usize = 1024;
 pub const NO_GO_WITH: &str = "this space can't give the go to one agent yet, so nothing was said; the space must be updated first: run p99 deploy";
@@ -499,6 +500,18 @@ impl Client {
         self.json("POST", &pq, Some(serde_json::json!({ "text": text })))
     }
 
+    pub fn ask_done(
+        &self,
+        key: &str,
+        asked: &str,
+        done: &str,
+    ) -> Result<crate::turns::Withdrawn, String> {
+        let pq = format!("/v1/cards/{}/ask/done", segment(key)?);
+        let body = json!({ "asked": asked, "done": done });
+        self.json("POST", &pq, Some(body))
+            .map_err(|why| newer(why, NO_LAST_WORD))
+    }
+
     pub fn answer(
         &self,
         key: &str,
@@ -541,7 +554,7 @@ impl Client {
         key: &str,
         uid: &str,
         text: &str,
-        to: &str,
+        (to, last): (&str, bool),
         session: Option<&str>,
         files: Option<(&[String], Option<&str>)>,
     ) -> Result<crate::turns::Directed, String> {
@@ -553,7 +566,12 @@ impl Client {
             body["files"] = json!(files);
             body["seen"] = json!(seen);
         }
-        self.turned(&format!("/v1/cards/{}/turns", segment(key)?), body)
+        let pq = format!("/v1/cards/{}/turns", segment(key)?);
+        if !last {
+            return self.turned(&pq, body);
+        }
+        self.json("POST", &format!("{pq}/last"), Some(body))
+            .map_err(|why| newer(why, NO_LAST_WORD))
     }
 
     pub fn check_turn(
@@ -561,7 +579,7 @@ impl Client {
         key: &str,
         uid: &str,
         text: &str,
-        to: &str,
+        (to, last): (&str, bool),
         session: Option<&str>,
         files: &[crate::local::Upload],
     ) -> Result<crate::turns::FilesReady, String> {
@@ -583,9 +601,14 @@ impl Client {
         if let Some(session) = session {
             body["session"] = json!(session);
         }
-        let pq = format!("/v1/cards/{}/turns/check", segment(key)?);
+        let (path, old) = if last {
+            ("turns/last/check", NO_LAST_WORD)
+        } else {
+            ("turns/check", NO_TURN_FILES)
+        };
+        let pq = format!("/v1/cards/{}/{path}", segment(key)?);
         self.json("POST", &pq, Some(body))
-            .map_err(|why| newer(why, NO_TURN_FILES))
+            .map_err(|why| newer(why, old))
     }
 
     pub fn settle(&self, key: &str, with: Option<&str>) -> Result<crate::turns::Settled, String> {
@@ -601,6 +624,19 @@ impl Client {
     ) -> Result<crate::turns::Agreed, String> {
         let body = json!({ "comment": comment, "revision": revision });
         self.turned(&format!("/v1/cards/{}/agree", segment(key)?), body)
+    }
+
+    pub fn agree_done(
+        &self,
+        key: &str,
+        comment: i64,
+        revision: i64,
+        done: &str,
+    ) -> Result<crate::turns::Agreed, String> {
+        let body = json!({ "comment": comment, "revision": revision, "done": done });
+        let pq = format!("/v1/cards/{}/agree/done", segment(key)?);
+        self.json("POST", &pq, Some(body))
+            .map_err(|why| newer(why, NO_LAST_WORD))
     }
 
     pub fn turn_sent(

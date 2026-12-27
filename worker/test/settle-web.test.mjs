@@ -101,7 +101,7 @@ test("an agreed plan stands outside the fold, and go on the card sends one go", 
 test("a stopped talk shows both positions and what is recommended", async () => {
   const s = await open(WIDE, talked("stopped"));
   const said = await texts(s.page, ".p99-stopped-said");
-  assert.deepEqual(said.map((line) => line.split(":")[0]), ["Codex", "Claude", "Claude recommends"]);
+  assert.deepEqual(said.map((line) => line.split(":")[0]), ["After 8 turns there is still no one plan.", "Codex", "Claude", "Claude recommends", "You decide"]);
   await s.page.locator(".p99-gate-no").click();
   await s.page.waitForTimeout(100);
   assert.deepEqual(s.posts.filter(([, path]) => path.endsWith("/answer")).map(([, , body]) => answered(body)), [{ go: false }]);
@@ -154,11 +154,12 @@ for (const [name, size] of [["wide", WIDE], ["phone", PHONE]]) test(`Waiting on 
   } });
   const row = (key) => s.page.locator(`.wrow[data-key="${key}"]`);
   assert.match(await row("TSK-216").locator(".askline").innerText(), /^Agreed: Read the total again/);
-  assert.match(await row("TSK-217").locator(".askline").innerText(), /^Stopped: 8 turns/);
+  assert.match(await row("TSK-217").locator(".askline").innerText(), /^Disagree: after 8 turns/);
   assert.equal(await row(KEY).locator(".wgo").count(), 0);
   await row("TSK-216").locator(".wgo.go").click();
   await row("TSK-216").waitFor({ state: "detached", timeout: 3000 });
   await row("TSK-217").locator('[data-act="no"]').click();
+  assert.equal(await s.page.locator(".askfull > p").first().innerText(), "Claude and Codex don't agree: after 8 turns there is still no one plan.");
   await s.page.locator(".askfull input[name=note]").fill("Smaller steps");
   await s.page.locator('.askfull [data-act="no"]').click();
   await s.page.waitForTimeout(100);
@@ -291,6 +292,49 @@ test("the card's history names who got the go, and what the other agent hears is
   assert.match(all, /Go with Codex/);
   assert.match(all, /(^|\|)Go(\||$)/);
   assert.equal(await s.page.locator(".p99-gate-row:not(.p99-gate-asked)").count(), 0);
+  assert.deepEqual(broke(s), []);
+  await s.context.close();
+});
+
+test("a card closed with a last note has no turn, no question and no go at its foot", async () => {
+  const s = await open(WIDE, talked("last"));
+  assert.equal(await s.page.locator(".p99-gate").isVisible(), false);
+  assert.equal(await s.page.locator(".p99-gate button, .p99-gate-row, .p99-stopped, .p99-unseen").count(), 0);
+  assert.deepEqual(await texts(s.page, ".p99-talk-said"), ["Claude and Codex, 7 messages"]);
+  assert.deepEqual(broke(s), []);
+  await s.context.close();
+});
+
+test("a plan accepted with the person's earlier words says so in the history and asks nothing", async () => {
+  const s = await open(WIDE, talked("allowed"));
+  assert.equal(await s.page.locator(".p99-gate").isVisible(), false);
+  assert.equal(await s.page.locator('.p99-pill[data-event-kind="already_allowed"]').innerText(), "accepted the plan, already allowed");
+  assert.equal(await s.page.locator('[data-event-kind~="already_allowed"] .p99-stopped-said').innerText(), "In our chat this morning: read the total again and grey the old one.");
+  assert.deepEqual(broke(s), []);
+  await s.context.close();
+});
+
+test("a question an agent takes back leaves Waiting on you by itself, and the other one stays", async () => {
+  let gone = false;
+  const s = await stage(browser, { ...WIDE, world: {
+    live: true,
+    board: (base) => {
+      const b = boarded(base);
+      if (gone) for (const part of [b.asks, b.settled, b.waits]) delete part["TSK-216"];
+      return { ...b, mentioned: Object.keys(b.asks), waits: gone ? { "TSK-217": b.waits["TSK-217"] } : b.waits };
+    },
+    path: "/?pick=waiting", ready: ".wgo",
+  } });
+  const row = (key) => s.page.locator(`.wrow[data-key="${key}"]`);
+  assert.equal(await row("TSK-216").count(), 1);
+  await s.page.waitForFunction(() => (window.p99Lines || []).some((line) => line.onmessage));
+  gone = true;
+  await s.page.evaluate((at) => {
+    const said = JSON.stringify({ type: "change", key: "TSK-216", project: "Shop", space: "example", title: "One shipping request at a time", what: ["ask"], by: { name: "Ada Lovelace", agent: true, via: "claude" }, at });
+    for (const line of window.p99Lines) if (line.onmessage) line.onmessage({ data: said });
+  }, new Date().toISOString());
+  await row("TSK-216").waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await row("TSK-217").count(), 1);
   assert.deepEqual(broke(s), []);
   await s.context.close();
 });

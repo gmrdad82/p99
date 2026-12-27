@@ -444,6 +444,8 @@ pub struct CardThread {
     pub turns: Option<Vec<crate::turns::Turn>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub talk: Option<crate::turns::Talk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<crate::turns::Asked>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

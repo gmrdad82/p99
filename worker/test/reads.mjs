@@ -99,6 +99,9 @@ export const BOUNDS = {
   "read a card two agents settle (hub, issues)": 120,
   "waiting list with an agreed plan (CLI)": 3250,
   "go on an agreed plan (CLI)": 110,
+  "an agent accepts a plan the person had allowed (CLI)": 100,
+  "a last note to an agent (CLI)": 90,
+  "an agent takes its question back (CLI)": 100,
   "a go straight to an agent (CLI)": 140,
   "the same go again (CLI)": 65,
   "an agent says it works on a card (CLI)": 60,
@@ -422,6 +425,11 @@ export async function measure(port) {
   const plan = await note("waiting list with an agreed plan (CLI)", () => signed("GET", "/_p99/v1/cards/waiting"));
   const talk = plan.json.cards.find((c) => c.key === real)?.settled;
   await note("go on an agreed plan (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/answer`, { body: { with: "codex", talk_at: talk?.at }, actor: { email: "ada@example.com", name: "Ada Lovelace" } }));
+  const again = await signed("POST", `/_p99/v1/cards/${real}/turns`, { body: { client_uid: randomUUID(), body: "And one total per currency.", to: "codex" }, actor: by("claude") });
+  await note("an agent accepts a plan the person had allowed (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/agree/done`, { body: { comment: again.json.comment.id, revision: 1, done: "In our chat: one total per currency." }, actor: by("codex") }));
+  await note("a last note to an agent (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/turns/last`, { body: { client_uid: randomUUID(), body: "Nothing more is needed.", to: "claude" }, actor: by("codex") }));
+  const question = await signed("POST", `/_p99/v1/cards/${real}/ask`, { body: { text: "Shall I round it?" }, actor: by("claude") });
+  await note("an agent takes its question back (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/ask/done`, { body: { asked: question.json.at, done: "In our chat: yes, round it." }, actor: by("claude") }));
   await note("an agent says it works on a card (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/handling`, { body: { state: "working" } }));
   await note("CLI me/profile", () => signed("GET", "/_p99/v1/me/profile"));
   await note("CLI space", () => signed("GET", "/_p99/v1/space"));

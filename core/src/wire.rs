@@ -611,6 +611,12 @@ pub struct Thread {
         skip_serializing_if = "Option::is_none"
     )]
     pub talk: Option<crate::turns::Talk>,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub asked: Option<crate::turns::Asked>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

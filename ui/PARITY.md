@@ -115,7 +115,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 |---|---|---|
 | Waiting on you across spaces: the board's own card (`CardTile`) in columns at the lanes' card width, each next card under the column that is shortest (`CardFlow.qml`, which Search uses too), one column on an upright phone, the reason at each card's foot; ✓, ✗ and Drop… there on a card in Validating (✗ and Drop ask why; a mark takes the card off, with Undo); seen (the eye at the foot of the others, swipe right, e, the card's ⋯ menu) with Undo (u), pin and unpin (swipe left, the pin on hover, Shift P); pinned first, then every open card of yours with a due day, soonest first, then by when each began to wait, oldest or newest first, remembered (`p99 settings waiting`); up and down within a column, left and right to the nearest card beside, j and k in reading order | Waiting | done |
 | The reader's ask on one line with its agent's mark, opened whole on press, read-only (answered in that agent's session) | Waiting | done |
-| A plan two agents agreed on, or a talk that stopped without one: both marks, the plan on one line, Go and No at the card's foot; No opens the whole ask with a note, Go, No and Open the card | Waiting; the opened card's foot | done |
+| A plan two agents agreed on, or a card they don't agree on: both marks, the plan on one line, Go and No at the card's foot; No opens the whole ask with a note, Go, No and Open the card | Waiting; the opened card's foot | done |
 | What agents say to each other: quieter than a person's comment, "to" and the other agent's mark, a run folded into one line ("Claude and Codex, 6 messages") that opens eased, at once under reduced motion (`TalkNote.qml`, `TalkFold.qml`) | the card's discussion | done |
 | Whose turn it is, "hasn't answered yet", and who still waits for an answer; a press goes to that comment (`Gate.qml`) | the opened card's foot; the turn on tiles too | done |
 | What your agents did, each entry with its agent's mark and name | Settings › Agents › What your agents did | done |
@@ -137,7 +137,7 @@ All of the old window's keys, except `v`, run from one table, `core/keys.json`: 
 
 ## Dropped by decision
 
-Intro, sounds, film, decorative motion, the site widget, Pro, session replay (`v`), and answering a reader's own ask from the app (its go and no live in that agent's session; an agreed plan and a stopped talk are answered here).
+Intro, sounds, film, decorative motion, the site widget, Pro, session replay (`v`), and answering a reader's own ask from the app (its go and no live in that agent's session; an agreed plan and a disagreement are answered here).
 
 ## Open items
 

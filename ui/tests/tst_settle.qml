@@ -431,11 +431,25 @@ Item {
         function test_a_stopped_talk_shows_both_sides_and_the_advice() {
             const app = make()
             open("ASK-8")
-            compare(said(app, "gate-said")[0], "Claude and Codex stopped without one plan")
+            compare(said(app, "gate-said")[0], "Claude and Codex don't agree")
             compare(all(app, "talk-stop").length, 1)
             const lines = JSON.parse(rows("stop")[0].talk)
-            compare(lines.length, 3)
-            verify(lines[0].indexOf("Codex: ") === 0 && lines[1].indexOf("Claude: ") === 0 && lines[2].indexOf("Claude recommends: ") === 0)
+            compare(lines.length, 5)
+            compare(lines[0], "After 8 turns there is still no one plan.")
+            verify(lines[1].indexOf("Codex: ") === 0 && lines[2].indexOf("Claude: ") === 0 && lines[3].indexOf("Claude recommends: ") === 0)
+            verify(lines[4].indexOf("You decide: go with Claude, go with Codex") === 0)
+        }
+
+        function test_a_last_note_and_an_allowed_plan_leave_no_turn_and_no_question() {
+            const app = make([], 0, 0, "last")
+            open("TSK-39")
+            compare(said(app, "gate-said").length, 0)
+            verify(rows("talk").some(r => r.talk.indexOf("Nothing more is needed. I take it from here.") > 0))
+            verify(!asks("TSK-39"))
+            open("FTR-15")
+            compare(said(app, "gate-said").length, 0)
+            verify(rows("event").some(r => r.said.indexOf("accepted the plan, already allowed: in our chat") === 0))
+            verify(!asks("FTR-15"))
         }
 
         function test_waiting_shows_the_plan_with_go_and_no_data() { return faces }
@@ -451,7 +465,7 @@ Item {
             }
             show("ASK-8")
             tryVerify(() => Nav.pick("why:ASK-8") !== null)
-            compare(Nav.pick("why:ASK-8").whole, "Stopped: 8 turns without one plan.")
+            compare(Nav.pick("why:ASK-8").whole, "Disagree: after 8 turns there is still no one plan.")
             show("FTR-17")
             tryVerify(() => Nav.pick("wait:FTR-17:go:claude") !== null)
             const why = Nav.pick("why:FTR-17")

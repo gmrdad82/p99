@@ -23,6 +23,8 @@ struct Card {
     refuses: String,
     kept: Vec<(String, String, String)>,
     told: Vec<Value>,
+    asked: Value,
+    withdrawn: Vec<String>,
 }
 
 type Shared = Arc<Mutex<Card>>;
@@ -44,6 +46,7 @@ fn answer(card: &Shared, req: &Req) -> Reply {
     let mut card = card.lock().unwrap();
     let to_turns = req.path.ends_with("/settle")
         || req.path.ends_with("/agree")
+        || req.path.ends_with("/done")
         || req.path.contains("/turns");
     if to_turns && card.old {
         return Reply::problem(404, "no such route");
@@ -61,6 +64,7 @@ fn answer(card: &Shared, req: &Req) -> Reply {
                 shown["answer_to"] = card.answer_to.clone();
                 shown["turns"] = json!(card.turns);
                 shown["talk"] = card.talk.clone();
+                shown["asked"] = card.asked.clone();
             }
             Reply::ok(shown)
         }
@@ -133,6 +137,50 @@ fn answer(card: &Shared, req: &Req) -> Reply {
         ("POST", "/_p99/v1/cards/12/agree") => Reply::ok(
             json!({"key": "BUG-12", "agreed": true, "waits_for": null, "talk": talk("agreed", "claude", Some("codex"))}),
         ),
+        ("POST", "/_p99/v1/cards/12/turns/last") => {
+            let sent = req.json();
+            card.told.push(sent.clone());
+            let mut last = turn(7, "claude", "waiting", 1);
+            last["kind"] = json!("last");
+            Reply::json(
+                201,
+                json!({"key": "BUG-12", "comment": {"id": 33, "revision": 1, "to": sent["to"], "parent_id": 31, "body": sent["body"], "created_at": AT},
+                       "turn": last, "talk": talk("ended", "claude", Some("codex")), "attachments": []}),
+            )
+        }
+        ("POST", "/_p99/v1/turns/7/take") => {
+            let mut over = turn(7, "codex", "answered", 2);
+            over["kind"] = json!("last");
+            Reply::ok(json!({"turn": over, "taken": true}))
+        }
+        ("POST", "/_p99/v1/cards/12/agree/done") => Reply::ok(
+            json!({"key": "BUG-12", "agreed": true, "waits_for": null, "done": req.json()["done"], "already": false, "talk": talk("ended", "claude", Some("codex"))}),
+        ),
+        ("POST", "/_p99/v1/cards/BUG-12/ask") => {
+            card.asked = json!({"at": "2026-10-02T11:00:00.000Z", "text": req.json()["text"]});
+            Reply::json(
+                201,
+                json!({"key": "BUG-12", "asked": true, "text": req.json()["text"], "at": card.asked["at"]}),
+            )
+        }
+        ("POST", "/_p99/v1/cards/12/ask/done") => {
+            let sent = req.json();
+            let at = sent["asked"].as_str().unwrap().to_owned();
+            let already = card.withdrawn.contains(&at);
+            if !already && card.asked["at"] != sent["asked"] {
+                return Reply::problem(
+                    409,
+                    "a newer question waits for the person on this card now, so nothing was changed",
+                );
+            }
+            if !already {
+                card.withdrawn.push(at);
+                card.asked = Value::Null;
+            }
+            Reply::ok(
+                json!({"key": "BUG-12", "withdrawn": true, "already": already, "done": sent["done"], "talk": null}),
+            )
+        }
         ("POST", "/_p99/v1/turns/5/take") if card.held => {
             Reply::problem(409, "another session of Codex has this turn")
         }
@@ -905,4 +953,228 @@ fn us_turns_025_a_go_straight_to_an_agent_is_taken_by_that_agents_session_readin
     let took = home.stub.calls("POST", "/_p99/v1/turns/5/take");
     assert_eq!(took.len(), 1);
     assert_eq!(took[0].json()["agent"], "codex");
+}
+
+const WORDS: &str = "He said in this chat: take the two projects";
+
+#[test]
+fn us_turns_026_a_last_note_is_its_own_request_and_promises_nobody_an_answer() {
+    let (home, card) = home("us-turns-last");
+    let said = codex(
+        &home,
+        &[
+            "card",
+            "comment",
+            "BUG-12",
+            "Nothing is needed.",
+            "--to",
+            "claude",
+            "--last",
+            "--agent",
+        ],
+    );
+    said.ok();
+    assert!(
+        said.stdout.contains(
+            "last note to Claude on BUG-12: comment 33; it is told once, nobody has a turn"
+        ),
+        "{}",
+        said.stdout
+    );
+    assert!(
+        !said.stderr.contains("answer comes with"),
+        "{}",
+        said.stderr
+    );
+    let sent = home
+        .stub
+        .call("POST", "/_p99/v1/cards/12/turns/last")
+        .json();
+    assert_eq!(
+        (&sent["to"], &sent["body"]),
+        (&json!("claude"), &json!("Nothing is needed."))
+    );
+    assert!(
+        home.stub
+            .calls("POST", "/_p99/v1/cards/12/turns")
+            .is_empty()
+    );
+    let json = codex(
+        &home,
+        &[
+            "card", "comment", "BUG-12", "Done.", "--to", "claude", "--last", "--agent", "--json",
+        ],
+    )
+    .json();
+    assert_eq!(
+        (&json["turn"]["kind"], &json["talk"]["state"]),
+        (&json!("last"), &json!("ended"))
+    );
+    let alone = codex(
+        &home,
+        &["card", "comment", "BUG-12", "Done.", "--last", "--agent"],
+    );
+    assert_eq!(alone.code, Some(2), "--last needs --to");
+    card.lock().unwrap().old = true;
+    let old = codex(
+        &home,
+        &[
+            "card", "comment", "BUG-12", "Done.", "--to", "claude", "--last", "--agent",
+        ],
+    );
+    old.refused("this space can't do this yet, so nothing was changed; the space must be updated first: run p99 deploy");
+}
+
+#[test]
+fn us_turns_027_a_plan_the_person_had_allowed_is_accepted_with_their_words_and_waits_for_nothing() {
+    let (home, _) = home("us-turns-allowed");
+    let args = [
+        "card",
+        "agree",
+        "BUG-12",
+        "--comment",
+        "31",
+        "--done",
+        WORDS,
+        "--agent",
+    ];
+    let unread = codex(&home, &args);
+    assert!(
+        unread.stderr.contains("read comment 31 first"),
+        "{}",
+        unread.stderr
+    );
+    let mut named = args.to_vec();
+    named.extend(["--revision", "2"]);
+    let done = codex(&home, &named);
+    done.ok();
+    assert!(
+        done.stdout.contains("the person had already allowed")
+            && !done.stdout.contains("waits for the person's go"),
+        "{}",
+        done.stdout
+    );
+    let sent = home
+        .stub
+        .call("POST", "/_p99/v1/cards/12/agree/done")
+        .json();
+    assert_eq!(sent, json!({"comment": 31, "revision": 2, "done": WORDS}));
+    assert!(
+        home.stub
+            .calls("POST", "/_p99/v1/cards/12/agree")
+            .is_empty()
+    );
+}
+
+#[test]
+fn us_turns_028_the_question_taken_back_is_the_one_this_session_saw_and_a_newer_one_stays() {
+    let (home, card) = home("us-turns-ask-done");
+    let done = ["reader", "ask", "BUG-12", "--done", WORDS];
+    card.lock().unwrap().asked = json!({"at": AT, "text": "Shall I add --csv?"});
+    let unread = claude(&home, &done);
+    assert!(
+        unread.stderr.contains("read the question first"),
+        "{}",
+        unread.stderr
+    );
+    let shown = claude(&home, &["show", "BUG-12"]);
+    shown.ok();
+    assert!(
+        shown
+            .stdout
+            .contains("waits for the person:\nShall I add --csv?"),
+        "{}",
+        shown.stdout
+    );
+    codex(&home, &["reader", "ask", "BUG-12", "Shall I add --tsv?"]).ok();
+    let newer = claude(&home, &done);
+    assert!(
+        newer.stderr.contains("a newer question waits"),
+        "{}",
+        newer.stderr
+    );
+    assert_eq!(card.lock().unwrap().asked["text"], "Shall I add --tsv?");
+    let own = codex(&home, &done);
+    own.ok();
+    assert!(
+        own.stdout
+            .contains(&format!("BUG-12 no longer asks the person: {WORDS}")),
+        "{}",
+        own.stdout
+    );
+    claude(&home, &["reader", "ask", "BUG-12", "Shall I add --json?"]).ok();
+    let late = codex(&home, &done);
+    late.ok();
+    assert!(late.stdout.contains("from before"), "{}", late.stdout);
+    assert_eq!(card.lock().unwrap().asked["text"], "Shall I add --json?");
+    let sent: Vec<Value> = home
+        .stub
+        .calls("POST", "/_p99/v1/cards/12/ask/done")
+        .iter()
+        .map(|req| req.json()["asked"].clone())
+        .collect();
+    assert_eq!(
+        sent,
+        [AT, "2026-10-02T11:00:00.000Z", "2026-10-02T11:00:00.000Z"]
+    );
+    let both = codex(&home, &["reader", "ask", "BUG-12", "Why?", "--done", WORDS]);
+    assert_eq!(both.code, Some(2));
+    assert_eq!(codex(&home, &["reader", "ask", "BUG-12"]).code, Some(2));
+}
+
+#[test]
+fn us_turns_029_a_card_two_agents_dont_agree_on_says_so_with_both_positions_and_what_to_decide() {
+    let (home, card) = home("us-turns-disagree");
+    let words = "Claude and Codex don't agree: after 8 turns there is still no one plan.\nCodex: Keep one table.\nClaude: Split the table.\nClaude recommends: Split the table.\nYou decide: go with Claude, go with Codex, or say no and write what you want instead.";
+    {
+        let mut card = card.lock().unwrap();
+        card.talk = talk("stopped", "claude", Some("codex"));
+        card.asked = json!({"at": AT, "text": words});
+    }
+    let shown = home.p99(&["show", "BUG-12"]);
+    shown.ok();
+    assert!(
+        shown
+            .stdout
+            .contains("Claude and Codex don't agree, waits for your decision")
+            && shown.stdout.contains(words)
+            && !shown.stdout.to_lowercase().contains("stopped"),
+        "{}",
+        shown.stdout
+    );
+    assert_eq!(
+        home.p99(&["show", "BUG-12", "--json"]).json()["asked"]["text"],
+        words
+    );
+}
+
+#[test]
+fn us_turns_030_a_last_note_is_handed_over_once_with_its_words_and_is_over() {
+    let (home, _) = home("us-turns-last-take");
+    codex(&home, &["reader", "claim", "--turns", "--agent"]).ok();
+    let mut open = turn(7, "codex", "waiting", 2);
+    open["kind"] = json!("last");
+    open["key"] = json!("BUG-12");
+    open["title"] = json!("The total doesn't update");
+    let dir = home.dir.join("state/p99/mailbox/turns/open");
+    std::fs::create_dir_all(&dir).unwrap();
+    let held = json!({"space": "main", "turn": open}).to_string();
+    std::fs::write(dir.join("main-7.json"), &held).unwrap();
+    let taken = codex(&home, &["reader", "take", "--json"]);
+    taken.ok();
+    let taken = taken.json();
+    assert_eq!(taken["turns"][0]["body"], "Sum once, on save.");
+    assert_eq!(taken["turns"][0]["turn"]["state"], "answered");
+    assert_eq!(home.stub.calls("POST", "/_p99/v1/turns/7/take").len(), 1);
+    assert!(!dir.join("main-7.json").exists());
+    std::fs::write(dir.join("main-7.json"), &held).unwrap();
+    let read = codex(&home, &["show", "BUG-12"]);
+    read.ok();
+    assert!(
+        read.stderr
+            .contains("comment 31 is a last note from Claude; it needs no answer"),
+        "{}",
+        read.stderr
+    );
+    assert!(!dir.join("main-7.json").exists());
 }

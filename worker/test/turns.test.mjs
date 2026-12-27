@@ -334,7 +334,7 @@ test("eight turns without the person stop the talk, and the person starts it aga
   assert.equal(refused.error, "stopped");
   const [card] = await w.waiting();
   assert.equal(card.settled.state, "stopped");
-  assert.deepEqual(card.ask.split("\n"), ["Claude and Codex stopped: 8 turns without one plan.", "Codex: Point 8.", "Claude: Point 7.", "Claude recommends: Point 9: take the cart cache."]);
+  assert.deepEqual(card.ask.split("\n"), ["Claude and Codex don't agree: after 8 turns there is still no one plan.", "Codex: Point 8.", "Claude: Point 7.", "Claude recommends: Point 9: take the cart cache.", "You decide: go with Claude, go with Codex, or say no and write what you want instead."]);
   assert.equal(w.one("SELECT count(*) AS n FROM comments").n, 8, "the ninth isn't written");
   assert.deepEqual(await w.mine(), []);
   await w.turn(key, "Point 10.", CODEX, "claude", {}, 409);
@@ -708,4 +708,279 @@ test("a card filed again with the same key is the first card, also when both arr
   assert.deepEqual([again.already, again.card.title], [true, card.title]);
   assert.equal(w.one("SELECT count(*) AS n FROM items WHERE client_uid = 'request.7f-1'").n, 1);
   await w.call("POST", "/cards", card, GRACE, 409);
+});
+
+const BEFORE = "He said in this chat: take the two projects.";
+const last = (w, key, body, actor, to, want = 201, more = {}) => w.call("POST", `/cards/${key}/turns/last`, { client_uid: uid(), body, to, ...more }, actor, want);
+const agreeDone = (w, key, actor, comment, revision = 1, want = 200, done = BEFORE) => w.call("POST", `/cards/${key}/agree/done`, { comment, revision, done }, actor, want);
+const askDone = (w, key, actor, asked, want = 200, done = BEFORE) => w.call("POST", `/cards/${key}/ask/done`, { asked, done }, actor, want);
+const history = (w, kind) => w.all("SELECT actor_via AS via, detail_json FROM events WHERE kind = ? ORDER BY id", kind).map((e) => [e.via, JSON.parse(e.detail_json)]);
+const ask = (w, key, text, actor = CLAUDE) => w.call("POST", `/cards/${key}/ask`, { text }, actor, 201);
+const boardOf = (w) => w.call("GET", "/board", undefined, ADA, 200);
+
+test("a last note is told once, leaves nobody a turn, asks the person nothing and moves no card", async () => {
+  const w = await desk();
+  const key = await w.file();
+  await w.turn(key, "I move the video today. Do you need anything?", CLAUDE, "codex");
+  await put(w, key, "new");
+  w.live.length = 0;
+  later(1000);
+  const said = await last(w, key, "Nothing is needed.", CODEX, "claude");
+  assert.deepEqual([said.turn.kind, said.turn.to, said.turn.state, said.comment.to, said.talk.state, said.talk.turns], ["last", "claude", "waiting", "claude", "ended", 2]);
+  assert.deepEqual((await w.mine()).map((t) => [t.kind, t.to, t.comment]), [["last", "claude", said.comment.id]], "Claude is told");
+  const [thread, card, board] = [await w.show(key), await w.call("GET", `/cards/${key}`, undefined, ADA, 200), await boardOf(w)];
+  for (const shown of [thread, card]) assert.deepEqual([shown.talk.state, shown.turns.map((t) => [t.kind, t.state]), shown.asked], ["ended", [["comment", "answered"]], null], "an older P99 finds no open turn and no ask");
+  assert.deepEqual([board.turns, board.settled, board.asks, await w.waiting()], [{}, {}, {}, []]);
+  assert.equal(await laneOf(w, key), "new");
+  assert.deepEqual(w.live.map((e) => [e.type, e.turn?.kind, e.talk]), [["turn", "last", "ended"]]);
+  const sent = await w.call("POST", `/turns/${said.turn.id}/sent`, { revision: 1, session: ONE }, ADA, 200);
+  assert.deepEqual([sent.sent, sent.turn.state], [true, "answered"], "one session has it and it is over");
+  assert.deepEqual(await w.mine(), []);
+});
+
+test("a last note delivered twice is one note", async () => {
+  const w = await desk();
+  const key = await w.file();
+  await w.turn(key, "Shall I wait?", CLAUDE, "codex");
+  const as = uid();
+  const first = await last(w, key, "No need.", CODEX, "claude", 201, { client_uid: as });
+  assert.deepEqual(await last(w, key, "No need.", CODEX, "claude", 200, { client_uid: as }), first);
+  assert.deepEqual([w.one("SELECT count(*) AS n FROM comments").n, w.one("SELECT count(*) AS n FROM turns WHERE kind = 'last'").n, w.one("SELECT n FROM talks").n], [2, 1, 2]);
+});
+
+test("a last note is no plan to accept, not even after the talk is opened again", async () => {
+  const w = await desk();
+  const key = await w.file();
+  await w.turn(key, "Cache the total.", CLAUDE, "codex");
+  const note = await last(w, key, "Cache it per cart, nothing else.", CODEX, "claude");
+  assert.match((await w.agree(key, CLAUDE, note.comment.id, 1, 409)).message, /no plan waits/);
+  assert.match((await agreeDone(w, key, CLAUDE, note.comment.id, 1, 409)).message, /no plan waits/);
+  await w.settle(key, CLAUDE, "codex");
+  assert.match((await w.agree(key, CLAUDE, note.comment.id, 1, 409)).message, /is a last note, not a plan/);
+  const plan = await w.turn(key, "So: cache it per cart.", CODEX, "claude");
+  assert.equal((await w.agree(key, CLAUDE, plan.comment.id)).agreed, true);
+});
+
+test("a turn after a last note opens the talk again under the same limits, and the person's comment starts them afresh", async () => {
+  const w = await desk();
+  const key = await w.file();
+  for (let n = 1; n <= 7; n += 1) await w.turn(key, `Point ${n}.`, n % 2 ? CLAUDE : CODEX, n % 2 ? "codex" : "claude");
+  assert.equal((await last(w, key, "Point 8, and that is all.", CODEX, "claude")).talk.turns, 8);
+  assert.equal((await w.turn(key, "Point 9.", CLAUDE, "codex", {}, 409)).error, "stopped", "a last note doesn't start the count again");
+  const other = await w.file();
+  await w.turn(other, "Point 1.", CLAUDE, "codex");
+  await last(w, other, "Point 2, the last.", CODEX, "claude");
+  const again = await w.turn(other, "One thing after all.", CLAUDE, "codex");
+  assert.deepEqual([again.talk.state, again.talk.turns, (await boardOf(w)).turns[other].to], ["talking", 3, "codex"]);
+  await last(w, other, "Fine.", CODEX, "claude");
+  await w.say(other, "Go on, you two.", ADA);
+  assert.equal((await w.turn(other, "Then this.", CLAUDE, "codex")).talk.turns, 1);
+});
+
+test("a talk at its limit still ends with one last note, and notes have a limit too", async () => {
+  const w = await desk();
+  const key = await w.file();
+  await eight(w, key);
+  assert.equal((await last(w, key, "You are right, nothing more.", CLAUDE, "codex")).talk.state, "ended");
+  assert.deepEqual(await w.waiting(), [], "nothing waits on the person");
+  assert.match((await last(w, key, "And thanks.", CODEX, "claude", 409)).message, /not even a last note/);
+  assert.deepEqual(await w.waiting(), []);
+  const quiet = await w.file();
+  for (let n = 0; n < 8; n += 1) await last(w, quiet, `Note ${n}.`, CLAUDE, "codex");
+  await last(w, quiet, "Note 9.", CLAUDE, "codex", 409);
+});
+
+test("a last note never clears what the person has to decide, nor an answer an agent hasn't read", async () => {
+  const w = await desk();
+  const { key } = await agreed(w);
+  assert.match((await last(w, key, "Nothing more.", CODEX, "claude", 409)).message, /waits for the person/);
+  assert.equal((await w.waiting()).length, 1);
+  await answered(w, key, { with: "codex" });
+  assert.match((await last(w, key, "Good luck.", CLAUDE, "codex", 409)).message, /Codex hasn't read the person's answer yet/);
+  assert.deepEqual((await w.mine()).map((t) => [t.kind, t.to]), [["no", "claude"], ["go", "codex"]]);
+  const stopped = await w.file();
+  await eight(w, stopped);
+  await w.turn(stopped, "One more.", CLAUDE, "codex", {}, 409);
+  await last(w, stopped, "Forget it.", CLAUDE, "codex", 409);
+  assert.equal((await w.waiting())[0].settled.state, "stopped");
+  const asked = await w.file();
+  await w.turn(asked, "I ask Ada about the price.", CLAUDE, "codex");
+  await ask(w, asked, "Is 5 euros right?");
+  await last(w, asked, "Fine with me.", CODEX, "claude");
+  assert.equal((await w.waiting()).find((c) => c.key === asked).ask, "Is 5 euros right?");
+});
+
+test("a plan that lands while a last note is on its way keeps the person's decision", async () => {
+  const w = await desk();
+  const key = await w.file();
+  const plan = await w.turn(key, "Cache it per cart.", CLAUDE, "codex");
+  const batch = w.env.DB.batch.bind(w.env.DB);
+  w.env.DB.batch = async (all) => {
+    if (all.length > 5 && w.one("SELECT state FROM talks").state === "talking") w.db.prepare("UPDATE talks SET state = 'agreed', comment_id = ?, revision = 1").run(plan.comment.id);
+    return batch(all);
+  };
+  assert.match((await last(w, key, "Never mind.", CLAUDE, "codex", 409)).message, /waits for the person/);
+  assert.deepEqual([w.one("SELECT count(*) AS n FROM comments").n, w.one("SELECT state FROM talks").state], [1, "agreed"]);
+});
+
+test("this morning's plan: accepted with the person's own earlier words, it asks nothing, goes to nobody and moves nothing", async () => {
+  const w = await desk();
+  const key = await w.file();
+  await put(w, key, "new");
+  const plan = await w.turn(key, "I take the two projects, you keep the rest.", CODEX, "claude");
+  await put(w, key, "new");
+  w.live.length = 0;
+  later(1000);
+  const done = await agreeDone(w, key, CLAUDE, plan.comment.id);
+  assert.deepEqual([done.agreed, done.waits_for, done.done, done.already, done.talk.state, done.talk.comment], [true, null, BEFORE, false, "ended", plan.comment.id]);
+  assert.deepEqual(history(w, "already_allowed"), [["claude", { comment: plan.comment.id, revision: 1, done: BEFORE }]]);
+  assert.deepEqual([await w.waiting(), await w.mine(), history(w, "answer"), history(w, "ask")], [[], [], [], []], "no question, no Go, nobody woken");
+  assert.equal(await laneOf(w, key), "new");
+  const board = await boardOf(w);
+  assert.deepEqual([board.turns, board.settled, board.asks], [{}, {}, {}]);
+  const again = await agreeDone(w, key, CLAUDE, plan.comment.id);
+  assert.deepEqual([again.already, again.done, history(w, "already_allowed").length], [true, BEFORE, 1], "delivered twice it is written once");
+  assert.equal((await w.show(key)).events.at(-1).detail.done, BEFORE);
+});
+
+test("accepting with earlier words checks the same plan and revision, and needs the words, an agent and the talk", async () => {
+  const w = await desk();
+  const key = await w.file();
+  const old = await w.turn(key, "Cache the total.", CLAUDE, "codex");
+  const plan = await w.turn(key, "Cache the total per cart.", CLAUDE, "codex");
+  assert.match((await agreeDone(w, key, CODEX, old.comment.id, 1, 409)).message, /is the newest/);
+  w.db.prepare("UPDATE comments SET body = 'Cache the total per user.' WHERE id = ?").run(plan.comment.id);
+  assert.match((await agreeDone(w, key, CODEX, plan.comment.id, 1, 409)).message, /revision 2, not 1/);
+  for (const words of ["", "   ", undefined, 7, "x".repeat(501)]) assert.match((await agreeDone(w, key, CODEX, plan.comment.id, 2, 400, words ?? null)).message, /done must say/);
+  await agreeDone(w, key, ADA, plan.comment.id, 2, 403);
+  assert.match((await agreeDone(w, key, GPT, plan.comment.id, 2, 409)).message, /Claude and Codex settle this card/);
+  assert.equal((await agreeDone(w, key, CLAUDE, plan.comment.id, 2)).agreed, false, "one's own plan isn't accepted by oneself");
+  assert.deepEqual([history(w, "already_allowed"), (await w.show(key)).talk.state], [[], "talking"]);
+  assert.equal((await agreeDone(w, key, CODEX, plan.comment.id, 2)).agreed, true);
+  await w.turn(key, "One more thing: per currency.", CLAUDE, "codex");
+  assert.match((await agreeDone(w, key, CODEX, plan.comment.id, 2, 409)).message, /is the newest/, "a late retry accepts nothing newer");
+});
+
+test("accepting with earlier words leaves a question of another kind on the person's list", async () => {
+  const w = await desk();
+  const key = await w.file();
+  const plan = await w.turn(key, "Cache the total per cart.", CLAUDE, "codex");
+  await ask(w, key, "Is 5 euros right?");
+  await agreeDone(w, key, CODEX, plan.comment.id);
+  assert.deepEqual((await w.waiting()).map((c) => [c.ask, c.settled ?? null]), [["Is 5 euros right?", null]]);
+});
+
+test("either agent takes the question of their agreement back, once, and the Waiting list and the live line follow", async () => {
+  for (const actor of [CLAUDE, CODEX]) {
+    const w = await desk();
+    const { key, at } = await agreed(w);
+    assert.deepEqual((await w.show(key)).asked.at, at, "the card names the question by its time");
+    const listed = () => w.signed("GET", "/_p99/v1/cards/waiting", { actor: ADA });
+    assert.equal((await listed()).json.count, 1);
+    w.live.length = 0;
+    later(1000);
+    const done = await askDone(w, key, actor, at);
+    assert.deepEqual([done.withdrawn, done.already, done.done, done.talk.state], [true, false, BEFORE, "ended"]);
+    assert.equal((await listed()).json.count, 0);
+    assert.ok(w.live.some((e) => e.type === "change" && e.key === key && e.what.includes("ask")), "open apps and boards read the list again");
+    assert.deepEqual([await w.mine(), history(w, "answer"), (await boardOf(w)).settled, (await w.show(key)).asked], [[], [], {}, null], "no Go, and the news of the agreement is gone");
+    assert.deepEqual(history(w, "already_answered"), [[actor.via, { asked: at, done: BEFORE }]]);
+    assert.equal((await askDone(w, key, actor, at)).already, true);
+    assert.equal(history(w, "already_answered").length, 1);
+    await answered(w, key, { go: true, talk_at: at }, 409);
+    await answered(w, key, { go: true }, 404);
+  }
+});
+
+test("a late retry never takes a newer question off the list, and a question answered meanwhile is refused", async () => {
+  const w = await desk();
+  const key = await w.file();
+  later(1000);
+  const first = (await ask(w, key, "Shall I add --csv?")).at;
+  later(1000);
+  const second = (await ask(w, key, "Shall I add --tsv?")).at;
+  assert.notEqual(first, second);
+  assert.match((await askDone(w, key, CLAUDE, first, 409)).message, /a newer question waits/);
+  await askDone(w, key, CLAUDE, second);
+  later(1000);
+  await ask(w, key, "Shall I add --json?");
+  assert.equal((await askDone(w, key, CLAUDE, second)).already, true, "the retry of what was done says so");
+  assert.deepEqual((await w.waiting()).map((c) => c.ask), ["Shall I add --json?"]);
+  const third = (await w.show(key)).asked.at;
+  await answered(w, key, { go: true });
+  assert.match((await askDone(w, key, CLAUDE, third, 409)).message, /no question waits/);
+  for (const bad of [undefined, null, "soon", 5]) await askDone(w, key, CLAUDE, bad, 400);
+});
+
+test("a question replaced between the check and the write stays", async () => {
+  const w = await desk();
+  const key = await w.file();
+  const at = (await ask(w, key, "Shall I add --csv?")).at;
+  const batch = w.env.DB.batch.bind(w.env.DB);
+  let raced = false;
+  w.env.DB.batch = async (all) => {
+    if (all.length > 6 && !raced) {
+      raced = true;
+      w.db.prepare("UPDATE mentions SET ask = 'Shall I add --tsv?', at = '2099-01-01T00:00:00.000Z' WHERE reason = 'ask'").run();
+    }
+    return batch(all);
+  };
+  await askDone(w, key, CLAUDE, at, 409);
+  assert.equal(raced, true);
+  assert.deepEqual([(await w.waiting()).map((c) => c.ask), history(w, "already_answered")], [["Shall I add --tsv?"], []]);
+});
+
+test("another agent, the person and another person take no question back", async () => {
+  const w = await desk();
+  const key = await w.file();
+  const at = (await ask(w, key, "Shall I add --csv?")).at;
+  assert.match((await askDone(w, key, CODEX, at, 403)).message, /Claude asked this question, so only Claude takes it back/);
+  assert.match((await askDone(w, key, ADA, at, 403)).message, /only an agent takes its own question back/);
+  assert.match((await askDone(w, key, { ...GRACE, agent: true, via: "claude" }, at, 409)).message, /no question waits/);
+  assert.equal((await w.waiting()).length, 1);
+  const other = await desk();
+  const settled = await agreed(other);
+  assert.match((await askDone(other, settled.key, GPT, settled.at, 403)).message, /Claude and Codex agreed on this plan, so only one of them/);
+  assert.equal((await other.waiting()).length, 1);
+});
+
+test("taking a question back leaves a mention, and a plan that still waits comes back in its own words", async () => {
+  const w = await desk();
+  const key = await w.file();
+  const at = (await ask(w, key, "Shall I add --csv?")).at;
+  later(1000);
+  await w.say(key, `@${w.one("SELECT username FROM people WHERE email = 'ada@example.com'").username} look at this too`, GRACE);
+  await askDone(w, key, CLAUDE, at);
+  assert.deepEqual((await w.waiting()).map((c) => c.reason), ["mention"]);
+  const two = await agreed(w);
+  const words = (await w.waiting()).find((c) => c.key === two.key).ask;
+  later(1000);
+  const newer = (await ask(w, two.key, "And is 5 euros right?", CODEX)).at;
+  await askDone(w, two.key, CLAUDE, two.at, 409);
+  const done = await askDone(w, two.key, CODEX, newer);
+  assert.equal(done.talk.state, "agreed");
+  const back = (await w.waiting()).find((c) => c.key === two.key);
+  assert.deepEqual([back.ask, back.settled.state, (await w.show(two.key)).asked.at], [words, "agreed", two.at]);
+  await answered(w, two.key, { go: true, talk_at: two.at });
+});
+
+test("a newer question stays when the agents open their agreed plan again", async () => {
+  const w = await desk();
+  const { key } = await agreed(w);
+  later(1000);
+  await ask(w, key, "Is 5 euros right?", CODEX);
+  await w.turn(key, "One more thing on the plan.", CODEX, "claude");
+  assert.deepEqual((await w.waiting()).map((c) => [c.ask, c.settled ?? null]), [["Is 5 euros right?", null]]);
+});
+
+test("a talk without agreement is taken back by the agent that brought it, and the two may talk again", async () => {
+  const w = await desk();
+  const key = await w.file();
+  await eight(w, key);
+  await w.turn(key, "One more thing.", CLAUDE, "codex", {}, 409);
+  const at = (await w.show(key)).asked.at;
+  await askDone(w, key, CODEX, at, 403);
+  assert.equal((await askDone(w, key, CLAUDE, at)).talk.state, "ended");
+  assert.deepEqual(await w.waiting(), []);
+  assert.equal((await w.turn(key, "Then as he said.", CLAUDE, "codex")).talk.turns, 1);
 });

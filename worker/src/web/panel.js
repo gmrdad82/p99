@@ -209,6 +209,8 @@ const WORDS = {
   pill_due: "due {to}",
   pill_ask: "asked",
   pill_answer: "answered",
+  pill_already_allowed: "accepted the plan, already allowed",
+  pill_already_answered: "took the question back, already answered",
   pill_handling: "picked it up",
   agent_now: "Agent",
   working_on_it: "working on it",
@@ -217,7 +219,7 @@ const WORDS = {
   talk_run: { one: "{who}, 1 message", other: "{who}, {count} messages" },
   agreed_plan: "Agreed plan",
   agreed: "{who} agreed on a plan",
-  stopped: "{who} stopped without one plan",
+  stopped: "{who} don't agree",
   turn_of: "{agent}’s turn",
   turn_unseen: "{agent} hasn't answered yet",
   open_question: "{who} still waits for an answer",
@@ -2421,7 +2423,9 @@ function pairOf(talk) { return [talk.agent, talk.other].filter(Boolean); }
 function agentNames(list) { return joinNames(list.map((via) => agentOf(via).name)); }
 function stoppedLines(ask) {
   const lines = String(ask).split("\n").filter(Boolean);
-  return lines.length > 1 ? lines.slice(1) : lines;
+  if (lines.length < 2) return lines;
+  const why = lines[0].slice(lines[0].indexOf(": ") + 2);
+  return [why[0].toUpperCase() + why.slice(1), ...lines.slice(1)];
 }
 function gateSaid(box) { return Array.from(box.children).map((row) => row.dataset.state + row.textContent).join("|"); }
 function openTurn(t) {
@@ -2568,7 +2572,8 @@ function entries(t, byId, mine) {
     const who = actorOf(ev);
     return h("li", { class: "p99-event", "data-entry": id + "#" + n, "data-sum": String(x.run.length), "data-event-kind": x.run.map((y) => y.ev.kind).join(" ") },
       h("p", { class: "p99-event-head" }, ghost(ev.actor) || !who ? null : [faced(disc(ev.by, 20), who, ev.agent, ev.via), h("b", null, named(who, ev.agent, ev.via))], h("time", { text: o.fields ? ago(x.run[x.run.length - 1].ev.at) : when(x.run[x.run.length - 1].ev.at) })),
-      h("p", { class: "p99-pills" }, x.run.map((y) => h("span", { class: "p99-pill", "data-tone": y.pill.tone, "data-event-kind": y.ev.kind, text: y.pill.text }))));
+      h("p", { class: "p99-pills" }, x.run.map((y) => h("span", { class: "p99-pill", "data-tone": y.pill.tone, "data-event-kind": y.ev.kind, text: y.pill.text }))),
+      x.run.filter((y) => y.ev.kind.startsWith("already_") && y.ev.detail && y.ev.detail.done).map((y) => h("p", { class: "p99-stopped-said", text: y.ev.detail.done })));
   });
 }
 const ORDER = "p99:order";

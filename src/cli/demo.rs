@@ -301,6 +301,7 @@ impl Demo {
             answer_to: None,
             turns: None,
             talk: None,
+            asked: None,
         })
     }
 

@@ -376,7 +376,7 @@ Item {
             spacing: Theme.gapMedium
             Component.onCompleted: {
                 settled = wait && wait.settled ? JSON.parse(wait.settled) : null
-                text = wait ? wait.ask : ""
+                text = wait ? Backend.askWhole(wait) : ""
             }
             function answer(go, button, agent) {
                 const keep = note.keep, said = note.text
@@ -437,7 +437,7 @@ Item {
                 width: parent.width - Theme.gapLarge * 2
                 spacing: Theme.gap
                 Spark { id: asker; via: asked.wait && asked.wait.lastAgent ? asked.wait.lastVia : ""; size: Theme.medium; y: 2 }
-                Words { width: parent.width - asker.width - parent.spacing; text: asked.wait ? asked.wait.ask : ""; wrapMode: Text.Wrap; Tag { name: "ask:text" } }
+                Words { width: parent.width - asker.width - parent.spacing; text: asked.text; wrapMode: Text.Wrap; Tag { name: "ask:text" } }
             }
             SparkWords { visible: asked.settled === null; x: Theme.gapLarge; said: "Answer it in your " + asker.known.name + " session."; tone: "faint"; size: Theme.small; Tag { name: "ask:answer" } }
         }

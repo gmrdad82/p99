@@ -11,7 +11,7 @@ import { mentionPeople, mentionsIn } from "./tallies.js";
 import { reactionsByComment, reactionsStatement } from "./reactions.js";
 import { DUE_FOR, UNSHELVED, datedParts, dueFields, dueWaitingSql, noMentionSql, spaceDay, unseenSql } from "./due.js";
 import { shared, viewer } from "./etag.js";
-import { answerOut, answerTo, talkOut, talkStatement, turnOut, turnsStatement } from "./turns.js";
+import { answerOut, answerTo, askedOut, askedStatement, talkOut, talkStatement, turnOut, turnsStatement } from "./turns.js";
 
 const DONE_LANE = LANES.length - 1;
 const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/;
@@ -453,7 +453,7 @@ export async function getCard(c, rawKey) {
   K.requireEmptyBody(c);
   const row = await cardRow(c, rawKey, true);
   const { DB } = c.env;
-  const [linked, said, happened, reactedRows, turned, talked] = await DB.batch([
+  const [linked, said, happened, reactedRows, turned, talked, waited] = await DB.batch([
     DB.prepare(linksSql()).bind(JSON.stringify([row.id])),
     DB.prepare(
       `SELECT id, author_email, ${shownNameSql("author_email", "author_name")} AS author_name, author_agent, author_via, ${usernameSql("author_email")} AS author_username, body, created_at, parent_id, revision, to_agent
@@ -467,6 +467,7 @@ export async function getCard(c, rawKey) {
     reactionsStatement(DB, row.id, c.actor.email),
     turnsStatement(c, row.id),
     talkStatement(c, row.id),
+    askedStatement(c, row.id),
   ]);
   const [links, comments, events] = [linked.results, said.results, happened.results];
   const reacted = reactionsByComment(reactedRows.results);
@@ -501,6 +502,7 @@ export async function getCard(c, rawKey) {
     })),
     turns: turned.results.map((t) => turnOut(t, c.actor.email)),
     talk: talkOut(talked.results[0] ?? null),
+    asked: askedOut(waited.results[0] ?? null),
   };
   answer.answer_to = answerOut(answerTo(row, comments, c.actor.email), (asked) => answer.comments.find((cm) => cm.id === asked.id)?.author ?? answer.card.reporter);
   await withAvatars(DB, [...cardPeople(answer.card), ...answer.comments.map((cm) => cm.author), ...answer.events.map((ev) => ev.by)], answer.card.people);

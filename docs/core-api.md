@@ -183,7 +183,7 @@ pub struct CardDetail {
     pub updated_at: String,
     pub fresh: bool,                    // false: from the local copy, a newer read is coming
     pub turns: Vec<Turn>,               // what was handed to the person's agents, oldest first (`docs/turns.md`)
-    pub talk: Option<Talk>,             // how two agents settle the card, the person's own; `ask` is what waits for their go while it is agreed or stopped
+    pub talk: Option<Talk>,             // how two agents settle the card, the person's own; `ask` is what waits for their go while it is agreed, or for their decision while they don't agree (`stopped`)
     pub answer_to: Option<AskedView>,   // the last question or comment of a person that nobody answered yet
     pub read: bool,                     // false: this device has never read the card's text and comments, so they are unknown, not empty
 }
@@ -248,7 +248,7 @@ pub struct WaitingCard {
     pub reason: String,        // "ask" | "mention" | "reply" | "due" | a lane
     pub ask: Option<String>,   // the reader's question, when reason is "ask"
     pub waits_at: Option<String>, // when a mention, reply or ask began to wait, from the board's `waits`; None when the Worker doesn't say
-    pub settled: Option<Talk>, // the agents' talk, when the ask is their agreement ("agreed") or a stopped talk ("stopped")
+    pub settled: Option<Talk>, // the agents' talk, when the ask is their agreement ("agreed") or their disagreement ("stopped")
 }
 
 pub struct PersonEntry {
@@ -339,7 +339,7 @@ pub struct CardEdit {          // None: unchanged
 
 `comment` with `files` reads and checks every file first (a file, not empty, at most 20 MB, at most 30 of them): one that fails is an `Invalid` naming it and nothing is written. Then it writes the comment and attaches the files to it. `CardChanged` comes once they are all up. When one fails, `WriteFailed` names it and the comment stays; calling `comment` again with the same words and files in the same run writes no second comment and sends only what is missing. With the space out of reach the comment and its files wait in the outbox together.
 
-`answer_ask` is the go and no buttons on an agreed plan or a stopped talk, on the card and in Waiting on you (the bridge's `answerAsk`), with `talk_at` the `at` of the talk on screen, so a go on a plan that changed meanwhile is refused, and `with`, on a go, one of the talk's `builders`: the agent that gets it (without it, the one that opened the talk): it is sent at once, not queued (offline it answers `Offline`), and the reader hears it as a ping of reason `owner-answer`. `mark` is `"check"`, `"cross"` or `None` (clear). `due` is `YYYY-MM-DD` or `None` (clear). `assign(None)` unassigns.
+`answer_ask` is the go and no buttons on an agreed plan or where the two don't agree, on the card and in Waiting on you (the bridge's `answerAsk`), with `talk_at` the `at` of the talk on screen, so a go on a plan that changed meanwhile is refused, and `with`, on a go, one of the talk's `builders`: the agent that gets it (without it, the one that opened the talk): it is sent at once, not queued (offline it answers `Offline`), and the reader hears it as a ping of reason `owner-answer`. `mark` is `"check"`, `"cross"` or `None` (clear). `due` is `YYYY-MM-DD` or `None` (clear). `assign(None)` unassigns.
 
 ## Events
 

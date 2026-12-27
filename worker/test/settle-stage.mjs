@@ -37,12 +37,17 @@ export function talked(kind = "turn", more = {}) {
   if (kind === "soon") Object.assign(last, { state: "sent", answered_by: null, unseen_at: new Date(Date.now() + 1800).toISOString() });
   if (kind === "agreed") Object.assign(talk, { state: "agreed", comment: 35, revision: 1, at: ago(20), ask: ASK.agreed, ...more });
   if (kind === "stopped") Object.assign(talk, { state: "stopped", at: ago(20), ask: ASK.stopped, ...more });
+  if (kind === "last" || kind === "allowed") {
+    Object.assign(talk, { state: "ended", turns: 7, at: ago(20) });
+    const closed = kind === "last" ? { comments: [said(36, 20, CLAUDE, "codex", "Nothing more is needed. I take it from here.")], events: [] } : { comments: [], events: [{ kind: "already_allowed", at: ago(20), actor: ADA.email, by: CLAUDE, agent: true, via: "claude", detail: { comment: 35, revision: 1, done: "In our chat this morning: read the total again and grey the old one." } }] };
+    return (base) => ({ ...base, comments: [...base.comments, ...between, ...closed.comments], events: [...(base.events || []), ...closed.events], turns, talk, answer_to: null });
+  }
   return (base) => ({ ...base, comments: [...base.comments, question, ...between], turns, talk, answer_to: { comment: 20, author: GRACE, at: question.created_at } });
 }
 
 export const ASK = {
   agreed: `Claude and Codex agreed, waits for your go (comment 35).\n${SAID[5]}`,
-  stopped: `Claude and Codex stopped: 8 turns without one plan.\nCodex: ${SAID[1]}\nClaude: ${SAID[0]}\nClaude recommends: ${SAID[5]}`,
+  stopped: `Claude and Codex don't agree: after 8 turns there is still no one plan.\nCodex: ${SAID[1]}\nClaude: ${SAID[0]}\nClaude recommends: ${SAID[5]}\nYou decide: go with Claude, go with Codex, or say no and write what you want instead.`,
 };
 
 export function older(base) {

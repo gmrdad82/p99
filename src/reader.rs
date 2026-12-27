@@ -113,9 +113,24 @@ pub enum Action {
         key: String,
         #[arg(
             value_name = "text",
+            required_unless_present = "done",
+            conflicts_with = "done",
             help = "who wants what, and what the reader proposes"
         )]
-        text: String,
+        text: Option<String>,
+        #[arg(
+            long,
+            value_name = "where and how",
+            help = "the person already answered this question in their own words to you: say where and how. It takes back only the question this session read, asked by you or from your agreed plan; another agent's word never counts"
+        )]
+        done: Option<String>,
+        #[arg(
+            long,
+            value_name = "time",
+            requires = "done",
+            help = "with --done: the question you read, by asked.at in p99 show --json; by default the one this session read or wrote"
+        )]
+        asked: Option<String>,
     },
     #[command(
         about = "the person's go on the question the reader filed on this card, or on the plan two agents agreed on, with an optional note; it reaches the reader as a ping of reason owner-answer. With --with, also the way to hand a card of your own that nobody settles to one agent; an agent session can't run it"
@@ -458,19 +473,26 @@ fn hook(mailbox: &Mailbox) -> Result<(), String> {
 
 pub const SYNC_START: &str = "P99_SYNC_START";
 
-fn ask(mailbox: &Mailbox, global: &Global, key: &str, text: &str) -> Result<(), String> {
-    let config = crate::config::Config::load()?;
-    let acting = Global {
+fn acting(global: &Global) -> Global {
+    Global {
         json: global.json,
         account: global.account.clone(),
         agent: Some(global.agent.clone().flatten()),
         demo: global.demo,
-    };
-    let (client, space) = crate::cli::client_for(&config, &acting)?;
+    }
+}
+
+fn ask(mailbox: &Mailbox, global: &Global, key: &str, text: &str) -> Result<(), String> {
+    let config = crate::config::Config::load()?;
+    let (client, space) = crate::cli::client_for(&config, &acting(global))?;
     crate::cli::write_key(key, &space)?;
     let keys = [key.to_owned()];
     crate::local_media::check(&client, &[text], &[], Cure::Card(&keys))?;
     let done = p99::inbox::ask(&client, mailbox, key, text, client.acts().flatten())?;
+    if let (Some(session), Some(at)) = (session(env), done["at"].as_str()) {
+        let shown = done["key"].as_str().unwrap_or(key);
+        p99::turns::Desk::of(mailbox).saw_ask(&session, &space, shown, at, p99::client::now());
+    }
     if global.json {
         return crate::cli::print_json(&done);
     }
@@ -612,7 +634,22 @@ pub fn run(args: &Args, global: &Global) -> Result<(), String> {
     match &args.action {
         Action::Hook => return hook(&mailbox),
         Action::Channel => return crate::channel::serve(&mailbox),
-        Action::Ask { key, text } => return ask(&mailbox, global, key, text),
+        Action::Ask {
+            key,
+            text,
+            done,
+            asked,
+        } => {
+            return match (text, done) {
+                (_, Some(done)) => {
+                    crate::turns::ask_done(&acting(global), key, done, asked.as_deref())
+                }
+                (Some(text), None) => ask(&mailbox, global, key, text),
+                (None, None) => {
+                    Err("say the question, or --done with where it was answered".to_owned())
+                }
+            };
+        }
         Action::Go { key, note, with } => {
             return answer(
                 &mailbox,

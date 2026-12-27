@@ -42,7 +42,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `attach` adds files to a card | the card's Attach file | `p99 card attach <KEY> <FILE>` | `key` `attachments` |
 | `dismiss` takes a card off Waiting | Waiting on you | `p99 dismiss <KEY>` | `key` `dismissed` |
 | `undismiss` puts it back | Waiting on you, Undo | `p99 dismiss <KEY> --off` | `key` `dismissed` |
-| `answerAsk` says go, to one of its agents, or no to an agreed plan or a stopped talk | Waiting on you, the foot of the card | `p99 reader go <KEY> <note> --with <agent>`, `p99 reader no <KEY> <note>` | `key` `go` |
+| `answerAsk` says go, to one of its agents, or no to an agreed plan or where the two don't agree | Waiting on you, the foot of the card | `p99 reader go <KEY> <note> --with <agent>`, `p99 reader no <KEY> <note>` | `key` `go` |
 | `unheardAnswers` reads the presses on Go and No that never arrived from this device | the app's start | window-only, see below | - |
 | `answerHeard` forgets such a press once it was read | the notice that a Go or No did not arrive | window-only, see below | - |
 | `pin` pins or unpins a card | Waiting on you, the card | `p99 pin <KEY>`, `p99 pin <KEY> --off` | `pinned` `pinned_at` |
@@ -140,7 +140,7 @@ These work in QML on what a call above already gave.
 | Use P99 in Claude and ChatGPT: copy the one address or the Claude Code command, and the steps for each | Settings › Agents | `p99 connections add` | `connect` with `address` `ways` |
 | a new project | New project | `p99 projects add <NAME>` | the project |
 | Waiting on you, Seen, Undo | Waiting | `p99 cards --waiting`, `p99 dismiss <KEY>`, `p99 dismiss <KEY> --off` | `cards` `reason` |
-| Go with Claude, Go with Codex and No on an agreed plan or a stopped talk, with a note | Waiting; the foot of the opened card | `p99 reader go <KEY> <note> --with <agent>`, `p99 reader no <KEY> <note>` | `key` `go` |
+| Go with Claude, Go with Codex and No on an agreed plan or where the two don't agree, with a note | Waiting; the foot of the opened card | `p99 reader go <KEY> <note> --with <agent>`, `p99 reader no <KEY> <note>` | `key` `go` |
 | ✓ and ✗ on a waiting card | Waiting | `p99 mark <KEY> check`, `p99 mark <KEY> cross --note <WHY>` | `mark` |
 | Drop… on a waiting card | Waiting | `p99 card drop <KEY> --note <text>` | the card |
 | Oldest or Newest first | Waiting | `p99 settings waiting oldest`, `p99 settings waiting newest` | `waiting` |
@@ -153,7 +153,7 @@ These work in QML on what a call above already gave.
 | check, cross with why, clear the mark | the card menu | `p99 mark <KEY> <MARK> --note <text>` | the card |
 | copy the card's link, open it in the app | the card menu | `p99 show <KEY>` | `url` `app_url` |
 | a new card with files | New card | `p99 card new --project <name> --attach <file>` | the card |
-| what two agents settle on a card, and whether the other has seen it | the card's discussion | `p99 show <KEY>` | `turns` `talk` `answer_to` |
+| what two agents settle on a card, and whether the other has seen it | the card's discussion | `p99 show <KEY>` | `turns` `talk` `asked` `answer_to` |
 | reply, mention | the card's discussion | `p99 card comment <KEY> <text> --reply <comment-id>` | `comment` |
 | Newest first and Oldest first | the card's discussion | `p99 show <KEY> --order <ORDER>` | `comments` `events` |
 | react | a comment | `p99 react <KEY> <COMMENT> <EMOJI>` | `reactions` |

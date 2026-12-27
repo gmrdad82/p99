@@ -871,7 +871,7 @@ Rectangle {
                     width: content.width
                     readonly property var said: model.type === "said" || model.type === "talk" || model.type === "stop" ? JSON.parse(model.talk) : []
                     readonly property var agents: model.type === "talk" || model.type === "stop" ? JSON.parse(model.to) : []
-                    height: model.type === "event" ? Theme.fit(30) : model.type === "comment" ? note.height : between.item ? between.item.height : 0
+                    height: model.type === "event" ? Math.max(Theme.fit(30), happened.height + Theme.gap) : model.type === "comment" ? note.height : between.item ? between.item.height : 0
 
                     function flash() {
                         if (Theme.normal > 0)
@@ -933,7 +933,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 8
                         Who { person: entry.model.who; fallback: entry.model.name; url: entry.model.avatar; agent: entry.model.agent; via: entry.model.via; size: Theme.glyph(20); textSize: Theme.small + 1; tone: "soft" }
-                        Words { text: entry.model.said + " · " + Backend.ago(entry.model.at); size: Theme.small + 1; tone: "faint"; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, content.width - Theme.span(160)) }
+                        Words { id: happened; text: entry.model.said + " · " + Backend.ago(entry.model.at); wrapMode: Text.Wrap; size: Theme.small + 1; tone: "faint"; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, content.width - Theme.span(160)) }
                     }
 
                     Item {

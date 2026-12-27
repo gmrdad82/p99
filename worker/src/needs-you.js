@@ -133,20 +133,20 @@ export async function postAsk(c, rawKey) {
   ]);
   move.tell(moved);
   K.push(c, "change", row, { what: ["ask"] });
-  return K.json(201, { key: K.keyOf(row.kind, row.id), asked: true, text });
+  return K.json(201, { key: K.keyOf(row.kind, row.id), asked: true, text, at: c.now });
 }
 
-export function askEnds(c, email, itemId) {
+export function askEnds(c, email, itemId, at = null) {
   const { DB } = c.env;
   return [
     DB.prepare(
       `UPDATE mentions SET ask = NULL, at = cm.created_at,
          reason = CASE WHEN EXISTS (SELECT 1 FROM comments p WHERE p.id = cm.parent_id AND lower(p.author_email) = ?1) THEN 'reply' ELSE 'mention' END
        FROM comments cm
-       WHERE mentions.email = ?1 AND mentions.item_id = ?2 AND mentions.reason = 'ask' AND cm.id = mentions.comment_id
+       WHERE mentions.email = ?1 AND mentions.item_id = ?2 AND mentions.reason = 'ask' AND (?4 IS NULL OR mentions.at = ?4) AND cm.id = mentions.comment_id
          AND cm.created_at > COALESCE((SELECT read_at FROM reads WHERE actor_email = ?3 AND item_id = ?2), '')`,
-    ).bind(email, itemId, c.actor.email),
-    DB.prepare("DELETE FROM mentions WHERE email = ?1 AND item_id = ?2 AND reason = 'ask'").bind(email, itemId),
+    ).bind(email, itemId, c.actor.email, at),
+    DB.prepare("DELETE FROM mentions WHERE email = ?1 AND item_id = ?2 AND reason = 'ask' AND (?3 IS NULL OR at = ?3)").bind(email, itemId, at),
   ];
 }
 
