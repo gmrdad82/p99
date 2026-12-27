@@ -1220,6 +1220,7 @@ function drawBoard() {
     spaces: pickSpace,
     order: keepSpaces,
     pick: pickSpace,
+    only: (handle) => narrow(null, handle || null),
     next: () => stepSpace(1),
     prev: () => stepSpace(-1),
     jump: jumpSpace,

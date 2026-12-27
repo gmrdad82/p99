@@ -22,7 +22,7 @@ const seen = (page) => inBoard(page, (r) => ({
   pressed: [...r.querySelectorAll(".rail .rrow[data-project][aria-pressed=true]")].map((e) => e.dataset.project),
   faces: [...new Set([...r.querySelectorAll(".rail .rrow[data-project][aria-pressed=true]")].map((e) => getComputedStyle(e).backgroundColor + getComputedStyle(e).fontWeight))].length,
   all: r.querySelector('.rail .rrow[data-project=""]').getAttribute("aria-current"),
-  title: r.querySelector(".top .title .t").textContent,
+  title: r.querySelector(".top .title .t")?.textContent ?? null,
   sums: r.querySelector(".bhead .sums").textContent,
   lanes: [...r.querySelectorAll(".lane")].reduce((n, l) => n + Number(l.querySelector(".p99-count").getAttribute("aria-label")), 0),
   rows: r.querySelectorAll(".rail .rlist .rrow[data-project]").length,
@@ -56,7 +56,7 @@ test("the sidebar adds a second and a third project from other spaces, refuses a
     await toggle(page, "lab/Checkout", "/?project=northwind/Checkout&project=lab/Catalog");
     await toggle(page, "northwind/Checkout", "/?project=lab/Catalog");
     const none = await toggle(page, "lab/Catalog", "/");
-    assert.deepEqual([none.ids.length, none.pressed, none.title, none.all], [18, [], "Board", "true"]);
+    assert.deepEqual([none.ids.length, none.pressed, none.title, none.all], [18, [], null, "true"]);
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

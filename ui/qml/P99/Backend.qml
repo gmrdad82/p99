@@ -1300,6 +1300,7 @@ QtObject {
         chosen = name.length ? [{ space: space, name: name }] : []
         fromAll = name.length > 0 && (allSpaces || fromAll)
         allSpaces = false
+        dropStranger()
         projectsSet()
         loadBoard()
     }
@@ -1316,6 +1317,7 @@ QtObject {
         chosen = list.filter(inView).slice(0, mostChosen)
         if (!chosen.length)
             fromAll = false
+        dropStranger()
         projectsSet()
         loadBoard()
     }
@@ -1329,6 +1331,7 @@ QtObject {
         chosen = on ? chosen.filter(p => p.space !== slug || p.name !== name) : chosen.concat([{ space: slug, name: name }])
         if (!chosen.length)
             fromAll = false
+        dropStranger()
         loadBoard()
         return true
     }
@@ -1733,6 +1736,8 @@ QtObject {
             if (slug === space)
                 syncModel(people, by[slug].map(p => ({ key: p.username, username: p.username, name: p.name, avatar: p.avatar, role: p.role, roleWords: rolesSaid(p) })))
             peopleRev++
+            if (dropStranger())
+                loadBoard()
         })
     }
 
@@ -1753,10 +1758,47 @@ QtObject {
         return p ? p.avatar : ""
     }
 
-    function peopleMatching(q, inSpace) {
+    function opens(p, project) {
+        return !p.projects || p.projects.indexOf(project) >= 0
+    }
+
+    function peopleHere() {
+        peopleRev
+        const seen = {}
+        const out = []
+        const lists = chosen.length ? chosen.map(c => (peopleBySpace[c.space] || []).filter(p => opens(p, c.name))) : allSpaces ? Object.values(peopleBySpace) : [peopleBySpace[space] || []]
+        for (const list of lists)
+            for (const p of list)
+                if (!seen[p.username]) {
+                    seen[p.username] = true
+                    out.push(p)
+                }
+        return out
+    }
+
+    function dropStranger() {
+        if (!assignee.length || !chosen.length || chosen.some(c => !peopleBySpace[c.space]) || peopleHere().some(p => p.username === assignee))
+            return false
+        assignee = ""
+        return true
+    }
+
+    function peopleForCards(q, keys) {
+        let out = null
+        for (const k of keys || []) {
+            const c = card && (card.key === k || card.space + "/" + card.key === k) ? card : rowOf(k)
+            if (!c)
+                continue
+            const list = peopleMatching(q, c.space, c.project)
+            out = out === null ? list : out.filter(p => list.some(x => x.username === p.username))
+        }
+        return out === null ? peopleMatching(q, card ? card.space : "", card ? card.project : "") : out
+    }
+
+    function peopleMatching(q, inSpace, project) {
         peopleRev
         const want = (q || "").toLowerCase()
-        const list = peopleBySpace[inSpace || space] || []
+        const list = (peopleBySpace[inSpace || space] || []).filter(p => !project || opens(p, project))
         return list.filter(p => !want.length || p.name.toLowerCase().indexOf(want) >= 0 || p.username.toLowerCase().indexOf(want) >= 0
             || p.name.toLowerCase().split(/\s+/).some(w => w.indexOf(want) === 0))
     }
