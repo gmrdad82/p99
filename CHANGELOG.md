@@ -2,6 +2,42 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Android 1.0.44
+
+- One wider comment box: it starts at the left edge, and the paperclip for a picture or a file is inside it, at the top right.
+- Private notes are gone. The old ones stay on their cards as ordinary comments, and nobody is told about them again.
+- A card's history no longer has a line that says somebody commented: the comment itself stands right below.
+- P99 draws nothing while nothing moves, and uses far less of the processor while a small mark moves or a list scrolls.
+
+## iOS 1.0.42
+
+- One wider comment box: it starts at the left edge, and the paperclip for a picture or a file is inside it, at the top right.
+- Private notes are gone. The old ones stay on their cards as ordinary comments, and nobody is told about them again.
+- A card's history no longer has a line that says somebody commented: the comment itself stands right below.
+- P99 draws nothing while nothing moves, and uses far less of the processor while a small mark moves or a list scrolls.
+
+## Web 1.8.42
+
+- One wider comment box: it starts at the left edge, and the paperclip for a picture or a file is inside it, at the top right.
+- Private notes are gone. The old ones stay on their cards as ordinary comments, and nobody is told about them again.
+- A card's history no longer has a line that says somebody commented: the comment itself stands right below.
+
+## Linux 1.7.53
+
+- One wider comment box: it starts at the left edge, and the paperclip for a picture or a file is inside it, at the top right.
+- Private notes are gone. The old ones stay on their cards as ordinary comments, and nobody is told about them again.
+- A card's history no longer has a line that says somebody commented: the comment itself stands right below.
+- P99 draws nothing while nothing moves, and uses far less of the processor while a small mark moves or a list scrolls.
+- `p99 card comment --internal` is gone. A note that asks nothing is a plain comment.
+
+## macOS 1.7.53
+
+- One wider comment box: it starts at the left edge, and the paperclip for a picture or a file is inside it, at the top right.
+- Private notes are gone. The old ones stay on their cards as ordinary comments, and nobody is told about them again.
+- A card's history no longer has a line that says somebody commented: the comment itself stands right below.
+- P99 draws nothing while nothing moves, and uses far less of the processor while a small mark moves or a list scrolls.
+- `p99 card comment --internal` is gone. A note that asks nothing is a plain comment.
+
 ## Android 1.0.43
 
 - Up to 3 projects at once: a tap on a project in the list shows it, a tap on another adds it, from any space, and a tap on a chosen one takes it off. With none chosen, all of them show.

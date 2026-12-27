@@ -229,8 +229,13 @@ fn the_button_carries_one_busy_state() {
     ] {
         assert!(btn.contains(piece), "Btn.qml lacks {piece}");
     }
-    for piece in ["appearAfter: 150", "holdAtLeast: 300", "Easing.InOutSine"] {
+    let pulse = read(&root().join("ui/qml/P99/Pulse.qml"));
+    for piece in ["appearAfter: 150", "holdAtLeast: 300", "pulse.wave(period)"] {
         assert!(busy.contains(piece), "Busy.qml lacks {piece}");
     }
+    assert!(
+        pulse.contains("0.5 - 0.5 * Math.cos("),
+        "the busy breath is a sine, eased at both ends"
+    );
     assert!(!busy.contains("duration: 0"), "the busy breath never steps");
 }
