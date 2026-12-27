@@ -25,7 +25,7 @@ Button {
             clicked()
     }
 
-    Busy { id: work; busy: b.busy }
+    Busy { id: work; mark: b; busy: b.busy }
 
     implicitHeight: Theme.reach(face)
     implicitWidth: circle ? Theme.reach(face) : Math.max(implicitHeight, row.implicitWidth + leftPadding + rightPadding)

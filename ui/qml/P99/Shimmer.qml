@@ -15,7 +15,7 @@ Item {
     property int period: 2100 + stir % 520
     property real low: 1
     property real offset: (stir % 997) / 997
-    property real phase: 0
+    property real phase: (pulse.now % period) / period
     readonly property real at: 0.5 - 0.5 * Math.cos(Math.PI * ((phase + offset) % 1))
     readonly property real band: Math.max(whole.implicitWidth / 3, size * 2)
     readonly property real centre: -band + at * (whole.implicitWidth + band * 2)
@@ -76,12 +76,5 @@ Item {
         }
     }
 
-    Timer {
-        id: beat
-        objectName: "shimmer-beat"
-        interval: Qt.application.state === Qt.ApplicationActive ? 16 : 33
-        repeat: true
-        running: shimmer.running && !Theme.still
-        onTriggered: shimmer.phase = (Date.now() % shimmer.period) / shimmer.period
-    }
+    Pulse { id: pulse; objectName: "shimmer-beat"; mark: shimmer; wanted: shimmer.running && !Theme.still }
 }

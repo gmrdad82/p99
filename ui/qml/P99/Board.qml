@@ -76,6 +76,7 @@ Item {
                             visible: !Nav.oneLane || index === Nav.lane
                             width: wide.laneWidth(Nav.oneLane ? 1 : 1 - fold)
                             height: lanes.height
+                            opacity: x + width > wide.contentX - Stage.margin && x < wide.contentX + wide.width + Stage.margin ? 1 : 0
                         }
                     }
                 }
@@ -247,6 +248,7 @@ Item {
                                 required property int index
                                 width: lane.fold * medium.thinWidth + (1 - lane.fold) * medium.pageWidth
                                 height: pages.height
+                                opacity: x + width > pages.contentX - Stage.margin && x < pages.contentX + pages.width + Stage.margin ? 1 : 0
                                 Lane { id: lane; lane: slot.index; variant: Nav.cls; anchors.fill: parent; anchors.leftMargin: Theme.gap / 2; anchors.rightMargin: Theme.gap / 2 }
                             }
                         }

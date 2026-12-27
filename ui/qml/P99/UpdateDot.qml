@@ -19,6 +19,10 @@ Item {
         : "P99 " + Backend.updateVersion + " is available."
     readonly property string action: restart ? "Restart" : Backend.updateStaged.length ? "Restart to update" : "Update"
     Busy { id: work; busy: Backend.updateChecking }
+    Pulse { id: pulse; mark: dot; wanted: dot.shown && dot.marked && !Theme.still }
+    readonly property real spread: pulse.wanted ? 1 - Math.pow(1 - (pulse.age % 1400) / 1400, 3) : 0
+    readonly property real faint: pulse.wanted ? 0.5 * (1 - spread) : 1
+    readonly property real glow: pulse.wanted ? 1 - 0.35 * pulse.wave(2800) : 1
     function act() {
         news.close()
         if (work.waiting)
@@ -60,18 +64,8 @@ Item {
         height: 10
         radius: Theme.pill(height)
         color: Theme.accent
-        SequentialAnimation on scale {
-            running: halo.visible && !Theme.still
-            loops: Animation.Infinite
-            NumberAnimation { from: 1; to: 2.2; duration: 1400; easing.type: Easing.OutCubic }
-            NumberAnimation { from: 2.2; to: 1; duration: 0 }
-        }
-        SequentialAnimation on opacity {
-            running: halo.visible && !Theme.still
-            loops: Animation.Infinite
-            NumberAnimation { from: 0.5; to: 0; duration: 1400; easing.type: Easing.OutCubic }
-            NumberAnimation { from: 0; to: 0.5; duration: 0 }
-        }
+        scale: 1 + 1.2 * dot.spread
+        opacity: dot.faint
     }
     Rectangle {
         visible: dot.asDot
@@ -81,12 +75,7 @@ Item {
         height: 10
         radius: Theme.pill(height)
         color: Theme.accent
-        SequentialAnimation on opacity {
-            running: dot.asDot && dot.shown && !Theme.still
-            loops: Animation.Infinite
-            NumberAnimation { from: 1; to: 0.65; duration: 1400; easing.type: Easing.InOutSine }
-            NumberAnimation { from: 0.65; to: 1; duration: 1400; easing.type: Easing.InOutSine }
-        }
+        opacity: dot.glow
     }
     Rectangle {
         id: ring
@@ -99,18 +88,8 @@ Item {
         color: "transparent"
         border.width: 1.5
         border.color: Theme.accent
-        SequentialAnimation on scale {
-            running: ring.visible && !Theme.still
-            loops: Animation.Infinite
-            NumberAnimation { from: 1; to: 1.5; duration: 1400; easing.type: Easing.OutCubic }
-            NumberAnimation { from: 1.5; to: 1; duration: 0 }
-        }
-        SequentialAnimation on opacity {
-            running: ring.visible && !Theme.still
-            loops: Animation.Infinite
-            NumberAnimation { from: 0.5; to: 0; duration: 1400; easing.type: Easing.OutCubic }
-            NumberAnimation { from: 0; to: 0.5; duration: 0 }
-        }
+        scale: 1 + 0.5 * dot.spread
+        opacity: dot.faint
     }
     Rectangle {
         visible: dot.asIcon && (hit.activeFocus || over.hovered)
@@ -127,12 +106,7 @@ Item {
         name: "restart"
         size: 16
         colour: Theme.accent
-        SequentialAnimation on opacity {
-            running: dot.asIcon && dot.shown && !Theme.still
-            loops: Animation.Infinite
-            NumberAnimation { from: 1; to: 0.65; duration: 1400; easing.type: Easing.InOutSine }
-            NumberAnimation { from: 0.65; to: 1; duration: 1400; easing.type: Easing.InOutSine }
-        }
+        opacity: dot.glow
         Tag { name: dot.compact ? "rail:restart" : "update-dot:icon" }
     }
     Item {

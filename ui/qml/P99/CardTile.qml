@@ -169,201 +169,207 @@ Rectangle {
     readonly property real stripe: Theme.px(Theme.stripe)
     readonly property real line: Theme.px(Theme.touch ? 0.5 : 1)
 
-    Rectangle {
-        objectName: "kind-stripe"
-        width: tile.radius + tile.stripe + 2
-        height: tile.height
-        topLeftRadius: tile.radius
-        bottomLeftRadius: tile.radius
-        topRightRadius: 0
-        bottomRightRadius: 0
-        color: tile.card ? Theme.kind(tile.card.kind) : tile.edge
-    }
+    Kept {
+        id: kept
+        anchors.fill: parent
+        wanted: tile.settled && tile.card !== null && !tile.ghost && tile.enter === 1 && tile.opacity === 1
 
-    Rectangle {
-        objectName: "card-edge"
-        x: tile.stripe + 1
-        width: tile.width - tile.stripe - 1
-        height: tile.height
-        topLeftRadius: tile.radius - tile.stripe - 1
-        bottomLeftRadius: tile.radius - tile.stripe - 1
-        topRightRadius: tile.radius
-        bottomRightRadius: tile.radius
-        color: tile.edge
-        Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
-    }
-
-    Rectangle {
-        id: plate
-        objectName: "card-face"
-        x: tile.stripe
-        y: tile.line
-        width: tile.width - tile.stripe - tile.line
-        height: tile.height - tile.line * 2
-        topLeftRadius: tile.radius - tile.stripe - tile.line
-        bottomLeftRadius: tile.radius - tile.stripe - tile.line
-        topRightRadius: tile.radius - tile.line
-        bottomRightRadius: tile.radius - tile.line
-        gradient: Gradient {
-            GradientStop { position: 0; color: tile.surface }
-            GradientStop { position: 1; color: tile.surfaceEnd }
+        Rectangle {
+            objectName: "kind-stripe"
+            width: tile.radius + tile.stripe + 2
+            height: tile.height
+            topLeftRadius: tile.radius
+            bottomLeftRadius: tile.radius
+            topRightRadius: 0
+            bottomRightRadius: 0
+            color: tile.card ? Theme.kind(tile.card.kind) : tile.edge
         }
-    }
 
-    Item {
-        id: head
-        objectName: "card-head"
-        x: tile.inset
-        y: CardShape.top
-        width: tile.room
-        height: CardShape.head
-        readonly property real edge: (seal.visible ? seal.x : due.visible && !due.below ? due.x - x : width + tile.breath) - tile.breath
-
-        Icon {
-            id: sort
-            objectName: "card-kind"
-            name: tile.card ? "kind-" + tile.card.kind : ""
-            size: CardShape.glyph
-            colour: tile.card ? Theme.kind(tile.card.kind) : Theme.soft
-            anchors.verticalCenter: parent.verticalCenter
+        Rectangle {
+            objectName: "card-edge"
+            x: tile.stripe + 1
+            width: tile.width - tile.stripe - 1
+            height: tile.height
+            topLeftRadius: tile.radius - tile.stripe - 1
+            bottomLeftRadius: tile.radius - tile.stripe - 1
+            topRightRadius: tile.radius
+            bottomRightRadius: tile.radius
+            color: tile.edge
+            Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         }
-        Words {
-            id: keyWords
-            objectName: "card-key"
-            x: sort.width + 6
-            width: Math.min(implicitWidth, head.edge - x)
-            text: tile.cardKey
-            font.family: Theme.mono
-            font.weight: Font.Medium
-            size: Theme.dense
-            tone: "soft"
-            anchors.verticalCenter: parent.verticalCenter
-        }
-        Mark {
-            id: seal
-            objectName: "card-mark"
-            value: tile.card ? tile.card.mark : ""
-            size: CardShape.mark
-            x: head.width - width - (due.visible && !due.below ? due.width + tile.breath : 0)
-            anchors.verticalCenter: parent.verticalCenter
-        }
-    }
 
-    Item {
-        id: due
-        objectName: "card-due"
-        opacity: tile.renewed
-        readonly property bool below: tile.lower
-        readonly property string text: tile.card ? Backend.dueLabel(tile.card.due, tile.card.lane) : ""
-        readonly property string tone: tile.card ? Backend.dueTone(tile.card.due, tile.card.lane) : "soft"
-        visible: text.length > 0
-        width: day.x + day.implicitWidth
-        height: below ? CardShape.meta : CardShape.head
-        x: tile.width - tile.pad - width
-        y: below ? CardShape.top + CardShape.head + 4 : CardShape.top
-        Icon { name: "calendar"; size: CardShape.sign; colour: Theme.tone(due.tone); anchors.verticalCenter: parent.verticalCenter }
-        Words { id: day; x: CardShape.sign + 4; text: due.text; size: Theme.dense; strong: due.tone !== "soft"; tone: due.tone; numbers: true; anchors.verticalCenter: parent.verticalCenter }
-        HoverHandler { id: dueHover; enabled: !tile.ghost }
-        ToolTip.visible: dueHover.hovered && due.visible && !tile.ghost
-        ToolTip.delay: 400
-        ToolTip.text: tile.dueSaid
-    }
-
-    Item {
-        x: tile.inset
-        y: tile.titleTop
-        width: tile.room
-        height: tile.words
-        clip: regrow.running
-        Words {
-            id: title
-            objectName: "card-title"
-            width: tile.room
-            text: !tile.card ? "" : tile.highlight.length ? CardShape.lit(tile.card.title, tile.highlight) : tile.card.title
-            textFormat: tile.highlight.length ? Text.StyledText : Text.PlainText
-            wrapMode: Text.WordWrap
-            maximumLineCount: CardShape.lines
-            size: tile.row ? Theme.medium : Theme.body
-            strong: true
-            opacity: tile.renewed
-            lineHeight: CardShape.leading
-        }
-    }
-
-    ProjectChip {
-        id: label
-        objectName: "card-label"
-        visible: (tile.fixed || Backend.project === "") && tile.card !== null && project.length > 0
-        x: Math.round(tile.lower ? tile.inset : head.x + keyWords.x + keyWords.width + tile.breath)
-        y: tile.lower ? CardShape.top + CardShape.head + 4 : CardShape.top + Math.floor((CardShape.head - height) / 2)
-        width: Math.max(height, Math.min(implicitWidth, (tile.lower ? due.visible ? due.x - tile.breath : tile.inset + tile.room : head.x + head.edge) - x))
-        project: tile.card ? tile.card.project : ""
-        space: tile.card ? tile.card.space : Backend.space
-        tint: tile.card ? tile.card.tint : -1
-        dotted: true
-        cut: Text.ElideRight
-        textSize: Theme.dense
-        implicitHeight: CardShape.meta
-        Accessible.role: Accessible.StaticText
-        Accessible.name: project
-        HoverHandler { id: labelHover; enabled: !tile.ghost }
-        ToolTip.visible: labelHover.hovered && !tile.ghost && label.shortened
-        ToolTip.delay: 400
-        ToolTip.text: label.project
-    }
-
-    Item {
-        objectName: "card-people"
-        x: tile.inset
-        y: tile.peopleTop
-        width: tile.room
-        height: tile.face
-        Faces {
-            people: tile.card && tile.card.people ? tile.card.people : ""
-            space: tile.card ? tile.card.space : ""
-            time: tile.card ? Backend.ago(tile.card.lastAt) : ""
-            comments: tile.comments
-            commentsSaid: tile.commentsSaid
-            size: tile.face
-            room: parent.width - tile.face - Theme.gap - (signs.width > 0 ? signs.width + Theme.gap : 0)
-            ground: tile.under
-            hushed: tile.ghost
-        }
-        Row {
-            id: signs
-            objectName: "card-signs"
-            anchors.right: seat.left
-            anchors.rightMargin: Theme.gap
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
-            Rectangle {
-                objectName: "card-picked"
-                visible: tile.picked && !tile.ghost
-                width: CardShape.glyph
-                height: width
-                radius: 5
-                color: Theme.accent
-                anchors.verticalCenter: parent.verticalCenter
-                Icon { anchors.centerIn: parent; name: "check"; size: parent.width - 4; colour: Theme.accentInk; bg: Theme.accent }
+        Rectangle {
+            id: plate
+            objectName: "card-face"
+            x: tile.stripe
+            y: tile.line
+            width: tile.width - tile.stripe - tile.line
+            height: tile.height - tile.line * 2
+            topLeftRadius: tile.radius - tile.stripe - tile.line
+            bottomLeftRadius: tile.radius - tile.stripe - tile.line
+            topRightRadius: tile.radius - tile.line
+            bottomRightRadius: tile.radius - tile.line
+            gradient: Gradient {
+                GradientStop { position: 0; color: tile.surface }
+                GradientStop { position: 1; color: tile.surfaceEnd }
             }
-            Icon { objectName: "card-cloud"; visible: tile.card !== null && tile.card.queued; name: "cloud"; slashed: true; size: CardShape.glyph; colour: Theme.soft; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
-            Icon { objectName: "card-pin"; visible: tile.pinned; name: "pin"; size: CardShape.glyph; colour: Theme.accent; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
         }
-        Avatar {
-            id: seat
-            objectName: "card-assignee"
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            who: tile.card ? tile.card.assignee : ""
-            space: tile.card ? tile.card.space : ""
-            url: tile.card && tile.card.avatar ? tile.card.avatar : ""
-            size: tile.face
-            Accessible.role: Accessible.Graphic
-            Accessible.name: tile.assigneeName.length ? tile.assigneeName : "No one"
-            HoverHandler { id: assigneeHover }
-            ToolTip.visible: assigneeHover.hovered && !tile.ghost
+
+        Item {
+            id: head
+            objectName: "card-head"
+            x: tile.inset
+            y: CardShape.top
+            width: tile.room
+            height: CardShape.head
+            readonly property real edge: (seal.visible ? seal.x : due.visible && !due.below ? due.x - x : width + tile.breath) - tile.breath
+
+            Icon {
+                id: sort
+                objectName: "card-kind"
+                name: tile.card ? "kind-" + tile.card.kind : ""
+                size: CardShape.glyph
+                colour: tile.card ? Theme.kind(tile.card.kind) : Theme.soft
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Words {
+                id: keyWords
+                objectName: "card-key"
+                x: sort.width + 6
+                width: Math.min(implicitWidth, head.edge - x)
+                text: tile.cardKey
+                font.family: Theme.mono
+                font.weight: Font.Medium
+                size: Theme.dense
+                tone: "soft"
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Mark {
+                id: seal
+                objectName: "card-mark"
+                value: tile.card ? tile.card.mark : ""
+                size: CardShape.mark
+                x: head.width - width - (due.visible && !due.below ? due.width + tile.breath : 0)
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+
+        Item {
+            id: due
+            objectName: "card-due"
+            opacity: tile.renewed
+            readonly property bool below: tile.lower
+            readonly property string text: tile.card ? Backend.dueLabel(tile.card.due, tile.card.lane) : ""
+            readonly property string tone: tile.card ? Backend.dueTone(tile.card.due, tile.card.lane) : "soft"
+            visible: text.length > 0
+            width: day.x + day.implicitWidth
+            height: below ? CardShape.meta : CardShape.head
+            x: tile.width - tile.pad - width
+            y: below ? CardShape.top + CardShape.head + 4 : CardShape.top
+            Icon { name: "calendar"; size: CardShape.sign; colour: Theme.tone(due.tone); anchors.verticalCenter: parent.verticalCenter }
+            Words { id: day; x: CardShape.sign + 4; text: due.text; size: Theme.dense; strong: due.tone !== "soft"; tone: due.tone; numbers: true; anchors.verticalCenter: parent.verticalCenter }
+            HoverHandler { id: dueHover; enabled: !tile.ghost }
+            ToolTip.visible: dueHover.hovered && due.visible && !tile.ghost
             ToolTip.delay: 400
-            ToolTip.text: tile.assigneeName.length ? tile.assigneeName : "No one"
+            ToolTip.text: tile.dueSaid
+        }
+
+        Item {
+            x: tile.inset
+            y: tile.titleTop
+            width: tile.room
+            height: tile.words
+            clip: regrow.running
+            Words {
+                id: title
+                objectName: "card-title"
+                width: tile.room
+                text: !tile.card ? "" : tile.highlight.length ? CardShape.lit(tile.card.title, tile.highlight) : tile.card.title
+                textFormat: tile.highlight.length ? Text.StyledText : Text.PlainText
+                wrapMode: Text.WordWrap
+                maximumLineCount: CardShape.lines
+                size: tile.row ? Theme.medium : Theme.body
+                strong: true
+                opacity: tile.renewed
+                lineHeight: CardShape.leading
+            }
+        }
+
+        ProjectChip {
+            id: label
+            objectName: "card-label"
+            visible: (tile.fixed || Backend.project === "") && tile.card !== null && project.length > 0
+            x: Math.round(tile.lower ? tile.inset : head.x + keyWords.x + keyWords.width + tile.breath)
+            y: tile.lower ? CardShape.top + CardShape.head + 4 : CardShape.top + Math.floor((CardShape.head - height) / 2)
+            width: Math.max(height, Math.min(implicitWidth, (tile.lower ? due.visible ? due.x - tile.breath : tile.inset + tile.room : head.x + head.edge) - x))
+            project: tile.card ? tile.card.project : ""
+            space: tile.card ? tile.card.space : Backend.space
+            tint: tile.card ? tile.card.tint : -1
+            dotted: true
+            cut: Text.ElideRight
+            textSize: Theme.dense
+            implicitHeight: CardShape.meta
+            Accessible.role: Accessible.StaticText
+            Accessible.name: project
+            HoverHandler { id: labelHover; enabled: !tile.ghost }
+            ToolTip.visible: labelHover.hovered && !tile.ghost && label.shortened
+            ToolTip.delay: 400
+            ToolTip.text: label.project
+        }
+
+        Item {
+            objectName: "card-people"
+            x: tile.inset
+            y: tile.peopleTop
+            width: tile.room
+            height: tile.face
+            Faces {
+                people: tile.card && tile.card.people ? tile.card.people : ""
+                space: tile.card ? tile.card.space : ""
+                time: tile.card ? Backend.ago(tile.card.lastAt) : ""
+                comments: tile.comments
+                commentsSaid: tile.commentsSaid
+                size: tile.face
+                room: parent.width - tile.face - Theme.gap - (signs.width > 0 ? signs.width + Theme.gap : 0)
+                ground: tile.under
+                hushed: tile.ghost
+            }
+            Row {
+                id: signs
+                objectName: "card-signs"
+                anchors.right: seat.left
+                anchors.rightMargin: Theme.gap
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+                Rectangle {
+                    objectName: "card-picked"
+                    visible: tile.picked && !tile.ghost
+                    width: CardShape.glyph
+                    height: width
+                    radius: 5
+                    color: Theme.accent
+                    anchors.verticalCenter: parent.verticalCenter
+                    Icon { anchors.centerIn: parent; name: "check"; size: parent.width - 4; colour: Theme.accentInk; bg: Theme.accent }
+                }
+                Icon { objectName: "card-cloud"; visible: tile.card !== null && tile.card.queued; name: "cloud"; slashed: true; size: CardShape.glyph; colour: Theme.soft; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
+                Icon { objectName: "card-pin"; visible: tile.pinned; name: "pin"; size: CardShape.glyph; colour: Theme.accent; bg: tile.surface; anchors.verticalCenter: parent.verticalCenter }
+            }
+            Avatar {
+                id: seat
+                objectName: "card-assignee"
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                who: tile.card ? tile.card.assignee : ""
+                space: tile.card ? tile.card.space : ""
+                url: tile.card && tile.card.avatar ? tile.card.avatar : ""
+                size: tile.face
+                Accessible.role: Accessible.Graphic
+                Accessible.name: tile.assigneeName.length ? tile.assigneeName : "No one"
+                HoverHandler { id: assigneeHover }
+                ToolTip.visible: assigneeHover.hovered && !tile.ghost
+                ToolTip.delay: 400
+                ToolTip.text: tile.assigneeName.length ? tile.assigneeName : "No one"
+            }
         }
     }
 

@@ -5,6 +5,9 @@ import P99
 Rectangle {
     id: rail
     property bool folded: false
+    property Item update: null
+    readonly property real updateX: foot.x + updateSpot.x
+    readonly property real updateY: foot.y + updateSpot.y
     width: Theme.iconRail
     color: Theme.rail
 
@@ -214,7 +217,7 @@ Rectangle {
         width: parent.width
         spacing: 6
         Rectangle { width: 28; height: 1; color: Theme.hairline; anchors.horizontalCenter: parent.horizontalCenter }
-        UpdateDot { compact: true; anchors.horizontalCenter: parent.horizontalCenter }
+        Item { id: updateSpot; visible: rail.update !== null && rail.update.visible; width: rail.update ? rail.update.width : 0; height: rail.update ? rail.update.height : 0; anchors.horizontalCenter: parent.horizontalCenter }
         Item {
             width: 44
             height: 44

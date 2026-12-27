@@ -52,7 +52,7 @@ Item {
         }
     }
 
-    Busy { id: pictureWork }
+    Busy { id: pictureWork; mark: spot }
 
     Item {
         id: held
