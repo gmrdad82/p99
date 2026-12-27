@@ -327,7 +327,7 @@ FocusScope {
         function onCardDeleted(space, key) { win.forgetCard(space, key) }
         function onInvited(email, mailed) { if (mailed) toast.show("Invite mailed to " + email + ".") }
         function onOpenKeyChanged() { win.keepView() }
-        function onProjectChanged() { win.keepView() }
+        function onChosenChanged() { win.keepView() }
         function onSpaceChanged() { win.keepView() }
         function onQueryChanged() { win.keepView() }
         function onKindChanged() { win.keepView() }
@@ -1130,7 +1130,7 @@ FocusScope {
                 if (seen)
                     return true
             }
-            if (Backend.project.length) { Nav.leaveProject(); return true }
+            if (Backend.chosen.length) { Nav.leaveProject(); return true }
             return false
         }
 

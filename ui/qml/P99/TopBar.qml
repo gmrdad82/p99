@@ -12,10 +12,12 @@ Item {
     readonly property bool onBoard: Nav.view === "board"
     readonly property bool headed: !compact && (onBoard || Nav.view === "waiting")
     readonly property bool listed: headed && onBoard && wide && !Backend.railFolded
-    readonly property bool within: listed && !Backend.allSpaces && Backend.project.length > 0
+    readonly property bool within: listed && Backend.chosen.length > 0
+    readonly property var only: Backend.project.length ? Backend.chosen[0] : null
+    readonly property bool parked: only !== null && Backend.isArchived(only.name, only.space)
     readonly property var kindOptions: [{ id: "", name: "All kinds" }].concat(Theme.kinds.map(k => ({ id: k, name: Theme.kindName(k) })))
     readonly property string viewName: Nav.view === "waiting" ? "Waiting on you" : Nav.view === "me" ? "Settings" : Nav.view === "newspace" ? "New space" : Nav.view === "agents" ? "What your agents did" : Nav.view === "licences" ? "Licences" : Nav.view === "search" ? "Search" : "Board"
-    readonly property string title: !onBoard ? viewName : Backend.allSpaces ? "All spaces" : Backend.project.length ? Backend.project : "All projects"
+    readonly property string title: !onBoard ? viewName : Backend.chosen.length ? Backend.chosenSaid : Backend.allSpaces ? "All spaces" : "All projects"
     readonly property string spaceName: Backend.allSpaces ? "All spaces" : Backend.spaceInfo(Backend.space) ? Backend.spaceInfo(Backend.space).name : ""
     readonly property int slim: wide ? Theme.fit(56) : compact ? Theme.fit(60) : Theme.fit(56)
     readonly property int edge: wide ? 22 : Theme.gapLarge
@@ -29,8 +31,10 @@ Item {
     }
 
     component ProjectDot: ProjectMark {
+        readonly property var info: bar.only ? Backend.projectInfo(bar.only.name, bar.only.space) : null
         project: Backend.project
-        tint: (Backend.projectInfo(Backend.project) ? Backend.projectInfo(Backend.project).tint : -1)
+        space: bar.only ? bar.only.space : Backend.space
+        tint: info ? info.tint : -1
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
     }
 
@@ -59,7 +63,7 @@ Item {
             id: titleRow
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
-            ProjectDot { visible: bar.onBoard && !Backend.allSpaces && Backend.project.length > 0 }
+            ProjectDot { visible: bar.onBoard && bar.only !== null }
             SparkWords {
                 width: bar.whole ? implicitWidth : Math.min(implicitWidth, Math.max(40, named.room - (named.picks ? 28 : 0)))
                 said: bar.title
@@ -69,7 +73,7 @@ Item {
                 Tag { name: "top:title" }
             }
             Icon { visible: named.picks; name: "down"; size: 18; colour: Theme.soft; anchors.verticalCenter: parent.verticalCenter }
-            Pill { visible: bar.onBoard && Backend.isArchived(Backend.project); text: "Archived"; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+            Pill { visible: bar.onBoard && bar.parked; text: "Archived"; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
         }
         HoverHandler { id: titleHover; enabled: named.picks; cursorShape: Qt.PointingHandCursor }
         TapHandler { enabled: named.picks; margin: Theme.touch ? Math.max(0, (Theme.hit - named.height) / 2) : 4; onTapped: Nav.projectSheet = true }
@@ -151,9 +155,9 @@ Item {
             spacing: 10
             Words { text: bar.spaceName; size: Theme.controlText + 1; tone: "faint"; width: Math.min(implicitWidth, bar.wide ? Theme.span(200) : Math.max(90, bar.inner * 0.2)) }
             Words { text: "/"; size: Theme.controlText + 1; tone: "faint"; Accessible.ignored: true }
-            ProjectDot { visible: bar.within }
+            ProjectDot { visible: bar.within && bar.only !== null }
             Words { text: bar.within ? bar.title : bar.viewName; size: Theme.controlText + 1; strong: true; width: Math.min(implicitWidth, bar.wide ? Theme.span(320) : implicitWidth); Tag { name: "top:crumb" } }
-            Pill { visible: bar.within && Backend.isArchived(Backend.project); text: "Archived"; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+            Pill { visible: bar.within && bar.parked; text: "Archived"; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
         }
 
         Sieve { id: compactSieve; visible: bar.compact && bar.onBoard; box: Theme.span(112) }

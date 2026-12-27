@@ -21,6 +21,7 @@ Rectangle {
         property string tip: ""
         property color tint: Theme.accent
         property bool ringed: false
+        property bool chooses: false
         signal clicked()
         width: 44
         height: 44
@@ -28,7 +29,18 @@ Rectangle {
         color: "transparent"
         Accessible.role: Accessible.Button
         Accessible.name: spot.tip
+        Accessible.checkable: spot.chooses
+        Accessible.checked: spot.chooses && spot.selected
         Accessible.onPressAction: spot.clicked()
+        activeFocusOnTab: spot.chooses && !Theme.touch
+        Keys.enabled: spot.chooses
+        Keys.onPressed: e => {
+            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                e.accepted = true
+                spot.clicked()
+            }
+        }
+        FocusRing { shown: spot.activeFocus; gap: -2 }
         ToolTip.visible: spotHover.hovered && spot.tip.length > 0
         ToolTip.text: spot.tip
         ToolTip.delay: 500
@@ -108,7 +120,7 @@ Rectangle {
         Spot { visible: rail.height < 1 || rail.height >= 480; glyph: "board"; tip: "Board"; ringed: true; selected: Nav.view === "board"; onClicked: Nav.go("board"); Tag { name: "rail:board" } }
         Spot { glyph: "waiting"; ringed: true; badge: Backend.waiting.count; tip: "Waiting on you" + (Backend.waiting.count > 0 ? " · " + Backend.waiting.count : ""); selected: Nav.view === "waiting"; onClicked: Nav.go("waiting"); Tag { name: "rail:waiting" } }
         Rectangle { width: 28; height: 1; color: Theme.hairline; anchors.horizontalCenter: parent.horizontalCenter }
-        Spot { glyph: "all"; tip: "All projects" + (Backend.boardKnown ? " · " + (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open" : ""); selected: Nav.view === "board" && Backend.project === ""; onClicked: Nav.showAll(); Tag { name: "rail:all" } }
+        Spot { glyph: "all"; tip: "All projects" + (Backend.boardKnown ? " · " + (Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) + " open" : ""); chooses: true; selected: Nav.view === "board" && !Backend.chosen.length; onClicked: Nav.showAll(); Tag { name: "rail:all" } }
     }
 
     Flickable {
@@ -160,7 +172,9 @@ Rectangle {
                             label: Backend.initials(modelData.name)
                             tint: Theme.projectInk(modelData.tint)
                             tip: modelData.name + " · " + group.model.name + " · " + modelData.cards + " open"
-                            onClicked: Nav.showProjectIn(group.model.slug, modelData.name)
+                            chooses: true
+                            selected: Nav.view === "board" && Backend.isChosen(space, modelData.name)
+                            onClicked: Nav.toggleProject(space, modelData.name, selected)
                             Tag { name: "rail:" + group.model.slug + "/" + modelData.name }
                         }
                     }
@@ -174,8 +188,9 @@ Rectangle {
                     label: Backend.initials(model.name)
                     tint: Theme.projectInk(model.tint)
                     tip: model.name + " · " + model.cards + " open"
-                    selected: Nav.view === "board" && Backend.project === model.name
-                    onClicked: Nav.showProject(model.name)
+                    chooses: true
+                    selected: Nav.view === "board" && Backend.isChosen(space, model.name)
+                    onClicked: Nav.toggleProject(space, model.name, selected)
                     Tag { name: "rail:" + model.name }
                 }
             }
@@ -198,7 +213,7 @@ Rectangle {
                 visible: Backend.archivedNow.count > 0
                 glyph: "archive"
                 tip: "Archived · " + Backend.archivedNow.count
-                selected: Backend.isArchived(Backend.project)
+                selected: Backend.chosen.some(p => Backend.isArchived(p.name, p.space))
                 onClicked: Nav.projectSheet = true
                 Tag { name: "rail:archived" }
             }

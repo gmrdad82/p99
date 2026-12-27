@@ -280,7 +280,7 @@ Item {
             openSheet()
             const pick = one[1]
             tap("psheet:" + pick.slug + "/" + pick.front[0])
-            tryVerify(() => !Backend.allSpaces && Backend.space === pick.slug && Backend.project === pick.front[0], 5000)
+            tryVerify(() => Backend.allSpaces && Backend.isChosen(pick.slug, pick.front[0]) && Backend.project === pick.front[0], 5000)
             tryVerify(() => Backend.lanes.some(m => m.count > 0) && Backend.lanes.every(m => { for (let i = 0; i < m.count; ++i) if (m.get(i).project !== pick.front[0]) return false; return true }), 5000)
         }
     }

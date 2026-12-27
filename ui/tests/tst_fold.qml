@@ -339,7 +339,7 @@ Item {
                 Nav.projectSheet = false
             }
             tap("rail:" + picked.slug + "/" + picked.name)
-            tryVerify(() => Backend.space === picked.slug && Backend.project === picked.name, 5000, "the project opens in its space")
+            tryVerify(() => Backend.allSpaces && Backend.isChosen(picked.slug, picked.name), 5000, "the project is chosen in All spaces")
             verify(Backend.railFolded, "picking from the strip keeps it folded")
             Backend.setAllSpaces(false)
             Nav.foldRail()

@@ -168,7 +168,8 @@ Rectangle {
             glyph: "all"
             text: "All projects"
             count: Backend.boardKnown ? String(Backend.allSpaces ? Backend.everyOpen : Backend.openCount()) : ""
-            selected: Nav.view === "board" && Backend.project === ""
+            chooses: true
+            selected: Nav.view === "board" && !Backend.chosen.length
             onClicked: Nav.showAll()
             Tag { name: "rail:all" }
         }
@@ -220,7 +221,9 @@ Rectangle {
                             tint: modelData.tint
                             text: modelData.name
                             count: String(modelData.cards)
-                            onClicked: Nav.showProjectIn(group.model.slug, modelData.name)
+                            chooses: true
+                            selected: Nav.view === "board" && Backend.isChosen(space, modelData.name)
+                            onClicked: Nav.toggleProject(space, modelData.name, selected)
                             Tag { name: "rail:" + group.model.slug + "/" + modelData.name }
                         }
                     }
@@ -235,8 +238,9 @@ Rectangle {
                     tint: model.tint
                     text: model.name
                     count: String(model.cards)
-                    selected: Nav.view === "board" && Backend.project === model.name
-                    onClicked: Nav.showProject(model.name)
+                    chooses: true
+                    selected: Nav.view === "board" && Backend.isChosen(space, model.name)
+                    onClicked: Nav.toggleProject(space, model.name, selected)
                     Tag { name: "rail:" + model.name }
                 }
             }
@@ -270,8 +274,9 @@ Rectangle {
                     text: model.name
                     muted: true
                     note: Backend.allSpaces ? model.spaceName : ""
-                    selected: !Backend.allSpaces && Nav.view === "board" && Backend.project === model.name
-                    onClicked: Backend.allSpaces ? Nav.showProjectIn(model.space, model.name) : Nav.showProject(model.name)
+                    chooses: true
+                    selected: Nav.view === "board" && Backend.isChosen(space, model.name)
+                    onClicked: Nav.toggleProject(space, model.name, selected)
                     Tag { name: "rail:" + (Backend.allSpaces ? model.space + "/" : "") + model.name }
                 }
             }
@@ -298,8 +303,9 @@ Rectangle {
                     text: model.name
                     muted: true
                     note: Backend.allSpaces ? model.spaceName : ""
-                    selected: !Backend.allSpaces && Nav.view === "board" && Backend.project === model.name
-                    onClicked: Backend.allSpaces ? Nav.showProjectIn(model.space, model.name) : Nav.showProject(model.name)
+                    chooses: true
+                    selected: Nav.view === "board" && Backend.isChosen(space, model.name)
+                    onClicked: Nav.toggleProject(space, model.name, selected)
                     Tag { name: "rail:" + (Backend.allSpaces ? model.space + "/" : "") + model.name }
                 }
             }
