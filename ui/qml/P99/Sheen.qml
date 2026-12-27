@@ -5,7 +5,8 @@ Item {
     id: sheen
     property color ground: Theme.panel
     property real lead: 0
-    property real sweep: 0
+    readonly property real spent: Math.min(1, (pulse.age % 1720) / 1500)
+    readonly property real sweep: 0.5 - 0.5 * Math.cos(Math.PI * spent)
     readonly property real at: Math.max(0, Math.min(1, sweep * 1.5 - lead))
 
     objectName: "sheen"
@@ -25,10 +26,5 @@ Item {
         }
     }
 
-    SequentialAnimation on sweep {
-        running: sheen.visible
-        loops: Animation.Infinite
-        NumberAnimation { from: 0; to: 1; duration: 1500; easing.type: Easing.InOutSine }
-        PauseAnimation { duration: 220 }
-    }
+    Pulse { id: pulse; mark: sheen; wanted: sheen.visible }
 }

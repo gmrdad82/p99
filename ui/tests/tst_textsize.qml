@@ -46,6 +46,7 @@ Item {
         }
 
         function cleanup() {
+            Stage.keeps = true
             handset.textScale = 1
             Theme.font = "default"
             Theme.codeFont = "jetbrains-mono"
@@ -408,6 +409,7 @@ Item {
 
         function test_motion_follows_the_device_alone() {
             Theme.still = Qt.binding(() => handset.stillMotion)
+            Stage.keeps = false
             const app = make(["update=99.0.0", "staged=1"], 1440, 900)
             verify(Theme.fast > 0 && Theme.normal > 0)
             handset.stillMotion = true

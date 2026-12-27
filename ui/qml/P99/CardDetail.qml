@@ -6,6 +6,9 @@ import P99
 Rectangle {
     id: detail
     property string mode: "drawer"
+    property Item over: null
+    readonly property real viewTop: scroller.y
+    readonly property real viewHeight: Math.max(0, (picker.visible ? Math.min(picker.y, scroller.y + scroller.height) : scroller.y + scroller.height) - scroller.y)
     readonly property var typedAt: Nav.replyText.match(/(^|\s)@([\w.-]*)$/)
     property string hushed: ""
     readonly property bool mentioning: typedAt !== null && hushed !== Nav.replyText
@@ -622,15 +625,24 @@ Rectangle {
                         }
                     }
 
-                    Handling {
+                    Item {
                         id: handled
                         readonly property var h: detail.card ? Backend.handlingOf(detail.card.space, detail.card.key) : null
-                        mode: h ? h.mode : ""
-                        waitingOn: h ? h.on : ""
-                        via: h ? h.via || "" : ""
-                        seed: detail.card ? detail.card.key : ""
-                        textSize: Theme.small + 1
+                        visible: h !== null && h.mode.length > 0
+                        width: working.width
                         height: facts.lineHeight
+                        Handling {
+                            id: working
+                            parent: detail.over || handled
+                            x: detail.over ? content.x + facts.x + flow.x + handled.x : 0
+                            y: detail.over ? content.y + facts.y + flow.y + handled.y - scroller.contentY : 0
+                            mode: handled.h ? handled.h.mode : ""
+                            waitingOn: handled.h ? handled.h.on : ""
+                            via: handled.h ? handled.h.via || "" : ""
+                            seed: detail.card ? detail.card.key : ""
+                            textSize: Theme.small + 1
+                            height: facts.lineHeight
+                        }
                     }
                     Words { id: page; visible: detail.card !== null && detail.card.page.length > 0; text: detail.card ? detail.card.page : ""; size: Theme.small + 1; tone: "faint"; height: facts.lineHeight; width: Math.min(implicitWidth, Math.max(Theme.span(120), facts.width * 0.4)); elide: Text.ElideMiddle }
                 }
@@ -1031,6 +1043,7 @@ Rectangle {
     NumberAnimation { id: glide; target: scroller; property: "contentY"; duration: Theme.normal + 120; easing.type: Theme.easing }
 
     MentionPicker {
+        id: picker
         visible: detail.mentioning
         z: 3
         space: detail.card ? detail.card.space : Backend.space

@@ -3,14 +3,15 @@ import P99
 
 QtObject {
     id: work
+    property Item mark: null
     property bool busy: false
     property int flight: 0
     readonly property bool flying: busy || Backend.flying(flight)
     property bool waiting: false
     property bool showing: false
     property real shownAt: 0
-    property real breath: 1
-    property real sweep: 0
+    readonly property real sweep: pulse.wanted ? pulse.wave(period) : 0
+    readonly property real breath: 1 - 0.6 * sweep
     readonly property int appearAfter: 150
     readonly property int holdAtLeast: 300
     readonly property int period: 1200
@@ -48,19 +49,5 @@ QtObject {
         onTriggered: if (!work.flying) { work.showing = false; work.waiting = false }
     }
 
-    property Animation breathing: SequentialAnimation {
-        running: work.showing && !Theme.still
-        loops: Animation.Infinite
-        onStopped: work.breath = 1
-        NumberAnimation { target: work; property: "breath"; from: 1; to: 0.4; duration: work.period / 2; easing.type: Easing.InOutSine }
-        NumberAnimation { target: work; property: "breath"; from: 0.4; to: 1; duration: work.period / 2; easing.type: Easing.InOutSine }
-    }
-
-    property Animation sweeping: SequentialAnimation {
-        running: work.showing && !Theme.still
-        loops: Animation.Infinite
-        onStopped: work.sweep = 0
-        NumberAnimation { target: work; property: "sweep"; from: 0; to: 1; duration: work.period / 2; easing.type: Easing.InOutSine }
-        NumberAnimation { target: work; property: "sweep"; from: 1; to: 0; duration: work.period / 2; easing.type: Easing.InOutSine }
-    }
+    property Pulse pulse: Pulse { mark: work.mark; wanted: work.showing && !Theme.still }
 }

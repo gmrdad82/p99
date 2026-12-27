@@ -8,6 +8,9 @@ Rectangle {
     color: Theme.rail
     property bool showArchived: false
     property bool showForgotten: false
+    property Item update: null
+    readonly property real updateRight: foot.x + meRow.x + tools.x - Theme.gap
+    readonly property real updateMiddle: foot.y + meRow.y + meRow.height / 2
 
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.hairline }
 
@@ -325,12 +328,13 @@ Rectangle {
         Rectangle { width: parent.width; height: 1; color: Theme.hairline }
 
         Item {
+            id: meRow
             width: parent.width
             height: Math.max(Theme.fit(44), themeSwitch.implicitHeight)
             Item {
                 id: meArea
                 readonly property string role: Backend.allSpaces ? "" : Backend.roleName(Backend.myRole(""))
-                width: parent.width - tools.width - Theme.gap - (updatePill.visible ? updatePill.width + Theme.gap : 0)
+                width: parent.width - tools.width - Theme.gap - (rail.update && rail.update.visible ? rail.update.width + Theme.gap : 0)
                 height: parent.height
                 Accessible.role: Accessible.Button
                 Accessible.name: (Backend.me.name || Backend.me.username) + ", settings"
@@ -352,12 +356,6 @@ Rectangle {
                 HoverHandler { id: meHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: Nav.go("me") }
                 Tag { name: "rail:me" }
-            }
-            UpdateDot {
-                id: updatePill
-                anchors.right: tools.left
-                anchors.rightMargin: Theme.gap
-                anchors.verticalCenter: parent.verticalCenter
             }
             Row {
                 id: tools

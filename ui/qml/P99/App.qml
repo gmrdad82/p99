@@ -780,10 +780,24 @@ FocusScope {
                 Behavior on width { enabled: side.eased; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
                 Connections { target: Nav; function onRailFolding() { side.eased = true } }
 
-                Rectangle { anchors.fill: parent; color: Theme.rail; visible: root.wide && side.open > 0 && side.open < 1 }
-                Rail { visible: root.wide && side.open > 0; opacity: Math.max(0, Math.min(1, (side.open - 0.4) / 0.6)); height: side.height }
-                IconRail { visible: Nav.cls === "medium" || (root.wide && side.open < 1); folded: root.wide; opacity: root.wide ? Math.max(0, Math.min(1, (0.6 - side.open) / 0.6)) : 1; height: side.height }
-                Rectangle { x: side.width - 1; width: 1; height: side.height; color: Theme.hairline; visible: root.wide && side.open > 0 && side.open < 1 }
+                Kept {
+                    anchors.fill: parent
+                    wanted: side.width === side.goal
+                    Rectangle { anchors.fill: parent; color: Theme.rail; visible: root.wide && side.open > 0 && side.open < 1 }
+                    Rail { id: rail; visible: root.wide && side.open > 0; opacity: Math.max(0, Math.min(1, (side.open - 0.4) / 0.6)); height: side.height; update: railUpdate }
+                    IconRail { id: iconRail; visible: Nav.cls === "medium" || (root.wide && side.open < 1); folded: root.wide; opacity: root.wide ? Math.max(0, Math.min(1, (0.6 - side.open) / 0.6)) : 1; height: side.height; update: iconUpdate }
+                    Rectangle { x: side.width - 1; width: 1; height: side.height; color: Theme.hairline; visible: root.wide && side.open > 0 && side.open < 1 }
+                }
+                Item {
+                    visible: rail.visible
+                    opacity: rail.opacity
+                    UpdateDot { id: railUpdate; x: rail.updateRight - width; y: Math.round(rail.updateMiddle - height / 2) }
+                }
+                Item {
+                    visible: iconRail.visible
+                    opacity: iconRail.opacity
+                    UpdateDot { id: iconUpdate; compact: true; x: iconRail.updateX; y: iconRail.updateY }
+                }
             }
 
             Item {
@@ -792,7 +806,12 @@ FocusScope {
                 width: frame.width - x
                 height: frame.height
 
-                TopBar { id: topBar; visible: !root.narrow; compact: root.height < 640; width: main.width; height: root.narrow ? 0 : implicitHeight }
+                Kept {
+                    visible: !root.narrow
+                    width: topBar.width
+                    height: topBar.height
+                    TopBar { id: topBar; compact: root.height < 640; width: main.width; height: root.narrow ? 0 : implicitHeight }
+                }
                 NarrowTitle { id: ntitle; visible: root.narrow; shallow: root.height < 480; width: main.width; height: root.narrow ? implicitHeight : 0 }
 
                 Item {
@@ -911,15 +930,28 @@ FocusScope {
                 border.color: Theme.hairline
             }
 
-            Rectangle { anchors.fill: parent; z: -1; topLeftRadius: drawer.corner; bottomLeftRadius: drawer.corner; color: Theme.panel }
-
-            Loader {
-                id: detailLoader
+            Kept {
+                id: drawerKept
                 anchors.fill: parent
-                anchors.leftMargin: root.narrow ? Nav.safeLeft : 0
-                anchors.rightMargin: Nav.safeRight
-                active: root.cardOpen || drawer.visible
-                sourceComponent: CardDetail { mode: root.narrow ? "full" : "drawer" }
+                Rectangle { anchors.fill: parent; z: -1; topLeftRadius: drawer.corner; bottomLeftRadius: drawer.corner; color: Theme.panel }
+
+                Loader {
+                    id: detailLoader
+                    anchors.fill: parent
+                    anchors.leftMargin: root.narrow ? Nav.safeLeft : 0
+                    anchors.rightMargin: Nav.safeRight
+                    active: root.cardOpen || drawer.visible
+                    sourceComponent: CardDetail { mode: root.narrow ? "full" : "drawer"; over: drawerKept.on ? drawerMarks : null }
+                }
+            }
+            Item {
+                id: drawerMarks
+                readonly property Item page: detailLoader.item
+                x: detailLoader.x
+                y: page ? page.viewTop : 0
+                width: detailLoader.width
+                height: page ? page.viewHeight : 0
+                clip: true
             }
         }
 
