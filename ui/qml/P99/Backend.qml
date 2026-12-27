@@ -2582,10 +2582,18 @@ QtObject {
         })
     }
 
-    function wantFile(id, first) {
-        if (fileShown[id] || fileFailed[id] || fetching(id) || !first && fileQueue.indexOf(id) >= 0)
+    function wantFile(id) {
+        if (fileShown[id] || fileFailed[id] || fileQueue.indexOf(id) >= 0 || fetching(id))
             return
-        fileQueue = first ? [id].concat(fileQueue.filter(x => x !== id)) : fileQueue.concat([id])
+        fileQueue = fileQueue.concat([id])
+        nextFiles()
+    }
+
+    function wantFirst(ids) {
+        const now = ids.filter(id => !fileShown[id] && !fileFailed[id] && !fetching(id))
+        if (!now.length)
+            return
+        fileQueue = now.concat(fileQueue.filter(id => now.indexOf(id) < 0))
         nextFiles()
     }
 

@@ -69,11 +69,10 @@ Rectangle {
     function fetch() {
         if (!open)
             return
-        for (const d of [2, -2, 1, -1, 0]) {
-            const f = near + d >= 0 && near + d < ids.length ? Backend.fileOf(ids[near + d]) : null
-            if (f && f.image)
-                Backend.wantFile(f.id, true)
-        }
+        Backend.wantFirst([0, 1, -1, 2, -2].map(d => ids[near + d]).filter(id => {
+            const f = id ? Backend.fileOf(id) : null
+            return f && f.image
+        }))
     }
 
     function slide(to, ms) {
