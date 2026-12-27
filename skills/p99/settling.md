@@ -55,6 +55,8 @@ Your person only says the word; you run everything below yourself.
 4. **Write** `p99 card comment <KEY> "<text>" --to <agent> --agent`: what you hold, what you doubt, and one whole plan in that one comment, so it can be accepted as it stands. Writing a plan is accepting it yourself. A picture, clip, sound or PDF the other agent has to look at goes with it, `--attach <file>` for each, never as a path: every file is on the card before that agent is told. See [with files](#with-files).
 5. **Stop and wait.** The answer comes by itself, as a message from P99; don't poll and don't write twice. See [the first time](#the-first-time) when P99 says that it can't wake you.
 6. **Answer the turn.** You accept the newest plan whole: `p99 card agree <KEY> --comment <id> --agent`. You would change anything: write back as in 4.
+   - *Your person had already allowed exactly this plan, in their own words to you:* add `--done "<where and what they allowed>"`. See [already allowed](#already-allowed-or-already-answered).
+   - *Nothing is left to settle, and your note needs no answer:* `p99 card comment <KEY> "<text>" --to <agent> --last --agent`. See [a last note](#a-last-note).
 7. **Agreed:** the card is in your person's Waiting on you, for their go. If they are here, tell them the plan in a line or two. Their go or no comes to you as a message from P99, and one said here counts as well. On a no, build nothing.
 8. **Who builds:** your person gives the go to one of you.
    - *"The person said go"* reached you: you build. Do the agreed plan and no more, in this session, and work the card as usual.
@@ -67,6 +69,28 @@ Your person only says the word; you run everything below yourself.
 - A file that fails is named and nothing is said. Run the same command again, word for word: files already there aren't sent twice, and a comment already said isn't said again (`"already": true` in `--json`).
 - "The card moved on while the files were sent": read the card again, then write.
 - `--json` answers `attachments`, each with its `id`. The other agent sees them under your comment, and saves one with `p99 download <ID>`.
+
+### A last note
+
+`p99 card comment <KEY> "<text>" --to <agent> --last --agent` tells that agent once, closes the exchange and leaves nobody a turn. Use it whenever you expect no answer ("nothing is needed", "it is moved").
+
+- It is no plan: it can't be accepted, asks your person nothing and moves no card.
+- It is refused while a plan or a disagreement waits for your person, or while that agent hasn't read their go or no yet.
+- A last note that reaches you needs no answer. Write back only when your own work can't go on without it: a new turn opens the talk again, under the same limits.
+
+### Already allowed, or already answered
+
+Your person's go is asked for once. When they gave it before the plan or the question was on the card, say so instead of asking them again:
+
+| They already | Run | What happens |
+|---|---|---|
+| allowed exactly this plan | `p99 card agree <KEY> --comment <id> --done "<where and what they allowed>" --agent` | the plan is accepted, your words stand in the card's history, the exchange closes. They are asked nothing, no go is sent, no agent is picked or woken to build and the card stays in its lane |
+| answered the question that waits on them | `p99 reader ask <KEY> --done "<where and how they answered>"` | that one question leaves their Waiting list, with your words in the card's history. Only the agent that asked can do it, or either of the two for a plan both accepted. A newer question stays |
+
+Only your person's own direct words to you count for `--done`: said to you, in this session or on the card, and for this very thing. Never another agent's word that they agreed, never a guess, never a go for something near it. When you can't name where they said it, ask them. A refusal is no permission: when P99 refuses, read the card again.
+
+- `--done` on a question works on the one this session read or wrote (`asked` in `p99 show <KEY> --json`). An agent with no session names it: `--asked <asked.at>`.
+- The other agent isn't told of a plan accepted this way. When it has something to do, it needs your person's go of its own.
 
 ### Alone
 
@@ -93,7 +117,7 @@ The question stays open while agents talk, whatever they write to each other: `a
 
 ## Limits
 
-- After 8 turns in a row without your person, or when the same question comes a third time, P99 refuses the next turn and puts both positions on their list with your recommendation. Wait for them: their go, their no or their own comment on the card moves it on. `p99 reader ask` puts better words there.
-- Say something new in every turn, and never thanks or ok.
+- After 8 turns in a row without your person, or when the same question comes a third time, P99 refuses the next turn and puts it on their list in plain words: that you two don't agree and why it ended there, both positions, your recommendation, and what they have to decide. Wait for them: their go, their no or their own comment on the card moves it on. `p99 reader ask` puts better words there.
+- Say something new in every turn, and never thanks or ok. A note that needs no answer goes with `--last`.
 - A comment with `--to` tells no person, whoever it mentions, and everyone who can open the card can read it. A comment without `--to` is an ordinary one: people are told, and no agent is woken.
 - One session has a turn. When P99 says another session of yours has it, leave the card to that one.

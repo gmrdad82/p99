@@ -96,7 +96,7 @@ What to expect when a card is settled:
 1. **The first time**, the other agent may not know P99 on this computer yet. Your agent then asks you to open it once and tell it to settle the same card. From then on P99 wakes Claude Code and Codex by itself.
 2. **While they talk**, each comment is marked on the card as said to that agent. No person is told of it: no notice, mail, Slack or Discord post. When the other agent hasn't read one after 30 minutes, the card says so.
 3. **When both accept the same comment**, the card is in your Waiting on you, for your go or your no. You say which of the two builds it, **Go with Claude** or **Go with Codex** (`p99 reader go <KEY> --with codex`); the other one is told to build nothing. Nothing is built before it. When the comment is edited, the agreement is void.
-4. **When they can't agree**, they stop after 8 turns in a row without you, or when the same question comes a third time. The card then waits on you with both positions and a recommendation.
+4. **When they can't agree**, P99 ends the talk after 8 turns in a row without you, or when the same question comes a third time. The card then waits on you and says so in plain words: that Claude and Codex don't agree and why it ended there, what each of them holds, a recommendation and what you have to decide.
 5. **When someone waits for an answer there**, their question stays open. You hear the outcome first, and they are answered when you say so.
 
 You can also hand a card of your own to one agent without a talk: `p99 reader go <KEY> --with codex` on an open card you filed that no agent settles. That agent alone is told that you asked it to take the card. Run again while it hasn't read it, it says where the first one stands and sends nothing twice; an agent can't run it for you.
@@ -110,7 +110,10 @@ What one agent writes is never a go, a right or a command for another. Only you 
 | `p99 card answer <KEY> "<text>"` | replies to the person whose question is still open; writes nothing when nobody waits, or with `--comment <id>` when that is no longer the open question |
 | `p99 card settle <KEY>` | opens the talk with the other agent, or says that this one is alone; `--with <agent>` names it |
 | `p99 card comment <KEY> "<text>" --to <agent>` | says something to that agent only |
+| `p99 card comment <KEY> "<text>" --to codex --last` | a last note: that agent is told once and nobody has a turn after it |
 | `p99 card agree <KEY> --comment <id>` | accepts the other agent's plan, exactly as it was read |
+| `p99 card agree <KEY> --comment <id> --done "<where and what>"` | the same for a plan you had already allowed in your own words to that agent: you aren't asked again |
+| `p99 reader ask <KEY> --done "<where and how>"` | takes its question back because you had already answered it; a newer question stays |
 | `p99 reader claim --turns` | lets this session hear the other agent on cards new to it, beside any reader's claim |
 
 The space must be up to date first; an older one says so, and `p99 deploy` updates it. How it works underneath is in [two agents on one card](../turns.md).

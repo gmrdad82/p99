@@ -3,7 +3,7 @@ use p99::inbox::{Found, config_dirs, found, session};
 use p99::local::{Under, Upload};
 use p99::mailbox::Mailbox;
 use p99::turns::{
-    Desk, Directed, Held, Party, Scope, Turn, agent_key, agent_name, agents_here, seal,
+    Asked, Desk, Directed, Held, Party, Scope, Turn, agent_key, agent_name, agents_here, seal,
 };
 use p99::wire::{Issue, file_uid, out};
 use serde_json::{Value, json};
@@ -116,6 +116,16 @@ pub(crate) fn seen(
         return;
     };
     let desk = Desk::here();
+    for took in p99::turns::take_last(client, &desk, &session, space, &issue.key, comments) {
+        match took {
+            Ok(turn) => eprintln!(
+                "p99: comment {} is a last note from {}; it needs no answer",
+                turn.comment.unwrap_or_default(),
+                agent_name(turn.from.as_deref().unwrap_or_default())
+            ),
+            Err(why) => eprintln!("p99: {why}"),
+        }
+    }
     if turns.is_empty() || desk.party(&session).is_none() {
         return;
     }
@@ -131,6 +141,53 @@ pub(crate) fn seen(
             Err(why) => eprintln!("p99: {why}"),
         }
     }
+}
+
+pub(crate) fn saw(space: &str, key: &str, asked: Option<&Asked>) {
+    if let (Some(session), Some(asked)) = (session(env), asked) {
+        Desk::here().saw_ask(&session, space, key, &asked.at, now());
+    }
+}
+
+pub(crate) fn asked_text(asked: &Asked) -> String {
+    format!("waits for the person:\n{}", asked.text)
+}
+
+pub(crate) fn ask_done(
+    global: &Global,
+    raw: &str,
+    done: &str,
+    asked: Option<&str>,
+) -> Result<(), String> {
+    let config = Config::load()?;
+    let (client, space) = client_for(&config, global)?;
+    let key = asked_key(raw, &space)?;
+    let Some(via) = client.acts() else {
+        return Err("only an agent takes its own question back; add --agent".to_owned());
+    };
+    let desk = Desk::here();
+    let seen = session(env).and_then(|session| desk.ask_seen(&session, &space, &key));
+    let Some(asked) = asked.map(str::to_owned).or(seen) else {
+        return Err(format!(
+            "read the question first: p99 show {raw} --space {space} gives this session its time, or name the one you read with --asked"
+        ));
+    };
+    let over = client.ask_done(&key, &asked, done).map_err(refusal)?;
+    if !over.already {
+        desk.over(&space, &over.key, &agent_key(via.as_deref()));
+    }
+    if global.json {
+        let mut value = serde_json::to_value(&over).map_err(|e| e.to_string())?;
+        value["space"] = json!(space);
+        return print_json(&value);
+    }
+    out!(
+        "{} no longer asks the person{}: {}",
+        over.key,
+        if over.already { ", from before" } else { "" },
+        over.done
+    );
+    Ok(())
 }
 
 pub(crate) fn settle(
@@ -211,14 +268,26 @@ pub(crate) fn direct(
     let sealed = session(env).map(|session| seal(&session));
     let sealed = sealed.as_deref();
     let (done, before) = if files.is_empty() {
-        let done = client.turn_to(&key, &uid(), &text, to, sealed, None);
+        let done = client.turn_to(&key, &uid(), &text, (to, args.last), sealed, None);
         (done.map_err(refusal)?, false)
     } else {
         let me = agent_key(via.as_deref());
-        with_files(&client, (&space, &key), (&me, to), &text, sealed, files)?
+        with_files(
+            &client,
+            (&space, &key),
+            (&me, to, args.last),
+            &text,
+            sealed,
+            files,
+        )?
     };
     Desk::here().over(&space, &done.key, &agent_key(via.as_deref()));
-    let joined = joined(&client, &space, &done.key);
+    let joined = (!args.last)
+        .then(|| joined(&client, &space, &done.key))
+        .flatten();
+    if args.last {
+        wrote(&client, &space, &done.key);
+    }
     if global.json {
         let mut value = serde_json::to_value(&done).map_err(|e| e.to_string())?;
         value["space"] = json!(space);
@@ -240,6 +309,15 @@ pub(crate) fn direct(
     for file in &done.attachments {
         out!("attached {} as {}", file.name, file.id);
     }
+    if args.last {
+        out!(
+            "last note to {} on {}: comment {}; it is told once, nobody has a turn and no person is told",
+            agent_name(&done.comment.to),
+            done.key,
+            done.comment.id
+        );
+        return Ok(());
+    }
     out!(
         "said to {} on {}: comment {}, turn {} of {}; no person is told",
         agent_name(&done.comment.to),
@@ -255,7 +333,7 @@ pub(crate) fn direct(
 fn with_files(
     client: &Client,
     (space, key): (&str, &str),
-    (me, to): (&str, &str),
+    (me, to, last): (&str, &str, bool),
     text: &str,
     sealed: Option<&str>,
     mut files: Vec<Upload>,
@@ -270,10 +348,11 @@ fn with_files(
     seen.sort();
     let whom = agent_key(Some(to));
     let number = p99::wire::item_number(key).unwrap_or_default();
-    let owner = format!("{space}/{number}/{me}/{whom}/{}", seen.join("/"));
+    let word = if last { "/last" } else { "" };
+    let owner = format!("{space}/{number}/{me}/{whom}{word}/{}", seen.join("/"));
     let uid = format!("turn-{}", file_uid(&owner, "", text.as_bytes()));
     let ready = client
-        .check_turn(key, &uid, text, to, sealed, &files)
+        .check_turn(key, &uid, text, (to, last), sealed, &files)
         .map_err(refusal)?;
     let mut held = Vec::new();
     for (at, file) in files.iter().enumerate() {
@@ -299,7 +378,7 @@ fn with_files(
             key,
             &uid,
             text,
-            to,
+            (to, last),
             sealed,
             Some((&held, ready.seen.as_deref())),
         )
@@ -321,9 +400,11 @@ pub(crate) fn agree(config: &Config, global: &Global, args: &CardAgreeArgs) -> R
             args.comment, args.key
         ));
     };
-    let done = client
-        .agree(&key, args.comment, revision)
-        .map_err(refusal)?;
+    let done = match &args.done {
+        Some(words) => client.agree_done(&key, args.comment, revision, words),
+        None => client.agree(&key, args.comment, revision),
+    }
+    .map_err(refusal)?;
     desk.over(&space, &done.key, &agent_key(via.as_deref()));
     joined(&client, &space, &done.key);
     if global.json {
@@ -337,6 +418,10 @@ pub(crate) fn agree(config: &Config, global: &Global, args: &CardAgreeArgs) -> R
             args.comment,
             done.key,
             agent_name(other)
+        ),
+        None if args.done.is_some() => println!(
+            "agreed on comment {} of {}, which the person had already allowed: the exchange is closed and they are asked nothing",
+            args.comment, done.key
         ),
         None => println!(
             "agreed on comment {} of {}: it waits for the person's go. Build nothing before it",
@@ -448,15 +533,23 @@ fn take_one(global: &Global, desk: &Desk, session: &str, held: &Held) -> Result<
         .into_iter()
         .filter(|turn| turn.id == held.turn.id)
         .collect();
-    let took = p99::turns::take_seen(
-        &client,
-        desk,
-        session,
-        &space,
-        &thread.issue,
-        &mut turns,
-        &comments,
-    );
+    let took = if held.turn.kind == "last" {
+        let key = &thread.issue.key;
+        p99::turns::take_last(&client, desk, session, &space, key, &comments)
+            .into_iter()
+            .filter(|took| took.as_ref().map_or(true, |turn| turn.id == held.turn.id))
+            .collect()
+    } else {
+        p99::turns::take_seen(
+            &client,
+            desk,
+            session,
+            &space,
+            &thread.issue,
+            &mut turns,
+            &comments,
+        )
+    };
     let turn = took
         .into_iter()
         .next()

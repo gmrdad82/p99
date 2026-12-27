@@ -67,7 +67,7 @@ Rectangle {
                 wrapMode: Text.Wrap
                 maximumLineCount: turning.beside ? 2 : 3
                 readonly property string names: gate.now ? Backend.namesSaid(gate.now.agents.map(Backend.agentNamed)) : ""
-                text: gate.stand === "agreed" ? names + " agreed on a plan" : gate.stand === "stopped" ? names + " stopped without one plan" : gate.stand === "unseen" ? names + " hasn't answered yet" : names + "\u2019s turn"
+                text: gate.stand === "agreed" ? names + " agreed on a plan" : gate.stand === "stopped" ? names + " don't agree" : gate.stand === "unseen" ? names + " hasn't answered yet" : names + "\u2019s turn"
                 size: Theme.small + 1
                 strong: true
                 tone: gate.settled ? "ink" : gate.stand === "unseen" ? "warn" : "soft"

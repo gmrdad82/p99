@@ -1550,7 +1550,7 @@ mod tests {
             "acme",
             &thread(json!({
                 "answer_to": {"comment": 3, "author": {"name": "Grace Hopper", "username": "grace", "agent": false, "via": null}, "at": "2026-12-01T00:00:00.000Z"},
-                "talk": {"state": "stopped", "agent": "claude", "other": "codex", "turns": 8, "most": 8, "comment": null, "revision": null, "at": "2026-12-01T00:00:00.000Z", "ask": "Claude and Codex stopped."},
+                "talk": {"state": "stopped", "agent": "claude", "other": "codex", "turns": 8, "most": 8, "comment": null, "revision": null, "at": "2026-12-01T00:00:00.000Z", "ask": "Claude and Codex don't agree."},
                 "turns": [],
             })),
         );
@@ -1562,7 +1562,7 @@ mod tests {
         );
         assert_eq!(
             after.talk.unwrap().ask.as_deref(),
-            Some("Claude and Codex stopped.")
+            Some("Claude and Codex don't agree.")
         );
     }
 

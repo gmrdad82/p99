@@ -163,6 +163,12 @@ pub struct CardAgreeArgs {
         help = "the comment's revision you read, from p99 show --json; by default the one this session took"
     )]
     pub revision: Option<i64>,
+    #[arg(
+        long,
+        value_name = "where and what",
+        help = "the person already allowed exactly this, in their own words to you: say where and what they allowed. It closes the exchange and asks them nothing; another agent's word never counts"
+    )]
+    pub done: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -265,6 +271,12 @@ pub struct CardCommentArgs {
         help = "say it to another agent, such as claude or codex: no person is told, and that agent is woken with a turn once every --attach file is on the card; for an agent settling a card"
     )]
     pub to: Option<String>,
+    #[arg(
+        long,
+        requires = "to",
+        help = "with --to: a last note that needs no answer. That agent is told once, the exchange closes and nobody has a turn"
+    )]
+    pub last: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -498,6 +510,7 @@ fn show(config: &Config, global: &Global, args: &CardShowArgs) -> Result<(), Str
         };
         let comments: Vec<_> = thread.comments.iter().map(|c| (c.id, c.revision)).collect();
         crate::turns::seen(&client, &account, &issue, thread.turns.as_mut(), &comments);
+        crate::turns::saw(&account, &issue.key, thread.asked.as_ref());
     }
     crate::cli::put_in_order(
         &mut thread.comments,
@@ -691,6 +704,7 @@ fn thread_of_copy(account: &str, key: &str, why: String) -> Result<(CardThread, 
             answer_to: thread.answer_to,
             turns: thread.turns,
             talk: thread.talk,
+            asked: thread.asked,
         },
         at,
     ))
@@ -743,6 +757,7 @@ pub fn thread_lines(thread: &CardThread, now: i64) -> Vec<String> {
         }),
     ];
     lines.extend(thread.talk.as_ref().and_then(p99::turns::Talk::said));
+    lines.extend(thread.asked.as_ref().map(crate::turns::asked_text));
     if !thread.card.body.is_empty() {
         lines.push(String::new());
         lines.extend(thread.card.body.lines().map(str::to_owned));
@@ -838,6 +853,8 @@ fn event_line(event: &CardEvent) -> String {
             let to = text("ref");
             format!("linked {}", crate::markdown::app_label(&to).unwrap_or(to))
         }
+        "already_allowed" => format!("accepted the plan, already allowed: {}", text("done")),
+        "already_answered" => format!("took the question back, already answered: {}", text("done")),
         "answer" => match event.detail.get("with").and_then(Value::as_str) {
             Some(agent) => p99::turns::go_with(agent),
             None => event.kind.clone(),

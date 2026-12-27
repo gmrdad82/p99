@@ -135,6 +135,8 @@ var BETWEEN = [
 function settle(state, how) {
     var older = how === "older"
     var stands = { "TSK-39": "turn", "FTR-15": "unseen", "FTR-17": "agreed", "ASK-8": "stopped" }
+    if (how === "last")
+        Object.assign(stands, { "TSK-39": "last", "FTR-15": "allowed" })
     for (var key in stands)
         talk(state, state.cards.find(function (c) { return c.space === "juniper" && c.key === key }), stands[key], older, how)
 }
@@ -188,7 +190,15 @@ function talk(state, c, stand, older, how) {
     if (stand === "agreed")
         Object.assign(c.talk, { state: "agreed", comment: plan, revision: 1, at: at(20), ask: "Claude and Codex agreed, waits for your go (comment " + plan + ").\n" + BETWEEN[5] })
     if (stand === "stopped")
-        Object.assign(c.talk, { state: "stopped", at: at(20), ask: "Claude and Codex stopped: 8 turns without one plan.\nCodex: " + BETWEEN[1] + "\nClaude: " + BETWEEN[0] + "\nClaude recommends: " + BETWEEN[5] })
+        Object.assign(c.talk, { state: "stopped", at: at(20), ask: "Claude and Codex don't agree: after 8 turns there is still no one plan.\nCodex: " + BETWEEN[1] + "\nClaude: " + BETWEEN[0] + "\nClaude recommends: " + BETWEEN[5] + "\nYou decide: go with Claude, go with Codex, or say no and write what you want instead." })
+    if (stand === "last" || stand === "allowed") {
+        Object.assign(c.talk, { state: "ended", turns: 7, at: at(20) })
+        c.answerTo = null
+    }
+    if (stand === "last")
+        c.comments.push(said(BETWEEN.length + 1, "mira", "claude", "codex", 20, "Nothing more is needed. I take it from here."))
+    if (stand === "allowed")
+        c.events.push({ kind: "already_allowed", who: "mira", agent: true, via: "claude", at: at(20), said: "accepted the plan, already allowed: in our chat this morning, load the sizes first and keep each photo's place open" })
     if (!c.talk.ask)
         return
     c.talk.builders = how === "before" ? undefined : how === "alone" ? ["claude"] : ["claude", "codex"]

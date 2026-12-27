@@ -884,6 +884,10 @@ fn said_of(kind: &str, detail: &Value) -> String {
             },
             _ => "said no".to_owned(),
         },
+        "already_allowed" => format!("accepted the plan, already allowed: {}", text("done")),
+        "already_answered" => {
+            format!("took the question back, already answered: {}", text("done"))
+        }
         "handling" => "is working on it".to_owned(),
         other => other.replace('_', " "),
     }

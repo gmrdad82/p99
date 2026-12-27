@@ -2273,8 +2273,9 @@ QtObject {
 
     function stopRow(talk) {
         const lines = String(talk.ask).split("\n").filter(l => l.length)
-        return Object.assign(eventRow({ at: talk.at, said: namesSaid(pairOf(talk).map(agentNamed)) + " stopped without one plan" }, 0), {
-            key: "stop", type: "stop", to: JSON.stringify(pairOf(talk)), talk: JSON.stringify(lines.length > 1 ? lines.slice(1) : lines) })
+        const why = lines[0].slice(lines[0].indexOf(": ") + 2)
+        return Object.assign(eventRow({ at: talk.at, said: namesSaid(pairOf(talk).map(agentNamed)) + " don't agree" }, 0), {
+            key: "stop", type: "stop", to: JSON.stringify(pairOf(talk)), talk: JSON.stringify(lines.length > 1 ? [why.charAt(0).toUpperCase() + why.slice(1)].concat(lines.slice(1)) : lines) })
     }
 
     function eventRow(e, i) {
@@ -3372,13 +3373,22 @@ QtObject {
         }
     }
 
+    function askWhole(w) {
+        const lines = w.ask.split("\n")
+        const at = lines[0].indexOf(": ")
+        const talk = w.settled ? JSON.parse(w.settled) : null
+        if (!talk || talk.state === "agreed" || at < 0)
+            return w.ask
+        return [namesSaid(talk.agents.map(agentNamed)) + " don't agree: " + lines[0].slice(at + 2)].concat(lines.slice(1)).join("\n")
+    }
+
     function settledSaid(w) {
         const lines = w.ask.split("\n")
         const rest = lines.slice(1).join(" ").trim()
         if (JSON.parse(w.settled).state === "agreed")
             return rest.length ? "Agreed: " + rest : w.ask
         const at = lines[0].indexOf(": ")
-        return at > 0 ? "Stopped: " + lines[0].slice(at + 2) : w.ask
+        return at > 0 ? "Disagree: " + lines[0].slice(at + 2) : w.ask
     }
 
     function whyWaits(w) {

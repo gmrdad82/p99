@@ -2188,6 +2188,9 @@ fn print_thread(thread: &Thread, links: Option<&p99::card_link::Links>) {
     if let Some(said) = thread.talk.as_ref().and_then(p99::turns::Talk::said) {
         out!("{said}");
     }
+    if let Some(asked) = &thread.asked {
+        out!("{}", crate::turns::asked_text(asked));
+    }
     if !issue.body.is_empty() {
         out!("\n{}", issue.body);
     }
@@ -2307,6 +2310,7 @@ fn show(config: &Config, global: &Global, args: &ShowArgs) -> Result<(), String>
                     thread.turns.as_mut(),
                     &comments,
                 );
+                crate::turns::saw(&account, &thread.issue.key, thread.asked.as_ref());
             }
             (thread, as_of, Some(account))
         }

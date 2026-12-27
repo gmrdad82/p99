@@ -16,7 +16,9 @@ A refusal is one line on standard error, `p99: <why>`, with exit code 1; P99 say
 | `the card moved on while the files were sent, so nothing was said: read the card again` | `p99 show <KEY> --json`, then write again if it still holds |
 | `nobody waits for an answer on BUG-12: ask your person whom to answer; nothing was written` | do just that |
 | `Grace Hopper waits for an answer on BUG-12 now, not the one you read: read it with p99 show BUG-12 and ask your person; nothing was written` | a newer question came in: do just that |
-| `this talk stopped and waits for the person: nothing more goes to the other agent until they answer or comment` | tell the person that the card waits on them with both positions, and wait |
+| `the two agents don't agree on this card, so it waits for the person: nothing more goes to the other agent until they answer or comment` | tell the person that you two don't agree and that the card waits on them with both positions, and wait |
+| `a newer question waits for the person on this card now, so nothing was changed` | `--done` named a question that is gone. Read the card again: the newer question is the person's to answer, or yours to take back only if they already answered that very one |
+| `this space can't do this yet, so nothing was changed; the space must be updated first` | the space knows no `--last` and no `--done` yet: tell the person to run `p99 deploy`, and write no ordinary comment in its place |
 | `P99_KEY is set but empty; unset it or give the key` | unset it for that command, or pass the real key through the person's secret wrapper |
 | `<KEY> moved to <lane> meanwhile; run it again to move it from there` | another session moved it first: `p99 show <KEY> --json`, then decide again |
 | `say what the code grants: --space for the whole space, or --project <name> (repeat it)` | `p99 invite` needs `--project` or `--space` |
