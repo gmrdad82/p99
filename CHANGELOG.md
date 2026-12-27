@@ -2,6 +2,39 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Android 1.0.46
+
+- A comment can be a voice note: press the microphone in the comment box, press again to stop, listen to it, then send it or throw it away. Up to five minutes.
+- A card's files stand as small icons with their names, four in a row, and a video shows a frame of itself. Attach has its quiet place above them.
+- One rule for notifications: they come only when a card starts to wait for you, and go when it no longer does. Reactions, moves, edits and plain comments are silent.
+- The number on the app's icon counts the notifications you have not seen.
+
+## iOS 1.0.44
+
+- A comment can be a voice note: press the microphone in the comment box, press again to stop, listen to it, then send it or throw it away. Up to five minutes.
+- A card's files stand as small icons with their names, four in a row, and a video shows a frame of itself. Attach has its quiet place above them.
+- One rule for notifications: they come only when a card starts to wait for you, and go when it no longer does. Reactions, moves, edits and plain comments are silent.
+
+## Web 1.8.44
+
+- A comment can be a voice note: press the microphone in the comment box, press again to stop, listen to it, then send it or throw it away. Up to five minutes.
+- A card's files stand as small icons with their names, four in a row, and a video shows a frame of itself. Attach has its quiet place above them.
+- One rule for notifications: they come only when a card starts to wait for you, and go when it no longer does. Reactions, moves, edits and plain comments are silent.
+
+## Linux 1.7.55
+
+- A comment can be a voice note: press the microphone in the comment box, press again to stop, listen to it, then send it or throw it away. Up to five minutes.
+- A card's files stand as small icons with their names, four in a row, and a video shows a frame of itself. Attach has its quiet place above them.
+- One rule for notifications: they come only when a card starts to wait for you, and go when it no longer does. Reactions, moves, edits and plain comments are silent.
+- New for agents: the skill says how a card is linked in a chat.
+
+## macOS 1.7.55
+
+- A comment can be a voice note: press the microphone in the comment box, press again to stop, listen to it, then send it or throw it away. Up to five minutes.
+- A card's files stand as small icons with their names, four in a row, and a video shows a frame of itself. Attach has its quiet place above them.
+- One rule for notifications: they come only when a card starts to wait for you, and go when it no longer does. Reactions, moves, edits and plain comments are silent.
+- New for agents: the skill says how a card is linked in a chat.
+
 ## Android 1.0.45
 
 - When two agents can't agree on a card, it says so in plain words: why they stopped, what each of them thinks, and what you decide. "Stopped" is gone.
