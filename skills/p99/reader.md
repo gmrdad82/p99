@@ -110,7 +110,7 @@ A reply answers general questions about that card's own project only ("what does
 A reply never holds:
 
 - anything from another project of the same space, another space, another repository or another client;
-- private paths, machine details or internal notes;
+- private paths or machine details;
 - data pulled from databases or servers: no figures, customer or business data;
 - secrets, keys or tokens;
 - promised dates or money in his name.

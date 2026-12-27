@@ -57,7 +57,7 @@ Every command takes `--json`, which prints one JSON document on standard output 
 ```sh
 p99 list --all --json | jq -r '.issues[] | select(.unread) | .key'
 p99 show BUG-11 --json
-p99 card comment BUG-11 "The cart reads the total once and never again after a remove." --internal --json
+p99 card comment BUG-11 "The cart reads the total once and never again after a remove." --json
 p99 card move BUG-11 --to in-progress --json
 p99 assign BUG-11 me --json
 p99 edit ASK-4 --title "Which grind sizes does the chart cover?" --text-file q4.md --json
@@ -174,7 +174,7 @@ Tell the agent what it may do in its own instructions, for example:
 ```text
 P99 holds the cards. Read them with `p99 list --all --json` and `p99 show <KEY> --json`.
 File one with `p99 card new --project <name> --title "<title>"`.
-Answer with `p99 card comment <KEY> "<text>"`, internal notes with --internal.
+Answer with `p99 card comment <KEY> "<text>"`.
 Move a card with `p99 card move <KEY> --to <lane>`; the card stays In progress while the agent waits for an answer, goes to Validating while the built work is checked, to Releasing during the deploy, and to Done when it is shipped. `p99 mark <KEY> check` or `cross --note "<why>"` records the check's verdict; a cross says why.
 When I say "answer this card", reply to the person who asked: `p99 card answer <KEY> "<text>"`.
 When I say "settle this card", agree on one plan with the other agent and bring it to me: `p99 card settle <KEY>`.

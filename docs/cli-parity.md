@@ -33,7 +33,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `newCard` files a card | New card | `p99 card new --project <name> --kind <kind> --title <text> --body <text> --attach <file>`, with `--key <text>` for a request that may be sent twice | the card |
 | `move` moves cards to a lane, at a place | the board, by drag or Move to | `p99 card move <KEY> --to <lane> --before <KEY>` | the card |
 | `move` with a mark and a note drops cards | the select bar's Drop…, the card's actions | `p99 card drop <KEY> <KEY> --note <text>` | the cards |
-| `comment` comments, replies, internal notes | the card's discussion | `p99 card comment <KEY> <text> --reply <comment-id> --internal --attach <file>` | the card and `comment` |
+| `comment` comments, replies | the card's discussion | `p99 card comment <KEY> <text> --reply <comment-id> --attach <file>` | the card and `comment` |
 | `react` adds or takes back a reaction | a comment's reactions | `p99 react <KEY> <COMMENT> <EMOJI>`, `p99 react <KEY> <COMMENT> <EMOJI> --off` | `key` `comment` `on` `reactions` |
 | `assign` sets or clears the assignee | the card's Assignee | `p99 assign <KEY> <WHO>`, `p99 assign <KEY> --none` | the card |
 | `due` sets or clears the due day | the card's Due | `p99 edit <KEY> --due <when>` | the card |
@@ -154,7 +154,7 @@ These work in QML on what a call above already gave.
 | copy the card's link, open it in the app | the card menu | `p99 show <KEY>` | `url` `app_url` |
 | a new card with files | New card | `p99 card new --project <name> --attach <file>` | the card |
 | what two agents settle on a card, and whether the other has seen it | the card's discussion | `p99 show <KEY>` | `turns` `talk` `answer_to` |
-| reply, internal note, mention | the card's discussion | `p99 card comment <KEY> <text> --reply <comment-id> --internal` | `comment` |
+| reply, mention | the card's discussion | `p99 card comment <KEY> <text> --reply <comment-id>` | `comment` |
 | Newest first and Oldest first | the card's discussion | `p99 show <KEY> --order <ORDER>` | `comments` `events` |
 | react | a comment | `p99 react <KEY> <COMMENT> <EMOJI>` | `reactions` |
 | assignee, due day, kind, title and details | the card's Manage | `p99 assign <KEY> <WHO>`, `p99 edit <KEY> --due <when> --kind <KIND> --title <text> --text <text>` | the card |

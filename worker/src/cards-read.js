@@ -456,7 +456,7 @@ export async function getCard(c, rawKey) {
   const [linked, said, happened, reactedRows, turned, talked] = await DB.batch([
     DB.prepare(linksSql()).bind(JSON.stringify([row.id])),
     DB.prepare(
-      `SELECT id, author_email, ${shownNameSql("author_email", "author_name")} AS author_name, author_agent, author_via, ${usernameSql("author_email")} AS author_username, body, internal, created_at, parent_id, revision, to_agent
+      `SELECT id, author_email, ${shownNameSql("author_email", "author_name")} AS author_name, author_agent, author_via, ${usernameSql("author_email")} AS author_username, body, created_at, parent_id, revision, to_agent
        FROM comments WHERE item_id = ?1 ORDER BY id`,
     ).bind(row.id),
     DB.prepare(
@@ -486,7 +486,7 @@ export async function getCard(c, rawKey) {
       parent_id: cm.parent_id ?? null,
       author: personOf(cm.author_name, cm.author_username, cm.author_agent, cm.author_via),
       body: cm.body,
-      internal: Boolean(cm.internal),
+      ...K.READ_BY_OLDER_P99,
       created_at: cm.created_at,
       revision: cm.revision ?? 1,
       to: cm.to_agent ?? null,

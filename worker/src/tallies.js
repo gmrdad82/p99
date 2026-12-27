@@ -8,22 +8,22 @@ const STORED = "a.item_id = items.id AND a.stored_at IS NOT NULL";
 const TOLD = "NOT EXISTS (SELECT 1 FROM comments c WHERE c.id = a.comment_id AND c.to_agent IS NOT NULL)";
 const RECOUNT = `UPDATE items SET people = ${TOOK_PART_SQL},
     comment_count = (SELECT count(*) FROM comments c WHERE c.item_id = items.id),
-    public_comment_count = (SELECT count(*) FROM comments c WHERE c.item_id = items.id AND c.internal = 0),
+    public_comment_count = (SELECT count(*) FROM comments c WHERE c.item_id = items.id),
     attachment_count = (SELECT count(*) FROM attachments a WHERE ${STORED}),
-    public_attachment_count = (SELECT count(*) FROM attachments a WHERE ${STORED} AND a.internal = 0),
+    public_attachment_count = (SELECT count(*) FROM attachments a WHERE ${STORED}),
     activity_at = max(activity_at,
       COALESCE((SELECT max(created_at) FROM comments c WHERE c.item_id = items.id AND c.to_agent IS NULL), ''),
       COALESCE((SELECT max(created_at) FROM attachments a WHERE ${STORED} AND ${TOLD}), '')),
     public_activity_at = max(public_activity_at,
-      COALESCE((SELECT max(created_at) FROM comments c WHERE c.item_id = items.id AND c.internal = 0 AND c.to_agent IS NULL), ''),
-      COALESCE((SELECT max(created_at) FROM attachments a WHERE ${STORED} AND ${TOLD} AND a.internal = 0), ''))
+      COALESCE((SELECT max(created_at) FROM comments c WHERE c.item_id = items.id AND c.to_agent IS NULL), ''),
+      COALESCE((SELECT max(created_at) FROM attachments a WHERE ${STORED} AND ${TOLD}), ''))
   WHERE id = ?1`;
-const ADD_COMMENTS = `UPDATE items SET comment_count = comment_count + ?2, public_comment_count = public_comment_count + ?3,
-    activity_at = max(activity_at, ?4), public_activity_at = max(public_activity_at, ?5)
+const ADD_COMMENTS = `UPDATE items SET comment_count = comment_count + ?2, public_comment_count = public_comment_count + ?2,
+    activity_at = max(activity_at, ?3), public_activity_at = max(public_activity_at, ?3)
   WHERE id = ?1`;
-const ADD_FILE = `UPDATE items SET attachment_count = attachment_count + 1, public_attachment_count = public_attachment_count + ?2,
-    activity_at = max(activity_at, ?3), public_activity_at = CASE WHEN ?2 = 1 THEN max(public_activity_at, ?3) ELSE public_activity_at END
-  WHERE id = ?1 AND EXISTS (SELECT 1 FROM attachments WHERE id = ?4 AND stored_token = ?5)`;
+const ADD_FILE = `UPDATE items SET attachment_count = attachment_count + 1, public_attachment_count = public_attachment_count + 1,
+    activity_at = max(activity_at, ?2), public_activity_at = max(public_activity_at, ?2)
+  WHERE id = ?1 AND EXISTS (SELECT 1 FROM attachments WHERE id = ?3 AND stored_token = ?4)`;
 
 export const RECOUNT_BATCH = 500;
 
@@ -34,20 +34,16 @@ export function recountStatements(DB, ids) {
 export function commentTallyStatements(DB, comments) {
   const byItem = new Map();
   for (const r of comments) {
-    const t = byItem.get(r.item) ?? { n: 0, open: 0, last: "", lastOpen: "" };
+    const t = byItem.get(r.item) ?? { n: 0, last: "" };
     t.n += 1;
     if (r.createdAt > t.last) t.last = r.createdAt;
-    if (!r.internal) {
-      t.open += 1;
-      if (r.createdAt > t.lastOpen) t.lastOpen = r.createdAt;
-    }
     byItem.set(r.item, t);
   }
-  return [...byItem].map(([id, t]) => DB.prepare(ADD_COMMENTS).bind(id, t.n, t.open, t.last, t.lastOpen));
+  return [...byItem].map(([id, t]) => DB.prepare(ADD_COMMENTS).bind(id, t.n, t.last));
 }
 
 export function fileTallyStatement(DB, itemId, file, token) {
-  return DB.prepare(ADD_FILE).bind(itemId, file.internal ? 0 : 1, file.created_at, file.id, token);
+  return DB.prepare(ADD_FILE).bind(itemId, file.created_at, file.id, token);
 }
 
 const MENTION = /(?:^|[^a-z0-9_.@-])@([a-z0-9][a-z0-9._-]{1,28}[a-z0-9])(?![a-z0-9_-])/gi;
@@ -106,27 +102,26 @@ export function noteHeldBack(error) {
   return /NOT NULL constraint failed: comments\.item_id/i.test(String(error && error.message));
 }
 
-export function noteStatements(c, row, uid, { body, internal = false, parent = null, guard = { sql: "1", binds: [] } }) {
+export function noteStatements(c, row, uid, { body, parent = null, guard = { sql: "1", binds: [] } }) {
   const { DB } = c.env;
-  const open = internal ? 0 : 1;
   const names = mentionNames(body);
   return [
     DB.prepare(
       `INSERT INTO comments (item_id, client_uid, author_email, author_name, author_manager, body, internal, created_at, author_agent, author_via, parent_id)
-       SELECT CASE WHEN ${guard.sql} THEN ?1 END, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11
+       SELECT CASE WHEN ${guard.sql} THEN ?1 END, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9, ?10
        RETURNING *`,
-    ).bind(row.id, uid, c.actor.email, c.actor.name, owns(c, row) ? 1 : 0, body, internal ? 1 : 0, c.now, ...actorBinds(c), parent, ...guard.binds),
+    ).bind(row.id, uid, c.actor.email, c.actor.name, owns(c, row) ? 1 : 0, body, c.now, ...actorBinds(c), parent, ...guard.binds),
     readStatement(c, row.id),
     DB.prepare(
-      `UPDATE items SET comment_count = comment_count + 1, public_comment_count = public_comment_count + ?2,
-         activity_at = ?3, updated_at = ?3, public_activity_at = CASE WHEN ?2 THEN ?3 ELSE public_activity_at END
-       WHERE id = ?1 AND EXISTS (SELECT 1 FROM comments WHERE client_uid = ?4 AND item_id = ?1)`,
-    ).bind(row.id, open, c.now, uid),
+      `UPDATE items SET comment_count = comment_count + 1, public_comment_count = public_comment_count + 1,
+         activity_at = ?2, updated_at = ?2, public_activity_at = ?2
+       WHERE id = ?1 AND EXISTS (SELECT 1 FROM comments WHERE client_uid = ?3 AND item_id = ?1)`,
+    ).bind(row.id, c.now, uid),
     DB.prepare(
       `${EVENT_INSERT}
-       SELECT ?1, ?2, 'comment', json_object('comment_id', id, 'internal', json(?3)), ?4, ?5, ?7, ?8
-       FROM comments WHERE client_uid = ?6 AND item_id = ?1`,
-    ).bind(row.id, c.actor.email, internal ? "true" : "false", internal ? 1 : 0, c.now, uid, ...actorBinds(c)),
+       SELECT ?1, ?2, 'comment', json_object('comment_id', id), 0, ?3, ?5, ?6
+       FROM comments WHERE client_uid = ?4 AND item_id = ?1`,
+    ).bind(row.id, c.actor.email, c.now, uid, ...actorBinds(c)),
     ...(parent !== null ? [replyStatement(DB, uid)] : []),
     ...(names.length > 0 ? [mentionStatement(DB, uid, names, managersOf(c.env))] : []),
   ];

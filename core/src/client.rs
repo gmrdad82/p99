@@ -345,18 +345,12 @@ impl Client {
         )
     }
 
-    pub fn comment(&self, key: &str, body: &str, internal: bool) -> Result<Comment, String> {
-        self.comment_as(key, &uid(), body, internal)
+    pub fn comment(&self, key: &str, body: &str) -> Result<Comment, String> {
+        self.comment_as(key, &uid(), body)
     }
 
-    pub fn comment_as(
-        &self,
-        key: &str,
-        client_uid: &str,
-        body: &str,
-        internal: bool,
-    ) -> Result<Comment, String> {
-        let body = json!({"client_uid": client_uid, "body": body, "internal": internal});
+    pub fn comment_as(&self, key: &str, client_uid: &str, body: &str) -> Result<Comment, String> {
+        let body = json!({"client_uid": client_uid, "body": body});
         self.json("POST", &self.item(key, "/comments")?, Some(body))
     }
 

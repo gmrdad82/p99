@@ -76,22 +76,24 @@ export function reachesOf(codes, dir) {
   const reaches = new Map();
   for (const r of codes) {
     if (!reaches.has(r.email)) reaches.set(r.email, []);
-    reaches.get(r.email).push({ reach: reachOf(grantOf(r)), owner: r.role === "owner" });
+    reaches.get(r.email).push(reachOf(grantOf(r)));
   }
   return reaches;
 }
 
-export function mayHear(boss, codes, card, internal) {
-  return boss || (codes || []).some((c) => reachesItem(c.reach, card) && (!internal || c.owner));
+export function mayHear(boss, codes, card) {
+  return boss || (codes || []).some((reach) => reachesItem(reach, card));
 }
 
+const oncePrivate = (detail) => detail.internal === true;
+
 async function stillHeard(env, dir, email, events, cards, managers) {
-  const { results } = await env.DB.prepare("SELECT lower(email) AS email, grant_json, role FROM codes WHERE revoked_at IS NULL AND lower(email) = ?1").bind(email).all();
+  const { results } = await env.DB.prepare("SELECT lower(email) AS email, grant_json FROM codes WHERE revoked_at IS NULL AND lower(email) = ?1").bind(email).all();
   const codes = reachesOf(results, dir).get(email);
   const boss = managers.some((m) => m.toLowerCase() === email);
   return events
-    .filter((e) => cards.has(e.item_id) && mayHear(boss, codes, cards.get(e.item_id), Boolean(e.detail.internal)))
-    .map((e) => (e.detail.merged_into && !mayHear(boss, codes, { project_id: e.detail.merged_project }, false) ? { ...e, detail: { ...e.detail, merged_into: ANOTHER } } : e));
+    .filter((e) => !oncePrivate(e.detail) && cards.has(e.item_id) && mayHear(boss, codes, cards.get(e.item_id)))
+    .map((e) => (e.detail.merged_into && !mayHear(boss, codes, { project_id: e.detail.merged_project }) ? { ...e, detail: { ...e.detail, merged_into: ANOTHER } } : e));
 }
 
 export async function queueDigest(env, dir, outbox, actorEmail, now, managers = []) {
@@ -105,7 +107,7 @@ export async function queueDigest(env, dir, outbox, actorEmail, now, managers = 
        UNION SELECT item_id, lower(author_email) FROM comments WHERE to_agent IS NULL AND item_id IN (SELECT value FROM json_each(?1))
        UNION SELECT id, lower(assignee) FROM items WHERE assignee IS NOT NULL AND id IN (SELECT value FROM json_each(?1))`,
     ).bind(list(ids)),
-    env.DB.prepare("SELECT lower(email) AS email, grant_json, role FROM codes WHERE revoked_at IS NULL"),
+    env.DB.prepare("SELECT lower(email) AS email, grant_json FROM codes WHERE revoked_at IS NULL"),
     env.DB.prepare("SELECT email FROM email_on"),
     env.DB.prepare("SELECT item_id, email FROM mail_optouts WHERE item_id IN (SELECT value FROM json_each(?1))").bind(list(ids)),
   ]);
@@ -132,8 +134,8 @@ export async function queueDigest(env, dir, outbox, actorEmail, now, managers = 
     }
     for (const email of wanted) {
       if (!onSet.has(email) || email === actor || email.endsWith(".invalid") || skipped.has(`${event.item_id} ${email}`)) continue;
-      if (mayHear(bosses.has(email), reaches.get(email), card, event.internal)) {
-        rows.push({ email, item_id: event.item_id, detail: JSON.stringify(event.internal ? { ...event.detail, internal: true } : event.detail) });
+      if (mayHear(bosses.has(email), reaches.get(email), card)) {
+        rows.push({ email, item_id: event.item_id, detail: JSON.stringify(event.detail) });
       }
     }
   }
@@ -433,7 +435,7 @@ export function composeDigest({ to, entries, space, offLink, theme, base = null 
 async function cardsOf(env, ids, keyOf) {
   const { results } = await env.DB.prepare(
     `SELECT i.id, i.kind, i.title, i.page_path, i.project_id, i.mark, i.open, l.name AS lane, p.name AS project,
-       (SELECT a.id FROM attachments a WHERE a.item_id = i.id AND a.comment_id IS NULL AND a.internal = 0 AND a.stored_at IS NOT NULL
+       (SELECT a.id FROM attachments a WHERE a.item_id = i.id AND a.comment_id IS NULL AND a.stored_at IS NOT NULL
           AND a.role IN ('screenshot', 'region', 'page') ORDER BY a.role = 'screenshot' DESC, a.id LIMIT 1) AS shot
      FROM items i LEFT JOIN labels l ON l.id = i.label_id LEFT JOIN projects p ON p.id = i.project_id
      WHERE i.id IN (SELECT value FROM json_each(?1))`,

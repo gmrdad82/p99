@@ -87,9 +87,9 @@ function world() {
 
 const person = { [ADA]: "Ada Lovelace", [GRACE]: "Grace Hopper", [MARY]: "Mary Jackson", [KATHERINE]: "Katherine Johnson" };
 
-function act(w, by, item, detail, now, internal = false) {
+function act(w, by, item, detail, now) {
   const row = w.s.raw.prepare("SELECT host, project_id FROM items WHERE id = ?").get(item);
-  return queueDigest(w.env, dir, [{ item_id: item, host: row.host, project: row.project_id, internal, detail: { ...detail, actor: { name: person[by], agent: false } } }], by, now);
+  return queueDigest(w.env, dir, [{ item_id: item, host: row.host, project: row.project_id, detail: { ...detail, actor: { name: person[by], agent: false } } }], by, now);
 }
 
 async function deliver(w, now) {
@@ -203,7 +203,7 @@ test("one card's subject names who did what", async () => {
   const w = world();
   setOn(w.s, GRACE);
   card(w.s, 12, { title: "Login fails on staging" });
-  await queueDigest(w.env, dir, [{ item_id: 12, host: STOREFRONT, project: 1, internal: false, detail: { what: "landed", host: STOREFRONT, version: "v1.4.0", actor: null } }], null, at("2026-11-27T09:00:00Z"));
+  await queueDigest(w.env, dir, [{ item_id: 12, host: STOREFRONT, project: 1, detail: { what: "landed", host: STOREFRONT, version: "v1.4.0", actor: null } }], null, at("2026-11-27T09:00:00Z"));
   const [mail] = await deliver(w, at("2026-11-27T09:30:00Z"));
   assert.equal(mail.subject, `BUG-12 shipped to ${STOREFRONT} in v1.4.0: Login fails on staging`);
 });
@@ -261,8 +261,6 @@ test("only what matters: nothing for a switched-off person, nobody hears of thei
   assert.ok(stateOf(w, ADA), "a new card reaches the people whose projects hold it");
   assert.ok(stateOf(w, MARY));
   assert.equal(stateOf(w, GRACE), undefined, "Grace reaches Storefront only");
-  await act(w, ADA, 12, { what: "comment", body: "Owners only." }, t, true);
-  assert.equal(w.s.raw.prepare("SELECT count(*) AS n FROM digest_events WHERE email = ? AND item_id = 12").get(GRACE).n, 0, "an internal comment never reaches an Editor");
   w.s.raw.prepare("DELETE FROM email_on WHERE email = ?").run(MARY);
   const mails = await deliver(w, t + 30 * MIN);
   assert.deepEqual(mails.map((m) => m.to[0]), [ADA], "turned off before the window closed: Mary gets nothing");
@@ -365,12 +363,11 @@ test("a queued mail never reaches someone revoked, regranted away or whose card 
   assert.deepEqual(await deliver(w, at("2026-11-27T14:00:00Z")), []);
 });
 
-test("an internal note queued for an Owner who is no longer one isn't mailed", async () => {
+test("a private note an older version queued is never mailed", async () => {
   const w = world();
   setOn(w.s, MARY);
   card(w.s, 14, { title: "Notes stay inside", host: ABBEY, project: 2, assignee: MARY });
-  await act(w, ADA, 14, { what: "comment", body: "Owners only." }, at("2026-11-27T09:00:00Z"), true);
-  w.s.raw.prepare("UPDATE codes SET role = 'viewer' WHERE email = ?").run(MARY);
+  await act(w, ADA, 14, { what: "comment", body: "Owners only.", internal: true }, at("2026-11-27T09:00:00Z"));
   assert.deepEqual(await deliver(w, at("2026-11-27T09:30:00Z")), []);
 });
 

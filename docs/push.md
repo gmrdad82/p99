@@ -25,7 +25,7 @@ Every banner has three parts, built once for every platform (`pushContent` in `w
 | due | `Grace set it due tomorrow` (today, tomorrow, yesterday, else `Fri 25 Dec`), `cleared the due day` |
 | flag to Owners | `Ada flagged a comment as spam`, `flagged the card as abuse or harassment` |
 
-The gist is plain text: markdown is taken out (links keep their words, a picture shows as `[its alt text]`), mentions stay as `@name`, and it keeps at most four lines and 280 characters. A move or a mark set with a note carries the note. Nothing an internal comment holds ever reaches a banner: internal comments notify no one, and the Worker reads a comment's words only when the comment isn't internal. A whole message stays well under the 4 KB that FCM and APNs allow.
+The gist is plain text: markdown is taken out (links keep their words, a picture shows as `[its alt text]`), mentions stay as `@name`, and it keeps at most four lines and 280 characters. A move or a mark set with a note carries the note. A whole message stays well under the 4 KB that FCM and APNs allow.
 
 When one request does several things to a card, each person gets the one that matters most to them: a flag, then a mention, a reply, an assignment, a reaction, then for the card's other people a mark, a move, a reassignment, a due day, a comment, an edit, a file.
 

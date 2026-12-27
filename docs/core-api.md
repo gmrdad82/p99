@@ -208,7 +208,6 @@ pub struct CommentView {
     pub author: Person,
     pub body: String,
     pub body_html: String,
-    pub internal: bool,
     pub created_at: String,
     pub reactions: Vec<ReactionView>,
     pub attachments: Vec<i64>,
@@ -327,7 +326,6 @@ pub struct MoveTo {
 pub struct NewComment {
     pub body: String,          // markdown; @username mentions
     pub parent: Option<i64>,   // a reply
-    pub internal: bool,
     pub files: Vec<PathBuf>,   // shown under the comment; left out of the JSON: none
 }
 

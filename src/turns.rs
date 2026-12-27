@@ -377,16 +377,9 @@ pub(crate) fn answer(
             args.key
         ));
     }
-    let internal = asked.comment.is_some_and(|id| {
-        thread
-            .comments
-            .iter()
-            .any(|comment| comment.id == id && comment.internal)
-    });
     let request = NewComment {
         client_uid: uid(),
         body: text,
-        internal,
         parent: asked.comment,
         answers: Some(asked.comment.unwrap_or(0)),
     };

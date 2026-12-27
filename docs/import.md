@@ -24,12 +24,14 @@ bundle/
 | Type | Fields |
 | --- | --- |
 | `item` | `key` (`BUG-3`; the number is taken from it, the prefix must match the kind), `kind`, `title`, `body`, `status` (`inbox`, `doing`, `review` or `done`, or a P99 1.x status such as `resolved`), `lane` (one of the six lanes: `new`, `planned`, `in-progress`, `validating`, `releasing` or `done`; it wins over `status`), `resolution` (with done: `fixed`, `abandoned` or `duplicate`; `fixed` when left out), `duplicate_of` (a key or null), `reporter` `{email, name, agent, via}` (the person who filed it), `assignee` (an e-mail or null; it shows as that person's username, made from the e-mail when they have none), `page` `{url, path, title}` (null: the card is on no page), `context` `{}`, `marks` `[]`, `created_at`, `updated_at`, `closed_at` |
-| `comment` | `item` (a key), `uid` (a stable id of your own), `author` `{email, name, agent, via, manager}`, `body`, `internal`, `created_at` |
-| `attachment` | `item`, `uid`, `comment` (a comment's `uid`, or null), `role` (`file`, `screenshot`, `page` or `region`), `mark` (a region's mark index), `name` (null: the file's name), `content_type`, `file` (a path inside the bundle directory), `internal`, `created_at` |
+| `comment` | `item` (a key), `uid` (a stable id of your own), `author` `{email, name, agent, via, manager}`, `body`, `created_at` |
+| `attachment` | `item`, `uid`, `comment` (a comment's `uid`, or null), `role` (`file`, `screenshot`, `page` or `region`), `mark` (a region's mark index), `name` (null: the file's name), `content_type`, `file` (a path inside the bundle directory), `created_at` |
 | `event` | `item`, `actor` `{email, agent, via}` (or null for the system), `kind`, `detail` `{}`, `internal`, `at` |
 | `landing` | `item`, `host` (the deploy target it reached; required), `sha`, `at` |
 | `read` | `item`, `email`, `at` |
 | `manager` | `email` |
+
+A comment or a file with `"internal": true` is refused, since P99 has no private notes; an event's `internal` hides it from people outside the card's project.
 
 `via` is the label of the agent that acted (`ci`, say), kept only when `agent` is true and cut to 80 characters. The limits are P99's own: a title of 1 to 200 characters, a body of up to 20 000, files of any type, up to 20 MB and 30 per card; only a picture, clip, audio file, PDF or HTML page must match its `content_type` in its first bytes, and every other file is only ever downloaded. A card that isn't open gets `closed_at` from `updated_at` when the bundle leaves it out. Imported cards land in the lane their `lane` names; with no `lane`, by their status (`inbox` in `New`, `doing` in `In progress`, `review` and `done` in `Done`). They have no place of their own, so each sits at the top of its lane, newest first. A card in `Done` is closed, with its `resolution`.
 
@@ -43,8 +45,8 @@ A `landing` records when a card first reached a deploy target, so P99 never anno
 
 ```json
 {"type":"item","key":"BUG-7","kind":"bug","title":"The café menu shows the wrong price","body":"The crème brûlée costs 12,50 € on the menu and 13 € at checkout.","status":"resolved","duplicate_of":null,"reporter":{"email":"ada@example.com","name":"Ada Lovelace","agent":false},"assignee":"grace@example.com","env":"production","page":{"url":"https://example.com/menu","path":"/menu","title":"Menu"},"context":{},"marks":[],"created_at":"2025-03-01T10:00:00Z","updated_at":"2025-03-04T08:00:00Z","closed_at":"2025-03-04T08:00:00Z"}
-{"type":"comment","item":"BUG-7","uid":"old-comment-41","author":{"email":"grace@example.com","name":"Grace Hopper","agent":false,"manager":true},"body":"Confirmed, the menu reads an old price list.","internal":false,"created_at":"2025-03-02T09:00:00Z"}
-{"type":"attachment","item":"BUG-7","uid":"old-file-12","comment":"old-comment-41","role":"file","mark":null,"name":"receipt.png","content_type":"image/png","file":"files/receipt.png","internal":false,"created_at":"2025-03-02T09:00:00Z"}
+{"type":"comment","item":"BUG-7","uid":"old-comment-41","author":{"email":"grace@example.com","name":"Grace Hopper","agent":false,"manager":true},"body":"Confirmed, the menu reads an old price list.","created_at":"2025-03-02T09:00:00Z"}
+{"type":"attachment","item":"BUG-7","uid":"old-file-12","comment":"old-comment-41","role":"file","mark":null,"name":"receipt.png","content_type":"image/png","file":"files/receipt.png","created_at":"2025-03-02T09:00:00Z"}
 {"type":"event","item":"BUG-7","actor":{"email":"grace@example.com","agent":false},"kind":"status","detail":{"from":"confirmed","to":"resolved"},"internal":false,"at":"2025-03-04T08:00:00Z"}
 {"type":"landing","item":"BUG-7","host":"example.com","sha":"4f1c2a9e0b7d","at":"2025-03-04T07:30:00Z"}
 {"type":"read","item":"BUG-7","email":"ada@example.com","at":"2025-03-04T09:00:00Z"}
@@ -131,7 +133,7 @@ The login is your Atlassian e-mail and an API token, read from `JIRA_EMAIL` and 
 | `--download-only` | fetch into the cache and import nothing |
 | `--dry-run` | fetch, show the plan (cards, the lane each status went to, the moved numbers, the files left out) and what the Worker would do, and write nothing to P99 |
 
-Each card keeps its Jira number with P99's prefix for its kind: Bug `BUG`, Story and New Feature `FTR`, Improvement `IMP`, anything else `TSK`. Its text starts with the Jira key and link and its components, then the description, turned from Jira's format into Markdown; comments keep their author and time, and a file a comment shows is attached to that comment. A file of any type goes in; one whose name or Jira type says picture, clip, PDF or HTML page but whose bytes aren't goes in as a plain download. A file over 20 MB or past 30 on one card stays in the cache and is named at the end of the card's text, which says it is still in Jira and where it sits in the cache. Jira issues resolved as won't do, can't reproduce or declined, or in an icebox status, close as abandoned, duplicates as duplicate, the rest as fixed.
+Each card keeps its Jira number with P99's prefix for its kind: Bug `BUG`, Story and New Feature `FTR`, Improvement `IMP`, anything else `TSK`. Its text starts with the Jira key and link and its components, then the description, turned from Jira's format into Markdown; comments keep their author and time, and a file a comment shows is attached to that comment. A file of any type goes in; one whose name or Jira type says picture, clip, PDF or HTML page but whose bytes aren't goes in as a plain download. A file over 20 MB or past 30 on one card stays in the cache and is named at the end of the card's text, which says it is still in Jira and where it sits in the cache. A comment Jira shows to some people only is left out and named there the same way, since every comment on a P99 card is read by everyone who reads the card. Jira issues resolved as won't do, can't reproduce or declined, or in an icebox status, close as abandoned, duplicates as duplicate, the rest as fixed.
 
 To add your own note to an imported card, put a `notes.md` in that issue's cache folder (`<project>/<key>/notes.md`): its text goes in the card's text under the description, or in its place when there is none.
 
@@ -144,5 +146,5 @@ The CLI talks to three signed routes, which take the key `p99` only:
 | Route | Does |
 | --- | --- |
 | `POST /_p99/v1/import?project=&dry_run=1\|0` (`project=` on all three) | a JSON array of up to 500 records (the CLI sends 200); answers `{"dry_run","counts":{"<type>":{"new","existing","conflicts":[{"ref","reason"}]}},"upload":[uid],"managers":[email]}`. `attachment` records are only checked here: `upload` lists the ones whose files the Worker doesn't hold yet. |
-| `PUT /_p99/v1/import/attachments/{uid}?project=&item=&comment=&role=&mark=&name=&internal=&created_at=` | one file as the raw body, `Content-Type` its type; `comment` is the comment's `uid`; 201 attachment, or 200 when it is already stored |
+| `PUT /_p99/v1/import/attachments/{uid}?project=&item=&comment=&role=&mark=&name=&created_at=` | one file as the raw body, `Content-Type` its type; `comment` is the comment's `uid`; 201 attachment, or 200 when it is already stored |
 | `POST /_p99/v1/import/finish?project=` | `{"items":[key],"duplicates":[{"item","duplicate_of"}]}` links duplicates and recounts the cards' comments, files and activity; answers `{"recounted","duplicates":{"linked","conflicts"}}` |

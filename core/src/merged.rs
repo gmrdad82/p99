@@ -63,7 +63,7 @@ pub struct Order {
     pub under: Option<String>,
 }
 
-type Words = (String, String, Option<i64>, bool);
+type Words = (String, String, Option<i64>);
 type Half = Arc<Mutex<HashMap<Words, String>>>;
 
 fn half(held: &Half) -> std::sync::MutexGuard<'_, HashMap<Words, String>> {
@@ -1475,12 +1475,7 @@ impl Seat {
                 return;
             }
         };
-        let words = (
-            key.to_owned(),
-            comment.body.clone(),
-            comment.parent,
-            comment.internal,
-        );
+        let words = (key.to_owned(), comment.body.clone(), comment.parent);
         if let Some(uid) = half(&self.half).get(&words) {
             comment.client_uid = uid.clone();
         }
@@ -1492,7 +1487,7 @@ impl Seat {
             write: Pending::Comment {
                 client_uid: comment.client_uid.clone(),
                 body: comment.body.clone(),
-                internal: comment.internal,
+                internal: false,
                 parent: comment.parent,
             },
         };
@@ -2185,7 +2180,7 @@ mod tests {
                 let said = old.unwrap_or_else(|| {
                     json!({"id": 31 + desk.comments.len(), "client_uid": sent["client_uid"],
                         "author": {"email": "ada@example.com", "name": "Ada Lovelace"},
-                        "body": sent["body"], "internal": false, "created_at": "2026-12-01T00:00:00.000Z"})
+                        "body": sent["body"], "created_at": "2026-12-01T00:00:00.000Z"})
                 });
                 if new {
                     desk.comments.push(said.clone());
@@ -2265,7 +2260,6 @@ mod tests {
         NewComment {
             client_uid: uid.into(),
             body: "Look at the total.".into(),
-            internal: false,
             parent: None,
             answers: None,
         }
@@ -2610,6 +2604,61 @@ mod tests {
             "{:?}",
             desk.files
         );
+    }
+
+    #[test]
+    fn a_private_note_left_in_an_older_outbox_keeps_its_text_and_is_never_sent() {
+        use crate::local::{Draft, Queued, Under};
+        let (worker, desk, merged, _take) = desk("private-left");
+        desk.lock().unwrap().away = true;
+        let write = |internal| Pending::Comment {
+            client_uid: "uid-old".into(),
+            body: "Look at the total.".into(),
+            internal,
+            parent: None,
+        };
+        let kept = serde_json::to_value(write(false)).unwrap().to_string();
+        assert!(kept.contains("\"internal\":false"), "an older p99 reads it");
+        let (config, _) = space_at(worker.worker(), "private-left-client");
+        let local = Local::at(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tmp")
+                .join("merged-tests")
+                .join(format!("private-left-{}", std::process::id())),
+        );
+        let client = Client::for_account(&config, "acme", &None).unwrap();
+        let old = Draft {
+            space: "acme".into(),
+            key: "BUG-12".into(),
+            write: write(true),
+        };
+        local.push(&client, old).unwrap();
+        let files = crate::wire::read_files(&two_files("private-left")).unwrap();
+        local
+            .attach(&client, "acme", "BUG-12", &files, Under::Waiting("uid-old"))
+            .unwrap();
+        desk.lock().unwrap().away = false;
+        merged.sync();
+        let end = Instant::now() + Duration::from_secs(10);
+        let left: Vec<Queued> = loop {
+            let queue = local.queue().unwrap();
+            if queue.len() == 3 && queue.iter().all(|one| one.refused.is_some()) {
+                break queue;
+            }
+            assert!(Instant::now() < end, "{queue:?}");
+            thread::sleep(Duration::from_millis(10));
+        };
+        for one in &left {
+            assert_eq!(
+                one.refused.as_deref(),
+                Some("Private notes are gone. Send it as an ordinary comment.")
+            );
+        }
+        assert!(
+            matches!(&left[0].write, Pending::Comment { body, .. } if body == "Look at the total.")
+        );
+        let desk = desk.lock().unwrap();
+        assert!(desk.comments.is_empty() && desk.files.is_empty());
     }
 
     #[test]

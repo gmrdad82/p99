@@ -44,7 +44,6 @@ pub(crate) fn remember(req: &Req, world: &mut World) -> Option<Reply> {
             "id": 31,
             "author": {"name": "Ada Lovelace", "username": "ada.lovelace"},
             "body": body["body"],
-            "internal": body["internal"],
             "created_at": AT,
         }}),
     ))

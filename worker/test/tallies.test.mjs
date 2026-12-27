@@ -24,25 +24,25 @@ function addItems(db, n) {
   for (let id = 1; id <= n; id++) add.run(id, `u${id}`, AT, AT, AT, AT);
 }
 
-function addComment(db, item, uid, internal, at) {
+function addComment(db, item, uid, at) {
   db.prepare(`INSERT INTO comments (item_id, client_uid, author_email, author_name, author_manager, body, internal, created_at)
-    VALUES (?, ?, 'grace@example.com', 'Grace Hopper', 0, 'seen', ?, ?)`).run(item, uid, internal ? 1 : 0, at);
+    VALUES (?, ?, 'grace@example.com', 'Grace Hopper', 0, 'seen', 0, ?)`).run(item, uid, at);
 }
 
 const fresh = (db) =>
   db.prepare(`SELECT id, comment_count, public_comment_count, attachment_count, public_attachment_count, activity_at, public_activity_at FROM items
     WHERE comment_count <> (SELECT count(*) FROM comments c WHERE c.item_id = items.id)
-       OR public_comment_count <> (SELECT count(*) FROM comments c WHERE c.item_id = items.id AND c.internal = 0)`).all();
+       OR public_comment_count <> (SELECT count(*) FROM comments c WHERE c.item_id = items.id)`).all();
 
 test("an import of N cards counts their comments with one statement per card, each touching that card alone", async () => {
   const db = migrated(root);
   addItems(db, 40);
   const imported = [31, 32, 33, 34, 35];
   const comments = imported.flatMap((item, at) => [
-    { item, uid: `c${item}a`, internal: false, createdAt: `2026-12-0${(at % 4) + 6}T10:00:00.000Z` },
-    { item, uid: `c${item}b`, internal: true, createdAt: "2026-12-10T10:00:00.000Z" },
+    { item, uid: `c${item}a`, createdAt: `2026-12-0${(at % 4) + 6}T10:00:00.000Z` },
+    { item, uid: `c${item}b`, createdAt: "2026-12-10T10:00:00.000Z" },
   ]);
-  for (const c of comments) addComment(db, c.item, c.uid, c.internal, c.createdAt);
+  for (const c of comments) addComment(db, c.item, c.uid, c.createdAt);
   const seen = [];
   const DB = d1(db, { seen });
   const changed = (await DB.batch(commentTallyStatements(DB, comments))).map((r) => r.meta.changes);
@@ -53,7 +53,7 @@ test("an import of N cards counts their comments with one statement per card, ea
   assert.deepEqual(fresh(db), [], "the counts match a fresh count");
   const row = db.prepare("SELECT activity_at, public_activity_at FROM items WHERE id = 31").get();
   assert.equal(row.activity_at, "2026-12-10T10:00:00.000Z");
-  assert.equal(row.public_activity_at, "2026-12-06T10:00:00.000Z", "an internal note leaves the public activity alone");
+  assert.equal(row.public_activity_at, "2026-12-10T10:00:00.000Z");
   const untouched = db.prepare("SELECT count(*) AS n FROM items WHERE id <= 30 AND (comment_count <> 0 OR activity_at <> ?)").get(AT).n;
   assert.equal(untouched, 0);
 });
@@ -61,8 +61,8 @@ test("an import of N cards counts their comments with one statement per card, ea
 test("the finish recount and a stored file touch only the cards they name", async () => {
   const db = migrated(root);
   addItems(db, 20);
-  addComment(db, 3, "x1", false, AT);
-  addComment(db, 3, "x2", true, AT);
+  addComment(db, 3, "x1", AT);
+  addComment(db, 3, "x2", AT);
   db.prepare("UPDATE items SET comment_count = 9 WHERE id IN (3, 4)").run();
   const seen = [];
   const DB = d1(db, { seen });
@@ -71,7 +71,7 @@ test("the finish recount and a stored file touch only the cards they name", asyn
   assert.deepEqual(fresh(db), []);
   db.prepare(`INSERT INTO attachments (id, item_id, client_uid, internal, role, name, type, bytes, sha256, r2_key, actor_email, created_at, stored_at, stored_token)
     VALUES (1, 5, 'f1', 0, 'file', 'a.txt', 'text/plain', 3, 'x', 'k', 'ada@example.com', '2026-12-07T00:00:00.000Z', ?, 'tok')`).run(AT);
-  const file = { id: 1, internal: 0, created_at: "2026-12-07T00:00:00.000Z" };
+  const file = { id: 1, created_at: "2026-12-07T00:00:00.000Z" };
   assert.equal((await DB.batch([fileTallyStatement(DB, 5, file, "other")]))[0].meta.changes, 0, "a file another try stored is not counted twice");
   assert.equal((await DB.batch([fileTallyStatement(DB, 5, file, "tok")]))[0].meta.changes, 1);
   assert.deepEqual({ ...db.prepare("SELECT attachment_count, public_attachment_count, activity_at FROM items WHERE id = 5").get() }, {

@@ -191,7 +191,7 @@ test("a mail about a merge names the other card only to people who reach it", as
   w.db.prepare("UPDATE items SET reporter_email = 'grace@example.com', assignee = 'edsger@example.com' WHERE id = ?").run(row.id);
   const dir = { projects: new Map([[1, { id: 1, name: "Checkout" }], [2, { id: 2, name: "Catalog" }]]), mail: null };
   const now = Date.parse("2026-10-05T10:00:00.000Z");
-  await queueDigest(w.env, dir, [{ item_id: row.id, project: 1, internal: false, detail: { what: "move", to: "Done", merged_into: hidden, merged_project: 2, actor: { email: "ada@example.com", name: "Ada Lovelace" } } }], "ada@example.com", now);
+  await queueDigest(w.env, dir, [{ item_id: row.id, project: 1, detail: { what: "move", to: "Done", merged_into: hidden, merged_project: 2, actor: { email: "ada@example.com", name: "Ada Lovelace" } } }], "ada@example.com", now);
   globalThis.fetch = async (url, init) => {
     mails.push(JSON.parse(init.body));
     return new Response(JSON.stringify({ data: [{ id: "1" }] }), { status: 200 });

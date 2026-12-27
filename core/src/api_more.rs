@@ -1566,6 +1566,75 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_cards_history_never_repeats_a_comment_a_reply_or_a_former_private_note() {
+        let h = home(None, false);
+        let grace = json!({"name": "Grace Hopper", "username": "grace"});
+        let at = "2026-12-01T00:00:00.000Z";
+        let event = |kind: &str, detail: Value| json!({"actor": "grace@example.com", "actor_name": "Grace Hopper", "kind": kind, "detail": detail, "at": at});
+        let others = [
+            ("created", json!({})),
+            (
+                "label",
+                json!({"from": "New", "to": "Planned", "internal": true}),
+            ),
+            ("assignee", json!({"to": "grace"})),
+            ("title", json!({"from": "One", "to": "Two"})),
+            ("body", json!({"from": "a", "to": "b"})),
+            (
+                "attachment",
+                json!({"comment_id": null, "name": "console.txt"}),
+            ),
+            ("mark", json!({"to": "check"})),
+            ("ask", json!({"to": "Ada Lovelace"})),
+            ("answer", json!({"to": "Ada Lovelace"})),
+        ];
+        let mut events: Vec<Value> = others
+            .iter()
+            .map(|(kind, detail)| event(kind, detail.clone()))
+            .collect();
+        for (n, detail) in [
+            json!({"comment_id": 3}),
+            json!({"comment_id": 4, "parent_id": 3}),
+            json!({"comment_id": 5, "internal": true}),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            events.insert(n * 3, event("comment", detail));
+        }
+        events.push(event(
+            "attachment",
+            json!({"comment_id": 5, "name": "total.png"}),
+        ));
+        let thread: crate::wire::Thread = serde_json::from_value(json!({
+            "issue": {"id": 1, "key": "BUG-1", "kind": "bug", "title": "Two", "body": "b", "status": "inbox", "stage": "inbox",
+                "created_at": at, "updated_at": at},
+            "comments": [
+                {"id": 5, "body": "Only we saw this.", "internal": true, "created_at": at, "author": grace},
+                {"id": 4, "parent_id": 3, "body": "It is.", "internal": false, "created_at": at, "author": grace},
+                {"id": 3, "body": "Is it the cart?", "internal": false, "created_at": at, "author": grace},
+            ],
+            "events": events,
+        }))
+        .unwrap();
+        h.core.local.keep_read("acme", &thread);
+        let shown = h
+            .core
+            .card(&CardRef {
+                space: "acme".into(),
+                key: "BUG-1".into(),
+            })
+            .unwrap();
+        let mut said: Vec<&str> = shown.comments.iter().map(|c| c.body.as_str()).collect();
+        said.sort_unstable();
+        assert_eq!(said, ["Is it the cart?", "It is.", "Only we saw this."]);
+        let kinds: Vec<&str> = shown.events.iter().map(|e| e.kind.as_str()).collect();
+        assert_eq!(kinds, others.map(|(kind, _)| kind));
+        let first = serde_json::to_value(&shown.comments).unwrap();
+        assert!(first[0].get("internal").is_none(), "{first}");
+    }
+
     fn took(card: &crate::api::CardSummary) -> Vec<(String, bool, Option<String>)> {
         card.people
             .iter()

@@ -406,7 +406,7 @@ test("answer_to names the person's open question; the talk never answers it, and
 
 test("answer_to follows replies, several people and the person's own question", () => {
   const row = { reporter_email: "ada@example.com", reporter_agent: 0, created_at: "2026-10-01T00:00:00.000Z" };
-  const said = (id, who, more = {}) => ({ id, author_email: `${who}@example.com`, author_agent: 0, parent_id: null, internal: 0, to_agent: null, created_at: "2026-10-02T00:00:00.000Z", ...more });
+  const said = (id, who, more = {}) => ({ id, author_email: `${who}@example.com`, author_agent: 0, parent_id: null, to_agent: null, created_at: "2026-10-02T00:00:00.000Z", ...more });
   const agent = (id, more = {}) => said(id, "ada", { author_agent: 1, ...more });
   const open = (...comments) => answerTo(row, comments, "Ada@example.com")?.id ?? null;
   assert.equal(open(), null, "his own card asks him nothing");
@@ -415,7 +415,6 @@ test("answer_to follows replies, several people and the person's own question", 
   assert.equal(open(said(1, "grace"), said(2, "ada")), null, "his own words answer the others");
   assert.equal(open(said(1, "grace"), said(2, "alan"), agent(3, { parent_id: 2 })), 1);
   assert.equal(open(said(1, "grace"), said(2, "alan", { parent_id: 1 })), 2, "a colleague answered the first");
-  assert.equal(open(said(1, "grace"), agent(2, { internal: 1 })), 1, "a note for the team answers nobody");
   assert.equal(open(said(1, "grace"), agent(2, { to_agent: "codex" })), 1);
   assert.equal(open(said(1, "grace", { author_agent: 1 })), null, "another person's agent asks nothing here");
 });

@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { encoder, fromBase64Url, hex, hexBytes, joinChunks, open, same, seal, sha256Hex } from "./bytes.js";
-import { EVENT_INSERT, Failure, KIND_PREFIXES, TOO_OLD, clientTooOld, KIND_RULE, MAX_BODY_CHARS, MAX_JSON_BYTES, MAX_TITLE_CHARS, actorBinds, byOf, cardLinks, clean, codeCache, decodeURIComponentSafe, detailToday, doorUrl, errorResponse, eventStatement, fail, firstRows, forgetCodes, hubOf, isEmail, isHostName, isLocal, isObject, isText, isUniqueViolation, json, keyOf, managersOf, parseJson, kindOfPrefix, parseKey, query, readJson, readJsonValue, readStatement, requireEditor, requireEmptyBody, requireManager, requireUid, searchText, useKit, viaOf } from "./kit.js";
+import { EVENT_INSERT, Failure, KIND_PREFIXES, TOO_OLD, clientTooOld, KIND_RULE, MAX_BODY_CHARS, MAX_JSON_BYTES, MAX_TITLE_CHARS, PRIVATE_NOTES_GONE, READ_BY_OLDER_P99, actorBinds, byOf, cardLinks, clean, codeCache, decodeURIComponentSafe, detailToday, doorUrl, errorResponse, eventStatement, fail, firstRows, forgetCodes, hubOf, isEmail, isHostName, isLocal, isObject, isText, isUniqueViolation, json, keyOf, managersOf, parseJson, kindOfPrefix, parseKey, query, readJson, readJsonValue, readStatement, requireEditor, requireEmptyBody, requireManager, requireUid, searchText, useKit, viaOf } from "./kit.js";
 import { deliverDigests, nextDue, queueDigest } from "./digest.js";
 import { imageToken, mailPage, mailSettings, offToken, openCode, sealCode } from "./mailer.js";
 import {
@@ -508,7 +508,7 @@ function commentOf(row, c, attachmentIds = [], people = new Map(), reactions = [
       via: row.author_agent ? (row.author_via ?? null) : null,
     },
     body: row.body,
-    internal: Boolean(row.internal),
+    ...READ_BY_OLDER_P99,
     created_at: row.created_at,
     revision: row.revision ?? 1,
     to: row.to_agent ?? null,
@@ -586,10 +586,10 @@ function mailOn(c) {
   return mailSettings(c.env, c.dir.mail) !== null;
 }
 
-function sendMail(c, row, detail, internal = false) {
+function sendMail(c, row, detail) {
   if (!mailOn(c)) return;
   const actor = c.actor && detail.what !== "landed" ? { email: c.actor.email, name: c.actor.name, agent: Boolean(c.actor.agent), ...(c.actor.agent && c.actor.via ? { via: c.actor.via } : {}) } : null;
-  c.outbox.push({ item_id: row.id, project: row.project_id ?? null, internal, detail: { ...detail, actor } });
+  c.outbox.push({ item_id: row.id, project: row.project_id ?? null, detail: { ...detail, actor } });
 }
 
 function projectsOf(row) {
@@ -1091,7 +1091,7 @@ async function listIssues(c) {
       SELECT i.id FROM items i ${joined} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ${q.bind(limit + 1)})
     SELECT i.id, i.kind, i.open, i.resolution, i.project_id, i.title, i.page_url, i.page_path,
       i.page_title, i.reporter_email, i.reporter_name, ${REPORTER_SHOWN}, i.reporter_agent, i.reporter_via, i.assignee, i.mark, i.due, i.due_set, i.created_at, i.updated_at,
-      i.comment_count, i.public_comment_count, i.attachment_count, i.public_attachment_count, ${LABEL_COLUMNS},
+      i.comment_count, i.attachment_count, ${LABEL_COLUMNS},
       ${assigneeColumn()}, i.activity_at > COALESCE(r.read_at, '') AS unread
     FROM page CROSS JOIN items i ON i.id = page.id ${LABEL_JOIN} LEFT JOIN reads r ON r.actor_email = ?1 AND r.item_id = i.id
     ORDER BY ${order}`;
@@ -1145,8 +1145,9 @@ async function getIssue(c, rawKey) {
   const results = Object.fromEntries(parts.map(([name], at) => [name, batched[at]]));
   const mergedRows = results.merged.results;
   const row = allowedItem(c, results.item.results[0] ?? null);
-  const shown = outside(c, row) ? (list) => list.filter((r) => !r.internal) : (list) => list;
-  const [comments, attachments, events] = [results.comments, results.files, results.events].map((r) => shown(r.results));
+  const comments = results.comments.results;
+  const attachments = results.files.results;
+  const events = outside(c, row) ? results.events.results.filter((ev) => !ev.internal) : results.events.results;
   const lc = landingContext(landing.map((_, at) => results[`landing${at}`]));
   const byComment = new Map();
   for (const a of attachments) {
@@ -1430,7 +1431,7 @@ async function postComment(c, rawKey) {
   const [existing, used, parent] = await firstRows(DB, [
     DB.prepare(`SELECT *, ${AUTHOR_SHOWN} FROM comments WHERE client_uid = ?1`).bind(body.client_uid),
     usageQuery(c, "comments"),
-    asked === null ? null : DB.prepare(`SELECT id, item_id, internal, ${usernameSql("lower(author_email)")} AS author, ${usernameSql("?2")} AS replier FROM comments WHERE id = ?1`).bind(asked, c.actor.email.toLowerCase()),
+    asked === null ? null : DB.prepare(`SELECT id, item_id, ${usernameSql("lower(author_email)")} AS author, ${usernameSql("?2")} AS replier FROM comments WHERE id = ?1`).bind(asked, c.actor.email.toLowerCase()),
   ]);
   if (existing) {
     if (existing.author_email !== c.actor.email || existing.item_id !== row.id) fail(409, "client_uid is already used");
@@ -1440,18 +1441,13 @@ async function postComment(c, rawKey) {
   if (typeof text !== "string" || text.trim().length === 0 || !isChars(text, 0, MAX_BODY_CHARS)) {
     fail(400, `body must be 1 to ${MAX_BODY_CHARS} characters`);
   }
-  if (body.internal !== undefined && typeof body.internal !== "boolean") fail(400, "internal must be a boolean");
-  if (asked !== null && (!parent || parent.item_id !== row.id || (parent.internal && outside(c, row)))) fail(400, PARENT_RULE);
-  const internal = body.internal === true || Boolean(parent && parent.internal);
-  if (internal) {
-    requireEditorOf(c, row);
-    if (outside(c, row)) fail(403, "an internal note needs a code that reaches this card's project");
-  }
-  await mayComment(c, row, { answers: body.answers ?? null, internal });
+  if (body.internal) fail(400, PRIVATE_NOTES_GONE);
+  if (asked !== null && (!parent || parent.item_id !== row.id)) fail(400, PARENT_RULE);
+  await mayComment(c, row, { answers: body.answers ?? null });
   checkUsage(c, "comments", 1, used);
   let results;
   try {
-    results = await DB.batch([...noteStatements(c, row, body.client_uid, { body: text, internal, parent: asked }), usageStatement(c, "comments", 1)]);
+    results = await DB.batch([...noteStatements(c, row, body.client_uid, { body: text, parent: asked }), usageStatement(c, "comments", 1)]);
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
     const raced = await DB.prepare(`SELECT *, ${AUTHOR_SHOWN} FROM comments WHERE client_uid = ?1`).bind(body.client_uid).first();
@@ -1462,8 +1458,8 @@ async function postComment(c, rawKey) {
   const people = await mentionPeople(c, [text], row.project_id);
   const shown = commentOf(inserted, c, [], people);
   const mentions = shown.mentions.map((m) => m.username);
-  push(c, "comment", row, { internal, comment: inserted.id, parent_id: shown.parent_id, reply_to: parent ? (parent.author ?? null) : null, ...(parent ? { from: parent.replier ?? null } : {}), mentions, ...((mentions.length > 0 || parent) && !internal ? { said: text.replace(/\s+/g, " ").trim().slice(0, 120) } : {}) });
-  sendMail(c, row, { what: "comment", body: text }, internal);
+  push(c, "comment", row, { comment: inserted.id, parent_id: shown.parent_id, reply_to: parent ? (parent.author ?? null) : null, ...(parent ? { from: parent.replier ?? null } : {}), mentions, ...(mentions.length > 0 || parent ? { said: text.replace(/\s+/g, " ").trim().slice(0, 120) } : {}) });
+  sendMail(c, row, { what: "comment", body: text });
   return json(201, shown);
 }
 
@@ -1607,11 +1603,11 @@ function reserveAttachment(c, row, uid, f) {
   return c.env.DB.prepare(
     `INSERT INTO attachments (item_id, client_uid, comment_id, internal, role, name, type, bytes, sha256, r2_key,
        actor_email, created_at, mark)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+     VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
      ON CONFLICT (client_uid) DO NOTHING
      RETURNING *`,
   )
-    .bind(row.id, uid, f.commentId, f.internal ? 1 : 0, f.role, f.name, f.type, f.length, f.sha256, `issues/${row.id}/${uid}`, f.actor, f.createdAt, f.mark)
+    .bind(row.id, uid, f.commentId, f.role, f.name, f.type, f.length, f.sha256, `issues/${row.id}/${uid}`, f.actor, f.createdAt, f.mark)
     .first();
 }
 
@@ -1638,7 +1634,7 @@ async function putAttachment(c, rawKey, rawUid) {
   const [found, comment, used] = await firstRows(DB, [
     byUid,
     commentParam
-      ? DB.prepare("SELECT id, internal, author_email FROM comments WHERE id = ?1 AND item_id = ?2").bind(
+      ? DB.prepare("SELECT id, author_email FROM comments WHERE id = ?1 AND item_id = ?2").bind(
           Number(commentParam) || 0,
           row.id,
         )
@@ -1653,18 +1649,16 @@ async function putAttachment(c, rawKey, rawUid) {
   }
   const ask = attachmentAsk(c, row);
   let commentId = null;
-  let internal = false;
   if (commentParam) {
     if (!comment || (!owns(c, row) && comment.author_email !== c.actor.email)) {
       fail(404, "no such comment on this card");
     }
     commentId = comment.id;
-    internal = Boolean(comment.internal);
   }
   const length = fileLength(c, row);
   checkUsage(c, "bytes", length, used);
   if (!reserved) {
-    reserved = await reserveAttachment(c, row, uid, { ...ask, commentId, internal, length, sha256: c.bodyHash || "", actor: c.actor.email, createdAt: c.now });
+    reserved = await reserveAttachment(c, row, uid, { ...ask, commentId, length, sha256: c.bodyHash || "", actor: c.actor.email, createdAt: c.now });
     made = Boolean(reserved);
     if (!reserved) {
       const raced = await settled(await byUid.first());
@@ -1696,14 +1690,13 @@ async function putAttachment(c, rawKey, rawUid) {
     readStatement(c, row.id),
     DB.prepare(
       `UPDATE items SET attachment_count = attachment_count + 1,
-         public_attachment_count = public_attachment_count + ?4,
-         activity_at = ?5, updated_at = ?5,
-         public_activity_at = CASE WHEN ?4 THEN ?5 ELSE public_activity_at END
+         public_attachment_count = public_attachment_count + 1,
+         activity_at = ?4, updated_at = ?4, public_activity_at = ?4
        WHERE id = ?3 AND ${mine}`,
-    ).bind(reserved.id, token, row.id, reserved.internal ? 0 : 1, c.now),
+    ).bind(reserved.id, token, row.id, c.now),
     DB.prepare(
       `${EVENT_INSERT}
-       SELECT ?3, ?4, 'attachment', ?5, ?6, ?7, ?8, ?9 WHERE ${mine}`,
+       SELECT ?3, ?4, 'attachment', ?5, 0, ?6, ?7, ?8 WHERE ${mine}`,
     ).bind(
       reserved.id,
       token,
@@ -1716,7 +1709,6 @@ async function putAttachment(c, rawKey, rawUid) {
         mark: reserved.mark,
         comment_id: reserved.comment_id,
       }),
-      reserved.internal,
       c.now,
       ...actorBinds(c),
     ),
@@ -1726,7 +1718,7 @@ async function putAttachment(c, rawKey, rawUid) {
     ).bind(reserved.id, token, c.actor.email, today(c.now), length),
   ]);
   const stored = results[0].results.length === 1;
-  if (stored) push(c, "attachment", row, { internal: Boolean(reserved.internal) });
+  if (stored) push(c, "attachment", row);
   return json(stored ? 201 : 200, attachmentOf({ ...reserved, sha256 }));
 }
 
@@ -1740,7 +1732,7 @@ async function fileRow(c, rawId) {
   )
     .bind(Number(rawId), c.actor?.email ?? null)
     .first();
-  if (!row || !inScope(c, row) || (row.internal && outside(c, row))) fail(404, "no such file");
+  if (!row || !inScope(c, row)) fail(404, "no such file");
   return row;
 }
 
@@ -2292,6 +2284,7 @@ function importRecord(r) {
     return { type: "manager", ref: email, email };
   }
   const item = importRef(r.item);
+  if (r.internal && (r.type === "comment" || r.type === "attachment")) fail(400, PRIVATE_NOTES_GONE);
   if (r.type === "comment") {
     const uid = importUid(r.uid);
     const body = clean(r.body);
@@ -2305,7 +2298,6 @@ function importRecord(r) {
       uid,
       author: importPerson(r.author, "author"),
       body,
-      internal: importFlag(r.internal, "internal"),
       createdAt: importStamp(r.created_at, "created_at"),
     };
   }
@@ -2425,8 +2417,8 @@ function importCommentStatement(DB, r) {
   return DB.prepare(
     `INSERT INTO comments (item_id, client_uid, author_email, author_name, author_manager, body, internal,
        created_at, author_agent, author_via)
-     SELECT id, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 FROM items WHERE id = ?1`,
-  ).bind(r.item, r.uid, r.author.email, r.author.name, r.author.manager ? 1 : 0, r.body, r.internal ? 1 : 0, r.createdAt, r.author.agent ? 1 : 0, r.author.via);
+     SELECT id, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9 FROM items WHERE id = ?1`,
+  ).bind(r.item, r.uid, r.author.email, r.author.name, r.author.manager ? 1 : 0, r.body, r.createdAt, r.author.agent ? 1 : 0, r.author.via);
 }
 
 function importRowStatement(DB, r) {
@@ -2617,21 +2609,20 @@ async function putImportAttachment(c, rawUid) {
   const ask = attachmentAsk(c, row);
   let commentId = null;
   let actor = row.reporter_email;
-  let internal = ["1", "true"].includes(params.get("internal") || "");
+  if (["1", "true"].includes(params.get("internal") || "")) fail(400, PRIVATE_NOTES_GONE);
   const commentUid = params.get("comment");
   if (commentUid) {
-    const comment = await DB.prepare("SELECT id, internal, author_email FROM comments WHERE client_uid = ?1 AND item_id = ?2")
+    const comment = await DB.prepare("SELECT id, author_email FROM comments WHERE client_uid = ?1 AND item_id = ?2")
       .bind(commentUid, row.id)
       .first();
     if (!comment) fail(404, "no such comment on this card");
     commentId = comment.id;
     actor = comment.author_email;
-    internal = internal || Boolean(comment.internal);
   }
   const createdAt = params.get("created_at") ? importStamp(params.get("created_at"), "created_at") : c.now;
   const length = fileLength(c, row);
   if (!reserved) {
-    reserved = await reserveAttachment(c, row, uid, { ...ask, commentId, internal, length, sha256: c.bodyHash, actor, createdAt });
+    reserved = await reserveAttachment(c, row, uid, { ...ask, commentId, length, sha256: c.bodyHash, actor, createdAt });
     made = Boolean(reserved);
     if (!reserved) reserved = await byUid.first();
     if (!reserved || reserved.item_id !== row.id) return settle(409);
@@ -2760,7 +2751,6 @@ useKit({
   newSecret,
   newTotp,
   normaliseCode,
-  outside,
   pageless,
   patchIssue,
   peopleChanged: (c) => {

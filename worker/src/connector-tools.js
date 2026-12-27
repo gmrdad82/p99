@@ -298,7 +298,7 @@ function lengthOf(value) {
 }
 
 function commentShown(cm) {
-  return { id: cm.id, ...(cm.parent_id ? { reply_to: cm.parent_id } : {}), by: personShown(cm.author), at: cm.created_at, ...(cm.internal ? { internal: true } : {}), ...textShown(cm.body) };
+  return { id: cm.id, ...(cm.parent_id ? { reply_to: cm.parent_id } : {}), by: personShown(cm.author), at: cm.created_at, ...textShown(cm.body) };
 }
 
 function thread(call, { card, comments }) {
