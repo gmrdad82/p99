@@ -105,7 +105,7 @@ test("an Editor on a wide window adds a project from the rail, by mouse and by k
     assert.equal(await inBoard(page, (r) => r.querySelector('.rail [data-go="new-project"]').textContent), "New project");
     await inBoard(page, (r) => r.querySelector('.rail [data-go="new-project"]').click());
     await addThroughDialog(page, sent, "Mobile web");
-    await until(page, (r) => !!r.querySelector('.rail .rrow[data-project="northwind/Mobile web"][aria-current="true"]'));
+    await until(page, (r) => !!r.querySelector('.rail .rrow[data-project="northwind/Mobile web"][aria-pressed="true"]'));
     await inBoard(page, (r) => r.querySelector('.rail [data-go="new-project"]').focus());
     await page.keyboard.press("Enter");
     await until(page, (r) => !!r.querySelector(".add-project-form"));

@@ -1117,6 +1117,7 @@ export function seg(cls, label, attr, values, now, text, pick) {
     } }))));
   return box;
 }
+export const MOST_PROJECTS = 3;
 export function pages(o) {
   const S = o.S;
   const V = o.version;
@@ -1125,7 +1126,7 @@ export function pages(o) {
   const here = () => location.pathname + location.search;
   const viewSearch = () => {
     const p = o.project();
-    return S.bm ? S.bm.search(p) : p ? "?project=" + encodeURIComponent(p).replace(/%2F/gi, "/").replace(/%3A/gi, ":").replace(/%40/g, "@").replace(/%2C/gi, ",").replace(/%20/g, "+") : "";
+    return S.bm ? S.bm.search(p) : p.length ? "?" + p.map((x) => "project=" + encodeURIComponent(x).replace(/%2F/gi, "/").replace(/%3A/gi, ":").replace(/%40/g, "@").replace(/%2C/gi, ",").replace(/%20/g, "+")).join("&") : "";
   };
   function go(path, push, state, seen) {
     const to = path + viewSearch();

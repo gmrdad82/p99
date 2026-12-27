@@ -26,7 +26,7 @@ const boxes = (page, rail) => inBoard(page, (r, rail) => {
     top: list.scrollTop, most: list.scrollHeight - list.clientHeight, rail: r.querySelector(rail).scrollTop,
     above: pane.hasAttribute("data-above"), below: pane.hasAttribute("data-below"),
     fadeTall: [".fade-up", ".fade-down"].map((q) => pane.querySelector(q).getBoundingClientRect().height),
-    last: inside(rows[rows.length - 1]), first: inside(rows[0]), current: shown("[aria-current=true][data-project$='Tundra']"),
+    last: inside(rows[rows.length - 1]), first: inside(rows[0]), current: shown("[aria-pressed=true][data-project$='Tundra']"),
     wheel: getComputedStyle(list).overflowY,
   };
 }, rail);
@@ -75,10 +75,11 @@ test("1400×560: a project picked by keyboard is scrolled into view on the rail 
     await page.waitForFunction(() => [...document.querySelectorAll("*")].some((e) => e.shadowRoot && e.shadowRoot.querySelector(".plist")));
     await page.keyboard.type("Tundra");
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => { const r = document.querySelector("p99-root.app-board").shadowRoot; return r.querySelector(".rail [aria-current=true][data-project$='Tundra']"); });
-    await page.waitForFunction(() => { const r = document.querySelector("p99-root.app-board").shadowRoot; const l = r.querySelector(".rail .rscroll"), e = l.querySelector("[aria-current=true]"); const b = e.getBoundingClientRect(), x = l.getBoundingClientRect(); return b.top >= x.top && b.bottom <= x.bottom; });
+    await page.waitForFunction(() => { const r = document.querySelector("p99-root.app-board").shadowRoot; return r.querySelector(".rail [aria-pressed=true][data-project$='Tundra']"); });
+    await page.waitForFunction(() => { const r = document.querySelector("p99-root.app-board").shadowRoot; const l = r.querySelector(".rail .rscroll"), e = l.querySelector("[aria-pressed=true]"); const b = e.getBoundingClientRect(), x = l.getBoundingClientRect(); return b.top >= x.top && b.bottom <= x.bottom; });
     const open = await boxes(page, ".rail");
     assert.ok(open.current, "the picked project shows on the rail");
+    await page.keyboard.press("Escape");
     await page.keyboard.press("[");
     await quiet(page);
     const strip = await boxes(page, ".irail");

@@ -41,6 +41,7 @@ export const WORDS = {
   project_space: "Space",
   add_project: "Add project",
   project_added: "Added {name}",
+  most_projects: "You can show at most {n} projects at the same time.",
   no_one: "No one",
   no_cards: "No cards",
   open_n: "{n} open",
@@ -623,12 +624,14 @@ export function openCount(pred) {
 }
 
 export function waitingCards() {
-  return (B.data ? B.data.cards : []).filter((c) => inSpace(c) && waitsOf(c) && !archivedCard(c));
+  return (B.data ? B.data.cards : []).filter((c) => live(c) && waitsOf(c));
 }
+
+export function live(c) { return inSpace(c) && !archivedCard(c); }
 
 function archivedCard(c) {
   const s = B.ctx.strip && B.strip;
-  return !!(s && s.archived && s.archived.some((p) => p.name === (c.space + "/" + c.project) || p.name === c.project) && !(s.now && (s.now === c.space + "/" + c.project || s.now === c.project)));
+  return !!(s && s.archived && s.archived.some((p) => p.name === (c.space + "/" + c.project) || p.name === c.project) && !s.now.includes(c.space + "/" + c.project) && !s.now.includes(c.project));
 }
 
 export function openedId() {
