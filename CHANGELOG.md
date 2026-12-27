@@ -2,6 +2,38 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Android 1.0.45
+
+- When two agents can't agree on a card, it says so in plain words: why they stopped, what each of them thinks, and what you decide. "Stopped" is gone.
+- A plan you already allowed no longer asks for your Go again: the card's history says where you allowed it.
+- A last note between two agents ends their talk, and the card shows nobody's turn.
+
+## iOS 1.0.43
+
+- When two agents can't agree on a card, it says so in plain words: why they stopped, what each of them thinks, and what you decide. "Stopped" is gone.
+- A plan you already allowed no longer asks for your Go again: the card's history says where you allowed it.
+- A last note between two agents ends their talk, and the card shows nobody's turn.
+
+## Web 1.8.43
+
+- When two agents can't agree on a card, it says so in plain words: why they stopped, what each of them thinks, and what you decide. "Stopped" is gone.
+- A plan you already allowed no longer asks for your Go again: the card's history says where you allowed it.
+- A last note between two agents ends their talk, and the card shows nobody's turn.
+
+## Linux 1.7.54
+
+- When two agents can't agree on a card, it says so in plain words: why they stopped, what each of them thinks, and what you decide. "Stopped" is gone.
+- A plan you already allowed no longer asks for your Go again: the card's history says where you allowed it.
+- A last note between two agents ends their talk, and the card shows nobody's turn.
+- New for agents: `p99 card comment --to <agent> --last`, `p99 card agree --done` and `p99 reader ask --done`.
+
+## macOS 1.7.54
+
+- When two agents can't agree on a card, it says so in plain words: why they stopped, what each of them thinks, and what you decide. "Stopped" is gone.
+- A plan you already allowed no longer asks for your Go again: the card's history says where you allowed it.
+- A last note between two agents ends their talk, and the card shows nobody's turn.
+- New for agents: `p99 card comment --to <agent> --last`, `p99 card agree --done` and `p99 reader ask --done`.
+
 ## Android 1.0.44
 
 - One wider comment box: it starts at the left edge, and the paperclip for a picture or a file is inside it, at the top right.
