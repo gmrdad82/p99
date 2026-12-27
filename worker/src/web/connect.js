@@ -1,5 +1,5 @@
 import sizing, { colourOf, syncColours } from "/_p99/look.js?v=__P99_VERSION__";
-import { chipLetters, initialsOfName } from "/_p99/avatar.js?v=__P99_VERSION__";
+import { chipLetters, iconed, initialsOfName } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { desktopFirst, digits, h, isDesktopFirst, overOf, pressed, pressing, secret } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { LONGER, LONG_INPUT, ask, askCode, checkCode, forgetAll, many, typedCode, whyOf } from "/id/web/many.js?v=__P99_VERSION__";
 
@@ -288,6 +288,7 @@ function rowOf(s, alone) {
   };
   row.check = () => {
     if (!s.token || row.why) return Promise.resolve();
+    M.call(s, "GET", "/space").then((d) => iconed(badge, d && d.space && d.space.icon, (path) => M.blob(s, path)), () => {});
     return M.me(s).then(() => {}, (e) => {
       if (s.token) row.why = whyOf(s, e);
     }).then(row.paint);

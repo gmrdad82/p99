@@ -1,6 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { BOARD, board, mail, standIn } from "./connector-board.mjs";
 import { world } from "./connector-world.mjs";
@@ -84,6 +84,8 @@ async function opened({ who = "ada", door = true, joined = ["example"], size = {
     }
     if (request.headers().authorization !== `Bearer ${session(space)}`) return fulfil(401, { error: "sign in" });
     if (url.pathname === "/_p99/api/me") return fulfil(200, { username: who, name: "Ada Lovelace", email: mail(who), role: space.role });
+    if (url.pathname === "/_p99/api/space") return fulfil(200, { space: { slug: space.handle, name: space.name, icon: space.logo ? "/_p99/api/icons/space?v=1" : null }, projects: [] });
+    if (url.pathname === "/_p99/api/icons/space" && space.logo) return route.fulfill({ status: 200, contentType: "image/png", headers: CORS, body: space.logo });
     if (url.pathname === "/_p99/api/connections/grant") return space.refuses ? fulfil(space.refuses[0], { error: space.refuses[1] }) : fulfil(200, { grant: space.grant(who, body.client), until: "" });
     return fulfil(404, { error: "no such route" });
   });
@@ -308,6 +310,23 @@ test("large text on a small phone keeps every label and word whole, inside the c
     } finally {
       await w.ctx.close();
     }
+  }
+});
+
+test("a space that is open here shows its own logo, and its letters without one", async () => {
+  const w = await opened({ joined: ["example", "lab"], prepare: ({ example }) => { example.logo = readFileSync(new URL("../src/web/art/p99-64.png", import.meta.url)); } });
+  try {
+    await w.at("choose");
+    await w.row("example").locator(".way-badge[data-pic]").waitFor();
+    const seen = (handle) => w.row(handle).locator(".way-badge").evaluate((e) => [getComputedStyle(e).backgroundImage.startsWith('url("blob:'), [...e.children].some((x) => x.checkVisibility()), e.offsetWidth]);
+    assert.deepEqual(await seen("example"), [true, false, 32]);
+    assert.deepEqual(await seen("lab"), [false, true, 32]);
+    assert.equal(await w.row("example").locator(".way-badge").evaluate(async (e) => { const i = new Image(); i.src = /url\("(.*)"\)/.exec(getComputedStyle(e).backgroundImage)[1]; await i.decode(); return i.naturalWidth; }), 64);
+    assert.deepEqual(w.asked.filter(([handle, , path]) => handle === "example" && path.includes("icons")).map(([, , , auth]) => auth), ["Bearer session-of-example"]);
+    await w.shot("logos");
+    assert.deepEqual(w.errors, []);
+  } finally {
+    await w.ctx.close();
   }
 });
 

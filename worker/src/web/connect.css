@@ -22,6 +22,8 @@
 .way .way-space input[type="checkbox"]:disabled { opacity: 0.45; }
 .way-badge { position: relative; display: grid; place-items: center; width: calc(32*var(--u)); height: calc(32*var(--u)); background: var(--w-blue); color: var(--d-on-accent); font: 700 calc(13*var(--u))/1 var(--p99-font-text); white-space: nowrap; }
 .way-badge .ml { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: currentColor; text-rendering: geometricPrecision; pointer-events: none; }
+.way-badge[data-pic] { background: var(--pic) center/cover !important; }
+.way-badge[data-pic] > * { display: none; }
 .way-space[data-off] .way-badge { opacity: 0.6; }
 .way-first:empty { display: none; }
 .way-state { padding: 0 calc(12*var(--u)); border-radius: var(--d-r-chip); background: var(--d-raised); color: var(--d-soft); font: 600 calc(13*var(--u))/calc(28*var(--u)) var(--p99-font-text); white-space: nowrap; }
