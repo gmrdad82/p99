@@ -216,7 +216,11 @@ QtObject {
         const grown = height + line * (lines === undefined ? 1 : lines)
         return touch && height >= hit ? Math.max(hit, grown) : grown
     }
-    readonly property int filePreview: fit(40)
+    function tile(width) { return Math.round(width * (1 + Math.max(0, share - 1) * 0.4)) }
+    readonly property int fileCell: tile(phone ? 86 : 112)
+    readonly property int fileCellSmall: tile(phone ? 86 : 92)
+    readonly property int filePicture: tile(phone ? 77 : 82)
+    readonly property int filePictureSmall: tile(phone ? 68 : 72)
     function span(width) { return Math.round(width * Math.max(1, share)) }
     function glyph(size) { return Math.round(size * Math.max(1, Math.min(1.5, share))) }
 

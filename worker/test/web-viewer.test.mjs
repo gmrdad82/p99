@@ -49,7 +49,7 @@ async function look(size, file, attachment, run) {
     await page.route(`${SPACE}/_p99/view/**`, async (route) => fulfilled(route, await file.answer()));
     await page.route(`${DOOR}/northwind/TSK-1`, (route) => serveFront({ request: () => route.request(), fulfill: (o) => route.fulfill({ ...o, headers: { "content-security-policy": doorCsp(new URL(DOOR)) } }) }, new URL("/", DOOR)));
     await page.goto(`${DOOR}/northwind/TSK-1`);
-    await page.locator(".p99-look").first().click({ timeout: 15000 });
+    await page.locator(".p99-files .p99-tile").first().click({ timeout: 15000 });
     await page.waitForFunction(() => [...document.querySelectorAll("p99-root")].some((x) => x.shadowRoot?.querySelector("iframe")), null, { timeout: 5000 });
     await page.waitForTimeout(400);
     await run(page);

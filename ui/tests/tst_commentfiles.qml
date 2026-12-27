@@ -78,6 +78,8 @@ Item {
             return shown
         }
 
+        function stand(p) { return all(p, "file-preview-stand")[0] }
+
         function press(it) { mouseClick(it, it.width / 2, it.height / 2) }
 
         function test_a_comments_files_sit_small_inside_it_data() { return faces }
@@ -88,12 +90,13 @@ Item {
                 open()
                 compare(held(401).length, many)
                 const shown = all(app, "file-preview")
-                compare(shown.length, many + 4)
-                const card = all(app, "file-thumb")[0]
-                verify(card.height > Theme.filePreview, "the card's own picture is larger: " + card.height + " and " + Theme.filePreview)
-                for (const p of shown) {
-                    verify(p.mapToItem(p.parent.parent, 0, 0).x + p.width <= p.parent.parent.width + 1, p.file.name + " stays inside its comment")
-                    verify(p.height <= Theme.filePreview || !p.framed, p.file.name)
+                compare(shown.length, many + 4 + Backend.attachments.count)
+                const own = all(all(app, "card-files")[0], "file-preview")
+                const small = shown.filter(p => own.indexOf(p) < 0)
+                verify(small.length >= many && own.length === Backend.attachments.count)
+                for (const p of small) {
+                    verify(stand(p).height < stand(own[0]).height, p.file.name + " is smaller than the card's own")
+                    verify(p.x >= 0 && p.x + p.width <= p.parent.width + 1, p.file.name + " stays inside its comment")
                 }
                 app.destroy()
                 wait(0)
@@ -159,7 +162,7 @@ Item {
             compare(Backend.impl.filesAsked.filter(id => held(402).some(f => f.id === id)).length, 0, "nothing far below is asked for")
             const before = Nav.pick("detail:scroll").contentHeight
             bring("total-1.png")
-            tryVerify(() => all(app, "file-preview").filter(p => p.boxed && p.source.length > 0).length >= 8, 5000)
+            tryVerify(() => all(app, "file-preview").filter(p => p.framed && p.source.length > 0).length >= 8, 5000)
             compare(Nav.pick("detail:scroll").contentHeight, before, "a picture that arrives moves nothing")
             const asked = Backend.impl.filesAsked
             compare(asked.filter((id, i) => asked.indexOf(id) !== i).length, 0, "each is asked for once")
@@ -176,7 +179,7 @@ Item {
             compare(all(at(app, "total-1.png"), "file-preview-name")[0].text, "total-1.png")
             Backend.impl.filesBroken = false
             press(at(app, "total-1.png"))
-            tryVerify(() => at(app, "total-1.png").boxed && at(app, "total-1.png").source.length > 0, 5000)
+            tryVerify(() => at(app, "total-1.png").pictured && at(app, "total-1.png").source.length > 0, 5000)
             verify(at(app, "total-2.png").failed, "only the pressed one is asked for again")
         }
 
@@ -218,6 +221,54 @@ Item {
             compare(Nav.replyFiles.length, 0)
             open()
             compare(Nav.replyFiles.length, 1)
+        }
+
+        function test_the_cards_files_stand_four_in_a_row_under_their_heading_data() {
+            return [{ tag: "wide", w: 1440, h: 900, scale: 1, args: [] }, { tag: "phone", w: 393, h: 852, scale: 0.8, args: ["touch=1"] }]
+        }
+        function test_the_cards_files_stand_four_in_a_row_under_their_heading(face) {
+            Theme.textScale = face.scale
+            const app = make(face.args, face.w, face.h, "3")
+            open()
+            const grid = all(app, "card-files")[0]
+            compare(grid.across, 4)
+            const tiles = all(grid, "file-preview")
+            tiles.forEach(p => compare(p.y, tiles[0].y))
+            compare(all(app, "files-count")[0].text, tiles.length + " files")
+            const attach = Nav.pick("detail:attach")
+            compare(attach.glyph, "paperclip")
+            const order = Nav.pick("detail:order")
+            const end = it => it.mapToItem(app, it.width - it.rightPadding, 0).x
+            verify(Math.abs(end(attach) - end(order)) <= 1, end(attach) + " and " + end(order))
+        }
+
+        function test_a_long_name_keeps_its_ending() {
+            const app = make([], 1440, 900, "3")
+            open()
+            const tile = all(app, "file-preview")[0]
+            const lines = tile.folded("checkout-total-on-the-last-step-after-the-address-changes.png", 88).split("\n")
+            compare(lines.length, 2)
+            verify(lines[0].endsWith("-"), lines[0])
+            verify(lines[1].indexOf("…") > 0 && lines[1].endsWith(".png"), lines[1])
+            compare(tile.folded("a.png", 88), "a.png")
+        }
+
+        function test_a_new_cards_files_are_the_same_tiles_and_can_be_taken_out() {
+            const app = make()
+            Nav.composing = true
+            tryVerify(() => all(app, "files-head").length === 1, 5000)
+            compare(all(app, "files-count")[0].text, "No files")
+            verify(Nav.pick("new:attach"))
+            let form = all(app, "files-head")[0]
+            while (form && form.settlePlace === undefined)
+                form = form.parent
+            verify(form)
+            form.files = Nav.withFiles([], [String(Qt.resolvedUrl("../../core/demo/files/cart-total.png")), "file:///nowhere/notes.txt"])
+            tryVerify(() => all(all(app, "new-files")[0], "file-preview").length === 2)
+            compare(all(app, "files-count")[0].text, "2 files")
+            all(all(app, "new-files")[0], "file-preview")[1].removed()
+            compare(form.files.map(f => f.name).join(), "cart-total.png")
+            Nav.composing = false
         }
 
         function test_the_paperclip_of_a_comment_is_not_the_cards() {
