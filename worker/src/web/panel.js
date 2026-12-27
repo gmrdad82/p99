@@ -223,7 +223,6 @@ const WORDS = {
   pill_body: "details edited",
   pill_project: "project edited",
   pill_due: "due {to}",
-  pill_ask: "asked",
   pill_answer: "answered",
   pill_already_allowed: "accepted the plan, already allowed",
   pill_already_answered: "took the question back, already answered",

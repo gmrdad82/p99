@@ -883,7 +883,6 @@ fn said_of(kind: &str, detail: &Value) -> String {
         "title" => "renamed it".to_owned(),
         "body" => "edited the details".to_owned(),
         "created" => "filed it".to_owned(),
-        "ask" => "asked the person".to_owned(),
         "answer" => match detail.get("go").and_then(Value::as_bool) {
             Some(true) => match detail.get("with").and_then(Value::as_str) {
                 Some(agent) => format!("said {}", crate::turns::go_with(agent)),
