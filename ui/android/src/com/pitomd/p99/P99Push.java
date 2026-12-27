@@ -43,7 +43,8 @@ import org.json.JSONObject;
 public final class P99Push {
     private P99Push() {}
 
-    public static final String CHANNEL = "cards";
+    public static final String CHANNEL = "updates";
+    private static final String UNCOUNTED = "cards";
     private static final String[][] CHANNELS = {
         { "mentions", "Mentions and replies", "When someone mentions you or replies to your comment" },
         { "assigned", "Assigned to you", "When a card is assigned to you or filed for you" },
@@ -160,7 +161,7 @@ public final class P99Push {
         final String tag = filled(data.get("tag"), link);
         final String body = filled(data.get("body"), "");
         final String subtitle = data.get("subtitle");
-        final String space = filled(data.get("group"), CHANNEL);
+        final String space = filled(data.get("group"), UNCOUNTED);
         final String group = "p99/" + space;
         final String kind = filled(data.get("kind"), "update");
         final String who = data.get("who");
@@ -545,6 +546,7 @@ public final class P99Push {
             made.add(channel);
         }
         manager.createNotificationChannels(made);
+        manager.deleteNotificationChannel(UNCOUNTED);
     }
 
     private static void take(Intent intent) {
