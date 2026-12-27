@@ -2,6 +2,30 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Android 1.0.43
+
+- Up to 3 projects at once: a tap on a project in the list shows it, a tap on another adds it, from any space, and a tap on a chosen one takes it off. With none chosen, all of them show.
+- Waiting on you is renewed as soon as a card changes, so a card that is done or that you answered leaves it at once.
+
+## iOS 1.0.41
+
+- Up to 3 projects at once: a tap on a project in the list shows it, a tap on another adds it, from any space, and a tap on a chosen one takes it off. With none chosen, all of them show.
+- Waiting on you is renewed as soon as a card changes, so a card that is done or that you answered leaves it at once.
+
+## Web 1.8.41
+
+- Up to 3 projects at once: a click on a project in the sidebar shows it, a click on another adds it, from any space, and a click on a chosen one takes it off. With none chosen, all of them show.
+
+## Linux 1.7.52
+
+- Up to 3 projects at once: a click on a project in the sidebar shows it, a click on another adds it, from any space, and a click on a chosen one takes it off. With none chosen, all of them show.
+- Waiting on you is renewed as soon as a card changes, so a card that is done or that you answered leaves it at once.
+
+## macOS 1.7.52
+
+- Up to 3 projects at once: a click on a project in the sidebar shows it, a click on another adds it, from any space, and a click on a chosen one takes it off. With none chosen, all of them show.
+- Waiting on you is renewed as soon as a card changes, so a card that is done or that you answered leaves it at once.
+
 ## Android 1.0.42
 
 - Card updates count on the app's icon, as mentions already did. If you had turned Card updates off or made them quiet, set that once more.
