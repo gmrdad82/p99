@@ -4,6 +4,7 @@ import look, { dueShown, dueTinted, joinNames, typing, watchFields } from "/_p99
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
+import { stillOf } from "/_p99/still.js?v=__P99_VERSION__";
 import { icon, laneInk, spaceEdge } from "/_p99/board-kit.js?v=__P99_VERSION__";
 import { CHAIN_SVG, PEN_SVG, answerBody, composed, drafts, goFirst, goPicked, inTime, markDisc, dropdown, dropStyle, pressed, pressing, stillIn, watchBack, len, motion, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 
@@ -536,7 +537,24 @@ function sign(svg, cls) {
 }
 function clocked(s) { return Number.isFinite(s) && s > 0 ? Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0") : ""; }
 function plays(a) { return !!a.src && /^(video|audio)\//.test(a.type || ""); }
-function framed(a) { return /^image\//.test(a.type || "") || (plays(a) && /^video\//.test(a.type)); }
+function filmed(a) { return /^video\//.test(a.type || ""); }
+function framed(a) { return /^image\//.test(a.type || "") || (plays(a) && filmed(a)); }
+function drawnAs(a) { return a.id + (a.frame_src ? "f" : ""); }
+const fills = new WeakMap();
+function giveFrame(a, key, still) {
+  return still.then((made) => made && call("PUT", "/files/" + enc(a.id) + "/frame" + (made.seconds ? "?seconds=" + made.seconds : ""), made.blob, "image/jpeg")
+    .then(() => { if (S.open && num(S.key) === num(key)) later(key, true); })).catch(() => {});
+}
+function fillFrame(a) {
+  const key = fills.get(a);
+  if (!key) return;
+  fills.delete(a);
+  giveFrame(a, key, stillOf(a.src, !!o.token));
+}
+function frameFrom(it) {
+  const url = URL.createObjectURL(it.blob);
+  return stillOf(url).finally(() => URL.revokeObjectURL(url));
+}
 function nearby(e, run) {
   if (!("IntersectionObserver" in window)) return run();
   const eye = new IntersectionObserver((seen) => {
@@ -603,14 +621,14 @@ function tile(a) {
   const label = name + ", " + long + size(a.bytes || 0);
   box.title = name + (long ? "\n" + long.slice(0, -2) : "");
   box.setAttribute("aria-label", label);
-  if (!framed(a)) return box;
+  if (filmed(a) ? !a.frame_src : !framed(a)) return box;
   const [face, , small] = kids;
   const come = (e, more) => {
     face.replaceChildren(h("span", { class: "p99-tile-pic" }, e, more));
     motion(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
   };
   const lost = () => {
-    if (plays(a)) return;
+    if (filmed(a)) return;
     box.setAttribute("data-failed", "");
     box.setAttribute("aria-label", say("retry") + ": " + name);
     small.textContent = say("retry");
@@ -620,20 +638,14 @@ function tile(a) {
     box.removeAttribute("data-failed");
     box.setAttribute("aria-label", label);
     small.textContent = size(a.bytes || 0);
-    if (plays(a)) {
-      const film = h("video", { src: a.src + "#t=0.1", preload: "metadata", playsinline: true, tabindex: "-1", "aria-hidden": "true" });
-      film.muted = true;
-      film.addEventListener("loadeddata", () => come(film, [sign(PLAY, "p99-tile-play"), h("small", { class: "p99-tile-long", text: clocked(film.duration) })]), { once: true });
-      return;
-    }
-    if (!a.src) {
+    if (!a.src && !filmed(a)) {
       const pic = thumb(a, MINI, () => come(pic), lost);
       return;
     }
     const img = h("img", { alt: "", decoding: "async" });
-    img.addEventListener("load", () => come(img), { once: true });
+    img.addEventListener("load", () => come(img, filmed(a) ? [sign(PLAY, "p99-tile-play"), h("small", { class: "p99-tile-long", text: clocked(a.seconds) })] : []), { once: true });
     img.addEventListener("error", lost, { once: true });
-    img.src = a.src;
+    img.src = a.frame_src || a.src;
   };
   box.addEventListener("click", (e) => {
     if (!box.hasAttribute("data-failed")) return;
@@ -788,6 +800,7 @@ function lens(list, i) {
     if (plays(a)) {
       nat = [1, 1];
       film.src = a.src;
+      fillFrame(a);
       return lay();
     }
     (a.src ? Promise.resolve(a.src) : blobOf(a.id).then((b) => URL.createObjectURL(b))).then((u) => {
@@ -2034,6 +2047,7 @@ function thread(t) {
   const shots = files.filter((a) => !said.has(a.id) && a.role !== "file");
   const loose = files.filter((a) => !said.has(a.id) && a.role === "file");
   const edit = can(i);
+  if (edit) files.filter((a) => a.frame === false && filmed(a) && plays(a)).forEach((a) => fills.set(a, i.key));
   const card = h("article", { class: "p99-view", "data-view": "item", "data-status": stateOf(i), "data-kind": i.kind, "data-order": order() },
     spaceLine(h("header", { class: "p99-item-head" },
       h("p", { class: "p99-labels" }, keySaid(i), edit ? kindPick(i) : kindPill(i.kind), edit ? markSeats(i) : markBadge(i.mark), markBy(t), h("span", { class: "p99-bar-gap" }), t.url || o.link ? copyLink(t.url || o.link(i.key)) : null, edit || owner() || o.fields.space ? moreButton() : null),
@@ -2054,7 +2068,7 @@ function thread(t) {
       h("figure", { class: "p99-shot", "data-role": a.role }, lensable(a, thumb(a)), h("figcaption", { text: say("shot_" + a.role, { n: (a.mark || 0) + 1 }) }))
     )), shots) : null,
     edit || loose.length ? filesHead(i, edit, loose.length) : null,
-    loose.length ? summed(fileTiles(loose, "p99-files"), loose.map((a) => a.id)) : null,
+    loose.length ? summed(fileTiles(loose, "p99-files"), loose.map(drawnAs)) : null,
     h("h3", { class: "p99-discussion" }, h("span", { text: say("comments", { count: (t.comments || []).length }, (t.comments || []).length) }), orderPick()),
     h("ol", { class: "p99-thread" }, entries(t, byId, mine)),
     commentForm(i, t));
@@ -2582,7 +2596,7 @@ function entries(t, byId, mine) {
     const { files, text } = heldBy(c, byId);
     const agreed = c.id === plan;
     const reacts = (c.reactions || []).some((r) => r.count > 0);
-    return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-to": agent.id, "data-plan": agreed, "data-sum": [files.map((a) => a.id).join("+"), c.revision || 1, late ? "late" : "", agreed ? "plan" : ""].join("|") },
+    return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-to": agent.id, "data-plan": agreed, "data-sum": [files.map(drawnAs).join("+"), c.revision || 1, late ? "late" : "", agreed ? "plan" : ""].join("|") },
       h("p", { class: "p99-meta" }, faced(faceOf(c.author), c.author), h("b", { text: nameOf(c.author) }), h("span", { class: "p99-to" }, say("to_agent"), " ", agentMark(c.to), agent.name), h("time", { text: ago(c.created_at) }), agreed ? h("span", { class: "p99-agreed", text: say("agreed_plan") }) : null, late ? h("span", { class: "p99-unseen", text: say("turn_unseen", { agent: agent.name }) }) : null),
       text ? h("div", { class: "p99-body", onclick: noteTap(files) }, chips(markdown(text, document, byId, true), c.mentions)) : null,
       noteFiles(files),
@@ -2597,7 +2611,7 @@ function entries(t, byId, mine) {
       const self = !!(me && c.author && c.author.email && me.email && c.author.email.toLowerCase() === me.email.toLowerCase());
       const { files, text } = heldBy(c, byId);
       const parent = c.parent_id == null ? null : said.get(c.parent_id) || false;
-      return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-sum": files.map((a) => a.id).join(",") + (parent === null ? "" : parent ? "|q" : "|x"), "data-mine": self, "data-owner": ownerSaid(c.author) },
+      return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-sum": files.map(drawnAs).join(",") + (parent === null ? "" : parent ? "|q" : "|x"), "data-mine": self, "data-owner": ownerSaid(c.author) },
         h("p", { class: "p99-meta" }, faced(o.fields ? faceOf(c.author) : disc(c.author, 22), c.author), h("b", null, named(c.author)), h("time", { text: o.fields ? ago(c.created_at) : when(c.created_at) }), h("button", { type: "button", class: "p99-reply", text: say("reply"), onclick: () => replyTo(c) })),
         parent === null ? null : quoted(parent, c.parent_id),
         text ? h("div", { class: "p99-body", onclick: noteTap(files) }, chips(markdown(text, document, byId, !!(c.author && c.author.agent)), c.mentions)) : null,
@@ -3223,7 +3237,9 @@ function put(key, it, form) {
     x.setRequestHeader("Content-Type", fileType(it.blob, it.name));
     x.upload.onprogress = (e) => { if (e.lengthComputable) status(form, say("uploading", { name: it.name, pct: Math.round((e.loaded / e.total) * 100) })); };
     x.onload = () => {
-      if (x.status >= 200 && x.status < 300) return resolve();
+      if (x.status >= 200 && x.status < 300) {
+        try { return resolve(JSON.parse(x.responseText)); } catch (z) { return resolve(null); }
+      }
       let m = null;
       try { const d = JSON.parse(x.responseText); m = d.said || d.message; } catch (z) {}
       const e = new Error(m || say("upload_failed", { name: it.name }));
@@ -3240,7 +3256,11 @@ function uploadAll(key, items, form) {
   return items.reduce((p, it) => p.then(() => {
     if (it.done || it.dead) return;
     status(form, say("uploading", { name: it.name, pct: 0 }));
-    return put(key, it, form).then(() => { it.done = true; }, (e) => {
+    if (!it.still && filmed({ type: fileType(it.blob, it.name) })) it.still = frameFrom(it);
+    return put(key, it, form).then((a) => {
+      it.done = true;
+      if (a && a.frame === false && it.still) giveFrame(a, key, it.still);
+    }, (e) => {
       if (!transient(e)) { it.dead = true; it.err = e; }
       failed.push(it);
     });

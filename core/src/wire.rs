@@ -536,6 +536,18 @@ pub struct Attachment {
     pub bytes: i64,
     #[serde(default, deserialize_with = "lenient")]
     pub sha256: String,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub frame: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub seconds: Option<u32>,
     #[serde(default, deserialize_with = "lenient")]
     pub comment_id: Option<i64>,
     #[serde(default, deserialize_with = "lenient")]

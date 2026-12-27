@@ -387,6 +387,11 @@ impl CoreEngine {
                 let id: i64 = take(&args, "id")?;
                 out(core.attachment(&card, id).map_err(failure)?)
             }
+            "giveFrame" => {
+                let card = Self::card_ref(&args)?;
+                let id: i64 = take(&args, "id")?;
+                done(core.give_frame(&card, id))
+            }
             "newCard" => {
                 let card: NewCard = whole(&args)?;
                 let uid = core.new_card(&card).map_err(failure)?;

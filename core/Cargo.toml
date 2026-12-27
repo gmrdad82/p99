@@ -21,6 +21,7 @@ clap = { version = "4.5", features = ["derive"], optional = true }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 hmac = "0.13"
 image-webp = "0.2"
+pito-codecs = { git = "https://github.com/gmrdad82/pito-codecs", tag = "v5.3.13", default-features = false, features = ["mp4", "mkv", "h264", "hevc", "vp9", "av1", "jpeg"] }
 ring = { version = "0.17", default-features = false }
 rusqlite = { version = "=0.40.2", features = ["bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }

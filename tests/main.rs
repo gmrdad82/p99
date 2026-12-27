@@ -84,6 +84,8 @@ mod update;
 mod us;
 #[path = "versions.rs"]
 mod versions;
+#[path = "video_frames.rs"]
+mod video_frames;
 
 #[test]
 fn every_test_file_is_a_module_of_main() {

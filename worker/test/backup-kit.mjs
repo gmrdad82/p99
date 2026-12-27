@@ -60,11 +60,18 @@ export function r2() {
     objects,
     failDeletes: 0,
     async put(key, text, options = {}) {
-      objects.set(key, { text: String(text), size: String(text).length, customMetadata: { ...(options.customMetadata || {}) } });
+      if (options.onlyIf?.etagDoesNotMatch === "*" && objects.has(key)) return null;
+      const body = text instanceof Uint8Array ? text : String(text);
+      objects.set(key, { text: String(text), body, size: body.length, customMetadata: { ...(options.customMetadata || {}) } });
+      return { key, size: body.length };
+    },
+    async head(key) {
+      const o = objects.get(key);
+      return o ? { key, size: o.size } : null;
     },
     async get(key) {
       const o = objects.get(key);
-      return o ? { text: async () => o.text, customMetadata: o.customMetadata } : null;
+      return o ? { text: async () => o.text, body: o.body, customMetadata: o.customMetadata } : null;
     },
     async list({ prefix = "", cursor, include = [] } = {}) {
       const keys = [...objects.keys()].filter((k) => k.startsWith(prefix) && (!cursor || k > cursor)).sort();

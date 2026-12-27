@@ -409,12 +409,47 @@ impl Client {
             segment(client_uid)?,
             query(&pairs)
         );
+        let making = crate::frame::begin(content_type, bytes);
         let reply = self.send_as("PUT", &pq, Some(content_type), bytes, TRANSFER)?;
-        let attached: Attachment = parse(&reply)?;
+        let mut attached: Attachment = parse(&reply)?;
         if let Some(local) = &self.copies {
             local.keep_file(&self.account, attached.id, name, content_type, bytes);
         }
+        if attached.frame == Some(false)
+            && let Some(still) = making.and_then(crate::frame::Making::wait)
+            && let Ok(framed) = self.put_frame(attached.id, name, &still)
+        {
+            attached.frame = framed.frame;
+            attached.seconds = framed.seconds;
+        }
         Ok(attached)
+    }
+
+    fn put_frame(
+        &self,
+        id: i64,
+        name: &str,
+        still: &crate::frame::Still,
+    ) -> Result<Attachment, String> {
+        let long = still.seconds.map(|s| s.to_string());
+        let pq = format!("/v1/files/{id}/frame{}", query(&[("seconds", long)]));
+        let reply = self.send_as("PUT", &pq, Some("image/jpeg"), &still.jpeg, TIMEOUT)?;
+        if let Some(local) = &self.copies {
+            let name = format!("{name}.jpg");
+            local.keep_file(&self.account, -id, &name, "image/jpeg", &still.jpeg);
+        }
+        parse(&reply)
+    }
+
+    pub fn give_frame(&self, id: i64) -> Result<bool, String> {
+        let film = self.download(id)?;
+        let Some(still) = crate::frame::begin(&film.content_type, &film.bytes)
+            .and_then(crate::frame::Making::wait)
+        else {
+            return Ok(false);
+        };
+        self.put_frame(id, &film.name, &still)?;
+        Ok(true)
     }
 
     pub fn view(&self, id: i64) -> Result<crate::wire::ViewLink, String> {
@@ -429,7 +464,10 @@ impl Client {
         {
             return Ok(kept);
         }
-        let pq = format!("/v1/files/{id}");
+        let pq = match id < 0 {
+            true => format!("/v1/files/{}/frame", -id),
+            false => format!("/v1/files/{id}"),
+        };
         let reply = self.send("GET", &pq, true, false, &[], TRANSFER)?;
         let name = filename(&reply.disposition).unwrap_or_else(|| format!("file-{id}"));
         let content_type = if reply.content_type.is_empty() {

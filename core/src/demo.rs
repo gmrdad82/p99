@@ -1270,6 +1270,9 @@ impl Demo {
                     comment: f.comment,
                     created_at: f.at.clone(),
                     path: f.file.as_deref().and_then(|name| self.file(name)),
+                    frame: None,
+                    seconds: None,
+                    frame_path: None,
                 })
                 .collect(),
             events: c

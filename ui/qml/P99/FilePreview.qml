@@ -11,9 +11,10 @@ Item {
     property bool pending: false
     property bool near: false
     readonly property bool framed: !!file.image || !!file.video
-    readonly property string source: !file.image ? "" : pending ? file.url : Backend.fileShown[file.id] || ""
+    readonly property int shot: file.image ? file.id || 0 : file.video && file.frame ? -file.id : 0
+    readonly property string source: pending ? (file.image ? file.url : "") : Backend.fileShown[shot] || ""
     readonly property bool failed: !pending && !!file.image && (!!Backend.fileFailed[file.id] || face.status === Image.Error)
-    readonly property bool pictured: !!file.image && !failed && face.status === Image.Ready
+    readonly property bool pictured: (!!file.image || shot < 0) && !failed && face.status === Image.Ready
     readonly property bool pickedNow: !pending && Nav.picking === JSON.stringify({ kind: "file", id: file.id })
     readonly property string sized: failed ? "Try again" : file.bytes > 0 ? Backend.sizeSaid(file.bytes) : pending ? "" : "Sending…"
     readonly property string ending: (/\.([a-z0-9]{1,4})$/i.exec(file.name || "") || ["", ""])[1].toUpperCase()
@@ -25,7 +26,7 @@ Item {
     objectName: "file-preview"
     height: bulk.y + (bulk.visible ? bulk.height : 0) + pad + 2
     Accessible.role: Accessible.Button
-    Accessible.name: (failed ? "Try again: " : file.video ? "Video: " : "") + (file.name || "") + (file.bytes > 0 ? ", " + Backend.sizeSaid(file.bytes) : "")
+    Accessible.name: (failed ? "Try again: " : file.video ? "Video: " : "") + (file.name || "") + (file.video && file.seconds > 0 ? ", " + Backend.longSaid(file.seconds) : "") + (file.bytes > 0 ? ", " + Backend.sizeSaid(file.bytes) : "")
     Accessible.onPressAction: preview.press()
     activeFocusOnTab: !pending
     Keys.onReturnPressed: press()
@@ -41,7 +42,7 @@ Item {
     }
 
     function look() {
-        if (near || pending || !file.image)
+        if (near || pending || shot === 0)
             return
         if (view) {
             const y = mapToItem(view, 0, 0).y
@@ -52,8 +53,8 @@ Item {
     }
 
     function ask() {
-        if (near && !source.length && !failed)
-            Backend.wantFile(file.id)
+        if (near && shot !== 0 && !source.length && !failed)
+            Backend.wantFile(shot)
     }
 
     function folded(name, room) {
@@ -79,6 +80,10 @@ Item {
     }
 
     onNearChanged: ask()
+    onShotChanged: {
+        look()
+        ask()
+    }
     onFailedChanged: ask()
     Component.onCompleted: Qt.callLater(look)
 
@@ -197,6 +202,27 @@ Item {
                 border.width: 1
                 border.color: Theme.tint(Theme.edge, 0.35)
             }
+            Rectangle {
+                objectName: "file-preview-play"
+                visible: preview.shot < 0
+                anchors.centerIn: parent
+                width: Math.round(Math.min(stand.height * 0.3, Theme.glyph(26)))
+                height: width
+                radius: width / 2
+                color: "#8c000000"
+                Icon { anchors.centerIn: parent; name: "play"; size: Math.round(parent.width * 0.6); bg: "#000000"; colour: "#ffffff" }
+            }
+            Rectangle {
+                objectName: "file-preview-long"
+                visible: preview.shot < 0 && preview.file.seconds > 0
+                x: Math.round((face.width + face.paintedWidth) / 2 - width - 2)
+                y: Math.round((face.height + face.paintedHeight) / 2 - height - 2)
+                width: long.implicitWidth + 6
+                height: long.implicitHeight
+                radius: 4
+                color: "#9e000000"
+                Words { id: long; anchors.centerIn: parent; text: Backend.longSaid(preview.file.seconds || 0); color: "#ffffff"; numbers: true; size: Theme.sp(Theme.phone ? 8 : 9) }
+            }
         }
     }
 
@@ -232,7 +258,7 @@ Item {
     ToolTip.visible: over.hovered && !Theme.touch
     ToolTip.delay: 400
     ToolTip.text: preview.file.name || ""
-    TapHandler { id: tap; enabled: !preview.pending; onTapped: preview.press() }
+    TapHandler { id: tap; enabled: !preview.pending; gesturePolicy: Theme.touch ? TapHandler.DragThreshold : TapHandler.WithinBounds; onTapped: preview.press() }
 
     AbstractButton {
         id: cut

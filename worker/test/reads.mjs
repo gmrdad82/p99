@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { createServer, request } from "node:http";
-import { cpSync, existsSync, mkdirSync, openSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -90,6 +90,9 @@ export const BOUNDS = {
   "an agent writes to another (CLI)": 90,
   "an agent's files are checked (CLI)": 90,
   "a file for a turn goes up (CLI)": 60,
+  "a video's frame is stored (CLI)": 20,
+  "a video's frame is sent again (CLI)": 10,
+  "a video's frame is read (CLI)": 10,
   "an agent writes to another with a file (CLI)": 130,
   "the open turns (sync)": 20,
   "a turn is sent (sync)": 50,
@@ -306,14 +309,14 @@ export async function startDev(port, more = []) {
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 export function client(port) {
-  const signed = async (method, path, { body, file, actor = { email: "ada@example.com", name: "Ada Lovelace", agent: true }, headers = {} } = {}) => {
+  const signed = async (method, path, { body, file, type = "text/plain", actor = { email: "ada@example.com", name: "Ada Lovelace", agent: true }, headers = {} } = {}) => {
     const bytes = file ? file : body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body));
     const hash = sha256(bytes);
     const actorText = Buffer.from(JSON.stringify(actor)).toString("base64url");
     const ts = Math.floor(Date.now() / 1000);
     const sig = createHmac("sha256", KEY).update(`v1\n${ts}\n${method}\n${path}\n${actorText}\n${hash}`).digest("hex");
     const sent = { "x-p99-version": "5.0.0", "x-p99-key-id": "p99", "x-p99-auth": `v1 ts=${ts},sig=${sig}`, "x-content-sha256": hash, "x-p99-actor": actorText, ...headers };
-    if (bytes.length) sent["content-type"] = file ? "text/plain" : "application/json";
+    if (bytes.length) sent["content-type"] = file ? type : "application/json";
     const res = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: sent, body: bytes.length ? bytes : undefined });
     return answer(res);
   };
@@ -419,6 +422,13 @@ export async function measure(port) {
   const check = await note("an agent's files are checked (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/turns/check`, { body: { ...turned, files }, actor: by("codex") }));
   const held = randomUUID();
   await note("a file for a turn goes up (CLI)", () => signed("PUT", `/_p99/v1/issues/${real}/attachments/${held}?name=totals.txt&role=file&for=turn`, { file: words, actor: by("codex") }));
+  const film = await signed("PUT", `/_p99/v1/issues/${real}/attachments/${randomUUID()}?name=checkout.webm&role=file`, { file: readFileSync(new URL("./fixtures/clip.webm", import.meta.url)), type: "video/webm" });
+  const still = { file: readFileSync(new URL("./fixtures/frame.jpg", import.meta.url)), type: "image/jpeg" };
+  const framed = await note("a video's frame is stored (CLI)", () => signed("PUT", `/_p99/v1/files/${film.json.id}/frame?seconds=3`, still));
+  if (framed.status !== 201 || framed.json.frame !== true) throw new Error(`the frame was not stored: ${framed.status} ${framed.text}`);
+  const kept = await note("a video's frame is sent again (CLI)", () => signed("PUT", `/_p99/v1/files/${film.json.id}/frame?seconds=9`, still));
+  if (kept.status !== 200 || kept.json.seconds !== 3) throw new Error(`the first frame did not stay: ${kept.status} ${kept.text}`);
+  await note("a video's frame is read (CLI)", () => signed("GET", `/_p99/v1/files/${film.json.id}/frame`));
   const plans = await note("an agent writes to another with a file (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/turns`, { body: { ...turned, files: [held], seen: check.json.seen }, actor: by("codex") }));
   await note("an agent accepts the plan (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/agree`, { body: { comment: plans.json.comment.id, revision: 1 }, actor: by("claude") }));
   await note("read a card two agents settle (hub, issues)", () => signed("GET", `/_p99/v1/issues/${real}`));

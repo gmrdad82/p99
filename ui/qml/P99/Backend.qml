@@ -315,6 +315,7 @@ QtObject {
     property var fileQueue: []
     property var filesComing: []
     property var filesOpening: ({})
+    property var framesGiven: ({})
     property var filesBeside: []
     readonly property int filesAtOnce: 2
     property ListModel queue: ListModel {}
@@ -777,6 +778,11 @@ QtObject {
             landAbout("file " + e.space + "/" + e.id)
             if (e.space === openSpace)
                 fileCame(e.id, fileUrl(e.path))
+            break
+        case "frame-missed":
+            landAbout("file " + e.space + "/" + e.id)
+            if (e.space === openSpace)
+                fileLost(e.id)
             break
         case "said":
             for (const id in flights) {
@@ -2031,6 +2037,7 @@ QtObject {
         fileQueue = []
         filesComing = []
         filesOpening = {}
+        framesGiven = {}
         filesBeside = []
     }
 
@@ -2165,7 +2172,11 @@ QtObject {
                 shown[a.id] = fileUrl(a.path)
                 more = true
             }
-            return { id: a.id, name: a.name, contentType: type, bytes: a.bytes || 0, comment: a.comment || 0, image: type.indexOf("image/") === 0, video: type.indexOf("video/") === 0 }
+            if (a.frame && a.frame_path && shown[-a.id] !== fileUrl(a.frame_path)) {
+                shown[-a.id] = fileUrl(a.frame_path)
+                more = true
+            }
+            return { id: a.id, name: a.name, contentType: type, bytes: a.bytes || 0, comment: a.comment || 0, image: type.indexOf("image/") === 0, video: type.indexOf("video/") === 0, frame: a.frame === true, bare: a.frame === false, seconds: a.seconds || 0 }
         })
         if (more)
             fileShown = shown
@@ -2183,6 +2194,10 @@ QtObject {
 
     function sizeSaid(bytes) {
         return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB"
+    }
+
+    function longSaid(seconds) {
+        return seconds > 0 ? Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") : ""
     }
 
     function commentRow(c, depth) {
@@ -2483,6 +2498,7 @@ QtObject {
         filesBeside = beside && beside.length ? beside : strip.indexOf(id) >= 0 ? strip : cardFiles.filter(f => f.comment === a.comment).map(f => f.id)
         if (fileShown[id]) {
             attachmentReady(id, fileShown[id], a.contentType, a.name)
+            giveFrame(a)
             return
         }
         filesOpening = Object.assign({}, filesOpening, { [id]: true })
@@ -2545,8 +2561,15 @@ QtObject {
         }
     }
 
+    function giveFrame(a) {
+        if (!a.bare || framesGiven[a.id] || !canWrite(openSpace))
+            return
+        framesGiven[a.id] = true
+        call("giveFrame", { card: { space: openSpace, key: openKey }, id: a.id }, () => {}, () => {})
+    }
+
     function fileCame(id, url) {
-        const a = fileOf(id)
+        const a = fileOf(Math.abs(id))
         const asked = filesOpening[id]
         fileDone(id)
         if (!a)
@@ -2557,8 +2580,10 @@ QtObject {
         for (let i = 0; i < attachments.count; ++i)
             if (attachments.get(i).id === id)
                 attachments.setProperty(i, "url", url)
-        if (asked)
+        if (asked) {
             attachmentReady(id, url, a.contentType, a.name)
+            giveFrame(a)
+        }
         nextFiles()
     }
 
