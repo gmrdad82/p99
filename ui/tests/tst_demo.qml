@@ -181,7 +181,7 @@ Item {
             verify(Backend.impl.state !== own, "the sample isn't the person's state")
             compare(Backend.laneOf("BUG-31"), "new")
             Backend.move("BUG-31", "done", 0)
-            Backend.comment("BUG-12", "Only in the sample.", 0, false)
+            Backend.comment("BUG-12", "Only in the sample.", 0)
             tryVerify(() => Backend.impl.state.cards.find(c => c.key === "BUG-31").lane === "done", 5000)
             Backend.impl.keepView("p99://card/juniper/BUG-31")
             Backend.leaveDemo("")

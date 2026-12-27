@@ -36,10 +36,11 @@ async function hint(box) {
     const h = t.parentNode.querySelector(".p99-send-hint");
     const s = getComputedStyle(h);
     const a = h.getBoundingClientRect();
-    const b = t.getBoundingClientRect();
+    const frame = t.closest(".p99-compose .p99-send");
+    const b = (frame ?? t).getBoundingClientRect();
     const ts = getComputedStyle(t);
     const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
-    return { text: h.textContent, shown: s.display !== "none", opacity: Number(s.opacity), colour: rgb(s.color), ink: rgb(ts.color), right: b.right - a.right, bottom: b.bottom - a.bottom, inside: a.left >= b.left && a.top >= b.top && a.right <= b.right && a.bottom <= b.bottom, room: parseFloat(ts.paddingBottom) - (b.bottom - a.top), keys: t.getAttribute("aria-keyshortcuts") };
+    return { text: h.textContent, shown: s.display !== "none", opacity: Number(s.opacity), colour: rgb(s.color), ink: rgb(ts.color), right: b.right - a.right, bottom: b.bottom - a.bottom, inside: a.left >= b.left && a.top >= b.top && a.right <= b.right && a.bottom <= b.bottom, room: frame ? a.top - t.getBoundingClientRect().bottom : parseFloat(ts.paddingBottom) - (b.bottom - a.top), keys: t.getAttribute("aria-keyshortcuts") };
   });
 }
 
@@ -48,7 +49,7 @@ function placed(h, verb, keys = "Ctrl+Enter") {
   assert.doesNotMatch(h.text, /\b(check|cross)/i);
   assert.ok(h.shown, verb + ": the hint shows on a desktop");
   assert.ok(h.inside, verb + ": the hint sits inside the box");
-  assert.ok(h.right >= 16, `${verb}: the hint clears the resize corner (${h.right}px)`);
+  assert.ok(h.right >= (verb === "comment" ? 12 : 16), `${verb}: the hint clears the resize corner (${h.right}px)`);
   assert.ok(h.room >= 0, `${verb}: the reserved strip keeps typed text off the hint (${h.room}px)`);
   assert.notDeepEqual(h.colour, h.ink, verb + ": the hint is muted, not ink");
 }
@@ -70,7 +71,7 @@ for (const dark of [false, true]) {
     try {
       const asked = sent(page);
       const box = page.locator(".p99-comment-form textarea");
-      assert.equal((await hint(box)).opacity, 0, "a folded empty box shows no hint");
+      placed(await hint(box), "comment");
       await newLine(page, box);
       await settle(page);
       const h = await hint(box);

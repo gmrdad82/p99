@@ -108,7 +108,7 @@ function cardOf(c, rank) {
         people: (c.people || []).map(function (p) { return { who: p.who, at: minutesAgo(p.ago), agent: !!p.agent, via: p.via || "" } }),
         rank: rank, created: minutesAgo(c.created), doneAt: c.lane === "done" && c.done !== undefined ? minutesAgo(c.done) : "", body: c.body, page: c.page || "", reporter: c.reporter, agent: !!c.agent, via: c.via || "",
         comments: (c.comments || []).map(function (m) {
-            return { id: m.id, parent: m.parent, who: m.who, agent: m.agent, via: m.via || "", at: minutesAgo(m.ago), body: m.body, internal: m.internal,
+            return { id: m.id, parent: m.parent, who: m.who, agent: m.agent, via: m.via || "", at: minutesAgo(m.ago), body: m.body,
                 reactions: m.reactions.map(function (r) { return { emoji: r.emoji, count: r.count, mine: r.mine, by: r.by, givers: r.by.map(function (name) {
                     return (r.givers || []).find(function (g) { return g.name === name }) || { name: name, agent: false }
                 }) } }), attachments: [] }
@@ -150,7 +150,7 @@ function pictured(state, how) {
         return id
     }
     var say = function (n, who, via, ago, body) {
-        c.comments.push({ id: n, parent: null, who: who, agent: via.length > 0, via: via, at: minutesAgo(ago), body: body, internal: false, reactions: [], attachments: [] })
+        c.comments.push({ id: n, parent: null, who: who, agent: via.length > 0, via: via, at: minutesAgo(ago), body: body, reactions: [], attachments: [] })
     }
     say(401, "mira", "claude", 34, "The total now keeps its width while the price loads. Before and after, on a phone.")
     for (var i = 0; i < many; ++i)
@@ -166,7 +166,7 @@ function talk(state, c, stand, older, how) {
     var first = (state.nextId += 20) - 19
     var at = function (m) { return minutesAgo(m) }
     var said = function (n, who, via, to, m, body) {
-        return { id: first + n, parent: null, who: who, agent: via.length > 0, via: via, at: at(m), body: body, internal: false, reactions: [], attachments: [], to: older ? null : to }
+        return { id: first + n, parent: null, who: who, agent: via.length > 0, via: via, at: at(m), body: body, reactions: [], attachments: [], to: older ? null : to }
     }
     c.comments = c.comments.concat([said(0, "lena.b", "", null, 200, "Does it also happen on a tablet? Two shoppers asked me today.")],
         BETWEEN.map(function (body, n) { return said(n + 1, "mira", n % 2 ? "codex" : "claude", n % 2 ? "claude" : "codex", 90 - n * 10, body) }))

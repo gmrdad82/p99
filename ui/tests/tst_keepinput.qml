@@ -182,7 +182,7 @@ Item {
             c.body = "Another body " + n
             c.kind = n % 2 ? "task" : "bug"
             c.due = "2027-0" + (n % 9 + 1) + "-10"
-            c.comments = c.comments.concat([{ id: 9000 + n, parent: null, who: "jun", agent: false, body: "A new comment " + n, internal: false, at: "2026-12-20T" + (10 + Math.floor(n / 60)) + ":" + String(n % 60).padStart(2, "0") + ":00Z", reactions: [] }])
+            c.comments = c.comments.concat([{ id: 9000 + n, parent: null, who: "jun", agent: false, body: "A new comment " + n, at: "2026-12-20T" + (10 + Math.floor(n / 60)) + ":" + String(n % 60).padStart(2, "0") + ":00Z", reactions: [] }])
             s.projects.unshift({ space: "juniper", name: "Aaa " + n, tint: 3, archived: false, quiet: false })
             s.people.splice(0, 0, Object.assign({}, s.people[s.people.length - 1], { username: "aaa" + n, name: "Aaa " + n }))
             s.profile = Object.assign(Backend.impl.profileView(), { name: "Other " + n })
@@ -342,7 +342,6 @@ Item {
             Backend.newestFirst = true
             card()
             Nav.replyTo = Backend.thread.get(0).id > 0 ? Backend.thread.get(0).id : 104
-            Nav.replyInternal = true
             wait(60)
             const scroller = Nav.pick("detail:scroll")
             app.height = data.tag === "phone" ? 380 : 620
@@ -362,7 +361,6 @@ Item {
             verify(now)
             verify(Math.abs(now.mapToItem(scroller, 0, 0).y - at) < 2, "the comment being read stays where it is: " + at + " " + now.mapToItem(scroller, 0, 0).y)
             compare(Nav.replyTo, to)
-            compare(Nav.replyInternal, true)
         }
 
         function test_another_card_opened_by_a_notice_leaves_each_card_its_own_text_data() { return faces }

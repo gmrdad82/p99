@@ -71,9 +71,6 @@ Item {
                 middles(plain, said + "field")
                 const button = createTemporaryObject(sender, top, {})
                 for (const tall of [0, 200]) {
-                    const beside = createTemporaryObject(areaComponent, top, { width: 420, placeholderText: "Comment… type @ to mention someone", sends: button, verb: "comment", beside: true })
-                    beside.height = Math.max(tall, Theme.tap, beside.implicitHeight)
-                    middles(beside, said + tall + " comment box", tall > 0)
                     const under = createTemporaryObject(areaComponent, top, { width: 420, placeholderText: "What happened", sends: button, verb: "save" })
                     under.height = Math.max(tall, under.implicitHeight)
                     middles(under, said + tall + " editor", true)

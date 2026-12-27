@@ -7,7 +7,11 @@ TextArea {
     id: a
     property Item sends: null
     property string verb: ""
-    property bool beside: false
+    property real spare: 0
+    property Item frame: a
+    readonly property real line: oneLine.height
+    readonly property bool framed: frame !== a
+    readonly property real strip: hinted && framed ? Math.ceil(hintLine.implicitHeight) + 13 : 0
     property string keep: ""
     property string fresh: ""
     readonly property bool typed: Drafts.has(keep)
@@ -45,12 +49,12 @@ TextArea {
     font.pixelSize: Theme.body
     wrapMode: TextEdit.Wrap
     padding: Theme.gapMedium
-    bottomPadding: padding + (hinted && !beside ? hintLine.implicitHeight + 4 : 0)
+    bottomPadding: padding + (hinted && !framed ? hintLine.implicitHeight + 4 : 0)
     topPadding: padding
     readonly property real room: height - topPadding - bottomPadding
     verticalAlignment: contentHeight > room + 1 || room >= oneLine.height * 2 ? TextEdit.AlignTop : TextEdit.AlignVCenter
     FontMetrics { id: oneLine; font: a.font }
-    rightPadding: padding + (hinted && beside ? hintLine.implicitWidth + Theme.gap : 0)
+    rightPadding: padding + spare
     readonly property var editMenu: Theme.touch ? ContextMenu.menu : null
     Binding { target: a.editMenu; property: "popupType"; value: Popup.Item; when: a.editMenu !== null }
     function send() {
@@ -64,6 +68,7 @@ TextArea {
         }
     }
     background: Rectangle {
+        visible: !a.framed
         radius: Theme.radiusEditor
         color: Theme.panel
         border.width: a.activeFocus ? 2 : 1
@@ -72,11 +77,12 @@ TextArea {
     Words {
         id: hintLine
         objectName: "send-hint"
+        parent: a.frame
         visible: a.hinted
         anchors.right: parent.right
         anchors.rightMargin: a.padding
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: a.beside ? a.bottomPadding + 2 : Math.round(a.padding * 0.6)
+        anchors.bottomMargin: a.framed ? 13 : Math.round(a.padding * 0.6)
         text: a.hint
         size: Theme.small
         tone: "faint"
