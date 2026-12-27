@@ -1567,7 +1567,7 @@ mod tests {
     }
 
     #[test]
-    fn a_cards_history_never_repeats_a_comment_a_reply_or_a_former_private_note() {
+    fn a_cards_history_never_repeats_a_comment_a_reply_a_question_or_a_former_private_note() {
         let h = home(None, false);
         let grace = json!({"name": "Grace Hopper", "username": "grace"});
         let at = "2026-12-01T00:00:00.000Z";
@@ -1586,7 +1586,6 @@ mod tests {
                 json!({"comment_id": null, "name": "console.txt"}),
             ),
             ("mark", json!({"to": "check"})),
-            ("ask", json!({"to": "Ada Lovelace"})),
             ("answer", json!({"to": "Ada Lovelace"})),
         ];
         let mut events: Vec<Value> = others
@@ -1607,6 +1606,7 @@ mod tests {
             "attachment",
             json!({"comment_id": 5, "name": "total.png"}),
         ));
+        events.push(event("ask", json!({})));
         let thread: crate::wire::Thread = serde_json::from_value(json!({
             "issue": {"id": 1, "key": "BUG-1", "kind": "bug", "title": "Two", "body": "b", "status": "inbox", "stage": "inbox",
                 "created_at": at, "updated_at": at},

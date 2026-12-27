@@ -421,7 +421,7 @@ pub struct CardEvent {
 }
 
 pub fn repeats_a_comment(kind: &str, detail: &Value) -> bool {
-    kind == "comment" || kind == "attachment" && detail["comment_id"].is_i64()
+    matches!(kind, "comment" | "ask") || kind == "attachment" && detail["comment_id"].is_i64()
 }
 
 fn events_today<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<CardEvent>, D::Error> {

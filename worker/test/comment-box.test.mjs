@@ -65,7 +65,7 @@ test("a comment is sent without a word about private notes, and none of them is 
   await s.context.close();
 });
 
-test("a card's history shows a comment, a reply and a former private note once each and keeps its other lines", async () => {
+test("a card's history shows a comment, a reply and a former private note once each, leaves out that the person was asked, and keeps its other lines", async () => {
   const at = (m) => new Date(Date.parse("2026-12-02T09:00:00Z") + m * 600000).toISOString();
   const by = { actor: "grace@example.com", actor_name: "Grace Hopper", by: { email: "grace@example.com", name: "Grace Hopper", username: "grace" } };
   const comment = (id, body, more = {}) => ({ id, parent_id: null, author: { email: by.actor, name: by.actor_name, username: "grace" }, body, internal: false, created_at: at(id), attachments: [], mentions: [], reactions: [], ...more });
@@ -81,6 +81,7 @@ test("a card's history shows a comment, a reply and a former private note once e
       { kind: "assignee", at: at(9), ...by, detail: { to: { username: "grace" } } },
       { kind: "title", at: at(11), ...by, detail: { from: "One", to: "Two" } },
       { kind: "mark", at: at(13), ...by, detail: { to: "check" } },
+      { kind: "ask", at: at(14), ...by, detail: {} },
       { kind: "answer", at: at(15), ...by, detail: { go: true } },
     ],
   }) } });
@@ -95,6 +96,6 @@ test("a card's history shows a comment, a reply and a former private note once e
   assert.equal(seen.marks, 0);
   const lines = seen.rows.filter((row) => !bodies.includes(row)).join("\n");
   for (const kept of ["New → Planned", "→ @grace", "marked", "Go"]) assert.ok(lines.toLowerCase().includes(kept.toLowerCase()), `${kept} is missing:\n${lines}`);
-  assert.ok(!/internal|comment|total\.png/i.test(lines), lines);
+  assert.ok(!/internal|comment|total\.png|asked/i.test(lines), lines);
   await s.context.close();
 });
