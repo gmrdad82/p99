@@ -248,7 +248,9 @@ for (const [picked, aside, name] of [["codex", "claude", "Codex"], ["claude", "c
   assert.deepEqual([(await board()).kind, (await board()).to], ["go", picked], "the board names the one that builds");
   await w.take(turns.find((t) => t.kind === "go").id, ONE, picked);
   assert.equal(await board(), undefined, "the other agent's news is nobody's turn");
-  assert.deepEqual(w.all("SELECT detail_json FROM events WHERE kind = 'answer'").map((e) => JSON.parse(e.detail_json)), [{ go: true, with: picked, note: "small steps" }]);
+  assert.deepEqual(w.all("SELECT detail_json FROM events WHERE kind = 'answer'").map((e) => JSON.parse(e.detail_json)), [{ go: true, with: picked, note: "small steps", talk_at: at }]);
+  const twice = await w.call("POST", `/cards/${key}/answer`, { with: picked, note: "small steps", talk_at: at }, ADA, 200);
+  assert.deepEqual([twice.already, twice.go, twice.with], [true, true, said.with], "the same press sent twice is one go");
   const again = await w.call("POST", `/cards/${key}/answer`, { with: aside, talk_at: at }, ADA, 409);
   assert.match(again.message, /read the card again/);
   assert.equal(w.all("SELECT id FROM turns WHERE kind = 'go'").length, 1, "a second press gives no second go");
@@ -281,7 +283,7 @@ test("a talk that stopped takes a go with one agent, and an answer without a nam
   const { key, at } = await agreed(old);
   await old.call("POST", `/cards/${key}/answer`, { go: true, talk_at: at }, ADA, 200);
   assert.deepEqual((await old.mine()).map((t) => [t.kind, t.to, t.from]), [["go", "claude", null]]);
-  assert.deepEqual(old.all("SELECT detail_json FROM events WHERE kind = 'answer'").map((e) => JSON.parse(e.detail_json)), [{ go: true }]);
+  assert.deepEqual(old.all("SELECT detail_json FROM events WHERE kind = 'answer'").map((e) => JSON.parse(e.detail_json)), [{ go: true, talk_at: at }]);
 });
 
 test("the board says whose turn it is on each card, for the person's own agents only", async () => {

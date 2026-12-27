@@ -158,7 +158,8 @@ export async function postAnswer(c, rawKey) {
   const picked = body.with !== undefined && body.with !== null;
   const go = picked && body.go === undefined ? true : body.go;
   if (typeof go !== "boolean" || (picked && !go) || note === undefined || (note !== null && !K.isText(note, 0, NOTE_CHARS))) K.fail(400, ANSWER_RULE);
-  await samePlan(c, row.id, body.talk_at);
+  const same = await samePlan(c, row.id, body.talk_at, go, picked ? agentWord(body.with) : null);
+  if (same) return K.json(200, { key: K.keyOf(row.kind, row.id), go, ...(same.with ? { with: same.with } : {}), note: same.note ?? null, ask: "", already: true });
   if (picked && (body.talk_at === undefined || body.talk_at === null)) {
     const said = await goStraight(c, row, agentWord(body.with), note);
     if (said) return said;
@@ -173,7 +174,7 @@ export async function postAnswer(c, rawKey) {
     DB.prepare(`${K.EVENT_INSERT} SELECT ?1, ?2, 'answer', ?3, 0, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM mentions WHERE email = ?7 AND item_id = ?1 AND reason = 'ask')`).bind(
       row.id,
       c.actor.email,
-      JSON.stringify({ go, ...(to ? { with: to } : {}), ...(note ? { note } : {}) }),
+      JSON.stringify({ go, ...(to ? { with: to } : {}), ...(note ? { note } : {}), ...(body.talk_at ? { talk_at: body.talk_at } : {}) }),
       c.now,
       ...K.actorBinds(c),
       email,

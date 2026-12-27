@@ -529,10 +529,18 @@ export function goStatements(c, itemId, go, to = null) {
   ];
 }
 
-export async function samePlan(c, itemId, at) {
-  if (at === undefined || at === null) return;
+export async function samePlan(c, itemId, at, go, to) {
+  if (at === undefined || at === null) return null;
   const talk = await talkStatement(c, itemId).first();
-  if (!talk || !isSettled(talk) || talk.at !== at) K.fail(409, PLAN_MOVED);
+  if (talk && isSettled(talk) && talk.at === at) return null;
+  const given = talk && talk.state === "ended" ? await givenStatement(c, itemId, talk.at).first() : null;
+  const said = given ? JSON.parse(given.detail_json) : null;
+  if (!said || said.talk_at !== at || said.go !== go || (to && said.with !== to)) K.fail(409, PLAN_MOVED);
+  return said;
+}
+
+function givenStatement(c, itemId, at) {
+  return c.env.DB.prepare("SELECT detail_json FROM events WHERE item_id = ?1 AND kind = 'answer' AND at = ?2 AND actor_email = ?3 ORDER BY id DESC LIMIT 1").bind(itemId, at, c.actor.email);
 }
 
 export function toldGo(c, row, turns) {

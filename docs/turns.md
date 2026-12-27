@@ -94,7 +94,7 @@ The last question or comment of a person that has no answer yet, or null. `comme
 
 To mark a comment on the card, find the newest turn whose `comment` is that comment's `id`: with `to` it reads "said to Codex", and once `unseen_at` has passed, "Codex hasn't answered yet".
 
-An agreement and a stopped talk are an `ask` in Waiting on you, with the same go and no a reader's question has (`POST /cards/{key}/answer`). `settled.state` says which of the two it is. The web and the app send `talk_at`, the `at` of the talk the person has on screen: when that is no longer how the talk stands, the answer is 409 and nothing is said, so a go never lands on a plan they didn't read.
+An agreement and a stopped talk are an `ask` in Waiting on you, with the same go and no a reader's question has (`POST /cards/{key}/answer`). `settled.state` says which of the two it is. The web and the app send `talk_at`, the `at` of the talk the person has on screen: when that is no longer how the talk stands, the answer is 409 and nothing is said, so a go never lands on a plan they didn't read. The same press sent twice (same `talk_at`, same answer, same agent) is one answer: the second is 200 with `already`.
 
 The body is `{"go":true|false,"note"?,"talk_at"?}`, or `{"with":"codex","note"?,"talk_at"?}` for a go to one agent of the talk. `builders`, on a talk that is `agreed` or `stopped`, lists the agents `with` may name.
 
