@@ -87,6 +87,7 @@ Answers 1.0 Answers.qml
 Givers 1.0 Givers.qml
 SparkWords 1.0 SparkWords.qml
 AppIcon 1.0 AppIcon.qml
+Strip 1.0 Strip.qml
 SyncDot 1.0 SyncDot.qml
 Tag 1.0 Tag.qml
 Toast 1.0 Toast.qml
@@ -95,6 +96,7 @@ ThemeSwitch 1.0 ThemeSwitch.qml
 TopBar 1.0 TopBar.qml
 Tour 1.0 Tour.qml
 Viewer 1.0 Viewer.qml
+ViewerPage 1.0 ViewerPage.qml
 WaitingList 1.0 WaitingList.qml
 WaitingSwipe 1.0 WaitingSwipe.qml
 Who 1.0 Who.qml

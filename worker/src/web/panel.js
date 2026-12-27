@@ -62,6 +62,9 @@ const WORDS = {
   retry: "Retry",
   remove: "Remove",
   preview: "Preview",
+  previous_file: "Previous file",
+  next_file: "Next file",
+  all_files: "All files",
   view: "View",
   download: "Download",
   new_tab: "Open in a new tab",
@@ -766,111 +769,391 @@ function lensable(a, kid, cls) {
   link.p99Shot = a;
   return link;
 }
+const GUTTER = 18;
+const SEAT = 6;
+const TURN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" d="M14.5 5.5L8 12L14.5 18.5"/></svg>';
 function lens(list, i) {
-  let url = null, nat = [1, 1], full = false, at = [0, 0], grip = null, moved = false, last = null;
-  const pic = h("img", { alt: "", draggable: "false" });
+  const most = list.length - 1;
+  const within = (n) => Math.max(0, Math.min(most, n));
+  let pos = i, cut = false, skims = false, run = 0, full = false, at = [0, 0], grip = null, moved = false, last = null;
+  let quiet = 0, later = 0, spent = false, rolled = 0, speed = 0, turns = 0;
+  const pages = new Map();
+  const row = h("div", { class: "p99-lens-row" });
   const film = h("video", { class: "p99-lens-film", controls: true, playsinline: true, hidden: true });
-  const drop = () => { if (url) URL.revokeObjectURL(url); url = null; film.pause(); film.removeAttribute("src"); };
   const name = h("span", { class: "p99-lens-name" });
   const get = h("button", { type: "button", class: "p99-lens-get", text: say("download"), onclick: (e) => download(list[i])(e) });
-  const box = viewer(say("preview"), "p99-viewer p99-lens", [pic, film, h("div", { class: "p99-lens-bar" }, name, get, closer(unview))], () => { drop(); removeEventListener("resize", resize); });
-  let room = [box.clientWidth, box.clientHeight];
+  const go = (d) => {
+    const b = h("button", { type: "button", class: "p99-lens-go", "aria-label": say(d < 0 ? "previous_file" : "next_file"), onclick: () => step(d) });
+    b.innerHTML = TURN;
+    return b;
+  };
+  const strip = most > 0 ? filmStrip(list, { skim, landed: (n) => glide(n, 220), jump, step }) : null;
+  const drop = (p) => { if (p.url) URL.revokeObjectURL(p.url); p.el.remove(); p.said.remove(); };
+  const box = viewer(say("preview"), "p99-viewer p99-lens", [row, film, strip && [go(-1), go(1), strip.el], h("div", { class: "p99-lens-bar" }, name, get, closer(unview))], () => {
+    cancelAnimationFrame(run);
+    clearTimeout(quiet);
+    clearTimeout(later);
+    pages.forEach(drop);
+    film.pause();
+    film.removeAttribute("src");
+    removeEventListener("resize", resize);
+  });
+  let room = [1, 1];
+  const measure = () => {
+    if (strip) strip.size(box.clientWidth, box.clientWidth < 600 || box.clientHeight < 500 ? 46 : 72);
+    box.style.setProperty("--foot", (strip ? strip.tall + 26 : 0) + "px");
+    room = [row.clientWidth, row.clientHeight];
+  };
   const one = () => 1 / (devicePixelRatio || 1);
-  const fit = () => Math.min((room[0] - 2 * EDGE) / nat[0], (room[1] - 2 * EDGE) / nat[1], one());
-  const fitted = () => { const k = fit(); return [(room[0] - nat[0] * k) / 2, (room[1] - nat[1] * k) / 2, k]; };
-  const hold = (p) => room.map((side, n) => { const big = nat[n] * one(); return big <= side ? (side - big) / 2 : Math.min(0, Math.max(side - big, p[n])); });
+  const stride = () => room[0] + GUTTER;
+  const nat = () => (pages.get(i) || { nat: [1, 1] }).nat;
+  const fit = (s = nat()) => Math.min((room[0] - 2 * EDGE) / s[0], (room[1] - 2 * EDGE) / s[1], one());
+  const fitted = (s = nat()) => { const k = fit(s); return [(room[0] - s[0] * k) / 2, (room[1] - s[1] * k) / 2, k]; };
+  const hold = (p) => room.map((side, n) => { const big = nat()[n] * one(); return big <= side ? (side - big) / 2 : Math.min(0, Math.max(side - big, p[n])); });
   function lay() {
     if (full) at = hold(at);
-    const [left, top, k] = full ? [at[0], at[1], one()] : fitted();
-    pic.style.transform = `translate(${left}px,${top}px) scale(${k})`;
+    const view = cut ? i : pos;
+    for (const [n, p] of pages) {
+      const off = (n - view) * stride();
+      const out = Math.abs(n - view) >= 1;
+      const [left, top, k] = full && n === i ? [at[0], at[1], one()] : fitted(p.nat);
+      p.el.style.transform = `translate(${left + off}px,${top}px) scale(${k})`;
+      p.el.style.visibility = p.ready && !out ? "" : "hidden";
+      p.said.style.transform = `translate(${off}px,0)`;
+      p.said.hidden = p.ready || out;
+    }
+    if (strip) strip.lay(pos, i);
     box.classList.toggle("is-zoomed", full);
     box.classList.toggle("can-zoom", !full && fit() < one() * 0.999);
   }
-  const still = () => { box.classList.add("is-still"); lay(); requestAnimationFrame(() => box.classList.remove("is-still")); };
+  const still = () => { box.classList.add("is-still"); lay(); if (!run && !grip) requestAnimationFrame(() => { if (!run && !grip) box.classList.remove("is-still"); }); };
   const point = (e) => [e.clientX, e.clientY];
   const flip = (p) => {
+    if (run || film.hidden === false) return;
     if (full) { full = false; return lay(); }
     if (fit() >= one() * 0.999) return false;
     const [left, top, k] = fitted();
-    const q = p && p[0] >= left && p[1] >= top && p[0] <= left + nat[0] * k && p[1] <= top + nat[1] * k ? p : room.map((v) => v / 2);
+    const q = p && p[0] >= left && p[1] >= top && p[0] <= left + nat()[0] * k && p[1] <= top + nat()[1] * k ? p : room.map((v) => v / 2);
     at = [q[0] - (q[0] - left) * one() / k, q[1] - (q[1] - top) * one() / k];
     full = true;
     lay();
   };
-  const show = (n) => {
-    i = (n + list.length) % list.length;
+  function page(n) {
+    if (n < 0 || n > most || pages.has(n)) return;
+    const a = list[n];
+    const p = { nat: [1, 1], ready: false, url: null, el: h("img", { alt: a.name || "", draggable: "false" }), said: h("span", { class: "p99-lens-said", text: a.name || say("preview") }) };
+    pages.set(n, p);
+    p.el.onload = () => {
+      p.nat = [p.el.naturalWidth || 1, p.el.naturalHeight || 1];
+      p.el.style.width = p.nat[0] + "px";
+      p.el.style.height = p.nat[1] + "px";
+      p.ready = true;
+      still();
+    };
+    row.append(p.el, p.said);
+    const src = plays(a) ? a.frame_src : a.src;
+    if (src) p.el.src = src;
+    else if (!plays(a)) blobOf(a.id).then((b) => { if (pages.get(n) === p) p.el.src = p.url = URL.createObjectURL(b); }, () => {});
+  }
+  function around() {
+    for (const [n, p] of pages) if (Math.abs(n - i) > 2) { pages.delete(n); drop(p); }
+    for (const d of [0, 1, -1, 2, -2]) page(i + d);
+    lay();
+  }
+  function rest() {
+    run = 0;
+    skims = cut = false;
+    box.classList.remove("is-moving");
+    around();
     const a = list[i];
-    full = false;
-    drop();
-    name.textContent = (a.name || say("preview")) + (list.length > 1 ? "  ·  " + (i + 1) + " / " + list.length : "");
-    get.hidden = !a.id;
-    pic.alt = a.name || "";
-    pic.style.visibility = "hidden";
-    pic.hidden = plays(a);
-    film.hidden = !plays(a);
-    film.setAttribute("aria-label", a.name || "");
-    if (plays(a)) {
-      nat = [1, 1];
+    if (plays(a) && film.hidden) {
+      film.hidden = false;
+      film.setAttribute("aria-label", a.name || "");
       film.src = a.src;
       fillFrame(a);
-      return lay();
     }
-    (a.src ? Promise.resolve(a.src) : blobOf(a.id).then((b) => URL.createObjectURL(b))).then((u) => {
-      if (list[i] !== a || !box.isConnected) return a.src ? null : URL.revokeObjectURL(u);
-      if (!a.src) url = u;
-      pic.src = u;
-    }, () => {});
-  };
-  pic.onload = () => {
-    nat = [pic.naturalWidth || 1, pic.naturalHeight || 1];
-    pic.style.width = nat[0] + "px";
-    pic.style.height = nat[1] + "px";
     still();
-    pic.style.visibility = "";
-  };
-  pic.addEventListener("pointerdown", (e) => {
-    if (!full || e.button) return;
-    grip = [e.clientX, e.clientY, at[0], at[1]];
+  }
+  function stir() {
+    cancelAnimationFrame(run);
+    run = 0;
+    if (!film.hidden) {
+      film.hidden = true;
+      film.pause();
+      film.removeAttribute("src");
+    }
+    box.classList.add("is-still", "is-moving");
+  }
+  function pick(n) {
+    if (n === i) return;
+    full = false;
+    i = n;
+    title();
+    page(i);
+    clearTimeout(later);
+    later = setTimeout(around, 90);
+  }
+  function title() {
+    const a = list[i];
+    name.textContent = (a.name || say("preview")) + (most > 0 ? "  ·  " + (i + 1) + " / " + list.length : "");
+    get.hidden = !a.id;
+  }
+  function glide(to, ms) {
+    stir();
+    const from = pos, began = performance.now();
+    if (from === to || matchMedia("(prefers-reduced-motion: reduce)").matches) ms = 0;
+    const tick = (now) => {
+      const x = ms ? Math.max(0, Math.min(1, (now - began) / ms)) : 1;
+      pos = x === 1 ? to : from + (to - from) * (1 - (1 - x) ** 3);
+      if (skims) pick(within(Math.round(pos)));
+      if (x === 1) return rest();
+      run = requestAnimationFrame(tick);
+      lay();
+    };
+    tick(began);
+  }
+  function step(d) {
+    if (most < 1) return;
+    const to = i + d;
+    if (to < 0 || to > most) return jump((to + list.length) % list.length);
+    skims = cut = false;
+    pick(to);
+    glide(to, 260);
+  }
+  function jump(n) {
+    if (n === i || most < 1) return;
+    if (Math.abs(n - i) === 1 && !cut) return step(n - i);
+    skims = false;
+    cut = true;
+    pick(n);
+    glide(n, 260);
+  }
+  function skim(p) {
+    stir();
+    cut = skims = true;
+    pos = within(p);
+    pick(Math.round(pos));
+    lay();
+  }
+  function follow(p) {
+    p = Math.max(i - 1, Math.min(i + 1, p));
+    const over = p - within(p);
+    pos = within(p) + Math.sign(over) * 0.28 * (1 - 1 / (Math.abs(over) * 1.6 + 1));
+    lay();
+  }
+  function letGo(speed) {
+    const gone = pos - i;
+    const flick = Math.abs(speed) > 0.35 && speed * gone > 0;
+    const on = flick || (Math.abs(gone) > 1 / 3 && Math.abs(speed) < 0.35);
+    const to = within(on ? i + Math.sign(gone) : i);
+    const left = Math.abs(to - pos) * stride();
+    pick(to);
+    glide(to, Math.max(140, Math.min(300, flick ? 3 * left / Math.abs(speed) : 300)));
+  }
+  row.addEventListener("pointerdown", (e) => {
     moved = false;
-    pic.setPointerCapture(e.pointerId);
-    box.classList.add("is-dragging");
+    if (e.button || !e.isPrimary) return;
+    grip = { x: e.clientX, y: e.clientY, at, track: [] };
   });
   box.addEventListener("pointermove", (e) => {
     last = point(e);
     if (!grip) return;
-    const d = [e.clientX - grip[0], e.clientY - grip[1]];
-    if (Math.hypot(d[0], d[1]) > 4) moved = true;
-    at = [grip[2] + d[0], grip[3] + d[1]];
-    lay();
+    const d = [e.clientX - grip.x, e.clientY - grip.y];
+    if (!moved) {
+      if (full ? Math.hypot(d[0], d[1]) <= 4 : Math.abs(d[0]) < 7 || Math.abs(d[0]) < Math.abs(d[1])) return;
+      moved = true;
+      if (!full && most < 1) return void (grip = null);
+      row.setPointerCapture(e.pointerId);
+      box.classList.add("is-dragging");
+      if (!full) {
+        stir();
+        skims = cut = false;
+        grip.from = pos;
+        grip.x = e.clientX;
+      }
+    }
+    if (full) {
+      at = [grip.at[0] + d[0], grip.at[1] + d[1]];
+      return lay();
+    }
+    grip.track = grip.track.filter((t) => e.timeStamp - t[0] < 90).concat([[e.timeStamp, e.clientX]]);
+    follow(grip.from - (e.clientX - grip.x) / stride());
   });
-  const letGo = () => { grip = null; box.classList.remove("is-dragging"); };
-  pic.addEventListener("pointerup", letGo);
-  pic.addEventListener("pointercancel", letGo);
+  const dropped = (e) => {
+    const was = grip;
+    grip = null;
+    box.classList.remove("is-dragging");
+    if (was && moved && !full) letGo(e.type === "pointerup" ? pace(was.track, e.timeStamp) : 0);
+  };
+  row.addEventListener("pointerup", dropped);
+  row.addEventListener("pointercancel", dropped);
   box.addEventListener("click", (e) => {
-    if (e.target.closest(".p99-lens-bar") || e.target === film) return;
-    if (e.target !== pic) return unview();
     if (moved) return void (moved = false);
+    if (e.target.closest(".p99-lens-bar, .p99-lens-strip, .p99-lens-go") || e.target === film) return;
+    if (e.target !== (pages.get(i) || {}).el) return unview();
     if (flip(point(e)) === false) unview();
   });
   box.addEventListener("wheel", (e) => {
     e.preventDefault();
-    if (!full) return;
     const across = e.shiftKey && !e.deltaX;
-    at = [at[0] - (across ? e.deltaY : e.deltaX), at[1] - (across ? 0 : e.deltaY)];
-    still();
+    if (strip && strip.el.contains(e.target)) {
+      turns += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (Math.abs(turns) < 90) return;
+      step(Math.sign(turns));
+      turns = 0;
+      return;
+    }
+    if (full) {
+      at = [at[0] - (across ? e.deltaY : e.deltaX), at[1] - (across ? 0 : e.deltaY)];
+      return still();
+    }
+    if (most < 1 || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    clearTimeout(quiet);
+    if (!spent) {
+      if (!rolled) { stir(); skims = cut = false; speed = 0; } else speed = speed * 0.6 + e.deltaX / Math.max(4, e.timeStamp - rolled) * 0.4;
+      rolled = e.timeStamp;
+      follow(pos + e.deltaX / stride());
+      if (Math.abs(pos - i) > 0.999) { spent = true; pick(within(Math.round(pos))); glide(i, 0); }
+    }
+    quiet = setTimeout(() => { if (!spent) letGo(speed); spent = false; rolled = 0; }, 110);
   }, { passive: false });
   box.addEventListener("keydown", (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || (e.key === " " && e.target === get)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.key === " " && e.target !== box && e.target.tagName === "BUTTON")) return;
     if (e.key === " " && !film.hidden) { if (film.paused) film.play().catch(() => {}); else film.pause(); }
     else if (e.key === " " || e.key === "z" || e.key === "Z") flip(last);
-    else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && list.length > 1) show(i + (e.key === "ArrowLeft" ? -1 : 1));
+    else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && most > 0) step(e.key === "ArrowLeft" ? -1 : 1);
+    else if ((e.key === "Home" || e.key === "End") && most > 0) jump(e.key === "Home" ? 0 : most);
     else return;
     e.preventDefault();
     e.stopPropagation();
   });
-  const resize = () => { room = [box.clientWidth, box.clientHeight]; lay(); };
+  const resize = () => { measure(); still(); };
   addEventListener("resize", resize);
-  show(i);
+  measure();
+  title();
+  rest();
+}
+function pace(track, now) {
+  const late = track.filter((t) => now - t[0] < 90);
+  if (late.length < 2) return 0;
+  const [a, b] = [late[0], late[late.length - 1]];
+  return (a[1] - b[1]) / Math.max(8, b[0] - a[0]);
+}
+function filmStrip(list, on) {
+  const most = list.length - 1;
+  const ratios = list.map(() => 0.8);
+  const frame = h("i", { class: "p99-lens-frame", "aria-hidden": "true" });
+  const tiles = list.map((a, n) => {
+    const b = h("button", { type: "button", tabindex: "-1", "aria-label": (a.name || say("preview")) + ", " + (n + 1) + " / " + list.length, onclick: (e) => { if (!e.detail) on.jump(n); } }, sign(plays(a) ? PLAY : IMAGE, "p99-lens-mini"));
+    return b;
+  });
+  const track = h("div", { class: "p99-lens-track" }, tiles, frame);
+  const el = h("div", { class: "p99-lens-strip", role: "group", "aria-label": say("all_files") }, track);
+  const it = { el, tall: 72, size, lay };
+  const asked = new Set();
+  let seats = [], total = 0, width = 1, offset = 0, slides = false, now = [0, 0], grip = null, lag = 0, lagging = 0;
+  const centre = (n) => seats[n].x + seats[n].w / 2;
+  const middle = (p) => { const n = Math.max(0, Math.min(most - 1, Math.floor(p))); return centre(n) + (centre(n + 1) - centre(n)) * (p - n); };
+  const breadth = (p) => { const q = Math.max(0, Math.min(most, p)), n = Math.floor(q); return seats[n].w + (seats[Math.min(most, n + 1)].w - seats[n].w) * (q - n); };
+  const under = (x) => {
+    if (x <= centre(0)) return 0;
+    for (let n = 0; n < most; n++) if (x < centre(n + 1)) return n + (x - centre(n)) / (centre(n + 1) - centre(n));
+    return most;
+  };
+  function size(w, tall) {
+    width = w;
+    it.tall = tall;
+    el.style.setProperty("--tall", tall + "px");
+    let x = 0;
+    seats = ratios.map((r) => { const s = { x, w: Math.round(tall * Math.max(0.45, Math.min(2.1, r))) }; x += s.w + SEAT; return s; });
+    total = x - SEAT;
+    slides = total > width - 24;
+    tiles.forEach((b, n) => { b.style.left = seats[n].x + "px"; b.style.width = seats[n].w + "px"; });
+  }
+  function shaped(n, w, h) {
+    ratios[n] = w / h;
+    size(width, it.tall);
+    lay(...now);
+  }
+  function load(n) {
+    if (asked.has(n)) return;
+    asked.add(n);
+    const a = list[n], src = a.frame_src || (plays(a) ? null : a.src);
+    const come = (e, w, h) => { tiles[n].prepend(e); tiles[n].classList.add("is-in"); shaped(n, w, h); };
+    if (src) {
+      const img = h("img", { alt: "", draggable: "false", decoding: "async" });
+      img.onload = () => come(img, img.naturalWidth || 1, img.naturalHeight || 1);
+      img.src = src;
+    } else if (!plays(a)) {
+      const c = thumb(a, MINI, () => come(c, c.width, c.height));
+    }
+  }
+  function lay(pos, at) {
+    now = [pos, at];
+    offset = slides ? width / 2 - middle(pos) : (width - total) / 2;
+    track.style.transform = `translate(${offset}px,0)`;
+    const wide = breadth(pos);
+    frame.style.transform = `translate(${middle(pos) - wide / 2 - 5}px,0)`;
+    frame.style.width = wide + 10 + "px";
+    tiles.forEach((b, n) => {
+      b.style.opacity = String(0.55 + 0.45 * Math.max(0, 1 - Math.abs(n - pos)));
+      if (n === at) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+      const x = seats[n].x + offset;
+      if (x + seats[n].w > -width / 3 && x < width * 4 / 3) load(n);
+    });
+  }
+  const place = (x) => (slides ? under(grip.from - (x - grip.x)) : under(x - offset));
+  const put = () => on.skim(place(grip.now) + lag);
+  function ease() {
+    const from = lag, began = performance.now();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return void (lag = 0);
+    const tick = (t) => {
+      if (!grip) return;
+      const x = Math.max(0, Math.min(1, (t - began) / 140));
+      lag = from * (1 - x) ** 3;
+      put();
+      if (x < 1) lagging = requestAnimationFrame(tick);
+    };
+    lagging = requestAnimationFrame(tick);
+  }
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button || !e.isPrimary) return;
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    grip = { x: e.clientX, now: e.clientX, from: 0, on: false, track: [[e.timeStamp, e.clientX]] };
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (!grip) return;
+    grip.now = e.clientX;
+    grip.track = grip.track.filter((t) => e.timeStamp - t[0] < 90).concat([[e.timeStamp, e.clientX]]);
+    if (!grip.on) {
+      if (Math.abs(e.clientX - grip.x) < 6) return;
+      Object.assign(grip, { on: true, x: e.clientX, from: middle(now[0]) });
+      lag = now[0] - place(e.clientX);
+      ease();
+    }
+    put();
+  });
+  const end = (e) => {
+    if (!grip) return;
+    const was = grip, up = e.type === "pointerup";
+    cancelAnimationFrame(lagging);
+    if (was.on) {
+      const speed = slides && up ? pace(was.track, e.timeStamp) : 0;
+      const to = up ? Math.round(Math.abs(speed) > 0.35 ? under(was.from - (e.clientX - was.x) + speed * 160) : place(e.clientX)) : now[1];
+      grip = null;
+      on.landed(to);
+      return;
+    }
+    grip = null;
+    if (!up) return;
+    const x = e.clientX - offset;
+    const n = seats.findIndex((s) => x < s.x + s.w + SEAT / 2);
+    on.jump(n < 0 ? most : n);
+  };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+  return it;
 }
 function zoom(e) {
   const t = e.target;
