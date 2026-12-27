@@ -14,7 +14,8 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `atOnce` answers a read from the kept copy in the same frame | the first frame of the board, a card and Waiting on you | window-only, see below | - |
 | `keepView` keeps the last view for the next start | every screen | window-only, see below | - |
 | `localLink` names the space a link opens by this device's own slug | a link followed from outside | window-only, see below | - |
-| `notify` shows a system notification | a ping while the app runs | window-only, see below; `p99 reader wait` reads the same pings | `{"pings"}` |
+| `notify` shows a system notification | a card starts to wait for the person while the app runs | window-only, see below; `p99 cards --waiting` lists the same cards | `count` `cards` with `reason` |
+| `unnotify` takes a card's notification away | a card no longer waits for the person | window-only, see below; `p99 cards --waiting` lists the same cards | `count` `cards` with `reason` |
 | `settings` reads the app's settings | Settings › Appearance, Notifications, Updates | `p99 settings` | one field per setting |
 | `setSettings` changes a setting | Settings › Appearance, Notifications, Updates, the rail | `p99 settings <NAME> <TO>` | the setting |
 | `signedIn` says who is signed in at the shared sign-in; Account also shows whom the person's spaces know | Settings › Account | `p99 signin --list` | `{"email","shared","person","spaces","invites"}` |
@@ -188,7 +189,7 @@ These can't exist in a terminal. The row names the command that reaches the same
 - `unheardAnswers` and `answerHeard`: a window can close before its press arrives; `p99 reader go` and `p99 reader no` say at once whether it did.
 - `keepView`: a window reopens at its last screen; a terminal has no screen to reopen.
 - `localLink`: a window follows a link to a space of its own list; a terminal names the space with `--space`.
-- `notify`: a system notification belongs to a running window; `p99 reader wait` and `p99 reader take` read the same pings.
+- `notify` and `unnotify`: a system notification belongs to a running window; `p99 cards --waiting` lists the cards it is about.
 - `pushToken`: a phone hands its push token to the app at start; a terminal gets no push. `p99 devices` and `p99 devices remove` list and drop the devices.
 - `pushProof`: the shared sign-in pushes a one-time challenge to a phone that registers there, and the app sends it back to prove it holds the token ([push.md](push.md#proof-that-the-phone-holds-its-token)); a terminal holds no push token.
 - `restartToUpdate` and `restartApp`: they restart the window; `p99 update` installs, and the next `p99` is the new one.

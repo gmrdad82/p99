@@ -2,6 +2,7 @@ import { EVENT_INSERT, K, actorBinds, byOf } from "./kit.js";
 import { agentSaid } from "./agents.js";
 import { BACKUP_TABLES } from "./backup.js";
 import { reachesItem, requireOwnerOf } from "./grants.js";
+import { watch } from "./waiters.js";
 
 const R2_BATCH = 1000;
 const UPLOAD_GRACE_MS = 15 * 60 * 1000;
@@ -21,6 +22,7 @@ export async function deleteIssue(c, rawKey) {
   K.requireManager(c);
   const row = await K.loadItem(c, rawKey);
   requireOwnerOf(c, row);
+  await watch(c, [row]);
   const { DB } = c.env;
   const key = K.keyOf(row.kind, row.id);
   const later = new Date(Date.parse(c.now) + UPLOAD_GRACE_MS).toISOString();

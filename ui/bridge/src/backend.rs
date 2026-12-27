@@ -44,6 +44,9 @@ pub mod qobject {
             text: &QString,
         );
 
+        #[qinvokable]
+        fn unnotify(self: Pin<&mut Self>, space: &QString, key: &QString);
+
         #[qsignal]
         fn answered(self: Pin<&mut Self>, id: i32, ok: bool, json: &QString);
 
@@ -231,6 +234,12 @@ impl qobject::CoreBackend {
                 &title.to_string(),
                 &text.to_string(),
             );
+        }
+    }
+
+    pub fn unnotify(self: Pin<&mut Self>, space: &QString, key: &QString) {
+        if let Some(engine) = &self.engine {
+            engine.unnotify(&space.to_string(), &key.to_string());
         }
     }
 }

@@ -35,22 +35,21 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.json.JSONObject;
+import java.util.Set;
 
 public final class P99Push {
     private P99Push() {}
 
-    public static final String CHANNEL = "updates";
+    public static final String CHANNEL = "waits";
     private static final String UNCOUNTED = "cards";
-    private static final String[][] CHANNELS = {
-        { "mentions", "Mentions and replies", "When someone mentions you or replies to your comment" },
-        { "assigned", "Assigned to you", "When a card is assigned to you or filed for you" },
-        { CHANNEL, "Card updates", "Comments, moves, marks, reactions and edits on your cards" },
-        { "due", "Due", "When the due day of one of your cards is set or changed" },
-    };
+    private static final String[] BEFORE = { "mentions", "assigned", "updates", "due" };
+    private static final String OFF = "off";
+    private static final String TOLD = "told:";
+    private static final long TOLD_MS = 28L * 24 * 60 * 60 * 1000;
     private static final String SUMMARY = "p99-space:";
     private static final int SUMMARY_LINES = 5;
     public static final String OPEN = "com.pitomd.p99.OPEN_CARD";
@@ -157,8 +156,9 @@ public final class P99Push {
         if (manager == null)
             return;
         channels(context);
-        final String channel = known(data.get("channel"));
         final String tag = filled(data.get("tag"), link);
+        if (off(context, data.get("channel")) || !newer(context, tag, data.get("at"), true))
+            return;
         final String body = filled(data.get("body"), "");
         final String subtitle = data.get("subtitle");
         final String space = filled(data.get("group"), UNCOUNTED);
@@ -166,13 +166,12 @@ public final class P99Push {
         final String kind = filled(data.get("kind"), "update");
         final String who = data.get("who");
         final long when = System.currentTimeMillis();
-        final int badge = count(context, data.get("space"), data.get("badge"));
         final PendingIntent tap = opening(context, tag, link);
         Bitmap face = picture(context, data.get("picture"), data.get("person"), data.get("picture_v"));
         if (face == null)
             face = face(context, data.get("initials"), data.get("face"));
         face = marked(context, face, data.get("agent"));
-        final Notification.Builder notice = new Notification.Builder(context, channel)
+        final Notification.Builder notice = new Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.p99_notice)
                 .setColor(COLOUR)
                 .setContentTitle(title)
@@ -181,7 +180,6 @@ public final class P99Push {
                 .setAutoCancel(true)
                 .setShowWhen(true)
                 .setWhen(when)
-                .setNumber(badge)
                 .setBadgeIconType(Notification.BADGE_ICON_SMALL)
                 .setCategory(categoryOf(kind))
                 .setGroup(group)
@@ -201,43 +199,15 @@ public final class P99Push {
         if (face != null)
             notice.setLargeIcon(face);
         manager.notify(tag, 0, notice.build());
-        summarize(context, manager, group, channel, tag, title, filled(data.get("space_name"), space), badge, tap);
+        summarize(context, manager, group, tag, title, filled(data.get("space_name"), space), tap);
     }
 
     public static void clear(Context context, Map<String, String> data) {
         final NotificationManager manager = context.getSystemService(NotificationManager.class);
         final String tag = data.get("tag");
-        count(context, data.get("space"), data.get("badge"));
-        if (manager == null || tag == null)
+        if (manager == null || tag == null || !newer(context, tag, data.get("at"), false))
             return;
         forget(context, manager, tag);
-    }
-
-    public static synchronized void badges(Context context, String counts) {
-        final SharedPreferences.Editor edit = prefs(context).edit();
-        for (String key : prefs(context).getAll().keySet())
-            if (key.startsWith(BADGE))
-                edit.remove(key);
-        int total = 0;
-        try {
-            final JSONObject all = new JSONObject(counts == null ? "{}" : counts);
-            for (java.util.Iterator<String> it = all.keys(); it.hasNext();) {
-                final String space = it.next();
-                final int n = Math.max(0, all.optInt(space, 0));
-                edit.putInt(BADGE + space, n);
-                total += n;
-            }
-        } catch (org.json.JSONException e) {
-            return;
-        }
-        edit.apply();
-        if (total == 0) {
-            final NotificationManager manager = context.getSystemService(NotificationManager.class);
-            if (manager != null)
-                for (StatusBarNotification shown : manager.getActiveNotifications())
-                    if (shown.getTag() != null && (shown.getTag().startsWith(SUMMARY) || shown.getNotification().getGroup() != null && shown.getNotification().getGroup().startsWith("p99/")))
-                        manager.cancel(shown.getTag(), shown.getId());
-        }
     }
 
     public static void seen(Context context, String space, String key) {
@@ -265,15 +235,20 @@ public final class P99Push {
         manager.cancel(SUMMARY + group, 0);
     }
 
-    static synchronized int count(Context context, String space, String badge) {
+    static synchronized boolean newer(Context context, String tag, String said, boolean shows) {
+        if (said == null || !said.matches("[0-9]{1,15}"))
+            return true;
         final SharedPreferences store = prefs(context);
-        if (space != null && !space.isEmpty() && badge != null && badge.trim().matches("[0-9]{1,9}"))
-            store.edit().putInt(BADGE + space, Integer.parseInt(badge.trim())).commit();
-        int total = 0;
+        final long at = Long.parseLong(said);
+        final long last = store.getLong(TOLD + tag, 0);
+        if (shows ? at <= last : at < last)
+            return false;
+        final SharedPreferences.Editor edit = store.edit().putLong(TOLD + tag, at);
         for (Map.Entry<String, ?> entry : store.getAll().entrySet())
-            if (entry.getKey().startsWith(BADGE) && entry.getValue() instanceof Integer)
-                total += (Integer) entry.getValue();
-        return total;
+            if (entry.getKey().startsWith(TOLD) && entry.getValue() instanceof Long && (Long) entry.getValue() < at - TOLD_MS)
+                edit.remove(entry.getKey());
+        edit.commit();
+        return true;
     }
 
     static SharedPreferences prefs(Context context) {
@@ -309,8 +284,7 @@ public final class P99Push {
                 .putExtra(P99Read.TAG, tag)
                 .putExtra(P99Read.KEY, key)
                 .putExtra(P99Read.TOKEN, token)
-                .putExtra(P99Read.ADDRESS, url)
-                .putExtra(P99Read.SPACE, data.get("space"));
+                .putExtra(P99Read.ADDRESS, url);
         return PendingIntent.getBroadcast(context, tag.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
@@ -409,7 +383,7 @@ public final class P99Push {
         return Math.max(64, context.getResources().getDimensionPixelSize(android.R.dimen.notification_large_icon_width));
     }
 
-    private static void summarize(Context context, NotificationManager manager, String group, String channel, String tag, String title, String spaceName, int badge, PendingIntent card) {
+    private static void summarize(Context context, NotificationManager manager, String group, String tag, String title, String spaceName, PendingIntent card) {
         final List<String> lines = new ArrayList<>();
         lines.add(title);
         int count = 1;
@@ -426,17 +400,17 @@ public final class P99Push {
         for (String line : lines)
             inbox.addLine(line);
         final Intent app = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
-        final Notification.Builder summary = new Notification.Builder(context, channel)
+        final Notification.Builder summary = new Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.p99_notice)
                 .setColor(COLOUR)
                 .setContentTitle(spaceName)
-                .setContentText(count == 1 ? "1 card changed" : count + " cards changed")
+                .setContentText(count == 1 ? "1 card waits for you" : count + " cards wait for you")
                 .setSubText(spaceName)
                 .setStyle(inbox)
                 .setGroup(group)
                 .setGroupSummary(true)
                 .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
-                .setNumber(badge)
+                .setBadgeIconType(Notification.BADGE_ICON_NONE)
                 .setAutoCancel(true);
         if (count == 1)
             summary.setContentIntent(card);
@@ -452,13 +426,6 @@ public final class P99Push {
 
     private static String filled(String text, String otherwise) {
         return text == null || text.isEmpty() ? otherwise : text;
-    }
-
-    private static String known(String channel) {
-        for (String[] c : CHANNELS)
-            if (c[0].equals(channel))
-                return channel;
-        return CHANNEL;
     }
 
     private static String categoryOf(String kind) {
@@ -530,23 +497,55 @@ public final class P99Push {
         return context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private static void channels(Context context) {
+    private static synchronized void channels(Context context) {
         final NotificationManager manager = context.getSystemService(NotificationManager.class);
-        if (manager == null)
+        if (manager == null || manager.getNotificationChannel(CHANNEL) != null)
             return;
-        final List<NotificationChannel> made = new ArrayList<>();
-        for (String[] c : CHANNELS) {
-            final NotificationChannel channel = new NotificationChannel(c[0], c[1], NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription(c[2]);
-            channel.setSound(null, null);
-            channel.enableVibration(false);
-            channel.setShowBadge(true);
-            channel.enableLights(true);
-            channel.setLightColor(COLOUR);
-            made.add(channel);
+        final SharedPreferences.Editor edit = prefs(context).edit();
+        for (String key : prefs(context).getAll().keySet())
+            if (key.startsWith(BADGE))
+                edit.remove(key);
+        final Set<String> off = new HashSet<>();
+        NotificationChannel before = null;
+        boolean any = false;
+        for (String id : BEFORE) {
+            final NotificationChannel old = manager.getNotificationChannel(id);
+            if (old == null)
+                continue;
+            any = true;
+            if (old.getImportance() == NotificationManager.IMPORTANCE_NONE)
+                off.add(id);
+            else if (before == null)
+                before = old;
         }
-        manager.createNotificationChannels(made);
+        final boolean none = any && before == null;
+        final NotificationChannel channel = new NotificationChannel(CHANNEL, "Waiting on you",
+                none ? NotificationManager.IMPORTANCE_NONE : before == null ? NotificationManager.IMPORTANCE_HIGH : before.getImportance());
+        channel.setDescription("When a card starts to wait for you: a question, a mention, a reply, a card to check or a due day");
+        channel.setSound(before == null ? null : before.getSound(), before == null ? null : before.getAudioAttributes());
+        if (before != null)
+            channel.setVibrationPattern(before.getVibrationPattern());
+        channel.enableVibration(before != null && before.shouldVibrate());
+        channel.setShowBadge(true);
+        channel.enableLights(before == null || before.shouldShowLights());
+        channel.setLightColor(COLOUR);
+        manager.createNotificationChannel(channel);
+        if (none || off.isEmpty())
+            edit.remove(OFF);
+        else
+            edit.putStringSet(OFF, off);
+        edit.commit();
+        for (String id : BEFORE)
+            manager.deleteNotificationChannel(id);
         manager.deleteNotificationChannel(UNCOUNTED);
+    }
+
+    static void chosen(Context context) {
+        prefs(context).edit().remove(OFF).apply();
+    }
+
+    private static boolean off(Context context, String kind) {
+        return prefs(context).getStringSet(OFF, new HashSet<>()).contains(UNCOUNTED.equals(kind) ? "updates" : filled(kind, ""));
     }
 
     private static void take(Intent intent) {

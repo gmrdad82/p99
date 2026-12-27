@@ -7,9 +7,9 @@ import { useKit } from "../src/kit.js";
 import { payloadOf } from "../src/apns.js";
 import { payloadOf as fcmPayloadOf } from "../src/fcm.js";
 import { putDevice } from "../src/devices.js";
-import { planPushes } from "../src/notify.js";
 import { LINK_S, RELAY_OFF_MS, faceLink, forgetRelay, markRead, pushLinkRoute, readToken, serveFace } from "../src/push-links.js";
 import { d1, migrated } from "./backup-kit.mjs";
+import { mentioned } from "./waiting.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const AT = "2026-12-20T09:00:00.000Z";
@@ -126,12 +126,12 @@ test("a picture link is signed for one picture and a day, and the route checks o
 });
 
 test("a push carries the actor's signed picture, a read token for that person and card, and each person's waiting count", async () => {
-  const { env } = world();
+  const { db, env } = world();
   await register(env, ADA, ios(1));
   await register(env, ADA, android(2));
   await register(env, ALAN, ios(3));
   const c = { env, actor: GRACE, now: AT, browser: false, url: new URL(`${ORIGIN}/_p99/v1/cards/BUG-1/comments`) };
-  const told = await planPushes(c, [{ type: "comment", key: "BUG-1", comment: 40, mentions: ["ada", "alan"] }]);
+  const told = await mentioned(c, db, [ADA, ALAN]);
   const byToken = new Map(told.map((m) => [m.device.token, m]));
   assert.equal(told.length, 2, "Alan's code does not reach project 1");
   const phone = byToken.get(iosToken(1));
@@ -155,11 +155,12 @@ test("a push carries the actor's signed picture, a read token for that person an
     assert.equal(text.includes("hash-"), false);
   }
 
-  const plain = await planPushes({ env, actor: ADA, now: AT, browser: false, url: new URL(`${ORIGIN}/x`) }, [{ type: "comment", key: "BUG-3", comment: 41, mentions: ["grace"] }]);
+  const fromAda = { env, actor: ADA, now: AT, browser: false, url: new URL(`${ORIGIN}/x`) };
+  const plain = await mentioned(fromAda, db, [GRACE], { id: 3 });
   assert.deepEqual(plain, [], "Grace has no device");
   await register(env, GRACE, ios(4));
-  const toGrace = await planPushes({ env, actor: ADA, now: AT, browser: false, url: new URL(`${ORIGIN}/x`) }, [{ type: "comment", key: "BUG-3", comment: 41, mentions: ["grace"] }]);
-  assert.deepEqual(toGrace.map((m) => [m.picture, m.pictureVersion, m.badge, m.person]), [[null, null, 0, "ada"]], "Ada has no picture: the phone draws her initials");
+  const toGrace = await mentioned(fromAda, db, [GRACE], { id: 3 });
+  assert.deepEqual(toGrace.map((m) => [m.picture, m.pictureVersion, m.badge, m.person]), [[null, null, 1, "ada"]], "Ada has no picture: the phone draws her initials");
   assert.equal("picture" in payloadOf(toGrace[0]), false);
   assert.equal("picture" in fcmPayloadOf(toGrace[0]).message.data, false);
 });
@@ -210,7 +211,7 @@ test("Mark as read marks that one card read for that one person, refuses anythin
   assert.deepEqual(waits(ALAN.email), []);
   const send = sent.find((s) => s.url.includes("fcm.googleapis.com"));
   assert.deepEqual(JSON.parse(send.init.body), {
-    message: { token: fcmToken(2), data: { type: "read", tag: "acme/BUG-1", badge: "1", space: "acme", key: "BUG-1" }, android: { priority: "NORMAL", ttl: "86400s" } },
+    message: { token: fcmToken(2), data: { type: "read", tag: "acme/BUG-1", badge: "1", space: "acme", key: "BUG-1", at: String(NOW + 1000) }, android: { priority: "NORMAL", ttl: "86400s" } },
   });
   assert.equal(sent.filter((s) => s.url.includes("push.apple.com")).length, 0, "not back to the device that read it");
 
@@ -261,8 +262,8 @@ test("Mark as read on a self-linked space with no push key sends its quiet clear
     assert.equal(calls.length, 1);
     assert.deepEqual([calls[0].url, calls[0].handle, calls[0].body.v], ["https://door.example.org/id/link/push", "acme", 1]);
     assert.deepEqual(calls[0].body.messages, [
-      { id: pixel.id, token: fcmToken(2), kind: "read", key: "BUG-1", badge: 1 },
-      { id: tablet.id, token: iosToken(5), kind: "read", key: "BUG-1", badge: 1 },
+      { id: pixel.id, token: fcmToken(2), kind: "read", key: "BUG-1", badge: 1, at: NOW + 1000 },
+      { id: tablet.id, token: iosToken(5), kind: "read", key: "BUG-1", badge: 1, at: NOW + 1000 },
     ]);
     assert.deepEqual(w.db.prepare("SELECT token FROM devices WHERE email = ? ORDER BY id").all(ADA.email).map((r) => r.token), [iosToken(1), iosToken(5)], "the phone the shared sign-in says is gone is removed");
 
@@ -288,6 +289,7 @@ test("Mark as read on a self-linked space with no push key sends its quiet clear
 test("the iOS read message only sets the badge and wakes the app; it never shows a banner", () => {
   const quiet = { device: { id: 1, platform: "ios", token: iosToken(1) }, quiet: true, kind: "read", key: "BUG-1", space: "acme", collapse: "acme/BUG-1", badge: 3 };
   assert.deepEqual(payloadOf(quiet), { aps: { badge: 3, "content-available": 1 }, type: "read", tag: "acme/BUG-1", space: "acme", key: "BUG-1" });
+  assert.equal(payloadOf({ ...quiet, at: NOW }).at, NOW);
 });
 
 test("the push routes answer only their own paths", async () => {

@@ -2,7 +2,7 @@ import look, { deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99
 import { answerBody, composed, doneAt, dropdown, dropStyle, goFirst, goPicked, inTime, laneOrder, overOf, pressing, shortNum, motion, onUnit, scrolling, len, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
-import { B, BASE_CSS, awaited, waitBar, waitCard, DONE_PAGE, EASE, KINDS, KIND_HEARD, KIND_NAME, KIND_SAID, KIND_TINT, LANE_HEARD, LANE_SAID, MARKS, MARK_FILTER, MEDIUM, SHAPES_CSS, SPANS, TOOLS, WIDE, ago, awaitsMark, clock, closes, cls, coarse, dark, disc, enc, filtered, folkKey, h, icon, idOf, inSpace, live, kept, kindOf, known, laneAt, laneCards, laneIcon, laneInk, laneOfWord, lanes, markDot, markGlyph, markable, mine, mixed, narrow, norm, note, openCount, openedId, person, projectChip, projectColour, projectIcon, put, qs, real, shownKey, spaceBadge, spaceEdge, spacesNow, spark, t, waitingCards, waitsOf, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
+import { B, BASE_CSS, awaited, waitBar, waitCard, DONE_PAGE, EASE, KINDS, KIND_HEARD, KIND_NAME, KIND_SAID, KIND_TINT, LANE_HEARD, LANE_SAID, MARKS, MARK_FILTER, MEDIUM, SHAPES_CSS, SPANS, TOOLS, WIDE, ago, awaitsMark, clock, closes, cls, coarse, dark, disc, enc, filtered, folkKey, h, icon, idOf, inSpace, live, kept, kindOf, known, laneAt, laneCards, laneIcon, laneInk, laneOfWord, lanes, markDot, markGlyph, markable, mine, mixed, narrow, norm, note, onMe, openCount, openedId, person, projectChip, projectColour, projectIcon, put, qs, real, shownKey, spaceBadge, spaceEdge, spacesNow, spark, t, waitingCards, waitsOf, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
 import { FRAME_CSS, fanOf, foldRail, railFolded, inviteBadge, keysSheet, markFold, meNow, mePage, over, overlay, paintIrail, paintRail, paintTabs, picker, projects, railEdges, shutOver, startSort } from "/_p99/board-frame.js?v=__P99_VERSION__";
 
 const LIVE_QUIET = 600;
@@ -19,7 +19,7 @@ const MOVE_KEYS = 25;
 const ROLL_MS = 160;
 const ASKED = "p99:notice-asked";
 const DUE_TOLD = "p99:due-told";
-const REACT_QUIET = 2500;
+const DUE_KEPT = 300;
 const SLOW_MS = 800;
 const HEAD_FACES = 5;
 const unsent = new Map();
@@ -254,6 +254,7 @@ function load() {
     B.easeNext = false;
     B.data = { board: d.board, cards: cards.sort(laneOrder), away: Array.isArray(d.away) ? d.away : [], done: d.done || null, pending: Array.isArray(d.pending) ? d.pending : [] };
     B.stale = false;
+    news(cards, B.data.away.length > 0 || B.data.pending.length > 0);
     paint();
     watchTurns();
     if (B.view === "search") hunt();
@@ -1989,7 +1990,7 @@ function soon() {
 
 function event(ev) {
   if (!ev || !B.data) return;
-  if (ev.type === "comment" || ev.type === "reaction" || ev.type === "due") heard(ev);
+  if (ev.type === "comment") heard(ev);
   if (ev.host && B.ctx.host && ev.host !== B.ctx.host) return;
   if (ev.type === "label") return relabel(ev.key, ev.to);
   if (ev.type === "order") return reorder(ev.key, ev.order, ev.rebalanced);
@@ -2048,8 +2049,7 @@ function folks() {
 
 function datedOf(list, d) {
   const dated = new Set(Array.isArray(d.dated) ? d.dated : []), soon = new Set(Array.isArray(d.due) ? d.due : []);
-  for (const x of list) x.dated = dated.has(idOf(x));
-  toldDue(list.filter((x) => soon.has(idOf(x))));
+  for (const x of list) { x.dated = dated.has(idOf(x)); x.soon = soon.has(idOf(x)); }
 }
 
 function seenOf(list, seen) {
@@ -2088,72 +2088,96 @@ function settledOf(list, settled, turns) {
   }
 }
 
+function byHand(c, me) {
+  const by = c.changed_by;
+  return !!by && !by.agent && by.username === me.username;
+}
+
+function waitNow(c) {
+  const awaits = awaitsMark(c) && onMe(c), said = c.mention ? { why: c.waitWhy || "mention", ask: c.ask } : null;
+  return { said, at: (c.mention && c.waitAt) || "", awaits, soon: !!c.soon, due: c.due || "", loud: !!said || !c.seen && (awaits || !!c.soon) };
+}
+
+function begun(c, now, was, me) {
+  const asks = now.said && now.said.why === "ask";
+  if (now.said && now.at > was.at && !was.live && !(asks && was.said && was.said.why === "ask" && was.said.ask === now.said.ask)) return asks ? "ask" : now.said.why;
+  if (!now.loud || was.loud) return "";
+  if (now.awaits && !was.awaits && !byHand(c, me)) return "check";
+  return now.soon && (was.due === now.due ? !was.soon : !byHand(c, me)) ? "due" : "";
+}
+
+function news(list, missing) {
+  const me = B.ctx && B.ctx.me;
+  if (B.cold || !me || !me.username) return;
+  if (B.waitedBy !== me.username) Object.assign(B, { waitedBy: me.username, waited: new Map(), waitedIn: new Set() });
+  const fresh = [], here = new Map();
+  for (const c of list) {
+    const id = idOf(c), now = waitNow(c), at = c.space || "";
+    const known = B.waitedIn.has(at), was = B.waited.get(id) || { said: null, at: "", awaits: false, soon: false, due: "", loud: false };
+    const why = known ? begun(c, now, was, me) : now.soon && !now.said && !now.awaits ? "due" : "";
+    here.set(id, now);
+    if (now.at < was.at) now.at = was.at;
+    if (why === "due") fresh.push(c);
+    else if (why === "ask") tell(t("asked", { key: shownKey(id) }), c.ask || "", { key: id });
+    else if (why === "check") tell(t("to_check", { key: shownKey(id) }), c.title || "", { key: id });
+    else if (why) tell(t(why === "reply" ? "replied" : "mentioned", { who: nameOf(c), key: shownKey(id) }), c.title || "", { key: id });
+  }
+  for (const [id, now] of here) B.waited.set(id, now);
+  for (const c of list) B.waitedIn.add(c.space || "");
+  if (!missing) B.waitedIn.add("");
+  toldDue(list.filter((c) => c.soon), fresh);
+  for (const [id, n] of B.shown || []) if (here.has(id) ? !here.get(id).loud : !missing) { try { n.close(); } catch (e) {} B.shown.delete(id); }
+}
+
+function nameOf(c) { const by = c.changed_by || {}; return by.username || by.name || t("someone"); }
+
 function heard(ev) {
   const me = B.ctx && B.ctx.me;
   if (!me || !me.username || !ev || !ev.key) return;
-  const at = ev.key + "#" + ev.type + "#" + String(ev.comment ?? ev.due ?? "");
+  const at = ev.key + "#" + String(ev.comment ?? "");
+  const why = Array.isArray(ev.mentions) && ev.mentions.includes(me.username) ? "mention" : ev.reply_to === me.username && ev.from !== me.username ? "reply" : null;
   if (!B.heard) B.heard = new Set();
-  const once = () => !B.heard.has(at) && !!B.heard.add(at);
-  const by = (ev.by && (ev.by.username || ev.by.name)) || t("someone"), key = shownKey(ev.key);
-  const said = ev.said ? ev.said + (ev.said.length >= 120 ? "…" : "") : "";
-  const why = ev.type !== "comment" ? null : Array.isArray(ev.mentions) && ev.mentions.includes(me.username) ? "mention" : ev.reply_to === me.username && ev.from !== me.username ? "reply" : null;
-  if (why) {
-    if (!once()) return;
-    const x = find(ev.key);
-    if (x && !x.mention) { Object.assign(x, { mention: true, waitWhy: why, waitAt: new Date(clock()).toISOString() }); paint(); }
-    return tell(t(why === "mention" ? "mentioned" : "replied", { who: by, key }), said, "p99-" + why + "-" + ev.key, ev, why === "mention" ? t("mention_ask", { who: by, key }) : undefined);
-  }
-  if (ev.type === "reaction" && ev.on && ev.author === me.username && ev.reactor !== me.username) return grouped(ev);
-  if (ev.type === "due" && ev.to === me.username && once()) return tell(t(ev.today ? "due_today" : "due_tomorrow", { key }), ev.title || "", "p99-due-" + ev.key, ev);
+  if (!why || B.heard.has(at)) return;
+  B.heard.add(at);
+  const by = (ev.by && (ev.by.username || ev.by.name)) || t("someone"), x = find(ev.key);
+  if (x && !x.mention) { Object.assign(x, { mention: true, waitWhy: why, waitAt: new Date(clock()).toISOString() }); paint(); }
+  const was = B.waited && B.waited.get(x ? idOf(x) : ev.key);
+  if (was) Object.assign(was, { live: true, loud: true });
+  tell(t(why === "mention" ? "mentioned" : "replied", { who: by, key: shownKey(ev.key) }), ev.said ? ev.said + (ev.said.length >= 120 ? "…" : "") : "", ev);
 }
 
-function grouped(ev) {
-  if (!B.reacts) B.reacts = new Map();
-  const g = B.reacts.get(ev.key) || { who: new Set(), emoji: new Set(), ev };
-  const name = (ev.by && (ev.by.username || ev.by.name)) || ev.reactor || t("someone");
-  g.who.add(ev.by && ev.by.agent ? name + " " + agentOf(ev.by.via).said : name);
-  g.emoji.add(ev.emoji);
-  g.ev = ev;
-  clearTimeout(g.timer);
-  g.timer = setTimeout(() => {
-    B.reacts.delete(ev.key);
-    tell(t("reacted", { who: joinNames([...g.who]), emoji: [...g.emoji].join(" "), key: shownKey(ev.key) }), "", "p99-react-" + ev.key, g.ev);
-  }, REACT_QUIET);
-  B.reacts.set(ev.key, g);
-}
-
-function toldDue(list) {
-  if (B.cold) return;
-  const me = B.ctx && B.ctx.me;
-  if (!me || !me.username || !list.length || !B.today) return;
+function toldDue(soon, fresh) {
   let told = {};
   try { told = JSON.parse(localStorage.getItem(DUE_TOLD) || "{}") || {}; } catch (e) {}
-  const fresh = list.filter((x) => told[idOf(x)] !== B.today + "|" + x.due);
-  if (!fresh.length) return;
-  for (const x of fresh) told[idOf(x)] = B.today + "|" + x.due;
-  try { localStorage.setItem(DUE_TOLD, JSON.stringify(Object.fromEntries(Object.entries(told).filter(([, v]) => String(v).startsWith(B.today))))); } catch (e) { return; }
-  const one = fresh[0];
-  const title = fresh.length > 1 ? t("due_many", { n: fresh.length }) : t(one.due < B.today ? "due_over" : one.due === B.today ? "due_today" : "due_tomorrow", { key: shownKey(one.key) });
-  tell(title, fresh.length > 1 ? fresh.map((x) => shownKey(x.key)).join(", ") : one.title || "", "p99-due-" + (fresh.length > 1 ? "many" : idOf(one)), { key: idOf(one) });
+  const again = (c) => String(told[idOf(c)] || "").split("|").pop() === c.due;
+  const list = fresh.filter((c) => !again(c));
+  if (soon.every(again)) return;
+  for (const c of soon) { delete told[idOf(c)]; told[idOf(c)] = c.due; }
+  try { localStorage.setItem(DUE_TOLD, JSON.stringify(Object.fromEntries(Object.entries(told).slice(-DUE_KEPT)))); } catch (e) { return; }
+  if (!list.length) return;
+  const one = list[0];
+  if (list.length > 1) return tell(t("due_many", { n: list.length }), list.map((c) => shownKey(c.key)).join(", "), { key: idOf(one) }, "p99-due-many");
+  tell(t(one.due < B.today ? "due_over" : one.due === B.today ? "due_today" : "due_tomorrow", { key: shownKey(one.key) }), one.title || "", { key: idOf(one) });
 }
 
-function tell(title, body, tag, ev, ask) {
+function tell(title, body, ev, many) {
   const N = globalThis.Notification;
   if (!N) return;
-  const show = () => notice(title, body, tag, ev);
+  const show = () => notice(title, body, ev, many);
   if (N.permission === "granted") return show();
   if (N.permission !== "default") return;
   try { if (localStorage.getItem(ASKED)) return; localStorage.setItem(ASKED, "1"); } catch (e) { return; }
-  const box = h("div", { class: "toast ask", role: "status" }, h("span", { text: ask || t("notice_ask", { what: title }) }),
+  const box = h("div", { class: "toast ask", role: "status" }, h("span", { text: t("notice_ask", { what: title }) }),
     h("button", { type: "button", class: "btn primary", text: t("notices_on"), onclick: () => { box.remove(); Promise.resolve(N.requestPermission()).then((p) => { if (p === "granted") show(); }, () => {}); } }),
     h("button", { type: "button", class: "btn ghost", text: t("not_now"), onclick: () => box.remove() }));
   B.notes.append(box);
 }
 
-function notice(title, body, tag, ev) {
+function notice(title, body, ev, many) {
   const N = globalThis.Notification;
   let n;
-  try { n = new N(title, { body, tag }); } catch (e) { return; }
+  try { n = new N(title, { body, tag: many || "p99-" + ev.key, renotify: true }); } catch (e) { return; }
+  if (!many) (B.shown ??= new Map()).set(ev.key, n);
   n.onclick = () => {
     try { globalThis.focus(); } catch (e) {}
     try { n.close(); } catch (e) {}

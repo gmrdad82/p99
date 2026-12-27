@@ -500,27 +500,6 @@ pub struct Notice {
     pub body: String,
 }
 
-impl Notice {
-    pub fn of_ping(ping: &crate::mailbox::Ping, title: &str) -> Notice {
-        Notice {
-            space: ping.space.clone(),
-            key: ping.key.clone(),
-            project: ping.project.clone(),
-            kind: if ping.reason.is_empty() {
-                ping.kind.clone()
-            } else {
-                ping.reason.clone()
-            },
-            title: ping
-                .title
-                .clone()
-                .filter(|t| !t.is_empty())
-                .unwrap_or_else(|| title.to_owned()),
-            body: ping.line.clone(),
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "kebab-case")]
 pub enum Event {

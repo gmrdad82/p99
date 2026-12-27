@@ -609,6 +609,23 @@ Item {
             verify(gridded("still"), "at once when motion is reduced")
         }
 
+        function test_a_card_that_waits_no_more_takes_its_notice_away_and_a_pinned_or_far_one_has_none() {
+            const app = make([])
+            const taken = () => Backend.impl.taken
+            tryVerify(() => Object.keys(app.waited).length > 0, 5000)
+            const rows = Backend.waitingRows
+            for (const w of rows)
+                compare(!!app.waited[w.key], w.reason !== "pinned" && (w.reason !== "due" || Backend.dayDiff(w.due) <= 1), w.key + " " + w.reason)
+            compare(taken().length, 0)
+            const key = Object.keys(app.waited)[0]
+            Backend.dismiss(key.slice(0, key.indexOf("/")), key.slice(key.indexOf("/") + 1))
+            tryVerify(() => taken().length === 1, 5000)
+            compare(taken()[0], key)
+            Backend.loadWaiting()
+            wait(50)
+            compare(taken().length, 1)
+        }
+
         function test_nothing_waiting_says_so() {
             make([])
             for (const w of keysFull()) {

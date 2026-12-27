@@ -12,6 +12,7 @@ import { avatarUrl } from "./avatars.js";
 import { projectIcon, spaceIcon } from "./icons.js";
 import { orderedProjects, projectActives, reachedProjects } from "./spaces.js";
 import { shared } from "./etag.js";
+import { watch } from "./waiters.js";
 import { DUE_FOR, UNSHELVED, addDays, datedParts, dueFrom, spaceDay, unseenSql } from "./due.js";
 import { GONE_SQL, SEQ_SQL, applyDelta, keepSnap, readSnap, shiftGroups, trimDone } from "./snapshot.js";
 import { generateNKeysBetween } from "./order.js";
@@ -629,6 +630,7 @@ export async function moveByLane(c, body) {
   const resolution = body.resolution ?? null;
   if (resolution !== null && (!RESOLUTIONS.includes(resolution) || !to.closes)) K.fail(400, "a resolution goes with a label that closes");
   if (resolution === "duplicate" && row.duplicate_of === null) K.fail(400, "a duplicate needs duplicate_of; set it with p99 merge");
+  await watch(c, [row]);
   const plan = labelChangeStatements(c, row, to, { resolution: resolution ?? undefined, said: note !== null, seen: { board: one.board, key: row.seen_key ?? null } });
   let place = to.closes ? null : placeBetween(row.id, body.over, body.under);
   if (place === null && (anchor !== null || (row.label_id !== to.id && !to.closes))) {
@@ -719,6 +721,7 @@ export async function moveMany(c, body) {
     }
   }
   if (plans.length === 0) return K.json(200, { lane: to.name, cards: out });
+  await watch(c, plans.map((p) => p.row));
   let place = null;
   if (!to.closes) {
     const moving = plans.map((p) => p.row.id);

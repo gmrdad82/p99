@@ -226,7 +226,13 @@ test("a space Worker and the shared sign-in, wired to each other through their o
     assert.deepEqual(held2.json.devices.map((d) => d.name), ["Ada's phone"]);
     assert.deepEqual((await w.signed("GET", "/_p99/v1/devices", { actor: { email: GRACE, name: "Grace Hopper" } })).json.devices, []);
 
-    const file = (title) => w.signed("POST", "/_p99/v1/cards", { actor: { email: GRACE, name: "Grace Hopper" }, body: { client_uid: randomUUID(), kind: "bug", project: "Checkout", title, body: "@ada please look at this" } });
+    const file = async (title) => {
+      const actor = { email: GRACE, name: "Grace Hopper" };
+      const card = await w.signed("POST", "/_p99/v1/cards", { actor, body: { client_uid: randomUUID(), kind: "bug", project: "Checkout", title, body: "" } });
+      const said = await w.signed("POST", `/_p99/v1/issues/${card.json.card.key}/comments`, { actor, body: { client_uid: randomUUID(), body: "@ada please look at this" } });
+      assert.equal(said.status, 201, said.text);
+      return card;
+    };
     w.crossed.length = 0;
     const before = await file("Sent before Ada accepted");
     assert.equal(before.status, 201, before.text);
@@ -277,7 +283,7 @@ test("a space Worker and the shared sign-in, wired to each other through their o
 
     const read = await w.plain("POST", "/_p99/push/read", { key, token: banner.read, device: PHONE });
     assert.equal(read.status, 200, read.text);
-    assert.deepEqual(read.json, { key, read: false, badge: 0, cleared: 0 });
+    assert.deepEqual(read.json, { key, read: true, badge: 1, cleared: 0 });
     assert.equal((await w.plain("POST", "/_p99/push/read", { key, token: banner.read, device: sha("another phone") })).status, 403);
     assert.equal((await w.plain("GET", "/_p99/push/nothing")).status, 404);
 

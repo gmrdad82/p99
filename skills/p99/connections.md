@@ -72,7 +72,7 @@ p99 github off Shop
 
 ## Push to phones and tablets
 
-The P99 app on iPhone, iPad and Android shows a silent banner when someone mentions the person, assigns them a card, replies or reacts to their comment, or acts on a card of theirs. The app registers its device after the person allows notifications; you never register one.
+The P99 app on iPhone, iPad and Android shows a silent banner when a card starts to wait for the person, for the same reasons as `p99 cards --waiting`: you ask them something (`p99 reader ask`, or a plan the agents agreed on waits for their go), a comment mentions or answers them, a card of theirs comes to Validating with no mark, or its due day is a day away. Nothing else does (no reaction, plain comment, move, edit, file or assignment outside Validating), so a comment that needs them has to mention or answer them. The banner goes when the card no longer waits. The app registers its device after the person allows notifications; you never register one.
 
 - `p99 devices --json` lists the person's devices on a space: `{"space","devices":[{"id","platform","environment","bundle","name","token_end","created_at","last_seen"}]}`. Run it freely to answer "will my phone get it?".
 - `p99 devices remove <id>` stops push to one device (`--json`: `{"space","id","removed"}`), only when the person asks.

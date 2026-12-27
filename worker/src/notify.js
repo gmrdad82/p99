@@ -1,17 +1,13 @@
-import { K, byOf, boardHandle } from "./kit.js";
-import { TRANSPORTS } from "./devices.js";
+import { K, byOf, boardHandle, ownBoard } from "./kit.js";
 import { memberClause, reachesFor } from "./people.js";
-import { mentionNames } from "./tallies.js";
 import { actorName } from "./hooks.js";
 import { agentOf } from "./agents.js";
 import { spaceNamed } from "./text.js";
 import { dayIn, zoneOf } from "./due.js";
 import { waitingCountStatement } from "./cards-read.js";
-import { collapseOf, faceLink, faceVersion, reaches, readLink, readToken, relayOn, sendAll } from "./push-links.js";
+import { changesOf, timeOf, waitersNow, watchedNow } from "./waiters.js";
+import { collapseOf, faceLink, faceVersion, pushReady, quietFor, reaches, readLink, readToken, sendAll } from "./push-links.js";
 
-const RANK = ["mention", "reply", "assigned", "reaction", "card"];
-const CARD_ORDER = ["mark", "move", "reassigned", "due", "comment", "edit", "attach"];
-const EDITED = ["title", "body", "kind"];
 const TITLE_CHARS = 80;
 const PLACE_CHARS = 40;
 const LANE_CHARS = 40;
@@ -19,22 +15,17 @@ const NAME_CHARS = 32;
 const GIST_CHARS = 280;
 const GIST_LINES = 4;
 const MARKS = { check: "✅", cross: "❌" };
-const KIND_WORDS = { bug: "a bug", feature: "a feature", improvement: "an improvement", question: "a question", task: "a task", video: "a video" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const FACES = [[4, 85, 58], [214, 90, 56], [45, 95, 58], [140, 60, 45], [280, 65, 58], [330, 80, 62], [190, 85, 50], [20, 90, 60], [260, 80, 62], [160, 70, 48]];
 const STONE = "johndoe";
 
 export const PUSH_TEXT = Object.freeze({ title: TITLE_CHARS, place: PLACE_CHARS, lane: LANE_CHARS, name: NAME_CHARS, gist: GIST_CHARS, lines: GIST_LINES });
-export const PUSH_KINDS = ["mention", "reply", "assigned", "reaction", "update", "due"];
-export const CHANNELS = { mentions: "Mentions and replies", assigned: "Assigned to you", cards: "Card updates", due: "Due" };
-export const CHANNEL_OF = { mention: "mentions", reply: "mentions", assigned: "assigned", reaction: "cards", update: "cards", due: "due" };
+export const PUSH_KINDS = ["mention", "reply", "assigned", "update", "due"];
+export const CHANNEL_OF = { mention: "mentions", reply: "mentions", assigned: "assigned", update: "cards", due: "due" };
 export const URGENT = new Set(["mention", "reply", "assigned"]);
 
-export function pushReady(env, nowMs = Date.now()) {
-  for (const transport of TRANSPORTS.values()) if (transport.ready(env)) return true;
-  return relayOn(env, nowMs);
-}
+export { pushReady };
 
 function oneLine(text) {
   return String(text ?? "")
@@ -124,51 +115,30 @@ function nameOfPerson(person) {
 
 function said(what, ev, today) {
   switch (what) {
+    case "ask":
+      return "asks you";
     case "mention":
       return "mentioned you";
-    case "mention-card":
-      return "mentioned you in a new card";
     case "reply":
       return "replied to you";
-    case "filed":
-      return "filed it for you";
     case "assigned":
-      return "assigned it to you";
-    case "reaction":
-      return `reacted ${cut(ev.emoji, 8)} to your comment`;
-    case "comment":
-      return "commented";
-    case "attach":
-      return "attached a file";
+      return ev.due ? `assigned it to you, due ${dueWords(ev.due, today)}` : `assigned it to you in ${cut(ev.lane, LANE_CHARS)}`;
     case "move": {
-      const to = cut(ev.to || "another lane", LANE_CHARS);
+      const to = cut(ev.to || ev.lane, LANE_CHARS);
       const from = ev.from && ev.from !== ev.to ? cut(ev.from, LANE_CHARS) : null;
-      const how = ev.done === "closed" && ev.resolution ? ` as ${ev.resolution}` : "";
-      return `${from ? `moved it from ${from} to ${to}` : `moved it to ${to}`}${how}`;
+      return from ? `moved it from ${from} to ${to}` : `moved it to ${to}`;
     }
     case "mark":
-      return MARKS[ev.mark] ? `marked it ${MARKS[ev.mark]}` : "cleared the mark";
-    case "reassigned":
-      return ev.assignee ? `assigned it to ${ev.assignee}` : "unassigned it";
-    case "due": {
-      const words = dueWords(ev.due, today);
-      return words ? `set it due ${words}` : "cleared the due day";
-    }
-    case "edit":
-      if (ev.field === "title") return "renamed it";
-      if (ev.field === "kind") return `made it ${KIND_WORDS[ev.kind] ?? "another kind"}`;
-      return "changed the details";
+      return "cleared the mark";
     default:
-      return "changed it";
+      return `set it due ${dueWords(ev.due, today)}`;
   }
 }
 
 function kindOf(what) {
-  if (what === "mention" || what === "mention-card") return "mention";
-  if (what === "reply") return "reply";
-  if (what === "filed" || what === "assigned") return "assigned";
-  if (what === "reaction") return "reaction";
-  if (what === "due") return "due";
+  if (what === "ask" || what === "mention") return "mention";
+  if (what === "reply" || what === "assigned") return what;
+  if (what === "due" || what === "turned") return "due";
   return "update";
 }
 
@@ -177,13 +147,14 @@ export function pushContent({ what, who, key, title, space, project = null, gist
   const named = oneLine(who) || "P99";
   const shown = gistOf(gist);
   const place = [cut(space, PLACE_CHARS), project ? cut(project, PLACE_CHARS) : ""].filter(Boolean).join(" · ");
+  const body = what === "turned" ? `Due ${dueWords(ev.due, today)}` : `${named} ${said(what, ev, today)}${shown ? `: ${shown}` : ""}`;
   return {
     kind,
     channel: CHANNEL_OF[kind],
     urgent: URGENT.has(kind),
     title: cut(`${key} · ${oneLine(title) || "Untitled"}`, TITLE_CHARS),
     subtitle: place,
-    body: `${named} ${said(what, ev, today)}${shown ? `: ${shown}` : ""}`,
+    body,
   };
 }
 
@@ -221,171 +192,126 @@ export function faceOf(person) {
   return { initials, colour: seed === STONE || !seed ? "#8a8f98" : hexOf(FACES[(hashOf(seed) >>> 8) % FACES.length]) };
 }
 
-function wants(events) {
-  const out = [];
+function toldBy(events) {
+  const by = new Map();
   for (const e of events) {
-    if (!e || typeof e.key !== "string") continue;
-    const id = K.parseKey(e.key);
+    const id = typeof e?.key === "string" ? K.parseKey(e.key) : null;
     if (id === null) continue;
-    if (e.type === "comment" || e.type === "item" || e.type === "label" || e.type === "attachment") out.push({ e, id });
-    else if (e.type === "reaction" && e.on === true) out.push({ e, id });
-    else if (e.type === "change" && Array.isArray(e.what) && e.what.some((w) => w === "assignee" || w === "mark" || w === "due" || EDITED.includes(w))) out.push({ e, id });
-  }
-  return out;
-}
-
-function namesOf(noted, items) {
-  const names = new Set();
-  for (const { e, id } of noted) {
-    if (e.type === "comment") {
-      for (const n of e.mentions ?? []) if (typeof n === "string") names.add(n.toLowerCase());
-      if (typeof e.reply_to === "string") names.add(e.reply_to.toLowerCase());
-    } else if (e.type === "reaction" && typeof e.author === "string") names.add(e.author.toLowerCase());
-    else if (e.type === "item") for (const n of mentionNames(items.get(id)?.body ?? "")) names.add(n);
-  }
-  return [...names];
-}
-
-function commentIds(noted) {
-  const ids = new Set();
-  for (const { e } of noted) if ((e.type === "comment" || e.type === "reaction") && Number.isInteger(e.comment)) ids.add(e.comment);
-  return [...ids];
-}
-
-function better(next, was) {
-  const a = RANK.indexOf(next.why);
-  const b = RANK.indexOf(was.why);
-  if (a !== b) return a < b;
-  if (next.why !== "card") return false;
-  return CARD_ORDER.indexOf(next.ev.what) < CARD_ORDER.indexOf(was.ev.what);
-}
-
-function tells(noted, items, nearby, emailOf) {
-  const told = new Map();
-  const notes = new Map();
-  const tell = (email, id, why, ev) => {
-    if (!email) return;
-    const mark = `${email} ${id}`;
-    const next = { email, id, why, ev };
-    const was = told.get(mark);
-    if (was && !better(next, was)) return;
-    told.set(mark, next);
-  };
-  const cardPeople = (id, row) => new Set([row.reporter, row.assignee, ...(nearby.get(id) ?? [])].filter(Boolean));
-  for (const { e, id } of noted) {
-    const row = items.get(id);
-    if (!row) continue;
-    const card = (ev) => {
-      for (const email of cardPeople(id, row)) tell(email, id, "card", ev);
-    };
-    if (e.type === "comment") {
-      if (Number.isInteger(e.comment)) notes.set(id, e.comment);
-      for (const n of e.mentions ?? []) tell(emailOf(n), id, "mention", { what: "mention", comment: e.comment });
-      if (typeof e.reply_to === "string") tell(emailOf(e.reply_to), id, "reply", { what: "reply", comment: e.comment });
-      card({ what: "comment", comment: e.comment });
-    } else if (e.type === "item") {
-      for (const n of mentionNames(row.body)) tell(emailOf(n), id, "mention", { what: "mention-card", body: true });
-      tell(row.assignee, id, "assigned", { what: "filed", body: true });
-    } else if (e.type === "label") {
-      card({ what: "move", from: e.from ?? null, to: e.to ?? null, done: e.done ?? null, resolution: e.resolution ?? null });
-    } else if (e.type === "attachment") {
-      card({ what: "attach" });
-    } else if (e.type === "reaction") {
-      tell(emailOf(e.author), id, "reaction", { what: "reaction", emoji: e.emoji, comment: e.comment });
-    } else if (e.type === "change") {
-      if (e.what.includes("assignee")) {
-        tell(row.assignee, id, "assigned", { what: "assigned" });
-        card({ what: "reassigned" });
-      }
-      if (e.what.includes("mark")) card({ what: "mark" });
-      if (e.what.includes("due")) card({ what: "due", due: e.due === undefined ? (row.due ?? null) : e.due });
-      for (const w of e.what) if (EDITED.includes(w)) card({ what: "edit", field: w });
+    const at = by.get(id) ?? { move: null, assigned: false, mark: false, due: false, comment: null };
+    if (e.type === "label") at.move = { from: e.from ?? null, to: e.to ?? null };
+    else if (e.type === "comment" && Number.isInteger(e.comment)) at.comment = e.comment;
+    else if (e.type === "change" && Array.isArray(e.what)) {
+      at.assigned ||= e.what.includes("assignee");
+      at.mark ||= e.what.includes("mark");
+      at.due ||= e.what.includes("due");
     }
+    by.set(id, at);
   }
-  return { told: [...told.values()], notes };
+  return by;
 }
 
-function gistFor(ev, row, notes, texts) {
-  if (ev.body) return row.body ?? "";
-  if (ev.what === "mark" || ev.what === "move") return texts.get(notes.get(row.id)) ?? "";
-  if (ev.comment !== undefined) return texts.get(ev.comment) ?? "";
-  return "";
+function told({ why, now, email }, did, notes) {
+  if (why === "ask") return { what: "ask", gist: now.said.ask };
+  if (why === "comment") {
+    const note = notes.get(now.said.comment);
+    return { what: note?.answers === email ? "reply" : "mention", gist: note?.body ?? "" };
+  }
+  const gist = notes.get(did?.comment)?.body ?? "";
+  if (why === "awaits") {
+    if (did?.assigned && !did.move) return { what: "assigned", gist };
+    if (did?.mark && !did.move) return { what: "mark", gist };
+    return { what: "move", ...did?.move, gist };
+  }
+  if (did?.due) return { what: "due", due: now.due };
+  if (did?.assigned) return { what: "assigned", due: now.due };
+  return { what: "turned", due: now.due };
 }
 
 export async function planPushes(c, events) {
-  const nowMs = Number.isFinite(Date.parse(c.now)) ? Date.parse(c.now) : Date.now();
-  if (!c.actor || !pushReady(c.env, nowMs)) return [];
-  const noted = wants(events);
+  if (!c.actor || !c.watched || !pushReady(c.env, timeOf(c))) return [];
+  const before = [...c.watched.values()].flatMap((w) => w.waits);
+  const at = Date.now();
+  const after = await watchedNow(c);
+  const today = dayIn(zoneOf(c.env), c.now ?? at);
+  const own = c.actor.agent ? null : String(c.actor.email ?? "").toLowerCase();
+  const changes = changesOf(before, after, today).map((change) => (change.why !== "gone" && change.email === own ? { ...change, why: "count" } : change));
+  return messagesOf(c, changes, { by: toldBy(events), today, at });
+}
+
+export async function planDue(env, events, now) {
+  if (events.length === 0 || !pushReady(env, now)) return [];
+  const at = Date.now();
+  const today = dayIn(zoneOf(env), now);
+  const waits = await waitersNow(env.DB, events.filter((e) => !e.today).map((e) => K.parseKey(e.key)));
+  const changes = waits.filter((w) => w.due && !w.seen && !w.said && !w.awaits).map((w) => ({ email: w.email, id: w.id, kind: w.kind, why: "due", now: w }));
+  const own = ownBoard(env);
+  return messagesOf({ env, actor: null, now: new Date(now).toISOString(), url: own ? new URL(own) : null }, changes, { by: new Map(), today, at });
+}
+
+async function messagesOf(c, changes, { by, today, at }) {
   const handle = boardHandle(c.env);
-  if (noted.length === 0 || !handle) return [];
-  const ids = JSON.stringify([...new Set(noted.map((n) => n.id))]);
+  if (changes.length === 0 || !handle) return [];
+  const nowMs = timeOf(c);
   const { DB } = c.env;
-  const me = c.actor.email.toLowerCase();
-  const quoted = commentIds(noted);
-  const [listed, near, self, commented] = await DB.batch([
+  const { results: holders } = await DB.prepare(
+    `SELECT d.id, d.email, d.platform, d.token, d.environment, d.bundle, j.key AS at,
+       ${memberClause("d.email", "(SELECT i.project_id FROM items i WHERE i.id = json_extract(j.value, '$.id'))", "?2")} AS member
+     FROM json_each(?1) j CROSS JOIN devices d ON d.email = json_extract(j.value, '$.email')`,
+  ).bind(JSON.stringify(changes.map(({ email, id }) => ({ email, id }))), JSON.stringify(K.managersOf(c.env))).all();
+  const sends = holders
+    .map((device) => ({ device, change: changes[device.at] }))
+    .filter(({ device, change }) => {
+      if (!reaches(c.env, device.platform, nowMs)) return false;
+      if (change.why === "count") return device.platform === "ios";
+      return change.why === "gone" || device.member;
+    });
+  if (sends.length === 0) return [];
+  const quoted = new Set(changes.flatMap((x) => [x.now?.said?.comment, by.get(x.id)?.comment]).filter(Number.isInteger));
+  const [listed, self, commented] = await DB.batch([
     DB.prepare(
-      `SELECT i.id, i.kind, i.title, i.body, i.mark, i.due, lower(i.assignee) AS assignee, lower(i.reporter_email) AS reporter, i.project_id,
-        (SELECT p.name FROM projects p WHERE p.id = i.project_id) AS project, pe.name AS assignee_name, pe.username AS assignee_username
-       FROM items i LEFT JOIN people pe ON pe.email = lower(i.assignee) WHERE i.id IN (SELECT value FROM json_each(?1))`,
-    ).bind(ids),
+      `SELECT i.id, i.kind, i.title, i.project_id, (SELECT p.name FROM projects p WHERE p.id = i.project_id) AS project, (SELECT l.name FROM labels l WHERE l.id = i.label_id) AS lane
+       FROM items i WHERE i.id IN (SELECT value FROM json_each(?1))`,
+    ).bind(JSON.stringify([...new Set(sends.map(({ change }) => change.id))])),
+    DB.prepare("SELECT username, name, avatar FROM people WHERE email = ?1").bind(String(c.actor?.email ?? "").toLowerCase()),
     DB.prepare(
-      `SELECT ids.value AS item, h.email FROM json_each(?1) ids CROSS JOIN (SELECT DISTINCT email FROM devices) h
-       WHERE EXISTS (SELECT 1 FROM comments cm WHERE cm.item_id = ids.value AND cm.to_agent IS NULL AND lower(cm.author_email) = h.email)
-          OR EXISTS (SELECT 1 FROM events ev WHERE ev.item_id = ids.value AND ev.kind = 'label' AND lower(ev.actor_email) = h.email AND json_extract(ev.detail_json, '$.auto') IS NULL)`,
-    ).bind(ids),
-    DB.prepare("SELECT username, name, avatar FROM people WHERE email = ?1").bind(me),
-    DB.prepare("SELECT id, body FROM comments WHERE id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(quoted)),
+      `SELECT c.id, c.body, (SELECT lower(p.author_email) FROM comments p WHERE p.id = c.parent_id) AS answers
+       FROM comments c WHERE c.id IN (SELECT value FROM json_each(?1))`,
+    ).bind(JSON.stringify([...quoted])),
   ]);
   const items = new Map(listed.results.map((r) => [r.id, r]));
-  const texts = new Map(commented.results.map((r) => [r.id, r.body]));
-  const nearby = new Map();
-  for (const r of near.results) nearby.set(r.item, [...(nearby.get(r.item) ?? []), r.email]);
-  const names = namesOf(noted, items);
-  const people = new Map();
-  if (names.length > 0) {
-    const { results } = await DB.prepare("SELECT username, lower(email) AS email FROM people WHERE username IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(names)).all();
-    for (const r of results) people.set(String(r.username).toLowerCase(), r.email);
-  }
-  const { told: all, notes } = tells(noted, items, nearby, (name) => (typeof name === "string" ? (people.get(name.toLowerCase()) ?? null) : null));
-  const told = all.filter((t) => t.email !== me);
-  if (told.length === 0) return [];
-  const pairs = told.map((t) => ({ email: t.email, item: t.id, project: items.get(t.id)?.project_id ?? null }));
-  const { results } = await DB.prepare(
-    `SELECT d.id, d.email, d.platform, d.token, d.environment, d.bundle, json_extract(p.value, '$.item') AS item
-     FROM json_each(?1) p CROSS JOIN devices d ON d.email = json_extract(p.value, '$.email')
-     WHERE ${memberClause("d.email", "json_extract(p.value, '$.project')", "?2")}`,
-  )
-    .bind(JSON.stringify(pairs), JSON.stringify(K.managersOf(c.env)))
-    .all();
-  const by = byOf(c);
-  const first = actorName(by && typeof by.name === "string" ? { ...by, name: by.name.trim().split(/\s+/)[0] } : by);
-  const agent = by?.agent ? agentOf(by.via).id : null;
+  const notes = new Map(commented.results.map((r) => [r.id, r]));
+  const listening = [...new Set(sends.map(({ device }) => device.email))];
+  const reach = await reachesFor(c.env, listening);
+  const counted = await DB.batch(listening.map((email) => waitingCountStatement({ env: c.env, actor: { email }, browser: true, reach: reach.get(email), now: c.now, today })));
+  const badges = new Map(listening.map((email, n) => [email, Number(counted[n].results[0]?.n ?? 0)]));
+  const actedBy = byOf(c);
+  const first = actorName(actedBy && typeof actedBy.name === "string" ? { ...actedBy, name: actedBy.name.trim().split(/\s+/)[0] } : actedBy);
+  const agent = actedBy?.agent ? agentOf(actedBy.via).id : null;
   const actor = self.results[0] ?? null;
-  const face = faceOf({ username: actor?.username ?? null, name: (actor?.name || c.actor.name || "").replace(/@.*$/, "") });
+  const face = faceOf({ username: actor?.username ?? null, name: (actor?.name || c.actor?.name || "").replace(/@.*$/, "") });
   const space = spaceNamed(c.env.SPACE_NAME) || handle;
-  const today = dayIn(zoneOf(c.env), c.now ?? Date.now());
   const origin = c.url?.origin ?? null;
   const picture = await faceLink(c.env, origin, actor?.avatar, nowMs);
   const readUrl = readLink(origin);
-  const listening = [...new Set(results.filter((d) => reaches(c.env, d.platform, nowMs)).map((d) => d.email))];
-  const badges = new Map();
-  if (listening.length > 0) {
-    const near = await reachesFor(c.env, listening);
-    const counted = await DB.batch(listening.map((email) => waitingCountStatement({ env: c.env, actor: { email }, browser: true, reach: near.get(email.toLowerCase()), now: c.now, today })));
-    listening.forEach((email, n) => badges.set(email, Number(counted[n].results[0]?.n ?? 0)));
-  }
   const tokens = new Map();
+  const tokenFor = async (email, id) => {
+    const mark = `${email} ${id}`;
+    if (!tokens.has(mark)) tokens.set(mark, await readToken(c.env, email, id, nowMs));
+    return tokens.get(mark);
+  };
   const messages = [];
-  for (const device of results) {
-    const t = told.find((x) => x.email === device.email && x.id === device.item);
-    const row = items.get(device.item);
-    if (!reaches(c.env, device.platform, nowMs) || !t || !row) continue;
-    const key = K.keyOf(row.kind, row.id);
-    const ev = { ...t.ev, mark: row.mark ?? null, kind: row.kind, assignee: t.ev.what === "reassigned" ? nameOfPerson({ name: row.assignee_name, username: row.assignee_username }) || (row.assignee ? row.assignee.split("@")[0] : null) : undefined };
-    const content = pushContent({ ...ev, who: first, key, title: row.title, space, project: row.project ?? null, gist: gistFor(t.ev, row, notes, texts), today });
+  for (const { device: d, change } of sends) {
+    const device = { id: d.id, platform: d.platform, token: d.token, environment: d.environment, bundle: d.bundle };
+    const badge = badges.get(d.email) ?? 0;
+    const row = items.get(change.id);
+    const key = K.keyOf(row?.kind ?? change.kind, change.id);
+    if (change.why === "gone" || change.why === "count" || !row) {
+      messages.push(quietFor(c.env, device, key, badge, at));
+      continue;
+    }
     messages.push({
-      device: { id: device.id, platform: device.platform, token: device.token, environment: device.environment, bundle: device.bundle },
-      ...content,
+      device,
+      ...pushContent({ ...told(change, by.get(change.id), notes), lane: row.lane, who: first, key, title: row.title, space, project: row.project ?? null, today }),
       who: first,
       agent,
       initials: face.initials,
@@ -398,18 +324,13 @@ export async function planPushes(c, events) {
       person: actor?.username ?? null,
       picture,
       pictureVersion: picture ? faceVersion(actor?.avatar) : null,
-      badge: badges.get(device.email) ?? 0,
-      read: readUrl ? await tokenFor(device.email, row.id) : null,
+      badge,
+      at,
+      read: readUrl ? await tokenFor(d.email, change.id) : null,
       readUrl,
     });
   }
   return messages;
-
-  async function tokenFor(email, id) {
-    const mark = `${email} ${id}`;
-    if (!tokens.has(mark)) tokens.set(mark, await readToken(c.env, email, id, nowMs));
-    return tokens.get(mark);
-  }
 }
 
 export function deliver(env, messages, nowMs) {

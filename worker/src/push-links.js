@@ -32,6 +32,11 @@ export function relayOn(env, nowMs = Date.now()) {
   return linkOn(env) && Boolean(boardHandle(env)) && nowMs >= relayOffUntil;
 }
 
+export function pushReady(env, nowMs = Date.now()) {
+  for (const transport of TRANSPORTS.values()) if (transport.ready(env)) return true;
+  return relayOn(env, nowMs);
+}
+
 export function reaches(env, platform, nowMs = Date.now()) {
   const transport = TRANSPORTS.get(platform);
   return Boolean(transport) && (transport.ready(env) || relayOn(env, nowMs));
@@ -46,8 +51,13 @@ export function collapseOf(handle, key) {
 
 function relayed(m) {
   const { id, token } = m.device;
-  if (m.quiet) return { id, token, kind: m.kind, key: m.key, badge: m.badge };
-  return { id, token, kind: m.kind, key: m.key, title: m.title, subtitle: m.subtitle, body: m.body, who: m.who, agent: m.agent, initials: m.initials, face: m.face, person: m.person, picture: m.picture, read: m.read, read_url: m.readUrl, badge: m.badge };
+  if (m.quiet) return { id, token, kind: m.kind, key: m.key, badge: m.badge, at: m.at };
+  return { id, token, kind: m.kind, key: m.key, title: m.title, subtitle: m.subtitle, body: m.body, who: m.who, agent: m.agent, initials: m.initials, face: m.face, person: m.person, picture: m.picture, read: m.read, read_url: m.readUrl, badge: m.badge, at: m.at };
+}
+
+export function quietFor(env, device, key, badge, at) {
+  const handle = boardHandle(env);
+  return { device, quiet: true, kind: "read", key, space: handle, collapse: handle ? collapseOf(handle, key) : key, badge, at };
 }
 
 function chunksOf(banners) {
@@ -238,10 +248,7 @@ export async function markRead(request, env, ctx, nowMs = Date.now()) {
   ]);
   const badge = Number(counted.results[0]?.n ?? 0);
   const key = K.keyOf(card.kind, asked.item);
-  const handle = boardHandle(env);
-  const quiet = others.results
-    .filter((d) => reaches(env, d.platform, nowMs))
-    .map((device) => ({ device, quiet: true, kind: "read", key, space: handle, collapse: handle ? collapseOf(handle, key) : key, badge }));
+  const quiet = others.results.filter((d) => reaches(env, d.platform, nowMs)).map((device) => quietFor(env, device, key, badge, nowMs));
   if (quiet.length > 0 && ctx) ctx.waitUntil(sendAll(env, quiet, nowMs).catch(() => {}));
   return K.json(200, { key, read: marking, badge, cleared: quiet.length });
 }

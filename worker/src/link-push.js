@@ -79,12 +79,13 @@ function asked(raw) {
   return { id, token, kind, key, raw };
 }
 
-function rebuilt(link, registered, one, index) {
+function rebuilt(link, registered, one, index, nowMs) {
   const { raw, kind, key } = one;
   const device = { id: index, platform: registered.platform, token: one.token, environment: registered.environment, bundle: RELAY_BUNDLE };
   const badge = Number.isInteger(raw.badge) ? Math.min(Math.max(raw.badge, 0), RELAY_TEXT.badge) : 0;
   const collapse = collapseOf(link.handle, key);
-  if (kind === RELAY_QUIET) return { device, quiet: true, kind, key, space: link.handle, collapse, badge };
+  const at = Number.isSafeInteger(raw.at) && raw.at > 0 && raw.at <= nowMs + HOUR_MS ? raw.at : null;
+  if (kind === RELAY_QUIET) return { device, quiet: true, kind, key, space: link.handle, collapse, badge, at };
   const face = pathOf(raw.picture);
   const pictured = face ? FACE_PATH.exec(face) : null;
   const read = typeof raw.read === "string" && READ_TOKEN.test(raw.read) && pathOf(raw.read_url) === READ_PATH ? raw.read : null;
@@ -110,6 +111,7 @@ function rebuilt(link, registered, one, index) {
     picture: pictured ? `https://${link.host}${face}` : null,
     pictureVersion: pictured ? pictured[1] : null,
     badge,
+    at,
     read,
     readUrl: read ? `https://${link.host}${READ_PATH}` : null,
   };
@@ -175,7 +177,7 @@ async function push(request, env, now) {
   const byPlatform = new Map();
   for (const i of chosen) {
     const held = registered.get(hashes[i]);
-    byPlatform.set(held.platform, [...(byPlatform.get(held.platform) ?? []), rebuilt(link, held, all[i], i)]);
+    byPlatform.set(held.platform, [...(byPlatform.get(held.platform) ?? []), rebuilt(link, held, all[i], i, nowMs)]);
   }
   const outcomes = (await Promise.all([...byPlatform].map(([platform, list]) => RELAYS.get(platform).send(env, list, nowMs)))).flat();
   const dead = new Set(outcomes.filter((o) => o.gone).map((o) => o.id));

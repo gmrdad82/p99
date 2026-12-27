@@ -4,8 +4,8 @@ import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { forgetSpent, realTime, world } from "./connector-world.mjs";
 import { fanOut } from "../src/boards.js";
 import { deliverDigests, queueDigest } from "../src/digest.js";
-import { planPushes } from "../src/notify.js";
 import { said } from "../src/said.js";
+import { mentioned } from "./waiting.mjs";
 
 const real = { fetch: globalThis.fetch, error: console.error, log: console.log };
 beforeEach(() => {
@@ -252,7 +252,7 @@ test("the number on a phone's icon counts only cards its person reaches", async 
   Object.assign(w.env, { APNS_KEY: pair.privateKey.export({ type: "pkcs8", format: "pem" }), APNS_KEY_ID: "KEYID12345", APNS_TEAM_ID: "TEAM123456" });
   for (const [who, n] of [["edsger", 0], ["alan", 1]]) w.db.prepare("INSERT INTO devices (email, platform, token, environment, bundle, name, created_at, last_seen) VALUES (?, 'ios', ?, 'sandbox', 'com.pitomd.p99', 'iPhone', ?, ?)").run(w.email(who), `${n}${phone.slice(1)}`, at, at);
   const c = { env: w.env, actor: { email: "ada@example.com", name: "Ada Lovelace" }, now: at, url: new URL(w.origin), browser: false };
-  const told = await planPushes(c, [{ type: "comment", key: near, projects: [1], comment: 1, mentions: ["edsger", "alan"], at }]);
+  const told = await mentioned(c, w.db, ["edsger", "alan"].map((who) => ({ email: w.email(who) })), { id: Number(near.split("-")[1]) });
   assert.deepEqual(told.map((m) => [m.device.token[0], m.badge]).sort(), [["0", 1], ["1", 2]]);
   const mine = told.find((m) => m.badge === 1);
   const read = await w.send(mine.readUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: near, token: mine.read, device: mine.device.token }) });

@@ -7,10 +7,12 @@ import { K, useKit } from "../src/kit.js";
 import { forgetProviderToken, payloadOf } from "../src/apns.js";
 import { forgetAccessToken, payloadOf as fcmPayloadOf } from "../src/fcm.js";
 import { deleteDevice, forgetDevice, listDevices, putDevice } from "../src/devices.js";
-import { CHANNELS, PUSH_KINDS, deliver, faceOf, gistOf, planPushes, plainText, pushContent, pushReady } from "../src/notify.js";
+import { CHANNEL_OF, PUSH_KINDS, deliver, faceOf, gistOf, planPushes, plainText, pushContent, pushReady } from "../src/notify.js";
 import { RELAY_OFF_MS, forgetRelay } from "../src/push-links.js";
+import { watch } from "../src/waiters.js";
 import { ACCEPTED_ASKS_PER_DAY, ACCEPTED_FRESH_MS, forgetLink, linkAccepted, syncSeats } from "../src/link.js";
 import { d1, migrated } from "./backup-kit.mjs";
+import { after, laneId, mentioned } from "./waiting.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const AT = "2026-12-20T09:00:00.000Z";
@@ -139,92 +141,22 @@ test("a device registers, refreshes its token, lists without its token and is re
   await assert.rejects(register(DB, ADA, 3, { token: "not-hex" }), /device token in hex/);
 });
 
-test("a comment tells the card's people and the mentioned, never the one who wrote it", async () => {
-  const { DB } = world();
-  await register(DB, ADA, 1);
-  await register(DB, GRACE, 2);
-  await register(DB, ALAN, 3);
-  const c = context(DB, GRACE);
-  const told = await planPushes(c, [{ type: "comment", key: "BUG-1", comment: 11, mentions: ["alan"], reply_to: null }]);
-  assert.deepEqual(said(told), [
-    ["1", "Grace commented", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
-    ["3", "Grace mentioned you", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
-  ]);
-  assert.deepEqual(told.map((m) => m.subtitle), ["Acme Studio · Checkout", "Acme Studio · Checkout"]);
-  const own = await planPushes(context(DB, ADAS_CLAUDE), [{ type: "comment", key: "BUG-1", comment: 12, mentions: [], reply_to: "alan" }]);
-  assert.deepEqual(said(own), [["3", "Ada ✻ replied to you", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"]]);
-});
-
-test("a new card tells only the one it is for or mentions; a reaction tells the comment's author", async () => {
-  const { DB, card } = world();
-  await register(DB, ADA, 1);
-  await register(DB, ALAN, 3);
-  card(3, GRACE.email, 1, ALAN.email);
-  card(4, GRACE.email, 1, null, "please look, @ada");
-  card(5, GRACE.email, 1);
-  const c = context(DB, GRACE);
-  assert.deepEqual(said(await planPushes(c, [{ type: "item", key: "BUG-3" }, { type: "item", key: "BUG-4" }, { type: "item", key: "BUG-5" }])), [
-    ["1", "Grace mentioned you in a new card: please look, @ada", "BUG-4 · Card 4 title", "p99://card/acme/BUG-4"],
-    ["3", "Grace filed it for you", "BUG-3 · Card 3 title", "p99://card/acme/BUG-3"],
-  ]);
-  assert.deepEqual(said(await planPushes(c, [{ type: "reaction", key: "BUG-1", on: true, emoji: "👍", author: "alan", comment: 10 }])), [
-    ["3", "Grace reacted 👍 to your comment: hi", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
-  ]);
-  assert.deepEqual(said(await planPushes(context(DB, { ...GRACE, agent: true, via: "codex" }), [{ type: "reaction", key: "BUG-1", on: true, emoji: "👍", author: "alan", comment: 10 }])), [
-    ["3", "Grace ⬡ Codex reacted 👍 to your comment: hi", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
-  ]);
-  assert.deepEqual(await planPushes(c, [{ type: "reaction", key: "BUG-1", on: false, emoji: "👍", author: "alan" }]), []);
-});
-
-test("moves, edits and assignment reach the card's people; a card outside someone's projects never reaches them", async () => {
-  const { DB, db } = world();
-  await register(DB, ADA, 1);
-  await register(DB, ALAN, 3);
-  const c = context(DB, GRACE);
-  assert.deepEqual(said(await planPushes(c, [{ type: "label", key: "BUG-1", to: "Done" }])), [
-    ["1", "Grace moved it to Done", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
-    ["3", "Grace moved it to Done", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
-  ]);
-  db.prepare("UPDATE items SET assignee = ?1 WHERE id = 2").run(ALAN.email);
-  db.prepare("UPDATE items SET assignee = ?1 WHERE id = 1").run(ALAN.email);
-  assert.deepEqual(said(await planPushes(c, [{ type: "change", key: "BUG-2", what: ["assignee"] }])), []);
-  assert.deepEqual(said(await planPushes(c, [{ type: "change", key: "BUG-1", what: ["assignee", "title"] }])), [
-    ["1", "Grace assigned it to Alan", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
-    ["3", "Grace assigned it to you", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
-  ]);
-  db.prepare("UPDATE codes SET revoked_at = ?1 WHERE email = ?2").run(AT, ADA.email);
-  assert.deepEqual(said(await planPushes(c, [{ type: "label", key: "BUG-1", to: "Done" }])).map((m) => m[0]), ["3"]);
-});
-
-test("a card P99 moved out of New by itself is not followed by the one whose agent wrote there", async () => {
-  const { DB, db, card } = world();
-  card(6, GRACE.email, 1);
-  await register(DB, ALAN, 3);
-  const add = db.prepare("INSERT INTO events (item_id, actor_email, kind, detail_json, internal, at) VALUES (6, ?1, 'label', ?2, 1, ?3)");
-  const told = async () => said(await planPushes(context(DB, GRACE), [{ type: "label", key: "BUG-6", to: "Done" }])).map((m) => m[0]);
-  const before = await told();
-  assert.equal(before.includes("3"), false);
-  add.run(ALAN.email, JSON.stringify({ from: "New", to: "Planned", auto: true }), AT);
-  assert.deepEqual(await told(), before);
-  add.run(ALAN.email, JSON.stringify({ from: "Planned", to: "In progress" }), AT);
-  assert.deepEqual(await told(), [...before, "3"]);
-});
-
 test("with no push key set nothing is read and nothing is sent", async () => {
   const { db } = world();
   let calls = 0;
   const seen = { push: () => calls++ };
   const DB = d1(db, { seen });
-  assert.deepEqual(await planPushes(context(DB, GRACE, {}), [{ type: "comment", key: "BUG-1", mentions: ["ada"] }]), []);
+  const c = context(DB, GRACE, {});
+  await watch(c, [{ id: 1 }]);
+  assert.deepEqual(await planPushes(c, [{ type: "comment", key: "BUG-1", mentions: ["ada"] }]), []);
   assert.equal(calls, 0);
 });
 
 test("a space linked with a profile store key and an unlinked space, both with no push key, plan nothing and call no one", async () => {
   forgetRelay();
-  const { DB } = world();
+  const { DB, db } = world();
   await register(DB, ADA, 1);
   const { env, calls } = relayStand();
-  const events = [{ type: "comment", key: "BUG-1", mentions: ["ada"] }];
   const cases = [
     ["linked with a profile store key", { ...env, PROFILES_KEY: "a-store-key" }],
     ["linked the older way", { ...env, PROFILES_LINK: undefined, PROFILES_KEY: "a-store-key" }],
@@ -234,7 +166,7 @@ test("a space linked with a profile store key and an unlinked space, both with n
   ];
   for (const [name, off] of cases) {
     assert.equal(pushReady(off, Date.parse(AT)), false, name);
-    assert.deepEqual(await planPushes(context(DB, GRACE, off), events), [], name);
+    assert.deepEqual(await mentioned(context(DB, GRACE, off), db, [ADA]), [], name);
   }
   assert.equal(calls.length, 0);
   assert.equal(pushReady(env, Date.parse(AT)), true);
@@ -251,7 +183,7 @@ test("a self-linked space with no push key posts its banners to the shared sign-
     Response.json({ results: body.messages.map((m) => (m.token === token(3) ? { id: m.id, gone: true } : m.token === fcmToken(4) ? { id: m.id, refused: true } : { id: m.id, gone: false })), v: 1 }),
   );
   const c = { ...context(DB, GRACE, { ...env, CODE_PEPPER: "a-test-pepper-that-is-long-enough-0123456789" }), url: new URL("https://acme.example.com/_p99/cards") };
-  const told = await planPushes(c, [{ type: "comment", key: "BUG-1", comment: 11, mentions: ["alan"], reply_to: null }]);
+  const told = await mentioned(c, db, [ADA, ALAN]);
   assert.deepEqual(told.map((m) => m.device.token).sort(), [token(1), token(3), fcmToken(4)].sort());
   let outcomes;
   await noOutside(async () => {
@@ -263,7 +195,7 @@ test("a self-linked space with no push key posts its banners to the shared sign-
   assert.equal(call.body.v, 1);
   assert.equal(call.body.messages.length, 3);
   const mine = call.body.messages.find((m) => m.token === token(3));
-  assert.deepEqual(Object.keys(mine).sort(), ["agent", "badge", "body", "face", "id", "initials", "key", "kind", "person", "picture", "read", "read_url", "subtitle", "title", "token", "who"]);
+  assert.deepEqual(Object.keys(mine).sort(), ["agent", "at", "badge", "body", "face", "id", "initials", "key", "kind", "person", "picture", "read", "read_url", "subtitle", "title", "token", "who"]);
   assert.deepEqual(
     [mine.id, mine.kind, mine.key, mine.title, mine.subtitle, mine.body, mine.who, mine.initials, mine.person, mine.picture, mine.read_url],
     [ids.get(token(3)), "mention", "BUG-1", "BUG-1 · Card 1 title", "Acme Studio · Checkout", "Grace mentioned you", "Grace", "GH", "grace", null, "https://acme.example.com/_p99/push/read"],
@@ -287,7 +219,7 @@ test("a space with one platform's key sends that platform itself and only the ot
   await register(DB, ADA, 1);
   await register(DB, ADA, 2, { platform: "android", token: fcmToken(2), environment: "production" });
   const { env, calls } = relayStand();
-  const told = await planPushes(context(DB, GRACE, { ...env, ...SECRETS }), [{ type: "label", key: "BUG-1", to: "Done" }]);
+  const told = await mentioned(context(DB, GRACE, { ...env, ...SECRETS }), db, [ADA]);
   assert.equal(told.length, 2);
   const sent = [];
   const real = globalThis.fetch;
@@ -308,12 +240,12 @@ test("a space with one platform's key sends that platform itself and only the ot
 
 test("a space with its own keys never calls the shared sign-in, self-linked or not", async () => {
   forgetRelay();
-  const { DB } = world();
+  const { DB, db } = world();
   await register(DB, ADA, 1);
   await register(DB, ADA, 2, { platform: "android", token: fcmToken(2), environment: "production" });
   const { env, calls } = relayStand();
   const keys = { ...env, ...SECRETS, ...FCM };
-  const told = await planPushes(context(DB, GRACE, keys), [{ type: "label", key: "BUG-1", to: "Done" }]);
+  const told = await mentioned(context(DB, GRACE, keys), db, [ADA]);
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => (String(url).includes("oauth2") ? Response.json({ access_token: "ya29.1", expires_in: 3600 }) : new Response("{}", { status: 200 }));
   forgetProviderToken();
@@ -332,7 +264,6 @@ test("a 503 from the shared sign-in stops further calls for an hour and deletes 
   const { DB, db } = world();
   for (let n = 0; n < 30; n += 1) db.prepare("INSERT INTO devices (email, platform, token, environment, bundle, name, created_at, last_seen) VALUES (?, 'ios', ?, 'production', 'com.pitomd.p99', '', ?, ?)").run(ADA.email, String(n).padStart(2, "0").repeat(32), AT, AT);
   const start = Date.parse(AT);
-  const events = [{ type: "label", key: "BUG-1", to: "Done" }];
   let status = 503;
   const { env, calls } = relayStand((body) => {
     if (status === 200) return null;
@@ -340,7 +271,7 @@ test("a 503 from the shared sign-in stops further calls for an hour and deletes 
     return Response.json(status === 429 ? { error: "over", code: "space_cap", results: body.messages.map((m) => ({ id: m.id, refused: true })), v: 1 } : { error: "the shared sign-in sends no banners" }, { status });
   });
   const at = (ms) => ({ ...context(DB, GRACE, env), now: new Date(ms).toISOString() });
-  const told = await planPushes(at(start), events);
+  const told = await mentioned(at(start), db, [ADA]);
   assert.equal(told.length, 30);
   await noOutside(async () => {
     const outcomes = await deliver(at(start).env, told, start);
@@ -351,14 +282,14 @@ test("a 503 from the shared sign-in stops further calls for an hour and deletes 
   assert.equal(calls[0].body.messages.length, 25);
   assert.equal(tokensOf(db).length, 30);
   assert.equal(pushReady(env, start + RELAY_OFF_MS - 1), false);
-  assert.deepEqual(await planPushes(at(start + RELAY_OFF_MS - 1), events), []);
+  assert.deepEqual(await mentioned(at(start + RELAY_OFF_MS - 1), db, [ADA]), []);
   await deliver(at(start).env, told, start + RELAY_OFF_MS - 1);
   assert.equal(calls.length, 1);
 
   status = 200;
   const later = start + RELAY_OFF_MS;
   assert.equal(pushReady(env, later), true);
-  const again = await planPushes(at(later), events);
+  const again = await mentioned(at(later), db, [ADA]);
   assert.equal(again.length, 30);
   await deliver(at(later).env, again, later);
   assert.deepEqual(calls.slice(1).map((call) => call.body.messages.length), [25, 5]);
@@ -400,7 +331,7 @@ test("a shared sign-in that doesn't answer loses that call only, and an answer n
     return new Response("<html>", { status: 200 });
   });
   const c = context(DB, GRACE, env);
-  const told = (await planPushes(c, [{ type: "label", key: "BUG-1", to: "Done" }])).filter((m) => m.device.id !== bystander);
+  const told = (await mentioned(c, db, [ADA, ALAN])).filter((m) => m.device.id !== bystander);
   assert.equal(told.length, 30);
   const logged = [];
   const real = { error: console.error, warn: console.warn, log: console.log };
@@ -435,10 +366,10 @@ test("a shared sign-in that doesn't answer loses that call only, and an answer n
 });
 
 test("APNs gets a signed, silent, collapsed alert, and a dead token is removed", async () => {
-  const { DB } = world();
+  const { DB, db } = world();
   await register(DB, ADA, 1);
   await register(DB, ALAN, 3);
-  const told = await planPushes(context(DB, GRACE), [{ type: "label", key: "BUG-1", to: "Done" }]);
+  const told = await mentioned(context(DB, GRACE), db, [ADA, ALAN]);
   const sent = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
@@ -474,10 +405,10 @@ test("APNs gets a signed, silent, collapsed alert, and a dead token is removed",
 });
 
 test("an answer from Apple that the key is wrong for the environment or the topic is logged and keeps the device", async () => {
-  const { DB } = world();
+  const { DB, db } = world();
   await register(DB, ADA, 1);
   await register(DB, ALAN, 2, { environment: "production" });
-  const told = await planPushes(context(DB, GRACE), [{ type: "label", key: "BUG-1", to: "Done" }]);
+  const told = await mentioned(context(DB, GRACE), db, [ADA, ALAN]);
   assert.deepEqual(told.map((m) => m.device.environment).sort(), ["production", "sandbox"]);
   const real = { fetch: globalThis.fetch, error: console.error };
   const pushed = async (answer) => {
@@ -530,14 +461,13 @@ function fcmStub(answer) {
 }
 
 test("each device goes through its own platform's transport, and only when that transport has its key", async () => {
-  const { DB } = world();
+  const { DB, db } = world();
   await register(DB, ADA, 1);
   await register(DB, ALAN, 2, { platform: "android", token: fcmToken(2), environment: "production", name: "Pixel" });
-  const event = [{ type: "label", key: "BUG-1", to: "Done" }];
-  const both = await planPushes(context(DB, GRACE, { ...SECRETS, ...FCM }), event);
+  const both = await mentioned(context(DB, GRACE, { ...SECRETS, ...FCM }), db, [ADA, ALAN]);
   assert.deepEqual(both.map((m) => m.device.platform).sort(), ["android", "ios"]);
-  assert.deepEqual((await planPushes(context(DB, GRACE, FCM), event)).map((m) => m.device.platform), ["android"]);
-  assert.deepEqual((await planPushes(context(DB, GRACE, SECRETS), event)).map((m) => m.device.platform), ["ios"]);
+  assert.deepEqual((await mentioned(context(DB, GRACE, FCM), db, [ADA, ALAN])).map((m) => m.device.platform), ["android"]);
+  assert.deepEqual((await mentioned(context(DB, GRACE, SECRETS), db, [ADA, ALAN])).map((m) => m.device.platform), ["ios"]);
   const stub = fcmStub(() => [200, { name: "projects/p99-example/messages/1" }]);
   forgetProviderToken();
   forgetAccessToken();
@@ -551,9 +481,9 @@ test("each device goes through its own platform's transport, and only when that 
 });
 
 test("FCM signs an RS256 grant for the messaging scope, keeps the access token until near its end, and sends the card's banner", async () => {
-  const { DB } = world();
+  const { DB, db } = world();
   await register(DB, ADA, 1, { platform: "android", token: fcmToken(1), environment: "production", name: "Pixel" });
-  const told = await planPushes(context(DB, GRACE, FCM), [{ type: "label", key: "BUG-1", to: "Done" }]);
+  const told = await mentioned(context(DB, GRACE, FCM), db, [ADA]);
   assert.equal(told.length, 1);
   const stub = fcmStub(() => [200, { name: "projects/p99-example/messages/1" }]);
   forgetAccessToken();
@@ -589,9 +519,9 @@ test("FCM signs an RS256 grant for the messaging scope, keeps the access token u
       data: {
         title: "BUG-1 · Card 1 title",
         subtitle: "Acme Studio · Checkout",
-        body: "Grace moved it to Done",
-        kind: "update",
-        channel: "cards",
+        body: "Grace mentioned you",
+        kind: "mention",
+        channel: "mentions",
         tag: "acme/BUG-1",
         group: "acme",
         space_name: "Acme Studio",
@@ -601,8 +531,9 @@ test("FCM signs an RS256 grant for the messaging scope, keeps the access token u
         link: "p99://card/acme/BUG-1",
         space: "acme",
         key: "BUG-1",
-        badge: "0",
+        badge: "1",
         person: "grace",
+        at: String(told[0].at),
       },
       android: { priority: "HIGH", ttl: "86400s" },
     },
@@ -611,11 +542,11 @@ test("FCM signs an RS256 grant for the messaging scope, keeps the access token u
 });
 
 test("FCM removes a device it says is unregistered, keeps one that failed otherwise, and sends nothing when Google refuses the key", async () => {
-  const { DB } = world();
+  const { DB, db } = world();
   await register(DB, ADA, 1, { platform: "android", token: fcmToken(1), environment: "production" });
   await register(DB, ALAN, 2, { platform: "android", token: fcmToken(2), environment: "production" });
   await register(DB, GRACE, 4, { platform: "android", token: fcmToken(4), environment: "production" });
-  const told = await planPushes(context(DB, GRACE, FCM), [{ type: "label", key: "BUG-1", to: "Done" }]);
+  const told = await mentioned(context(DB, GRACE, FCM), db, [ADA, ALAN]);
   assert.equal(told.length, 2);
   const unregistered = { error: { code: 404, status: "NOT_FOUND", details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode: "UNREGISTERED" }] } };
   const stub = fcmStub((t) => (t === fcmToken(2) ? [404, unregistered] : [503, { error: { code: 503, status: "UNAVAILABLE" } }]));
@@ -659,9 +590,11 @@ test("with only an Android device and no Firebase key nothing is read or sent", 
   await register(plain, ADA, 1, { platform: "android", token: fcmToken(1), environment: "production" });
   let calls = 0;
   const DB = d1(db, { seen: { push: () => calls++ } });
-  assert.deepEqual(await planPushes(context(DB, GRACE, {}), [{ type: "label", key: "BUG-1", to: "Done" }]), []);
+  const c = context(DB, GRACE, {});
+  await watch(c, [{ id: 1 }]);
+  assert.deepEqual(await planPushes(c, [{ type: "label", key: "BUG-1", to: "Done" }]), []);
   assert.equal(calls, 0);
-  assert.deepEqual(await planPushes(context(DB, GRACE, SECRETS), [{ type: "label", key: "BUG-1", to: "Done" }]), []);
+  assert.deepEqual(await mentioned(context(DB, GRACE, SECRETS), db, [ADA]), []);
 });
 
 const base = { who: "Grace", key: "BUG-7", title: "Checkout button does nothing", space: "Acme Studio", project: "Checkout", today: "2026-12-20" };
@@ -669,39 +602,28 @@ const said1 = (ev) => pushContent({ ...base, ...ev });
 
 test("every kind of push says the card, where it lives and who did what, in plain words", () => {
   const rows = [
+    [{ what: "ask", gist: "Grace wants the export in **CSV**.\nMay I add it?" }, "mention", "mentions", true, "Grace asks you: Grace wants the export in CSV.\nMay I add it?"],
     [{ what: "mention", gist: "**@ada** can you check the _totals_?\n\n- first\n- second" }, "mention", "mentions", true, "Grace mentioned you: @ada can you check the totals?\n• first\n• second"],
-    [{ what: "mention-card", gist: "Steps: open [the cart](https://example.com/cart), press `Pay`" }, "mention", "mentions", true, "Grace mentioned you in a new card: Steps: open the cart, press Pay"],
+    [{ what: "mention", gist: "Steps: open [the cart](https://example.com/cart), press `Pay` ![screen](p99:1)" }, "mention", "mentions", true, "Grace mentioned you: Steps: open the cart, press Pay [screen]"],
     [{ what: "reply", gist: "> quoted\nSounds good, shipping tomorrow." }, "reply", "mentions", true, "Grace replied to you: Sounds good, shipping tomorrow."],
-    [{ what: "filed", gist: "# Totals\nThe sum is off by one." }, "assigned", "assigned", true, "Grace filed it for you: Totals\nThe sum is off by one."],
-    [{ what: "assigned" }, "assigned", "assigned", true, "Grace assigned it to you"],
-    [{ what: "reaction", emoji: "🎉", gist: "Fixed in the last build" }, "reaction", "cards", false, "Grace reacted 🎉 to your comment: Fixed in the last build"],
-    [{ what: "comment", gist: "Looks right on the phone ![screen](p99:1)" }, "update", "cards", false, "Grace commented: Looks right on the phone [screen]"],
-    [{ what: "move", from: "In progress", to: "Validating" }, "update", "cards", false, "Grace moved it from In progress to Validating"],
-    [{ what: "move", from: "Validating", to: "Done", done: "closed", resolution: "fixed", gist: "Shipped." }, "update", "cards", false, "Grace moved it from Validating to Done as fixed: Shipped."],
-    [{ what: "move", to: "Done" }, "update", "cards", false, "Grace moved it to Done"],
-    [{ what: "mark", mark: "check", gist: "Works on Android and iOS" }, "update", "cards", false, "Grace marked it ✅: Works on Android and iOS"],
-    [{ what: "mark", mark: "cross", gist: "Still fails on iPad" }, "update", "cards", false, "Grace marked it ❌: Still fails on iPad"],
-    [{ what: "mark", mark: null }, "update", "cards", false, "Grace cleared the mark"],
-    [{ what: "reassigned", assignee: "Alan" }, "update", "cards", false, "Grace assigned it to Alan"],
-    [{ what: "reassigned", assignee: null }, "update", "cards", false, "Grace unassigned it"],
-    [{ what: "edit", field: "title" }, "update", "cards", false, "Grace renamed it"],
-    [{ what: "edit", field: "body" }, "update", "cards", false, "Grace changed the details"],
-    [{ what: "edit", field: "kind", kind: "improvement" }, "update", "cards", false, "Grace made it an improvement"],
-    [{ what: "attach" }, "update", "cards", false, "Grace attached a file"],
+    [{ what: "assigned", lane: "Validating" }, "assigned", "assigned", true, "Grace assigned it to you in Validating"],
+    [{ what: "assigned", lane: "Planned", due: "2026-12-21" }, "assigned", "assigned", true, "Grace assigned it to you, due tomorrow"],
+    [{ what: "move", from: "In progress", to: "Validating", lane: "Validating" }, "update", "cards", false, "Grace moved it from In progress to Validating"],
+    [{ what: "move", from: "In progress", to: "Validating", gist: "Works on _both_ phones." }, "update", "cards", false, "Grace moved it from In progress to Validating: Works on both phones."],
+    [{ what: "move", lane: "Validating" }, "update", "cards", false, "Grace moved it to Validating"],
+    [{ what: "mark", gist: "Still fails on iPad" }, "update", "cards", false, "Grace cleared the mark: Still fails on iPad"],
     [{ what: "due", due: "2026-12-20" }, "due", "due", false, "Grace set it due today"],
     [{ what: "due", due: "2026-12-21" }, "due", "due", false, "Grace set it due tomorrow"],
-    [{ what: "due", due: "2026-12-25" }, "due", "due", false, "Grace set it due Fri 25 Dec"],
-    [{ what: "due", due: "2027-01-08" }, "due", "due", false, "Grace set it due Fri 8 Jan 2027"],
-    [{ what: "due", due: null }, "due", "due", false, "Grace cleared the due day"],
+    [{ what: "due", due: "2026-12-18" }, "due", "due", false, "Grace set it due Fri 18 Dec"],
+    [{ what: "turned", due: "2026-12-21" }, "due", "due", false, "Due tomorrow"],
   ];
   for (const [ev, kind, channel, urgent, body] of rows) {
     const got = said1(ev);
     assert.deepEqual(got, { kind, channel, urgent, title: "BUG-7 · Checkout button does nothing", subtitle: "Acme Studio · Checkout", body }, JSON.stringify(ev));
     assert.ok(PUSH_KINDS.includes(got.kind));
-    assert.ok(Object.hasOwn(CHANNELS, got.channel));
   }
-  assert.equal(pushContent({ ...base, what: "assigned", project: null }).subtitle, "Acme Studio");
-  const long = pushContent({ ...base, what: "comment", title: "A very long card title that keeps going well past what a phone shows on one line of a banner", gist: "x ".repeat(400) });
+  assert.equal(pushContent({ ...base, what: "mention", project: null }).subtitle, "Acme Studio");
+  const long = pushContent({ ...base, what: "mention", title: "A very long card title that keeps going well past what a phone shows on one line of a banner", gist: "x ".repeat(400) });
   assert.equal(long.title, "BUG-7 · A very long card title that keeps going well past what a phone shows…");
   assert.ok(Array.from(long.body).length <= 300, long.body);
 });
@@ -722,32 +644,6 @@ test("a person's face is their initials on their marble's colour", () => {
   assert.match(faceOf({ username: "ada" }).colour, /^#[0-9a-f]{6}$/);
   assert.equal(faceOf({ username: "ada" }).colour, faceOf({ username: "ADA" }).colour);
   assert.deepEqual(faceOf({ username: "johndoe" }), { initials: "?", colour: "#8a8f98" });
-});
-
-test("pushes carry the comment, the note or the card's words", async () => {
-  const { DB, db, card } = world();
-  await register(DB, ADA, 1);
-  await register(DB, ALAN, 3);
-  db.prepare("UPDATE items SET due = '2026-12-21', mark = 'check' WHERE id = 1").run();
-  const note = (id, body) =>
-    db.prepare("INSERT INTO comments (id, item_id, client_uid, author_email, author_name, author_manager, body, internal, created_at) VALUES (?, 1, ?, ?, '', 0, ?, 0, ?)").run(id, `c${id}`, GRACE.email, body, AT);
-  note(20, "Can you **check** the totals, @alan?");
-  note(21, "Works on _both_ phones.");
-  const c = context(DB, GRACE);
-  assert.deepEqual(said(await planPushes(c, [{ type: "comment", key: "BUG-1", comment: 20, mentions: ["alan"], reply_to: null }])), [
-    ["1", "Grace commented: Can you check the totals, @alan?", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
-    ["3", "Grace mentioned you: Can you check the totals, @alan?", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
-  ]);
-  const marked = await planPushes(c, [
-    { type: "comment", key: "BUG-1", comment: 21, mentions: [] },
-    { type: "change", key: "BUG-1", what: ["mark"] },
-  ]);
-  assert.deepEqual([...new Set(marked.map((m) => m.body))], ["Grace marked it ✅: Works on both phones."]);
-  const due = await planPushes(c, [{ type: "change", key: "BUG-1", what: ["due"], due: "2026-12-21" }]);
-  assert.deepEqual([...new Set(due.map((m) => [m.body, m.channel, m.kind].join("|")))], ["Grace set it due tomorrow|due|due"]);
-  card(6, GRACE.email, 2, ADA.email, "Totals are off by one.\nSee the receipt.");
-  const filed = await planPushes(c, [{ type: "item", key: "BUG-6" }]);
-  assert.deepEqual(filed.map((m) => [m.body, m.subtitle, m.channel, m.urgent]), [["Grace filed it for you: Totals are off by one.\nSee the receipt.", "Acme Studio · Mobile", "assigned", true]]);
 });
 
 const sample = (overrides = {}) => ({
@@ -856,7 +752,7 @@ test("the FCM payload is a high-priority data message the app turns into its ban
 test("the longest push stays well inside the 4 KB that FCM and APNs allow", () => {
   const wide = "𝔚".repeat(600);
   const worst = sample({
-    ...pushContent({ ...base, what: "reaction", emoji: "👩‍👩‍👧‍👦", who: `Ada ${wide}`, title: wide, space: wide, project: wide, gist: `${"\"\\\n".repeat(50)}${wide}` }),
+    ...pushContent({ ...base, what: "ask", who: `Ada ${wide}`, title: wide, space: wide, project: wide, gist: `${"\"\\\n".repeat(50)}${wide}` }),
     who: wide.slice(0, 64),
     spaceName: Array.from(wide).slice(0, 64).join(""),
     device: { id: 2, platform: "android", token: fcmToken(9).padEnd(1024, "x") },
@@ -876,14 +772,17 @@ test("the longest push stays well inside the 4 KB that FCM and APNs allow", () =
 test("the apps know every channel and category the Worker sends", async () => {
   const { readFile } = await import("node:fs/promises");
   const java = await readFile(join(root, "..", "ui", "android", "src", "com", "pitomd", "p99", "P99Push.java"), "utf8");
-  for (const [id, name] of Object.entries(CHANNELS)) {
-    assert.ok(java.includes(`"${id}"`), `P99Push.java lacks the channel ${id}`);
-    assert.ok(java.includes(`"${name}"`), `P99Push.java lacks the channel name ${name}`);
+  assert.ok(java.includes(`new NotificationChannel(CHANNEL, "Waiting on you"`), "P99Push.java lacks its one channel");
+  assert.equal(java.match(/new NotificationChannel\(/g).length, 1, "Android has one kind of notification");
+  for (const kind of PUSH_KINDS) {
+    const id = CHANNEL_OF[kind];
+    assert.ok(["mentions", "assigned", "cards", "due"].includes(id), `an app from before has no channel ${id}`);
+    assert.ok(java.includes(`"${id}"`), `P99Push.java forgets what the person chose for ${id}`);
   }
-  for (const field of ["title", "subtitle", "body", "channel", "tag", "group", "space_name", "initials", "face", "link", "badge", "agent", "person", "picture", "picture_v", "read", "read_url"]) assert.ok(java.includes(`"${field}"`), `P99Push.java doesn't read ${field}`);
+  for (const field of ["title", "subtitle", "body", "channel", "tag", "at", "group", "space_name", "initials", "face", "link", "agent", "person", "picture", "picture_v", "read", "read_url"]) assert.ok(java.includes(`"${field}"`), `P99Push.java doesn't read ${field}`);
   const ios = await readFile(join(root, "..", "ui", "app", "push_ios.mm"), "utf8");
   for (const kind of PUSH_KINDS) assert.ok(ios.includes(`@"p99.${kind}"`), `push_ios.mm lacks the category p99.${kind}`);
-  for (const field of ["read", "read_url", "key", "type", "tag"]) assert.ok(ios.includes(`@"${field}"`), `push_ios.mm doesn't read ${field}`);
+  for (const field of ["read", "read_url", "key", "type", "tag", "at"]) assert.ok(ios.includes(`@"${field}"`), `push_ios.mm doesn't read ${field}`);
   assert.ok(ios.includes(`@"p99.read"`) && ios.includes(`@"Mark as read"`), "push_ios.mm has no Mark as read action");
   const messaging = await readFile(join(root, "..", "ui", "android-push", "firebase", "src", "com", "pitomd", "p99", "P99Messaging.java"), "utf8");
   assert.ok(messaging.includes(`"read".equals(data.get("type"))`), "the Android messaging service does not clear a card read elsewhere");
@@ -892,10 +791,12 @@ test("the apps know every channel and category the Worker sends", async () => {
 });
 
 test("a push names the agent that acted, so the phone can put its mark on the face, and a person's own action names none", async () => {
-  const { DB } = world();
+  const { DB, db } = world();
   await register(DB, ADA, 1);
+  const validating = laneId(db, "Validating");
   const by = async (actor) => {
-    const [m] = await planPushes(context(DB, { ...GRACE, ...actor }), [{ type: "label", key: "BUG-1", from: "In progress", to: "Validating" }]);
+    db.prepare("UPDATE items SET label_id = (SELECT min(id) FROM labels) WHERE id = 1").run();
+    const [m] = await after(context(DB, { ...GRACE, ...actor }), 1, () => db.prepare("UPDATE items SET label_id = ? WHERE id = 1").run(validating), [{ type: "label", key: "BUG-1", from: "In progress", to: "Validating" }]);
     return [m.who, m.agent, payloadOf(m).agent, fcmPayloadOf(m).message.data.agent, m.body];
   };
   assert.deepEqual(await by({}), ["Grace", null, undefined, undefined, "Grace moved it from In progress to Validating"]);
@@ -957,7 +858,7 @@ test("a self-linked space with no push key posts only the phones of people the s
     assert.deepEqual([calls[0].path, calls[0].auth, calls[0].handle], ["/id/link/seats", `Bearer ${LINK_KEY}`, "acme"], "the list of who accepted comes with the member-list call, signed with the link key");
     assert.deepEqual([...(await linkAccepted(c.env)).emails], [ADA.email], "only e-mails the space itself sent are kept");
 
-    const told = await planPushes(c, [{ type: "comment", key: "BUG-1", comment: 11, mentions: ["alan"], reply_to: null }]);
+    const told = await mentioned(c, db, [ADA, ALAN]);
     assert.deepEqual(told.map((m) => m.device.token).sort(), [token(1), token(3), fcmToken(4)].sort());
     const first = await deliver(c.env, told, start + 1000);
     assert.equal(asks(calls), 2, "Alan isn't among them, so the space asks once more");
@@ -1000,7 +901,7 @@ test("a space that asked who accepted 200 times in a day asks once in 15 minutes
   const start = Date.parse(AT);
   await noOutside(async () => {
     await syncSeats(c.env, { at: start });
-    const told = await planPushes(c, [{ type: "comment", key: "BUG-1", comment: 11, mentions: ["alan"], reply_to: null }]);
+    const told = await mentioned(c, db, [ADA, ALAN]);
     assert.equal(told.length, 2);
     calls.length = 0;
     for (let n = 1; n <= ACCEPTED_ASKS_PER_DAY + 5; n++) await deliver(c.env, told, start + n * 1000);

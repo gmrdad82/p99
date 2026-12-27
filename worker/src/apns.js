@@ -73,7 +73,7 @@ function fitted(p, size) {
 
 export function payloadOf(message) {
   if (message.prove) return { aps: { "content-available": 1 }, type: "prove", challenge: message.challenge };
-  if (message.quiet) return { aps: { badge: message.badge, "content-available": 1 }, type: message.kind, tag: message.collapse, space: message.space, key: message.key };
+  if (message.quiet) return { aps: { badge: message.badge, "content-available": 1 }, type: message.kind, tag: message.collapse, space: message.space, key: message.key, ...present({ at: message.at }) };
   return fitted({
     aps: {
       alert: { title: message.title, subtitle: message.subtitle, body: message.body },
@@ -97,6 +97,7 @@ export function payloadOf(message) {
       picture_v: message.pictureVersion,
       read: message.read,
       read_url: message.readUrl,
+      at: message.at,
     }),
   }, (p) => new TextEncoder().encode(JSON.stringify(p)).length);
 }

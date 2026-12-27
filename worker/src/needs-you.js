@@ -1,6 +1,7 @@
 import { K } from "./kit.js";
 import { PINNED, cardsOf, waitReasonStatement, waitingCountStatement, waitingListStatement } from "./cards-read.js";
 import { shared } from "./etag.js";
+import { watchAnswer, watchMine } from "./waiters.js";
 import { agentWord, goStatements, goStraight, goTo, samePlan, settledStatement, talkOut, toldGo } from "./turns.js";
 
 export const ASK_CHARS = 2000;
@@ -64,6 +65,7 @@ export async function postDismiss(c, rawKey) {
   const waits = await waitReasonStatement(c, row).first();
   const dismissed = Boolean(waits?.reason) && !waits.seen;
   if (dismissed) {
+    await watchMine(c, row);
     await DB.prepare("INSERT INTO seen (email, item_id, at) VALUES (?1, ?2, ?3) ON CONFLICT (email, item_id) DO NOTHING").bind(c.actor.email.toLowerCase(), row.id, c.now).run();
   }
   return K.json(200, { key: K.keyOf(row.kind, row.id), dismissed, reason: dismissed ? waits.reason : null });
@@ -74,6 +76,7 @@ export async function deleteDismiss(c, rawKey) {
   const row = await K.loadOwnItem(c, rawKey);
   const { DB } = c.env;
   const email = c.actor.email.toLowerCase();
+  await watchMine(c, row);
   const [seen, said] = await DB.batch([
     DB.prepare("DELETE FROM seen WHERE email = ?1 AND item_id = ?2 RETURNING at").bind(email, row.id),
     DB.prepare("UPDATE mentions SET dismissed_at = NULL WHERE email = ?1 AND item_id = ?2 AND dismissed_at IS NOT NULL RETURNING reason").bind(email, row.id),
@@ -125,6 +128,7 @@ export async function postAsk(c, rawKey) {
   const text = typeof body.text === "string" ? K.clean(body.text).trim() : "";
   if (!K.isText(text, 1, ASK_CHARS)) K.fail(400, ASK_RULE);
   const { DB } = c.env;
+  await watchMine(c, row);
   const move = await K.leaveNew(c, row);
   const [moved] = await DB.batch([
     ...move.statements,
@@ -170,7 +174,7 @@ export async function postAnswer(c, rawKey) {
   const move = await K.leaveNew(c, row, { sql: "EXISTS (SELECT 1 FROM mentions WHERE email = ?15 AND item_id = ?1 AND reason = 'ask')", binds: [email] });
   const done = await DB.batch([
     ...move.statements,
-    DB.prepare("SELECT ask FROM mentions WHERE email = ?1 AND item_id = ?2 AND reason = 'ask'").bind(email, row.id),
+    DB.prepare("SELECT ask, at, comment_id FROM mentions WHERE email = ?1 AND item_id = ?2 AND reason = 'ask'").bind(email, row.id),
     DB.prepare(`${K.EVENT_INSERT} SELECT ?1, ?2, 'answer', ?3, 0, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM mentions WHERE email = ?7 AND item_id = ?1 AND reason = 'ask')`).bind(
       row.id,
       c.actor.email,
@@ -186,6 +190,7 @@ export async function postAnswer(c, rawKey) {
   ]);
   const [{ results }, , , , , ...rest] = done.slice(move.statements.length);
   if (results.length === 0) K.fail(404, NO_ASK);
+  await watchAnswer(c, row, results[0]);
   move.tell(done[0]);
   K.push(c, "change", row, { what: ["answer"] });
   toldGo(c, row, rest.slice(0, to ? 2 : 1).flatMap((r) => r.results));
